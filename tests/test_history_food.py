@@ -341,9 +341,40 @@ def test_a_famine_says_what_made_it_one_and_a_war_says_which_famine_it_used():
     text = model._recent_famine(0)
     assert text.startswith("Realm 1 had suffered the famine of 0, which killed ")
     assert f"at worst {famine['deaths_share']:.1%} of its people in a year" in text
-    assert "whatever its size" in text
+    assert "in proportion to its toll, fully at 1.0% of its people in a year: this one made the full opening." in text
     model.year = OPENING_YEARS + 1
     assert model._recent_famine(0) is None
+
+
+def test_a_famine_opens_a_realm_to_war_in_proportion_to_its_toll():
+    """Audit 3, finding 13: a famine of one province at 1.5% deaths made war on
+    the whole realm 2.5 times as likely for four years, whatever its size."""
+    from world.history_engine import FAMINE_OPENING_SHARE, OPENING_YEARS
+    model = engine()
+    model.food_store[:] = 0
+    west = model.g.lon < 0
+    model.pop[west] = 0.1  # a thinly peopled island of a populous realm
+    model._food(0, np.where(west, 0., 2.))
+    famine, = [event for event in model.events if event['kind'] == 'famine']
+    share = famine['deaths_share']
+    assert 0 < share < FAMINE_OPENING_SHARE / 10
+    model.year = 2
+    opening, toll = model._famine_opening(0)
+    assert opening == pytest.approx(share / FAMINE_OPENING_SHARE) and toll[2] == famine['id']
+    text = model._recent_famine(0)
+    assert text.endswith(f"this one made {opening:.0%} of a full opening.") or "under 1% of a full opening" in text
+    # A worse famine two years later sets the opening; the small one does not
+    # dilute it, and the worst year in the window is the one the war cites.
+    model.year = 2
+    model.pop[west] = 100
+    model._food(2, np.where(west, 0., 2.))
+    big = model.events[-1]
+    model.year = 3
+    opening, toll = model._famine_opening(0)
+    assert opening == 1.0 and toll[2] == big['id']
+    assert "this one made the full opening." in model._recent_famine(0)
+    model.year = 2 + OPENING_YEARS + 1
+    assert model._famine_opening(0) == (0.0, None) and model._recent_famine(0) is None
 
 
 def test_the_run_keeps_every_hunger_death_and_the_share_its_famines_tell():

@@ -86,8 +86,15 @@ ABANDON_BASE = 0.12
 #: people, however few that is of the realm's.
 FAMINE_LOCAL_SHARE = 0.015
 #: How many years a famine or a plague leaves a realm looking weak to its
-#: neighbours. Any recorded famine counts, whatever its size.
+#: neighbours.
 OPENING_YEARS = 4
+#: A famine opens a realm to its neighbours in proportion to its toll: one
+#: that killed this share of the realm's people in a year gives the full
+#: opening (war on the realm 2.5 times as likely), one that killed a tenth
+#: of it a tenth of that. One province's famine in a large realm barely counts.
+FAMINE_OPENING_SHARE = 0.01
+#: The war hazard's multiplier is 1 + this times the famine's opening.
+FAMINE_OPENING_WEIGHT = 1.5
 #: Ground and shares of it are the history parcels', which leave lakes out,
 #: as the lore's realm territory shares do (measurements.LAND_BASIS).
 LAND_BASIS = MEASURED_LAND_BASIS
@@ -209,7 +216,7 @@ class Engine:
                 "disputes": [str(d) for d in row.get("disputes") or [] if isinstance(d, str)],
                 "allies": sorted(r for r in row.get("allies") or [] if isinstance(r, str)),
                 "political_sources": dict(row.get("political_sources") or {}),
-                "food": [], "notes": [], "famine_year": None, "plague_year": None,
+                "food": [], "notes": [], "famine_year": None, "famine_tolls": [], "plague_year": None,
                 "lost_war_year": None, "crisis_year": None,
                 "too_small": not parcels.size,
             })
@@ -673,6 +680,10 @@ class Engine:
                 if local_fraction >= FAMINE_LOCAL_SHARE:
                     hunger["in_famines"] += total
                     self._famine_event(year, r, fraction, total, affected)
+                    # The year's toll on the whole realm, which sizes the
+                    # opening the famine leaves its neighbours.
+                    tolls = [row for row in realm.get("famine_tolls") or [] if year - row[0] <= OPENING_YEARS]
+                    realm["famine_tolls"] = tolls + [[int(year), float(fraction), realm["famine_event"]]]
                 if local_fraction >= 0.05:
                     flights.append((r, fraction))
         growth = GROWTH_RATE * self.pop * (1.0 - self.pop / np.maximum(cap, 1e-9))
@@ -1158,8 +1169,8 @@ class Engine:
             "treasury": 0.8, "stability": 0.6, "weariness": 0.0, "last_war": year,
             "busy": year, "rivals": [self.realms[parent]["id"]] if parent >= 0 else [], "allies": [],
             "political_sources": {key: "scenario" for key in ("rivals", "allies", "disputes")},
-            "food": [], "notes": [], "famine_year": None, "plague_year": None, "lost_war_year": None,
-            "crisis_year": None, "too_small": False,
+            "food": [], "notes": [], "famine_year": None, "famine_tolls": [], "plague_year": None,
+            "lost_war_year": None, "crisis_year": None, "too_small": False,
         })
         self.capitals.append([year, index, int(seat)])
         self.transfer(parcels, index, year)
@@ -1319,8 +1330,9 @@ class Engine:
                 1.0 if A["stability"] >= 0.3 else 0.3)
             ambition *= (1.0 - A["weariness"]) * (0.2 if year - A["last_war"] < 6 else 1.0)
             recent = lambda value: value is not None and year - value <= OPENING_YEARS  # noqa: E731
+            opening, _toll = self._famine_opening(b)
             opportunity = (min(max(ratio, 0.2), 3.0) ** 1.2) * (
-                1.0 + 1.5 * recent(B["famine_year"]) + 1.2 * recent(B["plague_year"])
+                1.0 + FAMINE_OPENING_WEIGHT * opening + 1.2 * recent(B["plague_year"])
                 + 2.0 * max(0.0, 0.45 - B["stability"]))
             hazard = min(0.25, WAR_BASE * self.tempo * ambition * opportunity * relation * (0.3 if by_sea else 1.0))
             if rng.random() >= hazard:
@@ -1347,25 +1359,44 @@ class Engine:
             self._fight(year, rng, a, b, attack, defence, theirs, sorted(set(contact["mine"])), sums, by_sea,
                         helpers=[c for c, _value in helpers])
 
+    def _famine_opening(self, r: int) -> Tuple[float, Optional[List[Any]]]:
+        """How far realm ``r``'s recent famines open it to its neighbours.
+
+        The worst year of famine in the last :data:`OPENING_YEARS`, as a share
+        of the realm's people, against :data:`FAMINE_OPENING_SHARE`: 0 for no
+        famine, 1 for one that killed that share or more. Returns the opening
+        and that year's toll, ``[year, share of the realm, famine event id]``.
+        """
+        tolls = [row for row in self.realms[r].get("famine_tolls") or []
+                 if self.year - row[0] <= OPENING_YEARS]
+        if not tolls:
+            return 0.0, None
+        worst = max(tolls, key=lambda row: (row[1], row[0]))
+        return min(1.0, float(worst[1]) / FAMINE_OPENING_SHARE), worst
+
     def _recent_famine(self, r: int) -> Optional[str]:
         """The famine that left realm ``r`` an opening to its neighbours, sized.
 
-        Any famine of the last :data:`OPENING_YEARS` makes war on a realm more
-        likely, however few it killed, so the war says which and how many.
+        A famine of the last :data:`OPENING_YEARS` makes war on a realm more
+        likely in proportion to its worst year's toll, so the war says which
+        famine, how many it killed and how much of an opening it made.
         """
         realm = self.realms[r]
-        last = realm.get("famine_year")
-        if last is None or self.year - last > OPENING_YEARS:
+        opening, toll = self._famine_opening(r)
+        if toll is None:
             return None
-        event = next((row for row in reversed(self.events) if row["id"] == realm.get("famine_event")), None)
+        event = next((row for row in reversed(self.events) if row["id"] == toll[2]), None)
         if event is None:
             return None
         first, end = int(event["year"]), int(event.get("end_year") or event["year"] + 1)
         when = f"{first}" if end - first <= 1 else f"{first}–{end - 1}"
         return (f"{realm['name']} had suffered the famine of {when}, which killed "
                 f"{ev.people(event.get('deaths', 0.0))} (at worst {ev.share_text(event.get('deaths_share', 0.0))} "
-                f"of its people in a year). Any famine in the last {OPENING_YEARS} years makes a realm an "
-                "opening in this scenario, whatever its size.")
+                f"of its people in a year). A famine of the last {OPENING_YEARS} years opens a realm to its "
+                f"neighbours in proportion to its toll, fully at {ev.share_text(FAMINE_OPENING_SHARE)} of its "
+                f"people in a year: this one made "
+                + ("the full opening." if opening >= 1.0 else
+                   f"{'under 1%' if opening < 0.01 else ev.pct(opening)} of a full opening."))
 
     def _war_causes(self, a: int, b: int, attack: float, defence: float, front_a: float,
                     front_b: float, sums: Mapping[str, np.ndarray]) -> List[Dict[str, str]]:
