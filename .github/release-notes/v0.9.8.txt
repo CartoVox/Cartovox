@@ -676,6 +676,13 @@ recorded here before Delta V7 is released.
   army was outside their most populous province fall from 11 to 0 on the
   default test world. A realm too small for provinces says its armies stand
   at the capital (in a larger one, at the capital and its next town of note).
+- **Every port has a sea lane.** A port the generated lanes passed by gets one
+  lane to the nearest harbour already on the sea network, so ships call where
+  the dossier says they do (ports with no lane fall from 112 to 18 on the
+  compact test world); every earlier lane is kept exactly, no price gets
+  dearer and many along the coast get cheaper. A port on a pocket of sea no
+  other harbour shares reads "a sheltered harbour, but no recorded sea lane
+  calls here" instead of "a working port; ships call here".
 - **Inland markets no longer sell what the sea gives.** An inland market
   counted pearls, coral, whale oil and salt fish among the goods it collects
   (17 of 29 inland markets on the compact test world). A coastal town's catch
@@ -756,6 +763,24 @@ recorded here before Delta V7 is released.
 - **The Köppen and storm maps read each season at the cell's own height.**
   About 120 cells per test world change Köppen code, closer to the climate the
   world solved, and the thunderstorm, blizzard and fog maps agree better with it.
+- **Every map reads the seasons the same, more accurate way.** The calendar,
+  food, Köppen, storm and snow maps, a town's season table, the town builder
+  and the travel planner take each season's fine detail from the annual
+  temperature, as the snow map did: about twice as close to what the climate
+  solved (season samples on the wrong side of 10 °C fall from about 200 to
+  about 100 per test world), and quicker to read.
+- **Desert towns on great rivers farm their banks.** Within 35 km of a river
+  that flows all year and drains over 50,000 km², or of a fresh lake, the
+  Agricultural calendar waters any season short of rain: a Nile-like valley
+  gets growing windows, Living History feeds it, and its market keeps the rice
+  and dates the river grows (about 100 towns per test world gain windows).
+- **A town too dry to farm says so everywhere.** Where no season can ripen a
+  crop and no river or lake is near enough to water fields, the town is a
+  herding town: its market lists no crops, its plan and town builder draw no
+  fields, and its dossier says why.
+- **The vegetation map reads each season's rain as the calendar does.** It no
+  longer invents a rainless season beside a wet one, so a few dozen broadleaf
+  forests per world are correctly evergreen.
 - **Monsoon deltas use the coastal line.** A delta town must be within 60 km of
   the shore, like every other coastal reading.
 - **Route tools share the saved transport record.** Roads, sea lanes and railways
@@ -1669,6 +1694,11 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- **Linux visual baselines are current again.** All 75 linux-x86_64 screens are
+  recorded (21 were stale since 28 September and 54 had never been recorded),
+  in a Docker image proved to render as the retired ubuntu-24.04 runner did:
+  run on that runner's own commit it matched all 33 screens recorded there.
+  `scripts/linux_visual_baselines.sh` checks or re-records them from a Mac.
 - The map readout fix is covered by missing, loading, short, oversized and
   cleared-reading layout checks, plus real cursor and full-text tooltip
   journeys at normal and enlarged text sizes. Checks verify the readout frame,
