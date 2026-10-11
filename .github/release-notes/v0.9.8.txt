@@ -7,11 +7,11 @@ recorded here before Delta V7 is released.
 
 ## Interface and navigation
 
-- **A simpler Create flow.** The left footer opens Candidates, where search
-  depth and first or repeat searches now live. Recent searches keep up to
-  ten candidate sets, their variations, choices and comparisons in this
-  browser; Previous, Next and the search menu let you revisit them after an
-  accidental repeat. Settings changes keep search available and clearly
+- **A simpler Create flow.** The right-side footer button opens Candidates,
+  where search depth and first or repeat searches now live. Recent searches
+  keep up to ten candidate sets, their variations, choices and comparisons
+  in this browser; Previous, Next and the search menu let you revisit them
+  after an accidental repeat. Settings changes keep search available and clearly
   mark results found with earlier settings. Phones fold view options and
   recent searches to leave room for maps. Deep Time uses its top tab.
   The separate Setup guide is removed: world settings

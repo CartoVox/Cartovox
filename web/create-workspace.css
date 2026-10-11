@@ -4018,7 +4018,11 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 }
 :where(body.create-workspace-ready) #tab-explorer .create-search-options > .candidate-search-commit {
   order: -1;
+  flex: 1 1 auto;
   min-width: 0;
+}
+:where(body.create-workspace-ready) #tab-explorer .create-search-options .create-stage-next {
+  margin-left: auto;
 }
 :where(body.create-workspace-ready) #tab-explorer .create-search-options .search-depth-name {
   overflow-wrap: anywhere;
@@ -4178,7 +4182,6 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   :where(body.create-workspace-ready) #tab-explorer .create-search-options > .candidate-search-commit {
     display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); flex-basis: 100%;
   }
-  :where(body.create-workspace-ready) #tab-explorer .create-search-options .create-stage-next { margin-left: 0; }
   :where(body.create-workspace-ready) #tab-explorer .create-describe-foot .search-budget {
     display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2);
   }
