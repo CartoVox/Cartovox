@@ -2592,13 +2592,10 @@ def _collection_note(way: Optional[Mapping[str, Any]]) -> str:
 
 
 def _supplier(world: _World, item: Mapping[str, Any]) -> str:
-    """"from Bababad", or "from Gulloy, which trades at Bababad" for a good
-    priced along the route straight to the town that makes it."""
-    if item.get("method") == "maker_path_cost" and item.get("origin"):
-        town = str((world.names.get("cities") or {}).get(item["origin"]) or item["origin"])
-        if town != item.get("from_name"):
-            return f"from {town}, which trades at {item.get('from_name')}"
-    return f"from {item.get('from_name')}"
+    """"from Bababad", or "from Gulloy, which trades at Bababad", as the codex
+    says it (world/markets.py ``supplier``)."""
+    from .markets import supplier
+    return supplier(item, world.names.get("cities") or {})
 
 
 def _market_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
@@ -2622,7 +2619,8 @@ def _market_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
     others = [str(item.get("name")) for item in specialties if item is not own and item.get("name")]
     stranded = sum((way or {}).get("basis") == "no_recorded_route"
                    for way in (market.get("collection_paths") or {}).values())
-    facts = [_fact("Market", f"a {market.get('tier')} collecting from {len(market.get('towns') or [])} towns", MODELLED,
+    count = len(market.get('towns') or [])
+    facts = [_fact("Market", f"a {market.get('tier')} collecting from {count} town{'' if count == 1 else 's'}", MODELLED,
                    f"{stranded} of them {'has' if stranded == 1 else 'have'} no recorded route here; "
                    "their goods are listed but not priced" if stranded else ""),
              *known,

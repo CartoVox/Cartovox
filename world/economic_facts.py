@@ -41,8 +41,10 @@ def resource_views(markets, lore=None):
         towns = list(market.get("towns") or [])
         members = realm_members(lore, market.get("realm_id")) if lore is not None else None
         beyond = [key for key in towns if members is not None and key not in members]
-        area = (f"from {name} itself and the {len(towns)} {'town' if len(towns) == 1 else 'towns'} that bring "
-                f"their goods to it" + (f", {len(beyond)} of them outside its realm" if beyond else "")
+        one = len(towns) == 1
+        area = (f"from {name} itself and the {len(towns)} {'town that brings its' if one else 'towns that bring their'} "
+                f"goods to it" + (f", {len(beyond)} of them outside its realm" if beyond and not one
+                                  else ", which lies outside its realm" if beyond else "")
                 if towns else f"from {name} alone")
         seat_line = (f"{name} itself makes {_listed(own)}" if own else f"{name} itself makes none of them")
         craft_line = f"; made at the market from what is brought: {_listed(crafts)}" if crafts else ""

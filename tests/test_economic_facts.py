@@ -263,6 +263,14 @@ def test_a_craft_or_bronze_of_another_market_is_priced_straight_to_the_workings_
     assert (lumber["cost_km"], lumber["path_ids"], lumber["word"]) == (2000., ["road_1"], "dear")
     via = capital["market_connections"]["C2"]["cost_km"] + other["collection_paths"]["t1"]["cost_km"]
     assert lumber["cost_km"] < via == 4000.
+    # The dossier and the codex name the forest town, then its market.
+    row = next(item for item in capital["buys"] if item["good"] == "lumber")
+    assert markets.supplier(row, {"t1": "Fernholt", "C2": "Brisk"}) == "from Fernholt, which trades at C2"
+    assert markets.supplier(row, {"t1": "Fernholt"}, lambda name: f"[[{name}]]") == "from Fernholt, which trades at [[C2]]"
+    assert markets.supplier(dict(row, origin="C2"), {"C2": "C2"}) == "from C2"
+    from world.economic_facts import resource_views
+    use = next(item["use"] for item in resource_views(list(by_id.values())) if item["market_id"] == "market_C2")
+    assert use.startswith("Goods collected at the market of C2, from C2 itself and the 1 town that brings its goods to it.")
     # A world saved without routes still goes by way of the seat.
     capital["maker_paths"] = None
     markets.reckon(list(by_id.values()), 6100.)

@@ -103,7 +103,8 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
                      has_realms)
 
     # 5. Trade_and_Economy.md
-    _write_trade(generated_dir, world_name, lore.get("trade", {}), lore.get("markets") or [])
+    _write_trade(generated_dir, world_name, lore.get("trade", {}), lore.get("markets") or [],
+                 cities=(stats.get("names") or {}).get("cities") or {})
 
     # 6. Story_Hooks.md
     _write_story_hooks(generated_dir, world_name, lore.get("story_hooks", []),
@@ -773,7 +774,8 @@ def _write_religions(codex_dir: str, world_name: str, religions: list,
         f.write("\n".join(lines))
 
 
-def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | None = None):
+def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | None = None,
+                 cities: dict | None = None):
     lines = [f"# Trade, Resources, and Economy", ""]
     currency = lore_value(trade, "currency_system")
     if currency is not None:
@@ -816,17 +818,19 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | N
     # Every market's goods (world/markets.py): reckoned from what the land
     # around it makes and how far the rest must come.
     if markets:
-        from .markets import goods_line
+        from .markets import goods_line, supplier
         lines.extend(["", "## Markets", "",
                       "> Potential goods (what each market is famous for, then what fewest markets hold, "
                       "with the staples most markets share summarised), suggested specialties and possible outside suppliers. "
                       "This model assumes local collection and craft knowledge; it does not measure output, demand or shipments. "
-                      "Prices are relative cost indices along the recorded route to the nearest town that makes each good; "
-                      "an outside supplier is named by the market that town trades at. "
+                      "Prices are relative cost indices along the recorded route to the nearest town that makes each good "
+                      "(for a craft, the working its dearest input comes from; for bronze, the working it is cast at); "
+                      "an outside supplier is named by that town, then the market it trades at. "
                       "Legacy worlds may use a straight-line proxy.", ""])
         for market in markets:
             sells = goods_line(market) or "little of its own"
-            buys = ", ".join(f"{item['label']} (from [[{item['from_name']}]])" for item in (market.get("buys") or [])[:4])
+            buys = ", ".join(f"{item['label']} ({supplier(item, cities, lambda name: f'[[{name}]]')})"
+                             for item in (market.get("buys") or [])[:4])
             lines.append(f"- **[[{market.get('name')}]]** ({market.get('tier')}) — potential goods: {sells}"
                          + (f"; possible outside suppliers: {buys}" if buys else "")
                          + (f". {'Author specialty' if (market.get('field_status') or {}).get('famous_for') == 'author' else 'Suggested specialty'}: {market['famous_for']}." if market.get("famous_for") else "."))

@@ -1536,6 +1536,22 @@ def specialty_line(item: Mapping[str, Any]) -> str:
     return line
 
 
+def supplier(item: Mapping[str, Any], cities: Optional[Mapping[str, Any]] = None,
+             link: Callable[[str], str] = str) -> str:
+    """Where a good a market buys comes from: "from Gulloy, which trades at
+    Bababad" -- the town its price runs to (its maker; for a craft, the
+    working its dearest input comes from; for bronze, the working it is cast
+    at), then the market that town trades at -- or "from Bababad" where the
+    market's seat is the maker. The seat dossier and the codex say it alike;
+    ``link`` wraps the market's name (the codex links its page)."""
+    market = str(item.get("from_name") or item.get("from") or "")
+    origin = item.get("origin")
+    town = str((cities or {}).get(origin) or "") if origin else ""
+    if item.get("method") == "maker_path_cost" and town and town != market:
+        return f"from {town}, which trades at {link(market)}"
+    return f"from {link(market)}"
+
+
 def realm_members(lore: Optional[Mapping[str, Any]], realm_id: Any) -> Optional[frozenset]:
     """The settlements on a realm's own ground (``realm_settlements``, or its
     provinces'); None where the lore records neither."""
