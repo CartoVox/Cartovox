@@ -262,6 +262,45 @@ def test_an_abandoned_town_cites_only_the_famines_that_reached_it():
     assert model._town_shocks(0, int(east[0]), 10) == ['the famine of 5']
 
 
+def test_an_abandoned_town_names_no_famine_that_only_grazed_its_province():
+    """A famine reached a town's province when the province went hungry at
+    all that year, however thinly: one province starving elsewhere in the
+    realm made a famine, and a town whose own country lost a few in a
+    thousand was abandoned "after" it. It is the town's now only where it
+    was a famine in the town's own province."""
+    from world.history_engine import FAMINE_LOCAL_SHARE
+    model = engine()
+    model.food_store[:] = 0
+    west, east = np.flatnonzero(model.g.lon < 0), np.flatnonzero(model.g.lon >= 0)
+    model._food(0, np.where(model.g.lon < 0, 0., 0.86))
+    famine, = [event for event in model.events if event['kind'] == 'famine']
+    local = 0.5 * model.last_food['unmet'] / model.last_food['need']
+    assert set(east) <= set(famine['affected_parcels']) and 0 < local[east].max() < FAMINE_LOCAL_SHARE
+    assert famine['famine_parcels'] == sorted(west.tolist())
+    assert model._town_shocks(0, int(west[0]), 10) == ['the famine of 0']
+    assert model._town_shocks(0, int(east[0]), 10) == []
+    # Running on, the famine's provinces are every year's.
+    model.food_store[:] = 0
+    model._food(1, np.where(model.g.lon < 0, 0., 0.))
+    assert famine['end_year'] == 2 and famine['famine_parcels'] == list(range(model.P))
+    assert model._town_shocks(0, int(east[0]), 10) == ['the famine of 0']
+
+
+def test_an_abandoned_town_names_only_the_plagues_that_struck_its_province():
+    """A plague strikes every province its realm holds, but the realm's
+    plagues were named for a town whose province it took only later."""
+    model = engine()
+    joined, held = 0, 1
+    model.start_owner[joined] = -1
+    model.changes.append([5, joined, 0])
+    model.note(0, 3, 'plague', 'the Fever of Seat 1 (3), which killed 10% of its people')
+    model.note(0, 7, 'plague', 'the Fever of Seat 2 (7), which killed 12% of its people')
+    assert model._owner_before(joined, 5) == -1 and model._owner_before(joined, 6) == 0
+    assert model._town_shocks(0, joined, 10) == ['the Fever of Seat 2 (7), which killed 12% of its people']
+    assert model._town_shocks(0, held, 10) == ['the Fever of Seat 1 (3), which killed 10% of its people',
+                                               'the Fever of Seat 2 (7), which killed 12% of its people']
+
+
 @pytest.mark.parametrize('damage', ['stock', 'balance', 'groups', 'missing'])
 def test_damaged_checkpoint_food_is_rejected(damage):
     model = engine()

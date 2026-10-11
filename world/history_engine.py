@@ -55,7 +55,7 @@ from .measurements import LAND_BASIS as MEASURED_LAND_BASIS
 from .population import LABOUR_YIELD, reference_population
 from .history_reach import ROAD_DISCOUNT, graph as reach_graph, shortest_paths, distance_text as reach_text
 
-ENGINE_VERSION = 12
+ENGINE_VERSION = 13
 TEMPOS = {"calm": 0.6, "steady": 1.0, "turbulent": 1.6}
 TEMPO_LABELS = {"calm": "Calm", "steady": "Steady", "turbulent": "Turbulent"}
 SPAN_MIN, SPAN_MAX = 100, 600
@@ -217,6 +217,8 @@ class Engine:
         g, P = self.g, self.P
         value_to_index = {row["value"]: i for i, row in enumerate(g.realms)}
         self.owner = np.asarray([value_to_index.get(int(v), -1) for v in g.initial_owner], np.int32)
+        # Who held what at the start; the change log (self.changes) says the rest.
+        self.start_owner = self.owner.copy()
         rng = year_rng(self.seed, self.params.variant, self.params.start_year - 1)
         # Keep the political random stream independent of this population rule.
         rng.uniform(0.72, 0.86, P)
@@ -842,8 +844,10 @@ class Engine:
         affected_supply = float((self.last_food['opening'][region] + self.last_food['production'][region]).sum())
         affected_need = float(self.last_food['need'][region].sum())
         # What made this a famine: one province's loss, whatever the realm's.
-        worst = float(np.max(0.5 * self.last_food['unmet'][affected]
-                             / np.maximum(self.last_food['need'][affected], 1e-9)))
+        local = 0.5 * self.last_food['unmet'][affected] / np.maximum(self.last_food['need'][affected], 1e-9)
+        worst = float(np.max(local))
+        # The provinces where it was a famine by that measure, not a graze.
+        struck = affected[local >= FAMINE_LOCAL_SHARE].tolist()
         threshold = (f"A famine is recorded when hunger kills {ev.share_text(FAMINE_LOCAL_SHARE)} of one "
                      f"province's people in a year; in {year} the worst-hit province lost {ev.share_text(worst)}.")
         causes = [ev.cause("Food access", f"In {year}, the affected provinces had {affected_supply:,.0f} person-years "
@@ -874,6 +878,7 @@ class Engine:
                 event['food_balance'] = dict(ledger)
                 event['affected_parcels'] = sorted(set(event['affected_parcels']) | set(affected.tolist()))
                 event['last_affected_parcels'] = affected.tolist()
+                event['famine_parcels'] = sorted(set(event['famine_parcels']) | set(struck))
                 # The ground of the whole famine, as its deaths and its years
                 # are, not only of its last year.
                 event["causes"][2] = self._ground_cause(np.asarray(event['affected_parcels']), "affected farmland")
@@ -893,7 +898,7 @@ class Engine:
                               geometry=ev.point_geometry(self.g.lon[point], self.g.lat[point]),
                               extra={"deaths": total, "deaths_share": fraction, "deaths_share_basis": "peak annual share",
                                      "affected_parcels": affected.tolist(), "last_affected_parcels": affected.tolist(),
-                                     "food_balance": dict(ledger)})
+                                     "famine_parcels": sorted(struck), "food_balance": dict(ledger)})
         self.events.append(event)
         realm["famine_event"] = event["id"]
         self.note(r, year, "famine", f"the famine of {year}")
@@ -2124,14 +2129,36 @@ class Engine:
     def _town_shocks(self, r: int, p: int, year: int) -> List[str]:
         """The realm's recent famines, plagues and lost wars that bear on parcel ``p``.
 
-        A famine is the town's only where it reached the town's own parcel:
-        the realm's other famines did not empty this country.
+        A famine is the town's only where it was a famine in the town's own
+        province: where a year of it killed :data:`FAMINE_LOCAL_SHARE` of the
+        province's people, the measure that makes a famine at all. The realm's
+        other famines did not empty this country, nor did one that reached it
+        only thinly: over 20 measured runs, 3 of the 708 famines reaching an
+        abandoned town's province killed 0.2-1.3% of its people in their worst
+        year, 0.3-1% of its fall from its peak, where the famines named made
+        2-54% of the fall (tenth to ninetieth percentile; cross-output audit
+        3, probes/history3_town_famines.py). The realm-wide toll is not the
+        measure: a famine that killed under 0.1% of a large realm killed up
+        to a quarter of a named town's own country. A lean year, under that
+        share in every province, is never one. A plague is the town's only
+        if the province was the realm's when it struck.
         """
         realm = self.realms[r]
         hungry = {event["year"] for event in self.events if event["kind"] == "famine"
-                  and event["realms"] == [realm["id"]] and p in event["affected_parcels"]}
+                  and event["realms"] == [realm["id"]] and p in event["famine_parcels"]}
         return [text for y, kind, text in realm["notes"] if y >= year - 30
-                and kind in {"famine", "plague", "war_lost"} and (kind != "famine" or y in hungry)]
+                and kind in {"famine", "plague", "war_lost"} and (kind != "famine" or y in hungry)
+                and (kind != "plague" or self._owner_before(p, y) == r)]
+
+    def _owner_before(self, p: int, year: int) -> int:
+        """Which realm held parcel ``p`` as ``year`` began, from the run's change log."""
+        owner = self.start_owner[p]
+        for when, parcel, to in self.changes:
+            if when >= year:
+                break
+            if parcel == p:
+                owner = to
+        return int(owner)
 
     # Pins due this year --------------------------------------------------
 
