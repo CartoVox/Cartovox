@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import bisect
 import copy
 import json
 import threading
@@ -14,9 +15,10 @@ import numpy as np
 from .brief import normalize_brief, read_thesis, validate_brief
 from .generation_inputs import compiled_overrides, inputs_hash, intent_as_built
 from .metrics import (describe_brief_contract, evaluate_brief_contract,
-                      shape_distance, story_affordances)
+                      pack_signature, shape_distance, story_affordances)
 from .preview import generate_preview
-from .taste import assess_candidate_taste, normalize_taste_profile
+from .taste import (TASTE_METRICS, assess_candidate_taste,
+                    normalize_taste_profile)
 
 
 _PREVIEW_CACHE: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
@@ -74,21 +76,162 @@ def _quality(candidate: Dict[str, Any]) -> float:
     return score
 
 
+class _Shortlist:
+    """A diverse shortlist of a growing pool, kept up to date one world at a time.
+
+    The ranking is greedy: the best world first, then each time the world
+    whose quality plus distance from those already picked is highest. A new
+    world can only change the picks from the first step it would win, so the
+    steps before that are kept and only the rest are ranked again; the result
+    is the shortlist a ranking of the whole pool from scratch would give.
+    Re-ranking the whole pool after every seed cost 1.6 s over a 36-seed
+    search and 23 s over 120. Each pair's distance is measured once.
+    """
+
+    def __init__(self, count: int):
+        self.count = count
+        self.order: List[Dict[str, Any]] = []     # best quality first, stable
+        self.keys: List[float] = []               # -quality, for bisect
+        self.quality: Dict[int, float] = {}
+        # (world, rank it was picked at, distance to the picks before it)
+        self.picks: List[tuple] = []
+        self.distances: Dict[tuple, float] = {}
+
+    def distance(self, left: Dict[str, Any], right: Dict[str, Any]) -> float:
+        key = (id(left), id(right)) if id(left) < id(right) else (id(right), id(left))
+        value = self.distances.get(key)
+        if value is None:
+            value = self.distances[key] = shape_distance(left, right)
+        return value
+
+    def _insert(self, candidate: Dict[str, Any]) -> float:
+        quality = self.quality[id(candidate)] = _quality(candidate)
+        # After every world at least as good: the pool's stable sort order.
+        at = bisect.bisect_right(self.keys, -quality)
+        self.keys.insert(at, -quality)
+        self.order.insert(at, candidate)
+        return quality
+
+    def extend(self, candidates: List[Dict[str, Any]]) -> "_Shortlist":
+        for candidate in candidates:
+            self._insert(candidate)
+        self._rank_from(0)
+        return self
+
+    def add(self, candidate: Dict[str, Any]) -> bool:
+        """Add one world to the pool; True when the shortlist changed."""
+        quality = self._insert(candidate)
+        if not self.picks or self.order[0] is candidate:
+            self._rank_from(0)
+            return True
+        for step in range(1, len(self.picks)):
+            nearest = min(self.distance(candidate, pick[0])
+                          for pick in self.picks[:step])
+            rank = quality + min(nearest, 0.35) * 48.0
+            winner, winner_rank, _ = self.picks[step]
+            # A tie goes to whichever comes first in quality order, and the
+            # new world sorts after every world as good as it.
+            if rank > winner_rank or (rank == winner_rank
+                                      and quality > self.quality[id(winner)]):
+                self._rank_from(step)
+                return True
+        if len(self.picks) < self.count:
+            self._rank_from(len(self.picks))
+            return True
+        return False
+
+    def _rank_from(self, step: int) -> None:
+        del self.picks[step:]
+        picked = {id(pick[0]) for pick in self.picks}
+        remaining = [item for item in self.order if id(item) not in picked]
+        if not remaining:
+            return
+        if not self.picks:
+            self.picks.append((remaining.pop(0), None, None))
+        nearest = {id(item): min(self.distance(item, pick[0]) for pick in self.picks)
+                   for item in remaining}
+        while remaining and len(self.picks) < self.count:
+            best, best_rank = None, None
+            for item in remaining:
+                rank = self.quality[id(item)] + min(nearest[id(item)], 0.35) * 48.0
+                if best is None or rank > best_rank:
+                    best, best_rank = item, rank
+            self.picks.append((best, best_rank, round(nearest[id(best)], 3)))
+            remaining.remove(best)
+            for item in remaining:
+                gap = self.distance(item, best)
+                if gap < nearest[id(item)]:
+                    nearest[id(item)] = gap
+
+    def rows(self) -> List[Dict[str, Any]]:
+        """The picks, each with its distance from the nearest pick before it.
+
+        The first pick has none before it, so it carries its distance from
+        the nearest pick after it, and nothing when it stands alone.
+        """
+        rows = []
+        for index, (world, _rank, nearest) in enumerate(self.picks):
+            if index == 0:
+                nearest = (round(min(self.distance(world, pick[0])
+                                     for pick in self.picks[1:]), 3)
+                           if len(self.picks) > 1 else None)
+            rows.append({**world, "nearest_selected_distance": nearest})
+        return rows
+
+
 def _diverse_shortlist(pool: List[Dict[str, Any]], count: int) -> List[Dict[str, Any]]:
-    if not pool:
-        return []
-    remaining = sorted(pool, key=_quality, reverse=True)
-    selected = [remaining.pop(0)]
-    while remaining and len(selected) < count:
-        def rank(candidate):
-            nearest = min(shape_distance(candidate, chosen) for chosen in selected)
-            return _quality(candidate) + min(nearest, 0.35) * 48.0
-        winner = max(remaining, key=rank)
-        winner["nearest_selected_distance"] = round(
-            min(shape_distance(winner, item) for item in selected), 3)
-        selected.append(winner)
-        remaining.remove(winner)
-    return selected
+    return _Shortlist(count).extend(pool).rows() if pool and count > 0 else []
+
+
+#: What the browser reads of a candidate, and nothing else: its picture, the
+#: figures on its card (stats and the measurements taste sends back when it
+#: becomes a favourite or a rejection, the shape signature packed), its
+#: contract and the reasons it ranks where it does. A 12-world result was
+#: ~212 KB, three quarters of it pictures, and every progress poll resent
+#: all of it; the job layer now sends each picture once (search_jobs.py).
+WIRE_KEYS = ("seed", "preset", "thumbnail", "quality_score",
+             "nearest_selected_distance", "parent_seed", "variation_kind",
+             "story_affordances",
+             # The build reads these back from the chosen card to keep its
+             # promise (web/app-create-generation.js chosenCandidate,
+             # world/candidate_promise.py): the search that found it and
+             # the hash of the inputs it was drawn from.
+             "search_seed", "inputs_hash")
+WIRE_STATS = ("continent_count", "island_count", "land_fraction_pct")
+WIRE_CONTRACT = ("passed", "status", "score", "fully_evaluated",
+                 "review_required_count", "unapplied_cue_count")
+WIRE_TASTE = ("applied", "explanation")
+
+
+def wire_candidate(candidate: Dict[str, Any]) -> Dict[str, Any]:
+    """A candidate as the browser receives it: fresh containers throughout."""
+    row = {key: copy.deepcopy(candidate[key]) for key in WIRE_KEYS if key in candidate}
+    stats = candidate.get("stats")
+    if isinstance(stats, dict):
+        row["stats"] = {key: stats[key] for key in WIRE_STATS if key in stats}
+    metrics = candidate.get("metrics")
+    if isinstance(metrics, dict):
+        row["metrics"] = {key: metrics[key] for key in TASTE_METRICS if key in metrics}
+        if metrics.get("shape_signature") is not None:
+            row["metrics"]["shape_signature"] = pack_signature(metrics["shape_signature"])
+    contract = candidate.get("contract")
+    if isinstance(contract, dict):
+        row["contract"] = {key: contract[key] for key in WIRE_CONTRACT if key in contract}
+        row["contract"]["checks"] = [dict(check) for check in contract.get("checks") or []]
+    taste = candidate.get("taste")
+    if isinstance(taste, dict):
+        row["taste"] = {key: taste[key] for key in WIRE_TASTE if key in taste}
+    preview = candidate.get("preview")
+    if isinstance(preview, dict) and preview.get("resolution") is not None:
+        # The card's resolution, which the saved promise records.
+        row["preview"] = {"resolution": copy.deepcopy(preview["resolution"])}
+    return row
+
+
+def wire_result(result: Dict[str, Any]) -> Dict[str, Any]:
+    """A search result as the browser receives it."""
+    return {**{key: value for key, value in result.items() if key != "results"},
+            "results": [wire_candidate(row) for row in result.get("results") or []]}
 
 
 def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
@@ -108,6 +251,9 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
     planet's settings with the Advanced changes on top, the planet chosen,
     and the tectonic drawing as the request sent it. Every card is drawn from them, and
     stamped with their hash, so the build of a card is the world it showed.
+
+    ``on_progress`` hears after every seed, with the shortlist of the worlds
+    that pass so far as the browser receives it (:func:`wire_candidate`).
     """
     inputs = {"brief": raw_brief, "overrides": expert_overrides or {},
               "planet_profile": planet_profile, "tectonic_intent": tectonic_intent}
@@ -145,6 +291,8 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
     # solving each of its seeds a second time -- 4.5 s more for twelve
     # matches than for six at Quick depth, for pictures identical to these.
     pool: List[Dict[str, Any]] = []
+    shortlist = _Shortlist(count)
+    rows: List[Dict[str, Any]] = []
     for seed in seeds:
         if cancelled and cancelled():
             raise InterruptedError("Candidate search cancelled")
@@ -161,19 +309,21 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
         candidate["taste"] = assess_candidate_taste(candidate, taste)
         candidate["quality_score"] = round(_quality(candidate), 2)
         pool.append(candidate)
+        if candidate["contract"]["passed"] and shortlist.add(candidate):
+            rows = [wire_candidate(row) for row in shortlist.rows()]
         if on_progress:
-            # Ranking annotates its winners. Copies keep intermediate choices
-            # from changing the final deterministic shortlist.
-            passing_now = [item for item in pool if item["contract"]["passed"]]
-            on_progress(copy.deepcopy({"brief": brief, "archetype": archetype,
-                         "search_seed": int(search_seed), "compiled_overrides": compiled,
-                         "inputs_hash": stamp,
-                         "search_contract": plan, "completed": len(pool), "budget": budget,
-                         "pass_count": len(passing_now),
-                         "results": _diverse_shortlist(copy.deepcopy(passing_now), count)}))
+            # Fresh containers throughout, so nothing a listener does to
+            # them can reach the ranking.
+            on_progress({**copy.deepcopy({
+                "brief": brief, "archetype": archetype,
+                "search_seed": int(search_seed), "compiled_overrides": compiled,
+                "inputs_hash": stamp, "search_contract": plan}),
+                "completed": len(pool), "budget": budget,
+                "pass_count": len(shortlist.order),
+                "results": copy.deepcopy(rows)})
 
     passing = [item for item in pool if item["contract"]["passed"]]
-    selected = _diverse_shortlist(passing, count)
+    selected = shortlist.rows()
     if len(selected) < count:
         alternatives = [item for item in pool if not item["contract"]["passed"]]
         selected.extend(_diverse_shortlist(alternatives, count - len(selected)))

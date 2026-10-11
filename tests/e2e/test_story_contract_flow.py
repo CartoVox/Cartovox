@@ -12,6 +12,17 @@ def open_brief(atlas_page):
     return page
 
 
+def whole_search(atlas_page, answer, endpoint='/api/search'):
+    """A finished search as a whole: a poll carries only what changed since
+    the browser's last one, and asking without a revision returns it all."""
+    page = atlas_page.page
+    token = page.locator('meta[name="atlas-session-token"]').get_attribute('content')
+    return page.request.post(
+        atlas_page.server.url.rstrip('/') + endpoint,
+        headers={'X-Atlas-Session': token},
+        data={'job_id': answer['job_id']}).json()
+
+
 def test_search_checks_use_the_world_panel_and_failed_readings_can_retry(atlas_page, tmp_path):
     page = open_brief(atlas_page)
     page.locator('#brief-thesis').fill('Three continents surround a contested sea.')
@@ -62,7 +73,7 @@ def test_thesis_check_survives_reload_and_is_measured_in_the_real_shortlist(atla
     with page.expect_response(lambda response: response.url.endswith('/api/search')
                               and response.json().get('status') == 'completed', timeout=90_000) as pending:
         page.locator('#btn-roll-batch').click()
-    data = pending.value.json()
+    data = whole_search(atlas_page, pending.value.json())
     page.locator('#seed-grid .candidate-card').first.wait_for()
     assert data['brief']['must_have'][0]['rule'] == 'exactly 3 major continents'
     assert data['budget'] == 24 and len(data['results']) == 12

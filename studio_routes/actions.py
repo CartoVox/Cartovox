@@ -63,7 +63,10 @@ def progressive_search(body: Body, runner: Callable) -> JsonResponse | None:
     """Opt-in progress on the existing endpoint; synchronous callers stay valid."""
     from world.search_jobs import SEARCH_JOBS
     if body.get("job_id"):
-        payload, status = SEARCH_JOBS.poll(body["job_id"], cancel=bool(body.get("cancel")))
+        # ``since``: the revision the browser already has, so a poll carries
+        # only what changed (world/search_jobs.py).
+        payload, status = SEARCH_JOBS.poll(body["job_id"], cancel=bool(body.get("cancel")),
+                                           since=body.get("since") or 0)
         return JsonResponse(payload, status)
     if body.get("progressive"):
         payload, status = SEARCH_JOBS.launch(runner)
@@ -95,20 +98,20 @@ def _search_inputs(body: Body) -> dict[str, Any]:
 
 def post_search(body: Body, _params: Mapping[str, str],
                 _context: Context) -> JsonResponse:
-    from world.search import search_candidates
+    from world.search import search_candidates, wire_result
 
-    progressive = progressive_search(body, lambda progress, cancelled: search_candidates(
+    progressive = progressive_search(body, lambda progress, cancelled: wire_result(search_candidates(
         body.get("brief"), count=body.get("count", 12), budget=body.get("budget", 30),
         search_seed=body.get("search_seed", 60613),
         width=min(480, max(60, int(body.get("width", 240)))),
         height=min(240, max(30, int(body.get("height", 120)))),
         **_search_inputs(body),
         taste_profile=body.get("taste_profile") or {},
-        on_progress=progress, cancelled=cancelled))
+        on_progress=progress, cancelled=cancelled)))
     if progressive is not None:
         return progressive
 
-    return JsonResponse(search_candidates(
+    return JsonResponse(wire_result(search_candidates(
         body.get("brief"),
         count=body.get("count", 12),
         budget=body.get("budget", 30),
@@ -117,12 +120,12 @@ def post_search(body: Body, _params: Mapping[str, str],
         height=body.get("height", 120),
         **_search_inputs(body),
         taste_profile=body.get("taste_profile") or {},
-    ))
+    )))
 
 
 def post_variations(body: Body, _params: Mapping[str, str],
                     _context: Context) -> JsonResponse:
-    from world.search import controlled_variations
+    from world.search import controlled_variations, wire_result
 
     # Polls carry only the opaque search ID, never rerun the parent search.
     if body.get("job_id"):
@@ -131,23 +134,23 @@ def post_variations(body: Body, _params: Mapping[str, str],
     parent_seed, error = number_field(body, "parent_seed", 60613)
     if error is not None:
         return error
-    progressive = progressive_search(body, lambda progress, cancelled: controlled_variations(
+    progressive = progressive_search(body, lambda progress, cancelled: wire_result(controlled_variations(
         parent_seed, body.get("brief"), count=body.get("count", 24),
         width=min(480, max(60, int(body.get("width", 240)))),
         height=min(240, max(30, int(body.get("height", 120)))),
         **_search_inputs(body),
         taste_profile=body.get("taste_profile") or {},
-        on_progress=progress, cancelled=cancelled))
+        on_progress=progress, cancelled=cancelled)))
     if progressive is not None:
         return progressive
-    return JsonResponse(controlled_variations(
+    return JsonResponse(wire_result(controlled_variations(
         parent_seed, body.get("brief"),
         count=body.get("count", 24),
         width=body.get("width", 240),
         height=body.get("height", 120),
         **_search_inputs(body),
         taste_profile=body.get("taste_profile") or {},
-    ))
+    )))
 
 
 def post_preview(body: Body, _params: Mapping[str, str],

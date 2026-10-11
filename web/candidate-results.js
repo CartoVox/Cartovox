@@ -297,7 +297,29 @@
           if (!response.ok) {
             throw new Error(`search returned ${response.status}`);
           }
-          let data = await response.json();
+          /* A poll carries only what changed since the revision already
+             here (world/search_jobs.py): new shortlist rows with their
+             picture, changed rows without it, and the shortlist's order.
+             Every poll used to resend all twelve pictures. */
+          const received = new Map();
+          const merged = {};
+          let since = 0;
+          const absorb = answer => {
+            for (const [key, item] of Object.entries(answer || {})) {
+              if (key !== 'results' && key !== 'order') merged[key] = item;
+            }
+            for (const row of answer?.results || []) {
+              const before = received.get(Number(row.seed));
+              received.set(Number(row.seed), before && !('thumbnail' in row)
+                ? Object.assign({}, row, { thumbnail: before.thumbnail }) : row);
+            }
+            const order = Array.isArray(answer?.order) ? answer.order
+              : (answer?.results || []).map(row => row.seed);
+            merged.results = order.map(seed => received.get(Number(seed))).filter(Boolean);
+            if (Number.isFinite(Number(answer?.rev))) since = Number(answer.rev);
+            return Object.assign({}, merged);
+          };
+          let data = absorb(await response.json());
           let lastCompleted = -1;
           while (data.job_id && ['queued', 'running'].includes(data.status)) {
             if (!initialized || version !== searchVersion) {
@@ -321,10 +343,10 @@
             if (!initialized || version !== searchVersion) return null;
             const polled = await request(endpoint, { method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ job_id: data.job_id }),
+              body: JSON.stringify({ job_id: data.job_id, since }),
             });
             if (!polled.ok) throw new Error(`search returned ${polled.status}`);
-            data = await polled.json();
+            data = absorb(await polled.json());
           }
           if (['failed', 'cancelled'].includes(data.status)) {
             throw new Error(data.error || 'Candidate search cancelled');
@@ -355,11 +377,20 @@
               `${shown} world${shown === 1 ? ' is' : 's are'} saved in this browser.`,
             );
           }
+          /* The brief's reading already shows its own messages here, read
+             from the brief as written; the search validates the cleaned
+             brief and so misses notes such as a choice that fell back to
+             its default. Add what is new rather than replace them. */
           const messages = doc.getElementById?.('brief-messages');
           if (messages) {
-            messages.innerHTML = (data.messages || []).map(item =>
-              `<p class="brief-message ${escapeHtml(item.level)}">${
-                escapeHtml(item.message)}</p>`).join('');
+            const shown = new Set([...(messages.querySelectorAll?.('.brief-message') || [])]
+              .map(node => node.textContent));
+            const current = String(messages.innerHTML || '');
+            const added = (data.messages || []).filter(item => !shown.has(item.message))
+              .map(item => `<p class="brief-message ${escapeHtml(item.level)}">${
+                escapeHtml(item.message)}</p>`)
+              .filter(markup => !current.includes(markup));
+            if (added.length) messages.innerHTML = current + added.join('');
           }
           return data;
         } catch (error) {

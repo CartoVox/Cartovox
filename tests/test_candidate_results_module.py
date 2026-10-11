@@ -436,3 +436,42 @@ def test_a_check_row_says_must_prefer_or_avoid_what_was_measured_and_what_was_wa
     assert result['missed']['tone'] == 'review'
     assert result['missed']['text'] == '0 of 2 active checks passed'
     assert 'measured 0.2M km², wanted ≥ 0.35M km²' in result['missed']['detail']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_polls_carry_only_what_changed_and_keep_each_picture():
+    a, b = _candidate(11, 80), _candidate(22, 90)
+    a_changed = {key: value for key, value in a.items() if key != 'thumbnail'}
+    a_changed['quality_score'] = 85
+    replies = [
+        {'job_id': 'j', 'status': 'queued', 'completed': 0, 'rev': 1,
+         'order': [], 'results': []},
+        {'job_id': 'j', 'status': 'running', 'completed': 1, 'rev': 3, 'budget': 3,
+         'pass_count': 1, 'order': [11], 'results': [a]},
+        {'job_id': 'j', 'status': 'running', 'completed': 2, 'rev': 4,
+         'pass_count': 2, 'order': [22, 11], 'results': [b, a_changed]},
+        {'job_id': 'j', 'status': 'completed', 'completed': 3, 'rev': 5,
+         'pass_count': 2, 'order': [22, 11], 'results': [],
+         'messages': [{'level': 'note', 'message': 'Measured'}]},
+    ]
+    result = _run(f"""
+      const state={{candidateWorlds:[],candidateCuration:{{}},compareSeeds:new Set(),
+        candidateFilter:'all',candidateSort:'score',isScanning:false}};
+      controls['brief-messages'].innerHTML='<p class="brief-message warning">Fell back</p>';
+      const replies={json.dumps(replies)};const bodies=[];
+      const controller=candidateResults.create({{document,state,elements,escapeHtml,
+        fetch:async(url,options)=>{{bodies.push(JSON.parse(options.body));
+          return {{ok:true,json:async()=>replies[bodies.length-1]}};}},
+        pause:async()=>{{}},generationSeedValue:()=>7,collectBrief:()=>({{}}),
+        value:String,rounded:String,displayUnit:String,renderProductState:()=>{{}}}});
+      controller.init();controller.search().then(data=>process.stdout.write(JSON.stringify({{
+        polls:bodies.slice(1),budget:data.budget,
+        worlds:state.candidateWorlds.map(row=>[row.seed,row.thumbnail,row.quality_score]),
+        messages:controls['brief-messages'].innerHTML}})));
+    """)
+    assert result['polls'] == [{'job_id': 'j', 'since': 1}, {'job_id': 'j', 'since': 3},
+                               {'job_id': 'j', 'since': 4}]
+    assert result['budget'] == 3
+    assert result['worlds'] == [[22, b['thumbnail'], 90], [11, a['thumbnail'], 85]]
+    # The search's messages join the brief's own; they do not replace them.
+    assert 'Fell back' in result['messages'] and 'Measured' in result['messages']

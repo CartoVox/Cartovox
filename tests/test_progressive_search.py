@@ -22,8 +22,9 @@ def test_progress_is_detached_and_final_ranking_identical():
     def report(data):
         progress.append(copy.deepcopy(data))
         for row in data['results']:
-            row['metrics']['shape_signature'][0] = -999
+            row['metrics']['coast_complexity'] = -999
             row['contract']['score'] = -999
+            row['contract']['checks'].clear()
     with patch('world.search._cached_preview', side_effect=preview):
         plain = search_candidates(starter_brief(), budget=9, count=3)
         streamed = search_candidates(starter_brief(), budget=9, count=3,
@@ -111,3 +112,121 @@ def test_async_route_polls_same_job_and_reports_worker_errors():
             time.sleep(.005)
         assert answer.body['status'] == 'failed'
         assert 'bad' in answer.body['error']
+
+
+# --- the shortlist kept up to date, and the polls that carry it -------------
+
+def _ranked_from_scratch(pool, count):
+    """The ranking as it was written before it was kept incrementally."""
+    from world.metrics import shape_distance
+    from world.search import _quality
+    if not pool:
+        return []
+    remaining = sorted(pool, key=_quality, reverse=True)
+    selected, nearest = [remaining.pop(0)], [None]
+    while remaining and len(selected) < count:
+        def rank(candidate):
+            gap = min(shape_distance(candidate, chosen) for chosen in selected)
+            return _quality(candidate) + min(gap, 0.35) * 48.0
+        winner = max(remaining, key=rank)
+        nearest.append(round(min(shape_distance(winner, item) for item in selected), 3))
+        selected.append(winner)
+        remaining.remove(winner)
+    return list(zip([row['seed'] for row in selected], nearest))
+
+
+@pytest.mark.parametrize('trial', range(12))
+def test_the_kept_shortlist_is_the_whole_pool_ranked_again_after_every_seed(trial):
+    import numpy as np
+    from world.search import _Shortlist
+    rng = np.random.default_rng(trial)
+    pool, shortlist = [], _Shortlist(int(rng.integers(1, 13)))
+    for seed in range(int(rng.integers(1, 60))):
+        # Few distinct values, so ties in quality and in rank are common.
+        row = {'seed': seed, 'contract': {'score': float(rng.choice([50, 75, 100]))},
+               'metrics': {'shape_signature': [int(v) for v in rng.integers(0, 3, 288)],
+                           'coast_complexity': float(rng.choice([0, 20, 40])),
+                           'largest_land_share': float(rng.choice([.3, .5])),
+                           'major_continent_count': int(rng.integers(1, 4)),
+                           'island_count': int(rng.integers(0, 3))}}
+        pool.append(row)
+        shortlist.add(row)
+        expected = _ranked_from_scratch(pool, shortlist.count)
+        assert [(pick[0]['seed'], pick[2]) for pick in shortlist.picks] == expected
+
+
+def test_every_shortlisted_world_says_how_far_it_is_from_its_nearest_pick():
+    from world.search import _diverse_shortlist
+    rows = [{'seed': seed, 'contract': {'score': 100.0},
+             'metrics': {'shape_signature': [seed] * 288}} for seed in range(4)]
+    picked = _diverse_shortlist(rows, 3)
+    assert all(row['nearest_selected_distance'] is not None for row in picked)
+    assert _diverse_shortlist(rows[:1], 3)[0]['nearest_selected_distance'] is None
+
+
+def test_a_poll_carries_only_what_changed_and_each_picture_once():
+    gate = MemoryGate()
+    jobs = SearchJobs(gate)
+    steps, go = threading.Semaphore(0), threading.Semaphore(0)
+
+    def runner(report, cancelled):
+        report({'brief': {'thesis': 'x'}, 'completed': 1, 'budget': 3,
+                'results': [{'seed': 1, 'thumbnail': 'one', 'quality_score': 5}]})
+        steps.release()
+        assert go.acquire(timeout=5)
+        report({'brief': {'thesis': 'x'}, 'completed': 2, 'budget': 3,
+                'results': [{'seed': 2, 'thumbnail': 'two', 'quality_score': 9},
+                            {'seed': 1, 'thumbnail': 'one', 'quality_score': 6}]})
+        steps.release()
+        assert go.acquire(timeout=5)
+        return {'brief': {'thesis': 'x'}, 'budget': 3,
+                'results': [{'seed': 2, 'thumbnail': 'two', 'quality_score': 9},
+                            {'seed': 1, 'thumbnail': 'one', 'quality_score': 6}]}
+
+    data, _ = jobs.launch(runner)
+    assert steps.acquire(timeout=5)
+    first, _ = jobs.poll(data['job_id'], since=data['rev'])
+    assert first['brief'] == {'thesis': 'x'} and first['order'] == [1]
+    assert first['results'] == [{'seed': 1, 'thumbnail': 'one', 'quality_score': 5}]
+    go.release()
+    assert steps.acquire(timeout=5)
+    second, _ = jobs.poll(data['job_id'], since=first['rev'])
+    # The new world comes with its picture; the changed one without; the
+    # brief, unchanged, not at all.
+    assert 'brief' not in second and second['order'] == [2, 1]
+    assert second['results'] == [{'seed': 2, 'thumbnail': 'two', 'quality_score': 9},
+                                 {'seed': 1, 'quality_score': 6}]
+    go.release()
+    _released(gate)
+    final, _ = jobs.poll(data['job_id'], since=second['rev'])
+    assert final['status'] == 'completed' and final['results'] == []
+    assert final['order'] == [2, 1] and final['completed'] == 3
+    # A poll without a revision is the whole state, as it always was.
+    whole, _ = jobs.poll(data['job_id'])
+    assert [row.get('thumbnail') for row in whole['results']] == ['two', 'one']
+
+
+def test_the_browser_receives_what_it_reads_and_taste_reads_it_back():
+    from world.search import wire_candidate
+    from world.taste import assess_candidate_taste, normalize_taste_profile
+    fields = metrics(plate_count=9)
+    fields['shape_signature'] = [i % 16 for i in range(288)]
+    candidate = {'seed': 4, 'preset': 'balanced', 'thumbnail': 'pic',
+                 'elapsed_ms': 3, 'preview': {'note': 'small'},
+                 'stats': {'continent_count': 3, 'island_count': 16,
+                           'land_fraction_pct': 30, 'usable_land_pct': 50},
+                 'metrics': fields,
+                 'contract': {'archetype': 'balanced', 'passed': True,
+                              'status': 'match', 'score': 100, 'checks': []},
+                 'taste': {'applied': False, 'bonus': 0.0, 'explanation': 'off'}}
+    row = wire_candidate(candidate)
+    assert set(row) == {'seed', 'preset', 'thumbnail', 'stats', 'metrics',
+                        'contract', 'taste'}
+    assert set(row['stats']) == {'continent_count', 'island_count', 'land_fraction_pct'}
+    assert 'plate_count' not in row['metrics'] and 'archetype' not in row['contract']
+    assert row['metrics']['shape_signature'] == '0123456789abcdef' * 18
+    # A favourite carries the packed signature back, and taste reads it.
+    profile = normalize_taste_profile({'influence': 'strong',
+                                       'liked': [{'seed': 4, 'metrics': row['metrics']}]})
+    assert profile['liked'][0]['metrics']['shape_signature'] == fields['shape_signature']
+    assert assess_candidate_taste(candidate, profile)['liked_distance'] == 0.0

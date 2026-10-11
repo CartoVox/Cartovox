@@ -11,14 +11,16 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, Mapping, Optional, Sequence
 
-from .metrics import shape_distance
+from .metrics import shape_distance, unpack_signature
 
 
 SCHEMA_VERSION = 1
 MAX_EXAMPLES_PER_KIND = 24
 INFLUENCE_WEIGHTS = {"off": 0.0, "gentle": 5.0,
                      "balanced": 10.0, "strong": 16.0}
-_SCALAR_METRICS = (
+#: The measurements taste compares, and so what a candidate carries to the
+#: browser and back when it becomes a favourite or a rejection.
+TASTE_METRICS = (
     "major_continent_count", "land_component_count", "island_count",
     "land_fraction", "land_area_mkm2", "largest_land_share",
     "second_land_share", "twin_mass_ratio", "primary_separation_deg",
@@ -33,6 +35,9 @@ def _safe_metrics(raw: Any) -> Optional[Dict[str, Any]]:
         return None
     clean: Dict[str, Any] = {}
     signature = raw.get("shape_signature")
+    if isinstance(signature, str):
+        # The browser carries it packed (world.metrics.pack_signature).
+        signature = unpack_signature(signature)
     if isinstance(signature, Sequence) and not isinstance(signature, (str, bytes)):
         values = []
         for value in list(signature)[:512]:
@@ -43,7 +48,7 @@ def _safe_metrics(raw: Any) -> Optional[Dict[str, Any]]:
             values.append(max(0, min(number, 15)))
         if values:
             clean["shape_signature"] = values
-    for key in _SCALAR_METRICS:
+    for key in TASTE_METRICS:
         try:
             value = float(raw[key])
         except (KeyError, TypeError, ValueError):

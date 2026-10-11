@@ -50,6 +50,28 @@ def _signature(land: np.ndarray, width: int = 24, height: int = 12) -> List[int]
     return [int(round(value / 17.0)) for value in np.asarray(resized).ravel()]
 
 
+_HEX = "0123456789abcdef"
+
+
+def pack_signature(values: Any) -> str:
+    """A shape signature (288 levels of 0-15) as one hex digit per cell.
+
+    The browser only carries a signature back for taste, and as a JSON list
+    of numbers it was half of every candidate's metrics.
+    """
+    return "".join(_HEX[max(0, min(int(value), 15))] for value in values)
+
+
+def unpack_signature(text: Any) -> List[int] | None:
+    """The levels of a packed signature, or None when it is not one."""
+    if not isinstance(text, str) or not text or len(text) > 512:
+        return None
+    try:
+        return [int(digit, 16) for digit in text]
+    except ValueError:
+        return None
+
+
 def structural_metrics(grid, land: np.ndarray, elev: np.ndarray) -> Dict[str, Any]:
     """Measure topology using only the cheap structural simulation stage."""
     area = grid.cell_area_km2

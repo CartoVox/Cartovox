@@ -26,6 +26,17 @@ def _brief(atlas_page):
     return page
 
 
+def whole_search(atlas_page, answer, endpoint="/api/search"):
+    """A finished search as a whole: a poll carries only what changed since
+    the browser's last one, and asking without a revision returns it all."""
+    page = atlas_page.page
+    token = page.locator('meta[name="atlas-session-token"]').get_attribute("content")
+    return page.request.post(
+        atlas_page.server.url.rstrip("/") + endpoint,
+        headers={"X-Atlas-Session": token},
+        data={"job_id": answer["job_id"]}).json()
+
+
 def _current(page):
     return page.locator(
         '#create-steps [aria-current="step"] .create-step-name').inner_text()
@@ -51,7 +62,7 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
                               and response.json().get('status') == 'completed',
                               timeout=SEARCH_TIMEOUT) as pending:
         page.locator("#btn-roll-batch").click()
-    data = pending.value.json()
+    data = whole_search(atlas_page, pending.value.json())
     assert data["budget"] == 24 and len(data["results"]) == 12
     # The search is drawn from the build's own structural inputs, and every
     # card says which ones (world/generation_inputs.py).
@@ -148,7 +159,7 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
                               and response.json().get('status') == 'completed',
                               timeout=SEARCH_TIMEOUT) as pending:
         page.locator("#btn-roll-similar").click()
-    variations = pending.value.json()
+    variations = whole_search(atlas_page, pending.value.json(), "/api/variations")
     assert variations["parent_seed"] == int(seed) and len(variations["results"]) == 24
     page.locator("#seed-grid .candidate-card").nth(23).wait_for()
     assert page.locator("#create-candidates-title").inner_text() == f"24 variations of {name}"

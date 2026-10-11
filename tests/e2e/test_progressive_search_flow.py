@@ -15,6 +15,12 @@ def test_early_candidate_can_be_kept_compared_and_carried_through_completion(atl
     # search's last poll, and the journey then saw a finished grid, not a
     # search still running beside the card it chose.
     page.locator('#brief-budget').select_option('72')
+    # A first search, not a repeat: the server keeps the structures it has
+    # solved, and a repeat of an earlier viewport's search ends before its
+    # first poll -- there is no search running beside the card to choose.
+    from world.search import _PREVIEW_CACHE, _PREVIEW_CACHE_LOCK
+    with _PREVIEW_CACHE_LOCK:
+        _PREVIEW_CACHE.clear()
     with page.expect_response(lambda response: response.url.endswith('/api/search')
                               and response.status == 202) as started:
         page.locator('#btn-roll-batch').click()
