@@ -1784,10 +1784,13 @@ def _normalise(raw: Any) -> Tuple[Dict[str, Any], List[Dict[str, str]]]:
     naming["family_count"] = [lo, hi]
 
     if unknown:
-        notes.append(_note(unknown[0] if len(unknown) == 1 else "brief",
-                           f"Left out {', '.join(unknown)}: "
-                           f"{'it is' if len(unknown) == 1 else 'they are'} not "
-                           "part of a World Brief."))
+        notes.append({
+            **_note(unknown[0] if len(unknown) == 1 else "brief",
+                    f"Left out {', '.join(unknown)}: "
+                    f"{'it is' if len(unknown) == 1 else 'they are'} not "
+                    "part of a World Brief."),
+            "code": "unknown_fields",
+        })
     return out, notes
 
 

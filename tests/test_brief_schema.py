@@ -322,6 +322,7 @@ def test_unknown_keys_are_left_out_and_named_once():
     assert brief == DEFAULT_BRIEF
     notes = [row for row in validate_brief(raw) if "not part of" in row["message"]]
     assert len(notes) == 1
+    assert notes[0]["code"] == "unknown_fields"
     for key in ("title", "author_notes", "topology.priority", "hydrology.lakes",
                 "civilisation.contact", "naming.readability"):
         assert key in notes[0]["message"]

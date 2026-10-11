@@ -1139,6 +1139,8 @@ recorded here before Delta V7 is released.
   accent, and Find matches uses stronger contrast. The footer keeps its
   original quiet surface and compact spacing. Keyboard focus is more
   visible, with larger primary touch targets on phones.
+- **Quieter Create feedback.** Removed the technical notice about unused
+  fields from older World Briefs.
 - **See what the search will actually check.** Open "What the search checks"
   in the right-side world panel; the duplicate footer button is removed.
   It distinguishes active requirements from suggestions you have not applied,

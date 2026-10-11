@@ -227,7 +227,12 @@ def test_the_briefs_own_messages_are_shown_while_it_is_written():
       const replies=[
         {strength:'empty',cues:[],search_contract:{checks:[]},messages:[
           {level:'error',field:'topology.land_fraction',message:'Swap <them>.'},
-          {level:'warning',field:'climate.temperature',message:'Temperate is used.'}]},
+          {level:'warning',field:'climate.temperature',message:'Temperate is used.'},
+          {level:'warning',field:'brief',code:'unknown_fields',
+            message:'Left out title, author_notes: they are not part of a World Brief.'}]},
+        {strength:'empty',cues:[],search_contract:{checks:[]},messages:[
+          {level:'warning',field:'brief',code:'unknown_fields',
+            message:'Left out title: it is not part of a World Brief.'}]},
         {strength:'empty',cues:[],search_contract:{checks:[]},messages:[]}];
       const state={activePreset:'balanced',activeBrief:{thesis:''} };
       const controller=worldBrief.create({document,state,
@@ -238,11 +243,15 @@ def test_the_briefs_own_messages_are_shown_while_it_is_written():
         await controller.readThesis();
         const shown=controls['brief-messages'].innerHTML;
         await controller.readThesis();
+        const technicalOnly=controls['brief-messages'].innerHTML;
+        await controller.readThesis();
         const cleared=controls['brief-messages'].innerHTML;
         controller.dispose();
-        process.stdout.write(JSON.stringify({shown,cleared}));
+        process.stdout.write(JSON.stringify({shown,technicalOnly,cleared}));
       })();
     """)
     assert '<p class="brief-message error">Swap &lt;them&gt;.</p>' in result["shown"]
     assert '<p class="brief-message warning">Temperate is used.</p>' in result["shown"]
+    assert 'Left out' not in result["shown"]
+    assert result["technicalOnly"] == ""
     assert result["cleared"] == "", "a brief that is fixed clears its messages"

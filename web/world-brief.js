@@ -650,7 +650,10 @@
       function renderMessages(messages) {
         const host = doc.getElementById?.('brief-messages');
         if (!host) return;
-        const markup = messages.map(item => `<p class="brief-message ${
+        // Saved briefs may contain retired fields. Their schema diagnostics
+        // are useful to API callers, but offer no action in the Create UI.
+        const markup = messages.filter(item => item.code !== 'unknown_fields')
+          .map(item => `<p class="brief-message ${
           escapeHtml(item.level)}">${escapeHtml(item.message)}</p>`).join('');
         if (host.innerHTML !== markup) host.innerHTML = markup;
       }
