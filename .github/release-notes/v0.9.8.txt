@@ -486,6 +486,25 @@ recorded here before Delta V7 is released.
   monsoon was asked about; highlands, uplands and plains follow the town's
   height, and coastal wording needs a port. 18 of 19 contradicting lines are
   gone on the compact test world.
+- **Towns trade where their roads lead.** Towns used to join their realm's
+  nearest market as the crow flies, even across a sea with no lane. They now
+  join the market they reach most cheaply by road, sea lane or railway, their
+  own realm's first, and a town no route brings within 5,000 km of a market
+  says so. On the default test world towns beyond that reach fell from 15 to 2,
+  and every town on another landmass now reaches its market by a sea lane.
+- **Goods cost what their journey costs.** Anything a market's towns made was
+  sold as cheap and local, even from 26,000 road-km away. Each good is now
+  priced along the route to the nearest town that makes it, so 119 such goods on
+  the default test world no longer read as cheap; a good whose maker has no
+  route reads as unknown.
+- **Bronze where copper meets tin.** Bronze needed two market towns within
+  1,500 road-km of each other; it now needs the copper and tin workings
+  themselves within reach, so mines 1,129 km apart make bronze even when their
+  markets are 2,217 km apart (four markets on the compact test world).
+- **Clearer market and scenario notes.** Town pages say how a town's goods reach
+  its market and how far, market resource rows say how many towns their goods
+  come from, and the Bronze and Iron Age maps say they count every deposit,
+  worked or not.
 - **Route tools share the saved transport record.** Roads, sea lanes and railways
   remain available without an illustrated atlas. Names and endpoints agree with
   lore, GIS and market evidence; open ends stay unassigned. Older inferred
