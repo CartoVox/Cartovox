@@ -1037,6 +1037,12 @@ recorded here before Delta V7 is released.
   stored and quietly built as the default. A recipe with a damaged brief
   opens and loses only the broken field, and the brief no longer carries
   fields nothing read.
+- **Rewording a built world's thesis no longer re-simulates the planet.** Of
+  the brief, only the climate zones you place change the simulation, so after
+  an edit to the thesis, title or rules the next rebuild starts at the names:
+  about 17 seconds instead of about 110 on a compact world. The brief lives in
+  one file, so the Library, search, atlas cover and recipe export can no
+  longer show a different thesis from the one the world uses.
 - **A smooth coast is left to you rather than failing every candidate.** The
   search cannot measure a smooth coastline at its preview size, so a Must
   have of one marked every candidate a miss; it is now listed as yours to
