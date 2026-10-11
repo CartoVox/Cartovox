@@ -113,6 +113,28 @@ class SmallDesertTests(unittest.TestCase):
         out = fold_small_deserts(self.grid, self.biomes, self.land, self.steppe, 1e9)
         self.assertTrue((out[5:7, 5:7] == BIOME_INDEX["semi_arid"]).all())
 
+    def test_a_small_desert_does_not_fold_across_the_polar_line(self):
+        """A cold desert with a 10 °C summer, ringed by polar desert and ice,
+        became the polar class around it (the compact test world drew 24
+        cells of ice cap at 10.6-20 °C beside high peaks that way)."""
+        self.biomes[:, :60] = BIOME_INDEX["polar_desert"]
+        self.biomes[10:12, 10:12] = BIOME_INDEX["cold_desert"]
+        self.biomes[9, 9:13] = BIOME_INDEX["ice_cap"]
+        self.steppe[:] = BIOME_INDEX["cold_steppe"]
+        polar = np.ones(self.biomes.shape, dtype=bool)
+        polar[10:12, 10:12] = False
+        out = fold_small_deserts(self.grid, self.biomes, self.land, self.steppe, 1e9,
+                                 polar=polar)
+        self.assertTrue((out[10:12, 10:12] == BIOME_INDEX["cold_steppe"]).all())
+        # Without the line it folds into the plurality around it.
+        out = fold_small_deserts(self.grid, self.biomes, self.land, self.steppe, 1e9)
+        self.assertTrue((out[10:12, 10:12] == BIOME_INDEX["polar_desert"]).all())
+        # Beside alpine rock (drawn on either side) it takes the rock.
+        self.biomes[12, 9:13] = BIOME_INDEX["alpine"]
+        out = fold_small_deserts(self.grid, self.biomes, self.land, self.steppe, 1e9,
+                                 polar=polar)
+        self.assertTrue((out[10:12, 10:12] == BIOME_INDEX["alpine"]).all())
+
     def test_zero_keeps_every_patch_and_the_input_is_not_touched(self):
         self.biomes[10:12, 10:12] = BIOME_INDEX["hot_desert"]
         before = self.biomes.copy()

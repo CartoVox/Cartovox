@@ -55,8 +55,30 @@ BIOME_NAMES = [b[1] for b in BIOMES]
 #: than which kind.
 WETLAND_CLASSES = ("marsh", "swamp", "bog", "salt_marsh", "mangrove")
 
+#: Köppen's polar line: where no month reaches this (°C) the classification
+#: draws tundra, polar desert or ice, and no crop ripens
+#: (civilization.too_cold_to_farm reads the same line).
+POLAR_WARMEST_C = 10.0
+#: The classes drawn only where no month reaches ``POLAR_WARMEST_C``.
+POLAR_CLASSES = ("tundra", "polar_desert", "ice_cap")
+#: Classes the classification draws on both sides of the line: bare rock
+#: above the tree line, and the wetlands a cool summer still grows (bog and
+#: salt marsh need a 5 °C summer, a marsh only standing water). Every other
+#: land class needs a month at or above ``POLAR_WARMEST_C``.
+EITHER_SIDE_CLASSES = ("alpine", "marsh", "bog", "salt_marsh")
+_POLAR_CLASS_IDS = frozenset(BIOME_INDEX[key] for key in POLAR_CLASSES)
+_EITHER_SIDE_IDS = frozenset(BIOME_INDEX[key] for key in EITHER_SIDE_CLASSES)
 
-def smooth_biome_boundaries(grid, biome_id, mutable_land, passes=1):
+
+def _on_side(biome_ids, polar):
+    """Whether each class is one the classification draws on the polar
+    (``polar`` true) or the warm side of the polar line."""
+    ids = np.asarray(biome_ids)
+    polar_class = np.isin(ids, list(_POLAR_CLASS_IDS))
+    return np.isin(ids, list(_EITHER_SIDE_IDS)) | (polar_class if polar else ~polar_class)
+
+
+def smooth_biome_boundaries(grid, biome_id, mutable_land, passes=1, polar=None):
     """Remove isolated categorical pixels without moving physical coastlines.
 
     This is deliberately not a blur. A cell changes only when at most one of
@@ -64,17 +86,31 @@ def smooth_biome_boundaries(grid, biome_id, mutable_land, passes=1):
     agrees on a single *land* biome. Oceans, lakes and salt pans therefore
     cannot eat small islands, while coherent narrow ecotones and mountain belts
     survive because their cells agree along the feature.
+
+    ``polar`` marks the cells where no month reaches ``POLAR_WARMEST_C``.
+    Given it, a cell only takes a class drawn on its own side of that line:
+    tundra, polar desert and ice only where it is polar, and the classes that
+    need a month at 10 °C (forest, steppe, desert, ...) only where it is not.
+    Without it a lone cell a few tenths of a degree above the line took the
+    tundra around it, and one just below it the forest around it, so the map
+    and the cell's own climate disagreed about whether anything could ripen.
     """
     out = np.asarray(biome_id, dtype=np.int16).copy()
     mutable = np.asarray(mutable_land, dtype=bool)
     first_land = BIOME_INDEX["ice_cap"]
+    if polar is not None:
+        polar = np.asarray(polar, dtype=bool)
     for _ in range(max(0, int(passes))):
         neighbours = grid.neighbors8(out)
         agreement = (neighbours == out[None, :, :]).sum(axis=0)
-        counts = np.stack([
-            (neighbours == biome).sum(axis=0)
-            for biome in range(first_land, len(BIOMES))
-        ])
+        counts = []
+        for biome in range(first_land, len(BIOMES)):
+            count = (neighbours == biome).sum(axis=0)
+            if polar is not None and biome not in _EITHER_SIDE_IDS:
+                own_side = polar if biome in _POLAR_CLASS_IDS else ~polar
+                count = np.where(own_side, count, 0)
+            counts.append(count)
+        counts = np.stack(counts)
         winner_offset = np.argmax(counts, axis=0)
         winner_count = np.max(counts, axis=0)
         winner = winner_offset + first_land
@@ -90,7 +126,8 @@ DESERT_CLASSES = ("hot_desert", "cold_desert")
 _RING = np.array([(dy, dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx])
 
 
-def fold_small_deserts(grid, biome_id, mutable_land, steppe_for, min_area_km2):
+def fold_small_deserts(grid, biome_id, mutable_land, steppe_for, min_area_km2,
+                       polar=None):
     """Deserts too small to be a region become the dry country around them.
 
     Köppen's dry threshold is a knife edge, and an interior whose rainfall
@@ -102,6 +139,11 @@ def fold_small_deserts(grid, biome_id, mutable_land, steppe_for, min_area_km2):
     nothing but water or desert touches it. Large deserts are untouched,
     and so are the physical fields this reads: the aridity index is exact
     everywhere, this is the classification's own scale of coherence.
+
+    ``polar`` (cells where no month reaches ``POLAR_WARMEST_C``), given, keeps
+    the fold on the patch's side of the polar line, as in
+    `smooth_biome_boundaries`: a cold desert with a 10 °C summer does not
+    become the polar desert or tundra beside it.
     """
     from .analysis import label_components
     out = np.asarray(biome_id, dtype=np.int16).copy()
@@ -123,6 +165,8 @@ def fold_small_deserts(grid, biome_id, mutable_land, steppe_for, min_area_km2):
         rows, cols = rows[inside], cols[inside]
         ring = (labels[rows, cols] != component["id"]) & mutable[rows, cols] & ~desert[rows, cols]
         around = out[rows[ring], cols[ring]]
+        if polar is not None:
+            around = around[_on_side(around, bool(np.mean(polar[cells[:, 0], cells[:, 1]]) > 0.5))]
         if around.size:
             winner = int(np.bincount(around).argmax())
         else:
@@ -197,7 +241,7 @@ def follow_painted(out, mutable, classes, class_ids, *, t_ann, t_hot, t_cold,
     Mountains, water and unclassed land are left to the simulation.
     """
     raster = np.asarray(classes)
-    polar = t_hot < 10.0
+    polar = t_hot < POLAR_WARMEST_C
     boreal = ~polar & (t_cold < -8.0)
     tropical = t_cold >= 17.0
     temperate = ~polar & ~boreal & ~tropical
@@ -611,7 +655,7 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     seasonality = (p_wet - p_dry) / np.maximum(p_wet + p_dry, 1e-6)
 
     # ---- the tree ------------------------------------------------------
-    polar = t_hot < 10.0
+    polar = t_hot < POLAR_WARMEST_C
     boreal = ~polar & (t_cold < -8.0)
     tropical = t_cold >= 17.0
     temperate = ~polar & ~boreal & ~tropical
@@ -695,20 +739,23 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     # Preserve the simulated thresholds, but remove one-cell categorical
     # artifacts before water receives its authoritative final labels.
     # Standing-water wetlands are held like the water itself: often a single
-    # cell, they are not a categorical artifact to smooth away.
+    # cell, they are not a categorical artifact to smooth away. Nothing is
+    # smoothed across the polar line: whether a month reaches 10 °C is the
+    # cell's own climate, not its neighbours'.
     mutable_land = L & ~hydro.lake & ~hydro.salt_pan & ~_drivers["standing"]
     out = smooth_biome_boundaries(
         grid, out, mutable_land,
-        passes=getattr(cfg, "biome_smoothing_passes", 1))
+        passes=getattr(cfg, "biome_smoothing_passes", 1), polar=polar)
     # A desert is a region, not a county. Patches below the map's scale of
-    # coherence fold into the steppe of their zone.
+    # coherence fold into the steppe of their zone, on their own side of the
+    # polar line.
     steppe_for = np.where(
         tropical, BIOME_INDEX["semi_arid"],
         np.where(temperate, BIOME_INDEX["temperate_grass"],
                  np.where(boreal, BIOME_INDEX["cold_steppe"], BIOME_INDEX["tundra"]))
     ).astype(np.int16)
     out = fold_small_deserts(grid, out, mutable_land, steppe_for,
-                             float(cfg.desert_min_area_km2))
+                             float(cfg.desert_min_area_km2), polar=polar)
     if painted is not None:
         out = follow_painted(
             out, mutable_land, painted["classes"], painted["class_ids"],

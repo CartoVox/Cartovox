@@ -16,7 +16,7 @@ but it produces broad settlement rather than a hearth.
 import numpy as np
 
 from .sphere import jump_flood_distance, smoothstep, normalize
-from .biomes import BIOME_INDEX, BIOME_NAMES
+from .biomes import BIOME_INDEX, BIOME_NAMES, POLAR_CLASSES, POLAR_WARMEST_C
 
 
 CRADLE_TYPES = [
@@ -33,13 +33,10 @@ CRADLE_TYPES = [
 #: formed, so cradle selection never reaches for one of these for variety.
 COLD_MARGIN = "cold margin / hunting and herding"
 
-#: No month reaches this (°C) in a polar climate: the line the biome map
-#: draws tundra, polar desert and ice at, and below which the species ranges
-#: seldom grow grain.
-POLAR_WARMEST_C = 10.0
-
-#: The biome classes the map draws on that side of the line.
-POLAR_BIOMES = ("tundra", "polar_desert", "ice_cap")
+#: The biome classes the map draws where no month reaches POLAR_WARMEST_C
+#: (10 °C, imported from biomes): the polar line, below which the species
+#: ranges seldom grow grain.
+POLAR_BIOMES = POLAR_CLASSES
 _POLAR_IDS = frozenset(BIOME_INDEX[key] for key in POLAR_BIOMES)
 _POLAR_NAMES = frozenset(BIOME_NAMES[BIOME_INDEX[key]] for key in POLAR_BIOMES)
 
@@ -48,12 +45,13 @@ def too_cold_to_farm(warmest_c, biome=None) -> bool:
     """Whether a site is too cold to ripen a crop.
 
     Where no month reaches ``POLAR_WARMEST_C``, or where the biome map draws
-    the site as tundra, polar desert or ice. The two are the same line, but
-    the map's smoothing gives a lone cell its neighbours' class, so a site a
-    few tenths of a degree warmer than its tundra surroundings is drawn as
-    tundra; the readers (the settlement kind, its goods and its city plan)
-    must not call that farmland while the map and the dossier call it
-    tundra. ``biome`` is a biome id or its display name ("Tundra").
+    the site as tundra, polar desert or ice. The simulation draws the two on
+    the same line (its smoothing never crosses it), but an author's biome
+    guide or edit can draw tundra on warmer ground, and a world saved before
+    that rule carries smoothed cells across it; the readers (the settlement
+    kind, its goods, its city plan and the Agricultural calendar) must not
+    call that farmland while the map and the dossier call it tundra.
+    ``biome`` is a biome id or its display name ("Tundra").
     """
     try:
         if warmest_c is not None and float(warmest_c) < POLAR_WARMEST_C:

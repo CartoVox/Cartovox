@@ -730,10 +730,12 @@ def test_a_town_on_a_cell_that_touches_the_sea_is_on_the_coast(world: Path):
 
 
 def test_a_biome_across_the_polar_line_from_its_own_climate_says_so():
-    """Biome smoothing draws a lone cell at 10.6 °C as the tundra around it;
-    the dossier said Tundra beside a farming town's warmest month."""
+    """Tundra drawn on a cell at 10.6 °C (an author's guide, or a world saved
+    when biome smoothing still crossed the line); the dossier said Tundra
+    beside a farming town's warmest month."""
     from world.gazetteer import _polar_line_note
-    assert "just past the 10 °C polar line" in _polar_line_note("Tundra", 10.6)
+    assert "past the 10 °C polar line" in _polar_line_note("Tundra", 10.6)
+    assert _polar_line_note("Tundra", 10.6).startswith("drawn as tundra, though")
     assert "read as too cold to farm" in _polar_line_note("Tundra", 10.6)
     assert "no month here reaches 10 °C" in _polar_line_note("Temperate broadleaf forest", 9.9)
     assert _polar_line_note("Tundra", 6.0) == _polar_line_note("Boreal forest", 14.0) == ""

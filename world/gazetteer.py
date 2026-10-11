@@ -1206,16 +1206,19 @@ def _person_names(world: _World, language: str, count: int = 8) -> Tuple[List[di
 
 def _polar_line_note(biome: str, warmest: Optional[float]) -> str:
     """Where the biome map and the cell's own warmest month fall on opposite
-    sides of the polar line, say so. The map's smoothing gives a lone cell
-    its neighbours' class; a settlement there is read as too cold to farm
-    either way (civilization.too_cold_to_farm), and the dossier says why."""
+    sides of the polar line, say so: tundra an author's biome guide or edit
+    drew on warmer ground (the simulation's smoothing no longer crosses the
+    line, but worlds saved before that rule can), or alpine rock, bog or
+    marsh where no month reaches 10 °C. A settlement there is read as too
+    cold to farm either way (civilization.too_cold_to_farm), and the dossier
+    says why."""
     from .civilization import POLAR_WARMEST_C, too_cold_to_farm
     if warmest is None:
         return ""
     polar = too_cold_to_farm(None, biome)
     if polar and warmest >= POLAR_WARMEST_C:
-        return (f"drawn with the {biome.lower()} around it: this cell's own warmest month, "
-                f"{_c(warmest)}, is just past the {POLAR_WARMEST_C:.0f} °C polar line; "
+        return (f"drawn as {biome.lower()}, though this cell's own warmest month, "
+                f"{_c(warmest)}, is past the {POLAR_WARMEST_C:.0f} °C polar line; "
                 "a settlement here is read as too cold to farm")
     if not polar and warmest < POLAR_WARMEST_C:
         return (f"no month here reaches {POLAR_WARMEST_C:.0f} °C (warmest {_c(warmest)}): "

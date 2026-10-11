@@ -657,6 +657,40 @@ class FeedbackImprovementTests(unittest.TestCase):
         self.assertEqual(result[1, 3], forest)
         self.assertEqual(result[2, 5], ocean)
 
+    def test_biome_smoothing_never_crosses_the_polar_line(self):
+        """A lone cell a few tenths of a degree warm of the line took the
+        tundra around it, and one just cold of it the forest around it (a
+        cold-margin town at 9.95 °C sat on temperate broadleaf forest)."""
+        grid = Grid(8, 6, 6371.0)
+        tundra = BIOME_INDEX["tundra"]
+        forest = BIOME_INDEX["temperate_forest"]
+        taiga = BIOME_INDEX["taiga"]
+        alpine = BIOME_INDEX["alpine"]
+        values = np.full((6, 8), tundra, dtype=np.int16)
+        values[:, 4:] = forest
+        values[2, 1] = taiga          # warm cell in the tundra
+        values[2, 6] = tundra         # polar cell in the forest
+        values[4, 6] = alpine         # polar cell, a class drawn on either side
+        polar = np.zeros((6, 8), dtype=bool)
+        polar[:, :4] = True
+        polar[2, 1] = False
+        polar[2, 6] = polar[4, 6] = True
+        mutable = np.ones(values.shape, dtype=bool)
+        result = smooth_biome_boundaries(grid, values, mutable, passes=1, polar=polar)
+        self.assertEqual(result[2, 1], taiga)
+        self.assertEqual(result[2, 6], tundra)
+        self.assertEqual(result[4, 6], alpine)
+        self.assertTrue((result == values).all())
+        # Without the line, each took its neighbours' class.
+        result = smooth_biome_boundaries(grid, values, mutable, passes=1)
+        self.assertEqual((result[2, 1], result[2, 6], result[4, 6]), (tundra, forest, forest))
+        # On its own side a speck still goes: a lone taiga cell in warm
+        # forest, a lone alpine cell in the tundra.
+        values[2, 1], values[2, 6] = alpine, taiga
+        polar[2, 1], polar[2, 6] = True, False
+        result = smooth_biome_boundaries(grid, values, mutable, passes=1, polar=polar)
+        self.assertEqual((result[2, 1], result[2, 6]), (tundra, forest))
+
     def test_travel_lab_routes_across_saved_world_fields(self):
         with tempfile.TemporaryDirectory() as world_dir:
             height, width = 12, 24
