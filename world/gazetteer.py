@@ -2577,10 +2577,11 @@ def _trade_section(world: _World, realm: Mapping[str, Any]) -> Optional[Dict[str
         _fact("Possible imports", ", ".join(trade["imports"]), MODELLED, "nonlocal goods with higher estimated access costs; actual purchases are not established"),
         _fact("Suggested specialties", ", ".join(trade.get("specialties") or []), SUGGESTION,
               "proposed names and descriptions based on the realm's own towns' goods"
-              # A sea catch no coastal market is within reach to land
+              # A sea catch whose town no market reaches by recorded route
               # (world/markets.py ``catch_note``).
-              + (f"; {_and(untraded)} {'is a sea catch' if len(untraded) == 1 else 'are sea catches'} no coastal "
-                 f"market is within reach to land, so {'it is' if len(untraded) == 1 else 'they are'} not traded"
+              + (f"; {_and(untraded)} "
+                 f"{'is a sea catch whose town' if len(untraded) == 1 else 'are sea catches whose towns'} no market "
+                 f"is within reach of by recorded route, so {'it is' if len(untraded) == 1 else 'they are'} not traded"
                  if untraded else ""))])
 
 
@@ -2617,6 +2618,28 @@ def _landing_note(way: Optional[Mapping[str, Any]], market: str) -> str:
             f"({way.get('distance_km') or 0:,.0f} km of road, sea lane or railway); landing is assumed, not observed")
 
 
+def _carried_note(way: Optional[Mapping[str, Any]], market: str, goods: List[str]) -> str:
+    """Why a coastal town's sea catch is landed at the town and carried
+    inland (world/markets.py ``carried_inland``): its own market lies inland
+    and no coastal market is within reach to land it."""
+    from .markets import REACH_KM, label
+    way = way or {}
+    named = _and([label(good) for good in goods])
+    legacy = way.get("basis") == "straight_line_proxy"
+    reason = (f"{market}, its own market, lies inland and collects nothing from the sea, and "
+              + ("no market of this world lies on the coast to land it" if legacy else
+                 f"no coastal market is within {REACH_KM:,.0f} road-equivalent km by recorded route to land it")
+              + f"; its {named} {'is' if len(goods) == 1 else 'are'} landed here and carried inland, bought by "
+              f"{market} along ")
+    if legacy:
+        road = "the straight line here, since this world saved no routes, so access is unverified"
+    else:
+        road = (f"the way this town's goods go there ({way.get('cost_km') or 0:,.0f} road-equivalent km, "
+                f"{way.get('distance_km') or 0:,.0f} km of road, sea lane or railway)")
+    return (f"{reason}{road}, and by any other market within reach of this town; collected at none; "
+            "landing is assumed, not observed")
+
+
 def _and(items: List[str]) -> str:
     """"a", "a and b", "a, b and c"."""
     return f"{', '.join(items[:-1])} and {items[-1]}" if len(items) > 1 else "".join(items)
@@ -2631,8 +2654,8 @@ def _supplier(world: _World, item: Mapping[str, Any]) -> str:
 
 def _market_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
     """The market a settlement is, or trades at (world/markets.py)."""
-    from .markets import (NOT_TRADED, REACH_KM, catch_note, goods_line, label, landing_of, market_of,
-                          specialty_line, unlanded_catch)
+    from .markets import (NOT_TRADED, REACH_KM, carried_inland, catch_note, goods_line, label, landing_of,
+                          market_of, specialty_line, unlanded_catch)
     market = market_of(world.lore, fid)
     if not market:
         return None
@@ -2646,21 +2669,34 @@ def _market_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
     if market.get("settlement") != fid:
         landing = landing_of(world.lore, fid)
         unlanded = unlanded_catch(world.lore, fid)
+        carried = carried_inland(world.lore, fid)
         catch = ([_fact("Sea catch landed at", str(landing[0].get("name")), MODELLED,
                         _landing_note(landing[1], str(market.get("name"))))] if landing else [])
+        if carried:
+            # No coastal market is within reach to land its catch: it is
+            # landed here and carried inland (world/markets.py
+            # ``carried_inland``), whatever its specialty.
+            catch = [_fact("Sea catch landed at", "here, and carried inland", MODELLED,
+                           _carried_note((market.get("collection_paths") or {}).get(fid), str(market.get("name")),
+                                         carried))]
         if unlanded:
-            # No coastal market is within reach to land its catch
+            # Nor does any market reach it to carry its catch inland
             # (world/markets.py ``unlanded_catch``), whatever its specialty.
             catch = [_fact("Sea catch landed at", "no market", MODELLED,
-                           f"{market.get('name')}, its own market, lies inland and collects nothing from the sea, "
-                           f"and no coastal market is within {REACH_KM:,.0f} road-equivalent km by recorded route; "
-                           f"its {_and([label(good) for good in unlanded])} "
+                           f"{market.get('name')}, its own market, lies inland and collects nothing from the sea; "
+                           f"no coastal market is within {REACH_KM:,.0f} road-equivalent km by recorded route to "
+                           "land it, and no market is within reach of this town by recorded route to carry it "
+                           f"inland; its {_and([label(good) for good in unlanded])} "
                            f"{'is' if len(unlanded) == 1 else 'are'} not traded in this model")]
         where = catch_note(world.lore, own) if own else ""
         if where == NOT_TRADED:
             known = [_fact("Suggested specialty", specialty_line(own), SUGGESTION,
                            "a proposed specialty based on local goods potential; its catch is landed at no market, "
-                           "so it is not traded in this model")]
+                           "and no market reaches this town to carry it inland, so it is not traded in this model")]
+        elif where and own.get("good") in carried:
+            known = [_fact("Suggested specialty", specialty_line(own), SUGGESTION,
+                           "a proposed specialty based on local goods potential; its catch is landed here and "
+                           "carried inland, collected at no market, so no market's goods list it to strike")]
         elif where and landing:
             known = [_fact("Suggested specialty", specialty_line(own), SUGGESTION,
                            "a proposed specialty based on local goods potential; remove its good from the market of "
@@ -2671,23 +2707,38 @@ def _market_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
     status = AUTHORED if (market.get("field_status") or {}).get("famous_for") == "author" else SUGGESTION
     others = [str(item.get("name")) for item in specialties if item is not own and item.get("name")]
     # A coastal town of an inland market keeps its name for its catch, which
-    # is landed at a coastal market (and sold there) or at none (and not
-    # traded), never collected here (world/markets.py ``catch_note``).
-    wheres = [catch_note(world.lore, item) for item in specialties if item is not own]
-    elsewhere = sum(1 for where in wheres if where and where != NOT_TRADED)
+    # is landed at a coastal market (and sold there), at the town itself
+    # (and carried inland) or at none (and not traded), never collected here
+    # (world/markets.py ``catch_note``).
+    wheres = [("carried" if item.get("good") in carried_inland(world.lore, str(item.get("settlement") or ""))
+               else catch_note(world.lore, item)) for item in specialties if item is not own]
+    elsewhere = sum(1 for where in wheres if where and where not in (NOT_TRADED, "carried"))
+    inland = wheres.count("carried")
     untraded = wheres.count(NOT_TRADED)
     offshore = ([f"{elsewhere} {'is a sea catch' if elsewhere == 1 else 'are sea catches'} landed at a coastal "
                  "market, not collected here"] if elsewhere else []) + (
-                [f"{untraded} {'is a sea catch' if untraded == 1 else 'are sea catches'} no coastal market is "
-                 "within reach to land, not traded"] if untraded else [])
+                [f"{inland} {'is a sea catch' if inland == 1 else 'are sea catches'} landed at "
+                 f"{'its' if inland == 1 else 'their'} own town and carried inland, not collected here"]
+                if inland else []) + (
+                [f"{untraded} {'is a sea catch of a town' if untraded == 1 else 'are sea catches of towns'} no "
+                 "market is within reach of by recorded route, not traded"] if untraded else [])
     stranded = sum((way or {}).get("basis") == "no_recorded_route"
                    for way in (market.get("collection_paths") or {}).values())
     count = len(market.get('towns') or [])
     landed = len(market.get("landing_paths") or {})
+    # Its own coastal towns' catch it does not collect (world/markets.py
+    # ``carried_inland``, ``unlanded_catch``).
+    carried_towns = len(market.get("carried_inland") or {})
+    unlanded_towns = len(market.get("unlanded_catch") or {})
     notes = ([f"{stranded} of them {'has' if stranded == 1 else 'have'} no recorded route here; "
               "their goods are listed but not priced"] if stranded else []) + (
              [f"it also lands the sea catch of {landed} coastal town{'' if landed == 1 else 's'} whose own "
-              f"market{' is' if landed == 1 else 's are'} inland"] if landed else [])
+              f"market{' is' if landed == 1 else 's are'} inland"] if landed else []) + (
+             [f"it lies inland and collects no sea catch: {carried_towns} of its coastal towns "
+              f"land{'s' if carried_towns == 1 else ''} {'its' if carried_towns == 1 else 'their'} catch at home, "
+              "whence it is carried inland and bought here along the town's road"] if carried_towns else []) + (
+             [f"no market is within reach of {unlanded_towns} of its coastal towns by recorded route, so "
+              f"{'its' if unlanded_towns == 1 else 'their'} catch is not traded"] if unlanded_towns else [])
     facts = [_fact("Market", f"a {market.get('tier')} collecting from {count} town{'' if count == 1 else 's'}", MODELLED,
                    "; ".join(notes)),
              *known,
@@ -2703,7 +2754,8 @@ def _market_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
                    "relative cost estimates along the recorded route to the nearest town that makes each good: "
                    "for a craft, the working its dearest input comes from; for bronze, the working it is cast at; "
                    "a sea good of a coastal town whose own market is inland is named by the coastal market it lands "
-                   "its catch at"
+                   "its catch at, or, where no coastal market is within reach, by that town alone, where it is "
+                   "landed and carried inland"
                    if market.get("market_connections") is not None else
                    "legacy straight-line access estimates; mapped connectivity is unverified")]
     if market.get("added"):

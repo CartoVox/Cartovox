@@ -27,7 +27,8 @@ def resource_views(markets, lore=None):
     (``scope``), so no reader takes the seat for the maker. An inland
     market's row holds no sea goods: it collects none (world/markets.py),
     and says where its coastal towns' catch goes instead -- landed at a
-    coastal market, or at none and not traded.
+    coastal market, at the town itself and carried inland, or at none and
+    not traded.
     """
     from .markets import made_by_seat, market_crafts, realm_members
     resources = []
@@ -59,17 +60,14 @@ def resource_views(markets, lore=None):
         seat_line = (f"{name} itself makes {_listed(own)}" if own else f"{name} itself makes none of them")
         craft_line = f"; made at the market from what is brought: {_listed(crafts)}" if crafts else ""
         # An inland market's coastal towns: their catch is landed at a
-        # coastal market, or at none and not traded (``unlanded_catch``).
+        # coastal market, at the town and carried inland
+        # (``carried_inland``), or at none and not traded
+        # (``unlanded_catch``).
         elsewhere = sorted(key for key in towns if key in landing_towns)
+        carried = sorted(market.get("carried_inland") or {})
         unlanded = sorted(market.get("unlanded_catch") or {})
-        total = len(elsewhere) + len(unlanded)
-        catch_line = (f" The sea catch of {total} of its coastal towns is not collected here"
-                      + (f": {len(elsewhere)} land{'s' if len(elsewhere) == 1 else ''} it at a coastal market; "
-                         "no coastal market is within reach of the "
-                         f"other {len(unlanded)}, whose catch is not traded." if elsewhere and unlanded
-                         else " but landed at a coastal market." if elsewhere
-                         else ", and no coastal market is within reach to land it, so it is not traded.")
-                      if total else "")
+        total = len(elsewhere) + len(carried) + len(unlanded)
+        catch_line = _catch_line(len(elsewhere), len(carried), len(unlanded)) if total else ""
         resources.append({
             "id": f"resource_{market['id']}", "market_id": market["id"],
             "realm_id": market.get("realm_id"), "settlement_id": market.get("settlement"),
@@ -79,6 +77,7 @@ def resource_views(markets, lore=None):
             "scope": {"seat": market.get("settlement"), "towns": len(towns), "outside_realm": beyond,
                       **({"landed_from": landed} if landed else {}),
                       **({"catch_landed_elsewhere": elsewhere} if elsewhere else {}),
+                      **({"catch_carried_inland": carried} if carried else {}),
                       **({"catch_unlanded": unlanded} if unlanded else {})},
             "use": (f"Goods collected at the market of {name}, {area}. {seat_line}{craft_line}.{catch_line} "
                     "Output quantities and demand are not measured."),
@@ -87,6 +86,27 @@ def resource_views(markets, lore=None):
             "field_status": {"name": "mixed" if market.get("added") else "modelled", "location": "measured", "goods": "mixed" if market.get("added") else "modelled"},
         })
     return resources
+
+
+def _catch_line(elsewhere, carried, unlanded):
+    """Where the sea catch of an inland market's coastal towns goes, since it
+    is not collected there: ``elsewhere`` towns land it at a coastal market,
+    ``carried`` at the town itself, whence it is carried inland, and no
+    market reaches the ``unlanded`` ones by recorded route to trade it."""
+    total = elsewhere + carried + unlanded
+    lead = f" The sea catch of {total} of its coastal towns is not collected here"
+    if total == elsewhere:
+        return lead + " but landed at a coastal market."
+    if total == carried:
+        return lead + " but landed at the town itself and carried inland."
+    if total == unlanded:
+        return (lead + f", and no market is within reach of {'that town' if unlanded == 1 else 'those towns'} by "
+                "recorded route, so it is not traded.")
+    parts = ([f"{elsewhere} land{'s' if elsewhere == 1 else ''} it at a coastal market"] if elsewhere else []) + (
+        [f"{carried} land{'s' if carried == 1 else ''} it at home, whence it is carried inland"] if carried else []) + (
+        [f"no market is within reach of the other {unlanded} by recorded route, so "
+         f"{'its' if unlanded == 1 else 'their'} catch is not traded"] if unlanded else [])
+    return f"{lead}: {'; '.join(parts)}."
 
 
 def _listed(goods):

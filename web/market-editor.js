@@ -150,15 +150,20 @@
 
   /* world/markets.py NOT_TRADED and catch_note, in the same words: where a
      town's specialty that comes out of the sea is traded when its own
-     market lies inland -- landed at a coastal market (landing_paths), or
-     at none (unlanded_catch) -- and '' for any other specialty. */
-  const NOT_TRADED = 'not traded: no coastal market is within reach to land it';
+     market lies inland -- landed at a coastal market (landing_paths), at
+     the town itself and carried inland (carried_inland), or at none
+     (unlanded_catch) -- and '' for any other specialty. */
+  const NOT_TRADED = 'not traded: no market is within reach of its town by recorded route';
   function catchNote(item, markets) {
     const town = String(item?.settlement || ''), good = item?.good;
     const rows = markets || [];
     const holds = (row, field) => Object.prototype.hasOwnProperty.call(row?.[field] || {}, town);
     const unlanded = rows.find(row => holds(row, 'unlanded_catch'));
     if ((unlanded?.unlanded_catch[town] || []).includes(good)) return NOT_TRADED;
+    const carried = rows.find(row => holds(row, 'carried_inland'));
+    if ((carried?.carried_inland[town] || []).includes(good)) {
+      return `landed at ${String(item?.settlement_name || town)} and carried inland`;
+    }
     const landing = rows.find(row => holds(row, 'landing_paths'));
     const caught = ((landing?.goods_evidence || {})[good] || []).some(entry => entry?.settlement === town);
     return landing && caught ? `landed at ${landing.name}` : '';
@@ -235,7 +240,8 @@
     /* What the market's towns are known for, by name (world/markets.py
        specialties): read-only, drawn from the ground; striking the good
        above takes its specialties with it when the edit is kept. A sea
-       catch of a coastal town is held where it is landed, or nowhere, and
+       catch of a coastal town is held where it is landed, or by no market
+       when it is landed at the town and carried inland or not traded, and
        says so (catchNote). */
     const known = row => {
       const items = (row.specialties || []).slice(0, 6);

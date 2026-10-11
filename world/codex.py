@@ -826,9 +826,11 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | N
                       "Prices are relative cost indices along the recorded route to the nearest town that makes each good "
                       "(for a craft, the working its dearest input comes from; for bronze, the working it is cast at); "
                       "an outside supplier is named by that town, then the market it trades at (for a sea good "
-                      "of a coastal town whose own market is inland, the coastal market it lands its catch at). "
-                      "An inland market collects nothing from the sea; a specialty that is a sea catch says where "
-                      "it is landed, or that no coastal market is within reach to land it and it is not traded. "
+                      "of a coastal town whose own market is inland, the coastal market it lands its catch at; "
+                      "where no coastal market is within reach, the town alone, where the catch is landed and "
+                      "carried inland). An inland market collects nothing from the sea; a specialty that is a sea "
+                      "catch says where it is landed, or that no market is within reach of its town by recorded "
+                      "route and it is not traded. "
                       "Legacy worlds may use a straight-line proxy.", ""])
         for market in markets:
             sells = goods_line(market) or "little of its own"
@@ -846,8 +848,9 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | N
                 lines.append(f"  - {market['notes']}")
             # What its towns are known for, by name. Only markets have pages
             # of their own, so a town is named, not linked; a sea catch of
-            # a coastal town says where it is landed and sold, or that no
-            # coastal market is within reach to land it.
+            # a coastal town says where it is landed and sold (at the town
+            # itself, and carried inland, where no coastal market is within
+            # reach), or that no market reaches its town and it is not traded.
             for item in market.get("specialties") or []:
                 town = str(item.get("settlement_name") or "")
                 where = f"[[{town}]]" if item.get("settlement") == market.get("settlement") else town
@@ -1390,7 +1393,8 @@ def _known_for_lines(lore: dict, fid: str) -> list:
     if not item:
         return []
     # A sea catch of a coastal town whose own market lies inland: where it
-    # is landed and sold, or that it is not traded.
+    # is landed and sold (or landed at the town and carried inland), or
+    # that it is not traded.
     catch = catch_note(lore, item, lambda name: f"[[{name}]]")
     return [f"**Known for**: {specialty_line(item)}" + (f" ({catch})" if catch else "")]
 
