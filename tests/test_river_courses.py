@@ -275,3 +275,95 @@ def test_a_stand_in_hydrology_reads_each_traced_river_as_its_own_course():
     (-1, None, None, None), (None, None, None, None)])
 def test_a_course_is_named_under_the_number_its_rank_is_kept_at(index, order, limit, number):
     assert course_number(index, order, limit) == number
+
+
+def _saved_graph(model, folder):
+    from world.hydrology_export import write_hydrology_graph
+    from world.manifest import read_json
+    return read_json(write_hydrology_graph(str(folder), model), {})
+
+
+@pytest.mark.parametrize("order", [None, [2, 1, 0]])
+@pytest.mark.parametrize("fixture", [valley, coastal_lake])
+def test_the_saved_graph_numbers_and_follows_each_river_as_generation_did(tmp_path, fixture, order):
+    """A sheet drawn later from the saved world reads the traced rivers and
+    the rivers joined through their lakes as generation saved them: the same
+    numbers, each over the same stretches, cell for cell, lowest first."""
+    from types import SimpleNamespace
+    from world.hydrology_export import saved_river_records
+    from world.river_courses import course_stretches, ranked
+    model = fixture()
+    rivers, courses = saved_river_records(_saved_graph(model, tmp_path))
+    saved = SimpleNamespace(rivers=rivers, river_courses=courses)
+
+    def lettered(hydro):
+        return [(number, [list(map(int, path)) for path in course_stretches(hydro, course)])
+                for number, course in numbered_courses(hydro, order)]
+
+    assert len(rivers) == len(model.rivers) and len(courses) == len(model.river_courses)
+    assert ranked(rivers) == list(range(len(rivers)))
+    assert lettered(saved) == lettered(model)
+    assert any(len(course["members"]) > 1 or course["through_lakes"] for course in courses)
+    assert saved_river_records({}) is None
+
+
+def _saved_world(model, folder, names):
+    """The files a plate drawn after the build reads (world/deferred_atlas)."""
+    import json
+    from types import SimpleNamespace
+    from world.deferred_atlas import write_atlas_source
+    from world.hydrology_export import write_hydrology_graph
+    land = np.asarray(model.land, dtype=bool)
+    flat = np.zeros(land.shape, dtype=np.float32)
+    np.savez_compressed(
+        folder / "world_data.npz", land=land, elevation=np.asarray(model.elev, dtype=np.float32),
+        biome_id=np.where(land, 4, 0).astype(np.int16), canopy=flat,
+        is_river=np.asarray(model.is_river, dtype=bool),
+        drainage_km2=np.asarray(model.drainage_km2, dtype=np.float32),
+        lake=np.asarray(model.lake, dtype=bool), salt_pan=np.asarray(model.salt_pan, dtype=bool),
+        lake_id=np.asarray(model.lake_id, dtype=np.int32), realm=np.full(land.shape, -1, np.int16),
+        fantasy_id=np.zeros(land.shape, np.int16), fantasy_intensity=flat,
+        boundary_type=np.zeros(land.shape, np.int8))
+    (folder / "world_config.json").write_text(json.dumps(
+        {"width": W, "height": H, "radius_km": 1200.0}), encoding="utf-8")
+    (folder / "world_summary.json").write_text(json.dumps({"names": names}), encoding="utf-8")
+    empty = SimpleNamespace()
+    write_atlas_source(str(folder), model, empty, empty, empty)
+    write_hydrology_graph(str(folder), model)
+
+
+def test_a_plate_drawn_after_the_build_letters_the_rivers_a_plate_drawn_in_it_does(tmp_path):
+    """Plates drawn after the build had no river records to number and name
+    rivers by, so they drew every river and named none. They read the ones
+    generation saved, and set each name, above and below the lake, as a
+    plate drawn in the build does."""
+    from unittest import mock
+    from world import atlas, labels
+    from world.deferred_atlas import _saved_atlas_inputs
+    model = valley()
+    names = {"world": "Valley", "continents": {}, "realms": {}, "cities": {}, "ocean_sites": [],
+             "water_sites": [], "lake_sites": [], "ranges": {}, "powers": {},
+             "rivers": {"R1": "Long Water", "R3": "Side Water"}}
+    _saved_world(model, tmp_path, names)
+    inputs = _saved_atlas_inputs(str(tmp_path))
+    cfg = replace(inputs["cfg"], atlas_supersample=1, atlas_memory_guard=False, atlas_margin=False)
+    curve = labels.LabelPlacer.curve
+
+    def lettered(hydro, name):
+        placed = []
+
+        def recording(placer, pts, text, *args, **kwargs):
+            box = curve(placer, pts, text, *args, **kwargs)
+            if box:
+                placed.append(kwargs.get("key"))
+            return box
+
+        with mock.patch.object(labels.LabelPlacer, "curve", recording):
+            atlas.render_atlas(inputs["grid"], cfg, inputs["elevation"], inputs["land"], hydro,
+                               inputs["biome_id"], inputs["canopy"], str(tmp_path / name),
+                               names=names, width_px=1600, title="Valley", mode="continent", seed=7)
+        return placed
+
+    in_the_build = lettered(model, "build.png")
+    assert in_the_build == ["river Long Water", "river Long Water (2)"]
+    assert lettered(inputs["hydrology"], "later.png") == in_the_build

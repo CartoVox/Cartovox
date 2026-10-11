@@ -203,6 +203,15 @@ def _saved_atlas_inputs(world_dir: str, quality: str = "") -> dict:
         civ_source = source.get("civilization") or {}
         hydrology.river_reaches = _recourse_reaches(
             hydrology.river_reaches, grid, land, hydrology)
+        # The named rivers, as generation traced and joined them through
+        # their lakes: what a plate numbers, names and letters its rivers
+        # by. Without them a plate drawn later drew every river and named
+        # none.
+        from .hydrology_export import saved_river_records
+        rivers = saved_river_records(read_json(
+            os.path.join(world_dir, "hydrology_graph.json"), {}) or {})
+        if rivers is not None:
+            hydrology.rivers, hydrology.river_courses = rivers
         civilization = SimpleNamespace(
             cradles=list(civ_source.get("cradles") or []),
             secondary=list(civ_source.get("secondary") or []),

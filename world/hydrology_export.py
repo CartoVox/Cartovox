@@ -349,6 +349,83 @@ def saved_course_reaches_of(world_dir: str) -> dict[int, list[list[int]]]:
     return _course_reaches_at(path, tuple(stat_stamp(path)))
 
 
+def _saved_reaches(graph: dict) -> tuple[dict, dict]:
+    """The saved reaches by id, and the headwater reaches by their first cell."""
+    reaches = {int(row["id"]): row for row in graph.get("river_reaches") or []
+               if row.get("cells")}
+    heads = {int(row["cells"][0]): row for row in reaches.values()
+             if not row.get("upstream_reaches")}
+    return reaches, heads
+
+
+def _reach_cells(reaches: dict, head_reach: dict | None) -> list[int]:
+    """A headwater reach followed downstream to where its river ends, cell
+    for cell the path generation traced."""
+    cells, seen, reach = [], set(), head_reach
+    while reach is not None and int(reach["id"]) not in seen:
+        seen.add(int(reach["id"]))
+        run = [int(value) for value in reach["cells"]]
+        if cells and run and run[0] == cells[-1]:
+            run = run[1:]
+        cells.extend(run)
+        reach = reaches.get(int(reach.get("downstream_reach", -1)))
+    return cells
+
+
+def saved_river_records(graph: dict | None) -> tuple[list[dict], list[dict]] | None:
+    """The traced rivers and the named rivers through them as generation
+    saved them, in the shape world/river_courses reads (``Hydrology.rivers``
+    and ``Hydrology.river_courses``): what a sheet drawn later from the saved
+    world numbers, names and letters its rivers by.
+
+    ``rivers`` run in the order their numbers are drawn from (world/river_courses.ranked):
+    each named river's lowest traced river at its saved ``rank``, ranked by
+    its whole basin, and the traced rivers above its lakes in the places
+    left, by their own basins, largest first. Each is its headwater reach
+    followed down to where it ends. ``courses`` list each named river's
+    traced rivers by their place in ``rivers``, upper course first, as
+    generation joined them; nothing is traced or joined again. A graph
+    written without courses gives None.
+    """
+    graph = graph or {}
+    rows, mains = graph.get("river_courses"), graph.get("main_rivers")
+    if not isinstance(rows, list) or not isinstance(mains, list):
+        return None
+    rows = [row for row in rows if isinstance(row, dict) and isinstance(row.get("rank"), int)
+            and row.get("main_rivers")]
+    place = {int(row["main_rivers"][-1]): int(row["rank"]) - 1 for row in rows}
+    taken = set(place.values())
+    free = (rank for rank in range(len(mains) + len(rows)) if rank not in taken)
+    for index in sorted((index for index in range(len(mains)) if index not in place),
+                        key=lambda index: (-float(mains[index].get("drainage_km2") or 0.0), index)):
+        place[index] = next(free)
+    order = sorted((index for index in place if 0 <= index < len(mains)), key=place.__getitem__)
+    position = {index: at for at, index in enumerate(order)}
+    reaches, heads = _saved_reaches(graph)
+    rivers = []
+    for index in order:
+        row = mains[index]
+        path = _reach_cells(reaches, heads.get(int(row.get("head", -1))))
+        rivers.append({"path": np.asarray(path, dtype=np.int64),
+                       "mouth": int(row.get("mouth", path[-1] if path else -1)),
+                       "drainage_km2": float(row.get("drainage_km2") or 0.0)})
+    courses = []
+    for row in rows:
+        members = [position[int(index)] for index in row["main_rivers"] if int(index) in position]
+        if not members:
+            continue
+        lowest = rivers[members[-1]]
+        # The lowest stretch is ranked, and so numbered, by the whole river.
+        lowest["course_drainage_km2"] = float(row.get("drainage_km2") or 0.0)
+        courses.append({
+            "members": members, "path": lowest["path"], "mouth": lowest["mouth"],
+            "drainage_km2": float(row.get("drainage_km2") or 0.0),
+            "length_km": float(row.get("length_km") or 0.0),
+            "through_lakes": [int(value) for value in row.get("through_lakes") or []],
+        })
+    return rivers, courses
+
+
 def saved_main_rivers(world_dir: str, graph: dict | None = None) -> list[dict]:
     """The main stems as the styles draw them, rebuilt from the saved graph.
 
@@ -362,22 +439,7 @@ def saved_main_rivers(world_dir: str, graph: dict | None = None) -> list[dict]:
     if graph is None:
         from .manifest import read_json
         graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
-    reaches = {int(row["id"]): row for row in graph.get("river_reaches") or []
-               if row.get("cells")}
-    heads = {int(row["cells"][0]): row for row in reaches.values()
-             if not row.get("upstream_reaches")}
-
-    def course(head_reach):
-        cells, seen, reach = [], set(), head_reach
-        while reach is not None and int(reach["id"]) not in seen:
-            seen.add(int(reach["id"]))
-            run = [int(value) for value in reach["cells"]]
-            if cells and run and run[0] == cells[-1]:
-                run = run[1:]
-            cells.extend(run)
-            reach = reaches.get(int(reach.get("downstream_reach", -1)))
-        return cells
-
+    reaches, heads = _saved_reaches(graph)
     ranked = graph.get("main_rivers")
     if isinstance(ranked, list):
         rivers = []
@@ -385,7 +447,7 @@ def saved_main_rivers(world_dir: str, graph: dict | None = None) -> list[dict]:
             head = heads.get(int(row.get("head", -1)))
             if head is None:
                 continue
-            path = course(head)
+            path = _reach_cells(reaches, head)
             if not path or path[-1] != int(row.get("mouth", -2)):
                 continue
             rivers.append({"path": np.asarray(path, dtype=np.int64),
@@ -399,7 +461,7 @@ def saved_main_rivers(world_dir: str, graph: dict | None = None) -> list[dict]:
                for row in reaches.values()}
     by_mouth = {}
     for head in heads.values():
-        path = course(head)
+        path = _reach_cells(reaches, head)
         if len(path) < 6:
             continue
         length, reach, seen = 0.0, head, set()
