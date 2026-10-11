@@ -595,7 +595,7 @@ def test_the_ask_lives_on_the_edge_and_the_answer_owns_the_canvas():
     describe_start = INDEX.index('<div id="create-stage-describe"')
     stage_start = INDEX.index('<div class="candidate-stage create-stage create-framed"', describe_start)
     ask = INDEX[describe_start:stage_start]
-    answer = INDEX[stage_start:INDEX.index('<div id="create-stage-choose"', stage_start)]
+    answer = INDEX[stage_start:INDEX.index('<div id="create-stage-build"', stage_start)]
 
     assert 'id="create-tuning"' in ask, "the query belongs with the rest of the ask"
     assert 'id="create-tuning"' not in answer
@@ -672,7 +672,7 @@ def test_the_shortlist_stands_in_the_rail_beside_the_grid():
     the chosen world, its variations, Compare and Clear decisions. Nothing
     folded behind a button, nothing framed. The way on is the stage's foot."""
     stage = INDEX[INDEX.index('<div class="candidate-stage create-stage create-framed"'):]
-    stage = stage[:stage.index('<div id="create-stage-choose"')]
+    stage = stage[:stage.index('<div id="create-stage-build"')]
     head = stage[stage.index('<header class="create-stage-head candidate-stage-head">'):]
     head = head[:head.index("</header>")]
     for control in ("candidate-search-summary", "candidate-filter", "candidate-sort",

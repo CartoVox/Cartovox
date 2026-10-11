@@ -255,7 +255,6 @@ class AtlasBrowserPage:
     CREATE_STAGES = {
         "describe": "#create-stage-describe",
         "candidates": "#tab-explorer .candidate-stage",
-        "choose": "#create-stage-choose",
         "build": "#create-stage-build",
         "map": "#create-doors .create-doors-cards",
         "review": "#create-doors > #import-workshop",

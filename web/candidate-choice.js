@@ -292,32 +292,42 @@
         const host = node('create-choose');
         if (!host) return null;
         const chosen = chosenSeed();
-        const world = chosen === null ? null : results.findCandidate?.(chosen);
-        const kind = world ? 'candidate' : 'seed';
+        const foundation = state.terrainImportUpload;
+        const world = foundation || chosen === null ? null : results.findCandidate?.(chosen);
+        const kind = foundation ? 'map' : world ? 'candidate' : 'seed';
         if (host.dataset) host.dataset.chooseKind = kind;
         let subject = world;
-        if (!world) {
+        if (kind === 'seed') {
           const seed = seedValue();
           const last = state.lastPreview;
           subject = last && seed !== null && Number(last.seed) === seed ? last.data
             : view?.sharpFor?.(seed) || null;
         }
         const title = node('create-choose-title');
-        if (title) title.textContent = world ? nameOf(world) : 'Your seed';
+        if (title) title.textContent = foundation ? foundation.name || 'Your map'
+          : world ? nameOf(world) : 'Your seed';
         const image = node('create-choose-image');
         const empty = node('create-choose-empty');
-        const picture = subject?.thumbnail || '';
+        const picture = foundation
+          ? foundation.placement_data_url || foundation.preview_data_url || ''
+          : subject?.thumbnail || '';
         if (image) {
           image.hidden = !picture;
           if (picture && image.getAttribute?.('src') !== picture) image.src = picture;
-          image.alt = picture ? `Map of ${world ? nameOf(world) : 'this seed'}` : '';
+          image.alt = picture ? foundation ? 'Coastline positioned on the world'
+            : `Map of ${world ? nameOf(world) : 'this seed'}` : '';
         }
         if (empty) {
           empty.hidden = Boolean(picture);
-          empty.textContent = world ? 'Preview image expired' : 'Preview the seed to see its map';
+          empty.textContent = foundation ? 'Coastline preview unavailable'
+            : world ? 'Preview image expired' : 'Preview the seed to see its map';
         }
         const field = elements.headerSeedInput?.closest?.('.create-seed-field');
-        if (field) field.hidden = kind === 'candidate';
+        if (field) field.hidden = kind !== 'seed';
+        const seedGroup = node('create-world-seed');
+        if (seedGroup) seedGroup.hidden = Boolean(foundation);
+        const consequence = node('create-preview-consequence');
+        if (consequence) consequence.hidden = Boolean(foundation);
         const chosenRow = node('create-chosen-seed-row');
         if (chosenRow) chosenRow.hidden = kind !== 'candidate';
         const seedOut = node('create-chosen-seed');
@@ -345,14 +355,12 @@
           note.hidden = !text;
         }
         const quick = node('btn-quick-preview');
-        if (quick) quick.hidden = kind === 'candidate';
+        if (quick) quick.hidden = kind !== 'seed';
         const look = node('btn-choose-preview');
         if (look) {
           look.hidden = kind !== 'candidate';
           if (world && look.dataset) look.dataset.seed = String(world.seed);
         }
-        setStepStatus('choose', kind === 'seed' && seedValue() === null
-          ? 'Enter a whole-number seed to continue' : '');
         view?.syncChoose?.(kind, world);
         return kind;
       }

@@ -348,8 +348,8 @@
           escapeHtml(summary?.text || '')}</span></span><span class="candidate-peek-numbers">${
           escapeHtml(facts.continents ?? '—')} continents · ${escapeHtml(facts.islands)} islands · ${
           escapeHtml(facts.largest)} in the largest landmass · ${escapeHtml(facts.land)} land</span>`;
-        // Twice the card, beside it on whichever side has room; never wider
-        // than half the pane, never past its visible edge.
+        // Prefer beside the card, then above or below when the middle
+        // column leaves neither side enough room for a larger preview.
         const paneBox = pane.getBoundingClientRect();
         const cardBox = card.getBoundingClientRect();
         const width = Math.round(Math.min(cardBox.width * 2, paneBox.width * 0.56, 520));
@@ -361,9 +361,20 @@
         const cardTop = cardBox.top - paneBox.top + pane.scrollTop;
         let left = cardLeft + cardBox.width + gap;
         if (left + width > pane.scrollLeft + pane.clientWidth) left = cardLeft - width - gap;
-        left = Math.max(pane.scrollLeft, left);
         const lowest = pane.scrollTop + pane.clientHeight - height - 4;
-        const top = Math.max(pane.scrollTop + 4, Math.min(cardTop, lowest));
+        let top = Math.max(pane.scrollTop + 4, Math.min(cardTop, lowest));
+        if (left < pane.scrollLeft) {
+          left = Math.max(pane.scrollLeft, Math.min(cardLeft + (cardBox.width - width) / 2,
+            pane.scrollLeft + pane.clientWidth - width));
+          if (cardTop + cardBox.height + gap <= lowest) {
+            top = cardTop + cardBox.height + gap;
+          } else if (cardTop - height - gap >= pane.scrollTop + 4) {
+            top = cardTop - height - gap;
+          } else {
+            hidePeek();
+            return false;
+          }
+        }
         peek.style.left = `${Math.round(left)}px`;
         peek.style.top = `${Math.round(top)}px`;
         peek.classList?.toggle('is-instant', reducedMotion());
@@ -411,7 +422,7 @@
 
       /* On screen: its stage shown, and Create itself the tab in view. */
       function chooseVisible() {
-        const stage = node('create-stage-choose');
+        const stage = node('create-stage-build');
         return Boolean(stage && !stage.hidden && stage.getClientRects?.().length);
       }
 
@@ -702,7 +713,7 @@
         let subject = null;
         if (kind === 'candidate' && world) {
           subject = { seed: Number(world.seed), preset: world.preset || state.activePreset || 'balanced' };
-        } else {
+        } else if (kind === 'seed') {
           const seed = seedValue();
           if (seed !== null && seed !== undefined && Number.isFinite(Number(seed))) {
             subject = { seed: Number(seed), preset: state.activePreset || 'balanced' };
@@ -710,6 +721,11 @@
         }
         const previous = chooseSubject;
         chooseSubject = subject;
+        if (kind === 'map') {
+          const globeHost = node('create-choose-globe');
+          if (globeHost) globeHost.hidden = true;
+          globeTexture = '';
+        }
         renderNeighbours(kind === 'candidate' ? world : null);
         const key = sharpKeyFor(subject);
         if (key !== subjectKey) {

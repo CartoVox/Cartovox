@@ -62,7 +62,7 @@ def _run(script):
           'header-atlas-label-detail','header-atlas-options',
           'create-contract-inputs','brief-thesis','brief-must-have','brief-avoid',
           'btn-settings-generate','create-primary-note',
-          'create-seed-hint','create-build-seed','create-build-seed-row',
+          'create-seed-hint','create-chosen-seed','create-world-seed',
           'header-tier-choice','create-build-run','create-run-title',
           'create-run-step','create-run-clock','create-run-bar',
           'btn-create-run-details','btn-create-run-open','btn-dock-open',
@@ -207,7 +207,7 @@ def test_create_names_the_attached_foundation_map_and_can_send_it_away():
         name:controls['create-foundation-name'].textContent,
         state:controls['create-foundation-state'].textContent,
         review:controls['create-foundation-map'].classList.contains('needs-review'),
-        seedHidden:controls['create-build-seed-row'].hidden,
+        seedHidden:controls['create-world-seed'].hidden,
         contract:controls['create-contract-inputs'].textContent};
       state.terrainImportUpload.interpretation.confirmed=true;
       controller.renderContract();
@@ -220,7 +220,7 @@ def test_create_names_the_attached_foundation_map_and_can_send_it_away():
       process.stdout.write(JSON.stringify({waiting,confirmed,calls,
         model:controller.foundationMapModel(),
         hidden:controls['create-foundation-map'].hidden,
-        seedHidden:controls['create-build-seed-row'].hidden,
+        seedHidden:controls['create-world-seed'].hidden,
         contract:controls['create-contract-inputs'].textContent}));
     """)
     assert result["waiting"]["hidden"] is False
@@ -319,7 +319,7 @@ def test_one_create_commit_is_primary_as_the_workflow_advances():
     assert result["search"]["preview"] is False
     assert result["search"]["step"] == "candidates"
     assert result["choose"]["stage"] == "choose-candidate"
-    assert result["choose"]["step"] == "choose"
+    assert result["choose"]["step"] == "candidates"
     assert result["choose"]["results"] == "true"
     assert not any(result["choose"][key] for key in (
         "preview", "search", "generate", "review"))
@@ -399,12 +399,12 @@ def test_the_step_bar_opens_a_step_once_the_work_reaches_it():
         "empty": "describe",
         "described": "describe",
         "results": "describe candidates",
-        "chosen": "describe candidates choose build",
+        "chosen": "describe candidates build",
         "changed": "describe candidates",
-        "seed": "describe candidates choose build",
-        "noSeed": "describe candidates choose",
+        "seed": "describe candidates build",
+        "noSeed": "describe candidates build",
         # An invalid seed blocks the search, so its field stays reachable.
-        "invalidOnSearch": "describe candidates choose",
+        "invalidOnSearch": "describe candidates build",
         "importing": "map",
         "mapped": "map review",
         "confirmed": "map review build",
@@ -432,7 +432,7 @@ def test_selected_candidate_with_an_empty_description_can_choose_and_build():
     """)
     assert result == {
         'chosen': {'seed': 41, 'field': '41',
-                   'reachable': 'describe candidates choose build',
+                   'reachable': 'describe candidates build',
                    'stage': 'build-candidate'},
         'stale': None, 'reachable': 'describe candidates',
     }
@@ -465,7 +465,7 @@ def test_i_have_a_seed_previews_and_builds_one_world_without_a_search():
         seedField:elements.headerSeedInput.classList.contains('is-create-next-field'),
         building:controls['create-steps'].dataset.createReachable.split(' ').includes('build'),
         lead:controls['create-build-lead'].textContent,
-        seed:controls['create-build-seed'].textContent,
+        seed:elements.headerSeedInput.value,
       });
       controller.syncAction();
       const before=snapshot();
@@ -494,8 +494,8 @@ def test_i_have_a_seed_previews_and_builds_one_world_without_a_search():
     # step); previewing first is offered, not required, and Generate is
     # brass on the step that holds it.
     assert result["entered"] == {
-        "stage": "seed-preview", "preview": True, "search": False,
-        "generate": True, "path": "seed", "step": "preview", "card": True,
+        "stage": "seed-preview", "preview": False, "search": False,
+        "generate": True, "path": "seed", "step": "build", "card": True,
         "shortcut": False, "seedNote": "seed 17", "seedField": False,
         "building": True, "lead": "Your world", "seed": "17",
     }
@@ -539,7 +539,7 @@ def test_the_build_step_names_outputs_cost_and_where_the_world_is_saved():
       controller.syncAction();
       process.stdout.write(JSON.stringify({
         lead:controls['create-build-lead'].textContent,
-        seed:controls['create-build-seed'].textContent,
+        seed:elements.headerSeedInput.value,
         make:currentMake(),
         tiersHidden:controls['header-tier-choice'].hidden,
         output:controls['create-build-output'].textContent,

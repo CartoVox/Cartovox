@@ -3,7 +3,7 @@
    One header -- the route segments (Generate, Import/Draw), the step bar
    and the route's name -- over one stage per step:
 
-     search  1 Describe  2 Candidates  3 Choose  4 Build
+     search  1 Describe  2 Candidates  3 Build
      own     1 Import or draw  2 Confirm coastline  3 Build
 
    create-generation-controls.js owns the model: it publishes on
@@ -57,28 +57,27 @@
     const STEP_KEY = 'cartovox.createStep.v1';
     const ROUTE_KEY = 'cartovox.createRoute';
     /* The step bar's two lists. The known-seed path walks the search's own
-       steps: "I have a seed" opens Choose with the seed field. */
+       steps: "I have a seed" opens Build with the seed field. */
     const STEPS = Object.freeze({
-      search: Object.freeze(['describe', 'candidates', 'choose', 'build']),
+      search: Object.freeze(['describe', 'candidates', 'build']),
       own: Object.freeze(['map', 'review', 'build']),
     });
     // Which stage shows a step. The Import/Draw path's first two steps are
     // the doors and the map review, which share the Candidates stage; the
     // tab says which of the two is shown (data-create-own-step).
     const STAGE_OF = Object.freeze({
-      describe: 'describe', candidates: 'candidates', choose: 'choose',
+      describe: 'describe', candidates: 'candidates',
       build: 'build', map: 'candidates', review: 'candidates',
     });
     const STEP_NAMES = Object.freeze({
-      describe: 'Describe', candidates: 'Candidates', choose: 'Choose',
+      describe: 'Describe', candidates: 'Candidates',
       build: 'Build', map: 'Import or draw', review: 'Confirm coastline',
     });
     // Why a step ahead of the work cannot be opened yet, on hover.
     const NOT_YET = Object.freeze({
       search: Object.freeze({
         candidates: 'Find matches first',
-        choose: 'Pick a candidate or enter a seed first',
-        build: 'Choose a world with a valid seed first',
+        build: 'Pick a candidate or enter a seed first',
       }),
       own: Object.freeze({
         review: 'Bring in a map first',
@@ -382,7 +381,10 @@
         try {
           const raw = storage?.getItem?.(STEP_KEY);
           const value = raw ? JSON.parse(raw) : null;
-          return value && typeof value === 'object' ? value : null;
+          if (!value || typeof value !== 'object') return null;
+          // Older sessions stored the preview as a separate Choose step.
+          if (value.search === 'choose') value.search = 'build';
+          return value;
         } catch (_error) { return null; }
       }
 
@@ -661,6 +663,7 @@
       function go(step, options = {}) {
         const model = readModel();
         if (!step) return false;
+        if (step === 'choose') step = 'build';
         if (step === 'describe' && model.family === 'own') {
           detour = true;
         } else {
@@ -682,7 +685,7 @@
       }
 
       /* Ask for a step the work is about to reach: a search opens its
-         stage, "I have a seed" opens Choose once the controls have it. */
+         stage, "I have a seed" opens Build once the controls have it. */
       function want(step, family = 'search', focus = null) {
         wanted = { family, step, focus };
         if (restoring) delete restoring[family];
@@ -764,7 +767,7 @@
         // refuses an invalid seed, so that sends the author to the field.
         listen(node('btn-roll-batch'), 'click', () => {
           if (node('header-seed-input')?.getAttribute('aria-invalid') === 'true') {
-            go('choose');
+            go('build');
             return;
           }
           searching = true;
@@ -772,7 +775,7 @@
         });
         // A reload restoring the seed path keeps the step it was on.
         listen(node('btn-create-seed-shortcut'), 'click', () => {
-          if (!restoringSeed) want('choose', 'search', node('header-seed-input'));
+          if (!restoringSeed) want('build', 'search', node('header-seed-input'));
         });
         listen(node('btn-create-seed-exit'), 'click', () => want('describe'));
         // The review's way on, back at a coastline already confirmed.

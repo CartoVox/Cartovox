@@ -123,7 +123,7 @@
         const host = node('create-foundation-map');
         if (!host) return null;
         host.hidden = !model;
-        const seedRow = node('create-build-seed-row');
+        const seedRow = node('create-world-seed');
         if (seedRow) seedRow.hidden = Boolean(model);
         if (!model) return null;
         const name = node('create-foundation-name');
@@ -200,8 +200,8 @@
          exactly one of them, so the step line under the strip and the brass
          button are read from the same answer and cannot disagree:
 
-           search  Describe -> Candidates -> Choose -> Build
-           seed    (Choose) -> Build, on the search's own bar ("I have a seed")
+           search  Describe -> Candidates -> Build
+           seed    Build, on the search's own bar ("I have a seed")
            own     Import or draw a map -> Confirm it -> Build
 
          Previewing one seed used to be a stage of the search path, so the
@@ -258,10 +258,10 @@
       const STAGE_STEPS = Object.freeze({
         brief: 'describe',
         search: 'candidates',
-        'choose-candidate': 'choose',
+        'choose-candidate': 'candidates',
         'build-candidate': 'build',
-        seed: 'seed',
-        'seed-preview': 'preview',
+        seed: 'build',
+        'seed-preview': 'build',
         'seed-build': 'build',
         'bring-map': 'map',
         'review-map': 'review',
@@ -297,7 +297,7 @@
 
       /* Build reads the seed field, and opening a saved world writes that
          world's seed into it. While a candidate is chosen the field follows
-         the choice, so step 4 can only ever build the world on Choose. */
+         the choice, so Build always generates the world being previewed. */
       function followChosenSeed() {
         const seed = chosenSeed();
         const input = elements.headerSeedInput;
@@ -309,9 +309,9 @@
 
       /* Which steps of the bar can be opened. Going back never loses
          anything, so a step stays reachable for as long as what it shows
-         exists: the shortlist once there is one, Choose once a world is
-         chosen (a candidate, or a seed the author brought), Build once that
-         world has a valid seed. On the Import/Draw path the coastline opens
+         exists: the shortlist once there is one, Build once a world is
+         chosen (a candidate, or a seed the author brought). Its seed field
+         stays reachable while invalid. On the Import/Draw path the coastline opens
          once a map is attached, and Build once that coastline is confirmed. */
       function reachableSteps(model = primaryActionModel()) {
         if (model.path === 'own') {
@@ -327,8 +327,7 @@
         // An invalid seed blocks the search too, so the field that holds it
         // stays reachable until it is fixed.
         const seed = seedValue();
-        if (chosen || seed === null) steps.push('choose');
-        if (chosen && seed !== null) steps.push('build');
+        if (chosen || seed === null) steps.push('build');
         return steps;
       }
 
@@ -342,7 +341,7 @@
       }
 
       /* The step bar: one list per path family in the markup (the known-seed
-         path walks the search's own steps from Choose). This publishes where
+         path walks the search's own steps from Build). This publishes where
          the work is and which steps can be opened; create-workspace.js shows
          the stage and marks the step the author is on. */
       function renderSteps(model) {
@@ -401,7 +400,7 @@
 
       /* The Build sheet's head: the world it builds -- the candidate chosen
          on step 2 by name, the author's own seed, or their map -- and the
-         seed, locked, since Choose is where it changes. */
+         seed shown beside the preview. */
       function buildLead(seed, foundation) {
         if (foundation) return foundation.drawn ? 'Your drawing' : 'Your map';
         const chosen = chosenSeed();
@@ -500,8 +499,6 @@
         const foundation = foundationMapModel();
         const lead = node('create-build-lead');
         if (lead) lead.textContent = buildLead(seed, foundation);
-        const seedOut = node('create-build-seed');
-        if (seedOut) seedOut.textContent = seed === null ? '' : String(seed);
         const output = node('create-build-output');
         if (output) output.textContent = selectedOutputs();
         const cost = node('create-build-cost');
@@ -530,7 +527,8 @@
         const peak = node('create-build-memory');
         if (peak) peak.textContent = memory ? `${memory} at peak` : '';
         if (!runActive) {
-          writeStatus([MAKE_NAMES[makeValue()], time, memory].filter(Boolean).join(' · '));
+          writeStatus(seed === null ? 'Enter a whole-number seed to build'
+            : [MAKE_NAMES[makeValue()], time, memory].filter(Boolean).join(' · '));
         }
         return building;
       }
@@ -605,11 +603,9 @@
           setPrimary(button, model.target === name));
         // Generate is on Build alone, and Build is where it is the action.
         if (reachableSteps(model).includes('build')) {
-          setPrimary(elements.btnGenerateFull, true);
+          setPrimary(elements.btnQuickPreview, false);
+          setPrimary(elements.btnGenerateFull, seedValue() !== null);
         }
-        // Choose's way on wears the brass once building is what is left.
-        setPrimary(node('btn-create-to-build'), model.target === 'generate'
-          && model.path !== 'own');
         const contract = node('create-contract');
         if (contract?.dataset) contract.dataset.createPrimaryStage = model.stage;
         node('brief-thesis')?.classList?.toggle(

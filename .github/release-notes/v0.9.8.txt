@@ -862,10 +862,18 @@ recorded here before Delta V7 is released.
   every card twice a second during a search, so a click that straddled a
   redraw was lost and an open More menu closed. Cards that have not changed
   are kept as they are; only new or changed ones are drawn.
-- **All twelve candidates fit a laptop screen.** At 1280×720 the third row of
-  matches was cut off, with no way to scroll to it, once the checks label took
-  two lines. Cards are slightly more compact there, with a shorter thumbnail
-  that still shows the whole world.
+- **Larger candidate previews with room to compare.** Desktop and laptop
+  screens show three worlds per row, putting twelve matches into four rows.
+  Maps keep their full 2:1 shape and more space around them; the candidate pane
+  scrolls to later rows while the action bar stays visible. Phones retain two
+  columns, and hover previews move above or below a card when needed.
+- **Preview and build in one step.** Create now runs Describe → Candidates →
+  Build. The chosen world and nearby candidates sit beside its seed, statistics,
+  output choices and estimates, with Create always available in the footer.
+  Sketch, Quick, Full and Publication atlas retain their existing settings.
+  Known seeds and imported or drawn maps use the same final view; attached maps
+  show their own preview instead of an earlier candidate. Narrow screens stack
+  the preview and options, and saved sessions on Choose reopen on Build.
 - **A shorter route from an idea to candidates.** Describe your world keeps
   Story, Planet and Land together, with Peoples, Tongues, Tectonics, Limits and
   Advanced directly available. Section names are centred; their empty/default/
@@ -1467,6 +1475,13 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- The larger candidate grid and combined Build view passed focused layout,
+  controller, reachability and feature-preservation checks. Browser coverage
+  includes desktop and phone layouts, seed correction, imported-map previews,
+  candidate switching and restored sessions. Three application journeys passed:
+  a candidate search through a complete Quick-world build, a known-seed preview
+  with atlas options, and an imported-map flow. Public control contracts were
+  regenerated and checked; the full release gate was not rerun for these changes.
 - The full unit suite is green again. Make is registered as a routed
   workspace, the Deep Time lifecycle test expects the empty starting canvas
   the flow now opens on, and a manuscript test no longer fails when a random

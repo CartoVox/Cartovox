@@ -1226,11 +1226,8 @@
               <li data-create-step="candidates"><button type="button" id="create-step-candidates"
                   class="create-step" data-create-go="candidates"><span class="create-step-num">2</span><span
                   class="create-step-name">Candidates</span></button></li>
-              <li data-create-step="choose"><button type="button" id="create-step-choose"
-                  class="create-step" data-create-go="choose"><span class="create-step-num">3</span><span
-                  class="create-step-name">Choose</span></button></li>
               <li data-create-step="build"><button type="button" id="create-step-build"
-                  class="create-step" data-create-go="build"><span class="create-step-num">4</span><span
+                  class="create-step" data-create-go="build"><span class="create-step-num">3</span><span
                   class="create-step-name" data-i18n="Build">Build</span></button></li>
             </ol>
             <ol class="create-steps-list" data-steps-for="own" hidden>
@@ -2022,17 +2019,16 @@
               <button type="button" id="btn-create-back-candidates" class="text-btn create-stage-back"
                       data-create-back>← Back</button>
               <button type="button" id="btn-create-to-choose" class="btn btn-primary candidate-continue"
-                      data-create-go="choose" data-i18n="Continue →">Continue →</button>
+                      data-create-go="build" data-i18n="Continue →">Continue →</button>
             </div>
           </div>
-          <!-- Step 3 · Choose. The chosen world large and sharp, its
-               neighbours beneath to swap to; beside it the seed for the
-               first time, a globe of the same map and the whole fit -- or,
-               on the "I have a seed" path, the seed field in the same place. -->
-          <div id="create-stage-choose" role="region" class="create-stage create-stage-choose create-framed"
-               data-create-stage="choose" aria-labelledby="create-choose-title" hidden>
-            <header class="create-stage-head">
-              <h2 id="create-choose-title" tabindex="-1">Your seed</h2>
+          <!-- Step 3 · Preview and build. Review the chosen world on the
+               left and configure its saved output on the right. The same
+               controls serve a candidate, a known seed, or an imported map. -->
+          <div id="create-stage-build" role="region" class="create-stage create-stage-build create-framed"
+               data-create-stage="build" aria-labelledby="create-build-lead" hidden>
+            <header class="create-stage-head create-build-head">
+              <h2 id="create-build-lead" tabindex="-1" data-i18n="Build this world">Build this world</h2>
               <div class="create-stage-tools create-choose-actions">
                 <button id="btn-quick-preview" class="btn btn-ghost btn-sm"
                         aria-describedby="create-preview-consequence">Preview this seed</button>
@@ -2041,219 +2037,36 @@
                 <small id="create-preview-consequence" data-keep-note>A quick rough map · nothing is saved</small>
               </div>
             </header>
-            <div id="create-choose" class="create-choose create-frame" data-choose-kind="seed" data-preview="none">
-              <div class="create-choose-main create-frame-main">
-                <figure class="create-choose-map">
-                  <img id="create-choose-image" alt="" hidden>
-                  <img id="create-choose-sharp" class="create-choose-sharp" alt="" hidden>
-                  <figcaption id="create-choose-empty" class="create-choose-empty">Preview the seed to see its map</figcaption>
-                  <p id="create-choose-preview-state" class="create-choose-preview-state" role="status"></p>
-                </figure>
-                <!-- The world's neighbours: the rest of its set, to swap to
-                     without going back. -->
-                <section id="create-choose-neighbours" class="create-choose-neighbours"
-                         aria-labelledby="create-choose-neighbours-title" hidden>
-                  <h3 id="create-choose-neighbours-title" class="create-choose-neighbours-title">Other matches</h3>
-                  <div id="create-choose-strip" class="create-choose-strip"
-                       role="radiogroup" aria-labelledby="create-choose-neighbours-title"></div>
-                </section>
-              </div>
-              <div class="create-choose-facts create-frame-side create-frame-pane">
-                <div id="create-seed-path" class="create-seed-path"
-                     role="group" aria-labelledby="create-seed-path-title" hidden>
-                  <strong id="create-seed-path-title">Building <span id="create-seed-path-seed">this seed</span> without a search</strong>
-                  <button type="button" id="btn-create-seed-exit"
-                          class="text-btn">Search for candidates instead</button>
-                </div>
-                <div class="create-choose-seed">
-                  <label class="create-seed-field">
-                    <span data-i18n="Seed">Seed</span>
-                    <input type="number" id="header-seed-input" value="60613"
-                           min="0" max="2147483647" step="1" placeholder="60613"
-                           aria-label="World seed" aria-describedby="create-seed-hint">
-                  </label>
-                  <small id="create-seed-hint" class="create-seed-hint" role="status" aria-live="polite"></small>
-                  <div class="create-chosen-seed" id="create-chosen-seed-row" hidden>
-                    <span data-i18n="Seed">Seed</span>
-                    <output id="create-chosen-seed" class="create-chosen-seed-value"></output>
-                    <button type="button" id="btn-copy-chosen-seed" class="text-btn"
-                            aria-label="Copy the seed" data-i18n="Copy">Copy</button>
-                  </div>
-                </div>
-                <div id="create-choose-globe" class="create-choose-globe" role="img"
-                     aria-label="Globe of this map" hidden>
-                  <canvas id="create-choose-globe-canvas"></canvas>
-                </div>
-                <dl id="create-choose-figures" class="create-choose-figures"></dl>
-                <ul id="create-choose-checks" class="create-choose-checks" aria-label="Fit against the brief"></ul>
-                <ul id="create-choose-stories" class="create-choose-stories"></ul>
-                <p id="create-choose-note" class="create-choose-note" hidden></p>
-              </div>
-            </div>
-            <div class="create-stage-foot">
-              <button type="button" id="btn-create-back-choose" class="text-btn create-stage-back"
-                      data-create-back>← Back</button>
-              <button type="button" id="btn-create-to-build" class="btn btn-ghost create-stage-next"
-                      data-create-go="build" data-i18n="Continue to Build →">Continue to Build →</button>
-            </div>
-          </div>
-
-          <!-- Step 4 · Build, in the shared frame. The main area is the
-               decision -- what to make, as pictures of what each makes, and
-               for the atlas the plates to draw; the side panel is what it
-               is built from (the seed chosen on Choose, or the map
-               confirmed on Import/Draw), the brief, the cost of the choice,
-               the options and the run while it builds. Generate is the
-               action bar's brass. -->
-          <div id="create-stage-build" role="region" class="create-stage create-stage-build create-framed"
-               data-create-stage="build" aria-labelledby="create-build-lead" hidden>
-            <header class="create-stage-head create-build-head">
-              <h2 id="create-build-lead" tabindex="-1" data-i18n="Build this world">Build this world</h2>
-            </header>
             <div id="create-build-details" class="create-frame create-build-sheet">
-              <div class="create-frame-main create-frame-pane create-build-main">
-                <!-- What to make: one choice. The tier radios and the atlas
-                     switch stay the saved state; this is how an author sets
-                     them. Each picture is this world's own map at that
-                     choice's detail (tools/build_create_build_art.py). -->
-                <fieldset id="create-make" class="create-make">
-                  <legend data-tip="Any world can be rebuilt finer later">What to make</legend>
-                  <label class="create-make-option">
-                    <input type="radio" name="create-make" id="create-make-sketch" value="sketch">
-                    <span class="create-make-art"><img src="assets/create/make-sketch.webp" alt="" width="400" height="200" loading="lazy"><img class="is-light" src="assets/create/make-sketch-light.webp" alt="" width="400" height="200" loading="lazy"></span>
-                    <strong>Sketch world</strong>
-                    <span>Quarter resolution</span>
-                    <span class="create-make-cost" data-make-cost="sketch">about 30 s</span>
-                    <span class="create-make-memory" data-make-memory="sketch"></span>
-                  </label>
-                  <label class="create-make-option">
-                    <input type="radio" name="create-make" id="create-make-quick" value="quick">
-                    <span class="create-make-art"><img src="assets/create/make-quick.webp" alt="" width="400" height="200" loading="lazy"><img class="is-light" src="assets/create/make-quick-light.webp" alt="" width="400" height="200" loading="lazy"></span>
-                    <strong>Quick world</strong>
-                    <span>Half resolution</span>
-                    <span class="create-make-cost" data-make-cost="quick">about 1½ min</span>
-                    <span class="create-make-memory" data-make-memory="quick"></span>
-                  </label>
-                  <label class="create-make-option">
-                    <input type="radio" name="create-make" id="create-make-full" value="full">
-                    <span class="create-make-art"><img src="assets/create/make-full.webp" alt="" width="400" height="200" loading="lazy"><img class="is-light" src="assets/create/make-full-light.webp" alt="" width="400" height="200" loading="lazy"></span>
-                    <strong>Full world</strong>
-                    <span>Full resolution</span>
-                    <span class="create-make-cost" data-make-cost="full">about 6½ min</span>
-                    <span class="create-make-memory" data-make-memory="full"></span>
-                  </label>
-                  <label class="create-make-option" data-tip="Stop after any plate and finish later">
-                    <input type="radio" name="create-make" id="create-make-atlas" value="atlas">
-                    <span class="create-make-art"><img src="assets/create/make-atlas.webp" alt="" width="400" height="200" loading="lazy"></span>
-                    <strong>Publication atlas</strong>
-                    <span>World + illustrated plates</span>
-                    <span class="create-make-cost" data-make-cost="atlas">20–25+ min</span>
-                    <span class="create-make-memory" data-make-memory="atlas"></span>
-                  </label>
-                </fieldset>
-                <!-- The atlas: which plates to draw, as the plates, and how
-                     they are finished. Shown while the atlas is chosen. -->
-                <label class="field create-build-performance">
-                  <span>Build performance</span>
-                  <select id="header-memory-profile">
-                    <option value="standard">Standard</option>
-                    <option value="fast">Fast — use spare CPU and RAM</option>
-                    <option value="low_memory">Low memory — 720 × 360, plates deferred</option>
-                  </select>
-                  <small id="header-memory-profile-note">Fast keeps the chosen detail and runs climate seasons concurrently when memory permits. Quick and Sketch use a smaller simulation grid.</small>
-                </label>
-                <label class="field create-city-maps">
-                  <span><input id="header-city-maps" type="checkbox" checked> Generate city maps</span>
-                  <small>Draw capital and seat plans. Turn off to use your own maps; towns and lore are still generated.</small>
-                </label>
-                <div id="header-atlas-options" class="create-atlas-options">
-                  <fieldset class="tier-choice" id="header-tier-choice">
-                    <legend>World detail</legend>
-                    <label class="tier-option">
-                      <input type="radio" id="header-tier-sketch" name="header-tier" value="sketch">
-                      <span class="tier-text"><strong>Sketch</strong></span>
-                    </label>
-                    <label class="tier-option">
-                      <input type="radio" id="header-tier-quick" name="header-tier" value="quick">
-                      <span class="tier-text"><strong>Quick</strong></span>
-                    </label>
-                    <label class="tier-option">
-                      <input type="radio" id="header-tier-full" name="header-tier" value="full" checked>
-                      <span class="tier-text"><strong>Full</strong></span>
-                    </label>
-                  </fieldset>
-                  <fieldset class="create-plates">
-                    <legend>Plates</legend>
-                    <label class="create-plate"><input id="header-atlas-world" type="checkbox" checked>
-                      <img src="assets/create/plate-world.webp" alt="" width="300" height="150" loading="lazy"><span>World plate</span></label>
-                    <label class="create-plate"><input id="header-atlas-continents" type="checkbox" checked>
-                      <img src="assets/create/plate-continents.webp" alt="" width="300" height="150" loading="lazy"><span>Continent plates</span></label>
-                    <label class="create-plate"><input id="header-atlas-regions" type="checkbox" checked>
-                      <img src="assets/create/plate-regions.webp" alt="" width="300" height="150" loading="lazy"><span>Regional plates</span></label>
-                    <label class="create-plate" data-tip="One plate per drawn realm and kept child map, not per city"><input id="header-atlas-follow-regions" type="checkbox">
-                      <img src="assets/create/plate-follow.webp" alt="" width="300" height="150" loading="lazy"><span>Follow my regions</span></label>
-                  </fieldset>
-                  <div class="create-atlas-finish">
-
-                    <label>
-                      <span>World formats</span>
-                      <select id="header-atlas-world-format">
-                        <option value="projected">Current map projection</option>
-                        <option value="rectangular">Stretched rectangle</option>
-                        <option value="both">Both world formats</option>
-                      </select>
-                    </label>
-
-                    <label>
-                      <span>Plate finish</span>
-                      <select id="header-atlas-quality">
-                        <option value="draft" data-i18n="Draft">Draft</option>
-                        <option value="publication" selected>Publication</option>
-                      </select>
-                    </label>
-                    <label data-tip="Plates only; names and lore are still made">
-                      <span>Lettering</span>
-                      <select id="header-atlas-label-output">
-                        <option value="named" data-i18n="Labeled only">Labeled only</option>
-                        <option value="unlabelled" data-i18n="No labels">No labels</option>
-                        <option value="both" selected>Both versions</option>
-                      </select>
-                    </label>
-                    <label id="header-atlas-label-detail">
-                      <span>Label detail</span>
-                      <select id="header-atlas-label-profile">
-                        <option value="quiet">Quiet · overview</option>
-                        <option value="balanced" selected>Balanced</option>
-                        <option value="reference">Reference · dense</option>
-                      </select>
-                    </label>
-                    <label data-tip="Fit each regional plate to all of its region, or keep the closer view around its capital">
-                      <span>Region frame</span>
-                      <select id="header-atlas-region-frame">
-                        <option value="whole" selected>Whole region</option>
-                        <option value="close">Around capital</option>
-                      </select>
-                    </label>
-                    <label data-tip="Outline each regional plate's own region and fade the land beyond it">
-                      <span>Region border</span>
-                      <select id="header-atlas-region-outline">
-                        <option value="drawn" selected>Drawn</option>
-                        <option value="none">None</option>
-                      </select>
-                    </label>
-                    <label data-tip="Binds the drawn plates into a print-ready PDF book">
-                      <span>Bound book</span>
-                      <select id="header-atlas-edition">
-                        <option value="none" selected>Plates only</option>
-                        <option value="a4">A4 book</option>
-                        <option value="a3">A3 book</option>
-                        <option value="letter">Letter book</option>
-                      </select>
-                    </label>
+              <div id="create-choose" class="create-choose create-frame-main create-frame-pane create-build-preview" data-choose-kind="seed" data-preview="none" aria-labelledby="create-choose-title">
+                <h3 id="create-choose-title" class="sr-only">Your seed</h3>
+                <div class="create-choose-main">
+                  <figure class="create-choose-map">
+                    <img id="create-choose-image" alt="" hidden>
+                    <img id="create-choose-sharp" class="create-choose-sharp" alt="" hidden>
+                    <figcaption id="create-choose-empty" class="create-choose-empty">Preview the seed to see its map</figcaption>
+                    <p id="create-choose-preview-state" class="create-choose-preview-state" role="status"></p>
+                  </figure>
+                  <!-- The world's neighbours: the rest of its set, to swap to
+                       without going back. -->
+                  <section id="create-choose-neighbours" class="create-choose-neighbours"
+                           aria-labelledby="create-choose-neighbours-title" hidden>
+                    <h3 id="create-choose-neighbours-title" class="create-choose-neighbours-title">Other matches</h3>
+                    <div id="create-choose-strip" class="create-choose-strip"
+                         role="radiogroup" aria-labelledby="create-choose-neighbours-title"></div>
+                  </section>
+                </div>
+                <div class="create-preview-context">
+                  <div id="create-choose-globe" class="create-choose-globe" role="img"
+                       aria-label="Globe of this map" hidden>
+                    <canvas id="create-choose-globe-canvas"></canvas>
                   </div>
+                  <ul id="create-choose-checks" class="create-choose-checks" aria-label="Fit against the brief"></ul>
+                  <ul id="create-choose-stories" class="create-choose-stories"></ul>
+                  <p id="create-choose-note" class="create-choose-note" hidden></p>
                 </div>
               </div>
-              <aside class="create-frame-side create-frame-pane create-build-side" aria-label="What it builds from">
+              <aside class="create-frame-side create-frame-pane create-build-side" aria-label="World and build options">
                 <!-- The build under way: the same job the dock follows,
                      shown here while this step is on screen. -->
                 <section id="create-build-run" class="create-build-run" hidden
@@ -2270,11 +2083,169 @@
                     <button type="button" id="btn-create-run-open" class="text-btn" hidden>Open world</button>
                   </div>
                 </section>
-                <div id="create-build-seed-row" class="create-build-seed"
-                     data-tip="Chosen on Choose">
-                  <span data-i18n="Seed">Seed</span>
-                  <output id="create-build-seed"></output>
-                  <svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>
+                <div id="create-seed-path" class="create-seed-path"
+                     role="group" aria-labelledby="create-seed-path-title" hidden>
+                  <strong id="create-seed-path-title">Building <span id="create-seed-path-seed">this seed</span> without a search</strong>
+                  <button type="button" id="btn-create-seed-exit"
+                          class="text-btn">Search for candidates instead</button>
+                </div>
+                <div id="create-world-seed" class="create-choose-seed">
+                  <label class="create-seed-field">
+                    <span data-i18n="Seed">Seed</span>
+                    <input type="number" id="header-seed-input" value="60613"
+                           min="0" max="2147483647" step="1" placeholder="60613"
+                           aria-label="World seed" aria-describedby="create-seed-hint">
+                  </label>
+                  <small id="create-seed-hint" class="create-seed-hint" role="status" aria-live="polite"></small>
+                  <div class="create-chosen-seed" id="create-chosen-seed-row" hidden>
+                    <span data-i18n="Seed">Seed</span>
+                    <output id="create-chosen-seed" class="create-chosen-seed-value"></output>
+                    <button type="button" id="btn-copy-chosen-seed" class="text-btn"
+                            aria-label="Copy the seed" data-i18n="Copy">Copy</button>
+                  </div>
+                </div>
+                <dl id="create-choose-figures" class="create-choose-figures"></dl>
+                <div class="create-build-main">
+                  <!-- What to make: one choice. The tier radios and the atlas
+                       switch stay the saved state; this is how an author sets
+                       them. Each picture is this world's own map at that
+                       choice's detail (tools/build_create_build_art.py). -->
+                  <fieldset id="create-make" class="create-make">
+                    <legend data-tip="Any world can be rebuilt finer later">What to make</legend>
+                    <label class="create-make-option">
+                      <input type="radio" name="create-make" id="create-make-sketch" value="sketch">
+                      <span class="create-make-art"><img src="assets/create/make-sketch.webp" alt="" width="400" height="200" loading="lazy"><img class="is-light" src="assets/create/make-sketch-light.webp" alt="" width="400" height="200" loading="lazy"></span>
+                      <strong>Sketch world</strong>
+                      <span>Quarter resolution</span>
+                      <span class="create-make-cost" data-make-cost="sketch">about 30 s</span>
+                      <span class="create-make-memory" data-make-memory="sketch"></span>
+                    </label>
+                    <label class="create-make-option">
+                      <input type="radio" name="create-make" id="create-make-quick" value="quick">
+                      <span class="create-make-art"><img src="assets/create/make-quick.webp" alt="" width="400" height="200" loading="lazy"><img class="is-light" src="assets/create/make-quick-light.webp" alt="" width="400" height="200" loading="lazy"></span>
+                      <strong>Quick world</strong>
+                      <span>Half resolution</span>
+                      <span class="create-make-cost" data-make-cost="quick">about 1½ min</span>
+                      <span class="create-make-memory" data-make-memory="quick"></span>
+                    </label>
+                    <label class="create-make-option">
+                      <input type="radio" name="create-make" id="create-make-full" value="full">
+                      <span class="create-make-art"><img src="assets/create/make-full.webp" alt="" width="400" height="200" loading="lazy"><img class="is-light" src="assets/create/make-full-light.webp" alt="" width="400" height="200" loading="lazy"></span>
+                      <strong>Full world</strong>
+                      <span>Full resolution</span>
+                      <span class="create-make-cost" data-make-cost="full">about 6½ min</span>
+                      <span class="create-make-memory" data-make-memory="full"></span>
+                    </label>
+                    <label class="create-make-option" data-tip="Stop after any plate and finish later">
+                      <input type="radio" name="create-make" id="create-make-atlas" value="atlas">
+                      <span class="create-make-art"><img src="assets/create/make-atlas.webp" alt="" width="400" height="200" loading="lazy"></span>
+                      <strong>Publication atlas</strong>
+                      <span>World + illustrated plates</span>
+                      <span class="create-make-cost" data-make-cost="atlas">20–25+ min</span>
+                      <span class="create-make-memory" data-make-memory="atlas"></span>
+                    </label>
+                  </fieldset>
+                  <!-- The atlas: which plates to draw, as the plates, and how
+                       they are finished. Shown while the atlas is chosen. -->
+                  <label class="field create-build-performance">
+                    <span>Build performance</span>
+                    <select id="header-memory-profile">
+                      <option value="standard">Standard</option>
+                      <option value="fast">Fast — use spare CPU and RAM</option>
+                      <option value="low_memory">Low memory — 720 × 360, plates deferred</option>
+                    </select>
+                    <small id="header-memory-profile-note">Fast keeps the chosen detail and runs climate seasons concurrently when memory permits. Quick and Sketch use a smaller simulation grid.</small>
+                  </label>
+                  <label class="field create-city-maps">
+                    <span><input id="header-city-maps" type="checkbox" checked> Generate city maps</span>
+                    <small>Draw capital and seat plans. Turn off to use your own maps; towns and lore are still generated.</small>
+                  </label>
+                  <div id="header-atlas-options" class="create-atlas-options">
+                    <fieldset class="tier-choice" id="header-tier-choice">
+                      <legend>World detail</legend>
+                      <label class="tier-option">
+                        <input type="radio" id="header-tier-sketch" name="header-tier" value="sketch">
+                        <span class="tier-text"><strong>Sketch</strong></span>
+                      </label>
+                      <label class="tier-option">
+                        <input type="radio" id="header-tier-quick" name="header-tier" value="quick">
+                        <span class="tier-text"><strong>Quick</strong></span>
+                      </label>
+                      <label class="tier-option">
+                        <input type="radio" id="header-tier-full" name="header-tier" value="full" checked>
+                        <span class="tier-text"><strong>Full</strong></span>
+                      </label>
+                    </fieldset>
+                    <fieldset class="create-plates">
+                      <legend>Plates</legend>
+                      <label class="create-plate"><input id="header-atlas-world" type="checkbox" checked>
+                        <img src="assets/create/plate-world.webp" alt="" width="300" height="150" loading="lazy"><span>World plate</span></label>
+                      <label class="create-plate"><input id="header-atlas-continents" type="checkbox" checked>
+                        <img src="assets/create/plate-continents.webp" alt="" width="300" height="150" loading="lazy"><span>Continent plates</span></label>
+                      <label class="create-plate"><input id="header-atlas-regions" type="checkbox" checked>
+                        <img src="assets/create/plate-regions.webp" alt="" width="300" height="150" loading="lazy"><span>Regional plates</span></label>
+                      <label class="create-plate" data-tip="One plate per drawn realm and kept child map, not per city"><input id="header-atlas-follow-regions" type="checkbox">
+                        <img src="assets/create/plate-follow.webp" alt="" width="300" height="150" loading="lazy"><span>Follow my regions</span></label>
+                    </fieldset>
+                    <div class="create-atlas-finish">
+
+                      <label>
+                        <span>World formats</span>
+                        <select id="header-atlas-world-format">
+                          <option value="projected">Current map projection</option>
+                          <option value="rectangular">Stretched rectangle</option>
+                          <option value="both">Both world formats</option>
+                        </select>
+                      </label>
+
+                      <label>
+                        <span>Plate finish</span>
+                        <select id="header-atlas-quality">
+                          <option value="draft" data-i18n="Draft">Draft</option>
+                          <option value="publication" selected>Publication</option>
+                        </select>
+                      </label>
+                      <label data-tip="Plates only; names and lore are still made">
+                        <span>Lettering</span>
+                        <select id="header-atlas-label-output">
+                          <option value="named" data-i18n="Labeled only">Labeled only</option>
+                          <option value="unlabelled" data-i18n="No labels">No labels</option>
+                          <option value="both" selected>Both versions</option>
+                        </select>
+                      </label>
+                      <label id="header-atlas-label-detail">
+                        <span>Label detail</span>
+                        <select id="header-atlas-label-profile">
+                          <option value="quiet">Quiet · overview</option>
+                          <option value="balanced" selected>Balanced</option>
+                          <option value="reference">Reference · dense</option>
+                        </select>
+                      </label>
+                      <label data-tip="Fit each regional plate to all of its region, or keep the closer view around its capital">
+                        <span>Region frame</span>
+                        <select id="header-atlas-region-frame">
+                          <option value="whole" selected>Whole region</option>
+                          <option value="close">Around capital</option>
+                        </select>
+                      </label>
+                      <label data-tip="Outline each regional plate's own region and fade the land beyond it">
+                        <span>Region border</span>
+                        <select id="header-atlas-region-outline">
+                          <option value="drawn" selected>Drawn</option>
+                          <option value="none">None</option>
+                        </select>
+                      </label>
+                      <label data-tip="Binds the drawn plates into a print-ready PDF book">
+                        <span>Bound book</span>
+                        <select id="header-atlas-edition">
+                          <option value="none" selected>Plates only</option>
+                          <option value="a4">A4 book</option>
+                          <option value="a3">A3 book</option>
+                          <option value="letter">Letter book</option>
+                        </select>
+                      </label>
+                    </div>
+                  </div>
                 </div>
                 <!-- An imported or drawn map replaces the geography of every
                      world built from this sheet until it is removed, so the
@@ -8127,13 +8098,14 @@
           <div class="manual-grid">
             <section class="manual-section">
               <h3>Create screen</h3>
-              <p>The step bar says where you are: Describe, Candidates, Choose, Build.
+              <p>The step bar says where you are: Describe, Candidates, Build.
                  <strong>Find 12 strong matches</strong> searches a batch of previews
                  against your brief; nothing is saved. Click a candidate to choose it, or
                  compare two to six side by side. Brief constraints decide eligibility;
                  favourites and rejection reasons gently guide later searches.
                  <strong>Show 24 variations</strong> shows the neighbouring structures of
-                 the chosen one. Its seed appears on Choose. <strong>I have a seed</strong>
+                 the chosen one. Build combines its large preview, seed and statistics
+                 with the output choices and estimates. <strong>I have a seed</strong>
                  skips the search: <strong>Preview this seed</strong> evaluates that one
                  seed, and building it makes the saved world.</p>
               <p>Use <strong>Advanced settings</strong> for exact planet, climate, tectonic,

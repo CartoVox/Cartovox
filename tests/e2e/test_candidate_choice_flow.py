@@ -61,17 +61,19 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
     assert page.locator("#seed-grid .candidate-generate").count() == 0
     onward = page.locator("#btn-create-to-choose")
     assert onward.inner_text() == "Continue →" and onward.is_disabled()
-    assert page.locator("#create-step-choose").get_attribute("aria-disabled") == "true"
+    assert page.locator("#create-step-build").get_attribute("aria-disabled") == "true"
     status = page.locator('.create-actionbar-status[data-create-status="candidates"]')
     assert status.inner_text() == "Choose a world to continue"
-    # All twelve on screen at 1440x900 without the sheet or the stage
-    # scrolling; the side panel says what the set spans until one is chosen.
+    # Larger cards scroll inside the desktop main pane; the sheet and
+    # stage stay fixed. Compact layouts let the stage scroll instead.
+    page.locator('#seed-grid .candidate-card').last.scroll_into_view_if_needed()
     assert page.evaluate("""() => {
       const stage = document.querySelector('#tab-explorer .candidate-stage');
       const main = document.querySelector('.candidate-main').getBoundingClientRect();
       const last = [...document.querySelectorAll('#seed-grid .candidate-card')].pop()
         .getBoundingClientRect();
-      return stage.scrollHeight <= stage.clientHeight + 1 && last.bottom <= main.bottom
+      return (innerWidth < 900 || (stage.scrollHeight <= stage.clientHeight + 1
+        && last.bottom <= main.bottom + 1))
         && document.scrollingElement.scrollHeight <= document.scrollingElement.clientHeight + 1;
     }""")
     assert page.locator("#candidate-detail").get_attribute("data-detail") == "set"
@@ -143,18 +145,18 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
     assert page.locator("#seed-grid .candidate-card").count() == 12
     assert _chosen(page).get_attribute("data-seed") == seed
 
-    # Enter goes on: Choose shows the chosen world and its seed, first here.
+    # Enter opens Build with the chosen preview, seed and output controls.
     _chosen(page).focus()
     page.keyboard.press("Enter")
-    page.locator("#create-stage-choose").wait_for(state="visible")
-    assert _current(page) == "Choose"
+    page.locator("#create-stage-build").wait_for(state="visible")
+    assert _current(page) == "Build"
     assert page.locator("#create-choose-title").inner_text() == name
     assert page.locator("#create-chosen-seed").inner_text() == seed
     assert page.locator("#header-seed-input").input_value() == seed
     assert page.locator("#create-choose-image").is_visible()
     assert page.locator("#create-choose-checks li").count() >= 1
     assert page.locator("#btn-choose-preview").is_visible()
-    assert "btn-primary" in (page.locator("#btn-create-to-build").get_attribute("class") or "")
+    assert "btn-primary" in (page.locator("#btn-generate-full").get_attribute("class") or "")
     # The map is drawn sharp on arrival, in the soft image's box, with a
     # globe of the same map beside it.
     box = page.locator(".create-choose-map").bounding_box()
@@ -197,14 +199,12 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
     assert _chosen(page).get_attribute("data-seed") == seed
     assert onward.inner_text() == f"Continue with {name} →"
     onward.click()
-    page.locator("#create-stage-choose").wait_for(state="visible")
-    assert page.locator("#create-chosen-seed").inner_text() == seed
-    page.locator("#btn-create-to-build").click()
     page.locator("#create-stage-build").wait_for(state="visible")
+    assert page.locator("#create-chosen-seed").inner_text() == seed
     assert _current(page) == "Build"
-    # Build names the chosen world and its seed, locked: Choose changes it.
+    # Build names the chosen world and seed beside its preview.
     assert page.locator("#create-build-lead").inner_text() == name
-    assert page.locator("#create-build-seed").inner_text() == seed
+    assert page.locator("#create-chosen-seed").inner_text() == seed
 
     # A real Quick world, end to end. What to make is one choice with its
     # own time and memory; Generate is the one brass button, at the foot.

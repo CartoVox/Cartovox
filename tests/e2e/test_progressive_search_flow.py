@@ -37,7 +37,7 @@ def test_early_candidate_can_be_kept_compared_and_carried_through_completion(atl
     assert chosen.locator('.candidate-name').inner_text() == name
     assert page.locator(f'#seed-grid [data-ui-action="candidate-compare"][data-seed="{seed}"]').get_attribute('aria-pressed') == 'true'
     page.locator('#btn-create-to-choose').click()
-    page.locator('#create-stage-choose').wait_for(state='visible')
+    page.locator('#create-stage-build').wait_for(state='visible')
     assert page.locator('#create-chosen-seed').inner_text() == seed
     atlas_page.reload()
     atlas_page.open_workspace('create', 'explorer')

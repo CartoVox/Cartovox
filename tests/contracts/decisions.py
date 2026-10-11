@@ -264,12 +264,9 @@ CREATE = {
         # --- one stage per step (Delta V5 Create flow, track 1) ---------------
         # Step 1 · Describe: the brief, its reading, and the search beneath.
         "#create-stage-describe": "MODE:brief",
-        # Step 3 · Choose: the chosen candidate large, its seed (shown here
-        # first, with Copy), its fit and the quick look on the map -- or, on
-        # the "I have a seed" path, the seed field and Preview this seed.
-        "#create-stage-choose": "MODE:choose",
-        # Step 4 · Build: what a build makes and costs, the generation
-        # options, the foundation-map row while a map is attached, Generate.
+        # Step 3 · Build: the chosen world preview, seed, statistics and
+        # neighbouring candidates beside output choices and estimates.
+        # Imported maps and known seeds use this same final screen.
         "#create-stage-build": "MODE:build",
         "#composer-options": "NESTED",
         # --- the optional setup guide ----------------------------------------
@@ -339,7 +336,6 @@ CREATE = {
         # inert until the work reaches it (create-workspace.js).
         "MODE:brief": "create-step-describe",
         "MODE:candidates": "btn-roll-batch",
-        "MODE:choose": "create-step-choose",
         "MODE:build": "create-step-build",
         "MODE:mask": "history-mask-canvas",
         "MODE:playback": "btn-run-history",
@@ -545,6 +541,9 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    "id:btn-create-back-choose": "The merged Build step uses btn-create-back-build to return to Candidates or Describe.",
+    "id:btn-create-to-build": "Choose and Build share one final step; Generate is beside the preview.",
+    "id:create-step-choose": "Merged into step 3 Build, with the chosen world preview and build controls together.",
     "id:make-close": (
         "Make is a primary workspace at the author's request; leave through "
         "the workspace rail instead of closing a modal."),
@@ -633,10 +632,6 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "Delta V5 Create flow, track 2: step 2's one brass button. It names "
         "the chosen world (Continue with World C →) and stays in place, "
         "disabled with its reason, until a card is chosen."),
-    "btn-create-to-build": (
-        "Build →", "Continue to Build →",
-        "Delta V5 Create flow, track 2: Choose's way on is a button, brass "
-        "once building is what is left."),
     "candidate-taste-influence": (
         "Taste influence", "Taste",
         "Delta V5 Create, the whole-screen round (2026-10-02): the control "

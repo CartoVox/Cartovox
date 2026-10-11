@@ -582,7 +582,7 @@
       /* A card is one radio of the step's choice: the map, a short name,
          three numbers and the fit. Clicking it chooses the world. Compare,
          the favourite star and the "…" menu sit beside the radio, never in
-         it. Building is step 4's, so no card carries a build button. A note
+         it. Building is step 3's, so no card carries a build button. A note
          or a rejection is a mark with its words on hover, so every card in
          a row stays the same height; the chosen world's side panel shows
          them whole. */

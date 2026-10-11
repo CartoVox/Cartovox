@@ -196,15 +196,15 @@ def test_the_header_is_the_route_and_the_step_bar_on_one_line(page):
     assert not page.locator("#create-route").is_visible()
 
 
-def test_the_step_bar_names_four_steps_and_marks_the_current_one(page):
+def test_the_step_bar_names_three_steps_and_marks_the_current_one(page):
     steps = page.locator("#create-steps")
     assert steps.evaluate("el => el.closest('.create-strip-row')?.id") == "create-strip"
     assert page.locator('#create-steps [data-steps-for="search"]').is_visible()
     assert not page.locator('#create-steps [data-steps-for="own"]').is_visible()
     names = page.locator('#create-steps [data-steps-for="search"] .create-step-name').all_inner_texts()
-    assert names == ["Describe", "Candidates", "Choose", "Build"]
+    assert names == ["Describe", "Candidates", "Build"]
     numbers = page.locator('#create-steps [data-steps-for="search"] .create-step-num').all_inner_texts()
-    assert numbers == ["1", "2", "3", "4"]
+    assert numbers == ["1", "2", "3"]
     assert _current(page) == ["describe"]
     style = steps.evaluate("""el => { const s = getComputedStyle(el);
       return { border: s.borderTopWidth, background: s.backgroundColor }; }""")
@@ -219,8 +219,7 @@ def test_the_step_bar_names_four_steps_and_marks_the_current_one(page):
 
 def test_a_step_ahead_of_the_work_is_inert_and_says_why(page):
     for step, reason in (("candidates", "Find matches first"),
-                         ("choose", "Pick a candidate or enter a seed first"),
-                         ("build", "Choose a world with a valid seed first")):
+                         ("build", "Pick a candidate or enter a seed first")):
         button = page.locator(f"#create-step-{step}")
         assert button.get_attribute("aria-disabled") == "true", step
         assert button.get_attribute("data-tip") == reason, step
@@ -255,12 +254,12 @@ def test_each_step_opens_its_own_stage_and_going_back_keeps_everything(page):
     # Back moves focus to the stage's first meaningful control -- on
     # Describe, the story -- for anyone not using a mouse.
     assert page.evaluate("document.activeElement.id") == "brief-thesis"
-    _publish(page, "describe candidates choose build", progress="build")
-    for step in ("choose", "build"):
+    _publish(page, "describe candidates build", progress="build")
+    for step in ("build",):
         page.locator(f"#create-step-{step}").click()
         assert _shown_stage(page) == [step]
         assert _current(page) == [step]
-    assert page.locator("#btn-create-back-build").inner_text() == "← Choose"
+    assert page.locator("#btn-create-back-build").inner_text() == "← Candidates"
     # A step that stops being reachable gives way to the nearest one before.
     _publish(page, "describe candidates", progress="choose")
     assert _shown_stage(page) == ["candidates"]
@@ -292,8 +291,8 @@ def test_the_step_survives_a_reload(browser):
                  reachable="describe candidates", path="search")
     try:
         assert _shown_stage(page) == ["candidates"], "nearest step the work reaches"
-        _publish(page, "describe candidates choose build", progress="build")
-        assert _shown_stage(page) == ["choose"]
+        _publish(page, "describe candidates build", progress="build")
+        assert _shown_stage(page) == ["build"]
         page.locator("#create-step-build").click()
         saved = json.loads(page.evaluate("window.stepMemory.get('cartovox.createStep.v1')"))
         assert saved["search"] == "build"
@@ -310,8 +309,8 @@ def test_the_searches_and_the_starts_open_their_steps(page):
     # "I have a seed" opens Choose as soon as the controls take the seed path.
     page.locator("#btn-create-seed-shortcut").click()
     assert _shown_stage(page) == ["describe"]
-    _publish(page, "describe choose build", path="seed", progress="preview")
-    assert _shown_stage(page) == ["choose"]
+    _publish(page, "describe build", path="seed", progress="preview")
+    assert _shown_stage(page) == ["build"]
     assert page.locator("#header-seed-input").is_visible()
     # Deep Time stays exactly as it is: the start opens its own section.
     page.locator("#create-step-describe").click()
@@ -485,34 +484,35 @@ def test_choose_holds_the_seed_beside_its_map_and_its_preview(page):
     """On the "I have a seed" path Choose is the same view a chosen
     candidate gets: the map large, and beside it the seed (here the field),
     the facts and Preview this seed."""
-    _publish(page, "describe choose build", path="seed", progress="preview")
-    page.locator("#create-step-choose").click()
+    _publish(page, "describe build", path="seed", progress="preview")
+    page.locator("#create-step-build").click()
     seed, preview = _rect(page, "#header-seed-input"), _rect(page, "#btn-quick-preview")
     picture = _rect(page, ".create-choose-map")
     assert picture["width"] >= 600, "the world large"
     assert picture["x"] + picture["width"] <= seed["x"], "the seed beside it"
     # Preview this seed is the step's own way around it, in the head row.
-    assert page.locator("#create-stage-choose > .create-stage-head #btn-quick-preview").count() == 1
+    assert page.locator("#create-stage-build > .create-stage-head #btn-quick-preview").count() == 1
     assert preview["y"] + preview["height"] <= picture["y"]
-    assert page.locator("#btn-create-to-build").is_visible()
-    assert page.locator("#btn-create-to-build").inner_text() == "Continue to Build →"
+    assert page.locator("#btn-generate-full").is_visible()
+    assert page.locator("#create-make").is_visible()
+    assert page.locator("#btn-create-to-build").count() == 0
 
 
 def test_build_is_one_sheet_with_generate_at_its_foot(page):
     """What it builds from, the brief in a line, what to make with its
     cost, the options folded in place -- and Generate at the foot, where
     every step keeps its way on."""
-    _publish(page, "describe candidates choose build", progress="build")
+    _publish(page, "describe candidates build", progress="build")
     page.locator("#create-step-build").click()
     sheet = page.locator("#create-build-details")
     assert sheet.is_visible()
     # The shared frame: the head, the main area beside the side panel, and
     # the action bar; the stage itself never scrolls.
     assert page.locator("#create-stage-build").get_attribute("class").split().count("create-framed") == 1
-    main, side = _rect(page, ".create-build-main"), _rect(page, ".create-build-side")
+    main, side = _rect(page, ".create-build-preview"), _rect(page, ".create-build-side")
     assert side["x"] > main["x"] + main["width"]
     assert abs(side["y"] - main["y"]) < 1
-    for selector in ("#create-build-seed-row", "#create-contract-inputs", "#create-build-time",
+    for selector in ("#create-world-seed", "#create-contract-inputs", "#create-build-time",
                      "#composer-options", "#create-cost-details"):
         assert page.locator(f".create-build-side {selector}").count() == 1, selector
     order = ["#create-build-lead", "#create-make", "#btn-generate-full"]
@@ -522,11 +522,11 @@ def test_build_is_one_sheet_with_generate_at_its_foot(page):
         "el => el.scrollHeight <= el.clientHeight + 1")
     assert page.locator("#btn-generate-full").evaluate(
         "el => el.parentElement.classList.contains('create-stage-foot')")
-    # What to make: four choices on one row, none of them wrapping.
+    # Four output choices stand vertically beside the preview.
     options = page.locator(".create-make-option")
     assert options.count() == 4
     rows = {round(_rect(page, f".create-make-option:nth-of-type({n})")["y"]) for n in range(1, 5)}
-    assert len(rows) == 1
+    assert len(rows) == 4
     for name in page.locator(".create-make-option > strong").all():
         assert name.evaluate("el => el.scrollWidth <= el.clientWidth + 1"), name.inner_text()
     # The gear's options are a labelled disclosure here, not a popover.
@@ -542,15 +542,15 @@ def test_build_is_one_sheet_with_generate_at_its_foot(page):
     assert page.locator(".create-build-main .create-plate img").count() == 4
     # An attached map is named where the seed would be.
     page.evaluate("() => { document.getElementById('create-foundation-map').hidden = false;"
-                  " document.getElementById('create-build-seed-row').hidden = true; }")
+                  " document.getElementById('create-world-seed').hidden = true; }")
     assert page.locator("#create-foundation-map").is_visible()
-    assert not page.locator("#create-build-seed-row").is_visible()
-    # A run under way heads the side panel; the choice beside it stays put.
-    before = _rect(page, "#create-make")
+    assert not page.locator("#create-world-seed").is_visible()
+    # A run heads the options pane without moving the world preview.
+    before = _rect(page, ".create-choose-map")
     page.evaluate("() => { document.getElementById('create-build-run').hidden = false; }")
     run = _rect(page, "#create-build-run")
     assert run["x"] > before["x"] + before["width"]
-    assert _rect(page, "#create-make") == before
+    assert _rect(page, ".create-choose-map") == before
 
 
 def test_import_or_draw_then_confirm_then_build(page):
@@ -692,7 +692,7 @@ def test_compact_create_stacks_the_header_and_keeps_the_page_scrolling(browser):
         shown = page.evaluate("""() => [...document.querySelectorAll(
           '#create-steps [data-steps-for="search"] .create-step-name')]
           .map(name => name.getBoundingClientRect().width > 2)""")
-        assert shown == [True, False, False, False]
+        assert shown == [True, False, False]
         for control in ("btn-open-checklist",
                         "btn-roll-batch", "btn-create-seed-shortcut"):
             box = _rect(page, f"#{control}")
@@ -1144,7 +1144,8 @@ def _rows(page, selector="#seed-grid .candidate-card"):
 
 
 @pytest.mark.parametrize("width,height,across", [
-    (1440, 900, 4), (1280, 720, 4), (1000, 800, 3), (820, 1000, 3), (390, 844, 2)])
+    (1920, 1080, 3), (1440, 900, 3), (1280, 720, 3),
+    (1000, 800, 3), (820, 1000, 3), (390, 844, 2)])
 def test_twelve_and_twenty_four_fill_every_row(browser, width, height, across):
     page = _open(browser, width=width, height=height)
     try:
@@ -1187,7 +1188,7 @@ def _scrolls(page):
 def test_the_step_is_one_frame_head_main_side_and_bar(browser):
     """Step 2 on the shared frame (Delta V5, the whole-screen round): the
     head holds the search and how the grid is shown, the main area the
-    twelve -- all of them on screen at 1440x900, nothing scrolling -- the
+    twelve in four rows, scrolling within the main area when needed, the
     side panel the spread, the chosen world and the ways to more worlds,
     and the bar the way on. Type and space, no frames."""
     page = _open(browser, width=1440, height=900)
@@ -1208,12 +1209,19 @@ def test_the_step_is_one_frame_head_main_side_and_bar(browser):
         assert side["x"] >= main["x"] + main["width"], "beside"
         # One gutter between them, the frame's.
         assert abs(side["x"] - (main["x"] + main["width"]) - 24) <= 1
-        # The twelve are all on screen and nothing scrolls.
-        last = _rect(page, "#seed-grid .candidate-card:last-child")
-        assert last["y"] + last["height"] <= main["y"] + main["height"]
+        # Full-size previews keep their 2:1 shape; the fourth row scrolls
+        # into view without moving the frame's head or action bar.
+        media = _rect(page, "#seed-grid .candidate-card:first-child .card-media")
+        assert abs(media["width"] / media["height"] - 2) < .02
+        last_card = page.locator("#seed-grid .candidate-card:last-child")
+        last_card.scroll_into_view_if_needed()
+        last = last_card.bounding_box()
+        assert last["y"] + last["height"] <= main["y"] + main["height"] + 1
         assert page.locator('#seed-grid .candidate-name').evaluate_all(
             'items => items.every(el => el.clientWidth >= 60 && el.clientHeight > 0)')
-        assert _scrolls(page) == {"sheet": False, "stage": False, "panes": []}
+        scrolling = _scrolls(page)
+        assert not scrolling["sheet"] and not scrolling["stage"]
+        assert all("candidate-main" in pane for pane in scrolling["panes"])
         style = rail.evaluate(
             "el => { const s = getComputedStyle(el); return [s.borderTopWidth, s.backgroundColor]; }")
         assert style[0] == "0px" and style[1] in ("rgba(0, 0, 0, 0)", "transparent")
@@ -1368,8 +1376,8 @@ def test_a_card_under_the_pointer_shows_a_larger_look_beside_it(browser):
         assert "World B" in peek.inner_text()
         assert peek.evaluate("el => getComputedStyle(el).pointerEvents") == "none"
         # The last column opens to the left.
-        page.locator('#seed-grid .candidate-card[data-seed="1003"]').hover()
-        right = _rect(page, '#seed-grid .candidate-card[data-seed="1003"]')
+        page.locator('#seed-grid .candidate-card[data-seed="1002"]').hover()
+        right = _rect(page, '#seed-grid .candidate-card[data-seed="1002"]')
         look = _rect(page, "#candidate-peek")
         assert look["x"] + look["width"] <= right["x"]
         page.mouse.move(5, 5)
@@ -1415,14 +1423,14 @@ def test_a_card_is_one_radio_of_the_choice_and_the_way_on_names_it(browser):
         assert picks.nth(3).get_attribute("aria-checked") == "true"
         assert page.evaluate("document.activeElement.dataset.seed") == "1003"
         page.keyboard.press("ArrowDown")
-        assert picks.nth(7).get_attribute("aria-checked") == "true"
+        assert picks.nth(6).get_attribute("aria-checked") == "true"
         assert picks.nth(3).get_attribute("aria-checked") == "false"
         assert page.locator("#candidate-variations-label").inner_text() == (
-            "Show 24 variations of World H")
+            "Show 24 variations of World G")
         # Nothing moved: choosing marks the card, it does not redraw the grid.
-        before = _rect(page, "#seed-grid .candidate-card:nth-child(8)")
-        picks.nth(7).click()
-        assert _rect(page, "#seed-grid .candidate-card:nth-child(8)") == before
+        before = _rect(page, "#seed-grid .candidate-card:nth-child(7)")
+        picks.nth(6).click()
+        assert _rect(page, "#seed-grid .candidate-card:nth-child(7)") == before
         assert page.script_errors == []
     finally:
         page.close()
@@ -1469,8 +1477,8 @@ def test_choose_shows_the_chosen_world_and_its_seed_first_here(browser):
     try:
         _cards(page, selected=1002)
         page.evaluate("() => window.choice.renderChoose()")
-        _publish(page, "describe candidates choose build", progress="build")
-        page.locator("#create-step-choose").click()
+        _publish(page, "describe candidates build", progress="build")
+        page.locator("#create-step-build").click()
         assert page.locator("#create-choose-title").inner_text() == "World C"
         assert page.locator("#create-chosen-seed").inner_text() == "1002"
         assert page.locator("#btn-copy-chosen-seed").is_visible()
@@ -1551,8 +1559,8 @@ def test_a_typed_seed_gets_the_same_view_once_previewed(browser):
     try:
         _cards(page)
         page.evaluate("() => { window.previewDelay = 400; }")
-        _publish(page, "describe candidates choose build", path="seed", progress="build")
-        page.locator("#create-step-choose").click()
+        _publish(page, "describe candidates build", path="seed", progress="build")
+        page.locator("#create-step-build").click()
         page.evaluate("() => window.choice.renderChoose()")
         assert page.locator("#header-seed-input").input_value() == "60613"
         assert page.locator("#create-choose-title").inner_text() == "Your seed"
@@ -1605,8 +1613,8 @@ def test_choose_draws_the_world_sharp_in_the_soft_ones_place(browser):
     try:
         _cards(page, selected=1002)
         page.evaluate("() => { window.previewDelay = 300; }")
-        _publish(page, "describe candidates choose build", progress="build")
-        page.locator("#create-step-choose").click()
+        _publish(page, "describe candidates build", progress="build")
+        page.locator("#create-step-build").click()
         _frames(page, 2)
         host = page.locator("#create-choose")
         assert host.get_attribute("data-preview") == "loading"
@@ -1620,8 +1628,9 @@ def test_choose_draws_the_world_sharp_in_the_soft_ones_place(browser):
         page.wait_for_function("window.previewCalls.length === 2")
         calls = page.evaluate("window.previewCalls")
         assert [(call["seed"], call["width"]) for call in calls] == [(1002, 480), (1002, 720)]
-        # The whole Choose stage fits: nothing scrolls at 1440x900.
-        assert _scrolls(page) == {"sheet": False, "stage": False, "panes": []}
+        # Each pane can scroll while the stage and its action bar stay put.
+        scroll = _scrolls(page)
+        assert not scroll["sheet"] and not scroll["stage"]
         # The neighbours: the twelve, this one marked; one click swaps.
         strip = page.locator("#create-choose-strip .create-choose-neighbour")
         assert strip.count() == 12
@@ -1655,17 +1664,52 @@ def test_choose_draws_the_world_sharp_in_the_soft_ones_place(browser):
         page.close()
 
 
+@pytest.mark.parametrize("width,height", [(1280, 720), (390, 844)])
+def test_merged_build_shows_the_imported_map_instead_of_a_previous_candidate(browser, width, height):
+    page = _open(browser, width=width, height=height)
+    try:
+        _cards(page, selected=1002)
+        _publish(page, "describe candidates build", progress="build")
+        page.locator("#btn-create-to-choose").click()
+        page.wait_for_function("document.getElementById('create-choose').dataset.preview === 'sharp'")
+        _frames(page, 4)
+        before = len(page.evaluate("window.previewCalls"))
+        page.evaluate("""picture => {
+          window.candidateState.terrainImportUpload = { name: 'My coastline',
+            placement_data_url: picture, interpretation: { confirmed: true } };
+          window.choice.renderChoose();
+        }""", PIXEL)
+        _frames(page, 4)
+        assert page.locator('#create-choose').get_attribute('data-choose-kind') == 'map'
+        assert page.locator('#create-choose-image').get_attribute('src') == PIXEL
+        assert page.locator('#create-choose-image').is_visible()
+        for selector in ('#create-choose-sharp', '#create-choose-globe',
+                         '#create-choose-neighbours', '#create-world-seed',
+                         '#btn-quick-preview', '#btn-choose-preview'):
+            assert not page.locator(selector).is_visible(), selector
+        assert page.locator('#create-choose-figures dt').count() == 0
+        assert len(page.evaluate('window.previewCalls')) == before
+        assert page.locator('#btn-generate-full').is_visible()
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        page.evaluate("() => { window.candidateState.terrainImportUpload = null; window.choice.renderChoose(); }")
+        assert page.locator('#create-chosen-seed').inner_text() == '1002'
+        assert page.locator('#create-world-seed').is_visible()
+    finally:
+        page.close()
+
+
 def test_choose_fits_the_laptop_without_the_sheet_scrolling(browser):
     page = _open(browser, width=1280, height=720)
     try:
         _cards(page, selected=1002)
-        _publish(page, "describe candidates choose build", progress="build")
-        page.locator("#create-step-choose").click()
+        _publish(page, "describe candidates build", progress="build")
+        page.locator("#create-step-build").click()
         page.wait_for_function("document.getElementById('create-choose').dataset.preview === 'sharp'")
         scroll = _scrolls(page)
         assert not scroll["sheet"] and not scroll["stage"]
+        page.locator("#create-choose-neighbours").scroll_into_view_if_needed()
         picture, strip = _rect(page, ".create-choose-map"), _rect(page, "#create-choose-neighbours")
-        foot = _rect(page, "#create-stage-choose > .create-stage-foot")
+        foot = _rect(page, "#create-stage-build > .create-stage-foot")
         assert strip["y"] + strip["height"] <= foot["y"], "the neighbours above the bar"
         assert picture["width"] == pytest.approx(picture["height"] * 2, abs=2)
         assert page.script_errors == []
@@ -1680,13 +1724,13 @@ def test_arriving_on_candidates_focuses_the_chosen_card(browser):
     page = _open(browser, width=1440, height=900)
     try:
         _cards(page, selected=1002)
-        _publish(page, "describe candidates choose build", progress="build")
-        page.locator("#create-step-choose").click()
-        page.locator("#btn-create-back-choose").click()
+        _publish(page, "describe candidates build", progress="build")
+        page.locator("#create-step-build").click()
+        page.locator("#btn-create-back-build").click()
         assert page.evaluate("document.activeElement.dataset.seed") == "1002"
         page.locator("#seed-grid .candidate-pick").nth(4).click()
         page.locator("#btn-create-to-choose").click()
-        page.locator("#btn-create-back-choose").click()
+        page.locator("#btn-create-back-build").click()
         assert page.evaluate("document.activeElement.dataset.seed") == "1004"
         assert page.script_errors == []
     finally:

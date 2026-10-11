@@ -142,7 +142,7 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     assert "needed" not in setup_progress
 
     # The header is the route and the step bar, and nothing else: the seed
-    # first appears on Choose, the run's options and cost on Build.
+    # appears beside the preview and build options in the final step.
     contract = page.locator("#create-contract")
     assert contract.is_visible()
     expected_position = (
@@ -163,7 +163,7 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
 
     # Before the brief: Describe is the step, and nothing is brass.
     assert current() == "Describe"
-    for step in ("candidates", "choose", "build"):
+    for step in ("candidates", "build"):
         assert page.locator(f"#create-step-{step}").get_attribute(
             "aria-disabled") == "true", step
     # Depth choices carry their times without repeating the chosen estimate.
@@ -209,10 +209,10 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     # The reading stands beside the brief.
     page.locator("#brief-reading .thesis-reading-head").wait_for(state="visible")
 
-    # "I have a seed" opens Choose with the seed field.
+    # "I have a seed" opens the merged Build view with the seed field.
     page.locator("#btn-create-seed-shortcut").click()
-    stage("choose").wait_for(state="visible")
-    assert current() == "Choose"
+    stage("build").wait_for(state="visible")
+    assert current() == "Build"
     assert page.locator("#header-seed-input").evaluate(
         "element => document.activeElement === element")
     assert page.locator("#create-seed-path").is_visible()
@@ -221,8 +221,8 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
         has_text="Enter a whole-number seed").wait_for(state="visible")
     assert page.locator("#header-seed-input").get_attribute(
         "aria-invalid") == "true"
-    # No valid seed, no Build.
-    assert page.locator("#create-step-build").get_attribute("aria-disabled") == "true"
+    # The merged Build view keeps the invalid seed reachable for correction.
+    assert page.locator("#create-step-build").get_attribute("aria-disabled") == "false"
     page.get_by_role("button", name="Preview this seed", exact=True).click()
     assert page.locator("#header-seed-input").evaluate(
         "element => document.activeElement === element")
@@ -254,8 +254,8 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
         '#candidate-preview-context [data-open-tab="explorer"]').click()
     page.locator("#tab-explorer.active").wait_for(state="visible")
     # Back on the step the author left, with the seed they previewed.
-    stage("choose").wait_for(state="visible")
-    assert current() == "Choose"
+    stage("build").wait_for(state="visible")
+    assert current() == "Build"
     # Previewing one seed is the known-seed path: building that seed is next,
     # and the Build sheet is one statement of what it builds, what it makes
     # and costs, and where it is saved.
@@ -265,12 +265,11 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
         "#btn-quick-preview").get_attribute("class") or "")
     assert "btn-primary" not in (page.locator(
         "#btn-roll-batch").get_attribute("class") or "")
-    page.locator("#btn-create-to-build").click()
     stage("build").wait_for(state="visible")
     assert current() == "Build"
     assert page.locator("#create-build-details").is_visible()
     assert page.locator("#create-build-lead").inner_text() == "Your world"
-    assert page.locator("#create-build-seed").inner_text() == "60613"
+    assert page.locator("#header-seed-input").input_value() == "60613"
     assert page.locator("#create-contract-inputs").inner_text().startswith(
         "“A warm inner sea connects rival ports")
     page.locator("#create-build-location").filter(
@@ -289,6 +288,16 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     page.locator("#create-build-cost").filter(has_text="free").wait_for(
         state="visible")
     assert page.locator("#btn-generate-full").inner_text().strip() == "Create Quick world"
+    # Atlas settings remain reachable in the merged options pane, and
+    # switching output leaves the world preview where it was.
+    picture = page.locator('.create-choose-map').bounding_box()
+    page.locator('.create-make-option:has(#create-make-atlas)').click()
+    assert page.locator('#header-atlas-options').is_visible()
+    page.locator('#header-atlas-edition').scroll_into_view_if_needed()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    assert page.locator('.create-choose-map').bounding_box() == picture
+    page.locator('.create-make-option:has(#create-make-quick)').click()
+    assert not page.locator('#header-atlas-options').is_visible()
     typography = page.evaluate("""() => Object.fromEntries(Object.entries({
       setup:'#checklist-progress-chip',
       route:'.create-route-context',
@@ -338,19 +347,17 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     stage("build").wait_for(state="visible")
     assert current() == "Build"
 
-    # Back is a step away, and the search is one click from Choose.
+    # Back returns directly to Describe, and the seed path can reopen Build.
     page.locator("#btn-create-back-build").click()
-    stage("choose").wait_for(state="visible")
-    page.locator("#btn-create-back-choose").click()
     stage("describe").wait_for(state="visible")
     assert page.locator("#brief-thesis").input_value().startswith("A warm inner sea")
-    atlas_page.open_create_step("choose")
+    atlas_page.open_create_step("build")
     page.locator("#btn-create-seed-exit").click()
     stage("describe").wait_for(state="visible")
     assert "btn-primary" in (page.locator(
         "#btn-roll-batch").get_attribute("class") or "")
     assert not page.locator("#create-build-details").is_visible()
-    assert page.locator("#create-step-choose").get_attribute("aria-disabled") == "true"
+    assert page.locator("#create-step-build").get_attribute("aria-disabled") == "true"
     assert page.locator("#create-route-title").inner_text().endswith(
         "Writing and world building")
 
@@ -503,7 +510,7 @@ def test_an_attached_map_is_named_in_create_and_leaves_from_there(atlas_page):
     assert page.locator('#create-build-lead').inner_text() == 'Your map'
     assert page.locator('#create-foundation-name').inner_text() == 'world-relief.png'
     assert page.locator('#create-foundation-state').inner_text() == 'coastline confirmed'
-    assert not page.locator('#create-build-seed-row').is_visible()
+    assert not page.locator('#create-world-seed').is_visible()
     assert 'world-relief' not in page.locator('#create-contract-inputs').inner_text()
     assert page.locator('#btn-create-back-build').inner_text() == '← Confirm coastline'
 
