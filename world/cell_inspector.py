@@ -19,6 +19,7 @@ from .lithology import cell_reading as rock_cell_reading
 
 from .cell_data import open_cell_data
 from .biomes import BIOME_INDEX, BIOME_NAMES
+from .held_passes import crossing, crossing_text
 from .surface import BEDROCK_NAMES, SOIL_NAMES
 from .resources import RESOURCE_NAMES
 from .tectonics import BOUNDARY_NAMES
@@ -348,6 +349,7 @@ def _landmarks_near(world_dir: str, read: Any, summary: Mapping[str, Any], data:
             "id": f"settlement:pass:{index}", "domain": "settlement", "type": "pass",
             "name": str(row.get("name") or f"Pass {index}"),
             "detail": ("Held pass" + (f" · {float(height_m):,.0f} m" if height_m is not None else "")
+                       + (f" · {crossing_text(row, brief=True)}" if crossing(row) else "")
                        + away_text(km)),
             "anchor": _cell_anchor(at, shape),
             "actions": _feature_actions("pass"),

@@ -138,6 +138,13 @@ def test_story_pins_and_passes_are_offered_where_they_stand(tmp_path):
     at_pass = inspect_world_cell(str(tmp_path), *_point(32, 80))
     passes = [f for f in at_pass["editable_features"] if f["type"] == "pass"]
     assert passes and passes[0]["actions"] == ["select"] and "1,850 m" in passes[0]["detail"]
+    assert "crossing" not in passes[0]["detail"], "a pass saved before crossings were measured"
+    summary = json.loads((tmp_path / "world_summary.json").read_text())
+    summary["passes"][0].update(crossing="only practical crossing", bypass_extra_cost=None)
+    (tmp_path / "world_summary.json").write_text(json.dumps(summary))
+    measured = next(f for f in inspect_world_cell(str(tmp_path), *_point(32, 80))["editable_features"]
+                    if f["type"] == "pass")
+    assert measured["detail"].startswith("Held pass · 1,850 m · only practical crossing")
     for feature_id, cell in (("story:story_pin:edit_pin_0001", (45, 110)), ("settlement:pass:1", (32, 80)),
                              ("fantasy:place_of_power:P2", (50, 70))):
         mask, _label = selection_mask(str(tmp_path), feature_id)

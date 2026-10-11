@@ -128,7 +128,8 @@ def build_world(root: Path) -> Path:
                         {"biome": "Temperate broadleaf forest", "area_km2": 1.2e8}],
         "cradles": [capital], "secondary_centres": [second], "towns": [town],
         "passes": [{"row": 13, "col": 31, "elev_m": 2400.0, "climb_m": 1900.0, "realm": 0,
-                    "range": "M1"},
+                    "range": "M1", "crossing": "dearer alternative",
+                    "bypass_extra_cost": 0.42, "bypass_extra_length": 0.2},
                    {"row": 14, "col": 32, "elev_m": 1900.0, "climb_m": 900.0, "realm": 0,
                     "range": None}],
         "places_of_power": [{"kind": "feywood", "fantasy_id": 3, "name": "The Hollow",
@@ -491,6 +492,9 @@ def test_every_other_kind_answers_with_its_own_first_section(world: Path):
     facts = _facts(rng, "range")
     assert facts["Origin"]["value"].startswith("continental collision — two continents")
     assert facts["Passes"]["value"].startswith("2,400 m pass (1,900 m climb)")
+    # Whether another route avoids it is read from the saved pass, as measured.
+    assert facts["Passes"]["value"].endswith(", an alternative crossing costs 42% more")
+    assert "cheapest overland route round it" in facts["Passes"]["note"]
     assert facts["Snowline"]["status"] == "derived"
     assert {row["id"] for row in rng["related"]} >= {"realms:C1"}
 

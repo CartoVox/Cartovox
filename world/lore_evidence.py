@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .held_passes import range_passes
+from .held_passes import is_chokepoint, range_passes
 from .lore_status import field_status
 from .measurements import label_adjacency, spherical_midpoint
 from .transport_facts import transport_records, transport_features, validate_transport_source
@@ -139,11 +139,16 @@ def check_saved_lore(world_dir):
                     if not isinstance(feature, dict) or "held_passes" not in feature:
                         continue
                     counts["held_pass_records"] += 1
-                    expected = len(range_passes(passes, str(feature.get("id") or ""),
-                                                (height, width)))
-                    if feature["held_passes"] != expected:
+                    held = [row for row, _lat, _lon in range_passes(
+                        passes, str(feature.get("id") or ""), (height, width))]
+                    if feature["held_passes"] != len(held):
                         issues.append(f"{realm['id']} held passes near {feature.get('name')} "
                                       "disagree with the saved passes")
+                    # So is how many of them were measured as chokepoints.
+                    if ("chokepoint_passes" in feature and feature["chokepoint_passes"]
+                            != sum(is_chokepoint(row) for row in held)):
+                        issues.append(f"{realm['id']} chokepoint passes near "
+                                      f"{feature.get('name')} disagree with the saved passes")
     except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, OverflowError) as error:
         issues.append(f"Geographic evidence cannot be checked: {error}")
     return InvariantResult("lore.geographic_evidence", "error" if issues else "pass",

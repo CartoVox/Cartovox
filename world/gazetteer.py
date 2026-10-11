@@ -2948,11 +2948,17 @@ def _range_dossier(world: _World, fid: str) -> Dict[str, Any]:
         _fact("Typical height", _m(row.get("mean_elev_m"))),
         _fact("Origin", f"{origin}" + (f" — {how}" if how else ""), DERIVED),
     ]
-    from .held_passes import range_passes, range_reach_km
+    from .held_passes import crossing, crossing_text, range_passes, range_reach_km
     radius = range_reach_km(row)
     passes = range_passes(world.summary.get("passes") or [], fid, _grid_shape(world))
     if passes:
-        facts.append(_fact("Passes", "; ".join(f"{_m(pas.get('elev_m'))} pass ({_m(pas.get('climb_m'))} climb) at {_coord(plat, plon)}" for pas, plat, plon in passes[:5]), DERIVED))
+        facts.append(_fact("Passes", "; ".join(
+            f"{_m(pas.get('elev_m'))} pass ({_m(pas.get('climb_m'))} climb) at "
+            f"{_coord(plat, plon)}, {crossing_text(pas)}"
+            for pas, plat, plon in passes[:5]), DERIVED,
+            "each pass closed and the cheapest overland route round it solved on the "
+            "terrain cost the roads were built on"
+            if any(crossing(pas) for pas, _lat, _lon in passes[:5]) else ""))
     else:
         facts.append(_fact("Passes", "no road crosses it at a held pass; crossings are the writer's to place", PROMPT))
     snowline = None

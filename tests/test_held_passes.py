@@ -151,14 +151,55 @@ def _forge(passes):
                      None, None, settle, stats)
 
 
-def test_realm_prose_counts_the_ranges_held_passes_or_leaves_the_crossing_open():
-    held = _forge([{"row": 1, "col": 0, "elev_m": 1500.0, "climb_m": 900.0, "range": "M1"},
-                   {"row": 1, "col": 1, "elev_m": 1400.0, "climb_m": 800.0, "range": "M9"}])
-    realm = held._generate_realms([])[0]
-    assert realm["strategic_vulnerability"] == (
-        "Roads across [[Gate Range]] climb through 1 held pass, each a col between higher ground.")
+_GATE = {"row": 1, "col": 0, "elev_m": 1500.0, "climb_m": 900.0, "range": "M1"}
+_ELSEWHERE = {"row": 1, "col": 1, "elev_m": 1400.0, "climb_m": 800.0, "range": "M9",
+              "crossing": ONLY_CROSSING, "bypass_extra_cost": None, "bypass_extra_length": None}
+
+
+@pytest.mark.parametrize("measured,chokepoints,expected", [
+    ({"crossing": ONLY_CROSSING, "bypass_extra_cost": None, "bypass_extra_length": None}, 1,
+     "Roads across [[Gate Range]] climb through 1 held pass, the only practical crossing for "
+     "its road: no overland route goes round it for less than twice the cost."),
+    ({"crossing": DEARER_CROSSING, "bypass_extra_cost": 0.418, "bypass_extra_length": 0.0}, 0,
+     "Roads across [[Gate Range]] climb through 1 held pass; going round it by another "
+     "crossing costs 42% more."),
+    ({"crossing": BYPASSED, "bypass_extra_cost": 0.06, "bypass_extra_length": 0.08}, 0,
+     "Roads across [[Gate Range]] climb through 1 held pass, but it is easily bypassed: "
+     "another crossing costs 6% more."),
+    ({}, 0,
+     "Roads across [[Gate Range]] climb through 1 held pass, a col between higher ground; "
+     "whether another route avoids it was not measured."),
+])
+def test_realm_prose_calls_a_pass_a_chokepoint_only_where_it_was_measured_as_one(
+        measured, chokepoints, expected):
+    # The pass of another range is not counted, chokepoint though it is.
+    realm = _forge([{**_GATE, **measured}, _ELSEWHERE])._generate_realms([])[0]
+    assert realm["strategic_vulnerability"] == expected
     mountain = next(row for row in realm["pressures"]["nearby_features"] if row["id"] == "M1")
-    assert mountain["held_passes"] == 1
+    assert (mountain["held_passes"], mountain["chokepoint_passes"]) == (1, chokepoints)
+
+
+def test_realm_prose_counts_the_chokepoints_among_several_passes():
+    passes = [{**_GATE, "crossing": ONLY_CROSSING},
+              {**_GATE, "col": 1, "crossing": BYPASSED, "bypass_extra_cost": 0.1},
+              {**_GATE, "col": 2, "crossing": DEARER_CROSSING, "bypass_extra_cost": 0.5}]
+    realm = _forge(passes)._generate_realms([])[0]
+    assert realm["strategic_vulnerability"] == (
+        "Roads across [[Gate Range]] climb through 3 held passes; 1 of them is the only "
+        "practical crossing for its road, with no overland route round for less than "
+        "twice the cost.")
+    assert range_crossings_text("Gate Range", passes[1:]) == (
+        "Roads across [[Gate Range]] climb through 2 held passes; another crossing avoids "
+        "each, for at most 50% more.")
+    assert range_crossings_text("Gate Range", passes[1:2] * 2) == (
+        "Roads across [[Gate Range]] climb through 2 held passes, but all are easily "
+        "bypassed: another crossing avoids each for at most 10% more.")
+    assert range_crossings_text("Gate Range", passes[1:] + [_GATE]) == (
+        "Roads across [[Gate Range]] climb through 3 held passes; another crossing avoids "
+        "each of the 2 measured for at most 50% more, and 1 was not measured.")
+
+
+def test_realm_prose_leaves_the_crossing_open_where_no_road_crosses_at_a_pass():
 
     none = _forge([])._generate_realms([])[0]
     assert "small number of passes" not in none["strategic_vulnerability"]
@@ -168,15 +209,20 @@ def test_realm_prose_counts_the_ranges_held_passes_or_leaves_the_crossing_open()
                 if row["id"] == "M1")["held_passes"] == 0
 
 
-@pytest.mark.parametrize("held,expected", [
-    (2, "the mapped proximity of Gate Range and the 2 held passes its roads cross"),
-    (0, "the mapped proximity of Gate Range; usable passes are not recorded"),
+@pytest.mark.parametrize("held,chokepoints,expected", [
+    (2, None, "the mapped proximity of Gate Range and the 2 held passes its roads cross."),
+    (2, 1, "the mapped proximity of Gate Range and the 2 held passes its roads cross, 1 of "
+           "them the only practical crossing for its road."),
+    (2, 0, "the mapped proximity of Gate Range and the 2 held passes its roads cross, none "
+           "of them measured as a chokepoint."),
+    (0, None, "the mapped proximity of Gate Range; usable passes are not recorded"),
 ])
-def test_government_frontier_options_cite_the_recorded_passes(held, expected):
+def test_government_frontier_options_cite_the_recorded_passes(held, chokepoints, expected):
     import json
     realm = {"capital": "Ash", "neighbours": [], "pressures": {"nearby_features": [
         {"id": "M1", "name": "Gate Range", "distance_km": 200,
-         **({"held_passes": held} if held else {})}]}}
+         **({"held_passes": held} if held else {}),
+         **({"chokepoint_passes": chokepoints} if chokepoints is not None else {})}]}}
     LoreForge._enrich_government_alternatives([realm], {"routes": [], "resources": []})
     assert expected in json.dumps(realm["government_alternatives"])
 
@@ -193,7 +239,9 @@ def test_saved_lore_check_recounts_a_realms_held_passes(tmp_path):
     forge.settle.land = np.ones((4, 8), bool)
     forge.names["ranges"] = {"M1": "Gate Range"}
     ranges = [{"length_km": 2000.0, "area_km2": 1.0e5, "centroid": "22.5°N 157.5°W"}]
-    passes = [{"row": 1, "col": 0, "elev_m": 1500.0, "climb_m": 900.0, "range": "M1"}]
+    passes = [{"row": 1, "col": 0, "elev_m": 1500.0, "climb_m": 900.0, "range": "M1",
+               "crossing": ONLY_CROSSING, "bypass_extra_cost": None,
+               "bypass_extra_length": None}]
     forge.stats.update(mountain_ranges=ranges, passes=passes)
     realms = forge._generate_realms([])
     lore = {"geographic_evidence_version": 1, "realms": realms,
@@ -208,6 +256,13 @@ def test_saved_lore_check_recounts_a_realms_held_passes(tmp_path):
                    SimpleNamespace(), forge.civ, None, forge.settle, forge.names)
     result = check_saved_lore(tmp_path)
     assert result.status == "pass" and result.evidence["held_pass_records"] >= 1, result
+    # The chokepoint count is derived from the saved measurement too.
+    summary["passes"] = [{**passes[0], "crossing": BYPASSED, "bypass_extra_cost": 0.1}]
+    (tmp_path / "world_summary.json").write_text(json.dumps(summary))
+    result = check_saved_lore(tmp_path)
+    assert result.status == "error"
+    assert any("chokepoint passes near Gate Range" in issue
+               for issue in result.evidence["issues"])
     summary["passes"] = []
     (tmp_path / "world_summary.json").write_text(json.dumps(summary))
     result = check_saved_lore(tmp_path)

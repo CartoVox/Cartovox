@@ -15,6 +15,7 @@ import numpy as np
 
 from .biomes import BIOME_NAMES
 from .civilization import COLD_MARGIN
+from .held_passes import is_chokepoint, range_crossings_text
 from .measurements import label_adjacency, label_border_samples, spherical_distance_km, spherical_midpoint
 
 
@@ -472,10 +473,11 @@ class LoreForge:
                 + f". About {share:.1f}% of the world's land is in reach."
             )
             # Only what the map records: a pass is a col a generated road
-            # crosses, and wells or caravan stages are not modelled at all.
+            # crosses, a chokepoint only where it was measured as the only
+            # practical crossing, and wells or caravan stages are not
+            # modelled at all.
             if held:
-                vuln = (f"Roads across [[{mountain['name']}]] climb through {len(held)} held "
-                        f"pass{'es' if len(held) != 1 else ''}, each a col between higher ground.")
+                vuln = range_crossings_text(mountain["name"], [row for row, _lat, _lon in held])
             elif desert and desert["distance_km"] <= 1200:
                 vuln = (f"Crossing [[{desert['name']}]] would depend on wells and caravan "
                         "stages, which the map does not record.")
@@ -524,8 +526,9 @@ class LoreForge:
                     "nearby_features": [
                         {"id": feature["id"], "name": feature["name"],
                          "distance_km": feature["distance_km"],
-                         **({"held_passes": len(held)} if feature is mountain
-                            and mountain["distance_km"] <= 1200 else {})}
+                         **({"held_passes": len(held),
+                             "chokepoint_passes": sum(is_chokepoint(row) for row, _lat, _lon in held)}
+                            if feature is mountain and mountain["distance_km"] <= 1200 else {})}
                         for feature in local_features
                     ],
                 },
@@ -849,9 +852,14 @@ class LoreForge:
                 frontier_type, frontier_title = "Pass Wardenship", "Pass Warden"
                 frontier_opening = f"The approaches toward {mountain['name']}"
                 held = int(mountain.get("held_passes") or 0)
+                choke = mountain.get("chokepoint_passes")
+                measured = ("" if choke is None else
+                            ", none of them measured as a chokepoint" if not choke else
+                            f", {int(choke)} of them the only practical crossing for "
+                            f"{'its road' if int(choke) == 1 else 'their roads'}")
                 frontier_constraint = (
                     f"the mapped proximity of {mountain['name']} and the {held} held "
-                    f"pass{'es' if held != 1 else ''} its roads cross" if held else
+                    f"pass{'es' if held != 1 else ''} its roads cross{measured}" if held else
                     f"the mapped proximity of {mountain['name']}; usable passes are not recorded")
             elif desert:
                 frontier_type, frontier_title = "Dry March Compact", "March Speaker"

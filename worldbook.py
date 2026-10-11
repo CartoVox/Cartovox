@@ -13,7 +13,8 @@ from world.measurements import MEASUREMENT_VERSION, area_mean
 from world.labels import component_interior_points
 from world.names import resolve_hearth_display_names
 from world.political_presentation import NO_REALMS_YET
-from world.settlement import PASS_FLANK_REACH_KM, PASS_FLANK_RISE_M
+from world.settlement import (PASS_BYPASS_APPROACH_RADII, PASS_BYPASS_EASY_EXTRA,
+                              PASS_FLANK_REACH_KM, PASS_FLANK_RISE_M)
 from world.tectonics import (BOUNDARY_NAMES, COLLIDE, SUBDUCT, ARC, RIFT,
                              RIDGE, TRANSFORM)
 
@@ -850,23 +851,41 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                  "symbol.\n")
     forts = list(getattr(settle, "forts", []) or []) if settle is not None else []
     if forts:
-        from world.held_passes import attribute_passes
+        from world.held_passes import (BYPASSED, DEARER_CROSSING, ONLY_CROSSING,
+                                       attribute_passes, crossing, crossing_text,
+                                       detour_limit)
         attribute_passes(forts, range_cells, grid)
         stats["passes"] = forts
+        reach_km = max(PASS_FLANK_REACH_KM, 2.0 * float(grid.dlat_km))
+        tally = {kind: sum(crossing(f) == kind for f in forts)
+                 for kind in (ONLY_CROSSING, DEARER_CROSSING, BYPASSED, None)}
         s.append(f"\n**Held passes** — {len(forts)} places where a road crosses between "
                  "higher ground. Each is a high point of a solved least-cost route that "
                  f"tops {cfg.pass_min_elev_m:,.0f} m, climbs at least "
                  f"{cfg.pass_min_climb_m:,.0f} m from its lower approach, and has land "
                  f"rising at least {PASS_FLANK_RISE_M:,.0f} m on both sides within "
                  f"{PASS_FLANK_REACH_KM:,.0f} km; the plates put a keep on each one. "
-                 "Whether another route could avoid a pass is not tested.\n")
+                 "Each pass was then closed, with the ground across the road out to "
+                 f"{reach_km:,.0f} km either side of the col, and the cheapest overland "
+                 "route between the road's approaches (the road "
+                 f"{PASS_BYPASS_APPROACH_RADII * reach_km:,.0f} km either side of the col, "
+                 "or its ends where nearer) solved on the terrain cost the roads were "
+                 f"built on: {tally[ONLY_CROSSING]} {'is' if tally[ONLY_CROSSING] == 1 else 'are'} "
+                 "the only practical crossing, with no route round for less than "
+                 f"{detour_limit()} the cost; {tally[DEARER_CROSSING]} "
+                 f"{'has' if tally[DEARER_CROSSING] == 1 else 'have'} a dearer alternative; "
+                 f"and {tally[BYPASSED]} {'is' if tally[BYPASSED] == 1 else 'are'} easily "
+                 f"bypassed, with another crossing for at most {PASS_BYPASS_EASY_EXTRA:.0%} more"
+                 + (f"; {tally[None]} could not be measured" if tally[None] else "")
+                 + ".\n")
         frows = [[f"P{i}", fmt_coord(float(grid.lat2d_deg[f['row'], f['col']]),
                                      float(grid.lon2d_deg[f['row'], f['col']])),
                   f"{f['elev_m']:,.0f} m", f"{f['climb_m']:,.0f} m",
-                  ((names or {}).get("ranges") or {}).get(f.get("range")) or f.get("range") or "—"]
+                  ((names or {}).get("ranges") or {}).get(f.get("range")) or f.get("range") or "—",
+                  crossing_text(f, brief=True)]
                  for i, f in enumerate(forts, 1)]
-        s.append(_table(["#", "position", "summit", "climb from the lower approach", "range"],
-                        frows))
+        s.append(_table(["#", "position", "summit", "climb from the lower approach", "range",
+                         "if it is closed"], frows))
 
     s.append(
         "\n**Reading the pattern for lore.** River-valley irrigation sites produce "
