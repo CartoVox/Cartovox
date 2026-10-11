@@ -122,6 +122,14 @@ def test_genuinely_nearer_water_is_named_alongside_the_coast():
         row["value"] for row in question["measured_evidence"]}
 
 
+def test_a_capital_on_its_river_stands_on_it_rather_than_0_km_from_it():
+    """A river is measured to its course, so a capital can lie on it."""
+    question = _water_question(coast_km=334, features=[
+        {"id": "R21", "name": "The Nebunakhla", "distance_km": 0}])
+    assert "it stands on The Nebunakhla, and the coast is about 334 km away" in question["why_now"]
+    assert "about 0 km" not in question["why_now"]
+
+
 def test_a_realm_with_no_named_water_still_gets_a_measured_question():
     question = _water_question(coast_km=118, features=[])
     assert "the coast is about 118 km away" in question["why_now"]

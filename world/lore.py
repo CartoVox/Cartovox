@@ -304,6 +304,9 @@ class LoreForge:
             lo = float(match.group(3)) * (1 if match.group(4) == "E" else -1)
             return la, lo
 
+        # A river is as near as its course, not its mouth: a capital on its
+        # upper reaches, above a lake it runs through, lies on it.
+        courses = self._river_course_points() if bucket == "rivers" else {}
         best = None
         for index, rec in enumerate(recs[:max(limit, len(named))], 1):
             # A measured record carries the number that names it; a kept
@@ -311,7 +314,8 @@ class LoreForge:
             if isinstance(rec.get("rank"), int):
                 index = rec["rank"]
             name = named.get(f"{prefix}{index}")
-            point = coord(rec)
+            course = courses.get(index)
+            point = self._nearest_point(lat, lon, course) if course is not None else coord(rec)
             if not name or point is None:
                 continue
             distance = spherical_distance_km((lat, lon), point, self.radius_km)
@@ -321,6 +325,47 @@ class LoreForge:
             return {"distance_km": round(best[0]), "name": best[1],
                     "id": best[2], "measurement": best[3]}
         return None
+
+    def _river_course_points(self):
+        """Each named river's course by number, as (latitudes, longitudes):
+        the cells of every traced stretch of it, above the lakes it runs
+        through as below them (world/river_courses). Empty for a hydrology
+        that carries no traced rivers, whose rivers are measured at their
+        recorded mouths."""
+        cached = getattr(self, "_course_points", None)
+        if cached is not None:
+            return cached
+        self._course_points = {}
+        traced = list(getattr(self.hydro, "rivers", None) or [])
+        grid = getattr(self.hydro, "g", None)
+        numbers = {int(key[1:]) for key in (self.names.get("rivers") or {})
+                   if str(key)[1:].isdigit()}
+        if not traced or grid is None or not numbers:
+            return self._course_points
+        from .river_courses import course_stretches, numbered_courses
+        lat = np.asarray(grid.lat2d_deg, dtype=float).reshape(-1)
+        lon = np.asarray(grid.lon2d_deg, dtype=float).reshape(-1)
+        order = (self.names.get("feature_order") or {}).get("rivers")
+        for number, course in numbered_courses(self.hydro, order):
+            if number > max(numbers):
+                break
+            if number not in numbers:
+                continue
+            cells = np.unique(np.concatenate([np.asarray(path, dtype=np.int64).reshape(-1)
+                                              for path in course_stretches(self.hydro, course)]))
+            if cells.size:
+                self._course_points[number] = (lat[cells], lon[cells])
+        return self._course_points
+
+    @staticmethod
+    def _nearest_point(lat, lon, course):
+        """The point of a course nearest (lat, lon), in degrees."""
+        lats, lons = np.radians(course[0]), np.radians(course[1])
+        here, there = math.radians(float(lat)), math.radians(float(lon))
+        chord = (np.sin((lats - here) / 2.0) ** 2
+                 + math.cos(here) * np.cos(lats) * np.sin((lons - there) / 2.0) ** 2)
+        nearest = int(np.argmin(chord))
+        return float(course[0][nearest]), float(course[1][nearest])
 
     def _held_passes(self, feature):
         """The held passes the Worldbook attributed to a named range."""
@@ -854,9 +899,11 @@ class LoreForge:
                 f"{'touches' if route_count == 1 else 'touch'} "
                 f"{realm.get('capital')}"
             )
+            # Measured to the river's course, a capital can stand on it.
             river_fact = (
-                f"{river['name']} lies about {river['distance_km']:,} km from "
-                f"{realm.get('capital')}" if river else
+                (f"{realm.get('capital')} stands on {river['name']}" if not river['distance_km'] else
+                 f"{river['name']} lies about {river['distance_km']:,} km from "
+                 f"{realm.get('capital')}") if river else
                 "no named river lies within the local-feature radius")
             shore = shore_km(pressure)
             coast_fact = (
@@ -1305,7 +1352,11 @@ class LoreForge:
             water_feature = min(water_candidates, key=_distance_km, default=None)
             if water_feature is not None and (shore is None or _distance_km(water_feature) > shore):
                 water_feature = None
-            if water_feature is not None:
+            if water_feature is not None and not round(_distance_km(water_feature)):
+                water_relation = (
+                    f"; it stands on {water_feature['name']}, and the coast is about "
+                    f"{coast_distance:,} km away")
+            elif water_feature is not None:
                 water_relation = (
                     f"; {water_feature['name']} lies about "
                     f"{round(_distance_km(water_feature)):,} km away, nearer than "

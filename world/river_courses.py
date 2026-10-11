@@ -162,6 +162,16 @@ def course_numbers(hydro: Any, order: Optional[Sequence[int]] = None) -> Dict[in
     return {place[id(course)]: number for number, course in numbered_courses(hydro, order)}
 
 
+def course_stretches(hydro: Any, course: Dict[str, Any]) -> List[Any]:
+    """The paths of a course's traced rivers, lowest first: the river that
+    reaches its end, then the stretch above each lake it runs through, going
+    up. A course with no record of its traced rivers is its own path."""
+    traced = list(getattr(hydro, "rivers", None) or [])
+    paths = [traced[member]["path"] for member in reversed(course.get("members") or [])
+             if 0 <= member < len(traced)]
+    return paths or [course["path"]]
+
+
 def upper_courses(hydro: Any) -> set:
     """Traced rivers that are the upper course of a river running through a lake."""
     return {member for course in river_courses(hydro) for member in (course.get("members") or [])[:-1]}

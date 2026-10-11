@@ -273,6 +273,11 @@ def test_government_alternatives_cite_all_five_measured_dimensions():
         assert fact in rendered
     assert "account for the mapped proximity of Gate Range; usable passes are not recorded" \
         in rendered
+    # Measured to its course, a river can run through the capital itself.
+    realm["pressures"]["nearby_features"][0]["distance_km"] = 0
+    forge._enrich_government_alternatives([realm], trade)
+    rendered = json.dumps(realm["government_alternatives"])
+    assert "Fordhaven stands on Aster River" in rendered and "about 0 km" not in rendered
 
 
 @pytest.mark.parametrize("harbours", [0, 2])

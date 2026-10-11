@@ -40,6 +40,36 @@ def test_lore_feature_story_and_question_distances_use_one_planet(radius):
         math.pi * radius / 90)
 
 
+def test_lore_measures_a_river_to_its_course_through_its_lakes_not_to_its_mouth():
+    """A capital on a river's upper course, above the lake it runs through,
+    lies on that river; measured to the mouth it was thousands of km away."""
+    grid = Grid(72, 36, 6371.0)
+    row = 10
+    lower = np.array([row * 72 + col for col in range(35, 9, -1)], dtype=np.int64)
+    upper = np.array([row * 72 + col for col in range(62, 40, -1)], dtype=np.int64)
+    rivers = [{"path": lower, "drainage_km2": 9.0e5, "mouth": int(lower[-1])},
+              {"path": upper, "drainage_km2": 6.0e5, "mouth": int(upper[-1])}]
+    hydro = SimpleNamespace(g=grid, rivers=rivers, river_courses=[
+        {"members": [1, 0], "path": lower, "drainage_km2": 9.0e5}])
+    mouth = (float(grid.lat2d_deg[row, 10]), float(grid.lon2d_deg[row, 10]))
+    capital = (float(grid.lat2d_deg[row, 55]), float(grid.lon2d_deg[row, 55]))
+    stats = {"planet": {"radius_km": 6371.0}, "rivers": [
+        {"rank": 1, "mouth": f"{abs(mouth[0]):.2f}°{'N' if mouth[0] >= 0 else 'S'} "
+                             f"{abs(mouth[1]):.2f}°{'E' if mouth[1] >= 0 else 'W'}"}]}
+    names = {"rivers": {"R1": "Long Water"}}
+    on_course = LoreForge(1, names, None, hydro, None, None, stats)._nearest_named(*capital, "rivers")
+    at_mouth = LoreForge(1, names, None, None, None, None, stats)._nearest_named(*capital, "rivers")
+    assert on_course["id"] == at_mouth["id"] == "R1"
+    assert on_course["distance_km"] == 0
+    assert at_mouth["distance_km"] == round(spherical_distance_km(capital, mouth, 6371.0)) > 3000
+    # Beside the course, it is as far as the nearest stretch of it.
+    beside = (float(grid.lat2d_deg[row + 2, 50]), float(grid.lon2d_deg[row + 2, 50]))
+    expected = spherical_distance_km(beside, (float(grid.lat2d_deg[row, 50]),
+                                              float(grid.lon2d_deg[row, 50])), 6371.0)
+    assert LoreForge(1, names, None, hydro, None, None, stats)._nearest_named(
+        *beside, "rivers")["distance_km"] == round(expected)
+
+
 def test_midpoints_follow_the_sphere_and_do_not_invent_an_antipodal_location():
     midpoint = spherical_midpoint((60, -60), (60, 60))
     assert midpoint[0] == pytest.approx(math.degrees(math.atan(2 * math.sqrt(3))))
