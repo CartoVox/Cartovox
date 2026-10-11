@@ -2653,7 +2653,7 @@ body.cmdk-open .ui-tip { display: none; }
   flex-wrap: wrap; flex: 0 0 auto; max-height: 26dvh; overflow-y: auto;
 }
 #app #world-canvas-save-format { width: auto; max-width: 180px; min-height: 30px; }
-/* Larger text outgrew that: "Land outlines GeoJSON" lost its end on a desk,
+/* Larger text outgrew that: "Outlines GeoJSON" lost its end on a desk,
    and on a phone even "Heightmap PNG" did at 125%. There the save format is
    as wide as its longest choice, never wider than the foot. A narrow desk's
    buttons take a second row a little sooner for it (to 911 px at 110%, to

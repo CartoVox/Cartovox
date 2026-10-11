@@ -171,12 +171,12 @@ CONTROLS_IN_REACH = """(skip) => {
   return rows;
 }"""
 
-#: On a phone at the default text size the save format keeps its 180 px cap,
-#: and its longest choice, "Land outlines GeoJSON" at the 16 px floor, is
-#: still cut when chosen: lifting the cap there put the foot's buttons a row
-#: deeper than its scroll shows on a 390 px phone, and half of Use this
-#: drawing under the fold. Its chosen words are scanned as everything is.
-CUT_CHOICES_LEFT = {"1": ("world-canvas-save-format",)}
+#: On a phone at the default text size the save format keeps its 180 px cap:
+#: lifting it put the foot's buttons a row deeper than its scroll shows on a
+#: 390 px phone. Its longest choice was "Land outlines GeoJSON", cut at the
+#: 16 px floor; it is "Outlines GeoJSON" now and fits, so no choice is left
+#: unread. Its chosen words are scanned as everything is.
+CUT_CHOICES_LEFT: dict = {}
 
 
 def _settled(page):

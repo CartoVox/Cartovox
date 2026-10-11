@@ -993,7 +993,12 @@ recorded here before Delta V7 is released.
   so every group fits on one line. With text at 110% or 125% the drawing
   moved up to 26 px on desks from 761 to 1520 px wide; where the larger words
   need it the tool strip and options bar now keep two rows (three for the
-  strip at 761-820 px at 125%), and the drawing holds still.
+  strip at 761-820 px at 125%), and the drawing holds still. At larger text
+  on a wide window the bar along the bottom of the canvas keeps one height
+  instead of growing over the south of the drawing; on a small phone Save
+  drawing and Use this drawing stay on screen with a relief brush in hand;
+  and the canvas's menus and Detect coastline show their full words (the
+  save format's "Land outlines GeoJSON" is now "Outlines GeoJSON").
 - Numeric heightfields can declare their source waterline with
   `terrain_source_sea_level_m`. Heights are converted to metres above world
   sea level before simulation, so a file's vertical offset no longer changes
