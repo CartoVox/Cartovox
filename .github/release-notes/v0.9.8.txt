@@ -714,6 +714,16 @@ recorded here before Delta V7 is released.
   Where no month reaches 10 °C, or the map draws tundra, polar desert or ice,
   no season is a growing window, matching the town's kind, market and plan;
   Living History food follows it.
+- **A cool spring no longer counts as a growing season.** The Agricultural
+  calendar, town dossiers and Living History's harvests need a season of at
+  least 10 °C, the line below which a town is too cold to farm (seasons scoring
+  a window below it fall from 3,414 to 141 on the compact test world). Each
+  place's seasons are read at its own height, so a valley beside a range no
+  longer takes the range's cold, and a town's season table matches the map.
+- **Refined child maps keep to the polar line too.** A refined region no longer
+  draws tundra or ice where its own warmest month reaches 10 °C, or forest and
+  desert where none does (1.8% to 4.1% of fine land cells on the test worlds
+  were on the wrong side). Saved refinements re-simulate once.
 - **Monsoon deltas use the coastal line.** A delta town must be within 60 km of
   the shore, like every other coastal reading.
 - **Route tools share the saved transport record.** Roads, sea lanes and railways
