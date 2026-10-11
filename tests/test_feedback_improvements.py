@@ -469,7 +469,7 @@ class FeedbackImprovementTests(unittest.TestCase):
                 progress=report)
         self.assertGreaterEqual(max(seen), 0.08)
 
-    def _civilization(self, elevation=120.0, harbour=0.04, coast=45.0):
+    def _civilization(self, elevation=120.0, harbour=0.04, coast=45.0, warmest=None):
         grid = Grid(8, 4, 100.0)
         shape = (grid.h, grid.w)
         site = grid.w + 1
@@ -497,6 +497,8 @@ class FeedbackImprovementTests(unittest.TestCase):
             precip_warm_season=np.full(shape, 1100.0, dtype=float),
             precip_cold_season=np.full(shape, 300.0, dtype=float),
         )
+        if warmest is not None:
+            civ.climate.temp_warmest = np.full(shape, warmest, dtype=float)
         return civ, site
 
     def test_delta_and_maritime_labels_require_low_terminal_coasts(self):
@@ -519,6 +521,82 @@ class FeedbackImprovementTests(unittest.TestCase):
         dry_summer.climate.precip_warm_season, dry_summer.climate.precip_cold_season = (
             dry_summer.climate.precip_cold_season, dry_summer.climate.precip_warm_season)
         self.assertNotEqual(dry_summer._site_kind(site), "monsoon delta")
+
+    def test_no_farming_kind_where_no_month_reaches_ten_degrees(self):
+        from world.civilization import COLD_MARGIN
+        # The same ground, warm and then polar: only the farming kinds give
+        # way. A harbour still fishes, a dry plain and an upland still herd.
+        for warmest, expected in ((22.0, "monsoon delta"), (9.5, "maritime / archipelagic")):
+            civ, site = self._civilization(warmest=warmest)
+            self.assertEqual(civ._site_kind(site), expected)
+        for warmest, expected in ((22.0, "rain-fed agrarian heartland"), (9.5, COLD_MARGIN),
+                                  (-30.0, COLD_MARGIN)):
+            civ, site = self._civilization(harbour=0.0, coast=300.0, warmest=warmest)
+            self.assertEqual(civ._site_kind(site), expected)
+        for warmest, expected in ((22.0, "river-valley irrigation"), (9.5, "steppe margin / pastoral")):
+            civ, site = self._civilization(harbour=0.0, coast=300.0, warmest=warmest)
+            civ.hydro.drainage_km2[:] = 200000.0
+            civ.aridity[:] = 1.0
+            self.assertEqual(civ._site_kind(site), expected)
+        for warmest in (22.0, 9.5):
+            civ, site = self._civilization(elevation=1500.0, harbour=0.0, coast=300.0, warmest=warmest)
+            self.assertEqual(civ._site_kind(site), "highland basin")
+        # Ten degrees is the polar line itself: a month that reaches it farms.
+        civ, site = self._civilization(harbour=0.0, coast=300.0, warmest=10.0)
+        self.assertEqual(civ._site_kind(site), "rain-fed agrarian heartland")
+
+    def test_cradle_variety_never_reaches_for_a_cold_margin(self):
+        from world.civilization import COLD_MARGIN
+        grid = Grid(16, 8, 1000.0)
+
+        def pick(scores):
+            civ = Civilization.__new__(Civilization)
+            civ.g = grid
+            civ.land = np.ones((grid.h, grid.w), dtype=bool)
+            civ.anchors, civ.adopt = [], []
+            civ.cfg = SimpleNamespace(
+                civilisation="full", n_cradles=2, cradle_min_separation_km=1.0,
+                n_secondary=0, settled_landmass_min_km2=1e12, n_towns=0,
+                town_min_separation_km=1.0, port_max_coast_km=160.0, port_share=0.5)
+            civ.suitability = np.zeros((grid.h, grid.w))
+            kinds = {}
+            for (row, col), (score, kind) in scores.items():
+                civ.suitability[row, col] = score
+                kinds[row * grid.w + col] = kind
+            civ._site_kind = lambda idx: kinds.get(int(idx), "rain-fed agrarian heartland")
+            civ._describe = lambda idx, primary: {
+                "index": int(idx), "kind": kinds[int(idx)],
+                "coast_distance_km": 999.0, "harbour": 0.0}
+            cradles, _secondary = civ.pick_centres()
+            return [record["kind"] for record in cradles]
+
+        farmland = ((2, 2), (1.0, "rain-fed agrarian heartland"))
+        cold = ((2, 8), (0.9, COLD_MARGIN))
+        steppe = ((5, 12), (0.85, "steppe margin / pastoral"))
+        # A different hearth type within reach of the best is taken for
+        # variety; a cold margin is not a hearth type, so it is not.
+        self.assertEqual(pick(dict([farmland, cold, steppe])),
+                         ["rain-fed agrarian heartland", "steppe margin / pastoral"])
+        # On its own merit it can still be chosen.
+        self.assertEqual(pick(dict([farmland, cold])),
+                         ["rain-fed agrarian heartland", COLD_MARGIN])
+
+    def test_a_cold_margin_has_every_kind_table_and_no_farmland_in_it(self):
+        from world import lore, markets
+        from world.civilization import COLD_MARGIN, CRADLE_TYPES
+        for kind in CRADLE_TYPES + [COLD_MARGIN]:
+            for table in (lore.KIND_LABEL, lore.KIND_GOV, lore.KIND_TITLE,
+                          lore.GOVERNMENT_ALTERNATIVES, markets._WAY_OF_LIFE):
+                self.assertIn(kind, table)
+        words = " ".join([lore.KIND_LABEL[COLD_MARGIN], *lore.KIND_GOV[COLD_MARGIN]]
+                         + [" ".join(option) for option in lore.GOVERNMENT_ALTERNATIVES[COLD_MARGIN]]).lower()
+        for farming in ("harvest", "grain", "granar", "field", "farm", "crop", "orchard",
+                        "plough", "canal", "terrace", "estate"):
+            self.assertNotIn(farming, words)
+        self.assertFalse({"grain", "fruit", "rice", "livestock", "flax"}
+                         & set(markets._WAY_OF_LIFE[COLD_MARGIN]))
+        self.assertEqual(lore.culture_archetype(COLD_MARGIN, {"lat": -81.8}),
+                         "hunters and herders of the cold margin")
 
     def test_biome_smoothing_changes_only_isolated_mutable_land(self):
         grid = Grid(8, 4, 6371.0)

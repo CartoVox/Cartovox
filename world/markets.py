@@ -194,6 +194,9 @@ _WAY_OF_LIFE = {
     "steppe margin / pastoral": ("horses", "wool", "hides", "dairy"),
     "highland basin": ("iron", "stone", "wool"),
     "monsoon delta": ("rice", "reeds", "dyes", "fish"),
+    # Too cold for a crop (civilization.COLD_MARGIN): what the hunt and the
+    # herds give.
+    "cold margin / hunting and herding": ("furs", "hides"),
 }
 _ROCK = {
     "Hydrocarbon basin": ("pitch",), "Coal-bearing basin": ("coal",), "Iron province": ("iron",),

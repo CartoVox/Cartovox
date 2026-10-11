@@ -14,6 +14,7 @@ import re
 import numpy as np
 
 from .biomes import BIOME_NAMES
+from .civilization import COLD_MARGIN
 from .measurements import label_adjacency, label_border_samples, spherical_distance_km, spherical_midpoint
 
 
@@ -24,6 +25,7 @@ KIND_LABEL = {
     "steppe margin / pastoral": "pastoralists of the dry margin",
     "highland basin": "highland clans",
     "monsoon delta": "delta people",
+    COLD_MARGIN: "hunters and herders of the cold margin",
 }
 
 KIND_GOV = {
@@ -51,6 +53,10 @@ KIND_GOV = {
         "Temple Commonwealth",
         "Priests and guilds sharing the floodplain; no single throne.",
     ),
+    COLD_MARGIN: (
+        "Clan Moot",
+        "Hunting and herding clans that meet when the season lets them travel.",
+    ),
 }
 
 KIND_TITLE = {
@@ -60,6 +66,7 @@ KIND_TITLE = {
     "steppe margin / pastoral": "Khagan",
     "highland basin": "Thanelord",
     "monsoon delta": "Hierophant",
+    COLD_MARGIN: "Moot Speaker",
 }
 
 # Environment creates pressures, not a single inevitable constitution.  Each
@@ -95,6 +102,13 @@ GOVERNMENT_ALTERNATIVES = {
         ("Temple Commonwealth", "Guilds and river sanctuaries divide authority across the floodplain.", "Hierophant"),
         ("Delta Republic", "Embankment districts elect magistrates to coordinate floods and trade.", "First Magistrate"),
         ("Estuary Throne", "A court at the river mouth taxes both inland grain and overseas traffic.", "Tide Sovereign"),
+    ],
+    # Too cold to raise a crop: nothing here is paid in harvests or kept in
+    # granaries; hunting grounds, herds and winter stores are what is held.
+    COLD_MARGIN: [
+        ("Clan Moot", "Hunting and herding clans meet at the summer gathering grounds to settle routes, hunts, and feuds.", "Moot Speaker"),
+        ("Herd Lordship", "A leading lineage holds the best grazing and calving grounds and rewards those who follow its herds.", "Herd Lord"),
+        ("Winter-Camp Compact", "Families that share winter shelter, stores, and hunting grounds bind themselves to common rules.", "Camp Elder"),
     ],
 }
 
@@ -731,6 +745,7 @@ class LoreForge:
             "steppe margin / pastoral": ("horses, wool, hides, and preserved dairy", "Pastoral"),
             "highland basin": ("ore, stone, resin, and highland wool", "Materials"),
             "monsoon delta": ("rice, reeds, dyestuffs, and estuary fish", "Staples"),
+            COLD_MARGIN: ("furs, hides, antler, and dried meat", "Hunting and herding"),
         }
         seats = list(getattr(self.settle, "realm_seats", []) or
                      (getattr(self.civ, "cradles", []) or []))

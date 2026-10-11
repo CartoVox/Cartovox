@@ -28,6 +28,16 @@ CRADLE_TYPES = [
     "steppe margin / pastoral",
 ]
 
+#: The character of a settlement too cold to raise a crop. It is not one of
+#: the founding-hearth types above: a cradle is where a farming society
+#: formed, so cradle selection never reaches for one of these for variety.
+COLD_MARGIN = "cold margin / hunting and herding"
+
+#: No month reaches this (°C) in a polar climate: the line the biome map
+#: draws tundra, polar desert and ice at, and below which the species ranges
+#: seldom grow grain.
+POLAR_WARMEST_C = 10.0
+
 
 class Civilization:
     def __init__(self, grid, cfg, elev, land, climate, hydro, biome_id, canopy,
@@ -300,11 +310,16 @@ class Civilization:
                     candidate_count = min(768, int(np.count_nonzero(work > 0)))
                     if candidate_count:
                         top = np.argpartition(work, -candidate_count)[-candidate_count:]
-                        alternatives = [
-                            int(candidate) for candidate in top
-                            if work[int(candidate)] >= peak * 0.82
-                            and self._site_kind(int(candidate)) not in site_types
-                        ]
+                        # Variety among the hearth types only: a site too
+                        # cold to farm is never taken for being different.
+                        alternatives = []
+                        for candidate in top:
+                            candidate = int(candidate)
+                            if work[candidate] < peak * 0.82:
+                                continue
+                            kind = self._site_kind(candidate)
+                            if kind not in site_types and kind in CRADLE_TYPES:
+                                alternatives.append(candidate)
                         if alternatives:
                             idx = max(alternatives, key=lambda candidate: work[candidate])
                 out.append(idx)
@@ -569,12 +584,19 @@ class Civilization:
         cold_rain = getattr(self.climate, "precip_cold_season", None)
         summer_wet = (warm_rain is None or cold_rain is None
                       or float(warm_rain[j, i]) > float(cold_rain[j, i]))
-        if (drain > 90000.0 and seas > 0.32 and elev < 350.0
+        # The farming kinds need a summer warm enough to ripen a crop. Where
+        # no month reaches 10 °C a cold harbour still fishes and a cold upland
+        # or dry plain still keeps herds; anywhere else it is a cold margin,
+        # never farmland. (The biome map calls the same ground tundra, polar
+        # desert or ice, and the species ranges seldom grow grain on it.)
+        warmest = getattr(self.climate, "temp_warmest", None)
+        too_cold = warmest is not None and float(warmest[j, i]) < POLAR_WARMEST_C
+        if (not too_cold and drain > 90000.0 and seas > 0.32 and elev < 350.0
                 and coast < 90.0 and ocean_route < 190.0
                 and harbour > 0.018 and summer_wet and arid >= 1.0
                 and self._near_delta(j, i)):
             kind = "monsoon delta"
-        elif drain > 120000.0 and arid < 1.1 and elev < 900.0:
+        elif not too_cold and drain > 120000.0 and arid < 1.1 and elev < 900.0:
             kind = "river-valley irrigation"
         elif harbour > 0.035 and coast < 80.0 and elev < 450.0:
             kind = "maritime / archipelagic"
@@ -582,6 +604,8 @@ class Civilization:
             kind = "highland basin"
         elif arid < 1.05:
             kind = "steppe margin / pastoral"
+        elif too_cold:
+            kind = COLD_MARGIN
         else:
             kind = "rain-fed agrarian heartland"
         return kind
