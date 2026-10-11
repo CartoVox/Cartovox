@@ -98,6 +98,41 @@ def test_fields_are_sized_by_how_well_they_grow_not_by_the_wild_crop_package(tmp
     assert "'Saved farming potential'" not in page and "['Wild crop package'" in page
 
 
+def test_the_builder_farms_where_the_towns_own_verdict_does(tmp_path, monkeypatch):
+    """Dim Star t119 farms by its kind and its market (its world cell's
+    warmest month 10.34 C), but on a refined child map its site's finer
+    relief drew tundra at 9.96 C, and the builder, reading the refined
+    biome, gave it no fields. The builder reads the verdict the town's
+    record keeps, as its kind, market and plan do; the refined biome is
+    still the ground it draws. A record too cold by its seasons has none."""
+    import world.settlement_context as context_module
+    from world.biomes import BIOME_INDEX
+    world=build_professionalization_world(tmp_path)
+    inland_site(world)
+    path=world/'world_summary.json';summary=json.loads(path.read_text())
+    summary['cradles'][0].update(kind='rain-fed agrarian heartland',biome='Temperate broadleaf forest',
+                                 temp_warmest_c=10.34,too_cold_to_farm=False)
+    path.write_text(json.dumps(summary))
+    plain=settlement_context(str(world),world.name,'C1')
+    site,seen=summary['cradles'][0],plain['context']['evidence']
+    # The refined site: the same height, warmth and rain, drawn as tundra.
+    monkeypatch.setattr(context_module,'_refined_ground',lambda folder,region,key:{
+        'lat':site['lat'],'lon':site['lon'],'elevation':seen['elevation'],'temp_annual':seen['temp_annual'],
+        'precip_annual':seen['precip_annual'],'biome_id':BIOME_INDEX['tundra'],'relief_m':40.0,'uphill_angle_rad':None,
+        'beside_river':False,'fine_cell_km':6.0,'fine_cell_east_km':6.0,'factor':4,'relief_reach_km':12.0,
+        'child_map_id':'regional_probe','child_map':'Probe','transport':[]})
+    refined=settlement_context(str(world),world.name,'C1',region='regional_probe')
+    evidence,design=refined['context']['evidence'],refined['context']['design']
+    assert evidence['refined_ground']['child_map_id']=='regional_probe' and evidence['biome']=='Tundra'
+    assert design['farm_fraction']>0 and design['farm_fraction']==plain['context']['design']['farm_fraction']
+    assert design['farming_basis']==plain['context']['design']['farming_basis']
+    summary['cradles'][0]['too_cold_to_farm']=True
+    path.write_text(json.dumps(summary))
+    cold=settlement_context(str(world),world.name,'C1',region='regional_probe')['context']['design']
+    assert cold['farm_fraction']==0
+    assert cold['farming_basis'].startswith('too cold to ripen a crop: the seasons wet enough to grow in')
+
+
 def test_shared_fixture_port_keeps_its_actual_coast_instead_of_inventing_ponds(tmp_path):
     world=build_professionalization_world(tmp_path)
     result=settlement_context(str(world),world.name,'C1','midwinter')

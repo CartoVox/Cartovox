@@ -10,7 +10,7 @@ import re
 from . import settlement_surroundings as surroundings
 from .biomes import BIOME_NAMES
 from .cell_data import open_cell_data
-from .civilization import settlement_too_cold, too_cold_by_seasons, too_cold_to_farm
+from .civilization import settlement_too_cold, too_cold_by_seasons
 from .decision_maps import GROWING_FIELDS, GROWING_WINDOW_THRESHOLD, growing_scores_at, season_weights_for
 from .hydrology import CHANNEL_MORPHOLOGY_IDS, CHANNEL_REGIME_NAMES, LAKE_REGIME_NAMES
 from .manifest import read_json
@@ -712,9 +712,13 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     # farming people could domesticate here, not a harvest; sizing fields from it gave
     # towns in good farmland a 5% potential. A town too cold to ripen a crop (its kind,
     # its warmest month, tundra, polar desert or ice underfoot, or seasons too cold
-    # where they are wet enough) draws no fields, as its city plan and its market say.
-    if (settlement_too_cold(site, evidence.get('temp_warmest'))
-            or too_cold_to_farm(evidence.get('temp_warmest'), evidence.get('biome'))):
+    # where they are wet enough) draws no fields, as its city plan and its market say:
+    # the verdict its record keeps, read on its world cell. On a refined child map the
+    # refined site's biome is drawn but does not decide this: its finer relief can put
+    # the site a few tenths of a degree across the polar line from its world cell
+    # (Dim Star t119: refined tundra at 9.96 C on a 10.34 C cell), and the town's kind
+    # and market farm.
+    if settlement_too_cold(site, evidence.get('temp_warmest')):
         farm = 0
         farming_source = ('too cold to ripen a crop: the seasons wet enough to grow in are under 10 °C, '
                           'so the Agricultural calendar has no growing window here: no fields'
