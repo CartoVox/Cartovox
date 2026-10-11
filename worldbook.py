@@ -9,7 +9,7 @@ import numpy as np
 from world.analysis import (CONTINENT_MIN_AREA_KM2, label_by_id, label_components, numbered, span_km, latitude_band_summary,
                             biome_areas)
 from world.biomes import BIOME_NAMES, BIOME_INDEX
-from world.measurements import MEASUREMENT_VERSION, area_mean
+from world.measurements import MEASUREMENT_VERSION, area_mean, land_outside_lakes
 from world.labels import component_interior_points
 from world.names import resolve_hearth_display_names
 from world.political_presentation import NO_REALMS_YET
@@ -968,16 +968,21 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                 "altitude, marsh and river crossings, so they hug the valleys and "
                 "find the pass instead of climbing the peak.\n")
             rows = []
+            # Territory is the realm's land outside lakes and its share is of
+            # the world's, as the lore's territory shares and Living History
+            # count them (measurements.LAND_BASIS).
+            dry = land_outside_lakes(land, getattr(hyd, "lake", None))
             for i, c in enumerate(civ.cradles, 1):
                 m = realm == (i - 1)
                 if not m.any():
                     continue
+                held = float(area[m & dry].sum())
                 rows.append([f"**{_hearth_display_name(names, i)}**",
                              fmt_coord(c["lat"], c["lon"]), c["kind"],
-                             f"{area[m].sum()/1e6:,.2f} M km²",
-                             f"{area[m].sum()/max(float(area[land].sum()),1):.1%}"])
-            s.append(_table(["seat", "position", "character", "territory",
-                             "share of land"], rows))
+                             f"{held/1e6:,.2f} M km²",
+                             f"{held/max(float(area[dry].sum()),1):.1%}"])
+            s.append(_table(["seat", "position", "character", "territory outside lakes",
+                             "share of land outside lakes"], rows))
             classes = getattr(settle, "road_class", []) or []
             tally = {c: classes.count(c) for c in ("trunk", "spur", "track")}
             s.append(f"\n{len(getattr(settle, 'roads', []))} roads link the centres "

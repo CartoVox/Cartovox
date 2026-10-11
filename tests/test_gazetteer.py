@@ -431,7 +431,7 @@ def test_seasons_follow_the_saved_fields_and_the_local_hemisphere(world: Path):
 def test_realm_dossier_lists_its_settlements_geography_and_alternatives(world: Path):
     dossier = build_gazetteer_entry(str(world), "realms:C1")
     realm = _facts(dossier, "realm")
-    assert realm["Territory"]["value"] == "4.0% of the world's land"
+    assert realm["Territory"]["value"] == "4.0% of the world's land outside lakes"
     assert realm["Strength"]["value"] == "Holds Highport."
     assert realm["Could be a Harbour Compact"]["status"] == "suggestion"
     geography = _facts(dossier, "geography")

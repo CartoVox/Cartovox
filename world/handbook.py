@@ -21,7 +21,7 @@ import numpy as np
 from .biomes import BIOME_NAMES, BIOME_INDEX
 from .lore import to_the_sea
 from .lore_status import lore_value, trade_section, field_status
-from .measurements import MEASUREMENT_VERSION
+from .measurements import LAND_BASIS, MEASUREMENT_VERSION
 from .political_presentation import NO_REALMS_YET, resolve_political_presentation
 
 
@@ -420,7 +420,7 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
         territory = lore_value(r, "territory_share_pct")
         if territory is not None:
             lines.append(
-                f"- **Territory**: {territory}% of the planet's land")
+                f"- **Territory**: {territory}% of {LAND_BASIS}")
         alternatives = [option for option in r.get("government_alternatives", [])
                         if isinstance(option, dict) and option.get("type")]
         if alternatives:
@@ -585,7 +585,7 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
              "`world_lore.json`. Promote one in the Lore editor to include a "
              "full handbook on the next rebuild."),
             "",
-            "| Polity | Capital | Government suggestion | Territory | Frontier pressure |",
+            "| Polity | Capital | Government suggestion | Territory (land outside lakes) | Frontier pressure |",
             "|---|---|---|---:|---|",
         ]
         for realm in compact_realms:

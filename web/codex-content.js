@@ -597,7 +597,7 @@ ${presentation.compact.length ? `## Other polities
 
 > Promote one in the Lore editor for a full section.
 
-${presentation.compact.map(r => `- **${r.name}** — capital [[${r.capital}]] · ${r.government_type || 'Realm'} · ${Number(r.territory_share_pct || 0).toFixed(1)}% of land\n  - ${r.strategic_vulnerability || r.strategic_strength || 'Measured frontier'}`).join('\n')}` : ''}
+${presentation.compact.map(r => `- **${r.name}** — capital [[${r.capital}]] · ${r.government_type || 'Realm'} · ${Number(r.territory_share_pct || 0).toFixed(1)}% of land outside lakes\n  - ${r.strategic_vulnerability || r.strategic_strength || 'Measured frontier'}`).join('\n')}` : ''}
 ${authoredLoreMarkdown(['faction'], 'Your factions')}
   `;
 }

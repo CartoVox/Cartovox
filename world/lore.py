@@ -16,7 +16,8 @@ import numpy as np
 from .biomes import BIOME_NAMES
 from .civilization import COLD_MARGIN, HARBOUR_REACH_KM, lives_by_the_sea
 from .held_passes import is_chokepoint, range_crossings_text
-from .measurements import label_adjacency, label_border_samples, spherical_distance_km, spherical_midpoint
+from .measurements import (LAND_BASIS, label_adjacency, label_border_samples, land_outside_lakes,
+                           spherical_distance_km, spherical_midpoint)
 
 
 KIND_LABEL = {
@@ -453,11 +454,17 @@ class LoreForge:
         return cultures
 
     def _realm_share(self, realm_id: int, n_realms: int) -> float:
+        """The realm's share of the world's land outside lakes, in percent.
+
+        A lake is water, not ground a realm holds, and Living History's
+        shares leave lakes out too (measurements.LAND_BASIS).
+        """
         if self.settle is not None and getattr(self.settle, "realm", None) is not None:
             try:
                 area = self.settle.g.cell_area_km2
-                mask = self.settle.realm == realm_id
-                land_total = float(area[self.settle.land].sum())
+                land = land_outside_lakes(self.settle.land, getattr(self.hydro, "lake", None))
+                mask = (self.settle.realm == realm_id) & land
+                land_total = float(area[land].sum())
                 if land_total > 0:
                     return round(float(area[mask].sum()) / land_total * 100.0, 1)
             except Exception:
@@ -553,7 +560,7 @@ class LoreForge:
                 f"Holds [[{cap}]] and the {KIND_LABEL.get(kind, 'country')} around it"
                 + (f", within reach of [[{river['name']}]]" if river and
                    river["distance_km"] <= 1200 else "")
-                + f". About {share:.1f}% of the world's land is in reach."
+                + f". About {share:.1f}% of {LAND_BASIS} is in reach."
             )
             # Only what the map records: a pass is a col a generated road
             # crosses, a chokepoint only where it was measured as the only

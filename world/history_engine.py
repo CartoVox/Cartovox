@@ -51,6 +51,7 @@ import numpy as np
 
 from . import history_events as ev
 from .history_ground import HARBOUR_TRADE, Ground, gc_km
+from .measurements import LAND_BASIS as MEASURED_LAND_BASIS
 from .population import LABOUR_YIELD, reference_population
 from .history_reach import ROAD_DISCOUNT, graph as reach_graph, shortest_paths, distance_text as reach_text
 
@@ -83,9 +84,9 @@ FAMINE_LOCAL_SHARE = 0.015
 #: How many years a famine or a plague leaves a realm looking weak to its
 #: neighbours. Any recorded famine counts, whatever its size.
 OPENING_YEARS = 4
-#: Ground and shares of it are the history parcels', which leave lakes out;
-#: the lore's realm territory shares count lakes as land.
-LAND_BASIS = "the world's land outside lakes"
+#: Ground and shares of it are the history parcels', which leave lakes out,
+#: as the lore's realm territory shares do (measurements.LAND_BASIS).
+LAND_BASIS = MEASURED_LAND_BASIS
 
 
 @dataclass(frozen=True)

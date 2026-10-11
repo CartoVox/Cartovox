@@ -156,3 +156,27 @@ def test_continent_centroid_uses_area_not_polar_pixel_count():
         float(np.sum(np.sin(lat) * np.cos(lat))), float(np.sum(np.cos(lat) ** 2))))
     assert components[0]["centroid_lat"] == pytest.approx(expected)
     assert components[0]["centroid_lon"] == pytest.approx(22.5)
+
+
+def test_lore_territory_shares_leave_lakes_out_as_history_does():
+    """Audit 3, finding 15: the lore's territory share counted lakes as land
+    and Living History did not, so the two differed at one decimal."""
+    from world.history_engine import LAND_BASIS as HISTORY_BASIS
+    from world.measurements import LAND_BASIS, land_outside_lakes
+    grid = Grid(8, 4, 6371.0)
+    land = np.zeros((4, 8), bool)
+    land[1:3, :] = True
+    realm = np.full((4, 8), -1, np.int32)
+    realm[1:3, :4] = 0
+    realm[1:3, 4:] = 1
+    lake = np.zeros((4, 8), bool)
+    lake[1:3, :2] = True  # half of realm 0 is lake
+    settle = SimpleNamespace(g=grid, land=land, realm=realm)
+    forge = LoreForge(1, {}, None, SimpleNamespace(lake=lake), None, settle, {})
+    assert forge._realm_share(0, 2) == round(100 / 3, 1)
+    assert forge._realm_share(1, 2) == round(200 / 3, 1)
+    # Without a lake mask every land cell counts.
+    assert LoreForge(1, {}, None, None, None, settle, {})._realm_share(0, 2) == 50.0
+    assert LAND_BASIS == HISTORY_BASIS == "the world's land outside lakes"
+    with pytest.raises(ValueError, match="lake mask"):
+        land_outside_lakes(land, lake[:2])

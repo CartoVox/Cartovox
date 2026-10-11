@@ -11,6 +11,26 @@ import numpy as np
 
 MEASUREMENT_VERSION = 1
 
+#: What a realm's share of the world is a share of, in the lore, the
+#: Worldbook and Living History alike: a lake is water a realm borders or
+#: holds, not ground, so it is in neither the realm's land nor the world's.
+LAND_BASIS = "the world's land outside lakes"
+
+
+def land_outside_lakes(land, lake=None):
+    """The land mask that realm shares are measured on (:data:`LAND_BASIS`).
+
+    ``lake`` may be missing (a world saved without lakes has none); a lake
+    mask of another shape is an error, not an invitation to count lakes.
+    """
+    land = np.asarray(land, dtype=bool)
+    if lake is None:
+        return land
+    lake = np.asarray(lake, dtype=bool)
+    if lake.shape != land.shape:
+        raise ValueError("The lake mask must lie on the land grid")
+    return land & ~lake
+
 
 def cells_within_km(shape, row, col, radius_km, reach_km):
     """Cell-centre samples inside a spherical cap, with exact arc distances.

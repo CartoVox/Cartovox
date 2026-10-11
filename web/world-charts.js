@@ -46,7 +46,7 @@
   const metrics = [
     {id:'population',label:'Settlement population',field:'population',source:'settlements',note:'Saved settlement populations only. The total covers entries with a known population, not everyone in the world.'},
     {id:'settlements',label:'Settlements by tier',source:'tiers',note:'Counts of saved settlements, grouped by their recorded tier.'},
-    {id:'realms',label:'Realm land share (%)',field:'territory_share_pct',source:'realms',note:'Saved realm territory shares. Shares in the chart are relative to the included entries.'},
+    {id:'realms',label:'Realm land share (%)',field:'territory_share_pct',source:'realms',note:'Saved realm territory shares, of the world\'s land outside lakes. Shares in the chart are relative to the included entries.'},
     {id:'faiths',label:'Religion believers',field:'believers',source:'religions',note:'Saved believer counts only. Missing counts stay unknown.'},
     {id:'landmasses',label:'Landmass area (km²)',field:'area_km2',source:'landmasses',note:'Areas of saved landmasses, including islands.'},
   ];

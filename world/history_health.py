@@ -62,9 +62,9 @@ def history_health(stats: Mapping[str, Sequence[Any]], events: Sequence[Mapping[
 
     from .history_engine import FAMINE_LOCAL_SHARE, LAND_BASIS
     from .history_events import people as _people
-    # Shares are of the history parcels' land, which leaves lakes out; the
-    # lore's realm territory shares count lakes, so the two can differ by a
-    # tenth of a point.
+    # Shares are of the history parcels' land, which leaves lakes out, as the
+    # lore's realm territory shares do; this one is of the end of the first
+    # year, so it can differ from the lore's by that year's changes.
     start_share = float(share[0]) if share.size else 0.0
     early = float(share[: min(50, share.size)].max()) if share.size else 0.0
     ratio = early / max(start_share, 1e-9)

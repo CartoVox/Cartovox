@@ -29,6 +29,7 @@ from typing import Any, Dict, Iterable, Iterator, List, Mapping, Optional, Seque
 from .freshness import input_stamp
 from .manifest import read_json
 from .lore_status import field_status, lore_value
+from .measurements import LAND_BASIS
 from .political_presentation import NO_REALMS_YET
 
 SCHEMA_VERSION = 1
@@ -2669,7 +2670,7 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
         dossier["edit"] = {"bucket": "realms", "id": str(lore["id"])}
     facts = []
     if _num(lore.get("territory_share_pct")) is not None:
-        facts.append(_fact("Territory", f"{_fmt(lore.get('territory_share_pct'), 1)}% of the world's land", DERIVED))
+        facts.append(_fact("Territory", f"{_fmt(lore.get('territory_share_pct'), 1)}% of {LAND_BASIS}", DERIVED))
     for key, label in (("motto", "Motto"), ("history", "History")):
         if str(lore.get(key) or "").strip() and _status_of(lore, key, "") == AUTHORED:
             facts.append(_fact(label, _clean_markdown_links(lore[key]), AUTHORED))
