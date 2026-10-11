@@ -611,6 +611,16 @@ recorded here before Delta V7 is released.
   "Hunger on unclaimed ground" event giving the dead, where and when, and the
   health report checks that every hunger death is told by an event or counted
   as untold (untold deaths fall from 16.6% to 2.3% on the compact test world).
+- **Living History tells lean years.** When a realm's harvest falls short
+  everywhere without any province losing 1.5% of its people, yet the realm
+  still loses 0.1% or more, the run records a "Lean year in …" event with the
+  food, the deaths and the worst-hit province, and collapses and secessions
+  name it among their shocks (hunger told by no event falls from about 1.9
+  million to 0.04 million per run on the compact test worlds).
+- **Abandoned towns blame only what hit them.** A famine is named for a town's
+  abandonment only where it killed at least 1.5% of the town's own province
+  in a year, and a plague only if the province belonged to the realm when it
+  struck.
 - **Dossiers no longer call farming towns herders.** "Farming 5% potential —
   herding and gathering" measured the wild crops a first farming people could
   domesticate, not how well fields grow; 184 of 441 settlements read
@@ -1425,6 +1435,11 @@ recorded here before Delta V7 is released.
 
 ## Map artwork and exports
 
+- **Library artwork stays with the scene that asked for it.** Artwork from the
+  shared library that finished loading after you pressed Back could be added
+  to the scene you had left, unsaved, while the library said it was added.
+  The library now says the map changed and asks you to choose the action
+  again.
 - **The Export menu scrolls again.** On shorter windows the format list no
   longer snaps back to the top as you scroll it, so the last formats, including
   the complete project backup, can be reached.
