@@ -1366,7 +1366,7 @@ body.create-workspace-ready {
   gap: var(--space-1) var(--space-4);
 }
 
-/* The other ways in: quiet text links. */
+/* Alternate starts; the bottom action panel adds their button treatment. */
 :where(body.create-workspace-ready) #tab-explorer .create-seed-shortcut {
   min-height: 0;
   padding: 0;
@@ -4286,6 +4286,80 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 }
 
 @layer workspaces {
+  /* The bottom actions need a visible home beneath the brief. Keep the
+     compact layout, with a raised surface and the search as the primary. */
+  :where(body.create-workspace-ready) #tab-explorer .create-framed > .create-describe-foot {
+    padding-block: 12px;
+    border-top: 2px solid var(--accent-line);
+    background: linear-gradient(100deg, var(--accent-dim), transparent 65%), var(--bg-raised);
+    box-shadow: 0 -8px 24px color-mix(in srgb, var(--shadow-ink) 16%, transparent);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-foot .candidate-search-commit {
+    align-items: center;
+    gap: 8px;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-foot :is(.create-seed-shortcut, .create-stage-next) {
+    justify-content: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 6px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r);
+    background: var(--bg-panel);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ink) 6%, transparent);
+    color: var(--ink);
+    font-weight: 600;
+    line-height: 1.3;
+    text-decoration: none;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-foot .create-seed-shortcut .icon {
+    flex: 0 0 auto;
+    width: 17px; height: 17px;
+    color: var(--accent);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-foot :is(.create-seed-shortcut, .create-stage-next):hover {
+    background: var(--bg-hover);
+    border-color: var(--accent-line);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-foot .search-budget > .field-label {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-search-options .search-depth-choices {
+    padding: 3px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-search-options .search-depth-choice {
+    min-height: 36px;
+    padding-inline: 10px;
+    border-radius: var(--r);
+    color: var(--ink-2);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-search-options .search-depth-choice[aria-checked="true"] {
+    background: var(--accent-dim);
+    box-shadow: inset 0 -2px 0 var(--accent);
+    color: var(--accent-hi);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-foot #btn-roll-batch {
+    min-height: 44px;
+    height: auto;
+    padding: 10px 18px;
+    font-weight: 650;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-foot #btn-roll-batch.btn-ghost {
+    border-color: var(--accent-line);
+    background: var(--accent-dim);
+    box-shadow: inset 0 -2px 0 var(--accent-line);
+    color: var(--accent-hi);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-foot #btn-roll-batch.btn-ghost:hover {
+    background: color-mix(in srgb, var(--accent) 20%, var(--bg-raised));
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-foot :is(button, [role="radio"]):focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
   /* Checks stay one click away beside Find, including from Advanced. */
   :where(body.create-workspace-ready) #tab-explorer .create-search-submit {
     display: grid;
@@ -4295,11 +4369,20 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     justify-items: end;
   }
   :where(body.create-workspace-ready) #tab-explorer #btn-brief-review-checks {
-    padding: 0;
-    color: var(--ink-2);
+    min-height: 28px;
+    padding: 4px 10px;
+    border: 1px solid var(--accent-line);
+    border-radius: var(--r);
+    background: var(--accent-dim);
+    color: var(--ink);
     font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: none;
     white-space: normal;
     text-align: end;
+  }
+  :where(body.create-workspace-ready) #tab-explorer #btn-brief-review-checks:hover {
+    background: color-mix(in srgb, var(--accent) 20%, var(--bg-raised));
   }
   :where(body.create-workspace-ready) #tab-explorer .thesis-pending-note {
     color: var(--ink-2);
@@ -4312,6 +4395,15 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     display: none;
   }
   @media (max-width: 620px) {
+    :where(body.create-workspace-ready) #tab-explorer .create-describe-foot :is(.create-seed-shortcut, .create-stage-next, .search-depth-choice) {
+      min-height: 44px;
+    }
+    :where(body.create-workspace-ready) #tab-explorer #btn-brief-review-checks {
+      min-height: 44px;
+      width: 100%;
+      justify-content: center;
+      text-align: center;
+    }
     :where(body.create-workspace-ready) #tab-explorer .create-search-submit {
       flex: 1 1 100%;
       justify-items: stretch;
