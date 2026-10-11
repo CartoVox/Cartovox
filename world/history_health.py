@@ -60,7 +60,8 @@ def history_health(stats: Mapping[str, Sequence[Any]], events: Sequence[Mapping[
             {'years': len(food), 'expected_years': span, 'max_relative_error': worst if np.isfinite(worst) else None},
             'Opening stock plus harvest equals consumption, closing stock and discarded surplus; regional transfers sum to zero. Relative tolerance 1e-10.')
 
-    from .history_engine import LAND_BASIS
+    from .history_engine import FAMINE_LOCAL_SHARE, LAND_BASIS
+    from .history_events import people as _people
     # Shares are of the history parcels' land, which leaves lakes out; the
     # lore's realm territory shares count lakes, so the two can differ by a
     # tenth of a point.
@@ -135,10 +136,26 @@ def history_health(stats: Mapping[str, Sequence[Any]], events: Sequence[Mapping[
         return sum(1 for row in events if row.get("kind") == kind)
     realm_centuries = float(counts.mean()) * centuries if counts.size else initial_realms * centuries
     famines = count("famine") / max(realm_centuries, 1e-9)
+    # What a famine is, and how much of the scenario's hunger the famines
+    # tell: deaths on unclaimed ground, and a realm's hunger that killed
+    # less than the threshold in every province, are in no famine.
+    small = sum(1 for row in events if row.get("kind") == "famine"
+                and float(row.get("deaths_share") or 0.0) < 0.001)
+    hunger = stats.get("hunger_deaths") if isinstance(stats.get("hunger_deaths"), Mapping) else {}
+    total, told = float(hunger.get("total") or 0.0), float(hunger.get("in_famines") or 0.0)
+    unclaimed = float(hunger.get("unclaimed") or 0.0)
+    told_text = (f" Famines tell {_people(told)} of the {_people(total)} hunger deaths in the food "
+                 f"ledger; {_people(unclaimed)} fell on unclaimed ground, which no realm records."
+                 if total > 0 else "")
     add("history.famine", _band(famines, 0.2, 6.0, 0.05, 10.0),
         "Famine frequency stays within the scenario range",
-        f"{count('famine')} famines: {famines:.2f} per realm per century.",
-        {"famines": count("famine"), "per_realm_century": round(famines, 3)},
+        f"{count('famine')} famines: {famines:.2f} per realm per century. A famine is recorded when hunger kills "
+        f"{FAMINE_LOCAL_SHARE:.1%} of one province's people in a year; {small} of them killed under 0.1% of "
+        f"their realm.{told_text}",
+        {"famines": count("famine"), "per_realm_century": round(famines, 3),
+         "local_share_threshold": FAMINE_LOCAL_SHARE, "under_tenth_percent_of_realm": small,
+         "hunger_deaths": round(total), "hunger_deaths_in_famines": round(told),
+         "hunger_deaths_unclaimed": round(unclaimed)},
         "Pass between 0.2 and 6 per realm per century.")
     plagues = count("plague") / centuries
     add("history.plague", _band(plagues, 0.2, 3.0, 0.0, 5.0),

@@ -77,6 +77,12 @@ EXPANSION_BASE = 0.04
 ROAD_BASE = 0.02
 TOWN_GROWTH_BASE = 0.01
 ABANDON_BASE = 0.12
+#: A year's hunger is a famine once it kills this share of one province's
+#: people, however few that is of the realm's.
+FAMINE_LOCAL_SHARE = 0.015
+#: How many years a famine or a plague leaves a realm looking weak to its
+#: neighbours. Any recorded famine counts, whatever its size.
+OPENING_YEARS = 4
 #: Ground and shares of it are the history parcels', which leave lakes out;
 #: the lore's realm territory shares count lakes as land.
 LAND_BASIS = "the world's land outside lakes"
@@ -240,7 +246,8 @@ class Engine:
         self.pin_state = {pin["id"]: {"forced": 0, "events": [], "status": "held", "reason": ""}
                           for pin in self.pins}
         self.stats: Dict[str, Any] = {"year": [], "realms": [], "max_share": [], "population": [],
-                                            "transfers": [], "food_budget": []}
+                                            "transfers": [], "food_budget": [],
+                                            "hunger_deaths": {"total": 0.0, "unclaimed": 0.0, "in_famines": 0.0}}
         self.stats['initial_population'] = float(self.initial_pop.sum())
         self.transfers_this_year = 0
         self.dcap = np.full(P, np.inf)
@@ -631,6 +638,11 @@ class Engine:
         group_unmet = np.bincount(groups, weights=ledger['unmet'])
         self.migration_room[group_unmet > 1e-8] = 0.0
         deaths = 0.5 * ledger['unmet']
+        # Every hunger death in the ledger, and where none of the famine
+        # events tells it: on unclaimed ground no realm records a famine.
+        hunger = self.stats.setdefault("hunger_deaths", {"total": 0.0, "unclaimed": 0.0, "in_famines": 0.0})
+        hunger["total"] += float(deaths.sum())
+        hunger["unclaimed"] += float(deaths[~owned].sum())
         flights: List[Tuple[int, float]] = []
         for r in range(R):
             realm = self.realms[r]
@@ -653,7 +665,8 @@ class Engine:
                 fraction = total / need_r
                 realm["stability"] -= min(0.25, 1.6 * fraction)
                 local_fraction = float(np.max(deaths[affected] / np.maximum(need[affected], 1e-9)))
-                if local_fraction >= 0.015:
+                if local_fraction >= FAMINE_LOCAL_SHARE:
+                    hunger["in_famines"] += total
                     self._famine_event(year, r, fraction, total, affected)
                 if local_fraction >= 0.05:
                     flights.append((r, fraction))
@@ -762,13 +775,19 @@ class Engine:
         region = np.isin(self.last_food['groups'], self.last_food['groups'][affected])
         affected_supply = float((self.last_food['opening'][region] + self.last_food['production'][region]).sum())
         affected_need = float(self.last_food['need'][region].sum())
+        # What made this a famine: one province's loss, whatever the realm's.
+        worst = float(np.max(0.5 * self.last_food['unmet'][affected]
+                             / np.maximum(self.last_food['need'][affected], 1e-9)))
+        threshold = (f"A famine is recorded when hunger kills {ev.share_text(FAMINE_LOCAL_SHARE)} of one "
+                     f"province's people in a year; in {year} the worst-hit province lost {ev.share_text(worst)}.")
         causes = [ev.cause("Food access", f"In {year}, the affected provinces had {affected_supply:,.0f} person-years "
                            f"of stored food and harvest for {affected_need:,.0f} person-years of need. "
                            "Pooling follows connected regions controlled by this realm.", "regional food ledger"),
                   ev.cause("Granaries", f"Reachable food was insufficient: the scenario assigns {ev.people(total)} deaths "
-                           f"this year ({ev.pct(fraction)} of the realm's pre-harvest population). "
+                           f"this year ({ev.share_text(fraction)} of the realm's pre-harvest population). "
                            f"Other regions retain {ledger['closing']:,.0f} person-years of food; those stores cannot "
-                           "feed provinces without a usable connection.", "conserved food balance; scenario mortality rule"),
+                           f"feed provinces without a usable connection. {threshold}",
+                           "conserved food balance; scenario mortality rule"),
                   self._ground_cause(affected, "affected farmland")]
         last = realm.get("famine_event")
         if last is not None and realm["famine_year"] == year - 1:
@@ -788,8 +807,9 @@ class Engine:
                 event["causes"][1] = ev.cause(
                     "Granaries", f"Over {year - event['year'] + 1} years, insufficient reachable food caused "
                                  f"{ev.people(event['deaths'])} scenario deaths. Peak annual mortality was "
-                                 f"{ev.pct(event['deaths_share'])} of the realm's population that year. "
-                                 f"Other regions retain {ledger['closing']:,.0f} person-years of food in {year}.",
+                                 f"{ev.share_text(event['deaths_share'])} of the realm's population that year. "
+                                 f"Other regions retain {ledger['closing']:,.0f} person-years of food in {year}. "
+                                 f"{threshold}",
                     "conserved food balance; scenario mortality rule")
                 event['food_balance'] = dict(ledger)
                 event['affected_parcels'] = sorted(set(event['affected_parcels']) | set(affected.tolist()))
@@ -1293,7 +1313,7 @@ class Engine:
             ambition = min(1.2, 0.15 + 0.35 * min(max(A["treasury"], 0.0), 3.0)) * (
                 1.0 if A["stability"] >= 0.3 else 0.3)
             ambition *= (1.0 - A["weariness"]) * (0.2 if year - A["last_war"] < 6 else 1.0)
-            recent = lambda value: value is not None and year - value <= 4  # noqa: E731
+            recent = lambda value: value is not None and year - value <= OPENING_YEARS  # noqa: E731
             opportunity = (min(max(ratio, 0.2), 3.0) ** 1.2) * (
                 1.0 + 1.5 * recent(B["famine_year"]) + 1.2 * recent(B["plague_year"])
                 + 2.0 * max(0.0, 0.45 - B["stability"]))
@@ -1322,6 +1342,26 @@ class Engine:
             self._fight(year, rng, a, b, attack, defence, theirs, sorted(set(contact["mine"])), sums, by_sea,
                         helpers=[c for c, _value in helpers])
 
+    def _recent_famine(self, r: int) -> Optional[str]:
+        """The famine that left realm ``r`` an opening to its neighbours, sized.
+
+        Any famine of the last :data:`OPENING_YEARS` makes war on a realm more
+        likely, however few it killed, so the war says which and how many.
+        """
+        realm = self.realms[r]
+        last = realm.get("famine_year")
+        if last is None or self.year - last > OPENING_YEARS:
+            return None
+        event = next((row for row in reversed(self.events) if row["id"] == realm.get("famine_event")), None)
+        if event is None:
+            return None
+        first, end = int(event["year"]), int(event.get("end_year") or event["year"] + 1)
+        when = f"{first}" if end - first <= 1 else f"{first}–{end - 1}"
+        return (f"{realm['name']} had suffered the famine of {when}, which killed "
+                f"{ev.people(event.get('deaths', 0.0))} (at worst {ev.share_text(event.get('deaths_share', 0.0))} "
+                f"of its people in a year). Any famine in the last {OPENING_YEARS} years makes a realm an "
+                "opening in this scenario, whatever its size.")
+
     def _war_causes(self, a: int, b: int, attack: float, defence: float, front_a: float,
                     front_b: float, sums: Mapping[str, np.ndarray]) -> List[Dict[str, str]]:
         """Why A went to war with B, strongest reason first."""
@@ -1336,7 +1376,10 @@ class Engine:
             text += (f": rain over its farmland came to {ev.pct(drought['rain'])} of normal, "
                      f"{ev.pct(drought['worst_rain'])} around {self.place_name(drought['worst'])}.")
             causes.append(ev.cause("Drought", text, "climate zone anomaly × the ground's rain variability"))
-        if B["plague_year"] is not None and self.year - B["plague_year"] <= 4:
+        famine = self._recent_famine(b)
+        if famine is not None:
+            causes.append(ev.cause("Famine", famine, "realm record; famines make a realm an opening"))
+        if B["plague_year"] is not None and self.year - B["plague_year"] <= OPENING_YEARS:
             causes.append(ev.cause("Plague", f"{B['name']} was still burying the dead of the plague of "
                                              f"{B['plague_year']}.", "realm record"))
         if B["stability"] < 0.45:

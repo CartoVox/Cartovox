@@ -324,6 +324,50 @@ def test_accepting_history_preserves_food_evidence_when_the_next_preview_replace
     assert saved.read_bytes() == original
 
 
+def test_a_famine_says_what_made_it_one_and_a_war_says_which_famine_it_used():
+    """Audit 3, finding 13: one province losing 1.5% made a famine whatever
+    the realm lost, and any famine made war on the realm likelier for four
+    years; the war never said so."""
+    from world.history_engine import FAMINE_LOCAL_SHARE, OPENING_YEARS
+    model = engine()
+    model.food_store[:] = 0
+    model._food(0, np.where(model.g.lon < 0, 0., 2.))
+    famine, = [event for event in model.events if event['kind'] == 'famine']
+    worst = float(np.max(0.5 * model.last_food['unmet'] / model.last_food['need']))
+    assert worst >= FAMINE_LOCAL_SHARE
+    assert ("A famine is recorded when hunger kills 1.5% of one province's people in a year; "
+            f"in 0 the worst-hit province lost {worst:.1%}.") in famine['causes'][1]['value']
+    model.year = OPENING_YEARS
+    text = model._recent_famine(0)
+    assert text.startswith("Realm 1 had suffered the famine of 0, which killed ")
+    assert f"at worst {famine['deaths_share']:.1%} of its people in a year" in text
+    assert "whatever its size" in text
+    model.year = OPENING_YEARS + 1
+    assert model._recent_famine(0) is None
+
+
+def test_the_run_keeps_every_hunger_death_and_the_share_its_famines_tell():
+    """Audit 3, finding 14: hunger on unclaimed ground, and hunger under the
+    famine threshold, is told by no event, and no output said how much."""
+    model = engine()
+    model.food_store[:] = 0
+    unclaimed = np.flatnonzero(model.g.lon >= 0)
+    model.owner[unclaimed] = -1
+    model._food(0, np.zeros(model.P))
+    hunger = model.stats['hunger_deaths']
+    deaths = 0.5 * model.last_food['unmet']
+    assert hunger['total'] == pytest.approx(deaths.sum())
+    assert hunger['unclaimed'] == pytest.approx(deaths[unclaimed].sum()) and hunger['unclaimed'] > 0
+    famine, = [event for event in model.events if event['kind'] == 'famine']
+    assert hunger['in_famines'] == pytest.approx(famine['deaths'])
+    from world.history_health import history_health
+    report = history_health(model.stats, model.events, model.realms, [], span=100, initial_realms=1)
+    check = next(row for row in report['checks'] if row['id'] == 'history.famine')
+    assert "A famine is recorded when hunger kills 1.5% of one province's people in a year" in check['message']
+    assert "fell on unclaimed ground, which no realm records" in check['message']
+    assert check['evidence']['hunger_deaths'] == round(hunger['total'])
+
+
 def test_a_town_founded_during_the_run_tells_its_growth_from_its_founding():
     """Audit 3, finding 19: "grew from X" quoted the country's people at the
     start for a town founded long after."""
