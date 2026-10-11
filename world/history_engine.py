@@ -66,6 +66,8 @@ REACH_KM = 1400.0
 GROWTH_RATE = 0.010
 #: Fixed parcel storage ceiling, as years of its scenario population capacity.
 GRANARY_YEARS = 0.6
+#: Food every province holds at the start, as years of its people's need.
+START_STORE_YEARS = 0.25
 #: How much a zone's rainfall anomaly carries into the next year.
 DROUGHT_PERSISTENCE = 0.45
 #: Hazards, per year, before the tempo scales them.
@@ -193,7 +195,12 @@ class Engine:
         rng.uniform(0.72, 0.86, P)
         rng.uniform(0.25, 0.45, P)
         self.pop, self.population_evidence = reference_population(g, roads=roads)
-        self.food_store = np.where(self.owner >= 0, 0.25 * self.pop, 0.0)
+        # Every province is lived on, claimed or not, and starts with a
+        # quarter-year of food. Unclaimed ones used to start with none and
+        # starved in the first lean year: a loss of the run's start, not of
+        # anything the model says about unclaimed ground, which stores food
+        # like any other once the run is under way.
+        self.food_store = START_STORE_YEARS * self.pop
         self.peak = self.pop.copy()
         self.initial_pop = self.pop.copy()
         self.heritage = self.owner.copy()

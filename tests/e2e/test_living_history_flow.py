@@ -133,9 +133,10 @@ def test_saved_growing_evidence_is_visible_in_history_conditions(history_page, t
     conditions.get_by_text('Political reach', exact=True).click()
     conditions.get_by_text('Food and granaries', exact=True).click()
     expect(conditions).to_contain_text('local agrarian food ceiling')
+    expect(conditions).to_contain_text('Every province starts with a quarter-year food stock once, claimed or not')
     run = json.loads((world/'history_run.json').read_text())
     assert run['model']['ground']['food_capacity']['method'] == 'shared_growing_window_ceiling'
-    assert run['model']['food']['version'] == 2
+    assert run['model']['food']['version'] == 3
     assert run['model']['population']['version'] == 1
     assert run['model']['reach']['version'] == 1
 

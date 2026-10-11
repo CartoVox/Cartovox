@@ -462,3 +462,20 @@ def test_turnover_counts_endings_against_every_realm_standing():
                                 "per century.")
     early = next(row for row in report['checks'] if row['id'] == 'history.early_empire')
     assert "of the world's land outside lakes at the end of the first year" in early['message']
+
+
+def test_unclaimed_ground_starts_with_a_store_like_claimed_ground():
+    """Audit 3, finding 14: unclaimed provinces started with no food, so on the
+    default world 99.8% of the first year's unmet need fell on 376 of them in
+    the first lean year. They are lived on, and store food like any other."""
+    from world.history_engine import START_STORE_YEARS
+    from world.history_food import MODEL
+    state = islands((50, 100))
+    state['arrays']['realm'][state['arrays']['realm'] == 1] = -1
+    state['lore']['realms'] = state['lore']['realms'][:1]
+    ground = build_ground(state, state['seed'])
+    model = Engine(ground, state['seed'], RunParams(span=100))
+    unclaimed = model.owner < 0
+    assert unclaimed.any() and (~unclaimed).any() and (model.pop[unclaimed] > 0).all()
+    np.testing.assert_allclose(model.food_store, START_STORE_YEARS * model.pop)
+    assert "claimed or not" in MODEL['storage']

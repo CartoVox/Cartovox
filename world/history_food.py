@@ -9,10 +9,10 @@ from __future__ import annotations
 import numpy as np
 
 MODEL = {
-    "version": 2,
+    "version": 3,
     "units": "person-years of food (one person's annual need)",
     "production": "Annual harvest is min(population × 1.15, the local agrarian food ceiling) × the year's harvest factor. Growing conditions limit food independently of settlement appeal. Older archives without growing inputs explicitly fall back to the legacy suitability ceiling. These are scenario estimates, not measured yields.",
-    "storage": "Owned provinces start with a quarter-year food stock once; unclaimed provinces start without reserves. Every province has a fixed scenario storage ceiling of 0.6 times its population capacity, in person-years of food. Population or crown changes do not resize the store or its ceiling. Surplus beyond storage is recorded as discarded; unclaimed provinces can store locally but do not pool.",
+    "storage": "Every province starts with a quarter-year food stock once, claimed or not: unclaimed ground is lived on too. Every province has a fixed scenario storage ceiling of 0.6 times its population capacity, in person-years of food. Population or crown changes do not resize the store or its ceiling. Surplus beyond storage is recorded as discarded; unclaimed provinces can store locally but do not pool.",
     "access": "Pooling requires a chain of land edges or recorded roads, railways or sea crossings controlled by the same realm. Unclaimed parcels feed locally. Foreign transit, shipping capacity, transport loss and technology-specific logistics are not simulated.",
     "mortality": "After reachable stores and harvest are consumed, the scenario applies deaths equal to half the unmet annual food need. This is a storytelling rule, not a calibrated mortality law. A realm's year of hunger is told as a famine when it kills 1.5% of one province's people, however small a share of the realm that is; hunger on unclaimed ground is told by no event, and the run's stats keep the ledger's total.",
     "migration": "Famine migration starts in an affected connected region and enters a directly linked, fed region with harvest surplus and spare scenario capacity. Movement conserves people; stored food stays on its parcel. Arrivals join next year's food demand.",
