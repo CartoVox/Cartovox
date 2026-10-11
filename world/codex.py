@@ -815,14 +815,16 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | N
     # Every market's goods (world/markets.py): reckoned from what the land
     # around it makes and how far the rest must come.
     if markets:
+        from .markets import goods_line
         lines.extend(["", "## Markets", "",
-                      "> Potential goods, suggested specialties and possible outside suppliers. "
+                      "> Potential goods (what each market is famous for, then what fewest markets hold, "
+                      "with the staples most markets share summarised), suggested specialties and possible outside suppliers. "
                       "This model assumes local collection and craft knowledge; it does not measure output, demand or shipments. "
                       "Prices are relative cost indices along the recorded route to the nearest town that makes each good; "
                       "an outside supplier is named by the market that town trades at. "
                       "Legacy worlds may use a straight-line proxy.", ""])
         for market in markets:
-            sells = ", ".join(item["label"] for item in market.get("sells") or []) or "little of its own"
+            sells = goods_line(market) or "little of its own"
             buys = ", ".join(f"{item['label']} (from [[{item['from_name']}]])" for item in (market.get("buys") or [])[:4])
             lines.append(f"- **[[{market.get('name')}]]** ({market.get('tier')}) — potential goods: {sells}"
                          + (f"; possible outside suppliers: {buys}" if buys else "")

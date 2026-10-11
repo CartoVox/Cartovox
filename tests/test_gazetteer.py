@@ -519,7 +519,7 @@ def test_every_other_kind_answers_with_its_own_first_section(world: Path):
     assert continent["Realms"]["value"] == "Kingdom of the Vale"
 
     biome = build_gazetteer_entry(str(world), "biomes:12")
-    assert _facts(biome, "biome")["Trade goods"]["value"] == "timber, charcoal and woodland herbs"
+    assert _facts(biome, "biome")["Trade goods"]["value"] == "timber and woodland herbs"
     assert _facts(biome, "biome")["Realms built on it"]["value"] == "Kingdom of the Vale (70%)"
     assert biome["senses"]["sight"]
 

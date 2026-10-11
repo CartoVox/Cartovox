@@ -672,7 +672,9 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
     for row in (lore or {}).get("markets") or [] if isinstance(lore, Mapping) else []:
         if not isinstance(row, Mapping) or not isinstance(row.get("lat"), (int, float)):
             continue
-        sells = ", ".join(item["label"] for item in (row.get("sells") or [])[:4])
+        # What sets it apart first (world/markets.py ``sells``), or for a
+        # market of staples alone, its staples.
+        sells = ", ".join(item["label"] for item in (row.get("sells") or row.get("staples") or [])[:4])
         features.append(_feature(
             str(row["id"]), f"Market of {row.get('name')}", "markets", float(row["lat"]), float(row["lon"]),
             source="markets", properties={"kind": row.get("tier")},

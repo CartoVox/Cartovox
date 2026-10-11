@@ -98,9 +98,11 @@ TERRAN_TRAITS: Dict[str, Dict[str, float]] = {
 
 #: What a road out of each biome carries to market. Prose rather than physics,
 #: so it stays keyed by name and simply has no entry for a biome that trades
-#: in something nobody has thought of a phrase for.
+#: in something nobody has thought of a phrase for. Only what the ground
+#: gives: a dossier reads it as "The land gives", and a craft such as
+#: charcoal is made at a market, not given by the land.
 TERRAN_TRADE_GOODS: Dict[str, str] = {
-    "temperate_forest": "timber, charcoal and woodland herbs",
+    "temperate_forest": "timber and woodland herbs",
     "temperate_grass": "grain, wool and livestock",
     "mediterranean": "wine, oil and dried fruit",
     "savanna": "hides, livestock and hardy grains",

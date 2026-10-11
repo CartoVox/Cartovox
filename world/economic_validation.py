@@ -124,7 +124,7 @@ def check_saved_economy(world_dir):
         _craft_markets(expected, radius)
         reckon(expected, radius)
         for actual, fresh in zip(markets, expected):
-            for field in ("supply", "prices", "sells", "buys"):
+            for field in ("supply", "prices", "sells", "staples", "buys"):
                 if actual.get(field) != fresh.get(field):
                     issues.append(f"{actual['id']}.{field} disagrees with its inputs and mapped access")
         trade = lore.get("trade") or {}

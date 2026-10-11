@@ -1225,6 +1225,9 @@ def _price_word(distance: Optional[float]) -> str:
 def reckon(rows: List[Dict[str, Any]], radius_km: float = 6100.0) -> None:
     """Every market's prices, and what it sells and buys, from all markets' goods.
 
+    ``sells`` is what sets the market apart, its common goods are ``staples``
+    (``_distinctive``).
+
     A good costs the cheapest way from this market's seat to where it is made,
     within ``REACH_KM``: through its own towns (``_local_ways``), or straight
     along the seat's recorded route to the nearest town of another market
@@ -1236,6 +1239,7 @@ def reckon(rows: List[Dict[str, Any]], radius_km: float = 6100.0) -> None:
     """
     local = [_local_ways(row, rows, radius_km) for row in rows]
     goods = sorted({good for ways in local for good in ways})
+    held, common = _common(rows)
     for index, row in enumerate(rows):
         prices: Dict[str, Dict[str, Any]] = {}
         links = [None if other is row else _between(row, other, radius_km) for other in rows]
@@ -1273,8 +1277,6 @@ def reckon(rows: List[Dict[str, Any]], radius_km: float = 6100.0) -> None:
                             "method": method}
         row["prices"] = dict(sorted(prices.items()))
         supply = row.get("supply") or {}
-        row["sells"] = [{"good": good, "label": label(good), "supply": count}
-                        for good, count in sorted(supply.items(), key=lambda item: (-item[1], -GOODS.get(item[0], ("", "", 0))[2], item[0]))][:MAX_LIST]
         wanted = sorted((good for good in prices if good not in supply and prices[good]["word"] in ("dear", "rare")),
                         key=lambda good: (-prices[good]["price"], good))
         row["buys"] = [{"good": good, "label": label(good), "word": prices[good]["word"],
@@ -1287,6 +1289,61 @@ def reckon(rows: List[Dict[str, Any]], radius_km: float = 6100.0) -> None:
         own = next((item for item in known if item.get("settlement") == row.get("settlement")), None)
         best = own or (known[0] if known else None)
         row["generated_famous_for"] = (best["name"] if best else label(valued[0]) if valued else "")
+        famous = best.get("good") if best and best.get("good") in supply else valued[0] if valued else None
+        row["sells"], row["staples"] = _distinctive(supply, held, common, famous)
+
+
+#: A good at least this share of the world's markets hold (and at least three)
+#: tells a reader nothing about any one of them: it is summarised as a common
+#: staple, and what the market has that few others do is listed instead.
+COMMON_SHARE = 0.5
+
+
+def _common(rows: List[Mapping[str, Any]]) -> Tuple[Dict[str, int], frozenset]:
+    """How many markets hold each good, and the goods most of them hold."""
+    held: Dict[str, int] = {}
+    for row in rows:
+        for good in row.get("supply") or {}:
+            held[good] = held.get(good, 0) + 1
+    floor = max(3.0, COMMON_SHARE * len(rows))
+    return held, frozenset(good for good, count in held.items() if count >= floor)
+
+
+def _distinctive(supply: Mapping[str, int], held: Mapping[str, int], common: Iterable[str],
+                 famous: Optional[str]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """The goods that set a market apart, and the common staples it shares.
+
+    The good it is famous for comes first, then the goods fewest of the
+    world's markets hold (the dearer first among equals), up to ``MAX_LIST``;
+    the goods most markets hold are its staples, listed apart. "Potential
+    goods" was the ten goods of largest supply, so four markets in five
+    showed the same seven staples and a third of them none of the drink,
+    luxury or stone they were famous for.
+    """
+    common = set(common)
+    first = [famous] if famous in supply else []
+    rest = sorted((good for good in supply if good not in common and good not in first),
+                  key=lambda good: (held.get(good, 0), -_value(good), -supply[good], good))
+    staples = sorted((good for good in supply if good in common and good not in first),
+                     key=lambda good: (-held.get(good, 0), -supply[good], good))
+    row = lambda good: {"good": good, "label": label(good), "supply": supply[good],  # noqa: E731
+                        "markets": held.get(good, 0)}
+    return [row(good) for good in (first + rest)[:MAX_LIST]], [row(good) for good in staples]
+
+
+def goods_line(row: Mapping[str, Any], staples_named: int = 3) -> str:
+    """"pearls, coffee and silk; common staples: grain, timber, livestock and
+    4 more" -- what sets a market apart, then the staples it shares with most
+    markets, summarised."""
+    sells = [str(item.get("label")) for item in row.get("sells") or [] if isinstance(item, Mapping)]
+    staples = [str(item.get("label")) for item in row.get("staples") or [] if isinstance(item, Mapping)]
+    parts = [", ".join(sells)] if sells else []
+    if len(staples) > staples_named + 1:
+        parts.append(f"common staples: {', '.join(staples[:staples_named])} and {len(staples) - staples_named} more")
+    elif staples:
+        parts.append("common staples: " + (f"{', '.join(staples[:-1])} and {staples[-1]}" if len(staples) > 1
+                                           else staples[0]))
+    return "; ".join(parts)
 
 
 # ---------------------------------------------------------------------------

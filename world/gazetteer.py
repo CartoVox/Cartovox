@@ -1546,8 +1546,7 @@ def _worked_here(world: _World, fid: Optional[str], primary: str) -> Optional[bo
     from .markets import _ROCK, market_of
     keys = set(_ROCK.get(primary, ()))
     market = market_of(world.lore, fid) or {}
-    sold = {str(item.get("good")) for item in market.get("sells") or [] if isinstance(item, Mapping)}
-    return bool(keys & sold)
+    return bool(keys & set(market.get("supply") or {}))
 
 
 def _senses(world: _World, cell: Optional[dict], fallback: Mapping[str, Any],
@@ -2552,7 +2551,7 @@ def _supplier(world: _World, item: Mapping[str, Any]) -> str:
 
 def _market_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
     """The market a settlement is, or trades at (world/markets.py)."""
-    from .markets import market_of, specialty_line
+    from .markets import goods_line, market_of, specialty_line
     market = market_of(world.lore, fid)
     if not market:
         return None
@@ -2578,8 +2577,10 @@ def _market_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
              _fact("Famous for", str(market.get("famous_for") or ""), status, str(market.get("notes") or "")),
              _fact("Its towns' specialties", ", ".join(others[:6]) + (f", and {len(others) - 6} more" if len(others) > 6 else ""),
                    SUGGESTION, "proposed drinks or luxuries, not established production"),
-             _fact("Potential goods", ", ".join(item["label"] for item in market.get("sells") or []), MODELLED,
-                   "relative availability only; output, labour, demand and actual shipments are not measured"),
+             _fact("Potential goods", goods_line(market), MODELLED,
+                   "what it is famous for, then what fewest of the world's markets hold; the staples most markets "
+                   "hold are summarised. Relative availability only; output, labour, demand and actual shipments "
+                   "are not measured"),
              _fact("Possible outside suppliers", "; ".join(f"{item['label']} ({item['word']}, {_supplier(world, item)})"
                                     for item in market.get("buys") or []), MODELLED,
                    "relative cost estimates along the recorded route to the nearest town that makes each good; "

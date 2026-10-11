@@ -156,3 +156,32 @@ process.stdout.write(JSON.stringify([m.GOODS,after,m.withoutMarkets(after,['mark
     assert after == {"edits": {"market_s9": {"notes": "x"}, "market_C1": {"added": ["spices"], "removed": ["oil"]},
                                "market_s1": {"famous_for": "Salt fish of the quay", "notes": "n"}}}
     assert back == {"edits": {"market_s9": {"notes": "x"}, "market_s1": {"famous_for": "Salt fish of the quay", "notes": "n"}}}
+
+
+def test_potential_goods_list_what_sets_a_market_apart_and_summarise_the_common_staples():
+    """"Potential goods" was the ten goods of largest supply: four markets in
+    five showed the same seven staples, and a third none of the drink or
+    luxury they were famous for."""
+    staples = {"grain": 20, "timber": 18, "livestock": 16, "hides": 15, "wool": 14}
+    rows = [{"id": f"market_C{i}", "settlement": f"C{i}", "name": f"Town {i}", "radius_km": 6100., "lat": 0.,
+             "lon": 0., "port": False, "towns": [], "market_connections": {}, "raw_supply": dict(staples),
+             "supply": dict(staples), "specialties": []} for i in range(1, 7)]
+    rows[0]["raw_supply"].update(pearls=1, wine=2, silk=1)
+    rows[0]["specialties"] = [{"settlement": "C1", "good": "wine", "name": "Town 1 red"}]
+    rows[1]["raw_supply"].update(silk=1)
+    lore = {"markets": rows}
+    markets.apply(lore, {})
+    first = lore["markets"][0]
+    # Famous for wine, so wine leads; then what fewest markets hold, dearer first.
+    assert [item["good"] for item in first["sells"]] == ["wine", "pearls", "silk"]
+    assert [item["markets"] for item in first["sells"]] == [1, 1, 2]
+    # The staples every market holds are listed apart, most widely held first.
+    assert [item["good"] for item in first["staples"]] == ["grain", "timber", "livestock", "hides", "wool",
+                                                          "charcoal", "lumber", "textiles"]
+    assert markets.goods_line(first) == "wine, pearls, silk; common staples: grain, timber, livestock and 5 more"
+    # A market of staples alone is famous for its dearest, which it lists.
+    last = lore["markets"][5]
+    assert last["famous_for"] == "woven cloth"
+    assert last["sells"] == [{"good": "textiles", "label": "woven cloth", "supply": 3, "markets": 6}]
+    assert markets.goods_line({"staples": first["staples"][:2]}) == "common staples: grain and timber"
+    assert markets.goods_line({}) == ""
