@@ -1031,7 +1031,8 @@
           syncPrimaryAction();
           rollBatch(12);
         });
-        // The 24 variations are of the candidate chosen on step 2.
+        // The 24 more are a second search started from the seed of the
+        // candidate chosen on step 2; they are not variations of it.
         listen(elements.btnRollSimilar, 'click', () => {
           const seed = Number(state.candidateSelected);
           if (state.candidateSelected === null || state.candidateSelected === undefined

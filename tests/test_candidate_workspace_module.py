@@ -319,3 +319,26 @@ def test_history_quota_fallback_preserves_inputs_choices_and_reports_unsaved_sta
     assert record['submittedBrief'] == 'original' and record['selected'] == 5
     assert result['live'] == 'large'
     assert 'could not be saved' in result['notice']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_24_more_set_is_listed_as_more_worlds_and_old_saves_are_named_on():
+    """The 24 more come from a second search: Recent searches lists them as
+    more worlds, and a save from before cards had names names them on from
+    the twelve, never as variations of one card."""
+    result = _run("""
+      let stored=JSON.stringify({results:[{seed:1,label:'World A'},{seed:2,label:'World B'}],
+        variations:[{seed:5},{seed:6}],view:'variations',variationParent:1,searchId:'2',
+        history:[{id:'1',kind:'matches',results:[{seed:1},{seed:2}],searchResult:{budget:36}},
+          {id:'2',kind:'variations',results:[{seed:1},{seed:2}],variations:[{seed:5},{seed:6}],
+           searchResult:{budget:36}}]});
+      const storage={getItem:()=>stored,setItem:(key,value)=>stored=value,removeItem:()=>{}};
+      const state={};
+      const controller=candidates.create({document,state,storage});controller.restore();
+      process.stdout.write(JSON.stringify({names:state.candidateVariations.map(row=>row.label),
+        menu:controls['candidate-search-history'].innerHTML}));
+    """)
+    assert result['names'] == ['World C', 'World D']
+    assert 'Search 2 · 2 more worlds' in result['menu']
+    assert 'Search 1 · Thorough · 2 worlds' in result['menu']
+    assert 'Variation' not in result['menu']

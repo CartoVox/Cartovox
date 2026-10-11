@@ -673,13 +673,12 @@
       function neighbourSet(world) {
         if (!world) return { worlds: [], title: '' };
         const seed = Number(world.seed);
-        const variations = Array.isArray(state.candidateVariations) ? state.candidateVariations : [];
-        if (variations.some(item => Number(item.seed) === seed)) {
-          const parent = results.findCandidate?.(state.candidateVariationParent);
-          return {
-            worlds: results.visibleWorlds?.(variations) || variations,
-            title: `Variations of ${nameOf(parent) || 'this world'}`,
-          };
+        // The 24 more come from a second search, so they are named as a set
+        // of their own, never after the card that started it.
+        const more = Array.isArray(state.candidateVariations) ? state.candidateVariations : [];
+        if (more.some(item => Number(item.seed) === seed)) {
+          const worlds = results.visibleWorlds?.(more) || more;
+          return { worlds, title: `${worlds.length} more ${worlds.length === 1 ? 'world' : 'worlds'}` };
         }
         const matches = Array.isArray(state.candidateWorlds) ? state.candidateWorlds : [];
         const shown = results.visibleWorlds?.(matches) || matches;

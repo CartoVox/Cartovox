@@ -31,7 +31,8 @@
       activeWorldData: null,
       loreOverrides: null,
       candidateWorlds: [],
-      // Step 2's second set: 24 variations of one chosen world, and its parent.
+      // Step 2's second set: the 24 more, a second search started from one
+      // chosen world's seed (not variations of it), and that world's seed.
       candidateVariations: [],
       candidateVariationParent: null,
       variationResult: null,

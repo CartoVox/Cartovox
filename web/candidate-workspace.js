@@ -74,7 +74,7 @@
         return state.candidateSearchHistory;
       }
 
-      // Store each set independently, including its selection and variations.
+      // Store each set independently, including its selection and its 24 more.
       // Browsing it never changes the author's current generation settings.
       function checkpoint() {
         let record = history().find(row => row.id === state.candidateSearchId);
@@ -119,8 +119,8 @@
             const count = row.kind === 'variations' ? row.variations?.length : row.results?.length;
             const depth = { 24: 'Quick', 36: 'Thorough', 72: 'Deep' }[row.searchResult?.budget] || '';
             const brief = String(row.searchResult?.brief?.thesis || '').slice(0, 65);
-            const label = [`Search ${row.id}`, row.kind === 'variations' ? 'Variations' : depth,
-              `${count || 0} worlds`, brief].filter(Boolean).join(' · ');
+            const label = [`Search ${row.id}`, row.kind === 'variations' ? `${count || 0} more worlds`
+              : [depth, `${count || 0} worlds`].filter(Boolean).join(' · '), brief].filter(Boolean).join(' · ');
             return `<option value="${escapeHtml(row.id)}">${escapeHtml(label)}</option>`;
           }).join('') : '<option value="">No searches yet</option>';
           if (menu.innerHTML !== markup) menu.innerHTML = markup;
@@ -266,8 +266,9 @@
           history: copy(history()),
           searchId: state.candidateSearchId || '',
           searchSerial: Number(state.candidateSearchSerial) || 0,
-          // The 24 variations of one world, which world, and which set the
-          // grid shows; the chosen world, so a reload lands on it again.
+          // The 24 more (a second search started from one card's seed),
+          // that card, and which set the grid shows; the chosen world, so a
+          // reload lands on it again.
           variations: state.candidateVariations || [],
           variationResult: state.variationResult || null,
           variationParent: state.candidateVariationParent ?? null,
@@ -324,8 +325,12 @@
             ...state.candidateSearchHistory.map(row => Number(row.id) || 0));
           state.candidateSearchId = state.candidateSearchHistory.some(row => row.id === saved.searchId)
             ? saved.searchId : '';
+          // Named on from the twelve, as candidate-results.js names the 24 more.
           state.candidateVariations = named(Array.isArray(saved.variations)
-            ? saved.variations : [], index => `Variation ${index + 1}`);
+            ? saved.variations : [], index => {
+            const at = state.candidateWorlds.length + index;
+            return at < 26 ? `World ${String.fromCharCode(65 + at)}` : `World ${at + 1}`;
+          });
           state.variationResult = saved.variationResult || null;
           state.candidateVariationParent = Number.isFinite(Number(saved.variationParent))
             && saved.variationParent !== null ? Number(saved.variationParent) : null;

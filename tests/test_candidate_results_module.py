@@ -534,3 +534,28 @@ def test_failed_progressive_repeat_keeps_the_complete_previous_set():
     assert result['partial'] == {'seed': 2, 'status': 'failed'}
     assert result['previous'] == result['selected'] == 1
     assert result['signature'] == 'original' and result['count'] == 2
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_24_more_are_named_on_from_the_twelve_not_after_the_chosen_card():
+    result = _run("""
+      const twelve=Array.from({length:12},(_,i)=>({seed:100+i,label:`World ${String.fromCharCode(65+i)}`}));
+      const state={candidateWorlds:twelve,candidateCuration:{},compareSeeds:new Set(),
+        candidateFilter:'all',candidateSort:'score',candidateSelected:101};
+      const sent=[];
+      const controller=candidateResults.create({document,state,elements,
+        generationSeedValue:()=>101,
+        fetch:async(url,options)=>{sent.push([url,JSON.parse(options.body).parent_seed]);
+          return {ok:true,json:async()=>({status:'completed',budget:24,pass_count:24,
+            parent_seed:101,search_seed:5,
+            results:Array.from({length:24},(_,i)=>({seed:500+i}))})};}});
+      controller.init();controller.search(24,101).then(()=>process.stdout.write(JSON.stringify({
+        sent,labels:state.candidateVariations.map(row=>row.label),view:state.candidateView,
+        status:elements.scanStatusText.textContent,record:state.variationResult})));
+    """)
+    assert result['sent'] == [['/api/variations', 101]]
+    assert result['view'] == 'variations'
+    assert result['labels'][:2] == ['World M', 'World N'] and result['labels'][13] == 'World Z'
+    assert result['labels'][14:16] == ['World 27', 'World 28']
+    assert not any('World B' in label for label in result['labels'])
+    assert result['status'] == 'Trying 24 more seeds…'

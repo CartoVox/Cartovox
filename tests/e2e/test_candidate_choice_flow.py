@@ -155,7 +155,9 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
     page.locator("#seed-grid").wait_for(state="visible")
     assert _chosen(page).get_attribute("data-seed") == seed
 
-    # 24 variations of the chosen one fill the same grid; back to the 12.
+    # Find 24 more worlds: a second search started from the chosen card's
+    # seed fills the same grid, named on from the twelve; back to the 12.
+    assert page.locator("#candidate-variations-label").inner_text() == "Find 24 more worlds"
     with page.expect_response(lambda response: response.url.endswith("/api/variations")
                               and response.json().get('status') == 'completed',
                               timeout=SEARCH_TIMEOUT) as pending:
@@ -163,7 +165,10 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
     variations = whole_search(atlas_page, pending.value.json(), "/api/variations")
     assert variations["parent_seed"] == int(seed) and len(variations["results"]) == 24
     page.locator("#seed-grid .candidate-card").nth(23).wait_for()
-    assert page.locator("#create-candidates-title").inner_text() == f"24 variations of {name}"
+    assert page.locator("#create-candidates-title").inner_text() == "24 more worlds"
+    labels = page.evaluate("state.candidateVariations.map(row => row.label)")
+    assert "World M" in labels and len(set(labels)) == 24
+    assert not any(label.startswith(f"{name}·") or label == name for label in labels)
     page.locator("#btn-candidates-back").click()
     page.locator("#seed-grid .candidate-card").nth(11).wait_for()
     assert page.locator("#seed-grid .candidate-card").count() == 12

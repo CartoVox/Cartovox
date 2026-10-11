@@ -1463,8 +1463,9 @@ def test_a_card_is_one_radio_of_the_choice_and_the_way_on_names_it(browser):
         page.keyboard.press("ArrowDown")
         assert picks.nth(6).get_attribute("aria-checked") == "true"
         assert picks.nth(3).get_attribute("aria-checked") == "false"
+        # The second search names no card: its worlds are not variations.
         assert page.locator("#candidate-variations-label").inner_text() == (
-            "Show 24 variations of World G")
+            "Find 24 more worlds")
         # Nothing moved: choosing marks the card, it does not redraw the grid.
         before = _rect(page, "#seed-grid .candidate-card:nth-child(7)")
         picks.nth(6).click()
@@ -1534,34 +1535,37 @@ def test_choose_shows_the_chosen_world_and_its_seed_first_here(browser):
         page.close()
 
 
-def test_the_variations_fill_the_same_grid_with_a_way_back_to_the_twelve(browser):
+def test_the_24_more_fill_the_same_grid_with_a_way_back_to_the_twelve(browser):
     page = _open(browser, width=1440, height=900)
     try:
         _cards(page, selected=1001)
         assert page.locator("#candidate-variations-label").inner_text() == (
-            "Show 24 variations of World B")
+            "Find 24 more worlds")
+        # Named on from the twelve, as candidate-results.js names them: a
+        # second search's worlds, not World B's variations.
         page.evaluate("""() => { const s = window.candidateState;
           s.candidateVariations = Array.from({ length: 24 }, (_, i) =>
-            ({ ...s.candidateWorlds[i % 12], seed: 5000 + i, label: `World B·${i + 1}` }));
+            ({ ...s.candidateWorlds[i % 12], seed: 5000 + i,
+               label: i < 14 ? `World ${String.fromCharCode(77 + i)}` : `World ${13 + i}` }));
           s.candidateVariationParent = 1001; s.candidateView = 'variations';
           window.results.render(); }""")
         _frames(page)
         assert page.locator("#seed-grid .candidate-card").count() == 24
-        assert page.locator("#create-candidates-title").inner_text() == "24 variations of World B"
+        assert page.locator("#create-candidates-title").inner_text() == "24 more worlds"
         back = page.locator("#btn-candidates-back")
         assert back.inner_text() == "← Back to the 12"
         # The chosen world is still the one on the way on, though it is not
         # one of the 24.
         assert page.locator("#btn-create-to-choose").inner_text() == "Continue with World B →"
-        page.locator("#seed-grid .candidate-pick", has_text="World B·5").click()
-        assert page.locator("#btn-create-to-choose").inner_text() == "Continue with World B·5 →"
+        page.locator("#seed-grid .candidate-pick", has_text="World Q").click()
+        assert page.locator("#btn-create-to-choose").inner_text() == "Continue with World Q →"
         back.click()
         _frames(page)
         assert page.locator("#seed-grid .candidate-card").count() == 12
         assert page.locator("#create-candidates-title").inner_text() == "12 matches"
         assert not back.is_visible()
-        # The variation stays chosen behind the twelve.
-        assert page.locator("#btn-create-to-choose").inner_text() == "Continue with World B·5 →"
+        # The one chosen from the 24 stays chosen behind the twelve.
+        assert page.locator("#btn-create-to-choose").inner_text() == "Continue with World Q →"
         assert page.script_errors == []
     finally:
         page.close()

@@ -360,9 +360,23 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
                           on_progress: Callable[[Dict[str, Any]], None] | None = None,
                           cancelled: Callable[[], bool] | None = None,
                           ) -> Dict[str, Any]:
-    """Search a deterministic local seed family and record its lineage."""
-    # Every neighbour is useful when the author is deliberately exploring a
-    # local family, so the evaluated set and displayed set are the same size.
+    """A second search whose seed comes from ``parent_seed``: "Find 24 more worlds".
+
+    These are not variations of the parent. The search seed is
+    ``parent_seed ^ 0x5F3759DF``, a fresh seed stream: measured 2026-10-11,
+    the median shape distance from the parent was 0.39, the same as between
+    unrelated shortlist members (0.38), and a six-continent parent's set
+    ranged from two continents to ten. The parent is recorded on each card
+    as lineage (which card the search was started from), not likeness.
+
+    Real neighbour variations would go here: keep the parent's own seed and
+    plate layout, perturb only what reshapes it locally (the compiled
+    overrides' continent and coast terms, or a sub-seed for the secondary
+    noise), and keep the 24 closest to the parent by ``shape_distance``
+    instead of running ``search_candidates`` on a new stream.
+    """
+    # At the 24 the app asks for, every seed the search tries is shown, near
+    # misses too: the evaluated set and the displayed set are the same size.
     result = search_candidates(raw_brief, count=count, budget=max(count, 24),
                                search_seed=int(parent_seed) ^ 0x5F3759DF,
                                width=width, height=height,
@@ -374,5 +388,6 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
     result["parent_seed"] = int(parent_seed)
     for candidate in result["results"]:
         candidate["parent_seed"] = int(parent_seed)
-        candidate["variation_kind"] = "structure"
+        # A separate search, not a structural variation of the parent.
+        candidate["variation_kind"] = "related_search"
     return result

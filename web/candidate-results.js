@@ -81,7 +81,8 @@
         return true;
       }
 
-      /* The twelve matches and the variations of one of them are two sets;
+      /* The twelve matches and the 24 more (a second search started from
+         the chosen card's seed, kept in candidateVariations) are two sets;
          the grid shows one at a time and every lookup reads both. */
       function pool() {
         return [...(Array.isArray(state.candidateWorlds) ? state.candidateWorlds : []),
@@ -102,10 +103,18 @@
       }
 
       /* A short name in place of the seed, assigned when a passing world
-         first appears and kept through final ranking. Variations use their
-         parent's name. The seed is first shown on Choose. */
+         first appears and kept through final ranking. The seed is first
+         shown on Choose. */
       function matchName(index) {
         return `World ${String.fromCharCode(65 + (index % 26))}`;
+      }
+
+      /* The 24 more are named on from the twelve (World M, N … Z, then
+         World 27 …), not after the chosen card: they come from a separate
+         search and are no more like that card than the twelve are. */
+      function moreName(index) {
+        const at = (Array.isArray(state.candidateWorlds) ? state.candidateWorlds.length : 0) + index;
+        return at < 26 ? matchName(at) : `World ${at + 1}`;
       }
 
       function candidateName(world) {
@@ -220,12 +229,10 @@
         if (elements.scanStatusText) {
           elements.scanStatusText.textContent = baseSeed === null
             ? `Trying ${budget} seeds to find ${count} good, different matches…`
-            : `Building ${count} variations of seed ${baseSeed}…`;
+            : `Trying ${count} more seeds…`;
         }
         searchingView(count);
         const names = new Map();
-        const parent = baseSeed === null ? null : findCandidate(baseSeed);
-        const parentName = parent ? candidateName(parent) : 'Variation';
         let receivedProgress = false;
         let firstProgress = true;
         let startedSet = false;
@@ -249,11 +256,10 @@
               const seed = Number(row.seed);
               if (!names.has(seed)) names.set(seed, baseSeed === null
                 ? (names.size < 26 ? matchName(names.size) : `World ${names.size + 1}`)
-                : `${parentName}·${names.size + 1}`);
+                : moreName(names.size));
               return Object.assign({}, row, { label: names.get(seed) });
             });
-          } else rows = nameResults(rows, baseSeed === null
-            ? matchName : index => `${parentName}·${index + 1}`);
+          } else rows = nameResults(rows, baseSeed === null ? matchName : moreName);
           if (baseSeed === null) {
             state.searchResult = data;
             state.candidateWorlds = rows;
@@ -292,6 +298,12 @@
         }
 
         try {
+          /* The 24 more ask /api/variations, which today is a second search
+             whose seed comes from the chosen card's (world/search.py
+             controlled_variations): its worlds are no more like that card
+             than the twelve are. Real neighbour variations of one world
+             would be a new request here, answered from the card's own seed
+             and structure rather than a fresh seed stream. */
           const endpoint = baseSeed === null ? '/api/search' : '/api/variations';
           const payload = baseSeed === null
             ? {
@@ -389,7 +401,7 @@
             announce(
               'completed',
               baseSeed === null ? 'Your shortlist is ready'
-                : `${shown} variation${shown === 1 ? ' is' : 's are'} ready`,
+                : `${shown} more world${shown === 1 ? ' is' : 's are'} ready`,
               `${shown} world${shown === 1 ? ' is' : 's are'} saved in this browser.`,
             );
           }
@@ -798,7 +810,7 @@
         return visible;
       }
 
-      /* The grid shows the twelve, or the 24 variations, filtered and sorted
+      /* The grid shows the twelve, or the 24 more, filtered and sorted
          by the rail. The argument is accepted for old callers; the set on
          screen is always the one the step is showing. */
       function render() {

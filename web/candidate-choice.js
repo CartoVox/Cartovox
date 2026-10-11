@@ -1,7 +1,7 @@
 /* CartoVox: choosing a world on Create's steps 2 and 3.
 
-   Step 2 is one choice among the twelve matches (or the 24 variations of
-   one of them): every card is a radio, so a click or an arrow key chooses,
+   Step 2 is one choice among the twelve matches (or the 24 more found by a
+   second search): every card is a radio, so a click or an arrow key chooses,
    and Enter goes on. The comparison opens over the grid and the rail beside
    it holds the search, the shortlist and Compare; the stage's foot holds the
    way on, named for the chosen world.
@@ -224,16 +224,16 @@
 
       /* Step 2's heading says which set is on screen, and Back returns to
          the one before it: the grid from the comparison, the twelve from
-         the variations. */
+         the 24 more. */
       function renderHead(view, compareOpen) {
         const matches = state.candidateWorlds?.length || 0;
-        const parent = results.findCandidate?.(state.candidateVariationParent);
+        const more = state.candidateVariations?.length || 0;
         const title = node('create-candidates-title');
         const count = state.compareSeeds?.size || 0;
         if (title) {
           title.textContent = compareOpen ? `Compare ${count}`
             : view === 'variations'
-              ? `${state.candidateVariations.length} variations of ${nameOf(parent) || 'one world'}`
+              ? `${more} more ${more === 1 ? 'world' : 'worlds'}`
               : matches ? `${matches} ${matches === 1 ? 'match' : 'matches'}` : 'Candidates';
         }
         const backButton = node('btn-candidates-back');
@@ -259,10 +259,11 @@
           summary.textContent = result ? searchSummary(result) : '';
           if (summary.dataset) summary.dataset.tip = summary.textContent;
         }
-        const variations = node('btn-roll-similar');
-        const label = node('candidate-variations-label');
-        if (label) label.textContent = world ? `Show 24 variations of ${name}` : 'Show 24 variations';
-        setDisabled(variations, state.isScanning || !world || stale(), stale() ? STALE : NOT_CHOSEN);
+        // Find 24 more worlds: a second search started from the chosen
+        // card's seed, so it waits for a choice. Its label names no card:
+        // the 24 are no more like it than the twelve are.
+        const more = node('btn-roll-similar');
+        setDisabled(more, state.isScanning || !world || stale(), stale() ? STALE : NOT_CHOSEN);
         const compare = node('btn-open-compare');
         const count = state.compareSeeds?.size || 0;
         const counter = node('compare-count');
