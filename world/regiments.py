@@ -7,13 +7,15 @@ not empirical estimates. Old worlds without numerical evidence use an explicit
 town-count fallback. Crews and troops share one integer personnel budget.
 Regiments stand at the capital and at every provincial seat, in proportion to
 each province's reference residents (the same reference, split by province);
-a realm with ports keeps a fleet at its greatest one (two, with many ports)
-when its sea share can crew a whole squadron, a government that rests on
-ships one squadron whenever its whole budget can crew it, and its military
-text says why when it keeps none. What an army
-is made of follows its realm's ground: open grassland and desert breed
-horsemen, forest and mountain bowmen and foot. Words in its culture's
-military ("horse archers", "pikes", "siege engines") tip the balance.
+an undivided realm keeps them at its capital and, with four settlements or
+more, its next town of note, two to one, and its text says where; a realm
+with ports keeps a fleet at its greatest one (two, with many ports) when its
+sea share can crew a whole squadron, a government that rests on ships one
+squadron whenever its whole budget can crew it, and its military text says
+why when it keeps none. What an army is made of follows its realm's ground:
+open grassland and desert breed horsemen, forest and mountain bowmen and
+foot. Words in its culture's military ("horse archers", "pikes", "siege
+engines") tip the balance.
 
 An author's changes are lore overrides (``regiments``: ``edits`` by id --
 name, station, units and notes -- and regiments ``added`` and ``removed``),
@@ -34,8 +36,9 @@ WORDS = {"infantry": "foot", "archers": "archers", "cavalry": "horse", "siege": 
          "warships": "warships", "transports": "transports", "crew": "crew", "marines": "marines"}
 #: 3: armies stand at provincial seats by each province's reference
 #: residents, not its area; a government that rests on ships keeps one
-#: squadron when its budget can crew one.
-MODEL_VERSION = 3
+#: squadron when its budget can crew one. 4: an undivided realm's evidence
+#: records where its armies stand (``stations``), which its text names.
+MODEL_VERSION = 4
 WARSHIP_CREW = 100
 TRANSPORT_CREW = 30
 SQUADRON_PEOPLE = 400  # two warships, one transport, 230 crew and 170 marines
@@ -214,6 +217,9 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
         weight = sum(share for _place, share in stations) or 1.0
         stations = [(place, share) for place, share in stations if army * share / weight >= MIN_REGIMENT] \
             or [(capital, 1.0)]
+        if realm_evidence['station_basis'] == 'undivided':
+            # Where they stand, for its text: no provinces say so.
+            realm_evidence['stations'] = [place['id'] for place, _share in stations]
         weight = sum(share for _place, share in stations) or 1.0
         # A duplicated/zero-share seat cannot duplicate its allotment.
         station_weights = {place['id']: share for place, share in stations}
@@ -312,17 +318,29 @@ def evidence_text(lore, realm_id):
             f"Suggested personnel budget: {row['personnel_budget']:,} "
             f"({100 * row['mobilisation_share']:.2g}%); {row['allocated_personnel']:,} allocated, including crew. "
             'A suggested squadron uses two warships, one transport, 230 crew and 170 marines. ')
-    return text + _stations_text(row) + _fleet_text(lore, realm_id, row) + LIMITS
+    return text + _stations_text(lore, realm_id, row) + _fleet_text(lore, realm_id, row) + LIMITS
 
 
-def _stations_text(row):
-    """How a divided realm's armies are spread over its provincial seats."""
+def _stations_text(lore, realm_id, row):
+    """Where a realm's armies stand: spread over its provincial seats, or in
+    an undivided realm at the capital and, with four settlements or more, its
+    next town of note, two to one (named as the realm's settlements are now)."""
     basis = row.get('station_basis')
     if basis == 'province_residents':
         return "Armies stand at the capital and provincial seats in proportion to each province's reference residents. "
     if basis == 'province_area':
         return ("Armies stand at the capital and provincial seats in proportion to each province's area, half again "
                 "for the capital's: this save keeps no split of its residents by province. ")
+    if basis == 'undivided':
+        names = {str(item.get('id')): str(item.get('name') or item.get('id'))
+                 for item in (lore.get('realm_settlements') or {}).get(str(realm_id)) or [] if isinstance(item, Mapping)}
+        stations = [names.get(str(key), str(key)) for key in row.get('stations') or []]
+        why = ("the realm is not divided into provinces, so there are no provincial seats to spread them over "
+               "by residents. ")
+        if len(stations) > 1:
+            return (f"Armies stand at the capital, {stations[0]}, and at its next town of note, {stations[1]}, "
+                    f"two to one: {why}")
+        return f"Armies stand at the capital{f', {stations[0]}' if stations else ''}: {why}"
     return ''
 
 

@@ -115,6 +115,48 @@ def test_armies_stand_where_a_realms_people_live_not_where_its_ground_lies():
     assert "this save keeps no split of its residents" in regiments.evidence_text(lore, 'realm_a')
 
 
+def test_an_undivided_realm_says_where_its_armies_stand():
+    """A divided realm's military text says its armies are spread over its
+    provincial seats by residents; an undivided realm's said nothing of
+    where they stood (15 of 42 realms of the compact test world)."""
+    summary, lore, geometry = divided()
+    names = summary['names']
+    reference = {'method': 'shared_history_reference', 'realms': {'realm_a': 400000., 'realm_b': 50000.}}
+
+    def suggest(realm_id):
+        evidence = {}
+        lore['regiments'] = regiments.generated(lore, summary, geometry['realms'], names,
+                                                population=reference, evidence=evidence)
+        lore['military_reference'] = {'realms': evidence, 'population': reference}
+        lore['realm_settlements'] = regiments.stations(geometry['realms'], summary, names)
+        armies = {row['station']: row['total'] for row in lore['regiments']
+                  if row['realm_id'] == realm_id and row['kind'] == 'army'}
+        return evidence[realm_id], armies, regiments.evidence_text(lore, realm_id)
+
+    why = 'the realm is not divided into provinces, so there are no provincial seats to spread them over by residents.'
+    proof, armies, text = suggest('realm_b')
+    assert proof['station_basis'] == 'undivided' and proof['stations'] == list(armies) == ['s1']
+    assert f'Armies stand at the capital, Eastfold: {why}' in text
+    # With four settlements or more, the capital and its next town of note,
+    # two to one, each named.
+    lore['provinces'] = [row for row in lore['provinces'] if row['realm_id'] != 'realm_a']
+    proof, armies, text = suggest('realm_a')
+    assert proof['station_basis'] == 'undivided' and proof['stations'] == list(armies) and len(armies) == 2
+    capital, other = proof['stations']
+    assert capital == 'C1' and armies['C1'] + armies[other] == 4000 and abs(armies['C1'] - 2 * armies[other]) <= 2
+    town = names['cities'][other]
+    assert f'Armies stand at the capital, Aldhaven, and at its next town of note, {town}, two to one: {why}' in text
+    # Too few under arms for a second post: the capital alone, and it says so.
+    reference['realms']['realm_a'] = 40000.
+    proof, armies, text = suggest('realm_a')
+    assert proof['stations'] == list(armies) == ['C1'] and f'Armies stand at the capital, Aldhaven: {why}' in text
+    # A divided realm keeps its own words and records no stations.
+    summary, lore, geometry = divided()
+    evidence = {}
+    regiments.generated(lore, summary, geometry['realms'], names, population=reference, evidence=evidence)
+    assert 'stations' not in evidence['realm_a'] and evidence['realm_a']['station_basis'] == 'province_area'
+
+
 def test_province_residents_split_each_realms_reference_where_its_people_can_live():
     state = agrarian_world()
     land = state['arrays']['land']
