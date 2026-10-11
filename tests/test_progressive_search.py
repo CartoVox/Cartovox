@@ -168,8 +168,13 @@ def test_a_poll_carries_only_what_changed_and_each_picture_once():
     gate = MemoryGate()
     jobs = SearchJobs(gate)
     steps, go = threading.Semaphore(0), threading.Semaphore(0)
+    # The launch answers with the whole state, so a report made before it
+    # returns is in that answer, not in the next poll. Hold the first report
+    # until the launch has answered, so the poll below is the one to carry it.
+    launched = threading.Semaphore(0)
 
     def runner(report, cancelled):
+        assert launched.acquire(timeout=5)
         report({'brief': {'thesis': 'x'}, 'completed': 1, 'budget': 3,
                 'results': [{'seed': 1, 'thumbnail': 'one', 'quality_score': 5}]})
         steps.release()
@@ -184,6 +189,7 @@ def test_a_poll_carries_only_what_changed_and_each_picture_once():
                             {'seed': 1, 'thumbnail': 'one', 'quality_score': 6}]}
 
     data, _ = jobs.launch(runner)
+    launched.release()
     assert steps.acquire(timeout=5)
     first, _ = jobs.poll(data['job_id'], since=data['rev'])
     assert first['brief'] == {'thesis': 'x'} and first['order'] == [1]

@@ -39,10 +39,12 @@ PROMISE_SCHEMA_VERSION = 1
 #: only so many checks are kept.
 _CONTRACT_KEYS = ("passed", "status", "score", "fully_evaluated",
                   "review_required_count", "archetype", "unapplied_cue_count")
-_CHECK_KEYS = ("label", "metric", "value", "actual", "target", "passed",
-               "hard", "scored", "mode", "source", "unit", "multiplier",
-               "low", "high", "count_band", "count_target",
-               "requires_author_review")
+#: The check shape of :mod:`world.metrics` (CHECK_SCHEMA_VERSION): the
+#: stable id the saved world's re-check is matched by, and what the card
+#: measured.
+_CHECK_KEYS = ("id", "schema", "kind", "mode", "hard", "scored", "metric",
+               "label", "target", "low", "high", "unit", "value", "passed",
+               "aim", "gap", "method", "unmeasured")
 _MAX_CHECKS = 64
 _MAX_TEXT = 300
 
@@ -73,20 +75,7 @@ def _whole(value: Any) -> Optional[int]:
 def _check(raw: Any) -> Optional[Dict[str, Any]]:
     if not isinstance(raw, Mapping) or not isinstance(raw.get("label"), str):
         return None
-    out: Dict[str, Any] = {}
-    for key in _CHECK_KEYS:
-        if key not in raw:
-            continue
-        value = raw[key]
-        if key == "count_band":
-            if isinstance(value, (list, tuple)) and len(value) == 2:
-                band = [_plain(item) for item in value]
-                if all(isinstance(item, (int, float)) and not isinstance(item, bool)
-                       for item in band):
-                    out[key] = band
-            continue
-        out[key] = _plain(value)
-    return out
+    return {key: _plain(raw[key]) for key in _CHECK_KEYS if key in raw}
 
 
 def card_contract(raw: Any) -> Optional[Dict[str, Any]]:
@@ -198,11 +187,12 @@ def saved_metrics(world_dir: str) -> Optional[Dict[str, Any]]:
 
 def _actual(check: Mapping[str, Any]) -> str:
     """What a check measured, in the words the World panel prints."""
-    if check.get("actual"):
-        return str(check["actual"])
     value = check.get("value")
     if not isinstance(value, (int, float)) or isinstance(value, bool):
         return "not measured"
+    if check.get("kind") == "count" and check.get("metric") == "major_continent_count":
+        count = int(round(value))
+        return f"{count} major continent{'' if count == 1 else 's'}"
     unit = str(check.get("unit") or "")
     text = f"{value:.0f}" if abs(value) >= 10 or float(value).is_integer() else f"{value:.1f}"
     return f"{text}{unit}"
@@ -251,13 +241,15 @@ def promise_report(record: Optional[Mapping[str, Any]],
     """
     if not record:
         return None
-    saved = {check.get("label"): check for check in checks or []}
+    # A card check and its saved answer share the check's stable id.
+    by_id = {check.get("id"): check for check in checks or [] if check.get("id")}
     rows = []
     for card in (record.get("contract") or {}).get("checks") or []:
         if card.get("scored") is False:
             continue
-        answer = saved.get(card.get("label"))
+        answer = by_id.get(card.get("id"))
         rows.append({
+            "id": card.get("id"),
             "label": card.get("label"),
             "target": card.get("target"),
             "on_card": _actual(card),

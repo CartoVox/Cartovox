@@ -95,14 +95,15 @@ def test_a_world_built_from_a_card_says_which_of_its_promises_held():
       const controller=worldDashboard.create({document,state:{activeWorldId:'world_1'},escapeHtml});
       controller.init();controller.render({name:'A world',brief:{thesis:'Three continents.'},
         manifest:{},summary:{},preview:{},stats:{},story_checks:[
-          {label:'three continents',passed:false,actual:'2 major continents',
-           target:'exactly 3 major continents'},
-          {label:'No overwhelming landmass',passed:true,actual:'51%',target:'≤ 82%'}],
+          {id:'count-b2d3c7165e',label:'three continents',passed:false,
+           actual:'2 major continents',target:'exactly 3 major continents'},
+          {id:'topology-9551633595',label:'No overwhelming landmass',passed:true,
+           actual:'51%',target:'≤ 82%'}],
         candidate_promise:{inputs_match:true,checks:[
-          {label:'three continents',card_passed:true,saved_passed:false,held:false,
-           changed:true,on_card:'3 major continents'},
-          {label:'No overwhelming landmass',card_passed:true,saved_passed:true,held:true,
-           changed:false,on_card:'48%'}]}});
+          {id:'count-b2d3c7165e',label:'three continents',card_passed:true,
+           saved_passed:false,held:false,changed:true,on_card:'3 major continents'},
+          {id:'topology-9551633595',label:'No overwhelming landmass',card_passed:true,
+           saved_passed:true,held:true,changed:false,on_card:'48%'}]}});
       process.stdout.write(JSON.stringify({html:dashboard.innerHTML}));
     """)
     html = result['html']

@@ -391,8 +391,7 @@
           <p>${escapeHtml(thesis || 'No description of this world yet. Add a few sentences in Create to guide future variations.')}</p>
           ${(world.story_checks || []).length ? `<ul class="saved-story-checks">${renderPromise(world.candidate_promise)}${world.story_checks.map(check => {
             // The card this world was chosen from, where it answered otherwise.
-            const card = (world.candidate_promise?.checks || []).find(row =>
-              (row.id && row.id === check.id) || row.label === check.label);
+            const card = (world.candidate_promise?.checks || []).find(row => row.id && row.id === check.id);
             const measured = check.actual || savedCount(check);
             const label = check.label && !String(measured).includes(check.label)
               ? `${escapeHtml(check.label)} — ` : '';

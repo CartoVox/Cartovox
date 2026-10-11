@@ -20,14 +20,20 @@ from world.presets import get_preset_config
 CARD = {
     "passed": True, "status": "match", "score": 100.0, "unapplied_cue_count": 0,
     "secret": "dropped",
+    # The card's checks in world/metrics.py's shape, with the ids the search
+    # gives them for _brief() (describe_brief_contract), so the saved
+    # world's re-check is matched to them by id.
     "checks": [
-        {"label": "three continents", "metric": "major_continent_count", "value": 3,
-         "actual": "3 major continents", "target": "exactly 3 major continents",
-         "passed": True, "hard": True, "scored": True, "count_band": [3, 3],
-         "source": "author", "mode": "must", "html": "<b>dropped</b>"},
-        {"label": "No overwhelming landmass", "metric": "largest_land_share",
-         "value": 48.0, "unit": "%", "target": "≤ 82%", "passed": True,
-         "hard": False, "scored": True, "source": "topology", "mode": "prefer"},
+        {"id": "count-b2d3c7165e", "schema": 1, "kind": "count", "mode": "must",
+         "label": "three continents", "metric": "major_continent_count", "value": 3,
+         "target": "exactly 3 major continents", "low": 3, "high": 3, "aim": 3,
+         "gap": 0, "unit": "", "passed": True, "hard": True, "scored": True,
+         "html": "<b>dropped</b>"},
+        {"id": "topology-9551633595", "schema": 1, "kind": "topology",
+         "mode": "prefer", "label": "No overwhelming landmass",
+         "metric": "largest_land_share", "value": 48.0, "unit": "%",
+         "target": "≤ 82%", "high": 82, "passed": True, "hard": False,
+         "scored": True},
         "not a check",
     ],
 }
@@ -83,7 +89,8 @@ def test_the_generate_route_writes_the_promise_beside_the_world(tmp_path):
     assert record["seed"] == 222 and record["search_seed"] == 60613
     assert record["inputs_hash"] == record["build_inputs_hash"] == stamp
     assert record["inputs_match"] is True
-    assert record["contract"]["checks"][0]["actual"] == "3 major continents"
+    assert record["contract"]["checks"][0]["id"] == "count-b2d3c7165e"
+    assert record["contract"]["checks"][0]["value"] == 3
     # A card of another seed, or none, leaves no promise behind.
     assert not (worlds[1] / PROMISE_FILE).exists()
     assert not (worlds[2] / PROMISE_FILE).exists()
