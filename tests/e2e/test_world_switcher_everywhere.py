@@ -147,7 +147,7 @@ def _build_review(atlas_page):
     _open_create(atlas_page)
     if page.locator("#create-start").is_visible():
         page.locator("#create-start-skip").click()
-    page.locator("#btn-create-seed-shortcut").click()
+    page.locator("#create-step-build").click()
     page.locator("#create-cost-details > summary").click()
     page.locator("#create-build-review").wait_for(state="visible")
 
@@ -158,7 +158,7 @@ def _preview(atlas_page):
     # Preview is on Choose, which "I have a seed" opens (Delta V5 steps).
     if page.locator("#create-start").is_visible():
         page.locator("#create-start-skip").click()
-    page.locator("#btn-create-seed-shortcut").click()
+    page.locator("#create-step-build").click()
     page.locator("#create-stage-build").wait_for(state="visible")
     page.locator("#btn-quick-preview").click()
     page.wait_for_function("document.body.dataset.worldState === 'preview'")

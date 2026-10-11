@@ -3,7 +3,6 @@
   "needs_decision": {},
   "tabs": {
     "brief": {
-      "advanced-brief-tools": "NESTED:brief-tab-advanced",
       "advanced-preview-seed": "NESTED:brief-tab-advanced",
       "brief-apostrophes": "NESTED:brief-group-languages",
       "brief-avoid": "NESTED:brief-tab-limits",
@@ -69,8 +68,7 @@
       "btn-create-remove-map": "MODE:build",
       "btn-create-run-details": "MODE:build",
       "btn-create-run-open": "MODE:build",
-      "btn-create-seed-exit": "NESTED:btn-create-seed-shortcut",
-      "btn-create-seed-shortcut": "MODE:brief",
+      "btn-create-seed-exit": "MODE:build",
       "btn-create-to-candidates": "MODE:brief",
       "btn-create-to-choose": "MODE:candidates",
       "btn-define-tongue": "NESTED:nation-brief-panel",

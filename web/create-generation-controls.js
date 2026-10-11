@@ -209,7 +209,7 @@
          button are read from the same answer and cannot disagree:
 
            search  Describe -> Candidates -> Build
-           seed    Build, on the search's own bar ("I have a seed")
+           seed    Build, opened directly to enter a known seed
            own     Import or draw a map -> Confirm it -> Build
 
          Previewing one seed used to be a stage of the search path, so the
@@ -317,8 +317,7 @@
 
       /* Which steps of the bar can be opened. Going back never loses
          anything, so a step stays reachable for as long as what it shows
-         exists: the shortlist once there is one, Build once a world is
-         chosen (a candidate, or a seed the author brought). Its seed field
+         exists. Build also opens directly to enter a seed. Its seed field
          stays reachable while invalid. On the Import/Draw path the coastline opens
          once a map is attached, and Build once that coastline is confirmed. */
       function reachableSteps(model = primaryActionModel()) {
@@ -329,13 +328,7 @@
         }
         // Candidates owns depth and search, including before the first run
         // and after the current settings stop matching an earlier set.
-        const steps = ['describe', 'candidates'];
-        const chosen = Boolean(state.createSeedShortcut) || chosenCandidate();
-        // An invalid seed blocks the search too, so the field that holds it
-        // stays reachable until it is fixed.
-        const seed = seedValue();
-        if (chosen || seed === null) steps.push('build');
-        return steps;
+        return ['describe', 'candidates', 'build'];
       }
 
       function stepModel(model = primaryActionModel()) {
@@ -609,7 +602,7 @@
         Object.entries(targets).forEach(([name, button]) =>
           setPrimary(button, model.target === name));
         // Generate is on Build alone, and Build is where it is the action.
-        if (reachableSteps(model).includes('build')) {
+        if (model.path === 'seed' || model.target === 'generate') {
           setPrimary(elements.btnQuickPreview, false);
           setPrimary(elements.btnGenerateFull, seedValue() !== null);
         }
@@ -629,8 +622,6 @@
         }
         const seedPath = node('create-seed-path');
         if (seedPath) seedPath.hidden = !state.createSeedShortcut;
-        const shortcut = node('btn-create-seed-shortcut');
-        if (shortcut) shortcut.hidden = Boolean(state.createSeedShortcut);
         const seedNote = node('create-seed-path-seed');
         if (seedNote) {
           const seed = seedValue();
@@ -1067,8 +1058,10 @@
           syncPrimaryAction();
         });
         listen(elements.headerPresetSelect, 'change', syncPrimaryAction);
-        listen(node('btn-create-seed-shortcut'), 'click',
-               () => setSeedShortcut(true));
+        listen(node('create-step-build'), 'click', () => {
+          if (primaryActionModel().path !== 'own' && !chosenCandidate()) setSeedShortcut(true);
+        });
+        listen(node('create-step-build'), 'cartovox:restore-seed', () => setSeedShortcut(true));
         listen(node('btn-create-seed-exit'), 'click',
                () => setSeedShortcut(false));
         listen(node('brief-budget'), 'change', renderSearchCost);

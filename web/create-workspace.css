@@ -322,7 +322,7 @@ body.create-workspace-ready #app #tab-explorer .create-stage[hidden] { display: 
 
 /* They are buttons and look like buttons (a tester could not tell the
    setup guide and Reset all were clickable as bare words): a tone, an icon,
-   the same height as the step bar's own controls. Never brass. */
+   the same height as the step bar's own controls. Search is the primary. */
 :where(body.create-workspace-ready) #tab-explorer .create-stage-tools > .btn {
   display: inline-flex;
   align-items: center;
@@ -332,26 +332,37 @@ body.create-workspace-ready #app #tab-explorer .create-stage[hidden] { display: 
   margin: 0;
   padding: 0 var(--space-3);
   border: 0;
+  font-size: var(--text-base);
+}
+:where(body.create-workspace-ready) #tab-explorer .create-stage-tools > .btn:not(.btn-primary) {
   background: var(--bg-panel);
   box-shadow: none;
   color: var(--ink);
-  font-size: var(--text-base);
+}
+:where(body.create-workspace-ready) #tab-explorer .create-describe-actions > .btn-primary.create-stage-next {
+  color: var(--ink-inverse);
+  text-decoration: none;
+}
+:where(body.create-workspace-ready) #tab-explorer .create-describe-actions {
+  margin-left: auto;
+  min-width: 0;
+  max-width: 100%;
 }
 
-:where(body.create-workspace-ready) #tab-explorer .create-stage-tools > .btn > .icon {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-tools > .btn:not(.btn-primary) > .icon {
   flex: 0 0 auto;
   width: 14px;
   height: 14px;
   color: var(--ink-2);
 }
 
-:where(body.create-workspace-ready) #tab-explorer .create-stage-tools > .btn:hover,
+:where(body.create-workspace-ready) #tab-explorer .create-stage-tools > .btn:not(.btn-primary):hover,
 :where(body.create-workspace-ready) #tab-explorer .create-stage-tools > #btn-open-checklist[aria-expanded="true"] {
   background: var(--bg-hover);
   color: var(--ink);
 }
 
-:where(body.create-workspace-ready) #tab-explorer .create-stage-tools > .btn:hover > .icon {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-tools > .btn:not(.btn-primary):hover > .icon {
   color: var(--accent);
 }
 
@@ -3257,14 +3268,13 @@ body.create-workspace-ready #app #tab-explorer[data-create-route-state="asking"]
   visibility: hidden;
 }
 
-/* While the chooser is up the search waits for its answer; the brief does
-   not. The foot keeps its own ground so nothing shows through it. */
+/* While the chooser is up the search waits for its answer; the brief stays live. */
 :where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] .create-stage:not(.create-stage-describe),
-:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] .create-describe-foot > * {
+:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] .create-describe-actions {
   opacity: .35;
 }
 
-:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] :is(.create-stage:not(.create-stage-describe), .create-describe-foot) {
+:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] :is(.create-stage:not(.create-stage-describe), .create-describe-actions) {
   pointer-events: none;
 }
 }
@@ -3281,7 +3291,7 @@ body.create-workspace-ready #app #tab-explorer.create-route-switching > .create-
 @layer workspaces {
 
 
-:where(body.create-workspace-ready) #tab-explorer.create-route-switching :is(.create-stage, .create-describe-foot > *) {
+:where(body.create-workspace-ready) #tab-explorer.create-route-switching :is(.create-stage, .create-describe-actions) {
   opacity: 1;
 }
 }
@@ -3944,6 +3954,10 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   :where(body.create-workspace-ready) #tab-explorer .create-stage-tools > .btn,
   :where(body.create-workspace-ready) #tab-explorer :is(.create-stage-back, .create-stage-next, .create-seed-shortcut) {
     min-height: 44px;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-actions {
+    flex: 1 1 100%;
+    justify-content: flex-end;
   }
 }
 

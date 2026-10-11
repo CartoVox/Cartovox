@@ -1260,7 +1260,7 @@
           <!-- Step 1 · Describe. A brief you can see whole: an index of its
                sections on the left, the one being written in the main area,
                and "Your world so far" beside it -- the land and the planet as
-               pictures, what CartoVox read, and the search at its foot. The
+               pictures, what CartoVox read, and search beside Reset. The
                sections are the brief's own controls, moved; none is cloned. -->
           <div id="create-stage-describe" role="region" class="create-stage create-stage-describe create-framed"
                data-create-stage="describe" aria-labelledby="create-describe-title">
@@ -1269,11 +1269,15 @@
               <h1 id="create-describe-title" tabindex="-1">Describe your world</h1>
               <p>Start with your idea. Keep the defaults or refine any section.</p>
             </div>
-            <div class="create-stage-tools">
+            <div class="create-stage-tools create-describe-actions">
+              <button type="button" id="btn-create-back-describe" class="btn btn-ghost btn-sm create-stage-back"
+                      data-create-back hidden>← Back</button>
               <button type="button" id="btn-reset-create-defaults"
                       class="btn btn-ghost btn-sm"
                       title="Return every Create input to its default"
               ><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg><span>Reset all</span></button>
+              <button type="button" id="btn-create-to-candidates" class="btn btn-primary btn-sm create-stage-next"
+                      data-create-go="candidates"><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg>Search candidates</button>
             </div>
           </header>
           <div class="create-frame create-describe-grid">
@@ -1685,10 +1689,6 @@
                   <button type="button" id="btn-settings-undo" class="btn btn-ghost btn-sm" disabled data-i18n="Undo">Undo</button>
                   <button type="button" id="btn-settings-redo" class="btn btn-ghost btn-sm" disabled data-i18n="Redo">Redo</button>
                   <button type="button" id="btn-settings-reset" class="btn btn-ghost btn-sm">Clear overrides</button>
-                  <details id="advanced-brief-tools" class="advanced-brief-tools">
-                    <summary>Brief tools</summary>
-                    <div class="advanced-brief-tools-body"></div>
-                  </details>
                 </div>
               </header>
               <div class="settings-search advanced-search" role="search">
@@ -1799,20 +1799,6 @@
               <button id="btn-settings-generate" type="button" class="text-btn advanced-generate">Generate with these</button>
             </section>
           </aside>
-          </div>
-          <div class="create-stage-foot create-describe-foot">
-            <button type="button" id="btn-create-back-describe" class="text-btn create-stage-back"
-                    data-create-back hidden>← Back</button>
-            <div class="brief-reading-search create-search-options">
-              <!-- Candidates owns search and its depth. A known seed
-                   opens Build; Deep Time is in the tab bar. -->
-              <div class="candidate-search-commit">
-                <button type="button" id="btn-create-seed-shortcut"
-                        class="text-btn create-seed-shortcut"><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg>I have a seed</button>
-                <button type="button" id="btn-create-to-candidates" class="btn btn-primary btn-sm create-stage-next"
-                        data-create-go="candidates"><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg>Search candidates</button>
-              </div>
-            </div>
           </div>
           </div>
 
@@ -8084,8 +8070,8 @@
                  favourites and rejection reasons gently guide later searches.
                  <strong>Show 24 variations</strong> shows the neighbouring structures of
                  the chosen one. Build combines its large preview, seed and statistics
-                 with the output choices and estimates. <strong>I have a seed</strong>
-                 skips the search: <strong>Preview this seed</strong> evaluates that one
+                 with the output choices and estimates. Open <strong>Build</strong>
+                 to enter a seed without searching: <strong>Preview this seed</strong> evaluates that one
                  seed, and building it makes the saved world.</p>
               <p>Use <strong>Advanced settings</strong> for exact planet, climate, tectonic,
                  hydrology, civilisation, naming, and output values—or to import a heightfield.</p>

@@ -17,7 +17,7 @@ def test_profile_offer_selection_recovery_and_other_output_choices(atlas_page, m
     atlas_page.open_workspace('create', 'explorer')
     page.locator('[data-route-choice="generate"]').click()
     page.get_by_role('button', name='Writing and world building').click()
-    page.locator('#btn-create-seed-shortcut').click()
+    page.locator('#create-step-build').click()
     page.locator('#header-seed-input').fill('60613')
     page.locator('#create-step-build').click()
     page.locator('#create-build-details').wait_for(state='visible')

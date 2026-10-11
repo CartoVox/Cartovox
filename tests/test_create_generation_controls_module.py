@@ -72,7 +72,7 @@ def _run(script):
           'tab-explorer','create-steps','create-build-details','create-build-lead',
           'create-build-output','create-build-cost','create-build-location',
           'create-seed-path','create-seed-path-seed',
-          'create-seed-path-build','btn-create-seed-shortcut','btn-create-seed-exit',
+          'create-seed-path-build','create-step-build','btn-create-seed-exit',
           'brief-budget','candidate-rail-cost'];
         const controls=Object.fromEntries(ids.map(id=>[id,node(id)]));
         const mapOption=node('map-option');
@@ -311,7 +311,7 @@ def test_one_create_commit_is_primary_as_the_workflow_advances():
         "stage": "brief", "preview": False, "search": False,
         "generate": False, "review": False, "thesis": True,
         "path": "search", "step": "describe", "results": "false",
-        "building": False,
+        "building": True,
     }
     # With a brief, the search is next -- not a preview of one seed.
     assert result["search"]["stage"] == "search"
@@ -334,7 +334,7 @@ def test_one_create_commit_is_primary_as_the_workflow_advances():
     # A changed brief makes the shortlist stale: back to the search.
     assert result["changedBrief"]["stage"] == "search"
     assert result["changedBrief"]["search"] is True
-    assert result["changedBrief"]["building"] is False
+    assert result["changedBrief"]["building"] is True
     assert result["review"]["stage"] == "review-map"
     assert result["review"]["review"] is True
     assert (result["review"]["path"], result["review"]["step"]) == ("own", "review")
@@ -381,7 +381,7 @@ def test_the_step_bar_opens_a_step_once_the_work_reaches_it():
       rows.chosen=reach();
       controls['brief-thesis'].value='A changed brief';
       rows.changed=reach();
-      controls['btn-create-seed-shortcut'].dispatch('click');
+      controls['create-step-build'].dispatch('click');
       rows.seed=reach();
       elements.headerSeedInput.value='';
       rows.noSeed=reach();
@@ -396,11 +396,11 @@ def test_the_step_bar_opens_a_step_once_the_work_reaches_it():
       process.stdout.write(JSON.stringify(rows));
     """)
     assert result == {
-        "empty": "describe candidates",
-        "described": "describe candidates",
-        "results": "describe candidates",
+        "empty": "describe candidates build",
+        "described": "describe candidates build",
+        "results": "describe candidates build",
         "chosen": "describe candidates build",
-        "changed": "describe candidates",
+        "changed": "describe candidates build",
         "seed": "describe candidates build",
         "noSeed": "describe candidates build",
         # An invalid seed blocks the search, so its field stays reachable.
@@ -422,6 +422,7 @@ def test_selected_candidate_with_an_empty_description_can_choose_and_build():
       state.createCandidateBrief=controller.briefSignature();
       controller.init();
       controller.syncPrimaryAction();
+      controls['create-step-build'].dispatch('click');
       const chosen={seed:controller.chosenSeed(), field:elements.headerSeedInput.value,
         reachable:controls['create-steps'].dataset.createReachable,
         stage:controller.primaryActionModel().stage};
@@ -434,12 +435,12 @@ def test_selected_candidate_with_an_empty_description_can_choose_and_build():
         'chosen': {'seed': 41, 'field': '41',
                    'reachable': 'describe candidates build',
                    'stage': 'build-candidate'},
-        'stale': None, 'reachable': 'describe candidates',
+        'stale': None, 'reachable': 'describe candidates build',
     }
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_i_have_a_seed_previews_and_builds_one_world_without_a_search():
+def test_build_opens_the_seed_field_and_builds_without_a_search():
     """The known-seed shortcut reuses the seed field and the two dock
     buttons: it only moves the brass from Preview to Build and tells the step
     line which path it is on. It needs no brief, because it searches nothing,
@@ -460,7 +461,6 @@ def test_i_have_a_seed_previews_and_builds_one_world_without_a_search():
         path:controls['create-steps'].dataset.createPath,
         step:controls['create-steps'].dataset.createStep,
         card:!controls['create-seed-path'].hidden,
-        shortcut:!controls['btn-create-seed-shortcut'].hidden,
         seedNote:controls['create-seed-path-seed'].textContent,
         seedField:elements.headerSeedInput.classList.contains('is-create-next-field'),
         building:controls['create-steps'].dataset.createReachable.split(' ').includes('build'),
@@ -469,7 +469,7 @@ def test_i_have_a_seed_previews_and_builds_one_world_without_a_search():
       });
       controller.syncAction();
       const before=snapshot();
-      controls['btn-create-seed-shortcut'].dispatch('click');
+      controls['create-step-build'].dispatch('click');
       const entered=snapshot();
       const focused=elements.headerSeedInput.focusCount;
       elements.headerSeedInput.value='not a seed';
@@ -481,22 +481,22 @@ def test_i_have_a_seed_previews_and_builds_one_world_without_a_search():
       const previewed=snapshot();
       controls['btn-create-seed-exit'].dispatch('click');
       const left=snapshot();
-      controls['btn-create-seed-shortcut'].dispatch('click');
+      controls['create-step-build'].dispatch('cartovox:restore-seed');
+      const restored=snapshot();
       elements.btnRollBatch.dispatch('click');
       const searched=snapshot();
       process.stdout.write(JSON.stringify({before,entered,focused,invalid,
-        previewed,left,searched}));
+        previewed,left,restored,searched}));
     """)
     assert result["before"]["stage"] == "brief"
     assert result["before"]["card"] is False
-    assert result["before"]["shortcut"] is True
     # A valid seed in hand opens Build at once (the step bar's fourth
     # step); previewing first is offered, not required, and Generate is
     # brass on the step that holds it.
     assert result["entered"] == {
         "stage": "seed-preview", "preview": False, "search": False,
         "generate": True, "path": "seed", "step": "build", "card": True,
-        "shortcut": False, "seedNote": "seed 17", "seedField": False,
+        "seedNote": "seed 17", "seedField": False,
         "building": True, "lead": "Your world", "seed": "17",
     }
     assert result["focused"] >= 1, "the shortcut puts the author in the seed field"
@@ -510,6 +510,7 @@ def test_i_have_a_seed_previews_and_builds_one_world_without_a_search():
     assert result["previewed"]["seed"] == "4242"
     assert result["left"]["path"] == "search"
     assert result["left"]["card"] is False
+    assert result['restored']['path'] == 'seed'
     assert result["searched"]["path"] == "search"
 
 
@@ -733,7 +734,7 @@ def test_a_chosen_candidate_holds_the_seed_until_a_seed_is_entered_on_purpose():
         "selected": None,
         "field": "777",
         "chosen": None,
-        "reach": "describe candidates",
+        "reach": "describe candidates build",
     }
 
 

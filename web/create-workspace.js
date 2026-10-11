@@ -57,7 +57,7 @@
     const STEP_KEY = 'cartovox.createStep.v1';
     const ROUTE_KEY = 'cartovox.createRoute';
     /* The step bar's two lists. The known-seed path walks the search's own
-       steps: "I have a seed" opens Build with the seed field. */
+       steps: Build opens directly with the seed field. */
     const STEPS = Object.freeze({
       search: Object.freeze(['describe', 'candidates', 'build']),
       own: Object.freeze(['map', 'review', 'build']),
@@ -252,10 +252,10 @@
       function syncSegments() {
         const current = tab()?.dataset.createPath || '';
         const state = tab()?.dataset.createRouteState || '';
-        const foot = doc.querySelector?.('#tab-explorer .create-describe-foot');
-        if (foot) {
-          foot.inert = state === 'asking';
-          foot.setAttribute('aria-hidden', String(foot.inert));
+        const actions = doc.querySelector?.('#tab-explorer .create-describe-actions');
+        if (actions) {
+          actions.inert = state === 'asking';
+          actions.setAttribute('aria-hidden', String(actions.inert));
         }
         // A newly chosen route forgets a door that was summoned on the last
         // one; a map on the bench keeps the doors on screen regardless.
@@ -595,19 +595,16 @@
         }
       }
 
-      /* Restoring "I have a seed" after a reload asks the generation
-         controls for it the way the author did, once they are listening. */
+      /* Restore the known-seed context without navigating away from the
+         saved step, once the generation controls are listening. */
       let seedRestoreTries = 0;
-      let restoringSeed = false;
       function restoreSeedPath() {
         if (!restoring?.seed) return;
         restoring.seed = false;
         const attempt = () => {
           if (readModel().path === 'seed' || seedRestoreTries > 20) return;
           seedRestoreTries += 1;
-          restoringSeed = true;
-          node('btn-create-seed-shortcut')?.click?.();
-          restoringSeed = false;
+          node('create-step-build')?.dispatchEvent?.(new win.Event('cartovox:restore-seed'));
           win.setTimeout?.(attempt, 150);
         };
         win.setTimeout?.(attempt, 0);
@@ -619,8 +616,11 @@
         const stage = stageNamed(name);
         const wanted = [...(stage?.querySelectorAll?.('[data-create-autofocus]') || [])]
           .find(item => !item.closest?.('[hidden]') && !item.disabled);
-        const target = wanted || stage?.querySelector?.('[tabindex="-1"]');
+        const seed = name === 'build' && readModel().path === 'seed'
+          ? node('header-seed-input') : null;
+        const target = seed || wanted || stage?.querySelector?.('[tabindex="-1"]');
         target?.focus?.({ preventScroll: true });
+        if (seed) seed.select?.();
       }
 
       /* The action bar's middle: one line saying what the step needs or
@@ -679,7 +679,7 @@
       }
 
       /* Ask for a step the work is about to reach: a search opens its
-         stage, "I have a seed" opens Build once the controls have it. */
+         stage, Build can also open directly for a known seed. */
       function want(step, family = 'search', focus = null) {
         wanted = { family, step, focus };
         if (restoring) delete restoring[family];
@@ -732,7 +732,8 @@
         listen(stepBar, 'click', event => {
           const button = event.target?.closest?.('.create-step');
           if (!button || button.getAttribute('aria-disabled') === 'true') return;
-          go(button.dataset.createGo);
+          const seedEntry = button.dataset.createGo === 'build' && readModel().path === 'seed';
+          go(button.dataset.createGo, { focus: seedEntry });
         });
         listen(stepBar, 'keydown', onStepKey);
         listen(node('create-foundry'), 'click', event => {
@@ -766,10 +767,6 @@
           }
           searching = true;
           want('candidates');
-        });
-        // A reload restoring the seed path keeps the step it was on.
-        listen(node('btn-create-seed-shortcut'), 'click', () => {
-          if (!restoringSeed) want('build', 'search', node('header-seed-input'));
         });
         listen(node('btn-create-seed-exit'), 'click', () => want('describe'));
         // The review's way on, back at a coastline already confirmed.
@@ -1074,31 +1071,12 @@
          "Your world so far" turns into what the settings do for exactly as
          long; app.js hears the change and wakes the preview. */
       let advancedOpen = false;
-      let briefToolsHome = null;
-      function placeBriefTools(open) {
-        const header = stageNamed('describe')?.querySelector?.(':scope > .create-stage-head');
-        const target = doc.querySelector?.('.advanced-brief-tools-body');
-        if (!header || !target) return;
-        const commands = briefToolsHome?.commands || header.querySelector('.create-stage-tools');
-        if (!commands) return;
-        if (open) {
-          briefToolsHome ||= { commands, parent: commands.parentElement, next: commands.nextSibling };
-          target.appendChild(commands);
-          header.hidden = true;
-        } else if (briefToolsHome) {
-          briefToolsHome.parent.insertBefore(commands, briefToolsHome.next);
-          header.hidden = false;
-          target.parentElement.open = false;
-          briefToolsHome = null;
-        }
-      }
       function syncAdvanced() {
         const host = tab();
         const open = Boolean(host) && host.dataset.createView === 'describe'
           && briefSection === 'advanced';
         if (open === advancedOpen) return;
         advancedOpen = open;
-        placeBriefTools(open);
         const consequence = node('advanced-consequence');
         if (consequence) consequence.hidden = !open;
         if (host) {
@@ -1361,7 +1339,6 @@
       }
 
       function dispose() {
-        placeBriefTools(false);
         for (const entry of listeners.splice(0).reverse()) {
           entry.target.removeEventListener?.(
             entry.type, entry.handler, entry.options);

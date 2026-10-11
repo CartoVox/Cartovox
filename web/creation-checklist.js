@@ -752,7 +752,7 @@
             // The known-seed path: its own button puts the author in the
             // seed field and moves the brass to Preview. Revealing the button
             // first would chase it after it has stepped aside.
-            node('btn-create-seed-shortcut')?.click?.();
+            node('create-step-build')?.click?.();
           });
         });
         [

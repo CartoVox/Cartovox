@@ -48,7 +48,7 @@ def test_thirty_continents_in_five_zones_reach_the_measured_card(atlas_page):
         " && Number(state.settingsValues.continent_isolated_zones) === 2")
 
     # The seed and its preview are on Choose, which "I have a seed" opens.
-    page.locator('#btn-create-seed-shortcut').click()
+    page.locator('#create-step-build').click()
     page.locator('#create-stage-build').wait_for(state='visible')
     page.locator('#header-seed-input').fill('991')
     # Choose draws its own sharp map of the seed too (a smaller first pass);

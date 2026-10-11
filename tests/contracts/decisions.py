@@ -307,9 +307,8 @@ CREATE = {
         # Step 2 · Candidates. The search that fills it sits under the brief
         # in step 1, so it is the Describe stage's (MODE:brief).
         ".candidate-stage": "MODE:candidates",
-        # The known-seed path's card, shown by "I have a seed" beside the
-        # search; its one control returns to the search.
-        "#create-seed-path": "NESTED:btn-create-seed-shortcut",
+        # Build opens directly for a known seed; this card returns to search.
+        "#create-seed-path": "MODE:build",
         # The rail of step 2 (Delta V5 Create flow, track 2): search depth,
         # Search again, the variations, the shortlist filters and Compare
         # stand beside the grid whenever there are results.
@@ -528,6 +527,10 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    "btn-create-seed-shortcut": "The Describe footer is removed; step 3 Build opens directly to enter a seed.",
+    "id:btn-create-seed-shortcut": "The Describe footer is removed; step 3 Build opens directly to enter a seed.",
+    "advanced-brief-tools": "Reset and Search candidates remain visible together in the Describe header, including Advanced.",
+    "label:summary:Brief tools": "Reset and Search candidates remain visible together in the Describe header, including Advanced.",
     "btn-search-again": "Candidates now owns btn-roll-batch for both first and repeat searches.",
     "id:btn-search-again": "Candidates now owns btn-roll-batch for both first and repeat searches.",
     **{name: (

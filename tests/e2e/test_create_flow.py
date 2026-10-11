@@ -102,7 +102,7 @@ def test_brief_sections_and_alternate_starts_stay_direct(atlas_page, tmp_path, t
     assert page.locator('#btn-draw-world').is_visible()
     page.get_by_role('button', name='Generate', exact=True).click()
     assert page.locator('#brief-thesis').input_value() == idea
-    page.locator('#btn-create-seed-shortcut').click()
+    page.locator('#create-step-build').click()
     assert page.locator('#header-seed-input').evaluate('el => el === document.activeElement')
     page.locator('#create-step-describe').click()
     assert page.locator('#btn-open-checklist').count() == 0
@@ -163,11 +163,11 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     def stage(step):
         return page.locator(atlas_page.CREATE_STAGES[step])
 
-    # Before the brief: Describe is the step, and nothing is brass.
+    # Describe is current; Build can open directly to enter a known seed.
     assert current() == "Describe"
     for step in ("build",):
         assert page.locator(f"#create-step-{step}").get_attribute(
-            "aria-disabled") == "true", step
+            "aria-disabled") == "false", step
     # Depth choices carry their times without repeating the chosen estimate.
     assert page.locator("#candidate-search-consequence").count() == 0
     assert page.locator('#brief-budget option[data-time]').count() == 3
@@ -200,7 +200,7 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     page.locator("#brief-reading .thesis-reading-head").wait_for(state="visible")
 
     # "I have a seed" opens the merged Build view with the seed field.
-    page.locator("#btn-create-seed-shortcut").click()
+    page.locator("#create-step-build").click()
     stage("build").wait_for(state="visible")
     assert current() == "Build"
     assert page.locator("#header-seed-input").evaluate(
@@ -354,7 +354,7 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     assert "btn-primary" in (page.locator(
         "#btn-roll-batch").get_attribute("class") or "")
     assert not page.locator("#create-build-details").is_visible()
-    assert page.locator("#create-step-build").get_attribute("aria-disabled") == "true"
+    assert page.locator("#create-step-build").get_attribute("aria-disabled") == "false"
     assert page.locator("#create-route-title").inner_text().endswith(
         "Writing and world building")
 
