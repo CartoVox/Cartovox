@@ -1156,6 +1156,10 @@ recorded here before Delta V7 is released.
 
 ## Deep Time
 
+- **A visible cursor when placing plates.** Choosing Place plates now shows
+  a crosshair inside the starting-crust canvas. The cursor previously
+  disappeared when entering the canvas, making placement and dragging harder
+  to follow.
 - **Start from your own work.** Opening Deep Time restores saved history or a
   saved crust drawing. With neither present, it offers a blank start and a
   direct drawing action instead of generating a starting continent. Generating
