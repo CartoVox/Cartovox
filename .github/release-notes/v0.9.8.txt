@@ -541,6 +541,23 @@ recorded here before Delta V7 is released.
   founded during the run grows from its founding rather than from year 0,
   turnover counts realms founded during the run, and plagues count routes, not
   map steps.
+- **A famine opens a realm to war only as far as it hurt.** Any recent famine
+  made war on a realm 2.5 times as likely, even one that killed a single
+  province's handful. The opening now grows with the famine's toll on the
+  whole realm, and the war says how much it counted: over ten runs of the
+  default test world, wars owed to famines fall from about 90 to 28.
+- **Unclaimed land starts with food in store.** Unclaimed provinces began
+  Living History with empty granaries and starved in the first lean year
+  (99.8% of year 0's hunger on the default test world). Every province now
+  starts with a quarter-year of food.
+- **New towns earn their growth.** A town founded during a run became a
+  regional centre once its province reached 1.35 times its year-0 people,
+  which its settlers alone usually achieved. It now grows from its founding:
+  growth events on the default test world fall from 117 to 28.
+- **Realm shares leave lakes out everywhere.** Lore, dossiers, handbooks, the
+  Compendium, the World data chart and the Worldbook count a realm's share of
+  land outside lakes, as Living History does; 10 of 38 realms on the default
+  test world move by 0.1 point.
 - **Famines say what made them one.** A famine states the one-province rule
   behind it, a war names the famine that helped open it, and the history's
   health report says how many hunger deaths the famines tell.
@@ -860,6 +877,11 @@ recorded here before Delta V7 is released.
   sit in a one-row options bar of their own, and tools without settings say
   there how they are used. On phones the bars still wrap, and the drawing stays
   centred on the stage.
+- **The drawing holds still on narrow windows too.** Between a phone and 1100 px
+  some tools wrapped the tool strip or options bar to a second row and others
+  did not, so changing tools moved the drawing by up to 25 px. Both bars now
+  keep two rows there for every tool, with a brush's sliders above its
+  switches, and the drawing stays put.
 - Numeric heightfields can declare their source waterline with
   `terrain_source_sea_level_m`. Heights are converted to metres above world
   sea level before simulation, so a file's vertical offset no longer changes
