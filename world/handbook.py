@@ -157,9 +157,16 @@ def measure_realm_geography(grid, land, elev, hydro, civ, settle, fant,
         out[f"C{i + 1}"]["lake_area_km2"] = float(grid.cell_area_km2[lake_cells].sum())
 
     # --- rivers: the named ones, by majority of their channel cells ----
-    rivers = sorted(getattr(hydro, "rivers", []), key=lambda r: -r["drainage_km2"])
-    for i, riv in numbered(rivers, numbering.get("rivers"), 20):
-        cells = np.array([divmod(int(f), grid.w) for f in riv["path"]])
+    # A named river is its whole course, through any lakes it crosses
+    # (world/river_courses), under its lowest stretch's number.
+    from .river_courses import numbered_courses
+    traced = list(getattr(hydro, "rivers", None) or [])
+    for i, riv in numbered_courses(hydro, numbering.get("rivers")):
+        if i > 20:
+            break
+        paths = [traced[m]["path"] for m in riv.get("members") or [] if 0 <= m < len(traced)] \
+            or [riv["path"]]
+        cells = np.array([divmod(int(f), grid.w) for path in paths for f in path])
         counts = _realm_counts(cells, realm, n)
         best = int(np.argmax(counts))
         if counts[best] < max(3, int(0.35 * len(cells))):

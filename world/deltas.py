@@ -100,7 +100,9 @@ def sites(grid: Any, hydro: Any) -> List[Dict[str, Any]]:
     """The simulation's deltas, each joined to its river and apex.
 
     ``river_rank`` is the river's place in ``hydro.rivers`` (largest basin
-    first), the rank every feature number is drawn from.
+    first), the rank every feature number is drawn from. A delta is built
+    at a sea mouth, so its river is always the lowest stretch of a river
+    that runs through lakes (world/river_courses), named under its number.
     """
     deltas = list(getattr(hydro, "deltas", None) or [])
     if not deltas:
@@ -230,16 +232,8 @@ def plain_labels(grid: Any, land: np.ndarray, elev: np.ndarray,
 def river_number(rank: Optional[int], order: Optional[Sequence[int]] = None,
                  limit: int = 60) -> Optional[int]:
     """The feature number (``R<n>``) a river rank is named under, if any."""
-    if rank is None:
-        return None
-    if order:
-        for number, ranked in enumerate(order, 1):
-            if number > limit:
-                return None
-            if int(ranked) == int(rank):
-                return number
-        return None
-    return int(rank) + 1 if int(rank) < limit else None
+    from .river_courses import course_number
+    return course_number(rank, order, limit)
 
 
 def records(grid: Any, hydro: Any, elev: np.ndarray, land: np.ndarray, *,

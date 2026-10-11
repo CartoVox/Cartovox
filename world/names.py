@@ -2454,6 +2454,15 @@ class NameForge:
                 out["rivers_far"][f"R{i}"] = far["name"]
                 self._record("rivers_far", f"R{i}", far)
                 break
+        # A traced river that is the upper course of a river running through
+        # a lake (world/river_courses) is that river, named under the lowest
+        # stretch's number. Its name was drawn all the same, so every name
+        # drawn after it is the one it always was; it is then let go.
+        for i, rec in enumerate(stats.get("rivers", []), 1):
+            if rec.get("upper_course"):
+                for bucket in ("rivers", "rivers_far"):
+                    out[bucket].pop(f"R{i}", None)
+                    (self.etymology.get(bucket) or {}).pop(f"R{i}", None)
 
         for i, rec in enumerate(stats.get("deserts", []), 1):
             r, c = _rc(rec)

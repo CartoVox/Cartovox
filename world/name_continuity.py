@@ -187,6 +187,16 @@ def keep_features(before: Optional[Mapping[str, Any]], stats: Dict[str, Any], gr
             continue
         matched = _match(old_sites.get(bucket) or {}, points.get(bucket) or {},
                          REACH_KM[bucket], radius_km)
+        # A traced river that runs into a lake and is now the upper course of
+        # the river leaving it (world/river_courses) has no name of its own:
+        # the river it joined is named under the lowest stretch's number. The
+        # river it was is spent on it -- left free, its name and everything
+        # the author keyed to it would go to whichever river now lies within
+        # reach -- and, unpaired, what the author keyed to it is released for
+        # review instead of silently attaching to a number with no name.
+        upper = {f"{prefix}{index}" for index, row in enumerate(rows, 1)
+                 if isinstance(row, Mapping) and row.get("upper_course")}
+        matched = {new: old for new, old in matched.items() if new not in upper}
         wanted = {int(new[1:]): int(old[1:]) for new, old in matched.items()
                   if old[:1] == prefix and old[1:].isdigit()}
         slots = _slots(len(rows), wanted)

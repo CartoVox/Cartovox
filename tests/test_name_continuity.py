@@ -353,6 +353,33 @@ def test_features_keep_their_numbers_and_readers_follow_the_order():
     assert nc.keep_features(None, again, grid) == {"pairs": {"lakes": {}}, "order": {}, "kept": 0, "of": 0}
 
 
+def test_a_river_now_the_upper_course_of_another_is_released_not_kept_nameless():
+    """A traced river that ran into a lake was named on its own (R2). The
+    river leaving the lake now carries it as its upper course (world/
+    river_courses): R2 keeps its place in the ranking but has no name of its
+    own. Kept paired, what the author keyed to R2 would sit on a number no
+    river is named under and silently vanish; it is released for review."""
+    grid = Grid(360, 180, 6371.0)
+    cell = lambda lat, lon: {"row": int((90 - lat) * 2), "col": int((lon + 180) * 2)}
+    site = lambda lat, lon: nc._cell(grid, **cell(lat, lon))
+    before = {"sites": {"rivers": {"R1": site(10.0, 10.0), "R2": site(20.0, 20.0), "R3": site(-30.0, 40.0)}},
+              "names": {"rivers": {"R1": "Silverrun", "R2": "Blackwater", "R3": "Fen"}}}
+    stats = {"rivers": [
+        {"basin_km2": 9.0e5, **cell(10.0, 10.0)},
+        {"basin_km2": 6.0e5, **cell(20.0, 20.0), "upper_course": True},
+        {"basin_km2": 5.0e5, **cell(21.5, 20.5)},   # never named, 170 km from R2's site
+        {"basin_km2": 4.0e5, **cell(-30.0, 40.0)}]}
+    report = nc.keep_features(before, stats, grid)
+    assert report["pairs"]["rivers"] == {"R1": "R1", "R3": "R3"}
+    assert [row["basin_km2"] for row in stats["rivers"]] == [9.0e5, 6.0e5, 4.0e5, 5.0e5]
+    fates = nc.Fates(report["pairs"], before)
+    assert fates.of("rivers", "R1") == ("keep", "R1")
+    assert fates.of("rivers", "R3") == ("keep", "R3")
+    assert fates.of("rivers", "R2") == ("release", None)
+    # Its own site spends R2: the unnamed river 170 km away does not take it.
+    assert "R4" not in report["pairs"]["rivers"]
+
+
 def test_minor_realms_keep_their_numbers_and_the_map_follows():
     import numpy as np
     from world.settlement import Settlements

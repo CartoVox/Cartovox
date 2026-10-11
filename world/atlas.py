@@ -1887,17 +1887,16 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
 
     # --- 5. rivers: italic, set along the channel ----------------------
     riv_names = names.get("rivers", {})
-    rivers = sorted(getattr(hydro, "rivers", []), key=lambda r: -r["drainage_km2"])
+    from .river_courses import numbered_courses
+    traced = list(getattr(hydro, "rivers", None) or [])
     # Nor across built ground, where the river runs under the streets.
     culvert = getattr(hydro, "channel_exclusion_mask", None)
-    for i, riv in numbered(rivers, order.get("rivers"), 60):
-        nm = riv_names.get(f"R{i}")
-        if not nm:
-            continue
+
+    def longest_run(path):
         # Longest run of channel that stays inside the frame: a river that
         # leaves and re-enters must not have its name set across the gap.
         runs, cur = [], []
-        for f in riv["path"]:
+        for f in path:
             y, x = divmod(int(f), grid.w)
             if inside(y, x) and not (culvert is not None and culvert[y, x]):
                 cur.append(xy(y, x))
@@ -1906,13 +1905,26 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                 cur = []
         if cur:
             runs.append(cur)
-        if not runs:
+        return max(runs, key=len) if runs else []
+
+    for i, riv in numbered_courses(hydro, order.get("rivers")):
+        nm = riv_names.get(f"R{i}") if i <= 60 else None
+        if not nm:
             continue
-        run = max(runs, key=len)
-        # A channel that crosses less than a fourteenth of the sheet cannot
-        # carry legible type. Attempting it produces a drop report per river
-        # and no map, so it is skipped rather than tried.
-        if len(run) < 10 or (len(run) * ppc) < W * 0.07:
+        # A river that runs through a lake is named on its lowest stretch
+        # in the frame, or on the stretch above the lake where that one
+        # cannot hold the name: it is one river under one name.
+        paths = [riv["path"]] + [traced[m]["path"] for m in (riv.get("members") or [])[-2::-1]
+                                 if 0 <= m < len(traced)]
+        run = []
+        for path in paths:
+            run = longest_run(path)
+            # A channel that crosses less than a fourteenth of the sheet cannot
+            # carry legible type. Attempting it produces a drop report per river
+            # and no map, so it is skipped rather than tried.
+            if not (len(run) < 10 or (len(run) * ppc) < W * 0.07):
+                break
+        else:
             continue
         # Name the lower river, where it is widest and the eye follows it down
         # to the sea, rather than the headwaters.

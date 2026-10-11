@@ -155,12 +155,22 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
     features.extend(transport_features(settle, named, grid=grid))
 
     # 5. Canonical river reaches. These are the same directed graph and
-    # sub-cell geometry used by the dashboard and illustrated atlas.
+    # sub-cell geometry used by the dashboard and illustrated atlas. Each
+    # names the river its water runs in, as generation traced it
+    # (world/river_courses): above a lake as below it.
+    from .river_courses import course_numbers
+    river_names = named.get("rivers") if isinstance(named.get("rivers"), dict) else {}
+    river_order = (named.get("feature_order") or {}).get("rivers") \
+        if isinstance(named.get("feature_order"), dict) else None
+    number_of = course_numbers(hydro, river_order)
     for reach in getattr(hydro, "river_reaches", []):
         geometry = _reach_geojson_geometry(
             grid, np.asarray(reach.get("geometry_xy", []), dtype=float))
         if not geometry.get("coordinates"):
             continue
+        number = number_of.get(int(reach.get("course", -1)))
+        river = ({"river_id": f"R{number}", "river": river_names[f"R{number}"]}
+                 if number is not None and river_names.get(f"R{number}") else {})
         features.append({
             "type": "Feature",
             "geometry": geometry,
@@ -187,6 +197,7 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                 "upstream_reaches": [int(value) for value in
                                      reach.get("upstream_reaches", [])],
                 "downstream_reach": int(reach.get("downstream_reach", -1)),
+                **river,
             },
         })
 
@@ -318,30 +329,38 @@ def _path_d(points):
 
 
 def _river_polylines(hydro: Any, sx: float, sy: float, limit: int = 30):
-    """The trunk of each major river as a screen polyline, largest first.
+    """The trunk of each major river as a screen polyline, in its rank.
 
-    A live simulation carries whole channels; a saved world carries reaches.
-    From reaches the trunk is walked upstream from each mouth along the
-    predecessor carrying the most water, so the name sits on the main stem.
+    A live simulation carries whole channels, largest basin first, the
+    ranks river numbers are drawn from; a traced river that is the upper
+    course of a river running through a lake has no name of its own, and
+    the river it joins is named on its lowest stretch. A saved world carries
+    the reaches of each named river, by rank (``saved_river_courses``, from
+    the graph's ``river_courses``). Only a saved world without those has its
+    trunks walked upstream from each mouth along the predecessor carrying
+    the most water, a stand-in that need not rank them as the names do.
     """
     rivers = sorted(getattr(hydro, "rivers", []) or [],
                     key=lambda r: -float(r.get("drainage_km2", 0.0)))
-    out = []
     if rivers:
-        width = None
-        for river in rivers[:limit]:
-            path = np.asarray(river.get("path", []), dtype=np.int64)
-            if len(path) < 3:
-                continue
-            if width is None:
-                width = getattr(hydro, "grid_width", None)
-            out.append(river)
-        return [("live", river) for river in out]
+        return [("live", river) for river in rivers[:limit]]
     reaches = [r for r in getattr(hydro, "river_reaches", []) or []
                if len(r.get("geometry_xy", [])) >= 2]
     if not reaches:
         return []
     by_id = {int(r.get("id", -1)): r for r in reaches}
+    saved = getattr(hydro, "saved_river_courses", None)
+    if saved:
+        out = []
+        for rank in range(min(limit, max(saved) + 1)):
+            points = []
+            for reach_id in (saved.get(rank) or [[]])[0]:
+                for x, y in (by_id[reach_id]["geometry_xy"] if reach_id in by_id else []):
+                    point = (float(x) * sx, float(y) * sy)
+                    if not points or points[-1] != point:
+                        points.append(point)
+            out.append(("saved", points))
+        return out
     if all("upstream_reaches" in r for r in reaches):
         # The saved graph names each reach's upstream reaches; follow the
         # one carrying the most water from every mouth to its source.

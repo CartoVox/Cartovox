@@ -13,6 +13,7 @@ from world.measurements import MEASUREMENT_VERSION, area_mean
 from world.labels import component_interior_points
 from world.names import resolve_hearth_display_names
 from world.political_presentation import NO_REALMS_YET
+from world.river_courses import course_numbers, ends_in as course_end, numbered_courses, upper_courses
 from world.settlement import (PASS_BYPASS_APPROACH_RADII, PASS_BYPASS_EASY_EXTRA,
                               PASS_FLANK_REACH_KM, PASS_FLANK_RISE_M)
 from world.tectonics import (BOUNDARY_NAMES, COLLIDE, SUBDUCT, ARC, RIFT,
@@ -57,6 +58,19 @@ def _lake_label(name):
     if not name:
         return "a lake"
     return name if any(word in name.lower() for word in _LAKE_WORDS) else f"lake {name}"
+
+
+def lakes_crossed(lake_ids, lake_names):
+    """The lakes a river runs through, in order: named ones by name, the
+    rest counted ("Lake Vel and 2 smaller lakes"); "" for none."""
+    named = [_lake_label(lake_names[lake]) for lake in lake_ids if lake_names.get(lake)]
+    unnamed = sum(1 for lake in lake_ids if not lake_names.get(lake))
+    if not named:
+        return ("a lake" if unnamed == 1 else f"{unnamed} lakes") if unnamed else ""
+    text = ", ".join(named)
+    if unnamed:
+        text += f" and {unnamed} smaller lake" + ("s" if unnamed > 1 else "")
+    return text
 
 
 def _lake_ids(grid, hyd):
@@ -107,14 +121,24 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
             "row": r, "col": col,
         })
 
-    for riv in sorted(hyd.rivers, key=lambda r: -r["drainage_km2"])[:60]:
+    # Rivers are numbered by their traced rivers' ranks. A traced river that
+    # is the upper course of a river running through a lake (world/
+    # river_courses) keeps its place but not a name of its own: the river
+    # leaving the lake is the same river, named under the lowest one's number.
+    upper = upper_courses(hyd)
+    ranked = sorted(range(len(hyd.rivers)), key=lambda i: -hyd.rivers[i]["drainage_km2"])
+    for index in ranked[:60]:
+        riv = hyd.rivers[index]
         path = riv.get("path")
         if path is not None and len(path):
             mid = int(path[len(path) // 2])
             jr, jc = divmod(mid, grid.w)
         else:
             jr, jc = divmod(int(riv.get("mouth", 0)), grid.w)
-        out["rivers"].append({"basin_km2": riv["drainage_km2"], "row": jr, "col": jc})
+        row = {"basin_km2": riv["drainage_km2"], "row": jr, "col": jc}
+        if index in upper:
+            row["upper_course"] = True
+        out["rivers"].append(row)
 
     # Lakes, so they can be named and therefore labelled. An unnamed lake is an
     # invisible one: the atlas draws water it has no word for, and the reader
@@ -549,41 +573,65 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
 
     # ---- rivers -------------------------------------------------------
     s.append("\n## 5. Rivers\n")
-    rivers = sorted(hyd.rivers, key=lambda r: -r["drainage_km2"])
+    # A named river is a course (world/river_courses): the river leaving a
+    # lake it runs through is the same river, measured from its farthest
+    # source. Each row is read from the course traced at generation.
     rrows = []
     stats["rivers"] = []
     stats["river_diagnostics"] = dict(
         getattr(hyd, "river_diagnostics", {}))
-    for i, r in numbered(rivers, order.get("rivers"), 20):
+    river_order = order.get("rivers")
+    river_names = (names or {}).get("rivers") or {}
+    lake_names = {site.get("lake_id"): site.get("name")
+                  for site in (names or {}).get("lake_sites") or []
+                  if isinstance(site, dict) and site.get("lake_id") is not None}
+    seconds_per_year = cfg.year_length_days * cfg.day_length_hours * 3600.0
+    number_of = course_numbers(hyd, river_order)
+    for i, r in numbered_courses(hyd, river_order, count=20):
         j, k = divmod(r["mouth"], grid.w)
         lat = float(grid.lat2d_deg[j, k]); lon = float(grid.lon2d_deg[j, k])
-        # m^3/yr -> m^3/s
-        cumecs = r["discharge_m3yr"] / (cfg.year_length_days * cfg.day_length_hours * 3600.0)
+        cumecs = r["discharge_m3yr"] / seconds_per_year
         # Where the river ends: the sea, a lake (which may overflow on as
-        # another river) or a closed basin. A river ending in a lake has its
-        # "mouth" on that lake's shore, not at the sea.
-        ends = {"ocean": "sea", "lake": "lake"}.get(str(r.get("terminal_kind")), "closed basin")
+        # another river, whose tributary this is) or a closed basin.
+        ends, end_lake = course_end(r)
         rec = {"rank": i, "length_km": r["length_km"],
                "basin_km2": r["drainage_km2"], "discharge_m3s": cumecs,
                "mouth": fmt_coord(lat, lon), "ends_in": ends}
-        if ends == "lake" and int(r.get("terminal_lake_id", -1)) >= 0:
-            rec["end_lake_id"] = int(r["terminal_lake_id"])
+        if ends == "lake":
+            rec["end_lake_id"] = end_lake
+        source = r.get("source_cell")
+        if source is not None and int(source) >= 0:
+            sj, sk = divmod(int(source), grid.w)
+            rec["source"] = fmt_coord(float(grid.lat2d_deg[sj, sk]), float(grid.lon2d_deg[sj, sk]))
+        through = [int(value) for value in r.get("through_lakes") or []]
+        if through:
+            rec["through_lake_ids"] = through
+        rec["traced_rivers"] = len(r.get("members") or ()) or 1
+        receiving = number_of.get(int(r.get("flows_into", -1)))
+        if receiving is not None:
+            rec["flows_into"] = f"R{receiving}"
         stats["rivers"].append(rec)
-        nm = (names or {}).get("rivers", {}).get(f"R{i}")
-        lake_name = next((site.get("name") for site in (names or {}).get("lake_sites") or []
-                          if site.get("lake_id") == rec.get("end_lake_id")), None)
+        nm = river_names.get(f"R{i}")
+        end = ("the sea" if ends == "sea" else
+               _lake_label(lake_names.get(end_lake)) if ends == "lake"
+               else "a closed basin") + f", {fmt_coord(lat, lon)}"
+        if receiving is not None and river_names.get(f"R{receiving}"):
+            end += f" (drains on as R{receiving} — {river_names[f'R{receiving}']})"
         rrows.append([f"R{i}" + (f" — **{nm}**" if nm else ""),
                       f"{r['length_km']:,.0f} km",
                       f"{r['drainage_km2']/1e3:,.0f} k km²",
                       f"{cumecs:,.0f} m³/s",
-                      ("the sea" if ends == "sea" else
-                       _lake_label(lake_name) if ends == "lake"
-                       else "a closed basin") + f", {fmt_coord(lat, lon)}"])
-    s.append("Twenty largest rivers by basin area. A river runs from its highest "
-             "source, or from the lake it leaves, to the sea, a lake or a closed "
-             "basin; a lake that overflows sends its water on as the river leaving "
-             "it, so a river ending in a lake is part of a larger basin and its own "
-             "basin can sit inside a bigger river's. Hydrology V2 routes "
+                      lakes_crossed(through, lake_names) or "—",
+                      end])
+    s.append("Twenty largest rivers by basin area, each measured from its farthest "
+             "source to where it ends: the sea, a lake that does not overflow, or a "
+             "closed basin. Where a river runs into a lake that overflows, the river "
+             "leaving the lake on its main stem is the same river under the same "
+             "name, and its length runs on through the lake; it keeps the number of "
+             "its lowest stretch, and the stretches above its lakes have no row of "
+             "their own. A river that ends in a "
+             "lake off another river's main stem is that river's tributary: its "
+             "basin sits inside the larger river's. Hydrology V2 routes "
              "seasonal rain, snowmelt, infiltration and groundwater baseflow "
              "across the conditioned terrain, so both mean discharge and river "
              "permanence respond to climate, substrate, glaciation and relief.\n")
@@ -591,15 +639,17 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
     if diag:
         s.append(
             f"The routed network contains {diag.get('headwater_branches', 0):,} "
-            f"headwater branches feeding {diag.get('river_systems', 0):,} "
-            f"named-scale systems; {diag.get('ocean_outlet_share', 0):.1%} of "
+            f"headwater branches gathered into {diag.get('river_courses', 0):,} "
+            f"named-scale rivers, {diag.get('courses_through_lakes', 0):,} of which "
+            f"run through lakes, in {diag.get('river_systems', 0):,} systems; "
+            f"{diag.get('ocean_outlet_share', 0):.1%} of "
             "traced branches reach the ocean, "
             f"{diag.get('direct_ocean_outlet_share', 0):.1%} directly and the rest "
             "through lakes that overflow to the sea. Distributed D-infinity hillslope "
             "flow converges into one directed channel graph. Rendered reaches "
             "follow continuous flow tangents and stop at lake shores; open lake "
             "nodes release water through one solved outlet.\n")
-    s.append(_table(["#", "length", "basin", "mean discharge", "ends in"], rrows))
+    s.append(_table(["#", "length", "basin", "mean discharge", "runs through", "ends in"], rrows))
 
     # The deltas the simulation built (Hydrology.find_deltas), recorded so the
     # maps, the dossier, the inspector and the calibration all read one list.
