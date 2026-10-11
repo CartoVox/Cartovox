@@ -484,6 +484,8 @@ class FeedbackImprovementTests(unittest.TestCase):
         civ.elev = np.full(shape, elevation, dtype=float)
         civ.aridity = np.full(shape, 1.4, dtype=float)
         civ.coast_dist = np.full(shape, coast, dtype=float)
+        # To the sea's edge: a little under the distance between cell centres.
+        civ.shore_dist = np.full(shape, max(0.0, coast - 20.0), dtype=float)
         civ.components = {"harbour": np.full(shape, harbour, dtype=float)}
         civ.hydro = SimpleNamespace(
             drainage_km2=np.full(shape, 120000.0, dtype=float),
@@ -559,6 +561,34 @@ class FeedbackImprovementTests(unittest.TestCase):
         self.assertTrue(too_cold_to_farm(9.9, "Boreal forest"))
         self.assertFalse(too_cold_to_farm(10.0, "Boreal forest"))
         self.assertFalse(too_cold_to_farm(None, None))
+
+    def test_the_maritime_kind_reads_the_distance_to_the_sea_edge(self):
+        from world.civilization import COASTAL_KM
+        civ, site = self._civilization(harbour=0.04, coast=45.0, warmest=22.0)
+        civ.hydro.drainage_km2[:] = 1000.0
+        for shore, expected in ((0.0, "maritime / archipelagic"),
+                                (COASTAL_KM - 1.0, "maritime / archipelagic"),
+                                (COASTAL_KM, "rain-fed agrarian heartland")):
+            civ.shore_dist[:] = shore
+            self.assertEqual(civ._site_kind(site), expected)
+
+    def test_shore_distance_is_to_the_sea_edge_and_nothing_on_a_coastal_cell(self):
+        from world.civilization import shore_distance_km
+        from world.sphere import jump_flood_distance
+        grid = Grid(64, 32, 6371.0)
+        land = np.ones((grid.h, grid.w), dtype=bool)
+        land[:, 40:] = False                   # sea from column 40 east
+        coast, nearest = jump_flood_distance(grid, ~land)
+        shore = shore_distance_km(grid, land, coast, nearest)
+        row = grid.h // 2
+        ew = 2 * np.pi * 6371.0 / grid.w * np.cos(np.deg2rad(grid.lat2d_deg[row, 0]))
+        # A cell beside the sea is on the coast; three cells in, the shore is
+        # two and a half cells away, not three cell centres.
+        self.assertEqual(shore[row, 39], 0.0)
+        self.assertGreater(coast[row, 39], 0.9 * ew)
+        self.assertAlmostEqual(shore[row, 37], coast[row, 37] - 0.5 * ew, delta=0.02 * ew)
+        self.assertAlmostEqual(shore[row, 37], 2.5 * ew, delta=0.05 * ew)
+        self.assertTrue((shore[~land] == 0.0).all())
 
     def test_cradle_variety_never_reaches_for_a_cold_margin(self):
         from world.civilization import COLD_MARGIN

@@ -19,6 +19,7 @@ from typing import Any, Dict, List
 import numpy as np
 
 from .biomes import BIOME_NAMES, BIOME_INDEX
+from .lore import to_the_sea
 from .lore_status import lore_value, trade_section, field_status
 from .measurements import MEASUREMENT_VERSION
 from .political_presentation import NO_REALMS_YET, resolve_political_presentation
@@ -443,7 +444,7 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
                 f"- **Climate**: {cradle.get('temp_annual_c', 0):.1f} °C mean, "
                 f"{cradle.get('precip_mm', 0):,.0f} mm/yr",
                 f"- **River basin**: {cradle.get('drainage_km2', 0)/1e3:,.0f} k km² · "
-                f"{cradle.get('coast_distance_km', 0):,.0f} km to the sea",
+                f"{to_the_sea(cradle)}",
             ]
         lines.append("")
 

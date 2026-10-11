@@ -22,7 +22,7 @@ def test_every_generated_coat_keeps_the_rule_of_tincture():
     for index in range(2000):
         spec = h.design(rng.randrange(10**6), context(
             index, colour=rng.choice(colours), government=rng.choice(governments),
-            pressures={"settlement_pattern": rng.choice(patterns), "coast_distance_km": rng.uniform(0, 400),
+            pressures={"settlement_pattern": rng.choice(patterns), "coastal": rng.random() < .3,
                        "elevation_m": rng.uniform(0, 3000)},
             geography={"rivers": ["R"] if rng.random() < .4 else [], "ranges": ["M"] if rng.random() < .4 else [],
                        "biomes": [{"biome": rng.choice(["Temperate broadleaf forest", "Hot desert", "Tundra"]),
@@ -49,9 +49,15 @@ def test_the_same_world_always_gives_the_same_arms_and_the_realm_colour_leads():
 
 
 def test_a_sea_realm_bears_the_sea_and_a_crown_rules_a_kingdom():
-    kinds = {h.design(seed, context(1, pressures={"coast_distance_km": 10}, government="Kingdom")).get("charge", {}).get("kind")
+    kinds = {h.design(seed, context(1, pressures={"coastal": True}, government="Kingdom")).get("charge", {}).get("kind")
              for seed in range(200)}
     assert {"anchor", "fish", "crown"} <= kinds
+    # The sea is the realm's coastal line (civilization.COASTAL_KM, saved as
+    # "coastal"), not a distance between cell centres read against its own number.
+    inland = {h.design(seed, context(1, pressures={"coastal": False, "coast_distance_km": 10},
+                                     government="Kingdom")).get("charge", {}).get("kind")
+              for seed in range(200)}
+    assert not {"anchor", "fish"} & inland
 
 
 @pytest.mark.parametrize("spec, words", [
@@ -109,7 +115,7 @@ def world(tmp_path):
         "C1": {"rivers": ["The Long River"], "ranges": [], "deserts": [], "biomes": []}}}))
     lore = {"cultures": [{"id": "culture_1"}, {"id": "culture_2"}],
             "realms": [{"id": "realm_1", "name": "Grimvhorzad", "culture_id": "culture_2", "government_type": "Kingdom",
-                        "pressures": {"coast_distance_km": 20}},
+                        "pressures": {"coast_distance_km": 20, "coastal": True}},
                        {"id": "realm_2", "name": "Herewald", "culture_id": "culture_1",
                         "arms": {"shape": "kite", "field": {"division": "plain", "tinctures": ["vert"]},
                                  "charge": {"kind": "tree", "arrangement": "one", "tincture": "or"}}}]}

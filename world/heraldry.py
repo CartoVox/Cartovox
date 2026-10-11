@@ -167,8 +167,9 @@ def _charges_for(context: Mapping[str, Any]) -> List[Tuple[str, float]]:
                       if isinstance(row, Mapping) and float(row.get("share_pct") or 0) >= 15).lower()
     options: List[Tuple[str, float]] = [("mullet", 1.0), ("roundel", 0.8), ("lozenge", 0.6), ("annulet", 0.5),
                                         ("crescent", 0.8), ("estoile", 0.6)]
-    coast = float(pressures.get("coast_distance_km") if pressures.get("coast_distance_km") is not None else 999)
-    if coast < 80 or any(word in pattern for word in ("port", "fish", "coast", "harbour", "sea")):
+    # A capital on the coast by the line every reader uses (civilization.
+    # COASTAL_KM, saved with the realm's pressures).
+    if pressures.get("coastal") or any(word in pattern for word in ("port", "fish", "coast", "harbour", "sea")):
         options += [("anchor", 3.0), ("fish", 2.5)]
     if geography.get("ranges") or float(pressures.get("elevation_m") or 0) > 1200:
         options += [("trimount", 2.5), ("tower", 2.0)]

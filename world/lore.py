@@ -7,14 +7,14 @@ what this writes is who lives where, what land they hold, who they touch, and
 which named river or range sits on the border.
 """
 
-from typing import Dict, List, Any
+from typing import Any, Dict, List, Optional
 import math
 import re
 
 import numpy as np
 
 from .biomes import BIOME_NAMES
-from .civilization import COLD_MARGIN
+from .civilization import COLD_MARGIN, HARBOUR_REACH_KM, lives_by_the_sea
 from .held_passes import is_chokepoint, range_crossings_text
 from .measurements import label_adjacency, label_border_samples, spherical_distance_km, spherical_midpoint
 
@@ -135,9 +135,46 @@ NAMED_GOVERNMENTS = {
 }
 
 
-#: A hearth this near the sea is coastal in every line lore writes about it;
-#: a culture was "coastal" in its name and "inland" in its situation before.
-COASTAL_KM = 120.0
+def shore_km(place: Dict[str, Any]) -> Optional[float]:
+    """How far a place's centre is from the sea's edge (civilization.
+    shore_distance_km; 0 on the coast), or None where it was not recorded."""
+    try:
+        value = place.get("shore_distance_km")
+        return None if value is None else float(value)
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
+def is_coastal(place: Dict[str, Any]) -> bool:
+    """Lives by the sea (civilization.lives_by_the_sea: a port, or within
+    COASTAL_KM of the sea's edge). A culture is "coastal" in its name and
+    its situation alike."""
+    return lives_by_the_sea(place)
+
+
+def sea_words(shore: Optional[float], unknown: str = "at an unrecorded distance from the coast") -> str:
+    """'on the coast' or 'about N km from the coast'."""
+    if shore is None:
+        return unknown
+    if shore <= 0.0:
+        return "on the coast"
+    return f"about {round(shore):,} km from the coast"
+
+
+def to_the_sea(place: Dict[str, Any]) -> str:
+    """'on the coast' or 'N km to the sea', for a settlement record."""
+    shore = shore_km(place)
+    if shore is None:
+        return "distance to the sea not recorded"
+    return "on the coast" if shore <= 0.0 else f"{round(shore):,} km to the sea"
+
+
+def _coast_value(shore: Optional[float]) -> str:
+    """The coast distance as an evidence value."""
+    if shore is None:
+        return "not recorded"
+    return "on the coast" if shore <= 0.0 else f"{round(shore):,} km"
+
 
 def government_implied_by_name(name: str):
     lowered = str(name or "").lower()
@@ -152,12 +189,11 @@ def culture_archetype(kind: str, cradle: Dict[str, Any]) -> str:
     base = KIND_LABEL.get(kind, kind)
     if kind != "rain-fed agrarian heartland":
         return base
-    coast = float(cradle.get("coast_distance_km", 999.0))
     elevation = float(cradle.get("elevation_m", 0.0))
     precipitation = float(cradle.get("precip_mm", 0.0))
     latitude = abs(float(cradle.get("lat", 0.0)))
     biome = str(cradle.get("biome", "open country")).lower()
-    if coast < COASTAL_KM:
+    if is_coastal(cradle):
         qualifier = "coastal"
     elif elevation > 900:
         qualifier = "upland"
@@ -335,11 +371,13 @@ class LoreForge:
             lat = cradle.get("lat", 0.0)
             precip = cradle.get("precip_mm", 0.0)
             elev = cradle.get("elevation_m", 0.0)
-            coast = cradle.get("coast_distance_km", 999.0)
+            shore = shore_km(cradle)
             ns = "north" if lat >= 0 else "south"
             where = f"{abs(lat):.0f}° {ns}"
-            if coast < COASTAL_KM:
-                sit = f"on the coast at {where}"
+            if is_coastal(cradle):
+                # A port or near the sea's edge; how near, said as it is.
+                sit = (f"on the coast at {where}" if shore is None or shore <= 0.0 else
+                       f"near the coast at {where}, about {round(shore):,} km from the shore")
             elif elev > 1200:
                 sit = f"in the highlands at {where}, {elev:.0f} m above the sea"
             else:
@@ -520,6 +558,11 @@ class LoreForge:
                     "settlement_pattern": kind,
                     "annual_rainfall_mm": round(float(cradle.get("precip_mm", 0))),
                     "coast_distance_km": round(float(cradle.get("coast_distance_km", 0))),
+                    # What a reader is told: from the capital to the sea's
+                    # edge, 0 on the coast (civilization.shore_distance_km).
+                    "shore_distance_km": (None if shore_km(cradle) is None
+                                          else round(shore_km(cradle))),
+                    "coastal": is_coastal(cradle),
                     # The ports on the realm's ground, its capital's or not.
                     "harbours": harbours.get(i, 0),
                     "elevation_m": round(float(cradle.get("elevation_m", 0))),
@@ -815,9 +858,11 @@ class LoreForge:
                 f"{river['name']} lies about {river['distance_km']:,} km from "
                 f"{realm.get('capital')}" if river else
                 "no named river lies within the local-feature radius")
+            shore = shore_km(pressure)
             coast_fact = (
-                f"the coast is about {coast_km:,} km from the capital"
-                if coast_km is not None else
+                "the capital stands on the coast" if shore is not None and shore <= 0.0 else
+                f"the coast is about {round(shore):,} km from the capital"
+                if shore is not None else
                 "the capital's coast distance is not recorded")
             frontier_fact = (f"{len(realm.get('neighbours') or [])} mapped neighbouring realms; "
                              "border access and defensibility are not measured")
@@ -830,8 +875,9 @@ class LoreForge:
                              f"the settlement type suggests {resource_name}; consult the market's local goods")
 
             # Harbour districts need a harbour: a realm near the sea with no
-            # port on its ground was offered one it does not have.
-            if coast_km is not None and coast_km <= 220 and pressure.get("harbours"):
+            # port on its ground was offered one it does not have. Near the
+            # sea is the harbour field's own reach, between cell centres.
+            if coast_km is not None and coast_km <= HARBOUR_REACH_KM and pressure.get("harbours"):
                 water_type, water_title = "Harbour Compact", "First Harbourer"
                 water_opening = "Coastal access puts harbour districts"
             elif river:
@@ -842,7 +888,7 @@ class LoreForge:
                 water_opening = "Distance from coast and named rivers puts local water holders"
             water_evidence = [
                 {"dimension": "coastline", "fact": coast_fact,
-                 "source": "realm.pressures.coast_distance_km"},
+                 "source": "realm.pressures.shore_distance_km"},
                 {"dimension": "river_control", "fact": river_fact,
                  "source": "realm.pressures.nearby_features"},
                 {"dimension": "trade_connectivity", "fact": route_fact,
@@ -1013,7 +1059,7 @@ class LoreForge:
                          realms[0])
             pressures = first.get("pressures") or {}
             rainfall = round(float(pressures.get("annual_rainfall_mm") or 0))
-            coast = round(float(pressures.get("coast_distance_km") or 0))
+            shore = shore_km(pressures)
             settlement = str(pressures.get("settlement_pattern") or
                              "high-suitability hearth")
             early_proposals.append({
@@ -1026,7 +1072,7 @@ class LoreForge:
                 "location": first["capital"],
                 "cause": (
                     f"The saved site is a {settlement}, with about {rainfall:,} "
-                    f"mm of annual rain and the coast about {coast:,} km away."),
+                    f"mm of annual rain, {sea_words(shore)}."),
                 "result": (
                     "If accepted, the site becomes an early chronological anchor."),
                 "persistent_consequence": (
@@ -1039,8 +1085,8 @@ class LoreForge:
                      "source": "realm.pressures.settlement_pattern"},
                     {"label": "Annual rainfall", "value": f"{rainfall:,} mm",
                      "source": "realm.pressures.annual_rainfall_mm"},
-                    {"label": "Coast distance", "value": f"{coast:,} km",
-                     "source": "realm.pressures.coast_distance_km"},
+                    {"label": "Coast distance", "value": _coast_value(shore),
+                     "source": "realm.pressures.shore_distance_km"},
                 ],
                 "canon_status": "generated_proposal",
             })
@@ -1229,7 +1275,7 @@ class LoreForge:
                 })
 
             rainfall = round(float(pressures.get("annual_rainfall_mm") or 0))
-            coast_distance = round(float(pressures.get("coast_distance_km") or 0))
+            shore = shore_km(pressures)
             # The nearest *named* water, and only if it is genuinely nearer
             # than the sea.
             #
@@ -1257,21 +1303,24 @@ class LoreForge:
                     return float("inf")
 
             water_feature = min(water_candidates, key=_distance_km, default=None)
-            if water_feature is not None and _distance_km(water_feature) > coast_distance:
+            if water_feature is not None and (shore is None or _distance_km(water_feature) > shore):
                 water_feature = None
             if water_feature is not None:
                 water_relation = (
                     f"; {water_feature['name']} lies about "
                     f"{round(_distance_km(water_feature)):,} km away, nearer than "
-                    f"the coast at about {coast_distance:,} km")
+                    f"the coast at about {round(shore):,} km")
+            elif shore is None:
+                water_relation = " and its distance from the coast is not recorded"
+            elif shore <= 0.0:
+                water_relation = " and it stands on the coast"
             else:
-                water_relation = (
-                    f" and the coast is about {coast_distance:,} km away")
+                water_relation = f" and the coast is about {round(shore):,} km away"
             water_evidence = [
                 {"label": "Annual rainfall", "value": f"{rainfall:,} mm/year",
                  "source": "realm.pressures.annual_rainfall_mm"},
-                {"label": "Coast distance", "value": f"{coast_distance:,} km",
-                 "source": "realm.pressures.coast_distance_km"},
+                {"label": "Coast distance", "value": _coast_value(shore),
+                 "source": "realm.pressures.shore_distance_km"},
             ]
             if water_feature:
                 water_evidence.append({
@@ -1335,7 +1384,7 @@ class LoreForge:
                 ])
                 related_trade.append(str(route.get("id") or ""))
             else:
-                route_clause = (f" The seat lies about {coast_distance:,} km from the coast;"
+                route_clause = (f" The seat lies {sea_words(shore)};"
                                 " no governing custom for that movement is authored.")
             add(
                 "exchange",

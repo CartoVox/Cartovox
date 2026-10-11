@@ -233,7 +233,10 @@ def test_government_alternatives_cite_all_five_measured_dimensions():
     realm = _realm(1, "promoted")
     realm["capital"] = "Fordhaven"
     realm["pressures"] = {
+        # Between cell centres (the Harbour Compact's reach) and, what the
+        # evidence quotes, from the capital to the sea's edge.
         "coast_distance_km": 180,
+        "shore_distance_km": 166,
         "nearby_features": [
             {"id": "R1", "name": "Aster River", "distance_km": 60},
             {"id": "M1", "name": "Gate Range", "distance_km": 240},
@@ -264,7 +267,7 @@ def test_government_alternatives_cite_all_five_measured_dimensions():
         "trade_connectivity", "resource_dependence",
     } <= dimensions
     rendered = json.dumps(alternatives)
-    for fact in ("180", "Aster River", "Gate Range",
+    for fact in ("the coast is about 166 km from the capital", "Aster River", "Gate Range",
                  "1 recorded route touches Fordhaven",
                  "ore and highland wool"):
         assert fact in rendered

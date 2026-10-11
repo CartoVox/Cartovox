@@ -17,6 +17,7 @@ from typing import Dict, Any
 from urllib.parse import quote
 
 from .analysis import CONTINENT_MIN_AREA_KM2
+from .lore import to_the_sea
 from .lore_status import ensure_lore_field_status, lore_value, field_status, trade_section
 from .names import resolve_hearth_display_names
 from .physiography import region_detail
@@ -1435,7 +1436,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
             f"**Biome**: {c.get('biome', '—')}",
             f"**Climate**: {c.get('temp_annual_c', 0):.1f} °C mean · "
             f"{c.get('precip_mm', 0):,.0f} mm/yr · "
-            f"{c.get('coast_distance_km', 0):,.0f} km to the sea",
+            f"{to_the_sea(c)}",
             f"**Elevation**: {c.get('elevation_m', 0):,.0f} m · "
             f"**Basin**: {c.get('drainage_km2', 0) / 1e3:,.0f} k km²",
         ]

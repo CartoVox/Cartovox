@@ -1605,7 +1605,7 @@ def _senses(world: _World, cell: Optional[dict], fallback: Mapping[str, Any],
     if wind_from and speed:
         strength = "a gale" if speed > 14 else "a steady wind" if speed > 7 else "a light air"
         out["touch"].append(f"{strength} from the {wind_from}; smoke, washing and weathercocks all point away from it")
-    coast = _num(fallback.get("coast_distance_km"))
+    coast = _num(fallback.get("shore_distance_km"))
     tide = _num(hydrology.get("tidal_range_m"))
     if coast is not None and coast <= 15:
         out["smell"].append("salt, weed and fish on the wind")
@@ -2266,13 +2266,17 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     elif lanes_here:
         # A sea lane may leave a place with no sheltered harbour of its own:
         # its ships load at the nearest reachable shore.
-        away = _num(data.get("coast_distance_km"))
+        away = _num(data.get("shore_distance_km"))
         facts.append(_fact(
             "Harbour", "no sheltered harbour of its own; its sea "
             + ("lanes leave" if len(lanes_here) != 1 else "lane leaves") + " from the coast"
             + (f" about {_km(away)} away" if away else ""), DERIVED))
-    if _num(data.get("coast_distance_km")) is not None:
-        facts.append(_fact("To the sea", _km(data.get("coast_distance_km"))))
+    # From the town's centre to the sea's edge, 0 on a cell that touches it
+    # (civilization.shore_distance_km); cell centres read a port 33-69 km
+    # from the sea.
+    shore = _num(data.get("shore_distance_km"))
+    if shore is not None:
+        facts.append(_fact("To the sea", "on the coast" if shore <= 0 else _km(shore)))
     if _num(data.get("river_distance_to_ocean_km")) is not None and _num(data.get("drainage_km2")):
         facts.append(_fact("By river to the sea", f"{_km(data.get('river_distance_to_ocean_km'))} downstream", DERIVED))
     if _num(data.get("suitability")) is not None:
@@ -2673,7 +2677,10 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
                            _status_of(lore, "strategic_vulnerability", DERIVED)))
     pressures = lore.get("pressures") or {}
     if pressures.get("settlement_pattern"):
-        facts.append(_fact("Heartland", f"{pressures['settlement_pattern']}, {_mm(pressures.get('annual_rainfall_mm'))} of rain, {_km(pressures.get('coast_distance_km'))} from the coast", DERIVED))
+        shore = _num(pressures.get("shore_distance_km"))
+        coast = ("" if shore is None else ", on the coast" if shore <= 0
+                 else f", {_km(shore)} from the coast")
+        facts.append(_fact("Heartland", f"{pressures['settlement_pattern']}, {_mm(pressures.get('annual_rainfall_mm'))} of rain{coast}", DERIVED))
     for alt in lore.get("government_alternatives") or []:
         if isinstance(alt, Mapping) and alt.get("type"):
             facts.append(_fact(f"Could be a {alt['type']}", f"{alt.get('description') or ''}" + (f" (ruler: {alt['ruler_title']})" if alt.get("ruler_title") else ""), SUGGESTION))

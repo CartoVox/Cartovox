@@ -96,7 +96,8 @@
     if (cradle.biome) bits.push(cradle.biome);
     if (Number.isFinite(cradle.precip_mm)) bits.push(`${Math.round(cradle.precip_mm)} mm`);
     if (Number.isFinite(cradle.temp_annual_c)) bits.push(`${cradle.temp_annual_c.toFixed(0)} °C`);
-    if (Number.isFinite(cradle.coast_distance_km) && cradle.coast_distance_km < 150) bits.push('coastal');
+    // The world's own coastal line (civilization.COASTAL_KM), not a number of its own.
+    if (cradle.coastal) bits.push('coastal');
     if (cradle.port) bits.push('harbour');
     return bits.join(' · ');
   }

@@ -49,7 +49,8 @@ def _settlement(row: int, col: int, **extra) -> dict:
         "kind": "rain-fed agrarian heartland", "suitability": 0.9, "elevation_m": 120.0,
         "biome": "Temperate broadleaf forest", "temp_annual_c": 12.0, "temp_coldest_c": -2.0,
         "temp_warmest_c": 24.0, "precip_mm": 800.0, "aridity": 1.2, "drainage_km2": 5000.0,
-        "coast_distance_km": 40.0, "soil_fertility": 0.8, "primary_resource_id": 5,
+        "coast_distance_km": 40.0, "shore_distance_km": 26.0, "coastal": True,
+        "soil_fertility": 0.8, "primary_resource_id": 5,
     }
     base.update(extra)
     return base
@@ -102,8 +103,8 @@ def build_world(root: Path) -> Path:
         "moon_orbital_period_days": 27.3, "moon_inclination_deg": 5.1,
         "biome_vocabulary": "terran", "seasons": ["midwinter", "spring", "midsummer", "autumn"],
     })
-    capital = _settlement(10, 20, port=True, coast_distance_km=12.0, primary=True)
-    second = _settlement(10, 45, port=True, coast_distance_km=20.0)
+    capital = _settlement(10, 20, port=True, coast_distance_km=12.0, shore_distance_km=0.0, primary=True)
+    second = _settlement(10, 45, port=True, coast_distance_km=20.0, shore_distance_km=0.0)
     town = _settlement(20, 22)
     summary = {
         "world_name": "Testland",
@@ -713,11 +714,19 @@ def test_an_ocean_reports_its_distance_from_land_and_a_sea_its_extent(world: Pat
 def test_a_sea_lane_end_without_a_harbour_says_where_its_ships_load(world: Path):
     path = world / "world_summary.json"
     summary = json.loads(path.read_text(encoding="utf-8"))
-    summary["secondary_centres"][0].update(port=False, coast_distance_km=93.0)
+    summary["secondary_centres"][0].update(port=False, coast_distance_km=93.0, shore_distance_km=79.0)
     _write(path, summary)
     place = _facts(build_gazetteer_entry(str(world), "cities:s1"), "place")
+    # From the town's centre to the sea's edge, not to the nearest sea cell's centre.
     assert place["Harbour"]["value"] == (
-        "no sheltered harbour of its own; its sea lane leaves from the coast about 93 km away")
+        "no sheltered harbour of its own; its sea lane leaves from the coast about 79 km away")
+    assert place["To the sea"]["value"] == "79 km"
+
+
+def test_a_town_on_a_cell_that_touches_the_sea_is_on_the_coast(world: Path):
+    """Cell centres put every port 33-69 km "to the sea"."""
+    place = _facts(build_gazetteer_entry(str(world), "cities:C1"), "place")
+    assert place["To the sea"]["value"] == "on the coast"
 
 
 def test_a_biome_across_the_polar_line_from_its_own_climate_says_so():

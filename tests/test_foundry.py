@@ -1000,15 +1000,23 @@ class CommunityFeedbackTests(unittest.TestCase):
 
     def test_rain_fed_cultures_expose_their_local_niche(self):
         coastal = culture_archetype("rain-fed agrarian heartland", {
-            "coast_distance_km": 40, "biome": "temperate forest",
+            "coast_distance_km": 40, "shore_distance_km": 0.0, "biome": "temperate forest",
             "precip_mm": 900, "lat": 20, "elevation_m": 100,
         })
         upland = culture_archetype("rain-fed agrarian heartland", {
-            "coast_distance_km": 500, "biome": "temperate forest",
+            "coast_distance_km": 500, "shore_distance_km": 486.0, "biome": "temperate forest",
             "precip_mm": 900, "lat": 20, "elevation_m": 1200,
         })
         self.assertEqual(coastal, "coastal rain-fed farmers")
         self.assertEqual(upland, "upland rain-fed farmers")
+        # Coastal is one line from the sea's edge (civilization.COASTAL_KM),
+        # or a port: 106 km between cell centres is 80 km from the shore.
+        far = {"coast_distance_km": 106, "shore_distance_km": 79.8, "biome": "temperate forest",
+               "precip_mm": 900, "lat": 20, "elevation_m": 100}
+        self.assertEqual(culture_archetype("rain-fed agrarian heartland", far),
+                         "temperate forest rain-fed farmers")
+        self.assertEqual(culture_archetype("rain-fed agrarian heartland", dict(far, port=True)),
+                         "coastal rain-fed farmers")
 
     def test_four_way_plate_cross_is_repaired_to_a_triple_junction(self):
         plate_id = np.array([[0, 1], [2, 3]], dtype=np.int32)

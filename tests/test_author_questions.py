@@ -28,6 +28,7 @@ def _realm(index: int, *, tier: str, lat: float, lon: float) -> dict:
             "settlement_pattern": "river-valley irrigation",
             "annual_rainfall_mm": 600 + index * 100,
             "coast_distance_km": 200 + index * 50,
+            "shore_distance_km": 186 + index * 50,
             "elevation_m": 100,
             "nearby_features": [{
                 "id": f"R{index}", "name": f"River {index}",
@@ -75,7 +76,10 @@ def _questions() -> list[dict]:
 
 def _water_question(*, coast_km: float, features: list[dict]) -> dict:
     realm = _realm(1, tier="promoted", lat=10.0, lon=20.0)
-    realm["pressures"]["coast_distance_km"] = coast_km
+    # The questions quote the capital's distance to the sea's edge
+    # (civilization.shore_distance_km), not to the nearest sea cell's centre.
+    realm["pressures"]["coast_distance_km"] = coast_km + 14
+    realm["pressures"]["shore_distance_km"] = coast_km
     realm["pressures"]["nearby_features"] = features
     forge = LoreForge(
         7, {}, SimpleNamespace(cradles=[{}, {}]), None, None, None,
@@ -121,6 +125,15 @@ def test_genuinely_nearer_water_is_named_alongside_the_coast():
 def test_a_realm_with_no_named_water_still_gets_a_measured_question():
     question = _water_question(coast_km=118, features=[])
     assert "the coast is about 118 km away" in question["why_now"]
+
+
+def test_a_capital_on_the_coast_is_not_placed_a_cell_away_from_it():
+    question = _water_question(coast_km=0, features=[
+        {"id": "R7", "name": "Harbour River", "distance_km": 30}])
+    assert "it stands on the coast" in question["why_now"]
+    assert "Harbour River" not in question["why_now"]
+    assert {"label": "Coast distance", "value": "on the coast",
+            "source": "realm.pressures.shore_distance_km"} in question["measured_evidence"]
 
 
 def test_an_unreadable_distance_does_not_win_the_comparison():

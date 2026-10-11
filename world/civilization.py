@@ -70,6 +70,70 @@ def too_cold_to_farm(warmest_c, biome=None) -> bool:
         return False
 
 
+#: A settlement this near the sea (km from its centre to the sea's edge) is
+#: on the coast: the maritime kind, a culture called coastal, a coat of arms
+#: with an anchor and the Planet Advisor's "coastal" all read this one line
+#: (see lives_by_the_sea). They used to read the distance between cell
+#: centres, each against its own number (80, 120, 80 and 150 km), so a
+#: hearth 89 km from the shore was "on the coast". On the compact, Dim Star
+#: and default test worlds every maritime town of the old test (under 80 km
+#: between centres) is within 60 km of the shore.
+COASTAL_KM = 60.0
+
+
+def lives_by_the_sea(place) -> bool:
+    """A port, or within ``COASTAL_KM`` of the sea's edge: a settlement's
+    saved "coastal", a culture called coastal, an anchor in its arms. (A
+    port is the town of its stretch of coast ships sail to, which can be a
+    cell or two back from the shore on a coarse grid.)"""
+    try:
+        shore = place.get("shore_distance_km")
+        near = shore is not None and float(shore) < COASTAL_KM
+    except (TypeError, ValueError, AttributeError):
+        near = False
+    return bool(near or (hasattr(place, "get") and place.get("port")))
+
+
+#: How far inland a harbour's shelter is felt (km between cell centres): the
+#: harbour field fades to nothing here, and a realm's capital this near the
+#: sea, with a port on its ground, may be offered a Harbour Compact.
+HARBOUR_REACH_KM = 220.0
+
+
+def shore_distance_km(grid, land, coast_dist, nearest_sea):
+    """Distance from each land cell's centre to the edge of the sea.
+
+    ``coast_dist`` (``sphere.jump_flood_distance`` from the sea) measures to
+    the nearest sea cell's *centre*, so a town on a cell that touches the
+    sea read 30-70 km "to the sea". This takes off the part of that line
+    that lies inside the sea cell, and reads a cell that touches the sea
+    (one of its eight neighbours is sea) as on the coast, 0 km: the map
+    cannot place the shore more finely than its cells.
+    """
+    h, w = grid.h, grid.w
+    land = np.asarray(land, dtype=bool)
+    seed = np.asarray(nearest_sea).reshape(h, w)
+    known = seed >= 0
+    sj, si = np.divmod(np.maximum(seed, 0), w)
+    rows = np.arange(h)[:, None]
+    cols = np.arange(w)[None, :]
+    ns_km = np.pi * grid.radius_km / h
+    ew_km = 2.0 * np.pi * grid.radius_km / w
+    sea_lat = np.deg2rad(90.0 - (sj + 0.5) * 180.0 / h)
+    mid_lat = np.deg2rad(90.0 - ((sj + rows) / 2.0 + 0.5) * 180.0 / h)
+    dx = ((si - cols + w // 2) % w - w // 2) * ew_km * np.cos(mid_lat)
+    dy = (sj - rows) * ns_km
+    norm = np.maximum(np.hypot(dx, dy), 1e-9)
+    ux, uy = np.abs(dx) / norm, np.abs(dy) / norm
+    half_ew = 0.5 * ew_km * np.maximum(np.cos(sea_lat), 1e-6)
+    with np.errstate(divide="ignore"):
+        inside = np.minimum(np.where(ux > 1e-9, half_ew / ux, np.inf),
+                            np.where(uy > 1e-9, 0.5 * ns_km / uy, np.inf))
+    shore = np.maximum(np.asarray(coast_dist, dtype=float) - np.where(known, inside, 0.0), 0.0)
+    touching = grid.neighbors8(~land).any(axis=0)
+    return np.where(land & ~touching, shore, 0.0)
+
+
 class Civilization:
     def __init__(self, grid, cfg, elev, land, climate, hydro, biome_id, canopy,
                  aridity, surface=None, resources=None, farming=None,
@@ -109,8 +173,9 @@ class Civilization:
         slope = self.hydro.max_slope
         elev = self.elev
 
-        coast_dist, _ = jump_flood_distance(g, ~L)
+        coast_dist, nearest_sea = jump_flood_distance(g, ~L)
         self.coast_dist = coast_dist
+        self.shore_dist = shore_distance_km(g, L, coast_dist, nearest_sea)
 
         # -- growing season ------------------------------------------------
         temps = np.stack([s["temperature"] for s in self.climate.seasons.values()])
@@ -159,7 +224,7 @@ class Civilization:
         shallow_water = (~L) & (elev > -260.0)
         sheltered = np.where(shallow_water, enclosure, 0.0)
         harbour = g.smooth(sheltered, passes=5, weight=0.55)
-        harbour = np.where(L, harbour, 0.0) * smoothstep(220.0, 0.0, coast_dist)
+        harbour = np.where(L, harbour, 0.0) * smoothstep(HARBOUR_REACH_KM, 0.0, coast_dist)
         sea_access = smoothstep(400.0, 0.0, coast_dist)
         tides = getattr(self.hydro, "tides", None)
         if tides is not None and tides.enabled:
@@ -514,11 +579,13 @@ class Civilization:
         coastal = [r for r in everyone
                    if r["coast_distance_km"] < cfg.port_max_coast_km
                    and r["harbour"] > 0.0]
-        if not coastal:
-            return
         coastal.sort(key=lambda r: -r["harbour"])
         for rec in coastal[:max(1, int(len(coastal) * cfg.port_share))]:
             rec["port"] = True
+        # Ports known, every settlement's "coastal" can say whether it lives
+        # by the sea (see lives_by_the_sea).
+        for rec in everyone:
+            rec["coastal"] = lives_by_the_sea(rec)
 
     def _near_delta(self, row: int, col: int) -> bool:
         """Whether a delta the hydrology built lies within its fan's reach
@@ -601,6 +668,7 @@ class Civilization:
         harbour = float(self.components["harbour"][j, i])
         elev = float(self.elev[j, i])
         coast = float(self.coast_dist[j, i])
+        shore = float(self.shore_dist[j, i])
         ocean_route = self._downstream_distance_to_ocean(idx)
         seas = float(
             (self.climate.precip_wettest[j, i] - self.climate.precip_driest[j, i])
@@ -634,7 +702,7 @@ class Civilization:
             kind = "monsoon delta"
         elif not too_cold and drain > 120000.0 and arid < 1.1 and elev < 900.0:
             kind = "river-valley irrigation"
-        elif harbour > 0.035 and coast < 80.0 and elev < 450.0:
+        elif harbour > 0.035 and shore < COASTAL_KM and elev < 450.0:
             kind = "maritime / archipelagic"
         elif elev > 1200.0:
             kind = "highland basin"
@@ -659,6 +727,7 @@ class Civilization:
         harbour = float(self.components["harbour"][j, i])
         elev = float(self.elev[j, i])
         coast = float(self.coast_dist[j, i])
+        shore = float(self.shore_dist[j, i])
         ocean_route = self._downstream_distance_to_ocean(idx)
         kind = self._site_kind(idx)
 
@@ -689,7 +758,12 @@ class Civilization:
             "aridity": arid,
             "drainage_km2": drain,
             "discharge_m3yr": river,
+            # Between cell centres: what the ports, sea lanes and harbour
+            # field read. What a reader is told is the shore distance.
             "coast_distance_km": coast,
+            "shore_distance_km": round(shore, 1),
+            # Ports are not known yet; _mark_ports settles it.
+            "coastal": bool(shore < COASTAL_KM),
             "river_distance_to_ocean_km": (
                 round(ocean_route, 2) if np.isfinite(ocean_route) else None),
             "soil_fertility": (float(self.surface.fertility[j, i])
