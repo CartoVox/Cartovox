@@ -131,6 +131,9 @@ def test_drawn_regions_keep_their_borders_names_capitals_and_plates(atlas_page):
     card_box = page.locator("#deferred-atlas-follow-regions")
     card_box.wait_for(state="attached")
     assert card_box.is_checked()
+    # Whole regions, outlined, unless the author turns either off.
+    assert page.locator("#deferred-atlas-region-frame").input_value() == "whole"
+    assert page.locator("#deferred-atlas-region-outline").input_value() == "drawn"
     page.locator("#btn-render-deferred-atlas-draft").click()
     page.locator('.atlas-thumb[data-kind="region"]').first.wait_for(
         state="attached", timeout=300_000)
@@ -138,3 +141,8 @@ def test_drawn_regions_keep_their_borders_names_capitals_and_plates(atlas_page):
     titles = page.locator('.atlas-sheet-card .atlas-thumb[data-kind="region"]'
                           ' > span:not(.atlas-sheet-review-badge)').all_inner_texts()
     assert [title.split(" — ")[0] for title in titles] == ["Aldmark", "Brennvar"]
+    # Each plate is outlined along the border that was drawn for it.
+    drawn = [row for row in api(page, f"{base}/file/world_summary.json")["atlas_plates"]
+             if row["kind"] == "region" and row.get("variant") == "named"]
+    assert [(row["title"], row.get("subject")) for row in drawn] == [
+        ("Aldmark", {"border": "Aldmark"}), ("Brennvar", {"border": "Brennvar"})]

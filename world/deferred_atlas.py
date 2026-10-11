@@ -18,7 +18,8 @@ from .allocator import trim as allocator_trim, allocation_scope
 from .plates import (WORLD_UNLABELLED_FILENAME, choose_plates,
                      normalise_label_output, plate_output_paths,
                      plate_progress_label, plate_variant_records,
-                     simulated_plate_count)
+                     region_framing, region_framing_choice,
+                     simulated_plate_count, subject_mask)
 from .sphere import Grid
 
 
@@ -266,6 +267,8 @@ def render_deferred_atlas(
         quality: str = "",
         label_output: str = "",
         region_plates: str = "",
+        region_frame: str = "",
+        region_outline: bool | None = None,
 ) -> dict:
     """Render deferred plate definitions from authoritative saved fields.
 
@@ -276,14 +279,19 @@ def render_deferred_atlas(
     ``region_plates`` changes what the waiting regional plates are framed on
     before they are drawn: ``"mine"`` for the author's drawn realms and child
     maps (world/author_plates.py), ``"hearths"`` for the settlement model's.
+    ``region_frame`` (``"whole"`` or ``"close"``) and ``region_outline``
+    change how those plates are framed and whether their region is outlined
+    (world/plates.py); left empty, each keeps the world's recorded choice.
     """
     summary_path = os.path.join(world_dir, "world_summary.json")
     summary = read_json(summary_path, {}) or {}
     render_state = dict(summary.get("atlas_render") or {})
     deferred = list(render_state.get("deferred") or [])
-    if deferred and region_plates:
+    if deferred and (region_plates or region_frame or region_outline is not None):
         deferred = _replan_regions(world_dir, render_state, deferred,
-                                   region_plates, log_callback)
+                                   region_plates, log_callback,
+                                   region_frame=region_frame,
+                                   region_outline=region_outline)
     if not deferred:
         return {"completed": [], "deferred": [], "atlas_render": render_state}
     requested_label_output = (
@@ -367,6 +375,7 @@ def render_deferred_atlas(
                 companion_path=companion_path,
                 **({"projection": plate["projection"]} if plate.get("projection") else {}),
                 progress=plate_progress,
+                subject=subject_mask(plate, grid, land, settlement, world_dir),
                 expected=source_before, world_dir=world_dir,
             )
         except MemoryError as exc:
@@ -461,53 +470,106 @@ def _authored_completed_plates(records: list[dict]) -> list[dict]:
 
 
 def _fresh_plates(inputs: Mapping[str, Any], world_dir: str,
-                  region_plates: Any) -> tuple[list[dict], str | None]:
-    """The plates a build would choose now, framed as the world asks."""
+                  selection: Mapping[str, Any] | None) -> tuple[list[dict], str | None]:
+    """The plates a build would choose now, framed as ``selection`` asks.
+
+    ``selection`` carries ``region_plates`` (world/author_plates.py) and the
+    region framing keys (world/plates.py); absent keys are the defaults.
+    """
     from .author_plates import plan
+    selection = selection or {}
+    framing = region_framing(selection)
     cfg = inputs["cfg"]
     fresh = choose_plates(
         inputs["grid"], cfg, inputs["land"], inputs["elevation"],
         inputs["hydrology"], inputs["civilization"], inputs["fantasy"],
         inputs["settlement"], inputs["names"],
         max_continents=cfg.plate_max_continents,
-        max_regions=cfg.plate_max_regions,
+        max_regions=cfg.plate_max_regions, **framing,
     )
-    return plan(fresh, inputs["grid"], cfg, inputs["land"], world_dir, region_plates)
+    return plan(fresh, inputs["grid"], cfg, inputs["land"], world_dir,
+                selection.get("region_plates"), outline=framing["outline"])
+
+
+#: The selection keys that decide how the regional plates are framed.
+REGION_KEYS = ("region_plates", "region_frame", "region_outline")
+
+
+def _region_choice(selection: Mapping[str, Any]) -> dict:
+    """The regional-plate keys of a selection as a build records them."""
+    from .author_plates import FOLLOW, normalise_choice
+    return {**({"region_plates": FOLLOW}
+               if normalise_choice(selection.get("region_plates")) == FOLLOW else {}),
+            **region_framing_choice(selection)}
 
 
 def _replan_regions(world_dir: str, render_state: dict, deferred: list[dict],
-                    region_plates: str, log_callback) -> list[dict]:
+                    region_plates: str, log_callback, *, region_frame: str = "",
+                    region_outline: bool | None = None) -> list[dict]:
     """The waiting plan with its regional sheets framed as the author chose.
 
     Only plates not yet drawn are re-framed; a sheet already on disk stays
     what it is. The choice is recorded in the selection, so a later rebuild
-    frames its plates the same way.
+    frames its plates the same way. An empty argument keeps the recorded
+    choice for that key.
     """
-    from .author_plates import FOLLOW, normalise_choice
-    choice = normalise_choice(region_plates)
     selection = dict(render_state.get("selection") or {})
-    if normalise_choice(selection.get("region_plates")) == choice:
-        return deferred
-    fresh, note = _fresh_plates(_saved_atlas_inputs(world_dir), world_dir, choice)
+    asked = dict(selection)
+    if region_plates:
+        asked["region_plates"] = region_plates
+    if region_frame:
+        asked["region_frame"] = region_frame
+    if region_outline is not None:
+        asked["region_outline"] = bool(region_outline)
+    wanted = _region_choice(asked)
+    if wanted == _region_choice(selection):
+        return _refresh_waiting_regions(world_dir, render_state, deferred, wanted)
+    fresh, note = _fresh_plates(_saved_atlas_inputs(world_dir), world_dir, wanted)
     if note and log_callback:
         log_callback(note)
     regions = ([deferred_plate(plate) for plate in fresh if plate["kind"] == "region"]
                if selection.get("include_regions", True) else [])
     deferred = [plate for plate in deferred if plate.get("kind") != "region"] + regions
-    selection.pop("region_plates", None)
-    if choice == FOLLOW:
-        selection["region_plates"] = FOLLOW
+    for key in REGION_KEYS:
+        selection.pop(key, None)
+    selection.update(wanted)
     render_state["selection"] = selection
     render_state["deferred"] = deferred
     return deferred
+
+
+def _refresh_waiting_regions(world_dir: str, render_state: dict,
+                             deferred: list[dict], choice: Mapping[str, Any]
+                             ) -> list[dict]:
+    """The waiting regional plates as the current plan frames them.
+
+    A plan saved by an earlier build can frame a plate differently from the
+    choice the author can see -- before regional plates were framed whole,
+    every waiting one was the close view without an outline. Each waiting
+    regional plate takes the framing the current plan gives the plate in its
+    slot; which plates are waiting, and why, is kept.
+    """
+    if not any(plate.get("kind") == "region" for plate in deferred):
+        return deferred
+    fresh, _note = _fresh_plates(_saved_atlas_inputs(world_dir), world_dir, choice)
+    planned = {plate["file"]: deferred_plate(plate)
+               for plate in fresh if plate["kind"] == "region"}
+    refreshed = [
+        {**planned[plate["file"]],
+         **{key: plate[key] for key in ("label_output", "deferred_reason") if key in plate}}
+        if plate.get("kind") == "region" and plate.get("file") in planned else plate
+        for plate in deferred]
+    if refreshed == deferred:
+        return deferred
+    render_state["deferred"] = refreshed
+    return refreshed
 
 
 def _current_plate_titles(inputs: Mapping[str, Any],
                           world_dir: str = "") -> dict[tuple[str, str], str]:
     """Current canon titles matched to stable numeric plate slots."""
     selection = (inputs["summary"].get("atlas_render") or {}).get("selection") or {}
-    fresh, _note = _fresh_plates(inputs, world_dir,
-                                 selection.get("region_plates") if world_dir else None)
+    fresh, _note = _fresh_plates(inputs, world_dir, selection if world_dir else None)
     return {
         (str(plate.get("kind")), str(plate.get("file") or "")[:2]):
             str(plate.get("title") or "")
@@ -545,8 +607,12 @@ def render_saved_atlas_variants(
     authored = _authored_completed_plates(list(summary.get("atlas_plates") or []))
     if atlas_options is not None:
         from .plates import select_plate_formats
-        fresh, _note = _fresh_plates(inputs, world_dir, atlas_options.get(
-            "region_plates", (render_state.get("selection") or {}).get("region_plates")))
+        # The framing is what this request says (absent is the default); whose
+        # regions they are keeps the recorded choice unless it is asked again.
+        fresh, _note = _fresh_plates(inputs, world_dir, {
+            "region_plates": atlas_options.get(
+                "region_plates", (render_state.get("selection") or {}).get("region_plates")),
+            **region_framing_choice(atlas_options)})
         # Canon names can change a suggested filename. Reuse the existing
         # slot so a redesign replaces that sheet rather than leaving a second
         # copy with the old name in the collection.
@@ -620,6 +686,8 @@ def render_saved_atlas_variants(
             companion_path=companion_path,
             **({"projection": plate["projection"]} if plate.get("projection") else {}),
             progress=plate_progress,
+            subject=subject_mask(plate, inputs["grid"], inputs["land"],
+                                 inputs["settlement"], world_dir),
             expected=source_before, world_dir=world_dir,
         )
         records = plate_variant_records(
@@ -680,6 +748,10 @@ def render_saved_atlas_variants(
     })
     if atlas_options is not None:
         selection = dict(render_state.get("selection") or {})
+        # Recorded only when they differ from the default, so a request that
+        # asks for the default has to clear an older choice.
+        selection.pop("region_frame", None)
+        selection.pop("region_outline", None)
         selection.update(atlas_options, label_output=requested)
         render_state["selection"] = selection
         finished_files = {plate.get("source_file") or plate["file"]

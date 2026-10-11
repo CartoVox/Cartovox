@@ -136,6 +136,12 @@
       const savedLabelOutput = String(render?.selection?.label_output || 'both');
       const labelOutput = ['named', 'unlabelled', 'both'].includes(savedLabelOutput)
         ? savedLabelOutput : 'both';
+      // Offered while regional plates are waiting, so a choice here never
+      // redraws regional sheets that are already finished. The world records
+      // only the framing that differs from the default.
+      const hasRegionPlates = deferred.some(plate => plate.kind === 'region');
+      const regionFrame = render?.selection?.region_frame === 'close' ? 'close' : 'whole';
+      const regionOutline = render?.selection?.region_outline !== false;
 
       const budget = memory && memory.peak_gb != null ? `
         <p class="side-note">Largest remaining sheet needs about
@@ -183,6 +189,23 @@
               ${render?.selection?.region_plates === 'mine' ? 'checked' : ''}>
               Plates follow my regions</span>
             <small>One regional plate for each of your ${Number(authorRegions)} drawn realms and child maps, framed on it, instead of one per founding city.</small>
+          </label>` : ''}
+          ${hasRegionPlates ? `
+          <label class="atlas-deferred-lettering" for="deferred-atlas-region-frame"
+                 data-tip="Fit each regional plate to all of its region, or keep the closer view around its capital">
+            <span>Region frame</span>
+            <select id="deferred-atlas-region-frame">
+              <option value="whole" ${regionFrame === 'whole' ? 'selected' : ''}>Whole region</option>
+              <option value="close" ${regionFrame === 'close' ? 'selected' : ''}>Around capital</option>
+            </select>
+          </label>
+          <label class="atlas-deferred-lettering" for="deferred-atlas-region-outline"
+                 data-tip="Outline each regional plate's own region and fade the land beyond it">
+            <span>Region border</span>
+            <select id="deferred-atlas-region-outline">
+              <option value="drawn" ${regionOutline ? 'selected' : ''}>Drawn</option>
+              <option value="none" ${regionOutline ? '' : 'selected'}>None</option>
+            </select>
           </label>` : ''}
           <div class="btn-row">${buttons}</div>
         </div>`;
@@ -598,6 +621,8 @@
         named: 'labeled', unlabelled: 'no labels', both: 'both versions',
       }[labelOutput] || 'both versions';
       const follow = doc.getElementById('deferred-atlas-follow-regions');
+      const regionFrame = doc.getElementById('deferred-atlas-region-frame');
+      const regionOutline = doc.getElementById('deferred-atlas-region-outline');
       state.isGenerating = true;
       presentJob({ kind: 'atlas_deferred', status: 'running' });
       elements.generationModal.classList.remove('hidden');
@@ -618,6 +643,8 @@
             body: JSON.stringify({
               ...(quality ? { quality } : {}), label_output: labelOutput,
               ...(follow ? { region_plates: follow.checked ? 'mine' : 'hearths' } : {}),
+              ...(regionFrame ? { region_frame: regionFrame.value } : {}),
+              ...(regionOutline ? { region_outline: regionOutline.value !== 'none' } : {}),
             }) });
         const result = await response.json();
         if (!response.ok) {
@@ -949,6 +976,11 @@
           include_regions: Boolean(doc.getElementById('atlas-generate-regions')?.checked),
           world_format: doc.getElementById('atlas-generate-world-format')?.value || 'both',
           projection: doc.getElementById('atlas-generate-projection')?.value || 'equal-earth',
+          // Whole regions with their border drawn unless either is turned off.
+          ...(doc.getElementById('atlas-generate-region-frame')?.value === 'close'
+            ? { region_frame: 'close' } : {}),
+          ...(doc.getElementById('atlas-generate-region-outline')?.value === 'none'
+            ? { region_outline: false } : {}),
         };
         const status = doc.getElementById('atlas-generate-status');
         if (!atlasOptions.include_world && !atlasOptions.include_continents && !atlasOptions.include_regions) {
@@ -965,6 +997,11 @@
         const world = doc.getElementById('atlas-generate-world');
         const format = doc.getElementById('atlas-generate-world-format');
         const projection = doc.getElementById('atlas-generate-projection');
+        const regions = doc.getElementById('atlas-generate-regions');
+        ['atlas-generate-region-frame', 'atlas-generate-region-outline'].forEach(id => {
+          const control = doc.getElementById(id);
+          if (control) control.disabled = !regions?.checked;
+        });
         if (format) format.disabled = !world?.checked;
         if (projection) projection.disabled = !world?.checked || format?.value === 'rectangular';
       });

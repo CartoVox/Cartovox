@@ -226,6 +226,8 @@ def test_saved_world_can_add_missing_continent_companion_with_current_title(tmp_
         "names": inputs["names"], "region": (-20, 20, 10, 50),
         "width_px": 420, "title": "New Name", "mode": "continent",
         "seed": CONFIG.seed, "label_mode": "none", "companion_path": None,
+        # A continent sheet has no subject region to outline.
+        "subject": None,
     }]
     saved = json.loads((tmp_path / "world_summary.json").read_text())
     assert {row["variant"] for row in saved["atlas_plates"]} == {

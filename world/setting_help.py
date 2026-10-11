@@ -1677,7 +1677,7 @@ HINTS: Dict[str, str] = {
     "atlas_coast_detail": "Sub-cell crinkle on atlas shorelines.",
     "atlas_lake_shore_detail": "Sub-cell irregularity on inland water.",
     "atlas_ground_softness": "Blur at biome edges, in grid cells.",
-    "plate_region_km": "Height of an auto-framed regional plate.",
+    "plate_region_km": "Height of a regional plate framed around its capital.",
     "brush_variants": "Painted stamp variants per kind.",
 }
 

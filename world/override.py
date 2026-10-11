@@ -52,8 +52,9 @@ from .plates import (choose_plates, normalise_label_output,
                      plate_output_paths, plate_progress_label,
                      plate_variant_records, reset_plate_dir,
                      staging_plate_dir, discard_plate_dir, commit_plate_dir,
-                     relocate_plate_records,
-                     simulated_plate_count)
+                     relocate_plate_records, region_framing,
+                     region_framing_choice, simulated_plate_count,
+                     subject_mask)
 from .jobs import GenerationCancelled
 from .atlas_stages import stage_summary
 from .progress import Progress, FULL_PIPELINE, RESIM_PIPELINE, build_reporters
@@ -623,6 +624,7 @@ def _generation_atlas_request(atlas_enabled, atlas_region, atlas_plan,
             # Recorded only when chosen, so a world that never asks keeps
             # exactly the plan (and summary) it always had.
             **_region_plates_choice(plan),
+            **region_framing_choice(plan),
         },
         # The selection filters only the ordinary atlas; a window given on
         # the command line is drawn as asked.
@@ -664,6 +666,7 @@ def _rebuild_atlas_request(out_dir: str, previous_summary: Mapping[str, Any]
             **({"world_format": selection["world_format"]} if "world_format" in selection else {}),
             **({"projection": selection["projection"]} if "projection" in selection else {}),
             **_region_plates_choice(selection),
+            **region_framing_choice(selection),
         },
         "filter": True,
         "label_output": (
@@ -2290,12 +2293,14 @@ def _chosen_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
                    named: Mapping[str, Any]) -> List[Dict[str, Any]]:
     """The plates this build draws or frames, as they were asked for."""
     cfg, grid, request = ctx.cfg, ctx.grid, ctx.atlas_request
+    framing = region_framing(request["selection"])
     plates = choose_plates(grid, cfg, sim.land, sim.elev, sim.hyd, sim.civ, sim.fant,
                            sim.settle, named, max_continents=cfg.plate_max_continents,
-                           max_regions=cfg.plate_max_regions)
+                           max_regions=cfg.plate_max_regions, **framing)
     from .author_plates import plan as _follow_regions
     plates, note = _follow_regions(plates, grid, cfg, sim.land, ctx.out_dir,
-                                   request["selection"].get("region_plates"))
+                                   request["selection"].get("region_plates"),
+                                   outline=framing["outline"])
     if note:
         ctx.step(f"  {note}")
     if request["region"]:
@@ -2484,7 +2489,8 @@ def _draw_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
                            label_mode=("full" if paths["named"] else "none"),
                            companion_path=companion_path,
                            progress=plate_progress, budget_bytes=budget,
-                           projection=pl.get("projection"))
+                           projection=pl.get("projection"),
+                           subject=subject_mask(pl, grid, land, settle, ctx.out_dir))
         return drawn_plan
 
     def settle_plate(i, pl, paths, fingerprint, live, outcome, error):

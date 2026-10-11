@@ -703,6 +703,10 @@
           include_regions: Boolean(node('header-atlas-regions')?.checked),
           // Sent only when chosen, like the other author-only choices.
           ...(node('header-atlas-follow-regions')?.checked ? { region_plates: 'mine' } : {}),
+          // Whole regions with their border drawn are the default; only a
+          // choice that turns either off is sent.
+          ...(node('header-atlas-region-frame')?.value === 'close' ? { region_frame: 'close' } : {}),
+          ...(node('header-atlas-region-outline')?.value === 'none' ? { region_outline: false } : {}),
           label_output: node('header-atlas-label-output')?.value || 'both',
           label_profile: node('header-atlas-label-profile')?.value || 'balanced',
           lake_profile: node('header-lake-display-profile')?.value || 'balanced',
@@ -731,6 +735,8 @@
             atlasContinents: Boolean(node('header-atlas-continents')?.checked),
             atlasRegions: Boolean(node('header-atlas-regions')?.checked),
             atlasFollowRegions: Boolean(node('header-atlas-follow-regions')?.checked),
+            atlasRegionFrame: node('header-atlas-region-frame')?.value || 'whole',
+            atlasRegionOutline: node('header-atlas-region-outline')?.value || 'drawn',
             atlasEdition: editionValue(),
           }));
           return true;
@@ -803,6 +809,14 @@
           if (edition && EDITION_VALUES.includes(saved.atlasEdition)) {
             edition.value = saved.atlasEdition;
           }
+          const regionFrame = node('header-atlas-region-frame');
+          if (regionFrame && ['whole', 'close'].includes(saved.atlasRegionFrame)) {
+            regionFrame.value = saved.atlasRegionFrame;
+          }
+          const regionOutline = node('header-atlas-region-outline');
+          if (regionOutline && ['drawn', 'none'].includes(saved.atlasRegionOutline)) {
+            regionOutline.value = saved.atlasRegionOutline;
+          }
           const projection = node('header-map-projection');
           if (projection && ['equirectangular', 'equal-earth', 'robinson', 'mollweide',
             'mercator', 'gott', 'cahill', 'waterman']
@@ -871,6 +885,9 @@
         if (['mine', 'hearths'].includes(atlas.region_plates)) {
           assign('header-atlas-follow-regions', 'checked', atlas.region_plates === 'mine');
         }
+        // A recipe records only the framing that differs from the default.
+        assign('header-atlas-region-frame', 'value', atlas.region_frame === 'close' ? 'close' : 'whole');
+        assign('header-atlas-region-outline', 'value', atlas.region_outline === false ? 'none' : 'drawn');
         syncAtlasOptions();
         return atlasOptions();
       }
@@ -893,6 +910,8 @@
         assign('header-atlas-continents', 'checked', true);
         assign('header-atlas-regions', 'checked', true);
         assign('header-atlas-follow-regions', 'checked', false);
+        assign('header-atlas-region-frame', 'value', 'whole');
+        assign('header-atlas-region-outline', 'value', 'drawn');
         assign('header-atlas-edition', 'value', 'none');
         syncAtlasOptions();
         return atlasOptions();

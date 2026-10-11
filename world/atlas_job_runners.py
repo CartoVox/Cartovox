@@ -313,6 +313,8 @@ class DeferredAtlasSpec:
     quality: str
     label_output: str
     region_plates: str = ""
+    region_frame: str = ""
+    region_outline: bool | None = None
 
 
 def run_deferred_atlas(handle: JobHandle, spec: DeferredAtlasSpec) -> None:
@@ -324,7 +326,8 @@ def run_deferred_atlas(handle: JobHandle, spec: DeferredAtlasSpec) -> None:
             world_dir, progress_callback=handle.progress,
             stop_callback=handle.stop_requested, log_callback=handle.log,
             quality=spec.quality, label_output=spec.label_output,
-            region_plates=spec.region_plates)
+            region_plates=spec.region_plates, region_frame=spec.region_frame,
+            region_outline=spec.region_outline)
         remaining = len(result.get("deferred") or [])
         completed_count = int(result.get("completed_plate_count") or 0)
         handle.log(

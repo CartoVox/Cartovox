@@ -37,6 +37,7 @@ from world.generation_quality import normalise_tier
 from world.jobs import LIGHT_MEMORY, JobLaunch
 from world.manager import create_world_identity, saved_world_seed
 from world.manifest import load_manifest, read_json
+from world.plates import region_framing_choice
 
 
 Body = Mapping[str, Any]
@@ -272,8 +273,16 @@ def post_atlas_render_deferred(world_id: str, world_dir: str, body: Body,
     region_plates = str(body.get("region_plates") or "").strip().lower()
     if region_plates and region_plates not in ("mine", "hearths"):
         return JsonResponse({"error": "region_plates must be mine or hearths"}, 400)
+    # How those plates are framed: on the whole realm or close on its hearth,
+    # and whether the realm's border is drawn (world/plates.py).
+    region_frame = str(body.get("region_frame") or "").strip().lower()
+    if region_frame and region_frame not in ("whole", "close"):
+        return JsonResponse({"error": "region_frame must be whole or close"}, 400)
+    region_outline = body.get("region_outline")
+    if region_outline is not None and not isinstance(region_outline, bool):
+        return JsonResponse({"error": "region_outline must be true or false"}, 400)
     spec = atlas_job_runners.DeferredAtlasSpec(world_dir, retry_quality, label_output,
-                                         region_plates)
+                                         region_plates, region_frame, region_outline)
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=(f"[   0.0s] resuming deferred atlas plates for {world_id}"
@@ -463,6 +472,9 @@ def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | No
         # (world/author_plates.py); absent, the hearths do, as before.
         **({"region_plates": "mine"}
            if str(raw_atlas_options.get("region_plates") or "") == "mine" else {}),
+        # Whole regions, outlined, unless the author turns either off
+        # (world/plates.py); recorded only when they do.
+        **region_framing_choice(raw_atlas_options),
         "label_output": label_output,
         "label_profile": label_profile,
         "lake_profile": normalise_lake_display_profile(raw_lake_profile),

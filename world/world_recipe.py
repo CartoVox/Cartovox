@@ -629,6 +629,7 @@ def _normalise_atlas_options(raw: Any) -> Dict[str, Any]:
     label_profile = str(source.get("label_profile") or "balanced")
     lake_profile = str(source.get("lake_profile") or "balanced")
     from .atlas_edition import normalise_edition
+    from .plates import region_framing_choice
     from .presentation import normalise_projection
     return {
         "projection": normalise_projection(source.get("projection")),
@@ -639,6 +640,7 @@ def _normalise_atlas_options(raw: Any) -> Dict[str, Any]:
         **({"city_maps": source["city_maps"]} if isinstance(source.get("city_maps"), bool) else {}),
         # Kept only when chosen, like the build's own record of it.
         **({"region_plates": "mine"} if source.get("region_plates") == "mine" else {}),
+        **region_framing_choice(source),
         "label_output": (label_output if label_output in ATLAS_LABEL_OUTPUTS
                          else "both"),
         "label_profile": (label_profile if label_profile in ATLAS_LABEL_PROFILES

@@ -1091,6 +1091,18 @@ recorded here before Delta V7 is released.
   unlabelled sheet. Changing a sheet's shape retires an incompatible old
   companion instead of offering a mismatched image. Missing or deferred sheets
   name what is absent and offer Choose sheets to draw.
+- **Regional plates show the whole region, with its border drawn.** A regional
+  plate is named for a realm but was framed on one fixed window around its
+  capital, so it often showed only part of that realm — between a fifth and
+  two thirds of each realm on a measured world. Each regional plate is now
+  framed on all of its realm, and the realm is outlined in red with a tinted
+  edge while the land beyond it fades toward the paper, so a reader can tell
+  at a glance what belongs to the plate's region and what is a neighbour.
+  Plates that follow your drawn realms are outlined along the border you
+  drew. Region frame (Whole region or Around capital) and Region border (Drawn
+  or None) sit with the other atlas choices in Create, in Generate atlas
+  sheets on the Atlas tab, and beside plates waiting to be drawn; the sea,
+  the names and every non-regional sheet are drawn as before.
 
 ## Map artwork and exports
 

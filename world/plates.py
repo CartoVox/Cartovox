@@ -30,6 +30,10 @@ WORLD_PLATE_FILENAME = "00-world.png"
 WORLD_UNLABELLED_FILENAME = "00-world-unlabelled.png"
 LABEL_OUTPUTS = ("named", "unlabelled", "both")
 WORLD_FORMATS = ("projected", "rectangular", "both")
+#: How a regional plate is framed: on the whole of the realm it is named for,
+#: or close up on the realm's founding city, its coast and its range.
+WHOLE_REGIONS = "whole"
+CLOSE_REGIONS = "close"
 # Paired sheets must carry the same artwork as well as the same framing.
 ATLAS_ARTWORK_VERSION = 3
 
@@ -60,6 +64,57 @@ def select_plate_formats(plates, selection):
                                  region=(-90.0, 90.0, -180.0, 180.0),
                                  why="the complete world in a stretched rectangular frame"))
     return selected
+
+
+def region_framing(selection):
+    """``{"region_frame": ..., "outline": ...}`` from an atlas selection.
+
+    Whole regions and drawn outlines are the default; a selection records
+    only the choice that turns either off (:func:`region_framing_choice`).
+    """
+    selection = selection or {}
+    frame = str(selection.get("region_frame") or "").strip().lower()
+    return {"region_frame": CLOSE_REGIONS if frame == CLOSE_REGIONS else WHOLE_REGIONS,
+            "outline": selection.get("region_outline") is not False}
+
+
+def region_framing_choice(options):
+    """The framing keys worth recording: only the ones that differ from the default."""
+    framing = region_framing(options)
+    return {**({"region_frame": CLOSE_REGIONS}
+               if framing["region_frame"] == CLOSE_REGIONS else {}),
+            **({} if framing["outline"] else {"region_outline": False})}
+
+
+def subject_mask(plate, grid, land, settle=None, world_dir=None):
+    """The land a regional plate is about, as a grid mask, or None.
+
+    A plate framed on a realm the settlement model grew names it by its
+    realm number; a plate framed on a border the author drew names the
+    border, which is read back from the world folder. A plate with no
+    subject -- the world and continent sheets, a child map, or a plate whose
+    outline was turned off -- has none, and is drawn exactly as before.
+    """
+    subject = (plate or {}).get("subject")
+    if not isinstance(subject, dict):
+        return None
+    land = np.asarray(land, dtype=bool)
+    mask = None
+    if "realm" in subject:
+        realm = getattr(settle, "realm", None) if settle is not None else None
+        if realm is not None and np.shape(realm) == land.shape:
+            mask = np.asarray(realm) == int(subject["realm"])
+    elif "border" in subject and world_dir:
+        from .author_plates import author_regions
+        from .drawn_rivers import polygon_mask
+        for region in author_regions(world_dir):
+            if region["kind"] == "realm" and region["title"] == subject["border"]:
+                mask = polygon_mask(region["points"], grid.w, grid.h)
+                break
+    if mask is None:
+        return None
+    mask = mask & land
+    return mask if mask.any() else None
 
 
 def normalise_label_output(value, default="both"):
@@ -352,6 +407,37 @@ def _bbox_window(grid, cells, margin=0.10, min_height_km=1500.0, aspect=1.35,
     return (lat0, lat1, max(-180.0, lon0), min(180.0, lon1))
 
 
+def _whole_window(grid, cells, min_height_km, aspect=(0.9, 1.6), margin=0.08):
+    """A window that holds every one of ``cells``, however far they reach.
+
+    ``_bbox_window`` caps how far it widens a sheet and, below its minimum
+    height, centres a fixed window on the cells -- so a wide, low realm lost
+    its two ends. Here the sheet takes the subject's own proportions within
+    ``aspect`` (width over height, in kilometres at the subject's middle
+    latitude) and is then made large enough to hold all of it.
+    """
+    lat = grid.lat2d_deg[cells[:, 0], cells[:, 1]]
+    lon = grid.lon2d_deg[cells[:, 0], cells[:, 1]]
+    # Cell centres to cell edges, so the subject's outermost cells are whole.
+    half_lat, half_lon = 90.0 / grid.h, 180.0 / grid.w
+    lat0, lat1 = float(lat.min()) - half_lat, float(lat.max()) + half_lat
+    lon0, lon1 = _smallest_arc(lon)
+    # Decided on the cells themselves: a subject against the seam that does
+    # not cross it is slid back inside the map, whole, by _window_from_km.
+    across = lon1 > 180.0
+    lon0, lon1 = lon0 - half_lon, lon1 + half_lon
+    kpd = _km_per_deg_lat(grid)
+    lat_c, lon_c = (lat0 + lat1) / 2, (lon0 + lon1) / 2
+    # The same width-per-degree _window_from_km uses, so the window it returns
+    # holds the subject's longitudes exactly as this measures them.
+    coslat = max(0.22, np.cos(np.deg2rad(lat_c)))
+    h_km = (lat1 - lat0) * kpd * (1 + 2 * margin)
+    w_km = (lon1 - lon0) * kpd * coslat * (1 + 2 * margin)
+    shape = float(np.clip(w_km / max(h_km, 1e-6), aspect[0], aspect[1]))
+    height = max(h_km, w_km / shape, float(min_height_km))
+    return _window_from_km(grid, lat_c, lon_c, height, shape, wrap=across)
+
+
 def _slugify(s, fallback):
     if not s:
         return fallback
@@ -362,10 +448,18 @@ def _slugify(s, fallback):
 
 
 def choose_plates(grid, cfg, land, elev, hydro, civ, fantasy, settle, names,
-                  max_continents=5, max_regions=6):
+                  max_continents=5, max_regions=6, region_frame=WHOLE_REGIONS,
+                  outline=True):
     """
     Returns a list of plate descriptions, world first, then continents, then
     regions. Each is a dict the renderer and the JSON summary both understand.
+
+    A regional plate is named for the realm its hearth founded. With
+    ``region_frame="whole"`` it is framed on all of that realm's ground; with
+    ``"close"`` on the hearth, its coast and its range, at one fixed scale,
+    which cut off any realm larger than the window. With ``outline`` the plate
+    records the realm as its ``subject``, and the renderer draws the realm's
+    border and quiets the land outside it (:func:`subject_mask`).
     """
     plates = []
     world_name = (names or {}).get("world") or "the world"
@@ -453,15 +547,37 @@ def choose_plates(grid, cfg, land, elev, hydro, civ, fantasy, settle, names,
                     if dy < 14 and min(dx, 360.0 - dx) < 20:
                         has_power = True
                         break
-            plates.append({
+            window = _window_from_km(grid, lat_c, lon_c, cfg.plate_region_km)
+            why = ("hearth " + (city_names.get(f"C{i}") or f"Hearth {i}")
+                   + ", its coast and its range"
+                   + (", with a place of power in reach" if has_power else ""))
+            # The realm hearth i founded is realm i - 1: the realm builder
+            # seats the hearths first, in order, and never renumbers them.
+            held = _realm_ground(settle, land, i - 1)
+            if held is not None and region_frame != CLOSE_REGIONS:
+                # Framed on all of it, never closer than the old window would
+                # have been to a realm smaller than it.
+                window = _whole_window(grid, np.argwhere(held), cfg.plate_region_km * 0.6)
+                why = f"realm {nm}, framed whole"
+            plate = {
                 "kind": "region",
                 "file": f"{10 + i:02d}-{_slugify(nm, f'region-{i}')}",
                 "title": nm,
                 "mode": "region",
-                "region": _window_from_km(grid, lat_c, lon_c, cfg.plate_region_km),
+                "region": window,
                 "width_px": int(cfg.plate_width_region),
-                "why": "hearth " + (city_names.get(f"C{i}") or f"Hearth {i}")
-                       + ", its coast and its range"
-                       + (", with a place of power in reach" if has_power else ""),
-            })
+                "why": why,
+            }
+            if held is not None and outline:
+                plate["subject"] = {"realm": i - 1}
+            plates.append(plate)
     return plates
+
+
+def _realm_ground(settle, land, realm_id):
+    """The land realm ``realm_id`` holds, or None when it holds none."""
+    realm = getattr(settle, "realm", None) if settle is not None else None
+    if realm is None or np.shape(realm) != np.shape(land):
+        return None
+    held = (np.asarray(realm) == realm_id) & np.asarray(land, dtype=bool)
+    return held if held.any() else None

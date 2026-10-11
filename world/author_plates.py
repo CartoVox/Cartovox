@@ -73,9 +73,14 @@ def author_regions(world_dir: str) -> List[Dict[str, Any]]:
     return regions[:MAX_AUTHOR_PLATES]
 
 
-def region_plates(grid, cfg, land, regions: Sequence[Mapping[str, Any]]
-                  ) -> List[Dict[str, Any]]:
-    """One regional plate per author region, framed on the region itself."""
+def region_plates(grid, cfg, land, regions: Sequence[Mapping[str, Any]],
+                  outline: bool = True) -> List[Dict[str, Any]]:
+    """One regional plate per author region, framed on the region itself.
+
+    With ``outline`` a realm's plate names its border as the plate's
+    ``subject``, so the renderer draws it and quiets the land outside it. A
+    child map's plate is its own window and has no outline to draw.
+    """
     from .drawn_rivers import polygon_mask
     from .plates import _bbox_window, _slugify, _window_from_km
 
@@ -103,7 +108,7 @@ def region_plates(grid, cfg, land, regions: Sequence[Mapping[str, Any]]
                                      2.0 * float(region["radius_km"]), wrap=True)
             why = f"your child map {region['title']}, framed on its own window"
         index = len(plates) + 1
-        plates.append({
+        plate = {
             "kind": "region",
             "file": f"{10 + index:02d}-{_slugify(region['title'], f'region-{index}')}",
             "title": region["title"],
@@ -112,12 +117,16 @@ def region_plates(grid, cfg, land, regions: Sequence[Mapping[str, Any]]
             "width_px": int(cfg.plate_width_region),
             "why": why,
             "author_region": region["kind"],
-        })
+        }
+        if outline and region["kind"] == "realm":
+            plate["subject"] = {"border": region["title"]}
+        plates.append(plate)
     return plates
 
 
 def plan(plates: Sequence[Mapping[str, Any]], grid, cfg, land, world_dir: str,
-         choice: Any) -> tuple[List[Dict[str, Any]], Optional[str]]:
+         choice: Any, outline: bool = True
+         ) -> tuple[List[Dict[str, Any]], Optional[str]]:
     """The plate list with its regional sheets following the author's choice.
 
     Returns the plates and a line for the build log when the choice changed
@@ -127,7 +136,7 @@ def plan(plates: Sequence[Mapping[str, Any]], grid, cfg, land, world_dir: str,
     if normalise_choice(choice) != FOLLOW:
         return plates, None
     regions = author_regions(world_dir)
-    mine = region_plates(grid, cfg, land, regions)
+    mine = region_plates(grid, cfg, land, regions, outline=outline)
     if not mine:
         return plates, ("plates follow your regions, but this world has no drawn "
                         "borders or child maps yet, so the regional plates follow "

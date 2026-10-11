@@ -1118,7 +1118,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                  civ=None, fantasy=None, settle=None, tec=None, names=None,
                  region=None, width_px=2600, title=None, seed=0, mode=None,
                  memory_report=None, label_mode="full", companion_path=None,
-                 progress=None, budget_bytes=None, veil=None, projection=None):
+                 progress=None, budget_bytes=None, veil=None, projection=None,
+                 subject=None):
     """
     region: (lat_min, lat_max, lon_min, lon_max), or None for the whole world.
 
@@ -1154,6 +1155,11 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     fog is projected and framed with the map it covers. The window unpacks
     as ``(r0, r1, c0, c1)``; on a plate across the date line ``c1`` is past
     ``grid.w`` (see :func:`plate_window`).
+
+    subject: a grid mask of the land the plate is about (a regional plate's
+    realm, :func:`world.plates.subject_mask`). Its border is drawn and the
+    land beyond it quieted (``atlas_stages.stage_subject``); omitted, the
+    plate is drawn exactly as before.
     """
     label_mode = str(label_mode or "full").lower()
     if label_mode not in LABEL_MODES:
@@ -1172,8 +1178,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     from .atlas_stages import (
         PlateGeometry, PlateWindow, Resampler, StageTimer, prepare_fields,
         stage_base_paint, stage_coast_and_sea, stage_hydrography,
-        stage_leylines, stage_realms, stage_roads, stage_symbols,
-        stage_terrain_wash)
+        stage_leylines, stage_realms, stage_roads, stage_subject,
+        stage_symbols, stage_terrain_wash)
 
     timer = StageTimer(progress=progress)
     with timer.stage("preflight"):
@@ -1244,6 +1250,13 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     # world variants are finalized from this one immutable base so asking for
     # the companion does not double the atlas-render cost.
     base_img = img.convert("RGB").resize((W, H), Image.LANCZOS)
+    if subject is not None:
+        # The working-size image is finished with; let it go before the
+        # outline's planes are made.
+        img = None
+        with timer.stage("subject"):
+            base_img = stage_subject(base_img, fields, geometry, window, cfg,
+                                     subject)
 
     # The named legend determines the shared sheet height.  The unlabelled
     # plate deliberately keeps that same canvas and geographic field so the
@@ -1405,6 +1418,9 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
             if mode == "world":
                 from .presentation import describe
                 sub = describe(plate_projection)["label"]
+            if sub and subject is not None:
+                # The key to the outline (atlas_stages.stage_subject).
+                sub += " \u00b7 its border drawn in red"
             tx = pad * 3
             ty = ((sheet_height - band + int(band * 0.30))
                   if band else pad * 3)

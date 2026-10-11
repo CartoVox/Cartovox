@@ -145,6 +145,8 @@
       "header-atlas-label-output": "MODE:build",
       "header-atlas-label-profile": "MODE:build",
       "header-atlas-quality": "MODE:build",
+      "header-atlas-region-frame": "MODE:build",
+      "header-atlas-region-outline": "MODE:build",
       "header-atlas-regions": "MODE:build",
       "header-atlas-world": "MODE:build",
       "header-atlas-world-format": "MODE:build",

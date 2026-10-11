@@ -222,7 +222,9 @@ PLATE_STAGES: tuple[tuple[str, str, float], ...] = (
     ("roads", "drawing roads", 1.0),
     ("symbols", "stamping mountains, forests and towns", 28.0),
     ("leylines", "drawing leylines", 1.0),
-    ("finalize", "lettering and finishing the sheet", 18.0),
+    # Only a plate with a subject (a regional plate's realm) has this stage.
+    ("subject", "outlining the plate's own region", 1.0),
+    ("finalize", "lettering and finishing the sheet", 17.0),
 )
 STAGE_LABELS = {key: label for key, label, _w in PLATE_STAGES}
 _STAGE_STARTS: dict[str, float] = {}
@@ -1287,3 +1289,84 @@ def stage_leylines(img: Image.Image, geometry: PlateGeometry,
                 continue
             d.line(pts, fill=(150, 120, 210, 90), width=max(2, int(sym * SS * 0.10)))
             d.line(pts, fill=(220, 200, 255, 120), width=max(1, int(sym * SS * 0.035)))
+
+
+# ---------------------------------------------------------------------------
+# Stage 10 — the plate's own region, marked off from its neighbours
+# ---------------------------------------------------------------------------
+
+#: The sheet's paper, which the land outside the subject is quieted toward.
+SUBJECT_PAPER = (238, 228, 202)
+SUBJECT_RIBBON = (176, 64, 52)
+SUBJECT_LINE = (92, 34, 30)
+
+
+def stage_subject(img: Image.Image, fields: PlateFields, geometry: PlateGeometry,
+                  window: PlateWindow, cfg: Any, subject: np.ndarray) -> Image.Image:
+    """Draw the border of the region a plate is about, and quiet the rest.
+
+    A regional plate framed on a realm shows its neighbours too, and with
+    every realm washed and bordered alike a reader could not tell which of
+    them the plate is about. The subject keeps its full colour and gets a
+    solid border with a tinted ribbon along its inner edge, as a printed
+    atlas marks the country of the page; the land beyond it is faded toward
+    the paper. The sea is left alone, so a coast still reads as a coast.
+
+    Drawn on the delivered image after the downsample, so the line is one
+    crisp stroke at the sheet's own resolution, and before the names, which
+    stay legible on both sides of it. ``subject`` is a grid mask of the land
+    the plate is about (:func:`world.plates.subject_mask`).
+    """
+    from .atlas import _soft
+
+    W, H = geometry.W, geometry.H
+    S = window.crop(np.asarray(subject, dtype=bool)).astype(np.float32)
+    if not S.any():
+        return img
+    final = Resampler(window, W, H)
+    px_per_cell = W / max(1, window.ncol)
+    # Smoothed at the scale the realm solve resolves, as the realm washes are
+    # (stage_realms), so this border lies on the frontier they paint.
+    r = max(1.0, px_per_cell * max(1, int(cfg.road_coarsen)) * 0.55)
+    # The subject's share of the land nearby. Sea counts for neither side, so
+    # a narrow peninsula of the subject is wholly inside it and a coast is not
+    # a border.
+    v = _soft(final.up(S, Image.BILINEAR), r) / np.maximum(
+        _soft(final.up(fields.L.astype(np.float32), Image.BILINEAR), r), 1e-3)
+    np.clip(v, 0.0, 1.0, out=v)
+    land = np.asarray(Image.fromarray(fields.Lp.view(np.uint8)).point(lambda p: p * 255)
+                      .resize((W, H), Image.BOX), dtype=np.float32) / 255.0
+
+    gy, gx = np.gradient(v)
+    # Signed distance to the border in delivered pixels, positive inside.
+    grad = np.hypot(gx, gy, out=gx)
+    del gy
+    dist = v - 0.5
+    dist /= np.maximum(grad, 1e-6, out=grad)
+    del grad, gx
+
+    out = np.array(img.convert("RGB"))
+    paper = np.array(SUBJECT_PAPER, np.float32)
+    ribbon_ink = np.array(SUBJECT_RIBBON, np.float32)
+    line_ink = np.array(SUBJECT_LINE, np.float32)
+    ribbon_w = max(4.0, W / 150.0)
+    half = max(1.2, W / 1100.0)
+    # A band of rows at a time: the delivered sheet of a whole realm can be
+    # tens of megapixels, and the blend's temporaries are per pixel.
+    for y0 in range(0, H, 256):
+        rows = slice(y0, min(H, y0 + 256))
+        arr = out[rows].astype(np.float32)
+        ground, d = land[rows], dist[rows]
+        # Beyond the border: toward the paper and away from full colour.
+        quiet = (np.clip(1.0 - 2.0 * v[rows], 0.0, 1.0) * ground * 0.7)[..., None]
+        lum = (arr @ np.array([0.299, 0.587, 0.114], np.float32))[..., None]
+        arr += (lum * 0.3 + paper * 0.7 - arr) * quiet
+        # Inside it: a tinted ribbon along the border, as a printed atlas
+        # edges the country of the page.
+        ribbon = (np.clip(1.0 - d / ribbon_w, 0.0, 1.0) * (d > 0) * ground * 0.5)[..., None]
+        arr += (ribbon_ink - arr) * ribbon
+        # And the border itself, one solid stroke.
+        line = (np.clip(half + 0.5 - np.abs(d), 0.0, 1.0) * ground * 0.92)[..., None]
+        arr += (line_ink - arr) * line
+        out[rows] = np.clip(arr + 0.5, 0, 255).astype(np.uint8)
+    return Image.fromarray(out, "RGB")

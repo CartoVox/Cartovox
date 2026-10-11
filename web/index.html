@@ -2203,6 +2203,20 @@
                         <option value="reference">Reference · dense</option>
                       </select>
                     </label>
+                    <label data-tip="Fit each regional plate to all of its region, or keep the closer view around its capital">
+                      <span>Region frame</span>
+                      <select id="header-atlas-region-frame">
+                        <option value="whole" selected>Whole region</option>
+                        <option value="close">Around capital</option>
+                      </select>
+                    </label>
+                    <label data-tip="Outline each regional plate's own region and fade the land beyond it">
+                      <span>Region border</span>
+                      <select id="header-atlas-region-outline">
+                        <option value="drawn" selected>Drawn</option>
+                        <option value="none">None</option>
+                      </select>
+                    </label>
                     <label data-tip="Binds the drawn plates into a print-ready PDF book">
                       <span>Bound book</span>
                       <select id="header-atlas-edition">
@@ -5167,6 +5181,18 @@
                   <label><input id="atlas-generate-continents" type="checkbox" checked> Continents</label>
                   <label><input id="atlas-generate-regions" type="checkbox"> Regions</label>
                 </fieldset>
+                <label data-tip="Fit each regional plate to all of its region, or keep the closer view around its capital">Region frame
+                  <select id="atlas-generate-region-frame" disabled>
+                    <option value="whole" selected>Whole region</option>
+                    <option value="close">Around capital</option>
+                  </select>
+                </label>
+                <label data-tip="Outline each regional plate's own region and fade the land beyond it">Region border
+                  <select id="atlas-generate-region-outline" disabled>
+                    <option value="drawn" selected>Drawn</option>
+                    <option value="none">None</option>
+                  </select>
+                </label>
                 <label>World formats
                   <select id="atlas-generate-world-format">
                     <option value="projected">Projected world</option>

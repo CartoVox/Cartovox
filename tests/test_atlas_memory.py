@@ -502,7 +502,9 @@ class InPlateProgressTests(unittest.TestCase):
                 progress=lambda fraction, label: seen.append((fraction, label)))
             audit = atlas.PLATE_AUDITS[path]
         labels = [label for _fraction, label in seen]
-        expected = [label for _key, label, _weight in PLATE_STAGES]
+        # A plate with no subject region has nothing to outline.
+        expected = [label for key, label, _weight in PLATE_STAGES
+                    if key != "subject"]
         self.assertEqual(labels[:len(expected)], expected)
         self.assertEqual(labels[-1], "finishing the no-label companion sheet")
         fractions = [fraction for fraction, _label in seen]
