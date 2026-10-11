@@ -818,7 +818,9 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | N
         lines.extend(["", "## Markets", "",
                       "> Potential goods, suggested specialties and possible outside suppliers. "
                       "This model assumes local collection and craft knowledge; it does not measure output, demand or shipments. "
-                      "Prices are relative cost indices along recorded routes; legacy worlds may use a straight-line proxy.", ""])
+                      "Prices are relative cost indices along the recorded route to the nearest town that makes each good; "
+                      "an outside supplier is named by the market that town trades at. "
+                      "Legacy worlds may use a straight-line proxy.", ""])
         for market in markets:
             sells = ", ".join(item["label"] for item in market.get("sells") or []) or "little of its own"
             buys = ", ".join(f"{item['label']} (from [[{item['from_name']}]])" for item in (market.get("buys") or [])[:4])

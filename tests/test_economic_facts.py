@@ -146,13 +146,38 @@ def test_towns_join_the_market_their_roads_reach_and_its_goods_are_priced_from_t
     furs = capital["prices"]["furs"]
     assert (furs["word"], furs["method"], furs["price"], furs["origin"]) == ("unknown", "no_recorded_route", None, "t2")
     assert "furs" not in other["prices"]
-    # Another market's good costs the way to its seat and on to its maker.
+    # Another market's good costs the seat's own route to its maker (here
+    # through that market's seat, the only way there).
     wool = capital["prices"]["wool"]
-    assert (wool["from"], wool["origin"], wool["method"], wool["word"]) == ("market_C2", "t3", "mapped_path_cost", "rare")
+    assert (wool["from"], wool["origin"], wool["method"], wool["word"]) == ("market_C2", "t3", "maker_path_cost", "rare")
     assert wool["path_ids"] == ["road_1", "road_2", "road_3"] and wool["cost_km"] == 4400.
     # Only the seat's own goods are local.
     assert all((price["method"] == "local") == (price["origin"] == row["settlement"])
                for row in by_id.values() for price in row["prices"].values())
+
+
+def test_a_good_of_another_market_is_priced_straight_to_its_maker_not_by_way_of_that_markets_seat():
+    """A good bought through another market was priced to that market's seat
+    and back out to its maker: wool from a town on the road between two seats
+    cost the whole road to that seat and back again: 5,000 road-km for a
+    town 1,000 off."""
+    by_id = routed({"C1": (0., {}), "C2": (30., {}), "t1": (10., {"biome": "Cold desert"})},
+                   {"a": ("C1",), "b": ("C2", "t1")},
+                   [edge("road_1", "C1", "t1", 1000.), edge("road_2", "t1", "C2", 2000.)])
+    capital, other = by_id["market_C1"], by_id["market_C2"]
+    assert other["towns"] == ["t1"] and capital["maker_paths"]["t1"]["path_ids"] == ["road_1"]
+    assert "t1" not in other["maker_paths"] and "C1" in other["maker_paths"]
+    wool = capital["prices"]["wool"]
+    # From the market its maker trades at, along the road a buyer would walk.
+    assert (wool["from"], wool["origin"], wool["method"]) == ("market_C2", "t1", "maker_path_cost")
+    assert (wool["cost_km"], wool["distance_km"], wool["path_ids"], wool["word"]) == (1000., 1000., ["road_1"], "fair")
+    # Never dearer than by way of the seat (3,000 + 2,000 road-km, "rare").
+    via = capital["market_connections"]["C2"]["cost_km"] + other["collection_paths"]["t1"]["cost_km"]
+    assert wool["cost_km"] < via == 5000.
+    # A world saved without routes keeps the seat-to-seat proxy.
+    capital["maker_paths"] = None
+    markets.reckon(list(by_id.values()), 6100.)
+    assert capital["prices"]["wool"]["method"] == "mapped_path_cost"
 
 
 def test_bronze_is_cast_where_copper_and_tin_workings_meet_not_where_their_markets_do():

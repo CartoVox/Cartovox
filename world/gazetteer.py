@@ -2540,6 +2540,16 @@ def _collection_note(way: Optional[Mapping[str, Any]]) -> str:
     return "nearest market in its realm when assigned; local collection is assumed, not proven by a route"
 
 
+def _supplier(world: _World, item: Mapping[str, Any]) -> str:
+    """"from Bababad", or "from Gulloy, which trades at Bababad" for a good
+    priced along the route straight to the town that makes it."""
+    if item.get("method") == "maker_path_cost" and item.get("origin"):
+        town = str((world.names.get("cities") or {}).get(item["origin"]) or item["origin"])
+        if town != item.get("from_name"):
+            return f"from {town}, which trades at {item.get('from_name')}"
+    return f"from {item.get('from_name')}"
+
+
 def _market_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
     """The market a settlement is, or trades at (world/markets.py)."""
     from .markets import market_of, specialty_line
@@ -2570,9 +2580,11 @@ def _market_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
                    SUGGESTION, "proposed drinks or luxuries, not established production"),
              _fact("Potential goods", ", ".join(item["label"] for item in market.get("sells") or []), MODELLED,
                    "relative availability only; output, labour, demand and actual shipments are not measured"),
-             _fact("Possible outside suppliers", "; ".join(f"{item['label']} ({item['word']}, from {item['from_name']})"
+             _fact("Possible outside suppliers", "; ".join(f"{item['label']} ({item['word']}, {_supplier(world, item)})"
                                     for item in market.get("buys") or []), MODELLED,
-                   "relative cost estimates along recorded routes" if market.get("market_connections") is not None else
+                   "relative cost estimates along the recorded route to the nearest town that makes each good; "
+                   "a craft comes by way of the market that makes it"
+                   if market.get("market_connections") is not None else
                    "legacy straight-line access estimates; mapped connectivity is unverified")]
     from .markets import label
     if market.get("added"):

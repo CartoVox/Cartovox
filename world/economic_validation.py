@@ -74,10 +74,11 @@ def check_saved_economy(world_dir):
                 issues.append("Markets disagree with their recorded realm seats and settlements")
             for row in markets:
                 fresh = fresh_by_id.get(row["id"], {})
-                # The ways towns and metals reach the seat price its goods,
-                # so they are checked against the saved routes like the rest.
+                # The ways towns and metals reach the seat, and the seat's
+                # ways to other markets' makers, price its goods, so they are
+                # checked against the saved routes like the rest.
                 for field in ("raw_supply", "goods_evidence", "realm_id", "towns", "collection_paths",
-                              "bronze_paths", "provenance"):
+                              "maker_paths", "bronze_paths", "provenance"):
                     if row.get(field) != fresh.get(field):
                         issues.append(f"{row['id']}.{field} disagrees with source settlements and ground")
         elif summary is not None:
@@ -117,7 +118,8 @@ def check_saved_economy(world_dir):
                 issues.append(f"{fid} access differs from recorded transport paths")
             if access is not None and row.get("transport_basis") != {key: value for key, value in access.items() if key != "connections"}:
                 issues.append(f"{fid} transport cost assumptions are stale")
-            counts["priced_connections"] += sum(price.get("method") == "mapped_path_cost" for price in (row.get("prices") or {}).values())
+            counts["priced_connections"] += sum(price.get("method") in ("mapped_path_cost", "maker_path_cost")
+                                                for price in (row.get("prices") or {}).values())
         expected = copy.deepcopy(markets)
         _craft_markets(expected, radius)
         reckon(expected, radius)
