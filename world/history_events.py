@@ -45,6 +45,7 @@ KINDS: Dict[str, Tuple[str, int]] = {
     "succession": ("politics", 1),
     "realm_end": ("politics", 3),
     "famine": ("disaster", 2),
+    "lean_year": ("disaster", 1),
     "hunger": ("disaster", 1),
     "drought": ("disaster", 1),
     "plague": ("disaster", 3),

@@ -255,7 +255,7 @@ def capture_run(world_dir: str) -> str:
         data['food_evidence'] = {'units': 'person_year',
             'annual_ledgers': run['stats']['food_budget'],
             'events': [{key: event[key] for key in proof_keys if key in event}
-                       for event in run.get('events', []) if event.get('kind') in ('famine', 'hunger', 'migration')]}
+                       for event in run.get('events', []) if event.get('kind') in ('famine', 'lean_year', 'hunger', 'migration')]}
     _snapshot_owners(data, eras['start_year'])
     _snapshot_owners(data, eras['end_year'])
     encoded = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")

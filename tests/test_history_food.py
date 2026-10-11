@@ -495,24 +495,88 @@ def test_hunger_on_unclaimed_ground_is_told_by_one_event_a_decade():
     assert check['status'] == 'error' and "They do not add up" in check['message']
 
 
-def test_a_realms_hunger_under_the_famine_threshold_is_counted_as_untold():
-    """The only hunger no event tells: a realm's lean year that killed under
-    1.5% of every province's people. The health check says how much."""
-    from world.history_engine import FAMINE_LOCAL_SHARE
+def test_a_lean_year_is_told_and_named_as_the_stability_it_cost():
+    """Hunger under 1.5% of every province's people is no famine, yet one
+    that killed 0.1% of the realm or more cost it stability by its toll, as
+    a famine does, and no event told it, so no collapse or secession could
+    name it among its shocks."""
+    from world.history_engine import FAMINE_LOCAL_SHARE, FAMINE_OPENING_FLOOR
     from world.history_health import history_health
     model = engine()
     model.food_store[:] = 0
+    realm = model.realms[0]
+    realm['stability'] = 0.5
     model._food(0, np.full(model.P, 0.86))
     deaths = 0.5 * model.last_food['unmet']
-    assert deaths.sum() > 0 and (deaths / model.last_food['need']).max() < FAMINE_LOCAL_SHARE
+    fraction = deaths.sum() / model.last_food['need'].sum()
+    assert (deaths / model.last_food['need']).max() < FAMINE_LOCAL_SHARE and fraction >= FAMINE_OPENING_FLOOR
     assert not [event for event in model.events if event['kind'] in ('famine', 'hunger')]
+    lean, = [event for event in model.events if event['kind'] == 'lean_year']
+    assert (lean['id'], lean['title'], lean['type'], lean['prominence']) == (
+        'y0-lean_year-realm_1', 'Lean year in Realm 1', 'disaster', 1)
+    assert lean['deaths'] == pytest.approx(deaths.sum()) and lean['deaths_share'] == pytest.approx(fraction)
+    assert sorted(lean['affected_parcels']) == list(range(model.P))
+    assert [cause['label'] for cause in lean['causes']] == ['Food access', 'Granaries', 'Geography']
+    from world.history_events import share_text
+    granaries = lean['causes'][1]['value']
+    assert f"({share_text(fraction)} of the realm's pre-harvest population), spread thinly over all " \
+           f"{model.P} of its provinces." in granaries and "Other regions retain" not in granaries
+    assert ("A lean year is recorded when hunger kills 0.1% of a realm's people in a year or more without "
+            "killing 1.5% of any one province's, which would make it a famine; in 0 the worst-hit province "
+            f"lost {share_text((deaths / model.last_food['need']).max())}.") in granaries
+    assert realm['stability'] == pytest.approx(0.5 - 1.6 * fraction)
+    assert lean['consequence'] == f"Stability fell to {realm['stability']:.2f}."
+    hunger = model.stats['hunger_deaths']
+    assert hunger['in_lean_years'] == pytest.approx(deaths.sum()) == pytest.approx(hunger['total'])
+    assert hunger['under_threshold'] == 0 and hunger['in_famines'] == 0
+    # A collapse or secession names it among the realm's shocks; it opens
+    # the realm to no war, as that opening is a famine's.
+    model.year = 1
+    shocks = [cause['value'] for cause in model._unrest_causes(0, model._sums()) if cause['label'] == 'Shocks']
+    assert shocks == ["Realm 1 had suffered the lean year of 0."]
+    assert model._famine_opening(0) == (0.0, None)
+    # A lean year running on is one event, named for its years.
+    model._food(1, np.full(model.P, 0.86))
+    assert [event['id'] for event in model.events if event['kind'] == 'lean_year'] == ['y0-lean_year-realm_1']
+    assert (lean['title'], lean['end_year']) == ('Lean years in Realm 1', 2)
+    assert lean['deaths'] == pytest.approx(hunger['in_lean_years']) and 'Over 2 years' in lean['causes'][1]['value']
+    model.year = 2
+    shocks = [cause['value'] for cause in model._unrest_causes(0, model._sums()) if cause['label'] == 'Shocks']
+    assert shocks == ["Realm 1 had suffered the lean years of 0–1."]
+    report = history_health(model.stats, model.events, model.realms, [], span=100, initial_realms=1)
+    check = next(row for row in report['checks'] if row['id'] == 'history.hunger_told')
+    assert check['status'] == 'pass', check['message']
+    assert "famines tell 0, 1 lean year tell" in check['message']
+    assert check['evidence']['lean_years'] == 1
+    assert check['evidence']['in_lean_years'] == round(hunger['in_lean_years'])
+    lean['deaths'] += 1000
+    report = history_health(model.stats, model.events, model.realms, [], span=100, initial_realms=1)
+    check = next(row for row in report['checks'] if row['id'] == 'history.hunger_told')
+    assert check['status'] == 'error'
+
+
+def test_a_realms_hunger_under_both_thresholds_shakes_nothing_and_is_counted_as_untold():
+    """The only hunger no event tells: a realm's year that killed under 1.5%
+    of every province's people and under 0.1% of the realm's. It cost the
+    realm nothing, and the health check says how much it was."""
+    from world.history_engine import FAMINE_OPENING_FLOOR
+    from world.history_health import history_health
+    model = engine()
+    model.food_store[:] = 0
+    model.realms[0]['stability'] = 0.5
+    model._food(0, np.full(model.P, 0.999 / LABOUR_YIELD))
+    deaths = 0.5 * model.last_food['unmet']
+    assert 0 < deaths.sum() / model.last_food['need'].sum() < FAMINE_OPENING_FLOOR
+    assert not [event for event in model.events if event['kind'] in ('famine', 'lean_year', 'hunger')]
+    assert model.realms[0]['stability'] == 0.5
     hunger = model.stats['hunger_deaths']
     assert hunger['under_threshold'] == pytest.approx(deaths.sum()) == pytest.approx(hunger['total'])
     report = history_health(model.stats, model.events, model.realms, [], span=100, initial_realms=1)
     check = next(row for row in report['checks'] if row['id'] == 'history.hunger_told')
     assert check['status'] == 'pass'
     assert check['message'].endswith("fell in realms' years of hunger that killed under 1.5% of every "
-                                     "province's people, which no event tells.")
+                                     "province's people and under 0.1% of the realm's, which shook no realm "
+                                     "and no event tells.")
 
 
 def test_a_town_founded_during_the_run_tells_its_growth_from_its_founding():

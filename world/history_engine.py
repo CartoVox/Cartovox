@@ -55,7 +55,7 @@ from .measurements import LAND_BASIS as MEASURED_LAND_BASIS
 from .population import LABOUR_YIELD, reference_population
 from .history_reach import ROAD_DISCOUNT, graph as reach_graph, shortest_paths, distance_text as reach_text
 
-ENGINE_VERSION = 11
+ENGINE_VERSION = 12
 TEMPOS = {"calm": 0.6, "steady": 1.0, "turbulent": 1.6}
 TEMPO_LABELS = {"calm": "Calm", "steady": "Steady", "turbulent": "Turbulent"}
 SPAN_MIN, SPAN_MAX = 100, 600
@@ -107,7 +107,9 @@ FAMINE_OPENING_SHARE = 0.01
 #: took a thousandth of the stability a run's famines took, owed no collapse
 #: and 0.006 of 8-9 expected secession attempts a run, yet one in five
 #: secessions that named a famine named one of these
-#: (probes/history3_unrest_famines.py).
+#: (probes/history3_unrest_famines.py). Hunger over it that is no famine
+#: (under FAMINE_LOCAL_SHARE in every province) is a lean year: it shakes
+#: the realm by its toll as a famine does, and is told and named as one is.
 FAMINE_OPENING_FLOOR = 0.001
 #: The war hazard's multiplier is 1 + this times the famine's opening.
 FAMINE_OPENING_WEIGHT = 1.5
@@ -116,9 +118,12 @@ FAMINE_OPENING_WEIGHT = 1.5
 #: provinces feed alone, so some of them go hungry in most years.
 UNCLAIMED_HUNGER_YEARS = 10
 #: The run's hunger deaths (half the food ledger's unmet need), and the part
-#: each kind of event tells: realms' famines, the hunger events on unclaimed
-#: ground, and none, for a realm's year of hunger under the famine threshold.
-HUNGER_LEDGER = {"total": 0.0, "in_famines": 0.0, "unclaimed": 0.0, "under_threshold": 0.0}
+#: each kind of event tells: realms' famines, realms' lean years (hunger
+#: under the famine threshold in every province that killed
+#: FAMINE_OPENING_FLOOR of the realm or more), the hunger events on
+#: unclaimed ground, and none, for a realm's year of hunger under both.
+HUNGER_LEDGER = {"total": 0.0, "in_famines": 0.0, "in_lean_years": 0.0, "unclaimed": 0.0,
+                 "under_threshold": 0.0}
 #: Ground and shares of it are the history parcels', which leave lakes out,
 #: as the lore's realm territory shares do (measurements.LAND_BASIS).
 LAND_BASIS = MEASURED_LAND_BASIS
@@ -245,8 +250,8 @@ class Engine:
                 "disputes": [str(d) for d in row.get("disputes") or [] if isinstance(d, str)],
                 "allies": sorted(r for r in row.get("allies") or [] if isinstance(r, str)),
                 "political_sources": dict(row.get("political_sources") or {}),
-                "food": [], "notes": [], "famine_year": None, "famine_tolls": [], "plague_year": None,
-                "lost_war_year": None, "crisis_year": None,
+                "food": [], "notes": [], "famine_year": None, "famine_tolls": [], "lean_year": None,
+                "plague_year": None, "lost_war_year": None, "crisis_year": None,
                 "too_small": not parcels.size,
             })
             # Rivals and allies in the lore are names or ids; keep ids.
@@ -680,9 +685,10 @@ class Engine:
         self.migration_room[group_unmet > 1e-8] = 0.0
         deaths = 0.5 * ledger['unmet']
         # Every hunger death in the ledger, and which events tell it: a
-        # realm's famines, the hunger events on unclaimed ground (where no
-        # realm records a famine), or none, for a realm's lean year that
-        # killed under the famine threshold in every province.
+        # realm's famines and lean years, the hunger events on unclaimed
+        # ground (where no realm records a famine), or none, for a realm's
+        # hunger that killed under the famine threshold in every province
+        # and under FAMINE_OPENING_FLOOR of the realm, which shook nothing.
         hunger = self.stats.setdefault("hunger_deaths", dict(HUNGER_LEDGER))
         hunger["total"] += float(deaths.sum())
         hunger["unclaimed"] += float(deaths[~owned].sum())
@@ -706,24 +712,29 @@ class Engine:
             total = float(deaths[mine].sum())
             local_fraction = (float(np.max(deaths[affected] / np.maximum(need[affected], 1e-9)))
                               if affected.size else 0.0)
-            if local_fraction < FAMINE_LOCAL_SHARE:
-                hunger["under_threshold"] += total
-            if affected.size:
-                fraction = total / need_r
+            fraction = total / need_r
+            shaken = bool(affected.size) and fraction >= FAMINE_OPENING_FLOOR
+            if shaken:
                 # Hunger shakes a realm in proportion to its toll, from
                 # FAMINE_OPENING_FLOOR of its people up; under it, as it opens
                 # the realm to no war, it brings no collapse or secession on.
-                if fraction >= FAMINE_OPENING_FLOOR:
-                    realm["stability"] -= min(0.25, 1.6 * fraction)
-                if local_fraction >= FAMINE_LOCAL_SHARE:
-                    hunger["in_famines"] += total
-                    self._famine_event(year, r, fraction, total, affected)
-                    # The year's toll on the whole realm, which sizes the
-                    # opening the famine leaves its neighbours.
-                    tolls = [row for row in realm.get("famine_tolls") or [] if year - row[0] <= OPENING_YEARS]
-                    realm["famine_tolls"] = tolls + [[int(year), float(fraction), realm["famine_event"]]]
-                if local_fraction >= 0.05:
-                    flights.append((r, fraction))
+                realm["stability"] -= min(0.25, 1.6 * fraction)
+            if local_fraction >= FAMINE_LOCAL_SHARE:
+                hunger["in_famines"] += total
+                self._famine_event(year, r, fraction, total, affected)
+                # The year's toll on the whole realm, which sizes the
+                # opening the famine leaves its neighbours.
+                tolls = [row for row in realm.get("famine_tolls") or [] if year - row[0] <= OPENING_YEARS]
+                realm["famine_tolls"] = tolls + [[int(year), float(fraction), realm["famine_event"]]]
+            elif shaken:
+                # No famine in any province, but it shook the realm: told,
+                # so what it cost the realm has a name.
+                hunger["in_lean_years"] += total
+                self._lean_year_event(year, r, fraction, total, affected)
+            else:
+                hunger["under_threshold"] += total
+            if local_fraction >= 0.05:
+                flights.append((r, fraction))
         self._unclaimed_hunger(year, deaths)
         growth = GROWTH_RATE * self.pop * (1.0 - self.pop / np.maximum(cap, 1e-9))
         self.pop = np.maximum(self.pop + growth - deaths, 0.0)
@@ -846,15 +857,9 @@ class Engine:
                   self._ground_cause(affected, "affected farmland")]
         last = realm.get("famine_event")
         if last is not None and realm["famine_year"] == year - 1:
-            # The same hunger running on: one famine, longer and deadlier --
-            # when most of this year's hunger is where last year's was. One
-            # shared parcel is not enough: a small island hungry year after
-            # year otherwise absorbed every later mainland famine, which was
-            # then dated, and pinned, to the island's first lean year.
-            event = next((row for row in reversed(self.events) if row["id"] == last), None)
-            hunger = self.last_food['unmet'][affected]
-            carried = np.isin(affected, event['last_affected_parcels']) if event is not None else None
-            if event is not None and carried.any() and hunger[carried].sum() >= 0.5 * hunger.sum():
+            # The same hunger running on: one famine, longer and deadlier.
+            event = self._running_on(last, affected)
+            if event is not None:
                 event["end_year"] = year + 1
                 event["deaths"] = event.get("deaths", 0.0) + total
                 event["deaths_share"] = max(event.get("deaths_share", 0.0), fraction)
@@ -892,6 +897,99 @@ class Engine:
         self.events.append(event)
         realm["famine_event"] = event["id"]
         self.note(r, year, "famine", f"the famine of {year}")
+
+    def _running_on(self, last: str, affected: np.ndarray) -> Optional[Dict[str, Any]]:
+        """Last year's famine or lean year, if this year's hunger is the same one running on.
+
+        It is when most of this year's hunger is where last year's was. One
+        shared parcel is not enough: a small island hungry year after year
+        otherwise absorbed every later mainland famine, which was then dated,
+        and pinned, to the island's first hungry year.
+        """
+        event = next((row for row in reversed(self.events) if row["id"] == last), None)
+        if event is None:
+            return None
+        hunger = self.last_food['unmet'][affected]
+        carried = np.isin(affected, event['last_affected_parcels'])
+        return event if carried.any() and hunger[carried].sum() >= 0.5 * hunger.sum() else None
+
+    def _lean_year_event(self, year: int, r: int, fraction: float, total: float, affected: np.ndarray) -> None:
+        """Tell a realm's year of hunger that was no famine but shook it.
+
+        Hunger that kills under :data:`FAMINE_LOCAL_SHARE` of every
+        province's people is no famine; one that still kills
+        :data:`FAMINE_OPENING_FLOOR` of the realm's people or more costs the
+        realm stability by its toll, as a famine does. That is a lean year:
+        the realm's food falling short across most or all of it, thinly
+        everywhere (cross-output audit 3; probes/history3_lean_years.py). It
+        is told in a famine's style -- the food the hungry provinces had, the
+        deaths, the worst-hit province, the ground -- a lean year running on
+        into the next is one event, and a collapse's or secession's Shocks
+        name it. It opens the realm to no war: that opening is a famine's.
+        """
+        realm = self.realms[r]
+        ledger = realm['food_balance']
+        food = self.last_food
+        region = np.isin(food['groups'], food['groups'][affected])
+        supply = float((food['opening'][region] + food['production'][region]).sum())
+        need = float(food['need'][region].sum())
+        worst = float(np.max(0.5 * food['unmet'][affected] / np.maximum(food['need'][affected], 1e-9)))
+        provinces = int(np.count_nonzero(self.owner == r))
+        spread = (f"all {provinces} of its provinces" if affected.size == provinces
+                  else f"{affected.size} of its {provinces} provinces")
+        rest = ("" if affected.size == provinces or ledger['closing'] < 0.5 else
+                f" Other regions retain {ledger['closing']:,.0f} person-years of food; those stores cannot feed "
+                "provinces without a usable connection.")
+        rule = (f"A lean year is recorded when hunger kills {ev.share_text(FAMINE_OPENING_FLOOR)} of a realm's "
+                f"people in a year or more without killing {ev.share_text(FAMINE_LOCAL_SHARE)} of any one "
+                f"province's, which would make it a famine; in {year} the worst-hit province lost "
+                f"{ev.share_text(worst)}.")
+        causes = [ev.cause("Food access", f"In {year}, the hungry provinces had {supply:,.0f} person-years "
+                           f"of stored food and harvest for {need:,.0f} person-years of need. "
+                           "Pooling follows connected regions controlled by this realm.", "regional food ledger"),
+                  ev.cause("Granaries", f"Reachable food was insufficient: the scenario assigns {ev.people(total)} "
+                           f"deaths this year ({ev.share_text(fraction)} of the realm's pre-harvest population), "
+                           f"spread thinly over {spread}.{rest} {rule}",
+                           "conserved food balance; scenario mortality rule"),
+                  self._ground_cause(affected, "hungry farmland")]
+        last = realm.get("lean_event")
+        if last is not None and realm.get("lean_year") == year - 1:
+            event = self._running_on(last, affected)
+            if event is not None:
+                first = int(event["year"])
+                event["end_year"] = year + 1
+                event["title"] = f"Lean years in {realm['name']}"
+                event["deaths"] += total
+                event["deaths_share"] = max(event["deaths_share"], fraction)
+                causes[1] = ev.cause(
+                    "Granaries", f"Over {year - first + 1} years, insufficient reachable food caused "
+                                 f"{ev.people(event['deaths'])} scenario deaths, spread thinly; peak annual "
+                                 f"mortality was {ev.share_text(event['deaths_share'])} of the realm's "
+                                 f"population that year. In {year} the hunger reached {spread}.{rest} {rule}",
+                    "conserved food balance; scenario mortality rule")
+                event["affected_parcels"] = sorted(set(event["affected_parcels"]) | set(affected.tolist()))
+                event["last_affected_parcels"] = affected.tolist()
+                causes[2] = self._ground_cause(np.asarray(event["affected_parcels"]), "hungry farmland")
+                event["causes"] = causes
+                event["food_balance"] = dict(ledger)
+                event["consequence"] = f"Stability fell to {realm['stability']:.2f}."
+                realm["lean_year"] = year
+                for note in realm["notes"]:
+                    if note[0] == first and note[1] == "lean_year":
+                        note[2] = f"the lean years of {first}–{year}"
+                return
+        realm["lean_year"] = year
+        point = int(affected[np.argmax(food['unmet'][affected])])
+        event = ev.make_event(year=year, kind="lean_year", title=f"Lean year in {realm['name']}", subject=realm["id"],
+                              participants=[realm["name"]], realms=[realm["id"]], causes=causes,
+                              consequence=f"Stability fell to {realm['stability']:.2f}.",
+                              geometry=ev.point_geometry(self.g.lon[point], self.g.lat[point]),
+                              extra={"deaths": total, "deaths_share": fraction, "deaths_share_basis": "peak annual share",
+                                     "affected_parcels": affected.tolist(), "last_affected_parcels": affected.tolist(),
+                                     "food_balance": dict(ledger)})
+        self.events.append(event)
+        realm["lean_event"] = event["id"]
+        self.note(r, year, "lean_year", f"the lean year of {year}")
 
     @staticmethod
     def _famine_consequence(realm: Mapping[str, Any], fraction: float) -> str:
@@ -1257,11 +1355,13 @@ class Engine:
     def _unrest_causes(self, r: int, sums: Mapping[str, np.ndarray]) -> List[Dict[str, str]]:
         """Why realm ``r`` came apart: its shocks, its stability and its reach.
 
-        The shocks are the realm's famines, plagues, succession crises and
-        lost wars of the last 25 years, the latest four told. A famine whose
-        worst year so far killed under :data:`FAMINE_OPENING_FLOOR` of the
-        realm's people is not one: it cost the realm no stability and opened
-        it to no war, and it is not named, as a war does not name it.
+        The shocks are the realm's famines, lean years, plagues, succession
+        crises and lost wars of the last 25 years, the latest four told. A
+        famine whose worst year so far killed under
+        :data:`FAMINE_OPENING_FLOOR` of the realm's people is not one: it cost
+        the realm no stability and opened it to no war, and it is not named,
+        as a war does not name it. A lean year always killed that much, and
+        shook the realm by its toll as a famine does.
         """
         realm = self.realms[r]
         causes = []
@@ -1269,7 +1369,7 @@ class Engine:
         tolls = {int(event["year"]): float(event.get("deaths_share") or 0.0) for event in self.events
                  if event["kind"] == "famine" and event["realms"] == [realm["id"]] and event["year"] >= since}
         shocks = [text for year, kind, text in realm["notes"] if year >= since
-                  and kind in {"famine", "plague", "succession", "war_lost"}
+                  and kind in {"famine", "lean_year", "plague", "succession", "war_lost"}
                   and (kind != "famine" or tolls.get(year, 0.0) >= FAMINE_OPENING_FLOOR)]
         if shocks:
             causes.append(ev.cause("Shocks", f"{realm['name']} had suffered {', '.join(shocks[-4:])}.", "realm record"))
@@ -1311,8 +1411,8 @@ class Engine:
             "treasury": 0.8, "stability": 0.6, "weariness": 0.0, "last_war": year,
             "busy": year, "rivals": [self.realms[parent]["id"]] if parent >= 0 else [], "allies": [],
             "political_sources": {key: "scenario" for key in ("rivals", "allies", "disputes")},
-            "food": [], "notes": [], "famine_year": None, "famine_tolls": [], "plague_year": None,
-            "lost_war_year": None, "crisis_year": None, "too_small": False,
+            "food": [], "notes": [], "famine_year": None, "famine_tolls": [], "lean_year": None,
+            "plague_year": None, "lost_war_year": None, "crisis_year": None, "too_small": False,
         })
         self.capitals.append([year, index, int(seat)])
         self.transfer(parcels, index, year)
