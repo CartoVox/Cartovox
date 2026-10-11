@@ -227,6 +227,15 @@
         ).join('');
       }
 
+      /* A saved world re-counts its continents (world/metrics.py
+         saved_continent_checks): what it measured, in words. */
+      function savedCount(check) {
+        const count = check?.value === null || check?.value === undefined
+          ? NaN : Number(check.value);
+        return Number.isFinite(count)
+          ? `${count} major continent${count === 1 ? '' : 's'}` : String(check?.label ?? '');
+      }
+
       function render(world = {}) {
         const panel = node('world-dashboard');
         if (!panel) return;
@@ -382,11 +391,13 @@
           <p>${escapeHtml(thesis || 'No description of this world yet. Add a few sentences in Create to guide future variations.')}</p>
           ${(world.story_checks || []).length ? `<ul class="saved-story-checks">${renderPromise(world.candidate_promise)}${world.story_checks.map(check => {
             // The card this world was chosen from, where it answered otherwise.
-            const card = (world.candidate_promise?.checks || []).find(row => row.label === check.label);
-            const label = check.label && !String(check.actual || '').includes(check.label)
+            const card = (world.candidate_promise?.checks || []).find(row =>
+              (row.id && row.id === check.id) || row.label === check.label);
+            const measured = check.actual || savedCount(check);
+            const label = check.label && !String(measured).includes(check.label)
               ? `${escapeHtml(check.label)} — ` : '';
             return `<li class="${check.passed ? 'pass' : 'miss'}"><strong>${check.passed ? 'Saved-world check' : 'Saved-world mismatch'}:</strong>
-              ${label}${escapeHtml(check.actual)}; wanted ${escapeHtml(check.target)}.${
+              ${label}${escapeHtml(measured)}; wanted ${escapeHtml(check.target)}.${
               card?.changed ? ` On the card: ${escapeHtml(card.on_card)}.` : ''}</li>`;
           }).join('')}</ul>` : ''}
           <ul class="dashboard-facts">${facts.slice(0, 3).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>

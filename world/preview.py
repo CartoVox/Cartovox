@@ -21,7 +21,7 @@ from .tectonics import (ARC, COLLIDE, NONE, RIDGE, SUBDUCT, Tectonics,
 from .analysis import (CONTINENT_MIN_AREA_KM2, ISLAND_MIN_AREA_KM2,
                        label_components)
 from .presets import get_preset_config
-from .metrics import structural_metrics, evaluate_topology, story_affordances
+from .metrics import structural_metrics
 
 
 # ---------------------------------------------------------------------------
@@ -183,7 +183,7 @@ def generate_preview(
     
     _, comps = label_components(grid, land, min_area_km2=ISLAND_MIN_AREA_KM2)
     sizes = sorted([float(c["area_km2"]) for c in comps], reverse=True)
-    
+
     continents = [s for s in sizes if s >= CONTINENT_MIN_AREA_KM2]
     islands_count = len(sizes) - len(continents)
     
@@ -231,9 +231,10 @@ def generate_preview(
             "highest_peak_m": round(max_elev),
             "deepest_trench_m": round(min_elev),
         },
+        # What the world promises is not the preview's to say: the search
+        # and /api/preview judge it against the brief, the seed audit and
+        # calibration against the preset (world/audit.py).
         "metrics": metrics,
-        "contract": evaluate_topology(preset, metrics),
-        "story_affordances": story_affordances(metrics, preset),
         "preview": {
             "approximate": True,
             "resolution": [int(cfg.width), int(cfg.height)],

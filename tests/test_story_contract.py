@@ -61,7 +61,7 @@ def test_thesis_count_requires_explicit_application_and_plan_has_no_fake_observa
     assert reading['cues'][0]['agrees']
     checks = reading['search_contract']['checks']
     assert checks[0]['scored'] and not checks[1]['scored']
-    assert all('value' not in check and 'passed' not in check for check in checks)
+    assert all(check['value'] is None and check['passed'] is None for check in checks)
 
 
 @pytest.mark.parametrize('archetype', [
@@ -77,10 +77,11 @@ def test_presearch_plan_describes_exactly_the_checks_the_search_will_use(archety
     declared = plan['topology_checks'] + plan['checks']
     measured = evaluate_brief_contract(brief, metrics(
         primary_separation_deg=90, high_latitude_land_share=.25))['checks']
-    assert [(c['label'], c['target'], c['scored'], c['hard']) for c in declared] == [
-        (c['label'], c['target'], c['scored'], c['hard']) for c in measured]
-    assert all('value' not in c and 'passed' not in c for c in declared)
-    assert all(c['source'] == 'topology' for c in plan['topology_checks'])
+    assert [(c['id'], c['label'], c['target'], c['scored'], c['hard']) for c in declared] == [
+        (c['id'], c['label'], c['target'], c['scored'], c['hard']) for c in measured]
+    assert all(c['value'] is None and c['passed'] is None for c in declared)
+    assert all(c['value'] is not None for c in measured if c['scored'])
+    assert all(c['kind'] == 'topology' for c in plan['topology_checks'])
 
 
 @pytest.mark.parametrize('thesis', [
@@ -103,7 +104,9 @@ def test_preference_avoidance_and_saved_world_use_the_same_count_definition():
     brief['must_have'] = ['exactly three continents']
     check = saved_continent_checks(brief, 5)[0]
     assert check['passed'] is False and check['basis'] == 'saved_simulation'
-    assert check['actual'] == '5 major continents'
+    assert check['value'] == 5 and check['gap'] == 2
+    # The saved world's re-check is the candidate's check: the same id.
+    assert check['id'] == evaluate_brief_contract(brief, metrics(5))['checks'][-1]['id']
 
 
 def test_impossible_count_combination_reports_the_conflict_without_generating():
@@ -142,7 +145,7 @@ def test_saved_world_rechecks_actual_landmasses_instead_of_preview_or_cached_cou
     with patch('world.paths.worlds_root', return_value=tmp_path):
         world = get_world(folder.name)
         assert world['stats']['continent_count'] == 5
-        assert world['story_checks'][0]['actual'] == '5 major continents'
+        assert world['story_checks'][0]['value'] == 5
         assert world['story_checks'][0]['passed'] is False
         (folder / 'world_summary.json').unlink()
         assert get_world(folder.name)['story_checks'] == []
@@ -175,3 +178,41 @@ def test_a_scarce_hard_match_precedes_better_scoring_alternatives():
     assert first['contract']['passed'] is True
     assert all(not row['contract']['passed'] for row in others)
     assert others[0]['quality_score'] > first['quality_score']
+
+
+def test_one_check_shape_with_the_same_id_in_the_plan_every_candidate_and_the_saved_world():
+    from world.metrics import CHECK_KINDS, CHECK_SCHEMA_VERSION
+    brief = starter_brief()
+    brief['topology']['archetype'] = 'twin_hemispheres'
+    brief.update(must_have=['many islands', 'exactly 2 major continents', 'a dragon'],
+                 prefer=['broken coast'], avoid=['high mountains', 'many islands'])
+    world = dict(primary_separation_deg=80, highest_peak_m=4000)
+    declared = describe_brief_contract(brief)
+    contract = evaluate_brief_contract(brief, metrics(2, **world))
+    shape = {'id', 'schema', 'kind', 'mode', 'hard', 'scored', 'metric', 'label',
+             'target', 'low', 'high', 'unit', 'value', 'passed'}
+    retired = {'source', 'multiplier', 'requires_author_review', 'actual',
+               'expected_count', 'count_band', 'count_target', 'count_gap'}
+    for check in contract['checks']:
+        assert shape <= set(check) and not retired & set(check)
+        assert check['schema'] == CHECK_SCHEMA_VERSION
+        assert check['kind'] in CHECK_KINDS and check['mode'] in ('must', 'prefer', 'avoid')
+        assert check['scored'] == (check['kind'] != 'unread')
+        assert (check['passed'] is None) == (check['kind'] == 'unread')
+        if check['kind'] == 'count':
+            assert {'aim', 'gap', 'method'} <= set(check)
+    ids = [check['id'] for check in contract['checks']]
+    assert len(set(ids)) == len(ids)
+    assert ids == [check['id'] for check in
+                   declared['topology_checks'] + declared['checks']]
+    # Another candidate measures differently but holds the same checks.
+    assert ids == [check['id'] for check in
+                   evaluate_brief_contract(brief, metrics(5, **world))['checks']]
+    count = next(check for check in contract['checks'] if check['kind'] == 'count')
+    assert [check['id'] for check in saved_continent_checks(brief, 2)] == [count['id']]
+    # What was measured is in the units the target is written in.
+    islands = next(check for check in contract['checks']
+                   if check['metric'] == 'island_count' and check['mode'] == 'must')
+    assert (islands['value'], islands['low'], islands['passed']) == (16, 12, True)
+    ratio = next(check for check in contract['checks'] if check['metric'] == 'twin_mass_ratio')
+    assert (ratio['value'], ratio['unit']) == (30.0, '%')

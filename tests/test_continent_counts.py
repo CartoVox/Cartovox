@@ -259,3 +259,5 @@ def test_the_search_counts_islands_with_the_same_definition():
     preview = generate_preview(7, width=240, height=120, include_image=False)
     assert preview["stats"]["island_count"] == preview["metrics"]["island_count"]
     assert preview["stats"]["continent_count"] == preview["metrics"]["major_continent_count"]
+    # Whether it keeps its promise is the search's to say, against the brief.
+    assert "contract" not in preview and "story_affordances" not in preview

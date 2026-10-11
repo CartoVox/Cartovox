@@ -376,7 +376,7 @@ def test_a_smooth_coast_is_left_to_the_author_and_said_to_be():
     assert rows and rows[0]["level"] == "warning"
     assert "left to you" in rows[0]["message"]
     spec = author_rule_spec("a smooth coast", "must")
-    assert spec["scored"] is False and spec["requires_author_review"]
+    assert spec["scored"] is False and spec["kind"] == "unread"
     check = evaluate_brief_contract(normalize_brief(raw), {
         "coast_complexity": 40.0, "major_continent_count": 3,
         "largest_land_share": 0.5})["checks"][-1]

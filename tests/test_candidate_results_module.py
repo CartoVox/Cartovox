@@ -321,8 +321,9 @@ def test_hard_matches_sort_first_and_misses_show_actual_counts_from_the_search_s
     for row in [match, miss]:
         row['contract']['unapplied_cue_count'] = 0
     miss['contract'].update(passed=False, checks=[{
-        'source': 'author', 'hard': True, 'scored': True, 'passed': False,
-        'actual': '5 major continents', 'label': 'Three continents',
+        'kind': 'count', 'mode': 'must', 'hard': True, 'scored': True,
+        'passed': False, 'metric': 'major_continent_count', 'value': 5.0,
+        'unit': '', 'label': 'Three continents',
         'target': 'exactly 3 major continents',
     }])
     result = _run(f"""
@@ -336,7 +337,8 @@ def test_hard_matches_sort_first_and_misses_show_actual_counts_from_the_search_s
     """)
     assert result['seeds'] == [11, 22]
     # The fit line says it missed; its tip says what, and what was wanted.
-    assert 'Must-have missed: 5 major continents; wanted exactly 3 major continents' in result['html']
+    assert ('Must-have missed: Three continents measured 5 major continents; '
+            'wanted exactly 3 major continents') in result['html']
     assert '1 check missed' in result['html']
     assert 'contract-badge failed' in result['html']
     assert 'from your description not applied' not in result['html']
@@ -387,6 +389,50 @@ def test_app_commands_use_injected_controllers():
         ('clearCandidateComparison', 'clearComparison', []),
         ('resetCandidateFilter', 'resetFilter', []),
     ])
-    assert_app_commands('formatting', 'candidateResultsDomain', [
-        ('contractBadgeText', 'contractBadge', ['sample-contract']),
-    ])
+
+
+CHECKS = [
+    {'id': 'range-1', 'kind': 'range', 'mode': 'must', 'hard': True, 'scored': True,
+     'passed': True, 'metric': 'tropical_land_share', 'label': 'tropical',
+     'target': '≥ 30%', 'low': 30, 'high': None, 'unit': '%', 'value': 34.123},
+    {'id': 'range-2', 'kind': 'range', 'mode': 'prefer', 'hard': False, 'scored': True,
+     'passed': False, 'metric': 'inland_sea_area_mkm2', 'label': 'inner sea',
+     'target': '≥ 0.35M km²', 'low': 0.35, 'high': None, 'unit': 'M km²', 'value': 0.2},
+    {'id': 'count-3', 'kind': 'count', 'mode': 'avoid', 'hard': True, 'scored': True,
+     'passed': True, 'metric': 'major_continent_count',
+     'label': 'exactly 1 major continent', 'target': 'not exactly 1 major continent',
+     'low': 1, 'high': 1, 'unit': '', 'value': 1.0, 'gap': 0.0, 'aim': 1},
+    {'id': 'unread-4', 'kind': 'unread', 'mode': 'avoid', 'hard': True, 'scored': False,
+     'passed': None, 'metric': None, 'label': 'Avoid: dragons',
+     'target': 'left to you', 'unit': '', 'value': None},
+]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_check_row_says_must_prefer_or_avoid_what_was_measured_and_what_was_wanted():
+    result = _run(f"""
+      const state={{candidateWorlds:[],candidateCuration:{{}},compareSeeds:new Set()}};
+      const controller=candidateResults.create({{document,state,elements,escapeHtml,
+        value:(number,suffix='')=>`${{number}}${{suffix}}`}});
+      const checks={json.dumps(CHECKS)};
+      const preferred={{passed:true,status:'miss',score:0,checks:[checks[1],
+        Object.assign({{}},checks[1],{{id:'range-5',label:'far apart'}})]}};
+      process.stdout.write(JSON.stringify({{rows:checks.map(controller.checkRow),
+        missed:controller.fitSummary(preferred)}}));
+    """)
+    must, prefer, avoid, unread = result['rows']
+    assert '<b class="check-mode">Must</b> tropical — measured 34.1%' in must
+    assert '<em>wanted ≥ 30%</em>' in must and 'class="pass"' in must
+    assert '<b class="check-mode">Prefer</b> inner sea — measured 0.2M km²' in prefer
+    assert 'class="miss"' in prefer
+    assert 'measured 1 major continent' in avoid
+    assert '<em>wanted not exactly 1 major continent</em>' in avoid
+    # Unread words keep their own "Avoid:", said once, and are left to you.
+    assert '<b class="check-mode">Avoid</b> dragons' in unread
+    assert 'Avoid: dragons' not in unread and 'measured' not in unread
+    assert '<em>left to you</em>' in unread and 'class="unscored"' in unread
+    assert 'data-check="range-1"' in must
+    # Every must-have met but most preferences missed is not a fit.
+    assert result['missed']['tone'] == 'review'
+    assert result['missed']['text'] == '0 of 2 active checks passed'
+    assert 'measured 0.2M km², wanted ≥ 0.35M km²' in result['missed']['detail']

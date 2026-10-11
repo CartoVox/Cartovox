@@ -81,10 +81,6 @@
           </div>`;
       }
 
-      function contractBadgeText(contract) {
-        return services.candidateResultsDomain.contractBadge(contract);
-      }
-
       return {
         num,
         rounded,
@@ -94,7 +90,6 @@
         displayMetricUnit,
         refreshDisplayUnits,
         figure,
-        contractBadgeText,
       };
     }
     return { create };

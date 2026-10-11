@@ -13,7 +13,7 @@ from typing import Any, Callable, Mapping, Sequence
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from .audit import METRICS, warnings_for_preview
+from .audit import METRICS, judged_against_preset, warnings_for_preview
 from .preview import generate_preview
 
 
@@ -308,9 +308,9 @@ def run_calibration(
     records = []
     for seed in cohort.seeds:
         try:
-            preview = dict(preview_builder(
+            preview = judged_against_preset(dict(preview_builder(
                 seed, preset=preset, width=cohort.width, height=cohort.height,
-                include_image=True))
+                include_image=True)), preset)
             records.append({
                 "seed": seed, "status": "passed",
                 "metrics": preview.get("metrics") or {},

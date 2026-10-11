@@ -50,8 +50,6 @@ def _cached_preview(seed: int, archetype: str, width: int, height: int,
 def _quality(candidate: Dict[str, Any]) -> float:
     contract = candidate.get("contract") or {}
     score = float(contract.get("score", 0.0))
-    if not contract.get("passed"):
-        score -= 28.0
     metrics = candidate.get("metrics") or {}
     # Tiny preference for worlds with enough coast to create regional variety;
     # it is deliberately capped so it cannot overpower the author's contract.
@@ -62,13 +60,17 @@ def _quality(candidate: Dict[str, Any]) -> float:
     # with twenty-six is a strong near match and a seed with five is not,
     # and pass/fail alone scored them the same.
     for check in contract.get("checks") or []:
-        if "count_gap" not in check or check.get("mode") == "avoid":
+        if (check.get("kind") != "count" or check.get("mode") == "avoid"
+                or check.get("gap") is None):
             continue
-        reach = max(2.0, 0.3 * float(check.get("count_target") or 0))
+        reach = max(2.0, 0.3 * float(check.get("aim") or 0))
         weight = 30.0 if check.get("mode") == "must" else 12.0
-        score -= weight * min(float(check["count_gap"]) / reach, 1.0)
-        centre = abs(float(check["value"]) - float(check["count_target"]))
+        score -= weight * min(float(check["gap"]) / reach, 1.0)
+        centre = abs(float(check["value"]) - float(check["aim"]))
         score -= 2.0 * min(centre / reach, 1.0)
+    # Passing and failing worlds are ranked apart (the failing ones only fill
+    # a shortlist the passing ones cannot), so a pass/fail penalty here would
+    # move every score in one group by the same amount and order nothing.
     return score
 
 

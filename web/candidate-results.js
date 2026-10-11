@@ -397,33 +397,6 @@
         }
       }
 
-      /* The percentage is of measured constraints: the archetype's shape
-         checks and any scored author rules. It is not the whole premise.
-         Cues the thesis reader found but the author has not applied, and
-         wishes nothing measures, are said beside it rather than folded in. */
-      function unappliedCues() {
-        return Number(state.briefReading?.conflict_count || 0);
-      }
-
-      function contractBadge(contract) {
-        const score = value(contract?.score, '%');
-        const inferredReviews = (contract?.checks || [])
-          .filter(check => check?.scored === false).length;
-        const reviews = Number(
-          contract?.review_required_count || inferredReviews || 0);
-        const cues = Number(contract?.unapplied_cue_count ?? unappliedCues());
-        const tail = cues ? ` · ${cues} idea${cues === 1 ? '' : 's'} not applied` : '';
-        const failures = (contract?.checks || []).filter(check => check.hard && check.passed === false);
-        const miss = failures.find(check => check.source === 'author') || failures[0];
-        if (miss) return `Must-have missed: ${miss.actual || miss.label}; wanted ${miss.target}${tail}`;
-        if (reviews > 0 || contract?.fully_evaluated === false) {
-          const count = reviews || 1;
-          return `Fits ${score} · ${count} left for you to judge${tail}`;
-        }
-        return `${contract?.passed ? 'Meets all it can measure'
-          : 'Meets some of what it can measure'} · ${score}${tail}`;
-      }
-
       /* The stamp on the plate: a score and one word. The sentence that
          explains it goes in the body, where it can wrap. As a banner it grew
          to two lines of prose across the top of the map it was judging.
@@ -434,9 +407,11 @@
          reason none of them owns says nothing about any of them. */
       function contractStamp(contract) {
         const reviews = reviewCount(contract);
+        // "miss" with every must-have met is a world that misses most of
+        // what it prefers: "0 of 2 active checks passed" is not a fit.
         const tone = contract?.passed === false ? 'failed'
           : (reviews > 0 || contract?.status === 'review'
-            || contract?.status === 'near'
+            || contract?.status === 'near' || contract?.status === 'miss'
             || contract?.fully_evaluated === false) ? 'review' : 'match';
         return {
           tone,
@@ -452,6 +427,36 @@
         return Number(contract?.review_required_count || inferred || 0);
       }
 
+      /* What a check measured, in the units its target is written in: "34%",
+         "0.52M km²", "5 major continents". Empty before measuring. */
+      const COUNT_NOUNS = Object.freeze({
+        major_continent_count: ['major continent', 'major continents'],
+        island_count: ['island', 'islands'],
+        land_component_count: ['landmass', 'landmasses'],
+      });
+      function measured(check) {
+        const raw = check?.value;
+        if (raw === null || raw === undefined || raw === ''
+            || !Number.isFinite(Number(raw))) return '';
+        const number = Number(raw);
+        const nouns = COUNT_NOUNS[check.metric];
+        if (nouns) return `${number} ${number === 1 ? nouns[0] : nouns[1]}`;
+        const digits = Math.abs(number) >= 100 ? 0 : Math.abs(number) >= 10 ? 1 : 2;
+        return `${Number(number.toFixed(digits))}${check.unit || ''}`;
+      }
+
+      /* Must, Prefer or Avoid: on Choose a must and a prefer used to look
+         the same. Words a search cannot read keep "Avoid:" in their own
+         label, since that label is all they have; it is not said twice. */
+      const MODE_WORDS = Object.freeze({ must: 'Must', prefer: 'Prefer', avoid: 'Avoid' });
+      function modeWord(check) {
+        return MODE_WORDS[check?.mode] || '';
+      }
+      function checkLabel(check) {
+        const label = String(check?.label ?? '');
+        return check?.mode === 'avoid' ? label.replace(/^Avoid:\s*/, '') : label;
+      }
+
       /* What the stamp could not fit, and nothing it already said. A plate
          stamped "100% · MEASURED" beside the sentence "Measured constraints
          satisfied · 100%" was saying one thing twice; a candidate with
@@ -461,12 +466,13 @@
       function contractNote(contract) {
         const failures = (contract?.checks || [])
           .filter(check => check.hard && check.passed === false);
-        const miss = failures.find(check => check.source === 'author')
+        const miss = failures.find(check => check.kind !== 'topology')
           || failures[0];
         const parts = [];
         if (miss) {
-          parts.push(`Must-have missed: ${miss.actual || miss.label}; wanted ${
-            miss.target}`);
+          const found = measured(miss);
+          parts.push(`${miss.mode === 'avoid' ? 'Avoid not met' : 'Must-have missed'}: ${
+            checkLabel(miss)}${found ? ` measured ${found}` : ''}; wanted ${miss.target}`);
         } else if (!contract?.passed && contract?.passed !== undefined) {
           parts.push('Meets some of what it can measure');
         }
@@ -483,26 +489,25 @@
           .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
       }
 
-      /* A check says one thing once. The search returns a label, what the
-         candidate measured and what the brief asked for, and on a passing
-         check those are often three ways of writing the same sentence — which
-         is how "exactly 1 major continent — 1 major continent · exactly 1
-         major continent" ended up on a 250px card. Drop a part only when
-         another part already says it. */
+      /* One check: whether it held, Must / Prefer / Avoid, the author's words,
+         what this world measured and what was wanted. A part is dropped only
+         when another part already says it: a count's label is often its
+         target, which is how "exactly 1 major continent — 1 major continent ·
+         exactly 1 major continent" once ended up on a 250px card. */
       function checkRow(check) {
-        const label = plainText(check.label);
+        const unread = check.scored === false;
+        const label = checkLabel(check);
+        const tone = unread ? 'unscored' : (check.passed ? 'pass' : 'miss');
+        const mark = unread ? '?' : (check.passed ? '✓' : '!');
+        const found = unread ? '' : measured(check);
         const target = plainText(check.target);
-        const actual = plainText(check.actual);
-        const tone = check.scored === false
-          ? 'unscored' : (check.passed ? 'pass' : 'miss');
-        const mark = check.scored === false ? '?' : (check.passed ? '✓' : '!');
-        const saysActual = actual
-          && !label.includes(actual) && !target.includes(actual);
-        const saysTarget = target && target !== label;
-        return `<li class="${tone}"><span>${mark}</span>${
-          escapeHtml(check.label)}${
-          saysActual ? ` — ${escapeHtml(check.actual)}` : ''}${
-          saysTarget ? ` <em>${escapeHtml(check.target)}</em>` : ''}</li>`;
+        const saysTarget = target && target !== plainText(label);
+        const mode = modeWord(check);
+        return `<li class="${tone}"${check.id ? ` data-check="${escapeHtml(check.id)}"` : ''}${
+          check.unmeasured ? ` data-tip="${escapeHtml(check.unmeasured)}"` : ''}><span>${
+          mark}</span>${mode ? `<b class="check-mode">${mode}</b> ` : ''}${escapeHtml(label)}${
+          found ? ` — measured ${escapeHtml(found)}` : ''}${
+          saysTarget ? ` <em>${unread ? '' : 'wanted '}${escapeHtml(check.target)}</em>` : ''}</li>`;
       }
 
       /* The fit in one line, and the checks it counts for the tooltip:
@@ -518,9 +523,12 @@
           ? `${passed} of ${scored.length} active checks passed` : 'No scored checks';
         const text = stamp.tone === 'failed' ? `${count} · missed`
           : judge ? `${count} · ${judge} to judge` : count;
-        const lines = checks.map(check => `${check.scored === false ? '?'
-          : check.passed ? '✓' : '!'} ${check.label}${check.passed === false
-          && check.actual ? `: ${check.actual}, wanted ${check.target}` : ''}`);
+        const lines = checks.map(check => {
+          const found = check.scored === false ? '' : measured(check);
+          return `${check.scored === false ? '?' : check.passed ? '✓' : '!'} ${
+            [modeWord(check), checkLabel(check)].filter(Boolean).join(': ')}${
+            check.passed === false && found ? `: measured ${found}, wanted ${check.target}` : ''}`;
+        });
         const note = contractNote(contract);
         return {
           tone: stamp.tone,
@@ -1023,7 +1031,6 @@
         dispose,
         reveal,
         search,
-        contractBadge,
         cardMarkup,
         render,
         markSelected,

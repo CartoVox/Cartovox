@@ -32,7 +32,8 @@ import pytest
 
 from world import brief as B
 from world.config import CONFIG, LIMITS, config_schema
-from world.metrics import RULE_PHRASES, SCALAR_METRICS, author_rule_spec
+from world.metrics import (RULE_PHRASES, SCALAR_METRICS, author_rule_spec,
+                           rule_phrase_row)
 from world.planet_classes import GEOGRAPHY_PRESETS, PLANET_PROFILES
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -270,18 +271,27 @@ def test_no_phrase_is_swallowed_by_an_earlier_one():
 
     Both of these were live: "unbroken coast" contains "broken coast" and
     was scored as a demand for one, and "no tropical" contains "tropical"
-    and asked for a tropical world.
+    and asked for a tropical world. Phrases are matched as whole words now,
+    by the reader itself, so this asks the reader.
     """
     swallowed = []
     for index, (terms, _spec, _remedy) in enumerate(RULE_PHRASES):
         for term in terms:
-            first = next(other for other, (row, _s, _r)
-                         in enumerate(RULE_PHRASES)
-                         if any(phrase in term for phrase in row))
+            first = rule_phrase_row(term)[0]
             if first != index:
                 swallowed.append(
                     f"{term!r} is caught first by {RULE_PHRASES[first][0][0]!r}")
     assert swallowed == [], "; ".join(swallowed)
+
+
+def test_a_phrase_is_read_only_as_whole_words():
+    # "tropical" sits inside "subtropical"; a plural and a hyphen still read.
+    assert author_rule_spec("subtropical deserts", "must")["kind"] == "unread"
+    assert author_rule_spec("unbroken world", "must")["kind"] == "unread"
+    assert author_rule_spec("two inland seas", "must")["metric"] == "inland_sea_area_mkm2"
+    assert author_rule_spec("Ice-covered poles.", "must")["metric"] == "polar_land_share"
+    assert author_rule_spec("fjorded coasts", "must")["low"] == 30
+    assert author_rule_spec("a broken coastline", "must")["low"] == 30
 
 
 def test_avoiding_a_feature_is_requiring_its_complement():
@@ -293,6 +303,49 @@ def test_avoiding_a_feature_is_requiring_its_complement():
     # it under Avoid must not invert it back into a demand for a blob.
     blob = author_rule_spec("one round blob", "avoid")
     assert (blob["low"], blob["high"]) == (None, 82)
+
+
+#: Words that used to be read backwards, and what they ask for now: the
+#: metric, then (low, high) under Must have and Prefer, then under Avoid.
+READ_FORWARDS = [
+    # Feature words that sat in the complaint rows: a Must have of polar land
+    # asked for at most 28% of it.
+    ("polar land", "polar_land_share", (10, None), (None, 10)),
+    ("ice-covered poles", "polar_land_share", (10, None), (None, 10)),
+    ("mostly land", "land_fraction", (42, None), (None, 42)),
+    ("overwhelming landmass", "largest_land_share", (82, None), (None, 82)),
+    # Negation was ignored: "no inland sea" asked for one.
+    ("no inland sea", "inland_sea_area_mkm2", (None, 0.35), (0.35, None)),
+    ("not tropical", "tropical_land_share", (None, 30), (30, None)),
+    ("not far apart", "primary_separation_deg", (None, 70), (70, None)),
+    ("no fjords", "coast_complexity", (None, 30), (30, None)),
+    ("not many islands", "island_count", (None, 11), (12, None)),
+    # A complaint is its own remedy in every mode.
+    ("too much polar land", "polar_land_share", (None, 28), (None, 28)),
+    ("too much land", "land_fraction", (None, 42), (None, 42)),
+    ("one round blob", "largest_land_share", (None, 82), (None, 82)),
+    ("no round blob", "largest_land_share", (None, 82), (None, 82)),
+]
+
+
+@pytest.mark.parametrize("words,metric,wanted,avoided", READ_FORWARDS)
+@pytest.mark.parametrize("mode", ["must", "prefer", "avoid"])
+def test_rules_are_read_the_way_round_they_are_written(mode, words, metric,
+                                                       wanted, avoided):
+    check = author_rule_spec(words, mode)
+    assert check["kind"] == "range" and check["metric"] == metric
+    low, high = avoided if mode == "avoid" else wanted
+    assert check["low"] == (None if low is None else pytest.approx(low))
+    assert check["high"] == (None if high is None else pytest.approx(high))
+    assert check["hard"] is (mode != "prefer")
+
+
+@pytest.mark.parametrize("mode", ["must", "prefer", "avoid"])
+def test_words_the_search_cannot_measure_stay_left_to_the_author(mode):
+    for words in ("subtropical deserts", "an ancient rivalry"):
+        check = author_rule_spec(words, mode)
+        assert check["kind"] == "unread" and check["scored"] is False
+        assert check["target"] == "left to you" and check["passed"] is None
 
 
 def test_the_constraint_vocabulary_grew_past_the_first_ten_phrases():

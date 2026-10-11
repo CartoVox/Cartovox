@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import math
 import re
-from typing import Any, Dict, Iterable, List, Tuple
+from typing import Any, Dict, List, Tuple
 
 import numpy as np
 from PIL import Image
@@ -106,6 +107,54 @@ def shape_distance(a: Dict[str, Any], b: Dict[str, Any]) -> float:
     return round(min(1.0, visual * 0.72 + scalar * 0.28), 4)
 
 
+#: One shape for every check, wherever it is shown: the search plan before
+#: any world is measured, each candidate's contract (Candidates and Choose)
+#: and the checks a saved world re-runs on its own landmasses. A check is
+#:
+#: ``id``       stable: the same check has the same id in all of those places
+#:              (kind, metric, mode and the rule's own words, normalised)
+#: ``schema``   :data:`CHECK_SCHEMA_VERSION`
+#: ``kind``     ``topology`` (the land shape's own promise), ``range`` (a
+#:              rule read as a measured range), ``count`` (a continent count)
+#:              or ``unread`` (words the search cannot measure: left to you)
+#: ``mode``     ``must``, ``prefer`` or ``avoid``; ``hard`` when it decides
+#:              pass or fail rather than only the score
+#: ``metric``   what is measured (None when unread)
+#: ``label``    the author-facing words; ``target`` what is asked, in words
+#: ``low``/``high``/``unit``  the bounds, in the units ``value`` is shown in
+#:              (a count's ``low``/``high`` is its band, ``aim`` the one
+#:              count the geography aims at)
+#: ``value``    what was measured, None before measuring or when unread
+#: ``passed``   True / False, or None when not measured
+#: ``gap``      counts only: how far outside the band (None until measured)
+#: ``scored``   ``kind != "unread"``, kept because the brief panel reads it
+#:
+#: plus ``method`` on counts, ``unmeasured`` (why it is left to you) on some
+#: unread checks, and ``basis`` on a saved world's re-checks.
+CHECK_SCHEMA_VERSION = 1
+CHECK_KINDS = ("topology", "range", "count", "unread")
+CHECK_MODES = ("must", "prefer", "avoid")
+#: What an unread check asks for, in the words every surface uses for it.
+UNREAD_TARGET = "left to you"
+_BRIEF_MODES = (("must_have", "must"), ("prefer", "prefer"), ("avoid", "avoid"))
+SAVED_CONTINENT_METHOD = (
+    f"Connected landmasses of at least {CONTINENT_MIN_AREA_KM2 / 1e6:g} "
+    "million km² in this saved simulation.")
+
+
+def _normalised(text: Any) -> str:
+    """Rule words as they are matched and identified: lower case, hyphens and
+    dashes read as spaces, one space between words, no closing stop."""
+    lowered = re.sub(r"[-‐‑–—]", " ", str(text or "").lower())
+    return " ".join(lowered.split()).strip(" .!;,")
+
+
+def check_id(kind: str, metric: Any, mode: str, text: Any) -> str:
+    """The stable id of a check: its kind, metric, mode and normalised words."""
+    key = "\x1f".join((kind, str(metric or ""), mode, _normalised(text)))
+    return f"{kind}-{hashlib.sha1(key.encode('utf-8')).hexdigest()[:10]}"
+
+
 def _range_target(low: float, high: float, unit: str) -> str:
     target = []
     if low is not None:
@@ -115,55 +164,133 @@ def _range_target(low: float, high: float, unit: str) -> str:
     return " and ".join(target)
 
 
-def _check(label: str, value: float, low: float = None, high: float = None,
-           hard: bool = True, unit: str = "") -> Dict[str, Any]:
-    passed = (low is None or value >= low) and (high is None or value <= high)
-    return {"label": label, "value": round(float(value), 3),
-            "target": _range_target(low, high, unit), "passed": passed, "hard": hard}
+def _new_check(kind: str, mode: str, hard: bool, label: str, identity: Any, *,
+               metric: Any = None, low: Any = None, high: Any = None,
+               unit: str = "", target: Any = None, **extra: Any
+               ) -> Dict[str, Any]:
+    """A described check, not yet measured."""
+    check = {
+        "id": check_id(kind, metric, mode, identity),
+        "schema": CHECK_SCHEMA_VERSION,
+        "kind": kind, "mode": mode, "hard": hard,
+        "scored": kind != "unread",
+        "metric": metric, "label": label,
+        "target": (UNREAD_TARGET if kind == "unread"
+                   else _range_target(low, high, unit) if target is None
+                   else target),
+        "low": low, "high": high, "unit": unit,
+        "value": None, "passed": None,
+    }
+    if kind == "count":
+        check["gap"] = None
+    check.update(extra)
+    return check
+
+
+def _unread(check: Dict[str, Any]) -> Dict[str, Any]:
+    """A check whose measurement is missing is left to the author. Its id is
+    the one it was described with, so it still matches the plan."""
+    check.update(kind="unread", scored=False, target=UNREAD_TARGET,
+                 value=None, passed=None)
+    check.pop("gap", None)
+    return check
+
+
+def _measure(check: Dict[str, Any], metrics: Any, scale: float = 1
+             ) -> Dict[str, Any]:
+    """Fill in ``value`` and ``passed`` from a world's metrics, in place.
+
+    ``scale`` puts a share into the percent its bounds are written in.
+    """
+    if metrics is None or check["kind"] == "unread":
+        return check
+    if check["metric"] not in metrics:
+        return _unread(check)
+    raw = metrics[check["metric"]]
+    if check["kind"] == "count":
+        value = float(raw)
+        # How far outside the band, so a search that cannot hit thirty can
+        # still prefer twenty-eight to nine.
+        gap = max(0.0, check["low"] - value, value - check["high"])
+        passed = gap == 0.0
+        if check["mode"] == "avoid":
+            passed = not passed
+        check.update(value=value, passed=passed, gap=gap)
+        return check
+    value = raw * scale
+    low, high = check["low"], check["high"]
+    check.update(value=round(float(value), 3),
+                 passed=(low is None or value >= low) and (high is None or value <= high))
+    return check
+
+
+def _unique_ids(checks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The same rule written twice is two checks: the second id gets ``-2``."""
+    seen: Dict[str, int] = {}
+    for check in checks:
+        base = check["id"]
+        seen[base] = seen.get(base, 0) + 1
+        if seen[base] > 1:
+            check["id"] = f"{base}-{seen[base]}"
+    return checks
 
 
 #: The topology checks that count continents themselves.
 _SILHOUETTE_COUNT_CHECKS = frozenset(("Major continents",
                                       "Major continent variety"))
 
+#: Each land shape's own promise: (label, metric, scale, low, high, hard, unit).
+_TOPOLOGY_ROWS = {
+    "pangaea": [
+        ("Land in the great continent", "largest_land_share", 100, 85, None, True, "%"),
+        ("Major continents", "major_continent_count", 1, None, 2, True, ""),
+    ],
+    "archipelago": [
+        ("Largest landmass share", "largest_land_share", 100, None, 55, True, "%"),
+        ("Substantial islands", "island_count", 1, 12, None, True, ""),
+    ],
+    "inland_sea": [
+        ("Enclosed sea area", "inland_sea_area_mkm2", 1, .35, None, True, "M km²"),
+        ("Dominant containing landmass", "largest_land_share", 100, 45, None, False, "%"),
+    ],
+    "twin_hemispheres": [
+        ("Major continents", "major_continent_count", 1, 2, 3, True, ""),
+        ("Second-to-first mass ratio", "twin_mass_ratio", 100, 52, None, True, "%"),
+        ("Primary separation", "primary_separation_deg", 1, 55, None, False, "°"),
+    ],
+    "ice_age": [
+        ("High-latitude land available for ice sheets", "high_latitude_land_share", 100, 14, None, True, "%"),
+    ],
+    "tropical": [
+        ("Land inside the tropics", "tropical_land_share", 100, 30, None, True, "%"),
+    ],
+    "balanced": [
+        ("Major continent variety", "major_continent_count", 1, 3, 7, False, ""),
+        ("No overwhelming landmass", "largest_land_share", 100, None, 82, False, "%"),
+    ],
+}
+
+
+def _topology_checks(archetype: str, metrics: Any = None,
+                     authored_count: bool = False) -> List[Dict[str, Any]]:
+    checks = []
+    for label, metric, scale, low, high, hard, unit in _TOPOLOGY_ROWS.get(
+            archetype, _TOPOLOGY_ROWS["balanced"]):
+        # A silhouette's own continent count is its default, not the
+        # author's word. Asked for thirty, a balanced world's "three to
+        # seven" would mark every seed that has thirty as only a near match.
+        if authored_count and label in _SILHOUETTE_COUNT_CHECKS:
+            continue
+        check = _new_check("topology", "must" if hard else "prefer", hard, label,
+                           f"{archetype}: {label}", metric=metric, low=low,
+                           high=high, unit=unit)
+        checks.append(_measure(check, metrics, scale))
+    return checks
+
 
 def topology_check_specs(archetype: str) -> List[Dict[str, Any]]:
     """Describe the same checks search evaluates, without inventing observations."""
-    rows = {
-        "pangaea": [
-            ("Land in the great continent", "largest_land_share", 100, 85, None, True, "%"),
-            ("Major continents", "major_continent_count", 1, None, 2, True, ""),
-        ],
-        "archipelago": [
-            ("Largest landmass share", "largest_land_share", 100, None, 55, True, "%"),
-            ("Substantial islands", "island_count", 1, 12, None, True, ""),
-        ],
-        "inland_sea": [
-            ("Enclosed sea area", "inland_sea_area_mkm2", 1, .35, None, True, "M km²"),
-            ("Dominant containing landmass", "largest_land_share", 100, 45, None, False, "%"),
-        ],
-        "twin_hemispheres": [
-            ("Major continents", "major_continent_count", 1, 2, 3, True, ""),
-            ("Second-to-first mass ratio", "twin_mass_ratio", 100, 52, None, True, "%"),
-            ("Primary separation", "primary_separation_deg", 1, 55, None, False, "°"),
-        ],
-        "ice_age": [
-            ("High-latitude land available for ice sheets", "high_latitude_land_share", 100, 14, None, True, "%"),
-        ],
-        "tropical": [
-            ("Land inside the tropics", "tropical_land_share", 100, 30, None, True, "%"),
-        ],
-        "balanced": [
-            ("Major continent variety", "major_continent_count", 1, 3, 7, False, ""),
-            ("No overwhelming landmass", "largest_land_share", 100, None, 82, False, "%"),
-        ],
-    }
-    return [{"label": label, "metric": metric, "multiplier": multiplier,
-             "low": low, "high": high, "hard": hard, "unit": unit,
-             "target": _range_target(low, high, unit), "scored": True,
-             "source": "topology", "mode": "must" if hard else "prefer"}
-            for label, metric, multiplier, low, high, hard, unit
-            in rows.get(archetype, rows["balanced"])]
+    return _topology_checks(archetype)
 
 
 def _authored_continent_count(brief: Dict[str, Any]) -> bool:
@@ -172,23 +299,27 @@ def _authored_continent_count(brief: Dict[str, Any]) -> bool:
                for rule in brief.get(mode, []) or [])
 
 
+def _contract(checks: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Pass, status and score of a list of measured checks."""
+    scored = [item for item in checks if item["scored"]]
+    review = [item for item in checks if not item["scored"]]
+    passed = all(item["passed"] for item in scored if item["hard"])
+    weighted = sum(1.0 if item["passed"] else 0.0 for item in scored) / max(len(scored), 1)
+    return {
+        "passed": passed,
+        "fully_evaluated": not review,
+        "review_required_count": len(review),
+        "status": ("match" if passed and weighted == 1 and not review
+                   else "review" if passed and review
+                   else "near" if weighted >= 0.5 else "miss"),
+        "score": round(weighted * 100, 1),
+        "checks": _unique_ids(checks),
+    }
+
+
 def evaluate_topology(archetype: str, metrics: Dict[str, Any]) -> Dict[str, Any]:
     """Evaluate the measurable promise made by a topology archetype."""
-    checks = [{**spec, **_check(spec["label"],
-                               metrics[spec["metric"]] * spec["multiplier"],
-                               spec["low"], spec["high"], spec["hard"], spec["unit"])}
-              for spec in topology_check_specs(archetype)]
-
-    hard = [item for item in checks if item["hard"]]
-    passed = all(item["passed"] for item in hard)
-    weighted = sum(1.0 if item["passed"] else 0.0 for item in checks) / max(len(checks), 1)
-    return {
-        "archetype": archetype,
-        "passed": passed,
-        "status": "match" if passed and weighted == 1 else ("near" if weighted >= 0.5 else "miss"),
-        "score": round(weighted * 100, 1),
-        "checks": checks,
-    }
+    return {"archetype": archetype, **_contract(_topology_checks(archetype, metrics))}
 
 
 #: A smooth coast is a coast_complexity of at most 18. The search measures
@@ -198,16 +329,18 @@ def evaluate_topology(archetype: str, metrics: Dict[str, Any]) -> Dict[str, Any]
 #: The words are still read, so the vocabulary knows them and a broken coast
 #: is not mistaken for one, but the check is left to the author rather than
 #: counted.
-SMOOTH_COAST = ("smooth coast", "simple coast", "few harbours", "few harbors",
-                "unbroken coast")
+SMOOTH_COAST = ("smooth coast", "smooth coastline", "simple coast",
+                "simple coastline", "few harbours", "few harbors",
+                "unbroken coast", "unbroken coastline")
 UNMEASURED_RULES = {
     SMOOTH_COAST: ("The candidate search can't measure a smooth coast at its "
                    "preview size, where every coastline is a staircase of "
                    "cells."),
 }
 
-#: What a Must-have or Avoid line can say that the seed search can actually
-#: measure. Each row is (phrases, (metric, minimum, maximum, unit), remedy).
+#: What a Must-have, Prefer or Avoid line can say that the seed search can
+#: actually measure. Each row is (phrases, (metric, minimum, maximum, unit),
+#: complaint).
 #:
 #: The structural preview measures eighteen things about a candidate world,
 #: and ten phrase families used to reach them: everything else an author
@@ -215,10 +348,17 @@ UNMEASURED_RULES = {
 #: measurement was sitting right there. Order matters — the first row whose
 #: phrase appears wins — so the specific sits above the general.
 #:
+#: A phrase is matched as whole words (a plural too): "tropical" used to be
+#: found inside "subtropical deserts" and asked for a tropical world. Most
+#: phrases name a feature, and its range says what having it measures. The
+#: feature is wanted under Must have and Prefer, and its complement is wanted
+#: under Avoid or after a negating word ("no inland sea", "not far apart").
+#:
 #: The third element marks a phrase that is *already* a complaint — "one
-#: round blob", "too much polar land". Its spec is the remedy, so the
-#: avoid-mode flip below leaves it alone; every other phrase names a feature
-#: and flips to its complement when it appears under Avoid.
+#: round blob", "too much polar land" — so its range is the remedy in every
+#: mode, and neither Avoid nor a negation turns it back into a demand. Plain
+#: feature words used to sit in those rows ("polar land", "mostly land",
+#: "overwhelming landmass"), so a Must have of polar land asked for less of it.
 RULE_PHRASES = (
     (("inner sea", "inland sea", "enclosed sea", "landlocked sea"),
      ("inland_sea_area_mkm2", 0.35, None, "M km²"), False),
@@ -227,16 +367,19 @@ RULE_PHRASES = (
     (("few islands", "no islands", "without islands"),
      ("island_count", None, 4, ""), False),
     (SMOOTH_COAST, ("coast_complexity", None, 18, ""), False),
-    (("broken coast", "complex coast", "many harbours", "many harbors",
-      "fjord", "ragged coast", "indented coast"),
+    (("broken coast", "broken coastline", "complex coast", "complex coastline",
+      "many harbours", "many harbors", "fjord", "fjorded", "fjordland",
+      "ragged coast", "ragged coastline", "indented coast",
+      "indented coastline"),
      ("coast_complexity", 30, None, ""), False),
-    (("long coastline", "much coast", "coast everywhere", "endless shore"),
+    (("long coastline", "much coast", "much coastline", "coast everywhere",
+      "endless shore"),
      ("coastline_thousand_km", 260, None, " thousand km"), False),
     (("twin continent", "two great lands", "rival continent",
       "matched continents", "a second continent"),
      ("twin_mass_ratio", 0.52, None, ""), False),
     (("great continent", "single continent", "pangaea", "supercontinent",
-      "one landmass"),
+      "one landmass", "overwhelming landmass"),
      ("largest_land_share", 0.82, None, ""), False),
     (("northern frontier", "polar frontier", "glaciated frontier",
       "high latitude land", "arctic land"),
@@ -264,124 +407,155 @@ RULE_PHRASES = (
      ("primary_separation_deg", None, 45, "°"), False),
     (("many landmasses", "fragmented world", "broken world"),
      ("land_component_count", 14, None, ""), False),
-    (("round blob", "one blob", "overwhelming landmass", "one round"),
+    (("round blob", "one blob"),
      ("largest_land_share", None, 0.82, ""), True),
-    (("too much polar", "polar land", "ice-covered poles"),
+    (("too much polar",),
      ("polar_land_share", None, 0.28, ""), True),
-    (("too much land", "mostly land", "land-locked world"),
+    # A tenth of the land beyond the polar circles: Earth has about 13%,
+    # mostly Antarctica, and one candidate in five has this much.
+    (("polar land", "ice-covered poles"),
+     ("polar_land_share", 0.10, None, ""), False),
+    (("too much land",),
      ("land_fraction", None, 0.42, ""), True),
+    (("mostly land", "land-locked world"),
+     ("land_fraction", 0.42, None, ""), False),
 )
 
 
-def author_rule_spec(rule: Any, mode: str) -> Dict[str, Any]:
-    """Describe a check before search, without pretending to measure a world."""
+def _phrase_pattern(phrase: str) -> "re.Pattern[str]":
+    words = _normalised(phrase).split()
+    return re.compile(r"\b" + r"\s+".join(map(re.escape, words)) + r"(?:s|es)?\b")
+
+
+_RULE_PATTERNS = tuple(tuple(_phrase_pattern(term) for term in terms)
+                       for terms, _spec, _complaint in RULE_PHRASES)
+
+#: "not" and its kin, which the thesis reader's negation does not list (it
+#: reads "not many" as one phrase). Up to two words may sit between.
+_NOT = re.compile(r"\b(?:not|nor|neither|isn't|aren't|wasn't|don't|doesn't|"
+                  r"no longer)\b(?:\s+[a-z']+){0,2}\s*$")
+
+
+def rule_phrase_row(text: Any) -> Tuple[int, Any, str] | None:
+    """The first phrase row a rule's words reach: ``(row, match, words)``."""
+    words = _normalised(text)
+    for index, patterns in enumerate(_RULE_PATTERNS):
+        for pattern in patterns:
+            match = pattern.search(words)
+            if match:
+                return index, match, words
+    return None
+
+
+def _negated(words: str, match: Any) -> bool:
+    """Whether a negating word comes just before the phrase: the thesis
+    reader's own list ("no", "few", "without", ...) and "not"."""
+    from .brief import _negated as thesis_negated
+    if thesis_negated(words, match):
+        return True
+    return bool(_NOT.search(words[max(0, match.start() - 40):match.start()]))
+
+
+def _rule_identity(rule: Any) -> str:
+    """The words a rule is identified by. A metric rule's bounds are part of
+    them, so two metric rules on one measurement are two checks."""
+    text = rule_text(rule)
+    if isinstance(rule, dict) and rule.get("metric"):
+        bounds = " ".join(f"{key}={rule.get(key)}" for key in ("metric", "min", "max"))
+        return f"{text} {bounds}".strip()
+    return text
+
+
+def _author_check(rule: Any, mode: str, metrics: Any = None
+                  ) -> Dict[str, Any]:
+    """One author rule as a check; measured when ``metrics`` are given."""
     text = rule_text(rule)
     lowered = text.lower()
     hard = mode in ("must", "avoid")
-    label_prefix = "Avoid: " if mode == "avoid" else ""
-    base = {"label": label_prefix + (text or "Unnamed author constraint"),
-            "hard": hard, "source": "author", "mode": mode}
+    identity = _rule_identity(rule)
+    label = text or "Unnamed author constraint"
+    # Unread words have only their label to say what was asked, and under
+    # Avoid that is the opposite of the words, so the label says Avoid.
+    unread_label = ("Avoid: " if mode == "avoid" else "") + label
     band = continent_band(rule)
     if band is not None:
-        spec = {**base, "metric": "major_continent_count",
-                "count_band": list(band), "count_target": band_target(band),
-                "target": ("not " if mode == "avoid" else "")
-                          + continent_rule(band),
-                "method": CONTINENT_METHOD, "scored": True}
-        if band[0] == band[1]:
-            spec["expected_count"] = band[0]
-        return spec
+        check = _new_check(
+            "count", mode, hard, label, identity, metric="major_continent_count",
+            low=band[0], high=band[1],
+            target=("not " if mode == "avoid" else "") + continent_rule(band),
+            aim=band_target(band), method=CONTINENT_METHOD)
+        return _measure(check, metrics)
     if isinstance(rule, dict) and rule.get("metric"):
         metric = str(rule["metric"])
         low, high = rule.get("min"), rule.get("max")
         if (metric not in SCALAR_METRICS or (low is None and high is None)
                 or any(bound is not None and (not isinstance(bound, (int, float))
                        or not math.isfinite(bound)) for bound in (low, high))):
-            return {**base, "target": "author review", "scored": False,
-                    "requires_author_review": True}
-        unit = str(rule.get("unit") or "")
-        label = str(rule.get("label") or metric.replace("_", " ").title())
-        return {**base, "label": label, "metric": metric, "low": low, "high": high,
-                "unit": unit, "multiplier": 1, "scored": True,
-                "target": _range_target(low, high, unit)}
+            return _new_check("unread", mode, hard, unread_label, identity)
+        check = _new_check("range", mode, hard,
+                           str(rule.get("label") or metric.replace("_", " ").title()),
+                           identity, metric=metric, low=low, high=high,
+                           unit=str(rule.get("unit") or ""))
+        return _measure(check, metrics)
 
-    specs = []
-    remedy = False
+    found = None
     # A longer continent request is not satisfied by one smaller clause in it.
-    if "continent" in lowered and re.search(r"\b" + NUMBER, lowered):
-        pass
-    else:
-        for terms, spec, is_remedy in RULE_PHRASES:
-            if any(term in lowered for term in terms):
-                if terms in UNMEASURED_RULES:
-                    return {**base, "target": "author review", "scored": False,
-                            "requires_author_review": True,
-                            "unmeasured": UNMEASURED_RULES[terms]}
-                specs, remedy = [spec], is_remedy
-                break
-
-    if not specs:
-        return {**base, "target": "author review", "scored": False,
-                "requires_author_review": True}
-    metric, low, high, unit = specs[0]
-    multiplier = 100 if metric.endswith("_share") or metric in ("twin_mass_ratio", "land_fraction") else 1
-    if multiplier == 100:
+    if not ("continent" in lowered and re.search(r"\b" + NUMBER, lowered)):
+        found = rule_phrase_row(text)
+    if found is None:
+        return _new_check("unread", mode, hard, unread_label, identity)
+    index, match, words = found
+    terms, (metric, low, high, unit), complaint = RULE_PHRASES[index]
+    if terms in UNMEASURED_RULES:
+        return _new_check("unread", mode, hard, unread_label, identity,
+                          unmeasured=UNMEASURED_RULES[terms])
+    scale = 100 if metric.endswith("_share") or metric in ("twin_mass_ratio", "land_fraction") else 1
+    if scale == 100:
         low = low * 100 if low is not None else None
         high = high * 100 if high is not None else None
         unit = "%"
-    if mode == "avoid" and not remedy:
-        # Avoiding a feature is requiring its complement, whichever side of
-        # the range the phrase was written on: "many islands" becomes a
-        # ceiling, "a deep trench" becomes a floor. Counts are whole, so
-        # their complement steps one past the bound.
+    if not complaint and (mode == "avoid") != _negated(words, match):
+        # Avoiding a feature, or asking for it with "no" or "not" in front,
+        # is requiring its complement, whichever side of the range the
+        # phrase was written on: "many islands" becomes a ceiling, "a deep
+        # trench" becomes a floor. Avoiding "no inland sea" asks for one.
+        # Counts are whole, so their complement steps one past the bound.
         step = 1 if metric in COUNT_METRICS else 0
         low, high = (None if high is None else high + step,
                      None if low is None else low - step)
-    return {**base, "metric": metric, "low": low, "high": high, "unit": unit,
-            "multiplier": multiplier, "scored": True,
-            "target": _range_target(low, high, unit)}
+    check = _new_check("range", mode, hard, label, identity, metric=metric,
+                       low=low, high=high, unit=unit)
+    return _measure(check, metrics, scale)
 
 
-def _author_rule_check(rule: Any, metrics: Dict[str, Any], mode: str
-                       ) -> Dict[str, Any]:
-    spec = author_rule_spec(rule, mode)
-    if not spec["scored"] or spec.get("metric") not in metrics:
-        return {**spec, "value": None, "passed": None, "scored": False,
-                "target": "author review", "requires_author_review": True}
-    value = float(metrics[spec["metric"]])
-    if "count_band" in spec:
-        low, high = spec["count_band"]
-        # How far outside the band, so a search that cannot hit thirty can
-        # still prefer twenty-eight to nine.
-        gap = max(0.0, low - value, value - high)
-        passed = gap == 0.0
-        if mode == "avoid":
-            passed = not passed
-        return {**spec, "value": value, "passed": passed, "count_gap": gap,
-                "actual": f"{value:g} major continent{'s' if value != 1 else ''}"}
-    checked = _check(spec["label"], value * spec["multiplier"],
-                     spec["low"], spec["high"], spec["hard"], spec["unit"])
-    return {**spec, **checked}
+def author_rule_spec(rule: Any, mode: str) -> Dict[str, Any]:
+    """Describe a check before search, without pretending to measure a world."""
+    return _author_check(rule, mode)
+
+
+def _author_checks(brief: Dict[str, Any], metrics: Any = None
+                   ) -> List[Dict[str, Any]]:
+    return [_author_check(rule, mode, metrics)
+            for key, mode in _BRIEF_MODES for rule in brief.get(key, []) or []]
 
 
 def describe_brief_contract(brief: Dict[str, Any]) -> Dict[str, Any]:
-    checks = [author_rule_spec(rule, mode)
-              for key, mode in (("must_have", "must"), ("prefer", "prefer"), ("avoid", "avoid"))
-              for rule in brief.get(key, []) or []]
-    counts = {tuple(check["count_band"]) for check in checks
-              if check["mode"] == "must" and "count_band" in check}
-    avoided = {tuple(check["count_band"]) for check in checks
-               if check["mode"] == "avoid" and "count_band" in check}
+    archetype = (brief.get("topology") or {}).get("archetype", "balanced")
+    topology = _topology_checks(archetype,
+                                authored_count=_authored_continent_count(brief))
+    checks = _author_checks(brief)
+    _unique_ids(topology + checks)
+    counts = {(check["low"], check["high"]) for check in checks
+              if check["mode"] == "must" and check["kind"] == "count"}
+    avoided = {(check["low"], check["high"]) for check in checks
+               if check["mode"] == "avoid" and check["kind"] == "count"}
     conflicts = []
     if len(counts) > 1:
         conflicts.append("Different exact continent counts cannot all be must-haves. Keep one count.")
     if counts & avoided:
         conflicts.append("The same continent count is required and avoided. Choose which rule to keep.")
-    topology = topology_check_specs((brief.get("topology") or {}).get("archetype", "balanced"))
-    if _authored_continent_count(brief):
-        topology = [check for check in topology
-                    if check["label"] not in _SILHOUETTE_COUNT_CHECKS]
     return {"checks": checks, "topology_checks": topology, "conflicts": conflicts,
+            "check_schema": CHECK_SCHEMA_VERSION,
             # What "islands" counts, so a candidate card can say it.
             "island_definition": ISLAND_DEFINITION,
             "note": "The search also checks each world has the land shape you picked. Climate and story details it can't measure are left for you to judge."}
@@ -389,45 +563,21 @@ def describe_brief_contract(brief: Dict[str, Any]) -> Dict[str, Any]:
 
 def saved_continent_checks(brief: Dict[str, Any], count: int) -> List[Dict[str, Any]]:
     """Recheck supported counts against the saved world's own landmasses."""
-    return [{**_author_rule_check(rule, {"major_continent_count": count}, mode),
-             "basis": "saved_simulation", "method": "Connected landmasses of at least 2 million km² in this saved simulation."}
-            for key, mode in (("must_have", "must"), ("prefer", "prefer"), ("avoid", "avoid"))
-            for rule in brief.get(key, []) or [] if continent_band(rule) is not None]
+    checks = [{**_author_check(rule, mode, {"major_continent_count": count}),
+               "basis": "saved_simulation", "method": SAVED_CONTINENT_METHOD}
+              for key, mode in _BRIEF_MODES
+              for rule in brief.get(key, []) or [] if continent_band(rule) is not None]
+    return _unique_ids(checks)
 
 
 def evaluate_brief_contract(brief: Dict[str, Any], metrics: Dict[str, Any]
                             ) -> Dict[str, Any]:
     """Combine the archetype promise with measurable author constraints."""
     archetype = (brief.get("topology") or {}).get("archetype", "balanced")
-    contract = evaluate_topology(archetype, metrics)
-    checks = list(contract["checks"])
-    # A silhouette's own continent count is its default, not the author's
-    # word. Asked for thirty, a balanced world's "three to seven" would mark
-    # every seed that has thirty as only a near match.
-    if _authored_continent_count(brief):
-        checks = [item for item in checks
-                  if item.get("label") not in _SILHOUETTE_COUNT_CHECKS]
-    for mode in ("must_have", "prefer", "avoid"):
-        check_mode = {"must_have": "must", "prefer": "prefer", "avoid": "avoid"}[mode]
-        for rule in brief.get(mode, []) or []:
-            checks.append(_author_rule_check(rule, metrics, check_mode))
-    scored = [item for item in checks if item.get("scored", True)]
-    review_checks = [item for item in checks if not item.get("scored", True)]
-    hard = [item for item in scored if item.get("hard")]
-    passed = all(item["passed"] for item in hard)
-    weighted = sum(1.0 if item["passed"] else 0.0 for item in scored) / max(len(scored), 1)
-    fully_evaluated = not review_checks
-    contract.update(
-        passed=passed,
-        fully_evaluated=fully_evaluated,
-        review_required_count=len(review_checks),
-        status=("match" if passed and weighted == 1 and fully_evaluated
-                else "review" if passed and review_checks
-                else "near" if weighted >= 0.5 else "miss"),
-        score=round(weighted * 100, 1),
-        checks=checks,
-    )
-    return contract
+    checks = _topology_checks(archetype, metrics,
+                              authored_count=_authored_continent_count(brief))
+    checks += _author_checks(brief, metrics)
+    return {"archetype": archetype, **_contract(checks)}
 
 
 def _avoid_text(avoid_rules: Any) -> str:

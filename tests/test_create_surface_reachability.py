@@ -548,7 +548,7 @@ def test_a_finished_search_shows_what_it_found():
     # The step's heading names the set, so it is what stays in view.
     assert "create-candidates-title" in body
     roll = CANDIDATE_RESULTS[CANDIDATE_RESULTS.index("async function search"):]
-    roll = roll[:roll.index("function contractBadge")]
+    roll = roll[:roll.index("function contractStamp")]
     assert "reveal();" in roll
 
 

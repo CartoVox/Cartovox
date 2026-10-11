@@ -68,8 +68,9 @@ def test_thesis_check_survives_reload_and_is_measured_in_the_real_shortlist(atla
     assert data['budget'] == 24 and len(data['results']) == 12
     passed = []
     for candidate in data['results']:
-        check = next(row for row in candidate['contract']['checks'] if 'expected_count' in row)
-        assert check['expected_count'] == 3
+        check = next(row for row in candidate['contract']['checks'] if row['kind'] == 'count')
+        assert (check['low'], check['high'], check['aim']) == (3, 3, 3)
+        assert check['value'] == candidate['metrics']['major_continent_count']
         assert check['passed'] == (candidate['metrics']['major_continent_count'] == 3)
         passed.append(candidate['contract']['passed'])
     assert passed == sorted(passed, reverse=True)

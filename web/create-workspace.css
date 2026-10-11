@@ -2473,6 +2473,12 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   font: normal 400 var(--text-xs)/1.35 var(--mono);
 }
 
+/* Must, Prefer or Avoid before each check's words. */
+:where(body.create-workspace-ready) #tab-explorer .create-choose-checks .check-mode {
+  color: var(--ink-3);
+  font: 500 var(--text-xs)/1.35 var(--mono);
+}
+
 :where(body.create-workspace-ready) #tab-explorer .create-choose-stories {
   display: grid;
   gap: var(--space-1);

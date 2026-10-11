@@ -13,7 +13,7 @@ from typing import Any, Dict, Iterable, List, Sequence
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from .metrics import shape_distance
+from .metrics import evaluate_topology, shape_distance
 from .preview import generate_preview
 
 
@@ -53,6 +53,15 @@ def _matches_preset(contract: Dict[str, Any]) -> bool:
     if "status" in contract:
         return contract.get("status") == "match"
     return bool(contract.get("passed", True))
+
+
+def judged_against_preset(preview: Dict[str, Any], preset: str) -> Dict[str, Any]:
+    """A structural preview with its preset's own land-shape promise judged.
+
+    The preview itself no longer carries one: the search judges every seed
+    against the author's brief instead, and threw the preview's away.
+    """
+    return {**preview, "contract": evaluate_topology(preset, preview.get("metrics") or {})}
 
 
 def warnings_for_preview(preview: Dict[str, Any]) -> List[str]:
@@ -263,8 +272,9 @@ def run_audit(seeds: Iterable[int], *, preset: str = "balanced",
     if not seed_list:
         raise ValueError("at least one seed is required")
     previews = [
-        generate_preview(seed, preset=preset, width=width, height=height,
-                         include_image=True)
+        judged_against_preset(
+            generate_preview(seed, preset=preset, width=width, height=height,
+                             include_image=True), preset)
         for seed in seed_list
     ]
     analysis = analyze_previews(previews)

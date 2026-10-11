@@ -80,7 +80,8 @@ def test_saved_story_mismatch_is_visible_beside_the_thesis():
       const controller=worldDashboard.create({document,state:{activeWorldId:'world_1'},escapeHtml});
       controller.init();controller.render({name:'A world',brief:{thesis:'Three continents.'},
         manifest:{},summary:{},preview:{},stats:{},story_checks:[{
-          passed:false,actual:'5 major continents',target:'exactly 3 major continents'}]});
+          kind:'count',mode:'must',metric:'major_continent_count',passed:false,value:5,
+          label:'Three continents',target:'exactly 3 major continents'}]});
       process.stdout.write(JSON.stringify({html:dashboard.innerHTML}));
     """)
     assert 'Saved-world mismatch' in result['html']
