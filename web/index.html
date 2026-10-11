@@ -1651,9 +1651,6 @@
                 <p class="side-note" id="director-note"></p>
                 <div class="director-layout">
                   <section class="director-map-editor" aria-label="Tectonic intent map editor">
-                    <div class="director-map-head">
-                      <strong>Plate map</strong>
-                    </div>
                     <div class="director-map-toolbar" role="toolbar"
                          aria-label="Tectonic map tools">
                       <button type="button" class="director-map-tool" data-director-map-tool="select"
@@ -1677,6 +1674,10 @@
                     <svg id="director-map" class="director-map" viewBox="0 0 1000 500"
                          preserveAspectRatio="none" tabindex="0" role="group"
                          aria-label="World coordinate canvas for plate seeds and craton nuclei"></svg>
+                    <div class="director-settings">
+                      <div id="director-stages" class="director-stages"></div>
+                      <div id="director-problems" class="director-problems" aria-live="polite" hidden></div>
+                    </div>
                     <p id="director-map-status" class="director-map-status" aria-live="polite"></p>
                     <div class="brief-actions">
                       <button type="button" id="btn-director-check" class="btn btn-ghost btn-sm">Check before building</button>
@@ -1687,10 +1688,6 @@
                     </div>
                     <p id="director-apply-state" class="side-note" aria-live="polite">Draft matches the applied brief.</p>
                   </section>
-                  <div class="director-side">
-                    <div id="director-stages" class="director-stages"></div>
-                    <div id="director-problems" class="director-problems" aria-live="polite"></div>
-                  </div>
                 </div>
               </details>
             </section>

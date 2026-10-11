@@ -579,8 +579,59 @@
           && Number(state.candidateSelected) === Number(world?.seed);
       }
 
+      // Short geographic signatures, never inferred lore. Use the same
+      // island/coast thresholds as the measured story affordances, then
+      // favour a feature fewer members of this result set share.
+      function geographicFeatures(world) {
+        const facts = figureValues(world);
+        const features = [];
+        if (facts.largest !== null && facts.largest >= 70 && facts.largest <= 100) {
+          features.push('One dominant landmass');
+        }
+        if (facts.continents === 1) features.push('One major continent');
+        if (facts.islands !== null && facts.islands >= 18) features.push('Many substantial islands');
+        if (facts.coast !== null && facts.coast >= 35) features.push('Broken coastlines');
+        if (facts.seas !== null && facts.seas >= 3) features.push('Extensive inner seas');
+        if (facts.largest !== null && facts.largest > 0 && facts.largest <= 35
+            && facts.continents >= 3) features.push('No dominant landmass');
+        if (facts.continents !== null && facts.continents >= 5) features.push('Many major continents');
+        if (facts.islands !== null && facts.islands >= 0 && facts.islands <= 5) {
+          features.push('Few substantial islands');
+        }
+        if (facts.land !== null && facts.land >= 0 && facts.land < 25) features.push('Ocean-rich world');
+        if (facts.land !== null && facts.land > 50 && facts.land <= 100) features.push('Land-rich world');
+        return features;
+      }
+
+      function geographicSignature(world) {
+        const features = geographicFeatures(world);
+        if (features.length) {
+          const others = currentWorlds().filter(item => Number(item.seed) !== Number(world.seed))
+            .map(geographicFeatures);
+          const shared = feature => others.filter(items => items.includes(feature)).length;
+          return features.reduce((best, feature) => shared(feature) < shared(best) ? feature : best);
+        }
+        const facts = figureValues(world);
+        if (facts.land !== null && facts.land >= 0 && facts.land <= 100) {
+          return `${Math.round(facts.land)}% land coverage`;
+        }
+        return 'Geography not measured';
+      }
+
+      function cardWarning(contract) {
+        const missed = (contract.checks || []).filter(check =>
+          check.scored !== false && check.passed === false);
+        if (!missed.length && contract.passed !== false) return null;
+        return {
+          text: missed.length ? `${missed.length} check${missed.length === 1 ? '' : 's'} missed`
+            : 'Requirements missed',
+          tone: contract.passed === false || missed.some(check => check.hard) ? 'failed' : 'review',
+          detail: fitSummary(contract).detail,
+        };
+      }
+
       /* A card is one radio of the step's choice: the map, a short name,
-         three numbers and the fit. Clicking it chooses the world. Compare,
+         three numbers and a geographic signature. Clicking it chooses the world. Compare,
          the favourite star and the "…" menu sit beside the radio, never in
          it. Building is step 3's, so no card carries a build button. A note
          or a rejection is a mark with its words on hover, so every card in
@@ -591,7 +642,7 @@
         const checked = state.compareSeeds.has(Number(world.seed));
         const decision = state.candidateCuration[String(world.seed)] || {};
         const selected = isSelected(world);
-        const fit = fitSummary(contract);
+        const warning = cardWarning(contract);
         const facts = figures(world);
         const seed = escapeHtml(world.seed);
         const name = escapeHtml(candidateName(world));
@@ -609,6 +660,7 @@
                 ? `<img src="${thumbnail}" alt="">`
                 : '<span class="candidate-image-missing">Preview image expired</span>'}</span>
               <span class="candidate-name">${name}</span>
+              <span class="candidate-signature">${escapeHtml(geographicSignature(world))}</span>
               <span class="candidate-numbers">
                 <span><b>${escapeHtml(continents)}</b> <i data-short="cont.">${
                   continents === 1 ? 'continent' : 'continents'}</i></span>
@@ -616,10 +668,8 @@
                 <span data-tip="Share of the land in the largest landmass">largest <b>${
                   escapeHtml(facts.largest)}</b></span>
               </span>
-              ${distinctHook(world)
-                ? `<span class="candidate-hook">${escapeHtml(distinctHook(world))}</span>` : ''}
-              <span class="candidate-fit contract-badge ${fit.tone}"${fit.detail
-                ? ` data-tip="${escapeHtml(fit.detail)}"` : ''}>${escapeHtml(fit.text)}</span>
+              ${warning ? `<span class="candidate-fit contract-badge ${warning.tone}"${warning.detail
+                ? ` data-tip="${escapeHtml(warning.detail)}"` : ''}>${escapeHtml(warning.text)}</span>` : ''}
             </button>
             <button class="card-fav ${decision.favorite ? 'starred' : ''}"
                     type="button"
@@ -652,18 +702,6 @@
               : decision.note
                 ? `<p class="candidate-note" data-tip="${escapeHtml(decision.note)}" data-i18n="Note">Note</p>` : ''}
           </article>`;
-      }
-
-      /* The story hook that sets this world apart: the one fewest of the
-         others share. The brief drives the first hook, so it is usually the
-         same sentence on all twelve and says nothing about the choice. */
-      function distinctHook(world) {
-        const hooks = world?.story_affordances || [];
-        if (!hooks.length) return '';
-        const others = (currentWorlds() || []).filter(item => item !== world);
-        const shared = hook => others.filter(item =>
-          (item.story_affordances || []).includes(hook)).length;
-        return hooks.reduce((best, hook) => (shared(hook) < shared(best) ? hook : best));
       }
 
       /* The set on screen, as the grid shows it: filtered and sorted by the

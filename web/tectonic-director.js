@@ -72,6 +72,7 @@
         drag: null,
         suppressMapClick: false,
         preflight: null,
+        activeStage: null,
       };
       let initialized = false;
       let catalogPromise = null;
@@ -189,6 +190,7 @@
         director.preflight = null;
         const problems = doc.getElementById?.('director-problems');
         if (problems) problems.innerHTML = '';
+        updateStages();
       }
 
       function problemSubjects(kind) {
@@ -779,18 +781,76 @@
         }
       }
 
+      // These are collapsible controls, not a second sequence of steps.
+      // Keep the row mounted while switching so keyboard focus stays put.
+      function updateStages() {
+        const host = doc.getElementById?.('director-stages');
+        for (const button of host?.querySelectorAll?.('[data-director-stage]') || []) {
+          button.setAttribute('aria-expanded', String(
+            director.activeStage === button.dataset.directorStage));
+        }
+        for (const panel of host?.querySelectorAll?.('[data-director-stage-panel]') || []) {
+          panel.hidden = director.activeStage !== panel.dataset.directorStagePanel;
+        }
+        const problems = doc.getElementById?.('director-problems');
+        if (problems) {
+          problems.hidden = director.activeStage !== 'audit';
+          if (!director.preflight && !problems.textContent) {
+            problems.textContent = 'Not checked.';
+          }
+        }
+        const badge = doc.getElementById?.('director-conflict-count');
+        if (badge) {
+          const count = director.preflight?.problems?.length || 0;
+          badge.textContent = String(count);
+          badge.hidden = count === 0;
+        }
+      }
+
+      function openStage(id) {
+        director.activeStage = id;
+        updateStages();
+      }
+
       function render() {
         const host = doc.getElementById?.('director-stages');
         const catalog = director.catalog;
         if (!host || !catalog) return;
         clearRenderedListeners();
         host.innerHTML = '';
+        const navigation = doc.createElement('div');
+        navigation.className = 'director-stage-nav';
+        navigation.setAttribute('role', 'group');
+        navigation.setAttribute('aria-label', 'Tectonic settings');
+        host.appendChild(navigation);
+        const labels = { cratons: 'Shields', plates: 'Plates', margins: 'Margins',
+          hotspots: 'Hotspots', motion: 'Motion', audit: 'Conflicts' };
         catalog.stages.forEach((stage) => {
+          const toggle = doc.createElement('button');
+          toggle.type = 'button';
+          toggle.className = 'director-stage-toggle';
+          toggle.id = `director-stage-toggle-${stage.id}`;
+          toggle.dataset.directorStage = stage.id;
+          toggle.textContent = labels[stage.id] || stage.label;
+          toggle.setAttribute('aria-controls', `director-stage-${stage.id}${
+            stage.id === 'audit' ? ' director-problems' : ''}`);
+          listenRendered(toggle, 'click', () => openStage(
+            director.activeStage === stage.id ? null : stage.id));
+          if (stage.id === 'audit') {
+            const badge = doc.createElement('span');
+            badge.id = 'director-conflict-count';
+            badge.className = 'director-conflict-count';
+            badge.hidden = true;
+            toggle.appendChild(badge);
+          }
+          navigation.appendChild(toggle);
           const block = doc.createElement('section');
           block.className = 'director-stage';
+          block.id = `director-stage-${stage.id}`;
+          block.dataset.directorStagePanel = stage.id;
+          block.setAttribute('aria-labelledby', toggle.id);
           const head = doc.createElement('h5');
-          head.innerHTML = `<span class="director-step">${stage.step}</span> `
-            + escapeHtml(stage.label);
+          head.textContent = stage.label;
           // The stage's limit is the one thing its controls cannot say, so
           // it is the stage's hover note; what the stage does is its label.
           const limit = doc.createElement('p');
@@ -836,6 +896,7 @@
 
         const note = doc.getElementById?.('director-note');
         if (note) note.textContent = catalog.note;
+        updateStages();
         count();
         renderMap();
         updateDraftUI();
@@ -870,6 +931,7 @@
         checkAskedBy = null;
         const host = doc.getElementById?.('director-problems');
         if (!host) return null;
+        openStage('audit');
         const checkedDraft = cloneDocument(source);
         const version = ++checkVersion;
         host.textContent = 'Checking…';

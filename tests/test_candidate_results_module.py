@@ -139,7 +139,9 @@ def test_cards_curation_and_comparison_share_one_render_owner():
     assert 'class="candidate-pick"' in result["grid"]
     assert "candidate-generate" not in result["grid"]
     assert "#22" not in result["grid"] and "#11" not in result["grid"]
-    assert "1 of 1 active checks passed" in result["grid"]
+    assert "1 of 1 active checks passed" not in result["grid"]
+    assert result["grid"].count('class="candidate-signature"') == 2
+    assert "31% land coverage" in result["grid"]
     # The comparison is facts in rows, one column a candidate.
     assert "<table" in result["comparison"]
     assert result["comparison"].count('<th scope="col">') == 1
@@ -331,9 +333,39 @@ def test_hard_matches_sort_first_and_misses_show_actual_counts_from_the_search_s
     assert result['seeds'] == [11, 22]
     # The fit line says it missed; its tip says what, and what was wanted.
     assert 'Must-have missed: 5 major continents; wanted exactly 3 major continents' in result['html']
-    assert '0 of 1 active checks passed · missed' in result['html']
+    assert '1 check missed' in result['html']
     assert 'contract-badge failed' in result['html']
     assert 'from your description not applied' not in result['html']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_card_signatures_use_measured_geography_and_keep_unscored_checks_in_detail():
+    rows = [_candidate(index, 100) for index in range(6)]
+    rows[0]['metrics']['largest_land_share'] = .85
+    rows[1]['metrics']['island_count'] = 40
+    rows[2]['metrics'].update(island_count=40, coast_complexity=50)
+    rows[3]['metrics']['inland_sea_area_mkm2'] = 4
+    rows[4].update(metrics={}, stats={})
+    rows[5]['metrics'].update(largest_land_share=None, island_count=None,
+                              major_continent_count=None, coast_complexity=None,
+                              inland_sea_area_mkm2=None)
+    rows[5]['stats'] = {'land_fraction_pct': None}
+    rows[1]['contract']['checks'].append({
+        'scored': False, 'passed': False, 'label': 'An ancient rivalry'})
+    result = _run(f"""
+      const state={{candidateWorlds:{json.dumps(rows)},candidateCuration:{{}},compareSeeds:new Set()}};
+      const controller=candidateResults.create({{document,state,elements,escapeHtml}});
+      const cards=state.candidateWorlds.map(row=>controller.cardMarkup(row));
+      process.stdout.write(JSON.stringify({{cards, detail:controller.fitSummary(state.candidateWorlds[1].contract)}}));
+    """)
+    expected = ['One dominant landmass', 'Many substantial islands', 'Broken coastlines',
+                'Extensive inner seas', 'Geography not measured', 'Geography not measured']
+    for card, signature in zip(result['cards'], expected):
+        assert f'class="candidate-signature">{signature}</span>' in card
+        assert 'candidate-fit' not in card
+        assert 'A coast' not in card  # narrative affordances stay in the detail panel
+    assert '1 to judge' in result['detail']['text']
+    assert 'An ancient rivalry' in result['detail']['detail']
 
 
 def test_app_commands_use_injected_controllers():

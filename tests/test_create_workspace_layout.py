@@ -453,6 +453,86 @@ def test_the_search_ends_the_summary_and_the_bar(page, width, height, text_scale
     assert page.locator(status).text_content() == ""
 
 
+@pytest.mark.parametrize('width,height,theme,scale', [
+    (1440, 900, 'cartovox-dark', 1),
+    (1280, 720, 'parchment-light', 1),
+    (1280, 720, 'cartovox-dark', 1.25),
+    (800, 900, 'parchment-light', 1),
+])
+def test_tectonic_settings_open_below_the_full_width_drawing(browser, tmp_path, width, height, theme, scale):
+    from world.tectonic_director import catalog
+
+    page = _open(browser, width=width, height=height)
+    try:
+        page.evaluate("([theme, scale]) => { document.documentElement.dataset.appTheme = theme; "
+                      "document.documentElement.dataset.textScale = scale; "
+                      "document.documentElement.style.setProperty('--text-scale', scale); }", [theme, scale])
+        for script in ('shared-helpers.js', 'map-geometry.js', 'tectonic-director.js'):
+            page.add_script_tag(path=str(WEB / script))
+        page.evaluate("""catalog => {
+          window.director = AtlasTectonicDirector.create({document, window,
+            storage: window.localStorage, mapGeometry: AtlasMapGeometry,
+            escapeHtml: text => String(text).replaceAll('<', '&lt;'),
+            fetch: async url => ({ok:true, json:async()=> url.endsWith('/preflight')
+              ? {empty:false, intent:{plates:[]}, problems:[{message:'Check this margin', severity:'impossible'}]}
+              : catalog})});
+          window.director.init();
+        }""", catalog())
+        page.locator('#brief-tab-tectonics').click()
+        toggles = page.locator('[data-director-stage]')
+        assert toggles.count() == 6
+        assert page.locator('[data-director-stage-panel]:visible').count() == 0
+        canvas = _rect(page, '#director-map')
+        layout = _rect(page, '.director-layout')
+        navigation = _rect(page, '.director-stage-nav')
+        assert canvas['width'] >= layout['width'] - 2
+        assert navigation['y'] >= canvas['y'] + canvas['height']
+        page.screenshot(path=str(tmp_path / 'tectonics-collapsed.png'))
+        # Every section is reachable with the keyboard; switching/collapsing
+        # leaves the drawing's dimensions unchanged.
+        for toggle in toggles.all():
+            toggle.focus()
+            toggle.press('Enter')
+            assert toggle.get_attribute('aria-expanded') == 'true'
+            assert page.locator('[data-director-stage-panel]:visible').count() == 1
+            assert _rect(page, '#director-map')['width'] == canvas['width']
+            assert page.evaluate('document.activeElement.dataset.directorStage') == toggle.get_attribute('data-director-stage')
+            toggle.press('Enter')
+            assert page.locator('[data-director-stage-panel]:visible').count() == 0
+        # Drawing, draft checks, apply and undo still use the original state.
+        page.locator('[data-director-map-tool="plate"]').click()
+        page.locator('#director-map').click(position={'x':canvas['width'] / 2, 'y':canvas['height'] / 2})
+        assert page.evaluate('director.state().plates.length') == 1
+        page.locator('#btn-director-undo').click()
+        assert page.evaluate('director.state().plates.length') == 0
+        page.locator('[data-director-stage="hotspots"]').click()
+        page.get_by_role('button', name='Add hotspot', exact=True).click()
+        row = page.locator('#director-stage-hotspots .director-row')
+        row.locator('input[type=number]').nth(0).fill('15')
+        row.locator('input[type=number]').nth(0).press('Tab')
+        row.locator('input[type=number]').nth(1).fill('30')
+        row.locator('input[type=number]').nth(1).press('Tab')
+        page.locator('#btn-director-apply').click()
+        assert page.evaluate('director.payload().hotspots[0].lat') == 15
+        assert page.locator('[data-director-stage="audit"]').get_attribute('aria-expanded') == 'true'
+        assert page.locator('#director-conflict-count').inner_text() == '1'
+        assert 'Check this margin' in page.locator('#director-problems').inner_text()
+        page.locator('[data-director-stage="hotspots"]').click()
+        assert page.locator('#director-problems').is_hidden()
+        assert row.locator('input[type=number]').nth(0).input_value() == '15'
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.script_errors == []
+        page.screenshot(path=str(tmp_path / 'tectonics-expanded.png'))
+        # Editing invalidates both the report and its compact warning count.
+        row.locator('input[type=number]').nth(0).fill('16')
+        row.locator('input[type=number]').nth(0).press('Tab')
+        page.locator('[data-director-stage="audit"]').click()
+        assert page.locator('#director-conflict-count').is_hidden()
+        assert page.locator('#director-problems').inner_text() == 'Not checked.'
+    finally:
+        page.close()
+
+
 def test_the_ways_around_the_brief_are_one_quiet_line_at_its_head(page):
     """The guide and Reset all are ways around the sheet, not what it is
     for: one line, quieter than the search. They carry a tone, never brass
@@ -1400,12 +1480,13 @@ def test_a_card_is_one_radio_of_the_choice_and_the_way_on_names_it(browser):
         # One tab stop in the group until a card is chosen.
         assert page.evaluate("""() => [...document.querySelectorAll('#seed-grid .candidate-pick')]
           .filter(pick => pick.tabIndex === 0).length""") == 1
-        # Map, a short name, three numbers and one fit line; no seed, and
+        # Map, a short name, three numbers and a geographic signature; no seed, and
         # nothing that builds.
         card = page.locator("#seed-grid .candidate-card").nth(2)
         assert card.locator(".candidate-name").inner_text() == "World C"
         assert card.locator(".candidate-numbers > span").count() == 3
-        assert card.locator(".candidate-fit").inner_text() == "1 of 1 active checks passed"
+        assert card.locator(".candidate-signature").is_visible()
+        assert card.locator(".candidate-fit").count() == 0
         assert "1002" not in card.inner_text()
         assert page.locator("#seed-grid .candidate-generate").count() == 0
         for kept in (".compare-choice", ".card-fav", ".candidate-more"):

@@ -886,6 +886,16 @@ recorded here before Delta V7 is released.
   Maps keep their full 2:1 shape and more space around them; the candidate pane
   scrolls to later rows while the action bar stays visible. Phones retain two
   columns, and hover previews move above or below a card when needed.
+- **See what sets each candidate apart.** Cards show a short description of
+  measured geography, such as a dominant landmass, substantial islands or
+  broken coastlines, alongside their existing statistics. Repeated passing
+  check counts move to the selected world's details; missed checks still
+  appear on the card. Selection, comparison and the three-column grid remain.
+- **More room to draw tectonics.** The plate map fills the editor's width.
+  Shields, Plates, Margins, Hotspots, Motion and Conflicts sit in a compact
+  row below it, with one collapsible section open at a time. Draft checks
+  open Conflicts and show a count when problems are found. Drawing, Undo,
+  Reset draft and Apply to brief keep their existing behaviour.
 - **Preview and build in one step.** Create now runs Describe → Candidates →
   Build. The chosen world and nearby candidates sit beside its seed, statistics,
   output choices and estimates, with Create always available in the footer.
@@ -1498,6 +1508,13 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- The tectonics layout and candidate descriptions passed focused controller,
+  browser layout, theme, reachability and feature-preservation checks. Browser
+  coverage includes keyboard section switching, enlarged text, drawing, Undo,
+  conflict reporting and Apply. A local application check exercised drawing
+  and applying plate seeds, plus a real candidate search in dark and parchment
+  themes. Public control contracts remain current; the full release gate was
+  not rerun for these changes.
 - The larger candidate grid and combined Build view passed focused layout,
   controller, reachability and feature-preservation checks. Browser coverage
   includes desktop and phone layouts, seed correction, imported-map previews,

@@ -1058,10 +1058,14 @@ body.create-workspace-ready {
   font-size: var(--text-sm);
 }
 
-/* Tectonics: the plate map large, its stages and problems beside it. */
+/* Tectonics: full-width drawing, with optional settings underneath. */
+:where(body.create-workspace-ready) #tab-explorer #brief-section-tectonics .director-panel > summary {
+  margin-bottom: 0;
+}
+
 :where(body.create-workspace-ready) #tab-explorer #brief-section-tectonics .director-layout {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: var(--space-4) var(--create-gutter);
 }
@@ -1073,14 +1077,59 @@ body.create-workspace-ready {
   background: transparent;
 }
 
-:where(body.create-workspace-ready) #tab-explorer #brief-section-tectonics .director-side {
+:where(body.create-workspace-ready) #tab-explorer #brief-section-tectonics .director-settings {
   display: grid;
   gap: var(--space-3);
   min-width: 0;
+  margin-top: var(--space-2);
 }
 
 :where(body.create-workspace-ready) #tab-explorer #brief-section-tectonics .director-stages {
   margin: 0;
+  gap: var(--space-2);
+}
+
+:where(body.create-workspace-ready) #tab-explorer .director-stage-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: var(--space-1);
+}
+
+:where(body.create-workspace-ready) #tab-explorer .director-stage-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  flex: 1 0 auto;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-2);
+  font: 500 var(--text-sm)/1.25 var(--sans);
+  cursor: pointer;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .director-stage-toggle:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+:where(body.create-workspace-ready) #tab-explorer .director-stage-toggle[aria-expanded="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+:where(body.create-workspace-ready) #tab-explorer .director-conflict-count:not([hidden]) {
+  padding: 0 var(--space-1);
+  color: var(--warning);
+  font: 600 var(--text-xs)/1.25 var(--mono);
+}
+
+:where(body.create-workspace-ready) #tab-explorer :is(.director-stage, .director-problems)[hidden] {
+  display: none;
 }
 
 /* Your world so far ------------------------------------------------------
@@ -1599,8 +1648,9 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   grid-template-areas:
     "map map"
     "name name"
-    "fit fit"
-    "numbers numbers";
+    "signature signature"
+    "numbers numbers"
+    "fit fit";
   align-items: baseline;
   gap: var(--space-1) var(--space-2);
   width: 100%;
@@ -1639,6 +1689,14 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   font: 600 var(--text-sm)/1.25 var(--sans);
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .candidate-signature {
+  grid-area: signature;
+  min-width: 0;
+  padding: 0 var(--space-2);
+  color: var(--ink-2);
+  font: 500 var(--text-sm)/1.3 var(--sans);
 }
 
 :where(body.create-workspace-ready) #tab-explorer .candidate-fit {
@@ -1682,36 +1740,6 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   font-style: normal;
 }
 
-/* The card's first story hook is supplementary; the side panel always
-   carries it when the result pane needs the space for maps and checks. */
-:where(body.create-workspace-ready) #tab-explorer .candidate-hook {
-  display: none;
-}
-}
-
-
-@media (min-width: 1100px) and (min-height: 860px) {
-@layer workspaces {
-
-  :where(body.create-workspace-ready) #tab-explorer .candidate-pick {
-    grid-template-areas:
-      "map map"
-      "name name"
-      "fit fit"
-      "numbers numbers"
-      "hook hook";
-  }
-
-  :where(body.create-workspace-ready) #tab-explorer .candidate-hook {
-    grid-area: hook;
-    display: block;
-    min-width: 0;
-    padding: 0 var(--space-2);
-    color: var(--ink-3);
-    font: 400 var(--text-xs)/1.4 var(--sans);
-  }
-}
-
 }
 
 @media (min-width: 900px) {
@@ -1724,11 +1752,9 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
 @container create-candidates (max-height: 680px) {
 @layer workspaces {
   :where(body.create-workspace-ready) #tab-explorer .candidate-pick {
-    grid-template-areas: "map map" "name name" "fit fit" "numbers numbers";
     row-gap: 2px;
     padding-bottom: var(--space-1);
   }
-  :where(body.create-workspace-ready) #tab-explorer .candidate-hook { display: none; }
 }
 }
 
