@@ -11,7 +11,9 @@ SCHEMA_VERSION = 1
 #: the world's own routing crosses, a channel needs the world's specific
 #: discharge, the world's rivers are drawn where their water runs, and salt
 #: pans are kept; realms, roads, city plans and sculpted ground follow.
-ALGORITHM = "cartovox-regional-refinement-v3"
+#: v4 (11 October 2026): each fine cell's biome is drawn on its own side of
+#: the 10 C polar line, as the world's classifier draws it.
+ALGORITHM = "cartovox-regional-refinement-v4"
 
 
 #: Refinement factors an author may choose. Sixteen is the county lens's:

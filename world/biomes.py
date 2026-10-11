@@ -61,6 +61,9 @@ WETLAND_CLASSES = ("marsh", "swamp", "bog", "salt_marsh", "mangrove")
 POLAR_WARMEST_C = 10.0
 #: The classes drawn only where no month reaches ``POLAR_WARMEST_C``.
 POLAR_CLASSES = ("tundra", "polar_desert", "ice_cap")
+#: Warm of the polar line, a coldest month below this (°C) is the boreal
+#: zone (taiga, cold steppe, cold desert) rather than the temperate one.
+BOREAL_COLDEST_C = -8.0
 #: Classes the classification draws on both sides of the line: bare rock
 #: above the tree line, and the wetlands a cool summer still grows (bog and
 #: salt marsh need a 5 °C summer, a marsh only standing water). Every other
@@ -81,12 +84,14 @@ def too_cold_to_farm_cells(warmest, biome_id=None):
     return cold
 
 
-def _on_side(biome_ids, polar):
+def on_polar_side(biome_ids, polar):
     """Whether each class is one the classification draws on the polar
-    (``polar`` true) or the warm side of the polar line."""
+    (``polar`` true) or the warm side of the polar line. ``polar`` is one
+    flag for every class, or a mask beside them, cell by cell (regional
+    refinement's fine cells, each with its own warmest month)."""
     ids = np.asarray(biome_ids)
     polar_class = np.isin(ids, list(_POLAR_CLASS_IDS))
-    return np.isin(ids, list(_EITHER_SIDE_IDS)) | (polar_class if polar else ~polar_class)
+    return np.isin(ids, list(_EITHER_SIDE_IDS)) | (polar_class == np.asarray(polar, dtype=bool))
 
 
 def smooth_biome_boundaries(grid, biome_id, mutable_land, passes=1, polar=None):
@@ -177,7 +182,7 @@ def fold_small_deserts(grid, biome_id, mutable_land, steppe_for, min_area_km2,
         ring = (labels[rows, cols] != component["id"]) & mutable[rows, cols] & ~desert[rows, cols]
         around = out[rows[ring], cols[ring]]
         if polar is not None:
-            around = around[_on_side(around, bool(np.mean(polar[cells[:, 0], cells[:, 1]]) > 0.5))]
+            around = around[on_polar_side(around, bool(np.mean(polar[cells[:, 0], cells[:, 1]]) > 0.5))]
         if around.size:
             winner = int(np.bincount(around).argmax())
         else:
@@ -253,7 +258,7 @@ def follow_painted(out, mutable, classes, class_ids, *, t_ann, t_hot, t_cold,
     """
     raster = np.asarray(classes)
     polar = t_hot < POLAR_WARMEST_C
-    boreal = ~polar & (t_cold < -8.0)
+    boreal = ~polar & (t_cold < BOREAL_COLDEST_C)
     tropical = t_cold >= 17.0
     temperate = ~polar & ~boreal & ~tropical
     idx = BIOME_INDEX
@@ -667,7 +672,7 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
 
     # ---- the tree ------------------------------------------------------
     polar = t_hot < POLAR_WARMEST_C
-    boreal = ~polar & (t_cold < -8.0)
+    boreal = ~polar & (t_cold < BOREAL_COLDEST_C)
     tropical = t_cold >= 17.0
     temperate = ~polar & ~boreal & ~tropical
 

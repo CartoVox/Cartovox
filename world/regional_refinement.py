@@ -33,8 +33,13 @@ checked against them:
 * **Biomes.** Each fine cell takes whichever biome of its parent cell and the
   eight around it has the climate closest to the fine cell's own (analogue
   downscaling). A boundary therefore moves to where the finer climate puts
-  it, but no biome the parent does not have nearby is invented. The one
-  exception is the tree line, which the fine relief genuinely resolves.
+  it, but no biome the parent does not have nearby is invented. The
+  exceptions are the two lines the fine relief genuinely resolves: the tree
+  line, and the 10 C polar line. A fine cell takes only a class drawn on
+  its own side of it, so no tundra or ice where its own warmest month
+  reaches 10 C and no forest, steppe or desert where none does; with none
+  within two parent cells it takes the classifier's class for that kind of
+  ground there (tundra or boreal forest, polar or cold desert).
 * **Settlements.** Each town stays in its parent cell and is placed on the
   best ground inside it: by a river if one runs there, on the gentlest
   slope, at the coast if it is a port.

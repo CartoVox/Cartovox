@@ -261,6 +261,53 @@ def test_a_refinement_the_world_has_moved_past_is_stale(parent, tmp_path):
     assert "refinement" not in data["projects"][0]
 
 
+def test_refined_biomes_keep_to_their_side_of_the_polar_line(tmp_path):
+    """Analogue downscaling gave each fine cell whichever class its parent
+    cell and the eight around it drew nearest its climate, so a valley under
+    tundra whose own warmest month reaches 10 °C stayed tundra and a ridge
+    in forest where none does stayed forest: 1.8% and 4.1% of the fine land
+    in windows across the line on the compact and Dim Star worlds. Each fine
+    cell now takes a class drawn on its own side, as the world's classifier
+    draws it. Here 36 tundra and 157 forest cells were across it."""
+    from world.biomes import EITHER_SIDE_CLASSES, POLAR_CLASSES
+    fields = _parent_fields()
+    land = fields["land"]
+    for key in ("temp_warmest", "temp_annual", "temp_coldest"):
+        fields[key] = (fields[key] - 8.0).astype(np.float32)   # the line in the uplands
+    biome = fields["biome_id"]
+    biome[land & (biome != BIOME_INDEX["alpine"]) & (fields["temp_warmest"] < 10.0)] = \
+        BIOME_INDEX["tundra"]
+    world = tmp_path / "world_polar"
+    world.mkdir()
+    np.savez_compressed(world / "world_data.npz", **fields)
+    (world / "world_config.json").write_text(json.dumps({
+        "seed": SEED, "width": WIDTH, "height": HEIGHT, "radius_km": 6100.0,
+        "sea_level_m": 0.0, "lapse_rate_c_per_km": 6.2,
+        "river_threshold_km2": 34000.0, "river_min_mean_discharge_m3s": 6.0}))
+    (world / "world_summary.json").write_text(json.dumps({
+        "cradles": [], "secondary_centres": [], "towns": []}))
+    (world / "world.json").write_text(json.dumps({"id": "world_polar", "name": "Polar"}))
+    result = rr.run(str(world), _bounds(-14.5, -3.5, 400), 4)
+    fine, warmest = result["biome_id"], result["temp_warmest"]
+    ground = result["land"] & ~result["lake"]
+    polar = np.isin(fine, [BIOME_INDEX[key] for key in POLAR_CLASSES])
+    warm_only = ~polar & ~np.isin(fine, [BIOME_INDEX[key] for key in EITHER_SIDE_CLASSES])
+    assert (ground & polar).sum() > 300 and (ground & warm_only).sum() > 2000
+    assert not (ground & polar & (warmest >= 10.0)).any()
+    assert not (ground & warm_only & (warmest < 10.0)).any()
+
+
+def test_a_fine_cell_with_no_class_on_its_side_nearby_takes_the_classifiers():
+    from world.regional_refinement_simulation import _polar_counterpart
+    picks = np.array([BIOME_INDEX[key] for key in (
+        "temperate_forest", "cold_desert", "tundra", "polar_desert", "tundra", "taiga")])
+    polar = np.array([True, True, False, False, False, True])
+    coldest = np.array([-20.0, -20.0, -12.0, -12.0, -3.0, -30.0])
+    assert [int(v) for v in _polar_counterpart(picks, polar, coldest)] == [
+        BIOME_INDEX[key] for key in ("tundra", "polar_desert", "taiga", "cold_desert",
+                                     "temperate_forest", "tundra")]
+
+
 def test_a_refinement_refuses_what_it_cannot_do(parent):
     from world.regional_projects import update_regional_projects
 

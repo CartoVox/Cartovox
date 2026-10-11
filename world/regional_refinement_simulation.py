@@ -380,8 +380,16 @@ def _lake_backwater(lake: np.ndarray, drainage: np.ndarray) -> np.ndarray:
 
 def _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain, fine_lat, rng,
                       pan=None):
-    """Analogue downscaling of the parent's biomes onto the fine climate."""
-    from .biomes import BIOME_INDEX
+    """Analogue downscaling of the parent's biomes onto the fine climate.
+
+    Each fine cell takes a class drawn on its own side of the polar line, as
+    the world's classifier and its smoothing do (biomes.on_polar_side): no
+    tundra, polar desert or ice where its own warmest month reaches 10 °C,
+    and no forest, steppe or desert where none does. The fine relief moves
+    the line as it moves the tree line: a valley under a tundra cell can
+    reach 10 °C and a ridge in a forest cell fall short of it.
+    """
+    from .biomes import BIOME_INDEX, POLAR_WARMEST_C, on_polar_side
 
     factor = window["factor"]
     shape = z.shape
@@ -407,8 +415,14 @@ def _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain, fine_la
     home_row = np.broadcast_to(home_row[:, None], shape)
     home_col = np.broadcast_to(home_col[None, :], shape)
 
+    warm, cold = climate.get("temp_warmest"), climate.get("temp_coldest")
+    polar = None if warm is None else np.asarray(warm) < POLAR_WARMEST_C
     best_cost = np.full(shape, np.inf)
     best = np.full(shape, -1, dtype=np.int64)
+    # The closest analogue on either side of the polar line: what a fine
+    # cell with no class on its own side nearby stands in for.
+    any_cost = np.full(shape, np.inf)
+    any_best = np.full(shape, -1, dtype=np.int64)
     log_rain = None if rain is None else np.log(np.maximum(rain, 1.0))
     for dy in (-1, 0, 1):
         for dx in (-1, 0, 1):
@@ -426,9 +440,27 @@ def _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain, fine_la
             if log_rain is not None and coarse_rain is not None:
                 cost = cost + ((log_rain - np.log(np.maximum(
                     coarse_rain[source_row, source_col], 1.0))) / ANALOGUE_LOG_RAIN) ** 2
+            closer = usable & (cost < any_cost)
+            any_cost = np.where(closer, cost, any_cost)
+            any_best = np.where(closer, candidate, any_best)
+            if polar is not None:
+                usable = usable & on_polar_side(candidate, polar)
             better = usable & (cost < best_cost)
             best_cost = np.where(better, cost, best_cost)
             best = np.where(better, candidate, best)
+    if polar is not None:
+        # Across the line from every class its parent cell and the eight
+        # around it draw, a fine cell looks one parent cell further for one
+        # drawn on its own side, and failing that takes the class the world
+        # draws there for the same kind of ground.
+        lost = land & (best < 0) & (any_best >= 0)
+        if lost.any():
+            wider = _best_excluding(coarse, home_row, home_col, fine_rows, fine_cols, factor,
+                                    fine_temp, coarse_temp, log_rain, coarse_rain,
+                                    first_land, water_classes, None, polar=polar, reach=2)
+            best = np.where(lost, wider, best)
+            still = lost & (best < 0)
+            best = np.where(still, _polar_counterpart(any_best, polar, cold), best)
 
     # The tree line is the one boundary the fine relief genuinely resolves.
     treeline = (float(getattr(cfg, "treeline_base_m", 4300.0))
@@ -440,14 +472,16 @@ def _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain, fine_la
         # neighbour, when the parent has one there.
         second = _best_excluding(coarse, home_row, home_col, fine_rows, fine_cols, factor,
                                  fine_temp, coarse_temp, log_rain, coarse_rain,
-                                 first_land, water_classes, BIOME_INDEX["alpine"])
+                                 first_land, water_classes, BIOME_INDEX["alpine"], polar=polar)
         best = np.where(below & (second >= 0), second, best)
     best = np.where(alpine, BIOME_INDEX["alpine"], best)
-    warm = climate.get("temp_warmest")
     if warm is not None:
         best = np.where(alpine & (warm < 0.0), BIOME_INDEX["ice_cap"], best)
     parent_block = coarse[home_row, home_col]
     best = np.where(land & (best < 0), np.maximum(parent_block, first_land), best)
+    if polar is not None:
+        best = np.where(land & ~on_polar_side(best, polar),
+                        _polar_counterpart(best, polar, cold), best)
 
     # Water: the sea by depth, as the world's own classifier does it.
     out = np.where(land, best, BIOME_INDEX["ocean"])
@@ -464,19 +498,44 @@ def _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain, fine_la
     return out.astype(np.int16)
 
 
+def _polar_counterpart(biome, polar, coldest=None):
+    """The class the world's classifier draws for the same kind of ground on
+    the other side of the polar line: a desert is a polar desert where no
+    month reaches 10 °C and a cold desert where one does; anything else is
+    tundra on the polar side and, on the warm side, forest of the zone the
+    coldest month puts it in (boreal below ``BOREAL_COLDEST_C``, temperate
+    above). Only for a fine cell with no class drawn on its own side within
+    two parent cells."""
+    from .biomes import BIOME_INDEX, BOREAL_COLDEST_C
+    dry = np.isin(biome, [BIOME_INDEX[key] for key in ("hot_desert", "cold_desert", "polar_desert")])
+    forest = (BIOME_INDEX["taiga"] if coldest is None else
+              np.where(np.asarray(coldest) < BOREAL_COLDEST_C,
+                       BIOME_INDEX["taiga"], BIOME_INDEX["temperate_forest"]))
+    return np.where(polar,
+                    np.where(dry, BIOME_INDEX["polar_desert"], BIOME_INDEX["tundra"]),
+                    np.where(dry, BIOME_INDEX["cold_desert"], forest))
+
+
 def _best_excluding(coarse, home_row, home_col, fine_rows, fine_cols, factor,
                     fine_temp, coarse_temp, log_rain, coarse_rain, first_land,
-                    water_classes, excluded):
+                    water_classes, excluded, polar=None, reach=1):
+    """The closest analogue among the parent cells within ``reach`` of each
+    fine cell's own, other than ``excluded`` and, given ``polar``, drawn on
+    the fine cell's side of the polar line."""
+    from .biomes import on_polar_side
     rows, cols = coarse.shape
     best_cost = np.full(home_row.shape, np.inf)
     best = np.full(home_row.shape, -1, dtype=np.int64)
-    for dy in (-1, 0, 1):
-        for dx in (-1, 0, 1):
+    for dy in range(-reach, reach + 1):
+        for dx in range(-reach, reach + 1):
             source_row = np.clip(home_row + dy, 0, rows - 1)
             source_col = np.clip(home_col + dx, 0, cols - 1)
             candidate = coarse[source_row, source_col]
-            usable = ((candidate >= first_land) & (candidate != excluded)
-                      & ~np.isin(candidate, list(water_classes)))
+            usable = (candidate >= first_land) & ~np.isin(candidate, list(water_classes))
+            if excluded is not None:
+                usable = usable & (candidate != excluded)
+            if polar is not None:
+                usable = usable & on_polar_side(candidate, polar)
             cost = ((fine_rows + 0.5 - (source_row + 0.5) * factor) ** 2
                     + (fine_cols + 0.5 - (source_col + 0.5) * factor) ** 2) / factor ** 2
             if fine_temp is not None and coarse_temp is not None:
