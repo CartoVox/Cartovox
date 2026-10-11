@@ -105,6 +105,14 @@ FAMINE_OPENING_SHARE = 0.01
 FAMINE_OPENING_FLOOR = 0.001
 #: The war hazard's multiplier is 1 + this times the famine's opening.
 FAMINE_OPENING_WEIGHT = 1.5
+#: Hunger on unclaimed ground is told by one event for each span of this many
+#: years of the run that has any: no realm records a famine there, and its
+#: provinces feed alone, so some of them go hungry in most years.
+UNCLAIMED_HUNGER_YEARS = 10
+#: The run's hunger deaths (half the food ledger's unmet need), and the part
+#: each kind of event tells: realms' famines, the hunger events on unclaimed
+#: ground, and none, for a realm's year of hunger under the famine threshold.
+HUNGER_LEDGER = {"total": 0.0, "in_famines": 0.0, "unclaimed": 0.0, "under_threshold": 0.0}
 #: Ground and shares of it are the history parcels', which leave lakes out,
 #: as the lore's realm territory shares do (measurements.LAND_BASIS).
 LAND_BASIS = MEASURED_LAND_BASIS
@@ -274,7 +282,7 @@ class Engine:
                           for pin in self.pins}
         self.stats: Dict[str, Any] = {"year": [], "realms": [], "max_share": [], "population": [],
                                             "transfers": [], "food_budget": [],
-                                            "hunger_deaths": {"total": 0.0, "unclaimed": 0.0, "in_famines": 0.0}}
+                                            "hunger_deaths": dict(HUNGER_LEDGER)}
         self.stats['initial_population'] = float(self.initial_pop.sum())
         self.transfers_this_year = 0
         self.dcap = np.full(P, np.inf)
@@ -665,9 +673,11 @@ class Engine:
         group_unmet = np.bincount(groups, weights=ledger['unmet'])
         self.migration_room[group_unmet > 1e-8] = 0.0
         deaths = 0.5 * ledger['unmet']
-        # Every hunger death in the ledger, and where none of the famine
-        # events tells it: on unclaimed ground no realm records a famine.
-        hunger = self.stats.setdefault("hunger_deaths", {"total": 0.0, "unclaimed": 0.0, "in_famines": 0.0})
+        # Every hunger death in the ledger, and which events tell it: a
+        # realm's famines, the hunger events on unclaimed ground (where no
+        # realm records a famine), or none, for a realm's lean year that
+        # killed under the famine threshold in every province.
+        hunger = self.stats.setdefault("hunger_deaths", dict(HUNGER_LEDGER))
         hunger["total"] += float(deaths.sum())
         hunger["unclaimed"] += float(deaths[~owned].sum())
         flights: List[Tuple[int, float]] = []
@@ -687,11 +697,14 @@ class Engine:
             del realm["food"][:-15]
             realm['food_balance'] = summary(ledger, year=year, mask=self.owner == r)
             affected = mine[ledger['unmet'][mine] > 1e-8]
+            total = float(deaths[mine].sum())
+            local_fraction = (float(np.max(deaths[affected] / np.maximum(need[affected], 1e-9)))
+                              if affected.size else 0.0)
+            if local_fraction < FAMINE_LOCAL_SHARE:
+                hunger["under_threshold"] += total
             if affected.size:
-                total = float(deaths[mine].sum())
                 fraction = total / need_r
                 realm["stability"] -= min(0.25, 1.6 * fraction)
-                local_fraction = float(np.max(deaths[affected] / np.maximum(need[affected], 1e-9)))
                 if local_fraction >= FAMINE_LOCAL_SHARE:
                     hunger["in_famines"] += total
                     self._famine_event(year, r, fraction, total, affected)
@@ -701,6 +714,7 @@ class Engine:
                     realm["famine_tolls"] = tolls + [[int(year), float(fraction), realm["famine_event"]]]
                 if local_fraction >= 0.05:
                     flights.append((r, fraction))
+        self._unclaimed_hunger(year, deaths)
         growth = GROWTH_RATE * self.pop * (1.0 - self.pop / np.maximum(cap, 1e-9))
         self.pop = np.maximum(self.pop + growth - deaths, 0.0)
         self.peak = np.maximum(self.peak, self.pop)
@@ -866,6 +880,83 @@ class Engine:
         self.events.append(event)
         realm["famine_event"] = event["id"]
         self.note(r, year, "famine", f"the famine of {year}")
+
+    def _unclaimed_hunger(self, year: int, deaths: np.ndarray) -> None:
+        """Tell the year's hunger deaths on unclaimed ground.
+
+        No realm records a famine there, and unclaimed provinces feed only
+        from their own harvest and store, so some of them go hungry in most
+        years. One ``hunger`` event for each :data:`UNCLAIMED_HUNGER_YEARS`
+        of the run that has any tells them, as a realm's famine is told: the
+        food the hungry provinces had, how many died, where and when the worst
+        of it fell, and the ground it fell on. Its deaths are all the ledger's
+        on unclaimed ground in those years.
+        """
+        ledger = self.last_food
+        unclaimed = self.owner < 0
+        hungry = np.flatnonzero(unclaimed & (ledger['unmet'] > 1e-8))
+        if not hungry.size:
+            return
+        total = float(deaths[unclaimed].sum())
+        fraction = total / max(float(ledger['need'][unclaimed].sum()), 1e-9)
+        local = deaths[hungry] / np.maximum(ledger['need'][hungry], 1e-9)
+        start = self.params.start_year
+        span_start = start + (year - start) // UNCLAIMED_HUNGER_YEARS * UNCLAIMED_HUNGER_YEARS
+        event = next((row for row in reversed(self.events) if row["kind"] == "hunger"), None)
+        if event is None or event["year"] < span_start:
+            event = ev.make_event(
+                year=year, kind="hunger", title="Hunger on unclaimed ground", subject="unclaimed",
+                extra={"deaths": 0.0, "deaths_share": 0.0, "worst_year": int(year),
+                       "deaths_share_basis": "peak annual share of the people on unclaimed ground",
+                       "deaths_by_year": [], "parcel_deaths": [], "affected_parcels": [], "worst_province": None})
+            self.events.append(event)
+        else:
+            event["end_year"] = year + 1
+        event["deaths"] += total
+        event["deaths_by_year"].append([int(year), total])
+        if fraction > event["deaths_share"]:
+            event["deaths_share"], event["worst_year"] = fraction, int(year)
+        if event["deaths_share"] >= 0.04:
+            event["prominence"] = max(event["prominence"], 2)
+        by_parcel = {int(p): float(d) for p, d in event["parcel_deaths"]}
+        for p in np.flatnonzero(unclaimed & (deaths > 0)).tolist():
+            by_parcel[p] = by_parcel.get(p, 0.0) + float(deaths[p])
+        event["parcel_deaths"] = [[p, by_parcel[p]] for p in sorted(by_parcel)]
+        event["affected_parcels"] = sorted(set(event["affected_parcels"]) | set(hungry.tolist()))
+        k = int(np.argmax(local))
+        if event["worst_province"] is None or float(local[k]) > event["worst_province"][2]:
+            event["worst_province"] = [int(year), int(hungry[k]), float(local[k])]
+        # The words, for the span so far.
+        first = int(event["year"])
+        when = f"{first}" if year == first else f"{first}–{year}"
+        heaviest = sorted(by_parcel, key=lambda p: (-by_parcel[p], p))[:3]
+        places = [f"{self.place_name(p)} ({ev.people(by_parcel[p])})" for p in heaviest]
+        places_text = places[0] if len(places) == 1 else ", ".join(places[:-1]) + " and " + places[-1]
+        worst_year, worst_parcel, worst_share = event["worst_province"]
+        supply = float((ledger['opening'][hungry] + ledger['production'][hungry]).sum())
+        need = float(ledger['need'][hungry].sum())
+        provinces = len(event["affected_parcels"])
+        event["causes"] = [
+            ev.cause("Food access", f"Unclaimed provinces feed only from their own harvest and store; no realm pools "
+                                    f"food across them. In {when}, {provinces} of them went hungry"
+                                    + (", with" if year == first else f"; in {year} the hungry ones had")
+                                    + f" {supply:,.0f} person-years of stored food and harvest for "
+                                    f"{need:,.0f} person-years of need.",
+                     "local food ledger of unclaimed provinces"),
+            ev.cause("Granaries", f"Food on hand was insufficient: the scenario assigns {ev.people(event['deaths'])} "
+                                  f"deaths on unclaimed ground in {when}"
+                                  + (", " if year == first else f"; the worst year, {event['worst_year']}, killed ")
+                                  + f"{ev.share_text(event['deaths_share'])} of its people. "
+                                  f"Most died around {places_text}; the worst-hit "
+                                  f"province, {self.place_name(worst_parcel)}, lost {ev.share_text(worst_share)} "
+                                  f"of its people in {worst_year}. No realm records a famine on unclaimed ground; "
+                                  "this tells every hunger death there in these years.",
+                     "conserved food balance; scenario mortality rule"),
+            self._ground_cause(np.asarray(event["affected_parcels"]), "hungry unclaimed ground")]
+        event["consequence"] = f"{ev.people(event['deaths'])} people died of hunger on ground no realm held."
+        event["geometry"] = ev.point_geometry(self.g.lon[heaviest[0]], self.g.lat[heaviest[0]])
+        from .history_food import summary
+        event["food_balance"] = summary(ledger, year=year, mask=unclaimed)
 
     def _ground_cause(self, parcels: np.ndarray, what: str = "ground") -> Dict[str, str]:
         parcels = np.asarray(parcels, np.int64)

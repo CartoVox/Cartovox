@@ -250,12 +250,12 @@ def capture_run(world_dir: str) -> str:
         data['model'] = run['model']
     if (run.get('stats') or {}).get('food_budget'):
         proof_keys = ('id', 'kind', 'year', 'end_year', 'food_balance', 'affected_parcels',
-                      'deaths', 'deaths_share', 'deaths_share_basis', 'moved_people',
+                      'deaths', 'deaths_share', 'deaths_share_basis', 'deaths_by_year', 'moved_people',
                       'source_parcels', 'destination_parcel', 'receiving_surplus_before', 'food_unit')
         data['food_evidence'] = {'units': 'person_year',
             'annual_ledgers': run['stats']['food_budget'],
             'events': [{key: event[key] for key in proof_keys if key in event}
-                       for event in run.get('events', []) if event.get('kind') in ('famine', 'migration')]}
+                       for event in run.get('events', []) if event.get('kind') in ('famine', 'hunger', 'migration')]}
     _snapshot_owners(data, eras['start_year'])
     _snapshot_owners(data, eras['end_year'])
     encoded = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")

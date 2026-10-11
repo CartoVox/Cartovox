@@ -137,15 +137,17 @@ def history_health(stats: Mapping[str, Sequence[Any]], events: Sequence[Mapping[
     realm_centuries = float(counts.mean()) * centuries if counts.size else initial_realms * centuries
     famines = count("famine") / max(realm_centuries, 1e-9)
     # What a famine is, and how much of the scenario's hunger the famines
-    # tell: deaths on unclaimed ground, and a realm's hunger that killed
-    # less than the threshold in every province, are in no famine.
+    # tell: deaths on unclaimed ground are told by the hunger events there,
+    # and a realm's hunger that killed less than the threshold in every
+    # province by none (history.hunger_told reconciles the three).
     small = sum(1 for row in events if row.get("kind") == "famine"
                 and float(row.get("deaths_share") or 0.0) < 0.001)
     hunger = stats.get("hunger_deaths") if isinstance(stats.get("hunger_deaths"), Mapping) else {}
     total, told = float(hunger.get("total") or 0.0), float(hunger.get("in_famines") or 0.0)
     unclaimed = float(hunger.get("unclaimed") or 0.0)
     told_text = (f" Famines tell {_people(told)} of the {_people(total)} hunger deaths in the food "
-                 f"ledger; {_people(unclaimed)} fell on unclaimed ground, which no realm records."
+                 f"ledger; {_people(unclaimed)} fell on unclaimed ground, where no realm records a famine "
+                 "and hunger events tell them."
                  if total > 0 else "")
     add("history.famine", _band(famines, 0.2, 6.0, 0.05, 10.0),
         "Famine frequency stays within the scenario range",
@@ -157,6 +159,34 @@ def history_health(stats: Mapping[str, Sequence[Any]], events: Sequence[Mapping[
          "hunger_deaths": round(total), "hunger_deaths_in_famines": round(told),
          "hunger_deaths_unclaimed": round(unclaimed)},
         "Pass between 0.2 and 6 per realm per century.")
+    if hunger:
+        # Deaths told against deaths counted: the famines' and the hunger
+        # events' own deaths against the parts of the ledger they claim, and
+        # the parts against the ledger's total, which is half the unmet need
+        # of the annual food budgets.
+        under = float(hunger.get("under_threshold") or 0.0)
+        in_famines = sum(float(row.get("deaths") or 0.0) for row in events if row.get("kind") == "famine")
+        lines = [row for row in events if row.get("kind") == "hunger"]
+        in_lines = sum(float(row.get("deaths") or 0.0) for row in lines)
+        ledger = 0.5 * sum(float(row.get("unmet") or 0.0) for row in food) if food else total
+        gaps = {"famines": in_famines - told, "hunger_events": in_lines - unclaimed,
+                "parts": told + unclaimed + under - total, "ledger": total - ledger}
+        worst = (max(abs(value) for value in gaps.values()) / max(total, 1.0)
+                 if np.isfinite(list(gaps.values())).all() else float("inf"))
+        reconciled = worst <= 1e-9
+        add("history.hunger_told", "pass" if reconciled else "error",
+            "Every hunger death is told, or said to be untold",
+            (f"The food ledger's {_people(total)} hunger deaths: famines tell {_people(in_famines)}, "
+             f"{len(lines)} hunger event{'s' if len(lines) != 1 else ''} on unclaimed ground tell "
+             f"{_people(in_lines)}, and {_people(under)} fell in realms' years of hunger that killed under "
+             f"{FAMINE_LOCAL_SHARE:.1%} of every province's people, which no event tells."
+             + ("" if reconciled else f" They do not add up: the largest gap is {worst:.2g} of the total.")),
+            {"hunger_deaths": round(total), "in_famines": round(in_famines), "on_unclaimed_ground": round(in_lines),
+             "hunger_events": len(lines), "under_threshold": round(under),
+             "ledger_hunger_deaths": round(ledger) if np.isfinite(ledger) else None, "max_relative_gap": worst if np.isfinite(worst) else None},
+            "Famine events' deaths equal the ledger's deaths in realms' famines, the hunger events' equal "
+            "those on unclaimed ground, and these with the realms' hunger under the famine threshold sum to "
+            "the ledger's hunger deaths (half its unmet need). Relative tolerance 1e-9.")
     plagues = count("plague") / centuries
     add("history.plague", _band(plagues, 0.2, 3.0, 0.0, 5.0),
         "Plagues spread a few times a century",
