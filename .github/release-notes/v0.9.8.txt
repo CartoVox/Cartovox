@@ -1032,6 +1032,37 @@ recorded here before Delta V7 is released.
 
 ## Create
 
+- **A candidate is drawn from the same settings its world is built from.**
+  Cards, variations and every preview use your planet type, Advanced settings
+  and tectonic drawing, as the build does: a thin, cold planet's card no longer
+  shows six continents and builds one (card-to-build shape difference fell
+  from 0.28 to 0.07, about what the finer grid alone makes). Changing the
+  planet, a setting or the tectonic drawing marks the shortlist out of date,
+  cards no longer count a thesis idea you already applied, and "None: flat"
+  mountains are flat on the cards too.
+- **Choose shows the checks your Quick build will measure.** It redraws the
+  chosen world at the size a Quick build uses and lists what changed since the
+  card ("on the card: 3; at this detail: 2").
+- **A world built from a chosen card keeps that card's promise.** The World
+  panel re-checks every check on the saved world and says how many of the
+  card's promises held, with what the card showed where one changed.
+- **Every check says what it measured.** On Candidates and Choose each check
+  shows whether it is a Must, Prefer or Avoid, what the world measured and
+  what you asked for; a world that meets every must-have but misses most of
+  what you preferred is marked to check, not as a fit.
+- **Must have, Prefer and Avoid read your words the right way round.** "No
+  inland sea", "not tropical", "not far apart" and "no fjords" ask for the
+  opposite of what they name; "polar land", "ice-covered poles", "mostly
+  land" and "an overwhelming landmass" ask for more of it, not less;
+  "subtropical deserts" is left for you to judge rather than read as a
+  tropical world.
+- **One island count everywhere.** An island is a landmass of 40,000 km² up to
+  2 million km², as the brief reading always said, in the Library, the
+  Compendium and the cards alike (one world that showed 111 islands in the
+  Library now shows 55).
+- **Searches are lighter and keep up.** The shortlist updates as worlds are
+  found without resending every picture: a Thorough search moves about 0.4 MB
+  instead of 6.6 MB, and ranking keeps pace even at Deep depth.
 - **A brief that contradicts itself says so while you write it.** Warnings and
   errors appear under the brief on Describe as you type, not only after a
   search: land coverage that runs backwards, high mountains on flat land,
