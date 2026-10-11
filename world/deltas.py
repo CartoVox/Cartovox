@@ -99,21 +99,23 @@ def apex_cell(grid: Any, path: Sequence[int], reach_km: float) -> Tuple[int, int
 def sites(grid: Any, hydro: Any) -> List[Dict[str, Any]]:
     """The simulation's deltas, each joined to its river and apex.
 
-    ``river_rank`` is the river's place in ``hydro.rivers`` (largest basin
-    first), the rank every feature number is drawn from. A delta is built
-    at a sea mouth, so its river is always the lowest stretch of a river
-    that runs through lakes (world/river_courses), named under its number.
+    ``river_rank`` is the river's rank (world/river_courses.ranked, largest
+    basin first), the rank every feature number is drawn from. A delta is
+    built at a sea mouth, so its river is always the lowest stretch of a
+    river that runs through lakes, named under its number.
     """
     deltas = list(getattr(hydro, "deltas", None) or [])
     if not deltas:
         return []
+    from .river_courses import ranked
     rivers = list(getattr(hydro, "rivers", None) or [])
+    rank_of = {index: rank for rank, index in enumerate(ranked(rivers))}
     by_mouth = {}
-    for rank, river in enumerate(rivers):
+    for index, river in enumerate(rivers):
         path = river.get("path")
         if path is None or len(path) < 2:
             continue
-        by_mouth.setdefault(int(path[-1]), (rank, river))
+        by_mouth.setdefault(int(path[-1]), (rank_of[index], river))
     out = []
     for delta in deltas:
         row, col = int(delta["row"]), int(delta["col"])

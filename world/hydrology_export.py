@@ -156,12 +156,14 @@ def build_hydrology_graph(hydrology: Any) -> dict:
             record["river_course"] = course_rank.get(int(reach["course"]), 0)
         reaches.append(record)
 
-    # The named main stems, one per mouth, in the order the simulation ranked
-    # them. Their courses are already in the reaches above (source reach to
-    # mouth); what the reaches cannot say is which headwater is a mouth's
-    # longest, or the channel catchment the cartographic styles rank rivers
-    # by -- that tree is not saved. With these two, a style redrawn from the
-    # saved world draws the same rivers as the one drawn at generation.
+    # The named main stems, one per mouth, in the order the simulation traced
+    # them (largest stretch basin first; a course's ``rank`` says where its
+    # number is drawn from). Their courses are already in the reaches above
+    # (source reach to mouth); what the reaches cannot say is which headwater
+    # is a mouth's longest, or the channel catchment the cartographic styles
+    # rank rivers by -- that tree is not saved. With these two, a style
+    # redrawn from the saved world draws the same rivers as the one drawn at
+    # generation.
     graph_extra = {}
     main = getattr(hydrology, "rivers", None)
     courses = getattr(hydrology, "river_courses", None)
@@ -240,15 +242,20 @@ def _seconds_per_year(hydrology: Any) -> float | None:
 
 def _course_ranks(rivers: list, courses: list) -> tuple:
     """Each traced river's index in ``main_rivers``, and each course's rank:
-    its lowest traced river's place there, from 1."""
+    its lowest traced river's place, from 1, among the traced rivers ranked
+    as numbers are drawn (world/river_courses.ranked: a river through a lake
+    by its whole basin)."""
+    from .river_courses import ranked
     index_of, kept = {}, 0
     for index, river in enumerate(rivers):
         if len(np.asarray(river["path"]).reshape(-1)):
             index_of[index] = kept
             kept += 1
-    rank_of = {number: index_of[course["members"][-1]] + 1
+    place = {index: rank for rank, index in
+             enumerate((index for index in ranked(rivers) if index in index_of), 1)}
+    rank_of = {number: place[course["members"][-1]]
                for number, course in enumerate(courses)
-               if course.get("members") and course["members"][-1] in index_of}
+               if course.get("members") and course["members"][-1] in place}
     return index_of, rank_of
 
 
@@ -259,9 +266,11 @@ def _course_records(hydrology: Any, rivers: list, courses: list) -> dict:
     course first), the lakes it runs through, where it rises and ends, and
     its length from its farthest source; readers name and measure a river
     from these, never by chaining reaches again. ``rank`` is its lowest
-    traced river's place in ``main_rivers`` from 1, the rank its ``R<n>``
-    number is drawn from (with the names' ``feature_order``); rows run in
-    that order, and ``flows_into`` and each reach's ``river_course`` use it.
+    traced river's place from 1 among the traced rivers ranked as numbers
+    are drawn (world/river_courses.ranked: a river through a lake by its
+    whole basin), the rank its ``R<n>`` number is drawn from (with the names'
+    ``feature_order``); rows run in that order, and ``flows_into`` and each
+    reach's ``river_course`` use it.
     """
     from .river_courses import COURSE_BASIS, COURSE_MODEL_VERSION, ends_in
     index_of, rank_of = _course_ranks(rivers, courses)

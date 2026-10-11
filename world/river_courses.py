@@ -25,11 +25,12 @@ headwater) carried through the lakes. A tributary that enters one of its
 lakes counts toward the tributary, not the course. Discharge and basin are
 read where the course ends.
 
-A course is numbered and named as its lowest traced river was: the traced
-rivers keep their ranks (largest basin first) and ``R<n>`` numbers, so every
-other river keeps its number and its name, and the traced rivers above a
-lake a course runs through give up theirs to it. Naming still draws a name
-for them and then drops it, so no other name in the world changes.
+A course is numbered and named under its lowest traced river's rank, and
+that river is ranked by the whole course's basin (:func:`ranked`): the
+traced rivers otherwise keep their ranks (largest basin first) and ``R<n>``
+numbers, and the traced rivers above a lake a course runs through give up
+theirs to it. Naming still draws a name for them and then drops it, so no
+other name in the world changes.
 
 This is attribution and measurement only: the ground, the water, the lakes
 and the routed discharge are untouched, and a world whose rivers meet no
@@ -81,7 +82,7 @@ def courses_from_records(rivers: Sequence[Dict[str, Any]], land: Optional[np.nda
     """One course per traced river, largest basin first: a world, or a
     stand-in hydrology, with no record of how its rivers cross lakes."""
     out = []
-    for index in _ranked(rivers):
+    for index in ranked(rivers):
         river = rivers[index]
         path = np.asarray(river["path"], dtype=np.int64).reshape(-1)
         key = (_key(path, land) if land is not None and path.size
@@ -105,9 +106,28 @@ def river_courses(hydro: Any) -> List[Dict[str, Any]]:
                                 None if land is None else np.asarray(land, dtype=bool).reshape(-1))
 
 
-def _ranked(rivers: Sequence[Dict[str, Any]]) -> List[int]:
-    """Traced river indices, largest basin first: the order numbers are drawn in."""
-    return sorted(range(len(rivers)), key=lambda i: -float(rivers[i]["drainage_km2"]))
+def rank_area(river: Dict[str, Any]) -> float:
+    """The basin a traced river is ranked by: the whole river's where it is
+    the lowest stretch of a course (``course_drainage_km2``, the area where
+    the course ends), else its own."""
+    return float(river.get("course_drainage_km2", river.get("drainage_km2", 0.0)))
+
+
+def ranked(rivers: Sequence[Dict[str, Any]]) -> List[int]:
+    """Traced river indices, largest basin first: the order numbers are drawn in.
+
+    A course is ranked by its whole system, through its lakes, under its
+    lowest traced river. Where a traced river reaches the sea or the lake it
+    ends in, that river's own basin already is the system's (the channel
+    tree runs through lakes); where a lake spills straight to its end with
+    no traced river below it, the course's basin, read at that end, is the
+    larger, and ranking by the stretch above the lake put such a river
+    behind smaller ones. Traced rivers above a lake keep their own basins:
+    their ranks name nothing.
+    """
+    return sorted(range(len(rivers)), key=lambda i: -rank_area(rivers[i]))
+
+
 
 
 def numbered_courses(hydro: Any, order: Optional[Sequence[int]] = None,
@@ -125,7 +145,7 @@ def numbered_courses(hydro: Any, order: Optional[Sequence[int]] = None,
     lowest = {course["members"][-1]: course for course in river_courses(hydro)
               if course.get("members")}
     given = 0
-    for number, index in numbered(_ranked(rivers), order):
+    for number, index in numbered(ranked(rivers), order):
         course = lowest.get(index)
         if course is None:
             continue
@@ -167,10 +187,10 @@ def course_number(index: Optional[int], order: Optional[Sequence[int]] = None,
     if index is None or int(index) < 0:
         return None
     if order:
-        for number, ranked in enumerate(order, 1):
+        for number, rank in enumerate(order, 1):
             if limit is not None and number > limit:
                 return None
-            if int(ranked) == int(index):
+            if int(rank) == int(index):
                 return number
         return None
     number = int(index) + 1
@@ -231,11 +251,11 @@ def trace_courses(hydro: Any) -> List[Dict[str, Any]]:
 
     # The main stem upstream of every cell: the contributor draining most.
     contributors = np.flatnonzero(valid)
-    ranked = contributors[np.lexsort((contributors, -tree[contributors], down[contributors]))]
-    first = np.ones(ranked.size, dtype=bool)
-    first[1:] = down[ranked[1:]] != down[ranked[:-1]]
+    by_receiver = contributors[np.lexsort((contributors, -tree[contributors], down[contributors]))]
+    first = np.ones(by_receiver.size, dtype=bool)
+    first[1:] = down[by_receiver[1:]] != down[by_receiver[:-1]]
     up_main = np.full(n, -1, dtype=np.int64)
-    up_main[down[ranked[first]]] = ranked[first]
+    up_main[down[by_receiver[first]]] = by_receiver[first]
 
     # What enters each open lake, and the inflow that carries the most.
     target = np.where(valid, surface[receiver], -1)
@@ -472,10 +492,10 @@ def _measure(hydro, rivers, keys, courses, owner, surface, land, down, step):
 def _finish(rivers: List[Dict[str, Any]], courses: List[Dict[str, Any]],
             hydro: Any = None, keys: Optional[Sequence[int]] = None) -> List[Dict[str, Any]]:
     """Largest basin first; every river record and channel reach told its course."""
-    ranked = sorted(range(len(courses)), key=lambda number: -courses[number]["drainage_km2"])
-    position = {number: rank for rank, number in enumerate(ranked)}
+    by_basin = sorted(range(len(courses)), key=lambda number: -courses[number]["drainage_km2"])
+    position = {number: rank for rank, number in enumerate(by_basin)}
     out = []
-    for number in ranked:
+    for number in by_basin:
         course = courses[number]
         flows = int(course.get("flows_into", -1))
         course["flows_into"] = position[flows] if flows >= 0 else -1
@@ -483,6 +503,9 @@ def _finish(rivers: List[Dict[str, Any]], courses: List[Dict[str, Any]],
     for rank, course in enumerate(out):
         for member in course["members"]:
             rivers[member]["course"] = rank
+        if course["members"]:
+            # The lowest stretch is ranked, and so numbered, by the whole river.
+            rivers[course["members"][-1]]["course_drainage_km2"] = float(course["drainage_km2"])
     if hydro is not None and keys is not None:
         _attribute_reaches(hydro, rivers, keys)
     return out

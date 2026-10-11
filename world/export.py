@@ -331,8 +331,8 @@ def _path_d(points):
 def _river_polylines(hydro: Any, sx: float, sy: float, limit: int = 30):
     """The trunk of each major river as a screen polyline, in its rank.
 
-    A live simulation carries whole channels, largest basin first, the
-    ranks river numbers are drawn from; a traced river that is the upper
+    A live simulation carries whole channels, ranked as river numbers are
+    drawn (world/river_courses.ranked); a traced river that is the upper
     course of a river running through a lake has no name of its own, and
     the river it joins is named on its lowest stretch. A saved world carries
     the reaches of each named river, by rank (``saved_river_courses``, from
@@ -340,10 +340,10 @@ def _river_polylines(hydro: Any, sx: float, sy: float, limit: int = 30):
     trunks walked upstream from each mouth along the predecessor carrying
     the most water, a stand-in that need not rank them as the names do.
     """
-    rivers = sorted(getattr(hydro, "rivers", []) or [],
-                    key=lambda r: -float(r.get("drainage_km2", 0.0)))
-    if rivers:
-        return [("live", river) for river in rivers[:limit]]
+    traced = list(getattr(hydro, "rivers", None) or [])
+    if traced:
+        from .river_courses import ranked
+        return [("live", traced[index]) for index in ranked(traced)[:limit]]
     reaches = [r for r in getattr(hydro, "river_reaches", []) or []
                if len(r.get("geometry_xy", [])) >= 2]
     if not reaches:

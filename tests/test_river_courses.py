@@ -155,6 +155,60 @@ def test_courses_keep_their_lowest_rivers_numbers_and_the_upper_number_names_not
     assert upper_courses(model) == {trunk["members"][0]}
 
 
+@lru_cache(maxsize=None)
+def coastal_lake():
+    """A valley along row 7 whose hollow near the coast fills and spills
+    straight to the sea, too close for a river to be traced below it, and a
+    second valley along row 22 whose own basin is larger than the stretch
+    above that lake and smaller than the whole river through it."""
+    width, height = 96, 32
+    cfg = replace(CONFIG, width=width, height=height, radius_km=1200.0, erosion_passes=0,
+                  river_threshold_km2=2000.0, lake_min_area_km2=500.0, lake_min_depth_m=20.0,
+                  lake_evaporation_scale=0.0, lake_seepage_mm_yr=0.0)
+    grid = Grid(width, height, cfg.radius_km)
+    rows, cols = np.mgrid[:height, :width]
+    elev = 600.0 + 25.0 * cols + 60.0 * np.abs(rows - 7)
+    side = (rows < 5) & (np.abs(cols - 9) <= 3)
+    elev = np.where(side, np.minimum(elev, 1300.0 + 40.0 * (5 - rows) + 80.0 * np.abs(cols - 9)), elev)
+    hollow = (np.abs(rows - 7) <= 2) & (cols >= 5) & (cols <= 13)
+    elev = np.where(hollow, elev - 500.0 + 30.0 * np.abs(cols - 9), elev)
+    west = 600.0 + 25.0 * cols + 60.0 * np.abs(rows - 22)
+    east = 600.0 + 25.0 * (width - 1 - cols) + 60.0 * np.abs(rows - 22) + 25.0 * 68
+    elev = np.where(rows >= 14, np.where(cols <= 68, west, east), elev)
+    elev[:, :3] = -200.0
+    land = elev > 0
+    return Hydrology(grid, cfg, elev, land, np.full(land.shape, 1600.0),
+                     np.full(land.shape, 15.0)).run()
+
+
+def test_a_river_through_a_lake_to_the_sea_is_ranked_by_its_whole_basin():
+    """Ranked by the stretch above its lake, a river whose lake spills
+    straight to the sea came after a smaller river; it is ranked, numbered
+    and saved by the basin of the whole river, read where it reaches the sea."""
+    from world.export import _river_polylines
+    from world.river_courses import rank_area, ranked
+    model = coastal_lake()
+    (lake,) = model.lake_nodes
+    above = next(i for i, r in enumerate(model.rivers) if r["terminal_kind"] == "lake")
+    other = next(i for i, r in enumerate(model.rivers) if int(r["path"][0]) // 96 == 16)
+    whole = next(course for course in model.river_courses if course["members"] == [above])
+    assert whole["through_lakes"] == [lake.id] and ends_in(whole) == ("sea", -1)
+    stretch, rival = model.rivers[above]["drainage_km2"], model.rivers[other]["drainage_km2"]
+    assert stretch < rival < whole["drainage_km2"]
+    assert rank_area(model.rivers[above]) == whole["drainage_km2"]
+    assert ranked(model.rivers)[:2] == [above, other]
+    assert [course["members"] for _number, course in numbered_courses(model)][:2] == [[above], [other]]
+    assert _river_polylines(model, 1.0, 1.0)[0][1] is model.rivers[above]
+    graph = build_hydrology_graph(model)
+    rows = {tuple(row["main_rivers"]): row for row in graph["river_courses"]}
+    assert rows[(above,)]["rank"] == 1 and rows[(other,)]["rank"] == 2
+    assert graph["river_courses"][0] is rows[(above,)]
+    upper_cells = set(map(int, model.rivers[above]["path"]))
+    assert {reach["river_course"] for reach in graph["river_reaches"]
+            if reach["cells"][0] in upper_cells} == {1}
+    assert sorted(saved_course_reaches(graph))[:2] == [0, 1]
+
+
 def test_a_stand_in_hydrology_reads_each_traced_river_as_its_own_course():
     path = np.arange(10, dtype=np.int64)
     other = np.arange(20, 28, dtype=np.int64)

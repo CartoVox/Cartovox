@@ -13,7 +13,8 @@ from world.measurements import MEASUREMENT_VERSION, area_mean
 from world.labels import component_interior_points
 from world.names import resolve_hearth_display_names
 from world.political_presentation import NO_REALMS_YET
-from world.river_courses import course_numbers, ends_in as course_end, numbered_courses, upper_courses
+from world.river_courses import (course_numbers, ends_in as course_end, numbered_courses,
+                                 rank_area, ranked as ranked_rivers, upper_courses)
 from world.settlement import (PASS_BYPASS_APPROACH_RADII, PASS_BYPASS_EASY_EXTRA,
                               PASS_FLANK_REACH_KM, PASS_FLANK_RISE_M)
 from world.tectonics import (BOUNDARY_NAMES, COLLIDE, SUBDUCT, ARC, RIFT,
@@ -121,13 +122,13 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
             "row": r, "col": col,
         })
 
-    # Rivers are numbered by their traced rivers' ranks. A traced river that
-    # is the upper course of a river running through a lake (world/
-    # river_courses) keeps its place but not a name of its own: the river
-    # leaving the lake is the same river, named under the lowest one's number.
+    # Rivers are numbered by their traced rivers' ranks, a river through a
+    # lake by its whole basin (world/river_courses.ranked). A traced river
+    # that is the upper course of a river running through a lake keeps its
+    # place but not a name of its own: the river leaving the lake is the same
+    # river, named under the lowest one's number.
     upper = upper_courses(hyd)
-    ranked = sorted(range(len(hyd.rivers)), key=lambda i: -hyd.rivers[i]["drainage_km2"])
-    for index in ranked[:60]:
+    for index in ranked_rivers(hyd.rivers)[:60]:
         riv = hyd.rivers[index]
         path = riv.get("path")
         if path is not None and len(path):
@@ -135,7 +136,7 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
             jr, jc = divmod(mid, grid.w)
         else:
             jr, jc = divmod(int(riv.get("mouth", 0)), grid.w)
-        row = {"basin_km2": riv["drainage_km2"], "row": jr, "col": jc}
+        row = {"basin_km2": rank_area(riv), "row": jr, "col": jc}
         if index in upper:
             row["upper_course"] = True
         out["rivers"].append(row)
