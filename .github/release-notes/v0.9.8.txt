@@ -633,8 +633,23 @@ recorded here before Delta V7 is released.
 - **Goods rows say whose they are.** A market's row names what its seat itself
   makes. A realm's exports come from its own ground; what towns outside its
   borders bring is listed as passed on, with those towns named.
-- **Small sea realms say why they have no fleet.** The military notes explain
-  when a realm's sea share cannot crew one squadron.
+- **Sea-ruled realms keep a fleet they can crew.** A realm whose government
+  rests on ships (Merchant League, Admiralty Republic, Thalassocratic Court)
+  keeps one squadron whenever its whole army budget can crew it (on the
+  default test world 5 of 5 now have a fleet, was 2), and a realm that still
+  cannot says why.
+- **Armies stand where the people are.** Regiments are spread over a realm's
+  provinces by how many people live there, not by area: realms whose largest
+  army was outside their most populous province fall from 11 to 0 on the
+  default test world.
+- **Crafts and bronze take the road to where they are made.** A craft or bronze
+  bought from another market is priced along the route to its workings, not
+  to that market's seat and back.
+- **One supplier, one name.** The codex and a market's dossier name the same
+  outside supplier: the town that makes the good, then the market it trades
+  at. A specialty named in the town's own tongue reads as one name in lists
+  ("Skjoldeford (the cacao of Skjoldanes)"), and a market with one town no
+  longer says "1 towns".
 - **Settlements too cold to farm are no longer farmland.** A settlement's
   character ignored temperature: a regional centre on tundra at 81.8° S,
   warmest month 3 °C, was a "rain-fed agrarian heartland". Where no month
@@ -669,6 +684,17 @@ recorded here before Delta V7 is released.
 - **The settlement builder sizes fields by how well they grow.** It uses the
   best growing season and draws no fields where it is too cold, and the
   founder-crop package is labelled as such in the builder and dossiers.
+- **The biome map keeps to the polar line.** Cleaning up stray cells and small
+  deserts no longer draws tundra or ice where a month reaches 10 °C, or forest
+  and desert where none does, so the map, the dossier and "too cold to farm"
+  agree. 93 to 159 cells change on the test worlds; ground, water and climate
+  are unchanged.
+- **The Agricultural calendar grows nothing where it is too cold to farm.**
+  Where no month reaches 10 °C, or the map draws tundra, polar desert or ice,
+  no season is a growing window, matching the town's kind, market and plan;
+  Living History food follows it.
+- **Monsoon deltas use the coastal line.** A delta town must be within 60 km of
+  the shore, like every other coastal reading.
 - **Route tools share the saved transport record.** Roads, sea lanes and railways
   remain available without an illustrated atlas. Names and endpoints agree with
   lore, GIS and market evidence; open ends stay unassigned. Older inferred
