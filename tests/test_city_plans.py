@@ -317,6 +317,27 @@ def test_a_long_city_name_is_fitted_to_its_column_not_cut():
         assert d.textlength(line, font=font) <= 300
 
 
+def test_a_town_too_cold_to_farm_keeps_yards_not_gardens(tmp_path):
+    from world.civilization import COLD_MARGIN
+    fields, at = _fields(coast=False, river=False)
+    plans = {}
+    for kind in ("rain-fed agrarian heartland", COLD_MARGIN):
+        site = _site(port=False, government="High Kingdom", kind=kind, **at)
+        plans[kind] = city_plans.plan_city(site, city_plans.terrain_context(site, fields), seed=7)
+    farm, cold = plans["rain-fed agrarian heartland"], plans[COLD_MARGIN]
+    assert any(mark["kind"] == "garden" for mark in farm["landmarks"]) and farm["fields"]
+    assert "Garden Ward" in farm["wards"] and not farm["too_cold_to_farm"]
+    # No garden quarter, no fields on the roads, and the outer ward is the
+    # herders' yards; the town itself is the same town.
+    assert not any(mark["kind"] == "garden" for mark in cold["landmarks"])
+    assert cold["fields"] == [] and cold["too_cold_to_farm"]
+    assert cold["wards"] == [city_plans.COLD_OUTER_WARD if label == "Garden Ward" else label
+                             for label in farm["wards"]]
+    assert cold["buildings"] == farm["buildings"] and cold["walls"] == farm["walls"]
+    city_plans.render_city_plan(cold, str(tmp_path / "cold.png"), width_px=420, seed=7)
+    assert (tmp_path / "cold.png").stat().st_size > 0
+
+
 def test_regional_water_cannot_be_pulled_into_a_city_sheet():
     fields, at = _fields(coast=True, river=False)
     for distance in (None, 20.0, 116.779):
