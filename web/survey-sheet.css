@@ -4108,7 +4108,7 @@ body { --graticule: none; }
 #app .theme-choice { border-radius: 0; }
 #app .theme-swatch {
   position: relative;
-  width: 46px; height: 32px;
+  width: var(--theme-swatch-size); height: 28px;
   border-radius: 0;
   border: 1px solid var(--rule-2);
   --sw-desk: #090c12; --sw-sheet: #12161e; --sw-neat: rgba(214, 222, 235, .3); --sw-brass: #d6ad57;
@@ -4486,8 +4486,7 @@ html:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"])
 #app .create-choice,
 #app .candidate-card,
 #app .gallery-card,
-#app .atlas-thumb,
-#app .theme-choice {
+#app .atlas-thumb {
   background: var(--sheet-3);
   box-shadow: inset 0 1px 0 var(--lift-edge), var(--lift-shadow);
   transition: transform .12s ease, box-shadow .12s ease;

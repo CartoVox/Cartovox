@@ -7,6 +7,19 @@ recorded here before Delta V7 is released.
 
 ## Interface and navigation
 
+- **Three new one-click themes.** App settings now offers Abyssal Cartographer
+  (deep ocean, cyan and gold), Ember Forge (charcoal, ember and gold), and Sage
+  Observatory (parchment, moss and bronze), alongside CartoVox Dark, Parchment
+  Light and Follow system. Your choice is saved and carried into the scene,
+  settlement, guide and tabletop windows. Themes change interface colours,
+  surfaces and subtle textures; workspace layouts, maps, exports and saved
+  world data stay unchanged.
+- **A compact theme picker.** The six choices sit in two columns of three,
+  with the preview, name and radio button together in each row. A highlighted
+  edge marks the selected theme; narrow windows keep full names and previews
+  without the extra palette descriptions. Choosing a built-in theme also
+  dismisses an unfinished custom-theme preview, even when reselecting the
+  current theme.
 - **A more expressive, compact workspace.** Illustrated tools, coloured icons
   and large map imagery give each workspace its own character. Default interface
   text and buttons are smaller again: 13 px body/control text, 12 px secondary
