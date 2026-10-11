@@ -689,9 +689,14 @@ recorded here before Delta V7 is released.
   now lands at the coastal market it reaches most cheaply, and an inland
   market buys it from there along its own road ("from Pearlhithe, which lands
   its catch at Seagate"); the town's dossier says where its catch goes.
-  A coastal town whose catch no coastal market is near enough to land keeps
-  its specialty, and its dossier, its market's dossier, the codex, the market
-  editor and its realm's suggested specialties all say the catch is not traded.
+  Where no coastal market is near enough to land a town's catch, it is landed
+  at the town itself and carried inland: its own market, and any other that
+  reaches the town by road, buys it there ("landed at Pearlhithe and carried
+  inland"), still never counted as collected at an inland seat, and a realm
+  lists what its own towns carry inland among its possible exports. A catch
+  is said to be not traded only when no market reaches its town by any
+  recorded route, and every output gives that reason (one town on the
+  compact test world, down from 13 across the two test worlds).
 - **Crafts and bronze take the road to where they are made.** A craft or bronze
   bought from another market is priced along the route to its workings, not
   to that market's seat and back.
