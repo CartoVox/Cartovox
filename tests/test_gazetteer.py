@@ -740,6 +740,33 @@ def test_a_biome_across_the_polar_line_from_its_own_climate_says_so():
     assert _polar_line_note("Tundra", None) == ""
 
 
+def test_the_founder_crops_are_the_cradles_package_not_the_towns_fields(world: Path):
+    """A dossier listed a farming cradle's founder package as the town's
+    "Crops": "fibre plant" at towns whose market had no fibre."""
+    _write(world / "domestication.json", {
+        "schema_version": 1,
+        "crops": [{"id": "winter_cereal", "name": "Winter cereal"}, {"id": "fibre", "name": "Fibre plant"}],
+        "centres": [{"id": "cradle_00", "row": 30, "column": 60,
+                     "founder_crops": ["winter_cereal", "fibre"], "roles": ["staple", "fibre"]}]})
+    archive = world / "world_data.npz"
+    with np.load(archive) as saved:
+        fields = {key: saved[key] for key in saved.files}
+    fields["farming_potential"] = np.full((H, W), 0.5, np.float32)
+    fields["farming_origin"] = np.zeros((H, W), np.int16)
+    np.savez_compressed(archive, **fields)
+    facts = _facts(build_gazetteer_entry(str(world), "cities:C1"), "livelihood")
+    assert "Crops" not in facts
+    assert facts["Founder crops"]["value"] == "winter cereal, fibre plant"
+    assert "market" in facts["Founder crops"]["note"]
+    # Where it is too cold to farm, the dossier says none of them ripens.
+    path = world / "world_summary.json"
+    summary = json.loads(path.read_text(encoding="utf-8"))
+    summary["cradles"][0].update(temp_warmest_c=6.5, biome="Tundra")
+    _write(path, summary)
+    facts = _facts(build_gazetteer_entry(str(world), "cities:C1"), "livelihood")
+    assert facts["Founder crops"]["value"] == "winter cereal, fibre plant — none ripens here; too cold to farm"
+
+
 def test_summit_snow_comes_from_the_saved_climate_at_the_summit(world: Path):
     path = world / "world_summary.json"
     summary = json.loads(path.read_text(encoding="utf-8"))

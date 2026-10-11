@@ -10,6 +10,8 @@ import re
 from . import settlement_surroundings as surroundings
 from .biomes import BIOME_NAMES
 from .cell_data import open_cell_data
+from .civilization import COLD_MARGIN, too_cold_to_farm
+from .decision_maps import GROWING_FIELDS, GROWING_WINDOW_THRESHOLD, growing_scores_at, season_weights_for
 from .hydrology import CHANNEL_MORPHOLOGY_IDS, CHANNEL_REGIME_NAMES, LAKE_REGIME_NAMES
 from .manifest import read_json
 
@@ -459,6 +461,20 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
         evidence['season_runoff_field'] = runoff_key if evidence['season_runoff_mm'] is not None else None
         biome_id = sample('biome_id')
         evidence['biome'] = BIOME_NAMES[int(biome_id)] if biome_id is not None and 0 <= int(biome_id) < len(BIOME_NAMES) else site.get('biome')
+        # How well fields grow here: the Agricultural calendar's four seasonal
+        # scores at this cell. The saved 'farming_potential' is the wild founder-crop
+        # package a first farming people could start from, not this.
+        evidence['growing_season_scores'] = evidence['growing_best'] = evidence['growing_windows'] = None
+        if all(key in data.files for key in GROWING_FIELDS) and evidence['land']:
+            # Whole fields from the pinned archive: the seasons are grown to the grid
+            # the way the map grows them, which a single tile cannot do.
+            scores = growing_scores_at({key: data.saved[key] for key in GROWING_FIELDS}, [row], [col],
+                                       radius_km=radius, season_weights=season_weights_for(folder))[:, 0]
+            evidence['growing_season_scores'] = {name: round(float(value), 3) for name, value in zip(SEASONS[1:], scores)}
+            evidence['growing_best'] = round(float(scores.max()), 3)
+            evidence['growing_windows'] = int((scores >= GROWING_WINDOW_THRESHOLD).sum())
+        else:
+            missing.append('growing_season_scores')
         patch = [sample('elevation', max(0, min(height-1, row+dy)), (col+dx)%width) for dy in (-1, 0, 1) for dx in (-1, 0, 1)]
         finite_patch = [v for v in patch if v is not None]
         evidence['regional_relief_m'] = max(finite_patch)-min(finite_patch) if finite_patch else None
@@ -688,16 +704,28 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     landscape = 'tundra' if any(k in biome for k in ('tundra','boreal','polar','ice','alpine')) else 'desert' if 'desert' in biome else 'tropical' if any(k in biome for k in ('tropical','rainforest','mangrove')) else 'steppe' if any(k in biome for k in ('steppe','savanna','grassland')) else 'temperate'
     annual = evidence['temp_annual']
     temp = evidence['season_temperature_c'] if evidence['season_temperature_c'] is not None else annual
-    farm = evidence['farming_potential']
-    farming_source = 'saved farming potential'
-    if farm is None:
-        farming_source = 'design estimate from climate; no saved farming potential'
+    # How well its fields grow, which sizes them: the Agricultural calendar's best
+    # season here (it weighs soil, drainage, rock and slope already). The saved
+    # 'farming_potential' is the wild crop package, as the dossier calls it: what a first
+    # farming people could domesticate here, not a harvest; sizing fields from it gave
+    # towns in good farmland a 5% potential. A town too cold to ripen a crop (its kind,
+    # its warmest month or tundra, polar desert or ice underfoot) draws no fields, as its
+    # city plan and its market say.
+    if site.get('kind') == COLD_MARGIN or too_cold_to_farm(evidence.get('temp_warmest'), evidence.get('biome')):
+        farm = 0
+        farming_source = 'too cold to ripen a crop (no month reaches 10 °C, or tundra, polar desert or ice): no fields'
+    elif evidence['growing_best'] is not None:
+        farm = evidence['growing_best']
+        farming_source = (f"best seasonal growing score here, {round(evidence['growing_best'] * 100)}% "
+                          f"({evidence['growing_windows']} of 4 seasons viable; the Agricultural calendar's reading)")
+    else:
+        farming_source = 'design estimate from climate, soil fertility and rockiness; no saved growing seasons'
         rain = evidence['precip_annual']
         farm = max(0,min(1,(rain if rain is not None else 600)/1000)) * (.2 if annual is not None and annual<0 else .75)
-    soil_factor = (0.55+0.45*max(0,min(1,evidence['soil_fertility']))) if evidence['soil_fertility'] is not None else 1
-    rock_factor = (1-0.7*max(0,min(1,evidence['soil_rockiness']))) if evidence['soil_rockiness'] is not None else 1
-    farm *= soil_factor*rock_factor
-    farming_source += '; local design scaled by available soil fertility, rockiness and regional relief'
+        soil_factor = (0.55+0.45*max(0,min(1,evidence['soil_fertility']))) if evidence['soil_fertility'] is not None else 1
+        rock_factor = (1-0.7*max(0,min(1,evidence['soil_rockiness']))) if evidence['soil_rockiness'] is not None else 1
+        farm *= soil_factor*rock_factor
+    farming_source += '; local design scaled by regional relief'
     canopy = evidence['canopy']
     forest = max(0,min(1,canopy)) if canopy is not None else (.65 if 'forest' in biome else .12)
     relief = evidence['regional_relief_m'] or 0

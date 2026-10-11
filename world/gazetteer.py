@@ -2313,8 +2313,16 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     domestication = (cell or {}).get("domestication") or {}
     origin = domestication.get("first_origin") or domestication.get("local_cradle") or {}
     if origin.get("founder_crops"):
-        facts.append(_fact("Crops", ", ".join(map(str, origin["founder_crops"])).lower(), DERIVED,
-                           "the founder package of the farming cradle whose reach covers this place"))
+        # The package a farming cradle domesticated, carried up to thousands of
+        # km: not what this town grows ("fibre plant" at towns whose market has
+        # no fibre). Its own fields are its market's goods.
+        from .civilization import COLD_MARGIN, too_cold_to_farm
+        cold = (data.get("kind") == COLD_MARGIN
+                or too_cold_to_farm(data.get("temp_warmest_c"), data.get("biome") or None))
+        facts.append(_fact("Founder crops", ", ".join(map(str, origin["founder_crops"])).lower()
+                           + (" — none ripens here; too cold to farm" if cold else ""), DERIVED,
+                           "the package first domesticated at the farming cradle whose reach covers this place; "
+                           "what this town's own ground grows is in its market's goods"))
     if _num(domestication.get("farming_potential")) is not None:
         potential = _num(domestication.get("farming_potential"))
         # The saved "farming potential" is the strength of the wild founder-

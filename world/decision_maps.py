@@ -608,6 +608,49 @@ def growing_season_scores(
     }
 
 
+#: The saved fields ``growing_scores_at`` reads.
+GROWING_FIELDS = (
+    "land", "elevation", "precip_annual", "is_river", "lake", "soil_fertility",
+    "soil_depth_m", "soil_drainage", "soil_rockiness", "groundwater_storage_mm",
+    *(f"season_{season}_temperature" for season in SEASONS),
+    *(f"season_{season}_precip_raw" for season in SEASONS))
+
+
+def growing_scores_at(fields: Mapping[str, np.ndarray], rows, cols, *,
+                      radius_km: float = 6371.0,
+                      season_weights: np.ndarray | None = None) -> np.ndarray:
+    """The four seasonal growing scores (season, cell) at a few cells.
+
+    The Agricultural calendar map's own inputs and arithmetic, read at the
+    given cells of the saved fields (half-resolution seasons grown with the
+    map's ``_resize``), so a place's score is the score the map draws there.
+    """
+    from .grid_sampling import linear_grid
+    from .world_meaning import distance_to_mask_km
+    land = np.asarray(fields["land"], dtype=bool)
+    shape = land.shape
+    rows = np.atleast_1d(np.asarray(rows, dtype=np.int64))
+    cols = np.atleast_1d(np.asarray(cols, dtype=np.int64))
+
+    def at(name: str) -> np.ndarray:
+        return _resize(np.asarray(fields[name]), shape)[rows, cols]
+
+    water = (np.asarray(fields["is_river"], dtype=bool)
+             | np.asarray(fields["lake"], dtype=bool))
+    distance_km = distance_to_mask_km(water, rows, cols, radius_km)
+    return growing_season_scores(
+        temperatures=np.stack([at(f"season_{season}_temperature") for season in SEASONS]),
+        precipitation=seasonal_precip_rates(
+            np.stack([linear_grid(fields[f"season_{season}_precip_raw"], shape)[rows, cols]
+                      for season in SEASONS]),
+            at("precip_annual"), season_weights),
+        fertility=at("soil_fertility"), depth_m=at("soil_depth_m"),
+        drainage=at("soil_drainage"), rockiness=at("soil_rockiness"),
+        slope=growing_slope_at(fields["elevation"], rows, cols, radius_km),
+        groundwater_mm=at("groundwater_storage_mm"),
+        surface_access=np.exp(-distance_km / 250.0))["scores"]
+
+
 def growing_conditions(
         fields: Mapping[str, np.ndarray], *,
         radius_km: float = 6371.0,

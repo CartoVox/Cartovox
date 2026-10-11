@@ -66,6 +66,38 @@ def test_world_context_samples_saved_season_and_keeps_missing_fields_unknown(tmp
     with pytest.raises(ValueError):settlement_context(str(world),world.name,'C1','no-season')
 
 
+def test_fields_are_sized_by_how_well_they_grow_not_by_the_wild_crop_package(tmp_path):
+    """The builder sized its fields from the founder-package strength and
+    called it "Saved farming potential"; the dossier calls the same reading
+    the wild crop package, which is not how well fields grow."""
+    from world.decision_maps import growing_scores_at
+    world=build_professionalization_world(tmp_path)
+    row,col=inland_site(world)
+    path=world/'world_data.npz'
+    with np.load(path,allow_pickle=False) as saved:
+        fields={key:saved[key].copy() for key in saved.files}
+    shape=fields['land'].shape
+    fields.update(farming_potential=np.full(shape,.05,np.float32),soil_fertility=np.full(shape,.8,np.float32),
+                  soil_depth_m=np.full(shape,1.5,np.float32),soil_drainage=np.full(shape,.6,np.float32),
+                  groundwater_storage_mm=np.full(shape,400.,np.float32))
+    np.savez_compressed(path,**fields)
+    a=settlement_context(str(world),world.name,'C1')
+    e,d=a['context']['evidence'],a['context']['design']
+    expected=growing_scores_at(fields,[row],[col],radius_km=6371.0)[:,0]
+    assert e['growing_best']==round(float(expected.max()),3) and e['growing_windows']>=1
+    assert e['farming_potential']==pytest.approx(.05)
+    assert d['farm_fraction']==pytest.approx(e['growing_best']*(.45 if e['regional_relief_m']>500 else 1))
+    assert d['farm_fraction']>.3 and 'best seasonal growing score' in d['farming_basis']
+    assert 'farming potential' not in d['farming_basis']
+    # Too cold to ripen a crop: no fields at all, as its plan and market say.
+    fields['temp_warmest'][row,col]=7.5
+    np.savez_compressed(path,**fields)
+    cold=settlement_context(str(world),world.name,'C1')['context']['design']
+    assert cold['farm_fraction']==0 and cold['farming_basis'].startswith('too cold to ripen a crop')
+    page=(Path(__file__).resolve().parents[1]/'web'/'settlement-world.js').read_text()
+    assert "'Saved farming potential'" not in page and "['Wild crop package'" in page
+
+
 def test_shared_fixture_port_keeps_its_actual_coast_instead_of_inventing_ponds(tmp_path):
     world=build_professionalization_world(tmp_path)
     result=settlement_context(str(world),world.name,'C1','midwinter')
