@@ -42,6 +42,24 @@ above 1280 px at 125% its buttons are narrower and its title stays off to
 1520 px. On a phone at larger text the bars wrap further; the drawing stays
 on the stage and follows its top edge half way, so it is centred in it
 whenever the stage's bottom edge is where it was.
+
+The foot under the stage holds still too, and never lies over the drawing.
+Above 1400 px its buttons share the notes' row, and at larger text they left
+the hint no room: at 1440 x 800 and 125% it stood a letter to a line, so the
+foot grew from 45 to 208 px with the tool in hand and lay over the south of
+the drawing at most steps of the walk (Islands' hint did the same, less, at
+1401 px and 110%, and at 1520 and 1521 px at 125%). There the buttons keep
+their own row, as they do from 900 to 1400 px, so the foot keeps one height.
+
+A phone walks at every text size, 360 x 740 and 390 x 844. Its foot stays on
+the window: at 125% a relief brush's settings took six rows on the small
+phone, the stage reached its 240 px floor and the foot went 30 px past the
+window's bottom edge; at larger text the brush's sliders share each row
+half and half. Nothing in either bar or the foot is cut short or past the
+window's edge, and every choice of every select fits it (one is still cut,
+see CUT_CHOICES_LEFT): three strip selects capped at 180-190 px lost their
+ends at a phone's 16 px floor and at larger text, Detect coastline ran off
+the window from 100%, and the save format lost "Heightmap PNG"'s end at 125%.
 """
 
 import pytest
@@ -67,16 +85,22 @@ ONE_ROW_DESKS = {"desktop": (1100, 768), "laptop": (1110, 720),
 #: wrapped, and so does 1280 x 720 at 125% (the suite's laptop); 1281 px at
 #: 125% is one row with narrower buttons, 1440 px one row without the title;
 #: 761 px at 125% keeps three rows. 1201 px at 110% is one row as it was,
-#: with the least to spare of any (12 px).
+#: with the least to spare of any (12 px). From 1401 px the foot was the
+#: one that moved: 1440 x 900 at 125% (to 234 px), 1520 and 1521 px at 125%
+#: and 1401 px at 110% (Islands); its buttons keep their own row there now.
 LARGER_TEXT_DESKS = {
-    "desktop": (("1.1", 1100, 768), ("1.25", 1122, 800), ("1.25", 1440, 900)),
-    "laptop": (("1.25", 1280, 720), ("1.25", 1281, 800), ("1.1", 1201, 800)),
-    "compact": (("1.25", 761, 900), ("1.25", 1200, 800)),
+    "desktop": (("1.1", 1100, 768), ("1.25", 1122, 800), ("1.25", 1440, 900),
+                ("1.25", 1520, 800)),
+    "laptop": (("1.25", 1280, 720), ("1.25", 1281, 800), ("1.1", 1201, 800),
+               ("1.1", 1401, 800)),
+    "compact": (("1.25", 761, 900), ("1.25", 1200, 800), ("1.25", 1521, 800)),
 }
 
-#: A phone at each larger text size, and a small one at the largest.
-LARGER_TEXT_PHONES = {"desktop": ("1.25", 390, 844), "laptop": ("1.1", 390, 844),
-                      "compact": ("1.25", 360, 740)}
+#: Both phones at every text size, spread over the suite's three sizes; the
+#: compact run's own walk is the sixth, 390 x 844 at the default size.
+PHONES = {"desktop": (("1.25", 390, 844), ("1", 360, 740)),
+          "laptop": (("1.1", 390, 844), ("1.1", 360, 740)),
+          "compact": (("1.25", 360, 740),)}
 
 GROUPS = ("navigate", "land", "relief", "cover", "water", "territory",
           "annotate", "world", "reference")
@@ -90,19 +114,69 @@ CANVAS_CANDIDATES = ", ".join(
 PLACEMENT = """() => {
   const s = worldCanvasDomain.state;
   const box = document.getElementById('world-canvas-stage').getBoundingClientRect();
+  const foot = document.querySelector('#world-canvas .world-canvas-foot').getBoundingClientRect();
   const [x0, y0] = AtlasWorldCanvas.canvasToScreen(s.view, 0, 0);
   const [x1, y1] = AtlasWorldCanvas.canvasToScreen(s.view, s.width, s.height);
   return {
-    tool: s.tool, group: s.group,
+    tool: s.tool, group: s.group, window: innerHeight,
     stage: {top: box.top, bottom: box.bottom, left: box.left, right: box.right},
     drawing: {top: box.top + y0, bottom: box.top + y1,
               left: box.left + x0, right: box.left + x1},
+    foot: {top: foot.top, bottom: foot.bottom},
     bars: {
       strip: document.querySelector('#world-canvas .wc-strip').getBoundingClientRect().height,
       options: document.getElementById('world-canvas-options').getBoundingClientRect().height,
+      foot: foot.height,
     },
   };
 }"""
+
+#: What the clipped-text scan leaves to this journey. It skips a control
+#: wholly past the window's edge as scrolled away, but the strip never
+#: scrolls, so Magnetic outlines past a phone's edge was simply out of reach.
+#: And it reads a select's chosen words only; every choice has to fit, or
+#: picking "Let CartoVox put them" cuts it. A select named in `skip` has its
+#: choices left unread (CUT_CHOICES_LEFT).
+CONTROLS_IN_REACH = """(skip) => {
+  const rows = [];
+  const W = innerWidth;
+  const measure = document.createElement('canvas').getContext('2d');
+  const words = el => (el.tagName === 'SELECT' ? el.selectedOptions[0]?.textContent
+    : el.innerText || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim();
+  for (const el of document.querySelectorAll(
+      '#world-canvas :is(button, select, label, input:not([type="hidden"]), .wc-strip-label)')) {
+    if (!el.checkVisibility()) continue;
+    const box = el.getBoundingClientRect();
+    if (box.width < 3 || box.height < 3) continue;
+    const problems = [];
+    if (box.left < -0.5 || box.right > W + 0.5) {
+      problems.push(`spans ${Math.round(box.left)}-${Math.round(box.right)} px of a ${W} px window`);
+    }
+    if (el.tagName === 'SELECT' && !skip.includes(el.id)) {
+      const cs = getComputedStyle(el);
+      measure.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+        - (cs.appearance !== 'none' ? 18 : 0);
+      for (const option of el.options) {
+        const text = option.textContent.replace(/\\s+/g, ' ').trim();
+        const width = measure.measureText(text).width;
+        if (width > room + 1) problems.push(`"${text}" needs ${Math.round(width)} px of ${Math.round(room)}`);
+      }
+    }
+    if (problems.length) {
+      rows.push({selector: '#' + (el.id || el.closest('[id]').id) + (el.id ? '' : ' ' + el.tagName.toLowerCase()),
+                 text: words(el), problems, width: Math.round(box.width), height: Math.round(box.height)});
+    }
+  }
+  return rows;
+}"""
+
+#: On a phone at the default text size the save format keeps its 180 px cap,
+#: and its longest choice, "Land outlines GeoJSON" at the 16 px floor, is
+#: still cut when chosen: lifting the cap there put the foot's buttons a row
+#: deeper than its scroll shows on a 390 px phone, and half of Use this
+#: drawing under the fold. Its chosen words are scanned as everything is.
+CUT_CHOICES_LEFT = {"1": ("world-canvas-save-format",)}
 
 
 def _settled(page):
@@ -140,16 +214,39 @@ def _walk(page):
 
 def _walk_and_read(atlas_page, page):
     """Where the drawing is after every step of the walk, and every canvas
-    control along the way whose words do not all show."""
+    control along the way whose words do not all show, or that lies past
+    the window's edge."""
     rows, clipped = [], []
+    phone = page.evaluate("innerWidth") <= 620
+    scale = page.evaluate("document.documentElement.dataset.textScale")
+    skip = list(CUT_CHOICES_LEFT.get(scale, ())) if phone else []
     for step in _walk(page):
         rows.append((step, page.evaluate(PLACEMENT)))
-        for row in page.evaluate(SCAN, {"candidates": CANVAS_CANDIDATES, "userText": []}):
+        for row in (page.evaluate(SCAN, {"candidates": CANVAS_CANDIDATES, "userText": []})
+                    + page.evaluate(CONTROLS_IN_REACH, skip)):
             row.update(viewport=atlas_page.viewport["name"], surface=step)
             clipped.append(row)
     walked = {step for step, _where in rows}
     assert {"tool raise", "tool realm", "tool forest", "tool pan"} <= walked
     return rows, clipped
+
+
+def _assert_foot_holds(rows, context):
+    """The foot keeps one height whatever the tool, and never lies over the
+    drawing: the stage's bottom edge is its top edge."""
+    heights = sorted({round(where["bars"]["foot"], 1) for _step, where in rows})
+    assert len(heights) == 1, f"the foot changed height with the tool at {context}: {heights}"
+    under = [(step, round(where["drawing"]["bottom"] - where["foot"]["top"], 1))
+             for step, where in rows if where["drawing"]["bottom"] > where["foot"]["top"] + 1]
+    assert not under, f"the foot lay over the drawing at {context}: {under}"
+
+
+def _assert_foot_on_screen(rows, context):
+    """However tall the bars grow, the foot -- Save drawing, Use this
+    drawing -- is never pushed past the window's bottom edge."""
+    off = [(step, round(where["foot"]["bottom"] - where["window"], 1))
+           for step, where in rows if where["foot"]["bottom"] > where["window"] + 0.5]
+    assert not off, f"the foot went past the window's edge at {context}: {off}"
 
 
 def _moves(first, rows):
@@ -174,9 +271,11 @@ def test_changing_tools_leaves_the_drawing_where_it_was(atlas_page):
             stage, drawing = where["stage"], where["drawing"]
             assert drawing["top"] >= stage["top"] - 1 and drawing["bottom"] <= stage["bottom"] + 1, \
                 f"{step}: the drawing ({drawing}) left the stage ({stage})"
+        _assert_foot_on_screen(rows, atlas_page.viewport["name"])
     else:
         moved = _moves(first, rows)
         assert not moved, f"the drawing moved when the tool changed: {moved}"
+        _assert_foot_holds(rows, atlas_page.viewport["name"])
     assert not clipped, "clipped canvas controls:\n" + format_rows(clipped)
 
 
@@ -192,7 +291,7 @@ def _set_size(atlas_page, width, height, label=None):
                            "width": width, "height": height}
 
 
-def _with_larger_text(atlas_page, scale, width, height):
+def _with_text_size(atlas_page, scale, width, height):
     """Close the canvas if it is open, size the window, set the text size
     the author chose in Settings, and open the canvas afresh."""
     page = atlas_page.page
@@ -206,7 +305,8 @@ def _with_larger_text(atlas_page, scale, width, height):
 
 
 def _assert_held_still(atlas_page, page, width, height):
-    """Walk every tool; neither bar changes height and the drawing stays put."""
+    """Walk every tool; neither bar nor the foot changes height, the drawing
+    stays put and the foot never lies over it."""
     first = page.evaluate(PLACEMENT)
     rows, clipped = _walk_and_read(atlas_page, page)
     heights = {bar: sorted({round(where["bars"][bar], 1) for _step, where in rows})
@@ -215,6 +315,7 @@ def _assert_held_still(atlas_page, page, width, height):
         f"the bars changed height with the tool at {width}x{height}: {heights}"
     moved = _moves(first, rows)
     assert not moved, f"the drawing moved when the tool changed at {width}x{height}: {moved}"
+    _assert_foot_holds(rows, atlas_page.viewport["name"])
     assert not clipped, "clipped canvas controls:\n" + format_rows(clipped)
 
 
@@ -261,35 +362,36 @@ def test_a_desk_just_wide_enough_for_one_row_holds_the_drawing_still_too(atlas_p
 
 def test_larger_text_holds_the_drawing_still_too(atlas_page):
     for scale, width, height in LARGER_TEXT_DESKS[atlas_page.viewport["name"]]:
-        page = _with_larger_text(atlas_page, scale, width, height)
+        page = _with_text_size(atlas_page, scale, width, height)
         _assert_held_still(atlas_page, page, width, height)
 
 
-def test_larger_text_on_a_phone_keeps_the_drawing_centred(atlas_page):
-    scale, width, height = LARGER_TEXT_PHONES[atlas_page.viewport["name"]]
-    page = _with_larger_text(atlas_page, scale, width, height)
-    first = page.evaluate(PLACEMENT)
-    rows = [(step, page.evaluate(PLACEMENT)) for step in _walk(page)]
-    assert {"tool raise", "tool realm", "tool forest", "tool pan"} <= {step for step, _ in rows}
+def test_a_phone_keeps_the_drawing_centred_and_every_control_whole(atlas_page):
+    for scale, width, height in PHONES[atlas_page.viewport["name"]]:
+        page = _with_text_size(atlas_page, scale, width, height)
+        first = page.evaluate(PLACEMENT)
+        rows, clipped = _walk_and_read(atlas_page, page)
 
-    def off_centre(where):
-        stage, drawing = where["stage"], where["drawing"]
-        return (drawing["top"] + drawing["bottom"] - stage["top"] - stage["bottom"]) / 2
+        def off_centre(where):
+            stage, drawing = where["stage"], where["drawing"]
+            return (drawing["top"] + drawing["bottom"] - stage["top"] - stage["bottom"]) / 2
 
-    assert abs(off_centre(first)) < 1, f"the drawing opened off the stage's centre: {first}"
-    for step, where in rows:
-        stage, drawing = where["stage"], where["drawing"]
-        context = f"{step} at {width}x{height}, text {scale}"
-        assert drawing["top"] >= stage["top"] - 1 and drawing["bottom"] <= stage["bottom"] + 1, \
-            f"{context}: the drawing ({drawing}) left the stage ({stage})"
-        # The drawing follows the stage's top edge half way, which keeps it
-        # at the stage's centre; a move of the bottom edge alone (the foot)
-        # leaves it where it was.
-        followed = (drawing["top"] - first["drawing"]["top"]) - (stage["top"] - first["stage"]["top"]) / 2
-        assert abs(followed) < 1, f"{context}: the drawing strayed {followed:.1f} px from half the bars' move"
-        if abs(stage["bottom"] - first["stage"]["bottom"]) < 0.5:
-            assert abs(off_centre(where)) < 1, \
-                f"{context}: the drawing is {off_centre(where):.1f} px off the stage's centre"
+        assert abs(off_centre(first)) < 1, f"the drawing opened off the stage's centre: {first}"
+        for step, where in rows:
+            stage, drawing = where["stage"], where["drawing"]
+            context = f"{step} at {width}x{height}, text {scale}"
+            assert drawing["top"] >= stage["top"] - 1 and drawing["bottom"] <= stage["bottom"] + 1, \
+                f"{context}: the drawing ({drawing}) left the stage ({stage})"
+            # The drawing follows the stage's top edge half way, which keeps
+            # it at the stage's centre; a move of the bottom edge alone (the
+            # foot) leaves it where it was.
+            followed = (drawing["top"] - first["drawing"]["top"]) - (stage["top"] - first["stage"]["top"]) / 2
+            assert abs(followed) < 1, f"{context}: the drawing strayed {followed:.1f} px from half the bars' move"
+            if abs(stage["bottom"] - first["stage"]["bottom"]) < 0.5:
+                assert abs(off_centre(where)) < 1, \
+                    f"{context}: the drawing is {off_centre(where):.1f} px off the stage's centre"
+        _assert_foot_on_screen(rows, f"{width}x{height}, text {scale}")
+        assert not clipped, "clipped canvas controls:\n" + format_rows(clipped)
 
 
 def test_the_options_bar_offers_what_the_tool_in_hand_needs(atlas_page):

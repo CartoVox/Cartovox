@@ -2074,8 +2074,13 @@ body.cmdk-open .ui-tip { display: none; }
 @layer components {
 
 
-/* Canvas toolbar: outline actions, coast detail, templates, trace image. */
-#app .world-canvas-toolbar select, #app .wc-strip select, #app .wc-options select { min-height: 30px; height: 30px; padding: 0 var(--space-5) 0 var(--space-2); font-size: var(--text-sm); max-width: 180px; }
+/* Canvas toolbar: outline actions, coast detail, templates, trace image.
+   A select is as wide as its longest choice, and never wider than its row.
+   It was capped at 180 px (190 for the canvas size), which larger text and
+   a phone's 16 px floor outgrew: "Let CartoVox put them" lost its end at
+   125%, and on a phone so did the rivers, the canvas size and the starting
+   shape. */
+#app .world-canvas-toolbar select, #app .wc-strip select, #app .wc-options select { min-height: 30px; height: 30px; padding: 0 var(--space-5) 0 var(--space-2); font-size: var(--text-sm); max-width: 100%; }
 #app .world-canvas-outlines > span { display: inline-flex; align-items: center; gap: 6px; }
 #app .world-canvas-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 var(--space-1); border-radius: 0; background: var(--accent-dim); color: var(--accent-hi); font: 700 var(--text-2xs)/1 var(--sans); }
 #app .world-canvas-trace input[type=range] { width: 80px; }
@@ -2094,7 +2099,6 @@ body.cmdk-open .ui-tip { display: none; }
 #app .wc-brush .world-canvas-slider > span { font-size: var(--text-xs); color: var(--ink-2); white-space: nowrap; }
 #app .world-canvas-switch { padding: 0 var(--space-1); }
 #app .world-canvas-switch .switch-text strong { font-size: var(--text-sm); font-weight: 500; color: var(--ink-2); }
-#app #world-canvas-size { max-width: 190px; }
 #app .world-canvas-tool-outline .world-canvas-count { margin-left: var(--space-1); }
 #app .world-canvas-tool-range.active { color: #f2dcb4; border-color: #c9a26a; background: rgba(201,162,106,.18); }
 #app .world-canvas-tool-islands.active { color: #c8ff9a; border-color: #8fd66a; background: rgba(112,196,96,.18); }
@@ -2631,9 +2635,14 @@ body.cmdk-open .ui-tip { display: none; }
    scrolled-off Rough edge or Wrap switch reads as a control that is missing.
    On a desk they fit one row, which is what keeps the options bar one row. */
 #app .wc-brush.is-active { flex-wrap: wrap; row-gap: var(--space-1); }
-/* So do a tool's own buttons: scrolled, "Discard" read as "Discar". */
+/* So do a tool's own buttons: scrolled, "Discard" read as "Discar". The
+   reference image's group is one control of its group's row, and never
+   narrower than its words, so it did not wrap: on a phone Detect coastline
+   ran past the window's edge and Magnetic outlines was wholly beyond it. It
+   is never wider than the row now, and its own controls wrap inside it. */
 #app .wc-strip-group.is-active,
 #app .wc-strip-group > .world-canvas-group { flex-wrap: wrap; row-gap: var(--space-1); }
+#app .wc-strip-group > .world-canvas-group { max-width: 100%; }
 #app .wc-brush .world-canvas-keep-coast { display: inline-flex; }
 /* Laid out as flex rows above, the relief-only and paint-only settings
    still leave the brushes they do not belong to. */
@@ -2644,6 +2653,12 @@ body.cmdk-open .ui-tip { display: none; }
   flex-wrap: wrap; flex: 0 0 auto; max-height: 26dvh; overflow-y: auto;
 }
 #app #world-canvas-save-format { width: auto; max-width: 180px; min-height: 30px; }
+/* Larger text outgrew that: "Land outlines GeoJSON" lost its end on a desk,
+   and on a phone even "Heightmap PNG" did at 125%. There the save format is
+   as wide as its longest choice, never wider than the foot. A narrow desk's
+   buttons take a second row a little sooner for it (to 911 px at 110%, to
+   1001 at 125%), always, so the foot still keeps one height. */
+:root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app #world-canvas-save-format { max-width: 100%; }
 }
 
 /* A narrow desk holds still too. Between a phone and 1100 px some tools wrap
@@ -2734,6 +2749,20 @@ body.cmdk-open .ui-tip { display: none; }
   /* From 1401 px the strip shows its title, and at 125% that cost Relief's
      row up to 42 px. The title stays off to 1520 px, which leaves 164. */
   :root[data-text-scale="1.25"] #app .wc-strip-title { display: none; }
+}
+
+}
+@media (max-width: 760px) {
+@layer components {
+
+  /* On a phone at larger text a relief brush's settings took six rows, one
+     to each slider, and with Relief's tools above them a 360 x 740 phone
+     at 125% held the stage at its 240 px floor and pushed the foot 30 px
+     past the window's edge. The sliders share each row half and half
+     there, their tracks taking what their names leave. */
+  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .wc-brush.is-active { flex: 1 1 100%; }
+  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .wc-brush.is-active > .world-canvas-slider:has(> input[type="range"]) { flex: 0 0 calc(50% - 5px); min-width: 0; }
+  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .wc-brush.is-active > .world-canvas-slider > input[type="range"] { flex: 1 1 0; min-width: 0; }
 }
 
 }
@@ -2975,6 +3004,32 @@ body.cmdk-open .ui-tip { display: none; }
   #app .wc-desk .world-canvas-foot::before { content: ''; order: 1; flex: 0 0 100%; height: 0; }
   #app .wc-desk .world-canvas-foot > :is(button, select) { order: 2; }
   #app .wc-desk #world-canvas-check { margin-left: auto; }
+}
+
+}
+/* Larger text widens the buttons too, and above 1400 px they left the notes
+   no room again. At 125% the hint had none at 1440 px and stood a letter to
+   a line, so the foot grew from 45 to 208 px with the tool in hand and lay
+   over the south of the drawing; at 110% Islands' hint took three lines at
+   1401 px. The buttons keep their own row there: to 1520 px at 110%, and at
+   every width at 125%, where the hint still wrapped at 1521 px. */
+@media (min-width: 1401px) and (max-width: 1520px) {
+@layer components {
+
+  :root[data-text-scale="1.1"] #app .wc-desk .world-canvas-foot { flex-wrap: wrap; row-gap: var(--space-1); }
+  :root[data-text-scale="1.1"] #app .wc-desk .world-canvas-foot::before { content: ''; order: 1; flex: 0 0 100%; height: 0; }
+  :root[data-text-scale="1.1"] #app .wc-desk .world-canvas-foot > :is(button, select) { order: 2; }
+  :root[data-text-scale="1.1"] #app .wc-desk #world-canvas-check { margin-left: auto; }
+}
+
+}
+@media (min-width: 1401px) {
+@layer components {
+
+  :root[data-text-scale="1.25"] #app .wc-desk .world-canvas-foot { flex-wrap: wrap; row-gap: var(--space-1); }
+  :root[data-text-scale="1.25"] #app .wc-desk .world-canvas-foot::before { content: ''; order: 1; flex: 0 0 100%; height: 0; }
+  :root[data-text-scale="1.25"] #app .wc-desk .world-canvas-foot > :is(button, select) { order: 2; }
+  :root[data-text-scale="1.25"] #app .wc-desk #world-canvas-check { margin-left: auto; }
 }
 
 }
