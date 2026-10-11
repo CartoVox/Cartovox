@@ -328,8 +328,11 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         #    watered in a season short of rain (decision_maps.irrigated_cells).
         # 9: the seasons' one shared reading, the frame with the annual
         #    mean's fine detail (seasonal_temperature.py).
-        "recipe_version": 9,
-        "optional_fields": ("drainage_km2", "channel_regime_id", "lake_regime_id"),
+        # 10: a reliable river is a perennial one still carrying 10 m3/s in
+        #    its driest season, not a 50,000 km2 catchment
+        #    (decision_maps.reliable_water).
+        "recipe_version": 10,
+        "optional_fields": ("discharge_min_m3s", "channel_regime_id", "lake_regime_id"),
         "variants": (
             {
                 "key": "windows", "label": "Viable growing windows",
@@ -414,11 +417,14 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": (
             "elevation", "land", "temp_annual", "temp_warmest", "temp_coldest",
             "precip_annual", "canopy", "soil_fertility", "soil_drainage",
-            "is_river", "lake", "drainage_km2", "biome_id"),
+            "is_river", "lake", "biome_id"),
+        "optional_fields": ("discharge_min_m3s", "channel_regime_id", "lake_regime_id"),
         "primary_field": "species_suitability", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "species_ranges",
         # 3: configured planet radius and spherical water proximity.
-        "recipe_version": 3,
+        # 4: beside the calendar's reliable water (a perennial river still
+        #    carrying 10 m3/s in its driest season, or a fresh lake).
+        "recipe_version": 4,
         "variants": (
             {
                 "key": "suitability", "label": "Habitat suitability",
@@ -1013,10 +1019,12 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": (
             "elevation", "land", "temp_annual", "temp_warmest", "temp_coldest",
             "precip_annual", "canopy", "soil_fertility", "soil_drainage",
-            "is_river", "lake", "drainage_km2", "biome_id"),
+            "is_river", "lake", "biome_id"),
+        "optional_fields": ("discharge_min_m3s", "channel_regime_id", "lake_regime_id"),
         "primary_field": "habitat_richness", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "biodiversity",
-        "recipe_version": 2,
+        # 3: the species ranges beside the calendar's reliable water.
+        "recipe_version": 3,
         "variants": (
             {
                 "key": "richness", "label": "Habitat richness",

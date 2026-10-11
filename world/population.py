@@ -175,10 +175,12 @@ def simulation_reference(sim, summary, lore, seed, grid, provinces=None):
         'drainage_km2': sim.hyd.drainage_km2, 'lake': sim.hyd.lake,
         'is_river': sim.hyd.is_river, 'groundwater_storage_mm': sim.hyd.groundwater_storage_mm,
         'temp_warmest': sim.clim.temp_warmest, 'biome_id': sim.biome_id,
+        # Which rivers water fields (decision_maps.reliable_water), as saved.
+        'discharge_min_m3s': sim.hyd.discharge_min_m3s,
         **sim.clim.population_frames,
     }
     for name in ('channel_regime_id', 'lake_regime_id'):
-        # Saved as int8: which rivers and lakes water fields (decision_maps.irrigation_water).
+        # Saved as int8: which rivers and lakes water fields (decision_maps.reliable_water).
         if getattr(sim.hyd, name, None) is not None:
             arrays[name] = np.asarray(getattr(sim.hyd, name)).astype(np.int8)
     arrays = {key: np.asarray(value, np.float32) if np.asarray(value).dtype.kind == 'f' and not key.startswith('season_')

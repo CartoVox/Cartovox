@@ -49,7 +49,11 @@ import numpy as np
 #: Bumped when the catalogue or the picker's output changes shape (2: the
 #: sea, bees and silkworms, uses, needs and the key; river reach in km).
 SCHEMA_VERSION = 4
-HABITAT_VERSION = 2  # configured sphere, periodic slope, exact water distance
+#: 2: configured sphere, periodic slope, exact water distance. 3: beside
+#: water is beside the calendar's reliable water (decision_maps.
+#: reliable_water: a perennial river still carrying 10 m3/s in its driest
+#: season, or a fresh lake), not a 50,000 km2 catchment or any lake.
+HABITAT_VERSION = 3
 DEFAULT_RADIUS_KM = 6100.0
 
 
@@ -452,21 +456,23 @@ DEFAULT_SPECIES = "cattle"
 REQUIRED_FIELDS = (
     "elevation", "land", "temp_annual", "temp_warmest", "temp_coldest",
     "precip_annual", "canopy", "soil_fertility", "soil_drainage",
-    "is_river", "lake", "drainage_km2", "biome_id",
+    "is_river", "lake", "biome_id",
 )
-#: Sea fields read when present; without ``ice_fraction`` the sea species
-#: have no range (worlds saved before sea ice was).
-OPTIONAL_FIELDS = ("ice_fraction", "sst_anomaly", "current_v", "discharge_mean_m3s")
+#: Read when present: the sea fields (without ``ice_fraction`` the sea
+#: species have no range), and which rivers and lakes are reliable water
+#: (decision_maps.RELIABLE_WATER_FIELDS; without a river's driest-season
+#: flow only fresh lakes are).
+OPTIONAL_FIELDS = ("ice_fraction", "sst_anomaly", "current_v", "discharge_mean_m3s",
+                   "discharge_min_m3s", "channel_regime_id", "lake_regime_id")
 #: Suitability at or above this is "thrives" in the reported shares.
 THRIVES = 0.5
-#: A river worth settling along, as its catchment.
-RIVER_CATCHMENT_KM2 = 50_000.0
 #: ...and at or above this, "can live".
 LIVES = 0.15
-#: How far from a big river or lake still counts as beside it, fully and in
-#: part. In kilometres, not cells: on a coarse grid one cell is over 100 km
-#: wide, and reach counted in cells made a paddy or a date palm of half the
-#: land (a lattice of river corridors on every Sketch world).
+#: How far from reliable water (decision_maps.reliable_water) still counts
+#: as beside it, fully and in part. In kilometres, not cells: on a coarse
+#: grid one cell is over 100 km wide, and reach counted in cells made a paddy
+#: or a date palm of half the land (a lattice of river corridors on every
+#: Sketch world).
 WATER_REACH_KM = (35.0, 70.0)
 
 # Edge softness per factor: how far past a bound a range fades to nothing.
@@ -569,13 +575,15 @@ class Habitat:
         river = np.asarray(f.get("is_river", np.zeros(self.shape)), dtype=bool)
         lake = np.asarray(f.get("lake", np.zeros(self.shape)), dtype=bool)
         self.ocean = ~self.land & ~lake
-        drainage = np.asarray(f.get("drainage_km2", np.zeros(self.shape)), dtype=np.float32)
-        # Real rivers, not every channel: the saved river mask marks about an
-        # eighth of the land, and reach to all of it made a paddy crop or a
-        # crocodile of every plain. A catchment of 50,000 km2 is a river a
-        # people would farm along; lakes count whole. The river's own cell
+        # Water a people can draw on all year, the water the Agricultural
+        # calendar waters fields from (decision_maps.reliable_water): a
+        # perennial river still carrying 10 m3/s in its driest season, or a
+        # fresh lake. Not every channel: a stream that dwindles in the dry
+        # season grows no paddy, nor does a salt lake. The river's own cell
         # always counts; its neighbours only when they lie within reach.
-        wet = lake | (river & (drainage > RIVER_CATCHMENT_KM2))
+        from .decision_maps import RELIABLE_WATER_FIELDS, reliable_water
+        wet = reliable_water({"is_river": river, "lake": lake,
+                              **{name: f[name] for name in RELIABLE_WATER_FIELDS if name in f}})
         from .measurements import nearest_mask_distance_km
         distance = nearest_mask_distance_km(wet, self.radius_km, max_distance_km=WATER_REACH_KM[1])
         self.water = np.where(distance <= WATER_REACH_KM[0], 1.0,
@@ -764,9 +772,9 @@ def habits(row: Mapping[str, Any]) -> List[str]:
     words: List[str] = []
     water = row.get("water")
     if water == "needs":
-        words.append("Beside a big river or lake")
+        words.append("Beside a reliable river or fresh lake")
     elif water == "oasis":
-        words.append("Rain, or a big river to draw on")
+        words.append("Rain, or a reliable river or fresh lake to draw on")
     elif water == "likes":
         words.append("Best near rivers and lakes")
     if row.get("coast"):

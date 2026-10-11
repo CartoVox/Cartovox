@@ -77,15 +77,15 @@ def test_a_desert_river_feeds_its_valley_and_the_open_desert_nothing():
     data['precip_annual'][:]=20.;data['groundwater_storage_mm'][:]=20.
     data['soil_fertility'][:]=.8
     shape=data['land'].shape
-    data['drainage_km2']=np.full(shape,500.,np.float32)
-    data['is_river'][:,98]=True;data['drainage_km2'][:,98]=80_000.   # a great river
-    data['is_river'][:,69]=True                                       # a stream
-    unwatered={k:v for k,v in data.items() if k!='drainage_km2'}
+    data['discharge_min_m3s']=np.zeros(shape,np.float32)                # driest season, m3/s
+    data['is_river'][:,98]=True;data['discharge_min_m3s'][:,98]=529.   # a reliable river
+    data['is_river'][:,69]=True;data['discharge_min_m3s'][:,69]=3.     # a stream
+    unwatered={k:v for k,v in data.items() if k!='discharge_min_m3s'}
     dry,_=food_density(unwatered,3200.)
     fed,evidence=food_density(data,3200.)
     land=np.asarray(data['land'],bool)
     assert evidence['method']=='shared_growing_window_ceiling'
-    assert not dry[land].any()                   # without catchments no river waters a field
+    assert not dry[land].any()                   # without its dry-season flow no river waters a field
     assert (fed[42:49,98]>0).all() and not fed[42:49,68:71].any()
     assert build_ground(state,state['seed']).food_capacity.sum() \
         > build_ground({**state,'arrays':unwatered},state['seed']).food_capacity.sum()==0.

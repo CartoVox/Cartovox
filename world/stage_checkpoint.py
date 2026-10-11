@@ -102,8 +102,8 @@ READ: Dict[str, frozenset] = {
         "temp_coldest", "temp_warmest", "wind_u_annual", "wind_v_annual",
         "orbital_state", "population_frames", "season_weights"}),
     "Hydrology": frozenset({
-        "channel_regime_id", "drainage_basins", "drainage_km2", "flow_angle_rad",
-        "is_major_river", "is_river", "lake", "lake_depth", "lake_id",
+        "channel_regime_id", "discharge_min_m3s", "drainage_basins", "drainage_km2",
+        "flow_angle_rad", "is_major_river", "is_river", "lake", "lake_depth", "lake_id",
         "lake_nodes", "lake_outlet", "lake_regime_id", "river_courses", "river_reaches", "rivers",
         "salt_pan", "depression_basins", "deltas", "tides", "groundwater_storage_mm",
         'groundwater_recharge_mm_yr', 'groundwater_baseflow_mm_yr',

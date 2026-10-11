@@ -57,8 +57,11 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 #: traded. 8: a town too cold to farm by its seasons
 #: (civilization.settlement_too_cold) credits no crop. 9: nor a town too dry
 #: to farm, with no river or lake within reach to water its fields
-#: (civilization.settlement_too_dry).
-MARKET_RULES_VERSION = 9
+#: (civilization.settlement_too_dry). 10: the crops a town grows beside water
+#: and its too-dry verdict read one reliable water (decision_maps.
+#: reliable_water: a perennial river still carrying 10 m3/s in its driest
+#: season, or a fresh lake), not a 50,000 km2 catchment.
+MARKET_RULES_VERSION = 10
 
 #: The goods' groups, in the order the market editor's picker shows them.
 CATEGORIES: Tuple[Tuple[str, str], ...] = (

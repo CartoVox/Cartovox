@@ -31,7 +31,7 @@ def fields(shape=(18, 36)):
             "precip_annual": np.full(shape, 700., np.float32), "canopy": np.full(shape, .3, np.float32),
             "soil_fertility": np.ones(shape, np.float32), "soil_drainage": np.ones(shape, np.float32),
             "biome_id": np.full(shape, 12, np.int16), "is_river": np.zeros(shape, bool),
-            "lake": np.zeros(shape, bool), "drainage_km2": np.zeros(shape, np.float32),
+            "lake": np.zeros(shape, bool), "discharge_min_m3s": np.zeros(shape, np.float32),
             "ice_fraction": np.zeros(shape, np.float32)}
 
 
@@ -72,7 +72,7 @@ def test_bounded_water_distance_matches_every_source_without_polar_or_seam_disto
 def test_habitat_water_uses_recorded_radius_and_longitude_wrap():
     f = fields((180, 360))
     f["is_river"][89, 0] = True
-    f["drainage_km2"][89, 0] = 1e6
+    f["discharge_min_m3s"][89, 0] = 1e6
     small = sr.Habitat(f, radius_km=1000)
     large = sr.Habitat(f, radius_km=4000)
     assert small.water[89, 359] == 1  # ~17.45 km across the date line
@@ -81,7 +81,7 @@ def test_habitat_water_uses_recorded_radius_and_longitude_wrap():
     # The same arc radius covers more longitude near a pole, without reaching
     # the opposite pole through an array roll.
     f["is_river"][:] = False
-    f["is_river"][1, 0], f["drainage_km2"][1, 0] = True, 1e6
+    f["is_river"][1, 0], f["discharge_min_m3s"][1, 0] = True, 1e6
     polar = sr.Habitat(f, radius_km=3200)
     assert polar.water[1, 20] == 1 and not polar.water[-1].any()
 
@@ -221,7 +221,7 @@ def test_radius_change_invalidates_picker_and_agrees_with_the_drawn_field(tmp_pa
     f["temp_coldest"][:] = 20
     f["precip_annual"][:] = 100
     f["is_river"][:, 0] = True
-    f["drainage_km2"][:, 0] = 1e6
+    f["discharge_min_m3s"][:, 0] = 1e6
     path = tmp_path / "world_data.npz"
     np.savez(path, **f)
     readings = []

@@ -164,8 +164,8 @@ AGRICULTURAL_CALENDAR_RECIPE = MappingProxyType({
          "role": "seasonal moisture", "normalization": "each sample x annual precipitation / its season-weighted mean (as Koppen reads them); 0 to 600 mm/year-rate availability with excess-rain drainage penalty"},
         {"field": "river/lake distance and shallow groundwater", "units": "km and mm",
          "role": "surface-water and groundwater access", "normalization": "250 km distance decay and log 0 to 2500 mm storage"},
-        {"field": "reliable rivers and fresh lakes", "units": "catchment km2, channel and lake regime",
-         "role": "irrigation", "normalization": "within 35 km of a perennial river draining over 50,000 km2 or a fresh lake (the river and reach at which the species ranges grow a crop beside water), a season short of rain is watered as though 600 mm/year fell"},
+        {"field": "reliable rivers and fresh lakes", "units": "driest-season discharge m3/s, channel and lake regime",
+         "role": "irrigation", "normalization": "within 35 km of a perennial river still carrying 10 m3/s in its driest season or a fresh lake (the water and reach at which the species ranges grow a crop beside water), a season short of rain is watered as though 600 mm/year fell"},
         {"field": "soil fertility, depth, drainage, and rockiness", "units": "saved field units",
          "role": "soil constraints", "normalization": "bounded component blend"},
         {"field": "elevation-derived local slope", "units": "rise/run",
@@ -195,7 +195,7 @@ AGRICULTURAL_CALENDAR_RECIPE = MappingProxyType({
         "Scores are comparative growing-condition proxies, not crop yields.",
         "A season below 10 C is not a window, however good its soil and water (except the warmest season where a month reaches 10 C), and where no month reaches 10 C no season is.",
         "The generic thermal envelope does not replace crop-specific phenology.",
-        "Irrigation is read from perennial rivers draining over 50,000 km2 and fresh lakes within 35 km; wells, oases, canals and the flow a river can spare are not modelled.",
+        "Irrigation is read from perennial rivers carrying at least 10 m3/s in their driest season and fresh lakes within 35 km; wells, oases, canal works and how many fields a river's flow can water are not modelled.",
         "Domestication context describes local potential and wild ancestors, not present-day adoption.",
     ],
 })
@@ -728,40 +728,58 @@ SALINE_LAKE_REGIMES = (3, 5)
 #: river_perennial_min_discharge_m3s, a set share of its mean).
 PERENNIAL_CHANNEL = 1
 
+#: The least a perennial river carries in its driest season
+#: (``discharge_min_m3s``, the lowest of its four seasonal flows) for a town
+#: to water its fields from it (``reliable_water``). A canal needs about a
+#: litre a second for each hectare it waters through a dry season, so
+#: 10 m3/s waters some 10,000 ha, 100 km2 of fields: a town's, where the
+#: hydrology's own perennial floor (river_perennial_min_discharge_m3s, 2 m3/s)
+#: waters a village's.
+RELIABLE_RIVER_MIN_M3S = 10.0
 
-def irrigation_water(fields: Mapping[str, np.ndarray]) -> np.ndarray:
-    """Where fields can draw water from: a fresh lake, or a reliable river.
+#: The saved fields ``reliable_water`` reads, when the world saved them.
+RELIABLE_WATER_FIELDS = ("discharge_min_m3s", "channel_regime_id", "lake_regime_id")
 
-    The river is one a people would farm along, by the species ranges'
-    line (species_ranges.RIVER_CATCHMENT_KM2, a 50,000 km2 catchment: the
-    river beside which a paddy, a cotton field or a date palm grows in a dry
-    land, so the calendar waters no field the markets' irrigated crops do
-    not grow beside), and one the hydrology calls perennial
-    (``channel_regime_id``, when saved): its driest season still flows. On
-    the compact 576601 and 60613 and Dim Star 576601 worlds 15-17% of such
-    big river cells are seasonal or ephemeral (524 of 3,551, 678 of 3,889,
-    510 of 3,032), and the species ranges' paddy grows beside them anyway;
-    a town there with no window is too dry, and its market credits no crop.
-    The perennial ones through dry land (aridity under 0.5) carry 3.7-10.6
-    m3/s in their driest season at the 1st percentile, 84-269 at the median.
-    Closed saline lakes and salt pans water nothing
-    (``lake_regime_id``, when saved). A world saved without catchments
-    irrigates from its lakes alone. Shallow groundwater is not a source here:
+
+def reliable_water(fields: Mapping[str, np.ndarray]) -> np.ndarray:
+    """Water a people can draw on all year: a fresh lake, or a reliable river.
+
+    The one test the Agricultural calendar waters fields by
+    (``irrigated_cells``), the species ranges grow a paddy, a cotton field
+    or a date palm beside (species_ranges.Habitat.water, which the markets'
+    crops read), and a town is too dry to farm without
+    (``seasons_too_dry``), so all of them agree.
+
+    A river is reliable by what the hydrology saves of its flow, not by the
+    size of its catchment: one the hydrology calls perennial
+    (``channel_regime_id``, when saved; its driest season still flows) that
+    still carries ``RELIABLE_RIVER_MIN_M3S`` in its driest season
+    (``discharge_min_m3s``). A 50,000 km2 catchment line left compact 576601
+    t332 and Dim Star 576601 t326, desert towns on perennial rivers carrying
+    21 and 122 m3/s in their driest season, too dry to farm because their
+    catchments (41,359 and 44,200 km2) fell just short of it. On the compact
+    576601 and 60613 and Dim Star 576601 worlds every town with no rain-fed
+    window and a perennial river within reach has one carrying at least
+    21 m3/s, while the weakest 1% of the perennial rivers draining over
+    50,000 km2 through dry land (aridity under 0.5) carry 3.7-10.6 m3/s:
+    the line loses 12-16 watered cells a world, beside those. A great
+    catchment that runs dry in a season waters nothing. Closed saline lakes and salt pans water nothing
+    (``lake_regime_id``, when saved). A world saved without the dry-season
+    flow draws on its lakes alone. Shallow groundwater is not a source here:
     dry ground over a water table within 12 m, the oasis landmarks' line, is
     a fifth to a third of the deserts on the test worlds; its yield and salt
     are not modelled, and it already counts in the groundwater support.
     """
-    from .species_ranges import RIVER_CATCHMENT_KM2
     lake = np.asarray(fields["lake"], dtype=bool)
     get = fields.get if hasattr(fields, "get") else (lambda name: None)
     regime = get("lake_regime_id")
     fresh = lake if regime is None else lake & ~np.isin(np.asarray(regime), SALINE_LAKE_REGIMES)
-    drainage = get("drainage_km2")
-    if drainage is None:
+    low_flow = get("discharge_min_m3s")
+    if low_flow is None:
         return fresh
     # At the archive's precision, so a build and its saved world agree.
     rivers = (np.asarray(fields["is_river"], dtype=bool)
-              & (np.asarray(drainage, dtype=np.float32) > np.float32(RIVER_CATCHMENT_KM2)))
+              & (np.asarray(low_flow, dtype=np.float32) >= np.float32(RELIABLE_RIVER_MIN_M3S)))
     channel = get("channel_regime_id")
     if channel is not None:
         rivers &= np.asarray(channel) == PERENNIAL_CHANNEL
@@ -770,13 +788,13 @@ def irrigation_water(fields: Mapping[str, np.ndarray]) -> np.ndarray:
 
 def irrigated_cells(fields: Mapping[str, np.ndarray], *, radius_km: float) -> np.ndarray:
     """The cells whose fields can be watered: within reach of
-    ``irrigation_water``. The reach is the one at which the species ranges
-    grow a crop fully beside water (species_ranges.WATER_REACH_KM, 35 km),
-    by the same arc distance."""
+    ``reliable_water``. The reach is the one at which the species ranges
+    grow a crop fully beside the same water (species_ranges.WATER_REACH_KM,
+    35 km), by the same arc distance."""
     from .measurements import nearest_mask_distance_km
     from .species_ranges import WATER_REACH_KM
     reach = float(WATER_REACH_KM[0])
-    distance = nearest_mask_distance_km(irrigation_water(fields), float(radius_km),
+    distance = nearest_mask_distance_km(reliable_water(fields), float(radius_km),
                                         max_distance_km=reach)
     return distance <= reach
 
@@ -789,8 +807,8 @@ GROWING_FIELDS = (
     *(f"season_{season}_temperature" for season in SEASONS),
     *(f"season_{season}_precip_raw" for season in SEASONS))
 #: ...and those it reads when the world saved them: which rivers and lakes
-#: water fields (``irrigation_water``).
-GROWING_OPTIONAL_FIELDS = ("drainage_km2", "channel_regime_id", "lake_regime_id")
+#: water fields (``reliable_water``).
+GROWING_OPTIONAL_FIELDS = RELIABLE_WATER_FIELDS
 
 
 def growing_scores_at(fields: Mapping[str, np.ndarray], rows, cols, *,

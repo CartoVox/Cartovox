@@ -489,6 +489,8 @@ class FeedbackImprovementTests(unittest.TestCase):
         civ.components = {"harbour": np.full(shape, harbour, dtype=float)}
         civ.hydro = SimpleNamespace(
             drainage_km2=np.full(shape, 120000.0, dtype=float),
+            # A great river's driest season (m3/s), wherever a channel runs.
+            discharge_min_m3s=np.full(shape, 529.0, dtype=float),
             channel_downstream=downstream,
             # The delta the hydrology built at this river's mouth.
             deltas=[{"row": 1, "col": 3, "reach_km": 120.0}],
@@ -612,13 +614,14 @@ class FeedbackImprovementTests(unittest.TestCase):
     def test_no_farming_kind_where_it_is_too_dry_and_no_river_waters_it(self):
         """A desert town on a river draining 116,009 km2 (compact 60613 t343)
         had no growing window while its market sold rice and fruit: the
-        calendar now waters fields within reach of a reliable river or fresh
-        lake, so it farms. Without one, a site too dry for any window is a
-        dry plain's herds, never farmland, and its record says so."""
+        calendar now waters fields within reach of a reliable river (perennial,
+        and still carrying 10 m3/s in its driest season) or fresh lake, so it
+        farms. Without one, a site too dry for any window is a dry plain's
+        herds, never farmland, and its record says so."""
         from world.civilization import (settlement_cannot_farm, settlement_too_cold,
                                         settlement_too_dry)
 
-        def desert(river):
+        def desert(river, low_flow=529.0, regime=1, catchment=120000.0):
             civ, site = self._civilization(harbour=0.0, coast=300.0, warmest=31.0)
             shape = civ.land.shape
             civ.cfg = SimpleNamespace(lapse_rate_c_per_km=6.5)
@@ -628,6 +631,9 @@ class FeedbackImprovementTests(unittest.TestCase):
                 drainage=np.full(shape, 0.65), rockiness=np.full(shape, 0.1))
             civ.hydro.is_river = np.zeros(shape, dtype=bool)
             civ.hydro.is_river.reshape(-1)[site] = river
+            civ.hydro.discharge_min_m3s = np.full(shape, low_flow)
+            civ.hydro.channel_regime_id = np.where(civ.hydro.is_river, regime, 0).astype(np.int8)
+            civ.hydro.drainage_km2 = np.full(shape, catchment)
             civ.hydro.lake = np.zeros(shape, dtype=bool)
             civ.hydro.lake_regime_id = np.zeros(shape, dtype=np.int8)
             civ.hydro.groundwater_storage_mm = np.full(shape, 20.0)
@@ -648,6 +654,17 @@ class FeedbackImprovementTests(unittest.TestCase):
         civ, site = desert(river=True)                # the river waters its fields
         self.assertFalse(civ._too_dry(*divmod(site, civ.g.w)))
         self.assertEqual(civ._site_kind(site), "rain-fed agrarian heartland")
+        # Reliable by its driest season's flow, not its catchment: compact
+        # 576601 t332's river drains 41,359 km2 and still carries 21 m3/s; a
+        # perennial stream of 3 m3/s waters no town's fields, nor does a
+        # great river the hydrology calls seasonal.
+        civ, site = desert(river=True, low_flow=21.3, catchment=41359.0)
+        self.assertFalse(civ._too_dry(*divmod(site, civ.g.w)))
+        self.assertEqual(civ._site_kind(site), "rain-fed agrarian heartland")
+        for low_flow, regime in ((3.0, 1), (12.0, 2)):
+            civ, site = desert(river=True, low_flow=low_flow, regime=regime)
+            self.assertTrue(civ._too_dry(*divmod(site, civ.g.w)), (low_flow, regime))
+            self.assertEqual(civ._site_kind(site), "steppe margin / pastoral")
         # The record's verdicts decide for every reader; cold reads first.
         town = {"kind": "steppe margin / pastoral", "temp_warmest_c": 31.0,
                 "biome": "Subtropical desert", "too_cold_to_farm": False, "too_dry_to_farm": True}

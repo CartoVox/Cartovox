@@ -34,7 +34,7 @@ def _fields():
     elevation = np.where(ridge, 400.0 + (cols - 12) * 350.0, elevation)
     river = np.zeros((H, W), dtype=bool)
     river[:, 50] = land[:, 50]
-    drainage = np.where(river, 200_000.0, 100.0)
+    low_flow = np.where(river, 400.0, 0.0)  # m3/s in the driest season
     return {
         "elevation": elevation.astype(np.float32), "land": land,
         "temp_annual": np.where(ridge, temp - (elevation - 200) * 0.0065, temp).astype(np.float32),
@@ -45,7 +45,7 @@ def _fields():
         "soil_fertility": np.full((H, W), 0.7, np.float32),
         "soil_drainage": np.full((H, W), 0.6, np.float32),
         "is_river": river, "lake": np.zeros((H, W), bool),
-        "drainage_km2": drainage.astype(np.float32),
+        "discharge_min_m3s": low_flow.astype(np.float32),
         "biome_id": np.where(land, BIOME_INDEX["temperate_forest"], BIOME_INDEX["ocean"]).astype(np.int16),
     }
 
@@ -260,7 +260,7 @@ def _world():
         "soil_fertility": np.full((GH, GW), 0.7, np.float32),
         "soil_drainage": np.full((GH, GW), 0.7, np.float32),
         "is_river": river, "lake": np.zeros((GH, GW), bool),
-        "drainage_km2": np.where(river, 300_000.0, 100.0).astype(np.float32),
+        "discharge_min_m3s": np.where(river, 600.0, 0.0).astype(np.float32),
         "biome_id": np.where(land, BIOME_INDEX["temperate_forest"],
                              BIOME_INDEX["ocean"]).astype(np.int16),
         "ice_fraction": np.where(~land & (np.abs(lat) > 70), 0.9, 0.0).astype(np.float32),
@@ -366,7 +366,7 @@ def test_river_reach_is_measured_in_kilometres_not_cells():
                   "temp_warmest": np.full((height, width), 30.0, np.float32),
                   "temp_coldest": np.full((height, width), 20.0, np.float32),
                   "precip_annual": np.full((height, width), 100.0, np.float32),
-                  "is_river": river, "drainage_km2": np.where(river, 1e6, 0.0)}
+                  "is_river": river, "discharge_min_m3s": np.where(river, 1e4, 0.0)}
         habitat = sr.Habitat(fields)
         row = habitat.water[height // 2]
         cell_km = 40_030.0 / width

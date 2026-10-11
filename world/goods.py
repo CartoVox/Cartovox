@@ -12,7 +12,9 @@ With one, three readings go further:
 * the worked deposits (world/deposits.py) whose nearest settlement it is --
   a tin lode, a sapphire field, a marble quarry, each with its name;
 * the site itself: warmth, rain, height, how rugged the ground is, its
-  bedrock and soil, and whether a big river or lake is near. The markets use
+  bedrock and soil, and whether reliable water (a river that carries a
+  town's fields' worth through its driest season, or a fresh lake) is near
+  (species_ranges.Habitat.water). The markets use
   these only to *describe* what a town is known for ("a dark, mineral red
   from the volcanic slopes above the town"), never to decide it.
 

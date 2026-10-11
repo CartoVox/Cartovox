@@ -808,7 +808,7 @@ class Civilization:
         needed = ((climate, "seasons"), (climate, "precip_annual"), (climate, "temp_warmest"),
                   (climate, "temp_annual"),
                   (hydro, "is_river"), (hydro, "lake"), (hydro, "groundwater_storage_mm"),
-                  (hydro, "drainage_km2"),
+                  (hydro, "discharge_min_m3s"),
                   (surface, "fertility"), (surface, "soil_depth_m"), (surface, "drainage"),
                   (surface, "rockiness"), (self, "biome"), (self, "elev"), (self, "land"))
         if any(getattr(owner, name, None) is None for owner, name in needed):
@@ -822,8 +822,9 @@ class Civilization:
         fields = {
             "land": np.asarray(self.land, dtype=bool), "elevation": self.elev,
             "precip_annual": climate.precip_annual, "is_river": hydro.is_river,
-            "lake": hydro.lake, "drainage_km2": hydro.drainage_km2,
-            "soil_fertility": surface.fertility,
+            "lake": hydro.lake, "soil_fertility": surface.fertility,
+            # Which rivers water fields (decision_maps.reliable_water), as saved.
+            "discharge_min_m3s": np.asarray(hydro.discharge_min_m3s, dtype=np.float32),
             "soil_depth_m": surface.soil_depth_m, "soil_drainage": surface.drainage,
             "soil_rockiness": surface.rockiness,
             "groundwater_storage_mm": hydro.groundwater_storage_mm,

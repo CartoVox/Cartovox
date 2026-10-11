@@ -341,13 +341,16 @@ def test_the_calendar_reads_each_season_with_the_annual_means_detail():
 
 def _desert(shape=(12, 32)):
     """A warm, rainless plain on good soil (15.7 km cells at radius 60 km):
-    a great perennial river down column 4, a perennial stream down column
-    16, a great river that runs dry in a season down column 27, a fresh lake
-    and a salt lake."""
+    down column 4 a perennial river with a 41,359 km2 catchment still
+    carrying 21 m3/s in its driest season (compact 576601 t332's), down
+    column 16 a perennial stream carrying 3, down column 27 a river
+    draining 116,000 km2 that the hydrology calls seasonal though its
+    driest season carries 12; a fresh lake and a salt lake."""
     fields = {
         "land": np.ones(shape, dtype=bool), "elevation": np.full(shape, 100.0),
         "is_river": np.zeros(shape, dtype=bool), "lake": np.zeros(shape, dtype=bool),
         "drainage_km2": np.full(shape, 500.0, dtype=np.float32),
+        "discharge_min_m3s": np.zeros(shape, dtype=np.float32),
         "channel_regime_id": np.zeros(shape, dtype=np.int8),
         "lake_regime_id": np.zeros(shape, dtype=np.int8),
         "biome_id": np.full(shape, BIOME_INDEX["hot_desert"], dtype=np.int16),
@@ -361,11 +364,13 @@ def _desert(shape=(12, 32)):
                                 ("midsummer", 29.0), ("autumn", 22.0)):
         fields[f"season_{season}_temperature"] = np.full(shape, temperature)
         fields[f"season_{season}_precip_raw"] = np.ones(shape)
-    for col, drainage, regime in ((4, 80_000.0, 1),     # a river a people farms along
-                                  (16, 500.0, 1),       # a stream
-                                  (27, 80_000.0, 2)):   # dry in its driest season
+    for col, drainage, low_flow, regime in (
+            (4, 41_359.0, 21.3, 1),      # a river a town waters its fields from
+            (16, 500.0, 3.0, 1),         # a stream: a village's water
+            (27, 116_000.0, 12.0, 2)):   # a great catchment, seasonal
         fields["is_river"][:, col] = True
         fields["drainage_km2"][:, col] = drainage
+        fields["discharge_min_m3s"][:, col] = low_flow
         fields["channel_regime_id"][:, col] = regime
     fields["lake"][5:7, 9:11] = True
     fields["lake_regime_id"][5:7, 9:11] = 1           # open, fresh
@@ -375,14 +380,16 @@ def _desert(shape=(12, 32)):
 
 
 def test_a_reliable_river_or_fresh_lake_waters_a_desert_field():
-    """Compact 60613 t343 stands on a river draining 116,009 km2 that still
-    carries 529 m3/s in its driest season, in a desert with 78 mm of rain:
-    the calendar gave it no growing window, while its market sold the paddy
-    rice and fruit the species ranges grow beside such a river. Within reach
-    of a perennial great river or a fresh lake a season short of rain is
-    watered; a stream, a river that runs dry, a salt lake and the open
-    desert water nothing."""
-    from world.decision_maps import (growing_conditions, growing_scores_at, irrigated_cells,
+    """Compact 576601 t332 is a desert town (88 mm of rain) on a perennial
+    river still carrying 21 m3/s in its driest season, but draining 41,359
+    km2: under a 50,000 km2 catchment line it was too dry to farm, while a
+    great catchment that runs dry in a season passed. Reliable water is what
+    the hydrology saves of a river's flow: perennial, and at least
+    RELIABLE_RIVER_MIN_M3S (10 m3/s) in its driest season; or a fresh lake.
+    Within reach of it a season short of rain is watered; a stream, a
+    seasonal great river, a salt lake and the open desert water nothing."""
+    from world.decision_maps import (RELIABLE_RIVER_MIN_M3S, growing_conditions,
+                                     growing_scores_at, irrigated_cells, reliable_water,
                                      seasons_farming_limits)
     from world.species_ranges import Habitat
     fields, radius = _desert(), 60.0
@@ -391,7 +398,7 @@ def test_a_reliable_river_or_fresh_lake_waters_a_desert_field():
     assert (windows[:, 4] == 4).all() and irrigated[:, 4].all()
     mid = slice(3, 9)                                  # 12-15 km cells, away from the poles
     assert (windows[mid, 2:7] > 0).all()               # within 35 km of the river
-    for col in (13, 16, 19, 22, 27):                   # desert, stream, salt shores, dry river
+    for col in (13, 16, 19, 22, 27):                   # desert, stream, salt shores, seasonal river
         assert (windows[mid, col] == 0).all() and not irrigated[mid, col].any(), col
     assert windows[6, 8] > 0 and windows[6, 11] > 0    # the fresh lake's shores
     limits = seasons_farming_limits(fields, radius_km=radius)
@@ -403,23 +410,28 @@ def test_a_reliable_river_or_fresh_lake_waters_a_desert_field():
     np.testing.assert_array_equal((at["scores"] >= 0.55).sum(axis=0), windows[rows, cols])
     np.testing.assert_array_equal(at["irrigated"], irrigated[rows, cols])
     assert (at["scores_if_watered"].max(axis=0) >= 0.55).all()
-    # The calendar waters no field the species ranges' paddy and date palm
-    # do not grow beside ("beside a big river or lake"); they grow beside the
-    # salt lake and the river that runs dry as well, where a town with no
-    # window is too dry and its market credits no crop.
+    # The species ranges' paddy and date palm grow beside the very water the
+    # calendar waters fields from, so a crop a market credits is one the
+    # calendar ripens.
     fields["temp_annual"] = np.full(fields["land"].shape, 22.0)
     fields["temp_coldest"] = np.full(fields["land"].shape, 12.0)
-    beside = Habitat(fields, radius_km=radius).water == 1.0
-    others = irrigated_cells({"lake": fields["lake"] & (fields["lake_regime_id"] == 3),
-                              "is_river": fields["is_river"] & (fields["channel_regime_id"] == 2),
-                              "drainage_km2": fields["drainage_km2"]}, radius_km=radius)
-    np.testing.assert_array_equal(beside, irrigated | others)
-    # Without channel regimes every great river waters; without catchments
-    # only the fresh lakes do; without lake regimes every lake.
+    np.testing.assert_array_equal(Habitat(fields, radius_km=radius).water == 1.0, irrigated)
+    # The line is the driest season's flow, whatever the catchment.
+    weak = {**fields, "discharge_min_m3s": np.where(
+        fields["is_river"], np.float32(RELIABLE_RIVER_MIN_M3S) - np.float32(0.01),
+        np.float32(0.0)).astype(np.float32)}
+    assert not reliable_water(weak)[:, 4].any()
+    weak["discharge_min_m3s"][:, 4] = RELIABLE_RIVER_MIN_M3S
+    assert reliable_water(weak)[:, 4].all()
+    # Without channel regimes the dry-season flow alone decides (the seasonal
+    # great river waters, the stream still does not); without that flow only
+    # the fresh lakes do; without lake regimes every lake.
     del fields["channel_regime_id"]
     assert irrigated_cells(fields, radius_km=radius)[:, 27].all()
-    del fields["drainage_km2"]
+    assert not irrigated_cells(fields, radius_km=radius)[mid, 16].any()
+    del fields["discharge_min_m3s"]
     assert not irrigated_cells(fields, radius_km=radius)[:, 4].any()
+    assert irrigated_cells(fields, radius_km=radius)[6, 8]
     del fields["lake_regime_id"]
     assert irrigated_cells(fields, radius_km=radius)[6, 22]
     # The one-season-at-a-time reading agrees with the whole calendar.
