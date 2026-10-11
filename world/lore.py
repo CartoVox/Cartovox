@@ -824,7 +824,8 @@ class LoreForge:
             resource_status = ("author" if field_status(trade, "resources") == "author" else
                                "modelled" if trade.get("resource_evidence_version") else "generated_suggestion")
             resource_fact = (f"the author records {resource_name}" if resource_status == "author" else
-                             f"the local market model indicates potential for {resource_name}; quantities are not measured"
+                             f"the capital's market model indicates potential for {resource_name}, collected from "
+                             "the capital and the towns that bring their goods to it; quantities are not measured"
                              if trade.get("resource_evidence_version") else
                              f"the settlement type suggests {resource_name}; consult the market's local goods")
 
@@ -889,7 +890,7 @@ class LoreForge:
                 exchange_opening = "If local worked materials prove important, producers could gain"
             else:
                 exchange_type, exchange_title = "Provisioning Assembly", "First Provider"
-                exchange_opening = "If these potential goods are produced here, suppliers could gain"
+                exchange_opening = "If the goods its markets collect are produced, their suppliers could gain"
             exchange_evidence = [
                 {"dimension": "trade_connectivity", "fact": route_fact,
                  "source": "trade.routes"},

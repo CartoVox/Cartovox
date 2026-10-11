@@ -384,7 +384,7 @@ def test_trade_distinguishes_mapped_connections_suggested_goods_and_authored_cho
     assert "Transport connections" in result["generated"]
     assert "Not recorded" in result["generated"] and "Not assessed" in result["generated"]
     assert "null" not in result["generated"]
-    assert "Local goods potential" in result["modelled"]
+    assert "Market goods potential" in result["modelled"]
     assert "actual shipments are not measured" in result["modelled"]
     assert "Authored resources" in result["authored"] and "Authored trade routes" in result["authored"]
     assert "moon dust" in result["authored"]

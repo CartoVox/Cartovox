@@ -1,4 +1,4 @@
-"""Local goods potential and route-based cost estimates, not a solved economy.
+"""Market goods potential and route-based cost estimates, not a solved economy.
 
 Raw availability adds settlement tier weights (3, 2, 1) for each qualifying
 habitat, worked deposit or summary-description good. Crafts assume knowledge
@@ -1450,21 +1450,79 @@ def specialty_line(item: Mapping[str, Any]) -> str:
     return line
 
 
-def realm_trade(lore: Mapping[str, Any], realm_id: str) -> Dict[str, List[str]]:
-    """What a realm's markets sell that is dear elsewhere, and what they all must buy."""
+def realm_members(lore: Optional[Mapping[str, Any]], realm_id: Any) -> Optional[frozenset]:
+    """The settlements on a realm's own ground (``realm_settlements``, or its
+    provinces'); None where the lore records neither."""
+    lore = lore or {}
+    listed = lore.get("realm_settlements")
+    if isinstance(listed, Mapping) and listed:
+        return frozenset(str(item.get("id") if isinstance(item, Mapping) else item)
+                         for item in listed.get(str(realm_id)) or [])
+    provinces = [row for row in lore.get("provinces") or [] if isinstance(row, Mapping)]
+    if provinces:
+        return frozenset(str(key) for row in provinces if row.get("realm_id") == realm_id
+                         for key in row.get("settlements") or [])
+    return None
+
+
+def made_by_seat(row: Mapping[str, Any]) -> List[str]:
+    """The goods of a market that its seat itself makes, or that its author
+    put there; the rest come from its towns or are crafts of the market."""
+    seat = row.get("settlement")
+    evidence = row.get("goods_evidence") or {}
+    added = set(row.get("added") or [])
+    out = []
+    for good in row.get("supply") or {}:
+        makers = {str(item.get("settlement")) for item in evidence.get(good) or [] if isinstance(item, Mapping)}
+        if good in added or seat in makers or (not makers and good not in _CRAFTS):
+            out.append(good)
+    return out
+
+
+def market_crafts(row: Mapping[str, Any]) -> List[str]:
+    """The goods a market makes from what its towns bring (cloth, charcoal,
+    paper, steel, bronze ...), not given by any one town's ground."""
+    evidence = row.get("goods_evidence") or {}
+    added = set(row.get("added") or [])
+    return [good for good in row.get("supply") or {} if good in _CRAFTS and not evidence.get(good) and good not in added]
+
+
+def realm_trade(lore: Mapping[str, Any], realm_id: str) -> Dict[str, Any]:
+    """What a realm's markets sell that is dear elsewhere, and what they all must buy.
+
+    Its exports come from its own ground: a good made by a settlement of the
+    realm, put at one of its seats by the author, or made in one of its market
+    towns. A realm's market also collects from towns of no realm and of other
+    realms beyond the reach of their own markets; what comes only from them
+    is ``passed_on``, with where it comes from (``passed_on_from``), not
+    called the realm's export. Its suggested specialties are its own towns'.
+    """
     mine = [row for row in lore.get("markets") or [] if isinstance(row, Mapping) and row.get("realm_id") == realm_id]
     others = [row for row in lore.get("markets") or [] if isinstance(row, Mapping) and row.get("realm_id") != realm_id]
-    made = {good for row in mine for good in row.get("supply") or {}}
-    exports = sorted((good for good in made
-                      if any((row.get("prices") or {}).get(good, {}).get("word") in ("dear", "rare")
-                             and good not in (row.get("supply") or {}) for row in others)),
-                     key=lambda good: (-GOODS.get(good, ("", "", 0))[2], good))
-    imports = sorted({item["good"] for row in mine for item in row.get("buys") or []} - made,
-                     key=lambda good: (-GOODS.get(good, ("", "", 0))[2], good))
+    members = realm_members(lore, realm_id)
+    made, through = set(), {}
+    for row in mine:
+        evidence = row.get("goods_evidence") or {}
+        own = set(made_by_seat(row)) | set(market_crafts(row))
+        for good in row.get("supply") or {}:
+            makers = {str(item.get("settlement")) for item in evidence.get(good) or [] if isinstance(item, Mapping)}
+            if members is None or good in own or makers & members:
+                made.add(good)
+            else:
+                through.setdefault(good, set()).update(makers)
+    through = {good: sources for good, sources in through.items() if good not in made}
+    dear = lambda good: any((row.get("prices") or {}).get(good, {}).get("word") in ("dear", "rare")  # noqa: E731
+                            and good not in (row.get("supply") or {}) for row in others)
+    order = lambda good: (-GOODS.get(good, ("", "", 0))[2], good)  # noqa: E731
+    exports = sorted((good for good in made if dear(good)), key=order)
+    passed = sorted((good for good in through if dear(good)), key=order)[:MAX_LIST]
+    imports = sorted({item["good"] for row in mine for item in row.get("buys") or []} - made - set(through), key=order)
     return {"exports": [label(good) for good in exports[:MAX_LIST]],
+            "passed_on": [label(good) for good in passed],
+            "passed_on_from": sorted({key for good in passed for key in through[good]}),
             "imports": [label(good) for good in imports[:MAX_LIST]],
             "specialties": [str(item.get("name")) for row in mine for item in row.get("specialties") or []
-                            if item.get("name")][:MAX_LIST]}
+                            if item.get("name") and (members is None or item.get("settlement") in members)][:MAX_LIST]}
 
 
 def options() -> List[Dict[str, str]]:

@@ -180,6 +180,45 @@ def test_a_good_of_another_market_is_priced_straight_to_its_maker_not_by_way_of_
     assert capital["prices"]["wool"]["method"] == "mapped_path_cost"
 
 
+def test_a_markets_rows_say_what_its_seat_makes_and_its_realm_exports_only_its_own_ground():
+    """"Local goods potential" carried the seat's name but listed the whole
+    collection area, sea goods at an inland seat among them; and a realm
+    listed as its "Possible exports" pearls and murex that only a port of no
+    realm on another landmass brought to its market."""
+    places = {"C1": (0., {"biome": "Cold desert"}), "C2": (30., {}),
+              "t1": (3., {"kind": "maritime / archipelagic", "port": True}),
+              "t2": (2., {"biome": "Mediterranean woodland"})}
+    summary = {"cradles": [], "towns": [], "names": {"cities": {}}}
+    for key, (lon, extra) in places.items():
+        summary["cradles" if key.startswith("C") else "towns"].append({"row": 1, "col": 1, "lat": 0., "lon": lon, **extra})
+        summary["names"]["cities"][key] = key
+    realms = {"a": ["C1", "t2"], "b": ["C2"]}
+    lore = {"realms": [{"id": "a", "name": "Arden", "capital": "C1"}, {"id": "b", "name": "Brisk", "capital": "C2"}],
+            "realm_settlements": {realm: [{"id": key} for key in keys] for realm, keys in realms.items()}}
+    # t1, a port of no realm, reaches C1's market by the shore road.
+    lore["markets"] = markets.generated(lore, summary, realms, summary["names"], transport=[
+        edge("road_1", "C1", "t1", 300.), edge("road_2", "C1", "t2", 200.), edge("road_3", "C1", "C2", 3000.)])
+    markets.apply(lore, {}, summary["names"])
+    capital = lore["markets"][0]
+    assert capital["towns"] == ["t1", "t2"] and {"fish", "shells", "wine"} <= capital["supply"].keys()
+    row = next(item for item in lore["trade"]["resources"] if item["market_id"] == "market_C1")
+    assert row["category"] == "Market goods" and row["location"] == "C1"
+    assert row["seat_goods"] == ["wool"] and row["crafts"] == ["textiles"]
+    assert row["scope"] == {"seat": "C1", "towns": 2, "outside_realm": ["t1"]}
+    made_by = {good["id"]: good["made_by"] for good in row["goods"]}
+    assert (made_by["wool"], made_by["textiles"], made_by["fish"]) == ("seat", "craft", "towns")
+    assert row["use"].startswith("Goods collected at the market of C1, from C1 itself and the 2 towns that bring "
+                                 "their goods to it, 1 of them outside its realm. C1 itself makes wool; made at "
+                                 "the market from what is brought: woven cloth.")
+    trade = markets.realm_trade(lore, "a")
+    # Its own ground: the seat's wool and cloth, its own town's wine.
+    assert {"wool", "woven cloth", "wine"} <= set(trade["exports"])
+    assert not {"salt fish", "shells and shell goods", "salt"} & set(trade["exports"])
+    # What only the port of no realm brings is passed on, and says from where.
+    assert {"salt fish", "shells and shell goods"} <= set(trade["passed_on"]) and trade["passed_on_from"] == ["t1"]
+    assert markets.realm_trade(lore, "b")["passed_on"] == []
+
+
 def test_bronze_is_cast_where_copper_and_tin_workings_meet_not_where_their_markets_do():
     """Copper and tin were tested market seat to market seat: two workings
     600 road-km apart made no bronze because their markets lay 3,200 apart."""

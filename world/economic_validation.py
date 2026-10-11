@@ -129,7 +129,7 @@ def check_saved_economy(world_dir):
                     issues.append(f"{actual['id']}.{field} disagrees with its inputs and mapped access")
         trade = lore.get("trade") or {}
         if field_status(trade, "resources") != "author":
-            if trade.get("resource_evidence_version") != 1 or trade.get("resources") != resource_views(markets):
+            if trade.get("resource_evidence_version") != 1 or trade.get("resources") != resource_views(markets, lore):
                 issues.append("Resource descriptions disagree with their market goods")
         if summary is not None and (summary.get("lore") or {}).get("economic_evidence_version") == 1:
             saved = summary["lore"]

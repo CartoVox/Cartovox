@@ -494,7 +494,8 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
         if resources:
             heading, explanation = trade_section(trade, "resources")
             lines.extend([f"### {heading}", explanation])
-            lines.extend(f"- **{row.get('location')}**: {row.get('name')}" for row in resources)
+            lines.extend(f"- **{row.get('location')}{' market' if row.get('scope') else ''}**: {row.get('name')}"
+                         for row in resources)
             lines.append("")
         lines.append(trade_section(trade, "routes")[1])
         routes = [rt for rt in trade.get("routes", [])

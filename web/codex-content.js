@@ -97,8 +97,8 @@ function tradeSection(trade, field) {
   if (trade.field_status?.[field] === 'author') return [
     field === 'resources' ? 'Authored resources' : 'Authored trade routes',
     'Recorded by the author; these choices may extend beyond the mapped evidence.'];
-  if (field === 'resources' && trade.resource_evidence_version === 1) return ['Local goods potential',
-    "These goods share the market model's local evidence and author choices. Quantities, demand and actual shipments are not measured."];
+  if (field === 'resources' && trade.resource_evidence_version === 1) return ['Market goods potential',
+    "Each row lists the goods a market collects: its seat's own, its towns' and the crafts made from them; the seat itself makes only those the row names as its own. Quantities, demand and actual shipments are not measured."];
   if (field === 'resources') return ['Suggested produce',
     'Settlement types suggest these goods; they are not measured production. Markets use a separate local production model.'];
   if (trade.transport_evidence_version === 1) return ['Transport connections',

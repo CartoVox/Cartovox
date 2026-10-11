@@ -11,31 +11,60 @@ from .lore_status import field_status, set_field_status
 VERSION = 1
 
 
-def resource_views(markets):
+#: What a resource row lists: a market's goods, collected from its seat and
+#: the towns that bring their goods to it, and the crafts made from them.
+CATEGORY = "Market goods"
+
+
+def resource_views(markets, lore=None):
+    """One row per market: the goods it collects, and whose they are.
+
+    A row carries the seat's name, but its goods are the whole collection
+    area's: the seat named a median 42% of what it listed, inland seats
+    listed pearls and coral. Each row says which goods the seat itself makes
+    (``seat_goods``), which are crafts of the market (``crafts``), and how many
+    of its towns lie outside the realm (``scope``), so no reader takes the
+    seat for the maker.
+    """
+    from .markets import made_by_seat, market_crafts, realm_members
     resources = []
     for market in markets:
+        own, crafts = made_by_seat(market), market_crafts(market)
+        made = lambda good: "seat" if good in own else "craft" if good in crafts else "towns"  # noqa: E731
         goods = [{"id": good, "label": _label(good), "supply_index": value,
-                  "status": "author" if good in market.get("added", []) else "modelled"}
+                  "status": "author" if good in market.get("added", []) else "modelled", "made_by": made(good)}
                  for good, value in sorted((market.get("supply") or {}).items())]
         source = {"market_id": market["id"], "supply": market.get("supply") or {},
                   "inputs": (market.get("provenance") or {}).get("source_fingerprint"),
                   "added": market.get("added") or [], "removed": market.get("removed") or []}
-        # The row carries the seat's name, but its goods are the whole
-        # collection area's; say whose, so the seat is not read as the maker.
-        towns = len(market.get("towns") or [])
-        area = (f"{market['name']} and the {towns} {'town' if towns == 1 else 'towns'} that bring goods to its market"
-                if towns else f"{market['name']} alone")
+        name = market["name"]
+        towns = list(market.get("towns") or [])
+        members = realm_members(lore, market.get("realm_id")) if lore is not None else None
+        beyond = [key for key in towns if members is not None and key not in members]
+        area = (f"from {name} itself and the {len(towns)} {'town' if len(towns) == 1 else 'towns'} that bring "
+                f"their goods to it" + (f", {len(beyond)} of them outside its realm" if beyond else "")
+                if towns else f"from {name} alone")
+        seat_line = (f"{name} itself makes {_listed(own)}" if own else f"{name} itself makes none of them")
+        craft_line = f"; made at the market from what is brought: {_listed(crafts)}" if crafts else ""
         resources.append({
             "id": f"resource_{market['id']}", "market_id": market["id"],
             "realm_id": market.get("realm_id"), "settlement_id": market.get("settlement"),
             "name": ", ".join(row["label"] for row in goods) or "No qualifying goods recorded",
-            "category": "Local potential", "location": market["name"], "goods": goods,
-            "use": f"Potential goods of {area}; output quantities and demand are not measured.",
+            "category": CATEGORY, "location": name, "goods": goods,
+            "seat_goods": own, "crafts": crafts,
+            "scope": {"seat": market.get("settlement"), "towns": len(towns), "outside_realm": beyond},
+            "use": (f"Goods collected at the market of {name}, {area}. {seat_line}{craft_line}. "
+                    "Output quantities and demand are not measured."),
             "evidence": {"version": VERSION, "method": "market_supply_view", "scope": market.get("provenance", {}).get("scope"),
                          "source_fingerprint": digest(source), "supply_units": "relative goods availability index"},
             "field_status": {"name": "mixed" if market.get("added") else "modelled", "location": "measured", "goods": "mixed" if market.get("added") else "modelled"},
         })
     return resources
+
+
+def _listed(goods):
+    labels = [_label(good) for good in goods]
+    return f"{', '.join(labels[:-1])} and {labels[-1]}" if len(labels) > 1 else labels[0]
 
 
 def sync(lore):
@@ -44,7 +73,7 @@ def sync(lore):
         return
     trade = lore.setdefault("trade", {})
     if field_status(trade, "resources") != "author":
-        trade["resources"] = resource_views(markets)
+        trade["resources"] = resource_views(markets, lore)
         trade["resource_evidence_version"] = VERSION
         set_field_status(trade, "resources", "modelled")
     lore["economic_evidence_version"] = VERSION
@@ -64,12 +93,22 @@ def sync(lore):
             continue
         authored = field_status(trade, "resources") == "author"
         name = resource["name"]
-        basis = "The author's resource choices list" if authored else "The local market model indicates potential for"
+        if authored:
+            why = f"The author's resource choices list {name}."
+        else:
+            # Collected at the capital's market from its towns too; say which
+            # the capital itself makes, so it is not read as the maker of all.
+            scope = resource.get("scope") or {}
+            own = [_label(good) for good in resource.get("seat_goods") or []]
+            why = (f"The market model indicates potential for {name}, collected at {resource.get('location')}'s "
+                   f"market from it and {scope.get('towns', 0)} towns; "
+                   + (f"{resource.get('location')} itself makes {', '.join(own)}." if own
+                      else f"{resource.get('location')} itself makes none of them."))
         question.update(
             question=f"What rules does {realm['name']} choose for the goods collected at {realm['capital']}?",
-            why_now=f"{basis} {name}. Production quantities, demand and actual shipments are not established by this list.",
+            why_now=f"{why} Production quantities, demand and actual shipments are not established by this list.",
             measured_evidence=[{"label": "Recorded capital", "value": realm["capital"], "source": "realm.capital"}],
-            modelled_context=[{"label": "Authored goods" if authored else "Local goods potential", "value": name,
+            modelled_context=[{"label": "Authored goods" if authored else "Goods collected at its market", "value": name,
                                "source": f"trade.resources:{resource.get('id', '')}", "status": "author" if authored else "modelled"}],
         )
         set_field_status(question, "measured_evidence", "measured")

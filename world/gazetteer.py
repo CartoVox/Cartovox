@@ -1951,7 +1951,7 @@ def _story_material(world: _World, name: str, *, realm_name: str = "",
         if isinstance(bundle, Mapping) and _mentions(bundle.get("location"), name):
             authored = field_status(trade, "resources") == "author"
             modelled = trade.get("resource_evidence_version") == 1
-            label = "Authored produce" if authored else "Potential goods" if modelled else "Suggested produce"
+            label = "Authored produce" if authored else "Goods collected at its market" if modelled else "Suggested produce"
             items.append({"kind": "produce", "title": f"{label}: {bundle.get('name')}",
                           "text": f"{bundle.get('category') or ''} — {bundle.get('use') or ''}".strip(" —"),
                           "status": AUTHORED if authored else MODELLED if modelled else SUGGESTION})
@@ -2511,13 +2511,31 @@ def _armies_section(world: _World, realm: Mapping[str, Any]) -> Optional[Dict[st
 
 def _trade_section(world: _World, realm: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     """What the realm's markets sell that is dear elsewhere, and what they must buy."""
-    from .markets import realm_trade
+    from .markets import realm_members, realm_trade
     trade = realm_trade(world.lore, str(realm.get("id") or ""))
+    passed = ""
+    if trade.get("passed_on"):
+        cities = world.names.get("cities") or {}
+        realm_names = {str(row.get("id")): str(row.get("name")) for row in world.lore.get("realms") or []
+                       if isinstance(row, Mapping)}
+        homes = {key: realm_id for realm_id in realm_names
+                 for key in realm_members(world.lore, realm_id) or ()}
+        towns = [f"{cities.get(key) or key} ({'of ' + realm_names[homes[key]] if key in homes else 'of no realm'})"
+                 for key in trade.get("passed_on_from") or []]
+        shown = towns[:3] + ([f"{len(towns) - 3} more"] if len(towns) > 3 else [])
+        where = (f"{', '.join(shown[:-1])} and {shown[-1]}" if len(shown) > 1
+                 else shown[0] if shown else "towns beyond its borders")
+        passed = f"{', '.join(trade['passed_on'])} — from {where}"
     return _section("trade", "Trade", [
-        _fact("Possible exports", ", ".join(trade["exports"]), MODELLED, "local goods with higher estimated costs at reachable markets; demand and shipments are not established"),
+        _fact("Possible exports", ", ".join(trade["exports"]), MODELLED,
+              "goods made on the realm's own ground or in its market towns that cost more at reachable markets; "
+              "demand and shipments are not established"),
+        _fact("Passed on from beyond its borders", passed, MODELLED,
+              "goods its markets collect only from towns outside the realm, which bring them there because no "
+              "market of their own lies within reach; they cost more at reachable markets"),
         _fact("Possible imports", ", ".join(trade["imports"]), MODELLED, "nonlocal goods with higher estimated access costs; actual purchases are not established"),
         _fact("Suggested specialties", ", ".join(trade.get("specialties") or []), SUGGESTION,
-              "proposed names and descriptions based on local goods potential")])
+              "proposed names and descriptions based on the realm's own towns' goods")])
 
 
 def _collection_note(way: Optional[Mapping[str, Any]]) -> str:
