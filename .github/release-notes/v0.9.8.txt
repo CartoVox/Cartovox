@@ -1134,6 +1134,11 @@ recorded here before Delta V7 is released.
   appears on hover or keyboard focus. A smaller header and
   footer leave more space for the story and settings. Candidate names have
   their own row, with room for the candidate grid on shorter laptop screens.
+- **More visible Create actions.** The bottom options sit on a raised, tinted
+  action panel. "I have a seed" and "Start from Deep Time" have bordered icon
+  buttons, the selected search depth has a clear accent, and Review checks and
+  Find matches use stronger contrast. Keyboard focus is more visible, and
+  compact layouts keep 44 px touch targets without horizontal scrolling.
 - **See what the search will actually check.** Review checks sits beside Find
   and remains available from Advanced. It distinguishes active requirements
   from suggestions you have not applied, includes land-shape checks, and shows
