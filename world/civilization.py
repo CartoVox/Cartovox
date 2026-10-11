@@ -618,6 +618,16 @@ class Civilization:
         are the ports. That is what "port" means on a map anyway -- not an
         absolute quality of the bay, but which of these towns is the one you
         sail to.
+
+        A port is also on water a ship can leave, as the sea lanes read it
+        (:meth:`_open_water`). A town whose only sea is a pocket the lanes
+        cannot sail out of is the best-sheltered there is -- the harbour
+        field is the land around the water -- and was a port no lane could
+        reach: 15 of the compact test world's 18 ports that ended none, 20 of
+        the default world's 32. It is no port, and no other town takes its
+        place: the half is still of the places near the sea, so the shelter a
+        port needs is the same. It stays a shore town, coastal by its
+        distance to the shore.
         """
         cfg = self.cfg
         everyone = list(self.cradles) + list(self.secondary) + list(self.towns)
@@ -627,12 +637,53 @@ class Civilization:
                    if r["coast_distance_km"] < cfg.port_max_coast_km
                    and r["harbour"] > 0.0]
         coastal.sort(key=lambda r: -r["harbour"])
+        sails = {id(rec): leaves for rec, leaves in zip(everyone, self._open_water(everyone))}
         for rec in coastal[:max(1, int(len(coastal) * cfg.port_share))]:
-            rec["port"] = True
+            rec["port"] = sails[id(rec)]
         # Ports known, every settlement's "coastal" can say whether it lives
         # by the sea (see lives_by_the_sea).
         for rec in everyone:
             rec["coastal"] = lives_by_the_sea(rec)
+
+    def _open_water(self, places):
+        """Whether each place has a quay on water a ship can leave.
+
+        Read as the sea lanes read it (settlement._build_generated_sea_lanes):
+        a place within ``port_max_coast_km`` of the sea has a quay, the
+        nearest sea cell by ground, on each marine basin (a four-edge body of
+        sea, lakes apart) in that reach. A ship can leave the world's largest
+        sea, and a basin another place has a quay on at another cell, where a
+        lane can sail between the two. A pocket the lane router keeps apart
+        from the ocean, with no other harbour on it (or none at another
+        cell), it cannot.
+        """
+        from .transport_routing import NativeRouter
+        g, cfg = self.g, self.cfg
+        near = [rec.get("coast_distance_km", np.inf) <= cfg.port_max_coast_km for rec in places]
+        if not any(near):
+            return [False] * len(places)
+        land = np.asarray(self.land, dtype=bool)
+        lake = np.asarray(getattr(getattr(self, "hydro", None), "lake", False), dtype=bool)
+        marine = NativeRouter(~land & ~lake, g.radius_km)
+        shore = NativeRouter(land & ~lake, g.radius_km)
+        reach = max(float(cfg.port_max_coast_km), shore.vertical)
+        labels = marine.labels
+        quays = []
+        for rec, close in zip(places, near):
+            found = {}
+            if close:
+                found = shore.shore_access((int(rec["row"]), int(rec["col"])), labels, reach)
+            quays.append({basin: tuple(path[-1]) for basin, (_km, path) in found.items()})
+        area = np.bincount(labels.ravel(), weights=np.broadcast_to(
+            marine.cos_lat[:, None], labels.shape).ravel(), minlength=2)
+        area[0] = 0.0
+        largest = int(np.argmax(area))
+        cells = {}
+        for mine in quays:
+            for basin, cell in mine.items():
+                cells.setdefault(basin, set()).add(cell)
+        return [any(basin == largest or len(cells[basin]) > 1 for basin in mine)
+                for mine in quays]
 
     def _near_delta(self, row: int, col: int) -> bool:
         """Whether a delta the hydrology built lies within its fan's reach
