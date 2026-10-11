@@ -30,6 +30,18 @@ Relief's: up to 1122 px its tools beside history and Close wrapped Weather to
 a second row, so fronting Relief moved the drawing 14.5 px. The strip's
 buttons are a little narrower up to 1200 px, so Relief fits one row there and
 the drawing holds still at 1100, 1110 and 1122 px too.
+
+Larger text (Settings, 110% and 125%) widens both bars, and each of those
+widths moved up with it: at 110% Relief's tools and a relief brush's settings
+wrapped from 1100 to about 1137 px (the drawing moved 25.5 px), and at 125%
+Relief, Cover and World took a third row at 761 px (15.5 px), both bars
+wrapped from 1100 to 1204 px (26.3 px), and Relief wrapped again at 1281-1289
+and 1401-1443 px (14.5 px). The two-row layout runs to 1200 px at 110% and to
+1280 px at 125%, the strip keeps three rows from 761 to 820 px at 125%, and
+above 1280 px at 125% its buttons are narrower and its title stays off to
+1520 px. On a phone at larger text the bars wrap further; the drawing stays
+on the stage and follows its top edge half way, so it is centred in it
+whenever the stage's bottom edge is where it was.
 """
 
 import pytest
@@ -48,6 +60,23 @@ NARROW_DESKS = {"desktop": (1024, 768), "laptop": (900, 700),
 #: inside the band where Relief's tools used to wrap (1100-1122 px).
 ONE_ROW_DESKS = {"desktop": (1100, 768), "laptop": (1110, 720),
                  "compact": (1122, 800)}
+
+#: Larger text, (text size, width, height), spread over the suite's three
+#: sizes. Each case but the last on the laptop moved the drawing before:
+#: 1100 px at 110% and 1122 and 1200 px at 125% now keep two rows where they
+#: wrapped, and so does 1280 x 720 at 125% (the suite's laptop); 1281 px at
+#: 125% is one row with narrower buttons, 1440 px one row without the title;
+#: 761 px at 125% keeps three rows. 1201 px at 110% is one row as it was,
+#: with the least to spare of any (12 px).
+LARGER_TEXT_DESKS = {
+    "desktop": (("1.1", 1100, 768), ("1.25", 1122, 800), ("1.25", 1440, 900)),
+    "laptop": (("1.25", 1280, 720), ("1.25", 1281, 800), ("1.1", 1201, 800)),
+    "compact": (("1.25", 761, 900), ("1.25", 1200, 800)),
+}
+
+#: A phone at each larger text size, and a small one at the largest.
+LARGER_TEXT_PHONES = {"desktop": ("1.25", 390, 844), "laptop": ("1.1", 390, 844),
+                      "compact": ("1.25", 360, 740)}
 
 GROUPS = ("navigate", "land", "relief", "cover", "water", "territory",
           "annotate", "world", "reference")
@@ -153,10 +182,27 @@ def test_changing_tools_leaves_the_drawing_where_it_was(atlas_page):
 
 def _resize(atlas_page, sizes):
     width, height = sizes[atlas_page.viewport["name"]]
-    atlas_page.page.set_viewport_size({"width": width, "height": height})
-    atlas_page.viewport = {**atlas_page.viewport, "name": f"{width}x{height}",
-                           "width": width, "height": height}
+    _set_size(atlas_page, width, height)
     return width, height
+
+
+def _set_size(atlas_page, width, height, label=None):
+    atlas_page.page.set_viewport_size({"width": width, "height": height})
+    atlas_page.viewport = {**atlas_page.viewport, "name": label or f"{width}x{height}",
+                           "width": width, "height": height}
+
+
+def _with_larger_text(atlas_page, scale, width, height):
+    """Close the canvas if it is open, size the window, set the text size
+    the author chose in Settings, and open the canvas afresh."""
+    page = atlas_page.page
+    if page.locator("#world-canvas").is_visible():
+        page.locator("#world-canvas-close").click()
+        page.locator("#world-canvas").wait_for(state="hidden")
+    _set_size(atlas_page, width, height, f"{width}x{height}@{scale}")
+    page.evaluate("scale => atlasAppSettings.set({appearance: {textScale: Number(scale)}})", scale)
+    assert page.evaluate("document.documentElement.dataset.textScale") == scale
+    return _open_canvas(atlas_page)
 
 
 def _assert_held_still(atlas_page, page, width, height):
@@ -211,6 +257,39 @@ def test_a_desk_just_wide_enough_for_one_row_holds_the_drawing_still_too(atlas_p
     last = page.locator("#world-canvas-weather").bounding_box()
     assert abs(last["y"] - first["y"]) < 0.5, \
         f"Relief's tools wrapped at {width}x{height}: Raise at {first}, Weather at {last}"
+
+
+def test_larger_text_holds_the_drawing_still_too(atlas_page):
+    for scale, width, height in LARGER_TEXT_DESKS[atlas_page.viewport["name"]]:
+        page = _with_larger_text(atlas_page, scale, width, height)
+        _assert_held_still(atlas_page, page, width, height)
+
+
+def test_larger_text_on_a_phone_keeps_the_drawing_centred(atlas_page):
+    scale, width, height = LARGER_TEXT_PHONES[atlas_page.viewport["name"]]
+    page = _with_larger_text(atlas_page, scale, width, height)
+    first = page.evaluate(PLACEMENT)
+    rows = [(step, page.evaluate(PLACEMENT)) for step in _walk(page)]
+    assert {"tool raise", "tool realm", "tool forest", "tool pan"} <= {step for step, _ in rows}
+
+    def off_centre(where):
+        stage, drawing = where["stage"], where["drawing"]
+        return (drawing["top"] + drawing["bottom"] - stage["top"] - stage["bottom"]) / 2
+
+    assert abs(off_centre(first)) < 1, f"the drawing opened off the stage's centre: {first}"
+    for step, where in rows:
+        stage, drawing = where["stage"], where["drawing"]
+        context = f"{step} at {width}x{height}, text {scale}"
+        assert drawing["top"] >= stage["top"] - 1 and drawing["bottom"] <= stage["bottom"] + 1, \
+            f"{context}: the drawing ({drawing}) left the stage ({stage})"
+        # The drawing follows the stage's top edge half way, which keeps it
+        # at the stage's centre; a move of the bottom edge alone (the foot)
+        # leaves it where it was.
+        followed = (drawing["top"] - first["drawing"]["top"]) - (stage["top"] - first["stage"]["top"]) / 2
+        assert abs(followed) < 1, f"{context}: the drawing strayed {followed:.1f} px from half the bars' move"
+        if abs(stage["bottom"] - first["stage"]["bottom"]) < 0.5:
+            assert abs(off_centre(where)) < 1, \
+                f"{context}: the drawing is {off_centre(where):.1f} px off the stage's centre"
 
 
 def test_the_options_bar_offers_what_the_tool_in_hand_needs(atlas_page):
