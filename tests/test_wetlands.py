@@ -287,8 +287,8 @@ def test_a_written_wetland_holds_on_any_slope_but_never_over_a_desert():
 
 
 def test_a_region_brief_reads_a_boggy_moor_without_sinking_it():
-    from world.region_briefs import read_brief, wetland_field
-    reading = read_brief("a boggy moor")
+    from world.region_briefs import read_description, wetland_field
+    reading = read_description("a boggy moor")
     assert reading["wetland"] == "bog"
     assert reading["kind"] == "Moorland"
     assert reading["terrain"] == ""        # a moor is high ground; do not drown it
@@ -296,7 +296,7 @@ def test_a_region_brief_reads_a_boggy_moor_without_sinking_it():
     for text, wish in (("a cypress swamp", "swamp"), ("salt marshes", "salt_marsh"),
                        ("the fens", "wetland"), ("muskeg", "bog"),
                        ("reed beds", "marsh"), ("a bayou", "swamp")):
-        assert read_brief(text)["wetland"] == wish, text
+        assert read_description(text)["wetland"] == wish, text
     grid = Grid(W, H, 6371.0)
     field = wetland_field(grid, [{"shape": "circle", "lat": 0.0, "lon": 0.0,
                                   "radius_km": 1500.0, "text": "a boggy moor"}])
@@ -307,10 +307,10 @@ def test_a_region_brief_reads_a_boggy_moor_without_sinking_it():
 
 def test_region_briefs_and_the_thesis_understand_the_cold_words():
     from world.brief import read_thesis
-    from world.region_briefs import read_brief
-    assert read_brief("tundra")["climate"] == "cold"
-    assert read_brief("taiga")["vegetation"] == "forest"
-    assert read_brief("boreal")["vegetation"] == "forest"
+    from world.region_briefs import read_description
+    assert read_description("tundra")["climate"] == "cold"
+    assert read_description("taiga")["vegetation"] == "forest"
+    assert read_description("boreal")["vegetation"] == "forest"
     cues = read_thesis("A cold boreal world of taiga, tundra and muskeg")["cues"]
     fields = {cue["field"] for cue in cues}
     assert "climate.temperature" in fields and "climate.forests" in fields

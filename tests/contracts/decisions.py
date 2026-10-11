@@ -409,9 +409,18 @@ RENAMED: dict[str, tuple[str, str]] = {
         "is the same button; with the Compare tab's twin gone it is the only "
         "one, so it lost its occurrence number."),
     "label:summary:Nations, cultures and tongues none yet — describe your empires here": (
-        "label:summary:Nations, cultures and tongues none yet",
+        "label:summary:Realm roster none yet",
         "Delta V5 explanation cut (2026-10-02): the summary's empty count "
-        "says \"none yet\"; the heading already names where empires go."),
+        "says \"none yet\"; the heading already names where empires go. "
+        "Delta V7 named the panel the Realm roster."),
+    "label:summary:Nations, cultures and tongues none yet": (
+        "label:summary:Realm roster none yet",
+        "Delta V7 naming round (2026-10-11): four things were called a "
+        "brief. The World Brief keeps the word; the people canon saved as "
+        "nation_brief.json is the Realm roster everywhere the author reads "
+        "it (this panel, the dashboard findings, the Realm tool, recipes). "
+        "Same panel (#nation-brief-panel), same realms and verdicts; its "
+        "tongues have their own Tongues section."),
     "label:a:cartovox.org|occurrence:1": (
         "label:a:cartovox.org",
         "Delta V5 (explanations cut, 2026-10-02): the manual's closing "
@@ -449,9 +458,10 @@ RENAMED: dict[str, tuple[str, str]] = {
         "The live view switch's map-alone choice is what unticking \"Show "
         "footprints and terrain preview\" gave."),
     "label:summary:Nations and cultures none described": (
-        "label:summary:Nations, cultures and tongues none yet",
+        "label:summary:Realm roster none yet",
         "v0.8.0: the panel also holds the author's tongues. Delta V5's "
-        "explanation cut shortened its empty count to \"none yet\"."),
+        "explanation cut shortened its empty count to \"none yet\". "
+        "Delta V7 named the panel the Realm roster."),
     "data:button:data-open-tab=explorer|occurrence:3": (
         "data:button:data-create-choice=generate;data-open-tab=explorer",
         "v0.8.0: the Library's Generate card also answers the route's first "

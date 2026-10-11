@@ -56,10 +56,10 @@ def get_regions(_world_id: str, world_dir: str, _query: Query,
 
 def get_region(_world_id: str, world_dir: str, query: Query,
                _params: Mapping[str, str]) -> JsonResponse:
-    from world.regions import regional_brief
+    from world.regions import lens_summary
 
     try:
-        return JsonResponse(regional_brief(
+        return JsonResponse(lens_summary(
             world_dir,
             float(query_value(query, "lat", "0")),
             float(query_value(query, "lon", "0")),

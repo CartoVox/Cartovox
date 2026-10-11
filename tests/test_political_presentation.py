@@ -14,7 +14,7 @@ from world.codex import build_codex_vault
 from world.handbook import build_handbooks
 from world.lore import LoreForge
 from world.lore_override import apply_lore_overrides
-from world.nation_brief import save_brief
+from world.nation_brief import save_roster
 from world.override import _carry_nation_brief_presentation
 from world.political_presentation import resolve_political_presentation
 
@@ -209,7 +209,7 @@ def test_nation_brief_promotes_described_realms_beyond_cradle_count():
 
 def test_resimulation_carries_saved_nation_brief_promotion_count(
         tmp_path: Path):
-    save_brief(str(tmp_path), {
+    save_roster(str(tmp_path), {
         "realms": [{"id": "north", "name": "North"},
                    {"id": "south", "name": "South"},
                    {"id": "isles", "name": "The Isles"}],

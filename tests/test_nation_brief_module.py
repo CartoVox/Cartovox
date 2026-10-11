@@ -112,7 +112,7 @@ def test_numeric_homeland_survives_input_change_and_reaches_the_check_payload():
     ]
     assert "Aster" in result["verdicts"]
     assert "Grounded" in result["verdicts"]
-    assert result["count"] == "1 described"
+    assert result["count"] == "1 realm"
     assert result["firstListeners"] == result["secondListeners"] == 5
     assert result["removed"] == 5
     assert result["writes"][-1][0] == "cartovox.nationBrief"

@@ -137,7 +137,7 @@
     'region:brief-group-peoples': 'Brief: peoples and magic',
     'region:brief-group-languages': 'Brief: language families',
     'region:advanced-brief-tools': 'Brief: advanced tools',
-    'region:nation-brief-panel': 'Brief: nations, cultures and tongues',
+    'region:nation-brief-panel': 'Brief: realm roster',
     'region:celestial-designer': 'Star, orbit and moon',
     'region:director-panel': 'Tectonic Director',
     'region:composer-options': 'Generation options',

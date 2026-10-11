@@ -168,7 +168,7 @@ class UnitIntegrationTests(unittest.TestCase):
             ['renderSeedGrid', [{'seed': 1}]], ['renderCompareGrid'], ['renderArchiveGrid', [{'id': 'saved'}]],
             ['renderStatsStrip', {'land': 3}], ['updateMapMeasurementUI'], ['syncMapMeasurementOverlay'],
             ['updateMapResolutionBadge'], ['renderMapLayerLegend', {'id': 'relief'}], ['inspectMapCell', 12, 179],
-            ['renderRegionCatalog'], ['renderRegionalBrief', {'id': 'region'}], ['renderLandsView'],
+            ['renderRegionCatalog'], ['renderLensSummary', {'id': 'region'}], ['renderLandsView'],
             ['renderGeologicSnapshot', {'id': 'past'}], ['renderTravelRoute', {'id': 'trip'}],
             ['renderCampaignLinks', {'id': 'campaign'}], ['renderClimateLabSeason'], ['renderErosionPreview']])
         self.assertNotIn('renderClimateLabSeason', result['emptyLabs'])

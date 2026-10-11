@@ -180,9 +180,9 @@ def _carry_nation_brief_presentation(
         world_dir: str, stats: Dict[str, Any],
         previous_summary: Mapping[str, Any]) -> None:
     """Keep author-described realms promoted across a terrain re-simulation."""
-    from .nation_brief import load_brief
+    from .nation_brief import load_roster
 
-    nation_brief = load_brief(world_dir)
+    nation_brief = load_roster(world_dir)
     if not nation_brief.get("realms"):
         return
     previous_brief = (
@@ -542,8 +542,8 @@ def generate_world(cfg: PlanetConfig, atlas_enabled: bool = False,
     There used to be two pipelines, this file's and ``generate.py``'s, and
     whatever was added to one and not the other drifted: a rebuild dropped
     the author's river channels, a new imported world skipped the plate
-    refit its first rebuild then applied, extensions and the nation brief's
-    reconciliation ran only when a world was new. Now a new world is simply
+    refit its first rebuild then applied, extensions and the realm roster's
+    checks ran only when a world was new. Now a new world is simply
     the first rebuild of an empty folder -- no edits, no previous world to
     keep names or numbers from -- so a world and its first rebuild agree by
     construction, and a new world keeps the simulated world for its first
@@ -900,7 +900,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     """The ground: tectonics through resources, crops, natural regions and aquifers.
 
     Nothing here reads what a world's peoples are made of -- the Peoples
-    settings, the nation brief, the towns and borders an author drew, the
+    settings, the realm roster, the towns and borders an author drew, the
     settlement, road and realm edits -- so a rebuild that changes only those
     can start after it (:data:`world.stage_checkpoint.CIVILISATION_FIELDS`).
     """
@@ -1411,17 +1411,17 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
     # intent. Rebuild the same anchors as first generation against the changed
     # ground before selecting hearths.
     from .nation_brief import Ground as NationGround
-    from .nation_brief import anchors as nation_anchors, load_brief
+    from .nation_brief import anchors as nation_anchors, load_roster
     from .nation_brief import unhomed_realms as _unhomed_realms
     from .biomes import BIOME_NAMES
-    nation_brief = load_brief(out_dir)
+    nation_brief = load_roster(out_dir)
     from .drawn_rivers import (
         drawn_cities_from_recipe, drawn_realms_from_recipe, town_anchors,
     )
     drawn_cities = drawn_cities_from_recipe(out_dir)
     drawn_realms = drawn_realms_from_recipe(out_dir)
     # A realm whose border was traced on a saved world (the Sculptor's Realm
-    # tool writes it into the nation brief) holds the ground inside it, as a
+    # tool writes it onto the realm roster) holds the ground inside it, as a
     # border drawn on the blank canvas does.
     traced = {str(realm.get("name") or "").strip().lower() for realm in drawn_realms}
     drawn_realms += [
@@ -1441,7 +1441,7 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
             resource=getattr(resources, "prospectivity", None))
         if nation_brief.get("realms"):
             brief_anchors = nation_anchors(nation_brief, ground)
-            step(f"  nation brief: {len(nation_brief['realms'])} realms described, "
+            step(f"  realm roster: {len(nation_brief['realms'])} realms, "
                  f"{len(brief_anchors)} homelands pinned")
         if drawn_cities:
             primary_capitals = [
@@ -1464,7 +1464,7 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
     if (getattr(cfg, "civilisation", "full") == "none"
             and (nation_brief.get("realms") or drawn_cities)):
         # "No peoples at all" promises to leave out what was drawn; it must
-        # not do it without a word (the brief report says so realm by realm).
+        # not do it without a word (the roster's report says so realm by realm).
         step(f"  Towns and settlements is set to no peoples at all, so the "
              f"{len(nation_brief.get('realms') or [])} realms and "
              f"{len(drawn_cities)} cities you drew or described were left out")
@@ -1484,7 +1484,7 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
         from .drawn_rivers import write_placement_report
         placed = write_placement_report(
             out_dir, drawn_cities, civ, ground,
-            brief=nation_brief if nation_brief.get("realms") else None,
+            roster=nation_brief if nation_brief.get("realms") else None,
             anchors=brief_anchors)
         stranded = placed["open_water_count"]
         step(f"  {placed['placed_count']} of {placed['count']} drawn cities "
@@ -1648,7 +1648,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     # A drawn region becomes a place on the map, a page in the Compendium and an
     # entry in the gazetteer, carrying the author's own words as its lore.
     # It borrows the shape a story pin already has, so none of those three
-    # had to learn what a region brief is.
+    # had to learn what a described region is.
     from . import region_briefs as _region_briefs
     region_report = _region_briefs.report(region_briefs)
     if region_briefs:
@@ -1659,16 +1659,16 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                 grid, fant.id_map, region_briefs, land=land)
             region_report["painted_cells"] = painted["cells"]
             for row in region_report["regions"]:
-                step(f"  region {row['id']}: {row['reading']}", phase="fantasy")
+                step(f"  described region {row['id']}: {row['reading']}", phase="fantasy")
         else:
             # Without the fantasy layer there is nowhere to place them, and
             # saying so is better than dropping the author's sentences.
             region_report["unplaced"] = (
-                "Magical anomalies are switched off for this world, so drawn "
+                "Magical anomalies are switched off for this world, so described "
                 "regions are kept as written but not placed on the map.")
 
-    # The nation brief against the world this build made: which described
-    # realms it could satisfy, and the brief's own names locked before
+    # The realm roster against the world this build made: which of its
+    # realms it could satisfy, and the roster's own names locked before
     # anything is named, so every map, export and page agrees.
     brief_report = None
     if nation_brief.get("realms"):
@@ -1686,7 +1686,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
             unfounded_reason=("Realms & settlements is set to no peoples at all"
                               if getattr(cfg, "civilisation", "full") == "none" else ""))
         atomic_write_json(os.path.join(out_dir, "nation_brief_report.json"), brief_report)
-        step(f"  brief reconciled: {brief_report['counts']['satisfied']} satisfied, "
+        step(f"  realm roster checked: {brief_report['counts']['satisfied']} satisfied, "
              f"{brief_report['counts']['compromised']} compromised, "
              f"{brief_report['counts']['impossible']} impossible")
         choices = _load_choices(out_dir)
@@ -1794,7 +1794,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                 if precommit_hold is not None:
                     precommit_hold.wrote("name_choices.json")
         except Exception as exc:  # a lock must never fail a rebuild
-            print(f"Warning: brief names were not locked: {exc}")
+            print(f"Warning: realm roster names were not locked: {exc}")
     # A realm name read off the author's map and accepted names the realm
     # the world grew under it (world/map_text.py).
     from .map_text import lock_realm_names

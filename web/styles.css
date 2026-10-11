@@ -8202,7 +8202,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
   outline: 2px dashed var(--accent); outline-offset: 3px;
 }
 
-/* Nations and cultures: author canon, with the ground's answer beside it. */
+/* Realm roster: author canon, with the ground's answer beside it. */
 .nation-brief-panel { display: block; margin: var(--space-3) 0; }
 .nation-brief-panel.is-purpose-surfaced {
   padding: var(--space-2) 10px 10px;

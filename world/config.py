@@ -573,14 +573,14 @@ class PlanetConfig:
     # realms, roads and sea lanes around whatever the author placed.
     # "authored" keeps exactly the places the author drew or pinned and
     # invents none (with nothing placed there is no hearth at all; a realm
-    # briefed by name alone still gets one). "none" builds no settlements at
+    # on the realm roster by name alone still gets one). "none" builds no settlements at
     # all -- no realms, roads, lanes or city plans: a physical world, and
     # the fastest to simulate.
     civilisation: str = "full"
     # Where the realms come from, separately from the towns. "generated"
     # grows realms from the world's own hearths and seats around the
-    # author's. "authored" grows only the author's realms -- described in the
-    # nation brief, traced as borders, or a capital placed with the Sculptor
+    # author's. "authored" grows only the author's realms -- named on the
+    # realm roster, traced as borders, or a capital placed with the Sculptor
     # -- and every generated hearth stays an ordinary town that raises no
     # flag; with no author realm the land is unclaimed. The towns, roads and
     # sea lanes are unchanged ("Clear generated realms").

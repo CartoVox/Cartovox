@@ -5,7 +5,7 @@ when simulated, the region borders, names, and capitals are completely
 ignored". Measured on seed 991 at Sketch, through the routes the app uses:
 
 * Borders drawn on the canvas with capitals, and the same realms also named
-  in the Nation brief panel (which rides along with every Create
+  on the Realm roster (which rides along with every Create
   generation): 0 of 2 borders held, neither name nor capital anywhere. The
   drawn realm was dropped as a duplicate of the brief's, and the brief's
   entry had no homeland, so no hearth ever carried it.
@@ -28,7 +28,7 @@ from unittest.mock import patch
 import numpy as np
 
 from world import nation_brief as nb
-from world.drawn_rivers import brief_from_drawing, evaluate_realms, polygon_mask
+from world.drawn_rivers import roster_from_drawing, evaluate_realms, polygon_mask
 from world.sphere import Grid
 
 W, H = 144, 72
@@ -58,7 +58,7 @@ def test_a_drawn_border_folds_into_the_brief_realm_of_the_same_name():
     brief = [{"name": "Aldmark", "capital": "Oldseat", "identity": "agrarian",
               "language_family": "motu"},
              {"name": "Brennvar"}, {"name": "Only in the brief"}]
-    merged = nb.merge_drawn_realms(brief, brief_from_drawing(DRAWN, CITIES))
+    merged = nb.merge_drawn_realms(brief, roster_from_drawing(DRAWN, CITIES))
     by_name = {row["name"]: row for row in merged}
     assert [row["name"] for row in merged] == [row["name"] for row in brief]
     aldmark = by_name["Aldmark"]
@@ -76,7 +76,7 @@ def test_a_drawn_border_folds_into_the_brief_realm_of_the_same_name():
 
 def test_a_brief_capital_names_a_border_drawn_without_one():
     merged = nb.merge_drawn_realms([{"name": "Aldmark", "capital": "Oldseat"}],
-                                   brief_from_drawing(DRAWN[:1], []))
+                                   roster_from_drawing(DRAWN[:1], []))
     assert merged[0]["capital"] == "Oldseat"
     assert merged[0]["border"] and merged[0]["homeland"]["pinned"] is False
 
@@ -88,7 +88,7 @@ def test_a_saved_brief_that_lost_its_border_finds_it_again(tmp_path):
                     {"name": "Brennvar", "capital": "Eastgate"}]}))
     (tmp_path / "terrain_import_recipe.json").write_text(json.dumps(
         {"drawn_canvas": {"realms": DRAWN, "cities": CITIES}}))
-    brief = nb.load_brief(str(tmp_path))
+    brief = nb.load_roster(str(tmp_path))
     assert [bool(realm["border"]) for realm in brief["realms"]] == [True, True]
     assert all(realm["homeland"]["pinned"] for realm in brief["realms"])
     assert len(nb.anchors(brief, ground())) == 2
@@ -97,7 +97,7 @@ def test_a_saved_brief_that_lost_its_border_finds_it_again(tmp_path):
 def test_a_brief_without_a_drawing_loads_unchanged(tmp_path):
     document = {"realms": [{"name": "Hale", "capital": "Norrow"}]}
     (tmp_path / "nation_brief.json").write_text(json.dumps(document))
-    loaded = nb.load_brief(str(tmp_path))["realms"][0]
+    loaded = nb.load_roster(str(tmp_path))["realms"][0]
     assert (loaded["border"], loaded["homeland"], loaded["capital"]) == (None, None, "Norrow")
 
 
@@ -187,7 +187,7 @@ def test_the_models_best_hearths_carry_briefed_names():
 # --- what could not be founded is said, not dropped -------------------------
 
 def test_a_realm_no_hearth_carries_is_reported_impossible():
-    brief = nb.normalise({"realms": brief_from_drawing(
+    brief = nb.normalise({"realms": roster_from_drawing(
         DRAWN + [{"name": "Seaholm", "points": box(100, 30, 140, -10)}], [])})
     ids = {realm["name"]: realm["id"] for realm in brief["realms"]}
     report = nb.reconcile(brief, ground(), founded=[ids["Aldmark"], ids["Brennvar"]])
@@ -205,7 +205,7 @@ def test_a_realm_no_hearth_carries_is_reported_impossible():
 
 
 def test_no_peoples_says_it_left_the_drawing_out():
-    brief = nb.normalise({"realms": brief_from_drawing(DRAWN, CITIES)})
+    brief = nb.normalise({"realms": roster_from_drawing(DRAWN, CITIES)})
     report = nb.reconcile(brief, ground(), founded=[],
                           unfounded_reason="Realms & settlements is set to no peoples at all")
     assert report["counts"]["impossible"] >= 2
@@ -230,7 +230,7 @@ def test_a_border_over_the_sea_says_why_it_holds_nothing():
 
 def _world_dir(tmp_path: Path, projects=True) -> str:
     (tmp_path / "nation_brief.json").write_text(json.dumps(
-        {"realms": brief_from_drawing(DRAWN, CITIES)}))
+        {"realms": roster_from_drawing(DRAWN, CITIES)}))
     if projects:
         (tmp_path / "regional_projects.json").write_text(json.dumps(
             {"projects": [{"title": "Southern Reach", "center": {"lat": -35, "lon": -40},

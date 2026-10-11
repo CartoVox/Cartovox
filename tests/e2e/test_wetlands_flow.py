@@ -99,7 +99,7 @@ def test_bog_marsh_and_swamp_are_mapped_inspected_and_written(atlas_page):
 
     # "A boggy moor", described through the Sculptor's region dialogs.
     raise_sculptor(page)
-    page.evaluate("""where => { window.mapEditor.promptRegionBrief(
+    page.evaluate("""where => { window.mapEditor.promptDescribedRegion(
         {shape: 'circle', lat: where.lat, lon: where.lon, radius_km: 400}); }""", MOOR)
     page.locator("#text-input-modal:not(.hidden)").wait_for(state="visible")
     page.locator("#text-input-textarea").fill("a boggy moor")

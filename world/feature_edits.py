@@ -791,7 +791,7 @@ def apply_realm_removals(
 def is_author_realm(place: Mapping[str, Any]) -> bool:
     """Whether a founding hearth is one of the author's realms.
 
-    The author's realms are the ones they described in the nation brief
+    The author's realms are the ones they named on the realm roster
     (pinned, traced as a border, or named alone and carried by one of the
     model's hearths: all three carry ``nation_realm_id`` or
     ``nation_realm_name``) and the capitals they placed with the Sculptor's

@@ -215,8 +215,14 @@ def region_catalog(world_dir: str) -> Dict[str, Any]:
     }
 
 
-def regional_brief(world_dir: str, lat: float, lon: float,
-                   radius_km: float = 1200.0) -> Dict[str, Any]:
+def lens_summary(world_dir: str, lat: float, lon: float,
+                 radius_km: float = 1200.0) -> Dict[str, Any]:
+    """What the Regional lens shows for one circle of saved ground.
+
+    The lens summary: measured stats, nearby named features, a short
+    narrative and the real resolution, read from the saved grid. A
+    regional project (child map) starts from one.
+    """
     lat, lon = _clamp_center(lat, lon)
     radius_km = _radius(radius_km, lens_floor_km(world_dir))
     data_path = os.path.join(world_dir, "world_data.npz")

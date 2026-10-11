@@ -473,7 +473,7 @@ class LoreForge:
 
     def _realm_presentation(self, index: int,
                             cradle_count: int) -> tuple[str, List[str]]:
-        """Promote physical cradles and realms deliberately named in a brief."""
+        """Promote physical cradles and realms deliberately named on the realm roster."""
         brief = self.stats.get("nation_brief") or {}
         try:
             described = max(0, int(brief.get("realms_described") or 0))

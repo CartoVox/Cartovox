@@ -16,7 +16,7 @@ import numpy as np
 from world.biomes import BIOME_INDEX, classify
 from world.brief import FOREST_COVER, brief_overrides, read_thesis
 from world.config import CONFIG, apply_dict_overrides
-from world.region_briefs import WOODLAND_MULTIPLIER, read_brief, woodland_field
+from world.region_briefs import WOODLAND_MULTIPLIER, read_description, woodland_field
 from world.sphere import Grid
 
 FOREST = [BIOME_INDEX[key] for key in ("taiga", "temperate_forest", "temperate_rain",
@@ -67,11 +67,11 @@ def test_more_cover_more_forest_and_the_deserts_stay():
 
 
 def test_a_drawn_region_can_ask_for_forest_or_open_country():
-    reading = read_brief("an old-growth forest the loggers never reached")
+    reading = read_description("an old-growth forest the loggers never reached")
     assert reading["vegetation"] == "forest" and reading["kind"] == "Forest"
-    assert read_brief("cleared grassland")["vegetation"] == "open"
+    assert read_description("cleared grassland")["vegetation"] == "open"
     # Rainforest stays a climate word, not a second forest.
-    assert read_brief("rainforest")["vegetation"] == ""
+    assert read_description("rainforest")["vegetation"] == ""
     grid = Grid(48, 24, 6371.0)
     briefs = [{"shape": "circle", "lat": 0.0, "lon": 0.0,
                "radius_km": 1500.0, "text": "deep forest"}]

@@ -313,7 +313,7 @@
     realm: {
       name: 'Draw a realm', kind: 'realm', controls: ['realm'],
       description: 'Trace a realm\'s border, name it and place its capital. It is saved '
-        + 'in the world\'s nation brief and founded inside the border you drew; the land '
+        + 'on the world\'s realm roster and founded inside the border you drew; the land '
         + 'inside is its own. Only the peoples are rebuilt, so the terrain stays exactly as it is.',
       instruction: 'Click the border\'s corners and close it; name it; click its capital '
         + '(Enter chooses).',

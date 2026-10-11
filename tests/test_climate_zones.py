@@ -101,9 +101,9 @@ def test_applying_a_desert_dries_its_ground_and_nothing_else():
 
 
 def test_a_described_region_can_name_a_climate_or_seal_its_ground():
-    desert = region_briefs.read_brief("a desert of red dunes")
+    desert = region_briefs.read_description("a desert of red dunes")
     assert desert["climate"] == "desert"
-    city = region_briefs.read_brief("my manmade city, all stone")
+    city = region_briefs.read_description("my manmade city, all stone")
     assert city["hydrology"] == "sealed"
     grid, land = _continent()
     brief = {"shape": "circle", "lat": 0.0, "lon": 0.0, "radius_km": 800.0,

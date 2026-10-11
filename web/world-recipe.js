@@ -2,7 +2,7 @@
 
    A settings recipe holds the changes an author made to a preset. A world
    recipe holds everything a generation was made from — seed, preset, those
-   changes, the World Brief, described nations, tectonic intent, output
+   changes, the World Brief, the realm roster, tectonic intent, output
    options and the foundation map — so a world can be handed to another
    author, or rebuilt exactly, from one JSON file. The server validates the
    file with the same normalisers it uses for live input; this module only
@@ -60,7 +60,7 @@
       }
       if (summary.has_brief) parts.push(summary.has_thesis ? 'the World Brief and thesis' : 'the World Brief');
       if (summary.realm_count) {
-        parts.push(`${summary.realm_count} described nation${summary.realm_count === 1 ? '' : 's'}`);
+        parts.push(`a realm roster of ${summary.realm_count} realm${summary.realm_count === 1 ? '' : 's'}`);
       }
       if (summary.has_tectonic_intent) parts.push('a tectonic intent');
       if (summary.has_terrain) {
@@ -156,7 +156,7 @@
           const notes = (recipe.notes || []).length
             ? ` ${recipe.notes.length} note${recipe.notes.length === 1 ? '' : 's'} inside say what it cannot carry.`
             : '';
-          setStatus(`Exported ${fileName(recipe)}. It holds the seed, preset, settings, brief, nations, tectonic intent and foundation map — no maps, lore or paths.${notes}`);
+          setStatus(`Exported ${fileName(recipe)}. It holds the seed, preset, settings, World Brief, realm roster, tectonic intent and foundation map — no maps, lore or paths.${notes}`);
           announce('success', 'World recipe exported', fileName(recipe),
             'Anyone with CartoVox can import it in Create to rebuild this world.');
           return recipe;
@@ -189,7 +189,7 @@
           applied.push('World Brief');
         }
         const realms = hooks.applyNationBrief?.(recipe.nation_brief || null);
-        if (realms) applied.push(`${realms} nation${realms === 1 ? '' : 's'}`);
+        if (realms) applied.push(`realm roster (${realms} realm${realms === 1 ? '' : 's'})`);
         const intent = hooks.applyTectonicIntent?.(recipe.tectonic_intent || null);
         if (intent) applied.push('tectonic intent');
         if (recipe.terrain_import?.data_url) {
@@ -226,7 +226,7 @@
           title: `Load ${label} into Create?`,
           description: [describe(summary, options)]
             .concat(notes.length ? [`Notes: ${notes.join(' ')}`] : [])
-            .concat(['This replaces the brief, nations, tectonic intent, imported terrain and settings currently on the sheet.'])
+            .concat(['This replaces the World Brief, realm roster, tectonic intent, imported terrain and settings currently on the sheet.'])
             .join(' '),
           confirmLabel: options.confirmLabel || 'Load into Create',
         });

@@ -334,9 +334,9 @@ class ResolvedLockTests(unittest.TestCase):
 class PersistenceTests(unittest.TestCase):
     def test_a_brief_survives_saving_and_loading(self):
         with tempfile.TemporaryDirectory() as world:
-            saved = nb.save_brief(world, {
+            saved = nb.save_roster(world, {
                 "title": "Draft", "realms": [{"name": "A", "capital": "B"}]})
-            loaded = nb.load_brief(world)
+            loaded = nb.load_roster(world)
             self.assertEqual(loaded["realms"][0]["name"], "A")
             self.assertEqual(loaded["title"], "Draft")
             self.assertEqual(saved["realms"][0]["id"],
@@ -344,7 +344,7 @@ class PersistenceTests(unittest.TestCase):
 
     def test_a_world_with_no_brief_loads_an_empty_one(self):
         with tempfile.TemporaryDirectory() as world:
-            self.assertEqual(nb.load_brief(world)["realms"], [])
+            self.assertEqual(nb.load_roster(world)["realms"], [])
 
     def test_a_report_is_json_safe(self):
         _grid, _land, ground = make_ground()

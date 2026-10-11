@@ -46,7 +46,7 @@ def _build_world():
 def _describe(page, where, text):
     """Draw a circle and describe it, through the region dialogs."""
     # Not awaited: the prompt resolves only when its dialogs are answered.
-    page.evaluate("""where => { window.mapEditor.promptRegionBrief(
+    page.evaluate("""where => { window.mapEditor.promptDescribedRegion(
         {shape: 'circle', lat: where.lat, lon: where.lon, radius_km: 550}); }""", where)
     page.locator("#text-input-modal:not(.hidden)").wait_for(state="visible")
     assert "What is here?" in page.locator("#text-input-title").inner_text()

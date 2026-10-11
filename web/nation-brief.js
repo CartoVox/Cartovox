@@ -1,4 +1,4 @@
-/* CartoVox authored realms, homelands, language intent and ground checks. */
+/* CartoVox realm roster (nation_brief.json): realms, homelands, language intent, ground checks. */
 (function attachAtlasNationBrief(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -66,7 +66,7 @@
         setItem: () => {},
       };
       const escapeHtml = context.escapeHtml || (value => String(value));
-      const brief = {
+      const roster = {
         realms: [],
         identities: copyRows(DEFAULT_IDENTITIES),
         languageFamilies: copyRows(DEFAULT_LANGUAGE_FAMILIES),
@@ -94,12 +94,12 @@
 
       function save() {
         try {
-          storage.setItem(STORE, JSON.stringify({ realms: brief.realms }));
-        } catch (error) { /* private mode retains the in-memory brief */ }
+          storage.setItem(STORE, JSON.stringify({ realms: roster.realms }));
+        } catch (error) { /* private mode retains the in-memory roster */ }
       }
 
       function payload() {
-        const realms = brief.realms
+        const realms = roster.realms
           .filter(realm => (realm.name || '').trim())
           .map((realm) => {
             const result = {
@@ -127,11 +127,11 @@
         const count = doc.getElementById?.('nation-brief-count');
         if (!host) return;
         if (count) {
-          const named = brief.realms.filter(
+          const named = roster.realms.filter(
             realm => (realm.name || '').trim()).length;
-          count.textContent = named ? `${named} described` : 'none yet';
+          count.textContent = named ? `${named} realm${named === 1 ? '' : 's'}` : 'none yet';
         }
-        host.innerHTML = brief.realms.map((realm, index) => `
+        host.innerHTML = roster.realms.map((realm, index) => `
           <div class="nation-realm" data-realm-index="${index}">
             <div class="nation-realm-row">
               <input data-realm-field="name" placeholder="Realm name"
@@ -144,7 +144,7 @@
             <div class="nation-realm-row">
               <select data-realm-field="identity" aria-label="Realm identity">
                 <option value="">No particular identity</option>
-                ${brief.identities.map(row => `
+                ${roster.identities.map(row => `
                   <option value="${escapeHtml(row.id)}"
                     ${realm.identity === row.id ? 'selected' : ''}
                     title="${escapeHtml(row.needs || '')}">${escapeHtml(row.label)}</option>`).join('')}
@@ -195,7 +195,7 @@
           .map(row => ({ id: `tongue:${row.id}`, label: row.name || row.id,
             description: 'A tongue you defined', custom: true }));
         const known = new Set(fromBrief.map(row => row.id));
-        const fromWorld = brief.languageFamilies.filter(row => row.custom && !known.has(row.id));
+        const fromWorld = roster.languageFamilies.filter(row => row.custom && !known.has(row.id));
         return fromBrief.concat(fromWorld);
       }
 
@@ -204,7 +204,7 @@
                   <option value="${escapeHtml(row.id)}"
                     ${selected === row.id ? 'selected' : ''}
                     title="${escapeHtml(row.description || '')}">${escapeHtml(row.label)}</option>`;
-        const installed = brief.languageFamilies.filter(row => !row.custom).map(option).join('');
+        const installed = roster.languageFamilies.filter(row => !row.custom).map(option).join('');
         const own = tongueRows().map(option).join('');
         return own
           ? `<optgroup label="Your tongues">${own}</optgroup><optgroup label="Installed families">${installed}</optgroup>`
@@ -249,16 +249,16 @@
         if (!field) return false;
         const index = Number(
           target.closest?.('[data-realm-index]')?.dataset.realmIndex);
-        if (!Number.isInteger(index) || !brief.realms[index]) return false;
+        if (!Number.isInteger(index) || !roster.realms[index]) return false;
         const value = target.value;
-        brief.realms[index][field] = NUMERIC_FIELDS.has(field)
+        roster.realms[index][field] = NUMERIC_FIELDS.has(field)
           ? (value === '' ? undefined : Number(value))
           : value;
         if (field === 'language_family' && !value) {
-          brief.realms[index].language_family_mode = 'prefer';
+          roster.realms[index].language_family_mode = 'prefer';
         }
         if (NUMERIC_FIELDS.has(field)) {
-          const realm = brief.realms[index];
+          const realm = roster.realms[index];
           const row = target.closest?.('[data-realm-index]');
           const chosen = Number.isFinite(realm.lat) && Number.isFinite(realm.lon);
           const summary = row?.querySelector?.('[data-homeland-summary]');
@@ -284,13 +284,13 @@
       function updateCount() {
         const count = doc.getElementById?.('nation-brief-count');
         if (!count) return;
-        const named = brief.realms.filter(
+        const named = roster.realms.filter(
           realm => (realm.name || '').trim()).length;
-        count.textContent = named ? `${named} described` : 'none yet';
+        count.textContent = named ? `${named} realm${named === 1 ? '' : 's'}` : 'none yet';
       }
 
       function addRealm() {
-        brief.realms.push({
+        roster.realms.push({
           name: '', capital: '', identity: '', language_family: '',
           language_family_mode: 'prefer',
         });
@@ -300,18 +300,18 @@
       }
 
       function clear() {
-        brief.realms = [];
+        roster.realms = [];
         invalidateCheck();
         save();
         render();
         return true;
       }
 
-      /* A normalised nation brief (from a world recipe or a saved world)
+      /* A normalised realm roster (from a world recipe or a saved world)
          back into editor rows. Unreadable realms are dropped one at a time. */
       function replace(document) {
         const rows = Array.isArray(document?.realms) ? document.realms : [];
-        brief.realms = rows
+        roster.realms = rows
           .filter(realm => realm && typeof realm === 'object'
             && String(realm.name || '').trim())
           .slice(0, 24)
@@ -338,7 +338,7 @@
         invalidateCheck();
         save();
         if (initialized) render();
-        return brief.realms.length;
+        return roster.realms.length;
       }
 
       async function check() {
@@ -354,7 +354,7 @@
         if (!worldId) {
           if (host) {
             host.innerHTML = '<p class="side-note">Open a world to check these '
-              + 'against real ground. The brief is still carried into the next '
+              + 'against real ground. The roster is still carried into the next '
               + 'world you generate.</p>';
           }
           return null;
@@ -372,7 +372,7 @@
             });
           const data = await response.json();
           if (!response.ok) {
-            throw new Error(data.error || 'could not check the brief');
+            throw new Error(data.error || 'could not check the realm roster');
           }
           if (!initialized || version !== checkVersion
               || state.activeWorldId !== worldId
@@ -393,8 +393,8 @@
       async function refresh(worldId = state.activeWorldId) {
         const version = ++vocabularyVersion;
         invalidateCheck();
-        brief.identities = copyRows(DEFAULT_IDENTITIES);
-        brief.languageFamilies = copyRows(DEFAULT_LANGUAGE_FAMILIES);
+        roster.identities = copyRows(DEFAULT_IDENTITIES);
+        roster.languageFamilies = copyRows(DEFAULT_LANGUAGE_FAMILIES);
         render();
         if (!worldId) {
           return null;
@@ -404,13 +404,13 @@
             `/api/worlds/${encodeURIComponent(worldId)}/nation-brief`);
           const data = await response.json();
           if (!response.ok) {
-            throw new Error(data.error || 'could not load nation vocabularies');
+            throw new Error(data.error || 'could not load the realm roster');
           }
           if (!initialized || version !== vocabularyVersion
               || state.activeWorldId !== worldId) return null;
-          brief.identities = copyRows(data.identities?.length
+          roster.identities = copyRows(data.identities?.length
             ? data.identities : DEFAULT_IDENTITIES);
-          brief.languageFamilies = copyRows(data.language_families?.length
+          roster.languageFamilies = copyRows(data.language_families?.length
             ? data.language_families : DEFAULT_LANGUAGE_FAMILIES);
           render();
           return data;
@@ -440,23 +440,23 @@
           openPin(Number(event.target.closest('[data-realm-index]').dataset.realmIndex)); return;
         }
         if (event.target.closest?.('[data-realm-unpin]')) {
-          const row = brief.realms[Number(event.target.closest('[data-realm-index]').dataset.realmIndex)];
+          const row = roster.realms[Number(event.target.closest('[data-realm-index]').dataset.realmIndex)];
           if (row) { delete row.lat; delete row.lon; invalidateCheck(); save(); render(); }
           return;
         }
         if (!event.target.closest?.('[data-realm-remove]')) return;
         const index = Number(
           event.target.closest?.('[data-realm-index]')?.dataset.realmIndex);
-        if (!Number.isInteger(index) || !brief.realms[index]) return;
-        const realm = brief.realms[index];
+        if (!Number.isInteger(index) || !roster.realms[index]) return;
+        const realm = roster.realms[index];
         confirmThen({
           eyebrow: 'Nations',
           title: `Remove the realm${realm.name ? ` “${realm.name}”` : ''}?`,
           description: 'Its capital, identity and everything described for it go.',
           confirmLabel: 'Remove realm',
         }, () => {
-          if (brief.realms[index] !== realm) return;
-          brief.realms.splice(index, 1);
+          if (roster.realms[index] !== realm) return;
+          roster.realms.splice(index, 1);
           invalidateCheck();
           save();
           render();
@@ -464,7 +464,7 @@
       }
 
       function closePin() {
-        const index = pin ? brief.realms.indexOf(pin.realm) : -1;
+        const index = pin ? roster.realms.indexOf(pin.realm) : -1;
         doc.getElementById?.('nation-pin-modal')?.classList.add('hidden');
         pin = null;
         if (index >= 0) doc.querySelector?.(`[data-realm-index="${index}"] [data-realm-pin]`)?.focus();
@@ -483,7 +483,7 @@
       }
 
       function openPin(index) {
-        const realm = brief.realms[index];
+        const realm = roster.realms[index];
         const modal = doc.getElementById?.('nation-pin-modal');
         if (!realm || !modal) return false;
         const map = context.homelandMap?.() || {};
@@ -504,7 +504,7 @@
 
       function applyPin() {
         if (!pin || !Number.isFinite(pin.lat) || !Number.isFinite(pin.lon)) return false;
-        if (!brief.realms.includes(pin.realm) || state.activeWorldId !== pin.worldId) { closePin(); return false; }
+        if (!roster.realms.includes(pin.realm) || state.activeWorldId !== pin.worldId) { closePin(); return false; }
         Object.assign(pin.realm, { lat: pin.lat, lon: pin.lon, radius_km: pin.radius_km });
         invalidateCheck(); save(); render(); closePin();
         return true;
@@ -515,7 +515,7 @@
         const host = doc.getElementById?.('nation-brief-realms');
         if (!host) return controller;
         initialized = true;
-        brief.realms = read();
+        roster.realms = read();
         listen(doc.getElementById?.('btn-add-realm'), 'click', addRealm);
         listen(doc.getElementById?.('btn-check-realms'), 'click', check);
         listen(host, 'input', handleInput);
@@ -583,9 +583,9 @@
         openPin,
         applyPin,
         state: () => ({
-          realms: copyRows(brief.realms),
-          identities: copyRows(brief.identities),
-          languageFamilies: copyRows(brief.languageFamilies),
+          realms: copyRows(roster.realms),
+          identities: copyRows(roster.identities),
+          languageFamilies: copyRows(roster.languageFamilies),
         }),
         isInitialized: () => initialized,
       });

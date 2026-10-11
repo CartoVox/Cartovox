@@ -332,7 +332,7 @@
           ];
           for (const finding of impossible.slice(0, 4)) {
             warnings.push({
-              title: `Nation brief${finding.realm ? ` — ${finding.realm}` : ''}`,
+              title: `Realm roster${finding.realm ? ` — ${finding.realm}` : ''}`,
               detail: `${finding.detail}${finding.remedy ? ` ${finding.remedy}` : ''}`,
             });
           }
@@ -768,7 +768,7 @@
                     title="Load the seed and every input this world was built from into Create">Replicate this world</button>
             <button type="button" class="btn btn-ghost btn-sm"
                     data-ui-action="export-world-recipe"
-                    title="One JSON file with the seed, preset, settings, brief, nations, tectonic intent and foundation map">Export recipe</button>
+                    title="One JSON file with the seed, preset, settings, World Brief, realm roster, tectonic intent and foundation map">Export recipe</button>
           </div>
           <p class="side-note">The recipe is one file another CartoVox can import
             in Create to rebuild this exact world. It carries inputs only: no

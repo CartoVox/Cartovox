@@ -252,7 +252,7 @@ def test_world_actions_validate_the_world_and_keep_error_contracts(tmp_path):
     assert response.body["written"] == "climate_review.json"
     assert (world / "climate_review.json").is_file()
 
-    with patch("world.nation_brief.save_brief", return_value={"realms": []}):
+    with patch("world.nation_brief.save_roster", return_value={"realms": []}):
         response = _world_action(tmp_path, "nation-brief", {"realms": []})
     assert response.body["saved"] is True
 

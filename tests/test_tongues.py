@@ -4,7 +4,7 @@ The feedback this answers: "Is there a way I can dictate the naming
 convention of places? One empire inspired by French/Russian/Latin, another
 by Old English, Spanish and Cherokee." A tongue is that request compiled
 into the family spec the naming engine already reads, installed per world,
-carried by the World Brief, and offered to the Nation Brief.
+carried by the World Brief, and offered to the realm roster.
 """
 from __future__ import annotations
 
@@ -177,7 +177,7 @@ class DiscoverabilityTests(unittest.TestCase):
     def test_the_sheet_says_where_the_peoples_go(self):
         with open(os.path.join(ROOT, "web", "index.html"), encoding="utf-8") as handle:
             index = handle.read()
-        self.assertIn("Nations, cultures and tongues", index)
+        self.assertIn("<strong>Realm roster</strong>", index)
         self.assertIn('id="brief-tongues"', index)
         self.assertIn('id="btn-add-tongue"', index)
         with open(os.path.join(ROOT, "web", "atlas-command.js"), encoding="utf-8") as handle:

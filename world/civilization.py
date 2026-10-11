@@ -200,11 +200,11 @@ class Civilization:
         # `use_domestication_hearths` is set, because letting it decide by
         # default would move the cities of every world already made.
         self.farming = farming
-        # Cells an author pinned in the nation brief. These are taken before
+        # Cells an author pinned on the realm roster. These are taken before
         # selection begins; everything else is chosen exactly as before, so a
-        # world with no brief is untouched.
+        # world with no roster is untouched.
         self.anchors = list(anchors or [])
-        # Briefed realms with no place of their own (`nation_brief.
+        # Roster realms with no place of their own (`nation_brief.
         # unhomed_realms`): the model's own best hearths carry their names.
         self.adopt = list(adopt or [])
 
@@ -568,7 +568,7 @@ class Civilization:
         cradle_idx = anchored + [i for i in cradle_idx if i not in anchored]
         self.cradles = [self._describe(i, True) for i in cradle_idx]
         self.secondary = [self._describe(i, False) for i in second_idx]
-        # Preserve the stable Nation Brief identity on the hearth it pinned,
+        # Preserve the stable realm roster identity on the hearth it pinned,
         # and the author's own name on a site they placed by hand. Naming can
         # then apply a realm-level language lock without guessing from
         # coordinates, and put a drawn city's name on the cell it was drawn on

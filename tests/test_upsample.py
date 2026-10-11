@@ -786,10 +786,10 @@ class RegionalLensTests(SavedWorldRenderTests):
                              expected)
 
     def test_the_lens_reports_its_true_ground_resolution(self):
-        from world.regions import regional_brief
+        from world.regions import lens_summary
 
-        brief = regional_brief(self.world, 0.0, 0.0, 900.0)
-        resolution = brief["resolution"]
+        summary = lens_summary(self.world, 0.0, 0.0, 900.0)
+        resolution = summary["resolution"]
         self.assertTrue(resolution["available"])
         self.assertGreater(resolution["km_per_cell"], 0.0)
         self.assertGreater(resolution["cells_across_lens"], 0)
@@ -797,10 +797,10 @@ class RegionalLensTests(SavedWorldRenderTests):
         self.assertIn("enlarged for display", resolution["note"])
 
     def test_a_wider_lens_covers_more_cells_at_the_same_cell_size(self):
-        from world.regions import regional_brief
+        from world.regions import lens_summary
 
-        narrow = regional_brief(self.world, 0.0, 0.0, 500.0)["resolution"]
-        wide = regional_brief(self.world, 0.0, 0.0, 3500.0)["resolution"]
+        narrow = lens_summary(self.world, 0.0, 0.0, 500.0)["resolution"]
+        wide = lens_summary(self.world, 0.0, 0.0, 3500.0)["resolution"]
         self.assertEqual(narrow["km_per_cell"], wide["km_per_cell"])
         self.assertGreater(wide["cells_across_lens"],
                            narrow["cells_across_lens"])

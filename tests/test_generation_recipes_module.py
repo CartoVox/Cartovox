@@ -293,7 +293,7 @@ def test_a_saved_world_recipe_is_applied_whole_and_the_tab_stays_put():
     assert call["recipe"]["seed"] == 4471 and call["recipe"]["preset"] == "islands"
     assert call["recipe"]["overrides"] == {"width": 144}
     assert result["selection"] == "recipe-1"
-    assert "seed 4471" in result["wholeStatus"] and "1 nation" in result["wholeStatus"]
+    assert "seed 4471" in result["wholeStatus"] and "a realm roster of 1 realm" in result["wholeStatus"]
     # The settings-only record still takes the old road.
     assert ["preset", "balanced"] in result["calls"]
 

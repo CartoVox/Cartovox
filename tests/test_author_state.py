@@ -52,7 +52,7 @@ TRANSIENT = "declared transient"
 STATES = (
     "settings sheet",
     "world brief",
-    "nation brief",
+    "realm roster",
     "tectonic intent",
     "annotations",
     "pins",
@@ -81,7 +81,7 @@ OPERATION_STATE = {
     "generation": {
         "settings sheet": RECOVER,
         "world brief": KEEP,
-        "nation brief": KEEP,
+        "realm roster": KEEP,
         "tectonic intent": KEEP,
         "annotations": SERVER,
         "pins": RECOVER,
@@ -93,7 +93,7 @@ OPERATION_STATE = {
     "preset change": {
         "settings sheet": CONFIRM,
         "world brief": KEEP,
-        "nation brief": KEEP,
+        "realm roster": KEEP,
         "tectonic intent": KEEP,
         "annotations": KEEP,
         "pins": KEEP,
@@ -105,7 +105,7 @@ OPERATION_STATE = {
     "world open": {
         "settings sheet": RECOVER,
         "world brief": KEEP,
-        "nation brief": KEEP,
+        "realm roster": KEEP,
         "tectonic intent": KEEP,
         "annotations": SERVER,
         "pins": RECOVER,
@@ -118,7 +118,7 @@ OPERATION_STATE = {
     "reload": {
         "settings sheet": RECOVER,
         "world brief": RECOVER,
-        "nation brief": RECOVER,
+        "realm roster": RECOVER,
         "tectonic intent": RECOVER,
         "annotations": SERVER,
         "pins": RECOVER,
@@ -130,7 +130,7 @@ OPERATION_STATE = {
     "re-simulation": {
         "settings sheet": KEEP,
         "world brief": KEEP,
-        "nation brief": KEEP,
+        "realm roster": KEEP,
         "tectonic intent": KEEP,
         "annotations": SERVER,
         "pins": KEEP,
@@ -142,7 +142,7 @@ OPERATION_STATE = {
     "sculpt apply": {
         "settings sheet": KEEP,
         "world brief": KEEP,
-        "nation brief": KEEP,
+        "realm roster": KEEP,
         "tectonic intent": KEEP,
         "annotations": SERVER,
         "pins": COMMIT,
@@ -154,7 +154,7 @@ OPERATION_STATE = {
     "lore override": {
         "settings sheet": KEEP,
         "world brief": KEEP,
-        "nation brief": KEEP,
+        "realm roster": KEEP,
         "tectonic intent": KEEP,
         "annotations": COMMIT,
         "pins": KEEP,
@@ -166,7 +166,7 @@ OPERATION_STATE = {
     "import": {
         "settings sheet": RECOVER,
         "world brief": KEEP,
-        "nation brief": KEEP,
+        "realm roster": KEEP,
         "tectonic intent": KEEP,
         "annotations": SERVER,
         "pins": RECOVER,

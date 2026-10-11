@@ -17,7 +17,7 @@ from typing import Any, Dict, Mapping
 from . import annotations as anno
 from .lore_map import build_lore_overlay
 from .manifest import atomic_write_json, read_json
-from .regions import COUNTY_RADII_KM, REGION_VIEWS, regional_brief
+from .regions import COUNTY_RADII_KM, REGION_VIEWS, lens_summary
 
 
 PROJECT_FILE = "regional_projects.json"
@@ -333,15 +333,15 @@ def _update(world_dir: str, command: Mapping[str, Any], action: str) -> tuple[Di
             raise ValueError(
                 "Pick a location on the map before creating a regional "
                 "project") from exc
-        brief = regional_brief(world_dir, lat, lon,
-                               command.get("radius_km", 1200))
+        lens = lens_summary(world_dir, lat, lon,
+                            command.get("radius_km", 1200))
         manifest = read_json(os.path.join(world_dir, "world.json"), {}) or {}
         project = _normalise_project({
-            "title": command.get("title") or brief["title"],
-            "description": command.get("description") or ". ".join(brief.get("narrative") or []),
-            "center": brief["center"], "radius_km": brief["radius_km"],
-            "bounds": brief["bounds"], "view": command.get("view") or "relief",
-            "inherited_feature_ids": [row["id"] for row in brief.get("nearby_features") or []],
+            "title": command.get("title") or lens["title"],
+            "description": command.get("description") or ". ".join(lens.get("narrative") or []),
+            "center": lens["center"], "radius_km": lens["radius_km"],
+            "bounds": lens["bounds"], "view": command.get("view") or "relief",
+            "inherited_feature_ids": [row["id"] for row in lens.get("nearby_features") or []],
             "parent_world_id": os.path.basename(os.path.realpath(world_dir)),
             "parent_revision": manifest.get("active_revision"),
             "region_id": command.get("region_id"),
@@ -398,11 +398,11 @@ def _update(world_dir: str, command: Mapping[str, Any], action: str) -> tuple[Di
             project.pop("refinement", None)
             discard(world_dir, project["id"])
         elif action == "refresh_inherited_features":
-            brief = regional_brief(world_dir, project["center"]["lat"],
-                                    project["center"]["lon"], project["radius_km"])
+            lens = lens_summary(world_dir, project["center"]["lat"],
+                                project["center"]["lon"], project["radius_km"])
             project["inherited_feature_ids"] = [
-                row["id"] for row in brief.get("nearby_features") or []]
-            project["bounds"] = brief["bounds"]
+                row["id"] for row in lens.get("nearby_features") or []]
+            project["bounds"] = lens["bounds"]
         else:
             raise ValueError("Unknown regional project action")
         project["updated_at"] = int(time.time())

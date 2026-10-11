@@ -86,7 +86,7 @@ def test_ground_with_no_built_region_is_unchanged(world):
     "a floating city made of stone", "a walled town", "cobbled streets and masonry",
     "a stone platform", "my manmade city, all stone"])
 def test_a_stone_or_built_place_reads_as_built_ground(text):
-    reading = region_briefs.read_brief(text)
+    reading = region_briefs.read_description(text)
     assert reading["hydrology"] == "sealed" and reading["kind"] == "Built ground"
     assert not reading["unread"]
 
@@ -102,5 +102,5 @@ def test_every_example_the_region_prompt_offers_is_read_in_full():
     examples = re.findall(r'"([^"]+)"', prompt)
     assert "a walled stone city" in examples and len(examples) >= 4
     for example in examples:
-        reading = region_briefs.read_brief(example)
+        reading = region_briefs.read_description(example)
         assert reading["kind"] and not reading["unread"], example

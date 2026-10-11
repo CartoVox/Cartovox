@@ -281,7 +281,7 @@ def test_app_commands_use_injected_controllers():
         ('setRegionLensArmed', 'setRegionArmed', ['sample-armed']),
         ('setClimateExplainArmed', 'setClimateArmed', ['sample-armed']),
         ('regionImageUrl', 'regionImageUrl', ['sample-region', 'sample-view']),
-        ('renderRegionalBrief', 'renderRegion', ['sample-region']),
+        ('renderLensSummary', 'renderRegion', ['sample-region']),
         ('loadRegionAt', 'loadRegion', [12, -179, 'sample-radius', 'sample-title']),
         ('renderRegionCatalog', 'renderRegionCatalog', []),
         ('loadWorldExploration', 'load', [{'force': True, 'persist': False}]),

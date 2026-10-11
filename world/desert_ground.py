@@ -134,7 +134,7 @@ class GroundMaterial:
     evaporation: float
     #: Colour on the map (relief, biomes, illustrated art).
     colour: Tuple[int, int, int]
-    #: One plain sentence for the region brief's reply.
+    #: One plain sentence for the described region's reply.
     says: str
 
 
@@ -414,10 +414,10 @@ def _about(value: float) -> int:
 # Where the author put each sand
 # ---------------------------------------------------------------------------
 
-def surface_regions(grid, briefs: Iterable[Mapping[str, Any]]) -> List[Tuple[np.ndarray, str]]:
+def surface_regions(grid, described: Iterable[Mapping[str, Any]]) -> List[Tuple[np.ndarray, str]]:
     """(mask, material key) for every enabled drawn region that names a ground."""
-    from .region_briefs import region_mask, surface_briefs
-    return [(region_mask(grid, brief), key) for brief, key in surface_briefs(briefs)]
+    from .region_briefs import region_mask, ground_regions
+    return [(region_mask(grid, region), key) for region, key in ground_regions(described)]
 
 
 def _edge_weight(grid, mask: np.ndarray) -> np.ndarray:
@@ -466,7 +466,7 @@ def heating_share(found: GroundMaterial) -> float:
 
 
 def apply_air_temperature(climate, grid, cfg, land: np.ndarray,
-                          briefs: Iterable[Mapping[str, Any]]) -> Optional[Dict[str, Any]]:
+                          described: Iterable[Mapping[str, Any]]) -> Optional[Dict[str, Any]]:
     """Nudge the air over a described sand, locally; None when no region names one.
 
     The shift is the White Sands calibration scaled by how much more or less
@@ -474,7 +474,7 @@ def apply_air_temperature(climate, grid, cfg, land: np.ndarray,
     season's own sunshine here against White Sands' June. It applies with
     the region's soft edge and only as far as the ground is open and dry.
     """
-    regions = surface_regions(grid, briefs)
+    regions = surface_regions(grid, described)
     if not regions:
         return None
     land = np.asarray(land, dtype=bool)
@@ -528,10 +528,10 @@ def apply_air_temperature(climate, grid, cfg, land: np.ndarray,
 
 
 def ground_surface_map(grid, land: np.ndarray, biome_id: np.ndarray,
-                       briefs: Iterable[Mapping[str, Any]]) -> Optional[np.ndarray]:
+                       described: Iterable[Mapping[str, Any]]) -> Optional[np.ndarray]:
     """The described ground per cell (a `MATERIALS` id, 0 for none), or None
     when no region names one. Only open, dry ground shows its sand."""
-    regions = surface_regions(grid, briefs)
+    regions = surface_regions(grid, described)
     if not regions:
         return None
     from .biomes import BIOME_INDEX
@@ -543,7 +543,7 @@ def ground_surface_map(grid, land: np.ndarray, biome_id: np.ndarray,
     return out
 
 
-def dune_biomes(grid, land, biome_id, surface, briefs):
+def dune_biomes(grid, land, biome_id, surface, described):
     """Recognize explicitly authored dune deserts, preserving all other ids.
 
     A sand colour alone does not establish dunes. The region must describe a
@@ -551,7 +551,7 @@ def dune_biomes(grid, land, biome_id, surface, briefs):
     This saves a habitat class; dune formation and transport are unresolved.
     """
     from .biomes import BIOME_INDEX
-    from .region_briefs import region_mask, surface_briefs
+    from .region_briefs import region_mask, ground_regions
     out = np.asarray(biome_id).copy()
     if surface is None:
         return out
@@ -559,23 +559,23 @@ def dune_biomes(grid, land, biome_id, surface, briefs):
                                                   ("hot_desert", "cold_desert", "sand_dunes")])
     sand = np.isin(surface, [MATERIAL_INDEX[key] for key in
                              ("gypsum", "quartz", "golden", "red", "basalt")])
-    for brief, _ in surface_briefs(briefs):
-        if re.search(r"\b(?:dunes?|dunefields?|erg|sand seas?)\b", str(brief.get("text") or ""), re.I):
-            out[region_mask(grid, brief) & desert & sand] = BIOME_INDEX["sand_dunes"]
+    for region, _ in ground_regions(described):
+        if re.search(r"\b(?:dunes?|dunefields?|erg|sand seas?)\b", str(region.get("text") or ""), re.I):
+            out[region_mask(grid, region) & desert & sand] = BIOME_INDEX["sand_dunes"]
     return out
 
 
 def region_report(grid, surface: Optional[np.ndarray],
-                  briefs: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+                  described: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
     """What each described sand came to: how much open ground shows it."""
     if surface is None:
         return []
-    from .region_briefs import region_mask, surface_briefs
+    from .region_briefs import region_mask, ground_regions
     rows = []
     area = np.asarray(getattr(grid, "cell_area_km2"))
-    for brief, key in surface_briefs(briefs):
-        mask = region_mask(grid, brief) & (surface == MATERIAL_INDEX[key])
-        rows.append({"id": brief["id"], "surface": key,
+    for region, key in ground_regions(described):
+        mask = region_mask(grid, region) & (surface == MATERIAL_INDEX[key])
+        rows.append({"id": region["id"], "surface": key,
                      "label": BY_KEY[key].label,
                      "open_ground_km2": round(float(area[mask].sum()), 0)})
     return rows

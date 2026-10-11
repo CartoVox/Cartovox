@@ -198,7 +198,7 @@
         return services.worldExplorationDomain.regionImageUrl(region, view);
       }
 
-      function renderRegionalBrief(region) {
+      function renderLensSummary(region) {
         return services.worldExplorationDomain.renderRegion(region);
       }
 
@@ -251,7 +251,7 @@
         setRegionLensArmed,
         setClimateExplainArmed,
         regionImageUrl,
-        renderRegionalBrief,
+        renderLensSummary,
         loadRegionAt,
         renderRegionCatalog,
         loadWorldExploration,

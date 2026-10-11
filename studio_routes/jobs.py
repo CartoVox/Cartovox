@@ -650,7 +650,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
                 "road_count": counts["roads"], "sea_lane_count": counts["sea_lanes"],
                 "skipped_features": geometry["skipped"],
                 # An Azgaar state's culture, naming language, way of life and
-                # relations, for the brief its border becomes.
+                # relations, for the realm roster entry its border becomes.
                 **({"realm_details": geometry["realm_details"]}
                    if geometry.get("realm_details") else {}),
                 # The look the author's FMG style preset is nearest to.
@@ -891,36 +891,36 @@ def post_generate(body: Body, context: Context,
         world_name = world_name or str(
             (terrain["preparation"]["report"].get("drawn_canvas") or {}).get("world_name") or "")
 
-    # A nation brief may arrive inline, which is what makes it a
-    # *pre*-generation brief: it is written into the new world before the run
+    # A realm roster may arrive inline, which is what makes it a
+    # *pre*-generation roster: it is written into the new world before the run
     # rather than needing a world directory to exist first.
     nation_brief = None
-    brief_document = dict(body["nation_brief"]) if isinstance(body.get("nation_brief"), dict) else {}
+    roster_document = dict(body["nation_brief"]) if isinstance(body.get("nation_brief"), dict) else {}
     drawn_canvas = ((terrain or {}).get("preparation") or {}).get("report", {}).get("drawn_canvas")
     if isinstance(drawn_canvas, dict) and drawn_canvas.get("realms"):
         # Borders and capitals drawn on the canvas are constraints, so they
-        # join the brief: seeded inside their border, names locked, and each
+        # join the roster: seeded inside their border, names locked, and each
         # answered satisfied, compromised or impossible like any other.
-        # A realm the brief already names is the same realm, drawn: its
+        # A realm the roster already names is the same realm, drawn: its
         # border and capital fold into that entry rather than being dropped.
-        from world.drawn_rivers import brief_realms_from_drawing
+        from world.drawn_rivers import roster_realms_from_drawing
         from world.nation_brief import merge_drawn_realms
-        existing = [row for row in (brief_document.get("realms") or [])
+        existing = [row for row in (roster_document.get("realms") or [])
                     if isinstance(row, dict)]
         taken = {str(row.get("name") or "").strip().lower() for row in existing}
-        drawn = brief_realms_from_drawing(drawn_canvas)
-        brief_document["realms"] = (
+        drawn = roster_realms_from_drawing(drawn_canvas)
+        roster_document["realms"] = (
             merge_drawn_realms(existing, drawn)
             + [row for row in drawn if row["name"].lower() not in taken])
-    if brief_document.get("realms"):
+    if roster_document.get("realms"):
         from world.names import installed_tongues
-        from world.nation_brief import normalise as normalise_brief
+        from world.nation_brief import normalise as normalise_roster
         from world.tongues import specs_from_brief
         # A realm may name one of the author's tongues; the World Brief on
         # the same sheet is where those are defined.
         with installed_tongues(specs_from_brief(
                 body.get("brief") if isinstance(body.get("brief"), dict) else None)):
-            candidate = normalise_brief(brief_document)
+            candidate = normalise_roster(roster_document)
         if candidate["realms"]:
             nation_brief = candidate
 
@@ -1443,7 +1443,7 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
     manifest = load_manifest(world_dir) or {}
     preset = manifest.get("preset") or "balanced"
     if wanted == current:
-        # The Sculptor's Realm tool: the realms drawn into the nation brief
+        # The Sculptor's Realm tool: the realms drawn onto the realm roster
         # are founded by rebuilding the peoples, the settings as they are.
         label = "The realms you drew founded"
     elif body.get("clear"):

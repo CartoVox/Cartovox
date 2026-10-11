@@ -103,7 +103,7 @@ def test_the_ground_key_ignores_the_peoples_edits_and_files(tmp_path):
     for edits in (lake, biome, nudge, region):
         assert checkpoint.terrain_inputs(_ctx(tmp_path, overrides=edits))["edits"] != base["edits"]
 
-    # The nation brief is the peoples'; the world brief's climate zones are
+    # The realm roster is the peoples'; the world brief's climate zones are
     # the ground's, and the rest of it neither's.
     (tmp_path / "nation_brief.json").write_text(json.dumps({"realms": [{"name": "Ash"}]}))
     assert checkpoint.terrain_inputs(_ctx(tmp_path)) == base

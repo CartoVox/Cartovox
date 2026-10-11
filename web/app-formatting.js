@@ -63,7 +63,7 @@
           actions.inspectMapCell(state.reportPlace.latitude, state.reportPlace.longitude);
         }
         actions.renderRegionCatalog();
-        if (state.activeRegion) actions.renderRegionalBrief(state.activeRegion);
+        if (state.activeRegion) actions.renderLensSummary(state.activeRegion);
         if (state.activeCodexView === 'lands') actions.renderLandsView();
         if (state.activeGeologicHistory) {
           actions.renderGeologicSnapshot(state.activeGeologicSnapshot);

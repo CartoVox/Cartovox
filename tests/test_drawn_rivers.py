@@ -119,7 +119,7 @@ class TerritoryFollowThroughTests(unittest.TestCase):
                   {"name": "Brack", "kind": "town", "realm": "Vael", "lon": 5.0, "lat": 5.0},
                   {"name": "Far", "kind": "capital", "realm": "", "lon": 150.0, "lat": 0.0},
                   {"name": "Elsewhere", "kind": "town", "realm": "Nobody", "lon": 5.0, "lat": 5.0}]
-        rows = dr.brief_from_drawing(realms, cities)
+        rows = dr.roster_from_drawing(realms, cities)
         self.assertEqual(len(rows), 1)
         row = rows[0]
         self.assertEqual(row["name"], "Vael")
@@ -129,7 +129,7 @@ class TerritoryFollowThroughTests(unittest.TestCase):
         self.assertGreater(row["homeland"]["radius_km"], 0)
         self.assertTrue(row["drawn"])
         # Without a capital the homeland sits at the centroid.
-        centred = dr.brief_from_drawing(realms, [])[0]
+        centred = dr.roster_from_drawing(realms, [])[0]
         self.assertAlmostEqual(centred["homeland"]["lat"], 0.0, places=3)
         self.assertAlmostEqual(centred["homeland"]["lon"], 0.0, places=3)
         self.assertFalse(centred["capital"])
@@ -205,12 +205,12 @@ class TerritoryFollowThroughTests(unittest.TestCase):
                    "points": [[-20, 20], [20, 20], [20, -20], [-20, -20]]}]
         cities = [{"name": "Aurum", "kind": "capital", "realm": "Vael",
                    "lon": 1.0, "lat": 2.0}]
-        pinned = dr.brief_from_drawing(realms, cities)[0]
+        pinned = dr.roster_from_drawing(realms, cities)[0]
         self.assertTrue(pinned["homeland"]["pinned"])
         # The radius still describes the realm, because reconciliation reads
         # the ground across it; only the founding site stops being a search.
         self.assertGreater(pinned["homeland"]["radius_km"], 100.0)
-        described = dr.brief_from_drawing(realms, [])[0]
+        described = dr.roster_from_drawing(realms, [])[0]
         self.assertFalse(described["homeland"]["pinned"])
 
     def test_an_additional_drawn_capital_is_kept_as_a_pinned_centre(self):

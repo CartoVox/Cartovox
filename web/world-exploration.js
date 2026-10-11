@@ -604,7 +604,7 @@
       return `<p class="region-narrative region-scale-note">Only ${cells} world cells across; a child map refines them.</p>`;
     }
 
-    function renderRegionalBrief(region) {
+    function renderLensSummary(region) {
       if (!region) return;
       state.activeRegion = region;
       regionActions(true);
@@ -681,7 +681,7 @@
           }
           radiusControl.value = exact;
         }
-        renderRegionalBrief(region);
+        renderLensSummary(region);
       } catch (error) {
         if (!owns()) return;
         doc.getElementById('region-summary').innerHTML =
@@ -881,7 +881,7 @@
       setRegionArmed: setRegionLensArmed,
       setClimateArmed: setClimateExplainArmed,
       regionImageUrl,
-      renderRegion: renderRegionalBrief,
+      renderRegion: renderLensSummary,
       loadRegion: loadRegionAt,
       renderRegionCatalog,
     });

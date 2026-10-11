@@ -157,8 +157,8 @@ CHECKLISTS: Tuple[Dict[str, Any], ...] = (
         "items": (
             {"id": "brief", "prompt": "Did the world answer your brief?",
              "look_at": "The brief panel against the finished world"},
-            {"id": "realms", "prompt": "Were your nation-brief verdicts fair?",
-             "look_at": "Nations and cultures → Check against this world"},
+            {"id": "realms", "prompt": "Were the realm roster's verdicts fair?",
+             "look_at": "Realm roster → Check against this world"},
             {"id": "names", "prompt": "Do the names sound like they come from one place?",
              "look_at": "The name registry"},
             {"id": "settlement", "prompt": "Are the cities somewhere a city would be?",

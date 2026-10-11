@@ -149,7 +149,7 @@ def post_celestial_summary(body: Mapping[str, Any]) -> JsonResponse:
     return JsonResponse(describe_celestial(resolved))
 
 
-def post_region_brief_reading(body: Mapping[str, Any]) -> JsonResponse:
+def post_described_region_reading(body: Mapping[str, Any]) -> JsonResponse:
     """What a drawn region's description asks for, and what went unread.
 
     The studio shows this back to the author before the region is saved, so
@@ -159,7 +159,7 @@ def post_region_brief_reading(body: Mapping[str, Any]) -> JsonResponse:
     restated in the browser: two copies of a word list drift, and the half
     that drifts is always the half nobody tested.
     """
-    from world.region_briefs import VOCABULARY, explain, normalise_brief, read_brief
+    from world.region_briefs import VOCABULARY, explain, normalise_region, read_description
 
     text = body.get("text")
     if text is not None and not isinstance(text, str):
@@ -167,9 +167,9 @@ def post_region_brief_reading(body: Mapping[str, Any]) -> JsonResponse:
     if isinstance(text, str) and len(text) > 4000:
         return JsonResponse(
             {"error": "A region description is at most 4000 characters"}, 400)
-    reading = read_brief(text or "")
+    reading = read_description(text or "")
     shape = body.get("region")
-    drawn = (normalise_brief(dict(shape, text=text or ""))
+    drawn = (normalise_region(dict(shape, text=text or ""))
              if isinstance(shape, Mapping) else None)
     reading["reading"] = explain(reading, drawn)
     reading["vocabulary"] = sorted(

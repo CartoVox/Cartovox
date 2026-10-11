@@ -261,7 +261,8 @@
               click('btn-open-compare');
             }, 80);
           } },
-        { id: 'act:nations', group: 'Action', label: 'Describe an empire', hint: 'Nations, cultures and tongues in the World Brief',
+        { id: 'act:nations', group: 'Action', label: 'Describe an empire', hint: 'The realm roster, under Peoples in the World Brief',
+          keywords: 'realm roster nations kingdoms add a realm',
           run: () => { go('explorer'); after(() => { const panel = doc.getElementById('nation-brief-panel'); revealBrief(panel); if (panel) panel.open = true; click('btn-add-realm'); }, 80); } },
         { id: 'act:realms', group: 'Action', label: 'Realms & settlements for a new world',
           hint: 'Which realms and towns the next world invents',

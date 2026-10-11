@@ -562,7 +562,7 @@ def town_anchors(cities: Sequence[Mapping[str, Any]], ground,
         kind = str(city.get("kind") or "town")
         key = str(city.get("name") or "").strip().lower()
         # With no primary list, preserve the compatibility behaviour for
-        # callers that do not have the nation brief in hand. Generation and
+        # callers that do not have the realm roster in hand. Generation and
         # re-simulation pass the list and therefore retain co-capitals.
         if kind == "capital" and (primary is None or key in primary):
             continue
@@ -684,7 +684,7 @@ PLACED_TOLERANCE_CELLS = 1.5
 
 def write_placement_report(world_dir: str, cities: Sequence[Mapping[str, Any]],
                            civilization: Any, ground: Any,
-                           brief: Optional[Mapping[str, Any]] = None,
+                           roster: Optional[Mapping[str, Any]] = None,
                            anchors: Sequence[Mapping[str, Any]] = (),
                            ) -> Dict[str, Any]:
     """Say, city by city, whether the world kept the author's placement.
@@ -704,12 +704,12 @@ def write_placement_report(world_dir: str, cities: Sequence[Mapping[str, Any]],
     by_name = {str(row.get("pinned_name") or "").strip().lower(): row
                for row in settlements if row.get("pinned_name")}
     # A pinned capital carries its realm rather than its own name, because the
-    # brief owns the capital's name; find it through the realm the anchor
+    # roster owns the capital's name; find it through the realm the anchor
     # named instead.
     by_realm = {str(row.get("nation_realm_name") or "").strip().lower(): row
                 for row in settlements if row.get("nation_realm_name")}
     capitals = {}
-    for realm in (brief or {}).get("realms") or []:
+    for realm in (roster or {}).get("realms") or []:
         capital = str(realm.get("capital") or "").strip().lower()
         seat = by_realm.get(str(realm.get("name") or "").strip().lower())
         if capital and seat is not None:
@@ -841,22 +841,22 @@ def place_geometry(geometry: Mapping[str, Any], placement: Mapping[str, Any]) ->
     return output
 
 
-def brief_realms_from_drawing(drawn: Mapping[str, Any]) -> List[Dict[str, Any]]:
-    """The brief's realms for a drawing or an imported file's borders.
+def roster_realms_from_drawing(drawn: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """Realm roster rows for a drawing or an imported file's borders.
 
     A file that says more about a realm than its border -- an Azgaar state's
     culture, naming language, way of life and relations
-    (``world.azgaar_geometry``) -- adds it to the realm's brief entry.
+    (``world.azgaar_geometry``) -- adds it to the realm's roster entry.
     """
     details = drawn.get("realm_details") if isinstance(drawn.get("realm_details"), Mapping) else {}
     return [{**row, **(details.get(row["name"]) or {})}
-            for row in brief_from_drawing(drawn.get("realms") or [], drawn.get("cities") or [])]
+            for row in roster_from_drawing(drawn.get("realms") or [], drawn.get("cities") or [])]
 
 
-def brief_from_drawing(realms: Sequence[Mapping[str, Any]],
-                       cities: Sequence[Mapping[str, Any]],
-                       radius_km: float = 6371.0) -> List[Dict[str, Any]]:
-    """Nation-brief realms from drawn borders and placed cities.
+def roster_from_drawing(realms: Sequence[Mapping[str, Any]],
+                        cities: Sequence[Mapping[str, Any]],
+                        radius_km: float = 6371.0) -> List[Dict[str, Any]]:
+    """Realm roster rows from drawn borders and placed cities.
 
     Each border becomes a realm whose homeland is its capital if one was
     placed inside it, else the border's centre, with a radius that covers
@@ -864,7 +864,7 @@ def brief_from_drawing(realms: Sequence[Mapping[str, Any]],
     their names are locked the same way the naming studio locks them.
 
     A drawn capital is a *pinned* homeland. The distinction matters: a
-    homeland described in a brief is a region, and the settlement model is
+    homeland described on the roster is a region, and the settlement model is
     asked to found somewhere good inside it, but a capital put on the canvas
     with a mouse is not a region — it is the author saying "the city is
     here". Without the pin the radius covers the whole realm, so the model

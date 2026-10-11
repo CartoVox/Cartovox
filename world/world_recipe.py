@@ -1,13 +1,13 @@
 """A world recipe: everything a world was built from, in one shareable file.
 
 A saved world already keeps its full resolved configuration, its World
-Brief, the overrides its author changed, its nation brief, its tectonic
+Brief, the overrides its author changed, its realm roster, its tectonic
 intent and the map it was imported or drawn from. What it did not have was
 one document an author could hand to someone else and say "build this".
 
 That is what a recipe is. It carries the *inputs* to a generation, nothing
-derived: seed, preset, the settings changed from that preset, the brief, the
-authored nations and plates, the output options, and the foundation map
+derived: seed, preset, the settings changed from that preset, the World
+Brief, the realm roster and the authored plates, the output options, and the foundation map
 (embedded, with the same interpretation the author confirmed) when there
 was one. Anything that cannot travel — a deep-time history, a foundation
 larger than the embed limit — is named in `notes` rather than silently
@@ -720,9 +720,9 @@ def normalise_recipe(raw: Any, *,
                              else len(skipped) if isinstance(skipped, (list, tuple))
                              else 0)
             if skipped_count:
-                notes.append(f"{skipped_count} described nation"
-                             f"{'s' if skipped_count != 1 else ''} could not be "
-                             "read and were left out.")
+                notes.append(f"{skipped_count} realm"
+                             f"{'s' if skipped_count != 1 else ''} on its realm "
+                             "roster could not be read and were left out.")
 
     tectonic_intent = None
     if isinstance(raw.get("tectonic_intent"), Mapping):
@@ -793,7 +793,7 @@ def summarise(recipe: Mapping[str, Any]) -> Dict[str, Any]:
         parts.append("a World Brief with a thesis" if thesis else "a World Brief")
     realms = len((recipe.get("nation_brief") or {}).get("realms") or [])
     if realms:
-        parts.append(f"{realms} described nation{'s' if realms != 1 else ''}")
+        parts.append(f"a realm roster of {realms} realm{'s' if realms != 1 else ''}")
     if recipe.get("tectonic_intent"):
         parts.append("a tectonic intent")
     if terrain:

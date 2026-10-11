@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from world.override import apply_elevation_nudges
-from world.region_briefs import explain, read_brief, region_mask, terrain_operations
+from world.region_briefs import explain, read_description, region_mask, terrain_operations
 from world.sphere import Grid
 
 
@@ -58,11 +58,11 @@ def test_a_circle_strait_follows_the_direction_the_words_give():
 
 
 def test_a_strait_on_a_circle_without_a_direction_says_what_it_did():
-    reading = read_brief("a strait")
+    reading = read_description("a strait")
     brief = {"shape": "circle", "radius_km": 300.0}
     assert "round sound" in explain(reading, brief)
     assert "round sound" not in explain(reading, {"shape": "rect"})
-    assert "round sound" not in explain(read_brief("a strait north to south"), brief)
+    assert "round sound" not in explain(read_description("a strait north to south"), brief)
 
 
 def test_a_lowland_comes_down_but_stays_land_and_leaves_the_sea_alone():
@@ -106,7 +106,7 @@ def test_kept_ground_survives_a_later_edit_over_it():
 
 
 def test_a_fortress_that_protects_a_pass_keeps_no_ground():
-    reading = read_brief("a fortress to protect the pass")
+    reading = read_description("a fortress to protect the pass")
     assert reading["terrain"] == ""
     assert "protect" in reading["unread"]
     assert terrain_operations([{"shape": "circle", "lat": 0, "lon": 0,
@@ -114,15 +114,15 @@ def test_a_fortress_that_protects_a_pass_keeps_no_ground():
 
 
 def test_directions_are_only_read_for_a_strait():
-    desert = read_brief("a desert running north to south")
+    desert = read_description("a desert running north to south")
     assert desert["bearing_deg"] is None
     assert "north" in desert["unread"]
-    strait = read_brief("sea channel, north-south")
+    strait = read_description("sea channel, north-south")
     assert strait["terrain"] == "strait" and strait["bearing_deg"] == 0.0
     assert strait["unread"] == []
 
 
 def test_a_second_phrase_for_the_same_instruction_is_not_reported_unread():
-    reading = read_brief("Don’t touch this, keep it as it is")
+    reading = read_description("Don’t touch this, keep it as it is")
     assert reading["terrain"] == "protect"
     assert reading["unread"] == []

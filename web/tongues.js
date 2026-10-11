@@ -4,8 +4,8 @@
    exported and imported with the sheet and travels with the world. Each
    card blends real-language flavours by weight, takes a few words the
    author likes, and shows a live preview of names the engine would build.
-   The Nation Brief lists every tongue beside the installed families, so a
-   realm can be named in it. */
+   The realm roster lists every tongue beside the installed families, so a
+   realm on it can speak one. */
 (function attachAtlasTongues(root, factory) {
   'use strict';
   const api = factory();

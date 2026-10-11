@@ -129,7 +129,7 @@ def test_pure_helpers_name_files_and_refuse_the_wrong_kind_of_file():
     assert "not a CartoVox world recipe" in result["other"][0]
     assert "JSON object" in result["array"][0]
     assert result["line"].startswith("Loads seed 4471, the inland_sea preset, 2 changed settings, "
-                                     "the World Brief and thesis, 1 described nation, "
+                                     "the World Brief and thesis, a realm roster of 1 realm, "
                                      "a tectonic intent, the hand-drawn foundation")
     assert "same seed" in result["line"]
     assert "different world built the same way" in result["noSeed"]
@@ -189,7 +189,7 @@ def test_replicating_a_world_applies_every_input_in_dependency_order():
     assert result["terrain"] == "source_map_original.png"
     assert result["cleared"] is False
     assert result["applied"] == ["inland_sea preset", "1 setting", "seed 4471", "World Brief",
-                                 "1 nation", "tectonic intent", "drawn foundation"]
+                                 "realm roster (1 realm)", "tectonic intent", "drawn foundation"]
     assert "Confirm the foundation coastline" in result["statuses"][-1]
     assert result["announcements"][-1][0] == "success"
 

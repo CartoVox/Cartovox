@@ -72,9 +72,9 @@ def _mask_for_operation(world_dir: str, grid, operation: Mapping[str, Any]
     """Return a conservative saved-grid footprint and its evidence quality."""
     if (str(operation.get("action") or "") == "describe"
             and operation.get("shape") in {"circle", "rect", "polygon"}):
-        # A terrain-producing brief uses the sculpt engine's falloff, which
-        # can extend beyond the author's nominal shape. Non-terrain prose
-        # affects exactly the region the author drew.
+        # A terrain-producing described region uses the sculpt engine's
+        # falloff, which can extend beyond the author's nominal shape.
+        # Non-terrain prose affects exactly the region the author drew.
         from .region_briefs import region_mask, terrain_operations
         derived = terrain_operations([operation])
         if derived:

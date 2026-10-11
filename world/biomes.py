@@ -622,7 +622,7 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     """Returns (biome_id_map, canopy_density, aridity_index).
 
     ``woodland`` is an optional per-cell multiplier on ``cfg.forest_cover``:
-    where a region brief or a painted stroke asks for more forest (above 1)
+    where a described region or a painted stroke asks for more forest (above 1)
     or a clearing (below 1).
 
     ``painted`` is a biome guide's class raster on this grid,

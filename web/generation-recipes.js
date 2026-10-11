@@ -2,7 +2,7 @@
 
    A recipe is the Create sheet as it stood: the preset and the settings
    changed from it, and — since world recipes — the seed, World Brief,
-   described nations, tectonic intent, foundation map and output choices
+   realm roster, tectonic intent, foundation map and output choices
    saved with them. One Save keeps all of it in the World shape list, one
    Export writes the world-recipe file, and one Import reads either that
    file or the older settings-only file. */
@@ -308,7 +308,7 @@
             ? 'the brief and thesis' : 'the brief');
         }
         const realms = world?.nation_brief?.realms?.length || 0;
-        if (realms) parts.push(`${realms} nation${realms === 1 ? '' : 's'}`);
+        if (realms) parts.push(`a realm roster of ${realms} realm${realms === 1 ? '' : 's'}`);
         if (world?.tectonic_intent) parts.push('a tectonic intent');
         if (world?.terrain_import?.data_url) {
           parts.push(world.terrain_import.drawn ? 'the drawn map' : 'the imported map');

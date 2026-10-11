@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from world.drawn_rivers import brief_from_drawing, polygon_mask
+from world.drawn_rivers import roster_from_drawing, polygon_mask
 from world.nation_brief import Ground, anchors, normalise
 from world.settlement import confine_drawn_realms, smooth_frontiers
 from world.sphere import Grid
@@ -42,7 +42,7 @@ def ground(suitability=None):
 def test_every_traced_realm_is_founded_inside_its_own_border():
     drawn = [{"name": f"R{i}", "points": strip(-130 + 40 * i, -90 + 40 * i)}
              for i in range(5)]
-    brief = normalise({"realms": brief_from_drawing(drawn, [])})
+    brief = normalise({"realms": roster_from_drawing(drawn, [])})
     assert all(realm["border"] for realm in brief["realms"])
     site_ground = ground()
     placed = anchors(brief, site_ground)

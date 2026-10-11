@@ -1,4 +1,9 @@
-"""Draw a shape on the map and say what belongs there.
+"""Described regions: draw a shape on the map and say what belongs there.
+
+The Sculptor's *Describe a region* tool makes one. The module keeps its old
+file name, and the saved records keep theirs (the ``region_briefs`` bucket
+in ``overrides.json``), but the thing itself is a *described region*: not
+the World Brief, and not a natural region or a regional lens.
 
 An author asked for this almost exactly:
 
@@ -13,8 +18,8 @@ each other.
 
 It has to *do* something. A shape with a sentence attached that changes
 nothing is a sticky note, and the request plainly means "there needs to be a
-cave system there", not "remind me there is one". So a brief that names
-something CartoVox can place gets it placed: a named region on the map, in
+cave system there", not "remind me there is one". So a described region
+that names something CartoVox can place gets it placed: a named region on the map, in
 the Compendium and in the gazetteer, with the author's own words as its lore, and
 where the words describe ground rather than a landmark, the terrain under it
 moves.
@@ -22,7 +27,7 @@ moves.
 And it has to be honest about the rest. A reader who writes three sentences
 and watches one of them take effect should be told which one, rather than
 left to guess whether the other two were understood, ignored, or silently
-misread. So reading a brief reports what it acted on *and what it did not*,
+misread. So reading a description reports what it acted on *and what it did not*,
 in the author's own words -- the same contract the world thesis keeps.
 
 What this deliberately does not do is guess. There is no attempt to infer
@@ -327,7 +332,7 @@ _DIRECTED = frozenset({"strait"})
 _WORD = re.compile(r"[a-z][a-z'-]*")
 
 #: Terrain intents, as an elevation operation the sculpt engine already runs.
-#: A brief does not invent a new way to move ground; it writes the same
+#: A described region does not invent a new way to move ground; it writes the same
 #: records a brush writes, so it re-applies on every regeneration and an
 #: author can see and disable it beside their own edits.
 _TERRAIN_OPERATIONS = {
@@ -362,7 +367,7 @@ _SOFT_EDGE = re.compile(
     r"|blend(?:ed|ing)?\s+(?:it\s+|the\s+edges?\s+|in\s+)?over\s+(?P<over>\d+(?:\.\d+)?)\s*km")
 
 
-def read_brief(text: Any) -> Dict[str, Any]:
+def read_description(text: Any) -> Dict[str, Any]:
     """What a description asks for, and what of it went unread.
 
     Returns the matched terms in the order they were written, the effects
@@ -507,7 +512,7 @@ def _understood(row: Mapping[str, Any], surface: str) -> Dict[str, Any]:
 
 
 def explain(reading: Mapping[str, Any],
-            brief: Optional[Mapping[str, Any]] = None) -> str:
+            region: Optional[Mapping[str, Any]] = None) -> str:
     """One sentence an author can check the reading against.
 
     With the drawn shape, it also says when the shape changes what the words
@@ -521,7 +526,7 @@ def explain(reading: Mapping[str, Any],
     else:
         parts = [row["says"] for row in understood if row.get("says")]
         said = "Read as " + "; ".join(dict.fromkeys(parts)) + "."
-    if (brief is not None and brief.get("shape", "circle") == "circle"
+    if (region is not None and region.get("shape", "circle") == "circle"
             and reading.get("terrain") == "strait"
             and reading.get("bearing_deg") is None):
         said += (" A circle has no long side to follow, so the sea is cut as a "
@@ -537,16 +542,16 @@ def explain(reading: Mapping[str, Any],
     return said
 
 
-def normalise_brief(brief: Mapping[str, Any], index: int = 0) -> Optional[Dict[str, Any]]:
-    """One saved region brief, or None when it does not describe a place."""
-    if not isinstance(brief, Mapping):
+def normalise_region(region: Mapping[str, Any], index: int = 0) -> Optional[Dict[str, Any]]:
+    """One saved described region, or None when it does not describe a place."""
+    if not isinstance(region, Mapping):
         return None
-    shape = str(brief.get("shape") or "circle").lower()
+    shape = str(region.get("shape") or "circle").lower()
     if shape not in SHAPES:
         return None
     try:
-        lat = float(brief.get("lat"))
-        lon = float(brief.get("lon"))
+        lat = float(region.get("lat"))
+        lon = float(region.get("lon"))
     except (TypeError, ValueError):
         return None
     if not (math.isfinite(lat) and math.isfinite(lon)):
@@ -554,17 +559,17 @@ def normalise_brief(brief: Mapping[str, Any], index: int = 0) -> Optional[Dict[s
 
     out: Dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
-        "id": str(brief.get("id") or f"region_{index + 1}"),
-        "enabled": bool(brief.get("enabled", True)),
+        "id": str(region.get("id") or f"region_{index + 1}"),
+        "enabled": bool(region.get("enabled", True)),
         "shape": shape,
         "lat": lat,
         "lon": lon,
-        "text": str(brief.get("text") or "").strip(),
-        "name": str(brief.get("name") or "").strip(),
+        "text": str(region.get("text") or "").strip(),
+        "name": str(region.get("name") or "").strip(),
     }
     if shape == "circle":
         try:
-            radius = float(brief.get("radius_km") or 0.0)
+            radius = float(region.get("radius_km") or 0.0)
         except (TypeError, ValueError):
             return None
         if not math.isfinite(radius) or radius <= 0:
@@ -574,7 +579,7 @@ def normalise_brief(brief: Mapping[str, Any], index: int = 0) -> Optional[Dict[s
         # The corners are the shape; its centre and spans are its bounding
         # box, which is what every word that is not "keep this ground" reads.
         from .terrain_protection import protection_polygon
-        points = brief.get("points")
+        points = region.get("points")
         if not isinstance(points, list) or not 3 <= len(points) <= MAX_POLYGON_POINTS:
             return None
         try:
@@ -592,8 +597,8 @@ def normalise_brief(brief: Mapping[str, Any], index: int = 0) -> Optional[Dict[s
             return None
     else:
         try:
-            out["lat_span_deg"] = abs(float(brief.get("lat_span_deg") or 0.0))
-            out["lon_span_deg"] = abs(float(brief.get("lon_span_deg") or 0.0))
+            out["lat_span_deg"] = abs(float(region.get("lat_span_deg") or 0.0))
+            out["lon_span_deg"] = abs(float(region.get("lon_span_deg") or 0.0))
         except (TypeError, ValueError):
             return None
         if out["lat_span_deg"] <= 0 or out["lon_span_deg"] <= 0:
@@ -601,7 +606,7 @@ def normalise_brief(brief: Mapping[str, Any], index: int = 0) -> Optional[Dict[s
     return out
 
 
-def region_mask(grid, brief: Mapping[str, Any]) -> np.ndarray:
+def region_mask(grid, region: Mapping[str, Any]) -> np.ndarray:
     """The cells a drawn shape covers.
 
     A rectangle is drawn in degrees because that is how it was drawn on an
@@ -613,21 +618,21 @@ def region_mask(grid, brief: Mapping[str, Any]) -> np.ndarray:
     lon2d = np.asarray(getattr(grid, "lon2d_deg", None))
     if lat2d is None or lat2d.size == 0:
         raise ValueError("grid has no degree coordinates")
-    lat = float(brief["lat"])
-    lon = float(brief["lon"])
+    lat = float(region["lat"])
+    lon = float(region["lon"])
 
-    if brief.get("shape") == "polygon":
+    if region.get("shape") == "polygon":
         from .terrain_protection import polygon_mask, protection_polygon
-        return polygon_mask(grid, protection_polygon({"polygon": brief["points"]}))
+        return polygon_mask(grid, protection_polygon({"polygon": region["points"]}))
 
-    if brief.get("shape") == "rect":
-        half_lat = float(brief["lat_span_deg"]) / 2.0
-        half_lon = float(brief["lon_span_deg"]) / 2.0
+    if region.get("shape") == "rect":
+        half_lat = float(region["lat_span_deg"]) / 2.0
+        half_lon = float(region["lon_span_deg"]) / 2.0
         # Longitude wraps; a rectangle drawn over the seam is still one box.
         delta_lon = np.abs(((lon2d - lon + 180.0) % 360.0) - 180.0)
         return (np.abs(lat2d - lat) <= half_lat) & (delta_lon <= half_lon)
 
-    radius_km = float(brief["radius_km"])
+    radius_km = float(region["radius_km"])
     radius_of_planet = float(getattr(grid, "radius_km", 6371.0)) or 6371.0
     lat1 = np.radians(lat2d)
     lat0 = math.radians(lat)
@@ -645,42 +650,42 @@ def _area_km2(grid, mask: np.ndarray) -> float:
     return float(np.asarray(area)[mask].sum())
 
 
-def terrain_operations(briefs: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
-    """The elevation edits a set of briefs implies.
+def terrain_operations(regions: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+    """The elevation edits a set of described regions implies.
 
     Written as ordinary sculpt operations so they re-apply on regeneration
     like any other author edit, and so an author can see what their sentence
     did to the ground beside the edits they made by hand.
     """
     out: List[Dict[str, Any]] = []
-    for index, raw in enumerate(briefs or ()):
-        brief = normalise_brief(raw, index)
-        if brief is None or not brief["enabled"]:
+    for index, raw in enumerate(regions or ()):
+        region = normalise_region(raw, index)
+        if region is None or not region["enabled"]:
             continue
-        reading = read_brief(brief["text"])
+        reading = read_description(region["text"])
         if reading["terrain"] in _SHAPED:
-            out.extend(_shaped_operations(brief, reading))
+            out.extend(_shaped_operations(region, reading))
             continue
         recipe = _TERRAIN_OPERATIONS.get(reading["terrain"])
         if not recipe:
             continue
-        radius = brief.get("radius_km")
+        radius = region.get("radius_km")
         if radius is None:
             # A rectangle's terrain effect is applied over a circle that fits
             # inside it: the brush is radial, and overshooting the corners
             # would move ground the author did not draw over.
             span_km = min(
-                float(brief["lat_span_deg"]) * 111.0,
-                float(brief["lon_span_deg"]) * 111.0
-                * max(0.08, math.cos(math.radians(brief["lat"]))))
+                float(region["lat_span_deg"]) * 111.0,
+                float(region["lon_span_deg"]) * 111.0
+                * max(0.08, math.cos(math.radians(region["lat"]))))
             radius = max(10.0, span_km / 2.0)
         operation = {
-            "id": f"edit_region_{brief['id']}",
-            "lat": brief["lat"], "lon": brief["lon"],
+            "id": f"edit_region_{region['id']}",
+            "lat": region["lat"], "lon": region["lon"],
             "radius_km": float(radius),
             "enabled": True,
             "domain": "terrain", "action": "reshape",
-            "from_region_brief": brief["id"],
+            "from_region_brief": region["id"],
         }
         operation.update(recipe)
         out.append(operation)
@@ -726,7 +731,7 @@ def _destination(lat: float, lon: float, bearing_deg: float,
     return math.degrees(phi2), _wrap(math.degrees(lam2))
 
 
-def _axis(brief: Mapping[str, Any], bearing: Optional[float],
+def _axis(region: Mapping[str, Any], bearing: Optional[float],
           width_share: float) -> Tuple[List[Tuple[float, float]], float]:
     """A path along the shape's long side and the half-width around it.
 
@@ -735,17 +740,17 @@ def _axis(brief: Mapping[str, Any], bearing: Optional[float],
     circle runs along ``bearing`` when the words gave one, as a band
     ``width_share`` of its radius wide; without one it is the whole disc.
     """
-    lat, lon = float(brief["lat"]), float(brief["lon"])
-    if brief.get("shape") in ("rect", "polygon"):
-        lat_km = float(brief["lat_span_deg"]) * KM_PER_DEGREE
-        lon_km = (float(brief["lon_span_deg"]) * KM_PER_DEGREE
+    lat, lon = float(region["lat"]), float(region["lon"])
+    if region.get("shape") in ("rect", "polygon"):
+        lat_km = float(region["lat_span_deg"]) * KM_PER_DEGREE
+        lon_km = (float(region["lon_span_deg"]) * KM_PER_DEGREE
                   * max(0.08, math.cos(math.radians(lat))))
         along, across = (lat_km, lon_km) if lat_km >= lon_km else (lon_km, lat_km)
         heading = 0.0 if lat_km >= lon_km else 90.0
         half_width = across / 2.0
         reach = along / 2.0 - half_width
     else:
-        radius = float(brief["radius_km"])
+        radius = float(region["radius_km"])
         if bearing is None:
             return [(lat, _wrap(lon))], radius
         heading = bearing
@@ -765,20 +770,20 @@ def _axis(brief: Mapping[str, Any], bearing: Optional[float],
              for i in range(count + 1)], half_width)
 
 
-def _shaped_operations(brief: Mapping[str, Any],
+def _shaped_operations(region: Mapping[str, Any],
                        reading: Mapping[str, Any]) -> List[Dict[str, Any]]:
     terrain = reading["terrain"]
     base = {"enabled": True, "domain": "terrain", "action": "reshape",
-            "from_region_brief": brief["id"]}
+            "from_region_brief": region["id"]}
     if terrain == "protect" and reading.get("blend_km"):
         base = dict(base, blend_km=float(reading["blend_km"]))
-    if terrain == "protect" and brief.get("shape") == "polygon":
+    if terrain == "protect" and region.get("shape") == "polygon":
         # A drawn area is kept exactly as drawn: one protection, its corners.
-        return [dict(base, id=f"edit_region_{brief['id']}", mode="protect",
-                     protection_scope="terrain", polygon=[dict(p) for p in brief["points"]],
-                     lat=brief["lat"], lon=brief["lon"])]
+        return [dict(base, id=f"edit_region_{region['id']}", mode="protect",
+                     protection_scope="terrain", polygon=[dict(p) for p in region["points"]],
+                     lat=region["lat"], lon=region["lon"])]
     if terrain == "protect":
-        path, half_width = _axis(brief, None, 1.0)
+        path, half_width = _axis(region, None, 1.0)
         radius = max(10.0, min(800.0, half_width))
         if len(path) >= 2:
             (lat0, lon0), (lat1, lon1) = path[0], path[-1]
@@ -789,24 +794,24 @@ def _shaped_operations(brief: Mapping[str, Any],
                        for i in range(count)]
         else:
             centres = path
-        return [dict(base, id=f"edit_region_{brief['id']}" + (f"_{i + 1}" if i else ""),
+        return [dict(base, id=f"edit_region_{region['id']}" + (f"_{i + 1}" if i else ""),
                      mode="protect", protection_scope="terrain",
                      lat=c_lat, lon=c_lon, radius_km=radius)
                 for i, (c_lat, c_lon) in enumerate(centres)]
 
     strait = terrain == "strait"
-    path, half_width = _axis(brief, reading.get("bearing_deg"), 0.3 if strait else 1.0)
+    path, half_width = _axis(region, reading.get("bearing_deg"), 0.3 if strait else 1.0)
     radius = max(5.0, min(1500.0, half_width))
     centre_lat = sum(point[0] for point in path) / len(path)
-    reach = max([_ground_km(centre_lat, float(brief["lon"]), p_lat, p_lon)
+    reach = max([_ground_km(centre_lat, float(region["lon"]), p_lat, p_lon)
                  for p_lat, p_lon in path] + [0.0])
     stroke = dict(
-        base, id=f"edit_region_{brief['id']}", mode="stroke",
+        base, id=f"edit_region_{region['id']}", mode="stroke",
         path=[{"lat": round(p_lat, 6), "lon": round(p_lon, 6)} for p_lat, p_lon in path],
         radius_km=radius, hardness=0.6, strength=1.0,
         # A footprint for the tools that read one: the stroke's centre and a
         # radius that encloses the whole capsule.
-        lat=float(brief["lat"]), lon=_wrap(float(brief["lon"])))
+        lat=float(region["lat"]), lon=_wrap(float(region["lon"])))
     stroke["footprint_radius_km"] = reach + radius
     if strait:
         stroke.update(tool="sea", target_m=STRAIT_FLOOR_M, affect="all")
@@ -833,19 +838,19 @@ def _bearing(lat0: float, lon0: float, lat1: float, lon1: float) -> float:
         math.cos(phi0) * math.sin(phi1) - math.sin(phi0) * math.cos(phi1) * math.cos(dlam)))
 
 
-def _enabled(briefs: Iterable[Mapping[str, Any]]):
-    for index, raw in enumerate(briefs or ()):
-        brief = normalise_brief(raw, index)
-        if brief is not None and brief["enabled"]:
-            yield brief, read_brief(brief["text"])
+def _enabled(regions: Iterable[Mapping[str, Any]]):
+    for index, raw in enumerate(regions or ()):
+        region = normalise_region(raw, index)
+        if region is not None and region["enabled"]:
+            yield region, read_description(region["text"])
 
 
-def climate_masks(grid, briefs: Iterable[Mapping[str, Any]]):
+def climate_masks(grid, regions: Iterable[Mapping[str, Any]]):
     """Drawn shapes whose words name a climate, and that climate."""
     masks, climates = [], []
-    for brief, reading in _enabled(briefs):
+    for region, reading in _enabled(regions):
         if reading["climate"]:
-            masks.append(region_mask(grid, brief))
+            masks.append(region_mask(grid, region))
             climates.append(reading["climate"])
     return masks, climates
 
@@ -856,7 +861,7 @@ def sand_note(text: Any) -> Optional[str]:
     A world-wide reading cannot tell which desert is the white one, so the
     answer points at the place where it can be said: a drawn region.
     """
-    reading = read_brief(text)
+    reading = read_description(text)
     named = [row["word"] for row in reading["understood"]
              if row.get("surface") and row["surface"] != "golden"]
     if not named:
@@ -870,42 +875,42 @@ def sand_note(text: Any) -> Optional[str]:
             "and how hot its ground gets by day and night follow.")
 
 
-def surface_briefs(briefs: Iterable[Mapping[str, Any]]):
-    """(brief, material key) for every enabled region whose words name a ground."""
-    for brief, reading in _enabled(briefs):
+def ground_regions(regions: Iterable[Mapping[str, Any]]):
+    """(region, material key) for every enabled region whose words name a ground."""
+    for region, reading in _enabled(regions):
         if reading.get("surface"):
-            yield brief, reading["surface"]
+            yield region, reading["surface"]
 
 
-def sealed_mask(grid, briefs: Iterable[Mapping[str, Any]]) -> Optional[np.ndarray]:
+def sealed_mask(grid, regions: Iterable[Mapping[str, Any]]) -> Optional[np.ndarray]:
     """Built-over ground, where hydrology lets no river rise; None if none."""
     sealed = None
-    for brief, reading in _enabled(briefs):
+    for region, reading in _enabled(regions):
         if reading["hydrology"] != "sealed":
             continue
-        mask = region_mask(grid, brief)
+        mask = region_mask(grid, region)
         sealed = mask if sealed is None else (sealed | mask)
     return sealed
 
 
-def woodland_field(grid, briefs: Iterable[Mapping[str, Any]]) -> Optional[np.ndarray]:
+def woodland_field(grid, regions: Iterable[Mapping[str, Any]]) -> Optional[np.ndarray]:
     """Where drawn regions ask for forest or open country; None if nowhere.
 
     A per-cell multiplier on `forest_cover` (1 outside every such region).
     Where regions overlap, the later one wins, as a later brush stroke would.
     """
     field = None
-    for brief, reading in _enabled(briefs):
+    for region, reading in _enabled(regions):
         factor = WOODLAND_MULTIPLIER.get(reading.get("vegetation") or "")
         if factor is None:
             continue
         if field is None:
             field = np.ones(grid.lat2d.shape, dtype=float)
-        field[region_mask(grid, brief)] = factor
+        field[region_mask(grid, region)] = factor
     return field
 
 
-def wetland_field(grid, briefs: Iterable[Mapping[str, Any]]) -> Optional[np.ndarray]:
+def wetland_field(grid, regions: Iterable[Mapping[str, Any]]) -> Optional[np.ndarray]:
     """Where drawn regions ask for a wetland; None if nowhere.
 
     Codes into `world.biomes.WETLAND_WISHES` (0 outside every such region),
@@ -914,49 +919,49 @@ def wetland_field(grid, briefs: Iterable[Mapping[str, Any]]) -> Optional[np.ndar
     """
     from .biomes import WETLAND_WISHES
     field = None
-    for brief, reading in _enabled(briefs):
+    for region, reading in _enabled(regions):
         wish = reading.get("wetland") or ""
         if wish not in WETLAND_WISHES:
             continue
         if field is None:
             field = np.zeros(grid.lat2d.shape, dtype=np.int8)
-        field[region_mask(grid, brief)] = WETLAND_WISHES.index(wish) + 1
+        field[region_mask(grid, region)] = WETLAND_WISHES.index(wish) + 1
     return field
 
 
-def describe_regions(grid, briefs: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+def describe_regions(grid, regions: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
     """Author-drawn regions, in the shape the fantasy layer already paints.
 
     The same record a story pin makes, so a described region is a place on
     the map, a page in the Compendium and an entry in the gazetteer without any of
-    those having to learn what a region brief is.
+    those having to learn what a described region is.
     """
     out: List[Dict[str, Any]] = []
-    for index, raw in enumerate(briefs or ()):
-        brief = normalise_brief(raw, index)
-        if brief is None or not brief["enabled"]:
+    for index, raw in enumerate(regions or ()):
+        region = normalise_region(raw, index)
+        if region is None or not region["enabled"]:
             continue
-        if not brief["text"] and not brief["name"]:
+        if not region["text"] and not region["name"]:
             continue
-        reading = read_brief(brief["text"])
-        mask = region_mask(grid, brief)
+        reading = read_description(region["text"])
+        mask = region_mask(grid, region)
         if not mask.any():
             continue
         kind = reading["kind"] or "Author's region"
         entry: Dict[str, Any] = {
-            "name": brief["name"] or kind,
+            "name": region["name"] or kind,
             "kind": kind,
-            "lat": brief["lat"],
-            "lon": brief["lon"],
+            "lat": region["lat"],
+            "lon": region["lon"],
             "area_km2": _area_km2(grid, mask),
             "why": "an author drew this and said what belongs here",
-            "custom_lore": brief["text"],
+            "custom_lore": region["text"],
             "region_brief": {
-                "id": brief["id"],
-                "shape": brief["shape"],
+                "id": region["id"],
+                "shape": region["shape"],
                 "understood": reading["understood"],
                 "unread": reading["unread"],
-                "reading": explain(reading, brief),
+                "reading": explain(reading, region),
             },
         }
         fantasy = reading["fantasy"]
@@ -968,9 +973,9 @@ def describe_regions(grid, briefs: Iterable[Mapping[str, Any]]) -> List[Dict[str
 
 
 def paint_fantasy(grid, fantasy_id: np.ndarray,
-                  briefs: Iterable[Mapping[str, Any]],
+                  regions: Iterable[Mapping[str, Any]],
                   land: Optional[np.ndarray] = None) -> Dict[str, Any]:
-    """Colour the map where a brief named a kind the map already paints.
+    """Colour the map where a described region named a kind the map already paints.
 
     Marine kinds are left to the water and land kinds to the land, so a
     circle dropped over a coastline does not paint a firelands across the
@@ -981,38 +986,38 @@ def paint_fantasy(grid, fantasy_id: np.ndarray,
     marine = {key: bool(is_marine) for key, _n, _c, is_marine in FANTASY_TYPES}
     painted: List[str] = []
     cells = 0
-    for index, raw in enumerate(briefs or ()):
-        brief = normalise_brief(raw, index)
-        if brief is None or not brief["enabled"]:
+    for index, raw in enumerate(regions or ()):
+        region = normalise_region(raw, index)
+        if region is None or not region["enabled"]:
             continue
-        reading = read_brief(brief["text"])
+        reading = read_description(region["text"])
         key = reading["fantasy"]
         if not key or key not in FANTASY_INDEX:
             continue
-        mask = region_mask(grid, brief)
+        mask = region_mask(grid, region)
         if land is not None:
             mask = mask & (~np.asarray(land) if marine.get(key) else np.asarray(land))
         if not mask.any():
             continue
         fantasy_id[mask] = FANTASY_INDEX[key]
-        painted.append(brief["id"])
+        painted.append(region["id"])
         cells += int(mask.sum())
     return {"painted": painted, "cells": cells}
 
 
-def report(briefs: Iterable[Mapping[str, Any]]) -> Dict[str, Any]:
-    """What every brief was read as, for the build log and the studio."""
+def report(regions: Iterable[Mapping[str, Any]]) -> Dict[str, Any]:
+    """What every described region was read as, for the build log and the studio."""
     rows = []
-    for index, raw in enumerate(briefs or ()):
-        brief = normalise_brief(raw, index)
-        if brief is None:
+    for index, raw in enumerate(regions or ()):
+        region = normalise_region(raw, index)
+        if region is None:
             continue
-        reading = read_brief(brief["text"])
+        reading = read_description(region["text"])
         rows.append({
-            "id": brief["id"], "enabled": brief["enabled"],
-            "shape": brief["shape"], "text": brief["text"],
+            "id": region["id"], "enabled": region["enabled"],
+            "shape": region["shape"], "text": region["text"],
             "kind": reading["kind"], "understood": reading["understood"],
-            "unread": reading["unread"], "reading": explain(reading, brief),
+            "unread": reading["unread"], "reading": explain(reading, region),
         })
     return {"schema_version": SCHEMA_VERSION, "regions": rows,
             "acted_on": sum(1 for row in rows

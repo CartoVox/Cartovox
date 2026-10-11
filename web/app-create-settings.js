@@ -244,12 +244,12 @@
           title: 'Return every Create input to default?',
           description: [
             'This resets world shape, seed, Quick/atlas output choices, World Brief,',
-            'Advanced changes, imported or drawn terrain, described nations, and applied',
+            'Advanced changes, imported or drawn terrain, the realm roster, and applied',
             'tectonic intent. Saved worlds and named recipes are not deleted.',
             (count || hasImport || nationCount || hasTectonicIntent)
               ? ` Pending work found: ${count} Advanced change${count === 1 ? '' : 's'}`
                 + `${hasImport ? ', imported terrain' : ''}`
-                + `${nationCount ? `, ${nationCount} described nation${nationCount === 1 ? '' : 's'}` : ''}`
+                + `${nationCount ? `, ${nationCount} realm${nationCount === 1 ? '' : 's'} on the roster` : ''}`
                 + `${hasTectonicIntent ? ', tectonic intent' : ''}.`
               : '',
           ].filter(Boolean).join(' '),

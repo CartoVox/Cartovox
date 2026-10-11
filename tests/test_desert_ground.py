@@ -32,11 +32,11 @@ ROOT = Path(__file__).resolve().parents[1]
 # --- the words ---------------------------------------------------------------
 
 def test_the_testers_two_deserts_are_read_not_kept_as_written():
-    white = rb.read_brief("white sand desert")
+    white = rb.read_description("white sand desert")
     assert (white["surface"], white["climate"], white["kind"]) == (
         "gypsum", "desert", "White sand desert")
     assert white["unread"] == []
-    black = rb.read_brief("black volcanic sand desert")
+    black = rb.read_description("black volcanic sand desert")
     assert (black["surface"], black["climate"], black["kind"]) == (
         "basalt", "desert", "Black sand desert")
     # "volcanic" inside "black volcanic sand" is the sand, not volcanic
@@ -46,12 +46,12 @@ def test_the_testers_two_deserts_are_read_not_kept_as_written():
 
 
 def test_the_reply_says_what_each_sand_does_in_plain_words_and_numbers():
-    white = rb.explain(rb.read_brief("white gypsum sand desert"))
+    white = rb.explain(rb.read_description("white gypsum sand desert"))
     assert "throws back over half the sunlight" in white
     assert "close to the air's own temperature" in white
     assert "at midday in a hot desert summer, about" in white
     assert "Kept as written" not in white
-    black = rb.explain(rb.read_brief("black volcanic sand desert"))
+    black = rb.explain(rb.read_description("black volcanic sand desert"))
     assert "hottest of any desert" in black
     assert "swing between day and night is the largest" in black
 
@@ -65,20 +65,20 @@ def test_the_reply_says_what_each_sand_does_in_plain_words_and_numbers():
     ("reg", "stony"),
 ])
 def test_the_vocabulary(text, surface):
-    assert rb.read_brief(text)["surface"] == surface
+    assert rb.read_description(text)["surface"] == surface
 
 
 def test_a_named_colour_beats_plain_sand_and_one_ground_per_region():
-    dunes = rb.read_brief("white sand dunes")
+    dunes = rb.read_description("white sand dunes")
     assert dunes["surface"] == "gypsum" and dunes["climate"] == "desert"
     assert "golden sand" not in rb.explain(dunes)
-    both = rb.read_brief("white sand here and black sand there")
+    both = rb.read_description("white sand here and black sand there")
     assert both["surface"] == "gypsum"
     assert "draw a second region" in rb.explain(both)
 
 
 def test_sand_alone_is_ground_not_climate():
-    beach = rb.read_brief("a black sand beach")
+    beach = rb.read_description("a black sand beach")
     assert beach["surface"] == "basalt" and beach["climate"] == ""
     assert "open, dry ground inside the shape" in rb.explain(beach)
 
@@ -87,8 +87,8 @@ def test_a_brief_without_a_ground_word_reads_exactly_as_before():
     """The key is added only to ground words, so saved readings of every
     other region (lore, codex, the build report) are byte-identical."""
     for text in ("desert", "volcanic island with caves", "a walled city"):
-        assert all("surface" not in row for row in rb.read_brief(text)["understood"])
-    assert rb.read_brief("desert")["surface"] == ""
+        assert all("surface" not in row for row in rb.read_description(text)["understood"])
+    assert rb.read_description("desert")["surface"] == ""
 
 
 def test_the_world_brief_points_at_the_region_where_sand_is_said():

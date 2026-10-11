@@ -1209,7 +1209,8 @@ def _zone_cue(grouping: Dict[str, Any], continent: Optional[Dict[str, Any]],
                      "cold ones at the poles, the rest spread from north to "
                      "south — but its landscape comes from the simulation, "
                      "not from being a zone. To give one zone a desert or a "
-                     "mountain spine, draw it a region brief.")
+                     "mountain spine, draw a described region over it in the "
+                     "Sculptor.")
     current = {name: int(getattr(cfg, name, 0) or 0) for name in values}
     return ({"kind": "setting", "at": grouping["at"],
              "field": "settings." + "+".join(sorted(values)),

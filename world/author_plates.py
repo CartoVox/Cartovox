@@ -41,7 +41,7 @@ def normalise_choice(value: Any) -> str:
 def author_regions(world_dir: str) -> List[Dict[str, Any]]:
     """The regions the author drew or kept, in the order they made them."""
     from .drawn_rivers import drawn_realms_from_recipe
-    from .nation_brief import load_brief
+    from .nation_brief import load_roster
     from .regional_projects import load_regional_projects
 
     regions: List[Dict[str, Any]] = []
@@ -51,7 +51,7 @@ def author_regions(world_dir: str) -> List[Dict[str, Any]]:
     # the world is read too, for a realm the brief does not carry.
     try:
         briefed = [(realm["name"], realm["border"])
-                   for realm in load_brief(world_dir).get("realms") or []
+                   for realm in load_roster(world_dir).get("realms") or []
                    if realm.get("border")]
     except (OSError, ValueError):
         briefed = []

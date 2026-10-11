@@ -1,12 +1,15 @@
-"""Author canon entered before the generator invents over it.
+"""The realm roster: author canon entered before the generator invents over it.
 
-CartoVox already takes a *world* brief — topology, climate, coastlines — and
+The module and its file (``nation_brief.json``) keep their old names; the
+author sees the *realm roster*, under Peoples in Create's Describe step.
+
+CartoVox already takes a World Brief — topology, climate, coastlines — and
 scores candidate seeds against it. It takes nothing about the people. Realms,
 capitals, cultures and their relationships are invented wholesale, and an
 author who already knows that the Hale sit on the northern coast and hate the
 Vantish has no way to say so before the fact.
 
-This is that brief, and the word that matters is **constraint**. A flavour
+The roster is that list, and the word that matters is **constraint**. A flavour
 prompt is a wish the generator may ignore; a constraint is answered. Every
 request here gets one of three verdicts against the measured world:
 
@@ -44,7 +47,7 @@ from . import annotations as anno
 
 SCHEMA_VERSION = 2
 
-BRIEF_FILE = "nation_brief.json"
+ROSTER_FILE = "nation_brief.json"
 
 #: What a realm is *for*, and what the ground must offer to support it. Each
 #: identity names a measurable requirement — that is what makes a request
@@ -162,7 +165,7 @@ def _normalise_realm(value: Mapping[str, Any]) -> Dict[str, Any]:
             f"{requested_family!r} is not an installed language family, so "
             "the realm will use World Brief and geographic language rules.")
     if not realm["name"]:
-        raise ValueError("A realm in the brief needs a name")
+        raise ValueError("A realm on the roster needs a name")
     if homeland.get("lat") is not None and homeland.get("lon") is not None:
         # An unreadable homeland loses the homeland, not the realm. A realm
         # is still perfectly describable without one — it is simply placed
@@ -198,9 +201,9 @@ def _border(value: Any) -> Optional[List[List[float]]]:
 
 
 def normalise(document: Any) -> Dict[str, Any]:
-    """Validate a nation brief, dropping realms it cannot read.
+    """Validate a realm roster, dropping realms it cannot read.
 
-    One unreadable realm loses itself, not the author's whole brief — the
+    One unreadable realm loses itself, not the author's whole roster — the
     rule every other author-data surface in CartoVox follows.
     """
     document = document if isinstance(document, Mapping) else {}
@@ -276,7 +279,7 @@ def _border_mask(grid, border: Optional[Sequence[Sequence[float]]]
 class Ground:
     """What the measured world says about a place.
 
-    Built once from a finished world or a preview, so a brief can be checked
+    Built once from a finished world or a preview, so a roster can be checked
     before committing to a long run and again afterwards against what the
     simulation actually did.
     """
@@ -584,16 +587,16 @@ def _check_identity(identity: str, measured: Mapping[str, Any]) -> Dict[str, Any
     return _finding(request, "compromised", f"{label} was not checked.")
 
 
-def reconcile(brief: Mapping[str, Any], ground: Ground,
+def reconcile(roster: Mapping[str, Any], ground: Ground,
               founded: Optional[Sequence[str]] = None,
               unfounded_reason: str = "") -> Dict[str, Any]:
-    """Check a whole brief and report what the world can and cannot honour.
+    """Check a whole roster and report what the world can and cannot honour.
 
     ``founded`` is what the build did: the ids of the realms a hearth now
     carries, and ``unfounded_reason`` a setting that founded none. Without it the report judges the ground alone, which is all a check made
     before a build can do.
     """
-    realms = list(brief.get("realms") or [])
+    realms = list(roster.get("realms") or [])
     reports = [reconcile_realm(realm, ground) for realm in realms]
     if founded is not None:
         founded = {str(realm_id) for realm_id in founded}
@@ -626,15 +629,15 @@ def reconcile(brief: Mapping[str, Any], ground: Ground,
                     relationship_findings.append(_finding(
                         f"{kind}:{other}", "impossible",
                         f"{realm['name']} names {other} as "
-                        f"an ally, but no realm by that name is in this brief."
+                        f"an ally, but no realm by that name is on this roster."
                         if kind == "allies" else
                         f"{realm['name']} names {other} as a "
-                        f"{singular[kind]}, but no realm by that name is in "
-                        "this brief.",
-                        "Add it to the brief, or correct the spelling."))
+                        f"{singular[kind]}, but no realm by that name is on "
+                        "this roster.",
+                        "Add it to the roster, or correct the spelling."))
                     counts["impossible"] += 1
 
-    for clash in brief.get("name_clashes") or []:
+    for clash in roster.get("name_clashes") or []:
         relationship_findings.append(_finding(
             f"name:{clash['name']}", "impossible",
             f"{clash['name']} is claimed by both {clash['claimed_by']} and "
@@ -642,7 +645,7 @@ def reconcile(brief: Mapping[str, Any], ground: Ground,
             "One name can only belong to one thing in the registry."))
         counts["impossible"] += 1
 
-    desired = brief.get("desired_realm_count")
+    desired = roster.get("desired_realm_count")
     if desired is not None and desired != len(realms):
         relationship_findings.append(_finding(
             "desired_realm_count",
@@ -665,7 +668,7 @@ def reconcile(brief: Mapping[str, Any], ground: Ground,
 
 def _unfounded(realm: Mapping[str, Any], report: Mapping[str, Any],
                reason: str = "") -> Tuple[str, str]:
-    """Why a briefed realm has no hearth, and what the author can do."""
+    """Why a realm on the roster has no hearth, and what the author can do."""
     if reason:
         return (f"No realm was founded for it: {reason}, so its border, name "
                 "and capital were left out.",
@@ -686,19 +689,19 @@ def _unfounded(realm: Mapping[str, Any], report: Mapping[str, Any],
 # Placement and names
 # ---------------------------------------------------------------------------
 
-def anchors(brief: Mapping[str, Any], ground: Ground) -> List[Dict[str, Any]]:
+def anchors(roster: Mapping[str, Any], ground: Ground) -> List[Dict[str, Any]]:
     """Cells the settlement model should take first, one per pinned homeland.
 
     Anchors do not replace hearth selection. They are placed before it, and
-    everything else is chosen exactly as it always was, so a brief that pins
+    everything else is chosen exactly as it always was, so a roster that pins
     two realms on a sixteen-realm world leaves fourteen to the simulation.
     """
-    realms = list(brief.get("realms") or [])
+    realms = list(roster.get("realms") or [])
     sites: Dict[int, Tuple[int, int]] = {}
     taken: List[int] = []
     # Pinned capitals choose first -- a point the author chose outranks a
     # region someone else's search happens to prefer -- and no two realms
-    # are founded on one cell. The anchors still come out in brief order.
+    # are founded on one cell. The anchors still come out in roster order.
     for position in sorted(range(len(realms)), key=lambda i: not (
             realms[i].get("homeland") or {}).get("pinned")):
         realm = realms[position]
@@ -738,15 +741,15 @@ def anchors(brief: Mapping[str, Any], ground: Ground) -> List[Dict[str, Any]]:
     return out
 
 
-def name_locks(brief: Mapping[str, Any]) -> Dict[str, Any]:
+def name_locks(roster: Mapping[str, Any]) -> Dict[str, Any]:
     """Locked names, in the shape `name_choices.json` already understands.
 
     Routed through the existing stable-identity path rather than a parallel
-    store, so a name entered in the brief is the name on every map, in the
+    store, so a name entered on the roster is the name on every map, in the
     lore and in every export from the first committed revision.
     """
     entities: Dict[str, Any] = {}
-    for index, realm in enumerate(brief.get("realms") or [], 1):
+    for index, realm in enumerate(roster.get("realms") or [], 1):
         if realm.get("name"):
             entities[f"realm:{realm['id']}"] = {
                 "name": realm["name"],
@@ -779,26 +782,26 @@ def _great_circle_km(lat1: float, lon1: float, lat2: float, lon2: float,
     return float(math.acos(max(-1.0, min(1.0, cos))) * radius_km)
 
 
-def resolve_name_locks(brief: Mapping[str, Any], cradles: Sequence[Mapping[str, Any]],
+def resolve_name_locks(roster: Mapping[str, Any], cradles: Sequence[Mapping[str, Any]],
                        secondary: Sequence[Mapping[str, Any]] = (),
                        towns: Sequence[Mapping[str, Any]] = (),
                        realm_grid=None,
                        city_sites: Optional[Mapping[str, Sequence[float]]] = None,
                        ) -> Dict[str, Any]:
-    """The brief's names, keyed by the stable ids the maps and pages use.
+    """The roster's names, keyed by the stable ids the maps and pages use.
 
-    `name_locks` records what the author asked for under the brief's own realm
+    `name_locks` records what the author asked for under the roster's own realm
     ids, which nothing downstream can look up: the registry keys realms and
     capitals `C1`, `C2`… in hearth order and the other settlements `s1`, `t1`…
-    Once the settlement model has run, each briefed realm is the hearth that
+    Once the settlement model has run, each realm on the roster is the hearth that
     carries its `nation_realm_id`, so the names can be written in the shape
-    `apply_name_choices` reads. A briefed city takes the realm's own
+    `apply_name_choices` reads. A city on the roster takes the realm's own
     settlement nearest the place it was drawn, or the first of them when the
-    brief had no place in mind; a realm that holds no other settlement lends
+    roster had no place in mind; a realm that holds no other settlement lends
     the name to nothing rather than to a stranger's town.
     """
     entities: Dict[str, Any] = {}
-    realms = [realm for realm in (brief.get("realms") or []) if isinstance(realm, dict)]
+    realms = [realm for realm in (roster.get("realms") or []) if isinstance(realm, dict)]
     by_id = {str(realm.get("id")): realm for realm in realms if realm.get("id")}
     sites = {str(name).strip().lower(): (float(where[0]), float(where[1]))
              for name, where in (city_sites or {}).items()
@@ -828,7 +831,7 @@ def resolve_name_locks(brief: Mapping[str, Any], cradles: Sequence[Mapping[str, 
 
     # A settlement standing on a cell the author pinned already knows its own
     # name, and takes it before anything is matched by proximity. This is the
-    # difference between a drawn town and a briefed one: a brief names a city
+    # difference between a drawn town and a listed one: the roster names a city
     # the realm has somewhere, so the nearest of the realm's settlements is
     # the best guess available, but a city drawn on the canvas *is* a place,
     # and guessing at it would move a name the author had already placed.
@@ -867,19 +870,19 @@ def resolve_name_locks(brief: Mapping[str, Any], cradles: Sequence[Mapping[str, 
 
 def merge_drawn_realms(realms: Sequence[Mapping[str, Any]],
                        drawn: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
-    """The brief's realms with the borders drawn for them folded in, by name.
+    """The roster's realms with the borders drawn for them folded in, by name.
 
-    An author who names a realm in the brief and then draws its border on the
+    An author who names a realm on the roster and then draws its border on the
     canvas has described one realm twice, not two realms. The drawn row used
-    to be dropped as a duplicate, which left the brief's entry with no border,
+    to be dropped as a duplicate, which left the roster's entry with no border,
     no homeland and no capital site: it was never founded, so the border, the
     name and the capital all vanished from the world together. Measured on two
-    realms drawn with capitals and also named in the brief: 0 of 2 borders
+    realms drawn with capitals and also named on the roster: 0 of 2 borders
     held, neither name nor capital anywhere on the map.
 
     The drawing decides where: its border, its homeland (pinned when a capital
-    was placed) and the capital it placed. The brief decides who: identity,
-    language, relations and anything else it describes. A realm the brief
+    was placed) and the capital it placed. The roster decides who: identity,
+    language, relations and anything else it describes. A realm the roster
     already carries a border for is left as it is.
     """
     by_name = {str(row.get("name") or "").strip().lower(): row for row in drawn}
@@ -909,50 +912,50 @@ def merge_drawn_realms(realms: Sequence[Mapping[str, Any]],
     return out
 
 
-def unhomed_realms(brief: Mapping[str, Any],
+def unhomed_realms(roster: Mapping[str, Any],
                    placed: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
-    """Briefed realms with nowhere of their own, in brief order.
+    """Realms on the roster with nowhere of their own, in roster order.
 
     A realm described by name alone -- no homeland pin and no border -- is,
-    by the brief's own promise, "placed wherever the settlement model
+    by the roster's own promise, "placed wherever the settlement model
     prefers". No anchor carried it, so nothing did: the name and capital were
     locked against a hearth id no hearth ever held, and the realm vanished.
     These rows let the settlement model's own best hearths take the names.
     A realm that *was* given a place the ground refused (a homeland at sea)
     is not here: moving it somewhere the author never chose would be the
-    quiet grant the brief exists to refuse, and reconciliation reports it.
+    quiet grant the roster exists to refuse, and reconciliation reports it.
     """
     anchored = {str(anchor.get("id")) for anchor in placed if anchor.get("id")}
     return [{"id": realm.get("id"), "realm": realm.get("name")}
-            for realm in brief.get("realms") or []
+            for realm in roster.get("realms") or []
             if not realm.get("homeland") and not realm.get("border")
             and str(realm.get("id")) not in anchored]
 
 
-def load_brief(world_dir: str) -> Dict[str, Any]:
-    from .drawn_rivers import (brief_from_drawing, drawn_cities_from_recipe,
+def load_roster(world_dir: str) -> Dict[str, Any]:
+    from .drawn_rivers import (roster_from_drawing, drawn_cities_from_recipe,
                                drawn_realms_from_recipe)
     from .manifest import read_json
-    brief = normalise(read_json(os.path.join(world_dir, BRIEF_FILE), {}))
+    roster = normalise(read_json(os.path.join(world_dir, ROSTER_FILE), {}))
     # A realm traced on the canvas is founded inside the border it was
-    # traced with. A brief whose realm lost its border (written before the
+    # traced with. A roster whose realm lost its border (written before the
     # border travelled with the realm, or before a drawn realm with the same
     # name was merged rather than dropped) finds it again, by name, in the
     # drawing saved beside the world -- with the capital placed inside it.
-    if any(not realm.get("border") for realm in brief["realms"]):
+    if any(not realm.get("border") for realm in roster["realms"]):
         drawn = drawn_realms_from_recipe(world_dir)
         if drawn:
-            brief["realms"] = merge_drawn_realms(
-                brief["realms"],
-                brief_from_drawing(drawn, drawn_cities_from_recipe(world_dir)))
-    return brief
+            roster["realms"] = merge_drawn_realms(
+                roster["realms"],
+                roster_from_drawing(drawn, drawn_cities_from_recipe(world_dir)))
+    return roster
 
 
-def save_brief(world_dir: str, document: Any) -> Dict[str, Any]:
+def save_roster(world_dir: str, document: Any) -> Dict[str, Any]:
     from .manifest import atomic_write_json
-    brief = normalise(document)
-    atomic_write_json(os.path.join(world_dir, BRIEF_FILE), brief)
-    return brief
+    roster = normalise(document)
+    atomic_write_json(os.path.join(world_dir, ROSTER_FILE), roster)
+    return roster
 
 
 def ground_from_world(world_dir: str) -> Ground:
@@ -985,8 +988,8 @@ def ground_from_world(world_dir: str) -> Ground:
 
 
 def check(world_dir: str, document: Any) -> Dict[str, Any]:
-    """Validate a brief and reconcile it against a world, without saving."""
-    brief = normalise(document)
-    report = reconcile(brief, ground_from_world(world_dir))
-    return {"brief": brief, "report": report,
-            "anchors": anchors(brief, ground_from_world(world_dir))}
+    """Validate a roster and reconcile it against a world, without saving."""
+    roster = normalise(document)
+    report = reconcile(roster, ground_from_world(world_dir))
+    return {"brief": roster, "report": report,
+            "anchors": anchors(roster, ground_from_world(world_dir))}

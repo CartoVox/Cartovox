@@ -24,7 +24,7 @@ from world.health import _Report
 from world.metrics import story_affordances
 from world.render import _visible_river_reaches
 from world.progress import FULL_PIPELINE, Progress
-from world.regions import (region_catalog, regional_brief,
+from world.regions import (region_catalog, lens_summary,
                            render_regional_image)
 from world.regional_projects import (load_regional_projects,
                                      update_regional_projects)
@@ -985,9 +985,9 @@ class FeedbackImprovementTests(unittest.TestCase):
             Image.fromarray(pixels).save(os.path.join(world_dir, "projection_sources", "01_relief.png"))
             catalog = region_catalog(world_dir)
             self.assertEqual(catalog["regions"][0]["title"], "Westreach")
-            brief = regional_brief(world_dir, 0, 179, 900)
-            self.assertEqual(brief["stats"]["dominant_realm"], "Westreach")
-            self.assertEqual(brief["stats"]["dominant_biome"], "Temperate broadleaf forest")
+            lens = lens_summary(world_dir, 0, 179, 900)
+            self.assertEqual(lens["stats"]["dominant_realm"], "Westreach")
+            self.assertEqual(lens["stats"]["dominant_biome"], "Temperate broadleaf forest")
             image = render_regional_image(world_dir, 0, 179, 900)
             self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
 

@@ -40,7 +40,7 @@ def test_reset_is_visible_outside_advanced_and_covers_every_pending_input():
         ['renderCreateContractInputs'], ['loadCreationChecklist']]
     for prompt in result['prompts']:
         assert 'Saved worlds and named recipes are not deleted' in prompt['description']
-        assert '1 Advanced change' in prompt['description'] and '1 described nation' in prompt['description']
+        assert '1 Advanced change' in prompt['description'] and '1 realm on the roster' in prompt['description']
         assert 'imported terrain' in prompt['description'] and 'tectonic intent' in prompt['description']
 
 

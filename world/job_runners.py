@@ -95,9 +95,9 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     if "city_maps" in atlas_options:
         cfg = dataclasses.replace(cfg, generate_city_maps=atlas_options["city_maps"])
     if spec.nation_brief is not None:
-        from .nation_brief import BRIEF_FILE
+        from .nation_brief import ROSTER_FILE
         os.makedirs(out_dir, exist_ok=True)
-        atomic_write_json(os.path.join(out_dir, BRIEF_FILE),
+        atomic_write_json(os.path.join(out_dir, ROSTER_FILE),
                           dict(spec.nation_brief))
     if spec.tectonic_intent is not None:
         os.makedirs(out_dir, exist_ok=True)

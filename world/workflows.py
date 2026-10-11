@@ -424,7 +424,7 @@ CAPABILITY_TOUR: tuple = (
     {
         "id": "regional_lens",
         "label": "Study one region closely",
-        "summary": "A measured brief and sharper crop: a temporary close "
+        "summary": "A measured lens summary and sharper crop: a temporary close "
                    "view, not a saved place.",
         "tab": "studio",
         "element": "btn-region-lens",

@@ -453,8 +453,8 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
                 "followed": verdict.get("followed"),
             })
         # Borders and cities drawn on the canvas. A border seeded its realm
-        # through the nation brief and the terrain report says how much of it
-        # the solved realm holds; cities went into the brief as its capital
+        # through the realm roster and the terrain report says how much of it
+        # the solved realm holds; cities went onto the roster as its capital
         # and towns. Its roads are the world's own roads now, laid by the
         # build as the author's edits (world/recipe_roads.py), so they come
         # with the rest of the roads above.
@@ -498,7 +498,7 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
                 lore={"summary": (
                     f"Placed {where} as a {kind_label.lower()}"
                     + (f" of {item['realm']}" if item.get("realm") else "")
-                    + ". Its name went into the nation brief, so the settlement "
+                    + ". Its name went onto the realm roster, so the settlement "
                       "model was asked to seat it here."),
                       "codex_view": "realms",
                       "canon_status": "author_canon"}))

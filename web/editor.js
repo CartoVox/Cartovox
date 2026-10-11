@@ -122,7 +122,7 @@ class MapEditor {
     }) : null;
     this.liveView = 'terrain';
     this.regionTerrain = new Map();
-    /* Realms traced with the Realm tool: saved in the world's nation brief,
+    /* Realms traced with the Realm tool: saved on the world's realm roster,
        founded by a rebuild that starts at the peoples. */
     this.drawnRealms = [];
     this.realmAwaitingCapital = null;
@@ -1631,7 +1631,7 @@ class MapEditor {
     if (gesture.tool === 'realm') { this.promptRealm(gesture.points); return; }
     if (gesture.tool !== 'region') { this.fillPolygon(gesture); return; }
     const region = { shape: 'polygon', points: gesture.points.map(p => ({ ...p })), ...this.polygonCentre(gesture.points) };
-    this.promptRegionBrief(region);
+    this.promptDescribedRegion(region);
   }
 
   /** The middle of a polygon's bounding box and its spans, longitudes unwrapped. */
@@ -1763,7 +1763,7 @@ class MapEditor {
     }
     if (gesture.tool === 'region') {
       this.updateToolControls();
-      this.promptRegionBrief({ shape: 'polygon', points, ...this.polygonCentre(points) });
+      this.promptDescribedRegion({ shape: 'polygon', points, ...this.polygonCentre(points) });
       return;
     }
     this.fillPolygon({ tool: gesture.tool, points });
@@ -1783,7 +1783,7 @@ class MapEditor {
     this.refreshImmediatePreview();
   }
 
-  /** The region the drag describes, in the brief's own terms. */
+  /** The region the drag describes, as a described region records it. */
   regionFromGesture(gesture = this.gesture) {
     if (!gesture) return null;
     if (gesture.phase === 'polygon') {
@@ -2215,7 +2215,7 @@ class MapEditor {
       this.gesture = null;
       this.suppressNextMapClick();
       this.refreshImmediatePreview();
-      if (region && event?.type !== 'pointercancel') this.promptRegionBrief(region);
+      if (region && event?.type !== 'pointercancel') this.promptDescribedRegion(region);
       return;
     }
     if (this._gestureHoldTimer) {
@@ -2685,9 +2685,9 @@ class MapEditor {
       order the rebuild applies them in. */
   liveOperations() {
     const operations = [...(this.pendingEdits.elevation_nudges || [])];
-    for (const brief of this.pendingEdits.region_briefs || []) {
-      if (brief.enabled === false) continue;
-      const terrain = this.regionTerrain.get(brief.id);
+    for (const described of this.pendingEdits.region_briefs || []) {
+      if (described.enabled === false) continue;
+      const terrain = this.regionTerrain.get(described.id);
       if (terrain?.length) operations.push(...terrain);
     }
     return operations;
@@ -4776,14 +4776,14 @@ class MapEditor {
       actions(item, index, 'elevation_nudges', enabled);
       list.appendChild(item);
     });
-    (this.pendingEdits.region_briefs || []).forEach((brief, index) => {
+    (this.pendingEdits.region_briefs || []).forEach((described, index) => {
       const item = document.createElement('li');
       item.className = 'region-brief-pending';
       const description = document.createElement('span');
       const detail = document.createElement('small');
-      description.textContent = `Region · ${brief.name || 'unnamed'}`;
-      const terrain = this.regionTerrain.get(brief.id)?.length;
-      detail.textContent = `“${String(brief.text || '').slice(0, 80)}”`
+      description.textContent = `Described region · ${described.name || 'unnamed'}`;
+      const terrain = this.regionTerrain.get(described.id)?.length;
+      detail.textContent = `“${String(described.text || '').slice(0, 80)}”`
         + (terrain ? ' · moves the ground (shown live)' : ' · kept as written');
       item.append(description, detail);
       actions(item, index, 'region_briefs', true);
@@ -5136,8 +5136,8 @@ class MapEditor {
     // Described regions have always been saved and never drawn; an author
     // could not see where the words they wrote were meant to apply.
     const regions = this.previewVisible
-      ? (this.pendingEdits.region_briefs || []).map(brief =>
-        this.regionMarkup(brief, plate, { label: brief.name || '' })).join('')
+      ? (this.pendingEdits.region_briefs || []).map(described =>
+        this.regionMarkup(described, plate, { label: described.name || '' })).join('')
         + (this.drawnRealms || []).filter(realm => !realm.founded).map(realm =>
           this.regionMarkup(this.realmRegion(realm), plate, { label: realm.name })).join('')
       : '';
@@ -5358,8 +5358,8 @@ class MapEditor {
         : this.live.ready ? 'ready' : 'loading';
       // A described region reached by undo, redo or a restored draft has
       // not had its words read into ground edits yet; read them once.
-      if (operations.region_briefs.some(brief =>
-        brief?.id && !this.regionTerrain.has(brief.id))) {
+      if (operations.region_briefs.some(described =>
+        described?.id && !this.regionTerrain.has(described.id))) {
         this.hydrateRegionTerrain();
       }
       if (this.currentWorldId && (this.live.ready || this.live.loading
@@ -5664,17 +5664,17 @@ class MapEditor {
     await this.saveDrawnRealm(realm);
   }
 
-  async saveBrief(mutate) {
+  async saveRoster(mutate) {
     const worldId = this.currentWorldId;
     const app = editorAppBridge();
     const current = await app.fetch(`/api/worlds/${encodeURIComponent(worldId)}/nation-brief`);
     const data = await current.json();
-    if (!current.ok) throw new Error(data.error || 'the nation brief could not be read');
-    const brief = { ...(data.brief || {}), realms: [...((data.brief || {}).realms || [])] };
-    mutate(brief);
+    if (!current.ok) throw new Error(data.error || 'the realm roster could not be read');
+    const roster = { ...(data.brief || {}), realms: [...((data.brief || {}).realms || [])] };
+    mutate(roster);
     const response = await app.fetch(`/api/worlds/${encodeURIComponent(worldId)}/nation-brief`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ brief }),
+      body: JSON.stringify({ brief: roster }),
     });
     const saved = await response.json();
     if (!response.ok) throw new Error(saved.error || 'the realm could not be saved');
@@ -5684,10 +5684,10 @@ class MapEditor {
   async saveDrawnRealm(realm) {
     const status = document.getElementById('editor-realm-status');
     try {
-      await this.saveBrief(brief => {
+      await this.saveRoster(roster => {
         const key = realm.name.toLowerCase();
-        brief.realms = brief.realms.filter(row => String(row.name || '').toLowerCase() !== key);
-        brief.realms.push(realm);
+        roster.realms = roster.realms.filter(row => String(row.name || '').toLowerCase() !== key);
+        roster.realms.push(realm);
       });
       this.drawnRealms = [...this.drawnRealms.filter(row => row.name.toLowerCase() !== realm.name.toLowerCase()),
         { ...realm, founded: false }];
@@ -5706,8 +5706,8 @@ class MapEditor {
     if (!key) return;
     const status = document.getElementById('editor-realm-status');
     try {
-      await this.saveBrief(brief => {
-        brief.realms = brief.realms.filter(row => String(row.name || '').toLowerCase() !== key);
+      await this.saveRoster(roster => {
+        roster.realms = roster.realms.filter(row => String(row.name || '').toLowerCase() !== key);
       });
       const was = this.drawnRealms.find(row => row.name.toLowerCase() === key);
       this.drawnRealms = this.drawnRealms.filter(row => row.name.toLowerCase() !== key);
@@ -5716,7 +5716,7 @@ class MapEditor {
       }
       this.renderDrawnRealms();
       this.renderPreviewOverlays();
-      if (status) status.textContent = `${name} taken out of the brief. It goes when the peoples are rebuilt.`;
+      if (status) status.textContent = `${name} taken off the realm roster. It goes when the peoples are rebuilt.`;
     } catch (error) {
       this.flashProblem(`Could not remove the realm: ${error.message}`);
     }
@@ -5995,7 +5995,7 @@ class MapEditor {
     this.flashFeedback(`Draw ${applied.name || feature.name || 'the road'} again: click its points, Enter finishes. The old line goes when you apply.`);
   }
 
-  async promptRegionBrief(region) {
+  async promptDescribedRegion(region) {
     const app = editorAppBridge();
     if (typeof app.requestTextInput !== 'function') {
       this.flashFeedback('The region editor is not ready yet. Try again in a moment.');
@@ -6028,7 +6028,7 @@ class MapEditor {
       // The question has closed and the next one waits on the server; say
       // so, or the pause between the two dialogs reads as nothing happening.
       this.flashFeedback('Reading the description…');
-      const reading = await this.readRegionBrief(text, shape);
+      const reading = await this.readRegionDescription(text, shape);
       if (reading === null) return;
       const name = await app.requestTextInput({
         title: 'Name this region',
@@ -6039,26 +6039,26 @@ class MapEditor {
       });
       if (name === null) return;
 
-      const brief = {
+      const described = {
         shape: region.shape, lat, lon, text: String(text).trim(),
         name: String(name || '').trim(),
       };
       if (region.shape === 'circle') {
-        brief.radius_km = Math.round(region.radius_km);
+        described.radius_km = Math.round(region.radius_km);
       } else if (region.shape === 'polygon') {
-        brief.points = region.points.map(p => ({ lat: p.lat, lon: p.lon }));
+        described.points = region.points.map(p => ({ lat: p.lat, lon: p.lon }));
       } else {
-        brief.lat_span_deg = Number(Number(region.lat_span_deg).toFixed(3));
-        brief.lon_span_deg = Number(Number(region.lon_span_deg).toFixed(3));
+        described.lat_span_deg = Number(Number(region.lat_span_deg).toFixed(3));
+        described.lon_span_deg = Number(Number(region.lon_span_deg).toFixed(3));
       }
-      const prepared = window.AtlasSculptPreview?.prepareOperation('region_briefs', brief)
-        || brief;
+      const prepared = window.AtlasSculptPreview?.prepareOperation('region_briefs', described)
+        || described;
       if (reading.terrain_operations?.length) {
         this.regionTerrain.set(prepared.id, reading.terrain_operations);
       }
       this.recordOperation('region_briefs', prepared);
       this.flashFeedback(
-        `Added region "${brief.name || reading.kind || 'unnamed'}" — `
+        `Added the described region "${described.name || reading.kind || 'unnamed'}" — `
         + (reading.terrain_operations?.length
           ? 'the ground it moves is shown on the map'
           : reading.understood?.length
@@ -6073,7 +6073,7 @@ class MapEditor {
   /* Read by the server, not by a copy of the word list kept here: two
      vocabularies drift, and the half that drifts is the half nobody tested.
      With the shape attached, the answer includes the ground edits it makes. */
-  async readRegionBrief(text, region = null) {
+  async readRegionDescription(text, region = null) {
     try {
       const response = await editorAppBridge().fetch('/api/region-brief/reading', {
         method: 'POST',
@@ -6090,19 +6090,19 @@ class MapEditor {
     }
   }
 
-  /* Region briefs restored from a saved draft have no cached ground edits
+  /* Described regions restored from a saved draft have no cached ground edits
      yet; ask the server once for each, so the live terrain includes them. */
   async hydrateRegionTerrain() {
-    for (const brief of this.pendingEdits.region_briefs || []) {
-      if (!brief?.id || this.regionTerrain.has(brief.id)) continue;
-      this.regionTerrain.set(brief.id, []);
-      const reading = await this.readRegionBrief(brief.text || '', {
-        shape: brief.shape, lat: brief.lat, lon: brief.lon,
-        radius_km: brief.radius_km, lat_span_deg: brief.lat_span_deg,
-        lon_span_deg: brief.lon_span_deg,
+    for (const described of this.pendingEdits.region_briefs || []) {
+      if (!described?.id || this.regionTerrain.has(described.id)) continue;
+      this.regionTerrain.set(described.id, []);
+      const reading = await this.readRegionDescription(described.text || '', {
+        shape: described.shape, lat: described.lat, lon: described.lon,
+        radius_km: described.radius_km, lat_span_deg: described.lat_span_deg,
+        lon_span_deg: described.lon_span_deg,
       });
       if (reading?.terrain_operations?.length) {
-        this.regionTerrain.set(brief.id, reading.terrain_operations);
+        this.regionTerrain.set(described.id, reading.terrain_operations);
         this.syncLive();
         this.renderPreviewSummary();
       }

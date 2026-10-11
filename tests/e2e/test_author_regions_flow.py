@@ -3,7 +3,7 @@
 The tester's words: "I have created region borders on the create page but
 when simulated, the region borders, names, and capitals are completely
 ignored". This draws two realms and their capitals with the canvas's own
-tools, with the same realms also named in the Nation brief panel (the path
+tools, with the same realms also named on the Realm roster (the path
 that dropped them), asks for plates that follow the author's regions, builds
 at Sketch, and reads back what the world made of them.
 """
@@ -53,7 +53,7 @@ def test_drawn_regions_keep_their_borders_names_capitals_and_plates(atlas_page):
     if page.locator("#create-start").is_visible():
         page.get_by_role("button", name="Generate a new world").click()
         page.get_by_role("button", name="Writing and world building").click()
-    # The realms are also named in the Nation brief, which travels with every
+    # The realms are also named on the Realm roster, which travels with every
     # Create generation: the drawn border used to be dropped as a duplicate.
     page.evaluate("""() => localStorage.setItem('cartovox.nationBrief', JSON.stringify({
       realms: [{name: 'Aldmark', capital: 'Westhold'}, {name: 'Brennvar', capital: 'Eastgate'}]}))""")

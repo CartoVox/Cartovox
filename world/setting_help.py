@@ -121,8 +121,8 @@ SYSTEMS: Tuple[Dict[str, Any], ...] = (
      "detail": "Tiled high-resolution and layered render-only export."},
     {"id": "zoom", "name": "Zoom and re-simulation of a window", "kind": "tooling", "stage": None,
      "detail": "The regional lens and the downscaled re-simulation of a window."},
-    {"id": "nation_brief", "name": "Nation Brief", "kind": "tooling", "stage": None,
-     "detail": "Reconciling an authored brief against the measured ground."},
+    {"id": "nation_brief", "name": "Realm roster", "kind": "tooling", "stage": None,
+     "detail": "Checking the realms an author names against the measured ground."},
     {"id": "projection", "name": "Projection and geometry", "kind": "tooling", "stage": None,
      "detail": "Converting between cells, coordinates and distances on the sphere."},
     {"id": "generation_preflight", "name": "Generation cost preflight",
@@ -1340,7 +1340,7 @@ DEFINITIONS: Dict[str, str] = {
     "realm_source": "Which realms -- nations, kingdoms, borders -- the world "
                     "has: generated realms grown from its own hearths around "
                     "yours, or only the realms you draw (traced with the "
-                    "Sculptor's Realm tool, described in the nation brief, or "
+                    "Sculptor's Realm tool, named on the realm roster, or "
                     "a capital you placed). Only yours keeps every generated "
                     "town, road and port; the hearths that would have been "
                     "capitals stay towns, and land no realm of yours reaches "
@@ -1792,7 +1792,7 @@ SYSTEM_ARTIFACTS: Dict[str, Tuple[str, ...]] = {
     "erosion_lab": ("Erosion Lab preview",),
     "render_studio": ("Render Studio export",),
     "zoom": ("regional lens", "regional re-simulation"),
-    "nation_brief": ("nation brief reconciliation",),
+    "nation_brief": ("realm roster checks",),
     "projection": ("coordinate and distance calculations",),
     "generation_preflight": ("time estimate", "memory estimate", "disk estimate"),
 }

@@ -27,8 +27,8 @@ import numpy as np
 import pytest
 
 from world.region_briefs import (
-    SHAPES, describe_regions, explain, normalise_brief, paint_fantasy,
-    read_brief, region_mask, report, terrain_operations,
+    SHAPES, describe_regions, explain, normalise_region, paint_fantasy,
+    read_description, region_mask, report, terrain_operations,
 )
 from world.sphere import Grid
 
@@ -44,11 +44,11 @@ def grid():
 
 def test_the_two_things_the_author_actually_asked_for():
     """Their words, verbatim, are the first test this has to pass."""
-    caves = read_brief("there needs to be a cave system there")
+    caves = read_description("there needs to be a cave system there")
     assert caves["kind"] == "Cave system"
     assert caves["terrain"] == "rough"
 
-    volcanic = read_brief("it's volcanic")
+    volcanic = read_description("it's volcanic")
     assert volcanic["kind"] == "Volcanic country"
     assert volcanic["fantasy"] == "firelands"
     assert volcanic["terrain"] == "raise"
@@ -57,16 +57,16 @@ def test_the_two_things_the_author_actually_asked_for():
 def test_a_phrase_is_read_before_the_words_inside_it():
     """"cave system" is caves, not the word "system"; "floating island" is
     one thing, not a verb and a noun."""
-    assert read_brief("a cave system")["kind"] == "Cave system"
-    assert read_brief("the floating islands")["kind"] == "Floating isles"
+    assert read_description("a cave system")["kind"] == "Cave system"
+    assert read_description("the floating islands")["kind"] == "Floating isles"
     # And a word inside a matched phrase is not also reported as unread.
-    assert "system" not in read_brief("a cave system")["unread"]
+    assert "system" not in read_description("a cave system")["unread"]
 
 
 def test_the_first_thing_named_is_what_the_region_is():
     """An author who writes "a volcanic island with caves" is describing
     volcanic country that happens to have caves, not a cave system."""
-    reading = read_brief("a volcanic island with caves on the north shore")
+    reading = read_description("a volcanic island with caves on the north shore")
     assert reading["kind"] == "Volcanic country"
     assert [row["kind"] for row in reading["understood"]] == [
         "Volcanic country", "Cave system"]
@@ -75,7 +75,7 @@ def test_the_first_thing_named_is_what_the_region_is():
 def test_nothing_is_guessed_at():
     """There is no attempt to infer that "a place of old sorrow" means a
     blighted waste. Unrecognised prose is the author's, kept as written."""
-    reading = read_brief("a place of old sorrow where the birds will not sing")
+    reading = read_description("a place of old sorrow where the birds will not sing")
     assert reading["kind"] == "" and reading["fantasy"] == "" and reading["terrain"] == ""
     assert reading["understood"] == []
     assert "sorrow" in reading["unread"] and "birds" in reading["unread"]
@@ -85,7 +85,7 @@ def test_nothing_is_guessed_at():
 def test_it_says_which_words_it_did_not_act_on():
     """The honesty half. Applying a sentence and leaving the author to work
     out which part took effect is the one outcome worth avoiding."""
-    said = explain(read_brief("this island is volcanic"))
+    said = explain(read_description("this island is volcanic"))
     assert "volcanic country" in said
     assert "not acted on: island" in said
 
@@ -93,7 +93,7 @@ def test_it_says_which_words_it_did_not_act_on():
 def test_ordinary_grammar_is_not_reported_as_unread():
     """Reporting "and", "the" and "needs" as unread would bury the words
     that actually went unheard."""
-    unread = read_brief("there needs to be a cave system in this area")["unread"]
+    unread = read_description("there needs to be a cave system in this area")["unread"]
     for word in ("there", "needs", "the", "this", "area", "in"):
         assert word not in unread
 
@@ -103,7 +103,7 @@ def test_a_long_description_still_reports_a_readable_list():
     prose = ("volcanic country where the smiths keep furnaces burning through "
              "winter nights, trading iron southward along wagon roads worn "
              "deep by generations hauling ore between valleys")
-    reading = read_brief(prose)
+    reading = read_description(prose)
     said = explain(reading)
     assert len(reading["unread"]) > 8
     assert "more." in said and said.count(",") < len(reading["unread"])
@@ -136,17 +136,17 @@ def test_a_shape_drawn_over_the_seam_is_one_shape(grid):
 
 def test_a_shape_that_is_not_a_shape_is_refused():
     """A region nobody can draw is a region nobody can find again."""
-    assert normalise_brief({"shape": "blob", "lat": 0, "lon": 0}) is None
-    assert normalise_brief({"shape": "circle", "lat": 0, "lon": 0,
+    assert normalise_region({"shape": "blob", "lat": 0, "lon": 0}) is None
+    assert normalise_region({"shape": "circle", "lat": 0, "lon": 0,
                             "radius_km": 0}) is None
-    assert normalise_brief({"shape": "circle", "lat": "north", "lon": 0,
+    assert normalise_region({"shape": "circle", "lat": "north", "lon": 0,
                             "radius_km": 10}) is None
-    assert normalise_brief({"shape": "rect", "lat": 0, "lon": 0,
+    assert normalise_region({"shape": "rect", "lat": 0, "lon": 0,
                             "lat_span_deg": 4, "lon_span_deg": 0}) is None
     corners = [{"lat": 0, "lon": 0}, {"lat": 5, "lon": 0}]
-    assert normalise_brief({"shape": "polygon", "lat": 0, "lon": 0, "points": corners}) is None
+    assert normalise_region({"shape": "polygon", "lat": 0, "lon": 0, "points": corners}) is None
     round_a_pole = [{"lat": 80, "lon": lon} for lon in (0, 120, -120)]
-    assert normalise_brief({"shape": "polygon", "lat": 0, "lon": 0, "points": round_a_pole}) is None
+    assert normalise_region({"shape": "polygon", "lat": 0, "lon": 0, "points": round_a_pole}) is None
     assert set(SHAPES) == {"circle", "rect", "polygon"}
 
 
@@ -319,7 +319,7 @@ def test_the_browser_reads_a_description_through_the_server():
     web = Path(__file__).resolve().parents[1] / "web"
     editor = (web / "editor.js").read_text(encoding="utf-8")
     assert "/api/region-brief/reading" in editor
-    assert "promptRegionBrief" in editor
+    assert "promptDescribedRegion" in editor
     assert "region_briefs: this.pendingEdits.region_briefs" in editor
     assert "described region" in editor
     # No second word list in the browser.
@@ -333,7 +333,7 @@ def test_the_browser_reads_a_description_through_the_server():
 
 
 def test_the_reading_route_refuses_what_it_cannot_read():
-    from studio_routes.create import post_region_brief_reading as route
+    from studio_routes.create import post_described_region_reading as route
 
     assert route({"text": 12}).status == 400
     assert route({"text": "x" * 5000}).status == 400

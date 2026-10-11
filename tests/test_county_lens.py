@@ -141,10 +141,10 @@ def test_the_grid_is_read_from_the_saved_header_when_the_config_is_silent(tmp_pa
 
 def test_a_lens_smaller_than_the_world_allows_is_widened_to_its_floor(world):
     folder, _fields, town = world
-    brief = regions.regional_brief(str(folder), town["lat"], town["lon"], 50)
-    assert brief["radius_km"] == 187
+    lens = regions.lens_summary(str(folder), town["lat"], town["lon"], 50)
+    assert lens["radius_km"] == 187
     # A lens the world allows is what was asked for.
-    assert regions.regional_brief(str(folder), town["lat"], town["lon"], 250)["radius_km"] == 250
+    assert regions.lens_summary(str(folder), town["lat"], town["lon"], 250)["radius_km"] == 250
 
 
 # -- how finely a child map is refined -------------------------------------------

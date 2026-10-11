@@ -139,7 +139,7 @@ EDIT_KINDS: Tuple[Dict[str, Any], ...] = (
         "applied_via": "resimulation",
         "evidence": "region_briefs.terrain_operations compiles terrain words "
                     "into the same elevation operations override.py applies "
-                    "before climate. Briefs without a terrain instruction "
+                    "before climate. Described regions without a terrain instruction "
                     "are painted after Fantasy.run(), then enter names, lore "
                     "and maps. The current Apply action re-simulates either "
                     "kind through the full rebuild path.",
@@ -190,9 +190,9 @@ EDIT_INDEX = {row["id"]: row for row in EDIT_KINDS}
 #: merged by ``_merge_overrides`` and then read by nobody, with no producer in
 #: the editor either. It is gone from the file shape rather than listed here,
 #: because naming an absence is what you do while the feature is still coming,
-#: and this one was not: describing realms is `nation_brief`, which was built
-#: and works. A plan can only price an edit that exists, which is now every
-#: edit there is.
+#: and this one was not: describing realms is the realm roster
+#: (`nation_brief`), which was built and works. A plan can only price an
+#: edit that exists, which is now every edit there is.
 UNIMPLEMENTED_EDITS: Tuple[str, ...] = ()
 
 

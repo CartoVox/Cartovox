@@ -540,7 +540,7 @@ def get_tectonic_audit(_world_id: str, world_dir: str, _query: Query,
 def get_nation_brief(_world_id: str, world_dir: str, _query: Query,
                      _params: Mapping[str, str]) -> JsonResponse:
     from world.names import family_catalog, installed_tongues
-    from world.nation_brief import IDENTITIES, load_brief
+    from world.nation_brief import IDENTITIES, load_roster
     from world.tongues import specs_from_world_dir
 
     report = read_json(
@@ -548,7 +548,7 @@ def get_nation_brief(_world_id: str, world_dir: str, _query: Query,
     with installed_tongues(specs_from_world_dir(world_dir)):
         families = family_catalog()
     return JsonResponse({
-        "brief": load_brief(world_dir),
+        "brief": load_roster(world_dir),
         "report": report,
         "identities": [
             {"id": key, **{

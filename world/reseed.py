@@ -164,7 +164,7 @@ def _keeps(recipe: Mapping[str, Any], terrain: Optional[Mapping[str, Any]],
         keeps.append("the World Brief")
     realms = len((recipe.get("nation_brief") or {}).get("realms") or [])
     if realms:
-        keeps.append(f"{realms} described nation{'s' if realms != 1 else ''}")
+        keeps.append(f"the realm roster of {realms} realm{'s' if realms != 1 else ''}")
     if recipe.get("tectonic_intent"):
         keeps.append("the tectonic intent")
     return keeps

@@ -93,7 +93,7 @@ def test_the_tester_thesis_is_read_as_thirty_continents_in_five_zones():
     # Four plus the other two is six, not five: said, not guessed.
     assert "add up to 6, not 5" in notes
     # Their own landscape is heard and answered.
-    assert "region brief" in notes
+    assert "described region" in notes
     # "frosty" belongs to the two zones, not to the planet.
     assert not any(cue["field"] == "climate.temperature"
                    for cue in reading["cues"])

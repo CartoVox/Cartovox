@@ -30,7 +30,7 @@ later redraw from the archive sees.
 **When it is used.** Only when everything the simulation reads is what it
 was: the code, the seed, the resolved settings, every edit but the story pins,
 the preserved terrain, the climate zones of the world brief (the only part
-of it the simulation reads once a world is built), the nation brief, the
+of it the simulation reads once a world is built), the realm roster, the
 import recipe, the files the settings point at (a deep-time foundation, a
 tectonic intent, an imported heightfield), and the parts of the world's last
 output the simulation reads back — where each town stood (for their numbers)
@@ -52,7 +52,7 @@ world, and deleted at the start of every full rebuild's commit.
 **The ground.** A second checkpoint, ``terrain.ckpt``, holds the world as it
 stood just before the first hearth was chosen, keyed by everything the
 ground reads and nothing the peoples do (:func:`terrain_inputs`). A rebuild
-whose only changes are the Peoples settings, the nation brief, the drawn
+whose only changes are the Peoples settings, the realm roster, the drawn
 towns and borders or the settlement, road, realm and place-of-power edits
 starts at the civilisation phase (:func:`resume_terrain`). It is written by
 the same full rebuilds and kept by the rebuilds that stood on it.
@@ -123,7 +123,7 @@ READ: Dict[str, frozenset] = {
 #: Large attributes of the ground's stage objects the peoples and the publishing
 #: half read, by class (:func:`capture_terrain`), measured by recording every
 #: attribute read after the boundary in full rebuilds with the peoples full,
-#: authored (with a nation brief) and none, and with fantasy off, together
+#: authored (with a realm roster) and none, and with fantasy off, together
 #: with :data:`READ` (atlas plates) and a deep-time foundation's arrays, which
 #: only the archive reads. Anything else large is left out, and reading it
 #: sends the rebuild back to tectonics (:class:`CheckpointMiss`).
@@ -1067,7 +1067,7 @@ _REASONS = {
     "name_continuity": "this rebuild keeps names differently",
     "config": "a setting changed", "edits": "an edit other than a story pin changed",
     "protection": "the preserved terrain changed",
-    "files": "the world brief's climate zones or the nation brief changed",
+    "files": "the world brief's climate zones or the realm roster changed",
     "referenced": "a file the settings name changed",
     "continuity": "towns moved since the last rebuild",
     "frame": "the map seam changed", "schema": "the saved simulation is from an older CartoVox",
@@ -1301,7 +1301,7 @@ def _resume(ctx: SimpleNamespace) -> Tuple[Optional[SimpleNamespace], str]:
 # its time. At the end of every full rebuild the ground is therefore kept a
 # second time, as it stood just before the first hearth was chosen, keyed by
 # everything the ground reads and nothing the peoples do. A rebuild whose
-# only changes are the Peoples settings, the nation brief, the towns and
+# only changes are the Peoples settings, the realm roster, the towns and
 # borders drawn on the canvas, or the settlement, road, realm and place-of-
 # power edits reads it back and starts at the civilisation phase.
 
@@ -1401,7 +1401,7 @@ def terrain_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = No
     """Everything the ground reads, as digests, for one rebuild.
 
     :func:`head_inputs` without what only the peoples read: the Peoples
-    settings, the nation brief, the drawn towns and borders, the peoples'
+    settings, the realm roster, the drawn towns and borders, the peoples'
     edits and where each town stood.
     """
     cfg = ctx.cfg if cfg is None else cfg

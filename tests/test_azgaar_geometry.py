@@ -172,14 +172,14 @@ def test_each_realm_carries_its_culture_language_and_relations():
 
 
 def test_the_brief_built_from_an_upload_keeps_them(tmp_path):
-    from world.drawn_rivers import brief_realms_from_drawing
+    from world.drawn_rivers import roster_realms_from_drawing
     from world.nation_brief import normalise
     upload = {"name": "Ardenne Full.json",
               "data_url": "data:application/json;base64,"
                           + base64.b64encode(json.dumps(fmg_document()).encode()).decode(),
               "interpretation": {"confirmed": True}}
     drawn = _terrain_upload(upload, str(tmp_path))["preparation"]["report"]["drawn_canvas"]
-    brief = normalise({"realms": brief_realms_from_drawing(drawn)})
+    brief = normalise({"realms": roster_realms_from_drawing(drawn)})
     realms = {row["name"]: row for row in brief["realms"]}
     assert realms["Ardenne"]["language_family"] == "vahlen"
     assert realms["Ardenne"]["identity"] == "maritime"

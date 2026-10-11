@@ -287,7 +287,7 @@ def test_what_the_simulation_reads_sends_the_rebuild_back_to_tectonics(library, 
     brief.write_text(json.dumps(dict(BRIEF, climate_zones=[])), encoding="utf-8")
     assert answer(world) == (True, "")
     brief.write_text(json.dumps(BRIEF), encoding="utf-8")
-    assert answer(world) == (False, "the world brief's climate zones or the nation brief changed")
+    assert answer(world) == (False, "the world brief's climate zones or the realm roster changed")
     brief.unlink()
 
     config = json.loads((world / "world_config.json").read_text(encoding="utf-8"))
