@@ -39,7 +39,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from . import city_fabric
-from .civilization import COLD_MARGIN
+from .civilization import COLD_MARGIN, too_cold_to_farm
 from .manifest import atomic_write_json, read_json
 
 CITY_PLANS_DIR = "city_plans"
@@ -122,7 +122,11 @@ COLD_OUTER_WARD = "The Yards"
 
 
 def _too_cold_to_farm(site: dict) -> bool:
-    return str(site.get("kind") or "") == COLD_MARGIN
+    """A cold-margin town, or a harbour, upland or dry plain whose own
+    ground is too cold to ripen a crop (civilization.too_cold_to_farm):
+    the same test its goods are read by."""
+    return (str(site.get("kind") or "") == COLD_MARGIN
+            or too_cold_to_farm(site.get("temp_warmest_c"), site.get("biome") or None))
 
 
 # ---------------------------------------------------------------------------
@@ -194,6 +198,8 @@ def _site_record(key: str, role: str, site: dict, *, name: str, realm: Any,
         "kind": str(site.get("kind") or "settlement"),
         "biome": str(site.get("biome") or ""),
         "elevation_m": float(site.get("elevation_m") or 0.0),
+        "temp_warmest_c": (float(site["temp_warmest_c"])
+                           if site.get("temp_warmest_c") is not None else None),
         "suitability": float(site.get("suitability") or 0.0),
         "coast_distance_km": (float(site["coast_distance_km"])
                               if site.get("coast_distance_km") is not None else None),
@@ -290,6 +296,9 @@ def terrain_context(site: dict, fields: Dict[str, np.ndarray]) -> dict:
     biome = str(site.get("biome") or "").lower()
     arid = any(word in biome for word in ("desert", "steppe", "scrub", "savanna", "salt"))
     cold = any(word in biome for word in ("tundra", "ice", "boreal", "polar", "alpine"))
+    # Ground with no trees to speak of: the polar classes and the bare
+    # country above the tree line.
+    treeless = any(word in biome for word in ("tundra", "ice", "polar", "alpine"))
     return {
         "coast": coast,
         "coast_distance_km": site.get("coast_distance_km"),
@@ -303,6 +312,7 @@ def terrain_context(site: dict, fields: Dict[str, np.ndarray]) -> dict:
         "forest": forest,
         "arid": arid,
         "cold": cold,
+        "treeless": treeless,
     }
 
 
@@ -667,7 +677,8 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
                            "angle": angle + rng.normal(0, 0.25)})
     woods = []
     forest = float(context.get("forest") or 0.0)
-    wood_count = int(forest * 34) + (2 if not context.get("arid") else 0)
+    # A few copses on any ground that grows trees; none on treeless ground.
+    wood_count = int(forest * 34) + (2 if not context.get("arid") and not context.get("treeless") else 0)
     for _ in range(wood_count):
         angle = rng.random() * math.tau
         if shore_angle is not None and math.cos(angle - shore_angle) > 0.2:
@@ -722,6 +733,7 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
         "woods": woods,
         "arid": bool(context.get("arid")),
         "cold": bool(context.get("cold")),
+        "treeless": bool(context.get("treeless")),
         "too_cold_to_farm": too_cold,
         "relief_m": float(context.get("relief_m") or 0.0),
     }
@@ -785,6 +797,40 @@ def _side_of_shore(x: float, y: float, plan: dict) -> bool:
     proj_point = (x - cx) * math.cos(angle) + (y - cy) * math.sin(angle)
     proj_shore = (nearest[0] - cx) * math.cos(angle) + (nearest[1] - cy) * math.sin(angle)
     return proj_point > proj_shore
+
+
+def sheet_facts(plan: dict) -> List[str]:
+    """The lines the sheet's cartouche prints under the town's name."""
+    facts = [f"Streets: {STREET_DESCRIPTIONS.get(plan.get('archetype'), STREET_DESCRIPTIONS['organic'])}"]
+    facts.append("Walled circuit with gates" if plan.get("walled", True)
+                 else "An open town: no wall, and it spreads along its roads")
+    if plan.get("government"):
+        facts.append(f"Rule: {plan['government']}")
+    if plan.get("culture"):
+        facts.append(f"People: {plan['culture']}")
+    if plan.get("port"):
+        facts.append("A harbour town: quays on the " + ("sea" if plan.get("shore_kind") == "sea" else "lake"))
+    elif plan.get("shore_kind"):
+        facts.append("Built above the " + ("sea" if plan.get("shore_kind") == "sea" else "lake") + " shore")
+    elif plan.get("regional_port"):
+        facts.append("Regional port; shoreline lies beyond this plan")
+    if plan.get("river"):
+        facts.append("A river runs through it, bridged at the avenues")
+    if plan.get("relief_m", 0) > 400:
+        facts.append("The citadel keeps the high ground")
+    # The cold line follows the ground: tundra, ice and polar desert have no
+    # woods to press close, and neither has the bare country above the tree
+    # line; only the boreal forest does.
+    if plan.get("too_cold_to_farm"):
+        facts.append("Too cold to farm: " + ("the sea, the herds and the hunt feed it"
+                                             if plan.get("regional_port") else "herds and the hunt feed it"))
+    elif plan.get("arid"):
+        facts.append("Dry country: few woods beyond the fields")
+    elif plan.get("treeless"):
+        facts.append("Cold country above the tree line: turf, stone and open pasture")
+    elif plan.get("cold"):
+        facts.append("Cold country: the woods press close")
+    return facts
 
 
 def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX,
@@ -1031,30 +1077,7 @@ def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX
         d.text((col_x, y), line, font=sub_font, fill=INK_SOFT, anchor="la")
         y += int(Wp * 0.018)
     y += int(Wp * 0.012)
-    facts = [f"Streets: {STREET_DESCRIPTIONS.get(plan.get('archetype'), STREET_DESCRIPTIONS['organic'])}"]
-    facts.append("Walled circuit with gates" if plan.get("walled", True)
-                 else "An open town: no wall, and it spreads along its roads")
-    if plan.get("government"):
-        facts.append(f"Rule: {plan['government']}")
-    if plan.get("culture"):
-        facts.append(f"People: {plan['culture']}")
-    if plan.get("port"):
-        facts.append("A harbour town: quays on the " + ("sea" if plan.get("shore_kind") == "sea" else "lake"))
-    elif plan.get("shore_kind"):
-        facts.append("Built above the " + ("sea" if plan.get("shore_kind") == "sea" else "lake") + " shore")
-    elif plan.get("regional_port"):
-        facts.append("Regional port; shoreline lies beyond this plan")
-    if plan.get("river"):
-        facts.append("A river runs through it, bridged at the avenues")
-    if plan.get("relief_m", 0) > 400:
-        facts.append("The citadel keeps the high ground")
-    if plan.get("too_cold_to_farm"):
-        facts.append("Too cold to farm: herds and the hunt feed it")
-    elif plan.get("arid"):
-        facts.append("Dry country: few woods beyond the fields")
-    elif plan.get("cold"):
-        facts.append("Cold country: the woods press close")
-    for fact in facts:
+    for fact in sheet_facts(plan):
         for line in _wrap(fact, body_font, col_w, d):
             d.text((col_x, y), line, font=body_font, fill=INK, anchor="la")
             y += int(Wp * 0.018)

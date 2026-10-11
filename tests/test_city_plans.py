@@ -338,6 +338,34 @@ def test_a_town_too_cold_to_farm_keeps_yards_not_gardens(tmp_path):
     assert (tmp_path / "cold.png").stat().st_size > 0
 
 
+def test_the_cold_line_on_a_sheet_follows_the_ground():
+    """Tundra harbours, uplands and herding plains read "Cold country: the
+    woods press close": their kind was not the cold margin, so the sheet
+    fell through to a line about woods that tundra does not have."""
+    fields, at = _fields(coast=False, river=False)
+    fields["canopy"] = np.where(fields["land"], 0.02, 0.0)
+
+    def plan(**site):
+        record = _site(**dict({"port": False, "government": "High Kingdom"}, **at, **site))
+        return city_plans.plan_city(record, city_plans.terrain_context(record, fields), seed=7)
+
+    tundra = plan(kind="maritime / archipelagic", biome="Tundra", temp_warmest_c=8.0, port=True)
+    smoothed = plan(kind="highland basin", biome="Tundra", temp_warmest_c=10.6)
+    alpine = plan(kind="highland basin", biome="Alpine zone", temp_warmest_c=12.0)
+    boreal = plan(kind="rain-fed agrarian heartland", biome="Boreal forest", temp_warmest_c=15.0)
+    for cold in (tundra, smoothed):
+        assert cold["too_cold_to_farm"] and cold["fields"] == []
+        assert not any(mark["kind"] == "garden" for mark in cold["landmarks"])
+        assert cold["woods"] == [], "no copses drawn on treeless ground"
+    assert "Too cold to farm: the sea, the herds and the hunt feed it" in city_plans.sheet_facts(tundra)
+    assert "Too cold to farm: herds and the hunt feed it" in city_plans.sheet_facts(smoothed)
+    assert not alpine["too_cold_to_farm"] and alpine["woods"] == []
+    assert "Cold country above the tree line: turf, stone and open pasture" in city_plans.sheet_facts(alpine)
+    assert "Cold country: the woods press close" in city_plans.sheet_facts(boreal)
+    for sheet in (tundra, smoothed, alpine):
+        assert not any("woods press close" in line for line in city_plans.sheet_facts(sheet))
+
+
 def test_regional_water_cannot_be_pulled_into_a_city_sheet():
     fields, at = _fields(coast=True, river=False)
     for distance in (None, 20.0, 116.779):
