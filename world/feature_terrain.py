@@ -9,13 +9,15 @@ from typing import Any, Mapping
 
 import numpy as np
 
+from .analysis import CONTINENT_MIN_AREA_KM2
 from .feature_selection import selection_mask
 from .manifest import load_manifest, read_json
 from .sphere import Grid
 from .terrain_footprint import encode_mask
 
 
-MAX_ISLAND_AREA_KM2 = 2.0e6
+#: An island is smaller than a continent.
+MAX_ISLAND_AREA_KM2 = CONTINENT_MIN_AREA_KM2
 RESHAPE_ACTIONS = {"raise", "lower", "smooth"}
 #: How far either side of a kept river's channel its valley is preserved, in
 #: cells of the world's own grid. Measured on Sketch 991 with a 2,000 m rise

@@ -357,7 +357,7 @@ class _Sheet:
         """
         if not names:
             return img
-        from .analysis import label_components
+        from .analysis import CONTINENT_MIN_AREA_KM2, label_components
         from .labels import LabelPlacer, interior_points, dilate
 
         wet = ~self.land_cells
@@ -380,7 +380,7 @@ class _Sheet:
                         pad=10, want="water", wet_max=0.10)
 
         _lab, comps = label_components(self.grid, self.land_cells,
-                                       min_area_km2=2.0e6)
+                                       min_area_km2=CONTINENT_MIN_AREA_KM2)
         for i, c in enumerate(comps[:8], 1):
             nm = names.get("continents", {}).get(f"L{i}")
             if not nm:

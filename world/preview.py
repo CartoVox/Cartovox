@@ -18,7 +18,8 @@ from .config import CONFIG, PlanetConfig, apply_dict_overrides
 from .sphere import Grid, best_seam_shift, recenter_fields
 from .tectonics import (ARC, COLLIDE, NONE, RIDGE, SUBDUCT, Tectonics,
                         count_four_way_junctions)
-from .analysis import label_components
+from .analysis import (CONTINENT_MIN_AREA_KM2, ISLAND_MIN_AREA_KM2,
+                       label_components)
 from .presets import get_preset_config
 from .metrics import structural_metrics, evaluate_topology, story_affordances
 
@@ -180,11 +181,10 @@ def generate_preview(
     land_area = float(area[land].sum())
     land_frac = land_area / total_area if total_area > 0 else 0
     
-    _, comps = label_components(grid, land, min_area_km2=4.0e4)
+    _, comps = label_components(grid, land, min_area_km2=ISLAND_MIN_AREA_KM2)
     sizes = sorted([float(c["area_km2"]) for c in comps], reverse=True)
     
-    # Continents: >= 2.0M km²
-    continents = [s for s in sizes if s >= 2.0e6]
+    continents = [s for s in sizes if s >= CONTINENT_MIN_AREA_KM2]
     islands_count = len(sizes) - len(continents)
     
     abs_lat = np.abs(grid.lat2d_deg)

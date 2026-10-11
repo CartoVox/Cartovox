@@ -14,6 +14,28 @@ from .measurements import area_mean
 #: microcontinents. The Worldbook, the codex and the counts all use it.
 CONTINENT_MIN_AREA_KM2 = 2.0e6
 
+#: A landmass is counted as an island from this area up to a continent. The
+#: thesis reading tells the author so ("CartoVox counts an island once it holds
+#: 40,000 km²"), the candidate search counts them at it, and the saved world's
+#: island count uses it too: the saved landmass list runs down to 8,000 km² so
+#: that small islands can be named, and counting that list made one world
+#: read 63 islands on its candidate card and 135 in the library.
+ISLAND_MIN_AREA_KM2 = 4.0e4
+
+#: How the two thresholds are said to an author, wherever a count is shown.
+ISLAND_DEFINITION = (f"landmasses of {ISLAND_MIN_AREA_KM2:,.0f} km² up to "
+                     f"{CONTINENT_MIN_AREA_KM2 / 1e6:g} million km²")
+
+
+def landmass_counts(areas_km2):
+    """``(continents, islands)`` among landmass areas, by the two thresholds."""
+    areas = [float(area or 0.0) for area in areas_km2]
+    continents = sum(area >= CONTINENT_MIN_AREA_KM2 for area in areas)
+    islands = sum(ISLAND_MIN_AREA_KM2 <= area < CONTINENT_MIN_AREA_KM2
+                  for area in areas)
+    return continents, islands
+
+
 def label_components(grid, mask, min_area_km2=0.0):
     """
     Flood-fill connected regions of `mask`, four-connected.

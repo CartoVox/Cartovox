@@ -23,7 +23,7 @@ import shutil
 
 import numpy as np
 
-from .analysis import label_components
+from .analysis import CONTINENT_MIN_AREA_KM2, label_components
 
 
 WORLD_PLATE_FILENAME = "00-world.png"
@@ -483,7 +483,7 @@ def choose_plates(grid, cfg, land, elev, hydro, civ, fantasy, settle, names,
     })
 
     # ---- one plate per continent ---------------------------------------
-    _, comps = label_components(grid, land, min_area_km2=2.0e6)
+    _, comps = label_components(grid, land, min_area_km2=CONTINENT_MIN_AREA_KM2)
     cont_names = (names or {}).get("continents", {})
     for i, c in enumerate(comps[:max_continents], 1):
         nm = cont_names.get(f"L{i}") or f"Continent {i}"

@@ -9,14 +9,12 @@ from typing import Any, Dict, Iterable, List, Tuple
 import numpy as np
 from PIL import Image
 
-from .analysis import label_components
-from .story_contract import (CONTINENT_METHOD, MAJOR_CONTINENT_KM2, NUMBER,
-                             band_target, continent_band, continent_rule,
-                             rule_text)
+from .analysis import (CONTINENT_MIN_AREA_KM2, ISLAND_DEFINITION,
+                       ISLAND_MIN_AREA_KM2, label_components)
+from .story_contract import (CONTINENT_METHOD, NUMBER, band_target,
+                             continent_band, continent_rule, rule_text)
 
 
-MAJOR_LAND_KM2 = MAJOR_CONTINENT_KM2
-MIN_ISLAND_KM2 = 4.0e4
 #: Metrics that count things, so their complement steps by one.
 COUNT_METRICS = frozenset(
     ("island_count", "major_continent_count", "land_component_count"))
@@ -55,9 +53,10 @@ def structural_metrics(grid, land: np.ndarray, elev: np.ndarray) -> Dict[str, An
     """Measure topology using only the cheap structural simulation stage."""
     area = grid.cell_area_km2
     land_area = float(area[land].sum())
-    _, land_comps = label_components(grid, land, min_area_km2=MIN_ISLAND_KM2)
-    _, water_comps = label_components(grid, ~land, min_area_km2=MIN_ISLAND_KM2)
-    major = [item for item in land_comps if item["area_km2"] >= MAJOR_LAND_KM2]
+    _, land_comps = label_components(grid, land, min_area_km2=ISLAND_MIN_AREA_KM2)
+    # Enclosed water is counted from the same size an island is.
+    _, water_comps = label_components(grid, ~land, min_area_km2=ISLAND_MIN_AREA_KM2)
+    major = [item for item in land_comps if item["area_km2"] >= CONTINENT_MIN_AREA_KM2]
     largest = land_comps[0]["area_km2"] if land_comps else 0.0
     second = land_comps[1]["area_km2"] if len(land_comps) > 1 else 0.0
     inland_water = sum(item["area_km2"] for item in water_comps[1:])
@@ -383,6 +382,8 @@ def describe_brief_contract(brief: Dict[str, Any]) -> Dict[str, Any]:
         topology = [check for check in topology
                     if check["label"] not in _SILHOUETTE_COUNT_CHECKS]
     return {"checks": checks, "topology_checks": topology, "conflicts": conflicts,
+            # What "islands" counts, so a candidate card can say it.
+            "island_definition": ISLAND_DEFINITION,
             "note": "The search also checks each world has the land shape you picked. Climate and story details it can't measure are left for you to judge."}
 
 

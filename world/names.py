@@ -2385,8 +2385,9 @@ class NameForge:
                                        "lat": body.get("lat"),
                                        "lon": body.get("lon")})
 
+        from .analysis import CONTINENT_MIN_AREA_KM2
         for i, rec in enumerate(stats.get("landmasses", []), 1):
-            if rec["area_km2"] < 2.0e6:
+            if rec["area_km2"] < CONTINENT_MIN_AREA_KM2:
                 continue
             r, c = _rc(rec)
             if r is None:

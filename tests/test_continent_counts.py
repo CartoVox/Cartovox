@@ -226,3 +226,36 @@ def test_no_sea_lane_reaches_a_zone_set_beyond_reach():
     cut_off = lanes((centres, [False, True, False]))
     assert any("s2" in pair for pair in everyone)
     assert cut_off and not any("s2" in pair for pair in cut_off)
+
+
+# --- one island definition, one continent threshold -----------------------
+
+def test_islands_are_counted_from_the_size_the_author_is_told(tmp_path):
+    import json
+    from unittest.mock import patch
+    from world.analysis import (CONTINENT_MIN_AREA_KM2, ISLAND_DEFINITION,
+                                ISLAND_MIN_AREA_KM2, landmass_counts)
+    from world.manager import get_world
+    from world.metrics import describe_brief_contract
+    from world.story_contract import CONTINENT_METHOD, island_note
+    assert landmass_counts([3e6, 2e6, 1.9e6, 4e4, 39_999, 8_000]) == (2, 2)
+    # The thesis reading, the search's method and the card say one size.
+    assert f"{ISLAND_MIN_AREA_KM2:,.0f} km²" in island_note("hundreds of islands")
+    assert f"{CONTINENT_MIN_AREA_KM2 / 1e6:g} million km²" in CONTINENT_METHOD
+    assert describe_brief_contract({})["island_definition"] == ISLAND_DEFINITION
+    # The saved world's landmass list runs down to 8,000 km² so that small
+    # islands can be named; the library counted all of them as islands.
+    folder = tmp_path / "world_islands"
+    folder.mkdir()
+    (folder / "world.json").write_text("{}")
+    (folder / "world_summary.json").write_text(json.dumps({"landmasses": [
+        {"area_km2": area} for area in (3e6, 2.5e6, 1.2e6, 6e4, 4e4, 3e4, 9e3)]}))
+    with patch("world.paths.worlds_root", return_value=tmp_path):
+        stats = get_world(folder.name)["stats"]
+    assert (stats["continent_count"], stats["island_count"]) == (2, 3)
+
+
+def test_the_search_counts_islands_with_the_same_definition():
+    preview = generate_preview(7, width=240, height=120, include_image=False)
+    assert preview["stats"]["island_count"] == preview["metrics"]["island_count"]
+    assert preview["stats"]["continent_count"] == preview["metrics"]["major_continent_count"]

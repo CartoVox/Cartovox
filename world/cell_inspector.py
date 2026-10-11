@@ -15,6 +15,8 @@ from contextlib import nullcontext
 from typing import Any, Mapping, Optional
 
 import numpy as np
+
+from .analysis import CONTINENT_MIN_AREA_KM2
 from .lithology import cell_reading as rock_cell_reading
 
 from .cell_data import open_cell_data
@@ -885,7 +887,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
             landmass_km2 = None
         is_island = bool(
             land and landmass_km2 is not None
-            and landmass_km2 < 2.0e6)
+            and landmass_km2 < CONTINENT_MIN_AREA_KM2)
         editable_features.append({
             "id": f"terrain:surface:{row}-{col}",
             "domain": "terrain",

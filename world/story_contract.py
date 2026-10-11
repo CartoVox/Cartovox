@@ -5,10 +5,12 @@ import math
 import re
 from typing import Any
 
-MAJOR_CONTINENT_KM2 = 2_000_000
+from .analysis import CONTINENT_MIN_AREA_KM2, ISLAND_MIN_AREA_KM2
+
 CONTINENT_METHOD = (
-    "Count connected landmasses of at least 2 million km² on the structural "
-    "preview. Smaller islands do not count; the final simulation can change coastlines."
+    f"Count connected landmasses of at least {CONTINENT_MIN_AREA_KM2 / 1e6:g} "
+    "million km² on the structural preview. Smaller islands do not count; the "
+    "final simulation can change coastlines."
 )
 #: The most continents the geography will lay down (``continent_target``).
 MAX_CONTINENTS = 60
@@ -148,10 +150,10 @@ def continent_size_note(count: int, land_km2: float | None) -> str:
     across = math.sqrt(each)
     size = (f"about {each / 1e6:.1f} million km² of land each, roughly "
             f"{round(across, -2):,.0f} km across")
-    if each < 1.3 * MAJOR_CONTINENT_KM2:
-        return (size + " — close to the 2 million km² a landmass needs to "
-                "count as a continent, so expect fewer; raise Land coverage "
-                "for more room")
+    if each < 1.3 * CONTINENT_MIN_AREA_KM2:
+        return (size + f" — close to the {CONTINENT_MIN_AREA_KM2 / 1e6:g} "
+                "million km² a landmass needs to count as a continent, so "
+                "expect fewer; raise Land coverage for more room")
     return size
 
 
@@ -210,8 +212,9 @@ def island_note(thesis: str) -> str | None:
     if not match:
         return None
     return (f"“{match.group(0)}” is a count of islands. CartoVox counts an "
-            "island once it holds 40,000 km², and a shattered archipelago "
-            "has a few dozen of those; smaller islands are drawn but not "
+            f"island once it holds {ISLAND_MIN_AREA_KM2:,.0f} km², and a "
+            "shattered archipelago has a few dozen of those; smaller islands "
+            "are drawn but not "
             "counted, and an exact number is not something the geography "
             "aims at. The archipelago silhouette is the control that moves "
             "it, and a Must-have of “many islands” measures at least 12.")

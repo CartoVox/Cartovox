@@ -529,6 +529,14 @@
         };
       }
 
+      /* What "islands" counts, as the search says it: the card, the built
+         world and the library count the same landmasses, the card on its
+         small preview. */
+      function islandsTip() {
+        const definition = state.searchResult?.search_contract?.island_definition;
+        return definition ? `Islands: ${definition}, counted on this preview` : '';
+      }
+
       function figures(world) {
         const stats = world?.stats || {};
         const metrics = world?.metrics || {};
@@ -663,7 +671,8 @@
               <span class="candidate-numbers">
                 <span><b>${escapeHtml(continents)}</b> <i data-short="cont.">${
                   continents === 1 ? 'continent' : 'continents'}</i></span>
-                <span><b>${escapeHtml(facts.islands)}</b> <i data-short="isl.">islands</i></span>
+                <span${islandsTip() ? ` data-tip="${escapeHtml(islandsTip())}"` : ''}><b>${
+                  escapeHtml(facts.islands)}</b> <i data-short="isl.">islands</i></span>
                 <span data-tip="Share of the land in the largest landmass">largest <b>${
                   escapeHtml(facts.largest)}</b></span>
               </span>
@@ -950,7 +959,7 @@
           ['Largest landmass', index => facts[index].largest,
             () => 'Share of the land in the single largest landmass'],
           ['Land', index => facts[index].land],
-          ['Islands', index => facts[index].islands],
+          ['Islands', index => facts[index].islands, islandsTip],
           ['Inner seas', index => facts[index].seas],
           ['Coast complexity', index => facts[index].coast,
             () => 'Coastline length ÷ √land area; higher is more broken'],

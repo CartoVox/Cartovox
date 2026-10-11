@@ -131,14 +131,18 @@ def _summary_facts(world_dir: str) -> Dict[str, Any]:
     lore = summary.get("lore") or {}
     planet = summary.get("planet") or {}
     landmasses = summary.get("landmasses") or []
-    from .story_contract import MAJOR_CONTINENT_KM2
+    from .analysis import CONTINENT_MIN_AREA_KM2, landmass_counts
     continents = [item for item in landmasses
-                  if item.get("area_km2", 0) >= MAJOR_CONTINENT_KM2]
+                  if item.get("area_km2", 0) >= CONTINENT_MIN_AREA_KM2]
+    # The saved list runs down to 8,000 km² so small islands can be named;
+    # an island is counted from 40,000 km², as on the candidate card.
+    continent_count, island_count = landmass_counts(
+        item.get("area_km2", 0) for item in landmasses)
     return {
         "name": lore.get("world_name") or names.get("world"),
         "stats": {
-            "continent_count": len(continents),
-            "island_count": max(0, len(landmasses) - len(continents)),
+            "continent_count": continent_count,
+            "island_count": island_count,
             "largest_continent_mkm2": (
                 round(landmasses[0].get("area_km2", 0) / 1e6, 2)
                 if landmasses else 0.0),

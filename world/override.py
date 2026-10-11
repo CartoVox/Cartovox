@@ -38,6 +38,7 @@ from .resources import GeologicalResources
 from .civilization import Civilization
 from .settlement import Settlements
 from .fantasy import Fantasy
+from .analysis import landmass_counts
 from .names import NameForge
 from .plate_memory import deferred_plate, out_of_memory_note
 from .allocator import trim as allocator_trim, allocation_scope
@@ -2229,8 +2230,8 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     usable = float(grid.cell_area_km2[land & (abs_lat >= 8.0) & (abs_lat <= 58.0)].sum())
     land_total = float(grid.cell_area_km2[land].sum())
     preview_info = {
-        "continent_count": len([lm for lm in stats.get("landmasses", [])
-                                if lm.get("area_km2", 0) >= 2.0e6]),
+        "continent_count": landmass_counts(
+            lm.get("area_km2", 0) for lm in stats.get("landmasses", []))[0],
         "total_land_mkm2": round(land_total / 1e6, 2),
         "usable_land_pct": round(usable / max(land_total, 1.0) * 100.0, 1),
         "highest_peak_m": round(float(elev.max()))

@@ -1782,8 +1782,9 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
 
     # --- 2. continents -------------------------------------------------
     if mode in ("world", "continent"):
-        from .analysis import label_components
-        _, comps = label_components(grid, land, min_area_km2=2.0e6)
+        from .analysis import CONTINENT_MIN_AREA_KM2, label_components
+        _, comps = label_components(grid, land,
+                                    min_area_km2=CONTINENT_MIN_AREA_KM2)
         for i, c in numbered(comps, order.get("continents"), 8):
             nm = names.get("continents", {}).get(f"L{i}")
             if not nm:

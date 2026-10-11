@@ -16,7 +16,8 @@ import zipfile
 from typing import Dict, Any
 from urllib.parse import quote
 
-from .analysis import CONTINENT_MIN_AREA_KM2
+from .analysis import (CONTINENT_MIN_AREA_KM2, ISLAND_MIN_AREA_KM2,
+                       landmass_counts)
 from .lore import to_the_sea
 from .lore_status import ensure_lore_field_status, lore_value, field_status, trade_section
 from .names import resolve_hearth_display_names
@@ -540,8 +541,10 @@ def _write_overview(codex_dir: str, world_name: str, lore: Dict[str, Any],
         "## Planetary Summary",
         f"- **Equatorial Circumference**: "
         f"{_fmt_number(stats.get('planet', {}).get('circumference_km'))} km",
-        f"- **Continents**: {len([lm for lm in stats.get('landmasses', []) if lm.get('area_km2', 0) >= CONTINENT_MIN_AREA_KM2])} "
-        f"(plus {len([lm for lm in stats.get('landmasses', []) if lm.get('area_km2', 0) < CONTINENT_MIN_AREA_KM2])} islands)",
+        "- **Continents**: {} (plus {} islands of {:,.0f} km² or more)".format(
+            *landmass_counts(lm.get("area_km2", 0)
+                             for lm in stats.get("landmasses", [])),
+            ISLAND_MIN_AREA_KM2),
         f"- **Promoted Realms**: {len(detailed_realms)}",
         f"- **Other Simulated Polities**: {len(compact_realms)}",
         f"- **Political Regions in Data**: {len(lore.get('realms', []))}",
