@@ -267,6 +267,34 @@ _SEA_GOODS = (("pearl_oyster", ("pearls", "shells")), ("murex", ("purple_dye", "
 _SPECIES_DECIDE = frozenset({"wine", "oil", "spices", "dyes", "dates", "rice", "flax",
                            "grain", "fruit", "wool", "livestock", "dairy", "horses",
                            "hides", "furs", "timber", "resin", "charcoal"})
+#: Species a town sows or keeps hives of, not hunts, herds or gathers: none
+#: is credited to a town too cold to ripen a crop (civilization.
+#: too_cold_to_farm), however well it grows on warmer ground within
+#: LAND_REACH_KM. That reach is a cell or two on a saved grid, and on the
+#: tundra's edge it found barley, potatoes and hives a few tenths of a
+#: degree warmer than the town, which its kind says cannot farm.
+_FARMED_GROUPS = frozenset({"crops", "husbandry"})
+#: The summary-word goods (biome, way of life) that are field crops.
+_FIELD_GOODS = frozenset({"grain", "rice", "fruit", "wine", "oil", "flax", "dates"})
+
+
+@lru_cache(maxsize=None)
+def _farmed(species_id: str) -> bool:
+    from .species_ranges import SPECIES_BY_ID
+    row = SPECIES_BY_ID.get(species_id)
+    return bool(row) and row.get("group") in _FARMED_GROUPS
+
+
+def _too_cold_to_farm(place: Mapping[str, Any], site: Mapping[str, Any]) -> bool:
+    """A cold-margin town, or any site too cold to ripen a crop (a cold
+    harbour, upland or dry plain keeps its own kind)."""
+    from .civilization import COLD_MARGIN, too_cold_to_farm
+    if str(place.get("kind") or "") == COLD_MARGIN:
+        return True
+    # The summary's own value first: the species reading rounds the site's
+    # warmest month to a tenth, which would carry 9.96 °C over the line.
+    warmest = place.get("temp_warmest_c", site.get("warmest"))
+    return too_cold_to_farm(warmest, str(place.get("biome") or "") or None)
 
 
 @lru_cache(maxsize=1)
@@ -359,7 +387,10 @@ def _unique(goods: Iterable[str]) -> List[str]:
 def made_at(place: Mapping[str, Any]) -> List[str]:
     """The goods one settlement's ground and people make, from its summary's
     words alone (the reckoning for a world whose saved data cannot be read)."""
-    return _unique(_ground_goods(place) + _rock_goods(place))
+    ground = _ground_goods(place)
+    if _too_cold_to_farm(place, _site(place, {})):
+        ground = [good for good in ground if good not in _FIELD_GOODS]
+    return _unique(ground + _rock_goods(place))
 
 
 def _site(place: Mapping[str, Any], evidence: Mapping[str, Any]) -> Dict[str, Any]:
@@ -399,10 +430,14 @@ def goods_at(place: Mapping[str, Any], evidence: Mapping[str, Any], *, species_k
     if deposits_known:
         base = [good for good in base if good not in _DEPOSITS_DECIDE]
         rock = [good for good in rock if good not in _DEPOSITS_DECIDE]
+    site = _site(place, evidence)
+    cold = _too_cold_to_farm(place, site)
+    if cold:
+        base = [good for good in base if good not in _FIELD_GOODS]
     goods = base + rock
     why: Dict[str, Dict[str, Any]] = {}
-    suit = {str(key): float(value) for key, value in (evidence.get("species") or {}).items()}
-    site = _site(place, evidence)
+    suit = {str(key): float(value) for key, value in (evidence.get("species") or {}).items()
+            if not (cold and _farmed(str(key)))}
     grows = lambda species: suit.get(species, 0.0) >= GROWS  # noqa: E731
 
     if species_known:

@@ -34,6 +34,31 @@ def test_a_place_makes_the_goods_of_its_ground_its_people_its_rock_and_its_harbo
     assert markets.made_at({}) == []
 
 
+def test_a_town_too_cold_to_ripen_a_crop_is_credited_no_field_crops():
+    """On a Dim Star world 3 of 69 cold-margin towns sold grain: barley grew
+    on a cell 26-36 km away a few tenths of a degree warmer than the town.
+    Potatoes, barley beer and hives came the same way to cold harbours and
+    cold herding plains."""
+    from world.civilization import COLD_MARGIN
+    evidence = {"species": {"barley": 0.8, "potato": 0.7, "honeybee": 0.6, "apple": 0.6,
+                            "reindeer": 0.9, "sheep": 0.8, "wolf": 0.9, "berries": 0.9},
+                "sea": {}, "minerals": [], "site": {"temp": 1.0, "warmest": 9.5}}
+    warm = {"biome": "Boreal forest", "kind": "rain-fed agrarian heartland", "temp_warmest_c": 14.0}
+    made, _why = markets.goods_at(warm, dict(evidence, site={"temp": 4.0, "warmest": 14.0}))
+    assert {"grain", "beer", "spirits"} <= set(made)
+    for place in ({"biome": "Tundra", "kind": COLD_MARGIN, "temp_warmest_c": 9.5},
+                  {"biome": "Tundra", "kind": "maritime / archipelagic", "temp_warmest_c": 9.5},
+                  # drawn as tundra by the biome map's smoothing, 10.6 °C itself
+                  {"biome": "Tundra", "kind": "steppe margin / pastoral", "temp_warmest_c": 10.6},
+                  {"biome": "Boreal forest", "kind": "highland basin", "temp_warmest_c": 9.96}):
+        made, why = markets.goods_at(place, evidence)
+        assert not {"grain", "beer", "spirits", "cider", "mead", "honey"} & set(made), place
+        assert why["fruit"]["species"] == "berries"             # gathered, not grown
+        assert {"wool", "furs", "livestock"} <= set(made)       # herds and the hunt stay
+    assert "grain" not in markets.made_at({"biome": "Temperate grassland", "kind": COLD_MARGIN})
+    assert "grain" in markets.made_at({"biome": "Temperate grassland", "kind": "steppe margin / pastoral"})
+
+
 @pytest.mark.parametrize("site,port,expect", [
     ({"elevation": 120.0}, False, {"cinnamon": "in the wet forests", "cardamom": "shade of the forest",
                                     "ivory": "herds of the plains", "tobacco": "barns of the plain"}),
