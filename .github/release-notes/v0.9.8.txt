@@ -578,7 +578,10 @@ recorded here before Delta V7 is released.
   made war on a realm 2.5 times as likely, even one that killed a single
   province's handful. The opening now grows with the famine's toll on the
   whole realm, and the war says how much it counted: over ten runs of the
-  default test world, wars owed to famines fall from about 90 to 28.
+  default test world, wars owed to famines fall from about 90 to 28. A famine
+  that killed under 0.1% of the realm in its worst year no longer opens it at
+  all, and no war names it: over ten runs, wars naming a famine fall from
+  about 99 to 52 per run, with no other cause invented in its place.
 - **Unclaimed land starts with food in store.** Unclaimed provinces began
   Living History with empty granaries and starved in the first lean year
   (99.8% of year 0's hunger on the default test world). Every province now
@@ -594,6 +597,11 @@ recorded here before Delta V7 is released.
 - **Famines say what made them one.** A famine states the one-province rule
   behind it, a war names the famine that helped open it, and the history's
   health report says how many hunger deaths the famines tell.
+- **Hunger on unclaimed ground is told.** People starving where no realm holds
+  the land died without an event; each decade with such hunger now has a
+  "Hunger on unclaimed ground" event giving the dead, where and when, and the
+  health report checks that every hunger death is told by an event or counted
+  as untold (untold deaths fall from 16.6% to 2.3% on the compact test world).
 - **Dossiers no longer call farming towns herders.** "Farming 5% potential —
   herding and gathering" measured the wild crops a first farming people could
   domesticate, not how well fields grow; 184 of 441 settlements read
@@ -647,7 +655,14 @@ recorded here before Delta V7 is released.
 - **Armies stand where the people are.** Regiments are spread over a realm's
   provinces by how many people live there, not by area: realms whose largest
   army was outside their most populous province fall from 11 to 0 on the
-  default test world.
+  default test world. A realm too small for provinces says its armies stand
+  at the capital (in a larger one, at the capital and its next town of note).
+- **Inland markets no longer sell what the sea gives.** An inland market
+  counted pearls, coral, whale oil and salt fish among the goods it collects
+  (17 of 29 inland markets on the compact test world). A coastal town's catch
+  now lands at the coastal market it reaches most cheaply, and an inland
+  market buys it from there along its own road ("from Pearlhithe, which lands
+  its catch at Seagate"); the town's dossier says where its catch goes.
 - **Crafts and bronze take the road to where they are made.** A craft or bronze
   bought from another market is priced along the route to its workings, not
   to that market's seat and back.
