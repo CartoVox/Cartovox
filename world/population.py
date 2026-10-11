@@ -148,7 +148,8 @@ def source_fingerprint(world):
         'owners': [(owner, row['id']) for owner, row in sorted(_realm_rows(world['lore']).items())],
         'routes': [{k: row.get(k) for k in ('category', 'segments', 'endpoints')}
                    for row in world.get('routes') or []],
-        'growing_season_weights': world.get('growing_season_weights')}
+        'growing_season_weights': world.get('growing_season_weights'),
+        'lapse_rate_c_per_km': world.get('lapse_rate_c_per_km')}
     digest.update(json.dumps(inputs, sort_keys=True, separators=(',', ':'), default=str).encode())
     return digest.hexdigest()[:24]
 
@@ -160,9 +161,10 @@ def prepare_simulation(sim):
                                   if key.endswith(('_temperature', '_precip_raw'))}
 
 
-def simulation_reference(sim, summary, lore, seed, grid, provinces=None):
+def simulation_reference(sim, summary, lore, seed, grid, provinces=None, lapse_c_per_km=None):
     """Read the current simulation at archive precision, never an older save.
-    ``provinces`` is the realms' division (raster, rows) as it is written."""
+    ``provinces`` is the realms' division (raster, rows) as it is written;
+    ``lapse_c_per_km`` the configuration's, as the saved world reads it."""
     from .history_ground import GROUND_FIELDS
     from .history_transport import routes_from_settlement
     arrays = {
@@ -181,7 +183,8 @@ def simulation_reference(sim, summary, lore, seed, grid, provinces=None):
               else np.asarray(value) for key, value in arrays.items() if key in GROUND_FIELDS}
     return world_reference({'arrays': arrays, 'summary': summary, 'lore': lore, 'seed': seed,
         'routes': routes_from_settlement(sim.settle, summary.get('names') or {}, grid),
-        'growing_season_weights': sim.clim.season_weights.tolist()}, provinces)
+        'growing_season_weights': sim.clim.season_weights.tolist(),
+        'lapse_rate_c_per_km': lapse_c_per_km}, provinces)
 
 
 def saved_provinces(world_dir):

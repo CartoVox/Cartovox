@@ -323,7 +323,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         # 5: no window where it is too cold to farm (warmest month, polar biomes).
         # 6: no window in a season below 10 C (the polar line), but the warmest
         #    season of ground where a month reaches it.
-        "recipe_version": 6,
+        # 7: the seasons at each cell's own height (seasonal_temperature).
+        "recipe_version": 7,
         "variants": (
             {
                 "key": "windows", "label": "Viable growing windows",

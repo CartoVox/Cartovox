@@ -156,7 +156,7 @@ AGRICULTURAL_CALENDAR_RECIPE = MappingProxyType({
     "classification": "deterministic authoring proxy",
     "question": "Which of the four solved seasonal samples can support crops, and what limits the best window?",
     "inputs": [
-        {"field": "four seasonal temperatures", "units": "deg C",
+        {"field": "four seasonal temperatures at each cell's height", "units": "deg C",
          "role": "cold and heat constraints", "normalization": "a season below 10 C is fully cold-limited (the polar line, as the farming line reads it); 30 to 42 C heat ramp"},
         {"field": "warmest month and biome", "units": "deg C and class",
          "role": "farming line", "normalization": "no growing window where no month reaches 10 C or the map draws tundra, polar desert or ice (the line settlement kinds and goods read); where a month does, the warmest season is warm enough"},
@@ -529,6 +529,48 @@ def season_weights_for(world_dir: str | None) -> np.ndarray | None:
     return _season_weights(world_dir)
 
 
+def lapse_rate_for(world_dir: str | None) -> float | None:
+    """The saved world's lapse rate (°C per km), as its climate used it."""
+    if not world_dir:
+        return None
+    from .seasonal_temperature import lapse_rate
+    config = _read_json(os.path.join(world_dir, "world_config.json"), {})
+    return lapse_rate(config if isinstance(config, Mapping) else {})
+
+
+def growing_season_temperatures(fields: Mapping[str, np.ndarray],
+                                shape: tuple[int, int], *, radius_km: float,
+                                lapse_c_per_km: float | None = None) -> list[np.ndarray]:
+    """The four season temperatures the calendar reads, on the land grid.
+
+    The archive keeps them at half resolution as box means, so a valley and
+    the mountain beside it read their average height. Each cell's season is
+    the frame interpolated to it and moved by the world's lapse rate from the
+    box height to its own (seasonal_temperature.season_temperature_grid), the
+    reading a town's season table and the travel planner make: 0.08-0.31 °C
+    from the solved seasons (RMSE on land) where the frame alone was 0.7-0.8
+    °C, and up to 9.7 °C in a mountain's box. Frames already on the land grid
+    are read as they are. ``lapse_c_per_km`` defaults to the configuration's.
+    """
+    from .seasonal_temperature import _smoothed_heights, lapse_rate, season_temperature_grid
+    lapse = lapse_rate({}) if lapse_c_per_km is None else float(lapse_c_per_km)
+    elevation = _resize(np.asarray(fields["elevation"]), shape)
+    data = {"elevation": elevation}
+    heights = None
+    out = []
+    for season in SEASONS:
+        name = f"season_{season}_temperature"
+        frame = np.asarray(fields[name])
+        if frame.shape == tuple(shape):
+            out.append(np.asarray(frame, dtype=float))
+            continue
+        if heights is None:
+            heights = _smoothed_heights(elevation, radius_km)
+        data[name] = frame
+        out.append(season_temperature_grid(data, season, lapse, radius_km, heights=heights))
+    return out
+
+
 def growing_slope(elevation: np.ndarray, grid: Grid) -> np.ndarray:
     """Local slope (rise/run) the growing-window recipe reads."""
     east, north = grid.gradient(elevation)
@@ -642,12 +684,14 @@ GROWING_FIELDS = (
 
 def growing_scores_at(fields: Mapping[str, np.ndarray], rows, cols, *,
                       radius_km: float = 6371.0,
-                      season_weights: np.ndarray | None = None) -> np.ndarray:
+                      season_weights: np.ndarray | None = None,
+                      lapse_c_per_km: float | None = None) -> np.ndarray:
     """The four seasonal growing scores (season, cell) at a few cells.
 
     The Agricultural calendar map's own inputs and arithmetic, read at the
-    given cells of the saved fields (half-resolution seasons grown with the
-    map's ``_resize``), so a place's score is the score the map draws there.
+    given cells of the saved fields (half-resolution seasons at each cell's
+    height, ``growing_season_temperatures``), so a place's score is the
+    score the map draws there.
     """
     from .grid_sampling import linear_grid
     from .world_meaning import distance_to_mask_km
@@ -662,8 +706,10 @@ def growing_scores_at(fields: Mapping[str, np.ndarray], rows, cols, *,
     water = (np.asarray(fields["is_river"], dtype=bool)
              | np.asarray(fields["lake"], dtype=bool))
     distance_km = distance_to_mask_km(water, rows, cols, radius_km)
+    temperatures = growing_season_temperatures(
+        fields, shape, radius_km=radius_km, lapse_c_per_km=lapse_c_per_km)
     return growing_season_scores(
-        temperatures=np.stack([at(f"season_{season}_temperature") for season in SEASONS]),
+        temperatures=np.stack([values[rows, cols] for values in temperatures]),
         precipitation=seasonal_precip_rates(
             np.stack([linear_grid(fields[f"season_{season}_precip_raw"], shape)[rows, cols]
                       for season in SEASONS]),
@@ -680,11 +726,14 @@ def growing_conditions(
         fields: Mapping[str, np.ndarray], *,
         radius_km: float = 6371.0,
         season_weights: np.ndarray | None = None,
-        best_only: bool = False) -> dict[str, np.ndarray]:
+        best_only: bool = False,
+        lapse_c_per_km: float | None = None) -> dict[str, np.ndarray]:
     """Shared seasonal growing evidence for map readings and scenario harvests.
 
     History needs only the best score. Evaluate its seasons separately to avoid
     retaining four complete constraint maps that will never be displayed.
+    ``lapse_c_per_km`` is the world's, which reads the seasons at each cell's
+    height (``growing_season_temperatures``).
     """
     land = np.asarray(fields["land"], dtype=bool)
     if land.ndim != 2 or min(land.shape) < 1:
@@ -709,7 +758,8 @@ def growing_conditions(
         slope=slope, groundwater_mm=field("groundwater_storage_mm"),
         surface_access=surface_access,
         too_cold=too_cold_to_farm_cells(field("temp_warmest"), field("biome_id")))
-    temperatures = [field(f"season_{season}_temperature") for season in SEASONS]
+    temperatures = growing_season_temperatures(
+        fields, shape, radius_km=radius_km, lapse_c_per_km=lapse_c_per_km)
     if best_only:
         best = np.zeros(shape)
         peak = np.maximum.reduce(temperatures)
@@ -727,9 +777,11 @@ def growing_conditions(
 def agricultural_calendar_fields(
         fields: Mapping[str, np.ndarray], *,
         radius_km: float = 6371.0,
-        season_weights: np.ndarray | None = None) -> dict[str, np.ndarray]:
+        season_weights: np.ndarray | None = None,
+        lapse_c_per_km: float | None = None) -> dict[str, np.ndarray]:
     """Return four growing-condition samples and best-window constraints."""
-    growing = growing_conditions(fields, radius_km=radius_km, season_weights=season_weights)
+    growing = growing_conditions(fields, radius_km=radius_km, season_weights=season_weights,
+                                 lapse_c_per_km=lapse_c_per_km)
     land = np.asarray(fields["land"], dtype=bool)
     shape = land.shape
 
@@ -1337,7 +1389,8 @@ def calculate_derived_map_fields(
     if view_id == "agricultural_calendar":
         return agricultural_calendar_fields(
             fields, radius_km=radius_km,
-            season_weights=season_weights_for(world_dir))
+            season_weights=season_weights_for(world_dir),
+            lapse_c_per_km=lapse_rate_for(world_dir))
     if view_id == "floodplain_exposure":
         return floodplain_exposure_fields(
             fields, world_dir=world_dir, radius_km=radius_km)

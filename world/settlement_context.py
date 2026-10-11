@@ -468,8 +468,10 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
         if all(key in data.files for key in GROWING_FIELDS) and evidence['land']:
             # Whole fields from the pinned archive: the seasons are grown to the grid
             # the way the map grows them, which a single tile cannot do.
+            from .seasonal_temperature import lapse_rate
             scores = growing_scores_at({key: data.saved[key] for key in GROWING_FIELDS}, [row], [col],
-                                       radius_km=radius, season_weights=season_weights_for(folder))[:, 0]
+                                       radius_km=radius, season_weights=season_weights_for(folder),
+                                       lapse_c_per_km=lapse_rate(config))[:, 0]
             evidence['growing_season_scores'] = {name: round(float(value), 3) for name, value in zip(SEASONS[1:], scores)}
             evidence['growing_best'] = round(float(scores.max()), 3)
             evidence['growing_windows'] = int((scores >= GROWING_WINDOW_THRESHOLD).sum())

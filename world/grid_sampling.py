@@ -97,6 +97,38 @@ def linear_grid(field, shape):
     return np.clip(out, values.min(), values.max()) * magnitude
 
 
+def linear_at(field, shape, rows, cols):
+    """``linear_grid(field, shape)[rows, cols]``, without the whole grid.
+
+    The same four neighbours and the same arithmetic in the same order, so a
+    place reads exactly the value the grid draws at its cell. Dividing by a
+    positive magnitude preserves order, so the clip bounds are the grid's.
+    """
+    shape = _shape(shape)
+    raw = np.asarray(field)
+    if raw.ndim != 2 or not raw.size or raw.dtype.kind not in "buif":
+        raise ValueError("Grid sampling needs a nonempty two-dimensional real field")
+    source = np.asarray(raw, dtype=float)
+    if not np.isfinite(source).all():
+        raise ValueError("Grid sampling requires finite source values")
+    rows = np.asarray(rows, dtype=np.int64)
+    cols = np.asarray(cols, dtype=np.int64) % shape[1]
+    if source.shape == shape:
+        return source[rows, cols].copy()
+    h, w = source.shape
+    y = np.clip((rows + 0.5) * h / shape[0] - 0.5, 0, h - 1)
+    x = (cols + 0.5) * w / shape[1] - 0.5
+    r, c = np.floor(y).astype(int), np.floor(x).astype(int)
+    fy, fx = y - r, x - c
+    magnitude = max(float(np.max(np.abs(source))), np.finfo(float).tiny)
+    left, right = c % w, (c + 1) % w
+    lower = np.minimum(r + 1, h - 1)
+    top = source[r, left] / magnitude * (1 - fx) + source[r, right] / magnitude * fx
+    bottom = source[lower, left] / magnitude * (1 - fx) + source[lower, right] / magnitude * fx
+    out = top * (1 - fy) + bottom * fy
+    return np.clip(out, source.min() / magnitude, source.max() / magnitude) * magnitude
+
+
 def overlapping_mask(mask, shape):
     """Whether any positive-area source cell overlaps each target cell.
 

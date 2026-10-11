@@ -221,6 +221,60 @@ def test_a_cool_shoulder_season_is_not_a_growing_window():
     assert (result["cold_constraint"] == 0.0).all()
 
 
+def test_the_calendar_reads_the_seasons_at_each_cells_own_height():
+    """The archive keeps each season as half-resolution box means, so a
+    valley beside a range read their average height: on the compact world
+    the calendar's seasons were 0.75 °C (RMSE on land) and up to 9.7 °C from
+    the ones the climate solved. It reads them as a town's season table and
+    the travel planner do, moved by the lapse rate from the box's height to
+    the cell's own, and a place reads exactly what the map draws."""
+    from world.decision_maps import (SEASONS, _resize, growing_scores_at,
+                                     growing_season_temperatures)
+    from world.grid_sampling import box_grid
+    from world.seasonal_temperature import _smoothed_heights, season_temperature_at
+    shape, radius, lapse = (12, 24), 3000.0, 6.5
+    elevation = np.full(shape, 40.0)
+    elevation[:, 10:12] = 2400.0                  # a range down the middle
+    smoothed = _smoothed_heights(elevation, radius)
+    fields = {
+        "land": np.ones(shape, dtype=bool), "elevation": elevation,
+        "is_river": np.zeros(shape, dtype=bool), "lake": np.zeros(shape, dtype=bool),
+        "biome_id": np.full(shape, BIOME_INDEX["temperate_forest"], dtype=np.int16),
+        "soil_fertility": np.full(shape, 0.95), "soil_depth_m": np.full(shape, 2.0),
+        "soil_drainage": np.full(shape, 0.65), "soil_rockiness": np.zeros(shape),
+        "farming_potential": np.full(shape, 0.5), "wild_crop_count": np.full(shape, 2),
+        "precip_annual": np.full(shape, 1200.0),
+        "groundwater_storage_mm": np.full(shape, 2500.0),
+    }
+    solved = {}
+    for season, base in zip(SEASONS, (4.0, 11.0, 17.0, 11.0)):
+        # The climate lapses each season on the smoothed ground; the archive
+        # keeps the box means at half resolution, in float16.
+        solved[season] = base - lapse * smoothed / 1000.0
+        fields[f"season_{season}_temperature"] = box_grid(
+            solved[season], (6, 12)).astype(np.float16)
+        fields[f"season_{season}_precip_raw"] = np.full((6, 12), 1.0, dtype=np.float32)
+    fields["temp_warmest"] = (solved["midsummer"] + 0.5).astype(np.float32)
+    temperatures = growing_season_temperatures(
+        fields, shape, radius_km=radius, lapse_c_per_km=lapse)
+    for season, values in zip(SEASONS, temperatures):
+        frame = _resize(np.asarray(fields[f"season_{season}_temperature"]), shape)
+        assert np.abs(frame - solved[season]).max() > 3.0
+        np.testing.assert_allclose(values, solved[season], atol=0.01)
+        for row, col in ((0, 0), (5, 8), (5, 13), (11, 23)):
+            assert season_temperature_at(fields, season, row, col, lapse, radius) \
+                == values[row, col]
+    # The lowland at the range's foot reaches 10 °C in spring and autumn as
+    # solved; the box it shares with the range's flank read 9.4 °C.
+    windows = agricultural_calendar_fields(
+        fields, radius_km=radius, lapse_c_per_km=lapse)["growing_window_count"]
+    assert (windows[:, [8, 13]] == 3).all()
+    assert (windows[:, 10:12] == 0).all()
+    rows, cols = np.full(4, 5), np.array([0, 8, 9, 13])
+    scores = growing_scores_at(fields, rows, cols, radius_km=radius, lapse_c_per_km=lapse)
+    np.testing.assert_array_equal((scores >= 0.55).sum(axis=0), windows[rows, cols])
+
+
 def test_agricultural_recipe_is_explicitly_four_sample_not_monthly():
     recipe = derived_map_recipe("agricultural_calendar")
     assert recipe["composite"]["window_count"] \
