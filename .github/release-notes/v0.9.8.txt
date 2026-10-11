@@ -7,6 +7,13 @@ recorded here before Delta V7 is released.
 
 ## Interface and navigation
 
+- **A cleaner World map workspace, with familiar controls.** Map panels use
+  solid, consistent surfaces and quieter borders. The Tools menu has less
+  visual clutter, active tools and fullscreen have clearer highlights, and
+  viewing controls have inset keyboard-focus rings that remain visible at
+  the map edge. Inspector readings gain subtle alternating row shading.
+  Button positions, floating-toolbar placement and map viewing behaviour
+  remain unchanged.
 - **More room in Render Studio.** The desktop panel is wider, with fewer
   nested borders and padding around art direction. The four task tabs,
   document history, preview and export actions keep their existing behaviour.
@@ -1555,6 +1562,12 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- The World surface polish retained the same control positions and sizes in
+  117 before/after comparisons across map, Tools and inspector states in
+  dark, parchment and abyssal themes. Focused layout, theme and browser
+  checks cover shared drawer contrast, zoom/Fit, fullscreen restoration,
+  toolbar positioning and enlarged text. No control contracts changed;
+  this pass did not rerun the full release or native packaging gates.
 - The workspace layout pass passed focused controller, theme, layout,
   reachability and feature-preservation checks. Browser coverage includes
   Render Studio preview/export, Compendium navigation, Manuscript editing,

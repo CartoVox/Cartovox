@@ -2010,6 +2010,71 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 }
 
 @layer workspaces {
+/* World polish is paint-only: keep the existing anchors, dimensions,
+   button order and floating-toolbar placement owned by their controllers. */
+#app #tab-studio :is(.world-task-rail, .map-dock, .map-dock-corner,
+  .map-dock-popover, #export-dropdown-menu, #map-layer-legend,
+  .world-readout-line, #world-planet, #world-context-panel,
+  .world-tool-drawer, #editor-toolbar, #render-studio) {
+  background-color: var(--dock-bg);
+  border-color: var(--dock-line);
+  border-radius: var(--r-sm);
+}
+#app #tab-studio :is(.world-task-rail, .map-dock, .map-dock-corner) {
+  box-shadow: inset 0 0 0 1px var(--dock-line), var(--shadow-instrument);
+}
+#app #tab-studio .world-task-button { color: var(--dock-ink-2); }
+#app #tab-studio .world-task-button:is(:hover, :focus-visible) { color: var(--dock-ink); }
+#app #tab-studio .world-task-button.is-active {
+  color: var(--dock-accent-hi);
+}
+#app #tab-studio #map-viewport > .world-tool-drawer > :is(.explorer-panel-head, .cell-inspector-head),
+#app #tab-studio :is(#world-planet, #world-context-panel) > :is(.panel-head, .world-overview-head) {
+  background-color: var(--dock-bg-raised);
+  border-bottom-color: var(--dock-line);
+}
+#app #tab-studio .map-tool-tab[aria-current="true"] > button {
+  background-color: var(--dock-accent-dim);
+}
+#app #tab-studio .map-dock-tool-list > .world-task-action {
+  background-color: transparent;
+  border-radius: var(--r-sm);
+}
+#app #tab-studio .map-dock-tool-list > .world-task-action:enabled:is(:hover, :focus-visible) {
+  background-color: var(--dock-bg-hover);
+  color: var(--dock-ink);
+}
+#app #tab-studio .map-dock-tool-list > .world-task-action:is([aria-pressed="true"], [aria-expanded="true"]) {
+  background-color: var(--dock-accent-dim);
+  color: var(--dock-accent-hi);
+  box-shadow: inset 2px 0 0 var(--dock-accent-hi);
+}
+#app #tab-studio .map-dock-menu:is([open], .is-active) > summary {
+  background-color: var(--dock-accent-dim);
+  box-shadow: inset 0 -2px 0 var(--dock-accent-hi);
+}
+#app #tab-studio .map-dock-corner button:enabled:hover {
+  background-color: var(--dock-bg-hover);
+  color: var(--dock-ink);
+}
+#app #tab-studio #map-dock-corner > #btn-focus-map[aria-pressed="true"] {
+  background-color: var(--dock-accent-dim);
+  color: var(--dock-accent-hi);
+  box-shadow: inset 0 -2px 0 var(--dock-accent-hi);
+}
+/* An inset focus ring stays visible at a clipped map edge and never
+   changes a viewing button's size or its neighbours' positions. */
+#app #tab-studio :is(.map-dock-corner button, .map-dock-trigger,
+  .world-task-button, .world-task-action, .map-tool-tab > button):focus-visible {
+  outline: var(--focus-width) solid var(--dock-accent-hi);
+  outline-offset: -2px;
+}
+#app #tab-studio .world-drawer-body .cell-reading:nth-child(even) {
+  background-color: color-mix(in srgb, var(--dock-bg-hover) 45%, transparent);
+}
+}
+
+@layer workspaces {
 /* Render tasks adopt the original controls and retain their state owners. */
 #app #tab-studio #render-studio.render-task-workspace[open] { display: block; overflow: hidden; scrollbar-gutter: auto; }
 #app #tab-studio .render-task-workspace > summary { flex: none; padding-right: 40px; }
