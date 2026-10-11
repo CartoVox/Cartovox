@@ -5,6 +5,13 @@ extremes, the exact Köppen aridity ratio used by the biome model, and four
 solved seasonal climate frames.  That is enough for the familiar codes while
 remaining honest about resolution: rainfall season letters come from four
 seasons, not invented monthly observations.
+
+The frames are half-resolution box means, so each season is read at the
+cell's own height, as the Agricultural calendar reads it
+(decision_maps.growing_season_temperatures): grown from the frame alone, a
+valley beside a range took the box's average height, and on the compact and
+Dim Star 576601 worlds 120 and 127 land cells took a different code than the
+solved full-resolution seasons give; at the cell's height, 29 and 28.
 """
 
 from __future__ import annotations
@@ -228,10 +235,12 @@ def _classify_saved_cached(world_dir: str, stamp: tuple) -> np.ndarray:
         from .seasonal_inputs import validate_seasonal_fields
         validate_seasonal_fields(data, REQUIRED_FIELDS)
         shape = np.asarray(data["elevation"]).shape
-        seasonal_t = np.stack([
-            _resize_continuous(np.asarray(data[name], dtype=float), shape)
-            for name in SEASONAL_TEMPERATURE_FIELDS
-        ])
+        from .decision_maps import growing_season_temperatures, lapse_rate_for
+        from .species_ranges import saved_radius_km
+        seasonal_t = np.stack(growing_season_temperatures(
+            {name: data[name] for name in ("elevation", *SEASONAL_TEMPERATURE_FIELDS)},
+            shape, radius_km=saved_radius_km(world_dir),
+            lapse_c_per_km=lapse_rate_for(world_dir)))
         from .grid_sampling import linear_grid
         seasonal_p = np.stack([
             linear_grid(data[name], shape)

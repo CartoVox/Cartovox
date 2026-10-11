@@ -740,7 +740,9 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "season_midwinter_precip_raw", "season_spring_precip_raw",
             "season_midsummer_precip_raw", "season_autumn_precip_raw"),
         "primary_field": "koppen_class", "dynamic_filter": True,
-        "computed": "koppen", "recipe_version": 1,
+        # 2: each season at the cell's own height, as the Agricultural
+        #    calendar reads it (koppen.py).
+        "computed": "koppen", "recipe_version": 2,
     },
     "sea_ice": {
         "output": "__scaled_sea_ice.png", "renderer": "dynamic",
@@ -952,7 +954,9 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": _HAZARD_FIELDS["storm_climate"],
         "primary_field": "storm_thunderstorms", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "hazard",
-        "recipe_version": 2,
+        # 3: each season at the cell's own height, as the Agricultural
+        #    calendar reads it (hazard_maps._season_rates).
+        "recipe_version": 3,
         "variants": tuple(
             {
                 "key": key, "label": label, "field": f"storm_{key}",

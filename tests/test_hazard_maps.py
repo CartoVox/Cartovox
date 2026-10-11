@@ -190,6 +190,25 @@ class HazardMapTests(unittest.TestCase):
         self.assertGreater(float(data["dust"][180, 600]),
                            float(data["dust"][180, 400]))
 
+    def test_storms_read_each_season_at_the_cells_own_height(self):
+        """The storm map grew the half-resolution seasons back to the land
+        grid as they were, so a valley read its box's average height; it
+        reads them as the Agricultural calendar and Köppen do. The snow map
+        keeps its own fine detail from the annual field, and the monsoon
+        reads the frames on their own grid."""
+        from world.decision_maps import growing_season_temperatures, lapse_rate_for
+        fields = hm._fields(self.world)
+        shape = fields["land"].shape
+        temperature, _rain, _weights = hm._season_rates(fields, self.world, shape)
+        expected = growing_season_temperatures(
+            fields, shape, radius_km=6371.0, lapse_c_per_km=lapse_rate_for(self.world))
+        np.testing.assert_array_equal(temperature, np.stack(expected))
+        frame_only, _rain, _weights = hm._season_rates(fields, self.world, shape, at_height=False)
+        self.assertGreater(float(np.abs(frame_only - temperature)[:, fields["land"]].max()), 0.05)
+        frames = fields["season_midwinter_temperature"].shape
+        native, _rain, _weights = hm._season_rates(fields, self.world, frames)
+        np.testing.assert_array_equal(native[0], np.asarray(fields["season_midwinter_temperature"], float))
+
     # -- catalogue, rendering and readings ---------------------------------
 
     def test_every_view_is_catalogued_with_a_short_description(self):

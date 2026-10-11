@@ -554,8 +554,7 @@ def growing_season_temperatures(fields: Mapping[str, np.ndarray],
     """
     from .seasonal_temperature import _smoothed_heights, lapse_rate, season_temperature_grid
     lapse = lapse_rate({}) if lapse_c_per_km is None else float(lapse_c_per_km)
-    elevation = _resize(np.asarray(fields["elevation"]), shape)
-    data = {"elevation": elevation}
+    data = {}
     heights = None
     out = []
     for season in SEASONS:
@@ -565,7 +564,9 @@ def growing_season_temperatures(fields: Mapping[str, np.ndarray],
             out.append(np.asarray(frame, dtype=float))
             continue
         if heights is None:
-            heights = _smoothed_heights(elevation, radius_km)
+            # The ground is read only where a frame must be grown to it.
+            data["elevation"] = _resize(np.asarray(fields["elevation"]), shape)
+            heights = _smoothed_heights(data["elevation"], radius_km)
         data[name] = frame
         out.append(season_temperature_grid(data, season, lapse, radius_km, heights=heights))
     return out

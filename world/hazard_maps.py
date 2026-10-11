@@ -307,20 +307,32 @@ def _coast_ring(mask: np.ndarray) -> np.ndarray:
 
 
 def _season_rates(fields: Dict[str, np.ndarray], world_dir: str,
-                  shape: Tuple[int, int], *, resize=_resize) -> Tuple[np.ndarray, np.ndarray,
-                                                   np.ndarray]:
+                  shape: Tuple[int, int], *, at_height: bool = True
+                  ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Seasonal temperature and rainfall (mm/year rate) on `shape`.
 
     The saved seasonal rainfall is the solver's relative sample; scaled so the
     season-weighted mean is the cell's annual rainfall, as Köppen and the
     Agricultural calendar read it. Bounded sampling cannot invent negative rain.
+    The seasons are half-resolution box means: on a finer `shape` each is read
+    at the cell's own height (``at_height``), as the Agricultural calendar and
+    Köppen read them (decision_maps.growing_season_temperatures); on the
+    frames' own grid they are read as they are. Without ``at_height`` they
+    are grown from the frame alone, for a reading that adds its own fine
+    detail (the snow map).
     """
     from .koppen import _season_weights
     from .seasonal_rainfall import precip_rates, season_weights
     from .grid_sampling import linear_grid
     weights = season_weights(_season_weights(world_dir))
-    temperature = np.stack([
-        resize(fields[f"season_{s}_temperature"], shape) for s in SEASONS])
+    if at_height:
+        from .decision_maps import growing_season_temperatures, lapse_rate_for
+        temperature = np.stack(growing_season_temperatures(
+            fields, shape, radius_km=_radius_km(world_dir),
+            lapse_c_per_km=lapse_rate_for(world_dir)))
+    else:
+        temperature = np.stack([
+            _resize(fields[f"season_{s}_temperature"], shape) for s in SEASONS])
     raw = np.stack([
         linear_grid(fields[f"season_{s}_precip_raw"], shape)
         for s in SEASONS])
@@ -635,11 +647,16 @@ def _snow_cached(world_dir: str, stamp: tuple) -> Dict[str, Any]:
     validate_seasonal_fields(fields, REQUIRED_FIELDS["snow_depth"])
     land = np.asarray(fields["land"], dtype=bool)
     shape = land.shape
-    temperature, precip, weights = _season_rates(fields, world_dir, shape)
+    temperature, precip, weights = _season_rates(fields, world_dir, shape, at_height=False)
     # The seasonal frames are saved at half resolution; the annual mean is
     # saved at full resolution and carries the lapse rate of every ridge.
     # Each season keeps its own departure from the annual mean at the coarse
-    # scale and takes the fine detail from the annual field.
+    # scale and takes the fine detail from the annual field. Against the
+    # solved full-resolution seasons this is closer than the calendar's
+    # lapse-rate reading (land RMSE 0.18 and 0.04 C on the compact and Dim
+    # Star 576601 worlds, against 0.24 and 0.10), and puts fewer cells in
+    # the wrong snow class (574 and 176 against 863 and 515), so the snow
+    # map keeps it.
     annual = np.asarray(fields["temp_annual"], dtype=float)
     seasonal_shape = np.asarray(fields["season_midwinter_temperature"]).shape
     if seasonal_shape != shape and shape[0] % seasonal_shape[0] == 0:
@@ -697,8 +714,7 @@ def _monsoon_cached(world_dir: str, stamp: tuple) -> Dict[str, Any]:
     validate_seasonal_fields(fields, REQUIRED_FIELDS["monsoon"])
     from .grid_sampling import linear_grid, overlapping_mask
     seasonal_shape = np.asarray(fields["season_midwinter_temperature"]).shape
-    temperature, precip, weights = _season_rates(
-        fields, world_dir, seasonal_shape, resize=linear_grid)
+    temperature, precip, weights = _season_rates(fields, world_dir, seasonal_shape)
     u = np.stack([np.asarray(fields[f"season_{s}_wind_u"], dtype=float)
                   for s in SEASONS])
     v = np.stack([np.asarray(fields[f"season_{s}_wind_v"], dtype=float)

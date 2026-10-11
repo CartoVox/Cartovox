@@ -96,3 +96,52 @@ def test_water_remains_unclassified():
         season_weights=np.full(4, 0.25),
     )
     assert int(result[0, 0]) == -1
+
+
+def test_a_saved_world_reads_each_season_at_the_cells_own_height(tmp_path):
+    """The saved seasons are half-resolution box means, so a valley beside a
+    range read the box's average height: on the compact and Dim Star 576601
+    worlds 120 and 127 land cells took a different code than the solved
+    full-resolution seasons give (29 and 28 at the cell's height). Köppen
+    reads the seasons as the Agricultural calendar does."""
+    import json
+    from world.decision_maps import growing_season_temperatures
+    from world.grid_sampling import box_grid
+    from world.koppen import (SEASONS, _resize_continuous, _season_weights,
+                              classify_saved_world)
+    from world.seasonal_temperature import _smoothed_heights
+    shape, radius, lapse = (12, 24), 3000.0, 6.5
+    elevation = np.full(shape, 40.0)
+    elevation[:, 10:12] = 2400.0                    # a range down the middle
+    smoothed = _smoothed_heights(elevation, radius)
+    fields = {"elevation": elevation.astype(np.float32), "land": np.ones(shape, dtype=bool),
+              "precip_annual": np.full(shape, 900.0, dtype=np.float32),
+              "aridity": np.full(shape, 1.6, dtype=np.float32)}
+    solved = {}
+    for season, base in zip(SEASONS, (4.0, 10.6, 17.0, 10.6)):
+        solved[season] = base - lapse * smoothed / 1000.0
+        fields[f"season_{season}_temperature"] = box_grid(solved[season], (6, 12)).astype(np.float16)
+        fields[f"season_{season}_precip_raw"] = np.ones((6, 12), dtype=np.float32)
+    fields["temp_annual"] = np.mean([solved[s] for s in SEASONS], axis=0).astype(np.float32)
+    fields["temp_warmest"] = (solved["midsummer"] + 0.5).astype(np.float32)
+    fields["temp_coldest"] = (solved["midwinter"] - 0.5).astype(np.float32)
+    np.savez_compressed(tmp_path / "world_data.npz", **fields)
+    (tmp_path / "world_config.json").write_text(json.dumps(
+        {"width": 24, "height": 12, "radius_km": radius, "lapse_rate_c_per_km": lapse}))
+    saved = classify_saved_world(str(tmp_path))
+
+    def classify(seasonal):
+        return classify_arrays(
+            land=fields["land"], temp_annual=fields["temp_annual"],
+            temp_warmest=fields["temp_warmest"], temp_coldest=fields["temp_coldest"],
+            precip_annual=fields["precip_annual"], aridity=fields["aridity"],
+            seasonal_temperature=np.stack(seasonal),
+            seasonal_precip_raw=np.stack([np.ones(shape)] * 4),
+            season_weights=_season_weights(str(tmp_path)))
+
+    at_height = growing_season_temperatures(fields, shape, radius_km=radius, lapse_c_per_km=lapse)
+    np.testing.assert_array_equal(saved, classify(at_height))
+    np.testing.assert_array_equal(saved, classify([solved[s] for s in SEASONS]))
+    frame_only = classify([_resize_continuous(np.asarray(fields[f"season_{s}_temperature"], float), shape)
+                           for s in SEASONS])
+    assert (frame_only != saved).any()
