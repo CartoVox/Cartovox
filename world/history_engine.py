@@ -50,11 +50,11 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Seque
 import numpy as np
 
 from . import history_events as ev
-from .history_ground import Ground, gc_km
+from .history_ground import HARBOUR_TRADE, Ground, gc_km
 from .population import LABOUR_YIELD, reference_population
 from .history_reach import ROAD_DISCOUNT, graph as reach_graph, shortest_paths, distance_text as reach_text
 
-ENGINE_VERSION = 7
+ENGINE_VERSION = 8
 TEMPOS = {"calm": 0.6, "steady": 1.0, "turbulent": 1.6}
 TEMPO_LABELS = {"calm": "Calm", "steady": "Steady", "turbulent": "Turbulent"}
 SPAN_MIN, SPAN_MAX = 100, 600
@@ -221,8 +221,9 @@ class Engine:
                 "parcel": parcel, "lon": row["lon"], "lat": row["lat"],
                 "alive": parcel >= 0, "founded": None, "ended": None, "origin": "world",
                 "family": self.realms[heritage]["family"] if heritage >= 0 else None,
-                "history": [],
+                "port": bool(row.get("port")), "history": [],
             })
+        self._set_harbours()
         # Roads: each a chain of parcels; an edge between two parcels on one.
         self.roads: List[Dict[str, Any]] = []
         self.road_edges: Dict[Tuple[int, int], int] = {}
@@ -277,6 +278,32 @@ class Engine:
             if town["parcel"] == parcel and town["alive"] and best is None:
                 best = town
         return best["name"] if best else ""
+
+    def _set_harbours(self) -> None:
+        """A parcel has a harbour while a port town stands in it.
+
+        The saved world's ports open the run's harbours; one closes with the
+        last port town in its parcel, abandoned or sacked, and reopens if a pin
+        refounds it. A town founded during the run stands at its parcel's
+        centre, not on a known shore, and opens none.
+        """
+        harbour = np.zeros(self.P, bool)
+        for town in self.towns:
+            if town["alive"] and town.get("port") and town["parcel"] >= 0:
+                harbour[town["parcel"]] = True
+        self.harbour = harbour
+
+    def harbour_towns(self, parcels: np.ndarray) -> int:
+        """How many port towns stand in these parcels."""
+        held = set(np.asarray(parcels, np.int64).tolist())
+        return sum(1 for town in self.towns
+                   if town["alive"] and town.get("port") and town["parcel"] in held)
+
+    def _end_town(self, town: Dict[str, Any], year: int, how: str) -> None:
+        town["alive"] = False
+        town["ended"] = year
+        town["history"].append([year, how, town["name"]])
+        self._set_harbours()
 
     def seat_town(self, parcel: int) -> Optional[Dict[str, Any]]:
         candidates = [self.towns[i] for i in self.g.towns[parcel]] if parcel >= 0 else []
@@ -482,7 +509,7 @@ class Engine:
         road = np.zeros(self.P)
         for a, b in self.road_edges:
             road[a] = road[b] = 1.0
-        return self.g.trade + 0.3 * road
+        return self.g.trade_inland + HARBOUR_TRADE * self.harbour + 0.3 * road
 
     def strength(self, r: int, sums: Mapping[str, np.ndarray], *, population=None) -> float:
         realm = self.realms[r]
@@ -790,7 +817,7 @@ class Engine:
             bits.append("in high, broken country")
         if self.g.river[parcels].any():
             bits.append("on a great river")
-        if self.g.port[parcels].any():
+        if self.harbour[parcels].any():
             bits.append("with a harbour")
         return ev.cause("Geography", "; ".join(bits) + ".", "saved rainfall, seasons, relief and rivers")
 
@@ -893,10 +920,11 @@ class Engine:
                 self._strike(plague, origin, year, rng, None, None)
                 density = sums["pop"][origin] / max(sums["area"][origin], 1.0)
                 roads = sum(1 for (a, b) in self.road_edges if self.owner[a] == origin or self.owner[b] == origin)
-                harbours = int(self.g.port[self.parcels_of(origin)].sum())
+                harbours = self.harbour_towns(self.parcels_of(origin))
                 causes = [
                     ev.cause("Trade", f"{self.realms[origin]['name']} was among the world's busiest realms: "
-                                      f"{roads} mapped transport links and {harbours} harbours, {density:.1f} people per km².",
+                                      f"{roads} mapped transport links and {harbours} harbour "
+                                      f"town{'s' if harbours != 1 else ''}, {density:.1f} people per km².",
                              "realm revenue and density"),
                 ]
                 event = ev.make_event(year=year, kind="plague", title=f"{plague['name'][0].upper()}{plague['name'][1:]}",
@@ -1422,9 +1450,7 @@ class Engine:
                 if pin is not None:
                     pins_noted.append(self._pin_hit(pin, None, self._pin_text(pin)))
                     break
-                seat["alive"] = False
-                seat["ended"] = year
-                seat["history"].append([year, "sacked", seat["name"]])
+                self._end_town(seat, year, "sacked")
                 ends.append(seat["name"])
                 self.pop[p] *= 0.7
                 break
@@ -1609,7 +1635,8 @@ class Engine:
         lon, lat = float(self.g.lon[parcel]), float(self.g.lat[parcel])
         town = {"index": index, "id": f"lh{year}_{parcel}", "name": name, "names": [[year, name]], "tier": 2,
                 "parcel": int(parcel), "lon": lon, "lat": lat, "alive": True, "founded": year, "ended": None,
-                "origin": "founded", "family": realm["family"], "history": [[year, "founded", name]]}
+                "origin": "founded", "family": realm["family"], "port": False,
+                "history": [[year, "founded", name]]}
         self.towns.append(town)
         return town
 
@@ -1714,9 +1741,7 @@ class Engine:
                     self.pop[p] = max(self.pop[p], 0.55 * self.peak[p])
                     self._pin_hit(pin, None, self._pin_text(pin))
                     continue
-                town["alive"] = False
-                town["ended"] = year
-                town["history"].append([year, "abandoned", town["name"]])
+                self._end_town(town, year, "abandoned")
                 shocks = self._town_shocks(owner, p, year)
                 self.events.append(ev.make_event(
                     year=year, kind="town_abandoned", title=f"{town['name']} is abandoned", subject=town["id"],
@@ -1805,6 +1830,7 @@ class Engine:
             town["alive"] = True
             town["ended"] = None
             town["history"].append([year, "refounded", town["name"]])
+            self._set_harbours()
         owner = int(self.owner[p])
         if owner >= 0 and self.realms[owner]["capital"] == p and self.parcels_of(owner).size <= 1:
             # The settlement is the whole of a realm: the realm is renamed in effect.
@@ -1922,6 +1948,7 @@ class Engine:
         self.anom = np.asarray(state["anom"], np.float64)
         self.realms = state["realms"]
         self.towns = state["towns"]
+        self._set_harbours()
         self.roads = state["roads"]
         self.road_edges = {(int(a), int(b)): int(i) for a, b, i in state["road_edges"]}
         self.changes = state["changes"]

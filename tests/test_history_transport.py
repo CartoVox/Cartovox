@@ -62,6 +62,33 @@ def test_a_distant_recorded_lane_connects_only_its_named_landings_in_every_consu
     assert ground.recorded_routes[0]['line'] == world['routes'][0]['segments'][0]
 
 
+def test_a_harbour_closes_with_the_last_port_town_in_its_parcel():
+    """Audit 3, finding 17: a port parcel kept its harbour, its trade and
+    "with a harbour" after every port town in it was abandoned or sacked."""
+    from world.history_ground import HARBOUR_TRADE
+    world = islands((50, 100))
+    ground = build_ground(world, world['seed'])
+    engine = Engine(ground, world['seed'], RunParams(), roads=ground.recorded_routes)
+    a = parcel_of(ground)['C1']
+    assert engine.harbour.tolist() == ground.port.tolist() and engine.harbour[a]
+    trade = engine.trade_now()[a]
+    assert 'with a harbour' in engine._ground_cause(np.asarray([a]))['value']
+    assert engine.harbour_towns(engine.parcels_of(0)) == 1
+    town = next(row for row in engine.towns if row['id'] == 'C1')
+    engine._end_town(town, 30, 'sacked')
+    assert not engine.harbour[a] and engine.harbour_towns(engine.parcels_of(0)) == 0
+    assert engine.trade_now()[a] == pytest.approx(trade - HARBOUR_TRADE)
+    assert 'with a harbour' not in engine._ground_cause(np.asarray([a]))['value']
+    # A town founded there later stands at the parcel's centre, on no known shore.
+    engine._found_town(40, a, engine.realms[0])
+    engine._set_harbours()
+    assert not engine.harbour[a]
+    # A checkpoint keeps it closed.
+    resumed = Engine(ground, world['seed'], RunParams(), roads=ground.recorded_routes)
+    resumed.restore(json.loads(json.dumps(engine.snapshot())))
+    assert not resumed.harbour[a] and resumed.harbour.sum() == engine.harbour.sum()
+
+
 @pytest.mark.parametrize('ends', [[], ['C1', ''], ['C1', 'missing']])
 def test_an_open_or_unassigned_sea_lane_does_not_guess_landings(ends):
     world = islands(category='sea_lanes', ends=ends)

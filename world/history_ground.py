@@ -55,6 +55,10 @@ RIVER_KM2 = 80_000.0
 PEAK_DENSITY = 30.0
 #: Suitability below this contributes no residential capacity.
 SUITABILITY_FLOOR = 0.08
+#: What a harbour adds to a parcel's trade (1.0 for every parcel, more for a
+#: great river, a market town and the resources its ground holds). ``port``
+#: is the parcel's harbour at the start: a port town stands in it.
+HARBOUR_TRADE = 0.45
 
 _NEIGHBOURS = ((-1, 0), (0, -1), (0, 1), (1, 0))
 
@@ -580,7 +584,10 @@ def build_ground(world: Mapping[str, Any], seed: int) -> Ground:
     zcols = max(1, int(round(360.0 / zone_deg)))
     zcol = np.floor((cx + 180.0) / 360.0 * zcols).astype(int) % zcols
     zone = zrow * zcols + zcol
-    trade = (1.0 + 0.45 * port + 0.25 * p_river + 0.3 * market + 0.5 * np.clip(p_resource, 0.0, 1.0))
+    # A harbour's share stays apart: Living History keeps it only while a
+    # port town stands in the parcel (history_engine.Engine.harbour).
+    trade_inland = 1.0 + 0.25 * p_river + 0.3 * market + 0.5 * np.clip(p_resource, 0.0, 1.0)
+    trade = trade_inland + HARBOUR_TRADE * port
 
     realms = []
     languages = _languages(summary)
@@ -594,7 +601,8 @@ def build_ground(world: Mapping[str, Any], seed: int) -> Ground:
     ground = Ground(
         labels=labels, shape=(H, W), step=k, radius_km=radius, area=p_area, capacity=capacity,
         food_capacity=food_capacity, suitability=suitability,
-        rain_cv=rain_cv, trade=trade, rough=rough, port=port, river=p_river, market=market,
+        rain_cv=rain_cv, trade=trade, trade_inland=trade_inland, rough=rough, port=port,
+        river=p_river, market=market,
         resource=p_resource, precip=p_precip, elevation=p_elev, seasonality=seasonality,
         lon=cx, lat=cy, seed_lonlat=(p_lon, p_lat), zone=zone, initial_owner=initial, seat=seat,
         towns=parcel_towns, neighbours=neighbours, edge_cells=pairs,
