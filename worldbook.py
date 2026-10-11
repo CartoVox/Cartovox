@@ -909,6 +909,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
         reach_km = max(PASS_FLANK_REACH_KM, 2.0 * float(grid.dlat_km))
         tally = {kind: sum(crossing(f) == kind for f in forts)
                  for kind in (ONLY_CROSSING, DEARER_CROSSING, BYPASSED, None)}
+        shared = sum(len(f.get("roads") or []) > 1 for f in forts)
         s.append(f"\n**Held passes** — {len(forts)} places where a road crosses between "
                  "higher ground. Each is a high point of a solved least-cost route that "
                  f"tops {cfg.pass_min_elev_m:,.0f} m, climbs at least "
@@ -916,11 +917,14 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                  f"rising at least {PASS_FLANK_RISE_M:,.0f} m on both sides within "
                  f"{PASS_FLANK_REACH_KM:,.0f} km; the plates put a keep on each one. "
                  "Each pass was then closed, with the ground across the road out to "
-                 f"{reach_km:,.0f} km either side of the col, and the cheapest overland "
-                 "route between the road's approaches (the road "
-                 f"{PASS_BYPASS_APPROACH_RADII * reach_km:,.0f} km either side of the col, "
-                 "or its ends where nearer) solved on the terrain cost the roads were "
-                 f"built on: {tally[ONLY_CROSSING]} {'is' if tally[ONLY_CROSSING] == 1 else 'are'} "
+                 f"{reach_km:,.0f} km either side of the col, and for every road that "
+                 "crosses the col the cheapest overland route between that road's "
+                 f"approaches (the road {PASS_BYPASS_APPROACH_RADII * reach_km:,.0f} km "
+                 "either side of the col, or its ends where nearer) solved on the terrain "
+                 "cost the roads were built on"
+                 + (f"; {shared} of the passes {'carries' if shared == 1 else 'carry'} more than "
+                    "one road, and a pass reads as the road closing it costs most" if shared else "")
+                 + f": {tally[ONLY_CROSSING]} {'is' if tally[ONLY_CROSSING] == 1 else 'are'} "
                  "the only practical crossing, with no route round for less than "
                  f"{detour_limit()} the cost; {tally[DEARER_CROSSING]} "
                  f"{'has' if tally[DEARER_CROSSING] == 1 else 'have'} a dearer alternative; "

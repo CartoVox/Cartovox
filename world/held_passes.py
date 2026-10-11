@@ -6,10 +6,12 @@ that attribution on each pass (``range``, the range's feature id, or None)
 when it measures the ranges, and the range dossier, the realm prose and the
 saved lore check all read it rather than each guessing from distances.
 
-Whether another route avoids a pass is measured when it is found
-(``Settlements._measure_crossing``) and saved on it as ``crossing``, with the
-detour's ``bypass_extra_cost`` and ``bypass_extra_length``. Every reader
-words it through :func:`crossing_text` and counts chokepoints through
+Whether another route avoids a pass is measured when it is found, for every
+recorded road over its col (``Settlements._measure_crossings``): each road's
+reading is saved in the pass's ``roads``, and the pass itself carries the
+strictest (:func:`strictest`) as ``crossing``, with that detour's
+``bypass_extra_cost`` and ``bypass_extra_length``. Every reader words it
+through :func:`crossing_text` and counts chokepoints through
 :func:`is_chokepoint`, so none of them re-derives it.
 """
 from __future__ import annotations
@@ -89,10 +91,45 @@ DEARER_CROSSING = "dearer alternative"
 BYPASSED = "easily bypassed"
 
 
+#: How hard closing a pass hits a road, the strictest highest.
+_SEVERITY = {BYPASSED: 1, DEARER_CROSSING: 2, ONLY_CROSSING: 3}
+
+
 def crossing(row: Any) -> Optional[str]:
     """A saved pass's measured crossing, or None when it was not measured."""
     value = row.get("crossing") if isinstance(row, Mapping) else None
     return value if value in (ONLY_CROSSING, DEARER_CROSSING, BYPASSED) else None
+
+
+def strictest(rows: Iterable[Mapping[str, Any]]) -> dict:
+    """A pass's own reading from its roads': the road closing it costs most.
+
+    A col one of its roads cannot go round is that road's only practical
+    crossing, however easily another road over it could; otherwise the
+    dearest detour stands for the pass. Roads that could not be measured are
+    left out, and a pass none of whose roads was measured reads None.
+    """
+    measured = [row for row in rows if crossing(row) is not None]
+    if not measured:
+        return {"crossing": None, "bypass_extra_cost": None, "bypass_extra_length": None}
+    worst = max(measured, key=lambda row: (_SEVERITY[crossing(row)],
+                                           math.inf if _extra(row) is None else _extra(row)))
+    return {key: worst.get(key) for key in ("crossing", "bypass_extra_cost", "bypass_extra_length")}
+
+
+def road_readings(row: Any) -> list:
+    """The measured readings of the roads over a saved pass (may be empty)."""
+    roads = row.get("roads") if isinstance(row, Mapping) else None
+    return [road for road in roads or [] if crossing(road) is not None]
+
+
+def _roads_over(row: Any) -> tuple[int, int]:
+    """How many measured roads cross the pass, and for how many of them it is
+    the only practical crossing; one road for a pass saved without them."""
+    roads = road_readings(row)
+    if not roads:
+        return 1, int(is_chokepoint(row))
+    return len(roads), sum(is_chokepoint(road) for road in roads)
 
 
 def is_chokepoint(row: Any) -> bool:
@@ -123,20 +160,45 @@ def _more(row: Mapping[str, Any]) -> str:
     return f"{round(extra * 100):,}% more" if extra >= 0.005 else "no more"
 
 
+def _for_roads(row: Any) -> str:
+    """Which of a chokepoint's roads it is the only practical crossing for."""
+    count, only = _roads_over(row)
+    if count <= 1:
+        return ""
+    return (f" for each of the {count} roads over it" if only == count else
+            f" for {only} of the {count} roads over it")
+
+
 def crossing_text(row: Any, *, brief: bool = False) -> str:
-    """The measured crossing in plain words; ``brief`` for a table cell."""
+    """The measured crossing in plain words; ``brief`` for a table cell.
+
+    A pass several roads cross reads as the one closing it costs most and
+    says so: how many of its roads it is the only practical crossing for, or
+    "up to" the dearest of their detours.
+    """
     kind = crossing(row)
     if kind is None:
         return "not measured" if brief else "whether another route avoids it was not measured"
+    count, only = _roads_over(row)
     if kind == ONLY_CROSSING:
-        return ONLY_CROSSING if brief else (
-            f"the only practical crossing: no overland route avoids it for less "
-            f"than {detour_limit()} the cost")
+        if brief:
+            return ONLY_CROSSING + ("" if count <= 1 else
+                                    f" for all {count} roads" if only == count else
+                                    f" for {only} of {count} roads")
+        return (f"the only practical crossing{_for_roads(row)}: no overland route avoids it "
+                f"for less than {detour_limit()} the cost")
+    more = _more(row)
+    if count > 1 and more != "no more":
+        more = f"up to {more}"
+    several = "" if count <= 1 else f" for the {count} roads over it"
     if kind == DEARER_CROSSING:
-        return (f"alternative costs {_more(row)}" if brief else
-                f"an alternative crossing costs {_more(row)}")
-    return (f"easily bypassed (alternative costs {_more(row)})" if brief else
-            f"easily bypassed: an alternative crossing costs {_more(row)}")
+        if brief:
+            return f"alternative costs {more}" + ("" if count <= 1 else f" ({count} roads)")
+        return f"an alternative crossing costs {more}{several}"
+    if brief:
+        return (f"easily bypassed (alternative costs {more}"
+                + ("" if count <= 1 else f", {count} roads") + ")")
+    return f"easily bypassed: an alternative crossing costs {more}{several}"
 
 
 def range_crossings_text(name: str, rows: Iterable[Any]) -> str:
@@ -152,15 +214,23 @@ def range_crossings_text(name: str, rows: Iterable[Any]) -> str:
              f"pass{'es' if count != 1 else ''}")
     chokepoints = sum(is_chokepoint(row) for row in rows)
     if chokepoints:
+        # A pass several roads cross is a chokepoint for the ones that cannot
+        # go round it, not necessarily for all of them.
+        one_road = all(_roads_over(row)[0] <= 1 for row in rows if is_chokepoint(row))
         if count == 1:
-            return (f"{roads}, the only practical crossing for its road: no overland "
+            its = _for_roads(rows[0]).removeprefix(" for ") or "its road"
+            return (f"{roads}, the only practical crossing for {its}: no overland "
                     f"route goes round it for less than {detour_limit()} the cost.")
         if chokepoints == count:
-            return (f"{roads}, each the only practical crossing for its road, with no "
+            its = "its road" if one_road else "at least one road over it"
+            return (f"{roads}, each the only practical crossing for {its}, with no "
                     f"overland route round for less than {detour_limit()} the cost.")
+        if one_road:
+            its = f"{'its' if chokepoints == 1 else 'their'} road{'' if chokepoints == 1 else 's'}"
+        else:
+            its = f"at least one road over {'it' if chokepoints == 1 else 'each'}"
         return (f"{roads}; {chokepoints} of them {'is' if chokepoints == 1 else 'are'} the "
-                f"only practical crossing for {'its' if chokepoints == 1 else 'their'} "
-                f"road{'' if chokepoints == 1 else 's'}, with no overland route round for "
+                f"only practical crossing for {its}, with no overland route round for "
                 f"less than {detour_limit()} the cost.")
     measured = [row for row in rows if crossing(row) is not None]
     if not measured:
@@ -175,6 +245,10 @@ def range_crossings_text(name: str, rows: Iterable[Any]) -> str:
         return (f"{roads}; another crossing avoids {which} {dearest}, and {missing} "
                 f"{'was' if missing == 1 else 'were'} not measured.")
     if count == 1:
+        several = _roads_over(rows[0])[0]
+        if several > 1:
+            dearest = (dearest if dearest == "no more" else f"up to {dearest}") + (
+                f" for the {several} roads over it")
         return (f"{roads}, but it is easily bypassed: another crossing costs {dearest}."
                 if easy else f"{roads}; going round it by another crossing costs {dearest}.")
     return (f"{roads}, but all are easily bypassed: another crossing avoids each for at "

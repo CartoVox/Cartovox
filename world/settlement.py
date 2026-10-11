@@ -49,9 +49,12 @@ PASS_FLANK_REACH_KM = 120.0
 PASS_FLANK_RISE_M = 50.0
 
 #: Whether a held pass is a chokepoint is measured, not assumed: the pass is
-#: closed and the cheapest overland route between its road's two approaches
-#: is solved on the same terrain cost and ground the roads were built on
-#: (:meth:`Settlements._measure_crossing`).
+#: closed and, for every recorded road that crosses its col, the cheapest
+#: overland route between that road's two approaches is solved on the same
+#: terrain cost and ground the roads were built on
+#: (:meth:`Settlements._measure_crossings`). The pass reads as the road it
+#: costs most: a col one road could not go round is a chokepoint however
+#: easily another road over it could.
 #:
 #: What is closed is the col's cross-section: the ground across the road at
 #: the col, along the line its flanks were sampled on, out to the flank reach
@@ -1482,8 +1485,8 @@ class Settlements:
         has land rising on both sides across it (:data:`PASS_FLANK_RISE_M`
         within :data:`PASS_FLANK_REACH_KM`), so the map marks a col the
         simulation found. A road's summit on a hillside or an open crest is
-        not one. Whether another route could avoid the pass is measured on
-        each one (:meth:`_measure_crossing`).
+        not one. Whether another route could avoid the pass is measured for
+        every road over each one (:meth:`_measure_crossings`).
         """
         cfg = self.cfg
         self.forts = []
@@ -1529,34 +1532,71 @@ class Settlements:
         return self.forts
 
     def _measure_crossings(self, crossings):
-        """Record on each held pass whether another route avoids it.
+        """Record on each held pass whether another route avoids it, for every
+        recorded road that crosses its col.
 
-        ``crossings`` pairs each pass in :attr:`forts` with its road and the
-        road cell it tops out at. The terrain cost and the passable ground are
-        the generated roads' own (:meth:`_build_generated_routes`), checked
-        once for every pass.
+        ``crossings`` pairs each pass in :attr:`forts` with the road it was
+        found on and the road cell it tops out at. The col's cross-section is
+        closed once, across that road's heading (:meth:`_closed_cross_section`),
+        and every road that passes through it from one side to the other
+        (:meth:`_roads_over`) is measured between its own approaches
+        (:meth:`_measure_crossing`). A road over the col need not be the one
+        the pass was found on: its own high point may lie elsewhere, or a pass
+        nearer than ``pass_min_separation_km`` was taken on it first. Roads
+        that share their approaches share one solve.
+
+        The pass keeps the reading of the road closing it costs most
+        (:func:`world.held_passes.strictest`), and ``roads`` lists each road's
+        own: its index in :attr:`roads`, its ``ends`` where known, and its
+        ``crossing``, ``bypass_extra_cost`` and ``bypass_extra_length``, the
+        road the pass was found on first. The terrain cost and the passable
+        ground are the generated roads' own (:meth:`_build_generated_routes`),
+        checked once for every pass.
         """
+        from .held_passes import strictest
         from .transport_routing import NativeRouter
         ground = self.land & ~np.asarray(getattr(self.hyd, "lake", False), dtype=bool)
         router = NativeRouter(ground, self.g.radius_km)
         cost = router.prepare(self._cost_field())
+        height, width = self.land.shape
+        roads = [np.column_stack([np.clip(road[:, 0], 0, height - 1),
+                                  np.mod(road[:, 1], width)]).astype(int)
+                 for road in self.roads]
+        ends = list(getattr(self, "road_ends", None) or [])
         for fort, (index, k) in zip(self.forts, crossings):
-            fort.update(self._measure_crossing(self.roads[index], k, cost, router))
+            closed, col, heading = self._closed_cross_section(roads[index], k)
+            solved = {}
+            rows = []
+            for road, at in self._roads_over(roads, closed, col, heading, (index, k)):
+                row = {"road": int(road)}
+                if road < len(ends) and ends[road]:
+                    row["ends"] = [str(end) for end in ends[road]]
+                row.update(self._measure_crossing(roads[road], at, closed, cost, router, solved))
+                rows.append(row)
+            fort.update(strictest(rows))
+            fort["roads"] = rows
+
+    def _col_heading(self, road, k):
+        """The col's unit vector and the road's ground-true heading across it."""
+        xyz = self.g.xyz
+        col = xyz[int(road[k, 0]), int(road[k, 1])]
+        before, after = road[max(0, k - 2)], road[min(len(road) - 1, k + 2)]
+        heading = xyz[after[0], after[1]] - xyz[before[0], before[1]]
+        heading = heading - float(heading @ col) * col
+        heading /= float(np.linalg.norm(heading)) or 1.0
+        return col, heading
 
     def _closed_cross_section(self, road, k):
         """The col's cross-section as a mask: the cells across the road's heading
         at the col (as its flanks were sampled) out to the flank reach either
-        side, :data:`PASS_BYPASS_CLOSED_CELLS` deep along the road."""
+        side, :data:`PASS_BYPASS_CLOSED_CELLS` deep along the road. Returns the
+        mask, the col's unit vector and the heading."""
         height, width = self.land.shape
         xyz = self.g.xyz
         cell_km = float(self.g.dlat_km)
         reach_km = max(PASS_FLANK_REACH_KM, 2.0 * cell_km)
         row = int(road[k, 0])
-        col = xyz[row, int(road[k, 1])]
-        before, after = road[max(0, k - 2)], road[min(len(road) - 1, k + 2)]
-        heading = xyz[after[0], after[1]] - xyz[before[0], before[1]]
-        heading = heading - float(heading @ col) * col
-        heading /= float(np.linalg.norm(heading)) or 1.0
+        col, heading = self._col_heading(road, k)
         # Only rows within the reach can hold any of it.
         span = int(np.ceil(reach_km / cell_km)) + 1
         top, bottom = max(0, row - span), min(height, row + span + 1)
@@ -1567,27 +1607,57 @@ class Settlements:
                                  <= PASS_BYPASS_CLOSED_CELLS * cell_km)
                               & (np.abs(offset @ np.cross(col, heading))
                                  * float(self.g.radius_km) <= reach_km))
-        return closed
+        return closed, col, heading
 
-    def _measure_crossing(self, road, k, cost, router):
-        """Can another overland route cross the high ground without this pass?
+    def _roads_over(self, roads, closed, col, heading, found):
+        """The roads that cross a closed col, as ``(road, cell)`` pairs.
 
-        The col's cross-section is closed (:meth:`_closed_cross_section`) and
-        the cheapest route between the road's approaches on either side
-        (:data:`PASS_BYPASS_APPROACH_RADII` flank reaches out, or the road's
-        ends if nearer) is solved on the roads' terrain cost and ground,
-        stopping at :data:`PASS_BYPASS_SEARCH_COST` times what the road pays
-        between them. Returns the fields the pass record gains: ``crossing``
-        (one of the held-pass classifications in world/held_passes.py, or None
-        when an approach is not open ground outside the closed cross-section),
-        and the detour's ``bypass_extra_cost`` and ``bypass_extra_length`` as
+        ``found`` is the road and cell the pass was found at, and comes first.
+        Another road crosses where it enters the closed cross-section through
+        one face and leaves it through the other: the cells either side of its
+        run inside lie beyond the closure's depth on opposite sides of the col,
+        along the found road's heading. A road that touches the cross-section
+        and turns back, ends in it or slips in past its end does not cross the
+        col. A road crosses at its cell in the cross-section nearest the col.
+        """
+        xyz = self.g.xyz
+        depth = PASS_BYPASS_CLOSED_CELLS * float(self.g.dlat_km) / float(self.g.radius_km)
+        over = [found]
+        for index, cells in enumerate(roads):
+            if index == found[0]:
+                continue
+            inside = closed[cells[:, 0], cells[:, 1]]
+            if not inside.any():
+                continue
+            points = xyz[cells[:, 0], cells[:, 1]]
+            side = (points - col) @ heading
+            run_cells = np.flatnonzero(inside)
+            for run in np.split(run_cells, np.flatnonzero(np.diff(run_cells) > 1) + 1):
+                before, after = int(run[0]) - 1, int(run[-1]) + 1
+                if (before >= 0 and after < len(cells)
+                        and min(abs(side[before]), abs(side[after])) > depth
+                        and side[before] * side[after] < 0):
+                    over.append((index, int(run[np.argmax(points[run] @ col)])))
+                    break
+        return over
+
+    def _measure_crossing(self, cells, k, closed, cost, router, solved=None):
+        """Can this road cross the high ground without the closed col?
+
+        The cheapest route between the road's approaches on either side of
+        its cell ``k`` (:data:`PASS_BYPASS_APPROACH_RADII` flank reaches out,
+        or the road's ends if nearer) is solved on the roads' terrain cost and
+        ground with the col's cross-section ``closed``, stopping at
+        :data:`PASS_BYPASS_SEARCH_COST` times what the road pays between them.
+        ``solved`` keeps the detours already found by their approaches, so
+        roads that share them share one solve. Returns ``crossing`` (one of the
+        held-pass classifications in world/held_passes.py, or None when an
+        approach is not open ground outside the closed cross-section), and the
+        detour's ``bypass_extra_cost`` and ``bypass_extra_length`` as
         fractions of the road's own between the approaches (None when no
         route was found).
         """
         from .transport_routing import path_cost, path_km
-        height, width = self.land.shape
-        cells = np.column_stack([np.clip(road[:, 0], 0, height - 1),
-                                 np.mod(road[:, 1], width)]).astype(int)
         xyz = self.g.xyz
         reach_km = max(PASS_FLANK_REACH_KM, 2.0 * float(self.g.dlat_km))
         away_km = np.arccos(np.clip(xyz[cells[:, 0], cells[:, 1]] @ xyz[cells[k, 0], cells[k, 1]],
@@ -1600,14 +1670,17 @@ class Settlements:
         first = approach(range(k - 1, -1, -1))
         last = approach(range(k + 1, len(cells)))
         start, goal = tuple(cells[first]), tuple(cells[last])
-        closed = self._closed_cross_section(cells, k)
         if not (router.mask[start] and router.mask[goal]) or closed[start] or closed[goal]:
             return {"crossing": None, "bypass_extra_cost": None, "bypass_extra_length": None}
         stretch = [tuple(cell) for cell in cells[first:last + 1]]
         own_cost = path_cost(stretch, cost, router)
         own_km = path_km(stretch, router)
-        detour = router.without(closed).solve(
-            cost, start, goal, max_cost=PASS_BYPASS_SEARCH_COST * own_cost)
+        solved = {} if solved is None else solved
+        key = (start, goal, round(own_cost, 6))
+        if key not in solved:
+            solved[key] = router.without(closed).solve(
+                cost, start, goal, max_cost=PASS_BYPASS_SEARCH_COST * own_cost)
+        detour = solved[key]
         if detour is None:
             return {"crossing": ONLY_CROSSING,
                     "bypass_extra_cost": None, "bypass_extra_length": None}

@@ -854,10 +854,12 @@ class LoreForge:
                 frontier_opening = f"The approaches toward {mountain['name']}"
                 held = int(mountain.get("held_passes") or 0)
                 choke = mountain.get("chokepoint_passes")
+                # A pass several roads cross may be the only practical
+                # crossing for some of them only.
                 measured = ("" if choke is None else
                             ", none of them measured as a chokepoint" if not choke else
                             f", {int(choke)} of them the only practical crossing for "
-                            f"{'its road' if int(choke) == 1 else 'their roads'}")
+                            f"a road over {'it' if int(choke) == 1 else 'each'}")
                 frontier_constraint = (
                     f"the mapped proximity of {mountain['name']} and the {held} held "
                     f"pass{'es' if held != 1 else ''} its roads cross{measured}" if held else

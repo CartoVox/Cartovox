@@ -10,7 +10,7 @@ import pytest
 
 from world.held_passes import (BYPASSED, DEARER_CROSSING, ONLY_CROSSING, attribute_passes,
                                crossing_text, range_crossings_text, range_passes,
-                               range_reach_km)
+                               range_reach_km, strictest)
 from world.lore import LoreForge
 from world.settlement import (PASS_BYPASS_EASY_EXTRA, PASS_BYPASS_SEARCH_COST,
                               PASS_FLANK_RISE_M, Settlements)
@@ -93,6 +93,76 @@ def test_another_col_beyond_the_closed_cross_section_is_measured_as_a_detour(gap
             else PASS_BYPASS_EASY_EXTRA < extra < PASS_BYPASS_SEARCH_COST - 1.0)
     # Going round by the farther col is longer as well as dearer.
     assert fort["bypass_extra_length"] > 0.0
+
+
+def _roads_over_one_col(gap_row):
+    """A wall with the col at row 90 and another gap at ``gap_row``. The long
+    road finds the pass; a short road crosses the same col with its places
+    near it; one road ends in the col's cross-section and one turns back in
+    it, and neither crosses."""
+    elev = _wall()
+    elev[gap_row, 99:102] = 1500.0
+    ends_in = [[90, 104], [90, 103], [90, 102], [90, 101]]
+    turns_back = [[85, 97], [86, 98], [87, 99], [88, 99], [89, 99], [90, 98], [91, 97]]
+    settle = _settlements(elev, [_east_west_road(90), _east_west_road(90, 97, 103),
+                                 ends_in, turns_back])
+    settle.road_ends = [["C1", "C2"], ["t1", "t2"], ["t3", "t4"], ["t5", "t6"]]
+    return settle
+
+
+def test_every_road_over_the_col_is_measured_and_the_pass_reads_the_dearest():
+    settle = _roads_over_one_col(87)
+    [fort] = settle.find_passes()
+    found, short = fort["roads"]
+    # The road the pass was found on reads as it did alone.
+    [alone] = _settlements(settle.elev, settle.roads[:1]).find_passes()
+    assert {key: found[key] for key in ("crossing", "bypass_extra_cost", "bypass_extra_length")} == {
+        key: alone[key] for key in ("crossing", "bypass_extra_cost", "bypass_extra_length")}
+    assert (found["road"], found["ends"], found["crossing"]) == (0, ["C1", "C2"], BYPASSED)
+    # Its places near the col, the short road loses more going round.
+    assert (short["road"], short["ends"], short["crossing"]) == (1, ["t1", "t2"], DEARER_CROSSING)
+    assert short["bypass_extra_cost"] > found["bypass_extra_cost"]
+    assert (fort["crossing"], fort["bypass_extra_cost"], fort["bypass_extra_length"]) == (
+        DEARER_CROSSING, short["bypass_extra_cost"], short["bypass_extra_length"])
+    more = round(short["bypass_extra_cost"] * 100)
+    assert crossing_text(fort) == (f"an alternative crossing costs up to {more}% more "
+                                   "for the 2 roads over it")
+    assert crossing_text(fort, brief=True) == f"alternative costs up to {more}% more (2 roads)"
+
+
+def test_a_col_one_of_its_roads_cannot_go_round_is_the_only_practical_crossing_for_it():
+    [fort] = _roads_over_one_col(83).find_passes()
+    assert [(row["road"], row["crossing"]) for row in fort["roads"]] == [
+        (0, DEARER_CROSSING), (1, ONLY_CROSSING)]
+    assert (fort["crossing"], fort["bypass_extra_cost"], fort["bypass_extra_length"]) == (
+        ONLY_CROSSING, None, None)
+    assert crossing_text(fort) == ("the only practical crossing for 1 of the 2 roads over it: "
+                                   "no overland route avoids it for less than twice the cost")
+    assert crossing_text(fort, brief=True) == "only practical crossing for 1 of 2 roads"
+    assert range_crossings_text("Gate Range", [fort]) == (
+        "Roads across [[Gate Range]] climb through 1 held pass, the only practical crossing "
+        "for 1 of the 2 roads over it: no overland route goes round it for less than twice "
+        "the cost.")
+    assert range_crossings_text("Gate Range", [fort, {**_GATE, **fort, "col": 1}]) == (
+        "Roads across [[Gate Range]] climb through 2 held passes, each the only practical "
+        "crossing for at least one road over it, with no overland route round for less "
+        "than twice the cost.")
+
+
+def test_a_pass_reads_the_strictest_of_its_measured_roads():
+    easy = {"crossing": BYPASSED, "bypass_extra_cost": 0.1, "bypass_extra_length": 0.2}
+    dear = {"crossing": DEARER_CROSSING, "bypass_extra_cost": 0.4, "bypass_extra_length": 0.3}
+    dearer = {"crossing": DEARER_CROSSING, "bypass_extra_cost": 0.9, "bypass_extra_length": 0.5}
+    only = {"crossing": ONLY_CROSSING, "bypass_extra_cost": None, "bypass_extra_length": None}
+    unmeasured = {"crossing": None, "bypass_extra_cost": None, "bypass_extra_length": None}
+    assert strictest([easy, dearer, dear, unmeasured]) == dearer
+    assert strictest([dearer, only, easy]) == only
+    assert strictest([unmeasured]) == strictest([]) == unmeasured
+    pass_ = {**easy, "roads": [easy, {**easy, "bypass_extra_cost": 0.004}]}
+    assert crossing_text({**pass_, "bypass_extra_cost": 0.004}) == (
+        "easily bypassed: an alternative crossing costs no more for the 2 roads over it")
+    assert crossing_text(pass_, brief=True) == (
+        "easily bypassed (alternative costs up to 10% more, 2 roads)")
 
 
 def test_a_range_that_ends_beyond_the_col_is_easily_bypassed():
@@ -212,7 +282,9 @@ def test_realm_prose_leaves_the_crossing_open_where_no_road_crosses_at_a_pass():
 @pytest.mark.parametrize("held,chokepoints,expected", [
     (2, None, "the mapped proximity of Gate Range and the 2 held passes its roads cross."),
     (2, 1, "the mapped proximity of Gate Range and the 2 held passes its roads cross, 1 of "
-           "them the only practical crossing for its road."),
+           "them the only practical crossing for a road over it."),
+    (2, 2, "the mapped proximity of Gate Range and the 2 held passes its roads cross, 2 of "
+           "them the only practical crossing for a road over each."),
     (2, 0, "the mapped proximity of Gate Range and the 2 held passes its roads cross, none "
            "of them measured as a chokepoint."),
     (0, None, "the mapped proximity of Gate Range; usable passes are not recorded"),
