@@ -7,6 +7,7 @@ balances, watershed termini, and directed river reaches.
 
 from __future__ import annotations
 
+from functools import lru_cache
 import os
 from typing import Any
 
@@ -329,6 +330,23 @@ def saved_course_reaches(graph: dict | None) -> dict[int, list[list[int]]]:
 
     return {int(row["rank"]) - 1: [chain(int(index)) for index in reversed(row.get("main_rivers") or [])]
             for row in rows if isinstance(row, dict) and isinstance(row.get("rank"), int)}
+
+
+@lru_cache(maxsize=8)
+def _course_reaches_at(path: str, stamp: tuple) -> dict[int, list[list[int]]]:
+    from .manifest import read_json
+    return saved_course_reaches(read_json(path, {}) or {})
+
+
+def saved_course_reaches_of(world_dir: str) -> dict[int, list[list[int]]]:
+    """:func:`saved_course_reaches` of a saved world's graph, read once per
+    graph file (keyed by its stamp, world/freshness.stat_stamp, so a rebuilt
+    world is read afresh). The graph of a default-size world is several
+    megabytes; a sheet drawn again, or drawn in another format, reads it
+    only for this. The result is shared: read it, never change it."""
+    from .freshness import stat_stamp
+    path = os.path.realpath(os.path.join(world_dir, "hydrology_graph.json"))
+    return _course_reaches_at(path, tuple(stat_stamp(path)))
 
 
 def saved_main_rivers(world_dir: str, graph: dict | None = None) -> list[dict]:

@@ -407,3 +407,20 @@ def test_a_river_through_a_lake_is_named_above_and_below_it(tmp_path):
     # The stretch above the lake, a river of its own, is not named for it.
     _builder, labels = _river_labels(_river_world(tmp_path / "apart", through_lake=False))
     assert [label.text for label in labels] == ["Long Water"]
+
+
+def test_the_saved_river_courses_are_read_once_per_graph_file(tmp_path):
+    """The vector sheet reads the graph's river courses once per saved file,
+    not once per sheet, and again once the file is replaced."""
+    from world import hydrology_export
+    joined = _river_world(tmp_path / "joined", through_lake=True)
+    hydrology_export._course_reaches_at.cache_clear()
+    for _ in range(3):
+        _river_labels(joined)
+    assert hydrology_export._course_reaches_at.cache_info().misses == 1
+    graph = json.loads((tmp_path / "joined" / "hydrology_graph.json").read_text())
+    graph["river_courses"] = [{"rank": 1, "main_rivers": [0]}, {"rank": 2, "main_rivers": [1]}]
+    (tmp_path / "joined" / "hydrology_graph.json").write_text(json.dumps(graph))
+    _builder, labels = _river_labels(joined)
+    assert hydrology_export._course_reaches_at.cache_info().misses == 2
+    assert [label.text for label in labels] == ["Long Water"]
