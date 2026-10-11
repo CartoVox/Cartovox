@@ -51,6 +51,15 @@ RETIRED_SINCE_BASELINE: dict[str, dict[str, str]] = {
     # of its own. The Updates row's one remaining action is recorded as a
     # rename, not a retirement, because finding a newer build still works.
     "controls": {
+        **{identity: (
+            "User-requested Delta V7 Create consolidation (2026-10-11): "
+            "settings remain in Describe/Advanced, output choices and "
+            "review are in Build, and seed/search actions remain in Create.")
+           for identity in (
+               "id:btn-open-checklist", "id:btn-checklist-mode", "id:btn-expert-mode",
+               "data:button:data-checklist-shortcut=shape",
+               "data:button:data-checklist-shortcut=variations",
+           )},
         "data:a:data-open-workspace=home": (
             "Author-requested desktop design (2026-10-03): the logo opens "
             "search through rail-search; Library retains its workspace button "

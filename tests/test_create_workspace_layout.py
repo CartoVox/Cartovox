@@ -4,8 +4,8 @@ One header -- the route segments, the step bar and the route's name -- over
 one stage per step: Describe (the brief at full width with its reading and
 the search beneath), Candidates (with the Import/Draw doors at its head),
 Choose and Build. Only the current step's stage is shown; a step ahead of
-the work is inert and says why. The route chooser and the guide are cards
-over the stage. Every control is the original one, moved.
+the work is inert and says why. The route chooser is a card over the stage.
+Every control is the original one, moved.
 """
 from __future__ import annotations
 
@@ -79,7 +79,7 @@ def _open(browser, *, width=1440, height=900, saved_steps=None,
       document.getElementById('create-route').classList.remove('hidden');
       document.getElementById('create-route-title').textContent =
         'Generate a new world · Writing and world building';
-      // Stand-ins for the chooser and the guide, which need the server.
+      // Stand-in for the chooser, which needs the server.
       window.switchTab = id => { window.switchedTo = id; };
       // The chooser asks two questions, the way create-routing.js does: the
       // path, then the purpose; only the second resolves the route.
@@ -116,12 +116,6 @@ def _open(browser, *, width=1440, height=900, saved_steps=None,
         tab.dataset.createShowFoundry = String(pendingPath === 'generate');
         pendingPath = null;
         document.getElementById('create-start').classList.add('hidden');
-      });
-      document.getElementById('btn-open-checklist').addEventListener('click', () => {
-        const host = document.getElementById('creation-checklist');
-        const open = host.hidden || host.classList.contains('hidden');
-        host.hidden = !open;
-        host.classList.toggle('hidden', !open);
       });
     }""", [saved_steps, reachable, path])
     page.add_script_tag(path=str(WEB / "create-workspace.js"))
@@ -312,10 +306,6 @@ def test_the_searches_and_the_starts_open_their_steps(page):
     _publish(page, "describe build", path="seed", progress="preview")
     assert _shown_stage(page) == ["build"]
     assert page.locator("#header-seed-input").is_visible()
-    # Deep Time stays exactly as it is: the start opens its own section.
-    page.locator("#create-step-describe").click()
-    page.locator("#btn-create-deep-time").click()
-    assert page.evaluate("window.switchedTo") == "history"
 
 
 def test_revealing_a_control_opens_the_stage_that_holds_it(page):
@@ -398,28 +388,29 @@ def test_describe_is_an_index_a_section_and_your_world_so_far(page):
     (1440, 900, '1'), (1280, 720, '1'),
     (1440, 900, '1.25'), (1280, 720, '1.25'),
 ])
-def test_the_search_ends_the_summary_and_the_bar(page, width, height, text_scale):
-    """Depth, alternative starts and Find share the bottom action panel.
+def test_the_search_and_candidates_share_the_left_footer(page, width, height, text_scale):
+    """Depth, a known seed and Find share the bottom action panel.
     The preview remains a reading area. All controls stay on screen."""
     page.set_viewport_size({"width": width, "height": height})
     page.evaluate("scale => document.documentElement.dataset.textScale = scale", text_scale)
     reading = page.locator("#brief-reading")
     foot = page.locator("#create-stage-describe > .create-stage-foot")
-    for control in ("brief-budget", "brief-budget-choices", "btn-create-seed-shortcut",
-                    "btn-create-deep-time"):
+    for control in ("brief-budget", "brief-budget-choices", "btn-create-seed-shortcut"):
         assert reading.locator(f"#{control}").count() == 0, control
         assert foot.locator(f"#{control}").count() == 1, control
     for control in ("btn-roll-batch",):
         assert foot.locator(f"#{control}").count() == 1, control
     assert foot.locator('#candidate-search-consequence, #candidate-search-cost').count() == 0
     stage = _rect(page, "#create-stage-describe")
-    for control in ("btn-roll-batch", "brief-budget-choices", "btn-create-seed-shortcut",
-                    "btn-create-deep-time"):
+    for control in ("btn-roll-batch", "brief-budget-choices", "btn-create-seed-shortcut"):
         box = _rect(page, f"#{control}")
         assert box["y"] >= stage["y"] and box["y"] + box["height"] <= stage["y"] + stage["height"] + 1, control
-    # Find sits under the summary; times appear only within the depth choices.
-    find, side = _rect(page, "#btn-roll-batch"), _rect(page, "#brief-reading")
-    assert find["y"] > side["y"] + side["height"] - 1
+    find = _rect(page, "#btn-roll-batch")
+    seed = _rect(page, "#btn-create-seed-shortcut")
+    depth = _rect(page, "#brief-budget-choices")
+    assert 0 <= find["x"] - (seed["x"] + seed["width"]) <= 12
+    assert depth["x"] >= find["x"] + find["width"]
+    assert foot.locator(':scope > .create-search-submit').count() == 0
     # The three choices follow the select, which stays the brief's field.
     choices = page.locator("#brief-budget-choices [role='radio']")
     assert choices.count() == 3
@@ -451,6 +442,12 @@ def test_the_search_ends_the_summary_and_the_bar(page, width, height, text_scale
     assert page.locator(status).text_content() == ""
     page.locator("#brief-thesis").fill("A warm inner sea.")
     assert page.locator(status).text_content() == ""
+    _publish(page, "describe candidates", progress="choose")
+    assert not page.locator("#btn-roll-batch").is_visible()
+    candidates = _rect(page, "#btn-create-to-candidates")
+    assert abs(candidates["x"] - find["x"]) <= 1
+    page.locator("#btn-create-to-candidates").click()
+    assert _shown_stage(page) == ["candidates"]
 
 
 @pytest.mark.parametrize('width,height,theme,scale', [
@@ -534,19 +531,16 @@ def test_tectonic_settings_open_below_the_full_width_drawing(browser, tmp_path, 
 
 
 def test_the_ways_around_the_brief_are_one_quiet_line_at_its_head(page):
-    """The guide and Reset all are ways around the sheet, not what it is
-    for: one line, quieter than the search. They carry a tone, never brass
+    """Reset all is a way around the sheet, not what it is
+    for: one line, quieter than the search. It carries a tone, never brass
     (a tester could not tell bare words were clickable). Advanced settings
     is not among them: it is the brief's own section, under Limits."""
-    guide = _rect(page, "#btn-open-checklist")
     reset = _rect(page, "#btn-reset-create-defaults")
     search = _rect(page, "#btn-roll-batch")
-    assert abs(guide["y"] - reset["y"]) < 2, "one line"
-    assert guide["x"] < reset["x"]
     assert reset["y"] < search["y"]
     assert reset["height"] <= search["height"], "secondary actions do not dominate the compact search control"
     brass = page.locator("#btn-roll-batch").evaluate("el => getComputedStyle(el).backgroundColor")
-    for control in ("btn-open-checklist", "btn-reset-create-defaults"):
+    for control in ("btn-reset-create-defaults",):
         fill = page.locator(f"#{control}").evaluate("el => getComputedStyle(el).backgroundColor")
         assert fill not in ("rgba(0, 0, 0, 0)", "transparent"), (control, "reads as a button")
         assert fill != brass, (control, "never brass")
@@ -746,19 +740,11 @@ def test_a_pending_route_governs_the_stage_so_nothing_flashes(page):
     page.evaluate("delete document.getElementById('tab-explorer').dataset.createPendingPath")
 
 
-def test_the_guide_is_a_card_that_overlays_rather_than_pushes(page):
-    before = _rect(page, "#create-stage-describe")
-    page.locator("#btn-open-checklist").click()
-    _frames(page)
-    guide = _rect(page, "#creation-checklist")
-    strip = _rect(page, "#create-contract")
-    assert page.locator("#creation-checklist").is_visible()
-    assert guide["y"] >= strip["y"] + strip["height"]
-    after = _rect(page, "#create-stage-describe")
-    assert abs(after["y"] - before["y"]) <= 1 and abs(after["height"] - before["height"]) <= 1
-    assert page.locator("#creation-checklist #create-route-steps").count() == 1
-    page.locator("#btn-open-checklist").click()
-    assert not page.locator("#creation-checklist").is_visible()
+def test_describe_has_no_setup_window_or_duplicate_deep_time_door(page):
+    assert page.locator('#creation-checklist').count() == 0
+    assert page.locator('#btn-open-checklist').count() == 0
+    assert page.locator('#btn-create-deep-time').count() == 0
+    assert page.locator('#btn-reset-create-defaults').is_visible()
 
 
 def test_compact_create_stacks_the_header_and_keeps_the_page_scrolling(browser):
@@ -773,7 +759,7 @@ def test_compact_create_stacks_the_header_and_keeps_the_page_scrolling(browser):
           '#create-steps [data-steps-for="search"] .create-step-name')]
           .map(name => name.getBoundingClientRect().width > 2)""")
         assert shown == [True, False, False]
-        for control in ("btn-open-checklist",
+        for control in ("btn-reset-create-defaults",
                         "btn-roll-batch", "btn-create-seed-shortcut"):
             box = _rect(page, f"#{control}")
             assert box["x"] >= 0 and box["x"] + box["width"] <= 390, control

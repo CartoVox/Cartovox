@@ -105,10 +105,8 @@ def test_brief_sections_and_alternate_starts_stay_direct(atlas_page, tmp_path, t
     page.locator('#btn-create-seed-shortcut').click()
     assert page.locator('#header-seed-input').evaluate('el => el === document.activeElement')
     page.locator('#create-step-describe').click()
-    page.locator('#btn-open-checklist').click()
-    assert page.locator('#btn-expert-mode').is_visible()
-    page.locator('#btn-close-checklist').click()
-    page.locator('#btn-create-deep-time').click()
+    assert page.locator('#btn-open-checklist').count() == 0
+    page.locator('.tab-btn[data-tab="history"]').click()
     page.locator('#tab-history.active').wait_for(state='visible')
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
 
@@ -145,11 +143,6 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
         '#create-route-steps [aria-label="Go to Find 12 strong matches"]').count() == 1
     assert page.locator(
         '#create-route-steps [aria-label="Go to Create Quick world"]').count() == 1
-    setup_progress = page.locator("#checklist-progress-chip").inner_text()
-    assert setup_progress.startswith("Setup · ")
-    assert "next" in setup_progress
-    assert "needed" not in setup_progress
-
     # The header is the route and the step bar, and nothing else: the seed
     # appears beside the preview and build options in the final step.
     contract = page.locator("#create-contract")
@@ -179,7 +172,7 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     assert page.locator("#candidate-search-consequence").count() == 0
     assert page.locator('#brief-budget option[data-time]').count() == 3
     assert page.locator("#btn-roll-batch").get_attribute("aria-describedby") is None
-    assert page.locator("#btn-create-deep-time").is_visible()
+    assert page.locator("#btn-create-deep-time").count() == 0
     # Depth is three choices with their times in the bottom action panel;
     # the search is the bar's one action. Both inside the screen.
     geometry = page.evaluate("""() => {
@@ -194,12 +187,6 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     assert not page.locator("#btn-roll-similar").is_visible()
     assert not page.locator("#btn-toggle-shortlist-filters").is_visible()
     assert page.locator("#seed-grid button").count() == 0
-
-    page.locator("#btn-open-checklist").click()
-    page.locator("#creation-checklist").wait_for(state="visible")
-    assert page.locator("#btn-expert-mode").is_visible()
-    page.locator("#btn-open-checklist").click()
-    page.locator("#creation-checklist").wait_for(state="hidden")
 
     page.locator("#brief-thesis").fill(
         "A warm inner sea connects rival ports beneath a glaciated north.")
@@ -318,7 +305,6 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     page.locator('.create-make-option:has(#create-make-quick)').click()
     assert not page.locator('#header-atlas-options').is_visible()
     typography = page.evaluate("""() => Object.fromEntries(Object.entries({
-      setup:'#checklist-progress-chip',
       route:'.create-route-context',
       field:'.create-seed-field > span',
       lead:'#create-build-lead',
@@ -327,7 +313,6 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
       facts:'#create-build-output',
     }).map(([name, selector]) => [name,
       parseFloat(getComputedStyle(document.querySelector(selector)).fontSize)]))""")
-    assert typography["setup"] >= 13
     assert typography["route"] >= 11
     assert typography["field"] >= 11
     assert typography["lead"] >= 18

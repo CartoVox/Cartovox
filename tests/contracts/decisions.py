@@ -269,8 +269,6 @@ CREATE = {
         # Imported maps and known seeds use this same final screen.
         "#create-stage-build": "MODE:build",
         "#composer-options": "NESTED",
-        # --- the optional setup guide ----------------------------------------
-        "#creation-checklist": "MODE:checklist",
         # --- the brief itself, its sections and their groups ---------------
         ".brief-panel": "MODE:brief",
         # Delta V5 Create reimagined (2026-10-02): the brief is seven
@@ -331,7 +329,6 @@ CREATE = {
     #: screen, or from a control reached from one.
     "mode_triggers": {
         "MODE:start": "create-route-change",
-        "MODE:checklist": "btn-open-checklist",
         # The step bar opens each step's stage; a step ahead of the work is
         # inert until the work reaches it (create-workspace.js).
         "MODE:brief": "create-step-describe",
@@ -421,16 +418,6 @@ RENAMED: dict[str, tuple[str, str]] = {
         "Delta V5 (explanations cut, 2026-10-02): the manual's closing "
         "paragraph repeated the support links in prose; the one cartovox.org "
         "link left is the Support section's button."),
-    "data:button:data-checklist-shortcut=variations": (
-        "data:button:data-checklist-shortcut=seed",
-        "Delta V5 (design audit, 2026-10-02): variations act on results and "
-        "now appear with them, so the setup guide's second direct way in is "
-        "the known-seed path, \"I have a seed\", which needs none."),
-    "checklist-shortcut:variations": (
-        "checklist-shortcut:seed",
-        "Delta V5: the setup guide's variations shortcut became \"I have a "
-        "seed\"; variations appear beside the shortlist once there are "
-        "results."),
     "label:textarea:World thesis": (
         "id:brief-thesis",
         "Delta V5 (design audit, 2026-10-02): the brief's first field is "
@@ -541,6 +528,17 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    **{name: (
+        "User-requested V7 Create consolidation: settings remain in "
+        "Describe/Advanced, output choices and review are in Build, "
+        "and Deep Time is in the top tab bar.")
+       for name in (
+           "btn-open-checklist", "btn-close-checklist", "btn-checklist-mode",
+           "btn-expert-mode", "btn-create-deep-time",
+           "id:btn-close-checklist", "id:btn-create-deep-time",
+           "checklist-shortcut:seed", "checklist-shortcut:shape", "checklist-shortcut:variations",
+           "data:button:data-checklist-shortcut=seed",
+       )},
     "id:btn-brief-review-checks": (
         "User-requested Create footer cleanup (2026-10-11): search checks "
         "remain in the right-side world panel; failed readings offer Retry there."),

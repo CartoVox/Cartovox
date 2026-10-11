@@ -1254,41 +1254,6 @@
 
         </div>
 
-        <!-- The sequence. Create used to open as a character sheet: a recipe,
-             a seed and 288 controls behind one button, with nothing to say
-             what order to do them in or when you were done. Every control it
-             shows still lives where it always did — Expert view is the same
-             dense sheet, unchanged. Summoned from the contract, not standing. -->
-        <div id="creation-checklist" class="creation-checklist hidden"
-             role="region" aria-label="Creation checklist" hidden>
-          <header class="checklist-head">
-            <div>
-              <span class="eyebrow">Optional setup guide</span>
-              <strong id="checklist-progress">Setup steps</strong>
-            </div>
-            <div class="checklist-shortcuts" aria-label="Go directly to world controls">
-              <button type="button" class="btn btn-ghost btn-sm"
-                      data-checklist-shortcut="shape">Planet &amp; geography</button>
-              <!-- Variations act on results, so they wait for them beside
-                   the shortlist; the guide's other direct way in is the
-                   known-seed path, which needs none. -->
-              <button type="button" class="btn btn-ghost btn-sm"
-                      data-checklist-shortcut="seed">I have a seed</button>
-            </div>
-            <div class="checklist-modes" role="group" aria-label="Setup view">
-              <button type="button" id="btn-checklist-mode"
-                      class="pill-btn" aria-expanded="false"
-                      aria-controls="checklist-steps">Show guide</button>
-              <button type="button" id="btn-expert-mode"
-                      class="pill-btn" aria-pressed="false">Expert view</button>
-            </div>
-            <button type="button" id="btn-close-checklist" class="icon-btn checklist-close"
-                    data-panel-close aria-label="Close setup guide"
-                    title="Close (Esc)"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
-          </header>
-          <ol id="checklist-steps" class="checklist-steps"></ol>
-        </div>
-
         <div class="create-workspace" id="create-workspace">
 
           <div class="foundry-layout" id="create-foundry">
@@ -1305,10 +1270,6 @@
               <p>Start with your idea. Keep the defaults or refine any section.</p>
             </div>
             <div class="create-stage-tools">
-              <button type="button" id="btn-open-checklist"
-                      class="btn btn-ghost btn-sm" aria-expanded="false"
-                      aria-controls="creation-checklist"
-              ><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span id="checklist-progress-chip">Setup guide</span></button>
               <button type="button" id="btn-reset-create-defaults"
                       class="btn btn-ghost btn-sm"
                       title="Return every Create input to its default"
@@ -1851,22 +1812,19 @@
                      aria-labelledby="brief-budget-label"></div>
                 <select id="brief-budget" class="search-depth-native" aria-labelledby="brief-budget-label" aria-hidden="true" tabindex="-1"><option value="24" data-time="20 s">Quick</option><option value="36" data-time="25 s" selected>Thorough</option><option value="72" data-time="50 s">Deep</option></select>
               </div>
-              <!-- The two other ways in: a seed already known (step 3 with
-                   its seed field), and Deep Time, unchanged. -->
+              <!-- The left action searches first, then opens saved candidates.
+                   A known seed opens Build; Deep Time is in the tab bar. -->
               <div class="candidate-search-commit">
                 <button type="button" id="btn-create-seed-shortcut"
                         class="text-btn create-seed-shortcut"><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg>I have a seed</button>
-                <button type="button" id="btn-create-deep-time"
-                        class="text-btn create-seed-shortcut"
-                        data-tip="Simulate plate history first, then keep an era"><svg class="icon" aria-hidden="true"><use href="#i-brief-tectonics"/></svg>Start from Deep Time</button>
+                <div class="create-search-submit">
+                  <button id="btn-roll-batch" class="btn btn-ghost">
+                    <svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg> Find 12 strong matches
+                  </button>
+                </div>
                 <button type="button" id="btn-create-to-candidates" class="text-btn create-stage-next"
                         data-create-go="candidates" hidden>Candidates →</button>
               </div>
-            </div>
-            <div class="create-search-submit">
-              <button id="btn-roll-batch" class="btn btn-ghost">
-                <svg class="icon"><use href="#i-dice"/></svg> Find 12 strong matches
-              </button>
             </div>
           </div>
           </div>
@@ -2323,6 +2281,7 @@
                      role="status" aria-live="polite"></p>
                   <div id="create-generation-preflight" class="create-generation-preflight hidden"
                        role="status" aria-live="polite"></div>
+                  <div id="create-build-review" class="create-build-review" aria-live="polite"></div>
                 </details>
               </aside>
             </div>

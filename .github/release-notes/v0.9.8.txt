@@ -7,6 +7,12 @@ recorded here before Delta V7 is released.
 
 ## Interface and navigation
 
+- **A simpler Create flow.** One left footer action starts the search or
+  opens saved Candidates; Search again stays with the results. Deep Time
+  uses its top tab. The separate Setup guide is removed: world settings
+  remain in Describe and Advanced, while Build keeps generation and atlas
+  choices and adds changed-setting, expected-output and incompatibility
+  reviews to Run details. Time and memory estimates still refresh there.
 - **Create's route summary sits at the right edge.** The selected starting
   path and purpose sit close beside Change at the toolbar's right margin.
   The redundant question-mark control is removed from this toolbar; build

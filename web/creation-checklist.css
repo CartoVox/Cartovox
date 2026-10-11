@@ -437,3 +437,9 @@
   color: var(--accent-hi); box-shadow: inset 0 -2px 0 var(--accent-line);
 }
 }
+@layer workspaces {
+  .create-build-review { display: grid; gap: var(--space-3); margin-top: var(--space-3); color: var(--ink-2); font-size: var(--text-sm); }
+  .create-build-review h4 { margin: 0 0 var(--space-1); color: var(--ink); font: 600 var(--text-sm)/1.3 var(--sans); }
+  .create-build-review p { margin: 0; }
+  .create-build-review ul { margin: 0; padding-left: var(--space-4); display: grid; gap: var(--space-1); }
+}

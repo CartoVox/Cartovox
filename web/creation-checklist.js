@@ -29,7 +29,7 @@
       const fetch = context.fetch || (async () => ({
         ok: false,
         status: 503,
-        json: async () => ({ error: 'The setup guide is unavailable.' }),
+        json: async () => ({ error: 'Run details are unavailable.' }),
       }));
       const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
       const cssId = context.cssId || (value => String(value));
@@ -143,7 +143,7 @@
       }
 
       async function loadCreationChecklist() {
-        if (!node('creation-checklist') || disposed) return;
+        if (!node('create-generation-preflight') || disposed) return;
         if (checklist.pending) {
           checklist.refreshQueued = true;
           return;
@@ -162,21 +162,21 @@
             payload = await response.json();
           } catch (_error) {
             if (response.ok) {
-              throw new Error('The setup guide returned unreadable data.');
+              throw new Error('Run details returned unreadable data.');
             }
           }
           if (!response.ok) {
             throw new Error(payload.error
-              || `The setup guide request failed (${response.status}).`);
+              || `The run details request failed (${response.status}).`);
           }
           if (!payload || !Array.isArray(payload.steps)) {
-            throw new Error('The setup guide returned incomplete data.');
+            throw new Error('Run details returned incomplete data.');
           }
           if (version === loadVersion && !disposed) checklist.plan = payload;
         } catch (error) {
           if (version === loadVersion && !disposed) {
             checklist.error = error?.message
-              || 'The setup guide could not be loaded.';
+              || 'Run details could not be loaded.';
           }
         } finally {
           if (version !== loadVersion || disposed) return;
@@ -190,6 +190,12 @@
       }
 
       function renderCreationChecklist() {
+        // Run estimates and review belong to Build, independent of the
+        // retired Setup window or any saved state from that window.
+        if (checklist.plan) {
+          renderGenerationPreflight(checklist.plan.preflight, checklist.plan.choices);
+        }
+        renderBuildReview();
         const host = node('creation-checklist');
         const list = node('checklist-steps');
         if (!host || !list) return;
@@ -238,8 +244,6 @@
           return;
         }
 
-        renderGenerationPreflight(
-          checklist.plan.preflight, checklist.plan.choices);
         const steps = checklist.plan.steps || [];
         const done = (checklist.plan.answered || []).length;
         const blocking = checklist.plan.blocking || [];
@@ -593,6 +597,34 @@
           </div>`;
       }
 
+      function renderBuildReview() {
+        const host = node('create-build-review');
+        if (!host) return;
+        if (checklist.error) {
+          host.innerHTML = `<p role="alert">Run details could not be refreshed.
+            ${escapeHtml(checklist.error)}</p><button type="button"
+            id="btn-retry-build-review" class="text-btn">Try again</button>`;
+          host.querySelector?.('#btn-retry-build-review')?.addEventListener(
+            'click', loadCreationChecklist);
+          return;
+        }
+        if (!checklist.plan) {
+          host.textContent = 'Loading run details…';
+          return;
+        }
+        const names = Object.keys(collectSettingsOverrides());
+        const deep = names.filter(name => state.settingsHelp?.[name]?.cost?.id === 'deep');
+        const plan = checklist.plan;
+        host.innerHTML = `<section><h4>Changed settings</h4><p>${names.length
+          ? `${names.length} changed · ${deep.length} affecting the physical simulation.`
+          : 'The preset settings are unchanged.'}</p></section>
+          <section><h4>Expected outputs</h4><ul>${(plan.outputs || []).map(output =>
+            `<li><strong>${escapeHtml(output.name)}</strong> · ${escapeHtml(output.detail)}</li>`
+          ).join('')}</ul></section>${(plan.exclusions || []).length
+          ? `<section><h4>Incompatible choices</h4><ul>${plan.exclusions.map(row =>
+            `<li>${escapeHtml(row.text)}</li>`).join('')}</ul></section>` : ''}`;
+      }
+
       function wireChecklistStep(list) {
         list.querySelectorAll?.('[data-step-toggle]').forEach(button => {
           button.addEventListener('click', () => {
@@ -658,7 +690,7 @@
 
       function setupCreationChecklist() {
         if (initialized) return true;
-        if (!node('creation-checklist')) return false;
+        if (!node('create-generation-preflight')) return false;
         initialized = true;
         disposed = false;
         readChecklistState();
@@ -766,6 +798,7 @@
         renderChecklistSettings,
         renderChecklistField,
         renderChecklistReview,
+        renderBuildReview,
         wireChecklistStep,
         scheduleChecklistRefresh,
         setChecklistOpen,

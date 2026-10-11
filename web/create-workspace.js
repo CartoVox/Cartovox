@@ -22,7 +22,7 @@
    only owners of state. The two doors the settings sheet used to keep (an
    existing map, a blank canvas) and the import workshop live at the head of
    the Candidates stage, which is the Import/Draw path's own stage. The
-   route chooser and the setup guide are cards over the stage. */
+   route chooser is a card over the stage. */
 (function attachAtlasCreateWorkspace(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -332,15 +332,8 @@
 
         contract.insertBefore(strip, contract.firstChild);
 
-        // The step chain belongs with the guide it summarises. It keeps its
-        // id and handlers.
-        const steps = node('create-route-steps');
-        const checklist = node('creation-checklist');
-        if (steps && checklist) {
-          const head = element('div', 'create-guide-route');
-          head.appendChild(steps);
-          checklist.insertBefore(head, checklist.firstChild);
-        }
+        // The numbered step bar is the visible route navigation; the legacy
+        // route summary stays in its hidden source container.
         if (route) route.classList.add('create-route-emptied');
         return true;
       }
@@ -525,6 +518,11 @@
           const target = button.dataset.createGo;
           button.hidden = detour || !STEPS[family].includes(target) || !reachable.has(target);
         }
+        // One left-hand action: search before results exist, then open them.
+        // Searching again belongs on Candidates.
+        const search = doc.querySelector?.('.create-describe-foot .create-search-submit');
+        const candidates = node('btn-create-to-candidates');
+        if (search) search.hidden = Boolean(candidates && !candidates.hidden);
       }
 
       function renderSteps() {
@@ -783,9 +781,6 @@
             want('build', 'own');
           }
         });
-        // Deep Time stays exactly as it is: a start, on its own section.
-        listen(node('btn-create-deep-time'), 'click',
-          () => context.switchTab?.('history'));
         if (win.MutationObserver && stepBar) {
           stepObserver = new win.MutationObserver(renderSteps);
           stepObserver.observe(stepBar, {

@@ -335,18 +335,17 @@ def test_every_step_routes_somewhere_that_exists():
             f"{row['id']} points at {row['element']}, which is not in the markup"
 
 
-def test_the_checklist_markup_and_stylesheet_are_present():
+def test_setup_is_consolidated_into_describe_and_build():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     with open(os.path.join(root, "web", "index.html"), encoding="utf-8") as h:
         markup = h.read()
-    assert 'id="creation-checklist"' in markup
-    assert 'id="checklist-steps"' in markup
+    assert 'id="creation-checklist"' not in markup
+    assert 'id="checklist-steps"' not in markup
     assert "creation-checklist.css" in markup
-    assert 'data-checklist-shortcut="shape"' in markup
-    assert 'data-checklist-shortcut="seed"' in markup
+    assert 'id="create-build-review"' in markup
+    assert 'id="create-generation-preflight"' in markup
     assert 'id="create-tuning"' in markup
-    # Expert view is preserved, not replaced.
-    assert 'id="btn-expert-mode"' in markup
+    assert 'id="btn-expert-mode"' not in markup
     assert 'id="settings-body"' in markup
 
 

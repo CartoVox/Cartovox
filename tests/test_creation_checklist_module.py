@@ -40,7 +40,7 @@ def _run(script):
         'preflight-notices','header-preset-select','header-atlas',
         'header-atlas-quality','header-atlas-label-output','header-atlas-world',
         'header-atlas-continents','header-atlas-regions','btn-open-checklist',
-        'create-start'];
+        'create-start','create-build-review'];
       const nodes=Object.fromEntries(ids.map(id=>[id,node(id)]));
       nodes['creation-checklist'].hidden=true;
       nodes['create-start'].classList.add('hidden');
@@ -164,6 +164,45 @@ def test_successful_load_renders_progress_preflight_and_all_steps():
     assert result["stored"] is True
     assert result["choices"]["quick"]["time"] == "1–2 min"
     assert "Free disk" in result["preflight"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_build_review_and_costs_refresh_without_a_setup_window():
+    result = _run("""
+      delete nodes['creation-checklist'];delete nodes['checklist-steps'];
+      delete nodes['btn-open-checklist'];
+      const controller=checklistModule.create({...base,fetch:async()=>({
+        ok:true,json:async()=>({...plan,outputs:[{name:'Maps <script>',detail:'Saved & portable'}],
+          exclusions:[{text:'Clashing <choices>'}]})})});
+      const initialized=controller.setupCreationChecklist();
+      await new Promise(resolve=>setImmediate(resolve));
+      process.stdout.write(JSON.stringify({initialized,
+        stored:state.createPreflight===plan.preflight,
+        costs:state.createMakeChoices,review:nodes['create-build-review'].innerHTML}));
+      controller.dispose();
+    """)
+    assert result["initialized"] is True
+    assert result["stored"] is True
+    assert result["costs"]["quick"]["time"] == "1–2 min"
+    assert "1 changed · 1 affecting the physical simulation" in result["review"]
+    assert "Maps &lt;script&gt;" in result["review"]
+    assert "Saved &amp; portable" in result["review"]
+    assert "Clashing &lt;choices&gt;" in result["review"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_failed_build_review_keeps_previous_costs_and_offers_retry():
+    result = _run("""
+      delete nodes['creation-checklist'];delete nodes['checklist-steps'];
+      state.createPreflight=plan.preflight;
+      const controller=checklistModule.create(base);
+      await controller.loadCreationChecklist();
+      process.stdout.write(JSON.stringify({stored:state.createPreflight===plan.preflight,
+        review:nodes['create-build-review'].innerHTML}));
+    """)
+    assert result["stored"] is True
+    assert "Run details could not be refreshed" in result["review"]
+    assert 'id="btn-retry-build-review"' in result["review"]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

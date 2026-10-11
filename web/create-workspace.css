@@ -130,6 +130,8 @@ body.create-workspace-ready {
   font: 500 var(--text-sm)/1.2 var(--sans);
 }
 
+:where(body.create-workspace-ready) #tab-explorer .create-search-submit[hidden] { display: none; }
+
 /* The route's explanation is a note that opens under its own control. */
 :where(body.create-workspace-ready) #tab-explorer .create-strip-route > #create-route-detail:not([hidden]) {
   position: absolute;
@@ -4178,7 +4180,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   :where(body.create-workspace-ready) #tab-explorer .create-search-options > .candidate-search-commit {
     display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); flex-basis: 100%;
   }
-  :where(body.create-workspace-ready) #tab-explorer .create-search-options .create-stage-next { margin-left: auto; }
+  :where(body.create-workspace-ready) #tab-explorer .create-search-options .create-stage-next { margin-left: 0; }
   :where(body.create-workspace-ready) #tab-explorer .create-describe-foot .search-budget {
     display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2);
   }
@@ -4361,13 +4363,13 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }
-  /* Find stays aligned at the end of the compact footer. */
+  /* Search and the saved-candidates link share the left footer position. */
   :where(body.create-workspace-ready) #tab-explorer .create-search-submit {
     display: grid;
     flex: 0 1 auto;
     gap: var(--space-1);
     min-width: 0;
-    justify-items: end;
+    justify-items: start;
   }
   :where(body.create-workspace-ready) #tab-explorer .thesis-pending-note {
     color: var(--ink-2);
@@ -4386,10 +4388,6 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     :where(body.create-workspace-ready) #tab-explorer .create-describe-foot #btn-roll-batch {
       min-height: 44px;
       height: auto;
-    }
-    :where(body.create-workspace-ready) #tab-explorer .create-search-submit {
-      flex: 1 1 100%;
-      justify-items: stretch;
     }
   }
 }

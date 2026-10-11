@@ -610,17 +610,10 @@ def test_the_ask_lives_on_the_edge_and_the_answer_owns_the_canvas():
         assert control in answer, f"{control} is about the answer, not the ask"
 
 
-def test_moving_the_query_did_not_strand_the_shortcut_into_it():
-    """The setup guide's "Planet & geography" button reveals `create-tuning`.
-
-    `revealControl` finds by id and opens every disclosure on the way, so the
-    move is safe -- but only while that is still how it is reached.
-    """
-    shortcut = CREATION_CHECKLIST[CREATION_CHECKLIST.index(
-        "data-checklist-shortcut"):]
-    shortcut = shortcut[:shortcut.index("});")]
-    assert "'create-tuning'" in shortcut
-    assert "revealControl?.(" in shortcut
+def test_planet_and_geography_are_reached_from_describe():
+    assert 'id="brief-tab-planet"' in INDEX
+    assert 'id="create-tuning"' in INDEX
+    assert 'data-checklist-shortcut' not in INDEX
 
 
 def test_the_world_option_sits_with_the_world_not_the_route():
@@ -637,7 +630,7 @@ def test_the_world_option_sits_with_the_world_not_the_route():
     brief_end = INDEX.index('</section>', brief_start)
     rail = INDEX[brief_start:brief_end]
     route = INDEX[INDEX.index('<div id="create-route"'):
-                  INDEX.index('<div id="creation-checklist"')]
+                  INDEX.index('<div class="create-workspace" id="create-workspace"')]
     assert 'id="domestication-intent"' in rail
     assert 'id="domestication-intent"' not in route
     # The route still decides whether it is shown at all.
@@ -661,7 +654,7 @@ def test_the_way_to_an_existing_map_is_a_segment_not_a_link():
     assert "paths: Object.freeze(['import', 'draw'])" in shell
     assert "'terrain-heightfield-file': 'import'" in shell
     route = INDEX[INDEX.index('<div id="create-route"'):
-                  INDEX.index('<div id="creation-checklist"')]
+                  INDEX.index('<div class="create-workspace" id="create-workspace"')]
     assert 'data-capability-task="import_map"' not in route
 
 
@@ -699,10 +692,10 @@ def test_the_setup_bands_read_as_one_region():
     contract on two lines. Since the Delta V5 step shell they live on the
     steps they decide -- the generation contract is the Build stage -- and
     the header holds only where the author is going and how far they are.
-    The optional guide is still a separately summoned region below it.
+    Build holds the run review; Describe holds the world settings.
     """
     contract = INDEX[INDEX.index('<div id="create-contract"'):]
-    contract = contract[:contract.index('id="creation-checklist"')]
+    contract = contract[:contract.index('id="create-workspace"')]
     assert 'id="create-route"' in contract
     assert 'id="create-steps"' in contract
     assert 'class="create-toolbar"' not in contract
@@ -732,67 +725,16 @@ def test_one_readable_label_spec_for_the_whole_workspace():
     assert "color: var(--ink-2)" in colour
 
 
-def test_the_setup_guide_is_summoned_and_says_where_you_are():
-    """44px of band on every visit to show a progress line and four buttons.
-
-    Retired as a band, kept as a mode. The progress it reported is now the
-    label on the control that opens it, so nothing it said is gone, and every
-    control it held is one click away instead of zero.
-    """
-    # The guide checks the brief's decisions, so its control heads the
-    # Describe stage, beside Reset all and Advanced settings.
-    head = INDEX[INDEX.index('<div id="create-stage-describe"'):]
-    head = head[:head.index('</header>')]
-    assert 'id="btn-open-checklist"' in head
-    assert 'aria-controls="creation-checklist"' in head
-    assert 'id="checklist-progress-chip"' in head
-    # The band no longer stands.
-    assert 'role="region" aria-label="Creation checklist" hidden' in INDEX
-
-    body = CREATION_CHECKLIST[CREATION_CHECKLIST.index(
-        "function setChecklistOpen"):]
-    body = body[:body.index("function syncChecklistChip")]
-    assert "host.hidden = !open" in body
-    assert "host.classList.toggle('hidden', !open)" in body
-    assert "aria-expanded" in body
-
-    # The route-bar control must reveal the guide itself in one click. A
-    # compact header with another "Show guide" button is not a working setup
-    # guide from the author's point of view.
-    setup = CREATION_CHECKLIST[CREATION_CHECKLIST.index(
-        "function setupCreationChecklist"):]
-    setup = setup[:setup.index("listen(node('btn-checklist-mode')")]
-    assert "checklist.compact = false" in setup
-    assert setup.index("renderCreationChecklist()") < setup.index(
-        "setChecklistOpen(opening)")
-
-    # A slow or failed native checklist request must not turn the inner mode
-    # button into a no-op. Chrome state is rendered before plan availability
-    # is checked, and the failure offers a visible recovery action.
-    render = CREATION_CHECKLIST[CREATION_CHECKLIST.index(
-        "function renderCreationChecklist"):]
-    render = render[:render.index("function dismissPreflightNotice")]
-    assert render.index("'is-compact'") < render.index(
-        "if (!checklist.plan)")
-    assert 'id="btn-retry-checklist"' in render
-    assert "checklist.error" in render
-    loader = CREATION_CHECKLIST[CREATION_CHECKLIST.index(
-        "async function loadCreationChecklist"):]
-    loader = loader[:loader.index("function renderCreationChecklist")]
-    assert "if (!response.ok)" in loader
-    assert "renderCreationChecklist();" in loader
-
-    # The count has to reach the chip, or retiring the band costs a glance.
-    planned = CREATION_CHECKLIST[CREATION_CHECKLIST.index(
-        "const steps = checklist.plan.steps || [];"):]
-    render = planned[planned.index(
-        "const chip = node('checklist-progress-chip')"):]
-    render = render[:render.index("\n  }")]
-    # Both branches, ready and not: the count is the point of the label, and
-    # an assertion that only reads one of them passes while half the states
-    # say nothing.
-    assert render.count("Setup ·") == 2
-    assert render.count("${done}/${steps.length}") == 2
+def test_setup_review_is_integrated_into_build():
+    assert 'id="creation-checklist"' not in INDEX
+    assert 'id="btn-open-checklist"' not in INDEX
+    assert 'id="btn-create-deep-time"' not in INDEX
+    build = INDEX[INDEX.index('<div id="create-stage-build"'):]
+    assert build.index('id="create-cost-details"') < build.index('id="create-build-review"')
+    assert 'id="brief-tab-advanced"' in INDEX
+    assert 'function renderBuildReview()' in CREATION_CHECKLIST
+    assert 'Expected outputs' in CREATION_CHECKLIST
+    assert 'Incompatible choices' in CREATION_CHECKLIST
 
 
 def test_retiring_the_band_did_not_retire_the_cost_strip():
@@ -802,7 +744,7 @@ def test_retiring_the_band_did_not_retire_the_cost_strip():
     render = CREATION_CHECKLIST[CREATION_CHECKLIST.index(
         "function renderCreationChecklist"):]
     render = render[:render.index("function dismissPreflightNotice")]
-    assert "renderGenerationPreflight(\n          checklist.plan.preflight, checklist.plan.choices)" in render
+    assert "renderGenerationPreflight(checklist.plan.preflight, checklist.plan.choices)" in render
     before = render.index("renderGenerationPreflight")
     assert "host.hidden" not in render[:before], (
         "the preflight must not be gated on the guide being visible")

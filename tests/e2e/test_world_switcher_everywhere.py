@@ -142,15 +142,14 @@ def _advanced(atlas_page):
     atlas_page.page.locator("#brief-section-advanced").wait_for(state="visible")
 
 
-def _setup_checklist(atlas_page):
+def _build_review(atlas_page):
     page = atlas_page.page
     _open_create(atlas_page)
-    # Since 2026-10-07 the Setup guide button is disabled while the start
-    # questions are asked; an author answers or skips them first.
     if page.locator("#create-start").is_visible():
         page.locator("#create-start-skip").click()
-    page.locator("#btn-open-checklist").click()
-    page.locator("#creation-checklist").wait_for(state="visible")
+    page.locator("#btn-create-seed-shortcut").click()
+    page.locator("#create-cost-details > summary").click()
+    page.locator("#create-build-review").wait_for(state="visible")
 
 
 def _preview(atlas_page):
@@ -217,7 +216,7 @@ SURFACES = {
     "create-deep-time": lambda p: _open_create(p, "history"),
     "create-compare": _compare,
     "create-advanced-settings": _advanced,
-    "create-setup-checklist": _setup_checklist,
+    "create-build-review": _build_review,
     "create-seed-preview": _preview,
     "world-map": _world,
     "world-panel": lambda p: (_world(p), p.open_world_panel()),
