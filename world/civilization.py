@@ -16,7 +16,7 @@ but it produces broad settlement rather than a hearth.
 import numpy as np
 
 from .sphere import jump_flood_distance, smoothstep, normalize
-from .biomes import BIOME_INDEX
+from .biomes import BIOME_INDEX, BIOME_NAMES
 
 
 CRADLE_TYPES = [
@@ -37,6 +37,37 @@ COLD_MARGIN = "cold margin / hunting and herding"
 #: draws tundra, polar desert and ice at, and below which the species ranges
 #: seldom grow grain.
 POLAR_WARMEST_C = 10.0
+
+#: The biome classes the map draws on that side of the line.
+POLAR_BIOMES = ("tundra", "polar_desert", "ice_cap")
+_POLAR_IDS = frozenset(BIOME_INDEX[key] for key in POLAR_BIOMES)
+_POLAR_NAMES = frozenset(BIOME_NAMES[BIOME_INDEX[key]] for key in POLAR_BIOMES)
+
+
+def too_cold_to_farm(warmest_c, biome=None) -> bool:
+    """Whether a site is too cold to ripen a crop.
+
+    Where no month reaches ``POLAR_WARMEST_C``, or where the biome map draws
+    the site as tundra, polar desert or ice. The two are the same line, but
+    the map's smoothing gives a lone cell its neighbours' class, so a site a
+    few tenths of a degree warmer than its tundra surroundings is drawn as
+    tundra; the readers (the settlement kind, its goods and its city plan)
+    must not call that farmland while the map and the dossier call it
+    tundra. ``biome`` is a biome id or its display name ("Tundra").
+    """
+    try:
+        if warmest_c is not None and float(warmest_c) < POLAR_WARMEST_C:
+            return True
+    except (TypeError, ValueError):
+        pass
+    if biome is None:
+        return False
+    if isinstance(biome, str):
+        return biome in _POLAR_NAMES
+    try:
+        return int(biome) in _POLAR_IDS
+    except (TypeError, ValueError):
+        return False
 
 
 class Civilization:
@@ -588,9 +619,14 @@ class Civilization:
         # no month reaches 10 °C a cold harbour still fishes and a cold upland
         # or dry plain still keeps herds; anywhere else it is a cold margin,
         # never farmland. (The biome map calls the same ground tundra, polar
-        # desert or ice, and the species ranges seldom grow grain on it.)
+        # desert or ice, and the species ranges seldom grow grain on it; a
+        # site the map draws as one of those is read as too cold as well, see
+        # too_cold_to_farm.)
         warmest = getattr(self.climate, "temp_warmest", None)
-        too_cold = warmest is not None and float(warmest[j, i]) < POLAR_WARMEST_C
+        biome = getattr(self, "biome", None)
+        too_cold = too_cold_to_farm(
+            None if warmest is None else float(warmest[j, i]),
+            None if biome is None else int(biome[j, i]))
         if (not too_cold and drain > 90000.0 and seas > 0.32 and elev < 350.0
                 and coast < 90.0 and ocean_route < 190.0
                 and harbour > 0.018 and summer_wet and arid >= 1.0

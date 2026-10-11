@@ -1203,6 +1203,25 @@ def _person_names(world: _World, language: str, count: int = 8) -> Tuple[List[di
     return rows, label
 
 
+def _polar_line_note(biome: str, warmest: Optional[float]) -> str:
+    """Where the biome map and the cell's own warmest month fall on opposite
+    sides of the polar line, say so. The map's smoothing gives a lone cell
+    its neighbours' class; a settlement there is read as too cold to farm
+    either way (civilization.too_cold_to_farm), and the dossier says why."""
+    from .civilization import POLAR_WARMEST_C, too_cold_to_farm
+    if warmest is None:
+        return ""
+    polar = too_cold_to_farm(None, biome)
+    if polar and warmest >= POLAR_WARMEST_C:
+        return (f"drawn with the {biome.lower()} around it: this cell's own warmest month, "
+                f"{_c(warmest)}, is just past the {POLAR_WARMEST_C:.0f} °C polar line; "
+                "a settlement here is read as too cold to farm")
+    if not polar and warmest < POLAR_WARMEST_C:
+        return (f"no month here reaches {POLAR_WARMEST_C:.0f} °C (warmest {_c(warmest)}): "
+                "a settlement here is read as too cold to farm")
+    return ""
+
+
 def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
                       fallback: Optional[Mapping[str, Any]] = None) -> List[dict]:
     """Climate, seasons, water and ground at one point, from the saved cell."""
@@ -1335,10 +1354,9 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
         facts.append(_fact("Elevation", _m(surface.get("elevation_m"))))
     elif fallback.get("elevation_m") is not None:
         facts.append(_fact("Elevation", _m(fallback.get("elevation_m"))))
-    if ecology.get("biome"):
-        facts.append(_fact("Biome", ecology["biome"]))
-    elif fallback.get("biome"):
-        facts.append(_fact("Biome", fallback["biome"]))
+    biome_here = ecology.get("biome") or fallback.get("biome")
+    if biome_here:
+        facts.append(_fact("Biome", biome_here, MEASURED, _polar_line_note(str(biome_here), _num(warm))))
     if ecology.get("canopy_fraction") is not None:
         canopy = _num(ecology["canopy_fraction"]) or 0.0
         biome_name = str(ecology.get("biome") or fallback.get("biome") or "")

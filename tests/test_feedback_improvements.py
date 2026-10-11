@@ -545,6 +545,21 @@ class FeedbackImprovementTests(unittest.TestCase):
         civ, site = self._civilization(harbour=0.0, coast=300.0, warmest=10.0)
         self.assertEqual(civ._site_kind(site), "rain-fed agrarian heartland")
 
+    def test_ground_the_map_draws_as_tundra_is_never_farmland(self):
+        from world.civilization import COLD_MARGIN, too_cold_to_farm
+        # Biome smoothing gives a lone cell its tundra neighbours' class: a
+        # site at 11.5 °C drawn as tundra read "rain-fed agrarian heartland".
+        for biome, expected in (("temperate_forest", "rain-fed agrarian heartland"),
+                                ("tundra", COLD_MARGIN), ("polar_desert", COLD_MARGIN),
+                                ("ice_cap", COLD_MARGIN)):
+            civ, site = self._civilization(harbour=0.0, coast=300.0, warmest=11.5)
+            civ.biome = np.full(civ.land.shape, BIOME_INDEX[biome], dtype=np.int16)
+            self.assertEqual(civ._site_kind(site), expected)
+        self.assertTrue(too_cold_to_farm(11.5, "Tundra"))
+        self.assertTrue(too_cold_to_farm(9.9, "Boreal forest"))
+        self.assertFalse(too_cold_to_farm(10.0, "Boreal forest"))
+        self.assertFalse(too_cold_to_farm(None, None))
+
     def test_cradle_variety_never_reaches_for_a_cold_margin(self):
         from world.civilization import COLD_MARGIN
         grid = Grid(16, 8, 1000.0)

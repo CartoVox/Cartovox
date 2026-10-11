@@ -720,6 +720,17 @@ def test_a_sea_lane_end_without_a_harbour_says_where_its_ships_load(world: Path)
         "no sheltered harbour of its own; its sea lane leaves from the coast about 93 km away")
 
 
+def test_a_biome_across_the_polar_line_from_its_own_climate_says_so():
+    """Biome smoothing draws a lone cell at 10.6 °C as the tundra around it;
+    the dossier said Tundra beside a farming town's warmest month."""
+    from world.gazetteer import _polar_line_note
+    assert "just past the 10 °C polar line" in _polar_line_note("Tundra", 10.6)
+    assert "read as too cold to farm" in _polar_line_note("Tundra", 10.6)
+    assert "no month here reaches 10 °C" in _polar_line_note("Temperate broadleaf forest", 9.9)
+    assert _polar_line_note("Tundra", 6.0) == _polar_line_note("Boreal forest", 14.0) == ""
+    assert _polar_line_note("Tundra", None) == ""
+
+
 def test_summit_snow_comes_from_the_saved_climate_at_the_summit(world: Path):
     path = world / "world_summary.json"
     summary = json.loads(path.read_text(encoding="utf-8"))
