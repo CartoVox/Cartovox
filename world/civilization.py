@@ -665,7 +665,6 @@ class Civilization:
         drain = float(self.hydro.drainage_km2[j, i])
         harbour = float(self.components["harbour"][j, i])
         elev = float(self.elev[j, i])
-        coast = float(self.coast_dist[j, i])
         shore = float(self.shore_dist[j, i])
         ocean_route = self._downstream_distance_to_ocean(idx)
         seas = float(
@@ -676,7 +675,10 @@ class Civilization:
         # Character follows from what the site actually offers. A monsoon
         # delta needs both: a delta the hydrology built within reach, and
         # rain that comes in the warm season (a dry-summer or desert river
-        # mouth is not one, however seasonal its rain).
+        # mouth is not one, however seasonal its rain). It is on the coast
+        # by the one coastal line (COASTAL_KM to the sea's edge), so a delta
+        # town is always a "coastal" one; it used to be within 90 km between
+        # cell centres, a line of its own.
         warm_rain = getattr(self.climate, "precip_warm_season", None)
         cold_rain = getattr(self.climate, "precip_cold_season", None)
         summer_wet = (warm_rain is None or cold_rain is None
@@ -694,7 +696,7 @@ class Civilization:
             None if warmest is None else float(warmest[j, i]),
             None if biome is None else int(biome[j, i]))
         if (not too_cold and drain > 90000.0 and seas > 0.32 and elev < 350.0
-                and coast < 90.0 and ocean_route < 190.0
+                and shore < COASTAL_KM and ocean_route < 190.0
                 and harbour > 0.018 and summer_wet and arid >= 1.0
                 and self._near_delta(j, i)):
             kind = "monsoon delta"

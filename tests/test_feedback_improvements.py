@@ -549,8 +549,9 @@ class FeedbackImprovementTests(unittest.TestCase):
 
     def test_ground_the_map_draws_as_tundra_is_never_farmland(self):
         from world.civilization import COLD_MARGIN, too_cold_to_farm
-        # Biome smoothing gives a lone cell its tundra neighbours' class: a
-        # site at 11.5 °C drawn as tundra read "rain-fed agrarian heartland".
+        # A site at 11.5 °C drawn as tundra (by an author's biome guide, or by
+        # the smoothing before it kept to the polar line) read "rain-fed
+        # agrarian heartland".
         for biome, expected in (("temperate_forest", "rain-fed agrarian heartland"),
                                 ("tundra", COLD_MARGIN), ("polar_desert", COLD_MARGIN),
                                 ("ice_cap", COLD_MARGIN)):
@@ -571,6 +572,19 @@ class FeedbackImprovementTests(unittest.TestCase):
                                 (COASTAL_KM, "rain-fed agrarian heartland")):
             civ.shore_dist[:] = shore
             self.assertEqual(civ._site_kind(site), expected)
+
+    def test_the_monsoon_delta_reads_the_distance_to_the_sea_edge(self):
+        """The delta's coast test was 90 km between cell centres while every
+        other coastal reading had moved to the shore distance: a delta town
+        must be on the coast by the one coastal line."""
+        from world.civilization import COASTAL_KM
+        for centres, shore, expected in ((45.0, 0.0, "monsoon delta"),
+                                         (100.0, 0.0, "monsoon delta"),
+                                         (75.0, COASTAL_KM - 1.0, "monsoon delta"),
+                                         (75.0, COASTAL_KM, "rain-fed agrarian heartland")):
+            civ, site = self._civilization(coast=centres, warmest=22.0)
+            civ.shore_dist[:] = shore
+            self.assertEqual(civ._site_kind(site), expected, (centres, shore))
 
     def test_shore_distance_is_to_the_sea_edge_and_nothing_on_a_coastal_cell(self):
         from world.civilization import shore_distance_km
