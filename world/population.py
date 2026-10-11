@@ -47,11 +47,56 @@ def reference_population(ground, *, roads=None):
     }
 
 
-def world_reference(world):
+#: How a province's residents are read from the parcels' (``provinces`` below).
+PROVINCE_BASIS = ("Each history parcel's reference residents spread over its cells as its settlement capacity "
+                  "lies, summed over the province's cells.")
+
+
+def province_residents(world, ground, residents, provinces):
+    """Each province's reference residents, by province id.
+
+    The reference counts people per history parcel, and a parcel need not
+    keep to one province, so each parcel's residents are spread over its
+    cells as its settlement capacity lies (cell area times the density the
+    parcel's capacity sums, history_ground.build_ground; by area where the
+    parcel has none), then summed over each province's cells. A province's
+    lakes and any cell outside a parcel hold no one. ``provinces`` is the
+    province raster (an index into ``rows`` per cell, -1 outside) and its
+    rows; None where the raster is not on the history grid.
+    """
+    from .history_ground import PEAK_DENSITY, SUITABILITY_FLOOR, _cell_area_km2
+    raster, rows = provinces
+    raster = np.asarray(raster)
+    labels = ground.labels
+    if raster.shape != labels.shape:
+        return None
+    on = labels >= 0
+    parcel = labels[on]
+    count = len(residents)
+    area = _cell_area_km2(*labels.shape, ground.radius_km)
+    arrays = world['arrays']
+    suit = np.asarray(arrays['suitability'] if 'suitability' in arrays else arrays['land'], np.float64)
+    weight = (area * PEAK_DENSITY * np.clip(suit - SUITABILITY_FLOOR, 0.0, None) ** 1.6)[on]
+    cell_area = area[on]
+    held = np.bincount(parcel, weights=weight, minlength=count)
+    spread = np.bincount(parcel, weights=cell_area, minlength=count)
+    share = np.where(held[parcel] > 0, weight / np.where(held[parcel] > 0, held[parcel], 1.0),
+                     cell_area / np.maximum(spread[parcel], 1e-12))
+    people = np.asarray(residents, np.float64)[parcel] * share
+    province = raster[on].astype(np.int64)
+    inside = (province >= 0) & (province < len(rows))
+    total = np.bincount(province[inside], weights=people[inside], minlength=len(rows))
+    return {str(row['id']): float(total[index]) for index, row in enumerate(rows)}
+
+
+def world_reference(world, provinces=None):
     """Realm reference residents from exactly the ground used to start history.
 
     The fingerprint identifies the population calculation's input snapshot;
-    derived army rows and their author overrides never enter it.
+    derived army rows and their author overrides never enter it. With
+    ``provinces`` (the province raster and its rows) each province's share
+    of them is kept too (``province_residents``), which the regiments are
+    spread by.
     """
     from .history_ground import build_ground
     seed = world.get('seed')
@@ -65,13 +110,18 @@ def world_reference(world):
                 'source_fingerprint': source_fingerprint(world)}
     ground = build_ground(world, int(seed))
     residents, evidence = reference_population(ground)
-    return {'version': 1, 'method': 'shared_history_reference', 'units': 'reference residents',
-            'source_fingerprint': source_fingerprint(world), 'ground_version': ground.evidence['version'],
-            'realms': {row['id']: float(residents[ground.initial_owner == row['value']].sum())
-                       for row in ground.realms},
-            'reference_residents': float(residents.sum()),
-            'unclaimed_residents': float(residents[ground.initial_owner < 0].sum()),
-            'model': evidence, 'food_evidence': ground.evidence['food_capacity']}
+    out = {'version': 1, 'method': 'shared_history_reference', 'units': 'reference residents',
+           'source_fingerprint': source_fingerprint(world), 'ground_version': ground.evidence['version'],
+           'realms': {row['id']: float(residents[ground.initial_owner == row['value']].sum())
+                      for row in ground.realms},
+           'reference_residents': float(residents.sum()),
+           'unclaimed_residents': float(residents[ground.initial_owner < 0].sum()),
+           'model': evidence, 'food_evidence': ground.evidence['food_capacity']}
+    split = province_residents(world, ground, residents, provinces) if provinces is not None else None
+    if split is not None:
+        out['provinces'] = split
+        out['province_basis'] = PROVINCE_BASIS
+    return out
 
 
 def source_fingerprint(world):
@@ -110,8 +160,9 @@ def prepare_simulation(sim):
                                   if key.endswith(('_temperature', '_precip_raw'))}
 
 
-def simulation_reference(sim, summary, lore, seed, grid):
-    """Read the current simulation at archive precision, never an older save."""
+def simulation_reference(sim, summary, lore, seed, grid, provinces=None):
+    """Read the current simulation at archive precision, never an older save.
+    ``provinces`` is the realms' division (raster, rows) as it is written."""
     from .history_ground import GROUND_FIELDS
     from .history_transport import routes_from_settlement
     arrays = {
@@ -130,7 +181,24 @@ def simulation_reference(sim, summary, lore, seed, grid):
               else np.asarray(value) for key, value in arrays.items() if key in GROUND_FIELDS}
     return world_reference({'arrays': arrays, 'summary': summary, 'lore': lore, 'seed': seed,
         'routes': routes_from_settlement(sim.settle, summary.get('names') or {}, grid),
-        'growing_season_weights': sim.clim.season_weights.tolist()})
+        'growing_season_weights': sim.clim.season_weights.tolist()}, provinces)
+
+
+def saved_provinces(world_dir):
+    """The realms' division as written beside a world: (raster, rows), or
+    None where it was never divided or cannot be read."""
+    from pathlib import Path
+    from .provinces import RASTER, read
+    geometry = read(str(world_dir))
+    path = Path(world_dir) / RASTER
+    if geometry is None or not path.exists():
+        return None
+    try:
+        with np.load(path, allow_pickle=False) as data:
+            raster = np.asarray(data['province'])
+    except (OSError, ValueError, KeyError):
+        return None
+    return raster, list(geometry.get('provinces') or [])
 
 
 def saved_reference(world_dir, summary, lore):
@@ -163,4 +231,4 @@ def saved_reference(world_dir, summary, lore):
     # Reapply may begin with a renamed/pristine lore base. These rows carry
     # the same physical owners and provide the identities for this save.
     state.update(summary=summary, lore=lore)
-    return world_reference(state)
+    return world_reference(state, saved_provinces(world_dir))

@@ -70,6 +70,49 @@ def test_a_sea_realm_too_small_to_crew_a_squadron_says_why_it_has_no_fleet():
     assert 'no suggested fleet' not in regiments.evidence_text(lore, 'realm_b')
 
 
+def test_armies_stand_where_a_realms_people_live_not_where_its_ground_lies():
+    """Regiments went to provincial seats by province area (half again for
+    the capital's): in 11 of 27 divided realms the largest army stood
+    outside the most populous province."""
+    summary, lore, geometry = divided()
+    assert {row['id']: row['share_pct'] for row in geometry['provinces']} == {'province_C1': 52.5, 'province_t3': 47.5}
+    reference = {'method': 'shared_history_reference', 'realms': {'realm_a': 400000., 'realm_b': 50000.},
+                 'provinces': {'province_C1': 100000., 'province_t3': 300000.}}
+    lore['military_reference'] = {'realms': {}, 'population': reference}
+    evidence = {}
+    rows = regiments.generated(lore, summary, geometry['realms'], population=reference, evidence=evidence)
+    assert {row['station']: row['total'] for row in rows if row['realm_id'] == 'realm_a'} == {'C1': 1000, 't3': 3000}
+    assert evidence['realm_a']['station_basis'] == 'province_residents'
+    assert evidence['realm_b']['station_basis'] == 'undivided'
+    lore['military_reference']['realms'] = evidence
+    assert "in proportion to each province's reference residents" in regiments.evidence_text(lore, 'realm_a')
+    # A reference kept without its archive has no split: by area, as before.
+    del reference['provinces']
+    rows = regiments.generated(lore, summary, geometry['realms'], population=reference, evidence=evidence)
+    by_area = {row['station']: row['total'] for row in rows if row['realm_id'] == 'realm_a'}
+    assert sum(by_area.values()) == 4000 and by_area['C1'] > by_area['t3']
+    assert evidence['realm_a']['station_basis'] == 'province_area'
+    assert "this save keeps no split of its residents" in regiments.evidence_text(lore, 'realm_a')
+
+
+def test_province_residents_split_each_realms_reference_where_its_people_can_live():
+    state = agrarian_world()
+    land = state['arrays']['land']
+    suitability = state['arrays']['suitability'] = land * .7
+    raster = np.full(land.shape, -1, np.int16)
+    raster[42:49, 48], raster[42:49, 49:51] = 0, 1       # realm_1's island: one column, then two
+    suitability[42:49, 48] = 1.
+    rows = [{'id': 'province_west', 'realm_id': 'realm_1'}, {'id': 'province_east', 'realm_id': 'realm_1'}]
+    reference = population.world_reference(state, (raster, rows))
+    split = reference['provinces']
+    assert math.isclose(sum(split.values()), reference['realms']['realm_1'], rel_tol=1e-12)
+    # By settlement capacity: the richer column holds more than its third.
+    west, east = (1. - .08) ** 1.6, 2 * (.7 - .08) ** 1.6
+    assert math.isclose(split['province_west'] / reference['realms']['realm_1'], west / (west + east), rel_tol=1e-9)
+    plain = population.world_reference(state)
+    assert 'provinces' not in plain and plain['realms'] == reference['realms']
+
+
 def test_exact_apportionment_at_small_numbers_and_ties():
     for budget in range(251):
         parts = regiments._split(budget, {'a': 1., 'b': 1., 'c': 1.})

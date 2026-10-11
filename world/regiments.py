@@ -5,9 +5,11 @@ run. Their population basis is the same agrarian reference that starts history.
 The one-percent mobilisation rate and government modifiers are scenario choices,
 not empirical estimates. Old worlds without numerical evidence use an explicit
 town-count fallback. Crews and troops share one integer personnel budget.
-Regiments stand at the capital and at every provincial seat; a realm with
-ports keeps a fleet at its greatest one (two, with many ports) when its sea
-share can crew a whole squadron, and its military text says so when not. What an army
+Regiments stand at the capital and at every provincial seat, in proportion to
+each province's reference residents (the same reference, split by province);
+a realm with ports keeps a fleet at its greatest one (two, with many ports)
+when its sea share can crew a whole squadron, and its military text says so
+when not. What an army
 is made of follows its realm's ground: open grassland and desert breed
 horsemen, forest and mountain bowmen and foot. Words in its culture's
 military ("horse archers", "pikes", "siege engines") tip the balance.
@@ -29,7 +31,9 @@ NAVAL = ("warships", "transports", "crew", "marines")
 UNITS = {"army": ARMS, "fleet": NAVAL}
 WORDS = {"infantry": "foot", "archers": "archers", "cavalry": "horse", "siege": "siege crews",
          "warships": "warships", "transports": "transports", "crew": "crew", "marines": "marines"}
-MODEL_VERSION = 2
+#: 3: armies stand at provincial seats by each province's reference
+#: residents, not its area.
+MODEL_VERSION = 3
 WARSHIP_CREW = 100
 TRANSPORT_CREW = 30
 SQUADRON_PEOPLE = 400  # two warships, one transport, 230 crew and 170 marines
@@ -133,6 +137,10 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
     for row in lore.get("provinces") or []:
         if isinstance(row, Mapping):
             provinces_by_realm.setdefault(str(row.get("realm_id")), []).append(row)
+    # Each province's share of the reference residents (population.py); a
+    # reference kept without its archive has none, and the seats then go by
+    # each province's area, as they did before residents were split.
+    residents_of = (population or {}).get("provinces") if population is not None else None
     out: List[Dict[str, Any]] = []
     for realm in lore.get("realms") or []:
         if not isinstance(realm, Mapping) or not realm.get("id"):
@@ -177,11 +185,22 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
         # in an undivided realm, the capital and its next town of note.
         seats = provinces_by_realm.get(realm_id) or []
         if seats:
-            stations = [(places[row["seat_id"]], float(row.get("share_pct") or 0.0) * (1.5 if row.get("capital") else 1.0))
-                        for row in seats if row.get("seat_id") in {p['id'] for p in held}]
+            # By the people each province holds: by area (half again for the
+            # capital's), the largest army stood outside the most populous
+            # province in 11 of 27 divided realms.
+            mine = {p['id'] for p in held}
+            if residents_of is not None:
+                stations = [(places[row["seat_id"]], float(residents_of.get(str(row.get("id"))) or 0.0))
+                            for row in seats if row.get("seat_id") in mine]
+            else:
+                stations = [(places[row["seat_id"]],
+                             float(row.get("share_pct") or 0.0) * (1.5 if row.get("capital") else 1.0))
+                            for row in seats if row.get("seat_id") in mine]
+            realm_evidence['station_basis'] = 'province_residents' if residents_of is not None else 'province_area'
         else:
             others = sorted((row for row in held if row is not capital), key=lambda row: (row["tier"], -row["score"], row["id"]))
             stations = [(capital, 1.0)] + ([(others[0], 0.5)] if len(held) >= 4 else [])
+            realm_evidence['station_basis'] = 'undivided'
         army = under_arms - at_sea
         weight = sum(share for _place, share in stations) or 1.0
         stations = [(place, share) for place, share in stations if army * share / weight >= MIN_REGIMENT] \
@@ -284,7 +303,18 @@ def evidence_text(lore, realm_id):
             f"Suggested personnel budget: {row['personnel_budget']:,} "
             f"({100 * row['mobilisation_share']:.2g}%); {row['allocated_personnel']:,} allocated, including crew. "
             'A suggested squadron uses two warships, one transport, 230 crew and 170 marines. ')
-    return text + _no_fleet(lore, realm_id, row) + LIMITS
+    return text + _stations_text(row) + _no_fleet(lore, realm_id, row) + LIMITS
+
+
+def _stations_text(row):
+    """How a divided realm's armies are spread over its provincial seats."""
+    basis = row.get('station_basis')
+    if basis == 'province_residents':
+        return "Armies stand at the capital and provincial seats in proportion to each province's reference residents. "
+    if basis == 'province_area':
+        return ("Armies stand at the capital and provincial seats in proportion to each province's area, half again "
+                "for the capital's: this save keeps no split of its residents by province. ")
+    return ''
 
 
 def _no_fleet(lore, realm_id, row):
