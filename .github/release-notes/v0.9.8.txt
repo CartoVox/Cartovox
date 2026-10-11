@@ -849,6 +849,11 @@ recorded here before Delta V7 is released.
 
 ## Create
 
+- **Icons bring the Describe sections to life.** Story, Planet, Land, Peoples,
+  Tongues, Tectonics, Limits and Advanced each have a distinct line icon beside
+  their label. The selected icon follows the theme accent; on narrow screens,
+  icons sit above their labels. Text labels and keyboard navigation are retained,
+  with light/dark themes and enlarged text checked across five screen sizes.
 - **The drawing holds still when you change tools.** Draw your world kept brush
   settings at the end of its tool strip, so picking a brush wrapped the strip
   and moved the drawing by up to 48 px under the pointer. Brush settings now
@@ -889,8 +894,8 @@ recorded here before Delta V7 is released.
   the preview and options, and saved sessions on Choose reopen on Build.
 - **A shorter route from an idea to candidates.** Describe your world keeps
   Story, Planet and Land together, with Peoples, Tongues, Tectonics, Limits and
-  Advanced directly available. Section names are centred; their empty/default/
-  configured status appears on hover or keyboard focus. A smaller header and
+  Advanced directly available. Each section's empty/default/configured status
+  appears on hover or keyboard focus. A smaller header and
   footer leave more space for the story and settings. Candidate names have
   their own row, with room for the candidate grid on shorter laptop screens.
 - **See what the search will actually check.** Review checks sits beside Find

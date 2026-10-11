@@ -559,9 +559,7 @@ body.create-workspace-ready {
   grid-template-rows: minmax(0, 1fr);
 }
 
-/* The index: seven names, each with a word for what it holds. The current
-   one is a tone and ink, not brass -- brass is the step bar's and the
-   search's. */
+/* The index: eight illustrated sections with their text labels retained. */
 :where(body.create-workspace-ready) #tab-explorer .brief-index {
   grid-column: 1 / span 2;
   display: flex;
@@ -593,8 +591,8 @@ body.create-workspace-ready {
 
 :where(body.create-workspace-ready) #tab-explorer .brief-index-tab {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: var(--space-2);
   min-height: 0;
   width: 100%;
   padding: var(--space-2) var(--space-3);
@@ -603,8 +601,19 @@ body.create-workspace-ready {
   background: transparent;
   box-shadow: none;
   color: var(--ink-2);
-  text-align: center;
+  text-align: left;
   cursor: pointer;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .brief-index-icon {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.6;
+  color: inherit;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .brief-index-tab[aria-selected="true"] .brief-index-icon {
+  color: var(--accent);
 }
 
 :where(body.create-workspace-ready) #tab-explorer .brief-index-name {
@@ -4042,9 +4051,9 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   }
   :where(body.create-workspace-ready) #tab-explorer .brief-index-tab {
     position: relative;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 22px minmax(0, 1fr);
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--space-2);
     min-height: var(--control-h-sm);
     padding: var(--space-2);
     border-radius: var(--r);
@@ -4095,7 +4104,14 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     flex-basis: 400px;
   }
   :where(body.create-workspace-ready) #tab-explorer .brief-index-heading { grid-column: 1 / -1; }
-  :where(body.create-workspace-ready) #tab-explorer .brief-index-tab { width: 100%; padding: var(--space-2); }
+  :where(body.create-workspace-ready) #tab-explorer .brief-index-tab {
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: var(--space-1);
+    padding: var(--space-2);
+    text-align: center;
+  }
   :where(body.create-workspace-ready) #tab-explorer .create-describe-grid {
     grid-template-columns: minmax(0, 1fr) minmax(260px, 30%);
     grid-template-rows: auto minmax(0, 1fr);
