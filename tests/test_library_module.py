@@ -510,7 +510,7 @@ def test_library_views_search_filter_and_sort_without_changing_the_source():
           {id:'c',name:'Zulu',seed:42,updated_at:200,created_at:10,is_favorite:true,
            brief:{thesis:'Rival sea ports'},ready:true},
           {id:'a',name:'Élan',seed:84,updated_at:100,created_at:30,
-           manifest:{brief:{thesis:'Frozen north'}},version_update:{available:false}},
+           brief:{thesis:'Frozen north'},version_update:{available:false}},
           {id:'b',name:'Ash',seed:96,updated_at:300,created_at:20,
            project_status:'failed',is_favorite:true},
         ];

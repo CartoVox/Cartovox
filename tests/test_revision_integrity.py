@@ -87,3 +87,22 @@ def test_an_intact_snapshot_still_restores_exactly(tmp_path):
     restored = mf.restore_revision_files(str(world), "r0001")
     assert "overrides.json" in restored["files"]
     assert (world / "overrides.json").read_bytes() == original
+
+
+def test_the_brief_is_saved_once_and_every_revision_carries_it(tmp_path):
+    world = _world(tmp_path)
+    mf.save_world_brief(str(world), {"thesis": "A warm inner sea.", "climate_zones": []})
+    mf.record_revision(str(world), kind="generation")
+    mf.save_world_brief(str(world), {"thesis": "A cold inner sea.", "climate_zones": []})
+    mf.record_revision(str(world), kind="canon_edit")
+    # The manifest keeps no copy of its own to drift from the file.
+    assert "brief" not in mf.load_manifest(str(world))
+    assert "brief" not in mf.update_manifest(str(world), {"brief": {"thesis": "stray"}})
+    snapshot = json.loads((world / "revisions" / "r0001" / "world_brief.json").read_text())
+    assert snapshot["thesis"] == "A warm inner sea."
+    mf.restore_revision_files(str(world), "r0001")
+    assert mf.load_world_brief(str(world))["thesis"] == "A warm inner sea."
+    # A world made without a brief has none, and an unreadable one reads as none.
+    (world / "world_brief.json").write_text("{", encoding="utf-8")
+    assert mf.load_world_brief(str(world)) is None
+    assert mf.load_world_brief(str(tmp_path / "nowhere")) is None

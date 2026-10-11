@@ -10,7 +10,7 @@ import time
 from typing import Any
 
 from .jobs import GenerationCancelled, JobHandle
-from .manifest import atomic_write_json, record_revision, update_manifest
+from .manifest import atomic_write_json, record_revision, save_world_brief, update_manifest
 from world.job_runner_common import _discard_live_fields, _pct
 
 
@@ -215,11 +215,12 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         from .import_outcomes import presentation_fields
         presentation.update(presentation_fields(terrain_preparation["report"]))
     save_presentation(out_dir, presentation)
+    if resolved_brief:
+        save_world_brief(out_dir, resolved_brief)
     ensure_manifest(out_dir, world_id=world_id, seed=seed,
                     preset=preset_name,
                     name=spec.world_name or f"World {seed}",
-                    brief=resolved_brief, resolved_config=cfg,
-                    project_status="generating")
+                    resolved_config=cfg, project_status="generating")
     from .creation_names import recipe_key
     update_manifest(out_dir, {"creation_name_key": recipe_key(
         cfg, brief=resolved_brief, nation_brief=spec.nation_brief,
@@ -234,9 +235,6 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         update_manifest(out_dir, dict(spec.manifest_extras))
     rebuild_index()
     handle.checkpoint.world_dir = out_dir
-    if resolved_brief:
-        atomic_write_json(os.path.join(out_dir, "world_brief.json"),
-                          resolved_brief)
     for message in brief_messages:
         handle.log(f"[brief:{message['level']}] {message['message']}")
 
@@ -291,10 +289,10 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         }
         register_world(world_id, seed=seed, name=actual_name,
                        preset=preset_name, stats=reg_stats,
-                       resolved_config=archive_cfg, brief=resolved_brief)
+                       resolved_config=archive_cfg)
         record_revision(
             out_dir, kind="generation", label="Initial generation",
-            resolved_config=archive_cfg, brief=resolved_brief,
+            resolved_config=archive_cfg,
             extra={"atlas": atlas, "atlas_options": atlas_options,
                    "atlas_render": stats.get("atlas_render"),
                    "tier": spec.tier,

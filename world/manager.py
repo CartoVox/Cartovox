@@ -8,7 +8,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 from .manifest import (AUTHORITATIVE_FILES, atomic_write_json, ensure_manifest,
-                       load_manifest, new_world_id, read_json,
+                       load_manifest, load_world_brief, new_world_id, read_json,
                        record_revision, update_manifest)
 from . import paths
 
@@ -250,7 +250,7 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
         entry["summary"] = facts["summary"]
     if manifest:
         entry["manifest"] = manifest
-        entry["brief"] = manifest.get("brief")
+        entry["brief"] = load_world_brief(world_dir)
     return entry
 
 
@@ -411,15 +411,13 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
 
 def register_world(world_id: str, seed: int, name: str, preset: str,
                    stats: Dict[str, Any], notes: str = "",
-                   resolved_config: Any = None,
-                   brief: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                   resolved_config: Any = None) -> Dict[str, Any]:
     """Register/update a manifest, then rebuild the derived index."""
     _ensure_dir()
     world_dir = os.path.join(worlds_dir(), world_id)
     manifest = ensure_manifest(
         world_dir, world_id=world_id, seed=seed, preset=preset,
-        name=name or f"World {seed}", brief=brief,
-        resolved_config=resolved_config,
+        name=name or f"World {seed}", resolved_config=resolved_config,
     )
     if notes and not manifest.get("notes"):
         update_manifest(world_dir, {"notes": notes})
@@ -433,7 +431,7 @@ def update_world(world_id: str, updates: Dict[str, Any]) -> Optional[Dict[str, A
     if not os.path.isdir(world_dir):
         return None
     allowed = {key: value for key, value in updates.items()
-               if key in ("name", "is_favorite", "tags", "notes", "brief")}
+               if key in ("name", "is_favorite", "tags", "notes")}
     incomplete = []
     if "name" in allowed:
         from .project_name import save_name
@@ -450,10 +448,8 @@ def update_world(world_id: str, updates: Dict[str, Any]) -> Optional[Dict[str, A
             except Exception as exc:
                 incomplete.append(f"The name was saved, but derived world text was not refreshed: {exc}")
         try:
-            manifest = load_manifest(world_dir) or {}
             record_revision(world_dir, kind="canon_edit", label="Renamed world",
-                            resolved_config=read_json(os.path.join(world_dir, "world_config.json"), {}),
-                            brief=manifest.get("brief"))
+                            resolved_config=read_json(os.path.join(world_dir, "world_config.json"), {}))
         except Exception as exc:
             incomplete.append(f"The name was saved, but its revision was not recorded: {exc}")
     rebuild_index()

@@ -226,6 +226,22 @@ def load_manifest(world_dir: str) -> Optional[Dict[str, Any]]:
     return data if isinstance(data, dict) else None
 
 
+#: The World Brief as the world was built from it, and as the author has
+#: changed it since. Its only saved copy: the manifest does not carry one, and
+#: revisions and backups carry this file like any other authoritative file.
+BRIEF_NAME = "world_brief.json"
+
+
+def load_world_brief(world_dir: str) -> Optional[Dict[str, Any]]:
+    """The world's saved brief, or ``None`` for a world made without one."""
+    brief = read_json(os.path.join(world_dir, BRIEF_NAME))
+    return brief if isinstance(brief, dict) else None
+
+
+def save_world_brief(world_dir: str, brief: Dict[str, Any]) -> None:
+    atomic_write_json(os.path.join(world_dir, BRIEF_NAME), brief)
+
+
 def _normalise_config(config: Any) -> Optional[Dict[str, Any]]:
     if config is None:
         return None
@@ -239,8 +255,7 @@ def _normalise_config(config: Any) -> Optional[Dict[str, Any]]:
 
 def ensure_manifest(world_dir: str, *, world_id: Optional[str] = None,
                     seed: Optional[int] = None, preset: Optional[str] = None,
-                    name: Optional[str] = None, brief: Optional[Dict[str, Any]] = None,
-                    resolved_config: Any = None,
+                    name: Optional[str] = None, resolved_config: Any = None,
                     project_status: Optional[str] = None) -> Dict[str, Any]:
     """Load a manifest or create a compatible one for a legacy/new world."""
     os.makedirs(world_dir, exist_ok=True)
@@ -253,9 +268,6 @@ def ensure_manifest(world_dir: str, *, world_id: Optional[str] = None,
             if value is not None and existing.get(key) != value:
                 existing[key] = value
                 changed = True
-        if brief is not None and existing.get("brief") != brief:
-            existing["brief"] = brief
-            changed = True
         cfg = _normalise_config(resolved_config)
         if cfg is not None and existing.get("resolved_config") != cfg:
             existing["resolved_config"] = cfg
@@ -279,7 +291,6 @@ def ensure_manifest(world_dir: str, *, world_id: Optional[str] = None,
         "active_revision": None,
         "revisions": [],
         "project_status": project_status or "completed",
-        "brief": brief,
         "resolved_config": _normalise_config(resolved_config),
         "is_favorite": False,
         "tags": [],
@@ -346,7 +357,7 @@ def _file_digest(path: str) -> str:
 
 
 def record_revision(world_dir: str, *, kind: str, label: str = "",
-                    resolved_config: Any = None, brief: Optional[Dict[str, Any]] = None,
+                    resolved_config: Any = None,
                     extra: Optional[Dict[str, Any]] = None,
                     files: Iterable[str] = AUTHORITATIVE_FILES) -> Dict[str, Any]:
     """Capture an immutable, replayable revision of the active world data.
@@ -358,16 +369,15 @@ def record_revision(world_dir: str, *, kind: str, label: str = "",
     """
     with _REVISION_LOCK:
         return _record_revision(world_dir, kind=kind, label=label,
-                                resolved_config=resolved_config, brief=brief,
+                                resolved_config=resolved_config,
                                 extra=extra, files=files)
 
 
 def _record_revision(world_dir: str, *, kind: str, label: str,
-                     resolved_config: Any, brief: Optional[Dict[str, Any]],
+                     resolved_config: Any,
                      extra: Optional[Dict[str, Any]],
                      files: Iterable[str]) -> Dict[str, Any]:
-    manifest = ensure_manifest(world_dir, resolved_config=resolved_config,
-                               brief=brief)
+    manifest = ensure_manifest(world_dir, resolved_config=resolved_config)
     revision_id = _next_revision_id(manifest, world_dir)
     revisions_root = os.path.join(world_dir, REVISION_DIR)
     os.makedirs(revisions_root, exist_ok=True)
@@ -433,8 +443,6 @@ def _record_revision(world_dir: str, *, kind: str, label: str,
     cfg = _normalise_config(resolved_config)
     if cfg is not None:
         manifest["resolved_config"] = cfg
-    if brief is not None:
-        manifest["brief"] = brief
     atomic_write_json(manifest_path(world_dir), manifest)
     return record
 
@@ -506,7 +514,7 @@ def update_manifest(world_dir: str, updates: Dict[str, Any]) -> Dict[str, Any]:
     # Unlisted keys are dropped rather than written, so a typo cannot invent a
     # manifest field that later code half-believes in. Anything genuinely new
     # has to be added here on purpose.
-    allowed = {"name", "is_favorite", "tags", "notes", "brief",
+    allowed = {"name", "is_favorite", "tags", "notes",
                "resolved_config", "active_revision", "health", "project_status",
                "interrupted_job", "example_world", "starter_world"}
     for key, value in updates.items():

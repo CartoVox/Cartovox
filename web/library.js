@@ -32,8 +32,8 @@
       if (view.filter === 'favourites' && !world.is_favorite) return false;
       if (view.filter === 'unfinished' && !isPending(world)) return false;
       if (view.filter === 'updates' && !(world.version_update && !isPending(world))) return false;
-      const haystack = searchText([world.name, world.seed == null ? '' : `#${world.seed}`, world.brief?.thesis,
-        world.manifest?.brief?.thesis].filter(value => value != null).join(' '));
+      const haystack = searchText([world.name, world.seed == null ? '' : `#${world.seed}`, world.brief?.thesis]
+        .filter(value => value != null).join(' '));
       return terms.every(term => haystack.includes(term));
     }).sort((a, b) => {
       const names = String(a.name || a.id).localeCompare(String(b.name || b.id));
@@ -289,7 +289,7 @@
       const name = escapeHtml(world.name || world.id);
       const saved = when(lastActivity(world));
       const openNow = state.activeWorldId === world.id;
-      const thesis = String(world.brief?.thesis || world.manifest?.brief?.thesis || '').trim();
+      const thesis = String(world.brief?.thesis || '').trim();
       const facts = continueFacts(world);
       section.innerHTML = `
         <button type="button" class="library-continue-media${cover.book ? ' has-book-cover' : ''}"

@@ -26,7 +26,7 @@ from PIL import Image
 
 from studio_routes.jobs import dispatch_job_route
 from world import reseed
-from world.manifest import ensure_manifest, record_revision
+from world.manifest import ensure_manifest, record_revision, save_world_brief
 from world.map_intent import sidecar_path, write_sidecar
 
 
@@ -76,9 +76,10 @@ def _saved_world(world_dir, *, seed=4471, story_seed=-1, with_terrain=True,
                   encoding="utf-8") as handle:
             json.dump(terrain_report, handle)
     ensure_manifest(world_dir, world_id=world_id, seed=seed, preset="inland_sea",
-                    name="Tapurangi", brief=brief)
+                    name="Tapurangi")
+    save_world_brief(world_dir, brief)
     record_revision(world_dir, kind="generation", label="Initial generation",
-                    brief=brief, extra={
+                    extra={
                         "atlas": False, "tier": "quick",
                         "atlas_options": {"quality": "draft", "label_output": "named",
                                           "label_profile": "quiet", "lake_profile": "major",

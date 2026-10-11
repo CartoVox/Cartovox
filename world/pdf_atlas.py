@@ -254,7 +254,8 @@ def _world_facts(world_dir: str) -> Dict[str, Any]:
     summary = read("world_summary.json")
     manifest = read("world.json")
     config = read("world_config.json")
-    brief = manifest.get("brief") or read("world_brief.json") or {}
+    from .manifest import load_world_brief
+    brief = load_world_brief(world_dir) or {}
     names = summary.get("names") or {}
     return {
         "name": (names.get("world") or manifest.get("name")

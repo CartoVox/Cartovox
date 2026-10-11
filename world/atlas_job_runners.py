@@ -8,7 +8,7 @@ import os
 from typing import Any
 
 from .jobs import GenerationCancelled, JobHandle
-from .manifest import load_manifest, read_json, record_revision, update_manifest
+from .manifest import read_json, record_revision, update_manifest
 from world.job_runner_common import _saved_config
 
 
@@ -54,14 +54,12 @@ def run_atlas_variants(handle: JobHandle, spec: AtlasVariantsSpec) -> None:
                 "maps_stale": False,
                 "reason": "Atlas labels match the current canon.",
             }})
-        current = load_manifest(world_dir) or {}
         record_revision(
             world_dir, kind="atlas_render",
             label=("Refreshed atlas labels" if spec.refresh_labels else
                    "Generated selected atlas sheets" if spec.atlas_options is not None else
                    "Created atlas lettering variants"),
             resolved_config=_saved_config(world_dir),
-            brief=current.get("brief"),
             extra={"atlas_render": result.get("atlas_render"),
                    "label_output": spec.label_output,
                    "missing_only": spec.missing_only,
@@ -223,12 +221,10 @@ def run_unlabelled_plate(handle: JobHandle, spec: UnlabelledPlateSpec) -> None:
             world_dir, progress_callback=handle.progress,
             log_callback=handle.log)
         handle.log("created plates/00-world-unlabelled.png")
-        current = load_manifest(world_dir) or {}
         record_revision(
             world_dir, kind="atlas_render",
             label="Created no-label world plate",
             resolved_config=_saved_config(world_dir),
-            brief=current.get("brief"),
             extra={"atlas_render": result.get("atlas_render")},
         )
         handle.complete(
@@ -254,12 +250,10 @@ def run_city_plans(handle: JobHandle, spec: CityPlansSpec) -> None:
             world_dir, progress_callback=handle.progress,
             stop_callback=handle.stop_requested, log_callback=handle.log)
         count = int(result.get("count") or 0)
-        current = load_manifest(world_dir) or {}
         record_revision(
             world_dir, kind="city_plans",
             label=f"Drew {count} city plan{'s' if count != 1 else ''}",
             resolved_config=_saved_config(world_dir),
-            brief=current.get("brief"),
             extra={"city_plans": count},
         )
         handle.complete(
@@ -286,12 +280,10 @@ def run_living_history(handle: JobHandle, spec: LivingHistorySpec) -> None:
         result = run_history(world_dir, spec.body, progress=handle.progress,
                              stop=handle.stop_requested, log=handle.log)
         span = int(spec.body.get("span") or 400)
-        current = load_manifest(world_dir) or {}
         record_revision(
             world_dir, kind="living_history",
             label=f"Ran {span} years of Living History",
             resolved_config=_saved_config(world_dir),
-            brief=current.get("brief"),
             extra={"living_history": {"events": result.get("events"), "key": result.get("key")}},
         )
         handle.complete(
@@ -334,12 +326,10 @@ def run_deferred_atlas(handle: JobHandle, spec: DeferredAtlasSpec) -> None:
             f"rendered {completed_count} deferred plate"
             f"{'s' if completed_count != 1 else ''}; "
             f"{remaining} remaining")
-        current = load_manifest(world_dir) or {}
         record_revision(
             world_dir, kind="atlas_render",
             label="Rendered deferred atlas plates",
             resolved_config=_saved_config(world_dir),
-            brief=current.get("brief"),
             extra={"atlas_render": result.get("atlas_render")},
         )
         # A build that asked for the Atlas Edition and stopped before its

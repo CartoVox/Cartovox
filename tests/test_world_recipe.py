@@ -13,7 +13,7 @@ from PIL import Image
 
 from world import world_recipe as wr
 from world.brief import EXAMPLE_THESES, list_starter_briefs, read_thesis
-from world.manifest import ensure_manifest, record_revision
+from world.manifest import ensure_manifest, record_revision, save_world_brief
 
 
 def _drawn_png(width=64, height=32):
@@ -64,9 +64,10 @@ def _saved_world(world_dir, *, with_terrain=True, history=False):
                   encoding="utf-8") as handle:
             json.dump(terrain_report, handle)
     ensure_manifest(world_dir, world_id="world_test", seed=4471, preset="inland_sea",
-                    name="Tapurangi", brief=brief)
+                    name="Tapurangi")
+    save_world_brief(world_dir, brief)
     record_revision(world_dir, kind="generation", label="Initial generation",
-                    brief=brief, extra={
+                    extra={
                         "atlas": False, "tier": "quick",
                         "atlas_options": {"quality": "draft", "label_output": "named",
                                           "label_profile": "quiet", "lake_profile": "major",

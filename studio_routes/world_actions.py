@@ -15,7 +15,7 @@ from studio_routes.parsers import (
     BinaryResponse, FileResponse, JsonResponse, RouteResponse, error_text,
 )
 from studio_routes.request import resolve_world_directory
-from world.manifest import atomic_write_json, load_manifest, read_json
+from world.manifest import atomic_write_json, read_json
 
 
 Body = Mapping[str, Any]
@@ -682,13 +682,11 @@ def post_checkpoint(world_id: str, world_dir: str, body: Body,
         return JsonResponse(
             {"error": "Open or safely adopt this world before checkpointing"},
             404)
-    manifest = load_manifest(world_dir) or {}
     label = str(body.get("label") or "Author checkpoint").strip()[:120]
     revision = record_revision(
         world_dir, kind="checkpoint", label=label,
         resolved_config=read_json(
             os.path.join(world_dir, "world_config.json"), {}),
-        brief=manifest.get("brief"),
     )
     rebuild_index()
     return JsonResponse({"revision": revision, "world": get_world(world_id)})

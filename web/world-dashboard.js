@@ -239,8 +239,7 @@
         const projectHealth = manifest.health || {};
         const simulationHealth = world.simulation_health
           || summary.simulation_health || null;
-        const thesis = (world.brief || manifest.brief
-          || state.activeBrief || {}).thesis;
+        const thesis = (world.brief || state.activeBrief || {}).thesis;
         const facts = preview.story_affordances || [
           `${value((world.stats || {}).continent_count)} major ${Number((world.stats || {}).continent_count) === 1 ? 'continent shapes' : 'continents shape'} the known world.`,
           lore.realms?.length

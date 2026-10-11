@@ -184,8 +184,7 @@ def _reconcile_interrupted_generations(world_id=None):
                     try:
                         record_revision(
                             candidate_dir, kind="recovered_generation", label="Recovered completed build",
-                            resolved_config=read_json(os.path.join(candidate_dir, "world_config.json"), {}),
-                            brief=manifest.get("brief"))
+                            resolved_config=read_json(os.path.join(candidate_dir, "world_config.json"), {}))
                     except (OSError, ValueError, TypeError) as error:
                         publication = {**publication, "verified": False,
                                        "reason": f"Completed files were found but their recovery revision could not be saved: {error}"}

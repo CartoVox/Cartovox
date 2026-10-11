@@ -962,11 +962,9 @@ class WorldTongues(dict):
 
 
 def specs_from_world_dir(world_dir: str) -> Dict[str, Dict[str, Any]]:
-    import os
-    from .manifest import read_json
+    from .manifest import load_world_brief
     from .lexicon import families as lexicon_families
-    brief = read_json(os.path.join(world_dir, "world_brief.json"), None)
-    specs = WorldTongues(specs_from_brief(brief if isinstance(brief, Mapping) else None))
+    specs = WorldTongues(specs_from_brief(load_world_brief(world_dir)))
     specs.lexicon = lexicon_families(world_dir) or None
     return specs
 

@@ -21,7 +21,6 @@ circle) becomes a zone with the drawn shape instead of a resolved place.
 from __future__ import annotations
 
 import math
-import os
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import numpy as np
@@ -100,9 +99,8 @@ def describe_zone(zone: Mapping[str, Any]) -> str:
 
 def load_zones(world_dir: str) -> List[Dict[str, Any]]:
     """The zones the saved World Brief asks for."""
-    from .manifest import read_json
-    brief = read_json(os.path.join(world_dir, "world_brief.json"), {}) or {}
-    return normalise_zones(brief.get("climate_zones") if isinstance(brief, Mapping) else None)
+    from .manifest import load_world_brief
+    return normalise_zones((load_world_brief(world_dir) or {}).get("climate_zones"))
 
 
 # ---------------------------------------------------------------------------

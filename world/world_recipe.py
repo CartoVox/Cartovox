@@ -33,7 +33,7 @@ import os
 import time
 from typing import Any, Dict, List, Mapping, Optional
 
-from .manifest import atomic_write_json, load_manifest, read_json
+from .manifest import atomic_write_json, load_manifest, load_world_brief, read_json
 
 RECIPE_KIND = "cartovox-world-recipe"
 RECIPE_SCHEMA_VERSION = 1
@@ -332,7 +332,7 @@ def build_recipe(world_dir: str, *, embed_terrain: bool = True) -> Dict[str, Any
     if seed is None and isinstance(saved_config, Mapping):
         seed = saved_config.get("seed")
     overrides = dict(metadata.get("overrides") or {})
-    brief = manifest.get("brief") if isinstance(manifest.get("brief"), Mapping) else None
+    brief = load_world_brief(world_dir)
     nation_brief = read_json(os.path.join(world_dir, "nation_brief.json"), None)
     if not (isinstance(nation_brief, Mapping) and nation_brief.get("realms")):
         nation_brief = None

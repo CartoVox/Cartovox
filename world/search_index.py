@@ -118,6 +118,7 @@ def build_world_records(world_dir: str, world_id: str,
     Reads only the small saved documents. A world missing any of them
     contributes whatever it does have rather than nothing at all.
     """
+    from .manifest import load_world_brief
     summary = _json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     lore = _json(os.path.join(world_dir, "world_lore.json"), {}) or {}
     manifest = _json(os.path.join(world_dir, "world.json"), {}) or {}
@@ -147,7 +148,7 @@ def build_world_records(world_dir: str, world_id: str,
         " ".join(filter(None, [
             _text(manifest.get("notes"), 400),
             _text(" ".join(manifest.get("tags") or []), 200),
-            _text((manifest.get("brief") or {}).get("thesis"), 400)])),
+            _text((load_world_brief(world_dir) or {}).get("thesis"), 400)])),
         reference="world")
 
     # Every named place, joined once by the lore overlay rather than

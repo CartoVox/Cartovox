@@ -10,13 +10,13 @@ import json
 import os
 from datetime import datetime, timezone
 
-from .manifest import atomic_write_json
+from .manifest import BRIEF_NAME, atomic_write_json, load_world_brief
 from .freshness import canonical_json, digest as _hash, file_hash, stat_stamp
 
 PROVENANCE_FILE = 'atlas-provenance.json'
 BINDING_INPUTS = (
     'world_data.npz', 'world_config.json', 'world_summary.json', 'world_lore.json',
-    'world.json', 'atlas_source.json', 'presentation.json', PROVENANCE_FILE,
+    'world.json', BRIEF_NAME, 'atlas_source.json', 'presentation.json', PROVENANCE_FILE,
     'physiography.json', 'divisions.json', 'lore_overrides.json',
     'city_plans/city_plans.json',
 )
@@ -70,7 +70,10 @@ def binding_fingerprint(world_dir, plates):
     summary = canonical_json('world_summary.json', summary)
     return _hash({
         'source': sources(world_dir), 'summary': summary,
-        'manifest': {key: manifest.get(key) for key in ('name', 'seed', 'preset', 'brief')},
+        # The brief keeps its old place in the record (it used to be the
+        # manifest's copy), so an edition bound before stays current.
+        'manifest': {**{key: manifest.get(key) for key in ('name', 'seed', 'preset')},
+                     'brief': load_world_brief(world_dir)},
         'lore': _json(world_dir, 'world_lore.json'),
         'reference_inputs': {name: _json(world_dir, name) for name in (
             'physiography.json', 'divisions.json', 'lore_overrides.json',

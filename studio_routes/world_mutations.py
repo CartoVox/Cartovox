@@ -163,14 +163,12 @@ def lock_names(world_dir: str, selections: list, *, label: str | None = None,
     lore = reapply_to_world(world_dir, incomplete=incomplete)
     registry = read_json(
         os.path.join(world_dir, "name_registry.json"), {}) or {}
-    manifest = load_manifest(world_dir) or {}
     count = len(applied) + len(regions or {})
     record_revision(
         world_dir, kind="name_choice",
         label=label or f"Locked {count} name alternatives",
         resolved_config=read_json(
             os.path.join(world_dir, "world_config.json"), {}),
-        brief=manifest.get("brief"),
         extra={"name_count": count},
     )
     invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
@@ -258,7 +256,7 @@ def patch_name(_world_id: str, world_dir: str, body: Body,
     registry = write_name_registry(
         world_dir, summary.get("names") or {},
         int((load_manifest(world_dir) or {}).get("seed") or 0))
-    manifest = update_manifest(world_dir, {"health": {
+    update_manifest(world_dir, {"health": {
         "maps_stale": True,
         "reason": "A locked name changed; regenerate map labels when ready.",
     }})
@@ -266,7 +264,6 @@ def patch_name(_world_id: str, world_dir: str, body: Body,
         world_dir, kind="name_choice", label=f"Locked {selected}",
         resolved_config=read_json(
             os.path.join(world_dir, "world_config.json"), {}),
-        brief=manifest.get("brief"),
     )
     invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
     return _saved({"choice": choice, "registry": registry, "lore": lore,
@@ -294,12 +291,10 @@ def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": str(exc)}, 400)
     incomplete: list[str] = []
     lore = reapply_to_world(world_dir, incomplete=incomplete)
-    manifest = load_manifest(world_dir) or {}
     record_revision(
         world_dir, kind="canon_edit", label="Lore and canon edit",
         resolved_config=read_json(
             os.path.join(world_dir, "world_config.json"), {}),
-        brief=manifest.get("brief"),
     )
     invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
     return _saved({"overrides": overrides, "lore": lore, "incomplete": incomplete})

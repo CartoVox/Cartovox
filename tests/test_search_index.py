@@ -249,6 +249,23 @@ class SearchCacheTests(unittest.TestCase):
         self.assertEqual(updated["name"], "After")
         self.assertFalse(os.path.exists(os.path.join(root, si.INDEX_FILENAME)))
 
+    def test_the_library_and_search_read_the_brief_from_its_one_file(self):
+        from world.manifest import load_manifest, save_world_brief
+        root = manager.worlds_dir()
+        world_dir = write_world(root, "w1")
+        save_world_brief(world_dir, {"thesis": "Glass dunes ring a salt sea."})
+        manager.rebuild_index()
+        entry = next(row for row in manager.list_worlds() if row["id"] == "w1")
+        self.assertEqual(entry["brief"]["thesis"], "Glass dunes ring a salt sea.")
+        records = si.build_world_records(world_dir, "w1")
+        self.assertTrue(any("salt sea" in row.get("body", "") for row in records),
+                        [row.get("body") for row in records])
+        # A brief sent with a metadata update is not a second copy to keep.
+        manager.update_world("w1", {"brief": {"thesis": "stray"}, "notes": "kept"})
+        self.assertNotIn("brief", load_manifest(world_dir))
+        self.assertEqual(manager.get_world("w1")["brief"]["thesis"],
+                         "Glass dunes ring a salt sea.")
+
     def test_deleting_world_invalidates_existing_search_cache(self):
         root = manager.worlds_dir()
         write_world(root, "w1")

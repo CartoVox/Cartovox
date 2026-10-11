@@ -180,8 +180,7 @@ def prepare_resolution_upgrade(source_dir: str, target_dir: str,
 
         ensure_manifest(
             target_dir, world_id=target_world_id, seed=int(seed), preset=preset,
-            name=target_name, brief=source_manifest.get("brief"),
-            resolved_config=cfg, project_status="generating")
+            name=target_name, resolved_config=cfg, project_status="generating")
         update_manifest(target_dir, {
             "name": target_name,
             "tags": list(source_manifest.get("tags") or []),

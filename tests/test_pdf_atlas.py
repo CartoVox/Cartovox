@@ -40,8 +40,9 @@ def _world(tmp_path, *, plates=True):
         _plate(root / "plates" / "12-empire-of-tonoshima.png", 700, 500, 3)
     (root / "world.json").write_text(json.dumps({
         "name": "Hanahara", "seed": 720464741, "preset": "inland_sea",
-        "brief": {"thesis": "Rival shores, and a sea that decides who eats."},
     }), encoding="utf-8")
+    (root / "world_brief.json").write_text(json.dumps({
+        "thesis": "Rival shores, and a sea that decides who eats."}), encoding="utf-8")
     (root / "world_config.json").write_text(
         json.dumps({"width": 1440, "height": 720, "seed": 720464741}),
         encoding="utf-8")

@@ -13,9 +13,10 @@ from .jobs import GenerationCancelled, JobHandle
 from .manifest import (
     atomic_write_json,
     load_manifest,
-    read_json,
+    load_world_brief,
     record_revision,
     restore_revision_files,
+    save_world_brief,
     update_manifest,
 )
 from world.job_runner_common import _saved_config, _set_project_status
@@ -41,12 +42,10 @@ def run_restore(handle: JobHandle, spec: RestoreSpec) -> None:
     revision_id = spec.revision_id
     _set_project_status(world_dir, "editing")
     try:
-        current = load_manifest(world_dir) or {}
         record_revision(
             world_dir, kind="pre_restore",
             label=f"Before restoring {revision_id}",
             resolved_config=_saved_config(world_dir),
-            brief=current.get("brief"),
         )
         restored = restore_revision_files(world_dir, revision_id)
         handle.log(f"restored {len(restored['files'])} authoritative files "
@@ -55,12 +54,9 @@ def run_restore(handle: JobHandle, spec: RestoreSpec) -> None:
             spec.world_id, spec.seed, spec.preset, {},
             log_callback=handle.log, progress_callback=handle.progress,
             cancel_callback=handle.cancel)
-        restored_brief = read_json(
-            os.path.join(world_dir, "world_brief.json"), None)
         record_revision(
             world_dir, kind="restore", label=f"Restored {revision_id}",
             resolved_config=_saved_config(world_dir),
-            brief=restored_brief,
             extra={"restored_from": revision_id},
         )
         _set_project_status(world_dir, "completed")
@@ -97,20 +93,13 @@ class ErosionAcceptSpec:
 
 
 def _update_brief(world_dir: str, updates: Mapping[str, Any]) -> None:
-    """Merge ``{section: {key: value}}`` into the world's saved brief and the
-    copy its manifest keeps."""
-    from .manifest import update_manifest
-    path = os.path.join(world_dir, "world_brief.json")
-    brief = read_json(path, None)
-    if isinstance(brief, dict):
-        for section, values in updates.items():
-            brief[section] = {**(brief.get(section) or {}), **dict(values)}
-        atomic_write_json(path, brief)
-    manifest_brief = (load_manifest(world_dir) or {}).get("brief")
-    if isinstance(manifest_brief, dict):
-        for section, values in updates.items():
-            manifest_brief[section] = {**(manifest_brief.get(section) or {}), **dict(values)}
-        update_manifest(world_dir, {"brief": manifest_brief})
+    """Merge ``{section: {key: value}}`` into the world's saved brief."""
+    brief = load_world_brief(world_dir)
+    if brief is None:
+        return
+    for section, values in updates.items():
+        brief[section] = {**(brief.get(section) or {}), **dict(values)}
+    save_world_brief(world_dir, brief)
 
 
 def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
@@ -167,7 +156,6 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
         record_revision(
             world_dir, kind=spec.revision_kind, label=spec.label,
             resolved_config=_saved_config(world_dir),
-            brief=(load_manifest(world_dir) or {}).get("brief"),
             extra={f"{spec.subject}_settings": dict(spec.settings)})
         _set_project_status(world_dir, "completed")
         handle.complete(f"Finished in {time.time() - started:.1f}s",
@@ -226,7 +214,6 @@ def run_resolution_upgrade(handle: JobHandle,
             spec.target_world_id, spec.seed, spec.preset, {},
             log_callback=handle.log, progress_callback=handle.progress,
             cancel_callback=handle.cancel, name_continuity=True)
-        target_manifest = load_manifest(target_dir) or {}
         update_manifest(target_dir, {
             "name": prepared["target_name"],
             "project_status": "completed",
@@ -235,7 +222,6 @@ def run_resolution_upgrade(handle: JobHandle,
             target_dir, kind="resolution_upgrade",
             label="Full-resolution rebuild",
             resolved_config=_saved_config(target_dir),
-            brief=target_manifest.get("brief"),
             extra={
                 "source_world_id": spec.source_world_id,
                 "source_resolution": prepared["source"],
@@ -337,12 +323,10 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
             commit_callback=_commit,
             merge_existing=(spec.override_strategy == "append"),
             name_continuity=True)
-        manifest = load_manifest(world_dir) or {}
         record_revision(
             world_dir, kind="rebuild_recovery" if spec.recovery else "sculpt",
             label="Rebuilt interrupted world" if spec.recovery else "Terrain sculpt",
             resolved_config=_saved_config(world_dir),
-            brief=manifest.get("brief"),
             extra={
                 "operation_count": sum(
                     len(value) for value in overrides.values()
@@ -477,11 +461,9 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
             "report": report, "summary": update.summary_line(report),
         }
         update.write_record(world_dir, record)
-        manifest = load_manifest(world_dir) or {}
         record_revision(
             world_dir, kind="version_update", label=f"Updated to {running}",
             resolved_config=_saved_config(world_dir),
-            brief=manifest.get("brief"),
             extra={"from": made_with, "to": running,
                    "kept_world_id": spec.keep_id})
         handle.append_logs(["", f"— updated from {made_with} to {running} —",

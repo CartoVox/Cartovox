@@ -122,8 +122,8 @@ def _campaign(fog=True):
 @pytest.fixture()
 def world(tmp_path, monkeypatch):
     (tmp_path / "exports").mkdir()
-    (tmp_path / "world.json").write_text(json.dumps({"name": "Variant World", "seed": 17, "active_revision": "r1",
-                                                     "brief": {"thesis": "The Sunken Crown wakes."}}))
+    (tmp_path / "world.json").write_text(json.dumps({"name": "Variant World", "seed": 17, "active_revision": "r1"}))
+    (tmp_path / "world_brief.json").write_text(json.dumps({"thesis": "The Sunken Crown wakes."}))
     (tmp_path / "world_config.json").write_text(json.dumps({"width": WIDTH, "height": HEIGHT, "seed": 17}))
     (tmp_path / "world_summary.json").write_text(json.dumps({"names": {"world": "Variant World"}}))
     monkeypatch.setattr(deferred_atlas, "_saved_atlas_inputs", lambda _w, _q="": _inputs())

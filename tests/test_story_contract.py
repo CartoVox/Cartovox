@@ -133,9 +133,9 @@ def test_saved_world_rechecks_actual_landmasses_instead_of_preview_or_cached_cou
     folder = tmp_path / 'world_contract'
     folder.mkdir()
     (folder / 'world.json').write_text(json.dumps({
-        'brief': {'must_have': ['three continents']},
         'preview': {'stats': {'continent_count': 3}},
     }))
+    (folder / 'world_brief.json').write_text(json.dumps({'must_have': ['three continents']}))
     (folder / 'world_summary.json').write_text(json.dumps({
         'landmasses': [{'area_km2': 2_000_000}] * 5 + [{'area_km2': 1_999_999}],
     }))
