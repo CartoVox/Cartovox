@@ -938,7 +938,10 @@ recorded here before Delta V7 is released.
   some tools wrapped the tool strip or options bar to a second row and others
   did not, so changing tools moved the drawing by up to 25 px. Both bars now
   keep two rows there for every tool, with a brush's sliders above its
-  switches, and the drawing stays put.
+  switches, and the drawing stays put. Just above that, from 1100 to 1122 px,
+  opening the Relief tools pushed Weather onto a second line and moved the
+  drawing about 15 px; the strip's buttons are a little narrower up to 1200 px
+  so every group fits on one line.
 - Numeric heightfields can declare their source waterline with
   `terrain_source_sea_level_m`. Heights are converted to metres above world
   sea level before simulation, so a file's vertical offset no longer changes
