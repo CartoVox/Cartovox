@@ -389,6 +389,17 @@ recorded here before Delta V7 is released.
 - **Your river names survive the join.** Rebuilding keeps every river's number
   and name; a name you gave a river that is now another river's upper course
   is held under Released in the rebuild review, never silently dropped.
+- **A river through a lake is ranked by its whole basin.** A river whose lake
+  spills straight to its end was ranked by the stretch above the lake; it now
+  ranks, and is numbered, by the whole river.
+- **Realms see the river they stand by.** A capital's nearby river is measured
+  to the river's course, not its mouth: 26 of 42 realms on the compact test
+  world name one (was 18), and a capital on its river is said to stand on it.
+- **A river is named above its lakes too.** Atlas plates, the vector sheet and
+  the SVG export set the name again above and below a lake where there is room,
+  after every other name, and the lettering list offers those stretches. A
+  border river's far-bank name is judged along its whole course, and vector
+  sheets read the river data once instead of on every export.
 - **Exports and dossiers report the measure they name.** Capitals in the
   GeoJSON export carry their saved height instead of 100 m for every capital.
   An ocean's dossier gives its farthest distance from land instead of
@@ -420,6 +431,11 @@ recorded here before Delta V7 is released.
   cost, and passes that are easily bypassed are said to be. Range dossiers and
   the map inspector show each pass's crossing; worlds saved before this read
   "not measured".
+- **A held pass is measured on every road over it.** Only the road it was found
+  on was tested; now every road through the col is, and the pass reads as the
+  one that is hardest to go round. On the default test world one pass becomes
+  the only practical crossing for one of its five roads, and another costs up
+  to 53% more to bypass than before.
 - **Scientific downloads explain their measurements.** Global summaries use
   spherical cell areas and state their scope and missing coverage. Category IDs
   and circular bearings are no longer averaged. Receiver indices stay exact
@@ -505,6 +521,16 @@ recorded here before Delta V7 is released.
   the ground it covered. On the default test world misdated famines fall from
   12 to 1 and mismatched descriptions from 84 to 0, and abandoned towns cite
   only the famines that reached them (13 of 31 corrected).
+- **A harbour closes with its last port town.** In Living History an abandoned
+  or sacked port no longer keeps "with a harbour", its trade or its plague
+  harbour count (14 provinces on the default test world).
+- **History says what it counts.** Land shares say they exclude lakes, a town
+  founded during the run grows from its founding rather than from year 0,
+  turnover counts realms founded during the run, and plagues count routes, not
+  map steps.
+- **Famines say what made them one.** A famine states the one-province rule
+  behind it, a war names the famine that helped open it, and the history's
+  health report says how many hunger deaths the famines tell.
 - **Dossiers no longer call farming towns herders.** "Farming 5% potential —
   herding and gathering" measured the wild crops a first farming people could
   domesticate, not how well fields grow; 184 of 441 settlements read
@@ -570,6 +596,22 @@ recorded here before Delta V7 is released.
 - **Cold towns keep yards, not gardens.** A cold-margin town's city plan has no
   Garden Ward and no fields along its roads; its outer ward is The Yards, and
   the sheet says it is too cold to farm.
+- **Cold towns grow no crops.** A town too cold to farm, by its warmest month or
+  because the map draws it as tundra, polar desert or ice, no longer sells
+  grain, beer, potato spirit or mead from warmer ground nearby; herds, furs and
+  wild berries stay. On a Dim Star world 13 towns change.
+- **Tundra is never farmland.** A town the map draws as tundra is no longer a
+  farming people even when its own warmest month is just above 10 °C, and its
+  dossier explains the difference.
+- **City plans describe the ground they stand on.** Tundra and icy towns of any
+  kind have no gardens or fields, and their sheet no longer says "the woods
+  press close"; ground above the tree line says so instead.
+- **Distances to the sea are measured to the shore.** A town on the coast says
+  "on the coast" instead of 33–69 km, and cultures, coats of arms and the
+  Planet Advisor share one coastal line.
+- **The settlement builder sizes fields by how well they grow.** It uses the
+  best growing season and draws no fields where it is too cold, and the
+  founder-crop package is labelled as such in the builder and dossiers.
 - **Route tools share the saved transport record.** Roads, sea lanes and railways
   remain available without an illustrated atlas. Names and endpoints agree with
   lore, GIS and market evidence; open ends stay unassigned. Older inferred
@@ -794,6 +836,12 @@ recorded here before Delta V7 is released.
 
 ## Create
 
+- **The drawing holds still when you change tools.** Draw your world kept brush
+  settings at the end of its tool strip, so picking a brush wrapped the strip
+  and moved the drawing by up to 48 px under the pointer. Brush settings now
+  sit in a one-row options bar of their own, and tools without settings say
+  there how they are used. On phones the bars still wrap, and the drawing stays
+  centred on the stage.
 - Numeric heightfields can declare their source waterline with
   `terrain_source_sea_level_m`. Heights are converted to metres above world
   sea level before simulation, so a file's vertical offset no longer changes
