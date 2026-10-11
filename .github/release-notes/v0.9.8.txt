@@ -1331,6 +1331,16 @@ recorded here before Delta V7 is released.
   settled water: no river climbs uphill and every saved world validates.
   Two cases (a small planet and an ocean world) exposed a lake-join crash,
   fixed before release.
+- The browser release gate was repaired and run four times in full. About
+  180 journeys had fallen behind the 7–8 October interface changes (Render
+  Studio's task tabs, the Lore editor's sections, moved scene and Sculpt
+  controls); each was updated without loosening what it checks. The repair
+  found more than a dozen real interface faults, listed above, from a viewpoint
+  pin hidden by the preview to candidates that could not be picked during a
+  search. The last run passed 2,321 journeys with two failures: one journey
+  needed a longer search and is fixed; the other has not recurred in five
+  reruns. The full unit suite passed (14,309 tests), and the 21 visual
+  baselines changed by deliberate design were re-recorded.
 - The fast full-world calibration baseline was re-recorded for Delta V7.
   Every material drift since the V6 baseline is attributed to specific
   commits in docs/RELEASE-READINESS.md (area-weighted means, climate on the
