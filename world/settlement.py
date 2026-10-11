@@ -239,22 +239,28 @@ def confine_drawn_realms(grid, realm, claims, land):
 #: lanes (founding and regional centres, two nearest each, eligibility before
 #: ranking) and one feeder per road network no lane reaches. 2: those, and
 #: then a lane for every port that ends none
-#: (:meth:`Settlements._port_sea_lanes`).
-SEA_NETWORK_MODEL_VERSION = 2
+#: (:meth:`Settlements._port_sea_lanes`). 3: every generated lane, hub,
+#: feeder and port, sails at most :data:`SEA_LANE_DETOUR` times its straight
+#: line, or the pass tries its next partner (:meth:`Settlements._sea_lane_path`),
+#: and a port with no port or lane end in reach joins the nearest other
+#: harbour on its water.
+SEA_NETWORK_MODEL_VERSION = 3
 
 #: The sea-lane rules a saved transport source may name: the current one and
 #: those before it, whose lanes are as legal and only chosen by an older rule.
-SEA_NETWORK_MODELS = (1, 2)
+SEA_NETWORK_MODELS = (1, 2, 3)
 
-#: A port's own lane may sail at most this many times the straight line
+#: A generated lane may sail at most this many times the straight line
 #: between its two quays: a coast hugged round a cape, not a continent sailed
 #: round to the harbour across a neck of land, which is no neighbour by sea
-#: (the port takes the next nearest). Half the hub lanes sail within 1.24 /
-#: 1.44 times their line (compact 576601 / default 60613). At three times
-#: the compact world's longest port lane sailed 6,228 km for a 2,079 km
-#: line; at twice its longest is 5,152 km and the same 107 of its 125 ports
-#: end a lane, and 108 of the default world's 140 against 109.
-PORT_LANE_DETOUR = 2.0
+#: (the pass takes its next nearest partner instead). Before it held for
+#: every lane, the hub and feeder lanes of the compact 576601 and default
+#: 60613 worlds fell in two groups: 34 of 43 within 1.64 times their line,
+#: and 9 from 2.08 to 9.68 (a hub lane sailed 10,229 km for 1,056); the port
+#: lanes, held to twice since sea_network_model 2, reached 2.00. Twice lies in
+#: that gap. At 1.75, 2 or 2.5 both worlds keep the same road-and-sea
+#: networks.
+SEA_LANE_DETOUR = 2.0
 
 
 class Settlements:
@@ -1262,7 +1268,7 @@ class Settlements:
     def _build_generated_sea_lanes(self):
         """The least-cost lanes between the world's harbours."""
         cfg, g = self.cfg, self.g
-        from .transport_routing import NativeRouter, path_cost
+        from .transport_routing import NativeRouter
         lake = np.asarray(getattr(self.hyd, "lake", False), dtype=bool)
         ground = self.land & ~lake
         water = ~self.land & ~lake
@@ -1306,7 +1312,9 @@ class Settlements:
 
         zone_of = [zone_of_point(p[1]) for p in ports]
         cut_off = self.zones[1] if self.zones is not None else None
-        seen = set()
+        # The dearest sea cell bounds every lane's search (_sea_lane_path).
+        dearest = float(np.max(cost[water])) if water.any() else 1.0
+        laid, tried = set(), set()
         removed_seen = set()
         for a in range(len(ports)):
             d = []
@@ -1337,43 +1345,89 @@ class Settlements:
                     continue
                 d.append((distance, b))
             d.sort()
-            for dist, b in d[:2]:
+            # The two nearest a lane can be laid to: a neighbour the sea
+            # reaches only far round (SEA_LANE_DETOUR) gives its slot to the
+            # next nearest. A lane laid from the other end fills a slot here
+            # too, as it always has.
+            filled = 0
+            for dist, b in d:
+                if filled == 2:
+                    break
                 key = (min(a, b), max(a, b))
-                if key in seen:
+                if key in laid:
+                    filled += 1
                     continue
-                seen.add(key)
+                if key in tried:
+                    continue
+                tried.add(key)
                 change = self._route_change(
                     "sea_lane", ports[a][2], ports[b][2])
-                best = None
-                for basin in sorted(ports[a][0].keys() & ports[b][0].keys()):
-                    access_a, first = ports[a][0][basin]
-                    access_b, last = ports[b][0][basin]
-                    start, goal = first[-1], last[-1]
-                    edited_cost = self._edited_route_cost(cost, change, 1, start, goal, water)
-                    path = marine.solve(edited_cost, start, goal)
-                    if path is None:
-                        continue
-                    score = access_a + path_cost(path, edited_cost, marine) + access_b
-                    if best is None or score < best[0]:
-                        best = (score, first[:-1] + path + last[-2::-1],
-                                [len(first) - 1, len(last) - 1])
-                if best is not None:
-                    self.sea_lanes.append(np.asarray(best[1], dtype=int))
-                    self.sea_lane_access.append(best[2])
-                    self.sea_lane_roles.append([ports[a][2], ports[b][2]])
-                    self._record_route_edit(change)
-                    self.sea_lane_ends.append((ports[a][1], ports[b][1], dist))
+                best = self._sea_lane_path(ports[a][0], ports[b][0], change, marine,
+                                           cost, water, dearest)
+                if best is None:
+                    continue
+                laid.add(key)
+                filled += 1
+                self.sea_lanes.append(np.asarray(best[1], dtype=int))
+                self.sea_lane_access.append(best[2])
+                self.sea_lane_roles.append([ports[a][2], ports[b][2]])
+                self._record_route_edit(change)
+                self.sea_lane_ends.append((ports[a][1], ports[b][1], dist))
         # Every road network with a harbour reaches a lane, then every port
         # ends one. The port lanes only add to the network: laid first, they
         # took the place of feeders whose crossings other routes ran along,
         # and 29 prices of the default world grew dearer.
         self._feeder_sea_lanes(ports + harbours, marine, cost, water, removed_seen,
-                               zone_of_point)
+                               zone_of_point, dearest)
         self._port_sea_lanes(ports + harbours, marine, cost, water, removed_seen,
-                             zone_of_point)
+                             zone_of_point, dearest)
         return self.sea_lanes
 
-    def _port_sea_lanes(self, harbours, marine, cost, water, removed_seen, zone):
+    def _sea_lane_path(self, quays_a, quays_b, change, marine, cost, water, dearest,
+                       *, sails=False):
+        """The cheapest lane between two harbours, or None if none may be laid.
+
+        Tried on every marine basin both harbours have a quay on, a lane
+        sails at most :data:`SEA_LANE_DETOUR` times the straight line between
+        its quays: a coast hugged round a cape, not a continent sailed round
+        to the harbour across a neck of land, which is no neighbour by sea.
+        Every generated lane keeps that rule, hub, feeder and port alike, and
+        the pass that asked tries its next partner. A lane the author
+        rerouted sails as far round as the edit makes it. Two harbours on one
+        quay cross there, as a ferry crosses a strait one cell wide; a lane
+        that ``sails`` (a port's own, laid so that ships call) needs two.
+        Returns ``(score, cells, [first access steps, last access steps])``.
+        """
+        from .transport_routing import path_cost, path_km
+        g = self.g
+        authored = bool(change) and change.get("action") == "reroute"
+        best = None
+        for basin in sorted(quays_a.keys() & quays_b.keys()):
+            access_a, first = quays_a[basin]
+            access_b, last = quays_b[basin]
+            start, goal = first[-1], last[-1]
+            if start == goal and sails:
+                continue
+            edited_cost = self._edited_route_cost(cost, change, 1, start, goal, water)
+            if start == goal:
+                path = [start]
+            elif authored:
+                path = marine.solve(edited_cost, start, goal)
+            else:
+                line = float(np.arccos(np.clip(g.xyz[start] @ g.xyz[goal], -1.0, 1.0)) * g.radius_km)
+                path = marine.solve(edited_cost, start, goal,
+                                    max_cost=SEA_LANE_DETOUR * line * dearest)
+                if path is not None and path_km(path, marine) > SEA_LANE_DETOUR * line:
+                    path = None
+            if path is None:
+                continue
+            score = access_a + path_cost(path, edited_cost, marine) + access_b
+            if best is None or score < best[0]:
+                best = (score, first[:-1] + path + last[-2::-1],
+                        [len(first) - 1, len(last) - 1])
+        return best
+
+    def _port_sea_lanes(self, harbours, marine, cost, water, removed_seen, zone, dearest):
         """Every port ends a sea lane.
 
         A port is the better-sheltered half of the places near the sea
@@ -1385,17 +1439,20 @@ class Settlements:
         to the nearest harbour already on the sea network (a lane's end),
         nearest first, so a coast of ports joins hop by hop instead of each
         sailing to a distant hub. Only when no waiting port has a lane end in
-        reach does one join the nearest other port.
+        reach does one join the nearest other port, and only when none has a
+        port either, the nearest other harbour on its water: a port is on
+        water a ship can leave (civilization._open_water), which another
+        harbour may share with it alone, and its ships load at that town's
+        shore.
 
         A port lane keeps the hub lanes' rules -- a shared marine basin,
         within ``sea_lane_max_km``, never into a zone the author cut off or
-        along a lane the author removed -- and two of its own: it sails
-        between two quays, not from one quay to itself, and at most
-        :data:`PORT_LANE_DETOUR` times the straight line between them. A
-        port no harbour is in reach of ends no lane, and its dossier says
-        so.
+        along a lane the author removed, at most :data:`SEA_LANE_DETOUR`
+        times the straight line between its quays (:meth:`_sea_lane_path`)
+        -- and one of its own: it sails from one quay to another, not from
+        one quay to itself. A port no harbour is in reach of ends no lane,
+        and its dossier says so.
         """
-        from .transport_routing import path_cost, path_km
         cfg, g = self.cfg, self.g
         ports = np.array([bool(c.get("port")) for _q, c, _r in harbours], dtype=bool)
         if not ports.any():
@@ -1437,38 +1494,23 @@ class Settlements:
                 self._record_route_edit(change)
                 removed_seen.add(key[1])
             allowed[i, j] = allowed[j, i] = False
-        dearest = float(np.max(cost[water])) if water.any() else 1.0
         while True:
             waiting = ports & ~ended
             if not waiting.any():
                 return
             candidates = allowed & waiting[:, None]
-            joined = candidates & ended[None, :]
-            pick = joined if joined.any() else candidates & ports[None, :]
-            if not pick.any():
+            for pick in (candidates & ended[None, :], candidates & ports[None, :], candidates):
+                if pick.any():
+                    break
+            else:
                 return
             # Nearest first; equal distances go to the earlier places.
             i, j = np.unravel_index(int(np.argmin(np.where(pick, km, np.inf))), km.shape)
             allowed[i, j] = allowed[j, i] = False
             (qa, ca, ra), (qb, cb, rb) = harbours[i], harbours[j]
             change = self._route_change("sea_lane", ra, rb)
-            best = None
-            for basin in sorted(qa.keys() & qb.keys()):
-                access_a, first = qa[basin]
-                access_b, last = qb[basin]
-                start, goal = first[-1], last[-1]
-                if start == goal:
-                    continue
-                line = float(np.arccos(np.clip(g.xyz[start] @ g.xyz[goal], -1.0, 1.0)) * g.radius_km)
-                edited_cost = self._edited_route_cost(cost, change, 1, start, goal, water)
-                path = marine.solve(edited_cost, start, goal,
-                                    max_cost=PORT_LANE_DETOUR * line * dearest)
-                if path is None or path_km(path, marine) > PORT_LANE_DETOUR * line:
-                    continue
-                score = access_a + path_cost(path, edited_cost, marine) + access_b
-                if best is None or score < best[0]:
-                    best = (score, first[:-1] + path + last[-2::-1],
-                            [len(first) - 1, len(last) - 1])
+            best = self._sea_lane_path(qa, qb, change, marine, cost, water, dearest,
+                                       sails=True)
             if best is None:
                 continue
             self.sea_lanes.append(np.asarray(best[1], dtype=int))
@@ -1478,7 +1520,7 @@ class Settlements:
             self.sea_lane_ends.append((ca, cb, float(km[i, j])))
             ended[i] = ended[j] = True
 
-    def _feeder_sea_lanes(self, harbours, marine, cost, water, removed_seen, zone):
+    def _feeder_sea_lanes(self, harbours, marine, cost, water, removed_seen, zone, dearest):
         """One lane for each road network no lane reaches, from its best harbour.
 
         The generated lanes join the founding and secondary cities. A town is
@@ -1488,10 +1530,11 @@ class Settlements:
         of its harbours is nearest a harbour the sea network already reaches
         (another unreached network's harbour only when none is in reach),
         within the usual lane reach, never into a zone the author cut off or
-        along a lane the author removed. A network with no harbour in reach
-        stays apart, and the connectivity check says so.
+        along a lane the author removed, and by the lane rules every
+        generated lane keeps (:meth:`_sea_lane_path`): a harbour the sea
+        reaches only far round gives way to the next nearest. A network with
+        no harbour in reach stays apart, and the connectivity check says so.
         """
-        from .transport_routing import path_cost
         cfg, g = self.cfg, self.g
         towns = list(getattr(self.civ, "towns", None) or [])
         roles = self._place_roles(self.civ) + [f"t{i + 1}" for i in range(len(towns))]
@@ -1548,19 +1591,8 @@ class Settlements:
                 for _far, distance, _oa, _ob, qa, ca, ra, qb, cb, rb in sorted(
                         choices, key=lambda row: row[:4]):
                     change = self._route_change("sea_lane", ra, rb)
-                    best = None
-                    for basin in sorted(qa.keys() & qb.keys()):
-                        access_a, first = qa[basin]
-                        access_b, last = qb[basin]
-                        edited_cost = self._edited_route_cost(
-                            cost, change, 1, first[-1], last[-1], water)
-                        path = marine.solve(edited_cost, first[-1], last[-1])
-                        if path is None:
-                            continue
-                        score = access_a + path_cost(path, edited_cost, marine) + access_b
-                        if best is None or score < best[0]:
-                            best = (score, first[:-1] + path + last[-2::-1],
-                                    [len(first) - 1, len(last) - 1])
+                    # One the sea reaches only far round gives way to the next.
+                    best = self._sea_lane_path(qa, qb, change, marine, cost, water, dearest)
                     if best is None:
                         continue
                     self.sea_lanes.append(np.asarray(best[1], dtype=int))

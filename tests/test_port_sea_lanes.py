@@ -33,7 +33,7 @@ def test_a_coast_of_ports_joins_the_sea_network_hop_by_hop(tmp_path):
     # A town that is not a port, on a road to the lanes, gets none.
     assert not any("t4" in pair for pair in _lanes(settle))
     source = saved(tmp_path, settle, names)
-    assert source["settlement"]["sea_network_model"] == 2
+    assert source["settlement"]["sea_network_model"] == 3
     assert native_route_issues(source, settle.land, settle.hyd.lake)[0] == []
 
 
@@ -66,13 +66,14 @@ def test_a_removed_lane_is_not_laid_and_is_counted_once():
 
 def test_a_port_takes_the_next_harbour_rather_than_sail_round_the_land(tmp_path):
     # A band of land between a northern and a southern sea that meet only
-    # round its eastern end. The port on the north shore is nearer C1 across
-    # the land than C2 along its own shore, but the way to C1 by sea goes
-    # round the band.
+    # round its ends. The port on the north shore is nearer C1 across the
+    # land than C2 along its own shore, but the way to C1 by sea goes round
+    # the band. Each shore has its own hub lane (C1-C3, C2-C4), so both are
+    # lane ends.
     land = np.zeros((48, 96), bool)
     land[18:30, 0:70] = True
     land[18:30, 0] = False
-    settle, names = example(land, [(29, 30), (18, 50)], port_max_coast_km=1.)
+    settle, names = example(land, [(29, 30), (18, 50), (29, 6), (18, 64)], port_max_coast_km=1.)
     settle.civ.towns = [{"row": 18, "col": 28, "coast_distance_km": 0., "port": True}]
     names["cities"]["t1"] = "Town 1"
     g = settle.g
@@ -80,6 +81,7 @@ def test_a_port_takes_the_next_harbour_rather_than_sail_round_the_land(tmp_path)
     assert gc((18, 28), (29, 30)) < gc((18, 28), (18, 50))
     settle.build_routes()
     settle.build_sea_lanes()
+    assert {("C1", "C3"), ("C2", "C4")} <= _lanes(settle)
     assert ("C2", "t1") in _lanes(settle) and ("C1", "t1") not in _lanes(settle)
     index = [tuple(sorted(pair)) for pair in settle.sea_lane_roles].index(("C2", "t1"))
     first, last = settle.sea_lane_access[index]
@@ -121,3 +123,16 @@ def test_the_rule_is_repeatable():
     again.build_sea_lanes()
     assert first.sea_lane_roles == again.sea_lane_roles
     assert all(np.array_equal(a, b) for a, b in zip(first.sea_lanes, again.sea_lanes))
+
+
+def test_a_port_whose_water_only_a_shore_town_shares_joins_that_town():
+    # A sea inside the land, cut off from the ocean, with a port on its north
+    # shore and a town that is no port on its south shore: no lane end and no
+    # other port share its water, so the port joins the town.
+    settle, _ = _coast([(5, 21, True), (9, 28, False)])
+    settle.land[6:9, 20:30] = False
+    settle.build_routes()
+    settle.build_sea_lanes()
+    assert ("t1", "t2") in _lanes(settle)
+    assert ("C1", "C2") in _lanes(settle)
+
