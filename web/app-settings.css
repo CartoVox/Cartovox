@@ -220,12 +220,19 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
   outline-offset: var(--focus-offset);
 }
 
-.theme-choices { display: grid; gap: var(--space-2); }
+.theme-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(3, auto);
+  grid-auto-flow: column;
+  gap: var(--space-2);
+}
 .theme-choice {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
+  min-width: 0;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   padding: 10px var(--space-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--r);
@@ -236,7 +243,8 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
   border-color: var(--accent-line);
   background: var(--accent-dim);
 }
-.theme-choice-copy { display: grid; gap: 2px; min-width: 0; }
+.theme-choice .theme-swatch { justify-self: end; }
+.theme-choice-copy { display: grid; grid-column: 1 / -1; gap: 2px; min-width: 0; }
 .theme-choice-copy strong { color: var(--ink); font-size: var(--text-base); }
 .theme-choice-copy small { color: var(--ink-3); font-size: var(--text-xs); }
 

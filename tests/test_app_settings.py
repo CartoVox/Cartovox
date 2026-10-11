@@ -512,7 +512,7 @@ class FirstPaintBootstrapTests(unittest.TestCase):
             return textwrap.dedent(block[block.index(">") + 1:]).strip()
 
         expected = body(self.index)
-        for name in ("scene-studio.html", "settlement-import.html",
+        for name in ("scene-studio.html", "settlement-import.html", "tabletop.html",
                      "cartovox-settlement-guide.html"):
             source = (WEB / name).read_text(encoding="utf-8")
             self.assertEqual(body(source), expected, name)
@@ -543,7 +543,8 @@ class FirstPaintBootstrapTests(unittest.TestCase):
 
     def test_the_bootstrap_uses_the_same_key_and_colours_as_the_module(self):
         self.assertIn("'cartovox.appPreferences.v1'", self.bootstrap)
-        for theme in ("cartovox-dark", "parchment-light"):
+        for theme in ("cartovox-dark", "parchment-light", "abyssal-cartographer",
+                      "ember-forge", "sage-observatory"):
             colour = re.search(
                 rf"'{theme}': '(#[0-9a-f]{{6}})'", self.module).group(1)
             self.assertIn(f"'{theme}': '{colour}'", self.bootstrap,

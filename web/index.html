@@ -122,7 +122,7 @@
     (function () {
       'use strict';
       var KEY = 'cartovox.appPreferences.v1';
-      var THEMES = ['cartovox-dark', 'parchment-light', 'system'];
+      var THEMES = ['cartovox-dark', 'parchment-light', 'system', 'abyssal-cartographer', 'ember-forge', 'sage-observatory'];
       var DENSITIES = ['comfortable', 'compact'];
       var TEXT_SCALES = [1, 1.1, 1.25];
       var MOTIONS = ['system', 'reduced'];
@@ -130,7 +130,7 @@
       var EXPLANATIONS = ['folded', 'always'];
       var THEME_COLORS = {
         'cartovox-dark': '#131417',
-        'parchment-light': '#f4ece0'
+        'parchment-light': '#f4ece0', 'abyssal-cartographer': '#061820', 'ember-forge': '#191511', 'sage-observatory': '#f0ead8'
       };
       function pick(allowed, value, fallback) {
         for (var i = 0; i < allowed.length; i += 1) {
@@ -161,7 +161,7 @@
       var light = media('(prefers-color-scheme: light)');
       var resolved = choice === 'system'
         ? (light && light.matches ? 'parchment-light' : 'cartovox-dark')
-        : (choice === 'parchment-light' ? 'parchment-light' : 'cartovox-dark');
+        : choice;
       var reduce = media('(prefers-reduced-motion: reduce)');
       var motion = pick(MOTIONS, appearance.motion, 'system');
 
@@ -179,7 +179,7 @@
         pick(UNIT_SYSTEMS, appearance.units, 'metric'));
       root.setAttribute('data-explanations',
         pick(EXPLANATIONS, appearance.explanations, 'folded'));
-      root.style.colorScheme = resolved === 'parchment-light' ? 'light' : 'dark';
+      root.style.colorScheme = (resolved === 'parchment-light' || resolved === 'sage-observatory') ? 'light' : 'dark';
       try {
         var meta = document.querySelector('meta[name="theme-color"]');
         if (meta) meta.setAttribute('content', THEME_COLORS[resolved]);
@@ -583,6 +583,30 @@
                   <span class="theme-choice-copy">
                     <strong data-i18n="Follow system">Follow system</strong>
                     <small id="app-theme-system-note"></small>
+                  </span>
+                </label>
+                <label class="theme-choice" data-theme-preview="abyssal-cartographer">
+                  <input type="radio" name="app-theme" value="abyssal-cartographer">
+                  <span class="theme-swatch" aria-hidden="true"></span>
+                  <span class="theme-choice-copy">
+                    <strong data-i18n="Abyssal Cartographer">Abyssal Cartographer</strong>
+                    <small data-i18n="Deep ocean · cyan · gold">Deep ocean · cyan · gold</small>
+                  </span>
+                </label>
+                <label class="theme-choice" data-theme-preview="ember-forge">
+                  <input type="radio" name="app-theme" value="ember-forge">
+                  <span class="theme-swatch" aria-hidden="true"></span>
+                  <span class="theme-choice-copy">
+                    <strong data-i18n="Ember Forge">Ember Forge</strong>
+                    <small data-i18n="Charcoal · ember · gold">Charcoal · ember · gold</small>
+                  </span>
+                </label>
+                <label class="theme-choice" data-theme-preview="sage-observatory">
+                  <input type="radio" name="app-theme" value="sage-observatory">
+                  <span class="theme-swatch" aria-hidden="true"></span>
+                  <span class="theme-choice-copy">
+                    <strong data-i18n="Sage Observatory">Sage Observatory</strong>
+                    <small data-i18n="Parchment · moss · bronze">Parchment · moss · bronze</small>
                   </span>
                 </label>
               </div>

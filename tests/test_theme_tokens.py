@@ -176,6 +176,9 @@ def _root_block(source):
 THEME_SELECTORS = {
     "cartovox-dark": ":root {",
     "parchment-light": ':root[data-app-theme="parchment-light"]',
+    "abyssal-cartographer": ':root[data-app-theme="abyssal-cartographer"]',
+    "ember-forge": ':root[data-app-theme="ember-forge"]',
+    "sage-observatory": ':root[data-app-theme="sage-observatory"]',
 }
 
 

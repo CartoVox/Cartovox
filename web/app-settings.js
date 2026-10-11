@@ -36,7 +36,8 @@
   /* The allowed values, in one place. The inline first-paint bootstrap in
      index.html necessarily restates these — it runs before this file loads —
      so a test compares the two and fails if they drift apart. */
-  const THEMES = Object.freeze(['cartovox-dark', 'parchment-light', 'system']);
+  const THEMES = Object.freeze(['cartovox-dark', 'parchment-light', 'system',
+    'abyssal-cartographer', 'ember-forge', 'sage-observatory']);
   const LANGUAGES = Object.freeze(['en', 'de', 'fr', 'es', 'pt', 'pl']);
   const DENSITIES = Object.freeze(['comfortable', 'compact']);
   const TEXT_SCALES = Object.freeze([1, 1.1, 1.25]);
@@ -55,13 +56,13 @@
      hidden thing is one click from being back. */
   const SURFACES = Object.freeze(['everything', 'essentials']);
 
-  /* Only CartoVox Dark has a token set today; Parchment Light is designed in
-     Phase 3. The schema accepts it now so the record does not need a migration
-     when the tokens land, and the resolved value is reported honestly in the
-     meantime. */
+  /* Browser chrome follows the selected built-in palette. */
   const THEME_COLORS = Object.freeze({
     'cartovox-dark': '#131417',
     'parchment-light': '#f4ece0',
+    'abyssal-cartographer': '#061820',
+    'ember-forge': '#191511',
+    'sage-observatory': '#f0ead8',
   });
 
   const DEFAULTS = Object.freeze({
@@ -191,8 +192,7 @@
     if (theme === 'system') {
       return prefersDark === false ? 'parchment-light' : 'cartovox-dark';
     }
-    return pick(THEMES, theme, 'cartovox-dark') === 'parchment-light'
-      ? 'parchment-light' : 'cartovox-dark';
+    return pick(THEMES, theme, 'cartovox-dark');
   }
 
   function resolveMotion(motion, prefersReducedMotion) {
@@ -203,7 +203,8 @@
   }
 
   function colorScheme(resolvedTheme) {
-    return resolvedTheme === 'parchment-light' ? 'light' : 'dark';
+    return ['parchment-light', 'sage-observatory'].includes(resolvedTheme)
+      ? 'light' : 'dark';
   }
 
   function themeColor(resolvedTheme) {
@@ -606,6 +607,10 @@
       RESET_KEYS,
       set(changes) {
         const next = normalize(current);
+        // An explicit built-in choice replaces the colour editor's preview.
+        if (isPlainObject(changes?.appearance) && 'theme' in changes.appearance) {
+          CUSTOM_THEME_TOKENS.forEach(key => doc.documentElement.style.removeProperty(key));
+        }
         if (isPlainObject(changes)) {
           Object.keys(changes).forEach(section => {
             if (!isPlainObject(changes[section])) return;
@@ -1274,6 +1279,12 @@
     }));
     backdrop?.addEventListener('click', close);
     dialog.addEventListener('click', async event => {
+      // A checked radio does not fire change. Clicking it must still restore
+      // its built-in palette when the colour editor is previewing a draft.
+      if (event.target.closest('input[name="app-theme"]')) {
+        appliedCustomId = null;
+        closeDraft();
+      }
       const section = event.target.closest('[data-settings-section]');
       if (section) { showSection(section.dataset.settingsSection); return; }
       if (event.target.closest('[data-app-settings-close]')) { close(); return; }
@@ -1361,8 +1372,7 @@
     function handleThemeAction(action, id) {
       const found = customThemes.find(theme => theme.id === id);
       if (action === 'create') {
-        const base = controller.resolvedTheme() === 'parchment-light'
-          ? 'light' : 'dark';
+        const base = colorScheme(controller.resolvedTheme());
         openDraft({ schemaVersion: CUSTOM_THEME_SCHEMA,
           id: `custom-${Date.now().toString(36)}`, name: 'My theme', base,
           tokens: baseTokensFor(base) });
