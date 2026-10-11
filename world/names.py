@@ -2420,26 +2420,35 @@ class NameForge:
         # on the close-in sheets, where there is room to read them.
         realm = getattr(settle, "realm", None) if settle is not None else None
         out["rivers_far"] = {}
+        # A river that runs through lakes is one river (world/river_courses):
+        # whose banks it runs between is read along its whole course, above
+        # each lake as below it, under its lowest stretch's number.
+        traced = list(getattr(hydro, "rivers", None) or [])
+        from .river_courses import course_stretches, river_courses
+        course_paths = {course["members"][-1]: course_stretches(hydro, course)
+                        for course in (river_courses(hydro) if traced else [])
+                        if course.get("members")}
         for i, rec in enumerate(stats.get("rivers", []), 1):
             r, c = _rc(rec)
             out["rivers"][f"R{i}"] = self.name("river", f"R{i}", r, c, bucket="rivers")
             if realm is None or r is None:
                 continue
             near_lang = self.lang_at(r, c)
-            path = None
-            for riv in getattr(hydro, "rivers", []):
+            paths = None
+            for index, riv in enumerate(traced):
                 p = riv.get("path")
                 if p is not None and len(p) and (int(p[len(p) // 2]) == r * g.w + c):
-                    path = p
+                    paths = course_paths.get(index) or [p]
                     break
-            if path is None:
+            if paths is None:
                 continue
             owners = set()
-            for f in path[::3]:
-                y, x = divmod(int(f), g.w)
-                v = int(realm[y, x])
-                if v >= 0:
-                    owners.add(v)
+            for path in paths:
+                for f in path[::3]:
+                    y, x = divmod(int(f), g.w)
+                    v = int(realm[y, x])
+                    if v >= 0:
+                        owners.add(v)
             if len(owners) < 2:
                 continue
             # The far bank's name comes from the tongue of the *other* realm's

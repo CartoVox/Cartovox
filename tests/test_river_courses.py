@@ -209,6 +209,35 @@ def test_a_river_through_a_lake_to_the_sea_is_ranked_by_its_whole_basin():
     assert sorted(saved_course_reaches(graph))[:2] == [0, 1]
 
 
+def test_a_river_is_named_on_each_bank_by_the_realms_along_its_whole_course():
+    """The far-bank name of a river through a lake is judged on its whole
+    course: its lowest stretch runs in one realm, its stretch above the lake
+    in another, so it carries a name in each realm's tongue."""
+    from types import SimpleNamespace
+    from world.names import NameForge
+    grid = Grid(48, 24, 6100.0)
+    civ = SimpleNamespace(cradles=[{"row": 8, "col": 6}, {"row": 8, "col": 40}], secondary=[], towns=[])
+    realm = np.where(np.arange(48)[None, :] < 24, 0, 1).repeat(24, axis=0).astype(np.int16)
+    lower = np.array([8 * 48 + col for col in range(20, 1, -1)], dtype=np.int64)
+    upper = np.array([8 * 48 + col for col in range(46, 27, -1)], dtype=np.int64)
+    rivers = [{"path": lower, "drainage_km2": 9.0e5}, {"path": upper, "drainage_km2": 6.0e5}]
+    stats = {"rivers": [{"row": 8, "col": int(lower[len(lower) // 2]) % 48},
+                        {"row": 8, "col": int(upper[len(upper) // 2]) % 48, "upper_course": True}]}
+
+    def named(courses):
+        forge = NameForge(grid, CONFIG, civ, 4040)
+        assert forge.hearth_lang[0] is not forge.hearth_lang[1]
+        hydro = SimpleNamespace(rivers=rivers, **({"river_courses": courses} if courses else {}))
+        return forge.name_world(stats, hydro, settle=SimpleNamespace(realm=realm))
+
+    joined = named([{"members": [1, 0]}])
+    alone = named(None)
+    assert "R1" not in alone["rivers_far"], "its lowest stretch alone runs in one realm"
+    assert joined["rivers_far"]["R1"] and joined["rivers_far"]["R1"] != joined["rivers"]["R1"]
+    assert "R2" not in joined["rivers"] and "R2" not in joined["rivers_far"]
+    assert joined["rivers"]["R1"] == alone["rivers"]["R1"]
+
+
 def test_a_stand_in_hydrology_reads_each_traced_river_as_its_own_course():
     path = np.arange(10, dtype=np.int64)
     other = np.arange(20, 28, dtype=np.int64)
