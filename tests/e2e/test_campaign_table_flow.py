@@ -83,6 +83,7 @@ def test_the_table_keeps_time_tokens_quests_and_arrows(atlas_page, tmp_path):
     page.locator('#campaign-exit-present').click()
     page.wait_for_function("!document.body.classList.contains('campaign-player-presenting')")
     with page.expect_download() as download:
+        atlas_page.open_campaign_exports()
         page.locator('#campaign-handout').click()
     handout = download.value.path().read_text(encoding='utf-8')
     assert 'The party' in handout and 'Find the ferryman' not in handout and 'Day 2' in handout

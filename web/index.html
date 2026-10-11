@@ -5356,11 +5356,6 @@
               </div>
               <p id="travel-history-note" class="side-note">Leave the year blank for the current world.</p>
             </details>
-            <label class="travel-field"><span>Map beneath the route</span>
-              <select id="travel-map-view" disabled>
-                <option value="01_relief">Physical relief</option>
-              </select>
-            </label>
             <div class="travel-actions" role="group" aria-label="Journey actions">
             <button type="button" id="travel-solve" class="btn btn-primary btn-block" disabled data-i18n="Calculate journey">Calculate journey</button>
             </div>
@@ -5407,6 +5402,11 @@
               <div id="travel-map-empty" class="travel-map-empty">Open a world to plan a journey.</div>
               </div>
               <div class="map-view-controls" role="group" aria-label="Journey map view">
+                <label class="travel-map-choice"><span>Map</span>
+                  <select id="travel-map-view" aria-label="Map beneath the route" disabled>
+                    <option value="01_relief">Physical relief</option>
+                  </select>
+                </label>
                 <button type="button" id="travel-zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
                 <button type="button" id="travel-zoom-fit" title="Fit the whole world, or the route when one is drawn" aria-label="Fit">Fit</button>
                 <button type="button" id="travel-zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
@@ -5461,6 +5461,11 @@
               </button>
             </div>
             <div id="campaign-editor" class="campaign-editor hidden">
+              <nav class="campaign-section-nav" aria-label="Campaign controls">
+                <a href="#campaign-name">Profile</a>
+                <a href="#campaign-map-views">Reveals</a>
+                <a href="#campaign-table-panel">At the table</a>
+              </nav>
               <label class="travel-field"><span data-i18n="Author name">Author name</span>
                 <input id="campaign-name" maxlength="80" placeholder="The Ashen Road">
               </label>
@@ -5537,18 +5542,23 @@
               <div id="campaign-player-controls" class="btn-row hidden">
                 <select id="campaign-player-map" class="select" aria-label="Player map layer"></select>
                 <button type="button" id="campaign-present" class="btn btn-primary" disabled>Present player view</button>
-                <button type="button" id="campaign-handout" class="btn btn-ghost" disabled
-                        title="One offline page: the player map and what it reveals">Player handout</button>
-                <button type="button" id="campaign-vault" class="btn btn-ghost" disabled
-                        title="Obsidian vault of what players know, without story material">Player vault</button>
-                <button type="button" id="campaign-atlas" class="btn btn-ghost" disabled
-                        title="Every plate redrawn with only revealed places, under the fog">Player atlas</button>
-                <button type="button" id="campaign-token-sheet" class="btn btn-ghost" disabled
-                        title="Printable tokens: party, met characters, realm banners, towns">Token sheet</button>
-                <label id="campaign-token-sheet-option" class="campaign-token-option">
-                  <input type="checkbox" id="campaign-token-all-characters">
-                  Include unmet characters
-                </label>
+                <details class="campaign-export-menu">
+                  <summary class="btn btn-ghost">Player exports</summary>
+                  <div class="campaign-export-options">
+                    <button type="button" id="campaign-handout" class="btn btn-ghost" disabled
+                            title="One offline page: the player map and what it reveals">Player handout</button>
+                    <button type="button" id="campaign-vault" class="btn btn-ghost" disabled
+                            title="Obsidian vault of what players know, without story material">Player vault</button>
+                    <button type="button" id="campaign-atlas" class="btn btn-ghost" disabled
+                            title="Every plate redrawn with only revealed places, under the fog">Player atlas</button>
+                    <button type="button" id="campaign-token-sheet" class="btn btn-ghost" disabled
+                            title="Printable tokens: party, met characters, realm banners, towns">Token sheet</button>
+                    <label id="campaign-token-sheet-option" class="campaign-token-option">
+                      <input type="checkbox" id="campaign-token-all-characters">
+                      Include unmet characters
+                    </label>
+                  </div>
+                </details>
                 <button type="button" id="campaign-exit-present" class="btn btn-ghost hidden">Exit player view</button>
               </div>
             </header>

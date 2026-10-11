@@ -365,6 +365,7 @@ def test_campaign_and_chronicle_persist_across_reload(atlas_page):
 
     # A handout carries the player view out of the app, and only that.
     with page.expect_download() as download:
+        atlas_page.open_campaign_exports()
         page.locator("#campaign-handout").click()
     handout = download.value.path().read_text(encoding="utf-8")
     assert handout.startswith("<!doctype html>") and saved_summary in handout
@@ -374,6 +375,7 @@ def test_campaign_and_chronicle_persist_across_reload(atlas_page):
     # So does the player vault: the world's geography as Obsidian pages,
     # headed by the campaign's player summary.
     with page.expect_download() as download:
+        atlas_page.open_campaign_exports()
         page.locator("#campaign-vault").click()
     assert download.value.suggested_filename.endswith("player vault.zip")
     import zipfile

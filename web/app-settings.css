@@ -63,7 +63,7 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
   left: 50%;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  width: min(720px, calc(100vw - 32px));
+  width: min(820px, calc(100vw - 32px));
   max-height: min(680px, calc(100dvh - 48px));
   border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
@@ -96,6 +96,9 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
   border-right: 1px solid var(--line);
 }
 .app-settings-tab {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border: 0;
   border-radius: var(--r-sm);
@@ -106,6 +109,14 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
   cursor: pointer;
 }
 .app-settings-tab:hover { background: var(--bg-hover); color: var(--ink); }
+.app-settings-tab::before { content: ''; flex: none; width: 16px; height: 16px; background: currentColor; mask: var(--settings-tab-icon) center / contain no-repeat; }
+.app-settings-tab[data-settings-section="appearance"] { --settings-tab-icon: var(--icn-render); }
+.app-settings-tab[data-settings-section="accessibility"] { --settings-tab-icon: var(--icn-focus); }
+.app-settings-tab[data-settings-section="workspace"] { --settings-tab-icon: var(--icn-panel); }
+.app-settings-tab[data-settings-section="creation"] { --settings-tab-icon: var(--icn-planet); }
+.app-settings-tab[data-settings-section="data"] { --settings-tab-icon: var(--icn-library); }
+.app-settings-tab[data-settings-section="updates"] { --settings-tab-icon: var(--icn-export); }
+.app-settings-tab[data-settings-section="releases"] { --settings-tab-icon: var(--icn-detail); }
 .app-settings-tab.is-current {
   background: var(--accent-dim);
   color: var(--accent-hi);

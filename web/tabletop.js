@@ -30,8 +30,15 @@
     return value;
   }
   function tab(name) {
+    if (!player) showInspector(true);
     document.querySelectorAll('[data-tab]').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.tab === name)));
     document.querySelectorAll('[data-panel]').forEach(el => {el.hidden = el.dataset.panel !== name;});
+  }
+  function showInspector(show) {
+    if (player) return;
+    node('tabletop-inspector').hidden = !show;
+    document.body.classList.toggle('tabletop-controls-collapsed', !show);
+    node('tabletop-controls-toggle').setAttribute('aria-expanded', String(show));
   }
   function announceDisplay() {
     if (player || !data) return;
@@ -406,11 +413,12 @@
   }, true);
   if (player) {
     document.body.classList.add('tabletop-player');
-    ['tabletop-gm-head', 'tabletop-tools', 'tabletop-inspector'].forEach(id => {node(id).hidden = true;});
+    ['tabletop-gm-head', 'tabletop-tools', 'tabletop-inspector', 'tabletop-controls-toggle'].forEach(id => {node(id).hidden = true;});
     node('tabletop-empty').hidden = true; node('tabletop-save-state').hidden = true;
     if (!goodScene(scene)) {status('Open the player window from Tabletop.'); return;}
     poll(); return;
   }
+  node('tabletop-controls-toggle').addEventListener('click', () => showInspector(node('tabletop-inspector').hidden));
   document.querySelectorAll('[data-tab]').forEach(el => el.addEventListener('click', () => tab(el.dataset.tab)));
   document.querySelectorAll('[data-tool]').forEach(el => el.addEventListener('click', () => {
     tool = el.dataset.tool; drag = null; guide(); node('tabletop-measure').textContent = '';

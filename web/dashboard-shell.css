@@ -245,7 +245,7 @@ body.layout-drawer-open .layout-recovery-launcher { display: none; }
   width: min(390px, calc(100vw - 24px));
   min-width: 0;
   overflow: hidden;
-  grid-template-rows: auto auto auto auto auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
   background: var(--bg-raised);
@@ -263,6 +263,8 @@ body.layout-drawer-open .layout-drawer-backdrop { display: block; }
   border-bottom: 1px solid var(--line);
 }
 .layout-drawer-head h2 { margin-top: 2px; font-size: var(--text-2xl); }
+.layout-drawer-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.layout-drawer-scroll .layout-groups { overflow: visible; }
 .layout-preset-picker {
   display: grid;
   gap: var(--space-2);

@@ -1095,7 +1095,16 @@ body.write-workspace-ready {
 #app .write-panel-bar #manuscript-side-tabs button {
   flex: none; min-height: 32px; padding: var(--space-1) var(--space-2);
   font-size: var(--text-base); white-space: nowrap;
+  display: inline-flex; align-items: center; gap: var(--space-1);
 }
+#app .write-panel-bar [data-side-tab]::before { content: ''; width: 14px; height: 14px; flex: none; background: currentColor; mask: var(--write-tab-icon) center / contain no-repeat; }
+#app .write-panel-bar [data-side-tab="plan"] { --write-tab-icon: var(--icn-panel); }
+#app .write-panel-bar [data-side-tab="draft"] { --write-tab-icon: var(--icn-library); }
+#app .write-panel-bar [data-side-tab="world"] { --write-tab-icon: var(--icn-planet); }
+#app .write-panel-bar [data-side-tab="search"] { --write-tab-icon: var(--icn-lens); }
+#app .write-panel-bar [data-side-tab="style"] { --write-tab-icon: var(--icn-render); }
+#app .write-panel-bar [data-side-tab="insights"] { --write-tab-icon: var(--icn-detail); }
+#app .write-panel-bar [data-side-tab="trash"] { --write-tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5h16M9 6.5V4.5h6v2M6.5 6.5 7.5 20h9l1-13.5M10.5 10v6M13.5 10v6'/%3E%3C/svg%3E"); }
 :root[data-ui-density="compact"] #app .write-panel-bar :is(.btn, #manuscript-side-tabs button) {
   min-height: 28px; font-size: var(--text-sm);
 }
@@ -1148,6 +1157,8 @@ body.manuscript-focus #app #manuscript-main.side-open .manuscript-body { grid-te
 
 @media (max-width: 760px) {
 @layer workspaces {
+  /* Keep the labelled tabs compact enough to leave room for the page. */
+  #app .write-panel-bar [data-side-tab]::before { display: none; }
   /* The book list scrolls within a shorter row; Chapters can return all of
      that space to writing. Brew, Read and the plotline grid retain their own
      specialised rows (the grid owns the page, manuscript-scenes.css). */

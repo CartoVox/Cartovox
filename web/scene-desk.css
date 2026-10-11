@@ -102,6 +102,12 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
   overflow: auto; min-height: 0; min-width: 0; background: var(--bg-raised);
   scrollbar-gutter: stable;
 }
+.scene-desk-open .scene-task-sidebar[hidden] { display: none; }
+.scene-desk-open .scene-inspector-toggle { flex: none; font-size: var(--text-sm); }
+.scene-desk-open .scene-inspector-toggle[aria-expanded="true"] { color: var(--accent-hi); border-color: var(--accent-line); }
+@media (min-width: 900px) {
+  .scene-desk-open .scene-authoring-workspace.is-inspector-collapsed { grid-template-columns: 76px minmax(0, 1fr); }
+}
 .scene-desk-open .scene-contextual-inspector {
   position: static; max-height: none; overflow: visible;
 }

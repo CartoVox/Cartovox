@@ -1264,6 +1264,26 @@ function setupCampaignStudio() {
   const el = campaignElements();
   listen(el.editor, 'input', saveCampaignDraft);
   listen(el.editor, 'change', saveCampaignDraft);
+  listen(el.editor?.querySelector?.('.campaign-section-nav'), 'click', event => {
+    const link = event.target.closest('a[href^="#campaign-"]');
+    if (!link) return;
+    event.preventDefault();
+    const target = document.getElementById(link.getAttribute('href').slice(1));
+    if (!target) return;
+    if (target.tagName === 'DETAILS') target.open = true;
+    target.closest('details')?.setAttribute('open', '');
+    target.scrollIntoView({block: 'start', behavior: 'instant'});
+    (target.matches('input') ? target : target.querySelector('summary, input, button'))?.focus({preventScroll: true});
+  });
+  const exports = document.querySelector?.('.campaign-export-menu');
+  listen(exports, 'keydown', event => {
+    if (event.key !== 'Escape' || !exports.open) return;
+    event.preventDefault(); event.stopPropagation(); exports.open = false;
+    exports.querySelector('summary').focus();
+  });
+  listen(document, 'click', event => {
+    if (exports?.open && !exports.contains(event.target)) exports.open = false;
+  });
   listen(el.select, 'change', async () => {
     try {
       // A select cannot carry a spinner; the desk it is about to refill dims.

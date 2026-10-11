@@ -45,6 +45,7 @@ def test_a_realm_holds_an_area_from_today_until_it_ends(atlas_page, tmp_path):
     status(page, 'Saved.')
     assert presented(page, '#campaign-table-layer .campaign-territory-area') == 1
     with page.expect_download() as download:
+        atlas_page.open_campaign_exports()
         page.locator('#campaign-handout').click()
     assert 'class="territory"' in download.value.path().read_text(encoding='utf-8')
 

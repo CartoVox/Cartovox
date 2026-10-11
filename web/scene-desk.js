@@ -37,12 +37,29 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
   finder.append(searchResults);
 
   const sidebar = make('aside', 'scene-task-sidebar');
+  sidebar.id = 'scene-task-sidebar';
   sidebar.setAttribute('aria-label', 'Scene tools and settings');
   sidebar.append(inspector, composition);
   // A single sidebar can scroll independently of the drawing. The existing
   // task shortcuts reveal their actual fields, without another modal or tab.
   authoring.prepend(toolRail);
   authoring.append(sidebar);
+  const inspectorToggle = make('button', 'btn btn-ghost scene-inspector-toggle');
+  inspectorToggle.type = 'button'; inspectorToggle.id = 'scene-inspector-toggle';
+  inspectorToggle.textContent = 'Inspector';
+  inspectorToggle.setAttribute('aria-controls', sidebar.id);
+  function showInspector(show) {
+    sidebar.hidden = !show;
+    authoring.classList.toggle('is-inspector-collapsed', !show);
+    inspectorToggle.setAttribute('aria-expanded', String(show));
+  }
+  inspectorToggle.addEventListener('click', () => showInspector(sidebar.hidden));
+  // Explicit task/search choices reveal their controls even after a collapse.
+  finder.addEventListener('click', event => {
+    if (event.target.closest('nav button, #scene-search-results button')) showInspector(true);
+  }, true);
+  modeRow.append(inspectorToggle);
+  showInspector(true);
   node('scene-connections').append(node('scene-settlement-source').parentElement);
   const savedMaps = make('details', 'scene-task');
   savedMaps.id = 'scene-saved-maps';

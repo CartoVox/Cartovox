@@ -1215,6 +1215,17 @@
     else document.body.appendChild(launcher);
     document.querySelector('.workspace-nav')?.appendChild(mobileLauncher);
     document.body.append(backdrop, drawer, recoveryLauncher);
+    // Presets and panel choices share one scroll area. A preview must not
+    // consume the only scrollable space and strand the panel list below it.
+    const scroll = document.createElement('div');
+    scroll.className = 'layout-drawer-scroll';
+    const search = drawer.querySelector('.layout-search-field');
+    const head = drawer.querySelector('.layout-drawer-head');
+    const foot = drawer.querySelector('.layout-drawer-foot');
+    for (const child of [...drawer.children]) {
+      if (![head, search, foot].includes(child)) scroll.append(child);
+    }
+    head.after(search, scroll);
   }
 
   function setupLayoutCustomizer() {
@@ -1288,7 +1299,12 @@
     document.getElementById('layout-drawer')?.addEventListener('change', event => {
       if (event.target.id === 'layout-show-controls') renderLayoutGroups();
     });
-    document.getElementById('layout-search')?.addEventListener('input', renderLayoutGroups);
+    document.getElementById('layout-search')?.addEventListener('input', event => {
+      renderLayoutGroups();
+      if (event.target.value.trim()) {
+        document.getElementById('layout-groups')?.scrollIntoView({block: 'start'});
+      }
+    });
     // A radio group moves with the arrow keys and takes one Tab stop.
     document.querySelector('#layout-tools-shown [role="radiogroup"]')
       ?.addEventListener('keydown', event => {

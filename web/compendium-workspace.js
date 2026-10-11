@@ -26,6 +26,21 @@
       return svg;
     };
     const desktop = () => win.matchMedia('(min-width: 900px)').matches;
+    const sectionIcons = { overview: 'globe', questions: 'target', story_hooks: 'star',
+      lands: 'brief-land', gazetteer: 'atlas', realms: 'wc-territory', cultures: 'brief-peoples',
+      charts: 'chronicle', timeline: 'rotate', religions: 'generate', trade: 'route',
+      places_of_power: 'star', relations: 'disks', raw_dossier: 'library', lore: 'lore',
+      companion: 'brief-story', impact: 'search', notes: 'library', names: 'wc-annotate',
+      lexicon: 'brief-tongues', renames: 'shuffle', descriptions: 'lore', lore_import: 'download' };
+    for (const link of nav.querySelectorAll('.codex-nav-link')) {
+      const caption = make('span'); caption.append(...link.childNodes);
+      // Keep translated captions separate from their decorative icons.
+      if (link.hasAttribute('data-i18n')) {
+        caption.setAttribute('data-i18n', link.getAttribute('data-i18n'));
+        link.removeAttribute('data-i18n');
+      }
+      link.append(icon(sectionIcons[link.dataset.view] || 'lore'), caption);
+    }
     const groups = [];
     const icons = { overview: 'target', reference: 'globe', writing: 'lore', canon: 'chronicle' };
     for (const group of nav.querySelectorAll('.codex-nav-group')) {

@@ -16,6 +16,10 @@
 .compendium-section > summary .codex-nav-heading { flex: 1; margin: 0; }
 .compendium-section-count { font: var(--text-xs)/1 var(--mono); color: var(--ink-3); }
 .compendium-section-status { margin: var(--space-2) 0; color: var(--ink-3); font-size: var(--text-sm); }
+.compendium-section .codex-nav-link { display: flex; align-items: start; gap: var(--space-2); }
+.compendium-section .codex-nav-link > .icon { flex: none; width: 15px; height: 15px; margin-top: 1px; color: var(--ink-3); }
+.compendium-section .codex-nav-link.active > .icon { color: var(--accent); }
+.compendium-desk #dossier-content > :is(p, ul, ol, blockquote) { max-width: 75ch; }
 
 /* One scrolling desk, with section navigation and the original undo controls
    always in reach. Feature controllers still own each card's fields. */

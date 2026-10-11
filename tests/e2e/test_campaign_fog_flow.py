@@ -86,5 +86,6 @@ def test_fog_hides_what_the_party_has_not_explored(atlas_page, tmp_path):
     page.locator('#campaign-map').screenshot(path=str(tmp_path / 'campaign-fog-players.png'))
     page.locator('#campaign-exit-present').click()
     with page.expect_download() as download:
+        atlas_page.open_campaign_exports()
         page.locator('#campaign-handout').click()
     assert 'campaign-fog-mask' in download.value.path().read_text(encoding='utf-8')

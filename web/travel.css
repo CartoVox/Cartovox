@@ -13,6 +13,9 @@
 #app .travel-endpoint-name { font-size: var(--text-xs); color: var(--ink-3); overflow-wrap: anywhere; }
 #app .travel-actions { display: grid; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--rule); }
 #app .travel-actions > button { height: auto; min-height: var(--control-h); white-space: normal; }
+#app .travel-map-choice { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin-right: auto; font-size: var(--text-sm); color: var(--ink-2); }
+#app .travel-map-choice select { width: auto; min-width: 0; max-width: 15rem; font: inherit; }
+#app .travel-map .map-view-controls { flex-wrap: wrap; }
 #app .travel-status { color: var(--ink-2); font-size: var(--text-sm); line-height: 1.5; }
 #app .travel-status:empty { display: none; }
 #app .travel-results { margin-top: 0; }

@@ -7,6 +7,26 @@ recorded here before Delta V7 is released.
 
 ## Interface and navigation
 
+- **More room in Render Studio.** The desktop panel is wider, with fewer
+  nested borders and padding around art direction. The four task tabs,
+  document history, preview and export actions keep their existing behaviour.
+- **Quicker to scan while writing.** Compendium sections and Manuscript's
+  desktop tool tabs have matching icons beside their labels. Long Compendium
+  paragraphs use a more comfortable reading width; maps and tables retain
+  their space.
+- **Travel and Campaign controls closer to their work.** Journey map layers
+  sit beside map viewing controls. Campaign's sidebar has direct links to
+  Profile, Reveals and At the table, while Player exports groups the handout,
+  vault, atlas and token-sheet actions beside Present player view.
+- **Give scene and tabletop maps more space.** Inspector and GM controls can
+  collapse to widen the canvas, then reopen with current fields and selections
+  intact. Choosing a Scene Studio task reveals its controls again. The player
+  display never shows the GM controls toggle.
+- **A clearer Make and preferences layout.** Make's numbered steps sit in
+  three cards on desktop and stack on phones. App settings has a wider panel
+  and icons for its sections. Layout keeps search and its footer in reach
+  while presets and panel choices share a scroll area, including when a preset
+  preview is open.
 - **Three new one-click themes.** App settings now offers Abyssal Cartographer
   (deep ocean, cyan and gold), Ember Forge (charcoal, ember and gold), and Sage
   Observatory (parchment, moss and bronze), alongside CartoVox Dark, Parchment
@@ -1535,6 +1555,15 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- The workspace layout pass passed focused controller, theme, layout,
+  reachability and feature-preservation checks. Browser coverage includes
+  Render Studio preview/export, Compendium navigation, Manuscript editing,
+  Travel results, Campaign exports and player visibility, Scene Studio and
+  tabletop inspector toggles, Make journeys, and settings/Layout keyboard
+  access across desktop, laptop and phone sizes, including enlarged text.
+  A phone writing-space regression found during the pass was fixed; decorative
+  Manuscript tab icons stay on wider screens. Public control contracts are
+  current. The full release gate and native packaging were not rerun.
 - The tectonics layout and candidate descriptions passed focused controller,
   browser layout, theme, reachability and feature-preservation checks. Browser
   coverage includes keyboard section switching, enlarged text, drawing, Undo,

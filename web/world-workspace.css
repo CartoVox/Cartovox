@@ -2045,6 +2045,13 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 .render-task-view .render-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .render-task-view :is(.render-art-direction-actions, #render-place-fields) { grid-template-columns: minmax(0, 1fr); }
 .render-task-view .render-art-direction-summary { margin-block: var(--space-2); }
+/* A single panel edge is enough; nested recipe cards were spending the
+   available width on padding instead of previews and controls. */
+#app #tab-studio .render-task-view .render-recipes { padding: 0; border: 0; background: transparent; }
+#app #tab-studio .render-task-view .render-art-direction { margin: 0 0 var(--space-3); padding: 0 0 var(--space-3); border: 0; border-bottom: 1px solid var(--line); background: transparent; }
+@media (min-width: 900px) {
+  #app #tab-studio .studio-layout:not([data-world-pinned]) #render-studio { width: min(440px, 42vw); max-width: none; }
+}
 .render-task-view #btn-render-map-detail { color: var(--dock-accent-hi); }
 .render-task-view .render-resolution-details { margin-block: var(--space-3); }
 .render-task-view .render-honesty { margin-block: var(--space-2); }

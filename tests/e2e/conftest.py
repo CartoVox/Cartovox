@@ -238,6 +238,11 @@ class AtlasBrowserPage:
         self.page.locator("#chronicle-edit-focus-event").click()
         self.page.locator("#chronicle-event-block").wait_for(state="visible")
 
+    def open_campaign_exports(self) -> None:
+        menu = self.page.locator('.campaign-export-menu')
+        if menu.get_attribute('open') is None:
+            menu.locator(':scope > summary').click()
+
     def open_workspace(self, name: str, tab_id: str) -> None:
         self.page.locator(
             f'.workspace-btn[data-workspace="{name}"]').click()

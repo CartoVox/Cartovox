@@ -218,6 +218,7 @@ def test_the_player_atlas_is_drawn_with_only_what_the_party_knows(atlas_page, mo
     page = atlas_page.page
     atlas_page.open_fixture_world()
     atlas_page.open_tab('campaign')
+    atlas_page.open_campaign_exports()
     button = page.locator('#campaign-atlas')
     expect(button).to_be_enabled()
     # Nothing is drawn yet, so the click starts the background job: the build
@@ -245,6 +246,7 @@ def test_the_player_atlas_is_drawn_with_only_what_the_party_knows(atlas_page, mo
     assert [row['kind'] for row in record['plates']] == ['world']
     # The plates are current now: the button downloads at once, no job.
     offered.clear()
+    atlas_page.open_campaign_exports()
     with page.expect_download(timeout=30_000) as again:
         button.click()
     assert again.value.suggested_filename.endswith('player atlas.pdf') and offered == []
@@ -281,12 +283,14 @@ def test_a_character_revealed_on_the_campaign_page_reaches_the_token_sheet(atlas
     saved = json.loads((world / 'campaigns.json').read_text())['campaigns'][0]
     assert 'characters:Mira Vell' in saved['revealed_feature_ids']
     with page.expect_download(timeout=120_000):
+        atlas_page.open_campaign_exports()
         page.locator('#campaign-token-sheet').click()
     assert 'Mira Vell' in printed
     row.get_by_role('button', name='Hide from players').click()
     expect(row.get_by_role('button', name='Reveal to players')).to_be_visible()
     printed.clear()
     with page.expect_download(timeout=120_000):
+        atlas_page.open_campaign_exports()
         page.locator('#campaign-token-sheet').click()
     assert 'Mira Vell' not in printed
 
@@ -317,6 +321,7 @@ def test_the_token_sheet_keeps_to_the_players_view(atlas_page, monkeypatch):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     atlas_page.open_tab('campaign')
+    atlas_page.open_campaign_exports()
     button = page.locator('#campaign-token-sheet')
     expect(button).to_be_enabled()
     option = page.get_by_label("Include unmet characters")
@@ -332,6 +337,7 @@ def test_the_token_sheet_keeps_to_the_players_view(atlas_page, monkeypatch):
     # Brannoc stands on the table; Mira has not been met.
     assert 'Brannoc' in printed and 'Mira Vell' not in printed and 'Black Host' not in printed
     printed.clear()
+    atlas_page.open_campaign_exports()
     option.check()
     with page.expect_download(timeout=120_000) as download:
         button.click()
