@@ -34,6 +34,10 @@
           seedInput.value = String(state.starterSeed);
         }
         actions.setTool(state.tool);
+        // Lay the strip, the options bar and the foot out for this tool
+        // first: fitted before them, the drawing was sized to a stage that
+        // the next frame made shorter, and its southern edge fell off it.
+        actions.syncControls();
         actions.fit();
         node('world-canvas-stage')?.focus?.();
         return true;
@@ -267,6 +271,16 @@
           actions.requestDraw();
         });
         listen(win, 'resize', () => { if (state.open) actions.requestDraw(); });
+        // The bars above the stage, and the stage itself: when one changes
+        // size the stage may have moved, and the drawing follows it half way.
+        const Observer = win?.ResizeObserver;
+        if (typeof Observer === 'function') {
+          const observer = new Observer(() => actions.followStage());
+          for (const target of [stage, node('world-canvas-options'), modal.querySelector?.('.wc-strip')]) {
+            if (target) observer.observe(target);
+          }
+          removeListeners.push(() => observer.disconnect());
+        }
         return true;
       }
 

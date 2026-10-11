@@ -9519,7 +9519,17 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .wc-strip-group.is-active { display: inline-flex; flex: 0 0 auto; }
 .wc-strip-group > .world-canvas-group { display: inline-flex; align-items: center; gap: 6px; }
 .wc-strip-label { color: var(--ink-3); font: 650 var(--text-2xs)/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; margin: 0 var(--space-1) 0 var(--space-2); white-space: nowrap; }
-.wc-brush { display: none; flex: 0 0 auto; align-items: center; gap: 10px; white-space: nowrap; padding-left: 10px; border-left: 1px solid var(--line); }
+/* The options bar: the tool in hand's settings, or its one line on how it is
+   used. It used to be the strip's own tail, so a brush's controls wrapped
+   the strip to a second row and every tool change moved the stage -- and the
+   drawing on it -- by up to 48 px under the pointer. As a band of its own,
+   one row tall whatever the tool, the stage stays where it is. */
+.wc-options {
+  display: flex; align-items: center; gap: var(--space-1) 10px; min-height: 40px;
+  padding: var(--space-1) 10px; border-bottom: 1px solid var(--line); background: var(--bg-panel);
+}
+.wc-options-note { margin: 0; color: var(--ink-2); font-size: var(--text-xs); }
+.wc-brush { display: none; flex: 0 1 auto; align-items: center; gap: 10px; white-space: nowrap; }
 .wc-brush.is-active { display: inline-flex; }
 .wc-strip-end {
   display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding-left: 10px; border-left: 1px solid var(--line);
@@ -9605,6 +9615,16 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 
   .wc-rail { width: 46px; }
   .wc-rail-section { display: none; }
+}
+
+}
+@media (max-width: 760px) {
+@layer components {
+
+  /* A phone keeps its height for the drawing: the options bar shows only
+     when a brush has settings to set. The line a pen gets on a desk would
+     cost the stage two rows here. */
+  .wc-options:not(.has-brush) { display: none; }
 }
 
 }

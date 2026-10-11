@@ -1135,6 +1135,48 @@ def test_the_desk_puts_every_tool_on_the_rail_and_names_it_on_hover():
     assert "100vw" in survey and "100dvh" in survey
 
 
+def test_the_options_bar_speaks_for_the_tool_in_hand_and_the_drawing_follows_a_moved_stage():
+    result = _run("""
+      let fire=null;const observed=[];
+      class Observer{constructor(callback){fire=callback;}observe(target){observed.push(target.id);}disconnect(){}}
+      const controller=canvasModule.create({...base,window:{...base.window,ResizeObserver:Observer}});
+      node('world-canvas-tool-realm').getAttribute=name=>name==='data-tip'
+        ?"Realm (K): draw a kingdom's border; land inside belongs to it":null;
+      controller.open();flush();
+      const options=nodes['world-canvas-options'],note=nodes['world-canvas-options-note'];
+      controller.setTool('raise');flush();
+      const brush={bar:options.classList.contains('has-brush'),note:note.hidden};
+      controller.setTool('realm');flush();
+      const pen={bar:options.classList.contains('has-brush'),note:note.hidden,text:note.textContent};
+      // The bars above grow by 120 px: the stage's top edge comes down that
+      // far and the drawing follows it half way, keeping the centre centred.
+      const stage=nodes['world-canvas-stage'];
+      const before={...controller.state.view};
+      stage.getBoundingClientRect=()=>({left:0,top:120,width:800,height:280});
+      fire();flush();
+      const followed={...controller.state.view};
+      // Only the foot moved: the drawing stays where it is.
+      stage.getBoundingClientRect=()=>({left:0,top:120,width:800,height:240});
+      fire();flush();
+      const footOnly={...controller.state.view};
+      // Closed, the stage is not laid out and nothing follows.
+      controller.close();
+      stage.getBoundingClientRect=()=>({left:0,top:0,width:0,height:0});
+      fire();flush();
+      const closed={...controller.state.view};
+      process.stdout.write(JSON.stringify({observed,brush,pen,before,followed,footOnly,closed}));
+    """)
+    assert {"world-canvas-stage", "world-canvas-options"} <= set(result["observed"])
+    assert result["brush"] == {"bar": True, "note": True}
+    assert result["pen"]["bar"] is False and result["pen"]["note"] is False
+    assert "kingdom's border" in result["pen"]["text"]
+    before, followed = result["before"], result["followed"]
+    assert followed["zoom"] == before["zoom"] and followed["x"] == before["x"]
+    assert followed["y"] == pytest.approx(before["y"] - 60)
+    assert result["footOnly"] == followed
+    assert result["closed"] == followed
+
+
 def test_old_surface_only_drafts_still_open():
     result = _run("""
       const m=canvasModule;const field=m.createField(32,16);

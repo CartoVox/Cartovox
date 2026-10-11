@@ -7636,7 +7636,7 @@
             <button type="button" class="wc-rail-btn" id="world-canvas-rail-reference" data-wc-group="reference" aria-pressed="false" title="Reference: Trace over a picture"><svg class="icon"><use href="#i-wc-reference"/></svg></button>
           </aside>
           <div class="wc-main">
-          <!-- The strip: the active group's tools, and the brush when a brush is in hand. -->
+          <!-- The strip: the active group's tools, then history and the way out. -->
           <div class="wc-strip">
             <span class="wc-strip-title">Draw your world</span>
             <div class="wc-strip-group" id="world-canvas-strip-navigate" data-wc-group="navigate" role="group" aria-label="Navigate">
@@ -7712,6 +7712,16 @@
               <label title="Outline clicks snap to the reference image's edges"><input type="checkbox" id="world-canvas-magnetic">Magnetic outlines</label>
             </div>
             </div>
+            <div class="wc-strip-end">
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-undo" title="Undo (Ctrl/Cmd+Z)" data-i18n="Undo">Undo</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-redo" title="Redo (Ctrl/Cmd+Shift+Z)" data-i18n="Redo">Redo</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-clear" title="Return the whole canvas to open ocean" data-i18n="Clear">Clear</button>
+              <button type="button" class="close-modal" id="world-canvas-close" aria-label="Close canvas" title="Close (Esc). Your drawing stays as a draft.">&times;</button>
+            </div>
+          </div>
+          <!-- The options bar: what the tool in hand needs -- a brush's
+               settings, or the line that says how the tool is used. It keeps
+               one height on a desk, so changing tools never moves the
+               drawing under the hand. -->
+          <div class="wc-options" id="world-canvas-options" role="group" aria-label="Tool options">
             <div class="wc-brush" id="world-canvas-brush">
               <label class="world-canvas-slider">
                 <span>Size <b id="world-canvas-radius-label">40</b></span>
@@ -7746,10 +7756,7 @@
                 <input type="checkbox" id="world-canvas-wrap"> <span>Wrap east–west</span>
               </label>
             </div>
-            <div class="wc-strip-end">
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-undo" title="Undo (Ctrl/Cmd+Z)" data-i18n="Undo">Undo</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-redo" title="Redo (Ctrl/Cmd+Shift+Z)" data-i18n="Redo">Redo</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-clear" title="Return the whole canvas to open ocean" data-i18n="Clear">Clear</button>
-              <button type="button" class="close-modal" id="world-canvas-close" aria-label="Close canvas" title="Close (Esc). Your drawing stays as a draft.">&times;</button>
-            </div>
+            <p class="wc-options-note" id="world-canvas-options-note" hidden></p>
           </div>
         <div id="world-canvas-stage" class="world-canvas-stage" tabindex="0">
           <canvas id="world-canvas-canvas" aria-label="Blank world canvas: an equirectangular map that wraps east to west"></canvas>

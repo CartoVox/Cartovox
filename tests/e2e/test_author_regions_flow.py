@@ -26,10 +26,11 @@ REALMS = [
 
 
 def click_canvas(page, x, y):
-    # A tool change resizes the strip above the stage (a brush's controls wrap
-    # to a second row) on the next frame, moving the drawing up to 15 px: the
-    # point is read after that layout, or a corner lands off where it was aimed
-    # and a realm never closes.
+    # A tool change lays out the bars above the stage on the next frame. On a
+    # desk they keep one height and the drawing stays put
+    # (test_canvas_steady_stage_flow); where they wrap the stage moves, so the
+    # point is read after that layout, or a corner lands off where it was
+    # aimed and a realm never closes.
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     point = page.evaluate("""([x, y]) => {
       const s = worldCanvasDomain.state;

@@ -31,9 +31,41 @@
       }
 
 
+      /** Where the stage's top edge is on screen; null while it is not laid
+          out (the canvas closed, or a page without one). */
+      function stageTop() {
+        const rect = node('world-canvas-stage')?.getBoundingClientRect?.();
+        return rect?.height > 0 && Number.isFinite(rect.top) ? rect.top : null;
+      }
+
+
       function fit() {
         const { width, height } = stageSize();
         state.view = fitView(width, height, state.width, state.height);
+        session.stageTop = stageTop();
+        requestDraw();
+      }
+
+
+      /* The bars above the stage can change height with the tool in hand
+         where they wrap (a phone, a narrow window), and the stage's top edge
+         moves with them. The drawing follows that edge half way: with the
+         foot where it was, the point at the stage's centre stays at its
+         centre, so a drawing that sat in the middle of the stage is still in
+         the middle of the smaller one.
+         Following it all the way, as the view used to, pushed the drawing
+         off the stage's foot on a phone; holding it still on the screen slid
+         its top under the bars. A move of the bottom edge alone (the foot
+         wrapping) does not move the drawing at all. On a desk the bars keep
+         one height, so the stage never moves and neither does the drawing. */
+      function followStage() {
+        if (!state.open || !state.view) return;
+        const top = stageTop();
+        if (top === null) return;
+        const moved = Number.isFinite(session.stageTop) ? top - session.stageTop : 0;
+        session.stageTop = top;
+        if (moved) state.view = { ...state.view, y: state.view.y - moved / 2 };
+        // A stage that changed size needs its canvas re-sized either way.
         requestDraw();
       }
 
@@ -547,7 +579,7 @@
         ctx.restore();
       }
       return {
-        stageSize, fit, setZoom, requestDraw, drawGraticule, drawRiver, drawOutline,
+        stageSize, fit, followStage, setZoom, requestDraw, drawGraticule, drawRiver, drawOutline,
         drawRangeDraft, labelFont, drawLabel, drawRealm, drawCity, drawRoad, draw, drawHandles,
         drawRange, drawRegion,
       };

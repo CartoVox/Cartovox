@@ -1992,8 +1992,8 @@ body.cmdk-open .ui-tip { display: none; }
 #app .wc-desk .world-canvas-foot { padding: var(--space-1) var(--space-3); flex-wrap: nowrap; }
 #app .wc-desk .world-canvas-foot .side-note { min-width: 0; overflow-wrap: break-word; }
 #app .wc-strip .btn-sm { min-height: 28px; padding: 0 var(--space-2); font-size: var(--text-sm); white-space: nowrap; }
-#app .wc-strip .world-canvas-slider input { width: 76px; }
-#app .wc-strip #world-canvas-radius { width: 150px; }
+#app .wc-options .world-canvas-slider input { width: 76px; }
+#app .wc-options #world-canvas-radius { width: 150px; }
 #app .wc-strip-end .close-modal { margin-left: var(--space-1); }
 #app .world-canvas-minimap {
   position: absolute; right: 14px; bottom: 14px; z-index: 4;
@@ -2058,7 +2058,7 @@ body.cmdk-open .ui-tip { display: none; }
 
 
 /* Canvas toolbar: outline actions, coast detail, templates, trace image. */
-#app .world-canvas-toolbar select, #app .wc-strip select { min-height: 30px; height: 30px; padding: 0 var(--space-5) 0 var(--space-2); font-size: var(--text-sm); max-width: 180px; }
+#app .world-canvas-toolbar select, #app .wc-strip select, #app .wc-options select { min-height: 30px; height: 30px; padding: 0 var(--space-5) 0 var(--space-2); font-size: var(--text-sm); max-width: 180px; }
 #app .world-canvas-outlines > span { display: inline-flex; align-items: center; gap: 6px; }
 #app .world-canvas-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 var(--space-1); border-radius: 0; background: var(--accent-dim); color: var(--accent-hi); font: 700 var(--text-2xs)/1 var(--sans); }
 #app .world-canvas-trace input[type=range] { width: 80px; }
@@ -2071,9 +2071,10 @@ body.cmdk-open .ui-tip { display: none; }
 #app .wc-group-last { border-right: 0; margin-right: 0; padding-right: 0; }
 #app .wc-group-name { color: var(--ink-3); font: 650 var(--text-2xs)/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
 #app .wc-group .world-canvas-group { min-height: 30px; }
-#app .world-canvas-brush { gap: 10px; }
-#app .world-canvas-brush .world-canvas-slider { display: inline-flex; align-items: center; gap: 6px; }
-#app .world-canvas-brush .world-canvas-slider > span { font-size: var(--text-xs); color: var(--ink-3); white-space: nowrap; }
+/* A brush setting is its name and its control on one centred line; the
+   names read at the size of the switches beside them. */
+#app .wc-brush .world-canvas-slider { display: inline-flex; align-items: center; gap: 6px; }
+#app .wc-brush .world-canvas-slider > span { font-size: var(--text-xs); color: var(--ink-2); white-space: nowrap; }
 #app .world-canvas-switch { padding: 0 var(--space-1); }
 #app .world-canvas-switch .switch-text strong { font-size: var(--text-sm); font-weight: 500; color: var(--ink-2); }
 #app #world-canvas-size { max-width: 190px; }
@@ -2597,25 +2598,30 @@ body.cmdk-open .ui-tip { display: none; }
 @layer components {
 
 
-/* Tool options get their own scroll row; history and Close stay reachable. */
+/* The strip holds the group's tools; history and Close stay reachable. Its
+   floor is one row of the tallest control (a select is 2px taller than a
+   button), so fronting Water or World does not nudge the stage either. */
 #app .wc-strip {
-  flex: 0 0 auto; flex-wrap: wrap; overflow: visible; max-width: 100%;
+  flex: 0 0 auto; flex-wrap: wrap; overflow: visible; max-width: 100%; min-height: 48px;
 }
-#app .wc-strip-group.is-active, #app .wc-brush.is-active {
-  flex: 1 1 260px; min-width: 0; max-width: 100%; overflow-x: auto;
-  scrollbar-width: thin; padding-block: var(--space-1);
+#app .wc-strip-group.is-active {
+  flex: 1 1 260px; min-width: 0; max-width: 100%; padding-block: var(--space-1);
 }
+#app .wc-options { flex: 0 0 auto; flex-wrap: wrap; max-width: 100%; }
+#app .wc-brush.is-active { min-width: 0; max-width: 100%; }
 #app .wc-strip-group > *, #app .wc-brush > * { flex-shrink: 0; }
 /* The brush's own controls wrap to a second row rather than scroll: a
-   scrolled-off Rough edge or Wrap switch reads as a control that is missing. */
-#app .wc-brush.is-active { flex-wrap: wrap; row-gap: var(--space-1); overflow-x: visible; }
+   scrolled-off Rough edge or Wrap switch reads as a control that is missing.
+   On a desk they fit one row, which is what keeps the options bar one row. */
+#app .wc-brush.is-active { flex-wrap: wrap; row-gap: var(--space-1); }
 /* So do a tool's own buttons: scrolled, "Discard" read as "Discar". */
 #app .wc-strip-group.is-active,
 #app .wc-strip-group > .world-canvas-group { flex-wrap: wrap; row-gap: var(--space-1); }
-#app .wc-strip-group.is-active { overflow-x: visible; }
 #app .wc-brush .world-canvas-keep-coast { display: inline-flex; }
-#app .wc-brush .world-canvas-keep-coast.wc-relief-only { display: none; }
-#app .wc-brush.is-relief .world-canvas-keep-coast.wc-relief-only { display: inline-flex; }
+/* Laid out as flex rows above, the relief-only and paint-only settings
+   still leave the brushes they do not belong to. */
+#app .wc-brush:not(.is-relief) .wc-relief-only,
+#app .wc-brush:not(.is-paint) .wc-paint-only { display: none; }
 #app .wc-strip-end { position: static; flex: 0 0 auto; max-width: 100%; overflow-x: auto; }
 #app .wc-desk .world-canvas-foot {
   flex-wrap: wrap; flex: 0 0 auto; max-height: 26dvh; overflow-y: auto;
@@ -4120,7 +4126,7 @@ body { --graticule: none; }
 #app .setting-row:hover { background: var(--sheet-2); }
 
 /* ============================================================ draw canvas */
-.wc-strip { background: var(--desk); border-bottom: 1px solid var(--rule); }
+.wc-strip, .wc-options { background: var(--desk); border-bottom: 1px solid var(--rule); }
 .wc-strip-title { font-family: var(--serif); font-weight: 500; font-size: var(--text-lg); }
 .wc-rail { background: var(--desk); border-right: 1px solid var(--rule); }
 .wc-rail-btn { border-radius: 0; }

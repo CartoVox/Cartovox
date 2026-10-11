@@ -40,10 +40,22 @@
           rail?.setAttribute?.('aria-pressed', String(active));
           node(`world-canvas-strip-${group}`)?.classList?.toggle('is-active', active);
         }
+        const brushed = PAINT_TOOLS.includes(state.tool) || COVER_TOOL_IDS.includes(state.tool)
+          || state.tool === 'islands' || state.tool === 'range';
+        // The options bar under the strip speaks for the tool in hand: a
+        // brush's settings, or the tool's own line on how it is used (its
+        // tooltip, which ui-hints keeps as data-tip once it drops the title).
+        node('world-canvas-options')?.classList?.toggle('has-brush', brushed);
+        const note = node('world-canvas-options-note');
+        if (note) {
+          const button = node(`world-canvas-tool-${state.tool}`);
+          const line = brushed ? '' : (button?.getAttribute?.('data-tip')
+            || button?.getAttribute?.('title') || '');
+          if (note.textContent !== line) note.textContent = line;
+          note.hidden = !line;
+        }
         const brush = node('world-canvas-brush');
         if (brush) {
-          const brushed = PAINT_TOOLS.includes(state.tool) || COVER_TOOL_IDS.includes(state.tool)
-            || state.tool === 'islands' || state.tool === 'range';
           brush.classList?.toggle('is-active', brushed);
           brush.classList?.toggle('is-relief', RELIEF_TOOLS.includes(state.tool));
           // Islands fray their coasts with the same Rough edge as the brushes.
