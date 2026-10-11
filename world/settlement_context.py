@@ -10,7 +10,7 @@ import re
 from . import settlement_surroundings as surroundings
 from .biomes import BIOME_NAMES
 from .cell_data import open_cell_data
-from .civilization import COLD_MARGIN, too_cold_to_farm
+from .civilization import settlement_too_cold, too_cold_by_seasons, too_cold_to_farm
 from .decision_maps import GROWING_FIELDS, GROWING_WINDOW_THRESHOLD, growing_scores_at, season_weights_for
 from .hydrology import CHANNEL_MORPHOLOGY_IDS, CHANNEL_REGIME_NAMES, LAKE_REGIME_NAMES
 from .manifest import read_json
@@ -711,11 +711,15 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     # 'farming_potential' is the wild crop package, as the dossier calls it: what a first
     # farming people could domesticate here, not a harvest; sizing fields from it gave
     # towns in good farmland a 5% potential. A town too cold to ripen a crop (its kind,
-    # its warmest month or tundra, polar desert or ice underfoot) draws no fields, as its
-    # city plan and its market say.
-    if site.get('kind') == COLD_MARGIN or too_cold_to_farm(evidence.get('temp_warmest'), evidence.get('biome')):
+    # its warmest month, tundra, polar desert or ice underfoot, or seasons too cold
+    # where they are wet enough) draws no fields, as its city plan and its market say.
+    if (settlement_too_cold(site, evidence.get('temp_warmest'))
+            or too_cold_to_farm(evidence.get('temp_warmest'), evidence.get('biome'))):
         farm = 0
-        farming_source = 'too cold to ripen a crop (no month reaches 10 °C, or tundra, polar desert or ice): no fields'
+        farming_source = ('too cold to ripen a crop: the seasons wet enough to grow in are under 10 °C, '
+                          'so the Agricultural calendar has no growing window here: no fields'
+                          if too_cold_by_seasons(site, evidence.get('temp_warmest')) else
+                          'too cold to ripen a crop (no month reaches 10 °C, or tundra, polar desert or ice): no fields')
     elif evidence['growing_best'] is not None:
         farm = evidence['growing_best']
         farming_source = (f"best seasonal growing score here, {round(evidence['growing_best'] * 100)}% "

@@ -68,6 +68,37 @@ def too_cold_to_farm(warmest_c, biome=None) -> bool:
         return False
 
 
+def settlement_too_cold(place, warmest_c=None) -> bool:
+    """Whether a settlement is too cold to ripen a crop, as its kind, its
+    market's goods, its city plan, the town builder and its dossier read it.
+
+    A cold-margin town is. Otherwise the record's own ``too_cold_to_farm``,
+    written with its kind (``Civilization._too_cold``: past the polar line,
+    or the Agricultural calendar's seasons too cold where they are wet
+    enough), decides; a record without one (a hand-made place) is read on
+    the polar line from its warmest month (``warmest_c`` when it has none)
+    and biome.
+    """
+    if str(place.get("kind") or "") == COLD_MARGIN:
+        return True
+    verdict = place.get("too_cold_to_farm")
+    if verdict is not None:
+        return bool(verdict)
+    warmest = place.get("temp_warmest_c")
+    return too_cold_to_farm(warmest_c if warmest is None else warmest,
+                            str(place.get("biome") or "") or None)
+
+
+def too_cold_by_seasons(place, warmest_c=None) -> bool:
+    """Too cold to farm (``settlement_too_cold``) though a month reaches
+    10 °C and the map draws no polar ground there: the seasons wet enough to
+    grow in are all under 10 °C (decision_maps.seasons_too_cold)."""
+    warmest = place.get("temp_warmest_c")
+    return (settlement_too_cold(place, warmest_c)
+            and not too_cold_to_farm(warmest_c if warmest is None else warmest,
+                                     str(place.get("biome") or "") or None))
+
+
 #: A settlement this near the sea (km from its centre to the sea's edge) is
 #: on the coast: the maritime kind, a culture called coastal, a coat of arms
 #: with an anchor and the Planet Advisor's "coastal" all read this one line
@@ -683,18 +714,11 @@ class Civilization:
         cold_rain = getattr(self.climate, "precip_cold_season", None)
         summer_wet = (warm_rain is None or cold_rain is None
                       or float(warm_rain[j, i]) > float(cold_rain[j, i]))
-        # The farming kinds need a summer warm enough to ripen a crop. Where
-        # no month reaches 10 °C a cold harbour still fishes and a cold upland
-        # or dry plain still keeps herds; anywhere else it is a cold margin,
-        # never farmland. (The biome map calls the same ground tundra, polar
-        # desert or ice, and the species ranges seldom grow grain on it; a
-        # site the map draws as one of those is read as too cold as well, see
-        # too_cold_to_farm.)
-        warmest = getattr(self.climate, "temp_warmest", None)
-        biome = getattr(self, "biome", None)
-        too_cold = too_cold_to_farm(
-            None if warmest is None else float(warmest[j, i]),
-            None if biome is None else int(biome[j, i]))
+        # The farming kinds need a season warm enough to ripen a crop. Where
+        # there is none (see _too_cold) a cold harbour still fishes and a cold
+        # upland or dry plain still keeps herds; anywhere else it is a cold
+        # margin, never farmland.
+        too_cold = self._too_cold(j, i)
         if (not too_cold and drain > 90000.0 and seas > 0.32 and elev < 350.0
                 and shore < COASTAL_KM and ocean_route < 190.0
                 and harbour > 0.018 and summer_wet and arid >= 1.0
@@ -713,6 +737,67 @@ class Civilization:
         else:
             kind = "rain-fed agrarian heartland"
         return kind
+
+    def _too_cold(self, j, i):
+        """Whether the site at (j, i) is too cold to ripen a crop.
+
+        Past the polar line: no month reaches 10 °C, or the map draws tundra,
+        polar desert or ice (too_cold_to_farm; the species ranges seldom grow
+        grain there). Or by the Agricultural calendar's seasons, the reading
+        Living History's food and the map make: no season is a growing
+        window, though one would be were it warm enough, because the seasons
+        wet enough to grow in are all under 10 °C (_seasons_too_cold). The
+        record keeps the verdict as ``too_cold_to_farm``, and the market,
+        the city plan, the town builder and the dossier read it from there.
+        """
+        warmest = getattr(self.climate, "temp_warmest", None)
+        biome = getattr(self, "biome", None)
+        if too_cold_to_farm(None if warmest is None else float(warmest[j, i]),
+                            None if biome is None else int(biome[j, i])):
+            return True
+        seasons = self._seasons_too_cold()
+        return bool(seasons is not None and seasons[j, i])
+
+    def _seasons_too_cold(self):
+        """``decision_maps.seasons_too_cold`` over the whole grid, read as the
+        saved world reads it: the archive's half-resolution seasons
+        (climate.seasonal_frames) at each cell's own height, with the soil,
+        water and slope evidence at the archive's precision, so a town's
+        verdict is the calendar's at its cell. Computed once; None where the
+        simulation has no seasons, soils or groundwater (a bare test world).
+        """
+        if hasattr(self, "_seasons_cold"):
+            return self._seasons_cold
+        self._seasons_cold = None
+        surface = getattr(self, "surface", None)
+        hydro, climate = getattr(self, "hydro", None), getattr(self, "climate", None)
+        needed = ((climate, "seasons"), (climate, "precip_annual"), (climate, "temp_warmest"),
+                  (hydro, "is_river"), (hydro, "lake"), (hydro, "groundwater_storage_mm"),
+                  (surface, "fertility"), (surface, "soil_depth_m"), (surface, "drainage"),
+                  (surface, "rockiness"), (self, "biome"), (self, "elev"), (self, "land"))
+        if any(getattr(owner, name, None) is None for owner, name in needed):
+            return None
+        from .climate import seasonal_frames
+        from .decision_maps import SEASONS, seasons_too_cold_cells
+        frames = seasonal_frames(climate, fields=("temperature", "precip_raw"))
+        if any(f"season_{season}_{field}" not in frames
+               for season in SEASONS for field in ("temperature", "precip_raw")):
+            return None
+        fields = {
+            "land": np.asarray(self.land, dtype=bool), "elevation": self.elev,
+            "precip_annual": climate.precip_annual, "is_river": hydro.is_river,
+            "lake": hydro.lake, "soil_fertility": surface.fertility,
+            "soil_depth_m": surface.soil_depth_m, "soil_drainage": surface.drainage,
+            "soil_rockiness": surface.rockiness,
+            "groundwater_storage_mm": hydro.groundwater_storage_mm,
+            "temp_warmest": climate.temp_warmest, "biome_id": self.biome, **frames,
+        }
+        weights = getattr(climate, "season_weights", None)
+        self._seasons_cold = seasons_too_cold_cells(
+            fields, radius_km=float(self.g.radius_km),
+            season_weights=None if weights is None else np.asarray(weights, dtype=float),
+            lapse_c_per_km=float(getattr(getattr(self, "cfg", None), "lapse_rate_c_per_km", 6.2)))
+        return self._seasons_cold
 
     def _describe(self, idx, primary):
         g = self.g
@@ -754,6 +839,9 @@ class Civilization:
             "temp_annual_c": float(self.climate.temp_annual[j, i]),
             "temp_coldest_c": float(self.climate.temp_coldest[j, i]),
             "temp_warmest_c": float(self.climate.temp_warmest[j, i]),
+            # The verdict the kind was chosen on (_too_cold), which the
+            # market, the city plan, the builder and the dossier read.
+            "too_cold_to_farm": self._too_cold(j, i),
             "precip_mm": float(self.climate.precip_annual[j, i]),
             "aridity": arid,
             "drainage_km2": drain,

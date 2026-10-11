@@ -1309,13 +1309,16 @@ SEASONAL_FRAME_DIVISOR = 2
 SEASONAL_FRAME_VERSION = 2  # full-extent footprints, including odd dimensions
 
 
-def seasonal_frames(climate):
-    """Per-season full-extent fields, halved and stored compactly."""
+def seasonal_frames(climate, fields=SEASONAL_FRAME_FIELDS):
+    """Per-season full-extent fields, halved and stored compactly.
+
+    ``fields`` names the season fields to frame (all that the archive keeps
+    by default); a reader that needs a few gets exactly what is saved."""
     from .grid_sampling import box_grid, compact_shape
     out = {}
     divisor = SEASONAL_FRAME_DIVISOR
     for name, season in (getattr(climate, "seasons", None) or {}).items():
-        for field in SEASONAL_FRAME_FIELDS:
+        for field in fields:
             values = season.get(field)
             if values is None:
                 continue

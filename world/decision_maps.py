@@ -609,7 +609,8 @@ def growing_season_scores(
         fertility: np.ndarray, depth_m: np.ndarray, drainage: np.ndarray,
         rockiness: np.ndarray, slope: np.ndarray, groundwater_mm: np.ndarray,
         surface_access: np.ndarray, too_cold: np.ndarray,
-        season_peak: np.ndarray | None = None) -> dict[str, np.ndarray]:
+        season_peak: np.ndarray | None = None,
+        if_warm: bool = False) -> dict[str, np.ndarray]:
     """Score the four seasonal samples of any set of cells.
 
     The seasonal inputs carry the season on their first axis; everything
@@ -629,6 +630,10 @@ def growing_season_scores(
     the warmest month the peak of twelve, so the calendar and the farming
     line agree at every cell. ``season_peak`` is the warmest of the four
     season temperatures, given when ``temperatures`` holds fewer than four.
+    ``if_warm`` adds ``scores_if_warm``: what each season would score were
+    it warm enough to grow in (the 10 °C season rule alone lifted; a cell
+    too cold to farm still scores nothing), which ``seasons_too_cold``
+    reads.
     """
     slope_support = 1.0 - np.clip(slope / 0.12, 0.0, 1.0)
     fertility = np.clip(fertility, 0.0, 1.0)
@@ -660,17 +665,34 @@ def growing_season_scores(
         0.70 * rain_support
         + 0.18 * groundwater_support[None, ...]
         + 0.12 * surface_access[None, ...], 0.0, 1.0)
-    scores = np.clip(
-        temperature_support
-        * (0.55 * water_support + 0.45 * soil_support[None, ...]),
-        0.0, 1.0)
-    return {
+    ground_support = 0.55 * water_support + 0.45 * soil_support[None, ...]
+    scores = np.clip(temperature_support * ground_support, 0.0, 1.0)
+    out = {
         "scores": scores,
         "cold_support": cold_support,
         "heat_support": heat_support,
         "water_support": water_support,
         "soil_support": soil_support,
     }
+    if if_warm:
+        out["scores_if_warm"] = np.clip(
+            np.minimum(np.where(too_cold, 0.0, 1.0), heat_support) * ground_support,
+            0.0, 1.0)
+    return out
+
+
+def seasons_too_cold(scores: np.ndarray, scores_if_warm: np.ndarray) -> np.ndarray:
+    """Cells too cold to farm by their seasons, though a month reaches 10 °C.
+
+    No season is a growing window, but one would be were it warm enough to
+    grow in: the seasons with the rain (and soil) for a crop are all under
+    ``POLAR_WARMEST_C``, and the warm ones too dry or too hot. On the Dim
+    Star test world these are farmland under the warmest-month line whose
+    only wet seasons are 7-10 °C. Seasons on the first axis, as
+    ``growing_season_scores`` returns them with ``if_warm``.
+    """
+    return ((np.max(scores, axis=0) < GROWING_WINDOW_THRESHOLD)
+            & (np.max(scores_if_warm, axis=0) >= GROWING_WINDOW_THRESHOLD))
 
 
 #: The saved fields ``growing_scores_at`` reads.
@@ -727,13 +749,16 @@ def growing_conditions(
         radius_km: float = 6371.0,
         season_weights: np.ndarray | None = None,
         best_only: bool = False,
-        lapse_c_per_km: float | None = None) -> dict[str, np.ndarray]:
+        lapse_c_per_km: float | None = None,
+        if_warm: bool = False) -> dict[str, np.ndarray]:
     """Shared seasonal growing evidence for map readings and scenario harvests.
 
     History needs only the best score. Evaluate its seasons separately to avoid
     retaining four complete constraint maps that will never be displayed.
     ``lapse_c_per_km`` is the world's, which reads the seasons at each cell's
-    height (``growing_season_temperatures``).
+    height (``growing_season_temperatures``). ``if_warm`` adds what the seasons
+    would score were they warm enough (``growing_season_scores``): with
+    ``best_only``, the best of them as ``best_if_warm``.
     """
     land = np.asarray(fields["land"], dtype=bool)
     if land.ndim != 2 or min(land.shape) < 1:
@@ -762,16 +787,31 @@ def growing_conditions(
         fields, shape, radius_km=radius_km, lapse_c_per_km=lapse_c_per_km)
     if best_only:
         best = np.zeros(shape)
+        best_if_warm = np.zeros(shape) if if_warm else None
         peak = np.maximum.reduce(temperatures)
         for index, season in enumerate(SEASONS):
             scores = growing_season_scores(
                 temperatures=temperatures[index][None, ...],
-                precipitation=precipitation[index:index+1], season_peak=peak, **common)
+                precipitation=precipitation[index:index+1], season_peak=peak,
+                if_warm=if_warm, **common)
             np.maximum(best, scores['scores'][0], out=best)
+            if if_warm:
+                np.maximum(best_if_warm, scores['scores_if_warm'][0], out=best_if_warm)
             del scores
-        return {'best': best}
+        return {'best': best, **({'best_if_warm': best_if_warm} if if_warm else {})}
     return growing_season_scores(temperatures=np.stack(temperatures),
-                                 precipitation=precipitation, **common)
+                                 precipitation=precipitation, if_warm=if_warm, **common)
+
+
+def seasons_too_cold_cells(fields: Mapping[str, np.ndarray], *,
+                           radius_km: float = 6371.0,
+                           season_weights: np.ndarray | None = None,
+                           lapse_c_per_km: float | None = None) -> np.ndarray:
+    """``seasons_too_cold`` over a whole grid of ``GROWING_FIELDS``: the
+    calendar's own reading, one season at a time (``growing_conditions``)."""
+    grown = growing_conditions(fields, radius_km=radius_km, season_weights=season_weights,
+                               best_only=True, lapse_c_per_km=lapse_c_per_km, if_warm=True)
+    return seasons_too_cold(grown['best'][None, ...], grown['best_if_warm'][None, ...])
 
 
 def agricultural_calendar_fields(

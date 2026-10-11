@@ -54,8 +54,9 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 #: (``landing_paths``), where the inland market buys it. 7: an inland market
 #: records the catch of its coastal towns that no coastal market is within
 #: reach to land (``unlanded_catch``), so every output can say it is not
-#: traded.
-MARKET_RULES_VERSION = 7
+#: traded. 8: a town too cold to farm by its seasons
+#: (civilization.settlement_too_cold) credits no crop.
+MARKET_RULES_VERSION = 8
 
 #: The goods' groups, in the order the market editor's picker shows them.
 CATEGORIES: Tuple[Tuple[str, str], ...] = (
@@ -302,14 +303,14 @@ def _farmed(species_id: str) -> bool:
 
 def _too_cold_to_farm(place: Mapping[str, Any], site: Mapping[str, Any]) -> bool:
     """A cold-margin town, or any site too cold to ripen a crop (a cold
-    harbour, upland or dry plain keeps its own kind)."""
-    from .civilization import COLD_MARGIN, too_cold_to_farm
-    if str(place.get("kind") or "") == COLD_MARGIN:
-        return True
+    harbour, upland or dry plain keeps its own kind): the verdict its kind
+    was chosen on (civilization.settlement_too_cold), so a town whose only
+    wet seasons are under 10 °C, which the Agricultural calendar gives no
+    growing window, credits no crop either."""
+    from .civilization import settlement_too_cold
     # The summary's own value first: the species reading rounds the site's
     # warmest month to a tenth, which would carry 9.96 °C over the line.
-    warmest = place.get("temp_warmest_c", site.get("warmest"))
-    return too_cold_to_farm(warmest, str(place.get("biome") or "") or None)
+    return settlement_too_cold(place, site.get("warmest"))
 
 
 @lru_cache(maxsize=1)

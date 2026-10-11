@@ -563,6 +563,51 @@ class FeedbackImprovementTests(unittest.TestCase):
         self.assertFalse(too_cold_to_farm(10.0, "Boreal forest"))
         self.assertFalse(too_cold_to_farm(None, None))
 
+    def test_no_farming_kind_where_only_the_cool_seasons_are_wet(self):
+        """Dim Star 576601: eleven rain-fed farming towns past the warmest-
+        month line had no growing window in the Agricultural calendar (their
+        wet seasons 7-10 °C, their warm one dry), so Living History grew no
+        crop there while their markets sold grain. The kind reads the
+        calendar's seasons as well, and the record keeps the verdict the
+        market, the city plan, the builder and the dossier read."""
+        from world.civilization import COLD_MARGIN, settlement_too_cold, too_cold_by_seasons
+
+        def site_with(summer_rain):
+            civ, site = self._civilization(harbour=0.0, coast=300.0, warmest=12.5)
+            shape = civ.land.shape
+            civ.cfg = SimpleNamespace(lapse_rate_c_per_km=6.5)
+            civ.biome = np.full(shape, BIOME_INDEX["temperate_forest"], dtype=np.int16)
+            civ.surface = SimpleNamespace(
+                fertility=np.full(shape, 0.95), soil_depth_m=np.full(shape, 2.0),
+                drainage=np.full(shape, 0.65), rockiness=np.full(shape, 0.3))
+            civ.hydro.is_river = np.zeros(shape, dtype=bool)
+            civ.hydro.lake = np.zeros(shape, dtype=bool)
+            civ.hydro.groundwater_storage_mm = np.full(shape, 2500.0)
+            civ.climate.precip_annual = np.full(shape, 900.0)
+            civ.climate.season_weights = np.full(4, 0.25)
+            civ.climate.seasons = {
+                season: {"temperature": np.full(shape, temperature), "precip_raw": np.full(shape, rain)}
+                for season, temperature, rain in (("midwinter", 3.0, 1.0), ("spring", 8.5, 3.0),
+                                                  ("midsummer", 12.0, summer_rain), ("autumn", 8.5, 3.0))}
+            return civ, site
+
+        civ, site = site_with(0.01)
+        self.assertTrue(civ._too_cold(*divmod(site, civ.g.w)))
+        self.assertEqual(civ._site_kind(site), COLD_MARGIN)
+        civ, site = site_with(3.0)                    # a wet summer: farmland
+        self.assertFalse(civ._too_cold(*divmod(site, civ.g.w)))
+        self.assertEqual(civ._site_kind(site), "rain-fed agrarian heartland")
+        # A record's verdict decides for every reader; a hand-made place
+        # without one is read on the polar line.
+        harbour = {"kind": "maritime / archipelagic", "temp_warmest_c": 12.5,
+                   "biome": "Temperate broadleaf forest", "too_cold_to_farm": True}
+        self.assertTrue(settlement_too_cold(harbour) and too_cold_by_seasons(harbour))
+        self.assertFalse(settlement_too_cold({**harbour, "too_cold_to_farm": False}))
+        self.assertTrue(settlement_too_cold({"kind": COLD_MARGIN, "too_cold_to_farm": False}))
+        self.assertTrue(settlement_too_cold({"temp_warmest_c": 9.5}))
+        self.assertTrue(settlement_too_cold({}, 9.5))
+        self.assertFalse(too_cold_by_seasons({"temp_warmest_c": 9.5, "too_cold_to_farm": True}))
+
     def test_the_maritime_kind_reads_the_distance_to_the_sea_edge(self):
         from world.civilization import COASTAL_KM
         civ, site = self._civilization(harbour=0.04, coast=45.0, warmest=22.0)

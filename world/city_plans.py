@@ -39,7 +39,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from . import city_fabric
-from .civilization import COLD_MARGIN, too_cold_to_farm
+from .civilization import settlement_too_cold
 from .manifest import atomic_write_json, read_json
 
 CITY_PLANS_DIR = "city_plans"
@@ -123,10 +123,9 @@ COLD_OUTER_WARD = "The Yards"
 
 def _too_cold_to_farm(site: dict) -> bool:
     """A cold-margin town, or a harbour, upland or dry plain whose own
-    ground is too cold to ripen a crop (civilization.too_cold_to_farm):
-    the same test its goods are read by."""
-    return (str(site.get("kind") or "") == COLD_MARGIN
-            or too_cold_to_farm(site.get("temp_warmest_c"), site.get("biome") or None))
+    ground is too cold to ripen a crop (civilization.settlement_too_cold):
+    the verdict its kind was chosen on and its goods are read by."""
+    return settlement_too_cold(site)
 
 
 # ---------------------------------------------------------------------------
@@ -200,6 +199,8 @@ def _site_record(key: str, role: str, site: dict, *, name: str, realm: Any,
         "elevation_m": float(site.get("elevation_m") or 0.0),
         "temp_warmest_c": (float(site["temp_warmest_c"])
                            if site.get("temp_warmest_c") is not None else None),
+        "too_cold_to_farm": (bool(site["too_cold_to_farm"])
+                             if site.get("too_cold_to_farm") is not None else None),
         "suitability": float(site.get("suitability") or 0.0),
         "coast_distance_km": (float(site["coast_distance_km"])
                               if site.get("coast_distance_km") is not None else None),

@@ -366,6 +366,26 @@ def test_the_cold_line_on_a_sheet_follows_the_ground():
         assert not any("woods press close" in line for line in city_plans.sheet_facts(sheet))
 
 
+def test_a_plan_reads_the_farming_verdict_its_town_was_given():
+    """Dim Star t406 and t412, herding towns past the warmest-month line
+    whose only wet seasons are under 10 °C, are too cold to farm by the
+    Agricultural calendar: the verdict their kind was chosen on travels with
+    the site to its plan, which draws no gardens and no fields."""
+    fields, at = _fields(coast=False, river=False)
+    summary_row = {"row": at["row"], "col": at["col"], "kind": "steppe margin / pastoral",
+                   "biome": "Temperate grassland", "temp_warmest_c": 11.1, "too_cold_to_farm": True}
+    record = city_plans._site_record("t412", "town", summary_row, name="Harrowmere",
+                                     realm="Westmark", government="High Kingdom", culture=None)
+    assert record["too_cold_to_farm"] is True
+    plan = city_plans.plan_city(record, city_plans.terrain_context(record, fields), seed=7)
+    assert plan["too_cold_to_farm"] and plan["fields"] == []
+    assert not any(mark["kind"] == "garden" for mark in plan["landmarks"])
+    warm = city_plans._site_record("t412", "town", {**summary_row, "too_cold_to_farm": False},
+                                   name="Harrowmere", realm="Westmark", government="High Kingdom",
+                                   culture=None)
+    assert not city_plans.plan_city(warm, city_plans.terrain_context(warm, fields), seed=7)["too_cold_to_farm"]
+
+
 def test_regional_water_cannot_be_pulled_into_a_city_sheet():
     fields, at = _fields(coast=True, river=False)
     for distance in (None, 20.0, 116.779):

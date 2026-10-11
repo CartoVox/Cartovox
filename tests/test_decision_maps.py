@@ -221,6 +221,50 @@ def test_a_cool_shoulder_season_is_not_a_growing_window():
     assert (result["cold_constraint"] == 0.0).all()
 
 
+def test_ground_whose_only_wet_seasons_are_cool_is_too_cold_by_its_seasons():
+    """On the Dim Star world farming towns past the warmest-month line had
+    no growing window, their only wet seasons being 7-10 °C and their warm
+    one dry, while their markets sold grain. ``seasons_too_cold`` marks that
+    ground: no window, but one were its wet seasons warm enough. A dry desert
+    with no window, and ground with a window, are not marked."""
+    from world.decision_maps import (growing_conditions, seasons_too_cold,
+                                     seasons_too_cold_cells)
+    shape = (6, 12)
+    fields = _fields(shape)
+    fields.update({
+        "elevation": np.full(shape, 40.0),
+        "is_river": np.zeros(shape, dtype=bool), "lake": np.zeros(shape, dtype=bool),
+        "soil_fertility": np.full(shape, 0.95), "soil_depth_m": np.full(shape, 2.0),
+        "soil_drainage": np.full(shape, 0.65), "soil_rockiness": np.full(shape, 0.3),
+        "farming_potential": np.full(shape, 0.5), "wild_crop_count": np.full(shape, 2),
+        "precip_annual": np.full(shape, 900.0),
+        "groundwater_storage_mm": np.full(shape, 2500.0),
+        "temp_warmest": np.full(shape, 12.5, dtype=np.float32),
+    })
+    for season, temperature, rain in (("midwinter", 3.0, 1.0), ("spring", 8.5, 3.0),
+                                      ("midsummer", 12.0, 0.01), ("autumn", 8.5, 3.0)):
+        fields[f"season_{season}_temperature"] = np.full(shape, temperature)
+        fields[f"season_{season}_precip_raw"] = np.full(shape, rain)
+    fields["season_midsummer_precip_raw"][:, 4:8] = 3.0      # a wet summer
+    for season in ("midwinter", "spring", "midsummer", "autumn"):
+        fields[f"season_{season}_temperature"][:, 8:] = 15.0  # a warm desert
+    fields["precip_annual"][:, 8:] = 20.0
+    fields["temp_warmest"][:, 8:] = 16.0
+    windows = agricultural_calendar_fields(fields, radius_km=1000.0)["growing_window_count"]
+    assert (windows[:, :4] == 0).all() and (windows[:, 4:8] >= 1).all() and (windows[:, 8:] == 0).all()
+    cold = seasons_too_cold_cells(fields, radius_km=1000.0)
+    assert cold[:, :4].all() and not cold[:, 4:].any()
+    # The whole calendar and the one-season-at-a-time reading agree, and
+    # asking for the warm reading leaves the calendar's scores as they were.
+    grown = growing_conditions(fields, radius_km=1000.0, if_warm=True)
+    np.testing.assert_array_equal(seasons_too_cold(grown["scores"], grown["scores_if_warm"]), cold)
+    np.testing.assert_array_equal(grown["scores"],
+                                  growing_conditions(fields, radius_km=1000.0)["scores"])
+    # Below the polar line the cold is the line's, not the seasons'.
+    fields["temp_warmest"][:, :4] = 9.5
+    assert not seasons_too_cold_cells(fields, radius_km=1000.0)[:, :4].any()
+
+
 def test_the_calendar_reads_the_seasons_at_each_cells_own_height():
     """The archive keeps each season as half-resolution box means, so a
     valley beside a range read their average height: on the compact world

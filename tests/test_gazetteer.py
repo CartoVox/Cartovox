@@ -767,6 +767,18 @@ def test_the_founder_crops_are_the_cradles_package_not_the_towns_fields(world: P
     _write(path, summary)
     facts = _facts(build_gazetteer_entry(str(world), "cities:C1"), "livelihood")
     assert facts["Founder crops"]["value"] == "winter cereal, fibre plant — none ripens here; too cold to farm"
+    # Past the line, but its only wet seasons are under 10 °C: the verdict
+    # its kind was chosen on, which its market reads too.
+    summary["cradles"][0].update(temp_warmest_c=12.5, biome="Temperate broadleaf forest",
+                                 too_cold_to_farm=True)
+    _write(path, summary)
+    facts = _facts(build_gazetteer_entry(str(world), "cities:C1"), "livelihood")
+    assert facts["Founder crops"]["value"] == ("winter cereal, fibre plant — none ripens here; "
+                                               "too cold to farm in the seasons wet enough to grow in")
+    summary["cradles"][0]["too_cold_to_farm"] = False
+    _write(path, summary)
+    facts = _facts(build_gazetteer_entry(str(world), "cities:C1"), "livelihood")
+    assert facts["Founder crops"]["value"] == "winter cereal, fibre plant"
 
 
 def test_summit_snow_comes_from_the_saved_climate_at_the_summit(world: Path):

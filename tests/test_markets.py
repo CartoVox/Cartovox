@@ -50,7 +50,11 @@ def test_a_town_too_cold_to_ripen_a_crop_is_credited_no_field_crops():
                   {"biome": "Tundra", "kind": "maritime / archipelagic", "temp_warmest_c": 9.5},
                   # drawn as tundra by the biome map's smoothing, 10.6 °C itself
                   {"biome": "Tundra", "kind": "steppe margin / pastoral", "temp_warmest_c": 10.6},
-                  {"biome": "Boreal forest", "kind": "highland basin", "temp_warmest_c": 9.96}):
+                  {"biome": "Boreal forest", "kind": "highland basin", "temp_warmest_c": 9.96},
+                  # past the line, but its only wet seasons are under 10 °C: the
+                  # verdict its kind was chosen on (Dim Star t337 sold grain)
+                  {"biome": "Temperate broadleaf forest", "kind": "maritime / archipelagic",
+                   "temp_warmest_c": 13.3, "too_cold_to_farm": True}):
         made, why = markets.goods_at(place, evidence)
         assert not {"grain", "beer", "spirits", "cider", "mead", "honey"} & set(made), place
         assert why["fruit"]["species"] == "berries"             # gathered, not grown
