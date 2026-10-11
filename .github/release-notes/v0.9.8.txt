@@ -505,6 +505,18 @@ recorded here before Delta V7 is released.
   its market and how far, market resource rows say how many towns their goods
   come from, and the Bronze and Iron Age maps say they count every deposit,
   worked or not.
+- **Settlements too cold to farm are no longer farmland.** A settlement's
+  character ignored temperature: a regional centre on tundra at 81.8° S,
+  warmest month 3 °C, was a "rain-fed agrarian heartland". Where no month
+  reaches 10 °C a settlement is now a cold-margin people of hunters and
+  herders (unless it is a harbour, an upland or dry country), and its culture,
+  suggested governments, goods and market say so. One place changes on the
+  compact test world and none on the default world; on a Dim Star world 33 of
+  441 do. No cradle or border moves, and ground, water and climate are
+  unchanged.
+- **Cold towns keep yards, not gardens.** A cold-margin town's city plan has no
+  Garden Ward and no fields along its roads; its outer ward is The Yards, and
+  the sheet says it is too cold to farm.
 - **Route tools share the saved transport record.** Roads, sea lanes and railways
   remain available without an illustrated atlas. Names and endpoints agree with
   lore, GIS and market evidence; open ends stay unassigned. Older inferred
