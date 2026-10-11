@@ -322,3 +322,39 @@ def test_accepting_history_preserves_food_evidence_when_the_next_preview_replace
     assert proof['food_balance'] == famine['food_balance']
     lh.run_history(str(root), {'span':100, 'variant':variant + 1}, write_chronicle=False)
     assert saved.read_bytes() == original
+
+
+def test_a_town_founded_during_the_run_tells_its_growth_from_its_founding():
+    """Audit 3, finding 19: "grew from X" quoted the country's people at the
+    start for a town founded long after."""
+    from world.history_events import people
+    model = engine()
+    world_town = next(town for town in model.towns if town['parcel'] >= 0)
+    p = world_town['parcel']
+    model.pop[p] = 300
+    assert model._growth_text(world_town, p) == (
+        f"The country around {world_town['name']} grew from {people(model.initial_pop[p])} people in 0 to 300.")
+    model.pop[p] = 180
+    founded = model._found_town(40, p, model.realms[0])
+    model.pop[p] = 260
+    assert model._growth_text(founded, p) == (
+        f"The country around {founded['name']} held {people(model.initial_pop[p])} people in 0, 180 when "
+        f"{founded['name']} was founded there in 40 and 260 now.")
+
+
+def test_turnover_counts_endings_against_every_realm_standing():
+    """Audit 3, finding 19: realms founded during the run ended against the
+    starting count."""
+    from world.history_health import history_health
+    realms = ([{'origin': 'world', 'ended': 50 if i < 2 else None, 'founded': None} for i in range(4)]
+              + [{'origin': 'secession', 'founded': 10, 'ended': 60},
+                 {'origin': 'secession', 'founded': 20, 'ended': None}])
+    stats = {'realms': [5] * 100, 'max_share': [0.1] * 100, 'population': [1.0] * 100, 'transfers': [0] * 100}
+    report = history_health(stats, [], realms, [], span=100, initial_realms=4)
+    check = next(row for row in report['checks'] if row['id'] == 'history.turnover')
+    assert check['evidence']['per_realm_century'] == 0.6
+    assert check['message'] == ("3 realms ended over 100 years (2 of the 4 at the start and 1 of the 2 founded "
+                                "during the run), with 5.0 standing in an average year: 0.60 endings per realm "
+                                "per century.")
+    early = next(row for row in report['checks'] if row['id'] == 'history.early_empire')
+    assert "of the world's land outside lakes at the end of the first year" in early['message']

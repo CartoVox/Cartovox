@@ -77,6 +77,9 @@ EXPANSION_BASE = 0.04
 ROAD_BASE = 0.02
 TOWN_GROWTH_BASE = 0.01
 ABANDON_BASE = 0.12
+#: Ground and shares of it are the history parcels', which leave lakes out;
+#: the lore's realm territory shares count lakes as land.
+LAND_BASIS = "the world's land outside lakes"
 
 
 @dataclass(frozen=True)
@@ -482,6 +485,19 @@ class Engine:
         self._road_comp = None
         self._reach_graph = None
         return index
+
+    def routes_touching(self, r: int) -> int:
+        """How many routes have a step on realm ``r``'s ground: each saved road,
+        railway or sea lane once however many pieces and parcel steps it has,
+        and each road built in this history."""
+        owned = self.owner == r
+        routes = set()
+        for road in self.roads:
+            chain = road["parcels"]
+            if any(a != b and (owned[a] or owned[b]) for a, b in zip(chain, chain[1:])):
+                source = road.get("source")
+                routes.add(str(source).split("#")[0] if source is not None else ("built", road["index"]))
+        return len(routes)
 
     def road_between(self, parcels_a: Iterable[int], parcels_b: Iterable[int]) -> Optional[Dict[str, Any]]:
         set_b = set(int(p) for p in parcels_b)
@@ -919,11 +935,12 @@ class Engine:
                 self.plagues.append(plague)
                 self._strike(plague, origin, year, rng, None, None)
                 density = sums["pop"][origin] / max(sums["area"][origin], 1.0)
-                roads = sum(1 for (a, b) in self.road_edges if self.owner[a] == origin or self.owner[b] == origin)
+                routes = self.routes_touching(origin)
                 harbours = self.harbour_towns(self.parcels_of(origin))
                 causes = [
                     ev.cause("Trade", f"{self.realms[origin]['name']} was among the world's busiest realms: "
-                                      f"{roads} mapped transport links and {harbours} harbour "
+                                      f"{routes} route{'s' if routes != 1 else ''} (roads, railways and sea "
+                                      f"lanes) reaching its ground and {harbours} harbour "
                                       f"town{'s' if harbours != 1 else ''}, {density:.1f} people per km².",
                              "realm revenue and density"),
                 ]
@@ -1474,7 +1491,7 @@ class Engine:
         if annex and taken:
             kind, title = "annexation", f"{W['name']} annexes {L['name']}"
             consequence = (f"{L['name']} is no more; {W['name']} now holds {ev.km2(after_area)} "
-                           f"({ev.share_text(after_area / self.land_km2)} of the world's land).")
+                           f"({ev.share_text(after_area / self.land_km2)} of {LAND_BASIS}).")
             self.note(winner, year, "annexed", f"its annexation of {L['name']} in {year}")
         elif taken:
             kind = "conquest"
@@ -1633,10 +1650,12 @@ class Engine:
         index = len(self.towns)
         name = self.namer.town(realm["family"], f"{year}/found/{parcel}")
         lon, lat = float(self.g.lon[parcel]), float(self.g.lat[parcel])
+        # The country's people when the town is founded: its growth is told
+        # from there, not from a year it did not stand in.
         town = {"index": index, "id": f"lh{year}_{parcel}", "name": name, "names": [[year, name]], "tier": 2,
                 "parcel": int(parcel), "lon": lon, "lat": lat, "alive": True, "founded": year, "ended": None,
                 "origin": "founded", "family": realm["family"], "port": False,
-                "history": [[year, "founded", name]]}
+                "founded_population": float(self.pop[parcel]), "history": [[year, "founded", name]]}
         self.towns.append(town)
         return town
 
@@ -1727,9 +1746,8 @@ class Engine:
                 self.events.append(ev.make_event(
                     year=year, kind="town_grown", title=f"{town['name']} grows into a regional centre",
                     subject=town["id"], participants=[realm["name"], town["name"]], realms=[realm["id"]],
-                    causes=[ev.cause("Growth", f"The country around {town['name']} grew from "
-                                               f"{ev.people(self.initial_pop[p])} to {ev.people(self.pop[p])} people.",
-                                     "parcel population"), self._ground_cause(np.asarray([p]))],
+                    causes=[ev.cause("Growth", self._growth_text(town, p), "parcel population"),
+                            self._ground_cause(np.asarray([p]))],
                     geometry=ev.point_geometry(town["lon"], town["lat"]), settlements=[town["id"]]))
                 continue
             if town["tier"] < 2 or p == realm["capital"] or self.peak[p] <= 0:
@@ -1752,6 +1770,22 @@ class Engine:
                                      "parcel population"), self._ground_cause(np.asarray([p]))],
                     geometry=ev.point_geometry(town["lon"], town["lat"]), settlements=[town["id"]],
                     ends=[town["name"]]))
+
+    def _growth_text(self, town: Mapping[str, Any], p: int) -> str:
+        """How the country around a growing town grew, dated.
+
+        A town grows once its country holds 1.35 times its people at the start
+        of the run. A town founded since did not stand then, so its founding
+        year and the country's people that year are told as well: much of
+        that growth may be the settlers who founded it.
+        """
+        name, start = town["name"], self.params.start_year
+        before, now = ev.people(self.initial_pop[p]), ev.people(self.pop[p])
+        founded, then = town.get("founded"), town.get("founded_population")
+        if founded is None or then is None:
+            return f"The country around {name} grew from {before} people in {start} to {now}."
+        return (f"The country around {name} held {before} people in {start}, {ev.people(then)} when "
+                f"{name} was founded there in {founded} and {now} now.")
 
     def _town_shocks(self, r: int, p: int, year: int) -> List[str]:
         """The realm's recent famines, plagues and lost wars that bear on parcel ``p``.

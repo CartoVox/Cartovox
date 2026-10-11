@@ -60,33 +60,47 @@ def history_health(stats: Mapping[str, Sequence[Any]], events: Sequence[Mapping[
             {'years': len(food), 'expected_years': span, 'max_relative_error': worst if np.isfinite(worst) else None},
             'Opening stock plus harvest equals consumption, closing stock and discarded surplus; regional transfers sum to zero. Relative tolerance 1e-10.')
 
+    from .history_engine import LAND_BASIS
+    # Shares are of the history parcels' land, which leaves lakes out; the
+    # lore's realm territory shares count lakes, so the two can differ by a
+    # tenth of a point.
     start_share = float(share[0]) if share.size else 0.0
     early = float(share[: min(50, share.size)].max()) if share.size else 0.0
     ratio = early / max(start_share, 1e-9)
     add("history.early_empire", _band(ratio, 0.0, 1.6, 0.0, 2.2),
         "No realm balloons in the first fifty years",
-        f"The largest realm held {start_share:.1%} of the land at the start and at most {early:.1%} in the first "
-        f"fifty years ({ratio:.2f}×).",
-        {"start_share": round(start_share, 4), "first_fifty_max_share": round(early, 4), "ratio": round(ratio, 3)},
+        f"The largest realm held {start_share:.1%} of {LAND_BASIS} at the end of the first year and at most "
+        f"{early:.1%} in the first fifty years ({ratio:.2f}×).",
+        {"start_share": round(start_share, 4), "first_fifty_max_share": round(early, 4), "ratio": round(ratio, 3),
+         "share_basis": LAND_BASIS},
         "Scenario guardrail: pass at 1.6× or less; a warning to 2.2×.")
 
     peak = float(share.max()) if share.size else 0.0
     peak_ratio = peak / max(start_share, 1e-9)
     add("history.largest_realm", _band(peak_ratio, 0.0, 2.5, 0.0, 3.5) if peak > 0.15 else "pass",
         "No realm swallows the world",
-        f"The largest realm peaked at {peak:.1%} of the world's land ({peak_ratio:.2f}× the largest at the start).",
-        {"peak_share": round(peak, 4), "ratio_to_start": round(peak_ratio, 3)},
+        f"The largest realm peaked at {peak:.1%} of {LAND_BASIS} ({peak_ratio:.2f}× the largest at the end of "
+        "the first year).",
+        {"peak_share": round(peak, 4), "ratio_to_start": round(peak_ratio, 3), "share_basis": LAND_BASIS},
         "Pass when the peak stays under 15% of the land or within 2.5× the starting largest.")
 
+    # Realms founded during the run end too, so endings are counted against
+    # every realm standing, year by year, as famines and wars are.
     ended = [row for row in realms if row.get("ended") is not None and not row.get("too_small")
              and row.get("ended") != row.get("founded")]
-    turnover = len(ended) / max(initial_realms, 1) / centuries
+    from_start = sum(1 for row in ended if row.get("origin") == "world")
+    born = sum(1 for row in realms if row.get("origin") != "world")
+    standing = float(counts.mean()) if counts.size else float(initial_realms)
+    turnover = len(ended) / max(standing, 1e-9) / centuries
     add("history.turnover", _band(turnover, 0.015, 0.4, 0.0, 0.6),
         "Realm turnover stays within the scenario range",
-        f"{len(ended)} realm{'s' if len(ended) != 1 else ''} ended over {span} years: "
-        f"{turnover:.2f} of the starting count per century.",
-        {"ended": len(ended), "initial": initial_realms, "per_century_share": round(turnover, 3)},
-        "Pass between 0.015 and 0.4 of the starting realms per century.")
+        f"{len(ended)} realm{'s' if len(ended) != 1 else ''} ended over {span} years ({from_start} of the "
+        f"{initial_realms} at the start and {len(ended) - from_start} of the {born} founded during the run), "
+        f"with {standing:.1f} standing in an average year: {turnover:.2f} endings per realm per century.",
+        {"ended": len(ended), "ended_from_start": from_start, "ended_founded_in_run": len(ended) - from_start,
+         "initial": initial_realms, "founded_in_run": born, "mean_standing": round(standing, 2),
+         "per_realm_century": round(turnover, 3)},
+        "Pass between 0.015 and 0.4 endings per realm per century, counting the realms standing each year.")
 
     owned_cells = max(int(stats.get("owned_parcels", [1])[0]) if isinstance(stats.get("owned_parcels"), list)
                       else int(stats.get("owned_parcels") or 1), 1)

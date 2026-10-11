@@ -60,6 +60,8 @@ def test_a_distant_recorded_lane_connects_only_its_named_landings_in_every_consu
     np.testing.assert_allclose(engine.trade_now()[[a, b]], ground.trade[[a, b]] + .3)
     assert engine.trade_now()[middle] == ground.trade[middle]
     assert ground.recorded_routes[0]['line'] == world['routes'][0]['segments'][0]
+    # A plague counts the routes reaching a realm, not their parcel steps.
+    assert [engine.routes_touching(r) for r in range(3)] == [1, 0, 1]
 
 
 def test_a_harbour_closes_with_the_last_port_town_in_its_parcel():

@@ -33,7 +33,8 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 import numpy as np
 
 from . import history_events as ev
-from .history_engine import (ENGINE_VERSION, SPAN_MAX, SPAN_MIN, TEMPO_LABELS, TEMPOS, Engine, RunParams)
+from .history_engine import (ENGINE_VERSION, LAND_BASIS, SPAN_MAX, SPAN_MIN, TEMPO_LABELS, TEMPOS, Engine,
+                             RunParams)
 from .history_eras import build_timeline, owners_at, realm_colour, realms_at, towns_at, trace_border
 from .history_ground import FINGERPRINT_VERSION, build_ground, geometry, read_world, saved_fingerprint
 from .history_health import history_health
@@ -203,6 +204,7 @@ def _write_outputs(world_dir: str, engine: Engine, ground, params: RunParams, ke
         "params": params.as_dict(), "ran_at": int(time.time()), "resumed_from": resumed_from,
         "radius_km": ground.radius_km, "step": ground.step, "shape": list(ground.shape),
         "land_km2": round(float(ground.area.sum())),
+        "land_basis": LAND_BASIS,
         "model": {"version": ENGINE_VERSION,
                   "scope": "A speculative history from the saved world's starting conditions. Population, harvests, revenue and military strength are scenario estimates, not measured quantities or regiment counts.",
                   "transport": ground.transport_evidence,
@@ -457,6 +459,7 @@ def political_map(world_dir: str, year: int) -> Dict[str, Any]:
     areas = np.asarray([row[2] for row in eras["centres"]], float)
     return {"year": int(year), "owners": owner.tolist(),
             "realms": realms_at(eras["realms"], owner, areas, float(run.get("land_km2") or areas.sum())),
+            "share_basis": LAND_BASIS,
             "towns": towns_at(eras["towns"], int(year)),
             "roads": [row for row in eras["roads"] if row["year"] is not None and row["year"] <= year]}
 
