@@ -55,7 +55,7 @@ from .measurements import LAND_BASIS as MEASURED_LAND_BASIS
 from .population import LABOUR_YIELD, reference_population
 from .history_reach import ROAD_DISCOUNT, graph as reach_graph, shortest_paths, distance_text as reach_text
 
-ENGINE_VERSION = 10
+ENGINE_VERSION = 11
 TEMPOS = {"calm": 0.6, "steady": 1.0, "turbulent": 1.6}
 TEMPO_LABELS = {"calm": "Calm", "steady": "Steady", "turbulent": "Turbulent"}
 SPAN_MIN, SPAN_MAX = 100, 600
@@ -101,7 +101,13 @@ FAMINE_OPENING_SHARE = 0.01
 #: of it, or less) or the realm's own harvest failing (3% and more) -- and
 #: below 0.1% a famine gave under a tenth of a war's chance while a quarter
 #: to a half of the wars that named a famine named one of these (cross-output
-#: audit 3, finding 13; probes/history3_famine_floor.py).
+#: audit 3, finding 13; probes/history3_famine_floor.py). A year's hunger
+#: under it costs the realm no stability either, so it brings no collapse or
+#: secession on and none names it among its shocks: under the floor famines
+#: took a thousandth of the stability a run's famines took, owed no collapse
+#: and 0.006 of 8-9 expected secession attempts a run, yet one in five
+#: secessions that named a famine named one of these
+#: (probes/history3_unrest_famines.py).
 FAMINE_OPENING_FLOOR = 0.001
 #: The war hazard's multiplier is 1 + this times the famine's opening.
 FAMINE_OPENING_WEIGHT = 1.5
@@ -704,7 +710,11 @@ class Engine:
                 hunger["under_threshold"] += total
             if affected.size:
                 fraction = total / need_r
-                realm["stability"] -= min(0.25, 1.6 * fraction)
+                # Hunger shakes a realm in proportion to its toll, from
+                # FAMINE_OPENING_FLOOR of its people up; under it, as it opens
+                # the realm to no war, it brings no collapse or secession on.
+                if fraction >= FAMINE_OPENING_FLOOR:
+                    realm["stability"] -= min(0.25, 1.6 * fraction)
                 if local_fraction >= FAMINE_LOCAL_SHARE:
                     hunger["in_famines"] += total
                     self._famine_event(year, r, fraction, total, affected)
@@ -862,7 +872,9 @@ class Engine:
                 # The ground of the whole famine, as its deaths and its years
                 # are, not only of its last year.
                 event["causes"][2] = self._ground_cause(np.asarray(event['affected_parcels']), "affected farmland")
-                event["consequence"] = f"Stability fell to {realm['stability']:.2f}."
+                if fraction >= FAMINE_OPENING_FLOOR or event["deaths_share"] < FAMINE_OPENING_FLOOR:
+                    # A year under the floor leaves the last fall standing.
+                    event["consequence"] = self._famine_consequence(realm, fraction)
                 if event["deaths_share"] >= 0.04:
                     event["prominence"] = max(event["prominence"], 2)
                 realm["famine_year"] = year
@@ -872,7 +884,7 @@ class Engine:
         event = ev.make_event(year=year, kind="famine", title=f"Famine in {realm['name']}", subject=realm["id"],
                               prominence=2 if fraction >= 0.04 else 1,
                               participants=[realm["name"]], realms=[realm["id"]], causes=causes,
-                              consequence=f"Stability fell to {realm['stability']:.2f}.",
+                              consequence=self._famine_consequence(realm, fraction),
                               geometry=ev.point_geometry(self.g.lon[point], self.g.lat[point]),
                               extra={"deaths": total, "deaths_share": fraction, "deaths_share_basis": "peak annual share",
                                      "affected_parcels": affected.tolist(), "last_affected_parcels": affected.tolist(),
@@ -880,6 +892,18 @@ class Engine:
         self.events.append(event)
         realm["famine_event"] = event["id"]
         self.note(r, year, "famine", f"the famine of {year}")
+
+    @staticmethod
+    def _famine_consequence(realm: Mapping[str, Any], fraction: float) -> str:
+        """What a year of famine did to the realm's stability.
+
+        Hunger costs stability from :data:`FAMINE_OPENING_FLOOR` of the
+        realm's people up; a year under it cost none.
+        """
+        if fraction >= FAMINE_OPENING_FLOOR:
+            return f"Stability fell to {realm['stability']:.2f}."
+        return (f"Stability held at {realm['stability']:.2f}: hunger that kills under "
+                f"{ev.share_text(FAMINE_OPENING_FLOOR)} of a realm's people in a year does not shake it.")
 
     def _unclaimed_hunger(self, year: int, deaths: np.ndarray) -> None:
         """Tell the year's hunger deaths on unclaimed ground.
@@ -1231,10 +1255,22 @@ class Engine:
         return assignment[parcels]
 
     def _unrest_causes(self, r: int, sums: Mapping[str, np.ndarray]) -> List[Dict[str, str]]:
+        """Why realm ``r`` came apart: its shocks, its stability and its reach.
+
+        The shocks are the realm's famines, plagues, succession crises and
+        lost wars of the last 25 years, the latest four told. A famine whose
+        worst year so far killed under :data:`FAMINE_OPENING_FLOOR` of the
+        realm's people is not one: it cost the realm no stability and opened
+        it to no war, and it is not named, as a war does not name it.
+        """
         realm = self.realms[r]
         causes = []
-        shocks = [text for year, kind, text in realm["notes"] if year >= self.year - 25
-                  and kind in {"famine", "plague", "succession", "war_lost"}]
+        since = self.year - 25
+        tolls = {int(event["year"]): float(event.get("deaths_share") or 0.0) for event in self.events
+                 if event["kind"] == "famine" and event["realms"] == [realm["id"]] and event["year"] >= since}
+        shocks = [text for year, kind, text in realm["notes"] if year >= since
+                  and kind in {"famine", "plague", "succession", "war_lost"}
+                  and (kind != "famine" or tolls.get(year, 0.0) >= FAMINE_OPENING_FLOOR)]
         if shocks:
             causes.append(ev.cause("Shocks", f"{realm['name']} had suffered {', '.join(shocks[-4:])}.", "realm record"))
         causes.append(ev.cause("Stability", f"Its stability had fallen to {realm['stability']:.2f} "

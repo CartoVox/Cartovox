@@ -387,6 +387,47 @@ def test_a_famine_opens_a_realm_to_war_in_proportion_to_its_toll():
     assert model._famine_opening(0) == (0.0, None) and model._recent_famine(0) is None
 
 
+def test_a_famine_under_the_floor_shakes_no_realm_and_no_collapse_names_it():
+    """A famine that killed under FAMINE_OPENING_FLOOR of the realm opened it
+    to no war, yet it still cost stability and every collapse and secession
+    of the next 25 years named it among the realm's shocks."""
+    from world.history_engine import FAMINE_OPENING_FLOOR
+    model = engine()
+    model.food_store[:] = 0
+    west = model.g.lon < 0
+    realm = model.realms[0]
+    realm['stability'] = 0.5
+    model.pop[west] = 0.1  # a thinly peopled island of a populous realm
+    model._food(0, np.where(west, 0., 2.))
+    small, = [event for event in model.events if event['kind'] == 'famine']
+    assert 0 < small['deaths_share'] < FAMINE_OPENING_FLOOR
+    assert realm['stability'] == 0.5
+    assert small['consequence'] == ("Stability held at 0.50: hunger that kills under 0.1% of a realm's people "
+                                    "in a year does not shake it.")
+    model.year = 1
+    labels = [cause['label'] for cause in model._unrest_causes(0, model._sums())]
+    assert 'Shocks' not in labels and 'Stability' in labels
+    # Over the floor a famine costs stability in proportion and is a shock.
+    model.pop[west] = 1.0
+    model._food(2, np.where(west, 0., 2.))
+    mid = model.events[-1]
+    assert mid['kind'] == 'famine' and mid['id'] != small['id']
+    assert mid['deaths_share'] >= FAMINE_OPENING_FLOOR
+    assert realm['stability'] == pytest.approx(0.5 - 1.6 * mid['deaths_share'])
+    fell = f"Stability fell to {realm['stability']:.2f}."
+    assert mid['consequence'] == fell
+    model.year = 3
+    shocks = [cause['value'] for cause in model._unrest_causes(0, model._sums()) if cause['label'] == 'Shocks']
+    assert shocks == ["Realm 1 had suffered the famine of 2."]
+    # The same famine running on under the floor costs nothing, and the
+    # famine still says where its last fall left the realm.
+    realm['stability'] = 0.7
+    model.pop[west] = 0.1
+    model._food(3, np.where(west, 0., 2.))
+    assert model.events[-1] is mid and mid['end_year'] == 4
+    assert realm['stability'] == 0.7 and mid['consequence'] == fell
+
+
 def test_the_run_keeps_every_hunger_death_and_the_share_its_famines_tell():
     """Audit 3, finding 14: hunger on unclaimed ground, and hunger under the
     famine threshold, is told by no event, and no output said how much."""
