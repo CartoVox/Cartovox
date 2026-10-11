@@ -234,6 +234,9 @@ def calculate(view_id, fields, world_dir, radius_km, origin=None, season="spring
             comfort = np.clip((f["temp_annual"] + 5) / 20, 0, 1) * np.clip((45 - f["temp_annual"]) / 15, 0, 1)
             value = suitability * comfort * np.exp(-distance / 3000)
             if view_id in {"bronze_age", "iron_age"}:
+                # Every modelled prospect, worked or not: a scenario asks what
+                # the ground could support, so it reads potential, as its
+                # limitation says, where the markets read worked deposits only.
                 from .deposits import world_deposits
                 prospects = world_deposits(world_dir, write_cache=False).get("deposits") or []
                 needed = ("copper", "tin") if view_id == "bronze_age" else ("iron",)

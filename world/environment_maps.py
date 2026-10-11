@@ -223,8 +223,11 @@ VIEWS += (
     _view("bronze_age", "Bronze Age metallurgy scenario", "life_society", SCENARIO_FIELDS,
           "Agrarian settlement reach with access to both copper and tin prospects.", "scenario",
           "Assumes tin-bronze working is known. Soil, climate and origin reach are limited by terrain "
-          "access to both modelled copper and tin prospects. No tin access means zero bronze opportunity. "
-          "Trade imports, arsenical bronze, dates and actual technology adoption are unresolved.",
+          "access to both modelled copper and tin prospects. It counts every prospect, worked or not: this "
+          "is potential, while the markets make bronze only where worked copper and tin lie within 1,500 "
+          "road-km of each other by recorded route, so the two can disagree. No tin access means zero "
+          "bronze opportunity. Trade imports, arsenical bronze, dates and actual technology adoption are "
+          "unresolved.",
           (_variant(
               "potential",
               "Tin-bronze settlement opportunity",
@@ -239,8 +242,8 @@ VIEWS += (
     _view("iron_age", "Iron Age metallurgy scenario", "life_society", SCENARIO_FIELDS,
           "Agrarian settlement reach constrained by access to iron prospects.", "scenario",
           "Assumes iron working is known. Soil, climate and origin reach are limited by terrain access to "
-          "modelled iron prospects. Furnace technology, fuel logistics, imports, dates and actual adoption "
-          "are unresolved.",
+          "modelled iron prospects, worked or not: this is potential, not the worked deposits the markets "
+          "count. Furnace technology, fuel logistics, imports, dates and actual adoption are unresolved.",
           (_variant(
               "potential",
               "Iron-working settlement opportunity",
