@@ -223,6 +223,10 @@ def build_world(root: Path) -> Path:
                                            "route_class": "sea_lane", "endpoints": ["C1", "s1"], "length_km": 2600.0},
          "geometry": {"type": "LineString", "coordinates": [[_lon(20), _lat(10)], [_lon(20), _lat(6)], [_lon(45), _lat(10)]]}},
     ]})
+    # Since 9c133580 the first map, search or history read of a world without
+    # saved divisions fills them in and redraws its Compendium, so the lore
+    # carries the fields every generated world gives codex.py: a resource's
+    # use, and a place of power's location and extent.
     lore = {
         "schema_version": 3, "world_name": "Testland",
         "realms": [
@@ -252,7 +256,8 @@ def build_world(root: Path) -> Path:
         ],
         "religions": [{"id": "religion_1", "name": "Faith question for Kingdom of the Vale",
                        "sacred_site": "The Hollow", "author_question": "Who keeps the Hollow?"}],
-        "trade": {"resources": [{"id": "r1", "name": "grain and wool", "category": "Staples", "location": "Highport"}],
+        "trade": {"resources": [{"id": "r1", "name": "grain and wool", "category": "Staples", "location": "Highport",
+                                 "use": "bread and cloth"}],
                   "routes": [{"id": "tr1", "name": "The Vale Road", "origin": "Highport", "destination": "Vale's End",
                               "goods_traded": "grain for timber", "major_hazard": "spring floods"}]},
         "timeline": [{"era": "Founding", "events": [
@@ -262,6 +267,7 @@ def build_world(root: Path) -> Path:
         "story_hooks": [{"title": "The claim on Highport", "category": "Hearth", "synopsis": "Who holds [[Highport]]?",
                          "key_location": "Highport", "author_question": "Who?", "canon_status": "generated_suggestion"}],
         "places_of_power": [{"id": "poi_1", "name": "The Hollow", "kind": "feywood", "origin_legend": "old forest",
+                             "location": "22.5°S, 22.5°E", "extent_km2": 8000,
                              "system": {"source": "geological: fey", "cost": "a memory"}}],
         "author_questions": [{"id": "q1", "realm_id": "realm_1", "realm_name": "Kingdom of the Vale",
                               "question": "Who shares the water at Highport?", "why_now": "Rain is 800 mm.",

@@ -209,8 +209,12 @@ def test_a_child_map_opened_on_a_realm_draws_its_refined_border(parent, tmp_path
     world, _fields, capital, _seat = parent
     copy = tmp_path / "world_realm"
     shutil.copytree(world, copy, ignore=shutil.ignore_patterns("regional_projects.json", regional_refinement_settings.CACHE_DIR))
+    # Since 9c133580 opening a world without saved divisions fills them in
+    # and redraws its Compendium, whose realm pages name each capital, so the
+    # realm carries the capital every generated realm has.
     (copy / "world_lore.json").write_text(json.dumps({"realms": [
-        {"id": "realm_1", "name": "Westmarch", "provenance": {"realm_owner_id": 0}}]}))
+        {"id": "realm_1", "name": "Westmarch", "capital": "Fordham",
+         "provenance": {"realm_owner_id": 0}}]}))
     data = update_regional_projects(str(copy), {"action": "open_region", "region_id": "realm:realm_1"})
     project = data["projects"][0]
     world_rings = project["region_outline"]["rings"]

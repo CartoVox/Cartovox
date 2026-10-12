@@ -78,7 +78,11 @@ def test_native_only_routes_are_available_to_map_overlay_targets_and_travel(tmp_
     assert not (road >= 0).any()  # A sea lane does not become a land road.
     assert (rail >= 0).any()
     overlay = build_lore_overlay(str(root))
-    routes = [row for row in overlay['routes'] if row['category'] != 'realm_borders']
+    # Since 9c133580 opening a world without saved divisions fills in its
+    # states and counties, so their borders join the realm borders among the
+    # overlay's lines. Political borders are not routes; leave all three out.
+    routes = [row for row in overlay['routes']
+              if row['source'] not in ('realms', 'provinces', 'divisions')]
     assert {row['category'] for row in routes} == {'sea_lanes', 'railways'}
     assert {tuple(row['endpoints']) for row in routes} == {('C1', 'C2')}
     assert {row['kind'] for row in _World(str(root)).routes_by_endpoint['C1']} == {'sea lane', 'railway'}
