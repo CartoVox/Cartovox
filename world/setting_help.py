@@ -281,7 +281,9 @@ MODULE_FIELD_SYSTEM: Dict[Tuple[str, str], str] = {
 #: reach to them would say "magic_source affects the build script", which is
 #: true and useless. Where each field they read actually lands is declared
 #: below, and a test fails if one of these grows an undeclared read.
-DRIVERS = ("generate", "override", "studio", "generation_policy")
+#: ``composition`` composes the config the stages read (land shape, planet,
+#: brief steps, Advanced): it reads a setting to step it, it does not use it.
+DRIVERS = ("generate", "override", "studio", "generation_policy", "composition")
 
 #: Where a driver-read field is handed on to. Declared because a parameter
 #: passed by position cannot be measured from the source the way an attribute

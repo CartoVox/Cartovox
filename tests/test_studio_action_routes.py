@@ -82,7 +82,9 @@ def test_global_actions_validate_numbers_and_delegate(tmp_path):
                return_value={"metrics": {}}) as preview:
         response = _action("/api/preview", {"seed": "7", "preset": "pangaea"})
     preview.assert_called_once_with(
-        7, preset="pangaea", width=720, height=360, overrides=None,
+        # The composed overrides (world/composition.py): empty, not absent,
+        # when neither a planet nor Advanced sets anything.
+        7, preset="pangaea", width=720, height=360, overrides={},
         tectonic_intent=None)
     # Stamped with the hash of the inputs it was drawn from, as a card is.
     assert response.body["metrics"] == {} and set(response.body) == {"metrics", "inputs_hash"}
