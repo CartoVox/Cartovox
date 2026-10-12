@@ -509,3 +509,16 @@ def test_no_part_of_a_recipe_can_raise():
             normalise_recipe({**RECIPE, key: value})
     errors = normalise_recipe({**RECIPE, "brief": BROKEN})["notes"]
     assert any("Swap them" in note for note in errors)
+
+
+def test_a_retired_choice_is_coded_so_create_can_leave_it_unsaid():
+    """A Delta V6 brief's middles ("prominent", "temperate") read as the
+    controls' defaults; the note says so for API callers, coded so Describe
+    does not list it under the story."""
+    brief, notes = B.read_brief({"geology": {"mountains": "prominent"},
+                               "climate": {"temperature": "temperate"}})
+    assert brief["geology"]["mountains"] == "auto"
+    assert brief["climate"]["temperature"] == "auto"
+    coded = {note["field"]: note.get("code") for note in notes}
+    assert coded["geology.mountains"] == "unread_choice"
+    assert coded["climate.temperature"] == "unread_choice"

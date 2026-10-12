@@ -266,6 +266,50 @@ def test_the_briefs_own_messages_are_shown_while_it_is_written():
     assert result["cleared"] == "", "a brief that is fixed clears its messages"
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_delta_v6_autosave_heals_and_describe_says_nothing_about_it():
+    """V6 kept the graded middles as words ("prominent", "temperate"). A
+    restored autosave used to send them to every reading, and Describe
+    listed one warning per control under the story."""
+    result = _run("""
+      controls['brief-thesis-reading']=node('brief-thesis-reading');
+      controls['brief-messages']=node('brief-messages');
+      controls['brief-mountains'].options=['flat','subtle','auto','towering']
+        .map(value=>({value,selected:false}));
+      controls['brief-temperature'].options=['cold','auto','warm']
+        .map(value=>({value,selected:false}));
+      const sent=[];
+      const state={activePreset:'balanced',activeBrief:{thesis:'',
+        geology:{mountains:'prominent'},climate:{temperature:'temperate'} } };
+      const controller=worldBrief.create({document,state,
+        escapeHtml:value=>String(value),
+        fetch:async(_url,options)=>{
+          sent.push(JSON.parse(options.body));
+          return {ok:true,json:async()=>({strength:'empty',cues:[],
+            search_contract:{checks:[]},messages:[
+              {level:'warning',field:'geology.mountains',code:'unread_choice',
+               message:'Mountains: "prominent" is not one of its choices.'},
+              {level:'error',field:'topology.land_fraction',message:'Swap them.'}]})};
+        } });
+      controller.init();
+      controller.fill(state.activeBrief);
+      (async()=>{
+        await controller.readThesis();
+        const shown=controls['brief-messages'].innerHTML;
+        controller.dispose();
+        process.stdout.write(JSON.stringify({
+          brief:state.activeBrief, sent:sent[0].brief, shown,
+          form:[controls['brief-mountains'].value,controls['brief-temperature'].value]}));
+      })();
+    """)
+    assert result["form"] == ["auto", "auto"]
+    assert result["brief"]["geology"]["mountains"] == "auto"
+    assert result["brief"]["climate"]["temperature"] == "auto"
+    assert result["sent"]["geology"]["mountains"] == "auto"
+    assert "prominent" not in result["shown"]
+    assert "Swap them." in result["shown"], "real problems are still said"
+
+
 # --- the geography switch, the Prefer box, the examples, the rules' Rainfall --
 
 def _run_verbatim(script, **data):

@@ -1265,6 +1265,11 @@ beside it.
   stored and quietly built as the default. A recipe with a damaged brief
   opens and loses only the broken field, and the brief no longer carries
   fields nothing read.
+- **A Delta V6 brief opens on Describe without warnings.** Delta V6 saved
+  the graded controls' middles as words ("prominent" mountains, a
+  "temperate" climate). Describe now reads them as From the world or From
+  the planet, saves the brief that way, and lists nothing under your story
+  about it; before, it showed one warning per control until you touched it.
 - **Rewording a built world's thesis no longer re-simulates the planet.** Of
   the brief, only the climate zones you place change the simulation, so after
   an edit to the thesis, title or rules the next rebuild starts at the names:

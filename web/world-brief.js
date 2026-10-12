@@ -60,6 +60,8 @@
        (world/brief.py RULE_KEYS). */
     const RULE_KEYS = Object.freeze(['rule', 'metric', 'min', 'max', 'unit', 'label']);
     const READING_DELAY_MS = 450;
+    /* Brief diagnostics Describe does not show (world/brief.py codes). */
+    const QUIET_MESSAGE_CODES = Object.freeze(['unknown_fields', 'unread_choice']);
     /* How many cues of one kind stand open before the rest fold away. */
     const VISIBLE_CUES = 4;
     /* The Land coverage bands as shares of the surface, and the edges that
@@ -425,15 +427,20 @@
         // Dynamic language options must exist before restoring selections.
         context.prepareOptions?.(brief);
         /* A saved brief can hold a choice a menu no longer offers (the
-           graded controls' middles were renamed "auto" in brief schema 3);
-           it reads as the menu's default rather than as a blank control. */
+           graded controls' middles were renamed "auto" in brief schema 3,
+           so a Delta V6 autosave says "prominent" and "temperate"). It reads
+           as the menu's default rather than as a blank control, and the
+           brief takes that default too, so the reading has nothing stale to
+           warn about and the autosave heals. */
+        const healed = [];
         const set = (id, value, fallback) => {
           const node = doc.getElementById?.(id);
           if (!node || value == null) return;
           const options = node.options ? Array.from(node.options) : [];
-          node.value = fallback !== undefined && options.length
-            && !options.some(option => option.value === String(value))
-            ? fallback : value;
+          const stale = fallback !== undefined && options.length
+            && !options.some(option => option.value === String(value));
+          node.value = stale ? fallback : value;
+          if (stale && id !== 'brief-land') healed.push([id, fallback]);
         };
         const setMany = (id, values) => {
           const selected = new Set(values || []);
@@ -492,6 +499,9 @@
         set('brief-must-have', (brief.must_have || []).map(ruleText).join(', '));
         set('brief-prefer', (brief.prefer || []).map(ruleText).join(', '));
         set('brief-avoid', (brief.avoid || []).map(ruleText).join(', '));
+        healed.forEach(([id, value]) => (CONTROL_FIELDS[id] || [])
+          .forEach(path => setPath(brief, path, value)));
+        if (healed.length && brief === state.activeBrief) save();
         context.onFilled?.(brief);
         // Restoring or applying a brief changes Create's next step just as
         // typing one does; keep the contract and primary action in sync.
@@ -939,9 +949,10 @@
       function renderMessages(messages) {
         const host = doc.getElementById?.('brief-messages');
         if (!host) return;
-        // Saved briefs may contain retired fields. Their schema diagnostics
-        // are useful to API callers, but offer no action in the Create UI.
-        const markup = messages.filter(item => item.code !== 'unknown_fields')
+        // Saved briefs may contain retired fields or retired choices. Their
+        // schema diagnostics are useful to API callers, but offer no action
+        // in the Create UI: the controls already show what is used.
+        const markup = messages.filter(item => !QUIET_MESSAGE_CODES.includes(item.code))
           .map(item => `<p class="brief-message ${
           escapeHtml(item.level)}">${escapeHtml(item.message)}</p>`).join('');
         if (host.innerHTML !== markup) host.innerHTML = markup;

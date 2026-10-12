@@ -1716,14 +1716,18 @@ def _read_field(field: BriefField, value: Any, out: Dict[str, Any],
                 and not isinstance(candidate, bool) and candidate in field.values):
             return candidate
         used = field.option_label(field.default)
+        # Coded so Create can leave it unsaid: its control already shows
+        # the default, and a Delta V6 autosave's retired middles land here.
         if isinstance(value, str) or (number and _number(value) is not None):
-            notes.append(_note(field.path, f"{field.label}: {_shown(value)} is not one "
-                                           f"of its choices{_choices(field)}, so {used} "
-                                           "is used."))
+            notes.append({**_note(field.path, f"{field.label}: {_shown(value)} is "
+                                              f"not one of its choices"
+                                              f"{_choices(field)}, so {used} is used."),
+                          "code": "unread_choice"})
         else:
-            notes.append(_note(field.path, f"{field.label} should be one of its "
-                                           f"choices{_choices(field)}, not "
-                                           f"{_shown(value)}, so {used} is used."))
+            notes.append({**_note(field.path, f"{field.label} should be one of its "
+                                              f"choices{_choices(field)}, not "
+                                              f"{_shown(value)}, so {used} is used."),
+                          "code": "unread_choice"})
         return default
     if kind == "land_range":
         # No range, or the menu's own word for none, is the neutral middle.
