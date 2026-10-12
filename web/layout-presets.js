@@ -143,6 +143,8 @@
     'region:composer-options': 'Generation options',
     'region:create-cost-details': 'Build: run details',
     'region:explorer-heading': 'Candidate search heading',
+    'region:candidate-view-options': 'Candidates: view options',
+    'region:candidate-history-panel': 'Candidates: recent searches',
     'region:history-heading': 'Deep Time heading',
     'region:history-plate-settings': 'Deep Time: plates and crust',
     'region:history-climate-settings': 'Deep Time: climate and orbit',
