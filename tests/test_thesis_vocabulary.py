@@ -315,10 +315,12 @@ READ_FORWARDS = [
     ("mostly land", "land_fraction", (42, None), (None, 42)),
     ("overwhelming landmass", "largest_land_share", (82, None), (None, 82)),
     # Negation was ignored: "no inland sea" asked for one.
-    ("no inland sea", "inland_sea_area_mkm2", (None, 0.35), (0.35, None)),
+    ("no inland sea", "inland_sea_area_mkm2", (None, 3.0), (3.0, None)),
     ("not tropical", "tropical_land_share", (None, 30), (30, None)),
     ("not far apart", "primary_separation_deg", (None, 70), (70, None)),
-    ("no fjords", "coast_complexity", (None, 30), (30, None)),
+    # A coast ceiling is left to the author (None): a coastline reads far
+    # more broken at the build than on its card; the floor is still counted.
+    ("no fjords", "coast_complexity", None, (30, None)),
     ("not many islands", "island_count", (None, 11), (12, None)),
     # A complaint is its own remedy in every mode.
     ("too much polar land", "polar_land_share", (None, 28), (None, 28)),
@@ -333,8 +335,12 @@ READ_FORWARDS = [
 def test_rules_are_read_the_way_round_they_are_written(mode, words, metric,
                                                        wanted, avoided):
     check = author_rule_spec(words, mode)
+    expected = avoided if mode == "avoid" else wanted
+    if expected is None:
+        assert check["kind"] == "unread" and check.get("unmeasured")
+        return
     assert check["kind"] == "range" and check["metric"] == metric
-    low, high = avoided if mode == "avoid" else wanted
+    low, high = expected
     assert check["low"] == (None if low is None else pytest.approx(low))
     assert check["high"] == (None if high is None else pytest.approx(high))
     assert check["hard"] is (mode != "prefer")

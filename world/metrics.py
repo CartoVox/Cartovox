@@ -635,6 +635,16 @@ UNMEASURED_RULES = {
                    "preview size, where every coastline is a staircase of "
                    "cells."),
 }
+#: Why a ceiling on how broken a coast is is left to the author too. A
+#: coastline reads about 70% more complex at the detail a world is built at
+#: than on its card (384 seeds, 240x120 against 720x360, 2026-10-11), so a
+#: card under the ceiling builds over it: "Avoid: broken coast" (at most 29)
+#: passed 47 of 48 shown cards whose builds then failed. A floor -- a broken
+#: coast wanted -- only grows at the build, so it is still counted.
+COAST_CEILING_UNMEASURED = (
+    "The candidate search can't promise a coast stays this unbroken: a "
+    "coastline reads far more broken at the detail a world is built at than "
+    "on its card.")
 
 #: What a Must-have, Prefer or Avoid line can say that the seed search can
 #: actually measure. Each row is (phrases, (metric, minimum, maximum, unit),
@@ -658,8 +668,10 @@ UNMEASURED_RULES = {
 #: feature words used to sit in those rows ("polar land", "mostly land",
 #: "overwhelming landmass"), so a Must have of polar land asked for less of it.
 RULE_PHRASES = (
+    # 3 M km², as the Inland sea shape asks: every world encloses 0.35 M km²
+    # somewhere, so the old floor asked for nothing.
     (("inner sea", "inland sea", "enclosed sea", "landlocked sea"),
-     ("inland_sea_area_mkm2", 0.35, None, "M km²"), False),
+     ("inland_sea_area_mkm2", 3.0, None, "M km²"), False),
     (("many islands", "island chain", "archipelago", "scattered islands"),
      ("island_count", 12, None, ""), False),
     (("few islands", "no islands", "without islands"),
@@ -821,6 +833,9 @@ def _author_check(rule: Any, mode: str, metrics: Any = None
         step = 1 if metric in COUNT_METRICS else 0
         low, high = (None if high is None else high + step,
                      None if low is None else low - step)
+    if metric == "coast_complexity" and high is not None:
+        return _new_check("unread", mode, hard, unread_label, identity,
+                          unmeasured=COAST_CEILING_UNMEASURED)
     check = _new_check("range", mode, hard, label, identity, metric=metric,
                        low=low, high=high, unit=unit)
     return _measure(check, metrics, scale)
@@ -934,7 +949,7 @@ def story_affordances(metrics: Dict[str, Any], archetype: str = "balanced",
         if len(items) < 3:
             items.append("Meltwater corridors can seed young lakes, outwash plains, and routes through the former ice front.")
         return items[:3]
-    if m["inland_sea_area_mkm2"] >= 0.35 and not avoid_maritime:
+    if m["inland_sea_area_mkm2"] >= 3.0 and not avoid_maritime:
         items.append("An enclosed sea can bind rival shores into one trade theatre.")
     if m["twin_mass_ratio"] >= 0.52 and m["major_continent_count"] >= 2:
         items.append("Two comparable continental powers create a natural old-world rivalry.")
