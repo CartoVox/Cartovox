@@ -159,6 +159,9 @@ class FakeShell:
     )
     ldd_output: str = "\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6\n"
     startup_status: int = 124
+    #: What the application prints while ``timeout`` holds it open; written
+    #: to the log a startup check reads, when it asks for one.
+    startup_output: str = ""
     smoke_writes_library: bool = True
     uninstall_keeps_library: bool = True
     #: Applied to each installed tree the moment it is created, so a test can
@@ -168,10 +171,13 @@ class FakeShell:
     commands: list[list[str]] = field(default_factory=list)
     smoke_libraries: list[Path] = field(default_factory=list)
 
-    def __call__(self, command, **_kwargs) -> subprocess.CompletedProcess:
+    def __call__(self, command, **kwargs) -> subprocess.CompletedProcess:
         words = [str(part) for part in command]
         self.commands.append(words)
         status, stdout = self._respond(words)
+        log = kwargs.get("stdout")
+        if words[0] == "timeout" and hasattr(log, "write"):
+            log.write(self.startup_output)
         return subprocess.CompletedProcess(words, status, stdout, "")
 
     # -- what each command does -------------------------------------------

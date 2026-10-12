@@ -27,12 +27,22 @@ from desktop.build.build import (
     delta_service_url,
     verify_frozen_licence_documents,
     verify_frozen_linux_python,
+    verify_frozen_linux_system_libraries,
     verify_frozen_qt_binding,
     verify_frozen_web_assets,
     windows_license_text,
     write_windows_version_info,
 )
-from desktop.build.verify_linux_compat import parse_glibc_versions, version_tuple
+from desktop.build.verify_linux_compat import (
+    parse_glibc_versions,
+    parse_needed_cxx_versions,
+    version_tuple,
+)
+from desktop.build.linux_system_libraries import (
+    REQUIRED_FROM_SYSTEM,
+    SYSTEM_LIBRARIES,
+    drop_system_libraries,
+)
 from PIL import Image
 
 from desktop.build.make_icons import generate_icons, render_icon
@@ -291,12 +301,21 @@ def test_linux_package_tree_has_native_launcher_metadata(tmp_path, monkeypatch):
     assert "Package: cartovox" in control
     assert f"Version: {APP_VERSION}" in control
     assert "Architecture: amd64" in control
+    depends = {
+        name.strip().split(" ")[0]
+        for line in control.splitlines() if line.startswith("Depends:")
+        for name in line.removeprefix("Depends:").split(",")
+    }
     for dependency in (
         "libatomic1", "libxcb-cursor0", "libxcb-icccm4", "libxcb-image0",
         "libxcb-keysyms1", "libxcb-render-util0", "libxcb-xkb1",
         "libxkbcommon-x11-0",
+        # The freeze leaves these to the system now; the package has to ask.
+        "libgbm1", "libdrm2", "libegl1", "libstdc++6", "libgcc-s1",
+        "libfontconfig1", "libfreetype6", "libexpat1", "libdbus-1-3",
+        "libglib2.0-0", "libxshmfence1",
     ):
-        assert dependency in control
+        assert dependency in depends, dependency
     # Windows filesystems do not expose POSIX execute bits even after chmod.
     # The real Linux build validates them again inside the staged .deb.
     if os.name != "nt":
@@ -342,6 +361,170 @@ def test_glibc_symbol_parser_orders_patch_versions():
     assert versions == {(2, 17, 0), (2, 3, 4), (2, 28, 0)}
     assert version_tuple("2.28") == (2, 28, 0)
     assert version_tuple("2.3.4") == (2, 3, 4)
+
+
+def test_cxx_ceiling_counts_what_an_object_needs_not_what_it_defines():
+    """A libstdc++ defines every GLIBCXX up to its own; only needs count."""
+    output = (
+        "Version symbols section '.gnu.version' contains 3 entries:\n"
+        "  000:   0 (*local*)  5 (GLIBCXX_3.4.30)\n"
+        "Version definition section '.gnu.version_d' contains 2 entries:\n"
+        "  0x0038: Rev: 1  Flags: none  Index: 3  Cnt: 2  Name: GLIBCXX_3.4.30\n"
+        "Version needs section '.gnu.version_r' contains 2 entries:\n"
+        " Addr: 0x0  Offset: 0x0  Link: 6 (.dynstr)\n"
+        "  000000: Version: 1  File: libstdc++.so.6  Cnt: 2\n"
+        "  0x0010:   Name: GLIBCXX_3.4.22  Flags: none  Version: 5\n"
+        "  0x0020:   Name: CXXABI_1.3.11  Flags: none  Version: 4\n"
+        "  0x0030:   Name: GLIBCXX_3.4  Flags: none  Version: 3\n"
+        "  000000: Version: 1  File: libc.so.6  Cnt: 1\n"
+        "  0x0040:   Name: GLIBC_2.28  Flags: none  Version: 2\n"
+    )
+    assert parse_needed_cxx_versions(output) == {
+        "GLIBCXX": (3, 4, 22), "CXXABI": (1, 3, 11)}
+    assert parse_needed_cxx_versions("no version information") == {}
+
+
+def test_the_linux_freeze_leaves_the_system_stack_to_the_system():
+    """Delta V7 shipped AlmaLinux 8's libstdc++, libgbm and fontconfig in
+    `_internal`, which the bootloader searches first -- so a current Mesa
+    could not load at all. The spec drops them by file name; a wheel's
+    private, hashed copy and the xcb-util libraries Qt needs still ship."""
+    toc = [
+        ("libstdc++.so.6", "/usr/lib64/libstdc++.so.6", "BINARY"),
+        ("libgbm.so.1", "/usr/lib64/libgbm.so.1", "BINARY"),
+        ("libfontconfig.so.1", "/usr/lib64/libfontconfig.so.1", "BINARY"),
+        (".libgnutls.so.30.hmac", "/usr/lib64/.libgnutls.so.30.hmac", "DATA"),
+        ("libfreetype-9fc94c80.so.6.20.6",
+         "pillow.libs/libfreetype-9fc94c80.so.6.20.6", "SYMLINK"),
+        ("libxcb-cursor.so.0", "/usr/lib64/libxcb-cursor.so.0", "BINARY"),
+        ("PySide6/Qt/lib/libQt6Core.so.6", "site/libQt6Core.so.6", "BINARY"),
+        ("libpython3.12.so.1.0", "/opt/python/lib/libpython3.12.so.1.0", "BINARY"),
+    ]
+    kept, dropped = drop_system_libraries(toc)
+    assert [entry[0] for entry in dropped] == [
+        "libstdc++.so.6", "libgbm.so.1", "libfontconfig.so.1",
+        ".libgnutls.so.30.hmac"]
+    assert [entry[0] for entry in kept] == [
+        "libfreetype-9fc94c80.so.6.20.6", "libxcb-cursor.so.0",
+        "PySide6/Qt/lib/libQt6Core.so.6", "libpython3.12.so.1.0"]
+    # The libraries Qt's XCB plugin is given explicitly must never be on it.
+    portable_script = (ROOT / "scripts" / "build_linux_portable.sh").read_text()
+    for explicit in ("libxcb-cursor.so.0", "libxcb-icccm.so.4",
+                     "libxkbcommon-x11.so.0"):
+        assert explicit in portable_script
+        assert explicit not in SYSTEM_LIBRARIES
+    assert set(REQUIRED_FROM_SYSTEM) <= set(SYSTEM_LIBRARIES)
+    spec = (ROOT / "desktop" / "build" / "cartovox.spec").read_text()
+    assert "drop_system_libraries(BINARIES)" in spec
+    assert "COLLECT(\n    executable,\n    BINARIES,\n    DATAS," in spec
+
+
+def test_a_linux_freeze_that_carries_a_system_library_is_refused(tmp_path):
+    executable = tmp_path / "CartoVox" / "CartoVox"
+    internal = executable.parent / "_internal"
+    (internal / "pillow.libs").mkdir(parents=True)
+    executable.write_bytes(b"frozen")
+    (internal / "libxcb-cursor.so.0").write_bytes(b"qt needs this")
+    (internal / "pillow.libs" / "libfreetype-9fc94c80.so.6.20.6").write_bytes(b"private")
+    assert verify_frozen_linux_system_libraries(executable) == internal
+
+    (internal / "PySide6" / "Qt" / "lib").mkdir(parents=True)
+    (internal / "PySide6" / "Qt" / "lib" / "libstdc++.so.6").write_bytes(b"gcc 8")
+    (internal / "libgbm.so.1").write_bytes(b"mesa 23")
+    with pytest.raises(RuntimeError) as refused:
+        verify_frozen_linux_system_libraries(executable)
+    message = str(refused.value)
+    assert "PySide6/Qt/lib/libstdc++.so.6" in message
+    assert "libgbm.so.1" in message
+    assert "libxcb-cursor" not in message and "libfreetype-9fc94c80" not in message
+
+
+def _check_runtime_hint(soname: str) -> str:
+    import subprocess
+    script = (ROOT / "desktop" / "installer" / "linux" / "check-runtime.sh").read_text()
+    start = script.index("atlas_hint() {")
+    end = script.index("\n}\n", start) + 3
+    return subprocess.run(
+        ["sh", "-c", script[start:end] + f'\natlas_hint "{soname}"\n'],
+        capture_output=True, text=True, check=True).stdout.strip()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the runtime check is a POSIX shell script")
+def test_check_runtime_names_what_to_install_for_every_system_library():
+    """A library the bundle now takes from the system gets a real hint, not
+    the generic fallback, wherever its distribution files it."""
+    generic = _check_runtime_hint("libnot-a-real-library.so.9")
+    assert generic == "install the package that provides it"
+    for soname in REQUIRED_FROM_SYSTEM + (
+            "libGLX.so.0", "libOpenGL.so.0", "libnss3.so", "libnspr4.so",
+            "libasound.so.2", "libxcb.so.1", "libXcomposite.so.1",
+            "libgobject-2.0.so.0", "libwayland-client.so.0"):
+        hint = _check_runtime_hint(soname)
+        assert hint and hint != generic, soname
+    assert "Mesa" in _check_runtime_hint("libgbm.so.1")
+    assert "GCC" in _check_runtime_hint("libstdc++.so.6")
+
+
+def _fake_portable(root: Path, ldd_output: str) -> Path:
+    bundle = root / "bundle"
+    internal = bundle / "CartoVox" / "_internal"
+    (internal / "PySide6" / "Qt" / "plugins" / "platforms").mkdir(parents=True)
+    (internal / "PySide6" / "Qt" / "libexec").mkdir(parents=True)
+    (internal / "libpython3.12.so.1.0").write_bytes(b"cpython")
+    (internal / "PySide6" / "Qt" / "plugins" / "platforms" / "libqxcb.so").write_bytes(b"qxcb")
+    (internal / "PySide6" / "Qt" / "libexec" / "QtWebEngineProcess").write_bytes(b"chromium")
+    binary = bundle / "CartoVox" / "CartoVox"
+    binary.write_bytes(b"frozen")
+    binary.chmod(0o755)
+    shutil.copy2(ROOT / "desktop" / "installer" / "linux" / "check-runtime.sh",
+                 bundle / "check-runtime.sh")
+    tools = root / "tools"
+    tools.mkdir()
+    (tools / "ldd-output").write_text(ldd_output)
+    ldd = tools / "ldd"
+    ldd.write_text(f"#!/bin/sh\ncat '{tools / 'ldd-output'}'\n")
+    ldd.chmod(0o755)
+    return bundle
+
+
+def _run_check_runtime(bundle: Path):
+    import subprocess
+    environment = dict(os.environ)
+    environment["PATH"] = f"{bundle.parent / 'tools'}:{environment['PATH']}"
+    return subprocess.run(["sh", str(bundle / "check-runtime.sh")],
+                          capture_output=True, text=True, env=environment)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the runtime check is a POSIX shell script")
+def test_check_runtime_reports_missing_and_outdated_system_libraries(tmp_path):
+    resolved = (
+        "\tlibEGL.so.1 => /usr/lib/libEGL.so.1 (0x1)\n"
+        "\tlibgbm.so.1 => /usr/lib/libgbm.so.1 (0x2)\n"
+        "\tlibfontconfig.so.1 => /usr/lib/libfontconfig.so.1 (0x3)\n"
+        "\tlibstdc++.so.6 => /usr/lib/libstdc++.so.6 (0x4)\n"
+    )
+    healthy = _run_check_runtime(_fake_portable(tmp_path / "ok", resolved))
+    assert healthy.returncode == 0, healthy.stderr
+    assert "System libgbm.so.1: /usr/lib/libgbm.so.1" in healthy.stdout
+    assert "System libstdc++.so.6: /usr/lib/libstdc++.so.6" in healthy.stdout
+    assert "OK:" in healthy.stdout
+
+    missing = _run_check_runtime(_fake_portable(tmp_path / "missing", (
+        "\tlibgbm.so.1 => not found\n"
+        "\tlibfontconfig.so.1 => not found\n"
+        "\tlibEGL.so.1 => /usr/lib/libEGL.so.1 (0x1)\n")))
+    assert missing.returncode == 1
+    assert "libgbm.so.1: Mesa's GBM buffer library" in missing.stderr
+    assert "libfontconfig.so.1: Fontconfig" in missing.stderr
+    assert "OK:" not in missing.stdout
+
+    outdated = _run_check_runtime(_fake_portable(tmp_path / "outdated", (
+        "/x/QtWebEngineProcess: /usr/lib64/libstdc++.so.6: version "
+        "`GLIBCXX_3.4.22' not found (required by /x/libQt6Core.so.6)\n"
+        + resolved)))
+    assert outdated.returncode == 1
+    assert "/usr/lib64/libstdc++.so.6 lacks GLIBCXX_3.4.22" in outdated.stderr
+    assert "GCC C++ runtime" in outdated.stderr
 
 
 def test_linux_freeze_uses_bundled_qt_backend():
@@ -807,8 +990,14 @@ def test_verifying_the_linux_package_checks_what_a_user_installs(
 
     # The application is verified by still being there when the clock runs
     # out; an application that closes itself is the failure being caught.
-    (startup,) = shell.ran("xvfb-run")
-    assert startup[0] == "timeout" and startup[-1].endswith("CartoVox")
+    # Once on the software path and once on the system's own OpenGL.
+    software, system_graphics = shell.ran("xvfb-run")
+    for startup in (software, system_graphics):
+        assert startup[0] == "timeout" and startup[-1].endswith("CartoVox")
+    assert any("from the system, not the build host" in check
+               for check in report.checks)
+    assert any("on the system's OpenGL, held its window open" in check
+               for check in report.checks)
 
 
 def test_a_linux_package_that_cannot_start_on_a_clean_desktop_is_refused(
@@ -848,8 +1037,34 @@ def test_the_portable_bundle_is_held_to_its_advertised_glibc_ceiling(
     assert shell.ran("check-runtime.sh"), "the shipped runtime check never ran"
     assert shell.ran("smoke_frozen_app.py")
 
-    (startup,) = shell.ran("run-cartovox")
-    assert startup[0] == "timeout"
+    software, system_graphics = shell.ran("run-cartovox")
+    assert software[0] == "timeout" and system_graphics[0] == "timeout"
+
+
+def test_an_artifact_that_bundles_the_system_graphics_stack_is_refused(
+    tmp_path, monkeypatch
+):
+    """The Delta V7 failure, caught before a tester unpacks it."""
+    def bundle_libstdcxx(directory):
+        (installed_root(directory) / "libstdc++.so.6").write_bytes(b"gcc 8")
+
+    for kind in ("linux", "portable"):
+        with pytest.raises(VerificationError, match="libstdc"):
+            verification_run(kind, tmp_path / kind, monkeypatch,
+                             damage=bundle_libstdcxx)
+
+
+def test_a_startup_whose_graphics_stack_failed_is_refused(tmp_path, monkeypatch):
+    """Chromium falls back to software and keeps the window up when EGL
+    fails, so holding the window open is not enough on the system's GL."""
+    for kind in ("linux", "portable"):
+        with pytest.raises(VerificationError, match="EGL not available"):
+            verification_run(
+                kind, tmp_path / kind, monkeypatch,
+                startup_output=(
+                    "qt.qpa.wayland: EGL not available\n"
+                    "Fontconfig error: \"/etc/fonts/conf.d/48-guessfamily.conf\", "
+                    "line 4: invalid attribute 'xsi:nil'\n"))
 
 
 def test_an_artifact_that_dropped_a_bundled_file_is_refused(tmp_path, monkeypatch):

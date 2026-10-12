@@ -36,11 +36,14 @@ What each artifact has to prove, in the order it proves it:
            author's worlds.
   Linux    the package's own metadata names this version and architecture;
            the extracted tree carries the pinned CPython, the assets and the
-           menu entry; Qt's XCB plugin resolves every library it asks for;
-           the binary passes the packaged smoke; and the application holds a
-           window open under Xvfb instead of exiting on its own.
-  portable the same, plus the glibc ceiling the bundle advertises and the
-           runtime check the bundle ships for its own users.
+           menu entry; nothing of the system's graphics, font or C++ runtime
+           stack was bundled from the build host; Qt's XCB plugin resolves
+           every library it asks for; the binary passes the packaged smoke;
+           and the application holds a window open under Xvfb instead of
+           exiting on its own -- once on the software path, and once on the
+           system's own OpenGL with no EGL, GLX or fontconfig failure.
+  portable the same, plus the glibc and libstdc++ ceiling the bundle
+           advertises and the runtime check it ships for its own users.
 
 Nothing here is optional. A check whose tool is missing fails with the tool
 named rather than quietly not running, because a verification that reports
@@ -82,6 +85,7 @@ from desktop.build.build import (
     verify_frozen_qt_binding,
     _version_text,
     verify_frozen_linux_python,
+    verify_frozen_linux_system_libraries,
     verify_frozen_web_assets,
 )
 from desktop.build.build_provenance import (
@@ -197,6 +201,30 @@ HEADLESS_STARTUP_ENVIRONMENT = {
     "QTWEBENGINE_CHROMIUM_FLAGS": "--disable-gpu",
 }
 
+#: The second startup asks for nothing: Qt and Chromium take the system's
+#: own OpenGL and EGL, as they do on a tester's desktop. Under Xvfb that is
+#: Mesa's llvmpipe, which every verification container installs.
+#:
+#: The software-only check above was the only one for four releases, so the
+#: GL path was never started anywhere before a tester did -- and Delta V7's
+#: bundled libstdc++ stopped the system's Mesa loading at all. Holding the
+#: window open is not enough on its own here: Chromium falls back to
+#: software and keeps the window up while its GPU process has failed, so the
+#: output is read for the messages each layer prints when it cannot.
+SYSTEM_GRAPHICS_ENVIRONMENT = {
+    "LANG": "C.UTF-8",
+    "LC_ALL": "C.UTF-8",
+}
+SYSTEM_GRAPHICS_FAILURES = (
+    "Could not initialize GLX",
+    "EGL not available",
+    "Failed to get system egl display",
+    "Initialization of all EGL display types failed",
+    "GLOzone not found",
+    "Fontconfig error",
+    "version `GLIBCXX_",
+)
+
 
 class VerificationError(RuntimeError):
     """A built artifact failed a check a user would otherwise have hit."""
@@ -229,8 +257,14 @@ def run(
     capture: bool = False,
     check: bool = True,
     extra_env: dict[str, str] | None = None,
+    log: Path | None = None,
 ) -> subprocess.CompletedProcess:
-    """Run one external command, recording it on the report."""
+    """Run one external command, recording it on the report.
+
+    ``log`` sends its output to a file rather than a pipe: an application
+    ``timeout`` stopped can leave children holding a pipe open, and a pipe
+    nobody reads until they exit would hang the verification.
+    """
     words = [str(part) for part in command]
     report.commands.append(words)
     print("  +    " + " ".join(words), flush=True)
@@ -238,6 +272,17 @@ def run(
     if extra_env:
         environment = os.environ.copy()
         environment.update(extra_env)
+    if log is not None:
+        Path(log).parent.mkdir(parents=True, exist_ok=True)
+        with open(log, "w", encoding="utf-8") as output:
+            return _checked(words, subprocess.run(
+                words,
+                cwd=ROOT,
+                env=environment,
+                stdout=output,
+                stderr=subprocess.STDOUT,
+                check=False,
+            ), check=check, capture=False)
     result = subprocess.run(
         words,
         cwd=ROOT,
@@ -246,6 +291,16 @@ def run(
         text=capture,
         check=False,
     )
+    return _checked(words, result, check=check, capture=capture)
+
+
+def _checked(
+    words: list[str],
+    result: subprocess.CompletedProcess,
+    *,
+    check: bool,
+    capture: bool,
+) -> subprocess.CompletedProcess:
     if check and result.returncode != 0:
         detail = ""
         if capture and getattr(result, "stderr", None):
@@ -511,16 +566,23 @@ def verify_graphical_startup(
     *,
     label: str,
     extra_env: dict[str, str] | None = None,
+    log: Path | None = None,
+    refuse: tuple[str, ...] = (),
 ) -> None:
     """The application keeps a window open rather than closing itself.
 
     A frozen Qt application with a broken platform plugin exits in a second
     with a status nobody looks at. The pass condition is therefore inverted:
     the run that succeeds is the one ``timeout`` has to interrupt.
+
+    With ``log``, the output is kept there and any line containing one of
+    ``refuse`` fails the check even though the window stayed open.
     """
     require_tools("timeout", "xvfb-run")
     environment = {"CARTOVOX_DATA_DIR": str(data_root)}
     environment.update(extra_env or {})
+    # xvfb-run's default screen is 8 bits deep, which no GL configuration
+    # matches; a 24-bit screen is what a desktop has.
     result = run(
         report,
         [
@@ -530,17 +592,33 @@ def verify_graphical_startup(
             f"{STARTUP_SECONDS}s",
             "xvfb-run",
             "-a",
+            "-s",
+            "-screen 0 1280x800x24",
             executable,
         ],
         check=False,
         extra_env=environment,
+        log=log,
     )
     if result.returncode != STARTUP_HELD_OPEN:
         raise VerificationError(
             f"{label} exited before its window had stayed open (status "
             f"{result.returncode}). A passing startup is the one timeout had "
             f"to stop after {STARTUP_SECONDS}s."
+            + (f" Its output is in {log}." if log is not None else "")
         )
+    if log is not None and refuse:
+        text = Path(log).read_text(encoding="utf-8", errors="replace") if Path(log).is_file() else ""
+        failures = sorted({
+            line.strip() for line in text.splitlines()
+            if any(marker in line for marker in refuse)
+        })
+        if failures:
+            raise VerificationError(
+                f"{label} held its window open, but its graphics or font stack "
+                f"failed on this system (full output in {log}):\n  "
+                + "\n  ".join(failures[:12])
+            )
     report.passed(f"{label} held its window open under Xvfb")
 
 
@@ -649,6 +727,21 @@ def verify_windows(installer: Path, *, scratch: Path) -> Report:
 # ---------------------------------------------------------------------------
 
 
+def verify_system_libraries_left_out(report: Report, executable: Path) -> None:
+    """No copy of the system's graphics, font or C++ runtime stack shipped.
+
+    Delta V7 carried AlmaLinux 8's libstdc++, libgbm and fontconfig, which
+    stopped a current desktop's Mesa loading at all; the list and its reasons
+    are in desktop/build/linux_system_libraries.py.
+    """
+    with _as_verification_failure():
+        verify_frozen_linux_system_libraries(executable)
+    report.passed(
+        "the graphics, font, C++ runtime and session libraries come from "
+        "the system, not the build host"
+    )
+
+
 def verify_linux_package(installer: Path, *, scratch: Path) -> Report:
     require_tools("dpkg-deb", "desktop-file-validate", "ldd", "timeout", "xvfb-run")
     report = Report(installer, "Debian package")
@@ -695,6 +788,7 @@ def verify_linux_package(installer: Path, *, scratch: Path) -> Report:
             f"{expected_runtime}"
         )
     report.passed(f"the package ships the pinned {expected_runtime}")
+    verify_system_libraries_left_out(report, executable)
 
     verify_payload(report, executable)
 
@@ -732,6 +826,15 @@ def verify_linux_package(installer: Path, *, scratch: Path) -> Report:
         scratch / "startup",
         label="The installed application",
         extra_env=HEADLESS_STARTUP_ENVIRONMENT,
+    )
+    verify_graphical_startup(
+        report,
+        executable,
+        scratch / "startup-system-graphics",
+        label="The installed application, on the system's OpenGL,",
+        extra_env=SYSTEM_GRAPHICS_ENVIRONMENT,
+        log=scratch / "startup-system-graphics.log",
+        refuse=SYSTEM_GRAPHICS_FAILURES,
     )
     return report
 
@@ -775,7 +878,10 @@ def verify_linux_portable(archive: Path, *, scratch: Path) -> Report:
     )
     report.passed(
         f"nothing in the bundle needs glibc newer than {LINUX_PORTABLE_GLIBC}"
+        " or a libstdc++ newer than GCC 8's"
     )
+    verify_system_libraries_left_out(
+        report, bundle / APP_DISPLAY_NAME / APP_DISPLAY_NAME)
 
     run(report, [bundle / "check-runtime.sh"])
     report.passed("the bundle's own runtime check passes on this host")
@@ -789,6 +895,15 @@ def verify_linux_portable(archive: Path, *, scratch: Path) -> Report:
         scratch / "startup",
         label="The portable application",
         extra_env=HEADLESS_STARTUP_ENVIRONMENT,
+    )
+    verify_graphical_startup(
+        report,
+        launcher,
+        scratch / "startup-system-graphics",
+        label="The portable application, on the system's OpenGL,",
+        extra_env=SYSTEM_GRAPHICS_ENVIRONMENT,
+        log=scratch / "startup-system-graphics.log",
+        refuse=SYSTEM_GRAPHICS_FAILURES,
     )
     return report
 
