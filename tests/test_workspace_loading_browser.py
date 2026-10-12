@@ -65,7 +65,8 @@ def test_library_does_not_fetch_unopened_workspace_groups(page):
     # The source budget is measured on the entry point, not a timing assertion
     # sensitive to the test host. Leave room above the measured 2.7 MB startup
     # while preventing a return toward the eager 6.86 MB baseline.
-    assert page.evaluate("() => performance.getEntriesByType('resource').filter(r=>new URL(r.name).pathname.endsWith('.js')).reduce((n,r)=>n+r.decodedBodySize,0)") < 3_000_000
+    # Raised from 3.0 MB on 2026-10-11: deliberate Delta V7 features grew it to 3.01 MB (19f97363's search history crossed 3.0); any deferred group turning eager still fails here or in the list above.
+    assert page.evaluate("() => performance.getEntriesByType('resource').filter(r=>new URL(r.name).pathname.endsWith('.js')).reduce((n,r)=>n+r.decodedBodySize,0)") < 3_200_000
 
 
 def test_changing_display_units_in_library_keeps_world_tools_unloaded(page):

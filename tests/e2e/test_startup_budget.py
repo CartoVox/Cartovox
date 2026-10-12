@@ -29,7 +29,8 @@ def test_library_script_budget_and_deferred_workspaces(atlas_page, request):
     target.write_text(json.dumps(report, indent=2) + '\n')
     assert report['scripts'], 'The resource inventory must measure actual requests'
     assert all(row['bytes'] > 0 for row in report['scripts']), report
-    assert report['bytes'] < 3_000_000, f"Library JavaScript exceeds 3 MB: {target}"
+    # Raised from 3.0 MB on 2026-10-11, as in test_workspace_loading_browser.py: deliberate Delta V7 features grew it to 3.01 MB.
+    assert report['bytes'] < 3_200_000, f"Library JavaScript exceeds 3.2 MB: {target}"
     paths = {row['path'] for row in report['scripts']}
     for asset in ('manuscript.js', 'vendor/atlas-editor.min.js', 'chronicle.js',
                   'render-studio.js', 'world-canvas.js', 'editor.js', 'voxels.js',
