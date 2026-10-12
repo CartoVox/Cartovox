@@ -271,6 +271,30 @@ def test_a_forced_channel_is_the_path_the_solver_then_takes():
     assert elevation[row, column] <= 0.0, "the forced channel never reached the sea"
 
 
+def test_a_river_that_reaches_the_sea_is_never_cut_below_it():
+    """The mouth meets the sea at sea level, and the water routing accepts it.
+
+    Delta V7's surface-water routing refuses land below the sea beside the
+    ocean (it would flood), and forced mouths were cut 8 m under it, so every
+    imported world whose rivers reached the sea failed to build or update
+    with "Below-sea coastal land requires inundation or an explicit barrier"
+    (tester report, 12 October 2026).
+    """
+    from world.erosion_flow import contributing_area
+    from world.sphere import Grid
+    elevation, land = _slope()
+    height, width = land.shape
+    report = author_rivers.force_channels(
+        elevation, land, _line_across(height, width), sea_level_m=0.0)
+    assert report["forced"]
+    assert elevation[land].min() >= 0.0
+    area = contributing_area(Grid(width, height, 100.), elevation, land)
+    mouth = int(np.argmax(land[24]))
+    # The line's whole catchment arrives at its own mouth, not beside it.
+    assert int(np.argmax(area[:, mouth])) == 24
+    assert area[24, mouth] > 20 * float(np.median(area[land]))
+
+
 def test_a_river_may_cut_a_valley_through_a_peak_but_not_delete_it():
     """The bound is on the corridor too, not only on the channel.
 

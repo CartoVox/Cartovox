@@ -3,3 +3,16 @@ CartoVox Delta V8 — in development
 Delta V8 is the eighth Delta release. Everything below is new or fixed
 since Delta V7, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
+
+## Imported and drawn worlds
+
+- **Fixed: imported and drawn worlds with rivers build and update again.**
+  In Delta V7, a world made from your own map or drawing failed near the end
+  of hydrology with "Below-sea coastal land requires inundation or an
+  explicit barrier" whenever one of your rivers reached the sea. That
+  happened on a new build and on Update to this version from Delta V6. Your
+  rivers were cut down to 8 m below sea level at their mouths, and Delta V7's
+  water routing rightly refuses land below the sea beside the ocean. A river
+  that reaches the sea now meets it at sea level. A river drawn into an
+  inland basin still ends there as before. Worlds that built in Delta V7 are
+  unchanged, because their river mouths never went below sea level.
