@@ -953,8 +953,18 @@ def author_rule_spec(rule: Any, mode: str) -> Dict[str, Any]:
 
 def _author_checks(brief: Dict[str, Any], metrics: Any = None
                    ) -> List[Dict[str, Any]]:
-    return [_author_check(rule, mode, metrics)
-            for key, mode in _BRIEF_MODES for rule in brief.get(key, []) or []]
+    # A rule that names a climate in a place, and every climate the brief
+    # places, is measured on the zone itself (world/climate_zones.py).
+    from .climate_zones import zone_checks
+    by_rule, placed = zone_checks(brief, metrics)
+    checks = []
+    for key, mode in _BRIEF_MODES:
+        for index, rule in enumerate(brief.get(key, []) or []):
+            if (key, index) not in by_rule:
+                checks.append(_author_check(rule, mode, metrics))
+            elif by_rule[(key, index)] is not None:
+                checks.append(by_rule[(key, index)])
+    return checks + placed
 
 
 def _profile(planet_profile: Any) -> str | None:
@@ -1014,6 +1024,8 @@ def describe_brief_contract(brief: Dict[str, Any],
         conflicts.append("Different exact continent counts cannot all be must-haves. Keep one count.")
     if counts & avoided:
         conflicts.append("The same continent count is required and avoided. Choose which rule to keep.")
+    from .climate_zones import zone_conflicts
+    conflicts.extend(zone_conflicts(brief))
     promised = " and ".join(word for word, asked in (
         ("land shape", land_checked), ("planet", planet_checked)) if asked)
     return {"checks": checks, "topology_checks": topology, "conflicts": conflicts,

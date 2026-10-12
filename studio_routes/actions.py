@@ -173,11 +173,16 @@ def post_preview(body: Body, _params: Mapping[str, str],
     intent = intent_as_built(inputs["tectonic_intent"])
     brief = inputs["brief"]
     if brief:
+        from world.climate_zones import zone_plan
         preset, overrides = compiled_overrides(inputs)
+        normalised = normalize_brief(brief)
+        # Placed climates are applied and measured here as on the cards.
+        zones = zone_plan(normalised)
         preview = generate_preview(seed, preset=preset, width=width,
                                    height=height, overrides=overrides,
-                                   tectonic_intent=intent)
-        normalised = normalize_brief(brief)
+                                   tectonic_intent=intent,
+                                   climate_zones=zones["applied"],
+                                   measured_zones=zones["measured"])
         preview["contract"] = evaluate_brief_contract(
             normalised, preview["metrics"], inputs["planet_profile"])
         preview["story_affordances"] = story_affordances(

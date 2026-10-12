@@ -1,0 +1,187 @@
+"""A candidate card's climate, so a card can show the climates the author placed.
+
+"A large desert in the center of the continent" was read, placed in the
+World Brief and honoured by the build, and still never seen on Create: a
+candidate card is the tectonic stage alone (:mod:`world.preview`), and a
+placed climate is applied to a *solved* climate (``climate_zones.
+apply_zones``). With nothing to apply it to, every card looked desert-less
+and no check could say whether the desert was there.
+
+A card's climate is the build's own model (:class:`world.climate.Climate`),
+solved small: on a copy of the card's ground averaged down to
+:data:`CARD_CLIMATE_WIDTH` cells around (a 240 x 120 card is solved at
+120 x 60), with the Sketch tier's solver budgets
+(``generation_quality.SKETCH_MINIMUMS``). A full-budget solve at the card's
+own size took 6.6 s a seed; this takes about half a second. The answer is
+carried back onto the card's grid, temperatures corrected to the card's own
+heights by the model's lapse rate, and then the placed climates are applied
+to it by the same ``apply_zones`` the build calls, at the same seed. What a
+zone holds is measured on the result (:func:`world.climate_zones.zone_shares`)
+the same way the saved world is measured, so the check on the card and the
+re-check of the built world ask one question.
+
+Only a brief that places or avoids a climate in a place pays for this; every
+other card is drawn exactly as before.
+"""
+from __future__ import annotations
+
+import dataclasses
+from types import SimpleNamespace
+from typing import Any, Dict, Mapping, Optional, Sequence
+
+import numpy as np
+
+#: How many cells around the card's climate is solved at.
+CARD_CLIMATE_WIDTH = 120
+
+#: The fields a placed climate steers and its checks read, carried back
+#: onto the card's grid.
+_PRECIP_FIELDS = ("precip_annual", "precip_wettest", "precip_driest",
+                  "precip_warm_season", "precip_cold_season",
+                  "precip_cold_half", "precip_warm_half")
+_TEMP_FIELDS = ("temp_annual", "temp_warmest", "temp_coldest")
+
+#: What each placed climate is drawn as on a card: its biome's colour.
+TINTS = {
+    "desert": (232, 202, 132),     # biomes: Subtropical desert
+    "dry": (206, 190, 128),
+    "wet": (64, 128, 70),
+    "cold": (214, 222, 230),
+    "warm": (214, 168, 104),
+}
+#: How strongly a placed climate is drawn at its core.
+TINT_ALPHA = 0.72
+
+
+def _edges(source: int, target: int) -> np.ndarray:
+    return np.linspace(0, source, target + 1).round().astype(np.int64)
+
+
+def downsample(field: np.ndarray, height: int, width: int) -> np.ndarray:
+    """``field`` averaged into ``height`` x ``width`` blocks."""
+    values = np.asarray(field, dtype=np.float64)
+    rows = np.add.reduceat(values, _edges(values.shape[0], height)[:-1], axis=0)
+    rows /= np.diff(_edges(values.shape[0], height))[:, None]
+    cols = np.add.reduceat(rows, _edges(values.shape[1], width)[:-1], axis=1)
+    return cols / np.diff(_edges(values.shape[1], width))[None, :]
+
+
+def upsample(field: np.ndarray, height: int, width: int) -> np.ndarray:
+    """``field`` read bilinearly at the centres of a finer grid.
+
+    Longitude wraps; latitude is held at the first and last rows.
+    """
+    values = np.asarray(field, dtype=np.float64)
+    small_h, small_w = values.shape
+    y = (np.arange(height) + 0.5) * small_h / height - 0.5
+    x = (np.arange(width) + 0.5) * small_w / width - 0.5
+    y = np.clip(y, 0.0, small_h - 1.0)
+    y0 = np.floor(y).astype(np.int64)
+    y1 = np.minimum(y0 + 1, small_h - 1)
+    fy = (y - y0)[:, None]
+    x0 = np.floor(x).astype(np.int64)
+    fx = (x - x0)[None, :]
+    x0 %= small_w
+    x1 = (x0 + 1) % small_w
+    top = values[y0][:, x0] * (1 - fx) + values[y0][:, x1] * fx
+    bottom = values[y1][:, x0] * (1 - fx) + values[y1][:, x1] * fx
+    return top * (1 - fy) + bottom * fy
+
+
+def solve(cfg, grid, elevation: np.ndarray, land: np.ndarray) -> SimpleNamespace:
+    """The card's climate on its own grid, solved small (see the module)."""
+    from .climate import Climate
+    from .generation_quality import SKETCH_MINIMUMS
+    from .sphere import Grid
+
+    height, width = np.shape(elevation)
+    small_w = max(8, min(CARD_CLIMATE_WIDTH, width))
+    small_h = max(4, int(round(small_w * height / width)))
+    small_cfg = dataclasses.replace(
+        cfg, width=small_w, height=small_h, climate_workers=1,
+        moisture_iterations=min(int(cfg.moisture_iterations),
+                                SKETCH_MINIMUMS["moisture_iterations"]),
+        current_iterations=min(int(cfg.current_iterations),
+                               SKETCH_MINIMUMS["current_iterations"]))
+    if (small_h, small_w) == (height, width):
+        small_grid, small_elev = grid, np.asarray(elevation, dtype=np.float64)
+        small_land = np.asarray(land, dtype=bool)
+    else:
+        small_grid = Grid(small_w, small_h, float(cfg.radius_km))
+        small_elev = downsample(elevation, small_h, small_w)
+        small_land = downsample(np.asarray(land, dtype=np.float64),
+                                small_h, small_w) >= 0.5
+        # Land is above the sea and sea below it, as on the card.
+        small_elev = np.where(small_land, np.maximum(small_elev, 1.0),
+                              np.minimum(small_elev, -1.0))
+    solved = Climate(small_grid, small_cfg, small_elev, small_land).run()
+    out = SimpleNamespace()
+    for name in _PRECIP_FIELDS:
+        setattr(out, name, np.maximum(upsample(getattr(solved, name), height, width), 0.0))
+    # Air cools with height: the card's own ground, not the block's mean.
+    lapse = float(cfg.lapse_rate_c_per_km) * (
+        np.maximum(np.asarray(elevation, dtype=np.float64), 0.0)
+        - upsample(np.maximum(small_elev, 0.0), height, width)) / 1000.0
+    for name in _TEMP_FIELDS:
+        setattr(out, name, upsample(getattr(solved, name), height, width) - lapse)
+    out.precip_warm_half_share = np.clip(
+        upsample(solved.precip_warm_half_share, height, width), 0.0, 1.0)
+    return out
+
+
+def aridity(cfg, climate) -> np.ndarray:
+    """Köppen's dryness, as the biome classification computes it."""
+    from .biomes import koppen_offset
+    threshold = np.maximum(20.0 * climate.temp_annual + koppen_offset(cfg, climate), 60.0)
+    return climate.precip_annual / np.maximum(threshold, 1e-6)
+
+
+def card_zones(cfg, grid, elevation: np.ndarray, land: np.ndarray, *,
+               seed: int, applied: Sequence[Mapping[str, Any]],
+               measured: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+    """The card's climate with the placed climates applied, and measured.
+
+    ``applied`` are the brief's placed climates, steered into the climate
+    by ``apply_zones`` as the build steers them; ``measured`` are every
+    zone a check asks about (the applied ones and the places a rule says to
+    avoid). Returns ``metrics`` (one share per measured zone, keyed as the
+    checks read them), ``tint`` (what to draw over the card, or None) and
+    ``report`` (``apply_zones``'s own account, or None).
+    """
+    from .climate_zones import apply_zones, zone_fields, zone_shares
+    land = np.asarray(land, dtype=bool)
+    climate = solve(cfg, grid, elevation, land)
+    report = apply_zones(climate, grid, land, list(applied), seed=int(seed))
+    dryness = aridity(cfg, climate)
+    metrics = zone_shares(grid, land, list(measured), seed=int(seed),
+                          aridity=dryness, temp_annual=climate.temp_annual,
+                          temp_coldest=climate.temp_coldest)
+    tint = None
+    if applied:
+        from .climate_zones import climate_holds
+        cores = zone_fields(grid, land, list(applied), seed=int(seed))["confidence"]
+        colour = np.zeros(land.shape + (3,))
+        alpha = np.zeros(land.shape)
+        for zone, confidence in zip(applied, cores):
+            holds = climate_holds(zone["climate"], aridity=dryness,
+                                  temp_annual=climate.temp_annual,
+                                  temp_coldest=climate.temp_coldest)
+            strength = np.where(holds & land, confidence, 0.0) * TINT_ALPHA
+            stronger = strength > alpha
+            colour[stronger] = TINTS[zone["climate"]]
+            alpha[stronger] = strength[stronger]
+        tint = (colour, alpha) if alpha.any() else None
+    return {"metrics": metrics, "tint": tint, "report": report}
+
+
+def paint(image, tint: Optional[tuple]):
+    """The card's picture with its placed climates drawn over the land."""
+    if tint is None:
+        return image
+    from PIL import Image
+    colour, alpha = tint
+    pixels = np.asarray(image.convert("RGB"), dtype=np.float64)
+    # Keep the relief's light and shade under the colour.
+    shade = np.clip(pixels.mean(axis=-1, keepdims=True) / 165.0, 0.62, 1.22)
+    painted = pixels * (1.0 - alpha[..., None]) + colour * shade * alpha[..., None]
+    return Image.fromarray(np.clip(painted, 0, 255).astype(np.uint8), mode="RGB")

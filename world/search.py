@@ -13,6 +13,7 @@ from collections.abc import Callable
 import numpy as np
 
 from .brief import normalize_brief, read_thesis, validate_brief
+from .climate_zones import zone_plan
 from .generation_inputs import compiled_overrides, inputs_hash, intent_as_built
 from .metrics import (describe_brief_contract, evaluate_brief_contract,
                       pack_signature, shape_distance, story_affordances)
@@ -28,10 +29,17 @@ _PREVIEW_CACHE_LOCK = threading.Lock()
 
 def _cached_preview(seed: int, archetype: str, width: int, height: int,
                     overrides: Dict[str, Any], include_image: bool,
-                    tectonic_intent: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """Bounded process cache for repeatable structure searches and variations."""
+                    tectonic_intent: Optional[Dict[str, Any]] = None,
+                    zones: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Bounded process cache for repeatable structure searches and variations.
+
+    ``zones`` is the brief's ``climate_zones.zone_plan``: the climates a
+    card applies and the zones its checks measure.
+    """
+    zones = zones or {}
     key = json.dumps([int(seed), archetype, int(width), int(height),
-                      bool(include_image), overrides, tectonic_intent],
+                      bool(include_image), overrides, tectonic_intent]
+                     + ([zones] if zones.get("measured") else []),
                      sort_keys=True, default=str)
     with _PREVIEW_CACHE_LOCK:
         cached = _PREVIEW_CACHE.get(key)
@@ -40,7 +48,9 @@ def _cached_preview(seed: int, archetype: str, width: int, height: int,
             return copy.deepcopy(cached)
     value = generate_preview(seed, preset=archetype, width=width, height=height,
                              overrides=overrides, include_image=include_image,
-                             tectonic_intent=tectonic_intent)
+                             tectonic_intent=tectonic_intent,
+                             climate_zones=zones.get("applied"),
+                             measured_zones=zones.get("measured"))
     with _PREVIEW_CACHE_LOCK:
         _PREVIEW_CACHE[key] = copy.deepcopy(value)
         _PREVIEW_CACHE.move_to_end(key)
@@ -283,6 +293,9 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
     archetype, compiled = compiled_overrides(inputs)
     intent = intent_as_built(tectonic_intent)
     stamp = inputs_hash(inputs)
+    # The climates the author placed are applied to every card, as the build
+    # applies them, and measured with the places a rule avoids.
+    zones = zone_plan(brief)
     # The standard search asks for twelve (full rows at 2, 3, 4 or 6 across);
     # controlled variations show the complete 24-member neighbourhood rather
     # than evaluating 24 structures and silently discarding twelve.
@@ -319,7 +332,8 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
         if cancelled and cancelled():
             raise InterruptedError("Candidate search cancelled")
         candidate = _cached_preview(seed, archetype, width, height, compiled,
-                                    include_image=True, tectonic_intent=intent)
+                                    include_image=True, tectonic_intent=intent,
+                                    zones=zones)
         # Which search found it and which inputs drew it: the build of this
         # card records both, and says whether it was given the same inputs.
         candidate["search_seed"] = int(search_seed)

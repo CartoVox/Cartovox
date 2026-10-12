@@ -1362,24 +1362,39 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         echoes.append(rule_echo)
 
     # --- climates with a place --------------------------------------------
-    from .climate_zones import describe_zone
+    from .climate_zones import describe_zone, rule_zones
     placed = brief.get("climate_zones") or []
-    for row in zones:
-        zone = row["zone"]
-        cues.append({
-            "kind": "brief", "at": row["start"],
+
+    def zone_cue(zone, **extra):
+        return {
+            "kind": "brief",
             # One field per zone, so each has its own Apply.
             "field": f"climate_zones.{zone['climate']}.{zone['where']}",
             "control": "brief-climate-zones",
             "value": zone,
             "label": describe_zone(zone),
-            "evidence": row["evidence"],
             "current": placed,
             "agrees": any(item.get("climate") == zone["climate"]
                           and item.get("where") == zone["where"]
                           and item.get("size") == zone["size"]
                           for item in placed),
-        })
+            **extra,
+        }
+
+    for row in zones:
+        cues.append(zone_cue(row["zone"], at=row["start"], evidence=row["evidence"]))
+    # A Must have or Prefer that names a climate in a place proposes the
+    # same zone, with the same Apply: rule words offer, never set (as
+    # Rainfall does, above). Where the description names the same place,
+    # its phrase is the one offered.
+    described = {(row["zone"]["climate"], row["zone"]["where"]) for row in zones}
+    for row in rule_zones(brief):
+        place = (row["zone"]["climate"], row["zone"]["where"])
+        if not row["places"] or place in described:
+            continue
+        described.add(place)
+        cues.append(zone_cue(row["zone"], at=len(text) + 2, source="rules",
+                             evidence=row["said"], rules=[row["said"]]))
 
     # --- cues that name a whole planet ------------------------------------
     planet_hit = None
@@ -1921,13 +1936,20 @@ def _contradictions(brief: Dict[str, Any]) -> List[Dict[str, str]]:
                          f"Choose another Land coverage, or take it out of {word}.",
                     "error" if key == "must_have" else "warning"))
     # What the search reads but cannot measure at the size it searches at.
+    from .climate_zones import rule_notes, rule_zones
+    placing = {(row["key"], row["index"]) for row in rule_zones(brief)}
     for key, word, mode in lists:
-        for rule in brief[key]:
+        for index, rule in enumerate(brief[key]):
+            if (key, index) in placing:
+                continue
             reason = author_rule_spec(rule, mode).get("unmeasured")
             if reason:
                 messages.append(_note(
                     key, f"{word}: “{rule_text(rule)}” is left to you rather than "
                          f"counted. {reason} Judge it on the finished world."))
+    # A climate in a place is placed, then measured: until it is placed,
+    # the rule says how.
+    messages.extend(_note(key, note) for key, note in rule_notes(brief))
     civilisation = brief["civilisation"]
     if civilisation["density"] == "none" and civilisation["realms"] == "authored":
         messages.append(_note("civilisation.realms",
@@ -2247,6 +2269,12 @@ def rule_wetness(brief: Dict[str, Any]) -> Dict[str, Any]:
         for rule in brief.get(key) or []:
             text = str(rule.get("rule", "") if isinstance(rule, dict) else rule).strip()
             lowered = text.lower()
+            # "A large desert in the centre" is one desert in one place
+            # (world/climate_zones.py), not a drier planet: its words lean
+            # nothing, as the description's do not.
+            for row in zone_matches(lowered):
+                lowered = (lowered[:row["start"]] + " " * (row["end"] - row["start"])
+                           + lowered[row["end"]:])
             for pattern, wanted, opposite in ((_DESERT_WORDS, "arid", "lush"),
                                               (_LUSH_WORDS, "lush", "arid")):
                 match = pattern.search(lowered)

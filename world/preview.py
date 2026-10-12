@@ -151,12 +151,20 @@ def generate_preview(
     overrides: Optional[Dict[str, Any]] = None,
     include_image: bool = True,
     tectonic_intent: Optional[Dict[str, Any]] = None,
+    climate_zones: Optional[List[Dict[str, Any]]] = None,
+    measured_zones: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """
     Generate a fast preview of a world in ~0.3-0.6 seconds.
 
     ``tectonic_intent`` is the author's tectonic drawing as the build will
     read it (``generation_inputs.intent_as_built``), or None.
+
+    ``climate_zones`` are the brief's placed climates and ``measured_zones``
+    every zone a check asks about (``climate_zones.zone_plan``). With either,
+    the card is given a climate of its own (:mod:`world.card_climate`), the
+    placed climates are applied to it and drawn on the picture, and each
+    measured zone's share joins the metrics; without them nothing changes.
 
     Returns:
         dict with metadata, geographical statistics, and base64 thumbnail image.
@@ -214,6 +222,13 @@ def generate_preview(
         "plate_junction_cells_reassigned": int(
             getattr(tec, "plate_junction_cells_reassigned", 0)),
     })
+    placed_climates = None
+    if climate_zones or measured_zones:
+        from .card_climate import card_zones
+        placed_climates = card_zones(cfg, grid, elev, land, seed=seed,
+                                     applied=list(climate_zones or ()),
+                                     measured=list(measured_zones or climate_zones or ()))
+        metrics.update(placed_climates["metrics"])
     result = {
         "seed": seed,
         "preset": preset,
@@ -245,6 +260,9 @@ def generate_preview(
     
     if include_image:
         img = render_fast_relief(grid, elev, land)
+        if placed_climates is not None:
+            from .card_climate import paint
+            img = paint(img, placed_climates["tint"])
         result["thumbnail"] = image_to_base64(img, format="JPEG", quality=82)
         
     return result

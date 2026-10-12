@@ -228,11 +228,16 @@ def saved_checks(world_dir: str, brief: Optional[Mapping[str, Any]],
         return None
     if continent_count is not None:
         metrics["major_continent_count"] = int(continent_count)
+    normalised = normalize_brief(dict(brief))
+    # Each placed climate's share of its zone, on the saved world's own
+    # climate, as its card measured it on the card's.
+    from .climate_zones import saved_zone_metrics
+    metrics.update(saved_zone_metrics(world_dir, normalised))
     # The planet the chosen card was searched under, so its own checks are
     # asked of the saved world too.
     card = ((read(world_dir) or {}).get("contract") or {})
     profile = card.get("planet_profile")
-    contract = evaluate_brief_contract(normalize_brief(dict(brief)), metrics,
+    contract = evaluate_brief_contract(normalised, metrics,
                                        profile if isinstance(profile, str) else None)
     return [{**check, "actual": _actual(check), "basis": "saved_simulation"}
             for check in contract["checks"] if check.get("scored", True)]
