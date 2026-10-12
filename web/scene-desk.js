@@ -80,7 +80,9 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
   });
 
   const zoom = node('render-object-view-controls');
-  node('render-object-viewport').after(zoom);
+  const canvasActions = document.querySelector('.scene-canvas-actions');
+  canvasActions.classList.add('scene-canvas-view-bar');
+  canvasActions.prepend(zoom);
   const footer = make('footer', 'scene-document-status');
   footer.setAttribute('aria-label', 'Document status');
   footer.append(node('map-document-status'), node('render-command-history-status'),

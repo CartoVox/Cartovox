@@ -351,6 +351,9 @@ CREATE = {
 #: `id:<id>` are the same control. Renaming the visible label of a control
 #: with no id changes its identity (`label:<tag>:<text>`), so it lands here.
 RENAMED: dict[str, tuple[str, str]] = {
+    "data:button:data-side-tab=trash": (
+        "id:manuscript-trash-open",
+        "V7 consolidates the sidebar shortcut and visible Trash tab into one control with its count."),
     "label:a:Scenes and encounter maps": (
         "label:a:Scene maps and settlements",
         "The same Scene Studio links distinguish visual maps from Manuscript chapter scenes; destinations and saved scene formats are unchanged.",

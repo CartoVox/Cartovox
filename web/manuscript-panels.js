@@ -772,7 +772,10 @@
         renderStyleForm();
         if (result) document.dispatchEvent?.(new CustomEvent('atlas:manuscript-cover-changed'));
       });
-      listen(el(ids.trashOpen), 'click', () => { setSideTab('trash'); });
+      const trashShortcut = el(ids.trashOpen);
+      if (!trashShortcut?.hasAttribute?.('data-side-tab')) {
+        listen(trashShortcut, 'click', () => { setSideTab('trash'); });
+      }
       listen(el(ids.sideClose), 'click', () => { setSideOpen(false); });
       listen(el(ids.zoomOut), 'click', () => { stepEditorZoom(-1); });
       listen(el(ids.zoomIn), 'click', () => { stepEditorZoom(1); });

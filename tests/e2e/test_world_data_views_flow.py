@@ -20,6 +20,7 @@ def test_dated_views_open_the_event_editor_and_keep_the_saved_day(atlas_page, tm
     atlas_page.open_workspace('write','dossier')
     atlas_page.open_tab('chronicle')
     page = atlas_page.page
+    page.locator('#chronicle-date-views > summary').click()
     content = page.locator('#chronicle-date-content')
     expect(content).to_contain_text('First Fair')
     page.locator('#chronicle-date-view').select_option('gantt')

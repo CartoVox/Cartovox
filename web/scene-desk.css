@@ -90,6 +90,22 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
   gap: var(--space-1); width: auto; font-size: var(--text-sm);
 }
 .scene-canvas-column:has(#render-object-viewport[hidden]) #render-object-view-controls { display: none; }
+.scene-desk-open .scene-canvas-view-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-1);
+  background: var(--bg-raised);
+}
+.scene-desk-open .scene-canvas-view-bar #render-object-view-controls {
+  flex: 1 1 240px;
+  width: auto;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
 .scene-desk-open .scene-canvas-column > .render-row select { flex: 1; min-width: 0; width: auto; }
 .scene-desk-open .scene-canvas-column #render-object-viewport {
   flex: 1 1 auto; min-height: 260px; max-height: none;

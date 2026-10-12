@@ -240,7 +240,8 @@ def test_the_book_is_read_from_the_strip_and_managed_from_its_group(page):
     rail = page.locator("#tab-manuscript .manuscript-rail")
     assert rail.locator("#manuscript-chapter-list").count() == 1
     assert rail.locator("#manuscript-new-chapter").count() == 1
-    assert rail.locator("#manuscript-trash-open").count() == 1
+    assert rail.locator("#manuscript-trash-open").count() == 0
+    assert page.locator('#manuscript-side-tabs #manuscript-trash-open[data-side-tab="trash"]').count() == 1
     # The chapter list starts under the selector now. It was 248 px down the
     # column with five book chips above it (and 387 before the first
     # workspace pass); one row of selector and menu leaves it at 160.

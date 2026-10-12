@@ -7,6 +7,19 @@ recorded here before Delta V7 is released.
 
 ## Interface and navigation
 
+- **More room across desktop workspaces.** Atlas, Travel and Campaign keep
+  zoom and fullscreen in compact map docks, freeing the old bottom control
+  rows. Chronicle's optional timeline, Gantt and calendar lists fold under
+  Event views, leaving the map and era controls easier to reach.
+- **A tighter Library resume card.** The world preview stays prominent,
+  while optional World details expand when needed. Saved worlds and their
+  search controls appear sooner on laptop screens.
+- **Cleaner writing and studio controls.** Manuscript has one Trash action
+  in its visible tool tabs, with the count retained. Scene Studio groups
+  zoom and plan/isometric controls in one canvas bar. Settlement generation
+  and variations sit in the header, with Cancel shown while a job is active.
+  Deep Time avoids repeating its drawing action beside the closed editor.
+  Tabletop shows distance options when the measuring tool needs them.
 - **A simpler Create flow.** The yellow Search candidates button sits beside
   Reset all in Describe's header, including Advanced. The Describe footer
   is removed to give the main panels more room. Step 3 Build opens directly

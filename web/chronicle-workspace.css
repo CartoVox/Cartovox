@@ -1,4 +1,11 @@
 @layer workspaces {
+#app #chronicle-date-views > summary {
+  padding: var(--space-2) 0;
+  color: var(--ink-2);
+  font: 500 var(--text-sm)/1.4 var(--sans);
+  cursor: pointer;
+}
+#app #chronicle-date-views[open] > summary { margin-bottom: var(--space-2); }
 /* An event's places and writing share the Chronicle desk, using the same
    compact controls as its editor and leaving the map in the composition. */
 #app .chronicle-connections {

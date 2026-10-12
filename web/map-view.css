@@ -67,3 +67,20 @@
 }
 #app :is(.travel-map, .campaign-map):is(:fullscreen, .map-surface-fallback) > .map-view-controls { width: 100%; }
 }
+
+@media (min-width: 900px) {
+@layer workspaces {
+/* Keep viewing actions on the drawing without reserving another full row. */
+#app :is(#atlas-viewport, .travel-map, .campaign-map) > .map-view-controls {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  z-index: 3;
+  width: max-content;
+  max-width: calc(100% - var(--space-4));
+  border: 1px solid var(--dock-line-strong);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-2);
+}
+}
+}

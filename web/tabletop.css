@@ -44,6 +44,9 @@
 .tabletop-tools > label { min-width: 0; }
 .tabletop-tools > label:has(#tabletop-distance) { margin-left: 0; flex: 0 1 260px; }
 .tabletop-tools #tabletop-distance { max-width: 100%; min-width: 0; }
+.tabletop-tools:not(:has([data-tool="ruler"][aria-pressed="true"])) > label:has(#tabletop-distance) {
+  display: none;
+}
 .tabletop-page #tabletop-token-form { display: grid; gap: var(--space-2); }
 .tabletop-page #tabletop-token-form[hidden] { display: none; }
 .tabletop-page #tabletop-token-form > label { margin: 0; }

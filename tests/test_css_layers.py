@@ -33,6 +33,8 @@ def page(playwright_browser, request):
         if request.param:
             source = minify_asset(name, source)
         page.add_style_tag(content=source.decode())
+    # This fixture exercises canvases without the real app's workspace rail.
+    page.add_style_tag(content='@layer overrides { #app { display: block; } }')
     page.evaluate('() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
     yield page
     page.close()
@@ -76,7 +78,9 @@ def test_feature_canvases_controls_and_collapsed_panels_keep_their_geometry(page
     canvas = page.locator('.campaign-map-canvas').bounding_box()
     controls = page.locator('.map-view-controls').bounding_box()
     assert abs(canvas['width'] / canvas['height'] - 2) < .01
-    assert controls['y'] >= canvas['y'] + canvas['height'] - 1
+    assert canvas['y'] <= controls['y']
+    assert controls['y'] + controls['height'] <= canvas['y'] + canvas['height']
+    assert controls['width'] < canvas['width']
     assert controls['height'] >= 34
     side = page.locator('.collapsible-side')
     side.evaluate("el => el.classList.add('is-panel-collapsed')")
