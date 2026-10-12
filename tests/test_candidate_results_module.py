@@ -628,6 +628,29 @@ def test_search_again_is_a_new_search_and_a_chosen_card_does_not_steer_the_next(
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_24_more_start_after_the_last_name_a_progressive_twelve_holds():
+    """A progressive search names a match when it first passes, so the final
+    twelve can hold World P; the 24 more used to start at World M and named
+    a second World P."""
+    result = _run("""
+      const letters='ABCDEFGHIJKP';
+      const twelve=Array.from(letters,(letter,i)=>({seed:100+i,label:`World ${letter}`}));
+      const state={candidateWorlds:twelve,candidateCuration:{},compareSeeds:new Set(),
+        candidateFilter:'all',candidateSort:'score',candidateSelected:101};
+      const controller=candidateResults.create({document,state,elements,
+        generationSeedValue:()=>101,
+        fetch:async()=>({ok:true,json:async()=>({status:'completed',budget:24,pass_count:24,
+            parent_seed:101,search_seed:5,
+            results:Array.from({length:24},(_,i)=>({seed:500+i}))})})});
+      controller.init();controller.search(24,101).then(()=>process.stdout.write(JSON.stringify({
+        labels:state.candidateVariations.map(row=>row.label)})));
+    """)
+    assert result['labels'][:2] == ['World Q', 'World R']
+    assert not {'World P', 'World A'} & set(result['labels'])
+    assert len(set(result['labels'])) == 24
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_24_more_are_named_on_from_the_twelve_not_after_the_chosen_card():
     result = _run("""
       const twelve=Array.from({length:12},(_,i)=>({seed:100+i,label:`World ${String.fromCharCode(65+i)}`}));

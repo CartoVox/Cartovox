@@ -111,11 +111,25 @@
         return `World ${String.fromCharCode(65 + (index % 26))}`;
       }
 
+      /* Where a name sits in the run World A … Z, World 27 …; -1 for none. */
+      function nameIndex(label) {
+        const letter = /^World ([A-Z])$/.exec(String(label || ''));
+        if (letter) return letter[1].charCodeAt(0) - 65;
+        const number = /^World (\d+)$/.exec(String(label || ''));
+        return number ? Number(number[1]) - 1 : -1;
+      }
+
       /* The 24 more are named on from the twelve (World M, N … Z, then
          World 27 …), not after the chosen card: they come from a separate
-         search and are no more like that card than the twelve are. */
+         search and are no more like that card than the twelve are. A
+         progressive search names a match when it first passes, so the
+         twelve can end at World P; the 24 more start after the last name
+         the twelve hold, never on one of them. */
       function moreName(index) {
-        const at = (Array.isArray(state.candidateWorlds) ? state.candidateWorlds.length : 0) + index;
+        const matches = Array.isArray(state.candidateWorlds) ? state.candidateWorlds : [];
+        const last = matches.reduce((top, item) => Math.max(top, nameIndex(item?.label)),
+          matches.length - 1);
+        const at = last + 1 + index;
         return at < 26 ? matchName(at) : `World ${at + 1}`;
       }
 

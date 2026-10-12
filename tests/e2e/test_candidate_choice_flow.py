@@ -169,7 +169,7 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
     page.locator("#seed-grid .candidate-card").nth(23).wait_for()
     assert page.locator("#create-candidates-title").inner_text() == "24 more worlds"
     labels = page.evaluate("state.candidateVariations.map(row => row.label)")
-    assert "World M" in labels and len(set(labels)) == 24
+    assert len(set(labels)) == 24 and not set(labels) & set(names)
     assert not any(label.startswith(f"{name}·") or label == name for label in labels)
     page.locator("#btn-candidates-back").click()
     page.locator("#seed-grid .candidate-card").nth(11).wait_for()
