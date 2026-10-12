@@ -905,22 +905,26 @@ def test_city_maps_choice_is_independent_of_atlas_and_restores_with_recipes():
     assert result == {'chosen': False, 'saved': False, 'recovered': False, 'recipe': False, 'legacy': True}
 
 
-def test_fast_profile_does_not_change_detail_and_keeps_preferences_and_recipes():
+def test_standard_profile_keeps_detail_and_an_older_fast_reads_as_standard():
     result = _run('''
       setTier('full');controls['header-atlas'].checked=false;
       const controller=createControls.create({document,state:{},elements,storage,workflow:createWorkflow});
-      controller.init();controls['header-memory-profile'].value='fast';
+      controller.init();controls['header-memory-profile'].value='standard';
       controls['header-memory-profile'].dispatch('change');
       const chosen={tier:currentTier(),atlas:controls['header-atlas'].checked,
         saved:JSON.parse(records.get(createControls.STORAGE_KEY)).memoryProfile};
       controller.dispose();
+      // An older build saved Fast; every run now does what it did, so it is the default.
+      records.set(createControls.STORAGE_KEY,JSON.stringify({
+        ...JSON.parse(records.get(createControls.STORAGE_KEY)),memoryProfile:'fast'}));
       const restored=createControls.create({document,state:{},elements,storage,workflow:createWorkflow});
       restored.restorePreferences();const recovered=controls['header-memory-profile'].value;
+      controls['header-memory-profile'].value='low_memory';
       restored.applyOptions({tier:'quick',atlas:true,memory_profile:'fast'});
       process.stdout.write(JSON.stringify({chosen,recovered,recipe:controls['header-memory-profile'].value,tier:currentTier()}));
     ''')
-    assert result == {'chosen': {'tier': 'full', 'atlas': False, 'saved': 'fast'},
-                      'recovered': 'fast', 'recipe': 'fast', 'tier': 'quick'}
+    assert result == {'chosen': {'tier': 'full', 'atlas': False, 'saved': 'standard'},
+                      'recovered': 'standard', 'recipe': 'standard', 'tier': 'quick'}
 
 
 def test_world_atlas_formats_persist_and_restore_with_a_recipe():

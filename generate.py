@@ -152,6 +152,10 @@ def main():
                     help="render an illustrated regional map of this window")
     ap.add_argument("--mercator", action="store_true",
                     help="also export clean relief and biome maps in Web Mercator")
+    ap.add_argument("--climate-workers", type=int, default=None, metavar="N",
+                    help="solve at most N climate seasons at once (1-4). By "
+                         "default as many as this machine's spare memory "
+                         "allows; the world comes out the same either way")
     args = ap.parse_args()
 
     from world.allocator import install as install_allocator
@@ -176,8 +180,12 @@ def main():
         list_config(cfg)
         return
 
-    build_world(cfg, atlas_enabled=args.atlas, atlas_region=args.atlas_region,
-                prepare_deferred_atlas=args.prepare_atlas_source)
+    from contextlib import nullcontext
+    from world.generation_performance import worker_limit
+    with (worker_limit(args.climate_workers) if args.climate_workers
+          else nullcontext()):
+        build_world(cfg, atlas_enabled=args.atlas, atlas_region=args.atlas_region,
+                    prepare_deferred_atlas=args.prepare_atlas_source)
     if args.mercator:
         from world.projection import export_mercator_bundle
         manifest = export_mercator_bundle(cfg.out_dir)

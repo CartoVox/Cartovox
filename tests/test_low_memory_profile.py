@@ -21,9 +21,9 @@ def test_profile_bounds_storage_and_render_size_but_keeps_the_world_parameters()
     assert unchanged is source and corrections == {}
 
 
-@pytest.mark.parametrize('value', ['huge', True, {}, 4])
+@pytest.mark.parametrize('value', ['huge', 'fast', True, {}, 4])
 def test_unknown_profiles_are_not_silently_selected(value):
-    with pytest.raises(ValueError, match='Standard, Fast or Low memory'):
+    with pytest.raises(ValueError, match='Standard or Low memory'):
         normalize(value)
 
 
@@ -77,19 +77,21 @@ def test_http_launch_carries_profile_and_rejects_conflicting_inputs(tmp_path):
 
 
 def test_every_profile_declares_its_simulation_peak_not_only_low_memory(tmp_path):
-    """Standard and Fast builds launched with no estimate, so their logs read
+    """Standard builds launched with no estimate, so their logs read
     "[memory] peak memory could not be estimated" on every machine."""
     from test_studio_job_routes import _dispatch
     from world.generation_preflight import tier_estimate_bytes
-    for profile in ('standard', 'fast'):
-        with patch('studio_routes.jobs.create_world_identity', return_value=f'world_{profile}'):
+    with patch('world.plate_memory.machine_memory', lambda: (48 * 1024**3, 64 * 1024**3)), \
+            patch('os.cpu_count', lambda: 8):
+        with patch('studio_routes.jobs.create_world_identity', return_value='world_standard'):
             response, launcher = _dispatch(tmp_path, '/api/generate', {
-                'memory_profile': profile, 'tier': 'full', 'atlas': False})
+                'memory_profile': 'standard', 'tier': 'full', 'atlas': False})
         assert response.status == 200
         declared = launcher.launches[0].memory_estimate_bytes
-        assert declared == tier_estimate_bytes('full', profile) > 0
-    # Fast runs seasons side by side, and says it needs the room.
-    assert tier_estimate_bytes('full', 'fast') >= tier_estimate_bytes('full', 'standard')
+        assert declared == tier_estimate_bytes('full', 'standard') > 0
+        # Standard solves seasons side by side in spare memory, and says it takes
+        # the room; Low memory solves one at a time on its smaller grid.
+        assert tier_estimate_bytes('quick', 'low_memory') < tier_estimate_bytes('quick', 'standard')
 
 
 def test_checklist_rejects_a_profile_that_cannot_match_the_requested_run(tmp_path, monkeypatch):
@@ -107,6 +109,9 @@ def test_recipe_retains_the_profile_and_rejects_an_incompatible_recipe():
     assert result['problems'] == [] and result['recipe']['memory_profile'] == 'low_memory'
     bad = normalise_recipe({**raw, 'atlas': True})
     assert bad['recipe'] is None and any('plates deferred' in problem for problem in bad['problems'])
+    # Standard is every run that is not Low memory: an older recipe's Fast is the default.
+    older = normalise_recipe({**raw, 'tier': 'full', 'memory_profile': 'fast'})
+    assert older['problems'] == [] and older['recipe']['memory_profile'] == 'standard'
 
 
 def test_packaged_measurement_is_valid_and_stale_or_failed_evidence_is_hidden(tmp_path, monkeypatch):
@@ -139,3 +144,40 @@ def test_packaged_measurement_is_valid_and_stale_or_failed_evidence_is_hidden(tm
     assert low_memory.measured_reference() is None
     spec = (source.parents[2] / 'desktop/build/cartovox.spec').read_text()
     assert '(str(ROOT / "assets" / "low-memory"), "assets/low-memory")' in spec
+
+
+@pytest.mark.parametrize('profile,limit', [('low_memory', 1), ('standard', 4)])
+def test_the_runner_solves_low_memory_seasons_one_at_a_time(tmp_path, monkeypatch, profile, limit):
+    """Standard builds use spare memory for the climate seasons; Low memory
+    keeps to one at a time, so its peak stays the one it quotes."""
+    from types import SimpleNamespace
+    import generate
+    from studio_routes.jobs import _atlas_options
+    from world import manager
+    from world.generation_performance import current_limit
+    from world.job_runners import GenerationSpec, run_generation
+    seen = {}
+
+    class StopAtBuild(Exception):
+        pass
+
+    def build(cfg, **_kwargs):
+        seen['limit'] = current_limit()
+        raise StopAtBuild()
+
+    monkeypatch.setenv('CARTOVOX_DATA_DIR', str(tmp_path / 'data'))
+    monkeypatch.setattr(generate, 'build_world', build)
+    monkeypatch.setattr(manager, 'rebuild_index', lambda: None)
+    options, _error = _atlas_options({})
+    spec = GenerationSpec(
+        world_id='w', out_dir=str(tmp_path / 'w'), seed=5, preset='balanced', atlas=False,
+        atlas_options=options, tier='quick', world_name='', user_overrides={},
+        world_brief=None, foundation_history_id='', foundation_path='',
+        terrain_bytes=None, terrain_filename='', terrain_source_bytes=None,
+        terrain_source_filename='', terrain_preparation=None, nation_brief=None,
+        tectonic_intent=None, memory_profile=profile)
+    handle = SimpleNamespace(log=lambda *a: None, checkpoint=SimpleNamespace(),
+                             progress=lambda *a: None, cancel=lambda: None,
+                             skip_atlas_requested=lambda: False, fail=lambda *a: None)
+    run_generation(handle, spec)
+    assert seen['limit'] == limit and current_limit() == 4

@@ -371,7 +371,6 @@ class PlanetConfig:
     # transport cost, which is the single most expensive phase in the run.
     # Must divide into four equal groups, so 4, 8 or 12.
     climate_samples_per_year: int = 4
-    climate_workers: int = 1                  # execution only; parallel seasons keep identical physics
     moisture_iterations: int = 260
     evaporation_rate: float = 0.050
     orographic_gain: float = 2.9               # rain on windward slopes
@@ -949,7 +948,6 @@ LIMITS = {
 
     # climate -- iteration counts, and shares
     "climate_samples_per_year": (4, 12),
-    "climate_workers": (1, 4),
     "moisture_iterations": (1, 4000),
     "current_iterations": (1, 8000),
     "heat_transport_passes": (0, 200),
@@ -1069,7 +1067,6 @@ _HIDDEN_IN_STUDIO = {
     # tiers. Exposing raw grid and solver budgets let an old preview recipe
     # quietly degrade the next finished world's every map and numerical field.
     "width", "height", "moisture_iterations", "current_iterations",
-    "climate_workers",
     "use_domestication_hearths", "extensions_enabled", "biome_vocabulary", "generate_city_maps",
     # Provenance, not a knob: it records which classifier produced a world.
     "biome_model_version",
@@ -1312,7 +1309,13 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    imported, with generated lanes or without them).
 #: 27 adds coastal_erosion (0 keeps every world's coasts as they were).
 #: 28 separates numeric source sea level from the world's zero elevation datum.
-CONFIG_SCHEMA_VERSION = 28
+#: 29 removes climate_workers. How many climate seasons are solved at once is
+#:    decided by each run from the machine's spare memory
+#:    (world/generation_performance.py), and was never a property of the
+#:    world: the seasons solved side by side hold the same numbers as one at a
+#:    time. A world saved with it still loads; the migration report names it
+#:    under `unknown_fields`.
+CONFIG_SCHEMA_VERSION = 29
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

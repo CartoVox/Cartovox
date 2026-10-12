@@ -243,22 +243,30 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     for message in brief_messages:
         handle.log(f"[brief:{message['level']}] {message['message']}")
 
+    from contextlib import nullcontext
+    from .generation_performance import worker_limit
+    from .low_memory import PROFILE as LOW_MEMORY
+    # Every build solves its climate seasons side by side when this machine
+    # has spare memory for them; Low memory keeps to one at a time.
+    seasons = (worker_limit(1) if spec.memory_profile == LOW_MEMORY
+               else nullcontext())
     try:
-        stats = build_world(cfg, atlas_enabled=atlas,
-                            log_callback=handle.log,
-                            progress_callback=handle.progress,
-                            cancel_callback=handle.cancel,
-                            # Frames of the world as it is built. Carried on
-                            # the job the browser is already polling, so the
-                            # wait shows the world rather than only a bar.
-                            preview_callback=lambda frame: handle.update(
-                                live_preview=frame),
-                            atlas_plan=atlas_options,
-                            atlas_stop_callback=handle.skip_atlas_requested,
-                            # Save the light renderer source and exact plate
-                            # framing for non-atlas commits. Later atlas
-                            # creation is a render batch, not a simulation.
-                            prepare_deferred_atlas=not atlas)
+        with seasons:
+            stats = build_world(cfg, atlas_enabled=atlas,
+                                log_callback=handle.log,
+                                progress_callback=handle.progress,
+                                cancel_callback=handle.cancel,
+                                # Frames of the world as it is built. Carried on
+                                # the job the browser is already polling, so the
+                                # wait shows the world rather than only a bar.
+                                preview_callback=lambda frame: handle.update(
+                                    live_preview=frame),
+                                atlas_plan=atlas_options,
+                                atlas_stop_callback=handle.skip_atlas_requested,
+                                # Save the light renderer source and exact plate
+                                # framing for non-atlas commits. Later atlas
+                                # creation is a render batch, not a simulation.
+                                prepare_deferred_atlas=not atlas)
         archive_cfg = (dataclasses.replace(
             cfg, geologic_foundation_path="geologic_foundation.json")
             if spec.foundation_path else cfg)

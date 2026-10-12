@@ -7,15 +7,27 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import pytest
+
 from studio_routes.parsers import query_flag
 from studio_routes.creation import studio_grid
 from world.config import CONFIG
+from world.generation_performance import worker_limit
 from world.generation_preflight import (
     LONG_PUBLICATION_SECONDS,
     STORAGE_WARNING_BYTES,
     STORAGE_WARNING_FREE_SHARE,
     preflight,
 )
+
+
+@pytest.fixture(autouse=True)
+def _one_season_at_a_time():
+    """These rows and quotes are about shape, sizes and plates. How many
+    climate seasons this machine would solve at once is its own test
+    (tests/test_generation_performance.py), so it is held at one here."""
+    with worker_limit(1):
+        yield
 
 
 ALL_SHEETS = {

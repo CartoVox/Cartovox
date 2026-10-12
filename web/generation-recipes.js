@@ -224,7 +224,7 @@
           out.tier = source.tier;
         }
         if (typeof source.atlas === 'boolean') out.atlas = source.atlas;
-        if (['standard', 'fast', 'low_memory'].includes(source.memory_profile)) out.memory_profile = source.memory_profile;
+        if (['standard', 'low_memory'].includes(source.memory_profile)) out.memory_profile = source.memory_profile;
         const terrain = source.terrain_import;
         if (terrain && typeof terrain === 'object') {
           const dataUrl = typeof terrain.data_url === 'string'

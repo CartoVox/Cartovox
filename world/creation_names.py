@@ -22,7 +22,7 @@ def recipe_key(config, *, brief=None, nation_brief=None, tectonic_intent=None,
         simulation_switch = name in {
             "biome_vocabulary", "extensions_enabled", "use_domestication_hearths"}
         if ((not output or simulation_switch)
-                and not name.endswith("_path") and name != "climate_workers"):
+                and not name.endswith("_path")):
             physical[name] = value
     source = {"config": physical, "brief": brief or {},
               "peoples": nation_brief or {}, "tectonics": tectonic_intent or {}}

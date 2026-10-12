@@ -65,7 +65,7 @@ def test_own_city_map_import_keeps_world_and_child_map_context(atlas_page, tmp_p
     page.screenshot(path=str(tmp_path / 'own-city-map-connections.png'))
 
 
-def test_fast_profile_keeps_full_world_and_survives_reload(atlas_page, tmp_path):
+def test_standard_build_solves_seasons_in_spare_memory_and_survives_reload(atlas_page, tmp_path):
     page = atlas_page.page
     atlas_page.open_workspace('create', 'explorer')
     page.locator('[data-route-choice="generate"]').click()
@@ -74,16 +74,21 @@ def test_fast_profile_keeps_full_world_and_survives_reload(atlas_page, tmp_path)
     page.locator('#header-seed-input').fill('60613')
     page.locator('#create-step-build').click()
     page.locator('label.create-make-option:has(#create-make-full)').click()
-    page.locator('#header-memory-profile').select_option('fast')
+    # Fast was folded into Standard: every run uses spare memory for the seasons.
+    options = page.locator('#header-memory-profile option')
+    assert options.evaluate_all('rows => rows.map(row => row.value)') == ['standard', 'low_memory']
+    expect(page.locator('#header-memory-profile')).to_have_value('standard')
     expect(page.locator('#create-make-full')).to_be_checked()
-    page.wait_for_function('state.createPreflight?.memory_profile === "fast"')
-    expect(page.locator('#header-memory-profile-note')).to_contain_text('Fast')
+    page.wait_for_function('state.createPreflight?.shape?.grid?.width === 1440'
+                           ' && !!state.createPreflight?.performance')
+    expect(page.locator('#header-memory-profile-note')).to_contain_text('Climate seasons')
     report = page.evaluate('state.createPreflight')
-    assert report['shape']['grid']['width'] == 1440
+    assert report['memory_profile'] == 'standard'
     assert 1 <= report['performance']['workers'] <= 4
-    page.screenshot(path=str(tmp_path / 'fast-build-profile.png'))
+    assert report['shape']['climate_workers'] == report['performance']['workers']
+    page.screenshot(path=str(tmp_path / 'standard-build-performance.png'))
     atlas_page.reload()
     atlas_page.open_workspace('create', 'explorer')
-    expect(page.locator('#header-memory-profile')).to_have_value('fast')
+    expect(page.locator('#header-memory-profile')).to_have_value('standard')
     expect(page.locator('#create-make-full')).to_be_checked()
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')

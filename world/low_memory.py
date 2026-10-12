@@ -15,10 +15,20 @@ BOUNDS = {'width': 720, 'height': 360, 'moisture_iterations': 140,
 def normalize(value: Any) -> str:
     name = 'standard' if value is None or value == '' else value
     if not isinstance(name, str):
-        raise ValueError('Choose Standard, Fast or Low memory.')
-    if name not in ('standard', 'fast', PROFILE):
-        raise ValueError('Choose Standard, Fast or Low memory.')
+        raise ValueError('Choose Standard or Low memory.')
+    if name not in ('standard', PROFILE):
+        raise ValueError('Choose Standard or Low memory.')
     return name
+
+
+def saved(value: Any) -> str:
+    """The profile a world or recipe recorded: Low memory, or the default.
+
+    Standard is every run that is not Low memory, so any other recorded value
+    (an older build's Fast, which only solved climate seasons side by side as
+    every run now does) reads as the default.
+    """
+    return PROFILE if value == PROFILE else 'standard'
 
 
 def validate_run(profile: str, *, tier: str, atlas: bool) -> None:
@@ -27,19 +37,13 @@ def validate_run(profile: str, *, tier: str, atlas: bool) -> None:
 
 
 def resolve(cfg: Any, profile: str) -> tuple[Any, dict[str, dict[str, Any]]]:
-    profile = normalize(profile)
-    if profile == 'fast':
-        from .generation_performance import workers_for
-        workers = workers_for(replace(cfg, climate_workers=4))
-        return replace(cfg, climate_workers=workers), {
-            'climate_workers': {'requested': cfg.climate_workers, 'effective': workers, 'tier': 'Fast'}}
-    if profile == 'standard':
-        if cfg.climate_workers != 1:
-            return replace(cfg, climate_workers=1), {}
+    """The run's settings under ``profile``; Low memory also solves one season at a time
+    (``generation_performance.worker_limit``, applied by the build)."""
+    if normalize(profile) != PROFILE:
         return cfg, {}
     corrections = {key: {'requested': getattr(cfg, key), 'effective': value, 'tier': 'low memory'}
                    for key, value in BOUNDS.items() if getattr(cfg, key) != value}
-    return replace(cfg, **BOUNDS, climate_workers=1), corrections
+    return replace(cfg, **BOUNDS), corrections
 
 
 def offer(memory: dict[str, Any], *, active: bool = False) -> dict[str, Any]:
@@ -49,7 +53,7 @@ def offer(memory: dict[str, Any], *, active: bool = False) -> dict[str, Any]:
             'tier': 'quick', 'atlas': False, 'grid': [720, 360],
             'target_bytes': LIMIT_BYTES,
             'reference': reference,
-            'text': 'Low memory: fixed 720 × 360, four seasons and standard map detail. Illustrated plates stay deferred.',
+            'text': 'Low memory: fixed 720 × 360, four seasons solved one at a time and standard map detail. Illustrated plates stay deferred.',
             'scope': 'New-world build profile; later publication atlases and large imported files have their own costs.'}
 
 
@@ -77,4 +81,4 @@ def measured_reference() -> dict[str, Any] | None:
 def estimate_bytes() -> int:
     from types import SimpleNamespace
     from .generation_preflight import memory_estimate
-    return int(memory_estimate(SimpleNamespace(**BOUNDS))['estimate_bytes'])
+    return int(memory_estimate(SimpleNamespace(**BOUNDS), workers=1)['estimate_bytes'])

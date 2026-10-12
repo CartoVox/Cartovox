@@ -1,4 +1,7 @@
-"""Fast execution preserves every seasonal field and moisture diagnostic."""
+"""Seasons solved side by side preserve every seasonal field and moisture diagnostic.
+
+How many run at once is each run's own decision, from the machine's spare
+memory now; it is not a setting and never reaches a saved world."""
 from dataclasses import replace
 from threading import current_thread
 
@@ -7,8 +10,7 @@ import pytest
 
 from world.config import CONFIG
 from world.climate import Climate
-from world.generation_performance import extra_memory, workers_for
-from world.low_memory import resolve
+from world.generation_performance import extra_memory, worker_limit, workers_for
 from test_climate_advection import fixture
 
 
@@ -36,19 +38,21 @@ def test_parallel_seasons_match_serial_fields_and_diagnostics(monkeypatch, terra
     # Rotation is established by construction, rather than changing the config afterwards.
     serial = Climate(serial.g, serial.cfg, serial.elev, serial.land)
     progress = []
-    serial.run(progress=progress.append)
-    parallel = Climate(serial.g, replace(serial.cfg, climate_workers=4), serial.elev, serial.land)
+    with worker_limit(1):
+        serial.run(progress=progress.append)
+    assert serial.execution_workers == 1
+    parallel = Climate(serial.g, serial.cfg, serial.elev, serial.land)
     threads = set()
     original = Climate.precipitation
     def observed(self, *args, **kwargs):
         threads.add(current_thread().name)
         return original(self, *args, **kwargs)
     monkeypatch.setattr(Climate, 'precipitation', observed)
-    fast_progress = []
-    parallel.run(progress=fast_progress.append)
+    parallel_progress = []
+    parallel.run(progress=parallel_progress.append)
     assert parallel.execution_workers == 4
     assert any(name.startswith('climate-season') for name in threads)
-    assert progress == fast_progress
+    assert progress == parallel_progress
     for key, value in serial.__dict__.items():
         if key in ('cfg', 'g', '_noise', '_trace_grid', 'execution_workers', 'orbit'):
             continue
@@ -56,42 +60,49 @@ def test_parallel_seasons_match_serial_fields_and_diagnostics(monkeypatch, terra
 
 
 def test_workers_are_limited_by_cpu_spare_memory_and_processor():
-    cfg = replace(CONFIG, climate_workers=4)
+    cfg = CONFIG
     memory = {'estimate_bytes': 4 * 1024**3, 'available_bytes': 48 * 1024**3}
     assert workers_for(cfg, memory=memory, cpus=8, backend='cpu') == 4
+    assert workers_for(cfg, memory=memory, cpus=8, backend='cpu', limit=2) == 2
+    with worker_limit(1):
+        assert workers_for(cfg, memory=memory, cpus=8, backend='cpu') == 1
     assert workers_for(cfg, memory=memory, cpus=2, backend='cpu') == 2
     assert workers_for(cfg, memory={**memory, 'available_bytes': 5 * 1024**3}, cpus=8, backend='cpu') == 1
     assert workers_for(cfg, memory={}, cpus=8, backend='cpu') == 1
     assert workers_for(cfg, memory=memory, cpus=8, backend='metal') == 1
-    assert extra_memory(cfg) == 3 * cfg.width * cfg.height * 768
+    assert extra_memory(cfg, 4) == 3 * cfg.width * cfg.height * 768
+    # Not a setting: a saved world cannot carry another machine's count here.
+    assert not hasattr(CONFIG, 'climate_workers')
 
 
-def test_fast_profile_changes_only_execution_and_survives_recipes(monkeypatch, tmp_path):
-    from world.generation_preflight import preflight, make_choices
-    from world.world_recipe import normalise_recipe
+def test_preflight_quotes_the_seasons_this_machine_would_solve_at_once(monkeypatch, tmp_path):
+    from world.generation_preflight import memory_estimate, preflight, make_choices
     monkeypatch.setattr('world.plate_memory.machine_memory', lambda: (48 * 1024**3, 64 * 1024**3))
     monkeypatch.setattr('os.cpu_count', lambda: 8)
-    fast, changes = resolve(CONFIG, 'fast')
-    assert changes['climate_workers']['effective'] == 4
-    assert replace(fast, climate_workers=CONFIG.climate_workers) == CONFIG
-    ordinary = preflight(cfg=CONFIG, tier='full', atlas=False, storage_path=tmp_path)
-    report = preflight(cfg=CONFIG, tier='full', atlas=False, memory_profile='fast', storage_path=tmp_path)
-    assert {**report['shape'], 'climate_workers': 1} == ordinary['shape']
-    assert report['time'] == ordinary['time']
-    assert report['performance']['workers'] == 4
-    assert report['memory']['estimate_bytes'] == ordinary['memory']['estimate_bytes'] + extra_memory(fast)
-    choices = make_choices(cfg=CONFIG, memory_profile='fast', storage_path=tmp_path)
+    report = preflight(cfg=CONFIG, tier='full', atlas=False, storage_path=tmp_path)
+    assert report['performance']['workers'] == report['shape']['climate_workers'] == 4
+    assert '4 at once' in report['performance']['text']
+    grid = report['shape']['grid']
+    full = replace(CONFIG, width=grid['width'], height=grid['height'])
+    serial = memory_estimate(full, workers=1)['estimate_bytes']
+    assert report['memory']['estimate_bytes'] == serial + extra_memory(full, 4)
+    choices = make_choices(cfg=CONFIG, storage_path=tmp_path)
     assert choices['full']['memory'] == report['memory']['estimate_text']
-    recipe = normalise_recipe({'kind': 'cartovox-world-recipe', 'schema_version': 1,
-                               'seed': 3, 'preset': 'balanced', 'tier': 'full', 'atlas': False, 'memory_profile': 'fast'})
-    assert not recipe['problems'] and recipe['recipe']['memory_profile'] == 'fast'
+    low = preflight(cfg=CONFIG, tier='quick', atlas=False, memory_profile='low_memory',
+                    storage_path=tmp_path)
+    assert low['performance']['workers'] == low['shape']['climate_workers'] == 1
+    assert 'one at a time' in low['performance']['text']
+    # No spare memory: the run, and so the quote, solve one season at a time.
+    monkeypatch.setattr('world.plate_memory.machine_memory', lambda: (5 * 1024**3, 8 * 1024**3))
+    tight = preflight(cfg=CONFIG, tier='full', atlas=False, storage_path=tmp_path)
+    assert tight['performance']['workers'] == tight['shape']['climate_workers'] == 1
 
 
 def test_worker_errors_are_reported_and_pool_is_closed(monkeypatch):
     import threading
     monkeypatch.setattr('world.plate_memory.machine_memory', lambda: (48 * 1024**3, 64 * 1024**3))
+    monkeypatch.setattr('os.cpu_count', lambda: 8)
     climate, _ = fixture('mixed', 0, iterations=3)
-    climate.cfg = replace(climate.cfg, climate_workers=4)
     def failed(self, *args, **kwargs):
         raise ValueError('season solve failed')
     monkeypatch.setattr(Climate, 'precipitation', failed)
@@ -100,22 +111,24 @@ def test_worker_errors_are_reported_and_pool_is_closed(monkeypatch):
     assert not [thread for thread in threading.enumerate() if thread.name.startswith('climate-season')]
 
 
-def test_timing_history_does_not_mix_fast_or_deferred_outputs(tmp_path):
+def test_timing_history_does_not_mix_worker_counts_or_deferred_outputs(tmp_path):
     from world.build_history import record, load
     from world.generation_preflight import _same_history_shape, selected_shape
-    cfg = replace(CONFIG, climate_workers=4, generate_city_maps=False)
+    cfg = replace(CONFIG, generate_city_maps=False)
     assert record(45, width=cfg.width, height=cfg.height, atlas_source=True,
                   climate_workers=4, city_maps=False, data_root=str(tmp_path))
     row = load(str(tmp_path))[0]
-    shape = selected_shape(cfg, tier='full', atlas=False)
+    shape = selected_shape(cfg, tier='full', atlas=False, climate_workers=4)
     assert _same_history_shape(row, shape)
     assert not _same_history_shape({**row, 'climate_workers': 1}, shape)
     assert not _same_history_shape({**row, 'city_maps': True}, shape)
 
 
-def test_small_real_world_fast_matches_serial_archive_and_lore(tmp_path, monkeypatch):
+def test_small_real_world_side_by_side_matches_serial_archive_lore_and_identity(tmp_path, monkeypatch):
+    import json
     from generate import build_world
     from world.build_history import load
+    from world.manifest import load_manifest
     monkeypatch.setenv('CARTOVOX_DATA_DIR', str(tmp_path))
     monkeypatch.setattr('world.plate_memory.machine_memory', lambda: (48 * 1024**3, 64 * 1024**3))
     monkeypatch.setattr('os.cpu_count', lambda: 8)
@@ -123,14 +136,24 @@ def test_small_real_world_fast_matches_serial_archive_and_lore(tmp_path, monkeyp
                   moisture_iterations=20, current_iterations=40, erosion_passes=1,
                   n_cradles=4, n_secondary=6, n_towns=40,
                   fantasy_enabled=False, generate_city_maps=False)
-    serial = build_world(replace(cfg, out_dir=str(tmp_path / 'serial')), atlas_enabled=False)
-    fast = build_world(replace(cfg, out_dir=str(tmp_path / 'fast'), climate_workers=4), atlas_enabled=False)
-    with np.load(tmp_path / 'serial' / 'world_data.npz', allow_pickle=False) as a, np.load(tmp_path / 'fast' / 'world_data.npz', allow_pickle=False) as b:
+    with worker_limit(1):
+        serial = build_world(replace(cfg, out_dir=str(tmp_path / 'serial')), atlas_enabled=False)
+    parallel = build_world(replace(cfg, out_dir=str(tmp_path / 'parallel')), atlas_enabled=False)
+    with np.load(tmp_path / 'serial' / 'world_data.npz', allow_pickle=False) as a, np.load(tmp_path / 'parallel' / 'world_data.npz', allow_pickle=False) as b:
         assert a.files == b.files
         for field in a.files:
             np.testing.assert_array_equal(a[field], b[field], err_msg=field)
-    same(serial['names'], fast['names'])
-    same(serial['lore'], fast['lore'])
+    same(serial['names'], parallel['names'])
+    same(serial['lore'], parallel['lore'])
+    # The count is not part of the world: the saved settings (and so the
+    # stage checkpoint's key) and the creation identity are the same.
+    configs = [json.loads((tmp_path / name / 'world_config.json').read_text())
+               for name in ('serial', 'parallel')]
+    assert all('climate_workers' not in config for config in configs)
+    assert {**configs[0], 'out_dir': ''} == {**configs[1], 'out_dir': ''}
+    keys = [(load_manifest(str(tmp_path / name)) or {}).get('creation_name_key')
+            for name in ('serial', 'parallel')]
+    assert keys[0] == keys[1]
     # Generation's completion path must actually record both runs, using
     # the workers that ran rather than an unavailable local or a request.
     history = load(str(tmp_path))

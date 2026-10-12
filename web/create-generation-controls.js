@@ -765,7 +765,7 @@
           if (atlas && typeof saved.atlas === 'boolean') atlas.checked = saved.atlas;
           if (node('header-city-maps') && typeof saved.cityMaps === 'boolean') node('header-city-maps').checked = saved.cityMaps;
           const memory = node('header-memory-profile');
-          if (memory && ['standard', 'fast', 'low_memory'].includes(saved.memoryProfile)) memory.value = saved.memoryProfile;
+          if (memory && ['standard', 'low_memory'].includes(saved.memoryProfile)) memory.value = saved.memoryProfile;
           if (memory?.value === 'low_memory') {
             setTier('quick');
             if (atlas) atlas.checked = false;
@@ -843,7 +843,7 @@
           const control = node(id);
           if (control && value !== undefined) control[property] = value;
         };
-        assign('header-memory-profile', 'value', ['fast', 'low_memory'].includes(options.memory_profile) ? options.memory_profile : 'standard');
+        assign('header-memory-profile', 'value', options.memory_profile === 'low_memory' ? 'low_memory' : 'standard');
         if (TIER_VALUES.includes(options.tier)) setTier(options.tier);
         if (typeof options.atlas === 'boolean') assign('header-atlas', 'checked', options.atlas);
         const atlas = options.atlas_options && typeof options.atlas_options === 'object'

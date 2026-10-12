@@ -33,6 +33,7 @@ import os
 import time
 from typing import Any, Dict, List, Mapping, Optional
 
+from .low_memory import saved as saved_memory_profile
 from .manifest import atomic_write_json, load_manifest, load_world_brief, read_json
 
 RECIPE_KIND = "cartovox-world-recipe"
@@ -366,7 +367,7 @@ def build_recipe(world_dir: str, *, embed_terrain: bool = True) -> Dict[str, Any
         "seed": int(seed) if isinstance(seed, (int, float)) else None,
         "preset": str(manifest.get("preset") or "balanced"),
         "tier": str(metadata.get("tier") or "full"),
-        "memory_profile": str(metadata.get('memory_profile') or 'standard'),
+        "memory_profile": saved_memory_profile(metadata.get('memory_profile')),
         "atlas": bool(metadata.get("atlas", True)),
         "atlas_options": {
             key: value for key, value in atlas_options.items()
@@ -760,10 +761,9 @@ def normalise_recipe(raw: Any, *,
         if isinstance(note, str) and note.strip() and len(notes) < 12:
             notes.append(note.strip()[:MAX_NOTE])
 
-    from .low_memory import normalize as normalize_memory, validate_run
-    memory_profile = 'standard'
+    from .low_memory import validate_run
+    memory_profile = saved_memory_profile(raw.get('memory_profile'))
     try:
-        memory_profile = normalize_memory(raw.get('memory_profile'))
         validate_run(memory_profile, tier=str(raw.get('tier') or 'full'), atlas=bool(raw.get('atlas', True)))
     except ValueError as error:
         problems.append(str(error))
@@ -831,7 +831,7 @@ def summarise(recipe: Mapping[str, Any]) -> Dict[str, Any]:
         "has_terrain": bool(terrain),
         "terrain_drawn": bool(drawn),
         "tier": str(recipe.get("tier") or "full"),
-        "memory_profile": str(recipe.get('memory_profile') or 'standard'),
+        "memory_profile": saved_memory_profile(recipe.get('memory_profile')),
         "atlas": bool(recipe.get("atlas", True)),
         "world_name": recipe.get("world_name") or "",
         "line": ", ".join(parts),

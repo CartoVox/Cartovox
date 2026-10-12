@@ -104,6 +104,8 @@ def worker(args):
         brief = json.loads(args.brief.read_text(encoding='utf-8')) if args.brief else starter_brief()
         cfg, brief, messages = compile_brief(brief, seed=args.seed)
     cfg, adjustments = enforce_studio_quality(cfg, tier=args.tier)
+    from contextlib import nullcontext
+    from world.generation_performance import worker_limit
     from world.low_memory import resolve as resolve_memory, validate_run
     validate_run(args.memory_profile, tier=args.tier, atlas=args.world_plate != 'none')
     cfg, memory_adjustments = resolve_memory(cfg, args.memory_profile)
@@ -152,12 +154,16 @@ def worker(args):
         def generate_in_worker():
             if profiler:
                 profiler.enable()
+            # Low memory solves one climate season at a time, as in the Studio.
+            seasons = (worker_limit(1) if args.memory_profile == 'low_memory'
+                       else nullcontext())
             try:
-                return build_world(cfg, atlas_enabled=args.world_plate != 'none',
-                    prepare_deferred_atlas=True, progress_callback=progress,
-                    atlas_plan={'include_world': True, 'include_continents': False,
-                                'include_regions': False, 'label_output': 'named',
-                                'quality': args.world_plate})
+                with seasons:
+                    return build_world(cfg, atlas_enabled=args.world_plate != 'none',
+                        prepare_deferred_atlas=True, progress_callback=progress,
+                        atlas_plan={'include_world': True, 'include_continents': False,
+                                    'include_regions': False, 'label_output': 'named',
+                                    'quality': args.world_plate})
             finally:
                 if profiler:
                     profiler.disable()

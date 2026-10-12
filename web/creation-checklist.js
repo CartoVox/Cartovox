@@ -344,7 +344,7 @@
         const host = node('create-generation-preflight');
         if (!host || !preflight) return;
         const performanceNote = node('header-memory-profile-note');
-        if (performanceNote) performanceNote.textContent = preflight.performance?.text || 'Fast keeps the chosen detail and runs climate seasons concurrently when memory permits. Quick and Sketch use a smaller simulation grid.';
+        if (performanceNote) performanceNote.textContent = preflight.performance?.text || 'Climate seasons run side by side when this machine has spare memory; the world comes out the same.';
         const shape = preflight.shape || {};
         const timing = preflight.time || {};
         const storageInfo = preflight.storage || {};

@@ -96,11 +96,14 @@ MEASURED_PEAK_BYTES = (
 PEAK_MEMORY_MARGIN = 1.15
 
 
-def memory_estimate(cfg: Any) -> Dict[str, Any]:
+def memory_estimate(cfg: Any, *, workers: Optional[int] = None) -> Dict[str, Any]:
     """The simulation's peak memory for this grid, against the machine now.
 
     Interpolated in grid cells between the measured tiers, and extended along
-    the last measured slope for a grid larger than Full.
+    the last measured slope for a grid larger than Full. The measurements
+    solved one climate season at a time; the seasons a run on this machine
+    would solve beside it now (``workers``, decided here when not given) add
+    their scratch memory, which they only take when it is spare.
     """
     cells = max(1, int(getattr(cfg, "width", 0)) * int(getattr(cfg, "height", 0)))
     points = MEASURED_PEAK_BYTES
@@ -111,15 +114,20 @@ def memory_estimate(cfg: Any) -> Dict[str, Any]:
         (c0, b0), (c1, b1) = next(((a, b) for a, b in pairs if cells <= b[0]), pairs[-1])
     measured = b0 + (b1 - b0) * (cells - c0) / (c1 - c0)
     estimate = int(max(points[0][1] * 0.8, measured) * PEAK_MEMORY_MARGIN)
-    from .generation_performance import extra_memory
-    estimate += extra_memory(cfg)
     try:
         from world.plate_memory import machine_memory
         available, total = machine_memory()
     except Exception:  # noqa: BLE001 - platform readers are best-effort by design
         available, total = 0, 0
+    from .generation_performance import extra_memory, workers_for
+    if workers is None:
+        workers = workers_for(cfg, memory={"estimate_bytes": estimate,
+                                           "available_bytes": available})
+    workers = max(1, int(workers))
+    estimate += extra_memory(cfg, workers)
     fits = (estimate <= available) if total and available else None
     return {
+        "climate_workers": workers,
         "estimate_bytes": estimate,
         "estimate_text": f"about {_format_bytes(estimate)}",
         "available_bytes": int(available),
@@ -141,18 +149,20 @@ def tier_estimate_bytes(tier: str, memory_profile: str = "standard") -> int:
     """
     from .config import CONFIG
     from .generation_quality import TIER_MINIMUMS, normalise_tier
-    from .low_memory import resolve
+    from .low_memory import PROFILE, normalize, resolve
     cfg, _adjustments = resolve(
         replace(CONFIG, **TIER_MINIMUMS[normalise_tier(tier)]), memory_profile)
-    return int(memory_estimate(cfg)["estimate_bytes"])
+    serial = normalize(memory_profile) == PROFILE
+    return int(memory_estimate(cfg, workers=1 if serial else None)["estimate_bytes"])
 
 
 def saved_world_estimate_bytes(world_dir: os.PathLike[str] | str,
                                tier: Optional[str] = None) -> Optional[int]:
     """The simulation peak for re-simulating a saved world.
 
-    Measured on the world's own grid and climate workers, or on a finer
-    tier's grid for a resolution upgrade. None when the world records no
+    Measured on the world's own grid, or on a finer tier's grid for a
+    resolution upgrade, with the climate seasons this machine would solve
+    side by side now. None when the world records no
     readable configuration, which the log still says in words.
     """
     import json
@@ -217,7 +227,8 @@ def render_bundles(atlas: bool) -> list[Dict[str, str]]:
 
 def selected_shape(cfg: Any, *, tier: str, atlas: bool,
                    atlas_options: Optional[Mapping[str, Any]] = None,
-                   atlas_source: Optional[bool] = None) -> Dict[str, Any]:
+                   atlas_source: Optional[bool] = None,
+                   climate_workers: int = 1) -> Dict[str, Any]:
     options = normalise_atlas_options(atlas_options)
     types = sheet_types(options) if atlas else []
     counts = {
@@ -248,7 +259,8 @@ def selected_shape(cfg: Any, *, tier: str, atlas: bool,
             "text": f"{int(getattr(cfg, 'width', 0))}×{int(getattr(cfg, 'height', 0))} grid",
         },
         "atlas": bool(atlas),
-        "climate_workers": int(getattr(cfg, 'climate_workers', 1)),
+        # Seasons solved at once: a run at four is not timed like one at one.
+        "climate_workers": max(1, int(climate_workers)),
         "city_maps": bool(getattr(cfg, 'generate_city_maps', True)),
         # A non-atlas run still saves the source that lets plates be drawn
         # later without re-simulating, and that file is about a quarter of a
@@ -581,6 +593,7 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
     from world.low_memory import PROFILE, normalize, resolve, validate_run, offer
     from world.generation_performance import describe as describe_performance
     memory_profile = normalize(memory_profile)
+    serial = memory_profile == PROFILE
     validate_run(memory_profile, tier=tier, atlas=atlas)
 
     effective_cfg = cfg
@@ -598,7 +611,7 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
     effective_cfg, _memory_adjustments = resolve(effective_cfg, memory_profile)
     if isinstance((atlas_options or {}).get('city_maps'), bool):
         effective_cfg = replace(effective_cfg, generate_city_maps=atlas_options['city_maps'])
-    if memory_profile == PROFILE:
+    if serial:
         samples_per_year = effective_cfg.climate_samples_per_year
     if atlas:
         effective_cfg = apply_atlas_finish(
@@ -606,9 +619,13 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
             normalise_atlas_options(atlas_options)["quality"],
         )
 
+    # How many climate seasons this run would solve at once, decided as the
+    # run itself decides it: from the memory spare on this machine now.
+    memory = memory_estimate(effective_cfg, workers=1 if serial else None)
     shape = selected_shape(effective_cfg, tier=tier, atlas=atlas,
                            atlas_options=atlas_options,
-                           atlas_source=atlas_source)
+                           atlas_source=atlas_source,
+                           climate_workers=memory["climate_workers"])
     timing = time_estimate(history, cfg=effective_cfg, shape=shape,
                            samples_per_year=samples_per_year)
     storage = storage_estimate(history, cfg=effective_cfg, shape=shape,
@@ -642,7 +659,6 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
             "text": (f"May add {storage['range_text']}; free space unread, "
                      f"so the {storage['warning_threshold_text']} fallback applies."),
         })
-    memory = memory_estimate(effective_cfg)
     if memory["fits"] is False:
         lighter = {"full": " or choose Quick", "quick": " or choose Sketch"}.get(shape["tier"], "")
         warnings.append({
@@ -668,7 +684,7 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
         "memory": memory,
         "memory_profile": memory_profile,
         "city_maps": bool(effective_cfg.generate_city_maps),
-        "performance": describe_performance(effective_cfg) if memory_profile == 'fast' else None,
+        "performance": describe_performance(effective_cfg, memory["climate_workers"], serial=serial),
         "low_memory_profile": offer(memory, active=memory_profile == PROFILE),
         "warnings": warnings,
         "controls": {
@@ -709,7 +725,7 @@ def make_choices(*, cfg: Any, overrides: Optional[Mapping[str, Any]] = None,
             cfg=cfg, tier=tier, atlas=atlas, atlas_options=atlas_options,
             overrides=overrides, history=history,
             samples_per_year=samples_per_year, storage_path=storage_path,
-            memory_profile=memory_profile if memory_profile == 'fast' or choice == 'quick' else 'standard',
+            memory_profile=memory_profile if choice == 'quick' else 'standard',
             width=int(grid.width), height=int(grid.height))
         memory = report["memory"]
         rows[choice] = {
