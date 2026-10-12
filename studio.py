@@ -29,6 +29,11 @@ import unicodedata
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from typing import Dict, Any
 
+from studio_routes.transport import (
+    MIN_GZIP_BYTES, encode_gzip, encoding_preferences, textual,
+    vary_accept_encoding,
+)
+
 from studio_routes.actions import import_project_backup_upload
 from studio_routes.parsers import (
     BinaryResponse, FileResponse, JsonResponse,
@@ -388,7 +393,8 @@ class StudioHandler(BaseHTTPRequestHandler):
     def _send_bytes(self, body: bytes, content_type: str,
                     status: int = 200, *, cache_control: str | None = "no-cache",
                     extra_headers: Dict[str, str] | None = None,
-                    etag: str | None = None):
+                    etag: str | None = None,
+                    cache_compression: bool = False):
         """Send a complete response without logging routine browser aborts.
 
         `etag` makes a repeat request cheap. The dashboard loads a map twice
@@ -397,17 +403,39 @@ class StudioHandler(BaseHTTPRequestHandler):
         has nothing to revalidate against, so the second load re-rendered and
         re-transferred the whole PNG.
         """
+        request_headers = getattr(self, "headers", {})
+        response_headers = dict(extra_headers or {})
+        can_encode = (textual(content_type) and status not in {204, 206, 304}
+                      and not request_headers.get("Range")
+                      and not any(key.lower() in {"content-range", "content-encoding"}
+                                  for key in response_headers))
+        if can_encode:
+            vary_key = next((key for key in response_headers if key.lower() == "vary"), "Vary")
+            response_headers[vary_key] = vary_accept_encoding(response_headers.get(vary_key, ""))
+            prefer_gzip, identity_q = encoding_preferences(request_headers.get("Accept-Encoding"))
+            if prefer_gzip and (len(body) >= MIN_GZIP_BYTES or identity_q == 0):
+                encoded = encode_gzip(body, cache=cache_compression)
+                if len(encoded) < len(body) or identity_q == 0:
+                    body = encoded
+                    response_headers["Content-Encoding"] = "gzip"
+                    # The validator denotes decoded content, so gzip uses its
+                    # weak form instead of claiming identical wire bytes.
+                    if etag and not etag.startswith("W/"):
+                        etag = "W/" + etag
+            elif identity_q == 0:
+                return self.send_error(406, "No acceptable content encoding")
         if etag:
-            supplied = str(getattr(self, "headers", {}).get(
-                "If-None-Match", ""))
-            candidates = {item.strip() for item in supplied.split(",")}
-            if etag in candidates or "*" in candidates:
+            supplied = str(request_headers.get("If-None-Match", ""))
+            candidates = {item.strip().removeprefix("W/") for item in supplied.split(",")}
+            if etag.removeprefix("W/") in candidates or "*" in candidates:
                 try:
                     self.send_response(304)
                     self.send_header("ETag", etag)
                     if cache_control:
                         self.send_header("Cache-Control", cache_control)
                     self.send_header("X-Content-Type-Options", "nosniff")
+                    for key, value in response_headers.items():
+                        self.send_header(key, value)
                     self.end_headers()
                     return True
                 except CLIENT_DISCONNECTS:
@@ -421,7 +449,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             self.send_header("X-Content-Type-Options", "nosniff")
             if etag:
                 self.send_header("ETag", etag)
-            for key, value in (extra_headers or {}).items():
+            for key, value in response_headers.items():
                 self.send_header(key, value)
             self.end_headers()
             self.wfile.write(body)
@@ -799,7 +827,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                 # re-downloaded every script, style and font on every reload
                 # -- about 7 MB. With one, a warm reload is 304s.
                 return self._send_bytes(
-                    asset[0], static_content_type(relative), etag=asset[1])
+                    asset[0], static_content_type(relative), etag=asset[1],
+                    cache_compression=True)
 
         self.send_error(404, "Page Not Found")
 

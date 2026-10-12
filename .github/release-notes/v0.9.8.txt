@@ -1881,6 +1881,10 @@ recorded here before Delta V7 is released.
 
 ## Desktop
 
+- **Smaller local transfers.** Scripts, styles and JSON negotiate gzip when
+  it saves bytes, with bounded reuse of encoded static assets. Decoded
+  content and browser parsing budgets stay the same; downloads and media
+  retain their existing delivery behavior.
 - **Safer local HTTP access and downloads.** Application API reads and writes
   require the desktop launch credential alongside existing write safeguards;
   native health and close probes remain available. Download names reject
