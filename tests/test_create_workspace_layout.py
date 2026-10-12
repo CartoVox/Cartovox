@@ -779,7 +779,7 @@ def test_the_brief_is_eight_sections_one_on_screen(page):
                     "brief-family-rules", "brief-tongues", "btn-add-tongue"),
         "tectonics": ("director-panel", "director-map", "btn-director-apply",
                       "director-stages"),
-        "limits": ("brief-must-have", "brief-avoid"),
+        "limits": ("brief-must-have", "brief-prefer", "brief-avoid"),
         "advanced": ("settings-search", "settings-group-nav", "settings-group-select",
                      "settings-body", "btn-settings-undo", "btn-settings-redo",
                      "btn-settings-reset", "settings-recipes", "btn-settings-save-recipe",

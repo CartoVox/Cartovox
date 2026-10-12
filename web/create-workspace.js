@@ -1163,7 +1163,8 @@
           .split(/\s+/).filter(Boolean).length;
         const planet = activePill('planet-pills', 'profile');
         const land = activePill('preset-pills', 'preset');
-        const limits = listCount('brief-must-have') + listCount('brief-avoid');
+        const limits = listCount('brief-must-have') + listCount('brief-prefer')
+          + listCount('brief-avoid');
         const realms = node('nation-brief-realms')?.querySelectorAll?.('[data-realm-index]')?.length || 0;
         const tongues = node('brief-tongues')?.querySelectorAll?.('.tongue-card')?.length || 0;
         const pinned = /nothing/i.test(node('director-count')?.textContent || '')

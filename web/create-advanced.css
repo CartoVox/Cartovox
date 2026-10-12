@@ -358,7 +358,7 @@
 }
 
 /* "Your world so far", while Advanced is open, is what the settings do. ---- */
-:where(body.create-workspace-ready) #tab-explorer[data-advanced-open="true"] .brief-reading > :is(#brief-reading-title, .brief-reading-pictures, .brief-reading-shape, .brief-reading-body, .brief-reading-counts, .brief-reading-search) {
+:where(body.create-workspace-ready) #tab-explorer[data-advanced-open="true"] .brief-reading > :is(#brief-reading-title, .brief-reading-pictures, .brief-reading-shape, .brief-geography-note, .brief-reading-body, .brief-reading-counts, .brief-reading-search) {
   display: none;
 }
 

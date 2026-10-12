@@ -11,6 +11,9 @@
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     const WORLD_BRIEF_STORE = 'fantasymap.worldBrief';
+    /* Which of the sheet's controls the author has set since it started,
+       kept beside the brief so a reload still knows. */
+    const WORLD_BRIEF_TOUCHED_STORE = 'fantasymap.worldBriefTouched';
     const CHANGE_FIELDS = Object.freeze([
       'brief-thesis', 'brief-story-frame', 'brief-geology-age', 'brief-coasts',
       'brief-land', 'brief-mountains', 'brief-temperature', 'brief-wetness',
@@ -18,11 +21,44 @@
       'brief-magic', 'brief-magic-source', 'brief-magic-cost',
       'brief-name-length', 'brief-apostrophes', 'brief-family-relation',
       'brief-family-min', 'brief-family-max', 'brief-family-allowed',
-      'brief-family-forbidden', 'brief-must-have', 'brief-avoid',
+      'brief-family-forbidden', 'brief-must-have', 'brief-prefer', 'brief-avoid',
     ]);
     const LIVE_TEXT_FIELDS = Object.freeze([
-      'brief-thesis', 'brief-must-have', 'brief-avoid',
+      'brief-thesis', 'brief-must-have', 'brief-prefer', 'brief-avoid',
     ]);
+    /* The brief fields each choice on the sheet writes. A geography's own
+       starter values land on every one of these the author has not set;
+       the description, the rules, placed climates and tongues are the
+       author's words and are never a starter's to replace. */
+    const CONTROL_FIELDS = Object.freeze({
+      'brief-story-frame': ['story_frame'],
+      'brief-geology-age': ['geology.age'],
+      'brief-coasts': ['geology.coasts'],
+      'brief-land': ['topology.land_fraction'],
+      'brief-mountains': ['geology.mountains'],
+      'brief-temperature': ['climate.temperature'],
+      'brief-wetness': ['climate.wetness'],
+      'brief-seasons': ['climate.seasonality'],
+      'brief-rivers': ['hydrology.great_rivers'],
+      'brief-forests': ['climate.forests'],
+      'brief-density': ['civilisation.density', 'civilisation.realms'],
+      'brief-lore': ['civilisation.lore'],
+      'brief-maritime': ['civilisation.maritime'],
+      'brief-domestication-hearths': ['civilisation.use_domestication_hearths'],
+      'brief-magic': ['magic.prevalence'],
+      'brief-magic-source': ['magic.source'],
+      'brief-magic-cost': ['magic.cost'],
+      'brief-name-length': ['naming.max_syllables'],
+      'brief-apostrophes': ['naming.apostrophes'],
+      'brief-family-relation': ['naming.family_relation'],
+      'brief-family-min': ['naming.family_count'],
+      'brief-family-max': ['naming.family_count'],
+      'brief-family-allowed': ['naming.allowed_families'],
+      'brief-family-forbidden': ['naming.forbidden_families'],
+    });
+    /* The keys a rule may carry when it is more than words
+       (world/brief.py RULE_KEYS). */
+    const RULE_KEYS = Object.freeze(['rule', 'metric', 'min', 'max', 'unit', 'label']);
     const READING_DELAY_MS = 450;
     /* How many cues of one kind stand open before the rest fold away. */
     const VISIBLE_CUES = 4;
@@ -71,6 +107,42 @@
       return value == null ? value : JSON.parse(JSON.stringify(value));
     }
 
+    function getPath(brief, path) {
+      return path.split('.').reduce((value, key) => value?.[key], brief);
+    }
+
+    function setPath(brief, path, value) {
+      const keys = path.split('.');
+      const last = keys.pop();
+      const holder = keys.reduce((node, key) => {
+        if (!node[key] || typeof node[key] !== 'object') node[key] = {};
+        return node[key];
+      }, brief);
+      if (value === undefined) delete holder[last];
+      else holder[last] = copy(value);
+    }
+
+    /* A field's value as the page tells two apart: a land range by its
+       band, a list by its members. */
+    function comparable(path, value) {
+      if (path === 'topology.land_fraction') return value ? landBand(value) : '';
+      return value === undefined ? '' : JSON.stringify(value);
+    }
+
+    /* A rule as its box shows it: its words, or for a measured rule with no
+       words, its label or the measurement it names. */
+    function ruleText(rule) {
+      if (typeof rule === 'string') return rule;
+      return String(rule?.rule || rule?.label || rule?.metric || '');
+    }
+
+    /* "a, b and c". */
+    function listing(items) {
+      return items.length > 1
+        ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+        : items.join('');
+    }
+
     function create(context = {}) {
       const doc = context.document || {};
       const trackWork = (task, options) => Helpers.trackWork(task, options, doc);
@@ -109,11 +181,110 @@
       /* What the panel last painted, so a read that changes nothing does not
          replace the panel underneath the author's cursor. */
       let lastMarkup = null;
+      /* The controls the author has set since the sheet started, by id. A
+         new geography brings its own starter values to every other one. */
+      let touched = new Set();
+      /* What the last change of geography did to the sheet, said beside it. */
+      let lastSwitch = null;
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
         target.addEventListener(type, handler, options);
         listeners.push({ target, type, handler, options });
+      }
+
+      /* ---- what the author has set -------------------------------------- */
+
+      function saveTouched() {
+        try {
+          storage.setItem(WORLD_BRIEF_TOUCHED_STORE, JSON.stringify([...touched]));
+        } catch (_error) {
+          // The brief's own autosave reports a full store; this rides on it.
+        }
+      }
+
+      function rememberedTouched() {
+        try {
+          const list = JSON.parse(storage.getItem(WORLD_BRIEF_TOUCHED_STORE) || 'null');
+          return Array.isArray(list)
+            ? new Set(list.filter(id => CONTROL_FIELDS[id])) : null;
+        } catch (_error) {
+          return null;
+        }
+      }
+
+      function markTouched(id) {
+        if (!CONTROL_FIELDS[id] || touched.has(id)) return;
+        touched.add(id);
+        saveTouched();
+      }
+
+      function starterFor(archetype) {
+        return (state.briefStarters || []).find(item => item.id === archetype) || null;
+      }
+
+      /* A brief that arrives whole — an autosave from before this record was
+         kept, a recipe — says what its author chose by where it departs from
+         its own geography's starter. A field it does not hold was not chosen.
+         With no starter to compare against, every value it holds is the
+         author's: a starter must never overwrite one. */
+      function touchedFrom(brief) {
+        const starter = starterFor(brief?.topology?.archetype || state.activePreset);
+        return new Set(Object.entries(CONTROL_FIELDS)
+          .filter(([, paths]) => paths.some(path => {
+            const value = getPath(brief, path);
+            return value !== undefined && (!starter?.brief
+              || comparable(path, value) !== comparable(path, getPath(starter.brief, path)));
+          }))
+          .map(([id]) => id));
+      }
+
+      function setTouched(next) {
+        touched = next;
+        saveTouched();
+      }
+
+      /* What a control says, in the page's words: its label, and what it
+         holds now as a value to compare and as text to show. */
+      function controlLabel(id) {
+        const node = doc.getElementById?.(id);
+        const holder = node?.closest?.('label');
+        // The label's own words, without a hint's info button inside it.
+        const own = element => Array.from(element?.childNodes || [])
+          .filter(child => child.nodeType === 3)
+          .map(child => child.textContent).join('').trim();
+        const text = node?.getAttribute?.('aria-label')
+          || own(holder?.querySelector?.('strong'))
+          || own(holder?.querySelector?.('span'))
+          || id.replace(/^brief-/, '').replace(/-/g, ' ');
+        return String(text).replace(/\s+/g, ' ').trim();
+      }
+
+      function controlState(id) {
+        const node = doc.getElementById?.(id);
+        if (!node) return { value: '', text: '' };
+        if (node.type === 'checkbox') {
+          return { value: String(!!node.checked), text: node.checked ? 'on' : 'off' };
+        }
+        if (node.multiple) {
+          const chosen = Array.from(node.selectedOptions || []).filter(option => option.value);
+          return { value: chosen.map(option => option.value).join(','),
+            text: chosen.map(option => String(option.textContent || option.value).trim())
+              .join(', ') || 'any' };
+        }
+        return { value: String(node.value ?? ''), text: chosenLabel(id) || String(node.value ?? '') };
+      }
+
+      function renderSwitchNote() {
+        const host = doc.getElementById?.('brief-geography-note');
+        if (!host) return;
+        host.textContent = lastSwitch?.text || '';
+        host.hidden = !lastSwitch;
+      }
+
+      function clearSwitchNote() {
+        lastSwitch = null;
+        renderSwitchNote();
       }
 
       function save() {
@@ -237,7 +408,16 @@
         scheduleReading();
       }
 
+      /* A brief from outside the sheet — a recipe, a saved world — replaces
+         it whole, so what counts as the author's own is read from it. */
       function fill(brief) {
+        if (!brief) return;
+        fillForm(brief);
+        setTouched(touchedFrom(brief));
+        clearSwitchNote();
+      }
+
+      function fillForm(brief) {
         if (!brief) return;
         // Dynamic language options must exist before restoring selections.
         context.prepareOptions?.(brief);
@@ -298,12 +478,9 @@
         syncFamilyRange();
         renderZones();
         renderGroupSummaries();
-        set('brief-must-have', (brief.must_have || [])
-          .map(value => typeof value === 'string' ? value : value.rule)
-          .join(', '));
-        set('brief-avoid', (brief.avoid || [])
-          .map(value => typeof value === 'string' ? value : value.rule)
-          .join(', '));
+        set('brief-must-have', (brief.must_have || []).map(ruleText).join(', '));
+        set('brief-prefer', (brief.prefer || []).map(ruleText).join(', '));
+        set('brief-avoid', (brief.avoid || []).map(ruleText).join(', '));
         context.onFilled?.(brief);
         // Restoring or applying a brief changes Create's next step just as
         // typing one does; keep the contract and primary action in sync.
@@ -321,24 +498,60 @@
           return state.activeBrief;
         }
         if (overwriteCreativeFields || !state.activeBrief) {
+          // A fresh sheet: nothing on it is the author's yet.
           state.activeBrief = copy(starter.brief);
-        } else {
-          const next = copy(starter.brief);
-          // A new silhouette must not erase the author's creative contract.
-          next.thesis = state.activeBrief.thesis || '';
-          next.story_frame = state.activeBrief.story_frame || next.story_frame;
-          ['geology', 'climate', 'hydrology', 'civilisation', 'magic', 'naming']
-            .forEach(key => {
-              next[key] = Object.assign(
-                next[key] || {}, state.activeBrief[key] || {});
-            });
-          next.must_have = state.activeBrief.must_have || [];
-          next.avoid = state.activeBrief.avoid || [];
-          next.prefer = state.activeBrief.prefer || [];
-          next.climate_zones = state.activeBrief.climate_zones || [];
-          state.activeBrief = next;
+          fillForm(state.activeBrief);
+          setTouched(new Set());
+          clearSwitchNote();
+          save();
+          return state.activeBrief;
         }
-        fill(state.activeBrief);
+        const previous = state.activeBrief;
+        const next = copy(starter.brief);
+        // What the author wrote stays whatever the shape: the description,
+        // the rules, the placed climates and the tongues.
+        next.thesis = previous.thesis || '';
+        ['must_have', 'prefer', 'avoid', 'climate_zones'].forEach(key => {
+          next[key] = copy(previous[key] || []);
+        });
+        setPath(next, 'naming.tongues', previous.naming?.tongues || []);
+        // So does every choice the author made. Everything else takes the
+        // new geography's own starter value, so Fjordland brings its fjords
+        // to a sheet that has been open since Balanced.
+        touched.forEach(id => (CONTROL_FIELDS[id] || []).forEach(path => {
+          const value = getPath(previous, path);
+          if (value !== undefined) setPath(next, path, value);
+        }));
+        const before = Object.fromEntries(Object.keys(CONTROL_FIELDS)
+          .map(id => [id, controlState(id)]));
+        state.activeBrief = next;
+        fillForm(next);
+        const changed = Object.keys(CONTROL_FIELDS).filter(id =>
+          doc.getElementById?.(id) && controlState(id).value !== before[id].value);
+        const kept = [...touched].filter(id => doc.getElementById?.(id)
+          && (CONTROL_FIELDS[id] || []).some(path =>
+            comparable(path, getPath(next, path))
+              !== comparable(path, getPath(starter.brief, path))));
+        const name = starter.name || archetype;
+        const says = (id, value) => `${controlLabel(id)} to ${value}`;
+        const parts = [changed.length
+          ? `${name} set ${listing(changed.map(id => says(id, controlState(id).text)))}.`
+          : `${name} changed nothing else on the sheet.`];
+        if (kept.length) {
+          parts.push(`Your own ${listing(kept.map(id =>
+            `${controlLabel(id)} (${controlState(id).text})`))} ${
+            kept.length === 1 ? 'stays' : 'stay'} as you set ${
+            kept.length === 1 ? 'it' : 'them'}.`);
+        }
+        lastSwitch = {
+          geography: archetype,
+          changed: changed.map(id => ({ control: id, label: controlLabel(id),
+            from: before[id].text, to: controlState(id).text })),
+          kept: kept.map(id => ({ control: id, label: controlLabel(id),
+            value: controlState(id).text })),
+          text: parts.join(' '),
+        };
+        renderSwitchNote();
         save();
         return state.activeBrief;
       }
@@ -352,10 +565,25 @@
           doc.getElementById?.(id)?.selectedOptions || [],
           option => option.value).filter(Boolean);
         const base = state.activeBrief || {};
+        /* A box holds words. A measured rule from a recipe or the API (a
+           metric and its bounds) is shown by its label and kept whole while
+           that label stays in the box; everything else is the words. */
+        const rules = (id, previous) => {
+          const measured = new Map((previous || [])
+            .filter(rule => rule && typeof rule === 'object' && rule.metric)
+            .map(rule => [ruleText(rule), rule]));
+          return list(id).map(text => {
+            const held = measured.get(text);
+            return held
+              ? Object.fromEntries(RULE_KEYS.filter(key => key in held)
+                .map(key => [key, copy(held[key])]))
+              : { rule: text };
+          });
+        };
         /* Exactly the fields world/brief.py's schema declares: the controls
-           on this page, and the three that other parts of Create keep in the
-           brief (Prefer, the tongues and the placed climates). Anything else
-           an older brief carried is not part of one any more. */
+           on this page, and the two that other parts of Create keep in the
+           brief (the tongues and the placed climates). Anything else an
+           older brief carried is not part of one any more. */
         state.activeBrief = {
           schema_version: 2,
           thesis: val('brief-thesis'),
@@ -403,9 +631,9 @@
             allowed_families: selected('brief-family-allowed'),
             forbidden_families: selected('brief-family-forbidden'),
           },
-          must_have: list('brief-must-have').map(rule => ({ rule })),
-          prefer: base.prefer || [],
-          avoid: list('brief-avoid').map(rule => ({ rule })),
+          must_have: rules('brief-must-have', base.must_have),
+          prefer: rules('brief-prefer', base.prefer),
+          avoid: rules('brief-avoid', base.avoid),
           climate_zones: base.climate_zones || [],
         };
         save();
@@ -435,8 +663,13 @@
               state.activeBrief = JSON.parse(saved);
             } catch (error) { /* malformed old autosave falls back to starter */ }
           }
+          const remembered = saved ? rememberedTouched() : null;
           if (!state.activeBrief) applyStarter(state.activePreset, true);
-          else fill(state.activeBrief);
+          else if (remembered) {
+            // The autosave and what the author had set travel together.
+            fillForm(state.activeBrief);
+            setTouched(remembered);
+          } else fill(state.activeBrief);
           scheduleReading();
           return state.activeBrief;
         } catch (error) {
@@ -491,9 +724,15 @@
           ? `<button type="button" class="thesis-keyword-quote" data-keyword-cue="${index}"
                title="Preview this phrase alone">“${escapeHtml(cue.evidence)}”</button>`
           : `“${escapeHtml(cue.evidence)}”`;
+        // A suggestion the rules make names the rules, not a phrase: rule
+        // words never set a control until the author applies them.
+        const said = cue.source === 'rules'
+          ? `${escapeHtml(cue.label)} (from ${(cue.rules || [cue.evidence])
+            .map(rule => `“${escapeHtml(rule)}”`).join(', ')})`
+          : `${quote} reads as ${escapeHtml(cue.label)}`;
         return `
           <li class="thesis-cue ${cue.agrees ? 'agrees' : 'differs'}">
-            <span>${quote} reads as ${escapeHtml(cue.label)}</span>
+            <span>${said}</span>
             ${cue.agrees
               ? '<em>set</em>'
               : `<button type="button" class="text-btn" data-thesis-apply="${
@@ -588,14 +827,16 @@
           ? `<ul class="thesis-echoes">${data.echoes.map(echo =>
             `<li class="${echo.same ? 'agrees' : 'differs'}">${
               escapeHtml(echo.note)}</li>`).join('')}</ul>` : '';
-        // Even an empty thesis has the selected land shape's active checks.
-        if (data.strength === 'empty') {
-          paint(host, searchContract.trim());
+        const all = data.cues || [];
+        const empty = data.strength === 'empty';
+        // Even an empty thesis has the selected land shape's active checks,
+        // and the rules may still suggest something to apply.
+        if (empty && !all.length) {
+          paint(host, `${searchContract}${echoes}`.trim());
           return;
         }
         const strength = { thin: 'Thin', workable: 'Good', strong: 'Strong' }[
           data.strength] || 'Read';
-        const all = data.cues || [];
         const groups = CUE_GROUPS.map(group => {
           const rows = all.filter(cue => (cue.kind || 'brief') === group.kind)
             .sort((a, b) => Number(a.agrees) - Number(b.agrees));
@@ -617,8 +858,8 @@
         const conflicts = Number(data.conflict_count) || 0;
         paint(host, `
           <div class="thesis-reading-head">
-            <strong>${strength} description</strong>
-            <span>${data.word_count} word${data.word_count === 1 ? '' : 's'} · ${
+            <strong>${empty ? 'From your rules' : `${strength} description`}</strong>
+            <span>${empty ? '' : `${data.word_count} word${data.word_count === 1 ? '' : 's'} · `}${
               all.length} idea${all.length === 1 ? '' : 's'} picked up${
               conflicts ? ` · ${conflicts} not applied yet` : ''}</span>
             ${conflicts > 1 ? '<button type="button" class="text-btn" data-thesis-apply-all>Apply all</button>' : ''}
@@ -667,7 +908,7 @@
         ['brief', 'Sets something on this page'],
         ['planet', 'Picks a planet type'],
         ['settings', 'Changes Advanced settings'],
-        ['rules', 'Counted when you use them in Must have or Avoid'],
+        ['rules', 'Counted when you use them in Must have, Prefer or Avoid'],
         ['unsupported', 'Understood, but not something CartoVox can make'],
       ];
 
@@ -917,6 +1158,8 @@
           const control = doc.getElementById?.(cue.control || '');
           if (!control) return false;
           control.value = cue.value;
+          // Applied by the author's own hand, so it is theirs to keep.
+          markTouched(cue.control);
         }
         collect();
         updateOverrideCount();
@@ -947,24 +1190,44 @@
         return pending.length;
       }
 
-      function exampleThesis() {
+      /* The examples for what is picked: the planet type's own when it is
+         not Earth-like, then the geography's. Keyed on the geography alone,
+         the ten planet types' examples could never be reached. */
+      function exampleTheses() {
+        const starters = state.briefStarters || [];
         const archetype = state.activeBrief?.topology?.archetype
           || state.activePreset || 'balanced';
-        const starter = (state.briefStarters || []).find(item => item.id === archetype)
-          || (state.briefStarters || [])[0];
-        return starter?.example_thesis || '';
+        const profile = context.planetProfile?.() || 'earthlike';
+        const planet = profile !== 'earthlike'
+          ? starters.find(item => item.planet_profile === profile) : null;
+        const geography = starters.find(item => item.id === archetype) || starters[0];
+        return [...new Set([planet, geography]
+          .map(item => item?.example_thesis).filter(Boolean))];
+      }
+
+      /* The next example after the one showing, so pressing again moves
+         from the planet's example to the geography's and back. */
+      function exampleThesis(current = '') {
+        const examples = exampleTheses();
+        const index = examples.indexOf(String(current).trim());
+        return examples[(index + 1) % examples.length] || '';
       }
 
       async function useExample() {
         const thesisNode = doc.getElementById?.('brief-thesis');
-        const example = exampleThesis();
+        const written = String(thesisNode?.value || '').trim();
+        const example = exampleThesis(written);
         if (!thesisNode || !example) return false;
-        if (String(thesisNode.value || '').trim()) {
+        // Replacing one example with another loses nothing the author wrote.
+        const anExample = (state.briefStarters || [])
+          .some(item => item.example_thesis === written);
+        if (written && !anExample) {
           const confirmed = await requestConfirmation({
             eyebrow: 'Your world in a few sentences',
             title: 'Replace what you wrote with the example?',
-            description: 'The example is written for the land shape you have '
-              + 'picked. What you have written here will be replaced.',
+            description: 'The example is written for the planet type and land '
+              + 'shape you have picked. What you have written here will be '
+              + 'replaced.',
             confirmLabel: 'Use the example',
           });
           if (!confirmed) return false;
@@ -1006,6 +1269,7 @@
       }
 
       function onDomesticationChange() {
+        markTouched('brief-domestication-hearths');
         collect();
         updateOverrideCount();
         loadCreationChecklist();
@@ -1015,8 +1279,12 @@
         if (initialized) return controller;
         if (!doc.getElementById?.('brief-thesis')) return controller;
         initialized = true;
+        // A change is the author's own choice, which a new geography keeps.
         CHANGE_FIELDS.forEach(id =>
-          listen(doc.getElementById?.(id), 'change', collect));
+          listen(doc.getElementById?.(id), 'change', () => {
+            markTouched(id);
+            collect();
+          }));
         // Capture text before a silhouette click can replace focused input.
         LIVE_TEXT_FIELDS.forEach(id =>
           listen(doc.getElementById?.(id), 'input', collect));
@@ -1076,6 +1344,8 @@
           activeBrief: copy(state.activeBrief),
           starters: copy(state.briefStarters || []),
           saveFailed: Boolean(state.briefSaveFailed),
+          touched: [...touched],
+          lastSwitch: copy(lastSwitch),
         }),
         isInitialized: () => initialized,
       });

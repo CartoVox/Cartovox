@@ -167,6 +167,8 @@
           .split(',').map(value => value.trim()).filter(Boolean).length;
         const avoid = (node('brief-avoid')?.value || '')
           .split(',').map(value => value.trim()).filter(Boolean).length;
+        const prefer = (node('brief-prefer')?.value || '')
+          .split(',').map(value => value.trim()).filter(Boolean).length;
         const overrides = Object.entries(state.settingsValues || {}).filter(
           ([name, value]) => state.settingsBaseline?.[name] !== undefined
             && String(value) !== String(state.settingsBaseline[name])).length;
@@ -174,8 +176,9 @@
           ? `${thesis.slice(0, BRIEF_LIMIT - 1).trimEnd()}…` : thesis;
         const parts = [clipped ? `“${clipped}”` : 'No brief yet', geography];
         if (planet) parts.push(planet);
-        if (must || avoid) {
-          parts.push(`${must} must-have${must === 1 ? '' : 's'} · ${avoid} avoid`);
+        if (must || avoid || prefer) {
+          parts.push(`${must} must-have${must === 1 ? '' : 's'}${
+            prefer ? ` · ${prefer} prefer` : ''} · ${avoid} avoid`);
         }
         if (overrides) {
           parts.push(`${overrides} advanced change${overrides === 1 ? '' : 's'}`);

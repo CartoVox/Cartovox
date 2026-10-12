@@ -1,5 +1,6 @@
 """Executable ownership, autosave, and lifecycle contracts for World Brief."""
 
+import base64
 import json
 import shutil
 import subprocess
@@ -44,7 +45,7 @@ def _run(script):
           'brief-magic','brief-magic-source','brief-magic-cost',
           'brief-name-length','brief-apostrophes','brief-family-relation',
           'brief-family-min','brief-family-max','brief-family-allowed',
-          'brief-family-forbidden','brief-must-have','brief-avoid',
+          'brief-family-forbidden','brief-must-have','brief-prefer','brief-avoid',
           'brief-domestication-hearths','btn-generation-adjust'];
         const controls=Object.fromEntries(ids.map(id=>[id,node(id)]));
         controls['brief-family-allowed'].options=[
@@ -85,9 +86,10 @@ def test_saved_brief_round_trips_and_a_new_shape_preserves_creative_work():
         must_have:[{rule:'ringed harbour',priority:'must'}],
         avoid:[{rule:'single empire',priority:'avoid'}], author_notes:'keep me'};
       const storageRows={{'fantasymap.worldBrief':JSON.stringify(saved)}};
-      const writes=[];
+      const writes=[];const touchedWrites=[];
       const storage={{getItem:key=>storageRows[key]||null,
-        setItem(key,value){{storageRows[key]=value;writes.push(JSON.parse(value));}}}};
+        setItem(key,value){{storageRows[key]=value;
+          (key==='fantasymap.worldBrief'?writes:touchedWrites).push(JSON.parse(value));}}}};
       const starters=[
         {{id:'balanced',brief:{{topology:{{archetype:'balanced'}},
           thesis:'starter',story_frame:'epic',geology:{{age:'mature'}},
@@ -123,6 +125,7 @@ def test_saved_brief_round_trips_and_a_new_shape_preserves_creative_work():
         const beforeDispose=controller.state();
         controller.dispose();
         process.stdout.write(JSON.stringify({{switched,beforeDispose,calls,writes,
+          touchedWrites,
           firstListeners,secondListeners:globalThis.added,removed:globalThis.removed,
           familyMin:controls['brief-family-min'].value,
           familyMax:controls['brief-family-max'].value,
@@ -154,12 +157,18 @@ def test_saved_brief_round_trips_and_a_new_shape_preserves_creative_work():
     assert result["familyMinDisabled"] is True
     assert result["formThesis"] == "A coast shaped by living vows"
     assert result["domestication"] is False
-    # 24 change fields + 3 live text fields + domestication + Adjust, and
-    # again 24 change fields + all 3 live text inputs for the thesis reading.
+    # 25 change fields + 4 live text fields + domestication + Adjust, and
+    # again 25 change fields + all 4 live text inputs for the thesis reading.
     # Advanced settings is the brief's own section, opened from its index
     # (create-workspace.js), so the brief no longer switches tabs for it.
-    assert result["firstListeners"] == result["secondListeners"] == 56
-    assert result["removed"] == 56
+    assert result["firstListeners"] == result["secondListeners"] == 60
+    assert result["removed"] == 60
+    # An autosave from before the record was kept: what departs from its
+    # geography's starter is the author's, and so is what they then set.
+    touched = set(result["beforeDispose"]["touched"])
+    assert {"brief-story-frame", "brief-coasts", "brief-family-relation",
+            "brief-domestication-hearths"} <= touched
+    assert set(result["touchedWrites"][-1]) == touched
     assert result["calls"]["tabs"] == []
     assert result["calls"]["adjust"] == 1
     assert result["calls"]["override"] == result["calls"]["checklist"] == 1
@@ -255,3 +264,248 @@ def test_the_briefs_own_messages_are_shown_while_it_is_written():
     assert 'Left out' not in result["shown"]
     assert result["technicalOnly"] == ""
     assert result["cleared"] == "", "a brief that is fixed clears its messages"
+
+
+# --- the geography switch, the Prefer box, the examples, the rules' Rainfall --
+
+def _run_verbatim(script, **data):
+    """Run a script as written. ``data`` arrives as base64 JSON constants, so
+    a starter list's braces never meet `_run`'s brace unescaping."""
+    for name, value in data.items():
+        encoded = base64.b64encode(json.dumps(value).encode("utf-8")).decode("ascii")
+        script = (f"const {name}=JSON.parse(Buffer.from('{encoded}','base64')"
+                  ".toString());\n" + script)
+    return _run(script.replace("{", "{{").replace("}", "}}"))
+
+
+#: Single-value controls and the brief field each holds.
+SIMPLE_CONTROLS = {
+    "brief-story-frame": "story_frame", "brief-geology-age": "geology.age",
+    "brief-coasts": "geology.coasts", "brief-mountains": "geology.mountains",
+    "brief-temperature": "climate.temperature", "brief-wetness": "climate.wetness",
+    "brief-seasons": "climate.seasonality", "brief-rivers": "hydrology.great_rivers",
+    "brief-maritime": "civilisation.maritime", "brief-magic": "magic.prevalence",
+    "brief-magic-source": "magic.source", "brief-magic-cost": "magic.cost",
+    "brief-apostrophes": "naming.apostrophes",
+    "brief-family-relation": "naming.family_relation",
+}
+
+
+def _field(brief, path):
+    for key in path.split("."):
+        brief = (brief or {}).get(key)
+    return brief
+
+
+def _differs(one, other):
+    """The controls whose starter values differ between two geographies."""
+    from world.brief import _land_band
+    out = {control for control, path in SIMPLE_CONTROLS.items()
+           if _field(one, path) != _field(other, path)}
+    if _land_band(one["topology"]["land_fraction"]) != _land_band(
+            other["topology"]["land_fraction"]):
+        out.add("brief-land")
+    return out
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_new_geography_brings_its_starter_values_to_every_field_not_set_by_the_author():
+    from world.brief import list_starter_briefs, starter_brief
+    starters = list_starter_briefs()
+    geographies = [row["id"] for row in starters
+                   if not row["planet_profile"] and row["id"] != "balanced"]
+    base = starter_brief("balanced")
+    # Read through the starters, not copied from them: whichever geography
+    # differs most from Balanced, then whichever differs most from that.
+    first = max(geographies, key=lambda key: len(_differs(base, starter_brief(key))))
+    second = max((key for key in geographies if key != first),
+                 key=lambda key: len(_differs(starter_brief(first), starter_brief(key))))
+    result = _run_verbatim(f"""
+      const rows={{}};
+      const storage={{getItem:key=>rows[key]??null,setItem(key,value){{rows[key]=value;}}}};
+      controls['brief-geography-note']=node('brief-geography-note');
+      const state={{activePreset:'balanced',activeBrief:null,briefStarters:[]}};
+      const fetch=async()=>({{ok:true,json:async()=>({{briefs:STARTERS}})}});
+      const make=()=>worldBrief.create({{document,state,storage,fetch}});
+      const controller=make();
+      controller.init();
+      (async()=>{{
+        await controller.load();
+        const fresh=controller.state().touched;
+        state.activePreset='{first}';
+        const one=controller.applyStarter('{first}',false);
+        const oneSwitch=controller.state().lastSwitch;
+        const note={{text:controls['brief-geography-note'].textContent,
+          hidden:controls['brief-geography-note'].hidden}};
+        // Two choices of the author's own.
+        controls['brief-wetness'].value='lush';controls['brief-wetness'].emit('change');
+        controls['brief-coasts'].value='broken';controls['brief-coasts'].emit('change');
+        state.activePreset='{second}';
+        const two=controller.applyStarter('{second}',false);
+        const twoSwitch=controller.state().lastSwitch;
+        const touched=controller.state().touched;
+        controller.dispose();
+        // A reload remembers what the author set rather than guessing at it.
+        state.activeBrief=null;
+        const reloaded=make();reloaded.init();await reloaded.load();
+        const afterReload=reloaded.state().touched;
+        state.activePreset='balanced';
+        const three=reloaded.applyStarter('balanced',false);
+        reloaded.applyStarter('balanced',true);
+        const afterReset={{touched:reloaded.state().touched,
+          lastSwitch:reloaded.state().lastSwitch,
+          hidden:controls['brief-geography-note'].hidden}};
+        reloaded.dispose();
+        process.stdout.write(JSON.stringify({{fresh,one,oneSwitch,note,two,twoSwitch,
+          touched,afterReload,three,afterReset}}));
+      }})();
+    """, STARTERS=starters)
+    assert result["fresh"] == []
+    # Nothing was set by the author yet, so the first geography's own values
+    # land on every field: on a sheet opened on Balanced, not only a fresh one.
+    one, own = result["one"], starter_brief(first)
+    for control, path in SIMPLE_CONTROLS.items():
+        assert _field(one, path) == _field(own, path), (first, path)
+    expected = _differs(base, own)
+    changed = {row["control"] for row in result["oneSwitch"]["changed"]}
+    assert expected <= changed, (first, expected, changed)
+    assert all(control not in SIMPLE_CONTROLS or control in expected
+               for control in changed), changed
+    name = next(row["name"] for row in starters if row["id"] == first)
+    assert result["note"]["hidden"] is False
+    assert result["note"]["text"] == result["oneSwitch"]["text"]
+    assert result["note"]["text"].startswith(
+        f"{name} set " if expected else f"{name} changed nothing")
+    # The author's two choices survive the next geography; the rest is its own.
+    two, own = result["two"], starter_brief(second)
+    assert (two["climate"]["wetness"], two["geology"]["coasts"]) == ("lush", "broken")
+    for control, path in SIMPLE_CONTROLS.items():
+        if control not in ("brief-wetness", "brief-coasts"):
+            assert _field(two, path) == _field(own, path), (second, path)
+    kept = {row["control"] for row in result["twoSwitch"]["kept"]}
+    assert kept == {control for control, value in
+                    (("brief-wetness", "lush"), ("brief-coasts", "broken"))
+                    if _field(own, SIMPLE_CONTROLS[control]) != value}
+    for row in result["twoSwitch"]["changed"]:
+        assert row["control"] not in ("brief-wetness", "brief-coasts")
+    assert set(result["touched"]) == {"brief-wetness", "brief-coasts"}
+    assert result["afterReload"] == result["touched"]
+    three = result["three"]
+    assert (three["climate"]["wetness"], three["geology"]["coasts"]) == ("lush", "broken")
+    assert _field(three, "geology.mountains") == _field(base, "geology.mountains")
+    assert _field(three, "civilisation.maritime") == _field(base, "civilisation.maritime")
+    # Starting again is a fresh sheet: nothing on it is the author's.
+    assert result["afterReset"] == {"touched": [], "lastSwitch": None, "hidden": True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_prefer_box_round_trips_and_keeps_a_measured_rule_whole():
+    result = _run_verbatim("""
+      const state={activePreset:'balanced',activeBrief:null};
+      const controller=worldBrief.create({document,state});
+      controller.init();
+      // As a recipe arrives (app-create-settings.js fillBrief).
+      state.activeBrief={topology:{archetype:'balanced'},must_have:['a great range'],
+        prefer:[{rule:'many islands'},
+          {metric:'island_count',min:3,label:'Islands',colour:'red'}],
+        avoid:[{rule:'deserts'}]};
+      controller.fill(state.activeBrief);
+      const shown=controls['brief-prefer'].value;
+      const kept=controller.collect().prefer;
+      controls['brief-prefer'].value='many islands, high mountains';
+      controls['brief-prefer'].emit('input');
+      const typed=state.activeBrief.prefer;
+      controller.dispose();
+      process.stdout.write(JSON.stringify({shown,kept,typed,
+        must:state.activeBrief.must_have,avoid:state.activeBrief.avoid}));
+    """)
+    assert result["shown"] == "many islands, Islands"
+    assert result["kept"] == [{"rule": "many islands"},
+                              {"metric": "island_count", "min": 3, "label": "Islands"}]
+    assert result["typed"] == [{"rule": "many islands"}, {"rule": "high mountains"}]
+    assert result["must"] == [{"rule": "a great range"}]
+    assert result["avoid"] == [{"rule": "deserts"}]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_every_starters_example_is_reachable_from_a_geography_and_a_planet_type():
+    from world.brief import EXAMPLE_THESES, list_starter_briefs
+    starters = list_starter_briefs()
+    result = _run_verbatim("""
+      controls['btn-brief-example']=node('btn-brief-example');
+      let profile='earthlike';const asked=[];
+      const state={activePreset:'balanced',activeBrief:null,briefStarters:STARTERS};
+      const controller=worldBrief.create({document,state,planetProfile:()=>profile,
+        requestConfirmation:async()=>{asked.push(1);return true;}});
+      controller.init();
+      (async()=>{
+        const reached=[];
+        for (const starter of STARTERS) {
+          profile=starter.planet_profile||'earthlike';
+          state.activePreset=starter.planet_profile?'balanced':starter.id;
+          state.activeBrief={topology:{archetype:state.activePreset}};
+          controls['brief-thesis'].value='';
+          await controller.useExample();
+          reached.push(controls['brief-thesis'].value);
+        }
+        const quiet=asked.length;
+        // A planet type on a geography: the planet's example, then the
+        // geography's, then round again, with nothing of the author's lost.
+        profile='glaciated';state.activePreset='fjordland';
+        state.activeBrief={topology:{archetype:'fjordland'}};
+        controls['brief-thesis'].value='';
+        const cycle=[];
+        for (let step=0;step<3;step+=1) {
+          await controller.useExample();cycle.push(controls['brief-thesis'].value);
+        }
+        const cycleAsked=asked.length;
+        controls['brief-thesis'].value='My own world.';
+        await controller.useExample();
+        controller.dispose();
+        process.stdout.write(JSON.stringify({reached,quiet,cycle,cycleAsked,
+          ownAsked:asked.length}));
+      })();
+    """, STARTERS=starters)
+    assert len(starters) == 19
+    assert set(result["reached"]) == set(EXAMPLE_THESES.values())
+    assert result["reached"] == [row["example_thesis"] for row in starters]
+    assert result["quiet"] == 0, "an empty description is replaced without asking"
+    assert result["cycle"] == [EXAMPLE_THESES["ice_age"], EXAMPLE_THESES["fjordland"],
+                               EXAMPLE_THESES["ice_age"]]
+    assert result["cycleAsked"] == 0, "one example replacing another loses nothing"
+    assert result["ownAsked"] == 1, "the author's own words are asked about"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_rules_rainfall_is_offered_with_an_apply_and_applied_only_by_the_author():
+    from world.brief import read_thesis, validate_brief
+    raw = {"avoid": ["jungles"], "climate": {"wetness": "varied"}}
+    reading = {**read_thesis("", raw), "messages": validate_brief(raw)}
+    result = _run_verbatim("""
+      controls['brief-thesis-reading']=node('brief-thesis-reading');
+      const state={activePreset:'balanced',
+        activeBrief:{topology:{archetype:'balanced'},avoid:[{rule:'jungles'}]}};
+      const controller=worldBrief.create({document,state,escapeHtml:v=>String(v),
+        fetch:async()=>({ok:true,json:async()=>READING})});
+      controller.init();
+      (async()=>{
+        controls['brief-wetness'].value='varied';
+        await controller.readThesis();
+        const html=controls['brief-thesis-reading'].innerHTML;
+        const before=controls['brief-wetness'].value;
+        await controller.applyCue('climate.wetness','arid');
+        const after=controls['brief-wetness'].value;
+        const touched=controller.state().touched;
+        const wetness=controller.state().activeBrief.climate.wetness;
+        controller.dispose();
+        process.stdout.write(JSON.stringify({html,before,after,touched,wetness}));
+      })();
+    """, READING=reading)
+    html = result["html"]
+    assert "Rainfall: Arid (from “Avoid: jungles”)" in html
+    assert 'data-thesis-apply="climate.wetness" data-thesis-value="arid"' in html
+    assert "From your rules" in html, "an empty description still shows the rules' suggestion"
+    assert "data-keyword-cue" not in html, "a rule is not a vocabulary phrase to preview"
+    assert result["before"] == "varied", "reading the rules changes nothing"
+    assert (result["after"], result["wetness"]) == ("arid", "arid")
+    assert result["touched"] == ["brief-wetness"], "an applied suggestion is the author's choice"

@@ -230,14 +230,16 @@ BRIEF_SCHEMA: Tuple[BriefField, ...] = (
                control="brief-family-forbidden"),
     BriefField("must_have", "rules", [], "Must have",
                "checks every candidate must pass; a continent count also sets "
-               "continent_target, and desert or jungle words move Rainfall when "
-               "it is Earth-like", control="brief-must-have"),
+               "continent_target. Desert or jungle words only suggest a "
+               "Rainfall in the reading", control="brief-must-have"),
     BriefField("prefer", "rules", [], "Prefer",
-               "checks that raise a candidate's score; a continent count sets "
-               "continent_target when Must have has none"),
+               "checks that raise a candidate's score without ruling it out; "
+               "a continent count sets continent_target when Must have has "
+               "none. Desert or jungle words only suggest a Rainfall in the "
+               "reading", control="brief-prefer"),
     BriefField("avoid", "rules", [], "Avoid",
-               "checks every candidate must fail; desert or jungle words move "
-               "Rainfall when it is Earth-like", control="brief-avoid"),
+               "checks every candidate must fail. Desert or jungle words only "
+               "suggest a Rainfall in the reading", control="brief-avoid"),
     # Climates placed on the land: [{"climate", "where", "size"}]. See
     # `world.climate_zones`; applied from a thesis cue.
     BriefField("climate_zones", "zones", [], "Placed climates",
@@ -1314,6 +1316,16 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
             "agrees": current == value,
         })
 
+    # --- what the rules lean toward ---------------------------------------
+    # Rule words never set Rainfall themselves; they are offered here, after
+    # every phrase of the description, the same way a phrase is.
+    rule_cue, rule_echo = _rule_wetness_cue(
+        brief, brief_hits.get("climate.wetness"), len(text) + 1)
+    if rule_cue:
+        cues.append(rule_cue)
+    if rule_echo:
+        echoes.append(rule_echo)
+
     # --- climates with a place --------------------------------------------
     from .climate_zones import describe_zone
     placed = brief.get("climate_zones") or []
@@ -1447,7 +1459,10 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         unsupported.append(sand)
 
     conflicts = [cue for cue in cues if not cue["agrees"]]
-    themes = {cue["field"].split(".")[0] for cue in cues}
+    # How well the description is written is judged on the description: a
+    # suggestion the rules make is not a phrase the author wrote there.
+    described = [cue for cue in cues if cue.get("source") != "rules"]
+    themes = {cue["field"].split(".")[0] for cue in described}
     if continent:
         themes.add("topology")
     advice: List[str] = []
@@ -1464,8 +1479,9 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         if not re.search(r"\b(map must show|must show|should show|show the)\b",
                          lowered):
             advice.append(THESIS_ADVICE["map"])
-        strength = ("strong" if len(cues) >= 3 and not advice
-                    else "workable" if len(cues) >= 2 or (cues and len(words) >= 12)
+        strength = ("strong" if len(described) >= 3 and not advice
+                    else "workable" if len(described) >= 2
+                    or (described and len(words) >= 12)
                     else "thin")
     return {
         "word_count": len(words),
@@ -1482,7 +1498,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         # the thesis feels like "a mass of connected feelings" rather than
         # word-to-map. That is true of the thesis and false of the checks
         # beneath it, so the panel has to say which is which.
-        "note": "For exact counts, use Must have or Avoid.",
+        "note": "For exact counts, use Must have, Prefer or Avoid.",
     }
 
 
@@ -2008,33 +2024,102 @@ _DESERT_WORDS = re.compile(r"\b(deserts?|arid|dry ?lands?|drylands?|droughts?|du
 _LUSH_WORDS = re.compile(r"\b(jungles?|rain ?forests?|monsoons?|lush|swamps?|marsh(?:es|land)?)\b")
 
 
-def _rule_text(rules: Any) -> str:
-    return " ".join(
-        str(rule.get("rule", "") if isinstance(rule, dict) else rule).lower()
-        for rule in (rules or []))
-
-
 def effective_wetness(brief: Dict[str, Any]) -> str:
-    """The Rainfall setting after the author's own rules have had their say.
+    """The Rainfall the engine is given: the Rainfall control, and only it.
 
-    The Rainfall control decides. When it is left on ``varied``, an Avoid
-    rule that names deserts asks for a lush world, and a Must-have or
-    Prefer rule that names them asks for an arid one; the reverse holds for
-    jungles and rainforests. Before this, "Avoid: deserts" was recorded and
-    shown for review but never reached the engine.
+    Rule words used to move it. With Rainfall on Earth-like, "Avoid:
+    jungles" compiled to an arid world and "Avoid: wastelands of the north"
+    to a lush one while the control still said Earth-like and the checks
+    panel listed both rules as left to the author; once Rainfall was set,
+    the rule lost without a word. What the rules lean toward is now a
+    suggestion the reading offers with an Apply (``rule_wetness``), so the
+    compiled world only ever has the Rainfall the page shows.
     """
-    wetness = str((brief.get("climate") or {}).get("wetness") or "varied")
-    if wetness != "varied":
-        return wetness
-    avoid = _rule_text(brief.get("avoid"))
-    wanted = _rule_text(brief.get("must_have")) + " " + _rule_text(brief.get("prefer"))
-    wants_dry = bool(_DESERT_WORDS.search(wanted) or _LUSH_WORDS.search(avoid))
-    wants_wet = bool(_DESERT_WORDS.search(avoid) or _LUSH_WORDS.search(wanted))
-    if wants_wet and not wants_dry:
-        return "lush"
-    if wants_dry and not wants_wet:
-        return "arid"
-    return wetness
+    return str((brief.get("climate") or {}).get("wetness") or "varied")
+
+
+#: The three rule lists and what the page calls each, in the page's order.
+RULE_LISTS = (("must_have", "Must have"), ("prefer", "Prefer"),
+              ("avoid", "Avoid"))
+
+
+def rule_wetness(brief: Dict[str, Any]) -> Dict[str, Any]:
+    """Which way the brief's own rules lean on Rainfall, said as rules.
+
+    Read the way the search reads a rule: a desert under Must have or Prefer
+    leans dry, under Avoid it leans wet, and a negating word in front ("no
+    deserts", "few jungles") turns it round; jungles, rainforests and swamps
+    lean the other way. ``value`` is ``arid`` or ``lush`` when every rule
+    that leans agrees, else None; ``rules`` names those rules as the page
+    shows them ("Avoid: jungles"), and ``conflict`` the rules when they lean
+    both ways. Nothing here changes the brief: the reading offers it.
+    """
+    leaning: Dict[str, List[str]] = {"arid": [], "lush": []}
+    for key, word in RULE_LISTS:
+        for rule in brief.get(key) or []:
+            text = str(rule.get("rule", "") if isinstance(rule, dict) else rule).strip()
+            lowered = text.lower()
+            for pattern, wanted, opposite in ((_DESERT_WORDS, "arid", "lush"),
+                                              (_LUSH_WORDS, "lush", "arid")):
+                match = pattern.search(lowered)
+                if not match:
+                    continue
+                flipped = (key == "avoid") != bool(_negated(lowered, match))
+                said = f"{word}: {text}"
+                bucket = leaning[opposite if flipped else wanted]
+                if said not in bucket:
+                    bucket.append(said)
+    if leaning["arid"] and leaning["lush"]:
+        return {"value": None, "rules": [],
+                "conflict": leaning["arid"] + leaning["lush"]}
+    for value in ("arid", "lush"):
+        if leaning[value]:
+            return {"value": value, "rules": leaning[value], "conflict": []}
+    return {"value": None, "rules": [], "conflict": []}
+
+
+def _rule_wetness_cue(brief: Dict[str, Any], said: Optional[tuple], at: int
+                      ) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, Any]]]:
+    """The Rainfall suggestion the rules make, as a cue or as an echo.
+
+    A cue when the description says nothing about rain; an echo when it
+    does, because one control takes one suggestion and the description is
+    the author's own account of the world. ``said`` is the description's
+    Rainfall claim, ``(start, value, label, evidence)``, when it has one.
+    """
+    field = "climate.wetness"
+    control = THESIS_FIELD_CONTROLS.get(field, "")
+    leaning = rule_wetness(brief)
+    quoted = ", ".join(f"“{rule}”" for rule in leaning["rules"] or leaning["conflict"])
+    if leaning["conflict"]:
+        return None, {"kind": "echo", "field": field, "control": control,
+                      "at": at, "evidence": "; ".join(leaning["conflict"]),
+                      "label": "", "agrees_with": "", "same": False,
+                      "note": f"Your rules lean both drier and wetter ({quoted}), "
+                              "so they suggest no Rainfall."}
+    if not leaning["value"]:
+        return None, None
+    value = leaning["value"]
+    spec = BRIEF_FIELDS[field]
+    label = f"{spec.label}: {spec.option_label(value)}"
+    if said:
+        _start, won_value, won_label, won_evidence = said
+        same = won_value == value
+        note = (f"{quoted} asks for the same Rainfall as “{won_evidence}” in "
+                "your description." if same else
+                f"{quoted} suggests {label}, but your description asks for "
+                f"{won_label} (“{won_evidence}”), so that is the suggestion "
+                "offered. Rainfall is yours to choose.")
+        return None, {"kind": "echo", "field": field, "control": control,
+                      "at": at, "evidence": "; ".join(leaning["rules"]),
+                      "label": label, "agrees_with": won_evidence,
+                      "same": same, "note": note}
+    current = _brief_value(brief, field)
+    return {"kind": "brief", "source": "rules", "at": at, "field": field,
+            "control": control, "value": value, "label": label,
+            "evidence": "; ".join(leaning["rules"]),
+            "rules": list(leaning["rules"]),
+            "current": current, "agrees": current == value}, None
 
 
 def brief_overrides(raw: Optional[Dict[str, Any]]) -> Tuple[str, Dict[str, Any]]:
@@ -2195,10 +2280,23 @@ def compile_brief(raw: Optional[Dict[str, Any]], *, seed: int,
 
 
 def list_starter_briefs() -> List[Dict[str, Any]]:
-    return [{"id": key, "name": ARCHETYPE_NAMES.get(key, value["name"]),
-             "description": value["description"], "brief": starter_brief(key),
-             "example_thesis": EXAMPLE_THESES.get(key, EXAMPLE_THESES["balanced"])}
-            for key, value in PRESETS.items()]
+    """Every preset's starter brief and example thesis.
+
+    ``planet_profile`` names the planet type a planetary preset now is, so
+    "Use an example" can offer that planet's example: keyed on the
+    geography alone it reached nine of the nineteen.
+    """
+    from .planet_classes import alias_for
+    rows = []
+    for key, value in PRESETS.items():
+        alias = alias_for(key) or {}
+        rows.append({
+            "id": key, "name": ARCHETYPE_NAMES.get(key, value["name"]),
+            "description": value["description"], "brief": starter_brief(key),
+            "example_thesis": EXAMPLE_THESES.get(key, EXAMPLE_THESES["balanced"]),
+            "planet_profile": (alias["id"] if alias.get("kind") == "planet_profile"
+                               else None)})
+    return rows
 
 
 # --- the vocabulary, said out loud -----------------------------------------

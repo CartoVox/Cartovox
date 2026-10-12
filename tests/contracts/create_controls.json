@@ -30,6 +30,7 @@
       "brief-mountains": "NESTED:brief-group-land",
       "brief-must-have": "NESTED:brief-tab-limits",
       "brief-name-length": "NESTED:brief-group-languages",
+      "brief-prefer": "NESTED:brief-tab-limits",
       "brief-rivers": "NESTED:brief-group-climate",
       "brief-seasons": "NESTED:brief-group-climate",
       "brief-story-frame": "NESTED:brief-tab-story",

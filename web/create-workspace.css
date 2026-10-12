@@ -1234,6 +1234,13 @@ body.create-workspace-ready {
   color: var(--brass, var(--accent));
 }
 
+/* What the last change of land shape set, under the shape's name. */
+:where(body.create-workspace-ready) #tab-explorer .brief-geography-note {
+  flex: 0 0 auto;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
 :where(body.create-workspace-ready) #tab-explorer .brief-reading-body {
   flex: 1 1 auto;
   min-height: 0;

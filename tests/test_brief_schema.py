@@ -303,7 +303,9 @@ def test_unknown_choices_fall_back_to_the_default_rather_than_being_stored():
 
 def test_rules_are_lists_of_words():
     assert normalize_brief({"must_have": "deserts"})["must_have"] == ["deserts"]
-    assert B.effective_wetness(normalize_brief({"must_have": "deserts"})) == "arid"
+    # One rule, not one per character: it reads as the one word it is.
+    assert B.rule_wetness(normalize_brief({"must_have": "deserts"}))["rules"] == [
+        "Must have: deserts"]
     raw = {"avoid": [1, None, {"rule": 5}, "  ", "polar land",
                      {"rule": "many islands", "priority": "avoid"},
                      {"metric": "island_count", "min": 3, "colour": "red"}]}

@@ -1657,21 +1657,26 @@
               </details>
             </section>
 
-            <!-- Limits: what the world must have and must avoid, counted
-                 where it can be measured. -->
+            <!-- Limits: what the world must have, would rather have, and
+                 must avoid, counted where it can be measured. A Prefer rule
+                 raises a candidate's score and never rules one out. -->
             <section id="brief-section-limits" class="brief-section" role="tabpanel"
                      data-brief-section="limits" aria-labelledby="brief-tab-limits" hidden>
-              <header class="brief-section-head"><h2>Must have &amp; avoid</h2></header>
+              <header class="brief-section-head"><h2>Must have, prefer &amp; avoid</h2></header>
               <div class="brief-columns">
                 <label class="brief-field"><span>Must have</span>
                   <input id="brief-must-have" type="text" placeholder="critical land bridge, northern frontier">
+                </label>
+                <label class="brief-field" title="Raises a world's match score; a world without it is still offered."><span>Prefer</span>
+                  <input id="brief-prefer" type="text" placeholder="many islands, high mountains">
                 </label>
                 <label class="brief-field"><span>Avoid</span>
                   <input id="brief-avoid" type="text" placeholder="deserts, one round blob, too much polar land">
                 </label>
               </div>
               <p class="side-note brief-constraint-note">Counted where measurable:
-                islands, coasts, peaks, polar or tropical land.</p>
+                islands, coasts, peaks, polar or tropical land. Prefer raises a
+                world's score without ruling it out.</p>
             </section>
 
             <!-- Advanced: every setting the preset and the brief resolve to,
@@ -1762,6 +1767,10 @@
               <button type="button" id="header-preset-open"
                       class="composer-button" data-i18n="Loading…">Loading…</button>
             </p>
+            <!-- What the last change of land shape set on the sheet, and
+                 which of the author's own choices it kept (world-brief.js). -->
+            <p id="brief-geography-note" class="side-note brief-geography-note"
+               role="status" aria-live="polite" hidden></p>
             <div class="brief-reading-body create-frame-pane">
               <div id="brief-thesis-reading" class="thesis-reading" aria-live="polite"></div>
               <p class="brief-reading-empty">Your story cues appear here as you write.</p>

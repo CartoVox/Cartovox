@@ -292,6 +292,7 @@
     "id:brief-mountains": "select",
     "id:brief-must-have": "input",
     "id:brief-name-length": "select",
+    "id:brief-prefer": "input",
     "id:brief-rivers": "select",
     "id:brief-seasons": "select",
     "id:brief-story-frame": "select",
@@ -2029,6 +2030,7 @@
     "fantasymap.activeWorldId",
     "fantasymap.candidateWorkspace",
     "fantasymap.pendingEdits.*",
-    "fantasymap.worldBrief"
+    "fantasymap.worldBrief",
+    "fantasymap.worldBriefTouched"
   ]
 }

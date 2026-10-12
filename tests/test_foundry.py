@@ -135,9 +135,12 @@ class StudioQualityGuardTests(unittest.TestCase):
         start = javascript.index("function applyStarter")
         end = javascript.index("function collect", start)
         switcher = javascript[start:end]
-        for field in ("thesis", "story_frame", "must_have", "avoid", "prefer",
-                      "climate_zones"):
-            self.assertIn(f"next.{field} = state.activeBrief.{field}", switcher)
+        # What the author wrote is kept whole; every choice they made is
+        # kept by the touched record, and the rest takes the new geography's
+        # starter values. tests/test_world_brief_module.py runs it.
+        self.assertIn("next.thesis = previous.thesis", switcher)
+        self.assertIn("['must_have', 'prefer', 'avoid', 'climate_zones']", switcher)
+        self.assertIn("touched.forEach", switcher)
         # author_notes was never read by anything and is no longer a field.
         self.assertNotIn("author_notes", switcher)
         with open(os.path.join(root, "web", "create-presets.js"),
@@ -145,7 +148,7 @@ class StudioQualityGuardTests(unittest.TestCase):
             presets = handle.read()
         self.assertGreaterEqual(
             presets.count("applyStarterBrief?.(state.activePreset, false)"), 2)
-        self.assertIn("'brief-thesis', 'brief-must-have', 'brief-avoid'",
+        self.assertIn("'brief-thesis', 'brief-must-have', 'brief-prefer', 'brief-avoid'",
                       javascript)
 
     def test_opening_world_does_not_load_its_recipe_as_pending_overrides(self):

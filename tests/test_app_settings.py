@@ -155,6 +155,12 @@ STATE_OWNERSHIP = {
         "tectonic-director.js", RETAIN, "unsaved authored intent"),
     "fantasymap.worldBrief": (
         "world-brief.js", RETAIN, "the author's brief text"),
+    "fantasymap.worldBriefTouched": (
+        "world-brief.js", RETAIN,
+        "which choices on that brief the author made, so a new land shape "
+        "brings its own values to the rest and never overwrites theirs. It "
+        "travels with the brief: clearing one without the other would hand "
+        "the author's choices to the next geography"),
     "cartovox.worldCanvasDraft": (
         "world-canvas-history.js", RETAIN,
         "the blank-canvas drawing in progress: continents an author raised "
