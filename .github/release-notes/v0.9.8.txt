@@ -1313,6 +1313,9 @@ recorded here before Delta V7 is released.
 
 ## World exploration
 
+- **Check scores have a clear scope.** World overview and Planet Advisor
+  label scores as summaries of available checks. A clear report no longer
+  declares physical plausibility; independent calibration is still required.
 - **States and Counties are map layers.** Find them under Life & settlement
   beside Realm territories. Each colours the saved divisions at its own level,
   with names, borders, places and individual territory filters. The layers

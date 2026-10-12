@@ -61,18 +61,18 @@
   }
 
   function verdictFor(report) {
-    if (!report) return { title: 'Could this world exist?', text: 'Reading the saved fields…', tone: 'pending' };
+    if (!report) return { title: 'What do the checks show?', text: 'Reading the saved fields…', tone: 'pending' };
     const counts = report.counts || {};
     if (report.status === 'attention') {
-      return { tone: 'attention', title: 'Not yet.',
+      return { tone: 'attention', title: 'Checks need attention.',
         text: `${counts.errors || 0} integrity issue${counts.errors === 1 ? '' : 's'} contradict${counts.errors === 1 ? 's' : ''} the rest of the world. Resolve ${counts.errors === 1 ? 'it' : 'them'} before exporting.` };
     }
     if (report.status === 'review') {
-      return { tone: 'review', title: 'Yes, with questions.',
-        text: `Plates, rivers and climate agree; ${counts.warnings || 0} unusual pattern${counts.warnings === 1 ? '' : 's'} deserve${counts.warnings === 1 ? 's' : ''} a look before you commit to ${counts.warnings === 1 ? 'it' : 'them'}.` };
+      return { tone: 'review', title: 'Inspect flagged patterns.',
+        text: `${counts.warnings || 0} unusual pattern${counts.warnings === 1 ? '' : 's'} flagged by the saved checks deserve${counts.warnings === 1 ? 's' : ''} a closer look. Read the findings before accepting the world.` };
     }
-    return { tone: 'healthy', title: 'Yes.',
-      text: 'Plates, rivers, climate and biomes are each consistent with the others. Nothing here contradicts itself.' };
+    return { tone: 'healthy', title: 'No flagged issues.',
+      text: 'The saved report flags no issues in the checks it ran. Physical accuracy requires independent calibration.' };
   }
 
   function groupChecks(report) {
@@ -190,7 +190,7 @@
       const score = report && Number.isFinite(Number(report.score)) ? Number(report.score) : null;
       host.innerHTML = `
         <div class="advisor-verdict is-${escapeHtml(verdict.tone)}">
-          ${score != null ? `<div class="advisor-score" data-tip="A consistency score from the health report: 100 less 18 per integrity issue and 5 per pattern to review."><strong>${score}</strong><small>/100</small></div>` : ''}
+          ${score != null ? `<div class="advisor-score" aria-label="Check score: ${score} out of 100" data-tip="A summary of the available checks: 100 less 18 per integrity issue and 5 per pattern to review. Physical accuracy requires independent calibration."><strong>${score}</strong><small>/100 · check score</small></div>` : ''}
           <p>${escapeHtml(verdict.text)}</p>
         </div>
         <section class="advisor-section">

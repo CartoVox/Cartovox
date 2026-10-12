@@ -1170,7 +1170,7 @@
             || finding.severity === 'question').length;
         const statusLabel = report.status === 'attention' ? 'Needs attention'
           : report.status === 'review' ? 'Review suggested'
-            : independentQuestions ? 'Healthy · questions remain' : 'Healthy';
+            : independentQuestions ? 'No flagged issues · questions remain' : 'No flagged issues';
 
         const checkButton = check => {
           const location = check.location || null;
@@ -1191,9 +1191,10 @@
         return `<details class="simulation-health health-${escapeHtml(report.status || 'healthy')}" ${findings.length ? 'open' : ''}>
           <summary>
             <span><span class="health-kicker">Simulation health</span><strong>${escapeHtml(statusLabel)}</strong></span>
-            <span class="health-score">${value(report.score)}<small>/100</small></span>
+            <span class="health-score" aria-label="Check score: ${value(report.score)} out of 100">${value(report.score)}<small>/100 · check score</small></span>
           </summary>
           <p>${escapeHtml(report.summary || '')}</p>
+          <p class="health-score-scope">The score summarizes the available checks for this save. Physical accuracy requires independent calibration.</p>
           <div class="health-counts">
             <span>${value(counts.errors || 0)} errors</span>
             <span>${value(counts.warnings || 0)} warnings</span>

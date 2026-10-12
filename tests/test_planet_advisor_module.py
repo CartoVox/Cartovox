@@ -39,9 +39,10 @@ def test_the_verdict_follows_the_health_report_status():
         attention:v({status:'attention',counts:{errors:1}})}));
     """)
     assert result["none"]["tone"] == "pending"
-    assert result["healthy"]["title"] == "Yes."
-    assert result["review"]["title"] == "Yes, with questions." and "2 unusual patterns" in result["review"]["text"]
-    assert result["attention"]["title"] == "Not yet." and "1 integrity issue " in result["attention"]["text"]
+    assert result["healthy"]["title"] == "No flagged issues."
+    assert "Physical accuracy requires independent calibration" in result["healthy"]["text"]
+    assert result["review"]["title"] == "Inspect flagged patterns." and "2 unusual patterns" in result["review"]["text"]
+    assert result["attention"]["title"] == "Checks need attention." and "1 integrity issue " in result["attention"]["text"]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required")
