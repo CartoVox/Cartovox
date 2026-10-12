@@ -81,6 +81,24 @@ drawn worlds with rivers too.
 - **Fixed: Find 24 more worlds could repeat a name** the first twelve
   already used, such as a second World P.
 
+- **Place a climate in plain words and see it on the cards.** "A large
+  desert in the center of the continent" was understood, but stayed a
+  suggestion until you pressed Apply, and the candidate cards never drew a
+  placed climate, so a desert you asked for only appeared, if at all, after
+  building. Now:
+  - Must have and Prefer understand a climate in a place ("a large desert
+    in the centre", "jungle in the south", "tundra across the north") and
+    offer to place it, just as your description does. Avoid ("Avoid: a
+    desert in the centre") is checked on each world.
+  - Candidate cards show the climates you placed (a placed desert is drawn
+    as stippled sand), and each card, and the world you build from it,
+    checks how much of the zone really became that climate.
+  - A placed climate lands in the same place on the card and in the built
+    world.
+  - If you press Search candidates before applying what CartoVox read in
+    your description, it asks whether to apply those suggestions first or
+    search without them, and lists each one.
+
 ## Opening Delta V6 worlds
 
 - **Fixed: opening a Delta V6 world for the first time could fail.** A
