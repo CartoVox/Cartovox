@@ -84,6 +84,11 @@ recorded here before Delta V7 is released.
   and icons for its sections. Layout keeps search and its footer in reach
   while presets and panel choices share a scroll area, including when a preset
   preview is open.
+- **The Layout drawer names the new Candidates and Chronicle panels.** View
+  options, Recent searches and Chronicle's Event views are listed as
+  "Candidates: view options", "Candidates: recent searches" and "Chronicle:
+  event views" instead of names made from their internal ids, and the States
+  and Counties maps open through the map library like every other map.
 - **Three new one-click themes.** App settings now offers Abyssal Cartographer
   (deep ocean, cyan and gold), Ember Forge (charcoal, ember and gold), and Sage
   Observatory (parchment, moss and bronze), alongside CartoVox Dark, Parchment
