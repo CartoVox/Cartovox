@@ -1864,6 +1864,9 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- **Political-map dependency coverage.** Render checks distinguish saved
+  picture inputs from hierarchy preparation reads. Geometry and naming edits
+  invalidate their views; publication bookkeeping avoids unrelated redraws.
 - **Linux visual baselines are current again.** All 75 linux-x86_64 screens are
   recorded (21 were stale since 28 September and 54 had never been recorded),
   in a Docker image proved to render as the retired ubuntu-24.04 runner did:

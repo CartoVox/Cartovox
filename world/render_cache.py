@@ -324,6 +324,17 @@ def view_files(view_id: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys(names))
 
 
+def view_preparation_files(view_id: str) -> tuple[str, ...]:
+    """Operational reads used to prepare a view, outside its pixel identity.
+
+    Political hierarchy completion consults the publication guard before any
+    write. Its build IDs, timestamps and phase are not saved image inputs;
+    any completed geometry changes are tracked by view_files instead.
+    """
+    from .upsample import SCALED_VIEW_REGISTRY
+    return tuple((SCALED_VIEW_REGISTRY.get(view_id) or {}).get("preparation_dependencies") or ())
+
+
 def view_records(world_dir: str, view_id: str) -> list:
     from .freshness import source_record
     from .upsample import SCALED_VIEW_REGISTRY

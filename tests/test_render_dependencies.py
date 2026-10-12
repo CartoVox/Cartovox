@@ -1,4 +1,4 @@
-"""Actual registered-view reads must participate in their cache identity."""
+"""Registered reads must declare pixel inputs or operational preparation reads."""
 from dataclasses import replace
 import builtins
 import io
@@ -102,6 +102,7 @@ def test_registered_renderer_reads_only_declared_inputs(rendered_world, view, mo
                 body = handle.read()
         assert body and body.startswith(b'\x89PNG'), view
     # Presentation participates separately through the look token.
-    declared = set(render_cache.view_files(view)) | {'presentation.json'}
+    declared = (set(render_cache.view_files(view))
+                | set(render_cache.view_preparation_files(view)) | {'presentation.json'})
     assert observed <= declared, f'{view} reads undeclared inputs: {sorted(observed - declared)}'
     assert (root / 'world_data.npz').read_bytes() == archive_before

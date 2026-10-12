@@ -275,3 +275,35 @@ def test_newly_declared_sources_invalidate_their_views(world, view, file):
     before = render_cache.view_revision(str(world), view)
     (world / file).write_text('{"changed":true}')
     assert render_cache.view_revision(str(world), view) != before
+
+
+@pytest.mark.parametrize('view,file', [
+    ('states', 'provinces.json'), ('states', 'provinces.npz'),
+    ('counties', 'provinces.json'), ('counties', 'provinces.npz'),
+    ('counties', 'divisions.json'), ('counties', 'divisions.npz'),
+    ('states', 'lore_overrides.json'), ('counties', 'lore_overrides.json'),
+])
+def test_political_saved_sources_invalidate_images(world, view, file):
+    before = render_cache.view_revision(str(world), view)
+    (world / file).write_bytes(b'changed source')
+    assert render_cache.view_revision(str(world), view) != before
+
+
+@pytest.mark.parametrize('view', ['states', 'counties'])
+def test_publication_bookkeeping_does_not_invalidate_political_images(world, view):
+    before = render_cache.view_revision(str(world), view)
+    for phase in ('preparing', 'writing', 'complete'):
+        (world / 'publication_state.json').write_text(json.dumps({
+            'phase': phase, 'build_id': phase, 'started_at': 42,
+        }))
+        assert render_cache.view_revision(str(world), view) == before
+    assert 'publication_state.json' in render_cache.view_preparation_files(view)
+    assert 'publication_state.json' not in render_cache.view_files(view)
+
+
+def test_county_metadata_does_not_invalidate_state_images(world):
+    before = render_cache.view_revision(str(world), 'states')
+    (world / 'divisions.json').write_text('{"levels": []}')
+    assert render_cache.view_revision(str(world), 'states') == before
+    assert 'divisions.json' in render_cache.view_preparation_files('states')
+    assert 'divisions.json' not in render_cache.view_files('states')

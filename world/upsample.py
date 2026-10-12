@@ -882,6 +882,9 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": ("elevation", "land"),
         "required_files": ("provinces.json", "provinces.npz"),
         "cache_dependencies": ("world_lore.json", "lore_overrides.json"),
+        # Legacy hierarchy completion checks these before rendering. They do
+        # not affect the saved state raster or names and are not pixel inputs.
+        "preparation_dependencies": ("divisions.json", "publication_state.json"),
         "primary_field": "political_division", "dynamic_filter": True,
         "computed": "political_divisions", "recipe_version": 1,
     },
@@ -890,6 +893,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": ("elevation", "land"),
         "required_files": ("provinces.json", "provinces.npz", "divisions.json", "divisions.npz"),
         "cache_dependencies": ("world_lore.json", "lore_overrides.json"),
+        "preparation_dependencies": ("publication_state.json",),
         "primary_field": "political_division", "dynamic_filter": True,
         "computed": "political_divisions", "recipe_version": 1,
     },
