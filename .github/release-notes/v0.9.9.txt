@@ -1,0 +1,5 @@
+CartoVox Delta V8 — in development
+
+Delta V8 is the eighth Delta release. Everything below is new or fixed
+since Delta V7, which was shared with invited testers on 12 October 2026.
+This note grows as the work lands.
