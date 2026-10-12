@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import pytest
 
+from e2e.clipped_text import format_rows, scan
 from e2e.test_candidate_choice_flow import BUILD_TIMEOUT, SEARCH_TIMEOUT, whole_search
 
 pytestmark = pytest.mark.e2e
@@ -63,6 +64,8 @@ def test_the_testers_desert_is_applied_searched_shown_built_and_kept(atlas_page)
                      "#search-suggestions-title"):
         assert page.locator(selector).evaluate(
             "el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1"), selector
+    clipped = [row for row in scan(page) if "suggestion" in row["selector"]]
+    assert not clipped, format_rows(clipped)
 
     sent = []
     page.on("request", lambda request: sent.append(request.post_data_json)
@@ -125,4 +128,7 @@ def test_the_testers_desert_is_applied_searched_shown_built_and_kept(atlas_page)
         world.get("stats") or {}).get("climate_zones")
     if zones:
         assert zones["zones"][0]["climate"] == "desert"
-    page.locator(".saved-story-checks").filter(has_text="Placed desert").wait_for()
+    # The world's own summary lists it among the saved-world checks.
+    listed = page.locator(".saved-story-checks li").filter(has_text="Placed desert")
+    listed.first.wait_for(state="attached")
+    assert "Saved-world check" in listed.first.text_content()
