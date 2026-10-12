@@ -147,3 +147,27 @@ def test_a_saved_world_reads_each_season_with_the_annual_means_detail(tmp_path):
     frame_only = classify([_resize_continuous(np.asarray(fields[f"season_{s}_temperature"], float), shape)
                            for s in SEASONS])
     assert (frame_only != saved).any()
+
+
+def test_saved_season_weights_follow_a_deep_time_eras_orbit(tmp_path):
+    """A deep-time era runs the climate under its own orbit (eccentricity,
+    precession) that world_config.json does not carry. Read from the config
+    alone the saved weights were a circular orbit's quarters, so a world built
+    on an era disagreed with its own population reference and every Deep Time
+    start failed publication validation (lore.military_evidence)."""
+    import json
+    from world.config import load_saved_config
+    from world.koppen import SEASONS, _season_weights
+    from world.orbit import fixed_orbital_state, orbital_time_weights
+    saved_config = {"width": 24, "height": 12, "radius_km": 3000.0}
+    (tmp_path / "world_config.json").write_text(json.dumps(saved_config))
+    cfg, _ = load_saved_config(dict(saved_config))
+    era = fixed_orbital_state(cfg, {"age_myr": 80.0, "obliquity_deg": 21.67,
+                                    "eccentricity": 0.02, "precession_deg": 133.9,
+                                    "milankovitch_enabled": True})
+    (tmp_path / "orbital_forcing.json").write_text(json.dumps(
+        {"schema_version": 1, "orbital_state": era.to_dict()}))
+    phases = np.linspace(0.0, 1.0, len(SEASONS), endpoint=False)
+    expected = orbital_time_weights(era, phases)
+    assert np.ptp(expected) > 0.01
+    np.testing.assert_array_equal(_season_weights(str(tmp_path)), expected)

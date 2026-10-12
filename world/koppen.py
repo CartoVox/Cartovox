@@ -101,7 +101,13 @@ def _season_weights(world_dir: str) -> np.ndarray:
         from .orbit import fixed_orbital_state, orbital_time_weights
         cfg, _report = load_saved_config(
             read_json(os.path.join(world_dir, "world_config.json"), {}) or {})
-        orbit = fixed_orbital_state(cfg)
+        # The orbit the climate ran under. A deep-time era brings its own
+        # (eccentricity, precession), which the config does not carry; read
+        # from the config alone, a world built on one disagreed with its own
+        # population reference and failed publication validation.
+        forcing = read_json(os.path.join(world_dir, "orbital_forcing.json"), {})
+        saved = forcing.get("orbital_state") if isinstance(forcing, dict) else None
+        orbit = fixed_orbital_state(cfg, saved if isinstance(saved, dict) else None)
         phases = np.linspace(0.0, 1.0, len(SEASONS), endpoint=False)
         return np.asarray(orbital_time_weights(orbit, phases), dtype=float)
     except (OSError, TypeError, ValueError):
