@@ -507,6 +507,9 @@ FETCH_RE = re.compile(
 FETCH_ALIAS_RE = re.compile(
     r"\b(?:const|let|var)\s+(?P<name>[a-zA-Z_$][\w$]*)\s*=\s*"
     r"(?:[a-zA-Z_$][\w$]*\.)*fetch\s*;")
+EDITOR_REQUEST_RE = re.compile(
+    r"\bthis\.request\(\s*(?P<quote>[`\"'])(?P<url>.*?)(?P=quote)",
+    re.DOTALL)
 OPEN_ALIAS_RE = re.compile(
     r"\b(?:const|let|var)\s+(?P<name>[a-zA-Z_$][\w$]*)\s*=\s*"
     r"context\.(?:openExternal|open)\b")
@@ -518,6 +521,28 @@ SOURCE_RE = re.compile(
 BASE_RE = re.compile(
     r"\b(?:const|let|var)\s+(?P<name>[a-zA-Z_$][\w$]*)\s*=\s*"
     r"(?P<quote>[`\"'])(?P<url>/api/.*?)(?P=quote)", re.DOTALL)
+
+
+def _editor_request_uses_fetch(source: str) -> bool:
+    """Recognize MapEditor's owned transport, not arbitrary request methods.
+
+    The editor retains fetch options while adding lifetime cancellation. Keep
+    its call inventory only when that method still delegates to native fetch.
+    This deliberately is not general JavaScript call-graph inference.
+    """
+    if not re.search(r"\bclass\s+MapEditor\s*\{", source):
+        return False
+    method = re.search(
+        r"^  async request\(\s*(?P<url>[\w$]+)\s*,\s*"
+        r"(?P<options>[\w$]+)\s*=\s*\{\}\s*\)\s*\{"
+        r"(?P<body>.*?)(?=^  (?:async\s+)?[\w$]+\(|\Z)",
+        source, re.MULTILINE | re.DOTALL)
+    if not method:
+        return False
+    return bool(re.search(
+        rf"\bfetch\(\s*{re.escape(method.group('url'))}\s*,\s*"
+        rf"\{{\s*\.\.\.{re.escape(method.group('options'))}\b",
+        method.group('body')))
 
 
 def _normalise_frontend_path(raw: str, bases: dict[str, str]) -> str | None:
@@ -592,6 +617,9 @@ def extract_frontend_actions(web_dir: Path | None = None) -> list[dict[str, Any]
             *( (match, "window.open") for match in alias_opens),
             *( (match, "image.src") for match in SOURCE_RE.finditer(source)),
         ]
+        if path.name == 'editor.js' and _editor_request_uses_fetch(source):
+            matches.extend((match, 'fetch')
+                           for match in EDITOR_REQUEST_RE.finditer(source))
         # Scene and shared-library pages wrap authenticated transport: json's
         # optional second argument is a POST body; request retains fetch options.
         if path.name in ('scene-studio.js', 'scene-hotspots.js', 'scene-views.js', 'render-structure-library.js', 'render-structure-links.js', 'render-artwork-library.js', 'render-style-library.js'):

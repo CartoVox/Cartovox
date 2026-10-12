@@ -211,6 +211,46 @@ def test_an_added_route_is_pinned_with_its_owner_and_a_removed_one_is_not_lost(
 # Inference rules
 # ---------------------------------------------------------------------------
 
+def test_editor_owned_transport_preserves_literal_endpoint_actions(tmp_path):
+    from world.endpoint_contract import extract_frontend_actions
+    (tmp_path / 'editor.js').write_text('''class MapEditor {
+  async request(url, options = {}) {
+    return await fetch(url, { ...options, signal: this.signal });
+  }
+  async select() {
+    await this.request(`/api/worlds/${encodeURIComponent(worldId)}/cell?lat=1`);
+    await this.request('/api/edit-plan', {method: 'POST', body: '{}'});
+    other.request('/api/not-an-editor-transport');
+    request('/api/not-an-editor-method');
+  }
+}''')
+    (tmp_path / 'unrelated.js').write_text("this.request('/api/not-a-fetch');")
+    actions = extract_frontend_actions(tmp_path)
+    assert [row['id'] for row in actions] == [
+        'GET /api/worlds/{world_id}/cell', 'POST /api/edit-plan']
+    assert all(row['transports'] == ['fetch'] for row in actions)
+    assert all(row['sources'][0].startswith('web/editor.js:') for row in actions)
+
+
+def test_editor_request_without_fetch_delegation_is_not_a_transport(tmp_path):
+    from world.endpoint_contract import extract_frontend_actions
+    (tmp_path / 'editor.js').write_text('''class MapEditor {
+  async request(url, options = {}) {
+    return this.localQueue.enqueue(url, options);
+  }
+  async select() {
+    await this.request('/api/not-a-fetch');
+  }
+}''')
+    assert extract_frontend_actions(tmp_path) == []
+
+
+def test_editor_lifecycle_transport_keeps_all_committed_endpoint_calls(decisions):
+    committed = contracts.committed_manifest('endpoints')
+    fresh = contracts.build_endpoints(committed, decisions)
+    assert fresh['frontend_actions'] == committed['frontend_actions']
+    assert not any(key.startswith('frontend_actions/') for key in fresh[contracts.NEEDS])
+
 RULES = {"panels": {"#tool-panel": "NESTED:btn-tool", ".workbench": "MODE:w",
                     "#drawer": "NESTED", "#bench > summary": "NESTED:btn-open"},
          "controls": {"btn-special": "PERSISTENT"}}

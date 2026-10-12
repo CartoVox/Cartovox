@@ -1935,6 +1935,11 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- **Editor API routes remain in the contracts.** The endpoint scanner follows
+  Sculpt's lifecycle-owned request wrapper only when it delegates to fetch.
+  All 13 existing calls remain tracked, with no retirements or waivers.
+  Contract, endpoint and feature-preservation checks passed all 44 tests;
+  generated manifests remain current.
 - **First-use Create guidance.** Focused controller and startup checks cover
   one render owner, initialization without a search, and recovery after
   conflicting checks. Desktop and laptop browser journeys check loaded
