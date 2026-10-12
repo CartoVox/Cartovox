@@ -162,6 +162,104 @@ def test_two_writers_of_one_worlds_divisions_both_finish(tmp_path, monkeypatch, 
     assert not [name for name in os.listdir(tmp_path) if "tmp" in name]
 
 
+@pytest.mark.parametrize("saved_states", [False, True], ids=["undivided", "states-only"])
+def test_a_rename_saved_while_the_first_open_divides_survives(tmp_path, monkeypatch, saved_states):
+    """Opening a world without saved counties divides it on the read path,
+    then rebuilt the Compendium from the lore it had read before dividing --
+    writing that copy back over a rename the author saved meanwhile under the
+    project document lock.
+
+    The world records its routes, as every world built since Delta V7 does.
+    Without them a rename happens to read the lore overlay, which waits for
+    the opening read to finish; with them nothing made the rename wait."""
+    import threading
+    from types import SimpleNamespace
+    from studio_routes.world_mutations import lock_names
+    from world.document_lock import document_lock
+    from world.transport_facts import read_transport_source, write_transport_source
+    path = _saved_world(tmp_path)
+    write_transport_source(str(path), SimpleNamespace(), SimpleNamespace(w=48, h=24, radius_km=6371.0),
+                           json.loads((path / "world_summary.json").read_text())["names"])
+    assert read_transport_source(str(path)) is not None
+    if saved_states:  # a world saved with its states, its counties missing
+        save_lore_overrides(str(path), {"provinces": {"depth": 2}})
+        reapply_to_world(str(path))
+        divisions.remove(str(path))
+        assert provinces.read(str(path)) and divisions.read(str(path)) is None
+    divided, renamed = threading.Event(), threading.Event()
+    opener, errors = [], []
+    original = divisions.geometry_for
+
+    def paused(*args, **kwargs):
+        result = original(*args, **kwargs)
+        if threading.current_thread() is opener[0]:
+            divided.set()  # the opening read is past its read of the lore
+            assert renamed.wait(120)
+        return result
+
+    def open_world():
+        try:
+            political_maps.ensure_saved(str(path))
+        except Exception as exc:
+            errors.append(exc)
+
+    monkeypatch.setattr(divisions, "geometry_for", paused)
+    opener.append(threading.Thread(target=open_world))
+    opener[0].start()
+    assert divided.wait(120)
+    try:
+        with document_lock(str(path)):  # as PATCH /api/worlds/<id>/names saves
+            lock_names(str(path), [{"entity_id": "cities:C1", "selected": "Bellcast"}])
+    finally:
+        renamed.set()
+        opener[0].join(120)
+    assert errors == [] and not opener[0].is_alive()
+    lore = json.loads((path / "world_lore.json").read_text())
+    assert lore["realms"][0]["capital"] == "Bellcast"
+    assert "Westhaven" not in json.dumps(lore["realms"])
+    summary = json.loads((path / "world_summary.json").read_text())
+    assert summary["names"]["cities"]["C1"] == "Bellcast"
+    assert summary["lore"]["realms"][0]["capital"] == "Bellcast"
+    # and the divisions the open was for are saved and in the lore
+    assert lore["provinces"] and divisions.named_rows(str(path))
+    assert (path / "codex/_generated/Divisions.md").is_file()
+
+
+def test_readers_never_see_a_half_written_world_lore(tmp_path):
+    """The Compendium rebuild wrote world_lore.json in place, so a panel
+    reading it meanwhile could find it empty or cut short."""
+    import threading
+    from world.codex import build_codex_vault
+    path = _saved_world(tmp_path)
+    lore = json.loads((path / "world_lore.json").read_text())
+    summary = json.loads((path / "world_summary.json").read_text())
+    # Several megabytes, so writing it in place leaves a window to read in.
+    lore["timeline"] = (lore.get("timeline") or []) + [
+        {"era": f"Age {index}", "events": [{"event": "x" * 400}] * 40} for index in range(120)]
+    build_codex_vault(str(path), lore, summary)
+    done, unreadable, reads = threading.Event(), [], [0]
+
+    def read():
+        while not done.is_set():
+            try:
+                with open(path / "world_lore.json", encoding="utf-8") as handle:
+                    json.load(handle)
+                reads[0] += 1
+            except ValueError as exc:
+                unreadable.append(exc)
+
+    reader = threading.Thread(target=read)
+    reader.start()
+    try:
+        for _ in range(6):
+            build_codex_vault(str(path), lore, summary)
+    finally:
+        done.set()
+        reader.join()
+    assert unreadable == [] and reads[0] > 0
+    assert not [name for name in os.listdir(path) if name.startswith(".tmp-")]
+
+
 @pytest.mark.parametrize("filename,damaged", [
     ("world_lore.json", b"{broken lore"),
     ("world_summary.json", b"{broken summary"),

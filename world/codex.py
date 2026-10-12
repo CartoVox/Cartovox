@@ -184,9 +184,7 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
     write_vault_index(out_dir)
 
     # 10. Save JSON database
-    json_path = os.path.join(out_dir, "world_lore.json")
-    with open(json_path, "w", encoding="utf-8") as f:
-        json.dump(lore, f, indent=2)
+    _write_lore(os.path.join(out_dir, "world_lore.json"), lore)
 
     # 11. Worlds built before the vault was packed on request kept a zipped
     #     second copy beside the folder. It is stale from here on.
@@ -195,6 +193,32 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
         os.remove(legacy_zip)
 
     return codex_dir
+
+
+def _write_lore(path: str, lore: Dict[str, Any]) -> None:
+    """Replace ``world_lore.json`` whole, never truncate it in place.
+
+    The applied lore is read by every panel while the Compendium is drawn,
+    so it is written to a temporary file of its own and renamed over the
+    saved one. The bytes are those ``json.dump(lore, f, indent=2)`` always
+    wrote, so no world's file changes merely by being saved this way.
+    """
+    import tempfile
+    text = json.dumps(lore, indent=2)
+    descriptor, temporary = tempfile.mkstemp(
+        prefix=".tmp-", suffix=".json", dir=os.path.dirname(os.path.abspath(path)))
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
 
 
 LEGACY_VAULT_ZIP = "codex_vault.zip"
@@ -215,10 +239,14 @@ def _rebuild_generated_pages(world_dir: str) -> None:
             return {}
         return value if isinstance(value, dict) else {}
 
-    lore = _read("world_lore.json")
-    if not lore:
-        raise FileNotFoundError("This world has no saved lore to build a vault from.")
-    build_codex_vault(world_dir, lore, _read("world_summary.json"))
+    # The lore is read, extended and written back: hold the lock an author's
+    # edit saves under, so a rename cannot land between the read and the write.
+    from .document_lock import document_lock
+    with document_lock(world_dir):
+        lore = _read("world_lore.json")
+        if not lore:
+            raise FileNotFoundError("This world has no saved lore to build a vault from.")
+        build_codex_vault(world_dir, lore, _read("world_summary.json"))
 
 
 def pack_codex_vault(world_dir: str, target: str | None = None) -> str:
