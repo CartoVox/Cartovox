@@ -62,8 +62,16 @@ def saved_check(root, fields):
             allowance = (np.abs(np.spacing(z.astype(np.float32))).astype(float)
                          + np.abs(np.spacing(depth.astype(np.float32))).astype(float)
                          + np.abs(np.spacing(routing.astype(np.float32))).astype(float) + 1e-6)
-            if (np.any(land & (np.abs(routing - expected) > allowance))
-                    or np.any(land & (routing > filled + allowance))):
+            above = land & (routing > filled + allowance)
+            if above.any() and land.all():
+                # With no ocean the filled potential is seeded at the planet's
+                # lowest cell (hydrography._priority_flood_core), so the lake
+                # standing there is the terminal reservoir no spill bounds
+                # (depression_hierarchy) and rises above that potential.
+                lake_id = np.asarray(fields['lake_id'])
+                seed = filled == filled.min()
+                above &= ~np.isin(lake_id, lake_id[seed & wet])
+            if np.any(land & (np.abs(routing - expected) > allowance)) or above.any():
                 raise ValueError('Settled routing differs from the saved water surface')
         elif not np.array_equal(routing, filled):
             raise ValueError('Remaining-basin routing claims a virtual terrain breach')

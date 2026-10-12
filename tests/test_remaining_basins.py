@@ -118,6 +118,27 @@ def test_empty_claim_cannot_hide_an_existing_physical_depression(tmp_path):
     assert result.status=='error' and 'saved ground' in result.message
 
 
+def test_a_dry_worlds_terminal_lake_may_stand_above_the_filled_potential(tmp_path):
+    """No ocean: the filled potential is seeded at the lowest cell, so the lake
+    there -- the terminal reservoir no spill bounds -- stands above it. Every
+    "No oceans: a dry world" build that held one failed publication with
+    "Settled routing differs from the saved water surface"."""
+    g,cfg,z,_=hollow()
+    land=np.ones(z.shape,bool);z=np.full(z.shape,200.);z[4,4]=120.;z[4,5]=150.
+    model=Hydrology(g,cfg,z,land,np.full(z.shape,1600.),np.full(z.shape,10.)).run()
+    fields={'elevation':z.astype('f4'),'land':land,**model.export_fields()}
+    routing=fields['hydrology_routing_elevation_m'];filled=fields['hydrology_filled_elevation_m']
+    assert int(fields['lake_routing_schema'])==2 and fields['lake_id'][4,4]>=0
+    assert (routing>filled+1.).any()
+    (tmp_path/'hydrology_graph.json').write_text(json.dumps(build_hydrology_graph(model)))
+    (tmp_path/'world_config.json').write_text(json.dumps(asdict(cfg)))
+    assert saved_check(tmp_path,fields).status=='pass'
+    # Any other water above its potential is still refused.
+    assert fields['lake_id'][4,5]>=0
+    fields['lake_id']=fields['lake_id'].copy();fields['lake_id'][4,5]=fields['lake_id'][4,4]+7
+    assert saved_check(tmp_path,fields).status=='error'
+
+
 @pytest.mark.parametrize('kind',['ocean','monotone'])
 def test_true_empty_inventory_is_valid(tmp_path,kind):
     g,cfg,z,land=hollow()
