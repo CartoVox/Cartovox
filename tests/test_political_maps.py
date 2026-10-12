@@ -1,6 +1,7 @@
 """Saved political territories are distinct, filterable catalogue maps."""
 from io import BytesIO
 import json
+import os
 
 import numpy as np
 from PIL import Image
@@ -119,6 +120,46 @@ def test_simultaneous_first_reads_generate_once(tmp_path, monkeypatch):
         list(pool.map(political_maps.ensure_saved, [str(path)] * 4))
     assert len(calls) == 1
     assert dynamic_map_spec(str(path), "counties") is not None
+
+
+@pytest.mark.parametrize("module,raster", [
+    (divisions, {"level2": np.zeros((4, 8), dtype=np.int16)}),
+    (provinces, np.zeros((4, 8), dtype=np.int16)),
+])
+def test_two_writers_of_one_worlds_divisions_both_finish(tmp_path, monkeypatch, module, raster):
+    """The first open of a Delta V6 world divides it on the read path while
+    the app's other reads (the Divisions panel) or an author's rename divide
+    it too. Both used one fixed temporary file, so the slower writer's rename
+    found it already moved and the world failed to open with a 500."""
+    import threading
+    barrier = threading.Barrier(2, timeout=10)
+    original = np.savez_compressed
+
+    def both_written(*args, **kwargs):
+        original(*args, **kwargs)
+        try:
+            barrier.wait()  # each archive is on disk before either is renamed
+        except threading.BrokenBarrierError:
+            pass
+
+    monkeypatch.setattr(np, "savez_compressed", both_written)
+    errors = []
+
+    def write():
+        try:
+            module.write(str(tmp_path), {"schema_version": 1}, raster)
+        except Exception as exc:  # the race surfaced as FileNotFoundError
+            errors.append(exc)
+
+    threads = [threading.Thread(target=write) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert errors == []
+    with np.load(tmp_path / module.RASTER) as saved:
+        assert saved.files
+    assert not [name for name in os.listdir(tmp_path) if "tmp" in name]
 
 
 @pytest.mark.parametrize("filename,damaged", [

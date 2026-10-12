@@ -604,11 +604,11 @@ def apply(rows: Sequence[Mapping[str, Any]], overrides: Any, names: Optional[Map
 # ---------------------------------------------------------------------------
 
 def write(world_dir: str, geometry: Mapping[str, Any], rasters: Mapping[str, np.ndarray]) -> None:
-    from .manifest import atomic_write_json
-    target = os.path.join(world_dir, RASTER)
-    temporary = target + ".tmp.npz"
-    np.savez_compressed(temporary, **{key: np.asarray(value) for key, value in rasters.items()})
-    os.replace(temporary, target)
+    from .manifest import atomic_savez_compressed, atomic_write_json
+    # A temporary file of its own: a read dividing a world for the first time
+    # and an edit dividing it again may write at once.
+    atomic_savez_compressed(os.path.join(world_dir, RASTER),
+                            **{key: np.asarray(value) for key, value in rasters.items()})
     # Machine-read and several megabytes four levels deep: no indentation.
     atomic_write_json(os.path.join(world_dir, FILE), dict(geometry), compact=True)
 

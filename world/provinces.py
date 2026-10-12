@@ -656,11 +656,10 @@ def _read(path: str, default):
 
 
 def write(world_dir: str, geometry: Mapping[str, Any], raster: np.ndarray) -> None:
-    from .manifest import atomic_write_json
-    target = os.path.join(world_dir, RASTER)
-    temporary = target + ".tmp.npz"
-    np.savez_compressed(temporary, province=np.asarray(raster, dtype=np.int16))
-    os.replace(temporary, target)
+    from .manifest import atomic_savez_compressed, atomic_write_json
+    # A temporary file of its own: concurrent writers must not share one.
+    atomic_savez_compressed(os.path.join(world_dir, RASTER),
+                            province=np.asarray(raster, dtype=np.int16))
     atomic_write_json(os.path.join(world_dir, FILE), dict(geometry))
 
 
