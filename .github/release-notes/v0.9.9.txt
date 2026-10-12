@@ -27,6 +27,8 @@ zone rebuilds exactly as it was.
   at the very end of the build, and "No oceans" worlds no longer fail checks
   they never could.
 - **Worlds build faster wherever your computer has memory to spare.**
+- **Tracing a coastline keeps your painted corrections**, and the finish
+  button can use them.
 - **Removing a river no longer stops later rebuilds**, and a world's lore is
   never lost or half-written while it first opens.
 
@@ -63,6 +65,17 @@ zone rebuilds exactly as it was.
   refused; a GeoTIFF in one still imports as a plain heightmap, as before,
   and the report explains why. Files already in longitude and latitude
   import exactly as before.
+
+- **Fixed: tracing a coastline keeps your painted corrections.** Paint
+  land, Paint water and Protect region only corrected the detection
+  preview: Save now did not keep them, closing the window wiped them, and
+  the finish button stayed greyed out ("Draw at least one land outline")
+  because nothing had been traced. Corrections, detection marks and reading
+  settings are now saved with the tracing draft, so Save now, reopening, a
+  reload and Load draft bring them back. "Use detection for tracing" stays
+  in reach while you paint, and the finish button offers "Use corrected
+  coastline" when nothing is traced yet. Closing without using a trace now
+  says so on the import review, and Load draft shows what each draft holds.
 
 ## Create
 
