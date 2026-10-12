@@ -295,6 +295,25 @@ def test_a_river_that_reaches_the_sea_is_never_cut_below_it():
     assert area[24, mouth] > 20 * float(np.median(area[land]))
 
 
+def test_a_river_run_into_the_polar_row_is_not_cut_below_the_sea_across_the_pole():
+    """The routing counts the cells across the pole as neighbours; the river
+    network did not, so a river drawn up to the top row beside a polar sea
+    was cut as a basin's river, 8 m under that sea, and the world failed
+    with the below-sea coastal land error (found by a fuzzed sweep)."""
+    from world.sphere import Grid
+    from world.surface_water_boundary import surface_heads
+    width, height = 36, 18
+    yy, _xx = np.mgrid[0:height, 0:width]
+    land = np.ones((height, width), dtype=bool)
+    land[0:3, 14:32] = False
+    elevation = np.where(land, 2.0 + yy * 40.0, -800.0)
+    river = [{"points": [[5.5 / width * 360 - 180, 90 - (row + 0.5) / height * 180]
+                         for row in range(12, -1, -1)]}]
+    report = author_rivers.force_channels(elevation, land, river, sea_level_m=0.0)
+    assert report["coast_cells_held_at_sea_level"] >= 1
+    surface_heads(Grid(width, height, 100.), elevation, land)
+
+
 def test_a_river_may_cut_a_valley_through_a_peak_but_not_delete_it():
     """The bound is on the corridor too, not only on the channel.
 
