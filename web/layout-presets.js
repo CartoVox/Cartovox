@@ -158,6 +158,7 @@
     'region:notes-inbox-panel': 'Compendium: phone notes inbox',
     'region:lore-editor': 'Lore editor',
     'region:chronicle-heading': 'Chronicle heading',
+    'region:chronicle-date-views': 'Chronicle: event views',
     // Library.
     'region:gallery-heading': 'Map gallery heading',
   });
