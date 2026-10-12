@@ -263,6 +263,24 @@ def test_what_still_has_meaning_without_a_world_ocean_is_kept():
         assert evaluate_brief_contract(brief, metrics())['left_out'] is None
 
 
+def test_what_the_search_checks_on_describe_is_the_searchs_own_plan():
+    """The reading listed the land shape's checks but not the planet's, so
+    an Ice age's "ground for ice sheets" was checked on every card and never
+    named on Describe; with no world ocean it can be the only check left."""
+    for brief, planet in ((starter_brief('balanced'), 'glaciated'),
+                          (_no_ocean('balanced', 'dry'), 'glaciated'),
+                          (_no_ocean('equatorial_belt', 'inland'), 'tropical'),
+                          (starter_brief('rifted'), 'earthlike')):
+        reading = read_thesis('', brief, planet_profile=planet)['search_contract']
+        plan = describe_brief_contract(brief, planet)
+        assert reading['topology_checks'] == plan['topology_checks']
+        assert reading['left_out'] == plan['left_out']
+    labels = [c['label'] for c in read_thesis('', _no_ocean('balanced', 'dry'),
+                                              planet_profile='glaciated')
+              ['search_contract']['topology_checks']]
+    assert labels == ['High-latitude land for ice sheets']
+
+
 def test_an_empty_contract_is_a_match_not_a_miss():
     contract = evaluate_brief_contract(_no_ocean('balanced', 'dry'), ONE_MASS['dry'])
     assert contract['checks'] == []

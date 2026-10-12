@@ -1527,7 +1527,10 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         "advice": advice,
         "unsupported": unsupported,
         "echoes": sorted(echoes, key=lambda echo: echo["at"]),
-        "search_contract": describe_brief_contract(brief),
+        # The planet chosen brings its own checks (an Ice age's ground for
+        # its ice sheets): "What the search checks" lists the ones the
+        # search makes, which used to leave them out.
+        "search_contract": describe_brief_contract(brief, planet_profile),
         # Two channels, and an author who does not know there are two reads
         # the fuzzy one as the whole product. A tester put it exactly right:
         # the thesis feels like "a mass of connected feelings" rather than
