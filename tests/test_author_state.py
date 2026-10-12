@@ -367,7 +367,9 @@ class SideEffectProtectionTests(unittest.TestCase):
         # inside it: this test is about the order of operations, and a copy
         # edit to the dialog's prose should not be able to fail it.
         confirm_at = apply.index("app.requestConfirmation?.({")
-        request_at = apply.index("fetch(`/api/worlds/${worldId}/resimulate`")
+        # Anchored on the URL: 62c29942 routed the call through the editor's
+        # own this.request(), and the order is what this test is about.
+        request_at = apply.index("`/api/worlds/${worldId}/resimulate`")
         success_at = apply.index("onComplete:")
         clear_at = apply.index("window.mapEditor.clearPersisted();")
         self.assertLess(confirm_at, request_at)

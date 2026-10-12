@@ -768,7 +768,7 @@ class GenerationIntegrationTests(unittest.TestCase):
         server += (REPO / 'world' / 'job_runners.py').read_text(encoding='utf-8')
         self.assertIn('data-confirm-import', workshop)
         self.assertIn('interpretation.confirmed = true', workshop)
-        self.assertIn('terrainImportUpload.interpretation?.confirmed', workshop)
+        self.assertIn('terrainImportUpload?.interpretation?.confirmed', workshop)
         result = run_app_section('create-drawing', """
           let config;const calls=[];
           window.AtlasImportWorkshop={create:options=>{config=options;return {};}};

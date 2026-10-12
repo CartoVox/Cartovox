@@ -65,6 +65,10 @@ class FeedbackFeatureTests(unittest.TestCase):
             )
             with patch("world.paths.worlds_root", lambda: Path(root)):
                 handler = studio.StudioHandler.__new__(studio.StudioHandler)
+                # A request has a method and a server since 1f8a6206 checks
+                # the desktop window key, as the other handler tests set.
+                handler.command = "GET"
+                handler.server = SimpleNamespace(atlas_window_key="")
                 handler.path = "/api/worlds/world_test/cell?lat=0&lon=0"
                 captured = {}
                 handler._send_json = lambda data, status=200: captured.update(
