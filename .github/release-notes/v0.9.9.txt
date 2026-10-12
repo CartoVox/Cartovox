@@ -198,3 +198,9 @@ zone rebuilds exactly as it was.
   font and C++ libraries, and draws with your system's OpenGL.
   `check-runtime.sh` names any system library that is missing and what to
   install, and both Linux downloads are a little smaller.
+- **Fixed: a black window on Linux desktops that prefer Vulkan.** Some
+  desktops ask every Qt app to draw with Vulkan, and CartoVox's map and
+  panels come from a web view that draws with OpenGL, so the window opened
+  black ("Backend texture is not a Vulkan texture"). CartoVox now always
+  draws its window with OpenGL, and uses your system's own X11 library,
+  which removes the "Xlib is not thread-safe" warning.
