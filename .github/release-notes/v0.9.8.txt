@@ -1086,6 +1086,26 @@ recorded here before Delta V7 is released.
 
 ## Create
 
+- **Every land shape checks for what makes it that shape.** Rifted, Drowned,
+  Fjordland and Equatorial belt were judged as Balanced worlds, so most
+  rifted candidates showed a 0% miss. A Rifted world now needs the one great
+  continent its rift tears through, a Drowned world shallow seas covering at
+  least 30% as much as its land, a Fjordland a coast complexity of 48 or
+  more, and an Equatorial belt at least 45% of its land in the tropics with
+  at most 12% beyond 55°. Ice age planets ask for at least 8% of their land
+  beyond 55° again, and Lush and warm planets at least 35% in the tropics.
+- **"Best brief match" puts the safest matches first.** Candidates that pass
+  the same checks are ordered by how far their figures sit from each limit,
+  measured against how much that figure moves between the card and the
+  built world, a must-have counting twice a preference. It used to put the
+  most ragged coastline first; checks now change answer at the build about a
+  third less often.
+- **An inland sea is asked for, not assumed.** "An inland sea" and the Inland
+  sea shape ask for 3 million km² of enclosed sea instead of 0.35, which
+  every world has, and Twin hemispheres prefers its continents at least 120°
+  apart. A coast kept unbroken ("Avoid: broken coast", "no fjords") is left
+  to you, as a smooth coast already was: a coastline reads far more broken
+  at the detail a world is built at than on its card.
 - **Rules no longer change your rainfall behind your back.** "Avoid: jungles"
   or "Must have: a great desert" used to make the world drier or wetter while
   Rainfall still said Earth-like. The rules leave Rainfall alone now, and the
