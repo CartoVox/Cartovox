@@ -16,6 +16,9 @@ recorded here before Delta V7 is released.
   Event views, leaving the map and era controls easier to reach.
 - **A prominent Library resume card.** The large world preview remains the
   Library's focal point, with World details visible beside it.
+- **One World Library layout at every size.** Saved worlds always use the
+  map-first card grid, including one to three worlds. The former wide rows
+  and their letterboxed thumbnails are removed.
 - **Cleaner writing and studio controls.** Manuscript has one Trash action
   in its visible tool tabs, with the count retained. Scene Studio groups
   zoom and plan/isometric controls in one canvas bar. Settlement generation

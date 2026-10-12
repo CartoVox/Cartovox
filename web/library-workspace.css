@@ -170,7 +170,7 @@
 #app .library-actions .btn:hover .icon { color: var(--accent); }
 
 /* --- the shelf -------------------------------------------------------------- */
-/* Project actions and metadata stay with their cards in both rows and grids. */
+/* Project actions and metadata stay with their cards. */
 #app .world-card .card-activity { margin: 0; font-size: var(--text-sm); color: var(--ink-2); }
 #app .world-card .card-activity time { font-family: var(--mono); font-size: var(--text-xs); color: var(--ink-3); }
 #app .world-card .card-details {
@@ -359,15 +359,6 @@
 #app .library-shelf-tools > .text-btn { min-height: var(--control-h); }
 #app .library-shelf-status { align-self: center; color: var(--ink-3); font-size: var(--text-xs); }
 #app #archive-grid > .empty-state { grid-column: 1 / -1; }
-#app #tab-archive[data-library-size="small"] #archive-grid { grid-template-columns: minmax(0, 1fr); }
-#app #tab-archive[data-library-size="small"] .world-card { display: grid; grid-template-columns: 160px minmax(0, 1fr); }
-#app #tab-archive[data-library-size="small"] .world-card .card-media { width: 100%; min-width: 0; height: 100%; min-height: 120px; aspect-ratio: auto; }
-#app #tab-archive[data-library-size="small"] .card-media-open { height: 100%; aspect-ratio: auto; }
-#app #tab-archive[data-library-size="small"] .card-media-open img { object-fit: contain; }
-#app #tab-archive[data-library-size="small"] .card-media.has-book-cover .ms-cover {
-  height: min(176px, calc(100cqh - 36px), calc((100cqw - 36px) * 1.5));
-}
-#app #tab-archive[data-library-size="small"] .world-card .card-actions { max-width: 320px; }
 }
 
 @media (max-width: 899px) {
@@ -381,6 +372,5 @@
   #app .home-hero.is-compact .home-start-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #app .home-hero.is-compact .home-start-card { grid-template-columns: 20px minmax(0, 1fr); padding: var(--space-2); }
   #app .home-hero.is-compact .home-start-card::after { display: none; }
-  #app #tab-archive[data-library-size="small"] .world-card { grid-template-columns: 96px minmax(0, 1fr); }
 }
 }

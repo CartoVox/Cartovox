@@ -7,7 +7,7 @@ from playwright.sync_api import expect
 pytestmark = pytest.mark.e2e
 
 
-@pytest.mark.parametrize('count', [1, 3, 12])
+@pytest.mark.parametrize('count', [1, 3, 4, 12])
 @pytest.mark.parametrize('appearance', [('cartovox-dark', 'comfortable', 1),
                                         ('parchment-light', 'compact', 1.25)])
 def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, count, appearance):
@@ -41,7 +41,7 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     atlas_page.reload()
     cards = page.locator('#archive-grid .world-card')
     expect(cards).to_have_count(count)
-    expect(page.locator('#tab-archive')).to_have_attribute('data-library-size', 'small' if count <= 3 else 'collection')
+    expect(page.locator('#tab-archive')).to_have_attribute('data-library-size', 'collection')
     assert page.locator('.home-start-actions button').count() == 4
     assert page.locator('.home-hero').bounding_box()['y'] < cards.first.bounding_box()['y']
     # The author's visual feedback puts a large world image first. Browsing
@@ -49,12 +49,16 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     media = page.locator('.library-continue-media').bounding_box()
     assert media['width'] >= (450 if atlas_page.viewport['width'] >= 900 else 250)
     assert media['height'] >= (225 if atlas_page.viewport['width'] >= 900 else 120)
-    if count <= 3:
-        assert page.locator('#archive-grid .world-card:not(.world-card-pending)').first.evaluate('''el => {
-          const media = el.querySelector('.card-media').getBoundingClientRect();
-          const body = el.querySelector('.card-body').getBoundingClientRect();
-          return media.right <= body.left + 1;
-        }''')
+    # One to three worlds use the same image-first cards as a full shelf;
+    # map thumbnails fill their 2:1 frame without the old row's letterbox.
+    assert page.locator('#archive-grid .world-card:not(.world-card-pending)').first.evaluate('''el => {
+      const media = el.querySelector('.card-media').getBoundingClientRect();
+      const image = el.querySelector('.card-media img').getBoundingClientRect();
+      const body = el.querySelector('.card-body').getBoundingClientRect();
+      return media.bottom <= body.top + 1
+        && Math.abs(media.width / media.height - 2) < .02
+        && Math.abs(image.height - media.height) <= 1;
+    }''')
     if count > 1:
         assert page.locator('.world-card-progress').evaluate('''el => {
           const box = el.getBoundingClientRect(), media = el.parentElement.getBoundingClientRect();
@@ -76,6 +80,7 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     expect(cards).to_have_count((count + 1) // 2)
     page.locator('#library-search').fill('elan 700')
     expect(cards).to_have_count(1)
+    expect(page.locator('#tab-archive')).to_have_attribute('data-library-size', 'collection')
     assert 'Élan Coast' in cards.first.inner_text()
     page.locator('#library-search').fill('no match here')
     expect(cards).to_have_count(0)

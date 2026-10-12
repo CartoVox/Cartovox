@@ -319,8 +319,8 @@
       wireThumbFallbacks(section);
     }
 
-    /* Creation stays above the shelf. Small libraries use project rows;
-       collections use cards. World details stay visible beside the map. */
+    /* Creation stays above the shelf. Every saved world uses the same card
+       grid. World details stay visible beside the large resume map. */
     function arrangeLibrary(worlds) {
       const tab = doc?.getElementById?.('tab-archive');
       const page = tab?.querySelector?.('.page');
@@ -330,7 +330,7 @@
       if (!tab || !page || !hero || !head || !trash) return;
       const returning = (worlds || []).length > 0;
       tab.classList.toggle('is-returning', returning);
-      tab.dataset.librarySize = !returning ? 'empty' : worlds.length <= 3 ? 'small' : 'collection';
+      tab.dataset.librarySize = returning ? 'collection' : 'empty';
       hero.classList.toggle('is-compact', returning);
       hero.setAttribute('aria-labelledby', returning ? 'home-start-title' : 'home-heading');
       const anchor = head;
