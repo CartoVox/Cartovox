@@ -265,8 +265,9 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
 
     ``expert_overrides``, ``planet_profile`` and ``tectonic_intent`` are the
     build's own structural inputs (:mod:`world.generation_inputs`): the
-    planet's settings with the Advanced changes on top, the planet chosen,
-    and the tectonic drawing as the request sent it. Every card is drawn from them, and
+    Advanced changes, the planet chosen (composed under the brief by
+    :mod:`world.composition`), and the tectonic drawing as the request sent
+    it. Every card is drawn from them, and
     stamped with their hash, so the build of a card is the world it showed.
     The planet chosen also brings its own checks (an Ice age needs ground
     for its ice sheets; metrics._PLANET_ROWS).

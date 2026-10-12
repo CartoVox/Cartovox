@@ -533,6 +533,13 @@ RENAMED: dict[str, tuple[str, str]] = {
     "data:button:data-theme-picker-close=": (
         "data:button:data-panel-close=;data-theme-picker-close=",
         "Delta V5 panel contract: the colour picker's x is marked as its panel close."),
+    # The app's call only: GET /api/config stays as the bare preset's schema.
+    "GET /api/config": (
+        "POST /api/config",
+        "Brief composition (2026-10-11): the Advanced sheet starts from the land "
+        "shape, planet type and brief composed (world/composition.py), with who "
+        "set each value, so it sends the brief and planet rather than a preset "
+        "name in the query string."),
 }
 
 #: identity -> why it was retired rather than replaced. Identities that were

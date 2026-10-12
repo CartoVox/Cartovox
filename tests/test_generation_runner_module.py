@@ -111,7 +111,9 @@ def test_start_preserves_recipe_before_exact_request_and_hands_off_to_poller():
     assert request["body"] == {
         "seed": 0, "preset": "archipelago", "atlas": True,
         "atlas_options": {"quality": "publication", "include_world": True},
-        "tier": "quick", "overrides": {"rain": 2, "orbit": 3},
+        # The Advanced changes alone: the planet is sent as itself and
+        # composed under the brief on the server (world/composition.py).
+        "tier": "quick", "overrides": {"rain": 2},
         "memory_profile": "standard",
         "brief": {"thesis": "A divided sea"},
         "planet_profile": "glaciated",
@@ -127,7 +129,7 @@ def test_start_preserves_recipe_before_exact_request_and_hands_off_to_poller():
     assert result["state"]["rememberedRecipe"] == {"id": "auto"}
     assert result["seed"] == "0"
     assert "selected deep-time era" in result["subtitle"]
-    assert "2 custom settings" in result["subtitle"]
+    assert "1 custom setting ·" in result["subtitle"]
     assert result["modal"] == "loading"
     assert result["cancelHidden"] is False
     assert result["timerCount"] == 2

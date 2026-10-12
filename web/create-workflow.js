@@ -216,16 +216,17 @@
      progressive job, the 24 variations, every preview and the build all
      send exactly these four fields, made here, so a card is drawn from the
      inputs its build will be given (world/generation_inputs.py reads them).
-     The planet's settings go down first and the author's Advanced changes
-     on top, as the build has always composed them. */
+     `overrides` are the author's Advanced changes alone. The planet is sent
+     as itself and composed on the server under the brief's choices
+     (world/composition.py); its settings used to ride here, after the
+     brief, and silently beat the author's explicit choices. */
   function generationInputs(parts = {}) {
     const object = value => (value && typeof value === 'object' && !Array.isArray(value)
       ? value : null);
     const profile = parts.planetProfile;
     return {
       brief: object(parts.brief),
-      overrides: { ...(object(parts.planetOverrides) || {}),
-        ...(object(parts.settingsOverrides) || {}) },
+      overrides: { ...(object(parts.settingsOverrides) || {}) },
       planet_profile: typeof profile === 'string' && profile ? profile : null,
       tectonic_intent: object(parts.tectonicIntent),
     };

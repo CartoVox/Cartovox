@@ -67,14 +67,20 @@ def test_recipe_selection_resolves_to_real_preset_and_unknown_values_are_dropped
           choices:[{value:'calm',label:'Calm'},{value:'wild',label:'Wild'}]}]}]};
       const controller=settingsModule.create({...base,
         readRecipes:()=>[{id:'recipe-7',preset:'islands'}],
-        fetch:async(url,options)=>{calls.push([url,options?.method||'GET']);
+        compositionInputs:()=>({brief:{climate:{temperature:'warm'}},planet_profile:'thin_cold'}),
+        fetch:async(url,options)=>{calls.push([url,options?.method||'GET',
+          options?.body ? JSON.parse(options.body) : null]);
           return url.startsWith('/api/config')
             ? {ok:true,json:async()=>schema}:{ok:false,json:async()=>({})};}});
       await controller.loadSettingsSchema({values:{count:7,retired:99}});
       await Promise.resolve();
       process.stdout.write(JSON.stringify({calls,state,html:body.innerHTML}));
     """)
-    assert result["calls"][0] == ["/api/config?preset=islands", "GET"]
+    # The sheet starts from the composed values: the preset, the brief and
+    # the planet type (POST /api/config, world/composition.py).
+    assert result["calls"][0] == ["/api/config", "POST", {
+        "preset": "islands", "brief": {"climate": {"temperature": "warm"}},
+        "planet_profile": "thin_cold"}]
     assert result["state"]["settingsPreset"] == "islands"
     assert result["state"]["settingsValues"] == {"count": 7, "mode": "calm"}
     assert 'data-type="str"' in result["html"]

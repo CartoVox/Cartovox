@@ -124,10 +124,32 @@ def test_the_brief_choices_are_the_choices_the_engine_accepts():
         assert set(BRIEF_FIELDS[path].values) == {
             value for value, _label in SETTING_CHOICES[setting]}, path
     assert set(BRIEF_FIELDS["story_frame"].values) == set(B.STORY_FRAME_OVERRIDES)
-    assert set(BRIEF_FIELDS["geology.coasts"].values) - {"varied"} == set(B.COAST_OVERRIDES)
+    assert set(BRIEF_FIELDS["geology.coasts"].values) - {B.AUTO} == set(B.COAST_OVERRIDES)
     assert set(BRIEF_FIELDS["climate.forests"].values) - {"natural"} == set(B.FOREST_COVER)
     assert set(BRIEF_FIELDS["topology.archetype"].values) == set(PRESETS)
-    assert set(BRIEF_FIELDS["topology.land_fraction"].values) == set(LAND_BANDS)
+    assert set(BRIEF_FIELDS["topology.land_fraction"].values) - {B.AUTO} == set(LAND_BANDS)
+
+
+def test_every_graded_control_has_a_neutral_middle_and_steps_for_the_rest():
+    """A graded control's default asks for nothing; every other choice is a
+    step (or, for Land coverage, a target)."""
+    graded = [field for field in BRIEF_SCHEMA if field.graded]
+    assert {field.path for field in graded} == {
+        "topology.land_fraction", "geology.age", "geology.coasts",
+        "geology.mountains", "climate.temperature", "climate.wetness",
+        "climate.seasonality", "climate.forests", "hydrology.great_rivers"}
+    for field in graded:
+        neutral = AUTO_OF.get(field.path, B.AUTO)
+        assert neutral in field.values, field.path
+        if field.path == "topology.land_fraction":
+            assert field.default is None
+            continue
+        assert field.default == neutral, field.path
+        if field.path in B.GRADED_STEPS:
+            assert set(B.GRADED_STEPS[field.path]) == set(field.values) - {neutral}, field.path
+
+
+AUTO_OF = {"climate.forests": "natural"}
 
 
 def test_every_brief_menu_offers_exactly_the_schema_choices():
@@ -199,10 +221,29 @@ def test_every_starter_uses_only_offered_choices_and_builds(archetype):
 def test_the_two_starters_that_used_unoffered_words_now_say_what_they_meant():
     assert starter_brief("drowned")["geology"]["mountains"] == "subtle"
     assert brief_overrides(starter_brief("drowned"))[1]["relief_scale"] == 0.78
-    assert starter_brief("dim_star")["climate"]["seasonality"] == "gentle"
-    # The preset's own tilt, so the planet is the one it always was.
-    assert brief_overrides(starter_brief("dim_star"))[1]["axial_tilt_deg"] \
-        == PRESETS["dim_star"]["config"]["axial_tilt_deg"]
+    # The dim star's little tilt is its preset's own: its starter leaves
+    # Seasons on the planet rather than stepping Gentle off a tilt that is
+    # gentle already.
+    assert starter_brief("dim_star")["climate"]["seasonality"] == B.AUTO
+    assert "axial_tilt_deg" not in brief_overrides(starter_brief("dim_star"))[1]
+
+
+@pytest.mark.parametrize("archetype", list(PRESETS))
+def test_no_starter_asks_its_preset_for_what_the_preset_already_is(archetype):
+    """Starters were written as absolutes. Read as steps, Cold on the ice age,
+    Warm and Lush on the tropics, Drowned on the drowned interior and Gentle
+    on the dim star would each have made the world twice what its preset is;
+    and a land band beside the preset's own share replaced it."""
+    brief = starter_brief(archetype)
+    assert brief["topology"]["land_fraction"] is None
+    preset = PRESETS[archetype]["config"]
+    stepped = {name for path, choices in B.GRADED_STEPS.items()
+               for choice, steps in choices.items()
+               for name in steps
+               if (B._brief_value(brief, path) == choice
+                   or (path == "climate.wetness"
+                       and B.effective_wetness(brief) == choice))}
+    assert not stepped & set(preset), (archetype, stepped & set(preset))
 
 
 def test_every_thesis_cue_and_its_opposite_is_an_offered_choice():
@@ -295,7 +336,7 @@ def test_unknown_choices_fall_back_to_the_default_rather_than_being_stored():
     brief = normalize_brief({"climate": {"temperature": "boiling"},
                              "story_frame": "space_opera",
                              "naming": {"max_syllables": "four"}})
-    assert brief["climate"]["temperature"] == "temperate"
+    assert brief["climate"]["temperature"] == B.AUTO
     assert brief["story_frame"] == "epic"
     assert brief["naming"]["max_syllables"] == 4
     assert normalize_brief({"naming": {"max_syllables": "5"}})["naming"]["max_syllables"] == 5

@@ -65,7 +65,9 @@
     /* The Land coverage bands as shares of the surface, and the edges that
        read a saved range back into one. world/brief.py (LAND_BANDS,
        _land_band) is the definition; tests/test_brief_schema.py pins this
-       copy to it. */
+       copy to it. A band is a target; no range at all ('auto', the
+       default) leaves the share to the land shape and planet. */
+    const LAND_AUTO = 'auto';
     const LAND_BANDS = Object.freeze({
       low: Object.freeze([0.18, 0.27]),
       balanced: Object.freeze([0.26, 0.36]),
@@ -76,6 +78,7 @@
     });
 
     function landBand(range) {
+      if (range == null || range === LAND_AUTO) return LAND_AUTO;
       const middle = (Number(range?.[0]) + Number(range?.[1])) / 2;
       if (!Number.isFinite(middle)) return 'balanced';
       if (middle >= 0.995) return 'dry';
@@ -421,9 +424,16 @@
         if (!brief) return;
         // Dynamic language options must exist before restoring selections.
         context.prepareOptions?.(brief);
-        const set = (id, value) => {
+        /* A saved brief can hold a choice a menu no longer offers (the
+           graded controls' middles were renamed "auto" in brief schema 3);
+           it reads as the menu's default rather than as a blank control. */
+        const set = (id, value, fallback) => {
           const node = doc.getElementById?.(id);
-          if (node && value != null) node.value = value;
+          if (!node || value == null) return;
+          const options = node.options ? Array.from(node.options) : [];
+          node.value = fallback !== undefined && options.length
+            && !options.some(option => option.value === String(value))
+            ? fallback : value;
         };
         const setMany = (id, values) => {
           const selected = new Set(values || []);
@@ -435,16 +445,17 @@
         };
         set('brief-thesis', brief.thesis || '');
         set('brief-story-frame', brief.story_frame || 'epic');
-        set('brief-geology-age', brief.geology?.age || 'mature');
-        set('brief-coasts', brief.geology?.coasts || 'varied');
-        set('brief-land', landBand(brief.topology?.land_fraction
-          || LAND_BANDS.balanced));
-        set('brief-mountains', brief.geology?.mountains || 'prominent');
-        set('brief-temperature', brief.climate?.temperature || 'temperate');
-        set('brief-wetness', brief.climate?.wetness || 'varied');
-        set('brief-seasons', brief.climate?.seasonality || 'varied');
-        set('brief-rivers', brief.hydrology?.great_rivers || 'several');
-        set('brief-forests', brief.climate?.forests || 'natural');
+        // The graded controls' default is their middle: "auto", as the land
+        // shape and planet make it (world/brief.py GRADED_STEPS).
+        set('brief-geology-age', brief.geology?.age || 'auto', 'auto');
+        set('brief-coasts', brief.geology?.coasts || 'auto', 'auto');
+        set('brief-land', landBand(brief.topology?.land_fraction), LAND_AUTO);
+        set('brief-mountains', brief.geology?.mountains || 'auto', 'auto');
+        set('brief-temperature', brief.climate?.temperature || 'auto', 'auto');
+        set('brief-wetness', brief.climate?.wetness || 'auto', 'auto');
+        set('brief-seasons', brief.climate?.seasonality || 'auto', 'auto');
+        set('brief-rivers', brief.hydrology?.great_rivers || 'auto', 'auto');
+        set('brief-forests', brief.climate?.forests || 'natural', 'natural');
         /* One select answers two questions (Realms & settlements): how many
            towns, and whose realms. "Only the realms I draw" is written
            after a colon so the density keeps its own value in the brief. */
@@ -485,6 +496,8 @@
         // Restoring or applying a brief changes Create's next step just as
         // typing one does; keep the contract and primary action in sync.
         renderContract();
+        // ... and where the Advanced settings start.
+        context.onBriefChanged?.(state.activeBrief);
         if (initialized) scheduleReading();
       }
 
@@ -516,8 +529,10 @@
         });
         setPath(next, 'naming.tongues', previous.naming?.tongues || []);
         // So does every choice the author made. Everything else takes the
-        // new geography's own starter value, so Fjordland brings its fjords
-        // to a sheet that has been open since Balanced.
+        // new geography's own starter value, so the Drowned interior brings
+        // its low, subtle mountains to a sheet that has been open since
+        // Balanced. (Starters ask only for what their preset does not
+        // already carry: world/brief.py starter_brief.)
         touched.forEach(id => (CONTROL_FIELDS[id] || []).forEach(path => {
           const value = getPath(previous, path);
           if (value !== undefined) setPath(next, path, value);
@@ -584,13 +599,15 @@
            on this page, and the two that other parts of Create keep in the
            brief (the tongues and the placed climates). Anything else an
            older brief carried is not part of one any more. */
+        const land = LAND_BANDS[val('brief-land')];
         state.activeBrief = {
-          schema_version: 2,
+          schema_version: 3,
           thesis: val('brief-thesis'),
           story_frame: val('brief-story-frame') || 'epic',
           topology: {
             archetype: state.activePreset,
-            land_fraction: [...(LAND_BANDS[val('brief-land')] || LAND_BANDS.balanced)],
+            // A band is a target; its default asks for no share at all.
+            land_fraction: land ? [...land] : null,
           },
           geology: {
             age: val('brief-geology-age'),
@@ -639,6 +656,7 @@
         save();
         renderGroupSummaries();
         renderContract();
+        context.onBriefChanged?.(state.activeBrief);
         return state.activeBrief;
       }
 
@@ -787,6 +805,33 @@
         restore();
       }
 
+      /* Which of the land shape, the planet type, the brief or Advanced set
+         each graded value (world/composition.py): "Rainfall 340 mm a year —
+         set by Thin air, cold desert", "… — Warm, on top of …". A planet
+         fills only what the brief leaves on its middle; a choice moves it a
+         step. Filled dots are the author's own. */
+      function compositionMarkup(data) {
+        const composition = data.composition || {};
+        const rows = composition.rows || [];
+        if (!rows.length) return '';
+        const counts = composition.counts || {};
+        const yours = (counts.brief || 0) + (counts.advanced || 0);
+        const planet = counts.planet || 0;
+        const summary = [
+          planet && composition.planet ? `${planet} from ${composition.planet}` : '',
+          yours ? `${yours} from your choices` : '',
+        ].filter(Boolean).join(' · ');
+        return `
+          <details class="thesis-composition"${foldAttr('composition', false)}>
+            <summary><strong>Where the numbers come from</strong>${
+              summary ? ` · ${escapeHtml(summary)}` : ''}</summary>
+            <ul class="thesis-checklist">${rows.map(row => `<li class="${
+              row.layer === 'brief' || row.layer === 'advanced' ? 'is-yours' : 'is-world'}"
+              data-composition-field="${escapeHtml(row.field)}">${
+              escapeHtml(row.text)}</li>`).join('')}</ul>
+          </details>`;
+      }
+
       function renderReading(host, data) {
         if (!host) return;
         const plan = data.search_contract || {};
@@ -827,12 +872,14 @@
           ? `<ul class="thesis-echoes">${data.echoes.map(echo =>
             `<li class="${echo.same ? 'agrees' : 'differs'}">${
               escapeHtml(echo.note)}</li>`).join('')}</ul>` : '';
+        const composition = compositionMarkup(data);
         const all = data.cues || [];
         const empty = data.strength === 'empty';
         // Even an empty thesis has the selected land shape's active checks,
-        // and the rules may still suggest something to apply.
+        // the rules may still suggest something to apply, and its values
+        // come from somewhere.
         if (empty && !all.length) {
-          paint(host, `${searchContract}${echoes}`.trim());
+          paint(host, `${searchContract}${composition}${echoes}`.trim());
           return;
         }
         const strength = { thin: 'Thin', workable: 'Good', strong: 'Strong' }[
@@ -869,6 +916,7 @@
             : 'No recognized suggestions are waiting to be applied. Other story details remain yours to judge.'}</p>
           ${groups ? `<ul class="thesis-cue-groups">${groups}</ul>` : ''}
           ${searchContract}
+          ${composition}
           ${echoes}
           ${unsupported}
           ${/* Which channel the author is talking to. The thesis proposes;

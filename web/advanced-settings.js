@@ -36,7 +36,12 @@
       const queueSettingsDraft = context.queueSettingsDraft || (() => {});
       const renderCreateContractInputs = context.renderCreateContractInputs
         || (() => {});
+      /* What the sheet's starting values are composed from besides the
+         preset: the brief and the planet type (world/composition.py). */
+      const compositionInputs = context.compositionInputs || (() => ({}));
       let settingsHelpTimer = null;
+      let rebaseTimer = null;
+      let loadedComposition = null;
 
       /* Undo for the sheet. Each step is a whole copy of the values before an
          edit made here -- a control on the sheet, a group applied by name,
@@ -184,6 +189,8 @@
       state.settingsSchema = [];
       state.settingsValues = {};
       state.settingsBaseline = {};
+      // Who set each starting value: the land shape, the planet or the brief.
+      state.settingsSources = {};
       state.settingsPreset = null;
       state.settingsHelp = {};
       state.settingsHelpMeta = null;
@@ -205,25 +212,47 @@
             ? readRecipes().find(entry => entry.id === selected) : null;
           const preset = (recipe ? recipe.preset : selected)
             || state.activePreset || 'balanced';
+          /* The sheet starts from what the world is built from: the land
+             shape, the planet type and the brief's choices composed, not the
+             bare preset, so the settings the brief and planet reach show
+             their real values and an edit here is the one thing that wins
+             after them. */
+          const composition = compositionInputs() || {};
+          const request = {
+            preset,
+            brief: composition.brief ?? null,
+            planet_profile: composition.planet_profile ?? null,
+          };
           // The sheet already on screen is the old preset's until the new
           // schema lands; it breathes rather than sitting there as if final.
           const data = await trackWork(async () => {
-            const res = await fetch(`/api/config?preset=${
-              encodeURIComponent(preset)}`);
+            const res = await fetch('/api/config', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(request),
+            });
             return res.json();
           }, { region: body, notice: false });
+          const previous = state.settingsBaseline || {};
           state.settingsSchema = data.groups || [];
+          state.settingsSources = data.sources || {};
           state.settingsBaseline = {};
           const reset = !!options.reset
             || (state.settingsPreset !== null
               && state.settingsPreset !== preset);
           if (reset) state.settingsValues = {};
           state.settingsSchema.forEach(group => group.fields.forEach(field => {
-            if (reset || state.settingsValues[field.name] === undefined) {
+            const current = state.settingsValues[field.name];
+            // A value the author never moved follows its new starting value;
+            // an Advanced change stays theirs.
+            const unmoved = previous[field.name] !== undefined
+              && String(current) === String(previous[field.name]);
+            if (reset || current === undefined || unmoved) {
               state.settingsValues[field.name] = field.value;
             }
             state.settingsBaseline[field.name] = field.value;
           }));
+          loadedComposition = compositionKey(request);
           if (options.values) {
             Object.entries(options.values).forEach(([key, value]) => {
               if (state.settingsBaseline[key] !== undefined) {
@@ -246,8 +275,42 @@
         }
       }
 
+      /* The composition a sheet was loaded for, as text: the brief's words
+         do not change a starting value, so the thesis is left out. */
+      function compositionKey(request) {
+        const brief = request.brief && typeof request.brief === 'object'
+          ? { ...request.brief, thesis: '' } : request.brief;
+        try {
+          return JSON.stringify([request.preset, brief, request.planet_profile]);
+        } catch (_error) {
+          return null;
+        }
+      }
+
+      /* The brief or the planet changed: move every value the author never
+         touched to its new starting value, keep their Advanced changes, and
+         say again who set each. Only once the sheet has loaded at all, and
+         only when the composition really moved. */
+      function rebase() {
+        if (!state.settingsSchema?.length) return false;
+        cancel(rebaseTimer);
+        rebaseTimer = schedule(() => {
+          rebaseTimer = null;
+          const composition = compositionInputs() || {};
+          const key = compositionKey({
+            preset: state.settingsPreset || state.activePreset || 'balanced',
+            brief: composition.brief ?? null,
+            planet_profile: composition.planet_profile ?? null,
+          });
+          if (key !== null && key === loadedComposition) return;
+          loadSettingsSchema();
+        }, 250);
+        return true;
+      }
+
       async function loadSettingsHelp(options = {}) {
         const preset = state.settingsPreset || 'balanced';
+        const composition = compositionInputs() || {};
         try {
           const res = await fetch('/api/settings-help', {
             method: 'POST',
@@ -255,6 +318,8 @@
             body: JSON.stringify({
               preset,
               values: state.settingsValues || {},
+              brief: composition.brief ?? null,
+              planet_profile: composition.planet_profile ?? null,
             }),
           });
           if (!res.ok) return;
@@ -639,6 +704,7 @@
            what it does has none, so it carries no mark. The full definition
            is in the disclosure below and in search. */
         const summary = help?.hint || '';
+        const source = settingSourceText(field.name);
         return `
           <div class="setting-row ${dirty ? 'dirty' : ''} ${
             help ? `cost-${help.cost.id}` : ''}"
@@ -649,10 +715,25 @@
                 unitMarkup}${limit}</span>
               ${summary ? `<span class="setting-note">${
                 escapeHtml(summary)}</span>` : ''}
+              <span class="setting-source" data-source="${
+                escapeHtml(field.name)}"${source ? '' : ' hidden'}>${escapeHtml(source)}</span>
             </label>
             ${control}
             ${renderSettingHelp(field, help)}
           </div>`;
+      }
+
+      /* Who set a value: "Set in Advanced" once the author has moved it,
+         else the land shape, planet or brief choice it starts from. A value
+         nothing set (CartoVox's own default) says nothing. */
+      function settingSourceText(name) {
+        const baseline = state.settingsBaseline?.[name];
+        if (baseline !== undefined
+            && String(state.settingsValues?.[name]) !== String(baseline)) {
+          return 'Set in Advanced';
+        }
+        const text = state.settingsSources?.[name]?.text || '';
+        return text ? text.charAt(0).toUpperCase() + text.slice(1) : '';
       }
 
       function settingSearchText(field, label, help) {
@@ -825,6 +906,18 @@
         const live = state.settingsValues[help.field];
         const changed = live !== undefined
           && String(live) !== String(provenance.preset);
+        /* Where the starting value came from, when a land shape, planet or
+           brief choice set it (POST /api/config). */
+        const source = state.settingsSources?.[help.field]?.text;
+        if (source) {
+          const start = `<strong>${escapeHtml(String(provenance.preset))}</strong>, ${
+            escapeHtml(source)}`;
+          return changed
+            ? `You changed this to <strong>${escapeHtml(String(live))}</strong>. `
+              + `It starts at ${start}.`
+            : `Starts at ${start}; the built-in default is ${
+              escapeHtml(String(provenance.default))}.`;
+        }
         if (changed) {
           return `You changed this to <strong>${
             escapeHtml(String(live))}</strong>. `
@@ -961,9 +1054,15 @@
       }
 
       function refreshSettingRowHelp(name) {
+        const escaped = cssApi.escape(name);
+        const sourceNode = doc.querySelector?.(`[data-source="${escaped}"]`);
+        if (sourceNode) {
+          const text = settingSourceText(name);
+          sourceNode.textContent = text;
+          sourceNode.hidden = !text;
+        }
         const help = state.settingsHelp[name];
         if (!help) return;
-        const escaped = cssApi.escape(name);
         const provenance = doc.querySelector?.(`[data-prov="${escaped}"]`);
         if (provenance) provenance.innerHTML = settingProvenanceText(help);
         const demo = doc.querySelector?.(`[data-demo="${escaped}"]`);
@@ -1074,8 +1173,8 @@
           (help[name] || {}).warnings
           && help[name].warnings.some(warning => warning.kind === 'ignored'));
         const rows = [];
-        rows.push(`<li><strong>${fromPreset.length}</strong> set by the
-                   ${escapeHtml(state.settingsPreset || 'balanced')} preset</li>`);
+        rows.push(`<li><strong>${fromPreset.length}</strong> set by the land shape,
+                   planet type or brief</li>`);
         rows.push(`<li><strong>${names.length}</strong> changed by you</li>`);
         if (costs.deep) {
           rows.push(`<li class="resolved-deep"><strong>${costs.deep}</strong> of yours
@@ -1106,6 +1205,8 @@
       function dispose() {
         if (settingsHelpTimer) cancel(settingsHelpTimer);
         settingsHelpTimer = null;
+        if (rebaseTimer) cancel(rebaseTimer);
+        rebaseTimer = null;
         for (const [button, handler, type] of historyListeners.splice(0)) {
           button.removeEventListener?.(type || 'click', handler);
         }
@@ -1113,6 +1214,7 @@
 
       return Object.freeze({
         loadSettingsSchema,
+        rebase,
         loadSettingsHelp,
         renderSettings,
         cssId,

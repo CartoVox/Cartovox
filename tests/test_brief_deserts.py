@@ -78,7 +78,7 @@ class DesertRuleTests(unittest.TestCase):
 
     def test_rules_alone_leave_the_compiled_rainfall_at_the_controls_value(self):
         for rules, _lean, _said in LEANING_RULES:
-            for wetness in ("arid", "varied", "lush"):
+            for wetness in ("arid", "auto", "lush"):
                 with self.subTest(rules=rules, wetness=wetness):
                     plain = {"climate": {"wetness": wetness}}
                     ruled = {**plain, **rules}

@@ -169,13 +169,17 @@
       }
 
       /** Move a validated recipe onto the Create sheet, in dependency order:
-          preset first (it decides the settings schema), then the settings,
-          then everything that sits on top of them. */
+          preset first (it decides the settings schema), then the brief and
+          the planet type (they decide where every setting starts,
+          world/composition.py), then the Advanced settings on top of them,
+          then everything else. */
       async function apply(recipe, options = {}) {
         const includeSeed = options.includeSeed !== false;
         const applied = [];
         if (!options.stay) hooks.switchTab?.('explorer');
         hooks.syncPresetUI?.(recipe.preset);
+        if (recipe.brief) hooks.fillBrief?.(recipe.brief);
+        await hooks.applyPlanetProfile?.(recipe.planet_profile || 'earthlike');
         await hooks.loadSettingsSchema?.({ reset: true, values: recipe.overrides || {} });
         applied.push(`${recipe.preset} preset`);
         const count = Object.keys(recipe.overrides || {}).length;
@@ -184,10 +188,8 @@
           hooks.setSeed?.(recipe.seed);
           applied.push(`seed ${recipe.seed}`);
         }
-        if (recipe.brief) {
-          hooks.fillBrief?.(recipe.brief);
-          applied.push('World Brief');
-        }
+        if (recipe.brief) applied.push('World Brief');
+        if (recipe.planet_profile) applied.push('planet type');
         const realms = hooks.applyNationBrief?.(recipe.nation_brief || null);
         if (realms) applied.push(`realm roster (${realms} realm${realms === 1 ? '' : 's'})`);
         const intent = hooks.applyTectonicIntent?.(recipe.tectonic_intent || null);

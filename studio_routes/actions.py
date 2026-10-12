@@ -184,8 +184,11 @@ def post_preview(body: Body, _params: Mapping[str, str],
             preview["metrics"], preset, normalised.get("avoid"))
         preview["brief_messages"] = validate_brief(brief)
     else:
+        # No brief: the land shape, the planet, then the Advanced changes,
+        # composed as a brief-less build composes them.
+        preset, overrides = compiled_overrides(inputs, preset=preset)
         preview = generate_preview(seed, preset=preset, width=width,
-                                   height=height, overrides=body.get("overrides", None),
+                                   height=height, overrides=overrides,
                                    tectonic_intent=intent)
     preview["inputs_hash"] = inputs_hash(inputs)
     return JsonResponse(preview)

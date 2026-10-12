@@ -373,6 +373,9 @@ def build_recipe(world_dir: str, *, embed_terrain: bool = True) -> Dict[str, Any
             if isinstance(value, (str, bool, int, float)) or value is None
         },
         "overrides": overrides,
+        # The overrides are the Advanced changes alone: the planet type is
+        # composed under the brief, so it travels as itself.
+        "planet_profile": _planet_profile(metadata.get("planet_profile"), []),
         "brief": dict(brief) if brief else None,
         "nation_brief": dict(nation_brief) if nation_brief else None,
         "tectonic_intent": dict(tectonic_intent) if tectonic_intent else None,
@@ -394,6 +397,18 @@ def write_world_recipe(world_dir: str) -> str:
 # ---------------------------------------------------------------------------
 # Reading a recipe back in
 # ---------------------------------------------------------------------------
+
+def _planet_profile(raw: Any, notes: List[str]) -> Optional[str]:
+    """The planet type a recipe names, or None for an Earth-like planet."""
+    if raw in (None, "", "earthlike"):
+        return None
+    from .planet_classes import PROFILE_IDS
+    if isinstance(raw, str) and raw in PROFILE_IDS:
+        return raw
+    notes.append(f"Its planet type {str(raw)[:40]!r} is not one this CartoVox "
+                 "has, so the planet is Earth-like.")
+    return None
+
 
 def _scalar(value: Any) -> bool:
     return isinstance(value, (str, bool, int, float)) and not (
@@ -694,6 +709,7 @@ def normalise_recipe(raw: Any, *,
         seed = int(seed)
 
     overrides = _normalise_overrides(raw.get("overrides"), notes)
+    planet_profile = _planet_profile(raw.get("planet_profile"), notes)
 
     brief = None
     if isinstance(raw.get("brief"), Mapping):
@@ -764,6 +780,7 @@ def normalise_recipe(raw: Any, *,
         "atlas": bool(raw.get("atlas", True)),
         "atlas_options": _normalise_atlas_options(raw.get("atlas_options")),
         "overrides": overrides,
+        "planet_profile": planet_profile,
         "brief": brief,
         "nation_brief": nation_brief,
         "tectonic_intent": tectonic_intent,
@@ -785,6 +802,9 @@ def summarise(recipe: Mapping[str, Any]) -> Dict[str, Any]:
     parts.append(f"seed {recipe['seed']}" if recipe.get("seed") is not None
                  else "no seed")
     parts.append(f"{recipe.get('preset', 'balanced')} preset")
+    if recipe.get("planet_profile"):
+        from .planet_classes import planet_profile
+        parts.append(f"the {planet_profile(recipe['planet_profile'])['name']} planet")
     count = len(recipe.get("overrides") or {})
     if count:
         parts.append(f"{count} changed setting{'s' if count != 1 else ''}")
@@ -802,6 +822,7 @@ def summarise(recipe: Mapping[str, Any]) -> Dict[str, Any]:
     return {
         "seed": recipe.get("seed"),
         "preset": recipe.get("preset"),
+        "planet_profile": recipe.get("planet_profile"),
         "override_count": count,
         "has_brief": bool(recipe.get("brief")),
         "has_thesis": bool(str((recipe.get("brief") or {}).get("thesis") or "").strip()),

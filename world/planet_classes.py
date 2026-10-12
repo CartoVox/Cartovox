@@ -609,10 +609,11 @@ def resolve(profile_id: str = "earthlike", geography_id: str = "balanced"
         if planet_wins:
             merged[field] = value
 
-    # What the studio actually sends as overrides on top of the geography
-    # preset. It must be what the planet *won*, not everything it asked for:
-    # sending the raw profile would re-apply the values the geography just
-    # kept and undo the whole composition on the way to the generator.
+    # What a build applies on top of the geography preset, under the brief's
+    # choices (world/composition.py). It must be what the planet *won*, not
+    # everything it asked for: applying the raw profile would re-apply the
+    # values the geography just kept and undo the whole composition on the
+    # way to the generator.
     planet_applied = {field: value for field, value in planetary.items()
                       if merged.get(field) == value}
 
@@ -626,9 +627,9 @@ def resolve(profile_id: str = "earthlike", geography_id: str = "balanced"
         "model_profile_id": entry["model_profile_id"],
         "model_profile_version": entry["model_profile_version"],
         "config": merged,
-        # The planet's own contribution, separately: the studio sends the
-        # geography as a preset and this as overrides, which is the pipeline's
-        # existing composition mechanism rather than a new one.
+        # The planet's own contribution, separately: a build starts from the
+        # geography preset and composes this on it, with the brief's choices
+        # on top (world/composition.py).
         "planet_config": planet_applied,
         # Everything the profile asked for, including what it lost, so the
         # card can explain a claim the geography turned down.

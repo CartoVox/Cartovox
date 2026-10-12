@@ -13,7 +13,14 @@ from .config import PlanetConfig, apply_dict_overrides
 from .presets import PRESETS, get_preset_config
 
 
-BRIEF_SCHEMA_VERSION = 2
+#: 3: the graded controls gained their neutral middle ("auto": as the land
+#: shape and planet make it), their other choices became steps from it, and
+#: Land coverage left at its default no longer asks for a share at all.
+BRIEF_SCHEMA_VERSION = 3
+
+#: What a graded control holds when the author has not moved it: the value is
+#: whatever the land shape and the planet type make it. See GRADED_STEPS.
+AUTO = "auto"
 
 LANGUAGE_FAMILIES = (
     "vahlen", "aeloria", "qadir", "shen", "motu", "khorash",
@@ -31,8 +38,11 @@ ARCHETYPE_NAMES = {
 }
 
 #: The three bands the Land coverage control offers, and two without a world
-#: ocean, as the share of the surface each asks for. The page keeps one copy
-#: of these ranges and of `_land_band`'s edges (web/world-brief.js);
+#: ocean, as the share of the surface each asks for. A band is a target: it
+#: wins over whatever share the land shape and the planet carry. Left on its
+#: default ("auto", stored as no range at all) the control asks for nothing
+#: and the land shape and planet keep their own share. The page keeps one
+#: copy of these ranges and of `_land_band`'s edges (web/world-brief.js);
 #: tests/test_brief_schema.py pins both to this one.
 LAND_BANDS = {"low": [0.18, 0.27], "balanced": [0.26, 0.36],
               "high": [0.34, 0.45],
@@ -43,7 +53,13 @@ LAND_BANDS = {"low": [0.18, 0.27], "balanced": [0.26, 0.36],
 
 
 def _land_band(land: Any) -> str:
-    """Which Land coverage band a saved land-fraction range sits in."""
+    """Which Land coverage band a saved land-fraction range sits in.
+
+    No range is the control's neutral: the share is the land shape's and
+    the planet's own.
+    """
+    if land is None or land == AUTO:
+        return AUTO
     try:
         midpoint = (float(land[0]) + float(land[1])) / 2.0
     except (TypeError, ValueError, IndexError):
@@ -85,6 +101,10 @@ class BriefField:
     options: Tuple[Tuple[Any, str], ...] = ()
     #: The page control that holds it, if one does.
     control: str = ""
+    #: A graded control: its default is its neutral middle ("as the land
+    #: shape and planet make it") and every other choice moves that baseline
+    #: a step (GRADED_STEPS), or for Land coverage sets a target.
+    graded: bool = False
 
     @property
     def values(self) -> Tuple[Any, ...]:
@@ -95,7 +115,16 @@ class BriefField:
                      if option == value), str(value))
 
 
+#: The words for a graded control's neutral middle. The climate controls are
+#: the planet type's alone (no land shape sets a temperature, a rainfall or a
+#: tilt); the land controls answer to the land shape and the planet both,
+#: which together are the world. Short, because Great rivers sits three to a
+#: row ("From shape & planet" was cut off there at compact widths).
+FROM_PLANET = "From the planet"
+FROM_WORLD = "From the world"
+
 LAND_BAND_OPTIONS = (
+    (AUTO, FROM_WORLD),
     ("low", "Oceanic"), ("balanced", "Balanced"), ("high", "Land-rich"),
     ("inland", "Inland seas only"), ("dry", "No oceans: a dry world"))
 
@@ -129,43 +158,57 @@ BRIEF_SCHEMA: Tuple[BriefField, ...] = (
                tuple((key, ARCHETYPE_NAMES.get(key, preset["name"]))
                      for key, preset in PRESETS.items()),
                control="header-preset-select"),
-    BriefField("topology.land_fraction", "land_range", list(LAND_BANDS["balanced"]),
+    # The graded controls. Each default is the neutral middle: the value is
+    # the land shape's and the planet type's own. Every other choice is a
+    # step from there (GRADED_STEPS) -- Warm is warmer than the planet, not
+    # a temperature -- except Land coverage, whose bands are targets.
+    BriefField("topology.land_fraction", "land_range", None,
                "Land coverage",
-               "target_land_fraction, the midpoint of the range",
-               LAND_BAND_OPTIONS, control="brief-land"),
-    BriefField("geology.age", "enum", "mature", "Geological age",
-               "relief_scale, erosion_strength, erosion_passes, volcanism",
-               (("young", "Young and violent"), ("mature", "Mature and varied"),
-                ("old", "Old and eroded")), control="brief-geology-age"),
-    BriefField("geology.coasts", "enum", "varied", "Coasts",
-               "the coastline break and shelf settings (COAST_OVERRIDES)",
-               (("varied", "Varied"), ("broken", "Broken"), ("fjorded", "Fjorded"),
+               "target_land_fraction, the midpoint of the range, as a target "
+               "that wins over the land shape and planet; the default asks "
+               "for nothing and leaves their share",
+               LAND_BAND_OPTIONS, control="brief-land", graded=True),
+    BriefField("geology.age", "enum", AUTO, "Geological age",
+               "steps relief_scale, erosion_strength, erosion_passes and "
+               "volcanism from the land shape and planet",
+               (("young", "Young and violent"), (AUTO, FROM_WORLD),
+                ("old", "Old and eroded")), control="brief-geology-age",
+               graded=True),
+    BriefField("geology.coasts", "enum", AUTO, "Coasts",
+               "steps the coastline break and shelf settings from the land "
+               "shape and planet (COAST_OVERRIDES)",
+               ((AUTO, FROM_WORLD), ("broken", "Broken"), ("fjorded", "Fjorded"),
                 ("drowned", "Drowned"), ("smooth", "Broad and smooth")),
-               control="brief-coasts"),
-    BriefField("geology.mountains", "enum", "prominent", "Mountains",
-               "relief_scale; flat sets land_relief to flat",
+               control="brief-coasts", graded=True),
+    BriefField("geology.mountains", "enum", AUTO, "Mountains",
+               "steps relief_scale from the land shape and planet; flat sets "
+               "land_relief to flat",
                (("flat", "None: flat land to sculpt"), ("subtle", "Old and subtle"),
-                ("prominent", "Prominent"), ("towering", "Towering")),
-               control="brief-mountains"),
-    BriefField("climate.temperature", "enum", "temperate", "Climate",
-               "equator_sst_c and polar_sst_c",
-               (("cold", "Cold"), ("temperate", "Temperate"), ("warm", "Warm")),
-               control="brief-temperature"),
-    BriefField("climate.wetness", "enum", "varied", "Rainfall",
-               "the water budget and the dry belts (WETNESS_OVERRIDES)",
-               (("arid", "Arid"), ("varied", "Earth-like"), ("lush", "Lush")),
-               control="brief-wetness"),
-    BriefField("climate.seasonality", "enum", "varied", "Seasons",
-               "axial_tilt_deg",
-               (("gentle", "Gentle"), ("varied", "Varied"), ("extreme", "Extreme")),
-               control="brief-seasons"),
-    BriefField("climate.forests", "enum", "natural", "Forests", "forest_cover",
+                (AUTO, FROM_WORLD), ("towering", "Towering")),
+               control="brief-mountains", graded=True),
+    BriefField("climate.temperature", "enum", AUTO, "Climate",
+               "steps equator_sst_c and polar_sst_c from the planet",
+               (("cold", "Cold"), (AUTO, FROM_PLANET), ("warm", "Warm")),
+               control="brief-temperature", graded=True),
+    BriefField("climate.wetness", "enum", AUTO, "Rainfall",
+               "steps the water budget and the dry belts from the planet "
+               "(WETNESS_OVERRIDES)",
+               (("arid", "Arid"), (AUTO, FROM_PLANET), ("lush", "Lush")),
+               control="brief-wetness", graded=True),
+    BriefField("climate.seasonality", "enum", AUTO, "Seasons",
+               "steps axial_tilt_deg from the planet",
+               (("gentle", "Gentle"), (AUTO, FROM_PLANET), ("extreme", "Extreme")),
+               control="brief-seasons", graded=True),
+    BriefField("climate.forests", "enum", "natural", "Forests",
+               "steps forest_cover from the planet",
                (("open", "Open country"), ("natural", "As climate allows"),
-                ("abundant", "Heavily forested")), control="brief-forests"),
-    BriefField("hydrology.great_rivers", "enum", "several", "Great rivers",
-               "river_threshold_km2",
-               (("few", "A few dominant"), ("several", "Several"),
-                ("many", "Many river systems")), control="brief-rivers"),
+                ("abundant", "Heavily forested")), control="brief-forests",
+               graded=True),
+    BriefField("hydrology.great_rivers", "enum", AUTO, "Great rivers",
+               "steps river_threshold_km2 from the land shape and planet",
+               (("few", "A few dominant"), (AUTO, FROM_WORLD),
+                ("many", "Many river systems")), control="brief-rivers",
+               graded=True),
     BriefField("civilisation.density", "enum", "balanced", "Realms & settlements",
                "the cradle and realm counts; authored and none set civilisation",
                (("sparse", "Generated: sparse frontiers"),
@@ -444,10 +487,12 @@ THESIS_CUES = (
     # The default value had no phrase, so the most ordinary way to describe a
     # climate — "one temperate world" — read as nothing at all. A cue that
     # lands on a control already holding that value reports "set", which
-    # tells the author they were understood; silence does not.
+    # tells the author they were understood; silence does not. Climate's
+    # middle is the planet's own temperatures, which on an Earth-like
+    # planet is a temperate world.
     (r"\b(temperate|mild climate|moderate climate|neither hot nor cold|"
      r"earth-?like climate|seasons like our own)\b",
-     "climate.temperature", "temperate", "a temperate world"),
+     "climate.temperature", AUTO, "the planet's own temperatures"),
     (r"\b(tropic\w*|jungles?|rain ?forests?|monsoons?|humid|lush|verdant|"
      r"swamps?|mangroves?|rain-?soaked|drenched|green and wet)\b",
      "climate.wetness", "lush", "lush, wet lands"),
@@ -1120,22 +1165,12 @@ def _resolved_config(brief: Dict[str, Any], planet_profile: Optional[str],
                      settings: Optional[Dict[str, Any]]):
     """The config an Advanced cue is judged against: what the run would use.
 
-    Same order the generator composes in — preset, then what the brief
-    compiles to, then the planet profile and the author's own Advanced
-    changes, which win.
+    The generator's own composition (world/composition.py): the land shape,
+    the planet type, the brief's choices on top of them, and the author's
+    Advanced changes last.
     """
-    from .planet_classes import PLANET_PROFILES
-    archetype, overrides = brief_overrides(brief)
-    cfg = apply_dict_overrides(get_preset_config(archetype), overrides)
-    profile = next((entry for entry in PLANET_PROFILES
-                    if entry["profile_id"] == planet_profile), None)
-    if profile and profile["preset"]:
-        cfg = apply_dict_overrides(cfg, PRESETS[profile["preset"]]["config"])
-    if settings:
-        known = {key: value for key, value in settings.items()
-                 if hasattr(cfg, key)}
-        cfg = apply_dict_overrides(cfg, known)
-    return cfg
+    from .composition import compose
+    return compose(brief, planet_profile, settings)["config"]
 
 
 def _same_setting(current: Any, wanted: Any) -> bool:
@@ -1512,50 +1547,43 @@ def _plain_value(value: Any) -> Any:
 
 
 def starter_brief(archetype: str = "balanced") -> Dict[str, Any]:
+    """The brief a land shape opens on.
+
+    A brief's graded choices are steps from what the land shape and planet
+    already make, so a starter asks only for what its preset does not carry.
+    These used to restate each preset as absolutes -- a land band beside the
+    preset's own share, Cold on the ice age, Warm and Lush on the tropics,
+    Drowned coasts on the drowned interior -- which, read as steps, would
+    have made each of those worlds twice what its preset is.
+    """
     archetype = archetype if archetype in PRESETS else "balanced"
     brief = copy.deepcopy(DEFAULT_BRIEF)
     brief["topology"]["archetype"] = archetype
-    land = {
-        "pangaea": [0.29, 0.38], "archipelago": [0.18, 0.28],
-        "inland_sea": [0.28, 0.38], "twin_hemispheres": [0.26, 0.36],
-        "rifted": [0.29, 0.38], "drowned": [0.23, 0.33],
-        "fjordland": [0.24, 0.34], "equatorial_belt": [0.23, 0.33],
-        "ice_age": [0.28, 0.40], "tropical": [0.22, 0.32],
-        "dim_star": [0.24, 0.34],
-    }.get(archetype)
-    if land:
-        brief["topology"]["land_fraction"] = land
     if archetype == "archipelago":
         brief["civilisation"]["maritime"] = "dominant"
     if archetype == "ice_age":
-        brief["climate"]["temperature"] = "cold"
+        # Glacially cut coasts: the preset is cold already but carries no
+        # fjords of its own.
         brief["geology"]["coasts"] = "fjorded"
-    if archetype == "tropical":
-        brief["climate"]["temperature"] = "warm"
-        brief["climate"]["wetness"] = "lush"
     # The four new geographies. Each opens on the thing that makes it itself,
     # so an author who picks one and generates immediately gets that world
-    # rather than a balanced one wearing its name.
+    # rather than a balanced one wearing its name -- where the preset does
+    # not already hold it.
     if archetype == "rifted":
         brief["geology"]["age"] = "young"
         brief["hydrology"]["great_rivers"] = "many"
     if archetype == "drowned":
-        brief["geology"]["coasts"] = "drowned"
-        # Broad, low continents. This said "subdued", which no menu offers,
-        # so it compiled to the default Prominent mountains.
+        # Broad, low continents; the drowned interiors are the preset's own.
         brief["geology"]["mountains"] = "subtle"
         brief["civilisation"]["maritime"] = "dominant"
     if archetype == "fjordland":
-        brief["geology"]["coasts"] = "fjorded"
+        # The reaching arms and the straits between them are the preset's.
         brief["civilisation"]["maritime"] = "dominant"
     if archetype == "equatorial_belt":
+        # A warmer planet than ours under its girdle of land: the preset
+        # places the land and leaves the climate Earth's.
         brief["climate"]["temperature"] = "warm"
         brief["civilisation"]["maritime"] = "dominant"
-    if archetype == "dim_star":
-        brief["climate"]["temperature"] = "cold"
-        # Little tilt, as the preset has (14°). This said "even", which no
-        # menu offers; Gentle is the menu's word for it.
-        brief["climate"]["seasonality"] = "gentle"
     return brief
 
 
@@ -1698,6 +1726,9 @@ def _read_field(field: BriefField, value: Any, out: Dict[str, Any],
                                            f"{_shown(value)}, so {used} is used."))
         return default
     if kind == "land_range":
+        # No range, or the menu's own word for none, is the neutral middle.
+        if value is None or value == AUTO:
+            return None
         if isinstance(value, str) and value in LAND_BANDS:
             return list(LAND_BANDS[value])
         if isinstance(value, (list, tuple)) and len(value) == 2:
@@ -1706,7 +1737,8 @@ def _read_field(field: BriefField, value: Any, out: Dict[str, Any],
                 return pair
         notes.append(_note(field.path, f"{field.label} should be a minimum and a "
                                        "maximum share of the surface, not "
-                                       f"{_shown(value)}, so Balanced is used."))
+                                       f"{_shown(value)}, so "
+                                       f"{field.option_label(AUTO)} is used."))
         return default
     if kind == "family_count":
         if isinstance(value, (list, tuple)) and len(value) == 2:
@@ -1885,9 +1917,13 @@ def validate_brief(raw: Any) -> List[Dict[str, str]]:
     """
     from .metrics import describe_brief_contract
     brief, messages = _normalise(raw)
-    lo, hi = brief["topology"]["land_fraction"]
+    land = brief["topology"]["land_fraction"]
+    # Left to the land shape and planet, the share is theirs and in range.
+    lo, hi = land if land is not None else (0.3, 0.3)
     land_ok = 0.0 <= lo <= 1.0 and 0.0 <= hi <= 1.0 and lo <= hi
-    if not (0.0 <= lo <= 1.0 and 0.0 <= hi <= 1.0):
+    if land is None:
+        pass
+    elif not (0.0 <= lo <= 1.0 and 0.0 <= hi <= 1.0):
         messages.append(_note("topology.land_fraction",
                               f"Land coverage asks for {_percent(lo)} to {_percent(hi)} "
                               "of the surface; it has to stay between 0% and 100%.",
@@ -1954,17 +1990,56 @@ def refusal_for(messages: List[Dict[str, str]]) -> Optional[str]:
     return "Fix the World Brief before building: " + " ".join(errors)
 
 
-#: What the Rainfall control does to the engine. Raising the planetary water
-#: budget alone barely touches the deserts: a world's dry belts are made by
-#: the subtropical sinking air and by how far ocean moisture can be carried
-#: and re-evaporated inland. So each setting also moves those. Measured on
-#: one seed at half resolution: arid ~35% of land desert, varied ~20%
-#: (Earth-like), lush ~6%.
+#: What the Rainfall control does to the engine, on the balanced world.
+#: Raising the planetary water budget alone barely touches the deserts: a
+#: world's dry belts are made by the subtropical sinking air and by how far
+#: ocean moisture can be carried and re-evaporated inland. So each setting
+#: also moves those. Measured on one seed at half resolution: arid ~35% of
+#: land desert, Earth-like ~20%, lush ~6%.
+#:
+#: These were absolute values once, and on any other planet they overwrote
+#: its own: Lush lowered the tropics' rain from 1600 to 1500 mm. They are
+#: now where each step lands from the balanced world's own values, which is
+#: how GRADED_STEPS measures the step (see there).
 WETNESS_OVERRIDES: Dict[str, Dict[str, float]] = {
     "arid": {"global_mean_precip_mm": 720.0, "subsidence_suppression": 0.95,
              "land_recycle": 0.55, "eddy_mixing": 0.35},
     "lush": {"global_mean_precip_mm": 1500.0, "subsidence_suppression": 0.50,
              "land_recycle": 0.85, "eddy_mixing": 0.70},
+}
+
+#: What the Climate control gave the balanced world as absolutes: a cold
+#: world's seas 23 °C at the equator and -18 °C at the poles, a warm one's
+#: 32 °C and -3 °C. On the ice-age preset "Cold" used to *warm* the equator,
+#: 22 to 23 °C, because 23 was the value Cold wrote.
+TEMPERATURE_BALANCED: Dict[str, Dict[str, float]] = {
+    "cold": {"equator_sst_c": 23.0, "polar_sst_c": -18.0},
+    "warm": {"equator_sst_c": 32.0, "polar_sst_c": -3.0},
+}
+
+#: What the Seasons control gave the balanced world: its axial tilt.
+SEASONS_BALANCED: Dict[str, Dict[str, float]] = {
+    "gentle": {"axial_tilt_deg": 14.0},
+    "extreme": {"axial_tilt_deg": 38.0},
+}
+
+#: What Geological age gave the balanced world.
+AGE_BALANCED: Dict[str, Dict[str, Any]] = {
+    "young": {"relief_scale": 1.28, "erosion_strength": 0.72,
+              "erosion_passes": 1, "volcanism": 1.35},
+    "old": {"relief_scale": 0.74, "erosion_strength": 1.35,
+            "erosion_passes": 3, "volcanism": 0.65},
+}
+
+#: What Mountains gave the balanced world's relief: Old and subtle caps the
+#: relief that Geological age leaves at this, Towering lifts it to at least
+#: this. Applied as factors of the land shape's and planet's own relief.
+MOUNTAIN_RELIEF = {"subtle": 0.78, "towering": 1.45}
+
+#: What Great rivers gave the balanced world: how much drainage draws a river.
+RIVERS_BALANCED: Dict[str, Dict[str, float]] = {
+    "few": {"river_threshold_km2": 15000.0},
+    "many": {"river_threshold_km2": 5500.0},
 }
 
 #: What the Story frame control does to the engine.
@@ -1996,13 +2071,15 @@ STORY_FRAME_OVERRIDES: Dict[str, Dict[str, Any]] = {
                     "town_min_separation_km": 220.0},
 }
 
-#: What the Coasts control does to the engine.
+#: What the Coasts control does to the engine, on the balanced world.
 #:
 #: Broken, fjorded and drowned used to compile to one identical set of three
 #: numbers: an author choosing between them was choosing between three names
 #: for the same coastline. They are three different causes, so they get
 #: three different signatures — a fjord is glacially cut, a drowned coast is
-#: a flooded shelf, a broken coast is neither.
+#: a flooded shelf, a broken coast is neither. Like the other graded tables
+#: these are where each step lands from the balanced world (GRADED_STEPS):
+#: Drowned on the drowned interior used to *halve* its flooded basins.
 COAST_OVERRIDES: Dict[str, Dict[str, Any]] = {
     "broken": {"land_break_m": 390.0, "land_break_scale": 155.0,
                "n_interior_basins": 5},
@@ -2020,6 +2097,89 @@ COAST_OVERRIDES: Dict[str, Dict[str, Any]] = {
     "smooth": {"land_break_m": 120.0, "craton_warp": 0.08},
 }
 
+# --- the graded controls as steps -------------------------------------------
+#
+# A graded choice used to be an absolute value written over whatever the land
+# shape and planet had made: Warm cooled the tropics' poles from 4 to -3 °C,
+# Lush lowered their rain, Cold warmed the ice age's equator. Each choice is
+# now a step from that baseline, sized by what it always did to the balanced
+# world -- so on the balanced world every choice still gives exactly the
+# value it gave, and on every other world it moves the planet's own value the
+# way its word says. Temperatures, tilt, shares, counts and chances step by a
+# difference; amounts (rain, relief, distances, thresholds) by a ratio.
+
+#: Fields a step moves by adding; every other stepped field is scaled.
+_ADDITIVE = frozenset({
+    "equator_sst_c", "polar_sst_c", "axial_tilt_deg",
+    "subsidence_suppression", "land_recycle", "eddy_mixing",
+    "erosion_passes", "n_interior_basins", "interior_basin_flood_chance",
+})
+
+#: Bounds a step keeps to where config.LIMITS has none.
+_STEP_BOUNDS = {"subsidence_suppression": (0.0, 1.0),
+                "land_recycle": (0.0, 1.0), "eddy_mixing": (0.0, 1.0)}
+
+
+def _steps(table: Mapping[str, Mapping[str, Any]]) -> Dict[str, Dict[str, Tuple[str, float]]]:
+    """The steps a balanced-world table measures, field by field."""
+    from .config import CONFIG
+    out: Dict[str, Dict[str, Tuple[str, float]]] = {}
+    for option, values in table.items():
+        out[option] = {}
+        for name, value in values.items():
+            default = getattr(CONFIG, name)
+            out[option][name] = (("add", round(value - default, 6))
+                                 if name in _ADDITIVE
+                                 else ("scale", value / default))
+    return out
+
+
+#: Every graded control's step, by brief field and choice: (how, amount) per
+#: config field. The neutral middle ("auto", Forests' "natural") has none.
+GRADED_STEPS: Dict[str, Dict[str, Dict[str, Tuple[str, float]]]] = {
+    "climate.temperature": _steps(TEMPERATURE_BALANCED),
+    "climate.wetness": _steps(WETNESS_OVERRIDES),
+    "climate.seasonality": _steps(SEASONS_BALANCED),
+    "climate.forests": _steps({option: {"forest_cover": cover}
+                               for option, cover in FOREST_COVER.items()}),
+    "hydrology.great_rivers": _steps(RIVERS_BALANCED),
+    "geology.coasts": _steps(COAST_OVERRIDES),
+    # Relief is shared with Mountains, and stepped once for both below.
+    "geology.age": _steps({option: {name: value for name, value in row.items()
+                                    if name != "relief_scale"}
+                           for option, row in AGE_BALANCED.items()}),
+}
+
+
+def _stepped(baseline: Any, name: str, how: str, amount: float) -> Any:
+    """One field of the baseline, moved one step."""
+    current = getattr(baseline, name)
+    value = current + amount if how == "add" else current * amount
+    low, high = _STEP_BOUNDS.get(name, (None, None))
+    if low is not None:
+        value = max(low, value)
+    if high is not None:
+        value = min(high, value)
+    if isinstance(current, int) and not isinstance(current, bool):
+        return int(round(value))
+    return round(float(value), 6)
+
+
+def relief_factor(age: Any, mountains: Any) -> float:
+    """How far Geological age and Mountains move the baseline's relief.
+
+    Age moves it; Old and subtle caps it and Towering lifts it, as they
+    always did on the balanced world (1.28 young, at most 0.78 subtle, at
+    least 1.45 towering).
+    """
+    factor = float(AGE_BALANCED.get(str(age), {}).get("relief_scale", 1.0))
+    if mountains == "subtle":
+        factor = min(factor, MOUNTAIN_RELIEF["subtle"])
+    elif mountains == "towering":
+        factor = max(factor, MOUNTAIN_RELIEF["towering"])
+    return factor
+
+
 _DESERT_WORDS = re.compile(r"\b(deserts?|arid|dry ?lands?|drylands?|droughts?|dunes?|wastelands?)\b")
 _LUSH_WORDS = re.compile(r"\b(jungles?|rain ?forests?|monsoons?|lush|swamps?|marsh(?:es|land)?)\b")
 
@@ -2035,7 +2195,7 @@ def effective_wetness(brief: Dict[str, Any]) -> str:
     suggestion the reading offers with an Apply (``rule_wetness``), so the
     compiled world only ever has the Rainfall the page shows.
     """
-    return str((brief.get("climate") or {}).get("wetness") or "varied")
+    return str((brief.get("climate") or {}).get("wetness") or AUTO)
 
 
 #: The three rule lists and what the page calls each, in the page's order.
@@ -2122,18 +2282,54 @@ def _rule_wetness_cue(brief: Dict[str, Any], said: Optional[tuple], at: int
             "current": current, "agrees": current == value}, None
 
 
-def brief_overrides(raw: Optional[Dict[str, Any]]) -> Tuple[str, Dict[str, Any]]:
-    """Compile creative choices into conservative, existing engine controls."""
+def brief_overrides(raw: Optional[Dict[str, Any]], baseline: Any = None
+                    ) -> Tuple[str, Dict[str, Any]]:
+    """Compile creative choices into conservative, existing engine controls.
+
+    ``baseline`` is the config the graded choices step from: the land shape
+    with the planet type on it (world/composition.py composes it). Without
+    one they step from the land shape's preset alone.
+    """
     brief = normalize_brief(raw)
     archetype = brief["topology"]["archetype"]
+    if baseline is None:
+        baseline = get_preset_config(archetype)
+    overrides, _origin = compile_choices(brief, baseline)
+    return archetype, overrides
+
+
+def compile_choices(brief: Dict[str, Any], baseline: Any
+                    ) -> Tuple[Dict[str, Any], Dict[str, str]]:
+    """What a read brief asks of the engine, and which control asked.
+
+    Returns the overrides and, for each one, the brief field that set it
+    ("climate.temperature", "story_frame", ...), so the reading and the
+    Advanced sheet can say where a value came from. A graded control left on
+    its middle sets nothing: the baseline's own value stands.
+    """
+    overrides: Dict[str, Any] = {}
+    origin: Dict[str, str] = {}
+
+    def put(path: str, values: Mapping[str, Any]) -> None:
+        for name, value in values.items():
+            overrides[name] = value
+            origin[name] = path
+
+    def step(path: str, choice: Any) -> None:
+        for name, (how, amount) in GRADED_STEPS[path].get(str(choice), {}).items():
+            put(path, {name: _stepped(baseline, name, how, amount)})
+
     # The story frame goes down first, so an explicit Civilisation or
     # Maritime choice below always has the last word over it.
-    overrides: Dict[str, Any] = dict(STORY_FRAME_OVERRIDES.get(
+    put("story_frame", STORY_FRAME_OVERRIDES.get(
         str(brief.get("story_frame") or "epic"), {}))
-    land = brief["topology"].get("land_fraction", [0.26, 0.36])
+    # A band is a target and wins; no band leaves the share to the land
+    # shape and planet.
+    land = brief["topology"].get("land_fraction")
     if isinstance(land, (list, tuple)) and len(land) == 2:
         try:
-            overrides["target_land_fraction"] = (float(land[0]) + float(land[1])) / 2.0
+            put("topology.land_fraction", {
+                "target_land_fraction": (float(land[0]) + float(land[1])) / 2.0})
         except (TypeError, ValueError):
             pass
     # A continent count the search measures is one the geography aims at
@@ -2144,131 +2340,117 @@ def brief_overrides(raw: Optional[Dict[str, Any]]) -> Tuple[str, Dict[str, Any]]
                                    for rule in brief.get(key) or [])
                  if band is not None and band[1] > 0]
         if bands:
-            overrides["continent_target"] = max(
-                1, min(MAX_CONTINENTS, band_target(bands[0])))
+            put(key, {"continent_target": max(
+                1, min(MAX_CONTINENTS, band_target(bands[0])))})
             break
 
     geology = brief.get("geology", {})
-    age = geology.get("age", "mature")
-    if age == "young":
-        overrides.update(relief_scale=1.28, erosion_strength=0.72, erosion_passes=1,
-                         volcanism=1.35)
-    elif age == "old":
-        overrides.update(relief_scale=0.74, erosion_strength=1.35, erosion_passes=3,
-                         volcanism=0.65)
-    mountains = geology.get("mountains")
+    age, mountains = geology.get("age", AUTO), geology.get("mountains", AUTO)
+    step("geology.age", age)
     if mountains == "flat":
         # No mountains at all: the land is levelled to a low plain once it
         # is built, for an author who sculpts every range themselves.
-        overrides["land_relief"] = "flat"
-    elif mountains == "subtle":
-        overrides["relief_scale"] = min(overrides.get("relief_scale", 1.0), 0.78)
-    elif mountains == "towering":
-        overrides["relief_scale"] = max(overrides.get("relief_scale", 1.0), 1.45)
-    overrides.update(COAST_OVERRIDES.get(geology.get("coasts"), {}))
+        put("geology.mountains", {"land_relief": "flat"})
+    factor = relief_factor(age, mountains)
+    if factor != 1.0:
+        put("geology.mountains" if mountains in MOUNTAIN_RELIEF else "geology.age",
+            {"relief_scale": _stepped(baseline, "relief_scale", "scale", factor)})
+    step("geology.coasts", geology.get("coasts"))
 
     climate = brief.get("climate", {})
-    temperature = climate.get("temperature")
-    if temperature == "cold":
-        overrides.update(equator_sst_c=23.0, polar_sst_c=-18.0)
-    elif temperature == "warm":
-        overrides.update(equator_sst_c=32.0, polar_sst_c=-3.0)
-    wetness = effective_wetness(brief)
-    if wetness == "arid":
-        overrides.update(WETNESS_OVERRIDES["arid"])
-    elif wetness == "lush":
-        overrides.update(WETNESS_OVERRIDES["lush"])
-    seasonality = climate.get("seasonality")
-    if seasonality == "gentle":
-        overrides["axial_tilt_deg"] = 14.0
-    elif seasonality == "extreme":
-        overrides["axial_tilt_deg"] = 38.0
-
+    step("climate.temperature", climate.get("temperature"))
+    step("climate.wetness", effective_wetness(brief))
+    step("climate.seasonality", climate.get("seasonality"))
     # Forests: how readily trees close in where the climate allows them
     # (world/biomes.py). "natural" is the world as the climate grows it.
-    forests = climate.get("forests")
-    if forests in FOREST_COVER:
-        overrides["forest_cover"] = FOREST_COVER[forests]
+    step("climate.forests", climate.get("forests"))
+    step("hydrology.great_rivers",
+         (brief.get("hydrology") or {}).get("great_rivers"))
 
-    hydrology = brief.get("hydrology", {})
-    rivers = hydrology.get("great_rivers")
-    if rivers == "few":
-        overrides["river_threshold_km2"] = 15000.0
-    elif rivers == "many":
-        overrides["river_threshold_km2"] = 5500.0
-
+    # Peoples, magic and names: no land shape or planet sets these, so a
+    # choice here is the value itself.
     civilisation = brief.get("civilisation", {})
     density = civilisation.get("density")
     if density in ("authored", "none"):
         # Only the author's own places, or nobody at all. The counts do not
         # apply: "authored" keeps exactly what was drawn or pinned and
         # "none" places nothing, so no realms, roads or lanes are built.
-        overrides["civilisation"] = density
+        put("civilisation.density", {"civilisation": density})
     elif density == "sparse":
-        overrides.update(n_cradles=4, n_secondary=7, n_minor_realms=4)
+        put("civilisation.density",
+            {"n_cradles": 4, "n_secondary": 7, "n_minor_realms": 4})
     elif density == "dense":
-        overrides.update(n_cradles=10, n_secondary=28, n_minor_realms=18)
+        put("civilisation.density",
+            {"n_cradles": 10, "n_secondary": 28, "n_minor_realms": 18})
     # A separate question: bringing your own lore used to sit in the same
     # chain as the density, so it silently dropped Sparse and Dense.
     if civilisation.get("lore") == "none":
-        overrides["generated_lore"] = "none"
+        put("civilisation.lore", {"generated_lore": "none"})
     # Another: where the realms come from. "authored" keeps every town the
     # density asks for and grows only the realms the author draws.
     if civilisation.get("realms") == "authored" and density != "none":
-        overrides["realm_source"] = "authored"
+        put("civilisation.realms", {"realm_source": "authored"})
     maritime = civilisation.get("maritime")
     if maritime == "dominant":
-        overrides.update(build_sea_lanes=True, port_share=0.78,
-                         sea_lane_max_km=4200.0)
+        put("civilisation.maritime", {"build_sea_lanes": True, "port_share": 0.78,
+                                      "sea_lane_max_km": 4200.0})
     elif maritime == "inland":
-        overrides.update(port_share=0.22, sea_lane_max_km=2200.0)
+        put("civilisation.maritime", {"port_share": 0.22, "sea_lane_max_km": 2200.0})
 
     magic = brief.get("magic", {})
     prevalence = magic.get("prevalence", "rare")
     if prevalence == "absent":
-        overrides["fantasy_enabled"] = False
+        put("magic.prevalence", {"fantasy_enabled": False})
     elif prevalence in ("whispered", "rare"):
-        overrides.update(fantasy_enabled=True, n_themes=2 if prevalence == "whispered" else 3)
+        put("magic.prevalence", {"fantasy_enabled": True,
+                                 "n_themes": 2 if prevalence == "whispered" else 3})
     elif prevalence == "regional":
-        overrides.update(fantasy_enabled=True, n_themes=5)
+        put("magic.prevalence", {"fantasy_enabled": True, "n_themes": 5})
     elif prevalence == "common":
-        overrides.update(fantasy_enabled=True, n_themes=6)
+        put("magic.prevalence", {"fantasy_enabled": True, "n_themes": 6})
     elif prevalence == "world_defining":
         # Six is every theme there is, so asking for seven was the same
         # world as asking for six: Common and World-defining compiled
         # identically. A world-defining magic is instead one whose places of
         # power are large enough to organise geography, with the ley web
         # drawn because the author has said it matters.
-        overrides.update(fantasy_enabled=True, n_themes=6,
-                         power_radius_km=700.0)
-    overrides["magic_source"] = str(magic.get("source") or "geological")
-    overrides["magic_cost"] = str(magic.get("cost") or "high")
+        put("magic.prevalence", {"fantasy_enabled": True, "n_themes": 6,
+                                 "power_radius_km": 700.0})
+    put("magic.source", {"magic_source": str(magic.get("source") or "geological")})
+    put("magic.cost", {"magic_cost": str(magic.get("cost") or "high")})
 
     naming = brief.get("naming", {})
-    overrides["name_max_syllables"] = int(naming.get("max_syllables") or 4)
-    overrides["name_apostrophe_policy"] = str(
-        naming.get("apostrophes") or "rare")
     count = naming.get("family_count") or [2, 4]
-    overrides["name_family_min"] = int(count[0])
-    overrides["name_family_max"] = int(count[1])
-    overrides["name_family_relation"] = str(
-        naming.get("family_relation") or "related_cluster")
-    overrides["name_allowed_families"] = tuple(
-        naming.get("allowed_families") or ())
-    overrides["name_forbidden_families"] = tuple(
-        naming.get("forbidden_families") or ())
-    return archetype, overrides
+    put("naming.max_syllables",
+        {"name_max_syllables": int(naming.get("max_syllables") or 4)})
+    put("naming.apostrophes",
+        {"name_apostrophe_policy": str(naming.get("apostrophes") or "rare")})
+    put("naming.family_count", {"name_family_min": int(count[0]),
+                                "name_family_max": int(count[1])})
+    put("naming.family_relation", {"name_family_relation": str(
+        naming.get("family_relation") or "related_cluster")})
+    put("naming.allowed_families",
+        {"name_allowed_families": tuple(naming.get("allowed_families") or ())})
+    put("naming.forbidden_families",
+        {"name_forbidden_families": tuple(naming.get("forbidden_families") or ())})
+    return overrides, origin
 
 
 def compile_brief(raw: Optional[Dict[str, Any]], *, seed: int,
                   width: Optional[int] = None, height: Optional[int] = None,
-                  expert_overrides: Optional[Dict[str, Any]] = None
+                  expert_overrides: Optional[Dict[str, Any]] = None,
+                  planet_profile: Optional[str] = None,
                   ) -> Tuple[PlanetConfig, Dict[str, Any], List[Dict[str, str]]]:
+    """The config a brief builds: land shape, planet, brief, then Advanced.
+
+    ``expert_overrides`` are the author's Advanced changes, which win last.
+    The planet type is composed here from ``planet_profile`` rather than
+    arriving inside them, so the brief's choices can sit on top of it
+    (world/composition.py).
+    """
+    from .composition import compose
     brief = normalize_brief(raw)
-    archetype, overrides = brief_overrides(brief)
-    cfg = get_preset_config(archetype)
-    overrides.update(expert_overrides or {})
-    cfg = apply_dict_overrides(cfg, overrides)
+    cfg = compose(brief, planet_profile, expert_overrides)["config"]
     dimensions = {"seed": seed}
     if width is not None:
         dimensions["width"] = int(width)

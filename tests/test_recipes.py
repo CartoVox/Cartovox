@@ -183,9 +183,12 @@ class RecipeApplicationTests(unittest.TestCase):
         self.assertIn("readRecipes().find(entry => entry.id === selected)",
                       block)
         self.assertIn("recipe ? recipe.preset : selected", block)
-        # And the resolved value is what is sent.
-        fetch = block[block.index("fetch(`/api/config"):]
-        self.assertIn("encodeURIComponent(preset)", fetch[:120])
+        # And the resolved value is what is sent, with the brief and the
+        # planet the starting values are composed from.
+        request = block[block.index("const request = {"):]
+        self.assertIn("preset,", request[:120])
+        self.assertIn("body: JSON.stringify(request)",
+                      block[block.index("fetch('/api/config'"):][:200])
 
     def test_the_schema_loads_under_the_real_preset_not_the_recipe_id(self):
         # `loadSettingsSchema` reads the preset back off the picker, and an

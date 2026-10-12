@@ -4460,6 +4460,9 @@ input[type=range]::-moz-range-thumb {
   background: color-mix(in srgb, var(--danger) 12%, transparent);
 }
 .setting-note { font-size: var(--text-sm); line-height: 1.45; color: var(--ink-3); }
+/* Who set a starting value: the land shape, the planet type, the brief or
+   Advanced (world/composition.py). Always in view, never folded into a hint. */
+.setting-source { font-size: var(--text-xs); line-height: 1.4; color: var(--ink-3); }
 
 .setting-row input[type=number],
 .setting-row input[type=text],

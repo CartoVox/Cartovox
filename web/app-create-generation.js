@@ -171,7 +171,6 @@
       function generationInputs(options = {}) {
         return window.AtlasCreateWorkflow.generationInputs({
           brief: 'brief' in options ? options.brief : actions.collectBrief(),
-          planetOverrides: actions.planetOverrides(),
           settingsOverrides: 'settingsOverrides' in options
             ? options.settingsOverrides : actions.collectSettingsOverrides(),
           planetProfile: services.planetClassificationDomain?.currentProfile?.() || null,

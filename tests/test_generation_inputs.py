@@ -37,10 +37,11 @@ INTENT = {"plates": [{"id": "plate_north", "name": "North", "lat": 40, "lon": -3
 
 
 def _request(profile="thin_cold", advanced=None, intent=INTENT, brief=None):
-    """What AtlasCreateWorkflow.generationInputs sends, for one planet."""
+    """What AtlasCreateWorkflow.generationInputs sends, for one planet: the
+    planet as itself and the Advanced changes as the overrides; the server
+    composes the planet under the brief (world/composition.py)."""
     brief = brief or starter_brief("balanced")
-    planet = resolve(profile, "balanced")["planet_config"]
-    return {"brief": brief, "overrides": {**planet, **(advanced or {})},
+    return {"brief": brief, "overrides": dict(advanced or {}),
             "planet_profile": profile, "tectonic_intent": copy.deepcopy(intent)}
 
 
@@ -75,8 +76,10 @@ def test_the_search_compiles_exactly_the_config_the_build_compiles(profile, tmp_
     brief["must_have"] = [{"rule": "four continents"}]
     body = _request(profile, advanced, brief=brief)
     spec, _world = _build_spec(body, tmp_path)
+    assert spec.planet_profile == profile and dict(spec.user_overrides) == advanced
     built, _brief, _messages = compile_brief(spec.world_brief, seed=spec.seed,
-                                             expert_overrides=dict(spec.user_overrides))
+                                             expert_overrides=dict(spec.user_overrides),
+                                             planet_profile=spec.planet_profile)
     inputs = structural_inputs(body)
     archetype, compiled = compiled_overrides(inputs)
     searched = apply_dict_overrides(get_preset_config(archetype), compiled)

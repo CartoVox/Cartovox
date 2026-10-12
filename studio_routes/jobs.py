@@ -974,7 +974,8 @@ def post_generate(body: Body, context: Context,
         terrain_source_filename=terrain["source_filename"] if terrain else "",
         terrain_preparation=terrain["preparation"] if terrain else None,
         nation_brief=nation_brief, tectonic_intent=tectonic_intent,
-        manifest_extras=dict(manifest_extras) if manifest_extras else None)
+        manifest_extras=dict(manifest_extras) if manifest_extras else None,
+        planet_profile=inputs["planet_profile"])
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset, first_line=opening,
         first_step="Preparing the simulation…",

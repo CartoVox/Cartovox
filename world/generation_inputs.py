@@ -12,11 +12,16 @@ structural fields, assembled in one place in the browser
 (``AtlasCreateWorkflow.generationInputs``) and read in one place here:
 
 ``brief``            the World Brief, as the build validates it
-``overrides``        the planet profile's settings with the author's
-                     Advanced changes on top -- the build's ``overrides``
-``planet_profile``   which planet the author chose; the thesis reading
-                     judges its cues against it
+``overrides``        the author's Advanced changes -- the build's
+                     ``overrides``, which win last
+``planet_profile``   which planet the author chose; composed here, under
+                     the brief's choices, and read by the thesis reading
 ``tectonic_intent``  plate seeds, cratons and margins the author drew
+
+The planet's settings used to travel inside ``overrides``, applied after
+the brief, so the planet silently beat the author's explicit choices. The
+four layers are now composed in one place (:mod:`world.composition`) from
+these fields, for the cards and the build alike.
 
 :func:`inputs_hash` names one set of them, so a card can say which inputs it
 was drawn from and the build can say whether it was given the same ones.
@@ -30,7 +35,9 @@ from collections.abc import Mapping
 from typing import Any, Dict, Optional, Tuple
 
 #: Bumped when the fields hashed, or how they are read, change.
-INPUTS_SCHEMA_VERSION = 1
+#: 2: ``overrides`` holds the Advanced changes only; the planet is composed
+#: from ``planet_profile`` under the brief.
+INPUTS_SCHEMA_VERSION = 2
 
 #: Grid and run identity: a preview draws at its own size and seed, so an
 #: Advanced grid width must not turn a 240 x 120 card into a full-size run.
@@ -65,18 +72,22 @@ def structural_inputs(body: Mapping[str, Any]) -> Dict[str, Any]:
     }
 
 
-def compiled_overrides(inputs: Mapping[str, Any]) -> Tuple[str, Dict[str, Any]]:
+def compiled_overrides(inputs: Mapping[str, Any], preset: Optional[str] = None
+                       ) -> Tuple[str, Dict[str, Any]]:
     """The archetype and the config overrides these inputs build with.
 
-    The same composition as ``brief.compile_brief``, which the build uses:
-    what the brief compiles to first, the request's overrides (planet, then
-    Advanced) on top. Grid size and seed belong to the run, not the inputs.
+    The same composition as ``brief.compile_brief``, which the build uses
+    (:func:`world.composition.compose`): the land shape, the planet, the
+    brief's choices on them, the Advanced changes last. A request with no
+    brief starts from ``preset``. Grid size and seed belong to the run, not
+    the inputs.
     """
-    from .brief import brief_overrides
-    archetype, compiled = brief_overrides(inputs.get("brief"))
-    compiled.update(inputs.get("overrides") or {})
-    return archetype, {key: value for key, value in compiled.items()
-                       if key not in _RUN_FIELDS}
+    from .composition import compose
+    composed = compose(inputs.get("brief"), inputs.get("planet_profile"),
+                       inputs.get("overrides") or {}, preset=preset)
+    return composed["archetype"], {key: value for key, value
+                                   in composed["overrides"].items()
+                                   if key not in _RUN_FIELDS}
 
 
 def intent_as_built(intent: Optional[Mapping[str, Any]]) -> Optional[Dict[str, Any]]:

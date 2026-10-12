@@ -58,13 +58,13 @@ def _brief_override_keys() -> set[str]:
     keys: set[str] = set()
     base = B.normalize_brief(B.DEFAULT_BRIEF)
     axes = (
-        ("geology", "age", ("young", "mature", "old")),
-        ("geology", "coasts", ("varied", "broken", "fjorded", "drowned", "smooth")),
-        ("geology", "mountains", ("subtle", "prominent", "towering")),
-        ("climate", "temperature", ("cold", "temperate", "warm")),
-        ("climate", "wetness", ("arid", "varied", "lush")),
-        ("climate", "seasonality", ("gentle", "varied", "extreme")),
-        ("hydrology", "great_rivers", ("few", "several", "many")),
+        ("geology", "age", ("young", B.AUTO, "old")),
+        ("geology", "coasts", (B.AUTO, "broken", "fjorded", "drowned", "smooth")),
+        ("geology", "mountains", ("subtle", B.AUTO, "towering")),
+        ("climate", "temperature", ("cold", B.AUTO, "warm")),
+        ("climate", "wetness", ("arid", B.AUTO, "lush")),
+        ("climate", "seasonality", ("gentle", B.AUTO, "extreme")),
+        ("hydrology", "great_rivers", ("few", B.AUTO, "many")),
         ("civilisation", "density", ("sparse", "balanced", "dense")),
         ("civilisation", "maritime", ("inland", "mixed", "dominant")),
         ("magic", "prevalence", ("absent", "whispered", "rare", "regional",
@@ -368,7 +368,7 @@ def test_the_constraint_vocabulary_grew_past_the_first_ten_phrases():
 
 @pytest.mark.parametrize("field,values", [
     ("story_frame", tuple(B.STORY_FRAME_OVERRIDES)),
-    ("geology.coasts", ("varied", "broken", "fjorded", "drowned", "smooth")),
+    ("geology.coasts", (B.AUTO, "broken", "fjorded", "drowned", "smooth")),
     ("magic.prevalence", ("absent", "whispered", "rare", "regional", "common",
                           "world_defining")),
 ])

@@ -373,7 +373,7 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
 READ_COMPUTE_POSTS = frozenset({
     "/api/celestial-summary", "/api/creation-checklist", "/api/edit-plan", "/api/scan",
     "/api/geologic-history/initial-plates",
-    "/api/search", "/api/settings-help", "/api/tectonic-intent/check",
+    "/api/search", "/api/settings-help", "/api/config", "/api/tectonic-intent/check",
     "/api/tectonic-director/preflight", "/api/planet-classes/resolve",
     "/api/preview", "/api/variations", "/api/import-workshop/inspect",
     "/api/import-workshop/labels", "/api/import-workshop/mosaic",

@@ -379,10 +379,10 @@
         }
         context.syncPresetUI?.(preset);
 
-        // The brief, the planet's settings with the Advanced changes on top,
-        // the planet and the tectonic drawing: the same inputs, from the same
-        // function, that the candidate search and every preview are drawn
-        // from, so the world built is the one its card showed.
+        // The brief, the Advanced changes, the planet and the tectonic
+        // drawing: the same inputs, from the same function, that the
+        // candidate search and every preview are drawn from, so the world
+        // built is the one its card showed. The server composes them.
         const inputs = context.generationInputs?.() || {};
         const overrides = inputs.overrides || {};
         const overrideCount = Object.keys(overrides).length;

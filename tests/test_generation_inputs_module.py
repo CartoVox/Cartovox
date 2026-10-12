@@ -61,7 +61,12 @@ def _run(script):
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_the_planet_goes_down_first_and_the_advanced_changes_win():
+def test_the_planet_travels_as_itself_and_the_overrides_are_the_advanced_changes():
+    """The planet's settings used to ride in `overrides`, after the brief,
+    and silently beat the author's explicit choices. The planet is sent as
+    its profile and composed on the server under the brief
+    (world/composition.py); `overrides` hold the Advanced changes alone, so
+    a stray planet row handed in is not sent."""
     result = _run("""
       const inputs=workflow.generationInputs({brief:{thesis:'Cold'},
         planetOverrides:{target_land_fraction:.2,polar_sst_c:-30},
@@ -76,7 +81,7 @@ def test_the_planet_goes_down_first_and_the_advanced_changes_win():
     """)
     assert result["inputs"] == {
         "brief": {"thesis": "Cold"},
-        "overrides": {"target_land_fraction": .2, "polar_sst_c": -12, "n_plates": 9},
+        "overrides": {"polar_sst_c": -12, "n_plates": 9},
         "planet_profile": "thin_cold",
         "tectonic_intent": {"plates": [{"id": "p", "lat": 0, "lon": 0}]},
     }
@@ -125,8 +130,8 @@ def test_search_variations_previews_and_the_build_send_the_same_inputs():
     assert set(by_url) == {"/api/search", "/api/variations", "/api/preview", "/api/generate"}
     assert len(by_url["/api/preview"]) == 2, "Preview this seed, and Choose's sharp map"
     expected = {field: result["inputs"][field] for field in FIELDS}
-    assert expected["overrides"] == {"target_land_fraction": .22, "polar_sst_c": -30,
-                                     "n_plates": 14}
+    assert expected["overrides"] == {"n_plates": 14}
+    assert expected["planet_profile"] == "thin_cold"
     for url, bodies in by_url.items():
         for body in bodies:
             assert {field: body.get(field) for field in FIELDS} == expected, url

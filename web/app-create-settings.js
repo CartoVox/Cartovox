@@ -26,6 +26,11 @@
           readRecipes,
           queueSettingsDraft,
           renderCreateContractInputs: actions.renderCreateContractInputs,
+          // The sheet starts from the brief and planet composed on the preset.
+          compositionInputs: () => ({
+            brief: state.activeBrief || null,
+            planet_profile: services.planetClassificationDomain?.currentProfile?.() || null,
+          }),
           onSettingChange: () => services.celestialSettingsDomain?.syncFromState(),
           // What the settings do, beside them, follows every change.
           onOverridesChanged: () => services.advancedPreviewDomain?.settingsChanged(),
@@ -101,6 +106,8 @@
               actions.fillBriefForm(brief);
               actions.collectBrief();
             },
+            // The planet type travels as itself; Earth-like when none.
+            applyPlanetProfile: profile => services.planetClassificationDomain?.select?.(profile),
             applyNationBrief: document => services.nationBriefDomain.replace(document),
             applyTectonicIntent: intent => services.tectonicDirectorDomain.replace(intent),
             restoreTerrainUpload: upload => services.importWorkshopDomain.restoreUpload(upload),

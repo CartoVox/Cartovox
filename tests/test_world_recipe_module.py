@@ -176,9 +176,12 @@ def test_replicating_a_world_applies_every_input_in_dependency_order():
     assert "seed 4471" in result["dialog"]["description"]
     assert "one note" in result["dialog"]["description"]
     order = result["order"]
-    assert order[:3] == ["switchTab", "syncPresetUI", "loadSettingsSchema"], \
-        "the preset decides the schema before anything else lands"
-    assert order.index("setSeed") < order.index("fillBrief") < order.index("applyNationBrief")
+    # The preset decides the schema; the brief (and the planet) decide where
+    # every setting starts, so they land before the settings on top of them.
+    assert order[:4] == ["switchTab", "syncPresetUI", "fillBrief", "loadSettingsSchema"], \
+        "the preset, then the brief, before the settings that sit on them"
+    assert order.index("loadSettingsSchema") < order.index("setSeed") \
+        < order.index("applyNationBrief")
     assert order.index("restoreTerrainUpload") < order.index("applyGenerationOptions")
     assert order[-3:] == ["updateOverrideCount", "renderCreateContractInputs", "loadCreationChecklist"]
     assert result["schema"] == {"reset": True, "values": {"relief_scale": 1.3}}

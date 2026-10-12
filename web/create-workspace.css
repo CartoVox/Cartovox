@@ -3,6 +3,10 @@
 @layer workspaces {
   #tab-explorer .thesis-writing-help { margin-top: var(--space-3); font-size: var(--text-sm); color: var(--ink-3); }
   #tab-explorer .thesis-writing-help > summary { cursor: pointer; }
+  /* Where each graded value comes from: land shape, planet, brief or
+     Advanced (world/composition.py). */
+  #tab-explorer .thesis-composition { margin-top: var(--space-3); font-size: var(--text-sm); color: var(--ink-3); }
+  #tab-explorer .thesis-composition > summary { cursor: pointer; }
 }
 
 @layer workspaces {
@@ -1294,7 +1298,8 @@ body.create-workspace-ready {
   box-shadow: inset 0 0 0 1px var(--ink-3);
 }
 
-:where(body.create-workspace-ready) #tab-explorer .brief-reading .thesis-checklist > li.is-measured::before {
+:where(body.create-workspace-ready) #tab-explorer .brief-reading .thesis-checklist > li.is-measured::before,
+:where(body.create-workspace-ready) #tab-explorer .brief-reading .thesis-checklist > li.is-yours::before {
   background: var(--ok, var(--ink-2));
   box-shadow: none;
 }

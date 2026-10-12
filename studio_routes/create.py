@@ -101,6 +101,11 @@ def post_brief_reading(body: Mapping[str, Any]) -> JsonResponse:
     # What the brief itself asks the author to settle, said while they write
     # it: these used to appear only once a candidate search had run.
     reading["messages"] = validate_brief(brief)
+    # Which of the land shape, the planet, the brief or Advanced set each
+    # graded value, so an author who picked a planet can see what it filled
+    # and what they chose on top of it (world/composition.py).
+    from world.composition import reading as composition_reading
+    reading["composition"] = composition_reading(brief or {}, profile, settings)
     return JsonResponse(reading)
 
 

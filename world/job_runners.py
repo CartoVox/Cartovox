@@ -47,16 +47,18 @@ class GenerationSpec:
     #: build finishes and a second one can never be offered mid-run.
     manifest_extras: Mapping[str, Any] | None = None
     memory_profile: str = 'standard'
+    #: The planet type, composed under the brief (world/composition.py);
+    #: ``user_overrides`` are the Advanced changes alone.
+    planet_profile: str | None = None
 
 
 def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     from generate import build_world
     from .brief import compile_brief, refusal_for
-    from .config import apply_dict_overrides, clamp_field
+    from .config import clamp_field
     from .generation_quality import enforce_studio_quality
     from .manager import delete_world, rebuild_index, register_world
     from .manifest import ensure_manifest
-    from .presets import get_preset_config
 
     world_id = spec.world_id
     out_dir = spec.out_dir
@@ -74,7 +76,8 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         preset_name = spec.preset
     elif spec.world_brief:
         cfg, resolved_brief, brief_messages = compile_brief(
-            spec.world_brief, seed=seed, expert_overrides=user_overrides)
+            spec.world_brief, seed=seed, expert_overrides=user_overrides,
+            planet_profile=spec.planet_profile)
         # The generate route refuses these before a job exists; this is
         # for any other way in. An error is not built around and logged.
         refusal = refusal_for(brief_messages)
@@ -82,8 +85,10 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
             raise ValueError(refusal)
         preset_name = resolved_brief["topology"]["archetype"]
     else:
-        cfg = get_preset_config(spec.preset)
-        cfg = apply_dict_overrides(cfg, user_overrides)
+        # No brief: the land shape, the planet, then the Advanced changes.
+        from .composition import compose
+        cfg = compose(None, spec.planet_profile, user_overrides,
+                      preset=spec.preset)["config"]
         cfg = dataclasses.replace(cfg, seed=seed)
         resolved_brief = None
         brief_messages = []
@@ -298,6 +303,9 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                    "tier": spec.tier,
                    "memory_profile": spec.memory_profile,
                    "overrides": dict(user_overrides),
+                   # The overrides are the Advanced changes alone; the
+                   # planet is its own input (world/composition.py).
+                   "planet_profile": spec.planet_profile,
                    "quality_adjustments": quality_adjustments,
                    "geologic_history_id": spec.foundation_history_id or None,
                    "lineage": dict(spec.lineage) if spec.lineage else None,

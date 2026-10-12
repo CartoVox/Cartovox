@@ -22,6 +22,8 @@
             // The contract line names the planet too, so it repaints with the strip.
             actions.renderCreateContractInputs();
             services.worldBriefDomain?.refreshReading?.();
+            // The planet's values are the Advanced sheet's starting values.
+            services.advancedSettingsDomain?.rebase?.();
           },
           onGeographyReset: geography => services.createPresetsDomain?.sync?.(geography),
         });
@@ -129,6 +131,8 @@
             renderBriefFamilyRules();
           },
           renderContract: actions.renderCreateContractInputs,
+          // A brief choice moves the Advanced sheet's starting values.
+          onBriefChanged: () => services.advancedSettingsDomain?.rebase?.(),
           reconcileDomestication: actions.reconcileDomesticationIntent,
           updateOverrideCount: actions.updateOverrideCount,
           loadCreationChecklist: () => {
@@ -213,7 +217,9 @@
           schema_version: 1,
           seed: Number.isInteger(seed) && seed >= 0 ? seed : null,
           preset: state.activePreset || 'balanced',
+          // The Advanced changes alone: the planet type travels as itself.
           overrides: actions.collectSettingsOverrides(),
+          planet_profile: services.planetClassificationDomain?.currentProfile?.() || null,
           brief: collectBrief() || null,
           nation_brief: services.nationBriefDomain.payload(),
           tectonic_intent: services.tectonicDirectorDomain.payload(),
