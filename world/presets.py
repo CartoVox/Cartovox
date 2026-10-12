@@ -185,14 +185,24 @@ PRESETS = {
             "continental_crust_fraction": 0.53,
             "target_land_fraction": 0.28,
             "n_microcontinents": 6,
-            "n_interior_basins": 7,
             "interior_basin_km": 1520.0,
             "interior_basin_depth_m": 1450.0,
-            "interior_basin_flood_chance": 0.72,
             "interior_basin_lobes": 4,
             "interior_basin_wobble": 1.05,
-            "shelf_outer_km": 385.0,
-            "coastal_plain_m": 46.0,
+            # The drowned coast every Create world of this shape was built
+            # with: its starter brief laid the Coasts control's Drowned table
+            # (world/brief.py COAST_OVERRIDES) over this preset as absolutes,
+            # and the shape's own check -- shallow seas at least 30% of the
+            # land's area -- was calibrated on those worlds (90% of 48 seeds;
+            # 50% on the values this preset held alone). Brief choices are
+            # steps from the preset now, so the preset carries them itself.
+            "n_interior_basins": 6,
+            "interior_basin_flood_chance": 0.34,
+            "shelf_outer_km": 320.0,
+            "coastal_plain_m": 55.0,
+            "coastal_transition_km": 245.0,
+            "land_break_m": 330.0,
+            "land_break_scale": 120.0,
             "floodplain_development": 1.25,
         }
     },
