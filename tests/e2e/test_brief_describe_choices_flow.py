@@ -36,7 +36,7 @@ def test_a_rule_offers_its_rainfall_and_only_apply_sets_it(atlas_page):
         has_text="Rainfall: Arid (from “Avoid: jungles”)")
     cue.wait_for(state="visible")
     # The reading changed nothing: Rainfall is what the page says it is.
-    assert page.locator("#brief-wetness").input_value() == "varied"
+    assert page.locator("#brief-wetness").input_value() == "auto"
     cue.get_by_role("button", name="Apply").click()
     page.wait_for_function(
         "document.getElementById('brief-wetness').value === 'arid'")

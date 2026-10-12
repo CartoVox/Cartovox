@@ -267,7 +267,7 @@ class ThesisReadingTests(unittest.TestCase):
             "A warm inner sea binds rival shores; the north is glaciated and "
             "difficult. Seafaring cities ring it. The map must show the strait.",
             {"topology": {"archetype": "balanced"},
-             "climate": {"temperature": "temperate"},
+             "climate": {"temperature": "auto"},
              "civilisation": {"maritime": "dominant"}})
         by_field = {cue["field"]: cue for cue in reading["cues"]}
         self.assertEqual(by_field["topology.archetype"]["value"], "inland_sea")

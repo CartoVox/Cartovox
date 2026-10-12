@@ -479,7 +479,7 @@ def test_every_starters_example_is_reachable_from_a_geography_and_a_planet_type(
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_rules_rainfall_is_offered_with_an_apply_and_applied_only_by_the_author():
     from world.brief import read_thesis, validate_brief
-    raw = {"avoid": ["jungles"], "climate": {"wetness": "varied"}}
+    raw = {"avoid": ["jungles"], "climate": {"wetness": "auto"}}
     reading = {**read_thesis("", raw), "messages": validate_brief(raw)}
     result = _run_verbatim("""
       controls['brief-thesis-reading']=node('brief-thesis-reading');
@@ -489,7 +489,7 @@ def test_the_rules_rainfall_is_offered_with_an_apply_and_applied_only_by_the_aut
         fetch:async()=>({ok:true,json:async()=>READING})});
       controller.init();
       (async()=>{
-        controls['brief-wetness'].value='varied';
+        controls['brief-wetness'].value='auto';
         await controller.readThesis();
         const html=controls['brief-thesis-reading'].innerHTML;
         const before=controls['brief-wetness'].value;
@@ -506,6 +506,6 @@ def test_the_rules_rainfall_is_offered_with_an_apply_and_applied_only_by_the_aut
     assert 'data-thesis-apply="climate.wetness" data-thesis-value="arid"' in html
     assert "From your rules" in html, "an empty description still shows the rules' suggestion"
     assert "data-keyword-cue" not in html, "a rule is not a vocabulary phrase to preview"
-    assert result["before"] == "varied", "reading the rules changes nothing"
+    assert result["before"] == "auto", "reading the rules changes nothing"
     assert (result["after"], result["wetness"]) == ("arid", "arid")
     assert result["touched"] == ["brief-wetness"], "an applied suggestion is the author's choice"
