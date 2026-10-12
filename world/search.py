@@ -333,7 +333,7 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
             raise InterruptedError("Candidate search cancelled")
         candidate = _cached_preview(seed, archetype, width, height, compiled,
                                     include_image=True, tectonic_intent=intent,
-                                    zones=zones)
+                                    **({"zones": zones} if zones["measured"] else {}))
         # Which search found it and which inputs drew it: the build of this
         # card records both, and says whether it was given the same inputs.
         candidate["search_seed"] = int(search_seed)

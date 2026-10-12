@@ -11,7 +11,9 @@ Every request that draws or builds a world now carries the same four
 structural fields, assembled in one place in the browser
 (``AtlasCreateWorkflow.generationInputs``) and read in one place here:
 
-``brief``            the World Brief, as the build validates it
+``brief``            the World Brief, as the build validates it, with the
+                     climates it places (``climate_zones``): the build
+                     applies them to its climate and every card to its own
 ``overrides``        the author's Advanced changes -- the build's
                      ``overrides``, which win last
 ``planet_profile``   which planet the author chose; composed here, under
@@ -37,7 +39,10 @@ from typing import Any, Dict, Optional, Tuple
 #: Bumped when the fields hashed, or how they are read, change.
 #: 2: ``overrides`` holds the Advanced changes only; the planet is composed
 #: from ``planet_profile`` under the brief.
-INPUTS_SCHEMA_VERSION = 2
+#: 3: the brief's placed climates (``climate_zones``) are applied to every
+#: card as the build applies them (world/card_climate.py), so a card drawn
+#: before that, without its desert, is not the card its build now shows.
+INPUTS_SCHEMA_VERSION = 3
 
 #: Grid and run identity: a preview draws at its own size and seed, so an
 #: Advanced grid width must not turn a 240 x 120 card into a full-size run.
