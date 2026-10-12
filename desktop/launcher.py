@@ -99,6 +99,25 @@ def _smoke_test_seconds() -> float | None:
     return seconds
 
 
+#: Overrides the Qt Quick renderer CartoVox picks on Linux, for diagnosis.
+LINUX_RHI_ENV = "CARTOVOX_QSG_RHI_BACKEND"
+
+
+def _linux_qt_environment(environ=None, platform: Optional[str] = None) -> None:
+    """Run the window's Qt Quick scene on OpenGL on Linux.
+
+    Qt WebEngine hands the window OpenGL textures. With Qt Quick on Vulkan
+    -- some desktops export ``QSG_RHI_BACKEND=vulkan`` for every Qt app --
+    the window stays black with "Backend texture is not a Vulkan texture"
+    and "Compositor returned null texture" (an Arch tester on an AMD GPU).
+    ``CARTOVOX_QSG_RHI_BACKEND`` still chooses another one for diagnosis.
+    """
+    environ = os.environ if environ is None else environ
+    if not (platform or sys.platform).startswith("linux"):
+        return
+    environ["QSG_RHI_BACKEND"] = environ.get(LINUX_RHI_ENV) or "opengl"
+
+
 def _webview_start_options() -> dict:
     """Select the backend bundled by each platform build.
 
@@ -1086,6 +1105,7 @@ def main() -> int:
     # a crash).
     if is_worker_process():
         return run_server_worker()
+    _linux_qt_environment()
     session = DesktopSession()
     smoke_seconds = _smoke_test_seconds()
     if smoke_seconds is not None:

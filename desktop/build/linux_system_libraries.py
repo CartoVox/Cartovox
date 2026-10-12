@@ -36,10 +36,12 @@ What stays bundled, deliberately:
   not installed by default everywhere, which is why they are carried; their
   ABIs only grow, and ``libxcb.so.1`` itself already comes from the system
   (PyInstaller leaves it out).
-* The X11 client libraries (libX11, libXext, libXfixes, libXrender, libXau).
+* The X11 extension libraries (libXext, libXfixes, libXrender, libXau).
   The build host's are as old as the oldest system the bundle supports, so
   they only ever run on the same or a newer ``libxcb`` -- the safe direction.
-  Arch's Mesa loads with them in place.
+  ``libX11`` itself is not among them: Chromium needs a thread-safe Xlib
+  (1.8 or later), the build host's is 1.6, and an Arch tester on an AMD GPU
+  saw "Xlib is not thread-safe" with it in place.
 * zlib, zstd and libatomic: plain, stable, needed by Qt, and not part of any
   desktop's configuration.
 
@@ -72,6 +74,11 @@ GROUPS = {
         "the desktop session libraries: D-Bus and GLib talk to the running "
         "desktop, and the system's GTK, portals and audio need the system's "
         "copies"
+    ),
+    "display": (
+        "the X11 client library: Chromium needs a thread-safe Xlib (1.8 or "
+        "later), the build host's is 1.6, and every desktop with X11 or "
+        "XWayland has the system's"
     ),
     "dependency": (
         "linked only by the build host's copies of the libraries above; left "
@@ -106,6 +113,9 @@ SYSTEM_LIBRARIES = {
     "libwayland-egl.so.1": "graphics",
     "libwayland-server.so.0": "graphics",
     "libvulkan.so.1": "graphics",
+    # Xlib: Chromium needs 1.8's thread safety.
+    "libX11.so.6": "display",
+    "libX11-xcb.so.1": "display",
     # The GCC runtime.
     "libstdc++.so.6": "compiler-runtime",
     "libgcc_s.so.1": "compiler-runtime",
@@ -154,6 +164,7 @@ REQUIRED_FROM_SYSTEM = (
     "libstdc++.so.6", "libgcc_s.so.1",
     "libfontconfig.so.1", "libfreetype.so.6", "libexpat.so.1",
     "libdbus-1.so.3", "libglib-2.0.so.0", "libgthread-2.0.so.0",
+    "libX11.so.6", "libX11-xcb.so.1",
 )
 
 

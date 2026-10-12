@@ -109,7 +109,7 @@ fi
 
 # Say where the libraries that have to match this system came from, so a
 # support conversation can start from it.
-for ATLAS_SONAME in libEGL.so.1 libgbm.so.1 libfontconfig.so.1 libstdc++.so.6; do
+for ATLAS_SONAME in libEGL.so.1 libgbm.so.1 libfontconfig.so.1 libstdc++.so.6 libX11.so.6; do
   ATLAS_FOUND=$(printf '%s\n' "$ATLAS_LDD" | sed -n "s/^[[:space:]]*$ATLAS_SONAME => \\([^ ]*\\).*$/\\1/p" | head -n 1)
   echo "System $ATLAS_SONAME: ${ATLAS_FOUND:-not linked}"
 done

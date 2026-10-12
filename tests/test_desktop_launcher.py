@@ -318,3 +318,20 @@ def test_the_relaunch_is_a_window_process_not_a_server_worker(monkeypatch):
     command, kwargs = started[0]
     assert command == launcher._relaunch_command()
     assert WORKER_ENV not in kwargs["env"]
+
+
+def test_linux_runs_the_window_scene_on_opengl_whatever_the_desktop_exports():
+    """An Arch tester on an AMD GPU had QSG_RHI_BACKEND=vulkan reach the
+    window: Qt WebEngine hands it OpenGL textures, so the window stayed
+    black ("Backend texture is not a Vulkan texture")."""
+    import desktop.launcher as launcher
+
+    environ = {"QSG_RHI_BACKEND": "vulkan"}
+    launcher._linux_qt_environment(environ, platform="linux")
+    assert environ["QSG_RHI_BACKEND"] == "opengl"
+    environ = {launcher.LINUX_RHI_ENV: "vulkan"}
+    launcher._linux_qt_environment(environ, platform="linux")
+    assert environ["QSG_RHI_BACKEND"] == "vulkan"
+    environ = {}
+    launcher._linux_qt_environment(environ, platform="darwin")
+    assert environ == {}
