@@ -84,6 +84,9 @@ def test_presearch_plan_describes_exactly_the_checks_the_search_will_use(archety
     assert all(c['value'] is None and c['passed'] is None for c in declared)
     assert all(c['value'] is not None for c in measured if c['scored'])
     assert all(c['kind'] == 'topology' for c in plan['topology_checks'])
+    # The margin the search ranks by stays off the checks themselves.
+    assert not any(key.startswith('_') for c in measured for key in c)
+    assert -1 <= contract['build_margin'] <= 1
     assert contract['planet_profile'] == planet
 
 

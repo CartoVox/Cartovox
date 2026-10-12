@@ -49,13 +49,26 @@ def _cached_preview(seed: int, archetype: str, width: int, height: int,
     return value
 
 
+#: What a candidate whose checks all sit two drifts clear of their bounds
+#: gains over one whose checks all sit on them (metrics._margin). Less than
+#: one preference out of four (25) and less than the shortlist's diversity
+#: reach (0.35 x 48 = 16.8), so it orders candidates that pass alike and
+#: never outvotes a check or the spread.
+MARGIN_POINTS = 8.0
+
+
 def _quality(candidate: Dict[str, Any]) -> float:
+    """How well a candidate keeps the brief, for ranking it.
+
+    Its checks passed, then how safely they hold at the build: a card that
+    passes by a hair is the card whose build changes its answer. This used
+    to add a coast-complexity bonus, so among worlds that passed everything
+    -- 39 searches in 40 -- "Best brief match" meant "most ragged
+    coastline", the measurement that moves most between card and build.
+    """
     contract = candidate.get("contract") or {}
     score = float(contract.get("score", 0.0))
-    metrics = candidate.get("metrics") or {}
-    # Tiny preference for worlds with enough coast to create regional variety;
-    # it is deliberately capped so it cannot overpower the author's contract.
-    score += min(float(metrics.get("coast_complexity", 0.0)) / 20.0, 4.0)
+    score += MARGIN_POINTS * float(contract.get("build_margin", 0.0) or 0.0)
     score += float((candidate.get("taste") or {}).get("bonus", 0.0))
     # A count the author asked for ranks by how close each seed comes, not
     # only by whether it lands inside the band: asked for thirty, a seed

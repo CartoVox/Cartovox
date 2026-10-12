@@ -236,3 +236,55 @@ def test_the_browser_receives_what_it_reads_and_taste_reads_it_back():
                                        'liked': [{'seed': 4, 'metrics': row['metrics']}]})
     assert profile['liked'][0]['metrics']['shape_signature'] == fields['shape_signature']
     assert assess_candidate_taste(candidate, profile)['liked_distance'] == 0.0
+
+
+# --- ranking by how safely a card's checks hold at the build --------------
+
+def _passing(seed, *, coast, largest, continents=4):
+    """A balanced world that passes both of its preferences."""
+    from world.metrics import evaluate_brief_contract
+    fields = metrics(continents)
+    fields.update(largest_land_share=largest, coast_complexity=coast,
+                  shape_signature=[seed % 16] * 288)
+    return {'seed': seed, 'metrics': fields,
+            'contract': evaluate_brief_contract(starter_brief(), fields)}
+
+
+def test_the_safest_pass_ranks_first_and_a_ragged_coast_no_longer_does():
+    """All twelve shown cards passed everything in 39 searches of 40, so a
+    coast-complexity bonus decided "Best brief match" -- and coast is the
+    measure that moves most between card and build. A pass that sits on its
+    bound is the card whose build changes its answer."""
+    from world.search import _quality
+    edge = _passing(1, coast=60, largest=.81)      # a point under 82%
+    safe = _passing(2, coast=20, largest=.50)
+    assert edge['contract']['score'] == safe['contract']['score'] == 100
+    assert safe['contract']['build_margin'] > edge['contract']['build_margin']
+    assert _quality(safe) > _quality(edge)
+    # The coast alone no longer moves the order.
+    rugged = _passing(3, coast=60, largest=.50)
+    assert _quality(rugged) == _quality(safe)
+
+
+def test_a_must_haves_margin_weighs_more_than_a_preferences():
+    from world.metrics import _margin
+    def checks(must_margin, prefer_margin):
+        return [{'scored': True, 'hard': True, '_margin': must_margin},
+                {'scored': True, 'hard': False, '_margin': prefer_margin}]
+    assert _margin(checks(2.0, -2.0)) > 0 > _margin(checks(-2.0, 2.0))
+    # Beyond two drifts a check is as safe as it gets.
+    assert _margin(checks(9.0, 9.0)) == _margin(checks(2.0, 2.0)) == 1.0
+    # Unread checks have no margin.
+    assert _margin([{'scored': False, 'hard': True, '_margin': -5.0}]) == 0.0
+
+
+def test_a_margin_reads_the_drift_the_build_brings():
+    """A coastline gains 72% of its complexity at the Quick build's grid, so
+    a card just under a ceiling on it is the one that fails built, and a
+    card just over a floor on it is safe."""
+    from world.metrics import _build_margin
+    assert _build_margin('coast_complexity', 28.0, None, 30.0, 1) < -1
+    assert _build_margin('coast_complexity', 31.0, 30.0, None, 1) > 1
+    # A count passes at its bound: half a step either side is the edge.
+    assert _build_margin('major_continent_count', 7.0, 3, 7, 1) == 0.5
+    assert _build_margin('dragon_population', 3.0, 1, None, 1) is None

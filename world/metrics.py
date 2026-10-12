@@ -263,6 +263,39 @@ CARD_TO_BUILD_DRIFT = {
     "land_fraction": (False, 0.0, 0.002),
     "land_area_mkm2": (False, 0.0, 0.05),
 }
+#: The least a relative spread is taken to be, near a value of nothing.
+_DRIFT_FLOOR = {"coast_complexity": 1.0, "coastline_thousand_km": 10.0,
+                "island_count": 1.0, "land_component_count": 1.0,
+                "highest_peak_m": 100.0}
+
+
+def _build_margin(metric: Any, raw: float, low: Any, high: Any,
+                  scale: float) -> float | None:
+    """How safely a measured check holds at the build, in drifts.
+
+    The distance from the value the Quick build is expected to measure to
+    the check's nearest bound, over how far that measurement typically
+    moves card to build (:data:`CARD_TO_BUILD_DRIFT`). Positive when the
+    build should pass, negative when it should fail; None for a measure
+    whose drift is not known. A count passes at its bound, so its bound
+    is taken half a step outside it.
+    """
+    drift = CARD_TO_BUILD_DRIFT.get(metric)
+    if drift is None or (low is None and high is None) or not math.isfinite(raw):
+        return None
+    relative, shift, spread = drift
+    if relative:
+        expected = raw * (1.0 + shift)
+        sigma = max(abs(raw) * spread, _DRIFT_FLOOR.get(metric, 1e-3))
+    else:
+        expected, sigma = raw + shift, spread
+    half = 0.5 if metric in COUNT_METRICS else 0.0
+    edges = []
+    if low is not None:
+        edges.append(expected - (low / scale - half))
+    if high is not None:
+        edges.append(high / scale + half - expected)
+    return min(edges) / sigma
 
 
 def _measure(check: Dict[str, Any], metrics: Any, scale: float = 1
@@ -290,6 +323,10 @@ def _measure(check: Dict[str, Any], metrics: Any, scale: float = 1
     low, high = check["low"], check["high"]
     check.update(value=round(float(value), 3),
                  passed=(low is None or value >= low) and (high is None or value <= high))
+    margin = _build_margin(check["metric"], float(raw), low, high, scale)
+    if margin is not None:
+        # Read once by _contract and never kept on the check.
+        check["_margin"] = margin
     return check
 
 
@@ -528,8 +565,37 @@ def _authored_continent_count(brief: Dict[str, Any]) -> bool:
                for rule in brief.get(mode, []) or [])
 
 
+#: A must-have's margin counts this many times a preference's.
+MUST_MARGIN_WEIGHT = 2.0
+#: A check this many drifts clear of its bound is as safe as one can be.
+SAFE_MARGIN_DRIFTS = 2.0
+
+
+def _margin(checks: List[Dict[str, Any]]) -> float:
+    """How safely a candidate's checks hold at the build, -1 to 1.
+
+    Each measured check's margin (:func:`_build_margin`), capped at
+    :data:`SAFE_MARGIN_DRIFTS` either way and scaled to one, averaged with a
+    must-have weighing :data:`MUST_MARGIN_WEIGHT` times a preference. A
+    continent count is ranked by how far it misses instead (search._quality).
+    """
+    total = weight_sum = 0.0
+    for check in checks:
+        margin = check.pop("_margin", None)
+        if margin is None or not check["scored"]:
+            continue
+        weight = MUST_MARGIN_WEIGHT if check["hard"] else 1.0
+        total += weight * max(-1.0, min(1.0, margin / SAFE_MARGIN_DRIFTS))
+        weight_sum += weight
+    return round(total / weight_sum, 4) if weight_sum else 0.0
+
+
 def _contract(checks: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Pass, status and score of a list of measured checks."""
+    """Pass, status and score of a list of measured checks.
+
+    ``build_margin`` is how safely they hold at the build (:func:`_margin`):
+    the search ranks by it, and nothing shows it.
+    """
     scored = [item for item in checks if item["scored"]]
     review = [item for item in checks if not item["scored"]]
     passed = all(item["passed"] for item in scored if item["hard"])
@@ -542,6 +608,7 @@ def _contract(checks: List[Dict[str, Any]]) -> Dict[str, Any]:
                    else "review" if passed and review
                    else "near" if weighted >= 0.5 else "miss"),
         "score": round(weighted * 100, 1),
+        "build_margin": _margin(checks),
         "checks": _unique_ids(checks),
     }
 
