@@ -1093,6 +1093,28 @@ recorded here before Delta V7 is released.
 
 ## Create
 
+- **Your brief's choices win over the planet type.** A world is composed as
+  land shape, then planet type, then your brief, then Advanced, in one place
+  the search, previews, reading and build all share. Lush on a thin, cold
+  planet makes that planet wetter (340 to 464 mm a year) instead of being
+  overruled, and a Land coverage band you pick is the share you get; the
+  planet fills only what you leave on its middle setting. With explicit
+  choices the planet used to overrule at least one of them on 8 of 11
+  planet types; now on none.
+- **Warm, Cold, Lush, Arid and the other graded choices move your world.**
+  Each is a step from the land shape and planet, not a fixed value: Warm on
+  the tropics is warmer than the tropics, where it used to cool their poles,
+  and Cold on an Ice age world is colder. On an ordinary world every choice
+  gives what it always did.
+- **Each graded control has a middle that keeps the world's own value.**
+  Climate, Rainfall and Seasons read "From the planet"; Land coverage, Coasts,
+  Mountains, Geological age and Great rivers read "From the world". Land
+  coverage starts there, so a shape's or planet's own share holds.
+- **Describe says where each value comes from, and Advanced opens on your
+  world.** "Where the numbers come from" reads, for example, "Rainfall 340 mm
+  a year — set by Thin air, cold desert"; the Advanced sheet starts from the
+  combined values rather than the bare preset, says who set each, and your
+  own edits still win. World recipes remember the planet type.
 - **A clearer first visit.** Describe identifies its pictures as preset
   illustrations. Candidates opens with Ready to search, explains how the
   brief is compared with measured geography, and says where earlier searches
