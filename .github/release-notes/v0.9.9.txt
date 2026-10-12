@@ -56,6 +56,14 @@ drawn worlds with rivers too.
   the map panel and a rename can ask for them at the same moment. Two of
   those writes collided, the world answered with a server error, and a
   rename made just then could be lost. Each write now finishes safely.
+- **Fixed: a world's lore is never read half-written, and an edit saved
+  while it opens is kept.** Rebuilding the Compendium rewrote the lore file
+  in place, so a panel reading it at that moment could find it empty or cut
+  short, and opening a world without saved counties could write back a copy
+  read before a rename you made meanwhile. The file is now replaced in one
+  step and re-read before it is extended. City plans still being drawn no
+  longer appear in the Atlas, and opening the same thumbnail twice at once
+  no longer fails.
 
 ## Editing a built world
 
