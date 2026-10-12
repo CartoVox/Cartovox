@@ -125,6 +125,11 @@ docker run --rm --platform linux/amd64 \
       -r desktop/build/requirements.txt
     "$VENV/bin/python" desktop/build/build.py
     INTERNAL="desktop/dist/app/CartoVox/_internal"
+    # The Qt XCB plugin needs these and many desktops do not install them, so
+    # they ship. The graphics, font and C++ runtime libraries of this host
+    # must not: cartovox.spec leaves them to the system (desktop/build/
+    # linux_system_libraries.py) and the next build.py run refuses a bundle
+    # that carries one.
     for LIBRARY in \
       libxcb-cursor.so.0 \
       libxcb-icccm.so.4 \
