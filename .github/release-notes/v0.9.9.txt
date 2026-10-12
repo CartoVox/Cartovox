@@ -16,6 +16,34 @@ This note grows as the work lands.
   that reaches the sea now meets it at sea level. A river drawn into an
   inland basin still ends there as before. Worlds that built in Delta V7 are
   unchanged, because their river mouths never went below sea level.
+- **Fixed: a river drawn off the top or bottom of a whole-world map.** With
+  sea on the far side of the pole, the same error stopped the build: the
+  river was cut below the sea it ran into across the pole. It now meets that
+  sea at sea level.
+
+## Create
+
+- **Fixed: Deep Time starts finish again.** In Delta V7 every world started
+  from Deep Time failed at the very end with "World publication validation
+  failed: lore.military_evidence". The seasons are now read with the chosen
+  era's own orbit, as the build used them, so these worlds finish and their
+  climate maps match the era.
+- **Fixed: dry worlds ("No oceans") finish again.** About half of them
+  failed at the very end with "World publication validation failed:
+  hydrology.remaining_basins". The lake that gathers at the planet's lowest
+  point is now accepted as the world's final water body.
+
+## Editing a built world
+
+- **Fixed: removing a river no longer stops the world rebuilding.** After a
+  river was removed with the Select tool, every rebuild ran to the end and
+  then failed with "World publication validation failed:
+  hydrology.terrain_repair". The river heights are now measured on the
+  channels the world keeps.
+- **Fixed: failed or cancelled rebuild drafts no longer use up the limit.**
+  A draft refused because another job was running counted as one of the
+  three a world may hold, so three refused clicks blocked new drafts until
+  each was discarded.
 
 ## Builds and updates
 
