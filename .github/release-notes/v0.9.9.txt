@@ -77,6 +77,14 @@ zone rebuilds exactly as it was.
   coastline" when nothing is traced yet. Closing without using a trace now
   says so on the import review, and Load draft shows what each draft holds.
 
+- **Fixed: a GeoJSON or shapefile keeps every landmass, however thin.** A
+  narrow continent drawn in QGIS was being cleaned away as a stray pen line
+  by "Remove small artifacts", which suits a scanned picture, not polygons.
+  A vector file's outlines are now kept exactly as drawn, its narrow water
+  is never read as rivers and filled in, and its longitude and latitude
+  place its land on the whole planet by default instead of shrinking it
+  into a region.
+
 ## Create
 
 - **Fixed: Deep Time starts finish again.** In Delta V7 every world started
