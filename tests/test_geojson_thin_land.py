@@ -195,3 +195,21 @@ def test_a_picture_is_still_cleaned_of_its_pen_strokes():
     assert result["after"]["specks_removed"] >= 1
     assert [step["op"] for step in result["applied"]] == ["despeckle"]
     assert "vector" not in result["source"]
+
+
+def test_a_vector_files_narrow_water_is_never_read_as_a_river():
+    """The review called narrow water between a GeoJSON's polygons "1 river
+    read from your sheet" and filled it back in as land: a drawn fjord or
+    strait became a river channel through the author's coastline."""
+    from world.import_workshop import read_map_rivers
+
+    land = np.zeros((128, 256), dtype=bool)
+    land[20:108, 40:216] = True
+    land[63:65, 40:150] = False         # a two-cell inlet from the west coast
+    # A picture's narrow blue is a river, filled in as land.
+    filled, picture = read_map_rivers({"rgb": None}, land, "author")
+    assert picture["count"] == 1 and filled.sum() > land.sum()
+    # A vector file's is the author's own water, kept as drawn.
+    kept, reading = read_map_rivers({"vector": "geojson", "rgb": None}, land, "author")
+    assert reading["count"] == 0 and reading["enabled"] is False
+    assert np.array_equal(kept, land)

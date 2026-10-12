@@ -1151,6 +1151,13 @@ def read_map_rivers(cleaned: Mapping[str, Any], land: np.ndarray,
     if mode == "water":
         return np.asarray(land, dtype=bool), {
             "mode": "water", "enabled": False, "count": 0, "rivers": []}
+    if cleaned.get("vector"):
+        # A GeoJSON or shapefile draws its water exactly: a narrow inlet
+        # between two polygons is a fjord the author drew, not a river to
+        # fill in as land. Its rivers arrive as lines (drawn_canvas).
+        return np.asarray(land, dtype=bool), {
+            "mode": "water", "enabled": False, "count": 0, "rivers": [],
+            "reason": "A vector file's water is kept exactly as drawn."}
     reading = map_rivers.read_from_map(land, cleaned.get("rgb"))
     return map_rivers.repaired_land(land, reading), {
         "mode": mode, "enabled": True, "forced": mode == "author",
