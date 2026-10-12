@@ -38,6 +38,23 @@ drawn worlds with rivers too.
   river was cut below the sea it ran into across the pole. It now meets that
   sea at sea level.
 
+- **Shapefiles and GeoJSON in Web Mercator or a UTM zone now import.**
+  CartoVox reads the coordinate system from the `.prj` or the GeoJSON `crs`
+  and turns the coordinates back into longitude and latitude, so your
+  coastline lands where it belongs. Before, a projected shapefile was
+  refused with a request to reproject it yourself.
+- **Elevation GeoTIFFs in Web Mercator or UTM are resampled onto longitude
+  and latitude,** so the import reports their true span in degrees.
+  No-data areas, and the corners outside a rotated tile, are read as sea.
+- **The import report says when a file was reprojected and from what,** and
+  notes when its datum is not WGS 84 (a shift of a few metres, far below one
+  world cell).
+- **A coordinate system CartoVox cannot convert yet is named,** with what to
+  export instead (for example Lambert-93). A shapefile or GeoJSON in one is
+  refused; a GeoTIFF in one still imports as a plain heightmap, as before,
+  and the report explains why. Files already in longitude and latitude
+  import exactly as before.
+
 ## Create
 
 - **Fixed: Deep Time starts finish again.** In Delta V7 every world started
