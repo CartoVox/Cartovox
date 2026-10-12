@@ -1,8 +1,24 @@
-CartoVox Delta V8 — in development
+CartoVox Delta V8 — 12 October 2026
 
-Delta V8 is the eighth Delta release. Everything below is new or fixed
-since Delta V7, which was shared with invited testers on 12 October 2026.
-This note grows as the work lands.
+Delta V8 is the eighth Delta release, shared with invited testers on 12
+October 2026, the same day as Delta V7. It fixes builds and updates that
+Delta V7 could not finish, found by a tester and by a sweep of the paths
+testers use most. Your Delta access code carries over and the licence is
+unchanged (version 2.3). Installers are available for Apple Silicon Macs,
+Windows x64 and Linux x64. Worlds made with Delta V7 open as they are and
+are built by the same generator, so they need no update. A Delta V6 world
+still takes Update to this version, which now finishes for imported and
+drawn worlds with rivers too.
+
+## Highlights
+
+- **Imported and drawn worlds with rivers build and update again**, on a
+  first build and on Update to this version from Delta V6.
+- **Deep Time starts and dry ("No oceans") worlds finish** instead of failing
+  at the very end of the build.
+- **Removing a river no longer stops later rebuilds**, and the first open of
+  a Delta V6 world no longer fails when the map panel and a rename collide.
+- **Every build, rebuild and update says how much memory it needs.**
 
 ## Imported and drawn worlds
 
