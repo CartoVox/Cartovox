@@ -1874,6 +1874,10 @@ recorded here before Delta V7 is released.
 
 ## Desktop
 
+- **Safer local HTTP access and downloads.** Application API reads and writes
+  require the desktop launch credential alongside existing write safeguards;
+  native health and close probes remain available. Download names reject
+  header controls and retain international names through UTF-8 encoding.
 - **Build-time estimates learn from completed builds again.** Fixed a dropped
   timing record by passing the actual climate worker count into the record.
   Estimates can distinguish serial/parallel climate and deferred city-map work.

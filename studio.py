@@ -25,6 +25,7 @@ import threading
 import time
 import traceback
 import urllib.parse
+import unicodedata
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from typing import Dict, Any
 
@@ -70,13 +71,15 @@ WEB_DIR = str(resource_path("web"))
 # The dashboard's own files: the source folder, or the sealed pack an
 # installed build carries instead (world/web_assets.py).
 WEB_ASSETS = WebAssets.default()
-#: An installed build serves its interface only to its own window. The
-#: desktop shell hands the server a per-launch key, and the window's first
+#: An installed build serves its interface and API to its own window.
+#: The desktop shell hands the server a per-launch key, and the window's first
 #: request presents it once and gets it back as a cookie.
 WINDOW_KEY_ENV = "CARTOVOX_WINDOW_KEY"
 WINDOW_COOKIE = "cvx_window"
 WINDOW_HEADER = "X-CartoVox-Window"
 WINDOW_LAUNCH_QUERY = "cvx-launch"
+# Native lifecycle probes run before the window cookie exists and during close.
+WINDOW_PUBLIC_GET_PATHS = frozenset({"/api/health", "/api/app-state"})
 # Python supplements its built-in MIME table from the Windows registry. A
 # machine-level .js association can therefore make the same frozen build serve
 # scripts as text/plain. WebView2 correctly refuses that response because CartoVox
@@ -453,6 +456,9 @@ class StudioHandler(BaseHTTPRequestHandler):
         if error:
             self._send_json(error.body, error.status)
             return False
+        if not self._window_allowed():
+            self._send_json({"error": "This API requires the application window"}, 403)
+            return False
         return True
 
     @staticmethod
@@ -523,7 +529,12 @@ class StudioHandler(BaseHTTPRequestHandler):
         return candidate
 
     def _window_allowed(self) -> bool:
-        """True unless this server serves one window and this is not it."""
+        """Require the desktop launch credential for UI and application API.
+
+        This is an additional bearer credential, not a replacement for write
+        token/origin checks or isolation from other processes on this machine.
+        Only the two read-only native lifecycle probes are public.
+        """
         key = str(getattr(self.server, "atlas_window_key", "") or "")
         if not key:
             return True
@@ -615,9 +626,23 @@ class StudioHandler(BaseHTTPRequestHandler):
             if sandboxed:
                 self.send_header("Content-Security-Policy", "sandbox")
             if download_name:
-                safe_name = os.path.basename(download_name).replace('"', "")
-                self.send_header("Content-Disposition",
-                                 f'attachment; filename="{safe_name}"')
+                # send_header does not reject controls. Strip them before
+                # encoding the Unicode name; the quoted legacy fallback must
+                # also be printable ASCII for Python's header encoder.
+                basename = os.path.basename(download_name.replace("\\", "/"))
+                clean_name = "".join(
+                    char for char in basename
+                    if unicodedata.category(char) not in {"Cc", "Cf", "Cs"}
+                ) or "download"
+                safe_name = "".join(
+                    char for char in clean_name
+                    if 32 <= ord(char) < 127 and char not in '"\\'
+                ) or "download"
+                encoded_name = urllib.parse.quote(clean_name, safe="")
+                self.send_header(
+                    "Content-Disposition",
+                    f'attachment; filename="{safe_name}"; '
+                    f"filename*=UTF-8''{encoded_name}")
             self.end_headers()
             with open(file_path, "rb") as f:
                 while chunk := f.read(65536):
@@ -658,6 +683,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
     def _read_get(self):
         path = urllib.parse.urlparse(self.path).path
+        if (path.startswith("/api/") and path not in WINDOW_PUBLIC_GET_PATHS
+                and not self._window_allowed()):
+            return self._dispatch_get()
         if path.startswith("/api/worlds/"):
             # Authorization and path validation still precede folder access.
             if not self._trusted_host() or self._cross_site_read():
@@ -692,6 +720,10 @@ class StudioHandler(BaseHTTPRequestHandler):
         if path.startswith("/api/") and self._cross_site_read():
             return self._send_json(
                 {"error": "Cross-site requests are not supported"}, 403)
+        if (path.startswith("/api/") and path not in WINDOW_PUBLIC_GET_PATHS
+                and not self._window_allowed()):
+            return self._send_json(
+                {"error": "This API requires the application window"}, 403)
         usage.request_seen("GET", path)
 
         # -------------------------------------------------------------

@@ -38,8 +38,8 @@ DESKTOP_PORT = 47138
 WORKER_ENV = "CARTOVOX_SERVER_WORKER"
 WORKER_PORT_ENV = "CARTOVOX_SERVER_WORKER_PORT"
 WORKER_LOG_DIR_ENV = "CARTOVOX_SERVER_WORKER_LOG_DIR"
-#: The per-launch key the server worker serves its interface to; only the
-#: native window is handed it (see ``studio.StudioHandler._window_allowed``).
+#: The per-launch key for the interface and API, except native health/close
+#: probes. Only the native window receives it (see ``_window_allowed``).
 WINDOW_KEY_ENV = "CARTOVOX_WINDOW_KEY"
 WORKER_STOP_GRACE_SECONDS = 4.0
 

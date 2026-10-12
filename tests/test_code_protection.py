@@ -163,7 +163,7 @@ def test_a_browser_tab_gets_nothing_and_the_window_gets_the_interface(window_ser
     assert response.status == 403 and b"own window" in body
     response, _ = _get(port, "/")
     assert response.status == 403
-    # The API is not the interface: health checks and exports still answer.
+    # Native lifecycle probes remain available before the window launches.
     response, _ = _get(port, "/api/health")
     assert response.status == 200
     # The window's first request hands over the key and gets a cookie.
