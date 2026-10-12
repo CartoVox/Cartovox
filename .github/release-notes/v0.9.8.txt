@@ -1082,6 +1082,33 @@ recorded here before Delta V7 is released.
 
 ## Create
 
+- **Rules no longer change your rainfall behind your back.** "Avoid: jungles"
+  or "Must have: a great desert" used to make the world drier or wetter while
+  Rainfall still said Earth-like. The rules leave Rainfall alone now, and the
+  reading beside the brief offers "Rainfall: Arid (from 'Avoid: jungles')"
+  with an Apply button.
+- **A Prefer box beside Must have and Avoid.** Things you would like but can
+  live without raise a world's match score without ruling any world out,
+  appear in what the search checks, and save with the brief and recipes.
+- **Changing the land shape brings that shape's own settings and keeps
+  yours.** Picking Fjordland after starting on Balanced gives its fjorded
+  coasts and sea-going peoples, not only on a fresh sheet; anything you set
+  yourself stays, and a line under the shape's name says what changed. "Use
+  an example" knows your planet type too, so all nineteen examples can be
+  reached.
+- **Find 24 more worlds says what it does.** "Show 24 variations" never made
+  variations: it ran a second search from the chosen card's seed, and its
+  worlds were as unlike that card as the twelve are. The button, heading,
+  Recent searches and manual call them 24 more worlds, named on from the
+  twelve (World M, N, ...).
+- **Search again is a new search every time.** It reused the seed field, so it
+  returned the same twelve if no card was chosen and an unrelated set if one
+  was. Each Search again uses a fresh seed, kept with the set and on every
+  card; the first search of a brief still starts from the seed on Build, and
+  Recent searches keeps your last ten sets.
+- **A card scrolled under the pointer shows its larger look.** Scrolling the
+  candidates under a resting pointer used to hide the card's larger preview
+  until the pointer moved again.
 - **Each kind of "brief" has its own name.** The realms you name before a build
   are the realm roster (it was a "nation brief", or "Nations, cultures and
   tongues"), a shape drawn with Describe a region is a described region, and
