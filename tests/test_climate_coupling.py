@@ -200,6 +200,30 @@ def test_extreme_worlds_have_bounded_reconciliation_and_consistent_water(tmp_pat
     assert (terrain.hyd.discharge_mean_m3s >= 0).all()
 
 
+def test_a_removed_river_is_measured_on_the_channels_the_world_keeps(tmp_path):
+    # Delta V7: removing a river with the Select tool failed every rebuild at
+    # publication ("hydrology.terrain_repair: assessed_reaches differs from
+    # saved river geometry"). The channel heights were measured before the
+    # removal retraced the rivers, and the validator measures the saved ones.
+    from world.drainage_validation import reach_elevation_report
+    first = _simulate_terrain(context(tmp_path / "first"))
+    longest = max(first.hyd.river_reaches, key=lambda reach: len(reach["path"]))
+    ctx = context(tmp_path / "removed")
+    row, col = divmod(int(longest["path"][len(longest["path"]) // 2]), ctx.grid.w)
+    ctx.overrides_data = {"feature_removals": [{
+        "id": "edit_remove_river", "domain": "hydrology", "feature_type": "river",
+        "action": "remove", "enabled": True,
+        "lat": 90.0 - (row + 0.5) * 180.0 / ctx.grid.h,
+        "lon": (col + 0.5) * 360.0 / ctx.grid.w - 180.0}]}
+    terrain = _simulate_terrain(ctx)
+    assert terrain.feature_edit_report["hydrology"][0]["status"] == "applied"
+    cells = lambda water: {int(cell) for reach in water.river_reaches for cell in reach["path"]}
+    assert cells(terrain.hyd) < cells(first.hyd)
+    recorded = terrain.published["climate_coupling"]["terrain_repair"]
+    for field, value in reach_elevation_report(terrain.elev, terrain.hyd.river_reaches).items():
+        assert recorded[field] == value, field
+
+
 @pytest.fixture
 def saved_fields(tmp_path):
     grid = Grid(8, 4, 3200)

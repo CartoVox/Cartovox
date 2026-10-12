@@ -1181,14 +1181,16 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     hyd.terrain_repair_delta_m = repair_delta
     hyd.terrain_repair_before_m = repair_before
     hyd.terrain_repair_protected = repair_protected
-    from .drainage_validation import reach_elevation_report
-    terrain_repair.update(reach_elevation_report(elev, hyd.river_reaches))
-    climate_coupling["terrain_repair"] = terrain_repair
     feature_edit_report = {
         "hydrology": apply_hydrology_feature_removals(
             grid, hyd, feature_removals),
         "ecology": [],
     }
+    # Measured on the channels the world keeps: a removed river retraces
+    # them above, and the publication check measures the saved ones.
+    from .drainage_validation import reach_elevation_report
+    terrain_repair.update(reach_elevation_report(elev, hyd.river_reaches))
+    climate_coupling["terrain_repair"] = terrain_repair
     elev = hyd.elev
     if terrain_import is not None:
         # How much of each drawn river the solved channels follow, so the
