@@ -7,6 +7,9 @@ recorded here before Delta V7 is released.
 
 ## Interface and navigation
 
+- **World generation belongs in Build.** Advanced settings keeps its map
+  preview and changed settings, without a duplicate Generate action or build
+  estimate. Step 3 Build holds the output choices, cost and generation checks.
 - **More room across desktop workspaces.** Atlas, Travel and Campaign keep
   zoom and fullscreen in compact map docks, freeing the old bottom control
   rows. Chronicle's optional timeline, Gantt and calendar lists fold under

@@ -26,7 +26,7 @@ def _run(script):
         addEventListener(name,handler){{this.listeners[name]=handler;}},
         removeEventListener(name,handler){{if(this.listeners[name]===handler)delete this.listeners[name];}},
         querySelector:()=>null}};}}
-      const ids=['btn-settings-generate','import-workshop','terrain-heightfield-status',
+      const ids=['import-workshop','terrain-heightfield-status',
         'terrain-heightfield-file','btn-clear-heightfield','heightfield-drop'];
       const nodes=Object.fromEntries(ids.map(id=>[id,node(id)]));
       const original=node('original');const readiness=node('readiness');const note=node('note');
@@ -59,7 +59,7 @@ def _run(script):
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_inspection_posts_the_cleanup_recipe_and_blocks_generation_until_confirmed():
+def test_inspection_posts_the_cleanup_recipe_and_requires_confirmation():
     result = _run("""
       state.terrainImportUpload={name:'coast.png',size:1024,
         data_url:'data:image/png;base64,AAAA',interpretation:null};
@@ -72,8 +72,6 @@ def test_inspection_posts_the_cleanup_recipe_and_blocks_generation_until_confirm
       const inspected=await controller.inspectImportSource();
       process.stdout.write(JSON.stringify({inspected,calls,
         interpretation:state.terrainImportUpload.interpretation,
-        disabled:nodes['btn-settings-generate'].disabled,
-        title:nodes['btn-settings-generate'].title,
         status:nodes['terrain-heightfield-status'].textContent,
         html:nodes['import-workshop'].innerHTML,original:original.src}));
     """)
@@ -108,8 +106,6 @@ def test_inspection_posts_the_cleanup_recipe_and_blocks_generation_until_confirm
     assert result["interpretation"]["confirmed"] is False
     assert result["interpretation"]["complete_world"] is False
     assert result["interpretation"]["coverage_fraction"] == 0.68
-    assert result["disabled"] is True
-    assert result["title"] == "Confirm the interpreted coastline first"
     assert result["status"] == "coast.png · preview ready · not generated yet"
     # What is kept and what is simulated still stands beside the preview.
     assert "<strong>Kept:</strong>" in result["html"]
@@ -200,25 +196,29 @@ def test_an_attached_map_can_be_dropped_from_the_panel_it_blocks_generation_in()
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_confirmation_is_explicit_and_reenables_generation():
+def test_confirmation_is_explicit_and_updates_the_build_contract():
     result = _run("""
       state.terrainImportUpload={name:'coast.png',interpretation:{confirmed:false}};
-      const controller=workshopModule.create(base);const button=node('confirm');
+      const readinessChanges=[];
+      const controller=workshopModule.create({...base,renderCreateContract:()=>
+        readinessChanges.push(Boolean(state.terrainImportUpload?.interpretation?.confirmed))});
+      const button=node('confirm');
       controller.syncImportGenerateAvailability();
-      const before=nodes['btn-settings-generate'].disabled;
+      const before=Boolean(state.terrainImportUpload.interpretation.confirmed);
       const confirmed=controller.confirmImport(button,nodes['import-workshop']);
       process.stdout.write(JSON.stringify({before,confirmed,
         interpretation:state.terrainImportUpload.interpretation,
-        after:nodes['btn-settings-generate'].disabled,title:nodes['btn-settings-generate'].title,
+        after:Boolean(state.terrainImportUpload.interpretation.confirmed),readinessChanges,
         button:{text:button.textContent,disabled:button.disabled},
         readiness:readiness.textContent,note:note.textContent,
         status:nodes['terrain-heightfield-status'].textContent,overrides}));
     """)
-    assert result["before"] is True
+    assert result["before"] is False
     assert result["confirmed"] is True
     assert result["interpretation"]["confirmed"] is True
-    assert result["after"] is False
-    assert result["title"] == ""
+    assert result["after"] is True
+    assert result["readinessChanges"][0] is False
+    assert result["readinessChanges"][-1] is True
     assert result["button"] == {"text": "Coastline confirmed", "disabled": True}
     assert result["readiness"] == "Ready to generate"
     # The band's own "Ready to generate" says it; no second sentence.
@@ -245,21 +245,16 @@ def test_confirming_the_coastline_is_the_way_on_to_build():
       const click=()=>panel.listeners.click({target:{
         closest:selector=>selector==='[data-import-continue]' ? next : null}});
       click(); const before=continued;
-      const waiting={hidden:next.hidden,disabled:next.disabled,
-        settings:nodes['btn-settings-generate'].disabled};
+      const waiting={hidden:next.hidden,disabled:next.disabled};
       controller.confirmImport(node('confirm'));
       click(); const after=continued;
-      nodes['btn-settings-generate'].classList.add('is-blocked-by-job');
-      controller.syncImportGenerateAvailability();
       process.stdout.write(JSON.stringify({before,after,waiting,
-        shown:{hidden:next.hidden,disabled:next.disabled},
-        blocked:nodes['btn-settings-generate'].disabled}));
+        shown:{hidden:next.hidden,disabled:next.disabled}}));
     """)
-    assert result["waiting"] == {"hidden": True, "disabled": True, "settings": True}
+    assert result["waiting"] == {"hidden": True, "disabled": True}
     assert result["before"] == 0
     assert result["shown"] == {"hidden": False, "disabled": False}
     assert result["after"] == 1
-    assert result["blocked"] is True
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

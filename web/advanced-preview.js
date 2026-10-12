@@ -301,19 +301,6 @@
         return changed;
       }
 
-      function renderCost() {
-        const line = node('advanced-cost');
-        if (!line) return '';
-        const preflight = state.createPreflight;
-        const time = preflight?.time?.range_text || '';
-        const memory = String(preflight?.memory?.estimate_text || '').replace(/^about\s+/, '');
-        const text = time
-          ? [time, memory ? `${memory} memory` : ''].filter(Boolean).join(' · ')
-          : 'Working out the cost…';
-        if (line.textContent !== text) line.textContent = text;
-        return text;
-      }
-
       function setActive(on) {
         const next = Boolean(on);
         const host = node('advanced-consequence');
@@ -327,13 +314,12 @@
         }
         renderMode();
         renderChanges();
-        renderCost();
         refreshCost();
         draw();
         return active;
       }
 
-      /* Anything on the sheet moved: the list and the cost follow at once,
+      /* Anything on the sheet moved: the list and Build cost follow at once,
          the map once the settings have settled. */
       function settingsChanged() {
         if (!active) return;
@@ -399,7 +385,6 @@
         setActive,
         settingsChanged,
         renderChanges,
-        renderCost,
         setMode,
         draw,
         subject,

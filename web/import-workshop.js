@@ -133,13 +133,6 @@
       }
 
       function syncImportGenerateAvailability() {
-        const control = node('btn-settings-generate');
-        const waiting = !!state.terrainImportUpload
-          && !state.terrainImportUpload.interpretation?.confirmed;
-        if (control) {
-          control.disabled = waiting || control.classList.contains('is-blocked-by-job');
-          control.title = waiting ? 'Confirm the interpreted coastline first' : '';
-        }
         // Create owns the Generate button an author actually presses, and it
         // has to say which map that button will build from. Every arrival,
         // adjustment, confirmation and removal passes through here.

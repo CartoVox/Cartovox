@@ -820,7 +820,6 @@ body {
 /* --- advanced world settings ------------------------------------------ */
 #app .side-actions { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 #app .side-actions .btn-block { height: var(--control-h-sm); }
-#app .side-actions #btn-settings-generate { height: var(--control-h); }
 #app .recipe-transfer { display: flex; gap: 6px; }
 #app .recipe-transfer .btn { flex: 1; }
 #app .heightfield-upload {

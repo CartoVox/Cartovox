@@ -76,10 +76,6 @@
             : tier === 'sketch' ? 'Create Sketch world'
               : tier === 'quick' ? 'Create Quick world'
                 : 'Create full-resolution world',
-          settingsLabel: atlas ? 'Generate publication atlas with these'
-            : tier === 'sketch' ? 'Create Sketch world with these'
-              : tier === 'quick' ? 'Create Quick world with these'
-                : 'Create full-resolution world with these',
           note: '',
         };
       }
@@ -669,8 +665,6 @@
           elements.btnGenerateFull.textContent = model.label;
           elements.btnGenerateFull.dataset.workflow = model.id;
         }
-        const settingsButton = node('btn-settings-generate');
-        if (settingsButton) settingsButton.textContent = model.settingsLabel;
         const note = node('create-primary-note');
         if (note) note.textContent = model.note;
         syncMake();

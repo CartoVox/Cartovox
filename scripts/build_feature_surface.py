@@ -51,6 +51,10 @@ RETIRED_SINCE_BASELINE: dict[str, dict[str, str]] = {
     # of its own. The Updates row's one remaining action is recorded as a
     # rename, not a retirement, because finding a newer build still works.
     "controls": {
+        "id:btn-settings-generate": (
+            "User-requested Delta V7 consolidation (2026-10-11): "
+            "Advanced edits settings; step 3 Build owns world generation "
+            "with its output choices, cost and validation."),
         **{identity: (
             "User-requested Delta V7 Create consolidation (2026-10-11): "
             "settings remain in Describe/Advanced, output choices and "

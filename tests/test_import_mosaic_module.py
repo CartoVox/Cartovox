@@ -98,7 +98,7 @@ def test_a_combined_map_reaches_the_workshop_as_one_upload():
         addEventListener(){{}},removeEventListener(){{}},querySelector:()=>null,setAttribute(){{}}}};}}
       const nodes={{}};
       ['import-workshop','terrain-heightfield-status','terrain-heightfield-file','btn-clear-heightfield',
-       'btn-settings-generate','btn-import-generate'].forEach(id=>nodes[id]=node(id));
+       'btn-generate-full'].forEach(id=>nodes[id]=node(id));
       const calls=[];let opened=null;
       const state={{terrainImportUpload:null}};
       const w=W.create({{document:{{getElementById:id=>nodes[id]||null}}, state,

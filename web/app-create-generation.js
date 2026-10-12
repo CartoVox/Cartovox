@@ -54,7 +54,6 @@
           // The build step's details read the same preflight as the cost strip.
           onGenerationPreflight: () => {
             services.createGenerationControlsDomain?.syncPrimaryAction?.();
-            services.advancedPreviewDomain?.renderCost();
           },
         });
       }

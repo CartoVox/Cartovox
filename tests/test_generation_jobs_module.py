@@ -95,7 +95,7 @@ def test_running_job_render_preserves_progress_copy_and_narrow_conflicts():
                           'dock-clock', 'dock-progress-bar', 'dock-spinner',
                           'btn-dock-open', 'btn-dock-details',
                           'btn-dock-dismiss', 'dock-reassurance',
-                          'btn-generate-full', 'btn-settings-generate',
+                          'btn-generate-full',
                           'btn-quick-preview']) ids[id] = node();
         const body = node();
         const disabled = [];
@@ -132,7 +132,7 @@ def test_running_job_render_preserves_progress_copy_and_narrow_conflicts():
         "width": "42%",
         "state": "loading",
         "body": ["has-generation-dock", "hidden"],
-        "conflicts": [True, True, True],
+        "conflicts": [True, True],
     }
     # The same view, for Create's Build sheet; hiding the dock clears it.
     assert view == [{
@@ -178,7 +178,7 @@ def test_generation_job_module_owns_reattachment_and_exact_conflicts():
     assert "context.reattach(running.world_id, { reattached: true, kind: running.kind })" in source
     block = source.split("const CONFLICTING_CONTROLS", 1)[1].split("]", 1)[0]
     for allowed in (
-        "btn-generate-full", "btn-settings-generate", "btn-quick-preview",
+        "btn-generate-full", "btn-quick-preview",
     ):
         assert allowed in block
     for forbidden in ("btn-export", "btn-open-world", "btn-atlas"):
@@ -206,7 +206,7 @@ def test_a_dismissed_finished_notice_stays_dismissed_across_a_reload():
         for (const id of ['generation-dock', 'dock-title', 'dock-step', 'dock-clock',
                           'dock-progress-bar', 'dock-spinner', 'btn-dock-open',
                           'btn-dock-details', 'btn-dock-dismiss', 'dock-reassurance',
-                          'btn-generate-full', 'btn-settings-generate', 'btn-quick-preview']) ids[id] = node(id);
+                          'btn-generate-full', 'btn-quick-preview']) ids[id] = node(id);
         const memory = new Map([['cartovox.lastJob', 'world_test']]);
         const sessionStorage = {getItem: key => memory.get(key) ?? null,
           setItem: (key, value) => memory.set(key, value), removeItem: key => memory.delete(key)};

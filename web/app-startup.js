@@ -148,7 +148,6 @@
       document.addEventListener('DOMContentLoaded', () => {
         const btnReset = document.getElementById('btn-settings-reset');
         const btnSaveRecipe = document.getElementById('btn-settings-save-recipe');
-        const btnGen = document.getElementById('btn-settings-generate');
         document.getElementById('btn-reset-create-defaults')
           ?.addEventListener('click', actions.resetAllCreateInputs);
         if (btnReset) {
@@ -223,13 +222,6 @@
             actions.syncPresetUI(recipe.preset);
             actions.syncRecipeControls();
             actions.setRecipeStatus(`Deleted "${recipe.name}". Its settings are still here.`);
-          });
-        }
-        if (btnGen) {
-          btnGen.addEventListener('click', () => {
-            const seed = parseInt(elements.headerSeedInput.value, 10) || 60613;
-            const preset = elements.headerPresetSelect.value;
-            actions.triggerFullGeneration(seed, preset);
           });
         }
       });

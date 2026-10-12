@@ -89,7 +89,6 @@
       "btn-roll-similar": "MODE:candidates",
       "btn-settings-delete-recipe": "NESTED:brief-tab-advanced",
       "btn-settings-export-recipe": "NESTED:brief-tab-advanced",
-      "btn-settings-generate": "NESTED:brief-tab-advanced",
       "btn-settings-import-recipe": "NESTED:brief-tab-advanced",
       "btn-settings-redo": "NESTED:brief-tab-advanced",
       "btn-settings-reset": "NESTED:brief-tab-advanced",

@@ -354,7 +354,6 @@ def test_the_workshop_reads_a_drawing_as_a_heightfield_at_sea_level_half():
         upload:state.terrainImportUpload,
         status:nodes['terrain-heightfield-status'].textContent,
         clearHidden:nodes['btn-clear-heightfield'].classList.contains('hidden'),
-        generateDisabled:nodes['btn-settings-generate'].disabled,
         html:{drawn:html.includes('Drawn on the blank canvas'),seed:html.includes('starter seed 77'),
           back:html.includes('Back to the canvas'),edit:html.includes('Edit the drawing'),
           trace:html.includes('Trace the coastline yourself'),caption:html.includes('Your drawing')}}));
@@ -377,7 +376,6 @@ def test_the_workshop_reads_a_drawing_as_a_heightfield_at_sea_level_half():
     assert upload["interpretation"]["kind"] == "heightfield"
     assert upload["interpretation"]["sea_level"] == 0.5
     assert upload["interpretation"]["confirmed"] is False
-    assert result["generateDisabled"] is True, "still needs the coastline confirmed"
     assert result["clearHidden"] is False
     assert result["overrides"] >= 1
     assert result["html"] == {"drawn": True, "seed": True, "back": True,

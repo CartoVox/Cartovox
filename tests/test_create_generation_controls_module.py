@@ -61,7 +61,7 @@ def _run(script):
           'header-atlas-continents','header-atlas-regions',
           'header-atlas-label-detail','header-atlas-options',
           'create-contract-inputs','brief-thesis','brief-must-have','brief-avoid',
-          'btn-settings-generate','create-primary-note',
+          'create-primary-note',
           'create-seed-hint','create-chosen-seed','create-world-seed',
           'header-tier-choice','create-build-run','create-run-title',
           'create-run-step','create-run-clock','create-run-bar',

@@ -642,7 +642,6 @@
     "id:btn-selection-transform": "button",
     "id:btn-settings-delete-recipe": "button",
     "id:btn-settings-export-recipe": "button",
-    "id:btn-settings-generate": "button",
     "id:btn-settings-import-recipe": "button",
     "id:btn-settings-redo": "button",
     "id:btn-settings-reset": "button",

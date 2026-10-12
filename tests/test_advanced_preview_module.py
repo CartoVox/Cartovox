@@ -32,7 +32,7 @@ def _run(script):
         focus(){{}}}};}}
       const ids=['advanced-consequence','advanced-preview-image','advanced-preview-state',
         'advanced-preview-seed','advanced-preview-seed-label','advanced-preview-reach',
-        'advanced-changes','advanced-changes-count','advanced-cost','header-seed-input'];
+        'advanced-changes','advanced-changes-count','header-seed-input'];
       const nodes=Object.fromEntries(ids.map(id=>[id,node(id)]));
       nodes['header-seed-input'].value='60613';
       const document={{getElementById:id=>nodes[id]||null,querySelector:()=>null,
@@ -47,8 +47,7 @@ def _run(script):
       const state={{settingsPreset:'balanced',candidateSelected:null,
         settingsBaseline:{{radius_km:6100,axial_tilt_deg:24.5}},
         settingsHelp:{{radius_km:{{affects:[{{name:'Plate tectonics'}}]}},
-          axial_tilt_deg:{{affects:[{{name:'Orbit and insolation'}}]}}}},
-        createPreflight:{{time:{{range_text:'60 sec–2 min'}},memory:{{estimate_text:'about 1.8 GiB'}}}}}};
+          axial_tilt_deg:{{affects:[{{name:'Orbit and insolation'}}]}}}}}};
       let overrides={{}};let changes=[];const reverted=[];let costs=0;
       const controller=previewModule.create({{document,state,fetch,
         escapeHtml:value=>String(value),
@@ -120,8 +119,7 @@ def test_preset_and_yours_and_changes_the_map_cannot_show():
         reach:nodes['advanced-preview-reach'].textContent,
         list:nodes['advanced-changes'].innerHTML,
         count:nodes['advanced-changes-count'].textContent,
-        label:nodes['advanced-preview-seed-label'].textContent,
-        cost:nodes['advanced-cost'].textContent}));
+        label:nodes['advanced-preview-seed-label'].textContent}));
     """)
     # Yours keeps what reaches the map and what the sheet does not hold;
     # the preset's keeps only the latter.
@@ -136,4 +134,3 @@ def test_preset_and_yours_and_changes_the_map_cannot_show():
     assert "is-off-map" in result["list"]
     assert result["count"] == "1"
     assert result["label"] == "Search seed"
-    assert result["cost"] == "60 sec–2 min · 1.8 GiB memory"

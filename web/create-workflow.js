@@ -155,7 +155,6 @@
       return {
         id: 'publication-atlas',
         label: 'Generate publication atlas',
-        settingsLabel: 'Generate publication atlas with these',
         consequence: paper
           ? `Saved world + selected illustrated plates + bound ${paper} atlas`
           : 'Saved world + selected illustrated plates',
@@ -169,7 +168,6 @@
       return {
         id: 'sketch-world',
         label: 'Create Sketch world',
-        settingsLabel: 'Create Sketch world with these',
         consequence: 'Saved quarter-resolution world · add illustrated plates later',
         note: '360 × 180 grid · 30.5 seconds in our test · rebuild finer later.',
       };
@@ -178,7 +176,6 @@
       return {
         id: 'quick-world',
         label: 'Create Quick world',
-        settingsLabel: 'Create Quick world with these',
         consequence: 'Saved half-resolution world · add illustrated plates later',
         note: '720 × 360 grid or finer · about 1½ minutes · plates later.',
       };
@@ -186,7 +183,6 @@
     return {
       id: 'full-world',
       label: 'Create full-resolution world',
-      settingsLabel: 'Create full-resolution world with these',
       consequence: 'Saved full-resolution world · add illustrated plates later',
       note: '1440 × 720 grid or finer · about 6½ minutes · plates later.',
     };

@@ -540,6 +540,8 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    "btn-settings-generate": "User-requested V7 consolidation: Advanced edits settings; step 3 Build owns world generation and validation.",
+    "id:btn-settings-generate": "User-requested V7 consolidation: Advanced edits settings; step 3 Build owns world generation and validation.",
     "btn-create-seed-shortcut": "The Describe footer is removed; step 3 Build opens directly to enter a seed.",
     "id:btn-create-seed-shortcut": "The Describe footer is removed; step 3 Build opens directly to enter a seed.",
     "advanced-brief-tools": "Reset and Search candidates remain visible together in the Describe header, including Advanced.",
