@@ -197,6 +197,61 @@ def test_the_style_preview_is_built_once_under_the_rebuildable_cache(tmp_path):
     assert refused.status == 400
 
 
+def test_a_sheet_still_being_written_is_neither_listed_nor_previewed(tmp_path):
+    """A city plan is drawn to a ".plan-*.png" beside it and renamed into
+    place when whole. The listing showed that half-written file, and its
+    preview answered 500."""
+    from studio_routes.world_map_reads import world_plate_records
+    hanahara, _vesper, _building = _library(tmp_path)
+    for folder, name in (("city_plans", ".plan-k2j3.png"), ("plates", ".tmp-k2j3.png"),
+                         ("styles", ".tmp-k2j3.png")):
+        (hanahara / folder / name).write_bytes(b"\x89PNG\r\n\x1a\n")  # cut short
+    records = world_plate_records("world_aaa", str(hanahara))
+    files = [row["file"] for row in records["plates"] + records["styles"]]
+    assert "01-tonoshima.png" in files and "style_tolkien.png" in files
+    assert not [name for name in files if name.startswith(".")]
+    with patch("world.paths.worlds_root", lambda: tmp_path):
+        response = dispatch_world_read_route(
+            "/api/worlds/world_aaa/plate-preview/city_plans/.plan-k2j3.png",
+            query={}, worlds_root=str(tmp_path))
+    assert response.status == 404
+
+
+def test_one_sheets_preview_asked_for_twice_at_once_is_built_for_both(tmp_path, monkeypatch):
+    """Both builders saved to one fixed "<preview>.tmp"; the second rename
+    found it already moved and the preview answered 500."""
+    import threading
+    hanahara, _vesper, _building = _library(tmp_path)
+    barrier = threading.Barrier(2, timeout=10)
+    original = Image.Image.save
+
+    def both_saved(self, fp, format=None, **params):
+        original(self, fp, format, **params)
+        if format == "JPEG":
+            try:
+                barrier.wait()  # each preview is on disk before either is renamed
+            except threading.BrokenBarrierError:
+                pass
+
+    monkeypatch.setattr(Image.Image, "save", both_saved)
+    responses = []
+
+    def preview():
+        responses.append(dispatch_world_read_route(
+            "/api/worlds/world_aaa/plate-preview/city_plans/01-tonoshima.png",
+            query={}, worlds_root=str(tmp_path)))
+
+    with patch("world.paths.worlds_root", lambda: tmp_path):
+        threads = [threading.Thread(target=preview) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+    assert [response.status for response in responses] == [200, 200]
+    folder = hanahara / "previews" / "city_plans"
+    assert sorted(os.listdir(folder)) == ["01-tonoshima.jpg"]
+
+
 def test_the_gallery_route_is_governed_and_owned():
     from world.endpoint_contract import endpoint_contracts
 

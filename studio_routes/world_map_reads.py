@@ -630,7 +630,9 @@ def get_plate_preview(_world_id: str, world_dir: str, query: Query,
             or not parts[1].lower().endswith(".png") or ".." in parts[1]):
         return JsonResponse({"error": "Invalid preview path"}, 400)
     source = os.path.realpath(os.path.join(world_dir, parts[0], parts[1]))
-    if not source.startswith(world_dir + os.sep) or not os.path.isfile(source):
+    # A dot-name is a sheet still being written (".plan-*.png"), never a sheet.
+    if (_drawing(parts[1]) or not source.startswith(world_dir + os.sep)
+            or not os.path.isfile(source)):
         return JsonResponse({"error": "Plate not found"}, 404)
     try:
         width = int((query.get("w") or [PREVIEW_WIDTH])[0])
@@ -655,9 +657,17 @@ def get_plate_preview(_world_id: str, world_dir: str, query: Query,
                     image = image.resize(
                         (width, max(1, int(image.height * ratio))),
                         Image.LANCZOS)
-                tmp = preview + ".tmp"
-                image.save(tmp, "JPEG", quality=82, optimize=True)
-                os.replace(tmp, preview)
+                # A temporary file of its own: the Atlas asks for the same
+                # preview from several thumbnails at once.
+                import tempfile
+                descriptor, tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".jpg", dir=preview_dir)
+                os.close(descriptor)
+                try:
+                    image.save(tmp, "JPEG", quality=82, optimize=True)
+                    os.replace(tmp, preview)
+                finally:
+                    if os.path.exists(tmp):
+                        os.unlink(tmp)
     except (OSError, ValueError) as exc:
         return JsonResponse({"error": f"Preview could not be built: {exc}"}, 500)
     return FileResponse(preview)
@@ -698,6 +708,12 @@ def get_plates(world_id: str, world_dir: str, _query: Query,
                         cache_control="private, no-cache, must-revalidate")
 
 
+def _drawing(filename: str) -> bool:
+    """A sheet's temporary file while it is written (``.plan-*.png``,
+    ``.tmp-*.png``): renamed into place when whole, so never listed."""
+    return filename.startswith(".")
+
+
 def world_plate_records(world_id: str, world_dir: str) -> dict:
     """Every drawn sheet of one world: plates, style renders, city plans.
 
@@ -715,7 +731,7 @@ def world_plate_records(world_id: str, world_dir: str) -> dict:
     plates_dir = os.path.join(world_dir, "plates")
     if os.path.isdir(plates_dir):
         for filename in sorted(os.listdir(plates_dir)):
-            if not filename.endswith(".png"):
+            if not filename.endswith(".png") or _drawing(filename):
                 continue
             unlabelled = filename.endswith("-unlabelled.png")
             source_filename = (
@@ -758,7 +774,7 @@ def world_plate_records(world_id: str, world_dir: str) -> dict:
     styles_dir = os.path.join(world_dir, "styles")
     if os.path.isdir(styles_dir):
         for filename in sorted(os.listdir(styles_dir)):
-            if filename.endswith(".png"):
+            if filename.endswith(".png") and not _drawing(filename):
                 key = filename.replace("style_", "").replace(".png", "")
                 styles.append({
                     "key": key,
@@ -779,7 +795,7 @@ def world_plate_records(world_id: str, world_dir: str) -> dict:
     plans_dir = os.path.join(world_dir, CITY_PLANS_DIR)
     if os.path.isdir(plans_dir):
         for filename in sorted(os.listdir(plans_dir)):
-            if not filename.endswith(".png"):
+            if not filename.endswith(".png") or _drawing(filename):
                 continue
             record = plan_records.get(filename) or {}
             name = str(record.get("name") or filename[:-4].split("-", 1)[-1].replace("-", " ").title())
