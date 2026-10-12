@@ -141,6 +141,25 @@ def test_a_saved_world_rechecks_the_whole_contract_and_says_which_promises_held(
         "3 major continents", "2 major continents", True)
 
 
+def test_a_saved_world_rechecks_the_planet_its_card_was_searched_under(tmp_path):
+    """The card names its planet; the saved world asks that planet's own
+    check of itself, by the same id, and a world without one is not asked."""
+    from world.metrics import describe_brief_contract
+    plan = describe_brief_contract(_brief(), "glaciated")["topology_checks"]
+    ice = next(check for check in plan if check["label"] == "High-latitude land for ice sheets")
+    card = {**CARD, "planet_profile": "glaciated",
+            "checks": CARD["checks"][:2] + [{**ice, "value": 20.0, "passed": True}]}
+    record = promise_record({"seed": 222, "contract": card}, seed=222, build_inputs_hash="h")
+    assert record["contract"]["planet_profile"] == "glaciated"
+    _saved_world(tmp_path / "ice", promise=record)
+    _saved_world(tmp_path / "plain")
+    saved = {check["id"]: check for check in saved_checks(str(tmp_path / "ice"), _brief(), 2)}
+    # Both blocks sit between 50°S and 45°N: no ground for ice sheets.
+    assert saved[ice["id"]]["passed"] is False and saved[ice["id"]]["actual"] == "0%"
+    assert ice["id"] not in {check["id"] for check in
+                             saved_checks(str(tmp_path / "plain"), _brief(), 2)}
+
+
 def test_land_the_brief_did_not_shape_is_checked_for_its_count_alone(tmp_path):
     from world.manager import get_world
     _saved_world(tmp_path / "imported", imported=True)

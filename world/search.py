@@ -198,8 +198,12 @@ WIRE_KEYS = ("seed", "preset", "thumbnail", "quality_score",
              # the hash of the inputs it was drawn from.
              "search_seed", "inputs_hash")
 WIRE_STATS = ("continent_count", "island_count", "land_fraction_pct")
+#: ``planet_profile`` rides along so the build of the chosen card can
+#: re-check the planet's own checks on the saved world
+#: (candidate_promise.saved_checks).
 WIRE_CONTRACT = ("passed", "status", "score", "fully_evaluated",
-                 "review_required_count", "unapplied_cue_count")
+                 "review_required_count", "unapplied_cue_count",
+                 "planet_profile")
 WIRE_TASTE = ("applied", "explanation")
 
 
@@ -251,6 +255,8 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
     planet's settings with the Advanced changes on top, the planet chosen,
     and the tectonic drawing as the request sent it. Every card is drawn from them, and
     stamped with their hash, so the build of a card is the world it showed.
+    The planet chosen also brings its own checks (an Ice age needs ground
+    for its ice sheets; metrics._PLANET_ROWS).
 
     ``on_progress`` hears after every seed, with the shortlist of the worlds
     that pass so far as the browser receives it (:func:`wire_candidate`).
@@ -269,7 +275,7 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
     rng = np.random.default_rng(int(search_seed))
     seeds = [int(value) for value in rng.integers(1, 2_147_483_647, size=budget)]
     taste = normalize_taste_profile(taste_profile)
-    plan = describe_brief_contract(brief)
+    plan = describe_brief_contract(brief, planet_profile)
     # The reading the author sees on Describe: the same brief, Advanced
     # settings and planet, so a cue the author applied is not counted again.
     reading = read_thesis(brief.get("thesis"), raw_brief,
@@ -302,7 +308,8 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
         # card records both, and says whether it was given the same inputs.
         candidate["search_seed"] = int(search_seed)
         candidate["inputs_hash"] = stamp
-        candidate["contract"] = evaluate_brief_contract(brief, candidate["metrics"])
+        candidate["contract"] = evaluate_brief_contract(brief, candidate["metrics"],
+                                                        planet_profile)
         candidate["contract"]["unapplied_cue_count"] = reading["conflict_count"]
         candidate["story_affordances"] = story_affordances(
             candidate["metrics"], archetype, brief.get("avoid"))

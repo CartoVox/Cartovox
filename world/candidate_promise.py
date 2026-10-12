@@ -38,7 +38,8 @@ PROMISE_SCHEMA_VERSION = 1
 #: written from the request, so only these keys, only plain values, and
 #: only so many checks are kept.
 _CONTRACT_KEYS = ("passed", "status", "score", "fully_evaluated",
-                  "review_required_count", "archetype", "unapplied_cue_count")
+                  "review_required_count", "archetype", "unapplied_cue_count",
+                  "planet_profile")
 #: The check shape of :mod:`world.metrics` (CHECK_SCHEMA_VERSION): the
 #: stable id the saved world's re-check is matched by, and what the card
 #: measured.
@@ -227,7 +228,12 @@ def saved_checks(world_dir: str, brief: Optional[Mapping[str, Any]],
         return None
     if continent_count is not None:
         metrics["major_continent_count"] = int(continent_count)
-    contract = evaluate_brief_contract(normalize_brief(dict(brief)), metrics)
+    # The planet the chosen card was searched under, so its own checks are
+    # asked of the saved world too.
+    card = ((read(world_dir) or {}).get("contract") or {})
+    profile = card.get("planet_profile")
+    contract = evaluate_brief_contract(normalize_brief(dict(brief)), metrics,
+                                       profile if isinstance(profile, str) else None)
     return [{**check, "actual": _actual(check), "basis": "saved_simulation"}
             for check in contract["checks"] if check.get("scored", True)]
 

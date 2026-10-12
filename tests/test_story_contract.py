@@ -2,11 +2,13 @@
 import copy
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 
 from world.brief import read_thesis, starter_brief, validate_brief
 from world.metrics import (describe_brief_contract, evaluate_brief_contract,
                            saved_continent_checks)
+from world.presets import PRESETS
 from world.search import search_candidates
 from world.story_contract import continent_suggestion, exact_continent_count
 
@@ -64,24 +66,113 @@ def test_thesis_count_requires_explicit_application_and_plan_has_no_fake_observa
     assert all(check['value'] is None and check['passed'] is None for check in checks)
 
 
-@pytest.mark.parametrize('archetype', [
-    'balanced', 'pangaea', 'archipelago', 'inland_sea',
-    'twin_hemispheres', 'ice_age', 'tropical',
-])
+@pytest.mark.parametrize('archetype', sorted(PRESETS))
+@pytest.mark.parametrize('planet', [None, 'glaciated', 'tropical'])
 @pytest.mark.parametrize('rules', [[], ['exactly 3 major continents', 'a single strait']])
-def test_presearch_plan_describes_exactly_the_checks_the_search_will_use(archetype, rules):
+def test_presearch_plan_describes_exactly_the_checks_the_search_will_use(archetype, planet, rules):
     brief = starter_brief()
     brief['topology']['archetype'] = archetype
     brief['must_have'] = rules
-    plan = describe_brief_contract(brief)
+    plan = describe_brief_contract(brief, planet)
     declared = plan['topology_checks'] + plan['checks']
-    measured = evaluate_brief_contract(brief, metrics(
-        primary_separation_deg=90, high_latitude_land_share=.25))['checks']
+    contract = evaluate_brief_contract(brief, metrics(
+        primary_separation_deg=90, high_latitude_land_share=.25,
+        shallow_sea_share=.35), planet)
+    measured = contract['checks']
     assert [(c['id'], c['label'], c['target'], c['scored'], c['hard']) for c in declared] == [
         (c['id'], c['label'], c['target'], c['scored'], c['hard']) for c in measured]
     assert all(c['value'] is None and c['passed'] is None for c in declared)
     assert all(c['value'] is not None for c in measured if c['scored'])
     assert all(c['kind'] == 'topology' for c in plan['topology_checks'])
+    assert contract['planet_profile'] == planet
+
+
+def test_every_geography_has_its_own_checks_and_a_planet_brings_its_land_rows():
+    """Twelve shapes used to borrow balanced's checks under their own name:
+    seven of twelve rifted cards were a 0% miss against "three to seven
+    continents". Each geography now has its own; a planet preset chosen as
+    the land shape keeps the Earth-like land's rows and adds its planet's."""
+    from world.metrics import _TOPOLOGY_ROWS, topology_check_specs
+    from world.planet_classes import GEOGRAPHY_PRESETS, PLANET_PROFILES
+    assert set(GEOGRAPHY_PRESETS) == set(_TOPOLOGY_ROWS)
+    labels = {shape: [c['label'] for c in topology_check_specs(shape)]
+              for shape in GEOGRAPHY_PRESETS}
+    assert labels['rifted'][0] == 'The continent the rift tears through'
+    assert labels['drowned'] == ["Shallow seas, against the land's area"]
+    assert labels['fjordland'][0] == 'Coast complexity'
+    assert labels['equatorial_belt'][0] == 'Land inside the tropics'
+    balanced = {c['id'] for c in topology_check_specs('balanced')}
+    for profile in PLANET_PROFILES:
+        if not profile['preset']:
+            continue
+        own = topology_check_specs(profile['preset'])
+        # The land's rows, under the preset's own name, so their own ids.
+        assert [c['label'] for c in own[:2]] == labels['balanced']
+        assert not balanced & {c['id'] for c in own}
+    assert [c['label'] for c in topology_check_specs('ice_age')][2:] == [
+        'High-latitude land for ice sheets']
+
+
+def test_the_chosen_planet_brings_its_own_check_wherever_the_land_lets_it():
+    from world.metrics import topology_check_specs
+    def planet_checks(shape, planet):
+        land = {c['id'] for c in topology_check_specs(shape)}
+        return [c for c in topology_check_specs(shape, planet) if c['id'] not in land]
+    ice = planet_checks('balanced', 'glaciated')
+    assert [(c['label'], c['mode'], c['target']) for c in ice] == [
+        ('High-latitude land for ice sheets', 'must', '≥ 8%')]
+    # One check, one id: the planet's, whichever land it stands on, and the
+    # same as a brief that names the old Ice age land shape.
+    assert planet_checks('pangaea', 'glaciated')[0]['id'] == ice[0]['id']
+    assert ice[0]['id'] in {c['id'] for c in topology_check_specs('ice_age')}
+    # An equatorial belt keeps every craton in the tropics: no seed has
+    # ground for ice sheets, so the planet's check only ranks them.
+    assert [c['mode'] for c in planet_checks('equatorial_belt', 'glaciated')] == ['prefer']
+    # The belt already asks for more tropical land than a lush planet does.
+    assert planet_checks('equatorial_belt', 'tropical') == []
+    assert [c['target'] for c in planet_checks('archipelago', 'tropical')] == ['≥ 35%']
+    for quiet in ('earthlike', 'high_obliquity', 'slow_rotator', 'greenhouse',
+                  'thin_cold', 'young_violent', 'dim_star', None):
+        assert planet_checks('balanced', quiet) == []
+    brief = starter_brief('balanced')
+    assert 'and planet' in describe_brief_contract(brief, 'glaciated')['note']
+    assert 'and planet' not in describe_brief_contract(brief, 'earthlike')['note']
+    cold = evaluate_brief_contract(brief, metrics(high_latitude_land_share=.05), 'glaciated')
+    assert cold['passed'] is False and cold['planet_profile'] == 'glaciated'
+    assert evaluate_brief_contract(brief, metrics(), 'earthlike')['planet_profile'] is None
+
+
+def test_shallow_sea_is_measured_against_the_land():
+    from world.metrics import structural_metrics
+    from world.sphere import Grid
+    grid = Grid(120, 60, 6100.0)
+    land = np.zeros((60, 120), dtype=bool)
+    land[20:40, 20:60] = True
+    elevation = np.where(land, 500.0, -3000.0)
+    shelf = np.zeros_like(land)
+    shelf[20:40, 60:80] = True
+    elevation[shelf] = -120.0
+    measured = structural_metrics(grid, land, elevation)
+    area = grid.cell_area_km2
+    assert measured['shallow_sea_share'] == pytest.approx(
+        area[shelf].sum() / area[land].sum())
+
+
+@pytest.mark.parametrize('shape', ['rifted', 'drowned', 'fjordland', 'equatorial_belt'])
+def test_a_geographys_own_worlds_pass_its_own_must_haves(shape):
+    """Calibrated on 48 previews each (metrics._TOPOLOGY_ROWS); here, the
+    first five seeds the default search draws."""
+    from world.generation_inputs import compiled_overrides
+    from world.preview import generate_preview
+    brief = starter_brief(shape)
+    archetype, compiled = compiled_overrides({'brief': brief, 'overrides': {}})
+    seeds = np.random.default_rng(60613).integers(1, 2_147_483_647, size=5)
+    passed = 0
+    for seed in seeds:
+        preview = generate_preview(int(seed), preset=archetype, width=240, height=120,
+                                   overrides=compiled, include_image=False)
+        passed += evaluate_brief_contract(brief, preview['metrics'])['passed']
+    assert passed >= 4
 
 
 @pytest.mark.parametrize('thesis', [

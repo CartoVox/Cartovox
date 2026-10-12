@@ -179,7 +179,7 @@ def post_preview(body: Body, _params: Mapping[str, str],
                                    tectonic_intent=intent)
         normalised = normalize_brief(brief)
         preview["contract"] = evaluate_brief_contract(
-            normalised, preview["metrics"])
+            normalised, preview["metrics"], inputs["planet_profile"])
         preview["story_affordances"] = story_affordances(
             preview["metrics"], preset, normalised.get("avoid"))
         preview["brief_messages"] = validate_brief(brief)

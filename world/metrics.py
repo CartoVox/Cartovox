@@ -24,9 +24,13 @@ SCALAR_METRICS = frozenset((
     "major_continent_count land_component_count island_count land_fraction "
     "land_area_mkm2 largest_land_share second_land_share twin_mass_ratio "
     "primary_separation_deg inland_sea_area_mkm2 inland_sea_share "
+    "shallow_sea_share "
     "coastline_thousand_km coast_complexity polar_land_share "
     "high_latitude_land_share tropical_land_share highest_peak_m deepest_trench_m"
 ).split())
+
+#: Water shallower than this sits on continental crust: the shelf break.
+SHALLOW_SEA_M = -200.0
 
 
 def _angular_separation(a: Dict[str, Any], b: Dict[str, Any]) -> float:
@@ -83,6 +87,10 @@ def structural_metrics(grid, land: np.ndarray, elev: np.ndarray) -> Dict[str, An
     largest = land_comps[0]["area_km2"] if land_comps else 0.0
     second = land_comps[1]["area_km2"] if len(land_comps) > 1 else 0.0
     inland_water = sum(item["area_km2"] for item in water_comps[1:])
+    # Sea on continental crust: a drowned continent's flooded heart. It reads
+    # the same at every grid a build uses, because the sea floor is the
+    # tectonic stage's and a build leaves it as it is.
+    shallow = float(area[~land & (elev > SHALLOW_SEA_M)].sum())
     coast = _coast_length_km(grid, land)
     land_mkm2 = land_area / 1e6
     pair_sep = (_angular_separation(major[0], major[1])
@@ -102,6 +110,7 @@ def structural_metrics(grid, land: np.ndarray, elev: np.ndarray) -> Dict[str, An
         "primary_separation_deg": pair_sep,
         "inland_sea_area_mkm2": inland_water / 1e6,
         "inland_sea_share": inland_water / max(grid.total_area_km2, 1.0),
+        "shallow_sea_share": shallow / max(land_area, 1.0),
         "coastline_thousand_km": coast / 1000.0,
         "coast_complexity": coast / max(math.sqrt(land_area), 1.0),
         "polar_land_share": polar / max(land_area, 1.0),
@@ -218,6 +227,44 @@ def _unread(check: Dict[str, Any]) -> Dict[str, Any]:
     return check
 
 
+#: How far a check's measurement moves from the card to the Quick build, per
+#: metric: ``(relative, shift, spread)``. Measured 2026-10-11 on 384 seeds of
+#: the nine geographies and fifteen geography-and-planet pairs, each card at
+#: 240 x 120 against the same seed at 720 x 360. That is the Quick build's
+#: own land and sea floor: two Quick builds, a drowned and a rifted world,
+#: measured exactly so on every land and sea-floor figure, and the highest
+#: peak within 150 m, which erosion lowers.
+#:
+#: ``shift`` is the median move, as a share of the value where ``relative``
+#: (a coastline gains 72% of its complexity at the finer grid, because it
+#: has more cells to wander between) and as an amount otherwise. ``spread``
+#: is the 84th percentile of the rest of the move: about one standard
+#: deviation, without letting a measure that seldom moves -- a continent
+#: count, which moves by one in one seed in six -- claim that it never does.
+CARD_TO_BUILD_DRIFT = {
+    "coast_complexity": (True, 0.715, 0.287),
+    "coastline_thousand_km": (True, 0.715, 0.287),
+    "island_count": (True, -0.096, 0.283),
+    "land_component_count": (True, -0.081, 0.26),
+    "highest_peak_m": (True, 0.03, 0.047),
+    "major_continent_count": (False, 0.0, 1.0),
+    "largest_land_share": (False, -0.001, 0.069),
+    "second_land_share": (False, -0.001, 0.038),
+    "twin_mass_ratio": (False, -0.001, 0.143),
+    "primary_separation_deg": (False, 0.0, 24.3),
+    "inland_sea_area_mkm2": (False, -0.27, 5.0),
+    "inland_sea_share": (False, -0.0006, 0.0109),
+    "shallow_sea_share": (False, 0.011, 0.017),
+    "high_latitude_land_share": (False, 0.005, 0.018),
+    "polar_land_share": (False, 0.0, 0.010),
+    "tropical_land_share": (False, -0.010, 0.022),
+    "deepest_trench_m": (False, -399.0, 386.0),
+    # Solved to its target, so it does not move; the floor keeps it finite.
+    "land_fraction": (False, 0.0, 0.002),
+    "land_area_mkm2": (False, 0.0, 0.05),
+}
+
+
 def _measure(check: Dict[str, Any], metrics: Any, scale: float = 1
              ) -> Dict[str, Any]:
     """Fill in ``value`` and ``passed`` from a world's metrics, in place.
@@ -262,57 +309,217 @@ _SILHOUETTE_COUNT_CHECKS = frozenset(("Major continents",
                                       "Major continent variety"))
 
 #: Each land shape's own promise: (label, metric, scale, low, high, hard, unit).
+#:
+#: Every geography has its own rows, calibrated 2026-10-11 on the search's
+#: own previews: 48 seeds of each shape's starter brief at 240 x 120, the
+#: card's grid. A must-have is a measure that holds still from card to build
+#: (:data:`CARD_TO_BUILD_DRIFT`), set so about nine in ten of the shape's own
+#: worlds pass it and the shapes it is not are mostly turned away; a measure
+#: that moves a lot is only a preference. Before this, the four newer
+#: geographies borrowed balanced's rows and failed them: seven of twelve
+#: rifted cards scored a 0% miss against "three to seven continents". Each
+#: comment gives the share of the shape's own worlds that pass every row,
+#: then the other shapes'.
 _TOPOLOGY_ROWS = {
+    # 90% of pangaea worlds; rifted 90%, every other shape 21% or less.
     "pangaea": [
         ("Land in the great continent", "largest_land_share", 100, 85, None, True, "%"),
         ("Major continents", "major_continent_count", 1, None, 2, True, ""),
     ],
+    # 83%; balanced 71%: island-rich worlds are common, a shattered one is not.
     "archipelago": [
         ("Largest landmass share", "largest_land_share", 100, None, 55, True, "%"),
         ("Substantial islands", "island_count", 1, 12, None, True, ""),
     ],
+    # The enclosed sea was a must-have of 0.35 M km², which every world of
+    # every shape has (a balanced world's tenth percentile is 1.8). At 3 M km²
+    # it is the inner sea 94% of these worlds have and 33% of archipelagos;
+    # but it is the least steady measure there is -- a channel the finer
+    # grid opens or closes moves 5 M km² in one seed in six -- so it is a
+    # preference. 75% pass both rows.
     "inland_sea": [
-        ("Enclosed sea area", "inland_sea_area_mkm2", 1, .35, None, True, "M km²"),
+        ("Enclosed sea area", "inland_sea_area_mkm2", 1, 3, None, False, "M km²"),
         ("Dominant containing landmass", "largest_land_share", 100, 45, None, False, "%"),
     ],
+    # 52%: the matched pair is a filter. The separation asked 55°, which 95%
+    # of every shape's two largest masses clear; 120° is 92% of twin worlds
+    # and 46% of balanced ones.
     "twin_hemispheres": [
         ("Major continents", "major_continent_count", 1, 2, 3, True, ""),
         ("Second-to-first mass ratio", "twin_mass_ratio", 100, 52, None, True, "%"),
-        ("Primary separation", "primary_separation_deg", 1, 55, None, False, "°"),
+        ("Primary separation", "primary_separation_deg", 1, 120, None, False, "°"),
     ],
-    "ice_age": [
-        ("High-latitude land available for ice sheets", "high_latitude_land_share", 100, 14, None, True, "%"),
+    # 94%; pangaea 85%, inland sea 15%, every other shape 10% or less. The
+    # rift itself does not show at the card's grid: deep enclosed water told
+    # rifted worlds from pangaeas there (84% against 28%) but correlates 0.42
+    # with the same seed built, so it would promise what the build does not
+    # keep. What a card can promise is the one continent the preset welds for
+    # the rift to open through, with seas inside it.
+    "rifted": [
+        ("The continent the rift tears through", "largest_land_share", 100, 85, None, True, "%"),
+        ("Enclosed sea area", "inland_sea_area_mkm2", 1, 6, None, False, "M km²"),
     ],
-    "tropical": [
-        ("Land inside the tropics", "tropical_land_share", 100, 30, None, True, "%"),
+    # 96%; archipelago and fjordland 21%, every other geography none. Sea
+    # shallower than 200 m against the land's own area: a drowned world's
+    # flooded continental crust (median 38%; a balanced world's 23%).
+    "drowned": [
+        ("Shallow seas, against the land's area", "shallow_sea_share", 100, 30, None, True, "%"),
     ],
+    # 94%; archipelago 21%, drowned 15%, every other shape 8% or less. Its
+    # high-latitude land (median 16%) is a balanced world's (14%), so the
+    # coast is the promise, not where it sits.
+    "fjordland": [
+        ("Coast complexity", "coast_complexity", 1, 48, None, True, ""),
+        ("Island chains", "island_count", 1, 40, None, False, ""),
+    ],
+    # 88%; twin hemispheres 40%, drowned 38%, every other geography 33% or
+    # less (Lush and warm, a planet chosen as the land shape, 65%).
+    "equatorial_belt": [
+        ("Land inside the tropics", "tropical_land_share", 100, 45, None, True, "%"),
+        ("Land past 55°, where the belt leaves open ocean", "high_latitude_land_share", 100, None, 12, True, "%"),
+    ],
+    # 90%; a planet preset chosen as the land shape 75-90% (_land_rows).
     "balanced": [
         ("Major continent variety", "major_continent_count", 1, 3, 7, False, ""),
         ("No overwhelming landmass", "largest_land_share", 100, None, 82, False, "%"),
     ],
 }
 
+#: What a planet promises about its land, checked when that planet is
+#: chosen: (label, metric, scale, low, high, hard, unit, needs_reach).
+#: ``needs_reach`` is how far poleward the land must be able to sit for the
+#: row to be a must-have (:func:`_planet_rows`).
+#:
+#: Calibrated on 24 seeds of every geography under every planet (2,160
+#: previews). An Ice age needs ground for its ice sheets: 92-100% of its
+#: worlds pass on five geographies and 71% on inland sea, twin hemispheres
+#: and drowned, against 8-25% of Lush and warm worlds on archipelago and
+#: balanced land. A Lush and warm planet needs land in the tropics: 79-100%
+#: of its worlds pass. Both checks were land-shape rows until Ice age and
+#: Lush and warm became planets, and went unasked from then.
+#:
+#: The other planets promise nothing a seed decides: climate, orbit or tides,
+#: which a structural preview does not simulate, or a setting every seed
+#: obeys alike -- a greenhouse ocean's land is solved to its target, a thin
+#: cold world's radius is set, a young violent world's peaks reach 16 km on
+#: every seed. A tilted world's forced craton latitude already lets its land
+#: reach the poles, and its seeds' high-latitude land is an Earth-like
+#: planet's.
+_PLANET_ROWS = {
+    "glaciated": [
+        ("High-latitude land for ice sheets", "high_latitude_land_share", 100, 8, None, True, "%", 30.0),
+    ],
+    "tropical": [
+        ("Land inside the tropics", "tropical_land_share", 100, 35, None, True, "%", None),
+    ],
+}
+
+
+def _planet_of_preset(archetype: str) -> str | None:
+    """The planet profile a planet preset chosen as the land shape stands for."""
+    from .planet_classes import PLANET_PROFILES
+    return next((entry["profile_id"] for entry in PLANET_PROFILES
+                 if entry["preset"] == archetype), None)
+
+
+def _land_rows(archetype: str) -> list:
+    """The land shape's rows. A planet preset chosen as the land shape (a
+    brief from before the planet was its own choice) changes the planet, not
+    the land's arrangement: its land is the Earth-like geography's, and its
+    previews pass that geography's rows as often as a balanced world's do
+    (75-90% against 90%), so it keeps them, under its own name."""
+    return _TOPOLOGY_ROWS.get(archetype, _TOPOLOGY_ROWS["balanced"])
+
+
+def _craton_reach(archetype: str, planet_profile: str | None) -> float:
+    """How far poleward this geography lets the land's cratons sit, in degrees.
+
+    The geography owns the field; a planet that does not lose it to the
+    geography (or forces it, as a tilted world does) sets it instead.
+    """
+    from .config import CONFIG
+    from .planet_classes import FORCED_FIELDS, planet_profile as profile_entry
+    from .presets import PRESETS
+    field = "craton_max_latitude_deg"
+    geography = (PRESETS.get(archetype) or {}).get("config", {})
+    planet = {}
+    if planet_profile:
+        try:
+            preset = profile_entry(planet_profile)["preset"]
+        except ValueError:
+            preset = None
+        planet = (PRESETS.get(preset) or {}).get("config", {}) if preset else {}
+    if field in planet and (field not in geography
+                            or field in FORCED_FIELDS.get(planet_profile, {})):
+        return float(planet[field])
+    return float(geography.get(field, getattr(CONFIG, field)))
+
+
+def _planet_rows(archetype: str, planet_profile: str | None,
+                 land_rows: list) -> list:
+    """The chosen planet's rows, as (row, profile) pairs.
+
+    A row the land shape already asks for at least as strictly and as
+    firmly is left out.
+    A row that needs land at high latitude is only a preference on a
+    geography that keeps every craton inside the tropics: an Ice age over an
+    Equatorial belt has nowhere to grow its ice sheets, and a must-have
+    would fail every seed rather than choose between them.
+    """
+    rows = []
+    for row in _PLANET_ROWS.get(planet_profile or "", ()):
+        label, metric, scale, low, high, hard, unit, needs_reach = row
+        if any(other[1] == metric and (other[5] or not hard)
+               and (low is None or (other[3] is not None and other[3] >= low))
+               and (high is None or (other[4] is not None and other[4] <= high))
+               for other in land_rows):
+            continue
+        if needs_reach is not None and _craton_reach(archetype, planet_profile) < needs_reach:
+            hard = False
+        rows.append(((label, metric, scale, low, high, hard, unit), planet_profile))
+    return rows
+
+
+def _planet_checks_for(archetype: str, planet_profile: str | None) -> list:
+    """Every planet row that applies, as (row, profile) pairs: the chosen
+    planet's, and a planet preset's own when one is chosen as the land."""
+    land = _land_rows(archetype)
+    rows, planets = [], []
+    for profile in (_planet_of_preset(archetype), planet_profile):
+        if profile and profile not in planets:
+            planets.append(profile)
+            rows += _planet_rows(archetype, profile, land)
+    return rows
+
 
 def _topology_checks(archetype: str, metrics: Any = None,
-                     authored_count: bool = False) -> List[Dict[str, Any]]:
+                     authored_count: bool = False,
+                     planet_profile: str | None = None) -> List[Dict[str, Any]]:
+    """The land shape's own checks, then the planet's.
+
+    ``planet_profile`` is the planet the author chose (generation_inputs);
+    a planet preset chosen as the land shape brings its own planet too.
+    """
+    rows = ([(row, None) for row in _land_rows(archetype)]
+            + _planet_checks_for(archetype, planet_profile))
     checks = []
-    for label, metric, scale, low, high, hard, unit in _TOPOLOGY_ROWS.get(
-            archetype, _TOPOLOGY_ROWS["balanced"]):
+    for (label, metric, scale, low, high, hard, unit), profile in rows:
         # A silhouette's own continent count is its default, not the
         # author's word. Asked for thirty, a balanced world's "three to
         # seven" would mark every seed that has thirty as only a near match.
         if authored_count and label in _SILHOUETTE_COUNT_CHECKS:
             continue
+        identity = f"planet {profile}: {label}" if profile else f"{archetype}: {label}"
         check = _new_check("topology", "must" if hard else "prefer", hard, label,
-                           f"{archetype}: {label}", metric=metric, low=low,
-                           high=high, unit=unit)
+                           identity, metric=metric, low=low, high=high, unit=unit)
         checks.append(_measure(check, metrics, scale))
     return checks
 
 
-def topology_check_specs(archetype: str) -> List[Dict[str, Any]]:
+def topology_check_specs(archetype: str, planet_profile: str | None = None
+                         ) -> List[Dict[str, Any]]:
     """Describe the same checks search evaluates, without inventing observations."""
-    return _topology_checks(archetype)
+    return _topology_checks(archetype, planet_profile=planet_profile)
 
 
 def _authored_continent_count(brief: Dict[str, Any]) -> bool:
@@ -339,9 +546,11 @@ def _contract(checks: List[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
-def evaluate_topology(archetype: str, metrics: Dict[str, Any]) -> Dict[str, Any]:
+def evaluate_topology(archetype: str, metrics: Dict[str, Any],
+                      planet_profile: str | None = None) -> Dict[str, Any]:
     """Evaluate the measurable promise made by a topology archetype."""
-    return {"archetype": archetype, **_contract(_topology_checks(archetype, metrics))}
+    return {"archetype": archetype, **_contract(_topology_checks(
+        archetype, metrics, planet_profile=planet_profile))}
 
 
 #: A smooth coast is a coast_complexity of at most 18. The search measures
@@ -561,10 +770,24 @@ def _author_checks(brief: Dict[str, Any], metrics: Any = None
             for key, mode in _BRIEF_MODES for rule in brief.get(key, []) or []]
 
 
-def describe_brief_contract(brief: Dict[str, Any]) -> Dict[str, Any]:
+def _profile(planet_profile: Any) -> str | None:
+    """The planet the checks are for: None for an Earth-like planet."""
+    return (planet_profile if isinstance(planet_profile, str) and planet_profile
+            and planet_profile != "earthlike" else None)
+
+
+def describe_brief_contract(brief: Dict[str, Any],
+                            planet_profile: str | None = None) -> Dict[str, Any]:
+    """The checks a search will make, before any world is measured.
+
+    ``planet_profile`` is the planet the author chose; its own checks join
+    the land shape's (:func:`_topology_checks`).
+    """
     archetype = (brief.get("topology") or {}).get("archetype", "balanced")
     topology = _topology_checks(archetype,
-                                authored_count=_authored_continent_count(brief))
+                                authored_count=_authored_continent_count(brief),
+                                planet_profile=_profile(planet_profile))
+    planet_checked = bool(_planet_checks_for(archetype, _profile(planet_profile)))
     checks = _author_checks(brief)
     _unique_ids(topology + checks)
     counts = {(check["low"], check["high"]) for check in checks
@@ -580,7 +803,10 @@ def describe_brief_contract(brief: Dict[str, Any]) -> Dict[str, Any]:
             "check_schema": CHECK_SCHEMA_VERSION,
             # What "islands" counts, so a candidate card can say it.
             "island_definition": ISLAND_DEFINITION,
-            "note": "The search also checks each world has the land shape you picked. Climate and story details it can't measure are left for you to judge."}
+            "note": ("The search also checks each world has the land shape "
+                     + ("and planet " if planet_checked else "")
+                     + "you picked. Climate and story details it can't "
+                     "measure are left for you to judge.")}
 
 
 def saved_continent_checks(brief: Dict[str, Any], count: int) -> List[Dict[str, Any]]:
@@ -592,14 +818,21 @@ def saved_continent_checks(brief: Dict[str, Any], count: int) -> List[Dict[str, 
     return _unique_ids(checks)
 
 
-def evaluate_brief_contract(brief: Dict[str, Any], metrics: Dict[str, Any]
-                            ) -> Dict[str, Any]:
-    """Combine the archetype promise with measurable author constraints."""
+def evaluate_brief_contract(brief: Dict[str, Any], metrics: Dict[str, Any],
+                            planet_profile: str | None = None) -> Dict[str, Any]:
+    """Combine the archetype promise with measurable author constraints.
+
+    ``planet_profile`` is the planet the author chose. The search, the
+    sharper preview on Choose and the saved world's re-check all pass it,
+    so a planet's checks have one id in all three; the contract names it.
+    """
     archetype = (brief.get("topology") or {}).get("archetype", "balanced")
+    profile = _profile(planet_profile)
     checks = _topology_checks(archetype, metrics,
-                              authored_count=_authored_continent_count(brief))
+                              authored_count=_authored_continent_count(brief),
+                              planet_profile=profile)
     checks += _author_checks(brief, metrics)
-    return {"archetype": archetype, **_contract(checks)}
+    return {"archetype": archetype, "planet_profile": profile, **_contract(checks)}
 
 
 def _avoid_text(avoid_rules: Any) -> str:
