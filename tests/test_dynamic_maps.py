@@ -7,6 +7,7 @@ import json
 import os
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 from unittest.mock import patch
@@ -712,6 +713,8 @@ class DynamicMapTests(unittest.TestCase):
             os.makedirs(world_dir)
             _saved_world(world_dir)
             handler = studio.StudioHandler.__new__(studio.StudioHandler)
+            handler.command = "GET"
+            handler.server = SimpleNamespace(atlas_window_key="")
             handler.path = (
                 "/api/worlds/world_test/dynamic-map?view=resources"
                 "&include=iron&rivers=0&lakes=0"
@@ -752,6 +755,8 @@ class DynamicMapTests(unittest.TestCase):
 
             def request(query):
                 handler = studio.StudioHandler.__new__(studio.StudioHandler)
+                handler.command = "GET"
+                handler.server = SimpleNamespace(atlas_window_key="")
                 handler.path = (
                     "/api/worlds/world_test/scaled-map?view=biomes&scale=4&"
                     + query

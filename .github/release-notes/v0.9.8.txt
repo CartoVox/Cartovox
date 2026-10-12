@@ -1942,6 +1942,10 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- **Scientific-map endpoint coverage is restored.** Direct request fixtures
+  now include their server and HTTP-method context after the desktop
+  credential gate changed. All 30 dynamic-map checks pass, including the two
+  previously failing fixtures; production access checks remain enforced.
 - **River ground and artwork agree in the tested cohort.** Six compact
   ordinary worlds, Quick seed 991 and Full seed 60613 retain their native
   paths and pass dry-channel and lake checks. Corrected artwork has no
