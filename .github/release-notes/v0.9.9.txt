@@ -20,7 +20,10 @@ zone rebuilds exactly as it was.
 - **Imported and drawn worlds with rivers build and update again**, on a
   first build and on Update to this version from Delta V6.
 - **Maps in Web Mercator or UTM import where they belong:** shapefiles,
-  GeoJSON and elevation GeoTIFFs are reprojected to longitude and latitude.
+  GeoJSON and elevation GeoTIFFs are reprojected to longitude and latitude,
+  and a GeoJSON or shapefile keeps every landmass, however thin.
+- **Photos of paper maps combined from several files read as drawn maps,**
+  not as solid rectangles of land, and can be traced.
 - **Linux installers start on current distributions** such as Arch and
   Ubuntu 24.04, using your system's own graphics and font libraries.
 - **Deep Time starts and dry ("No oceans") worlds finish** instead of failing
@@ -84,6 +87,15 @@ zone rebuilds exactly as it was.
   is never read as rivers and filled in, and its longitude and latitude
   place its land on the whole planet by default instead of shrinking it
   into a region.
+
+- **Fixed: photos of paper maps combined from several files.** Every sheet
+  came back as a solid rectangle of land: the table around each photo was
+  kept, and the paper itself was read as land. Each sheet is now read the
+  way a single photo is, with the table left out, the paper as paper and
+  your drawn lines as the coast. Tracing a combined map works too: the trace
+  window reads only the sheets in every Map reading, so Auto trace and Use
+  detected coastline start from your coasts. The combine window's option
+  now says what it does: "Ignore margins and the table around paper".
 
 ## Create
 
