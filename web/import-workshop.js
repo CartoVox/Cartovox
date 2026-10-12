@@ -1190,6 +1190,9 @@
           readingMaskDataUrl: upload.land_mask_data_url || '',
           readingLabel: upload.reading_label || '',
           startSwapping: upload.reading_method === 'drawn-outline',
+          // Combined from several files: its transparency is where no file
+          // reached, so the trace window's coastline panel reads each sheet.
+          gaps: Boolean(upload.mosaic),
           // Which layer the author clicked, so the window opens on it.
           emphasis,
           onTrace: applyTrace,

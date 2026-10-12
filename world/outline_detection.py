@@ -482,6 +482,11 @@ def segment_land(rgb: np.ndarray, alpha: np.ndarray | None = None,
     water, and the answer is mapped back onto the photograph's own pixels.
     With ``options["regions"]`` a drawn-outline reading also returns the
     regions it decided on (``details["_regions"]``, 0 outside the sheet).
+
+    With ``options["gaps"]`` the picture was combined from several files
+    (world/import_mosaic.py) and its transparency is where no file reached,
+    not a coastline: every reading but Transparency reads the files' pixels
+    only, and a drawn outline map is read sheet by sheet.
     """
     options = options or {}
     mode = options.get("mode", "auto")
@@ -489,6 +494,22 @@ def segment_land(rgb: np.ndarray, alpha: np.ndarray | None = None,
         raise ValueError("Choose Auto, Colour map, Line drawing, Drawn outlines, Light land, Dark land or Transparency.")
     pixels = np.ascontiguousarray(rgb, dtype=np.uint8)
     opaque = alpha is None or not np.any(np.asarray(alpha) < 255)
+    if options.get("gaps") and not opaque and mode != "alpha":
+        known = np.asarray(alpha) >= 128
+        if known.any():
+            from .import_mosaic import fill_gaps
+            # The colours under a gap are gone once a canvas has drawn it:
+            # smear the files' own colours in, as the combined picture does.
+            filled = fill_gaps(pixels.copy(), known)
+            land, details = _segment_land(filled, None, options, excluded=~known,
+                                          photographed=bool(options.get("photographed")),
+                                          sheets=True)
+            if details.get("method") == "drawn-outline":
+                count = int((details.get("drawn_outline") or {}).get("sheets") or 0)
+                if count > 1:
+                    details["warnings"].insert(0, f"Each of the {count} sheets was read on its own; "
+                                                  "the space between them is not part of the map.")
+            return land, details
     photo = None
     if (mode in {"auto", "drawn-outline"} and opaque
             and options.get("sheet", True) is not False):
@@ -533,8 +554,8 @@ def segment_land(rgb: np.ndarray, alpha: np.ndarray | None = None,
 
 
 def _segment_land(rgb: np.ndarray, alpha: np.ndarray | None, options: dict[str, Any],
-                  excluded: np.ndarray | None = None, photographed: bool = False
-                  ) -> tuple[np.ndarray, dict]:
+                  excluded: np.ndarray | None = None, photographed: bool = False,
+                  sheets: bool = False) -> tuple[np.ndarray, dict]:
     mode = options.get("mode", "auto")
     sensitivity = _number(options, "sensitivity", 35, 0, 100)
     gap = int(_number(options, "close_gaps", 1, 0, 3))
@@ -552,9 +573,10 @@ def _segment_land(rgb: np.ndarray, alpha: np.ndarray | None, options: dict[str, 
     warnings = []
     alpha_mask = alpha >= 128
     regions = None
+    several = sheets and excluded is not None
     if mode == "auto" and alpha_mask.all():
-        from .drawn_outline import drawn_evidence
-        if drawn_evidence(rgb, excluded, photographed)["drawn"]:
+        from .drawn_outline import drawn_evidence, sheets_evidence
+        if (sheets_evidence if several else drawn_evidence)(rgb, excluded, photographed)["drawn"]:
             mode = "drawn-outline"
     if mode == "auto":
         saturation = np.percentile(np.ptp(rgb, axis=2), 80)
@@ -574,8 +596,8 @@ def _segment_land(rgb: np.ndarray, alpha: np.ndarray | None, options: dict[str, 
         else:
             mode = "colour"
     if mode == "drawn-outline":
-        from .drawn_outline import read_outline_map
-        land, regions, reading = read_outline_map(
+        from .drawn_outline import read_outline_map, read_outline_sheets
+        land, regions, reading = (read_outline_sheets if several else read_outline_map)(
             rgb, excluded, [(x, y, kind) for x, y, kind in samples])
         close = reading.get("uncertain_regions", 0)
         warnings.append(

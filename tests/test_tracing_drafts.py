@@ -162,3 +162,13 @@ def test_damaged_detection_is_refused_before_any_draft_changes(store, broken):
     assert td.draft_action({'action': 'read', 'id': 'a' * 32})['draft']['detection'] == detection()
     with pytest.raises(ValueError):
         td.validate_draft(dict(original, detection='painted'))
+
+
+def test_a_combined_pictures_gaps_survive_save_and_read(store):
+    """A trace of several files combined reads its gaps as no part of the map
+    when it is resumed; any other draft carries nothing new."""
+    assert 'gaps' not in td.validate_draft(draft())
+    assert 'gaps' not in td.validate_draft(dict(draft(), gaps='yes'))
+    saved = save(dict(draft(), gaps=True))
+    loaded = td.draft_action({'action': 'read', 'id': saved['id']})['draft']
+    assert loaded['gaps'] is True

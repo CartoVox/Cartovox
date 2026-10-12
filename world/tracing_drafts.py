@@ -162,6 +162,10 @@ def validate_draft(raw, *, saved_source=None):
                   min_area=_number(raw.get('min_area', 1), 1, 1000))
     if raw.get('detection') is not None:
         result['detection'] = _detection(raw['detection'])
+    if raw.get('gaps') is True:
+        # A picture combined from several files: its transparency is where no
+        # file reached, and the coastline panel reads it that way on resume.
+        result['gaps'] = True
     for key in ('source_data_url', 'land_mask_data_url'):
         url = raw.get(key, '')
         if not isinstance(url, str):

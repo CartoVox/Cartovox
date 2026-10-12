@@ -10,6 +10,11 @@ questions in order:
 * what does the paper look like without its lighting (`flatten`);
 * which of the regions the drawn lines enclose are land (`read_outline_map`).
 
+Several photographed sheets combined into one import (world/import_mosaic.py)
+cannot be squared up, because the author placed them as photographed: each
+keeps only its paper (`sheet_backdrop`), and each is then judged and read on
+its own (`sheets_evidence`, `read_outline_sheets`), exactly as one sheet is.
+
 Land is decided from what a map draws *inside* land: names, borders, rivers.
 The region that reaches the edge of the sheet and is nearly empty is the sea;
 regions a coast encloses are land; a region that reaches the edge but carries
@@ -228,6 +233,120 @@ def prepare_photo(rgb: np.ndarray) -> Optional[Dict[str, Any]]:
             "corners": sheet["corners"], "excluded": excluded,
             "holes": int(cv2.connectedComponents(holes.astype(np.uint8))[0] - 1),
             "sheet_mask": sheet["mask"]}
+
+
+#: Most of what surrounds a photographed sheet is one table or cloth: this
+#: share of it within ``BACKDROP_DELTA`` (CIELAB) of its median colour. A pale
+#: highland on a cropped relief map passes `find_sheet`'s tests, but what
+#: surrounds it is sea, lowland and mountain (measured at most 0.68, against
+#: 0.95 and more for tables and cloths).
+BACKDROP_PLAIN_SHARE = 0.85
+BACKDROP_DELTA = 25.0
+
+
+def _plain_backdrop(rgb: np.ndarray, outside: np.ndarray) -> bool:
+    scale = min(1.0, 512.0 / max(rgb.shape[:2]))
+    size = (max(8, round(rgb.shape[1] * scale)), max(8, round(rgb.shape[0] * scale)))
+    small = cv2.resize(rgb, size, interpolation=cv2.INTER_AREA) if scale < 1 else rgb
+    around = cv2.resize(outside.astype(np.uint8), size, interpolation=cv2.INTER_NEAREST).astype(bool) \
+        if scale < 1 else outside
+    if not around.any():
+        return False
+    lab = cv2.cvtColor(small, cv2.COLOR_RGB2LAB).astype(np.float32)[around]
+    distance = np.sqrt(((lab - np.median(lab, axis=0)) ** 2).sum(axis=1))
+    return float(np.mean(distance < BACKDROP_DELTA)) >= BACKDROP_PLAIN_SHARE
+
+
+def sheet_backdrop(rgb: np.ndarray) -> Optional[Dict[str, Any]]:
+    """Which pixels of a photographed sheet are paper, kept in the photo's own pixels.
+
+    One section of a combined import (world/import_mosaic.py) cannot be
+    squared up: the author placed it as it was photographed. Instead the table
+    or cloth around the sheet and any punched holes are marked as no part of
+    the map, with the paper's own edge and its shadow inset as `rectify` trims
+    them. None when the picture is not a photographed sheet.
+    """
+    rgb = np.ascontiguousarray(rgb, dtype=np.uint8)
+    sheet = find_sheet(rgb)
+    if sheet is None or not _plain_backdrop(rgb, ~sheet["mask"]):
+        return None
+    holes = punch_holes(rgb, sheet["mask"])
+    # Inside the sheet's four corners only, as squaring it up keeps: a glare
+    # band or a pale object can join the paper's bright region beyond them.
+    inside = sheet["mask"] & _polygon_mask(sheet["mask"].shape, sheet["corners"])
+    inset = max(1, int(round(0.008 * min(rgb.shape[:2]))))
+    paper = cv2.erode((inside & ~holes).astype(np.uint8),
+                      _ellipse(2 * inset + 1)).astype(bool)
+    if not paper.any():
+        return None
+    return {"paper": paper, "share": round(float(paper.mean()), 4),
+            "holes": int(cv2.connectedComponents(holes.astype(np.uint8))[0] - 1)}
+
+
+# ---------------------------------------------------------------------------
+# Several sheets on one picture
+# ---------------------------------------------------------------------------
+
+#: A separate piece of a combined picture smaller than this share of all its
+#: pieces is a scrap, not a sheet, and is not read.
+MIN_SHEET_SHARE = 0.01
+
+
+def separate_sheets(excluded: np.ndarray):
+    """The separate pieces of paper on a picture of several (a combined import).
+
+    Each is ``(x, y, width, height, mask)``: its bounding box and which pixels
+    of that box are the piece. Sheets that touch or overlap are one piece,
+    which is right: they are parts of one drawing.
+    """
+    paper = ~np.asarray(excluded, bool)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(paper.astype(np.uint8), connectivity=8)
+    total = float(paper.sum())
+    pieces = []
+    for index in range(1, count):
+        x, y, w, h, area = (int(v) for v in stats[index])
+        if area < max(64.0, MIN_SHEET_SHARE * total):
+            continue
+        pieces.append((x, y, w, h, labels[y:y + h, x:x + w] == index))
+    return pieces
+
+
+def _blank_paper(crop: np.ndarray, piece: np.ndarray) -> np.ndarray:
+    """A piece's box with everything that is not the piece painted as its
+    paper, the way `prepare_photo` paints punched holes and torn edges."""
+    picture = np.ascontiguousarray(crop, dtype=np.uint8).copy()
+    if piece.all() or not piece.any():
+        return picture
+    lightness = cv2.cvtColor(picture, cv2.COLOR_RGB2LAB)[..., 0]
+    bright = piece & (lightness >= np.percentile(lightness[piece], 40))
+    picture[~piece] = np.median(picture[bright], axis=0).astype(np.uint8)
+    return picture
+
+
+def sheets_evidence(rgb: np.ndarray, excluded: np.ndarray,
+                    photographed: bool = False) -> Dict[str, Any]:
+    """`drawn_evidence` for a picture of several sheets, each judged on its own.
+
+    The picture counts as drawn when sheets holding most of its paper are.
+    """
+    rgb = np.ascontiguousarray(rgb, dtype=np.uint8)
+    rows = []
+    for x, y, w, h, piece in separate_sheets(excluded):
+        crop = _blank_paper(rgb[y:y + h, x:x + w], piece)
+        rows.append((float(piece.sum()), drawn_evidence(crop, ~piece, photographed)))
+    if not rows:
+        return {"drawn": False, "reason": "no sheet", "sheets": 0, "drawn_sheets": 0}
+    total = sum(area for area, _ in rows)
+    drawn = sum(area for area, evidence in rows if evidence["drawn"])
+
+    def weighted(key: str) -> float:
+        return sum(area * float(evidence.get(key) or 0.0) for area, evidence in rows) / max(total, 1.0)
+
+    return {"drawn": bool(drawn >= 0.5 * total), "sheets": len(rows),
+            "drawn_sheets": sum(1 for _, evidence in rows if evidence["drawn"]),
+            "plain_share": round(weighted("plain_share"), 4),
+            "ink_share": round(weighted("ink_share"), 5),
+            "photographed": bool(photographed)}
 
 
 # ---------------------------------------------------------------------------
@@ -715,6 +834,41 @@ def _read_outline_map(rgb, excluded, samples):
             "ruled_lines": int(ruled), "bridged_gaps": int(joined),
             "ink_threshold": round(ink["threshold"], 3)}
     return land, regions, info
+
+
+def read_outline_sheets(rgb: np.ndarray, excluded: np.ndarray,
+                        samples=()) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+    """`read_outline_map` for a picture of several sheets: each sheet read on its own.
+
+    A combined import lays photographed sheets side by side with nothing
+    between them. Each has its own paper, its own sea reaching its own edge
+    and its own coasts, so each is read exactly as a single photographed sheet
+    is; the regions are numbered across all of them.
+    """
+    rgb = np.ascontiguousarray(rgb, dtype=np.uint8)
+    height, width = rgb.shape[:2]
+    land = np.zeros((height, width), bool)
+    regions = np.zeros((height, width), np.int32)
+    totals = {"regions": 0, "land_regions": 0, "sea_regions": 0, "lakes": 0,
+              "uncertain_regions": 0, "ruled_lines": 0, "bridged_gaps": 0}
+    strokes = []
+    offset = 0
+    pieces = separate_sheets(excluded)
+    for x, y, w, h, piece in pieces:
+        crop = _blank_paper(rgb[y:y + h, x:x + w], piece)
+        local = [(int(sx) - x, int(sy) - y, kind) for sx, sy, kind in samples or ()
+                 if x <= int(sx) < x + w and y <= int(sy) < y + h and piece[int(sy) - y, int(sx) - x]]
+        piece_land, piece_regions, info = read_outline_map(crop, ~piece, local)
+        land[y:y + h, x:x + w] |= piece_land & piece
+        numbered = (piece_regions > 0) & piece
+        regions[y:y + h, x:x + w][numbered] = piece_regions[numbered] + offset
+        offset += int(piece_regions[numbered].max()) if numbered.any() else 0
+        for key in totals:
+            totals[key] += int(info.get(key) or 0)
+        if info.get("stroke_width"):
+            strokes.append(float(info["stroke_width"]))
+    return land, regions, {**totals, "sheets": len(pieces),
+                           "stroke_width": round(float(np.median(strokes)), 2) if strokes else 0.0}
 
 
 def regions_from_mask(land: np.ndarray, excluded: Optional[np.ndarray] = None) -> np.ndarray:

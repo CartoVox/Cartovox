@@ -9,6 +9,8 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
+from tests.e2e.clipped_text import format_rows, scan
+from tests.handdrawn_fixtures import paper_sheet_photos
 from tests.test_import_mosaic import encode, relief_map
 
 pytestmark = pytest.mark.e2e
@@ -95,3 +97,120 @@ def test_two_overlapping_files_become_one_map(atlas_page, tmp_path, viewport):
     expect(window).to_be_hidden()
     confirm.click()
     expect(confirm).to_be_disabled()
+
+
+def _detect(page, mode=None):
+    """Run the trace window's coastline reading, optionally in another mode."""
+    with page.expect_response("**/api/world-canvas/detect-outline", timeout=60_000) as answered:
+        if mode:
+            page.select_option("#import-coast-mode", mode)
+        page.locator("#import-coast-run").click()
+    return answered.value.json()
+
+
+def test_photographed_paper_sheets_are_read_sheet_by_sheet_and_can_be_traced(
+        atlas_page, tmp_path, viewport):
+    """Tester (Delta V8): three photos of paper maps combined came back as
+    three solid rectangles of land, and tracing them offered no way out.
+
+    Each sheet is read as a single photographed sheet is: the table left out,
+    the paper read as paper and the drawn line as the coast. The trace window
+    reads the same way, in every Map reading but Transparency.
+    """
+    page = atlas_page.page
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    atlas_page.open_workspace("create", "explorer")
+    if page.locator("#create-start").is_visible():
+        page.get_by_role("button", name="Generate a new world").click()
+        page.get_by_role("button", name="Writing and world building").click()
+    page.locator('.create-route-segment[data-create-segment="own"]').click()
+    paths = []
+    for photo in paper_sheet_photos():
+        path = tmp_path / photo["name"]
+        path.write_bytes(photo["jpeg"])
+        paths.append(path)
+
+    button = page.locator("#btn-import-mosaic")
+    button.scroll_into_view_if_needed()
+    with page.expect_response("**/api/import-workshop/mosaic", timeout=60_000) as matched:
+        with page.expect_file_chooser() as chooser:
+            button.click()
+        chooser.value.set_files([str(p) for p in paths])
+    # Separate sheets share nothing to match: they are laid out by hand.
+    assert not any(p["placed"] for p in matched.value.json()["placements"])
+    window = page.locator("#import-mosaic")
+    expect(window).to_be_visible()
+    expect(window.locator("[data-mosaic-trim]")).to_be_checked()
+    window.locator("[data-mosaic-grid] summary").click()
+    window.locator("[data-mosaic-grid-rows]").fill("1")
+    window.locator("[data-mosaic-grid-columns]").fill("3")
+    window.locator("[data-mosaic-grid-apply]").click()
+    expect(window.locator('[data-mosaic-method="grid"]')).to_have_count(3)
+    # The margins choice now names the table too, and every word of it shows.
+    expect(window.locator("label:has([data-mosaic-trim])")).to_contain_text("the table around paper")
+    clipped = [row for row in scan(page) if "mosaic" in row["selector"] or "table around" in row["text"]]
+    assert not clipped, format_rows(clipped)
+    with page.expect_response("**/api/import-workshop/mosaic", timeout=60_000) as built, \
+            page.expect_response("**/api/import-workshop/inspect", timeout=90_000) as inspected:
+        window.locator("[data-mosaic-build]").click()
+    assert all(part.get("paper_sheet") for part in built.value.json()["arrangement"]["sections"])
+    review = inspected.value.json()
+    expect(window).to_be_hidden()
+    # Before: read as brightness, 63% of the picture land -- every sheet solid.
+    assert review["detected"]["reading"] == "drawn-outline"
+    assert review["detected"]["sheets"] == 3
+    assert review["using_kind"] == "land-water"
+    assert 0.06 < review["after"]["land_share"] < 0.16
+    assert review["after"]["landmasses"] == 7
+
+    panel = page.locator("#import-workshop")
+    page.wait_for_function(
+        "document.querySelector('#import-workshop')?.getAttribute('aria-busy') !== 'true'")
+    expect(panel.locator(".import-source-name")).to_contain_text("combined from 3 files")
+    expect(panel).to_contain_text("Drawn outline map")
+    expect(panel).to_contain_text("Each of the 3 sheets was read on its own")
+    page.wait_for_function(
+        "document.querySelector('[data-world-placement]')?.naturalWidth > 0", timeout=30_000)
+    panel.scroll_into_view_if_needed()
+    page.screenshot(path=str(SHOTS / f"paper-sheets-review-{viewport['name']}.png"))
+
+    # Inspect the reading: the drawn regions, ready to swap, as for one sheet.
+    page.locator(".import-preview-actions [data-import-zoom]").click()
+    page.locator("#import-viewer-region-tools").wait_for(state="visible", timeout=30_000)
+    assert page.locator("#import-viewer-reading").inner_text() == "Read as a drawn outline map"
+    assert page.locator("#import-viewer-fix-regions").get_attribute("aria-pressed") == "true"
+    page.locator("#import-viewer-close").click()
+    page.locator("#import-viewer").wait_for(state="hidden")
+
+    # Tracing is offered, and its coastline reading sees each sheet.
+    trace = panel.locator(".import-preview-actions [data-import-trace]")
+    expect(trace).to_be_visible()
+    expect(trace).to_have_text("Trace the coastline yourself")
+    with page.expect_response("**/api/world-canvas/detect-outline", timeout=60_000) as opened:
+        trace.click()
+        page.locator("#import-viewer").wait_for(state="visible", timeout=30_000)
+    auto = opened.value.json()
+    # Before: the transparency was read as the coastline -- 97% land.
+    assert auto["method"] == "drawn-outline", auto
+    assert auto["land_share"] < 0.16
+    assert "combined-map.png" in page.locator("#import-viewer-title").inner_text()
+    expect(page.locator("#import-coast-panel")).to_contain_text("Each of the 3 sheets")
+    line = _detect(page, "line-art")
+    assert line["method"] == "line-art" and line["land_share"] < 0.2
+    drawn = _detect(page, "drawn-outline")
+    assert drawn["method"] == "drawn-outline"
+    assert abs(drawn["land_share"] - auto["land_share"]) < 0.005
+    page.screenshot(path=str(SHOTS / f"paper-sheets-trace-{viewport['name']}.png"))
+    use = page.locator("#import-viewer-apply")
+    expect(use).to_have_text("Use detected coastline")
+    with page.expect_response("**/api/import-workshop/inspect", timeout=90_000) as traced:
+        use.click()
+    corrected = traced.value.json()
+    assert abs(corrected["after"]["land_share"] - review["after"]["land_share"]) < 0.03
+    page.locator("#import-viewer-close").click()
+    page.locator("#import-viewer").wait_for(state="hidden")
+    page.wait_for_function(
+        "document.querySelector('#import-workshop')?.getAttribute('aria-busy') !== 'true'")
+    expect(panel).to_contain_text("Hand-traced coastline in use")
+    panel.locator("[data-confirm-import]").click()
+    page.locator("#create-stage-build").wait_for(state="visible")

@@ -238,6 +238,8 @@
           ...(abort ? { signal: abort.signal } : {}),
           body: JSON.stringify({ data_url: source, options: {
             ...dimensions, samples,
+            // What the reference's own transparency means, from its owner.
+            ...(context.readingOptions?.() || {}),
             mode: node('mode')?.value || 'auto',
             sensitivity: Number(node('sensitivity')?.value ?? 35),
             close_gaps: Number(node('gaps')?.value ?? 1),

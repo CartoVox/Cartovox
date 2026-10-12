@@ -566,24 +566,34 @@ def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
     if transparent_share < 0.01:
         # Pencil or ink lines on one colour of paper: land and sea are the
         # same colour, so the reading has to come from the drawn lines.
-        from .drawn_outline import drawn_evidence
+        from .drawn_outline import drawn_evidence, sheets_evidence
         sheet = source.get("frame") or {}
-        evidence = drawn_evidence(
-            np.clip(np.asarray(rgb) * 255, 0, 255).astype(np.uint8),
-            photographed=sheet.get("kind") == "sheet" and bool(sheet.get("applied")))
+        pixels = np.clip(np.asarray(rgb) * 255, 0, 255).astype(np.uint8)
+        gaps = mosaic_gaps(source, pixels.shape[:2])
+        if gaps is not None:
+            # Several files combined: each sheet judged on its own, and
+            # where no file reached (a photographed sheet's table, too) is
+            # part of none of them.
+            evidence = sheets_evidence(pixels, gaps, photographed=mosaic_photographed(source))
+        else:
+            evidence = drawn_evidence(
+                pixels, photographed=sheet.get("kind") == "sheet" and bool(sheet.get("applied")))
         if evidence["drawn"]:
+            several = int(evidence.get("sheets") or 0)
             return {
                 "kind": "land-water",
                 "reading": "drawn-outline",
                 "reading_label": "Drawn outline map (pencil or ink lines on paper)",
                 "confidence": 0.7,
                 "reason": (
-                    "Lines drawn on plain paper: land and sea are the same paper, so "
+                    (f"{several} sheets of paper, each read on its own. " if several > 1 else "")
+                    + "Lines drawn on plain paper: land and sea are the same paper, so "
                     "the coast is the drawn line. Land is what the coasts enclose, "
                     "judged by the names and borders drawn inside it. Zoom & inspect "
                     "to swap any region between land and sea."),
                 "plain_paper_share": evidence["plain_share"],
                 "ink_share": evidence["ink_share"],
+                **({"sheets": several} if gaps is not None else {}),
             }
     if transparent_share >= 0.01 and opaque_share >= 0.01:
         return {
@@ -1014,6 +1024,18 @@ def _land_for_kind(cleaned: Mapping[str, Any], kind: str,
         # Several map files combined: the parts no file covers are read as
         # neither land nor sea here -- not land -- and placed or generated
         # later by `mosaic_known`. The readers see the sections' colours only.
+        rgb = cleaned.get("rgb")
+        gaps = None if rgb is None else mosaic_gaps(cleaned, np.shape(rgb)[:2])
+        if gaps is not None and (kind == "contour-map" or kind == "land-water" and (
+                auto_mask or np.mean(np.ptp(rgb, axis=2)) > 0.06
+                or _drawn_sheet(rgb, gaps, mosaic_photographed(cleaned)))):
+            # The coastline reader is told where the gaps are, so a sheet of
+            # paper is read on its own, as a single photographed sheet is,
+            # rather than the gaps' smeared colours joining every sheet's sea.
+            land, details = _mosaic_sheet_land(cleaned, gaps, {"mode": "auto", "min_area": 1})
+            if any((step or {}).get("op") == "invert" for step in operations or []):
+                land = ~land
+            return land & ~gaps, details
         land, details = _land_for_kind(
             {**cleaned, "mosaic": None, "alpha": None}, kind, sea_level,
             ocean_sensitivity, operations, auto_mask=auto_mask)
@@ -1055,10 +1077,17 @@ def _land_for_kind(cleaned: Mapping[str, Any], kind: str,
                    else "explicit land and water mask")}
 
 
-def _drawn_sheet(rgb: np.ndarray) -> bool:
-    """Is this pencil or ink lines on plain paper? (world/drawn_outline.py)"""
-    from .drawn_outline import drawn_evidence
-    return bool(drawn_evidence(np.clip(np.asarray(rgb) * 255, 0, 255).astype(np.uint8))["drawn"])
+def _drawn_sheet(rgb: np.ndarray, gaps: Optional[np.ndarray] = None,
+                 photographed: bool = False) -> bool:
+    """Is this pencil or ink lines on plain paper? (world/drawn_outline.py)
+
+    ``gaps`` marks where a combined picture has no file; each sheet is then
+    judged on its own."""
+    from .drawn_outline import drawn_evidence, sheets_evidence
+    pixels = np.clip(np.asarray(rgb) * 255, 0, 255).astype(np.uint8)
+    if gaps is not None:
+        return bool(sheets_evidence(pixels, gaps, photographed)["drawn"])
+    return bool(drawn_evidence(pixels)["drawn"])
 
 
 def reading_regions(cleaned: Mapping[str, Any], interpretation: Mapping[str, Any],
@@ -1072,12 +1101,18 @@ def reading_regions(cleaned: Mapping[str, Any], interpretation: Mapping[str, Any
     from .drawn_outline import regions_from_mask
     land = np.asarray(land, dtype=bool)
     rgb = cleaned.get("rgb")
+    gaps = None if rgb is None else mosaic_gaps(cleaned, np.shape(rgb)[:2])
     if (interpretation or {}).get("method") == "drawn-outline" and rgb is not None \
-            and not cleaned.get("mosaic"):
+            and (gaps is not None or not cleaned.get("mosaic")):
         from .outline_detection import segment_land
-        pixels = np.clip(np.asarray(rgb) * 255, 0, 255).astype(np.uint8)
-        _land, details = segment_land(pixels, options={"mode": "auto", "min_area": 1,
-                                                       "regions": True})
+        options = {"mode": "auto", "min_area": 1, "regions": True}
+        if gaps is not None:
+            # Several sheets combined: their regions, each sheet's numbered
+            # on from the last, with none where no file reached.
+            _land, details = _mosaic_sheet_land(cleaned, gaps, options)
+        else:
+            pixels = np.clip(np.asarray(rgb) * 255, 0, 255).astype(np.uint8)
+            _land, details = segment_land(pixels, options=options)
         regions = details.get("_regions")
         if regions is not None:
             if regions.shape != land.shape:
@@ -1105,6 +1140,32 @@ def mosaic_known(cleaned: Mapping[str, Any], shape) -> np.ndarray:
     if known.shape != tuple(shape):
         known = _resize(known.astype(float), int(shape[1]), int(shape[0])) >= 0.5
     return known
+
+
+def mosaic_gaps(cleaned: Mapping[str, Any], shape) -> Optional[np.ndarray]:
+    """Where a combined picture has no file, at ``shape``; None for any other
+    picture or one the files cover entirely."""
+    if not cleaned.get("mosaic") or cleaned.get("alpha") is None:
+        return None
+    known = mosaic_known(cleaned, shape)
+    return None if known.all() or not known.any() else ~known
+
+
+def mosaic_photographed(cleaned: Mapping[str, Any]) -> bool:
+    """Whether a combined picture's files were photographed sheets of paper."""
+    from .import_mosaic import photographed_sheets
+    return photographed_sheets(cleaned.get("mosaic")) > 0
+
+
+def _mosaic_sheet_land(cleaned: Mapping[str, Any], gaps: np.ndarray,
+                       options: Mapping[str, Any]) -> Tuple[np.ndarray, Dict[str, Any]]:
+    """The shared coastline reader on a combined picture, told that its gaps
+    are where no file reached (outline_detection.segment_land ``gaps``)."""
+    from .outline_detection import segment_land
+    pixels = np.clip(np.asarray(cleaned["rgb"]) * 255, 0, 255).astype(np.uint8)
+    alpha = np.where(gaps, 0, 255).astype(np.uint8)
+    return segment_land(pixels, alpha, {**options, "gaps": True,
+                                        "photographed": mosaic_photographed(cleaned)})
 
 
 def mosaic_gaps_unknown(cleaned: Mapping[str, Any]) -> bool:

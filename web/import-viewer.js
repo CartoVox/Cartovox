@@ -611,6 +611,10 @@
         tool: 'pan',              // 'pan' | 'edit' | 'land' | 'water'
         edges: null,
         detectionSize: { width: 1024, height: 512 },
+        // A picture combined from several files (import-mosaic.js): its
+        // transparency is where no file reached, which the coastline panel
+        // reads as no part of the map rather than as the coastline.
+        gaps: false,
         traceSummary: null,
         landMask: '',             // the coastline CartoVox read, as a mask data URL
         view: { zoom: 1, x: 0, y: 0 },
@@ -662,6 +666,7 @@
         AbortController: context.AbortController, fetch: (...args) => context.fetch(...args),
         requestConfirmation: context.requestConfirmation,
         getSize: () => state.detectionSize, redraw: requestDraw,
+        readingOptions: () => (state.gaps ? { gaps: true } : {}),
         applyMask: (image, result) => traceImage(image, result.width, result.height),
       });
 
@@ -1938,6 +1943,7 @@
         state.onTrace = options.onTrace || null;
         state.onClose = options.onClose || null;
         state.landMask = typeof options.landMaskDataUrl === 'string' ? options.landMaskDataUrl : '';
+        state.gaps = Boolean(options.gaps || restored?.gaps);
         state.statusOverride = '';
         state.name = options.name || '';
         /* Which of the two thumbnails was clicked. Both open this one
@@ -2102,6 +2108,8 @@
           magnetic: Boolean(node('import-viewer-magnetic')?.checked),
           smoothing: Number(node('import-viewer-detail')?.value) || .75,
           min_area: Number(node('import-viewer-min-area')?.value) || 1,
+          // A combined picture's gaps are read as no part of the map again.
+          ...(state.gaps ? { gaps: true } : {}),
           // Painting corrects only the detection preview; a draft without
           // it lost every correction the moment the window closed.
           ...(detection ? { detection } : {}),

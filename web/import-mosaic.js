@@ -341,8 +341,9 @@
                 <label><input type="radio" name="mosaic-blend" value="feather" checked data-mosaic-blend> Blend smoothly</label>
                 <label><input type="radio" name="mosaic-blend" value="best" data-mosaic-blend> Keep the sharper file</label>
               </fieldset>
-              <label class="import-mosaic-check">
-                <input type="checkbox" data-mosaic-trim checked> Ignore plain black or white margins</label>
+              <label class="import-mosaic-check"
+                     title="A scan's plain black or white border, and the table or cloth around a photographed sheet of paper, become no part of the map">
+                <input type="checkbox" data-mosaic-trim checked> Ignore margins and the table around paper</label>
               <span class="import-mosaic-foot-actions">
                 <button type="button" class="btn btn-ghost" data-mosaic-cancel data-i18n="Cancel">Cancel</button>
                 <button type="button" class="btn btn-primary" data-mosaic-build>Combine and read the coastline</button>

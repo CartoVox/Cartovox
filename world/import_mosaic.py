@@ -377,6 +377,36 @@ def trim_margins(rgba: np.ndarray) -> Tuple[np.ndarray, float]:
     return out, share
 
 
+def trim_backdrop(rgba: np.ndarray) -> Tuple[np.ndarray, Optional[Dict[str, Any]]]:
+    """A photographed sheet of paper: the table around it made transparent.
+
+    The same sheet a single photographed map is read on (world/drawn_outline.py),
+    kept in the photo's own pixels so the section's placement still holds. The
+    table, the cloth, punched holes and the paper's very edge become "no section
+    here" -- neither land nor sea -- instead of being read as part of the map.
+    Returns the section unchanged and None for anything that is not a photo of
+    a sheet: a scan, an exported map, a picture with transparency of its own.
+    """
+    if (rgba[..., 3] < 255).any():
+        return rgba, None
+    from .drawn_outline import sheet_backdrop
+    found = sheet_backdrop(rgba[..., :3])
+    if found is None:
+        return rgba, None
+    out = rgba.copy()
+    out[~found["paper"], 3] = 0
+    return out, {"paper_share": found["share"], "holes": found["holes"]}
+
+
+def trim_section(rgba: np.ndarray) -> Tuple[np.ndarray, Optional[Dict[str, Any]]]:
+    """Everything around a section that is not map: a photographed sheet's
+    table, otherwise a scan's plain margins."""
+    trimmed, sheet = trim_backdrop(rgba)
+    if sheet is not None:
+        return trimmed, sheet
+    return trim_margins(rgba)[0], None
+
+
 def _size(data: bytes, name: str) -> Tuple[int, int]:
     try:
         with Image.open(io.BytesIO(data)) as image:
@@ -401,7 +431,7 @@ def _working(data: bytes, name: str, trim: bool = True) -> Dict[str, Any]:
                              Image.Resampling.LANCZOS)
     rgba = np.asarray(image)
     if trim:
-        rgba = trim_margins(rgba)[0]
+        rgba = trim_section(rgba)[0]
     opaque = rgba[..., 3] >= 128
     grey = cv2.cvtColor(np.ascontiguousarray(rgba[..., :3]), cv2.COLOR_RGB2GRAY)
     grey[~opaque] = 0
@@ -833,6 +863,17 @@ def _fill_gaps(rgb: np.ndarray, known: np.ndarray) -> np.ndarray:
     return rgb
 
 
+#: The coastline reader fills a combined picture's gaps the same way when the
+#: picture reaches it through a canvas, which drops the colours under them.
+fill_gaps = _fill_gaps
+
+
+def photographed_sheets(marker: Optional[Mapping[str, Any]]) -> int:
+    """How many of a combined picture's files were photographed sheets of paper."""
+    return sum(1 for part in (marker or {}).get("sections") or ()
+               if isinstance(part, Mapping) and part.get("paper_sheet"))
+
+
 def build_mosaic(sections: Sequence[Mapping[str, Any]], *,
                  gaps: str = "unknown", blend: str = "feather",
                  max_side: int = MAX_MOSAIC_SIDE,
@@ -883,6 +924,8 @@ def build_mosaic(sections: Sequence[Mapping[str, Any]], *,
     radius = float(np.clip(0.015 * max(width, height), 8.0, 96.0))
 
     reduced: List[Dict[str, Any]] = []
+    # Which sections are photographed sheets whose table was left out.
+    sheets: List[Optional[Dict[str, Any]]] = []
     for section, size, matrix, s in zip(chosen, sizes, matrices, own_scale):
         image = _open(section["data"], section["name"])
         factor = min(1.0, scale * s)
@@ -891,8 +934,10 @@ def build_mosaic(sections: Sequence[Mapping[str, Any]], *,
                                  Image.Resampling.LANCZOS)
         rgba = np.asarray(image)
         del image
+        sheet = None
         if trim:
-            rgba = trim_margins(rgba)[0]
+            rgba, sheet = trim_section(rgba)
+        sheets.append(sheet)
         factor_x = rgba.shape[1] / size[0]
         factor_y = rgba.shape[0] / size[1]
         to_output = output @ matrix @ np.diag([1 / factor_x, 1 / factor_y, 1.0])
@@ -965,6 +1010,8 @@ def build_mosaic(sections: Sequence[Mapping[str, Any]], *,
             "width": size[0], "height": size[1],
             "transform": _round_transform(normalise_transform(section.get("transform"))),
             **({"bounds": section["bounds"]} if section.get("bounds") else {}),
+            # A photographed sheet of paper: read as one, its table left out.
+            **({"paper_sheet": sheets[number]} if sheets[number] else {}),
             # Which part of the combined picture this file supplied.
             "share": round(float(by_section[number]) / total_pixels, 6),
             "bounds_fraction": [round(float(v), 6) for v in (

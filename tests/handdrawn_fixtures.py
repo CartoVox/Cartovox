@@ -282,6 +282,85 @@ def ink_cream_photo(seed=11):
             "corners": corners, "sheet_size": (W, H), "sheet_land": sheet_land}
 
 
+def paper_sheet_photos(count=3, seed=5):
+    """(c) One map drawn across `count` sheets of cream paper, each photographed.
+
+    Modelled on a tester who drew a world over several sheets laid side by side
+    and photographed each on a wooden table: off-white paper with a slow tint,
+    a vignette and a gradient from the window, ink coasts (a continent that runs
+    from one sheet onto the next, islands, a lake), country borders and names
+    inside the land, a name in the sea. Every sheet is turned and keystoned a
+    little differently. Returns one record per sheet, as `pencil_notebook_photo`
+    does, plus where each sheet sits in the drawing ("offset").
+    """
+    rng = np.random.default_rng(seed)
+    scale = 2
+    W, H = 850, 1100
+    world_w = W * count
+    shape = (H * scale, world_w * scale)
+    # The drawing across every sheet, at twice the size.
+    continents = [_blob(rng, 0.82 * W, 600, 330, wobble=0.2)]
+    islands = [_blob(rng, 230, 230, 85), _blob(rng, 1.45 * W, 950, 72),
+               _blob(rng, 1.6 * W, 210, 55)]
+    lakes = [_blob(rng, 0.66 * W, 640, 38, wobble=0.1)]
+    if count >= 3:
+        continents.append(_blob(rng, 2.42 * W, 470, 250, wobble=0.22))
+        islands.append(_blob(rng, 2.7 * W, 960, 60))
+    land = np.zeros(shape, bool)
+    for polygon in continents + islands:
+        land |= _fill(shape, polygon, scale)
+    for polygon in lakes:
+        land &= ~_fill(shape, polygon, scale)
+    ink = np.zeros(shape, np.float32)
+    for polygon in continents + islands + lakes:
+        _polyline(ink, _jitter(_densify(polygon, 3.0), rng, 0.4), 2.6, scale, rng=rng)
+    borders = np.zeros(shape, np.float32)
+    for start, end in [((0.62 * W, 330), (0.75 * W, 900)), ((0.95 * W, 360), (1.1 * W, 860)),
+                       ((2.3 * W, 260), (2.5 * W, 700))]:
+        _polyline(borders, _wavy_line(rng, start, end, 22), 2.0, scale)
+    borders *= land
+    names = [(0.55 * W, 470, 90), (0.6 * W, 800, 80), (0.92 * W, 560, 90), (1.04 * W, 760, 70),
+             (1.07 * W, 420, 60), (200, 236, 70), (1.41 * W, 957, 60), (1.57 * W, 216, 40),
+             (2.33 * W, 430, 90), (2.45 * W, 600, 80), (2.66 * W, 966, 50)]
+    for x, y, length in names:
+        if x < world_w:
+            _word(ink, rng, x, y, length, 15, 1.7, scale)
+    _word(ink, rng, 0.3 * W, 1000, 110, 15, 1.7, scale)      # a sea's name
+
+    photos = []
+    for index in range(count):
+        left = index * W * scale
+        sheet_ink = ink[:, left:left + W * scale]
+        sheet_borders = borders[:, left:left + W * scale]
+        sheet_land = land[:, left:left + W * scale]
+        paper = np.ones((H * scale, W * scale, 3), np.float32) * np.float32(
+            [238 - 3 * index, 231 - 2 * index, 212 - 4 * index])
+        field = cv2.GaussianBlur(rng.normal(0, 1, (H // 10, W // 10)).astype(np.float32), (0, 0), 3)
+        field = cv2.resize(field / max(1e-6, np.abs(field).max()), (W * scale, H * scale))
+        paper *= (1 + 0.035 * field)[..., None]
+        paper = _composite(paper, sheet_borders, (190, 50, 45), 0.85)
+        paper = _composite(paper, sheet_ink, (34, 30, 36), 0.92)
+        sheet = cv2.resize(np.clip(paper, 0, 255), (W, H), interpolation=cv2.INTER_AREA).astype(np.uint8)
+        small_land = cv2.resize(sheet_land.astype(np.uint8), (W, H),
+                                interpolation=cv2.INTER_NEAREST).astype(bool)
+        width, height = 1100, 1300
+        table = np.zeros((height, width, 3), np.float32) + np.float32([70 - 6 * index, 54, 42])
+        grain = cv2.GaussianBlur(rng.normal(0, 1, (height, width)).astype(np.float32), (0, 0),
+                                 sigmaX=2, sigmaY=36)
+        table += (grain / max(1e-6, np.abs(grain).max()) * 12)[..., None]
+        corners = _corners(rng, (550 + rng.uniform(-20, 20), 650 + rng.uniform(-20, 20)),
+                           (W * 0.98, H * 0.98), rng.uniform(-3.5, 3.5), rng.uniform(0, 0.025))
+        yy, xx = np.mgrid[0:height, 0:width].astype(np.float32)
+        radius = np.hypot((xx - width / 2) / width, (yy - height / 2) / height)
+        lighting = (1.0 - 0.45 * radius ** 2) * (0.9 + 0.12 * (xx / width) * (1 if index % 2 else -1)
+                                                 + (0.06 if index % 2 else 0.12))
+        photo, land_photo, sheet_photo, jpeg = _photo(sheet, small_land, table, corners, rng, lighting, 80)
+        photos.append({"photo": photo, "land": land_photo, "sheet": sheet_photo, "jpeg": jpeg,
+                       "corners": corners, "sheet_size": (W, H), "sheet_land": small_land,
+                       "offset": index * W, "name": f"sheet-{index + 1}.jpg"})
+    return photos
+
+
 def iou(actual, expected):
     actual, expected = np.asarray(actual, bool), np.asarray(expected, bool)
     union = np.count_nonzero(actual | expected)
