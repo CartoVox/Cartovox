@@ -178,6 +178,148 @@ def test_a_geographys_own_worlds_pass_its_own_must_haves(shape):
     assert passed >= 4
 
 
+#: What a world with no world ocean measures (metrics.NO_OCEAN_WORLD and the
+#: 2026-10-12 previews): one mass, a few islets in its seas on an inland one.
+ONE_MASS = {
+    'dry': {**metrics(1), 'largest_land_share': 1., 'island_count': 0,
+            'land_component_count': 1, 'inland_sea_area_mkm2': 0.,
+            'coast_complexity': 0., 'twin_mass_ratio': 0., 'second_land_share': 0.,
+            'primary_separation_deg': 0., 'shallow_sea_share': 0.,
+            'polar_land_share': .086, 'tropical_land_share': .407,
+            'high_latitude_land_share': .176},
+    'inland': {**metrics(1), 'largest_land_share': .998, 'island_count': 5,
+               'land_component_count': 6, 'inland_sea_area_mkm2': 18.,
+               'coast_complexity': 13., 'twin_mass_ratio': .001,
+               'second_land_share': .001, 'primary_separation_deg': 0.,
+               'shallow_sea_share': .03, 'polar_land_share': .08,
+               'tropical_land_share': .41, 'high_latitude_land_share': .17},
+}
+
+
+def _no_ocean(shape, band, **rules):
+    from world.brief import LAND_BANDS
+    brief = starter_brief(shape)
+    brief['topology']['land_fraction'] = list(LAND_BANDS[band])
+    brief.update(rules)
+    return brief
+
+
+@pytest.mark.parametrize('band', ['dry', 'inland'])
+@pytest.mark.parametrize('shape', ['balanced', 'archipelago', 'twin_hemispheres',
+                                   'pangaea', 'inland_sea', 'rifted', 'drowned',
+                                   'fjordland', 'equatorial_belt'])
+def test_no_world_ocean_leaves_out_the_checks_that_need_one(shape, band):
+    """With Land coverage "No oceans" or "Inland seas only" the land is one
+    mass: Balanced's three to seven continents and no landmass over 82%
+    failed every card, the Choose step and the saved promise. They are left
+    out, said so, and what still means something keeps its id."""
+    from world.metrics import LEFT_OUT_WITHOUT_OCEAN, topology_check_specs
+    brief = _no_ocean(shape, band)
+    plan = describe_brief_contract(brief)
+    kept = plan['topology_checks']
+    assert not {c['metric'] for c in kept} & LEFT_OUT_WITHOUT_OCEAN[band]
+    # What stays is the check the ocean brief has, by the same id.
+    ocean = {c['id']: c for c in topology_check_specs(shape)}
+    assert all(c['id'] in ocean for c in kept)
+    left = plan['left_out']
+    assert left['band'] == band and 'No world ocean' in left['reason']
+    assert len(left['labels']) + len(kept) == len(ocean)
+    assert all(label.split(' (')[0] in {c['label'] for c in ocean.values()}
+               for label in left['labels'])
+    # Nothing impossible is left: a one-mass world passes what remains, and
+    # the plan, the card and the saved world hold the same checks.
+    contract = evaluate_brief_contract(brief, ONE_MASS[band])
+    assert contract['passed'] is True
+    assert not [c['label'] for c in contract['checks'] if c['passed'] is False]
+    assert [c['id'] for c in contract['checks']] == [c['id'] for c in kept]
+    assert contract['left_out'] == left
+
+
+def test_what_still_has_meaning_without_a_world_ocean_is_kept():
+    from world.metrics import (LEFT_OUT_WITHOUT_OCEAN, SEA_METRICS, _TOPOLOGY_ROWS)
+    def kept(shape, band, planet=None):
+        return [(c['label'], c['target']) for c in
+                describe_brief_contract(_no_ocean(shape, band), planet)['topology_checks']]
+    # Balanced, twin hemispheres and archipelago have nothing left to promise.
+    for shape in ('balanced', 'twin_hemispheres', 'archipelago'):
+        assert kept(shape, 'dry') == kept(shape, 'inland') == []
+    # An inland world still has its seas; a dry one has none.
+    assert kept('inland_sea', 'inland') == [('Enclosed sea area', '≥ 3M km²')]
+    assert kept('rifted', 'inland') == [('Enclosed sea area', '≥ 6M km²')]
+    assert kept('inland_sea', 'dry') == kept('rifted', 'dry') == []
+    # A planet's own check is kept; a land row it gave way to no longer stands in.
+    assert kept('equatorial_belt', 'dry', 'tropical') == [('Land inside the tropics', '≥ 35%')]
+    assert kept('balanced', 'inland', 'glaciated') == [
+        ('High-latitude land for ice sheets', '≥ 8%')]
+    # A geography's new row must be sorted into kept or left out on purpose.
+    measured = {row[1] for rows in _TOPOLOGY_ROWS.values() for row in rows}
+    assert measured <= LEFT_OUT_WITHOUT_OCEAN['dry']
+    assert measured <= LEFT_OUT_WITHOUT_OCEAN['inland'] | SEA_METRICS
+    # An ocean brief, and Land left to the world, leave nothing out.
+    for land in (None, [0.26, 0.36], [0.34, 0.45]):
+        brief = starter_brief('balanced')
+        brief['topology']['land_fraction'] = land
+        assert describe_brief_contract(brief)['left_out'] is None
+        assert evaluate_brief_contract(brief, metrics())['left_out'] is None
+
+
+def test_an_empty_contract_is_a_match_not_a_miss():
+    contract = evaluate_brief_contract(_no_ocean('balanced', 'dry'), ONE_MASS['dry'])
+    assert contract['checks'] == []
+    assert (contract['passed'], contract['status'], contract['score']) == (True, 'match', 100.0)
+
+
+@pytest.mark.parametrize('band', ['dry', 'inland'])
+def test_an_authors_continent_rule_is_kept_and_reported_against_the_land_choice(band):
+    """The land shape's checks go quietly, with a line saying why; the
+    author's own rules are kept, measured, and named as contradicting."""
+    brief = _no_ocean('balanced', band, must_have=['exactly 3 major continents'],
+                      prefer=['twin continents'], avoid=['one round blob'])
+    plan = describe_brief_contract(brief)
+    assert [c['label'] for c in plan['checks']] == [
+        'exactly 3 major continents', 'twin continents', 'one round blob']
+    contract = evaluate_brief_contract(brief, ONE_MASS[band])
+    assert [c['passed'] for c in contract['checks']] == [False, False, False]
+    messages = [m for m in validate_brief(brief) if 'Land coverage “' in m['message']]
+    assert [(m['field'], m['level']) for m in messages] == [
+        ('must_have', 'error'), ('prefer', 'warning'), ('avoid', 'warning')]
+    land = {'dry': 'No oceans', 'inland': 'Inland seas only'}[band]
+    assert all(f'Land coverage “{land}”' in m['message'] for m in messages)
+    assert '“exactly 3 major continents” can\'t be met' in messages[0]['message']
+    assert 'every world has what Avoid: “one round blob” rules out' in messages[2]['message']
+    # A rule a one-mass world meets, or one the band leaves to the seed, is not.
+    calm = _no_ocean('balanced', band, must_have=['exactly 1 major continent'],
+                     prefer=['a great continent', 'high mountains'],
+                     avoid=['many islands'])
+    assert not [m for m in validate_brief(calm) if 'Land coverage “' in m['message']]
+
+
+def test_islands_and_seas_are_ruled_out_only_where_the_band_decides_them():
+    dry = _no_ocean('balanced', 'dry', prefer=['many islands', 'an inland sea'])
+    assert len([m for m in validate_brief(dry) if 'Land coverage “' in m['message']]) == 2
+    # An inland world's islets and seas vary with the seed: a fjordland had
+    # 12-32 islands in its seas, so "many islands" is measured, not refused.
+    inland = _no_ocean('fjordland', 'inland', prefer=['many islands', 'an inland sea'])
+    assert not [m for m in validate_brief(inland) if 'Land coverage “' in m['message']]
+
+
+@pytest.mark.parametrize('band', ['dry', 'inland'])
+def test_a_real_search_with_no_world_ocean_shows_no_impossible_checks(band):
+    """Through the search itself, on its own previews: every card a match,
+    nothing failed, and the wire carries what was left out for Choose."""
+    from world.search import wire_result
+    result = wire_result(search_candidates(_no_ocean('balanced', band), count=3,
+                                           budget=4, search_seed=60613))
+    assert result['search_contract']['topology_checks'] == []
+    assert result['pass_count'] == 4 and len(result['results']) == 3
+    for card in result['results']:
+        assert card['contract']['passed'] is True
+        assert card['contract']['status'] == 'match'
+        assert not [c for c in card['contract']['checks'] if c['passed'] is False]
+        assert card['contract']['left_out']['band'] == band
+        assert card['stats']['continent_count'] == 1
+
+
 @pytest.mark.parametrize('thesis', [
     'A merchant visits three continents.', 'Not three continents.',
     'Three continents or four would work.', 'Three continents. Four continents.',

@@ -374,6 +374,7 @@
         if (checks) {
           checks.innerHTML = (shown?.contract?.checks || [])
             .map(check => results.checkRow?.(check) || '').join('')
+            + (results.leftOutRow?.(shown?.contract) || '')
             + (detail ? view?.changedChecks?.(world.contract, detail.contract) || [] : [])
               .map(line => `<li class="changed"><span>≠</span>${escapeHtml(line)}</li>`).join('');
         }

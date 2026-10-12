@@ -461,6 +461,30 @@ def test_a_check_row_says_must_prefer_or_avoid_what_was_measured_and_what_was_wa
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_checks_left_out_for_want_of_an_ocean_are_said_where_the_checks_are_listed():
+    """Land coverage "No oceans" or "Inland seas only" leaves out the land
+    shape's continent checks (world/metrics.py LEFT_OUT_WITHOUT_OCEAN); the
+    row that says so sits under the checks on the candidate and on Choose."""
+    result = _run("""
+      const state={candidateWorlds:[],candidateCuration:{},compareSeeds:new Set()};
+      const controller=candidateResults.create({document,state,elements,escapeHtml,
+        value:(number,suffix='')=>`${number}${suffix}`});
+      process.stdout.write(JSON.stringify({
+        row:controller.leftOutRow({checks:[],left_out:{band:'dry',
+          reason:'No world ocean: the land is <one> mass.',
+          labels:['Major continent variety (≥ 3 and ≤ 7)','No overwhelming landmass (≤ 82%)']}}),
+        none:controller.leftOutRow({checks:[],left_out:null}),
+        missing:controller.leftOutRow(undefined)}));
+    """)
+    row = result['row']
+    assert row.startswith('<li class="left-out" data-checks-left-out="dry">')
+    assert 'No world ocean: the land is &lt;one&gt; mass.' in row
+    assert ('Left out: Major continent variety (≥ 3 and ≤ 7), '
+            'No overwhelming landmass (≤ 82%).') in row
+    assert result['none'] == '' and result['missing'] == ''
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_polls_carry_only_what_changed_and_keep_each_picture():
     a, b = _candidate(11, 80), _candidate(22, 90)
     a_changed = {key: value for key, value in a.items() if key != 'thumbnail'}

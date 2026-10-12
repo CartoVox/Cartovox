@@ -1865,7 +1865,7 @@ def _percent(value: float) -> str:
 def _contradictions(brief: Dict[str, Any]) -> List[Dict[str, str]]:
     """Where the brief's rules ask for what its own controls rule out, or
     for what the search cannot measure, in words an author reads."""
-    from .metrics import author_rule_spec
+    from .metrics import author_rule_spec, no_ocean_band, ruled_out_without_ocean
     from .story_contract import continent_band, rule_text
     messages: List[Dict[str, str]] = []
     archetype = brief["topology"]["archetype"]
@@ -1896,6 +1896,27 @@ def _contradictions(brief: Dict[str, Any]) -> List[Dict[str, str]]:
                              "to find. Choose another Mountains setting, or take it "
                              f"out of {word}.",
                         "error" if key == "must_have" else "warning"))
+    # With no world ocean the land is one mass. The land shape's checks that
+    # count continents or islands are left out (metrics.LEFT_OUT_WITHOUT_OCEAN),
+    # but the author's own rules are their words: kept, measured, and named
+    # here when the Land choice rules them out on every world.
+    band = no_ocean_band(brief)
+    if band:
+        land = dict(LAND_BAND_OPTIONS)[band].split(":")[0]
+        world = ("the land one mass with no sea at all" if band == "dry"
+                 else "no world ocean, only one landmass around its seas")
+        for key, word, mode in lists:
+            for rule in brief[key]:
+                if not ruled_out_without_ocean(rule, mode, band):
+                    continue
+                words = rule_text(rule)
+                clash = (f"every world has what Avoid: “{words}” rules out"
+                         if mode == "avoid"
+                         else f"{word}: “{words}” can't be met on any world")
+                messages.append(_note(
+                    key, f"Land coverage “{land}” leaves {world}, so {clash}. "
+                         f"Choose another Land coverage, or take it out of {word}.",
+                    "error" if key == "must_have" else "warning"))
     # What the search reads but cannot measure at the size it searches at.
     for key, word, mode in lists:
         for rule in brief[key]:

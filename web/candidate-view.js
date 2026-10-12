@@ -303,7 +303,8 @@
         if (figures) figures.innerHTML = figureRows(world);
         if (checks) {
           checks.innerHTML = (world.contract?.checks || [])
-            .map(check => results.checkRow?.(check) || '').join('');
+            .map(check => results.checkRow?.(check) || '').join('')
+            + (results.leftOutRow?.(world.contract) || '');
         }
         if (stories) {
           stories.innerHTML = (world.story_affordances || []).map(story =>

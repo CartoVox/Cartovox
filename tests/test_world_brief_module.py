@@ -267,6 +267,40 @@ def test_the_briefs_own_messages_are_shown_while_it_is_written():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_what_the_search_checks_says_which_checks_no_world_ocean_leaves_out():
+    """Land coverage "No oceans" leaves out Balanced's continent checks;
+    "What the search checks" says so instead of listing nothing."""
+    result = _run("""
+      controls['brief-thesis-reading']=node('brief-thesis-reading');
+      controls['brief-messages']=node('brief-messages');
+      const replies=[
+        {strength:'empty',cues:[],messages:[],search_contract:{checks:[],topology_checks:[],
+          left_out:{band:'dry',reason:'No world ocean: the land is <one> mass.',
+            labels:['Major continent variety (≥ 3 and ≤ 7)','No overwhelming landmass (≤ 82%)'] } } },
+        {strength:'empty',cues:[],messages:[],search_contract:{checks:[],topology_checks:[],
+          left_out:null} }];
+      const state={activePreset:'balanced',activeBrief:{thesis:''} };
+      const controller=worldBrief.create({document,state,
+        escapeHtml:value=>String(value).replace(/</g,'&lt;').replace(/>/g,'&gt;'),
+        fetch:async()=>({ok:true,json:async()=>replies.shift()})});
+      controller.init();
+      (async()=>{
+        await controller.readThesis();
+        const dry=controls['brief-thesis-reading'].innerHTML;
+        await controller.readThesis();
+        const ocean=controls['brief-thesis-reading'].innerHTML;
+        controller.dispose();
+        process.stdout.write(JSON.stringify({dry,ocean}));
+      })();
+    """)
+    assert '<p data-checks-left-out="dry">No world ocean: the land is &lt;one&gt; mass.' in result["dry"]
+    assert ('Left out: Major continent variety (≥ 3 and ≤ 7), '
+            'No overwhelming landmass (≤ 82%).</p>') in result["dry"]
+    assert 'What the search checks' in result["dry"]
+    assert 'data-checks-left-out' not in result["ocean"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_a_delta_v6_autosave_heals_and_describe_says_nothing_about_it():
     """V6 kept the graded middles as words ("prominent", "temperate"). A
     restored autosave used to send them to every reading, and Describe

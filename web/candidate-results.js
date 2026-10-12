@@ -627,6 +627,17 @@
           saysTarget ? ` <em>${unread ? '' : 'wanted '}${escapeHtml(check.target)}</em>` : ''}</li>`;
       }
 
+      /* The land shape's checks a brief with no world ocean leaves out
+         (Land coverage "Inland seas only" or "No oceans"), said where the
+         checks are listed: a silence there reads as checks forgotten. */
+      function leftOutRow(contract) {
+        const left = contract?.left_out;
+        if (!left?.reason) return '';
+        const labels = Array.isArray(left.labels) ? left.labels.join(', ') : '';
+        return `<li class="left-out" data-checks-left-out="${escapeHtml(left.band || '')}"><span>–</span>${
+          escapeHtml(left.reason)}${labels ? ` Left out: ${escapeHtml(labels)}.` : ''}</li>`;
+      }
+
       /* The fit in one line, and the checks it counts for the tooltip:
          "2 of 2 ✓", "1 of 2 · missed", "2 of 2 · 1 to judge". What each
          check measured is the full list on Choose. */
@@ -1160,6 +1171,7 @@
         clearComparison,
         fitSummary,
         checkRow,
+        leftOutRow,
         figures,
         figureValues,
         FIGURE_KEYS,

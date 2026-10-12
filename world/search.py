@@ -213,10 +213,11 @@ WIRE_KEYS = ("seed", "preset", "thumbnail", "quality_score",
 WIRE_STATS = ("continent_count", "island_count", "land_fraction_pct")
 #: ``planet_profile`` rides along so the build of the chosen card can
 #: re-check the planet's own checks on the saved world
-#: (candidate_promise.saved_checks).
+#: (candidate_promise.saved_checks). ``left_out`` says which of the land
+#: shape's checks a brief with no world ocean leaves out, for Choose.
 WIRE_CONTRACT = ("passed", "status", "score", "fully_evaluated",
                  "review_required_count", "unapplied_cue_count",
-                 "planet_profile")
+                 "planet_profile", "left_out")
 WIRE_TASTE = ("applied", "explanation")
 
 
@@ -233,7 +234,8 @@ def wire_candidate(candidate: Dict[str, Any]) -> Dict[str, Any]:
             row["metrics"]["shape_signature"] = pack_signature(metrics["shape_signature"])
     contract = candidate.get("contract")
     if isinstance(contract, dict):
-        row["contract"] = {key: contract[key] for key in WIRE_CONTRACT if key in contract}
+        row["contract"] = {key: copy.deepcopy(contract[key])
+                           for key in WIRE_CONTRACT if key in contract}
         row["contract"]["checks"] = [dict(check) for check in contract.get("checks") or []]
     taste = candidate.get("taste")
     if isinstance(taste, dict):

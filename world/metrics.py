@@ -452,6 +452,97 @@ _PLANET_ROWS = {
 }
 
 
+#: The Land coverage bands with no world ocean (brief.LAND_BANDS): "inland"
+#: keeps its water in enclosed seas, "dry" has none at all.
+NO_OCEAN_BANDS = ("inland", "dry")
+
+#: What a land shape measures about land divided by a world ocean. With no
+#: world ocean the land is one mass, and these are the Land choice's answer,
+#: not the seed's: on 8 seeds of every geography's starter brief under each
+#: band (144 previews at 240 x 120, 2026-10-12) every world had one major
+#: continent, the largest landmass held 98.6-100% of the land, the second
+#: 0.3% at most, and the two largest sat 0° apart. Islands are islets in
+#: the inland seas (none on a dry world, 0-10 on an inland one, 12-32 on a
+#: fjordland). Balanced's "three to seven continents" and "no landmass over
+#: 82%" failed all 16 of its worlds, as every archipelago and
+#: twin-hemisphere row failed its 16; the rows a one-mass world passes
+#: (pangaea's, rifted's great continent) pass whatever the seed.
+ONE_MASS_METRICS = frozenset((
+    "major_continent_count", "land_component_count", "island_count",
+    "largest_land_share", "second_land_share", "twin_mass_ratio",
+    "primary_separation_deg"))
+#: What a land shape measures of the land against the open ocean around it:
+#: the shelf seas against the land's area, the coast against the land's
+#: size, where the land sits by latitude. With 86% of the surface land or
+#: more, the land sits at every latitude and has little coast for its size:
+#: a drowned world's shallow seas measured 0-3.4% of its land (it asks for
+#: 30%), a fjordland's coast 0-34 (48), an equatorial belt's land in the
+#: tropics 41-46% and past 55° 11-18% (45% and 12%: one inland belt in
+#: eight passed each; the whole globe's shares are 41% and 18%).
+OPEN_OCEAN_METRICS = frozenset((
+    "shallow_sea_share", "coast_complexity", "coastline_thousand_km",
+    "tropical_land_share", "high_latitude_land_share", "polar_land_share"))
+#: The seas an inland world keeps and a dry one does not: 4-42 M km² of
+#: enclosed sea on every inland world, so the inland-sea and rifted shapes'
+#: enclosed sea still means something there, and nothing on a dry one.
+SEA_METRICS = frozenset(("inland_sea_area_mkm2", "inland_sea_share"))
+#: The land shape's rows each band leaves out, by what they measure. Only
+#: the land shape's own rows: a planet's rows ask where the land sits, which
+#: a world that is all land answers (an Ice age's high-latitude land, a lush
+#: planet's tropics), and an author's rules are the author's words, kept and
+#: measured, with a message when the Land choice rules them out
+#: (:func:`ruled_out_without_ocean`).
+LEFT_OUT_WITHOUT_OCEAN = {
+    "inland": ONE_MASS_METRICS | OPEN_OCEAN_METRICS,
+    "dry": ONE_MASS_METRICS | OPEN_OCEAN_METRICS | SEA_METRICS,
+}
+#: Why, in the words "What the search checks" and Choose print.
+LEFT_OUT_REASONS = {
+    "inland": ("No world ocean: the land is one mass around its inland seas, "
+               "so the land shape's checks that count continents or islands, "
+               "or measure the land against an open ocean, are left out."),
+    "dry": ("No world ocean: the land is one mass with no sea at all, so the "
+            "land shape's checks that count continents or islands, or "
+            "measure the land against a sea, are left out."),
+}
+#: What a world of each band measures whatever its seed, for the figures
+#: its Land choice decides (the measurements above): an author's rule that
+#: fails here fails on every candidate. An inland world's islets and coast
+#: vary with the seed, so they are not given.
+NO_OCEAN_WORLD = {
+    "inland": {"major_continent_count": 1, "largest_land_share": 1.0,
+               "second_land_share": 0.0, "twin_mass_ratio": 0.0,
+               "primary_separation_deg": 0.0},
+    "dry": {"major_continent_count": 1, "land_component_count": 1,
+            "island_count": 0, "largest_land_share": 1.0,
+            "second_land_share": 0.0, "twin_mass_ratio": 0.0,
+            "primary_separation_deg": 0.0, "inland_sea_area_mkm2": 0.0,
+            "inland_sea_share": 0.0, "shallow_sea_share": 0.0,
+            "coast_complexity": 0.0, "coastline_thousand_km": 0.0},
+}
+
+
+def no_ocean_band(brief: Any) -> str | None:
+    """The brief's Land coverage band when it leaves no world ocean, else None."""
+    from .brief import _land_band
+    topology = (brief or {}).get("topology") if isinstance(brief, dict) else None
+    band = _land_band((topology or {}).get("land_fraction"))
+    return band if band in NO_OCEAN_BANDS else None
+
+
+def ruled_out_without_ocean(rule: Any, mode: str, band: str | None) -> bool:
+    """Whether an author's rule fails on every world of a band with no ocean.
+
+    The rule is measured against what such a world always measures
+    (:data:`NO_OCEAN_WORLD`); a rule about anything else is not decided by
+    the band, and is not ruled out.
+    """
+    world = NO_OCEAN_WORLD.get(band or "")
+    if not world:
+        return False
+    return _author_check(rule, mode, world)["passed"] is False
+
+
 def _planet_of_preset(archetype: str) -> str | None:
     """The planet profile a planet preset chosen as the land shape stands for."""
     from .planet_classes import PLANET_PROFILES
@@ -459,13 +550,19 @@ def _planet_of_preset(archetype: str) -> str | None:
                  if entry["preset"] == archetype), None)
 
 
-def _land_rows(archetype: str) -> list:
+def _land_rows(archetype: str, no_ocean: str | None = None) -> list:
     """The land shape's rows. A planet preset chosen as the land shape (a
     brief from before the planet was its own choice) changes the planet, not
     the land's arrangement: its land is the Earth-like geography's, and its
     previews pass that geography's rows as often as a balanced world's do
-    (75-90% against 90%), so it keeps them, under its own name."""
-    return _TOPOLOGY_ROWS.get(archetype, _TOPOLOGY_ROWS["balanced"])
+    (75-90% against 90%), so it keeps them, under its own name.
+
+    ``no_ocean`` is a Land coverage band with no world ocean: the rows that
+    need one are left out (:data:`LEFT_OUT_WITHOUT_OCEAN`).
+    """
+    rows = _TOPOLOGY_ROWS.get(archetype, _TOPOLOGY_ROWS["balanced"])
+    left_out = LEFT_OUT_WITHOUT_OCEAN.get(no_ocean or "")
+    return [row for row in rows if row[1] not in left_out] if left_out else rows
 
 
 def _craton_reach(archetype: str, planet_profile: str | None) -> float:
@@ -517,10 +614,12 @@ def _planet_rows(archetype: str, planet_profile: str | None,
     return rows
 
 
-def _planet_checks_for(archetype: str, planet_profile: str | None) -> list:
+def _planet_checks_for(archetype: str, planet_profile: str | None,
+                       no_ocean: str | None = None) -> list:
     """Every planet row that applies, as (row, profile) pairs: the chosen
-    planet's, and a planet preset's own when one is chosen as the land."""
-    land = _land_rows(archetype)
+    planet's, and a planet preset's own when one is chosen as the land.
+    A land row left out for want of an ocean no longer stands in for one."""
+    land = _land_rows(archetype, no_ocean)
     rows, planets = [], []
     for profile in (_planet_of_preset(archetype), planet_profile):
         if profile and profile not in planets:
@@ -531,14 +630,17 @@ def _planet_checks_for(archetype: str, planet_profile: str | None) -> list:
 
 def _topology_checks(archetype: str, metrics: Any = None,
                      authored_count: bool = False,
-                     planet_profile: str | None = None) -> List[Dict[str, Any]]:
+                     planet_profile: str | None = None,
+                     no_ocean: str | None = None) -> List[Dict[str, Any]]:
     """The land shape's own checks, then the planet's.
 
     ``planet_profile`` is the planet the author chose (generation_inputs);
     a planet preset chosen as the land shape brings its own planet too.
+    ``no_ocean`` is the brief's Land coverage band when it has no world
+    ocean, which leaves out the land shape's rows that need one.
     """
-    rows = ([(row, None) for row in _land_rows(archetype)]
-            + _planet_checks_for(archetype, planet_profile))
+    rows = ([(row, None) for row in _land_rows(archetype, no_ocean)]
+            + _planet_checks_for(archetype, planet_profile, no_ocean))
     checks = []
     for (label, metric, scale, low, high, hard, unit), profile in rows:
         # A silhouette's own continent count is its default, not the
@@ -599,7 +701,10 @@ def _contract(checks: List[Dict[str, Any]]) -> Dict[str, Any]:
     scored = [item for item in checks if item["scored"]]
     review = [item for item in checks if not item["scored"]]
     passed = all(item["passed"] for item in scored if item["hard"])
-    weighted = sum(1.0 if item["passed"] else 0.0 for item in scored) / max(len(scored), 1)
+    # Nothing measured is nothing missed: a land shape whose checks all need
+    # a world ocean has none on a brief without one (LEFT_OUT_WITHOUT_OCEAN).
+    weighted = (sum(1.0 if item["passed"] else 0.0 for item in scored) / len(scored)
+                if scored else 1.0)
     return {
         "passed": passed,
         "fully_evaluated": not review,
@@ -858,18 +963,46 @@ def _profile(planet_profile: Any) -> str | None:
             and planet_profile != "earthlike" else None)
 
 
+def _left_out(archetype: str, no_ocean: str | None,
+              authored_count: bool) -> Dict[str, Any] | None:
+    """The land shape's checks a brief with no world ocean leaves out, and
+    why, for "What the search checks" on Describe and the checks on Choose.
+    None when the brief has an ocean or nothing was left out."""
+    if not no_ocean:
+        return None
+    kept = set(_land_rows(archetype, no_ocean))
+    labels = []
+    for row in _land_rows(archetype):
+        label, _metric, _scale, low, high, _hard, unit = row
+        # An authored count already set the shape's own count aside.
+        if row in kept or (authored_count and label in _SILHOUETTE_COUNT_CHECKS):
+            continue
+        labels.append(f"{label} ({_range_target(low, high, unit)})")
+    if not labels:
+        return None
+    return {"band": no_ocean, "reason": LEFT_OUT_REASONS[no_ocean],
+            "labels": labels}
+
+
 def describe_brief_contract(brief: Dict[str, Any],
                             planet_profile: str | None = None) -> Dict[str, Any]:
     """The checks a search will make, before any world is measured.
 
     ``planet_profile`` is the planet the author chose; its own checks join
-    the land shape's (:func:`_topology_checks`).
+    the land shape's (:func:`_topology_checks`). A brief whose Land coverage
+    leaves no world ocean leaves out the land shape's checks that need one,
+    and ``left_out`` says which and why.
     """
     archetype = (brief.get("topology") or {}).get("archetype", "balanced")
-    topology = _topology_checks(archetype,
-                                authored_count=_authored_continent_count(brief),
-                                planet_profile=_profile(planet_profile))
-    planet_checked = bool(_planet_checks_for(archetype, _profile(planet_profile)))
+    no_ocean = no_ocean_band(brief)
+    authored_count = _authored_continent_count(brief)
+    topology = _topology_checks(archetype, authored_count=authored_count,
+                                planet_profile=_profile(planet_profile),
+                                no_ocean=no_ocean)
+    planet_checked = bool(_planet_checks_for(archetype, _profile(planet_profile),
+                                             no_ocean))
+    land_checked = any(not (authored_count and row[0] in _SILHOUETTE_COUNT_CHECKS)
+                       for row in _land_rows(archetype, no_ocean))
     checks = _author_checks(brief)
     _unique_ids(topology + checks)
     counts = {(check["low"], check["high"]) for check in checks
@@ -881,14 +1014,17 @@ def describe_brief_contract(brief: Dict[str, Any],
         conflicts.append("Different exact continent counts cannot all be must-haves. Keep one count.")
     if counts & avoided:
         conflicts.append("The same continent count is required and avoided. Choose which rule to keep.")
+    promised = " and ".join(word for word, asked in (
+        ("land shape", land_checked), ("planet", planet_checked)) if asked)
     return {"checks": checks, "topology_checks": topology, "conflicts": conflicts,
             "check_schema": CHECK_SCHEMA_VERSION,
             # What "islands" counts, so a candidate card can say it.
             "island_definition": ISLAND_DEFINITION,
-            "note": ("The search also checks each world has the land shape "
-                     + ("and planet " if planet_checked else "")
-                     + "you picked. Climate and story details it can't "
-                     "measure are left for you to judge.")}
+            "left_out": _left_out(archetype, no_ocean, authored_count),
+            "note": ((f"The search also checks each world has the {promised} "
+                      "you picked. " if promised else "")
+                     + "Climate and story details it can't measure are left "
+                     "for you to judge.")}
 
 
 def saved_continent_checks(brief: Dict[str, Any], count: int) -> List[Dict[str, Any]]:
@@ -910,11 +1046,13 @@ def evaluate_brief_contract(brief: Dict[str, Any], metrics: Dict[str, Any],
     """
     archetype = (brief.get("topology") or {}).get("archetype", "balanced")
     profile = _profile(planet_profile)
-    checks = _topology_checks(archetype, metrics,
-                              authored_count=_authored_continent_count(brief),
-                              planet_profile=profile)
+    no_ocean = no_ocean_band(brief)
+    authored_count = _authored_continent_count(brief)
+    checks = _topology_checks(archetype, metrics, authored_count=authored_count,
+                              planet_profile=profile, no_ocean=no_ocean)
     checks += _author_checks(brief, metrics)
-    return {"archetype": archetype, "planet_profile": profile, **_contract(checks)}
+    return {"archetype": archetype, "planet_profile": profile, **_contract(checks),
+            "left_out": _left_out(archetype, no_ocean, authored_count)}
 
 
 def _avoid_text(avoid_rules: Any) -> str:

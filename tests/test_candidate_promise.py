@@ -168,3 +168,33 @@ def test_land_the_brief_did_not_shape_is_checked_for_its_count_alone(tmp_path):
     assert [check["label"] for check in world["story_checks"]] == ["three continents"]
     assert world["candidate_promise"] is None
     assert saved_checks(str(tmp_path / "imported"), _brief(), 2) is None
+
+
+def test_a_world_with_no_ocean_keeps_its_promise_without_impossible_checks(tmp_path):
+    """Land coverage "No oceans": the land shape's continent and landmass
+    checks are left out of the card, so the saved world is not asked them
+    either; what is still checked holds, matched by the same id."""
+    from world.brief import LAND_BANDS
+    from world.candidate_promise import promise_report, saved_metrics
+    from world.metrics import evaluate_brief_contract
+    brief = starter_brief("balanced")
+    brief["topology"]["land_fraction"] = list(LAND_BANDS["dry"])
+    brief["prefer"] = ["high mountains"]
+    folder = tmp_path / "dry"
+    folder.mkdir()
+    cfg = dataclasses.replace(get_preset_config("balanced"), width=120, height=60)
+    config = {field.name: getattr(cfg, field.name) for field in dataclasses.fields(cfg)}
+    (folder / "world_config.json").write_text(json.dumps(config, default=list))
+    land = np.ones((60, 120), dtype=bool)
+    elevation = np.full((60, 120), 800.0, dtype=np.float32)
+    elevation[20, 20] = 6100.0
+    np.savez_compressed(folder / "world_data.npz", elevation=elevation, land=land)
+    card = evaluate_brief_contract(brief, saved_metrics(str(folder)))
+    assert [check["label"] for check in card["checks"]] == ["high mountains"]
+    assert card["left_out"]["labels"] == [
+        "Major continent variety (≥ 3 and ≤ 7)", "No overwhelming landmass (≤ 82%)"]
+    record = promise_record({"seed": 7, "contract": card}, seed=7, build_inputs_hash="h")
+    report = promise_report(record, saved_checks(str(folder), brief, 1))
+    assert [(row["label"], row["held"], row["changed"]) for row in report["checks"]] == [
+        ("high mountains", True, False)]
+    assert (report["promised"], report["held"], report["changed"]) == (1, 1, 0)

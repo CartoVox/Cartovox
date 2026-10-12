@@ -853,6 +853,12 @@
         // checks stand open as a checklist: what is measured is marked, what
         // is left to the author is not. Folding is still the author's call.
         const pending = (data.cues || []).filter(cue => !cue.agrees);
+        /* Land coverage with no world ocean leaves out the land shape's
+           checks that need one; the list says which, and why. */
+        const left = plan.left_out;
+        const leftOut = left?.reason ? `<p data-checks-left-out="${escapeHtml(left.band || '')}">${
+          escapeHtml(left.reason)}${(left.labels || []).length
+            ? ` Left out: ${escapeHtml(left.labels.join(', '))}.` : ''}</p>` : '';
         const searchContract = `
           <details class="thesis-search-contract"${
             foldAttr('search-checks', true)}>
@@ -862,6 +868,7 @@
               ? ({must:'Must have', prefer:'Prefer', avoid:'Avoid'}[check.mode] || 'Check')
               : 'Left to you'}:</strong> ${escapeHtml(check.label)}${check.scored
               ? ` <span>(${escapeHtml(check.target)})</span>` : ''}</li>`).join('')}</ul>
+            ${leftOut}
             <p>Match scores cover these checks. Prose suggestions must be applied first.</p>
             ${method ? `<p>${escapeHtml(method)}</p>` : ''}
             <p><strong>Author decisions:</strong> Unmeasured story details remain yours to judge.${review.length ? ' Requirements marked “Left to you” are not scored.' : ''}</p>
