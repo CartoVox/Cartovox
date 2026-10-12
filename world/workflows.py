@@ -81,6 +81,9 @@ MAP_LIBRARY_VIEWS = (
     "bioluminescence", "biogeographic_regions", "human_migration",
     "stone_age", "bronze_age", "iron_age", "spheres_of_influence",
     "bird_migration", "whale_migration", "landmark_sites",
+    # Saved state and county territories, beside Realm territories under
+    # Life & settlement (Delta V7 political hierarchy).
+    "states", "counties",
 )
 
 # Decision-oriented maps and the landmark/route sheet joined after the
