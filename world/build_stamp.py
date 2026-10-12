@@ -54,7 +54,9 @@ from typing import Any, Dict, Mapping, Optional
 #:      their actual water footprint, instead of unpartitioned basin-mean rain.
 #: 10 -- Delta V7: lakes settle hollow by hollow (fill, spill, merge) and dry
 #:       land routes on actual ground; no 1 cm minimum pools or uphill rivers.
-GENERATOR_EPOCH = 10
+#: 11 -- Delta V7: moisture advection and mixing conserve spherical column
+#:       amounts locally, including source tracers and rainfall smoothing.
+GENERATOR_EPOCH = 11
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -95,6 +97,8 @@ GENERATOR_CHANGES = (
      "Lakes receive rain and modeled snowmelt over their actual water footprint; rebuilding may change lakes, downstream rivers and ecology."),
     (10, "Delta V7",
      "Lakes settle hollow by hollow and rivers run downhill; rebuilding may remove tiny lakes and move rivers and ecology."),
+    (11, "Delta V7",
+     "Moisture transport conserves column amounts locally; rebuilding may change rainfall, lakes, rivers, biomes and settlement placement."),
 )
 
 

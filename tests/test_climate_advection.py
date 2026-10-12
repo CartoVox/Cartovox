@@ -97,10 +97,7 @@ def test_rainfall_and_source_budgets_remain_exact_with_one_sampler_per_step(
         terrain, wander, monkeypatch):
     climate, args = fixture(terrain, wander)
     reference, _ = fixture(terrain, wander)
-    monkeypatch.setattr(reference, '_advection_sampler',
-                        lambda u, v, dt: lambda field: reference_advection(
-                            reference.g, field, u, v, dt))
-    original = climate._advection_sampler
+    original = climate._moisture_advection_sampler
     calls, samplers = [], []
     def prepare(*flow):
         sample = original(*flow)
@@ -111,7 +108,7 @@ def test_rainfall_and_source_budgets_remain_exact_with_one_sampler_per_step(
             return sample(field)
         samplers.append(weakref.ref(observed))
         return observed
-    monkeypatch.setattr(climate, '_advection_sampler', prepare)
+    monkeypatch.setattr(climate, '_moisture_advection_sampler', prepare)
 
     np.testing.assert_array_equal(climate.precipitation(*args),
                                   reference.precipitation(*args))
@@ -121,8 +118,13 @@ def test_rainfall_and_source_budgets_remain_exact_with_one_sampler_per_step(
     for source in ('ocean', 'recycled', 'unresolved'):
         np.testing.assert_array_equal(actual['source_precip_raw'][source],
                                       expected['source_precip_raw'][source])
-    assert [len(fields) for fields in calls] == [4] * climate.cfg.moisture_iterations
-    assert all(ref() is None for ref in samplers)  # No storm-stencil cache remains.
+    states = len(climate._storm_wander()) if wander else 1
+    assert len(calls) == min(states, climate.cfg.moisture_iterations)
+    nonzero_sources = {"mixed": 2, "ocean": 1, "land": 0}[terrain]
+    assert sum(map(len, calls)) <= nonzero_sources*(climate.cfg.moisture_iterations-1)
+    if terrain != "land":
+        assert sum(map(len, calls)) >= climate.cfg.moisture_iterations-1
+    assert all(ref() is None for ref in samplers)  # Cache expires with this season call.
 
 
 @pytest.mark.parametrize('iterations', [0, 5])

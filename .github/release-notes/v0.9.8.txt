@@ -132,6 +132,16 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **Moisture transport no longer loses water numerically.** Humidity and its
+  named sources use local transfers weighted by spherical cell area, with
+  conservative mixing, recycling and rainfall smoothing. Balanced transport
+  with fixed air columns avoids
+  artificial humidity compression; polar transport groups explicitly trade
+  small longitudinal detail for manageable computation. Measured drift remains
+  reported independently of ledger consistency. Rebuilding changes rainfall,
+  lakes and ecology and costs more at Full resolution; existing saved arrays
+  retain their values. Generator epoch 11 explains these changes before update.
+
 - **Drawn rivers follow the delivered ground.** A curved river could cut
   through a higher dry neighbour even when its routed cells descended.
   Shared river artwork now keeps safe bends and replaces only offending
@@ -142,7 +152,8 @@ recorded here before Delta V7 is released.
 - **Moisture accounting shows numerical drift.** Ledger closure is identified
   as bookkeeping consistency. Signed and gross transport drift are recorded
   by operation, with a separate review warning and explicit limits. The eddy
-  mixing explanation is corrected; measured solver arrays remain unchanged.
+  mixing explanation is corrected; older worlds retain diagnostics from
+  their actual solve.
 - **The water-balance reading counts all water reaching the sea.** World
   health compared land runoff with discharge at each drainage basin's single
   mouth and converted it with an Earth year. It missed water entering the sea
@@ -1963,6 +1974,20 @@ recorded here before Delta V7 is released.
   earlier code still works.
 
 ## Development validation
+
+- **Moisture correction has paired scientific evidence.** Six ordinary
+  compact worlds, Quick seed 991 and Full seed 60613 were generated from pinned
+  before/after sources. Saved-field integrals, source attribution, dry channels
+  and lake checks are recorded alongside every seed, rainfall contact sheets,
+  material biome drift, timing and peak memory. Full seed 60613 takes
+  20.3 minutes versus 9.4 before, with peak memory 4.54 versus 4.31 GiB
+  on this machine; these are bounded measurements, not universal estimates.
+  The first mass-conserving proposal was rejected for extreme rainfall, and the slower corrected
+  implementation's interrupted Full run is retained. All 444 focused checks
+  passed, including parallel-season equivalence; contracts remain current.
+  Conserving a fixed-column proxy does not establish empirical rainfall or
+  recycling accuracy. Full-suite, native packaging and release gates were
+  not rerun for this change.
 
 - **Scientific-map endpoint coverage is restored.** Direct request fixtures
   now include their server and HTTP-method context after the desktop

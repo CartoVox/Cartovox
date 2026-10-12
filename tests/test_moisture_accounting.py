@@ -75,6 +75,24 @@ class MoistureSolverTests(unittest.TestCase):
         self.assertGreater(float(fields["ocean_evaporation_mm"].sum()), 0)
         self.assertGreater(float(fields["land_evapotranspiration_mm"].sum()), 0)
 
+    def test_saved_rainfall_matches_calibration_and_independent_budget(self):
+        climate = Climate(
+            self.grid, self.cfg, self.elevation, self.land).run()
+        area = self.grid.cell_area_km2
+        mean = lambda field: float(np.sum(field*area)/np.sum(area))
+        self.assertAlmostEqual(mean(climate.precip_annual),
+                               self.cfg.global_mean_precip_mm, places=9)
+        budget = climate.moisture_provenance["budget"]
+        self.assertAlmostEqual(mean(climate.precip_annual),
+                               budget["precipitation"], places=7)
+        self.assertAlmostEqual(mean(climate.ocean_evaporation_mm),
+                               budget["ocean_evaporation"], places=7)
+        self.assertAlmostEqual(mean(climate.land_evapotranspiration_mm),
+                               budget["recycled_evapotranspiration"], places=7)
+        self.assertEqual(float(climate.precip_unresolved_source_mm.max()), 0)
+        self.assertLess(climate.moisture_provenance[
+            "transport_gross_absolute_to_physical_source"], 1e-12)
+
     def test_sidecar_and_health_report_publish_the_declared_tolerance(self):
         climate = Climate(
             self.grid, self.cfg, self.elevation, self.land).run()

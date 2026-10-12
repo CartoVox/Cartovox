@@ -1,0 +1,191 @@
+"""Positive, area-conservative column-moisture transport operators.
+
+No global mass correction is applied. Units are proxy column concentration;
+area times concentration is the extensive quantity transferred between cells.
+"""
+import numpy as np
+
+
+def exchange_mix(grid, field, strength, offsets=(1,)):
+    """Symmetric pair exchanges on a periodic-longitude, closed-latitude graph.
+
+    Each cardinal link has conductance s*min(A_i,A_j)/4. Thus total
+    outgoing fraction is at most s, and the update is a convex combination.
+    Wide offsets preserve the existing multiscale equatorial mixing length.
+    """
+    if not 0 <= strength <= 1:
+        raise ValueError('moisture mixing strength must lie in [0, 1]')
+    s = 1 - (1-strength)**(1/len(offsets))
+    area = grid.cell_area_km2
+    out = np.asarray(field, dtype=float).copy()
+    for offset in offsets:
+        o = max(1, int(offset))
+        outgoing = np.zeros_like(out)
+        incoming = np.zeros_like(out)
+        neighbour = np.roll(out, -o, axis=1)
+        conductance = s*.25*np.minimum(area, np.roll(area, -o, axis=1))
+        outgoing += conductance + np.roll(conductance, o, axis=1)
+        incoming += conductance*neighbour + np.roll(conductance*out, o, axis=1)
+        if o < grid.h:
+            conductance = s*.25*np.minimum(area[:-o], area[o:])
+            outgoing[:-o] += conductance
+            outgoing[o:] += conductance
+            incoming[:-o] += conductance*out[o:]
+            incoming[o:] += conductance*out[:-o]
+        out = out*(1-outgoing/area) + incoming/area
+    return out
+
+
+def eddy_offsets(grid, length_km):
+    k = max(1, int(round(length_km/(np.pi*grid.radius_km/grid.h))))
+    return (k, max(1, k//2), max(1, k//4), max(1, k//8))
+
+
+def _reduced_geometry(grid):
+    """Group only cells with zonal/meridional aspect ratio below 1/2.
+
+    This geometric accuracy policy retains native low-latitude detail. Polar
+    groups approach one meridional-cell width; every native face is mapped by
+    both endpoints, including overlap edges between different group counts.
+    """
+    cached = getattr(grid, '_moisture_reduced_geometry', None)
+    if cached is not None:
+        return cached
+    h, w = grid.h, grid.w
+    ratio = grid.dlon_km[:, 0]/grid.dlat_km
+    count = np.where(ratio >= .5, w,
+                     np.maximum(1, np.floor(w*ratio).astype(int)))
+    starts = np.r_[0, np.cumsum(count)]
+    cells = np.arange(w)[None, :]*count[:, None]//w + starts[:-1, None]
+    area = np.bincount(cells.ravel(), weights=grid.cell_area_km2.ravel(),
+                       minlength=starts[-1])
+    east_to = np.roll(cells, -1, axis=1)
+    east_mask = cells != east_to
+    src = np.r_[cells[east_mask], cells[:-1].ravel()]
+    dst = np.r_[east_to[east_mask], cells[1:].ravel()]
+    pairs, inverse = np.unique(np.stack([src, dst], axis=1), axis=0,
+                               return_inverse=True)
+    membership = np.bincount(cells.ravel(), minlength=len(area))
+    diagnostics = {
+        'native_cell_count': h*w,
+        'transport_cell_count': len(area),
+        'maximum_group_members': int(membership.max()),
+        'grouped_area_fraction': float(area[membership > 1].sum()/area.sum()),
+        'minimum_native_zonal_to_meridional_aspect': float(ratio.min()),
+        'grouping_aspect_threshold': .5,
+    }
+    cached = (cells, area, pairs[:, 0], pairs[:, 1], inverse, east_mask,
+              diagnostics)
+    grid._moisture_reduced_geometry = cached
+    return cached
+
+
+def _project_face_flow(grid, u, v, dt):
+    """Fixed-column Hodge projection, km² of carrier area per full timestep.
+
+    Latitude-only metric coefficients allow longitude FFT plus batched Thomas
+    solves. The null zonal mode fixes the north-row potential as a gauge.
+    A streamfunction curl reconstruction gives balanced local faces without
+    amplifying the potential solve's residual by tiny polar cell areas.
+    """
+    h, w = grid.h, grid.w
+    u, v = np.asarray(u, dtype=float), np.asarray(v, dtype=float)
+    fx = .5*(u+np.roll(u, -1, axis=1))*dt/1000*grid.dlat_km
+    face_width = (2*np.pi*grid.radius_km/w
+                  * np.cos(np.deg2rad(90-np.arange(1, h)*180/h)))
+    fy = -.5*(v[:-1]+v[1:])*dt/1000*face_width[:, None]
+    cx = grid.dlat_km/grid.dlon_km[:, 0]
+    cy = face_width/grid.dlat_km
+    rhs = fx-np.roll(fx, 1, axis=1)
+    rhs[:-1] += fy
+    rhs[1:] -= fy
+    spectrum = np.fft.rfft(rhs, axis=1)
+    eig = 2-2*np.cos(2*np.pi*np.arange(w//2+1)/w)
+    diag = (cx[:, None]*eig[None, :]
+            + np.pad(cy, (0, 1))[:, None] + np.pad(cy, (1, 0))[:, None])
+    upper, lower = -np.pad(cy, (0, 1)), -np.pad(cy, (1, 0))
+    diag[0, 0], spectrum[0, 0] = 1, 0
+    modified_upper = np.zeros_like(diag)
+    solution = np.empty_like(spectrum)
+    modified_upper[0] = upper[0]/diag[0]
+    modified_upper[0, 0] = 0
+    solution[0] = spectrum[0]/diag[0]
+    for i in range(1, h):
+        den = diag[i]-lower[i]*modified_upper[i-1]
+        modified_upper[i] = upper[i]/den
+        solution[i] = (spectrum[i]-lower[i]*solution[i-1])/den
+    for i in range(h-2, -1, -1):
+        solution[i] -= modified_upper[i]*solution[i+1]
+    phi = np.fft.irfft(solution, n=w, axis=1)
+    projected_x = fx-cx[:, None]*(phi-np.roll(phi, -1, axis=1))
+    projected_y = fy-cy[:, None]*(phi[:-1]-phi[1:])
+    # Closed latitude requires zero zonal-mean meridional flow. The correction
+    # is to geometry-only face flux, never to humidity or a source tracer.
+    projected_y -= projected_y.mean(axis=1, keepdims=True)
+    psi = -np.cumsum(projected_y, axis=1)
+    projected_y = np.roll(psi, 1, axis=1)-psi
+    zonal_mean = projected_x.mean(axis=1, keepdims=True)
+    projected_x = np.zeros_like(fx)
+    projected_x[:-1] += psi
+    projected_x[1:] -= psi
+    projected_x += zonal_mean
+    div = projected_x-np.roll(projected_x, 1, axis=1)
+    div[:-1] += projected_y
+    div[1:] -= projected_y
+    out = np.maximum(projected_x, 0)+np.maximum(-np.roll(projected_x, 1, axis=1), 0)
+    out[:-1] += np.maximum(projected_y, 0)
+    out[1:] += np.maximum(-projected_y, 0)
+    raw_norm = np.sum(fx*fx)+np.sum(fy*fy)
+    removed_norm = np.sum((projected_x-fx)**2)+np.sum((projected_y-fy)**2)
+    diagnostics = {
+        'face_flow_removed_rms_relative': float(np.sqrt(removed_norm/max(raw_norm, 1e-30))),
+        'maximum_native_carrier_divergence_fraction': float(np.max(np.abs(div)/grid.cell_area_km2)),
+        'maximum_native_outgoing_courant': float(np.max(out/grid.cell_area_km2)),
+    }
+    return projected_x, projected_y, diagnostics
+
+
+def projected_sampler(grid, u, v, dt):
+    """Positive fixed-column transport; one scatter per directed donor edge.
+
+    The full uncapped CFL timestep and reduced-grid geometry are unchanged.
+    Signed faces are oriented once, avoiding two mostly-zero scatters.
+    """
+    if dt < 0:
+        raise ValueError("moisture timestep must be nonnegative")
+    cells, area, src, dst, inverse, mask, geometry = _reduced_geometry(grid)
+    fx, fy, diagnostics = _project_face_flow(grid, u, v, dt)
+    flow = np.bincount(inverse, weights=np.r_[fx[mask], fy.ravel()],
+                       minlength=len(src)).astype(float, copy=False)
+    nonzero = flow != 0
+    flow, src, dst = flow[nonzero], src[nonzero], dst[nonzero]
+    donor = np.where(flow >= 0, src, dst)
+    receiver = np.where(flow >= 0, dst, src)
+    volume = np.abs(flow)
+    outgoing = np.bincount(donor, weights=volume, minlength=len(area))
+    incoming = np.bincount(receiver, weights=volume, minlength=len(area))
+    courant = float(np.max(outgoing/area))
+    substeps = max(1, int(np.ceil(courant)))
+    volume /= substeps
+    keep = 1-outgoing/(substeps*area)
+    diagnostics.update(geometry)
+    diagnostics.update({
+        'maximum_transport_outgoing_courant': courant,
+        'cfl_substeps': substeps,
+        'cached_flow_bytes': volume.nbytes+keep.nbytes+donor.nbytes+receiver.nbytes,
+        'maximum_transport_carrier_divergence_fraction': float(np.max(np.abs(incoming-outgoing)/area)),
+        'positive_oriented_edge_count': len(volume),
+    })
+
+    def apply(field):
+        if not np.any(field):
+            return np.zeros_like(field, dtype=float)
+        q = np.bincount(cells.ravel(),
+                        weights=(np.asarray(field, dtype=float)*grid.cell_area_km2).ravel(),
+                        minlength=len(area))/area
+        for _ in range(substeps):
+            mass = np.bincount(receiver, weights=volume*q[donor], minlength=len(area))
+            q = keep*q+mass/area
+        return q[cells]
+    apply.diagnostics = diagnostics
+    return apply

@@ -1372,8 +1372,8 @@ def build_simulation_health(
         },
         {
             "system": "Moisture",
-            "scope": "semi-Lagrangian climatological transport with ocean, recycled, and unresolved diagnostic tracers",
-            "limit": "Source accounting is an explanatory proxy budget, not CFD or a prognostic atmospheric water cycle.",
+            "scope": "climatological column-moisture transport with ocean, recycled, and unresolved source tracers",
+            "limit": "Source accounting and calibrated rainfall are explanatory proxies, not CFD or a prognostic atmospheric water cycle.",
         },
     ]
     return report.finish(model_scope)

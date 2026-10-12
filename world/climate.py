@@ -17,7 +17,7 @@ The chain is deliberately causal, so changing the land changes the weather:
                             OCEAN CURRENTS -> SST anomalies
                                      |
                                      v
-        semi-Lagrangian moisture transport, orographic + convergent
+        conservative column-moisture transport, orographic + convergent
         + convective rainout -> PRECIPITATION
 
 Everything is computed at four points in the orbit so the world has a real
@@ -26,6 +26,7 @@ seasonal cycle rather than an annual average.
 
 import numpy as np
 
+from .moisture_transport import projected_sampler, exchange_mix, eddy_offsets
 from .config import rotation_sign
 from .orbit import (annual_mean_stellar_flux, daily_mean_insolation,
                     fixed_orbital_state, orbital_distance_au,
@@ -94,38 +95,6 @@ class Climate:
         return float(np.sum(
             np.asarray(field, dtype=float) * self.g.cell_area_km2,
             dtype=np.float64))
-
-    def _reconcile_moisture_sources(self, q, sources, before_totals):
-        """Keep diagnostic source tracers non-negative and summing to ``q``.
-
-        The production transport is semi-Lagrangian and deliberately remains
-        untouched.  Source tracers are globally renormalised after each
-        transport/mixing operation; moisture which cannot be assigned to the
-        conserved tracers is explicitly labelled ``unresolved``.  This makes
-        interpolation gain visible instead of silently attributing it to the
-        nearest physical source.
-        """
-        reconciled = {}
-        for key, field in sources.items():
-            field = np.maximum(np.asarray(field, dtype=float), 0.0)
-            after = self._area_total(field)
-            before = float(before_totals.get(key, 0.0))
-            if after > 1e-18 and before >= 0.0:
-                field = field * (before / after)
-            elif before <= 1e-18:
-                field = np.zeros_like(field)
-            reconciled[key] = field
-
-        attributed = sum(reconciled.values())
-        over = attributed > q
-        if np.any(over):
-            correction = np.ones_like(q, dtype=float)
-            correction[over] = q[over] / np.maximum(attributed[over], 1e-18)
-            for key in reconciled:
-                reconciled[key] *= correction
-            attributed = sum(reconciled.values())
-        reconciled["unresolved"] += np.maximum(q - attributed, 0.0)
-        return reconciled
 
     # ------------------------------------------------------------------
     # Insolation
@@ -669,6 +638,10 @@ class Climate:
             out = result
         return out
 
+    def _moisture_advection_sampler(self, u, v, dt):
+        """One fixed-column projected carrier shared by humidity and tracers."""
+        return projected_sampler(self.g, u, v, dt)
+
     def _advection_sampler(self, u, v, dt):
         """Prepare interpolation for fields sharing this flow and time step.
 
@@ -789,18 +762,16 @@ class Climate:
             budget[f"transport_{name}_gross_absolute"] = 0.0
 
         def transport(operation, name):
-            """Apply one existing q operation and advance diagnostic tracers."""
+            """Apply the same conservative local operator to q and every tracer."""
             nonlocal q, source_q
             q_before = self._area_total(q)
-            before_totals = {
-                key: self._area_total(value) for key, value in source_q.items()
-            }
-            q = operation(q)
             source_q = {
-                key: operation(value) for key, value in source_q.items()
+                key: operation(value) if np.any(value) else value
+                for key, value in source_q.items()
             }
-            source_q = self._reconcile_moisture_sources(
-                q, source_q, before_totals)
+            # Linearity makes a duplicate total-plane solve unnecessary.
+            # Drift is still measured from the actual before/after total.
+            q = sum(source_q.values())
             drift = self._area_total(q) - q_before
             budget["numerical_transport_adjustment"] += drift
             budget[f"transport_{name}_signed"] += drift
@@ -862,17 +833,13 @@ class Climate:
         recycle = cfg.land_recycle * np.clip((temp - 2.0) / 22.0, 0.0, 1.0)
 
         dt = 3.0e4
+        prepared_flows = {}  # At most the six seeded wander states per call.
         for it in range(cfg.moisture_iterations):
-            if wander:
-                du, dv = wander[it % len(wander)]
-                advect = self._advection_sampler(u + du, v + dv, dt)
-            else:
-                advect = self._advection_sampler(u, v, dt)
-            # Humidity and its three source tracers follow the same flow.
-            # Release the stencil before the rest of the moisture step; keeping
-            # all six storm states would trade this saving for persistent RAM.
-            transport(advect, "advection")
-            del advect
+            state = it % len(wander) if wander else 0
+            if state not in prepared_flows:
+                du, dv = wander[state] if wander else (0.0, 0.0)
+                prepared_flows[state] = self._moisture_advection_sampler(u+du, v+dv, dt)
+            transport(prepared_flows[state], "advection")
 
             # Evaporation from the sea surface
             evap = cfg.evaporation_rate * np.maximum(qsat_sea - q, 0.0) * self.ocean
@@ -890,20 +857,11 @@ class Climate:
             lift = base_lift + np.maximum(q - qsat_cap, 0.0) * 0.30
 
             p = np.minimum(q, q * np.clip(lift, 0.0, 0.9))
-            attributed = sum(source_q.values())
-            denominator = np.maximum(attributed, 1e-18)
-            remaining = p.copy()
-            for key in ("ocean", "recycled"):
-                part = p * source_q[key] / denominator
+            rain_fraction = np.divide(p, q, out=np.zeros_like(q), where=q > 0)
+            for key in source_q:
+                part = source_q[key] * rain_fraction
                 source_precip[key] += part
-                source_q[key] = np.maximum(source_q[key] - part, 0.0)
-                remaining -= part
-            # Assign the final component by subtraction so the source fields
-            # close cell-for-cell even at floating-point round-off limits.
-            part = np.maximum(remaining, 0.0)
-            source_precip["unresolved"] += part
-            source_q["unresolved"] = np.maximum(
-                source_q["unresolved"] - part, 0.0)
+                source_q[key] *= 1-rain_fraction
             q = q - p
             precip += p
             budget["precipitation"] += self._area_total(p)
@@ -921,16 +879,17 @@ class Climate:
             # continent at the scale of the mixing length.
             returned = p * np.where(self.land, recycle, 0.0)
             # Record the land source before boundary-layer mixing spreads it
-            # across cell boundaries. Diagnostics do not change the solver.
+            # across cell boundaries. Mixing conserves the declared source mass.
             evapotranspiration_source += returned
-            returned = g.smooth(returned, passes=3, weight=0.55)
+            for _ in range(3):
+                returned = exchange_mix(g, returned, 0.55)
             q = q + returned
             source_q["recycled"] += returned
             budget["recycled_evapotranspiration"] += self._area_total(returned)
 
-            transport(lambda field: self._eddy_mix(
-                field, cfg.eddy_mixing, cfg.eddy_length_km), "eddy_mix")
-            transport(lambda field: g.smooth(field, passes=1, weight=0.10), "grid_smooth")
+            transport(lambda field: exchange_mix(
+                g, field, cfg.eddy_mixing, eddy_offsets(g, cfg.eddy_length_km)), "eddy_mix")
+            transport(lambda field: exchange_mix(g, field, 0.10), "grid_smooth")
 
         budget["final_storage"] = self._area_total(q)
         budget["closure_residual"] = (
@@ -942,6 +901,8 @@ class Climate:
             - budget["final_storage"]
         )
         self._last_moisture_diagnostic = {
+            "transport_execution": [getattr(flow, "diagnostics", {})
+                                    for flow in prepared_flows.values()],
             "source_precip_raw": source_precip,
             "evaporation_raw": evaporation_source,
             "evapotranspiration_raw": evapotranspiration_source,
@@ -1033,6 +994,7 @@ class Climate:
             # Each worker owns its diagnostic and interpolation caches.
             worker = copy(self) if workers > 1 else self
             season = {}
+            transport_execution = []
             group = range(si * per_season, (si + 1) * per_season)
             weights = np.array([sample_weights[i] for i in group], dtype=float)
             weights = weights / max(weights.sum(), 1e-12)
@@ -1058,6 +1020,7 @@ class Climate:
                 rainfall = (pr * weights[offset] if rainfall is None
                             else rainfall + pr * weights[offset])
                 diagnostic = worker._last_moisture_diagnostic
+                transport_execution.append(diagnostic["transport_execution"])
                 weighted_evaporation = {
                     key: diagnostic[key] * weights[offset]
                     for key in ("evaporation_raw", "evapotranspiration_raw")
@@ -1100,6 +1063,7 @@ class Climate:
                         "wind_u": uu,
                         "wind_v": vv,
                     }
+            season["transport_execution"] = transport_execution
             season["precip_raw"] = rainfall
             season["precip_source_raw"] = source_rainfall
             season["moisture_budget"] = moisture_budget
@@ -1140,8 +1104,9 @@ class Climate:
             # ~26 km per cell, which really is smooth at the two-to-three-cell
             # scale. It clears the last of the grid-scale ripple without
             # touching orographic contrasts, which run over tens of cells.
-            s["precip_mm"] = g.smooth(s["precip_raw"] * scale, passes=3, weight=0.4)
-        raw_all = g.smooth(raw_all, passes=3, weight=0.4)
+            s["precip_mm"] = exchange_mix(g, s["precip_raw"] * scale,
+                                            1-(1-.4)**3, (1, 1, 1))
+        raw_all = exchange_mix(g, raw_all, 1-(1-.4)**3, (1, 1, 1))
 
         self.precip_annual = raw_all * scale
         for source, attribute in (
@@ -1160,24 +1125,11 @@ class Climate:
                 np.stack([s["precip_source_raw"][key]
                           for s in self.seasons.values()]),
                 axes=(0, 0))
-            annual_sources[key] = g.smooth(
-                raw_source, passes=3, weight=0.4) * scale
+            annual_sources[key] = exchange_mix(
+                g, raw_source, 1-(1-.4)**3, (1, 1, 1)) * scale
         self.precip_ocean_source_mm = annual_sources["ocean"]
         self.precip_recycled_source_mm = annual_sources["recycled"]
-        physical_sources = (
-            self.precip_ocean_source_mm + self.precip_recycled_source_mm)
-        over = physical_sources > self.precip_annual
-        if np.any(over):
-            correction = np.ones_like(self.precip_annual)
-            correction[over] = self.precip_annual[over] / np.maximum(
-                physical_sources[over], 1e-12)
-            self.precip_ocean_source_mm *= correction
-            self.precip_recycled_source_mm *= correction
-        self.precip_unresolved_source_mm = np.maximum(
-            self.precip_annual
-            - self.precip_ocean_source_mm
-            - self.precip_recycled_source_mm,
-            0.0)
+        self.precip_unresolved_source_mm = annual_sources["unresolved"]
         source_sum = (
             self.precip_ocean_source_mm
             + self.precip_recycled_source_mm
@@ -1222,7 +1174,7 @@ class Climate:
         total_source_rain = max(sum(source_totals.values()), 1e-12)
         self.moisture_provenance = {
             "schema_version": 2,
-            "method": "diagnostic source tracers beside unchanged semi-Lagrangian rainfall",
+            "method": "source tracers under conservative column-moisture transport",
             "units": {
                 "saved_source_fields": "mm/year",
                 "evaporative_source_fields": "mm/year equivalent using rainfall calibration",
@@ -1234,6 +1186,9 @@ class Climate:
             "closure_tolerance_relative": 1e-8,
             "closure_scope": "ledger consistency including measured numerical drift; not independent physical conservation",
             "transport_drift": transport_drift,
+            "transport_scheme": "fixed-column projected face flow on reduced polar carrier grid and symmetric pair exchange",
+            "transport_execution": {name: season["transport_execution"]
+                                    for name, season in self.seasons.items()},
             "transport_drift_scope": "gross sums absolute global area-weighted change at each operation; local spatial cancellations remain possible",
             "transport_gross_absolute_to_physical_source": sum(
                 item["gross_absolute_to_physical_source"] for item in transport_drift.values()),
