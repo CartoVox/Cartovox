@@ -85,7 +85,9 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
     assert page.locator("#seed-grid .candidate-generate").count() == 0
     onward = page.locator("#btn-create-to-choose")
     assert onward.inner_text() == "Continue →" and onward.is_disabled()
-    assert page.locator("#create-step-build").get_attribute("aria-disabled") == "true"
+    # Build is open before a world is chosen (93f0c4e4): it is also where a
+    # seed is entered without searching.
+    assert page.locator("#create-step-build").get_attribute("aria-disabled") != "true"
     status = page.locator('.create-actionbar-status[data-create-status="candidates"]')
     assert status.inner_text() == "Choose a world to continue"
     # Larger cards scroll inside the desktop main pane; the sheet and

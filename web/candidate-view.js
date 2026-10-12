@@ -55,6 +55,8 @@
       let initialized = false;
       let peekTimer = null;
       let peekCard = null;
+      // The card the pointer rests on, whether or not its larger look is open.
+      let hoverCard = null;
       let seedTimer = null;
       // The sharp map on screen (seed+brief and width), the world Choose
       // shows, the one last asked for, and the queue of one.
@@ -387,6 +389,7 @@
       function onCardOver(event) {
         if (event.pointerType === 'touch') return;
         const card = event.target?.closest?.('.candidate-card');
+        if (card) hoverCard = card;
         if (!card || card === peekCard) return;
         if (peekTimer) win.clearTimeout?.(peekTimer);
         spotlight(card.dataset.seed, true);
@@ -403,8 +406,23 @@
         if (!card) return;
         const into = event.relatedTarget?.closest?.('.candidate-card');
         if (into === card) return;
+        if (hoverCard === card) hoverCard = null;
         spotlight(card.dataset.seed, false);
         if (!into) hidePeek();
+      }
+
+      /* A scroll moves the cards, so an open look is in the wrong place: hide
+         it. But the card still under a resting pointer keeps its look, as if
+         newly pointed at. The browser reports the scroll a frame after the
+         pointer lands, so a card scrolled under the pointer -- by the wheel,
+         or by being brought into view -- used to lose its look until the
+         pointer moved again. */
+      function onPaneScroll() {
+        const card = hoverCard;
+        hidePeek();
+        if (card?.isConnected && card.matches?.(':hover')) {
+          peekTimer = win.setTimeout?.(() => showPeek(card), PEEK_DELAY_MS);
+        }
       }
 
       function onCardFocus(event) {
@@ -835,7 +853,7 @@
         listen(grid, 'focusin', onCardFocus);
         listen(grid, 'focusout', onCardBlur);
         listen(grid, 'click', () => hidePeek());
-        listen(grid?.parentElement, 'scroll', hidePeek);
+        listen(grid?.parentElement, 'scroll', onPaneScroll);
         const plot = node('candidate-spread-plot');
         listen(plot, 'click', onSpreadClick);
         listen(plot, 'keydown', onSpreadKey);
