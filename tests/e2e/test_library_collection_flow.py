@@ -48,7 +48,7 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     # remains on this page, without requiring its cards above the fold.
     media = page.locator('.library-continue-media').bounding_box()
     assert media['width'] >= (450 if atlas_page.viewport['width'] >= 900 else 250)
-    assert media['height'] >= (180 if atlas_page.viewport['width'] >= 900 else 120)
+    assert media['height'] >= (225 if atlas_page.viewport['width'] >= 900 else 120)
     if count <= 3:
         assert page.locator('#archive-grid .world-card:not(.world-card-pending)').first.evaluate('''el => {
           const media = el.querySelector('.card-media').getBoundingClientRect();
@@ -62,8 +62,6 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
         }''')
     page.screenshot(path=str(tmp_path / 'library-collection.png'), full_page=True)
     resume = page.locator('#library-continue-name').inner_text()
-    expect(page.locator('.library-continue-facts')).to_be_hidden()
-    page.locator('#library-continue-details > summary').click()
     expect(page.locator('.library-continue-facts')).to_be_visible()
     expect(page.locator('.library-continue-thesis')).to_have_text('Rival sea ports')
     expect(page.locator('#library-continue-details-toggle')).to_have_count(0)

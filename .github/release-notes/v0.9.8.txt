@@ -14,9 +14,8 @@ recorded here before Delta V7 is released.
   zoom and fullscreen in compact map docks, freeing the old bottom control
   rows. Chronicle's optional timeline, Gantt and calendar lists fold under
   Event views, leaving the map and era controls easier to reach.
-- **A tighter Library resume card.** The world preview stays prominent,
-  while optional World details expand when needed. Saved worlds and their
-  search controls appear sooner on laptop screens.
+- **A prominent Library resume card.** The large world preview remains the
+  Library's focal point, with World details visible beside it.
 - **Cleaner writing and studio controls.** Manuscript has one Trash action
   in its visible tool tabs, with the count retained. Scene Studio groups
   zoom and plan/isometric controls in one canvas bar. Settlement generation
