@@ -1,25 +1,34 @@
 CartoVox Delta V8 — 12 October 2026
 
 Delta V8 is the eighth Delta release, shared with invited testers on 12
-October 2026, the same day as Delta V7. It fixes builds and updates that
-Delta V7 could not finish, found by a tester and by a sweep of the paths
-testers use most. Your Delta access code carries over and the licence is
-unchanged (version 2.3). Installers are available for Apple Silicon Macs,
-Windows x64 and Linux x64. Worlds made with Delta V7 open as they are and
-are built by the same generator, so they need no update. A Delta V6 world
-still takes Update to this version, which now finishes for imported and
-drawn worlds with rivers too.
+October 2026, the same day as Delta V7. It fixes builds, updates and
+installs that Delta V7 could not finish, found by testers and by a sweep of
+the paths testers use most, and adds what testers asked for next. Your
+Delta access code carries over and the licence is unchanged (version 2.3).
+Installers are available for Apple Silicon Macs, Windows x64 and Linux x64.
+Worlds made with Delta V7 or Delta V6 open as they are. This build makes
+placed deserts and dry country drier, so Library offers Update to this
+version for Delta V7 worlds too; a world without a placed desert or dry
+zone rebuilds exactly as it was.
 
 ## Highlights
 
+- **Place a climate in plain words and see it on the cards.** "A large
+  desert in the center of the continent" now places one from Must have,
+  Prefer or your description, every candidate card draws it, and it is a
+  desert even on a cool continent.
 - **Imported and drawn worlds with rivers build and update again**, on a
   first build and on Update to this version from Delta V6.
+- **Maps in Web Mercator or UTM import where they belong:** shapefiles,
+  GeoJSON and elevation GeoTIFFs are reprojected to longitude and latitude.
+- **Linux installers start on current distributions** such as Arch and
+  Ubuntu 24.04, using your system's own graphics and font libraries.
 - **Deep Time starts and dry ("No oceans") worlds finish** instead of failing
-  at the very end of the build.
-- **Removing a river no longer stops later rebuilds**, and the first open of
-  a Delta V6 world no longer fails when the map panel and a rename collide.
-- **Every build, rebuild and update says how much memory it needs, and
-  uses the spare memory it finds** to work out climate seasons side by side.
+  at the very end of the build, and "No oceans" worlds no longer fail checks
+  they never could.
+- **Worlds build faster wherever your computer has memory to spare.**
+- **Removing a river no longer stops later rebuilds**, and a world's lore is
+  never lost or half-written while it first opens.
 
 ## Imported and drawn worlds
 
