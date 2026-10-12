@@ -9679,8 +9679,11 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .coast-detect-panel .coast-detect-check { display: flex; align-items: center; }
 .coast-detect-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .coast-detect-actions [aria-pressed=true] { color: var(--accent-hi); background: var(--accent-dim); border-color: var(--accent-line); }
-.coast-detect-panel.is-marking:not(.is-painting) > :not(.coast-detect-heading):not(.coast-detect-actions):not(#coast-detect-status):not(#import-coast-status) { display: none; }
-.coast-detect-panel.is-painting > :not(.coast-detect-heading):not(details):not([role="status"]) { display: none; }
+/* Marking and painting fold the panel down to their own tools, but never
+   past the way out: the corrected preview is only used once applied, and an
+   author left painting with that button folded away had no way to use it. */
+.coast-detect-panel.is-marking:not(.is-painting) > :not(.coast-detect-heading):not(.coast-detect-actions):not(#coast-detect-status):not(#import-coast-status):not([id$="-apply"]) { display: none; }
+.coast-detect-panel.is-painting > :not(.coast-detect-heading):not(details):not([role="status"]):not([id$="-apply"]) { display: none; }
 .coast-detect-panel.is-painting > details:not(:has([id$="paint-land"])) { display: none; }
 }
 

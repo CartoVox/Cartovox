@@ -18,6 +18,10 @@ from .paths import data_root
 MAX_DRAFT_BYTES = 96 * 1024 * 1024
 MAX_POINTS = 1_000_000
 _LOCK = threading.RLock()
+# The coastline panel's ways of reading a picture (world/outline_detection.py).
+DETECTION_MODES = ('auto', 'colour', 'line-art', 'drawn-outline', 'light-land', 'dark-land', 'alpha')
+# The panel reads at most 2048 px on the long side; leave room, refuse giants.
+MAX_DETECTION_EDGE = 4096
 
 
 class DraftConflict(ValueError):
@@ -34,6 +38,67 @@ def _number(value, low, high):
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not low <= value <= high:
         raise ValueError('Invalid tracing draft coordinates or settings')
     return value
+
+
+def _detection(raw):
+    """The coastline panel's settings, marks and painted corrections.
+
+    Painting corrects only the detection preview, and a draft that left it
+    out lost every correction when the window closed. The detection itself
+    is not stored: the same picture, settings and marks read the same way.
+    """
+    if not isinstance(raw, dict):
+        raise ValueError('Invalid coastline detection settings')
+    mode = raw.get('mode', 'auto')
+    if mode not in DETECTION_MODES:
+        raise ValueError('Invalid coastline detection mode')
+    width = _number(raw.get('width'), 8, MAX_DETECTION_EDGE)
+    height = _number(raw.get('height'), 8, MAX_DETECTION_EDGE)
+    gaps = _number(raw.get('close_gaps', 1), 0, 3)
+    if int(width) != width or int(height) != height or int(gaps) != gaps:
+        raise ValueError('Invalid coastline detection settings')
+    samples = raw.get('samples', [])
+    if not isinstance(samples, list) or len(samples) > 64:
+        raise ValueError('A draft can carry up to 64 detection marks')
+    marks = []
+    for sample in samples:
+        if not isinstance(sample, dict) or sample.get('kind') not in ('land', 'water'):
+            raise ValueError('Invalid detection mark')
+        marks.append({'x': _number(sample.get('x'), 0, 1), 'y': _number(sample.get('y'), 0, 1),
+                      'kind': sample['kind']})
+    url = raw.get('corrections_data_url', '')
+    if not isinstance(url, str):
+        raise ValueError('Invalid painted corrections')
+    if url:
+        header, _, encoded = url.partition(',')
+        if header != 'data:image/png;base64':
+            raise ValueError('Painted corrections must be a PNG')
+        try:
+            payload = base64.b64decode(encoded, validate=True)
+            with Image.open(io.BytesIO(payload)) as image:
+                if image.size != (int(width), int(height)):
+                    raise ValueError('Painted corrections do not match the detection size')
+            with Image.open(io.BytesIO(payload)) as check:
+                check.verify()
+        except (OSError, Image.DecompressionBombError, ValueError) as exc:
+            raise ValueError('The painted corrections are damaged or do not match the detection size') from exc
+    return {'mode': mode, 'sensitivity': _number(raw.get('sensitivity', 35), 0, 100),
+            'close_gaps': int(gaps), 'min_area': _number(raw.get('min_area', 4), 1, 1000),
+            'invert': raw.get('invert') is True, 'cleanup': raw.get('cleanup') is not False,
+            'samples': marks, 'width': int(width), 'height': int(height),
+            'corrections_data_url': url}
+
+
+def contents(raw):
+    """What a draft holds, for the list: an empty draft should read as empty."""
+    polygons = [p for p in raw.get('polygons') or [] if isinstance(p, dict)]
+    detection = raw.get('detection') if isinstance(raw.get('detection'), dict) else {}
+    samples = detection.get('samples')
+    return {'land': sum(1 for p in polygons if p.get('kind') == 'land'),
+            'water': sum(1 for p in polygons if p.get('kind') == 'water'),
+            'open': raw.get('active') is not None,
+            'corrections': bool(detection.get('corrections_data_url')),
+            'marks': len(samples) if isinstance(samples, list) else 0}
 
 
 def validate_draft(raw, *, saved_source=None):
@@ -95,6 +160,8 @@ def validate_draft(raw, *, saved_source=None):
                   magnetic=raw.get('magnetic') is True,
                   smoothing=_number(raw.get('smoothing', .75), .25, 2),
                   min_area=_number(raw.get('min_area', 1), 1, 1000))
+    if raw.get('detection') is not None:
+        result['detection'] = _detection(raw['detection'])
     for key in ('source_data_url', 'land_mask_data_url'):
         url = raw.get(key, '')
         if not isinstance(url, str):
@@ -158,7 +225,8 @@ def draft_action(body):
             for path in _folder().glob('*.json'):
                 try:
                     raw = _read(path.stem)
-                    rows.append({key: raw[key] for key in ('id', 'name', 'revision', 'saved_at')})
+                    rows.append(dict({key: raw[key] for key in ('id', 'name', 'revision', 'saved_at')},
+                                     contents=contents(raw)))
                 except (OSError, ValueError, KeyError):
                     damaged += 1
             return {'drafts': sorted(rows, key=lambda r: r['saved_at'], reverse=True), 'damaged': damaged}

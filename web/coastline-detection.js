@@ -54,6 +54,12 @@
     let base = null, edits = null, locks = null, composed = null, drag = null;
     let editSize = '', history = [], hasEdits = false;
     let maskCanvas = null, previewCanvas = null, landCount = 0;
+    // Which reference the panel is reading, so a slow decode of saved
+    // corrections cannot land on a reference opened after it.
+    let reference = 0;
+    // Bumped whenever a correction or protection changes, so the saved copy
+    // is encoded once per change rather than on every draft comparison.
+    let editVersion = 0, encoded = { version: -1, url: '' };
     const canvas = () => context.createCanvas?.() || doc.createElement?.('canvas');
     const listeners = [];
     const say = text => { if (node('status')) node('status').textContent = text; };
@@ -94,17 +100,116 @@
       redraw();
     }
 
-    function setReference(dataUrl) {
+    /* `saved` is what `snapshot()` kept: the reading settings, the marks
+       and the painted corrections. Without it the panel starts fresh. The
+       corrections decode before the first detection, so that detection
+       keeps them; a picture that cannot be read is said, never guessed. */
+    function setReference(dataUrl, saved = null) {
       invalidate();
+      const opening = ++reference;
       source = dataUrl || null;
       base = edits = locks = composed = null; history = []; editSize = ''; drag = null;
-      maskCanvas = previewCanvas = null; hasEdits = false;
+      maskCanvas = previewCanvas = null; hasEdits = false; editVersion += 1;
       samples = [];
       marking = null;
       if (node('panel')) node('panel').hidden = !source;
+      if (source && saved) restoreSettings(saved);
       say(source ? 'Ready to find the coastline.' : 'Choose a reference image.');
       sync();
-      if (source) detect();
+      if (!source) return Promise.resolve(false);
+      if (!saved?.corrections_data_url) { detect(); return Promise.resolve(true); }
+      return decodeCorrections(saved).then((restored) => {
+        if (opening !== reference) return false;
+        if (restored) {
+          edits = restored.edits; locks = restored.locks; editSize = restored.size;
+          hasEdits = true; editVersion += 1;
+        }
+        detect().then(() => {
+          if (opening === reference && !restored) {
+            say('Your saved corrections could not be read, so the preview is detected afresh. Paint them again or load a draft file.');
+          }
+        });
+        return Boolean(restored);
+      });
+    }
+
+    function restoreSettings(saved) {
+      const set = (name, value) => {
+        if (node(name) && value !== undefined && value !== null) node(name).value = String(value);
+      };
+      set('mode', saved.mode); set('sensitivity', saved.sensitivity);
+      set('gaps', saved.close_gaps); set('minimum', saved.min_area);
+      if (node('invert')) node('invert').checked = saved.invert === true;
+      if (node('cleanup')) node('cleanup').checked = saved.cleanup !== false;
+      samples = (Array.isArray(saved.samples) ? saved.samples : []).slice(0, 64)
+        .map(point => ({ x: Number(point.x), y: Number(point.y), kind: point.kind === 'water' ? 'water' : 'land' }));
+    }
+
+    /* Corrections travel as an opaque PNG at the detection size: red 255 is
+       painted land, 0 painted water, 128 untouched; green marks protection. */
+    async function decodeCorrections(saved) {
+      const size = context.getSize?.() || {};
+      if (saved.width !== size.width || saved.height !== size.height) return null;
+      try {
+        const image = await loadImage(saved.corrections_data_url);
+        const scratch = canvas();
+        if (!scratch?.getContext || (image.naturalWidth || image.width) !== size.width
+            || (image.naturalHeight || image.height) !== size.height) return null;
+        scratch.width = size.width; scratch.height = size.height;
+        const ctx = scratch.getContext('2d');
+        ctx.drawImage(image, 0, 0);
+        const pixels = ctx.getImageData(0, 0, size.width, size.height).data;
+        const restoredEdits = new Int16Array(size.width * size.height);
+        const restoredLocks = new Uint8Array(size.width * size.height);
+        for (let i = 0; i < restoredEdits.length; i++) {
+          const red = pixels[i * 4];
+          restoredEdits[i] = red < 64 ? 0 : red > 192 ? 255 : -1;
+          restoredLocks[i] = pixels[i * 4 + 1] >= 128 ? 1 : 0;
+        }
+        return { edits: restoredEdits, locks: restoredLocks, size: `${size.width}x${size.height}` };
+      } catch (_error) {
+        return null;
+      }
+    }
+
+    function encodeCorrections() {
+      if (!hasEdits || !edits || !locks || !editSize) return '';
+      if (encoded.version === editVersion) return encoded.url;
+      const [width, height] = editSize.split('x').map(Number);
+      const scratch = canvas();
+      const ctx = scratch?.getContext?.('2d');
+      if (!ctx) return '';
+      scratch.width = width; scratch.height = height;
+      const image = ctx.createImageData(width, height);
+      for (let i = 0; i < edits.length; i++) {
+        const offset = i * 4;
+        image.data[offset] = edits[i] < 0 ? 128 : edits[i] ? 255 : 0;
+        image.data[offset + 1] = locks[i] ? 255 : 0;
+        image.data[offset + 2] = 0;
+        image.data[offset + 3] = 255;
+      }
+      ctx.putImageData(image, 0, 0);
+      encoded = { version: editVersion, url: scratch.toDataURL('image/png') };
+      return encoded.url;
+    }
+
+    /* Everything the author set up in this panel, for a tracing draft. The
+       detection itself is not kept: the same picture, settings and marks
+       read the same way again. */
+    function snapshot() {
+      const size = context.getSize?.();
+      if (!source || !size?.width || !size?.height) return null;
+      return {
+        mode: node('mode')?.value || 'auto',
+        sensitivity: Number(node('sensitivity')?.value ?? 35),
+        close_gaps: Number(node('gaps')?.value ?? 1),
+        min_area: Number(node('minimum')?.value || 4),
+        invert: Boolean(node('invert')?.checked),
+        cleanup: node('cleanup')?.checked !== false,
+        samples: samples.map(point => ({ x: point.x, y: point.y, kind: point.kind })),
+        width: size.width, height: size.height,
+        corrections_data_url: encodeCorrections(),
+      };
     }
 
     function loadImage(dataUrl) {
@@ -165,7 +270,7 @@
           const key = `${data.width}x${data.height}`;
           if (key !== editSize) {
             edits = new Int16Array(base.length).fill(-1); locks = new Uint8Array(base.length);
-            history = []; editSize = key; hasEdits = false;
+            history = []; editSize = key; hasEdits = false; editVersion += 1;
           }
           refreshMask();
         }
@@ -241,7 +346,7 @@
       for (let n = 1; n <= steps; n++) paintOverride(edits, locks, result.width, result.height,
         drag.x + (x - drag.x) * n / steps, drag.y + (y - drag.y) * n / steps, radius,
         marking === 'paint-land' ? 255 : 0);
-      drag = { x, y }; refreshMask(area); sayEdit(); return true;
+      drag = { x, y }; editVersion += 1; refreshMask(area); sayEdit(); return true;
     }
 
     function sample(x, y) {
@@ -251,7 +356,7 @@
       if (samples.length >= 64) { say('Clear samples before adding more than 64.'); return true; }
       if (marking.startsWith('paint-') || marking === 'protect') {
         if (!result || !composed) return true;
-        rememberEdit(); hasEdits = true;
+        rememberEdit(); hasEdits = true; editVersion += 1;
         if (marking === 'protect') {
           protectRegion(composed, edits, locks, width, height, x, y);
           refreshMask(); sayEdit();
@@ -332,19 +437,21 @@
     });
     listen('undo-edit', 'click', () => {
       const previous = history.pop(); if (!previous) return;
-      edits = previous.edits; locks = previous.locks; hasEdits = previous.hasEdits; refreshMask(); if (result) sayEdit(); sync();
+      edits = previous.edits; locks = previous.locks; hasEdits = previous.hasEdits; editVersion += 1;
+      refreshMask(); if (result) sayEdit(); sync();
     });
     listen('reset-edit', 'click', () => {
-      rememberEdit(); edits.fill(-1); locks.fill(0); hasEdits = false; refreshMask(); say('Corrections and protection cleared. Undo correction restores them.');
+      rememberEdit(); edits.fill(-1); locks.fill(0); hasEdits = false; editVersion += 1;
+      refreshMask(); say('Corrections and protection cleared. Undo correction restores them.');
     });
     for (const control of ['mode', 'sensitivity', 'gaps', 'minimum', 'invert', 'cleanup']) {
       listen(control, 'change', () => { invalidate(); say('Settings changed. Detect again to update the preview.'); });
     }
     sync();
-    return { setReference, detect, sample, move, endStroke() { drag = null; }, draw, apply, invalidate,
+    return { setReference, detect, sample, move, endStroke() { drag = null; }, draw, apply, invalidate, snapshot,
       stopMarking() { marking = null; drag = null; sync(); },
       dispose() { invalidate(); listeners.splice(0).forEach(remove => remove()); },
-      get state() { return { result, pending, samples: samples.slice(), marking }; },
+      get state() { return { result, pending, samples: samples.slice(), marking, hasEdits }; },
     };
   }
   return { create, paintOverride, composeMask, protectRegion };

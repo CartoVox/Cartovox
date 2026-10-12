@@ -80,3 +80,81 @@ def test_paint_and_protection_survive_a_different_detection():
     run = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=20)
     assert run.returncode == 0, run.stderr
     assert json.loads(run.stdout) == {"protected": True, "painted": True}
+
+
+def test_snapshot_restores_settings_marks_and_painted_corrections():
+    """A tracing draft carries the panel's work, and an unreadable copy says so.
+
+    Painting corrects only the detection preview; the draft used to keep
+    outlines alone, so every correction was lost when the window closed.
+    """
+    source = r"""
+      const module = require(MODULE);
+      const elements = {};
+      const node = id => elements[id] ||= {value:'', checked:true, disabled:false,
+        hidden:false, textContent:'', listeners:{}, classList:{toggle(){}},
+        setAttribute(){}, addEventListener(name,fn){this.listeners[name]=fn;},
+        removeEventListener(){}};
+      Object.assign(node('coast-detect-mode'), {value:'auto'});
+      Object.assign(node('coast-detect-sensitivity'), {value:'35'});
+      Object.assign(node('coast-detect-gaps'), {value:'1'});
+      Object.assign(node('coast-detect-minimum'), {value:'4'});
+      Object.assign(node('coast-detect-invert'), {checked:false});
+      Object.assign(node('coast-detect-brush-size'), {value:'2'});
+      // A tiny canvas: its "PNG" data URLs index a store of pixel copies.
+      const store = new Map();
+      class Canvas { constructor(){this.width=0;this.height=0;this.pixels=null;}
+        getContext(){ const c=this; return {
+          createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
+          putImageData(img,x0,y0){
+            if(!c.pixels||c.pixels.length!==c.width*c.height*4)c.pixels=new Uint8ClampedArray(c.width*c.height*4);
+            if(img.data.length===c.pixels.length)c.pixels.set(img.data); },
+          getImageData:()=>({data:c.pixels.slice()}),
+          drawImage(image){ c.pixels=image.pixels.slice(); } }; }
+        toDataURL(){ const key='data:image/png;base64,'+store.size;
+          store.set(key,{w:this.width,h:this.height,p:this.pixels.slice()}); return key; } }
+      class FakeImage { set src(value){ const hit=store.get(value);
+        setImmediate(()=>{ if(!hit){this.onerror?.();return;}
+          Object.assign(this,{width:hit.w,height:hit.h,naturalWidth:hit.w,naturalHeight:hit.h,pixels:hit.p});
+          this.onload(); }); } }
+      const W=8,H=4, mask=new Canvas(); mask.width=W; mask.height=H; mask.pixels=new Uint8ClampedArray(W*H*4);
+      for(let i=0;i<W*H;i++){ const v=(i%W)<4?255:0; mask.pixels.set([v,v,v,255],i*4); }
+      const maskUrl=mask.toDataURL();
+      const bodies=[];
+      const controller=module.create({document:{getElementById:node}, Image:FakeImage,
+        createCanvas:()=>new Canvas(), redraw(){}, getSize:()=>({width:W,height:H}), applyMask:()=>true,
+        fetch:async(url,init)=>{bodies.push(JSON.parse(init.body));
+          return {ok:true,json:async()=>({width:W,height:H,mask_data_url:maskUrl,overlay_data_url:maskUrl,
+            land_regions:1,lakes:0,land_share:.5})};}});
+      const settle=()=>new Promise(r=>setTimeout(r,20));
+      (async()=>{
+        controller.setReference('reference'); await settle();
+        node('coast-detect-mode').value='dark-land';
+        node('coast-detect-paint-water').listeners.click();
+        controller.sample(1,1); controller.endStroke();
+        const saved=JSON.parse(JSON.stringify(controller.snapshot()));
+        if(!saved.corrections_data_url)throw Error('corrections not in the snapshot');
+        // Closing releases the reference and its corrections; the settings
+        // drift while the window is shut.
+        controller.setReference(null);
+        node('coast-detect-mode').value='auto';
+        await controller.setReference('reference', saved); await settle();
+        const again=JSON.parse(JSON.stringify(controller.snapshot()));
+        const sent=bodies.at(-1).options;
+        const restored=controller.state.hasEdits;
+        // A copy that cannot be decoded is said, not silently dropped.
+        await controller.setReference('reference', {...saved, corrections_data_url:'data:image/png;base64,gone'});
+        await settle();
+        process.stdout.write(JSON.stringify({
+          // The fake encoder names every copy afresh; compare what they hold.
+          same: JSON.stringify({...again, corrections_data_url:0})===JSON.stringify({...saved, corrections_data_url:0})
+            && String(store.get(again.corrections_data_url).p)===String(store.get(saved.corrections_data_url).p),
+          mode: again.mode, sentMode: sent.mode,
+          restored, lost: controller.state.hasEdits,
+          said: node('coast-detect-status').textContent.includes('could not be read')}));
+      })().catch(error=>{console.error(error);process.exitCode=1;});
+    """.replace("MODULE", json.dumps(str(ROOT / "web/coastline-detection.js")))
+    run = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=20)
+    assert run.returncode == 0, run.stderr
+    assert json.loads(run.stdout) == {"same": True, "mode": "dark-land", "sentMode": "dark-land",
+                                      "restored": True, "lost": False, "said": True}

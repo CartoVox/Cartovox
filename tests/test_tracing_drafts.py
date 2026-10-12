@@ -103,3 +103,62 @@ def test_route_saves_reads_and_reports_conflicts(store):
     response = request({'action': 'read', 'id': 'c' * 32})
     assert response.body['draft']['active'] == draft()['active']
     assert request({'action': 'read', 'id': 'd' * 32}).status == 404
+
+
+def corrections(width=32, height=16, size=None):
+    """Painted corrections as the coastline panel encodes them."""
+    stream = io.BytesIO()
+    image = Image.new('RGB', size or (width, height), (128, 0, 0))
+    image.putpixel((3, 4), (0, 0, 0))        # painted water
+    image.putpixel((5, 6), (255, 255, 0))    # painted land, protected
+    image.save(stream, format='PNG')
+    return 'data:image/png;base64,' + base64.b64encode(stream.getvalue()).decode()
+
+
+def detection(**changes):
+    return dict(dict(mode='dark-land', sensitivity=60, close_gaps=0, min_area=1, invert=True, cleanup=False,
+                     samples=[{'x': .25, 'y': .5, 'kind': 'water'}], width=32, height=16,
+                     corrections_data_url=corrections()), **changes)
+
+
+def test_painted_corrections_and_detection_settings_survive_save_read_and_list(store):
+    """The tester painted the detection and pressed Save now; reopening lost it.
+
+    Painting corrects only the detection preview, and the draft kept outlines
+    alone. An empty draft also listed exactly like a full one, so Load draft
+    looked like a button that did nothing.
+    """
+    painted = dict(draft(), polygons=[], active=None, detection=detection())
+    saved = save(painted)
+    loaded = td.draft_action({'action': 'read', 'id': saved['id']})['draft']
+    assert loaded['detection'] == detection()
+    # Later autosaves send the corrections again; they replace the old ones.
+    repainted = dict(painted, detection=detection(corrections_data_url='', samples=[]))
+    repainted.pop('source_data_url')
+    save(repainted, revision=1)
+    assert td.draft_action({'action': 'read', 'id': saved['id']})['draft']['detection']['corrections_data_url'] == ''
+    save(dict(repainted, detection=detection()), revision=2)
+    other = save(dict(draft(), detection=None), identifier='e' * 32)
+    rows = {row['id']: row['contents'] for row in td.draft_action({'action': 'list'})['drafts']}
+    assert rows[saved['id']] == {'land': 0, 'water': 0, 'open': False, 'corrections': True, 'marks': 1}
+    assert rows[other['id']] == {'land': 1, 'water': 0, 'open': True, 'corrections': False, 'marks': 0}
+    # A draft from before corrections were kept still opens, with none.
+    assert 'detection' not in td.draft_action({'action': 'read', 'id': other['id']})['draft']
+
+
+@pytest.mark.parametrize('broken', [
+    {'mode': 'guess'}, {'width': 31.5}, {'close_gaps': 9}, {'sensitivity': float('nan')},
+    {'samples': [{'x': 2, 'y': .5, 'kind': 'water'}]}, {'samples': [{'x': .1, 'y': .1, 'kind': 'lava'}]},
+    {'samples': [{'x': .1, 'y': .1, 'kind': 'land'}] * 65},
+    {'corrections_data_url': corrections(size=(30, 16))},
+    {'corrections_data_url': 'data:image/jpeg;base64,' + corrections().split(',')[1]},
+    {'corrections_data_url': 'data:image/png;base64,YQ=='},
+])
+def test_damaged_detection_is_refused_before_any_draft_changes(store, broken):
+    original = dict(draft(), detection=detection())
+    save(original)
+    with pytest.raises(ValueError):
+        save(dict(original, detection=detection(**broken)), revision=1)
+    assert td.draft_action({'action': 'read', 'id': 'a' * 32})['draft']['detection'] == detection()
+    with pytest.raises(ValueError):
+        td.validate_draft(dict(original, detection='painted'))

@@ -5,6 +5,31 @@
   if (root) root.AtlasTracingDrafts = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const MAX_BYTES = 96 * 1024 * 1024;
+  /* What a draft holds, in words: the server's list rows carry these
+     counts and an opened draft is counted here, so an empty draft reads as
+     empty instead of as a press that did nothing. */
+  function contents(draft) {
+    const polygons = Array.isArray(draft?.polygons) ? draft.polygons : [];
+    const detection = draft?.detection || {};
+    return {
+      land: polygons.filter(polygon => polygon.kind === 'land').length,
+      water: polygons.filter(polygon => polygon.kind === 'water').length,
+      open: Boolean(draft?.active),
+      corrections: Boolean(detection.corrections_data_url),
+      marks: Array.isArray(detection.samples) ? detection.samples.length : 0,
+    };
+  }
+  function describe(counts) {
+    const parts = [];
+    const outlines = (counts?.land || 0) + (counts?.water || 0);
+    if (outlines) {
+      parts.push(`${counts.land} land and ${counts.water} water outline${outlines === 1 ? '' : 's'}`);
+    }
+    if (counts?.open) parts.push('an unfinished outline');
+    if (counts?.corrections) parts.push('painted corrections');
+    if (counts?.marks) parts.push(`${counts.marks} detection mark${counts.marks === 1 ? '' : 's'}`);
+    return parts.join(', ');
+  }
   function create(context) {
     const doc = context.document;
     const win = context.window || globalThis;
@@ -121,6 +146,10 @@
       const restored = await context.restoreDraft(draft);
       if (!restored) throw new Error('The reference image could not be opened; your current trace was kept');
       node('tracing-drafts-modal')?.classList.add('hidden');
+      const held = describe(contents(draft));
+      const name = draft.name || 'the draft';
+      status(held ? `Opened ${name}: ${held}.`
+        : `Opened ${name}. It has no outlines or corrections yet, so there was nothing more to bring back.`);
       return true;
     }
     async function loadFile(file) {
@@ -154,7 +183,9 @@
         for (const row of data.drafts) {
           const button = doc.createElement('button');
           button.type = 'button'; button.className = 'btn btn-ghost tracing-draft-row';
-          button.textContent = `${row.name} · ${new Date(row.saved_at).toLocaleString()}`;
+          const held = describe(row.contents);
+          button.textContent = `${row.name} · ${new Date(row.saved_at).toLocaleString()} · ${
+            held || 'nothing traced or corrected yet'}`;
           button.addEventListener('click', async () => {
             button.disabled = true;
             // Say that the press landed before the read and the image decode,
@@ -189,5 +220,5 @@
     return { start, changed, flush: settle, download, loadFile, openLibrary, init,
       identity: () => ({ id, revision }), dirty };
   }
-  return { create, MAX_BYTES };
+  return { create, contents, describe, MAX_BYTES };
 });

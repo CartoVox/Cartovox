@@ -130,3 +130,32 @@ def test_settle_gives_up_instead_of_spinning_forever():
         "giving up silently is the failure this replaces")
     # Bounded: it tried a handful of times, not thousands.
     assert 1 < result["saves"] <= 8, result["saves"]
+
+
+def test_opening_a_draft_says_what_came_back_even_when_it_is_empty():
+    """Load draft looked like a dead button: the draft it opened held nothing.
+
+    Each opened draft now says what it brought back, and the list says what
+    each draft holds before it is opened.
+    """
+    result = run('''
+      const fetched=[];
+      const store=moduleApi.create({...base,fetch:async(url,opts)=>{const body=JSON.parse(opts.body);
+        fetched.push(body);
+        return {ok:true,json:async()=>body.action==='validate'?{draft:body.draft}:{revision:1}};}});
+      store.start();
+      const painted={...draft,detection:{corrections_data_url:'data:image/png;base64,AA',samples:[{x:.1,y:.1,kind:'land'}]}};
+      await store.flush();
+      const listed=moduleApi.describe(moduleApi.contents(painted));
+      // restore() is reached through Load draft and Load draft file.
+      await store.loadFile({size:9,text:async()=>JSON.stringify(painted)});
+      const said=node('tracing-draft-status').textContent;
+      await store.loadFile({size:9,text:async()=>JSON.stringify(draft)});
+      const empty=node('tracing-draft-status').textContent;
+      process.stdout.write(JSON.stringify({listed,said,empty,
+        outlines:moduleApi.describe({land:2,water:1,open:true})}));
+    ''')
+    assert result['listed'] == 'painted corrections, 1 detection mark'
+    assert result['said'] == 'Opened Coast.png: painted corrections, 1 detection mark.'
+    assert 'no outlines or corrections yet' in result['empty']
+    assert result['outlines'] == '2 land and 1 water outlines, an unfinished outline'

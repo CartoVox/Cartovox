@@ -63,6 +63,9 @@
       const removeListeners = [];
       let initialized = false;
       let inspectTimer = null;
+      // Work the trace window was closed on without using it, and the upload
+      // it belongs to. Closing pauses a trace; only its own button uses it.
+      let pendingTrace = null;
       let maxSourceBytes = MAX_SOURCE_BYTES;
       let maxSourceMegabytes = 24;
 
@@ -860,6 +863,7 @@
                 ? '<em>Carried by a recipe; the canvas is not here.</em>'
                 : '<button type="button" class="text-btn" data-import-draw>Edit the drawing</button>'}</p>`
             : ''}
+          ${upload?.drawn ? '' : pendingTraceNote()}
           ${state.terrainImportTrace
             ? `<p class="import-trace-note">${state.terrainImportTrace.swapped
               ? `<strong>Corrected reading in use</strong> · ${state.terrainImportTrace.swapped} region${
@@ -877,7 +881,7 @@
               ? (upload.drawn.restored ? ''
                 : '<button type="button" class="btn btn-ghost btn-sm" data-import-draw>Back to the canvas</button>')
               : `<button type="button" class="btn btn-ghost btn-sm" data-import-trace>${
-                state.terrainImportTrace ? 'Edit the trace' : 'Trace the coastline yourself'}</button>`}
+                traceActionLabel()}</button>`}
           </div>
           ${renderReading(data.reading)}
           </div>
@@ -1119,6 +1123,45 @@
           </div>`;
       }
 
+      /* Said beside the previews when the trace window was closed with
+         outlines or corrections it never handed over: Save now keeps them as
+         a draft, it does not read them, so the preview here is unchanged. */
+      function pendingWork() {
+        return pendingTrace?.upload === state.terrainImportUpload ? pendingTrace.work : null;
+      }
+
+      // The one way back into the trace window, named for what it does now.
+      function traceActionLabel() {
+        return pendingWork() ? 'Continue tracing'
+          : state.terrainImportTrace ? 'Edit the trace' : 'Trace the coastline yourself';
+      }
+
+      function pendingTraceNote() {
+        const work = pendingWork();
+        if (!work) return '<p class="import-trace-note" data-import-trace-pending hidden></p>';
+        const outlines = work.land + work.water;
+        const what = outlines
+          ? `${work.land} land and ${work.water} water outline${outlines === 1 ? '' : 's'}${
+            work.open ? ' and an unfinished one' : ''}`
+          : work.open ? 'An unfinished outline' : 'Your painted corrections';
+        const single = outlines ? outlines === 1 && !work.open : work.open;
+        const next = outlines ? `press Use traced coastline to use ${single ? 'it' : 'them'}`
+          : work.open ? 'close it, then press Use traced coastline'
+            : 'press Use corrected coastline to use them';
+        return `<p class="import-trace-note" data-import-trace-pending role="status">
+          <strong>Trace not used yet</strong>
+          <span>${escapeHtml(what)} ${single ? 'is' : 'are'} kept as a draft; this preview still shows the coastline CartoVox read. Continue tracing, then ${next}.</span></p>`;
+      }
+
+      function notePendingTrace(work) {
+        pendingTrace = work ? { upload: state.terrainImportUpload, work } : null;
+        const panel = node('import-workshop');
+        const slot = panel?.querySelector?.('[data-import-trace-pending]');
+        if (slot) slot.outerHTML = pendingTraceNote();
+        const action = panel?.querySelector?.('.import-preview-actions [data-import-trace]');
+        if (action) action.textContent = traceActionLabel();
+      }
+
       function traceBaseName(name) {
         return String(name || 'source-map').replace(/\.[^.]+$/, '');
       }
@@ -1145,6 +1188,7 @@
           // Which layer the author clicked, so the window opens on it.
           emphasis,
           onTrace: applyTrace,
+          onClose: mode === 'trace' ? notePendingTrace : null,
         });
       }
 
@@ -1188,7 +1232,7 @@
       async function resumeTraceDraft(draft) {
         const opened = await viewer.open({ mode: 'trace', name: draft.name,
           sourceDataUrl: draft.source_data_url, landMaskDataUrl: draft.land_mask_data_url,
-          draft, onTrace: applyTrace });
+          draft, onTrace: applyTrace, onClose: notePendingTrace });
         if (!opened) return false;
         resetImportCleanup();
         state.terrainImportOriginal = null;

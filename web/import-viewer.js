@@ -632,6 +632,10 @@
         hover: null,              // pointer in image space while drawing
         drag: null,
         onTrace: null,
+        // Told what closing left unused, so the import can say so.
+        onClose: null,
+        // The outlines last handed to the import, as JSON.
+        appliedText: '',
         name: '',
         frame: 0,
         // The names review: every reading, its status, and which are chosen.
@@ -743,11 +747,13 @@
         }
         const apply = node('import-viewer-apply');
         const counts = polygonCounts(state.polygons);
+        const detected = tracing && !counts.land ? detectionOffer() : null;
         if (apply) {
-          apply.disabled = counts.land === 0;
+          apply.disabled = counts.land === 0 && !detected;
           apply.textContent = counts.land
             ? `Use traced coastline (${counts.land} land, ${counts.water} water)`
-            : 'Draw at least one land outline';
+            : detected ? `Use ${detected.corrected ? 'corrected' : 'detected'} coastline`
+              : 'Draw at least one land outline';
         }
         const canFix = state.mode === 'inspect' && Boolean(state.regionFix);
         node('import-viewer-region-tools')?.classList.toggle('hidden', !canFix);
@@ -789,7 +795,9 @@
           } else if (state.tool === 'edit') {
             status.textContent = state.polygons.length
               ? 'Click an outline to show its points.'
-              : 'Nothing to edit yet: draw an outline or press Auto trace.';
+              : detected
+                ? `Nothing to edit yet: draw an outline, press Auto trace, or use the ${detected.corrected ? 'corrected' : 'detected'} coastline.`
+                : 'Nothing to edit yet: draw an outline or press Auto trace.';
           } else if (state.polygons[state.selected]) {
             const kind = state.polygons[state.selected].kind === 'water' ? 'Water' : 'Land';
             status.textContent = `${kind} outline ${state.selected + 1} selected · Delete removes it`;
@@ -1598,8 +1606,39 @@
         const result = traceResult();
         const callback = state.onTrace;
         if (typeof callback === 'function' && callback(result) === false) return false;
+        state.appliedText = JSON.stringify(state.polygons);
         setStatusOnce('Coastline applied.');
         return true;
+      }
+
+      /* The detection preview, painted corrections included, as something
+         the window can finish with. Painting changes only that preview, so
+         without this an author who corrected it by hand had no way out but
+         a button the painting tools fold away. */
+      function detectionOffer() {
+        const reading = coast?.state;
+        return reading?.result && !reading.pending ? { corrected: Boolean(reading.hasEdits) } : null;
+      }
+
+      function finish() {
+        if (state.mode !== 'trace') return false;
+        if (polygonCounts(state.polygons).land) return applyTrace();
+        // Outlines the corrected preview traces to; then used like any trace.
+        if (!detectionOffer() || !coast.apply()) return false;
+        return applyTrace();
+      }
+
+      /* What closing would leave unused: outlines that differ from the ones
+         last applied, an outline still open, or corrections never traced. */
+      function pendingWork() {
+        if (state.mode !== 'trace') return null;
+        const counts = polygonCounts(state.polygons);
+        const corrected = Boolean(coast?.state.hasEdits);
+        const outlines = counts.land + counts.water > 0
+          && JSON.stringify(state.polygons) !== state.appliedText;
+        if (!outlines && !state.active && !(corrected && !counts.land)) return null;
+        return { land: counts.land, water: counts.water, open: Boolean(state.active),
+          corrected: corrected && !counts.land };
       }
 
       /* ---- pointer handling ------------------------------------------------ */
@@ -1897,6 +1936,7 @@
         state.nameCaret = null;
         state.onLabels = state.mode === 'labels' ? (options.onLabels || null) : null;
         state.onTrace = options.onTrace || null;
+        state.onClose = options.onClose || null;
         state.landMask = typeof options.landMaskDataUrl === 'string' ? options.landMaskDataUrl : '';
         state.statusOverride = '';
         state.name = options.name || '';
@@ -1915,6 +1955,10 @@
             points: (polygon.points || []).map(point => [Number(point[0]), Number(point[1])]),
           })).filter(polygon => polygon.points.length >= 3)
           : [];
+        // The outlines the import already uses, so closing can tell new work
+        // from work that was applied. A resumed session keeps its own.
+        if (options.draft) state.appliedText = '';
+        else if (!(continuing && carried)) state.appliedText = JSON.stringify(state.polygons);
         state.history = [];
         state.future = [];
         state.active = null;
@@ -1939,7 +1983,11 @@
           working.height = Math.max(8, Math.round(state.sourceHeight * ratio));
           working.getContext('2d').drawImage(source, 0, 0, working.width, working.height);
           state.detectionSize = { width: working.width, height: working.height };
-          coast.setReference(working.toDataURL('image/png'));
+          // A resumed trace brings back its reading settings, marks and
+          // painted corrections before the first detection runs.
+          await coast.setReference(working.toDataURL('image/png'),
+            restored?.detection || null);
+          if (opening !== revision) return false;
         }
         const title = node('import-viewer-title');
         if (title) {
@@ -1988,6 +2036,12 @@
       }
 
       function finishClose() {
+        // Read before the coastline panel lets go of its reference, which
+        // clears the painted corrections the draft carries.
+        const carried = state.mode === 'trace' ? draft(true) : null;
+        const pending = pendingWork();
+        const onClose = state.onClose;
+        state.onClose = null;
         revision++; coast?.setReference(null);
         const modal = node('import-viewer');
         modal?.classList.add('hidden');
@@ -2015,16 +2069,17 @@
            that -- so releasing the mode here quietly stopped every resume.
            Keep what was traced beside the flag instead of inside it. */
         if (state.mode === 'trace') {
-          const carried = draft(true);
           state.resumable = carried
             ? { source: state.source?.src || '', draft: carried } : null;
         }
         state.mode = 'inspect';
+        if (typeof onClose === 'function') onClose(pending);
         return true;
       }
 
       function draft(includeImages = true) {
         if (state.mode !== 'trace' || !state.sourceWidth) return null;
+        const detection = coast?.snapshot?.() || null;
         let remaining = 1000000 - state.polygons.reduce((n, p) => n + p.points.length, 0)
           - (state.active?.points.length || 0);
         const history = rows => {
@@ -2047,6 +2102,9 @@
           magnetic: Boolean(node('import-viewer-magnetic')?.checked),
           smoothing: Number(node('import-viewer-detail')?.value) || .75,
           min_area: Number(node('import-viewer-min-area')?.value) || 1,
+          // Painting corrects only the detection preview; a draft without
+          // it lost every correction the moment the window closed.
+          ...(detection ? { detection } : {}),
         };
       }
 
@@ -2082,7 +2140,7 @@
             confirmLabel: 'Clear outlines',
           }, clearTrace);
         });
-        listen(node('import-viewer-apply'), 'click', applyTrace);
+        listen(node('import-viewer-apply'), 'click', finish);
         listen(node('import-viewer-fix-regions'), 'click', () => setSwapping(!state.fixing));
         listen(node('import-viewer-region-undo'), 'click', undoSwap);
         listen(node('import-viewer-region-apply'), 'click', applyRegions);
