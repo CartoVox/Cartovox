@@ -50,6 +50,20 @@ drawn worlds with rivers too.
   hydrology.remaining_basins". The lake that gathers at the planet's lowest
   point is now accepted as the world's final water body.
 
+- **"No oceans" and "Inland seas only" no longer fail checks they never
+  could.** With no world ocean the land is one mass, so the land shape's
+  checks that need one (continent and island counts, landmass shares,
+  coasts and shelf seas) are left out instead of failing on every card.
+  What the search checks and Choose say which ones and why. A Must have,
+  Prefer or Avoid you typed that asks for continents or islands is still
+  measured, and the brief says it contradicts your Land choice; a Must have
+  that cannot be met stops the build, as a contradiction always has.
+- **What the search checks lists your planet's own checks too,** such as
+  the Ice age planet's land at high latitudes, which every card was already
+  checked against.
+- **Fixed: Find 24 more worlds could repeat a name** the first twelve
+  already used, such as a second World P.
+
 ## Opening Delta V6 worlds
 
 - **Fixed: opening a Delta V6 world for the first time could fail.** A
