@@ -213,6 +213,15 @@ def test_three_unfinished_draft_limit(source):
     assert drafts.reserve(source,submission(),'d'*32)[2]
 
 
+def test_failed_or_cancelled_drafts_do_not_fill_the_limit(source,monkeypatch):
+    """A draft refused because another job was running stayed "failed" and
+    counted, so three refused clicks blocked every new draft."""
+    for code in ['a','b','c']:
+        folder,state,_=drafts.reserve(source,submission(),code*32)
+        state.update(status='failed' if code!='c' else 'cancelled'); drafts._write(folder,state)
+    assert drafts.reserve(source,submission(),'d'*32)[2]
+
+
 def test_invalid_rebuilt_elevations_are_not_accepted_as_a_comparison(source,tmp_path):
     target=tmp_path/'invalid';shutil.copytree(source,target)
     with np.load(target/'world_data.npz') as data: values={key:data[key] for key in data.files}

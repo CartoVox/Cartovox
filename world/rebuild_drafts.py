@@ -143,7 +143,10 @@ def reserve(source, submission, identifier):
         if (Path(source).parent / ("world_" + identifier)).exists():
             raise ValueError("This draft identity already belongs to a saved world")
         existing = list_drafts(source)
-        if sum(row["status"] not in {"discarded", "accepted", "restored"} for row in existing) >= 3:
+        # A draft that failed or was cancelled holds no world to compare;
+        # counting it let three refused clicks block every new draft.
+        if sum(row["status"] not in {"discarded", "accepted", "restored", "failed", "cancelled"}
+               for row in existing) >= 3:
             raise ValueError("Keep at most three drafts per world. Discard a draft before building another.")
         review = review_world(str(source), Path(source).name, request["overrides"],
                               request["override_strategy"], request["active_revision"])
