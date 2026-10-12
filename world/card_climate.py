@@ -101,7 +101,7 @@ def solve(cfg, grid, elevation: np.ndarray, land: np.ndarray) -> SimpleNamespace
     small_w = max(8, min(CARD_CLIMATE_WIDTH, width))
     small_h = max(4, int(round(small_w * height / width)))
     small_cfg = dataclasses.replace(
-        cfg, width=small_w, height=small_h, climate_workers=1,
+        cfg, width=small_w, height=small_h,
         moisture_iterations=min(int(cfg.moisture_iterations),
                                 SKETCH_MINIMUMS["moisture_iterations"]),
         current_iterations=min(int(cfg.current_iterations),
@@ -117,7 +117,10 @@ def solve(cfg, grid, elevation: np.ndarray, land: np.ndarray) -> SimpleNamespace
         # Land is above the sea and sea below it, as on the card.
         small_elev = np.where(small_land, np.maximum(small_elev, 1.0),
                               np.minimum(small_elev, -1.0))
-    solved = Climate(small_grid, small_cfg, small_elev, small_land).run()
+    # One season at a time: the search already runs cards side by side.
+    from .generation_performance import worker_limit
+    with worker_limit(1):
+        solved = Climate(small_grid, small_cfg, small_elev, small_land).run()
     out = SimpleNamespace()
     for name in _PRECIP_FIELDS:
         setattr(out, name, np.maximum(upsample(getattr(solved, name), height, width), 0.0))
