@@ -1061,6 +1061,16 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     _masks, _mask_climates = _region_climates(grid, region_briefs)
     authored_climate_zones = load_zones(cfg.out_dir)
     sealed_ground = _region_sealed(grid, region_briefs)
+    # Where each placed climate sits: resolved on the structure its card was
+    # drawn from and turned into this world's frame, so a card and its build
+    # lay the zone in one place (world/climate_zones.py). Imported and
+    # deep-time land was never a card; its zones are resolved on its own land.
+    authored_zone_anchors = None
+    if authored_climate_zones and terrain_import is None and tec.foundation is None:
+        from .climate_zones import reference_anchors, rotate_anchors
+        authored_zone_anchors = rotate_anchors(
+            reference_anchors(cfg, authored_climate_zones, seed=cfg.seed),
+            seam_shift * 360.0 / grid.w)
 
     def solve_climate(height):
         clim = Climate(
@@ -1079,7 +1089,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         # ("desert" written inside a drawn circle).
         climate_zone_report = apply_zones(
             clim, grid, land, authored_climate_zones, masks=_masks,
-            mask_climates=_mask_climates, seed=cfg.seed)
+            mask_climates=_mask_climates, seed=cfg.seed,
+            anchors=authored_zone_anchors)
         if climate_zone_report:
             step(f"  climate placed by the author on "
                  f"{climate_zone_report['steered_land_share']:.0%} of land")

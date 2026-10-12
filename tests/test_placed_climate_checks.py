@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
@@ -32,6 +33,7 @@ from world.preview import generate_preview
 from world.search import search_candidates
 from world.sphere import Grid
 
+ROOT = Path(__file__).resolve().parents[1]
 DESERT = {"climate": "desert", "where": "centre", "size": "large"}
 METRIC = zone_metric(DESERT)
 
@@ -206,6 +208,43 @@ def test_every_card_of_a_search_measures_the_placed_desert():
         assert check["kind"] == "range" and check["value"] is not None
     planned = next(c for c in result["search_contract"]["checks"] if c["metric"] == METRIC)
     assert planned["id"] == check["id"]
+
+
+def _latlon(anchor, shift_deg=0.0):
+    x, y, z = anchor["centre"]
+    lon = (np.degrees(np.arctan2(y, x)) - shift_deg + 180.0) % 360.0 - 180.0
+    return float(np.degrees(np.arcsin(np.clip(z, -1, 1)))), float(lon)
+
+
+def test_a_card_and_a_sharper_preview_lay_the_zone_in_the_same_place():
+    """Seed 99's card and its build moved the seam 92° apart; the zone is
+    resolved once, in the plates' own frame, and turned by each frame's
+    own shift (climate_zones.reference_anchors)."""
+    import dataclasses
+    from world.card_climate import anchors_for
+    from world.climate_zones import reference_anchors, rotate_anchors
+    from world.preview import structure_for_config
+    base = get_preset_config("balanced")
+    raw = reference_anchors(base, [DESERT], seed=99)
+    places = []
+    for width in (240, 480):
+        cfg = dataclasses.replace(base, seed=99, width=width, height=width // 2)
+        grid, tec, _elev, land = structure_for_config(cfg, 99)
+        shift = tec.seam_shift_cells * 360.0 / width
+        (anchor,) = anchors_for(cfg, grid, land, [DESERT], seed=99, seam_shift_deg=shift)
+        places.append(_latlon(anchor, shift))
+        assert anchor["radius_km"] == raw[0]["radius_km"]
+    for lat, lon in places:
+        assert abs(lat - _latlon(raw[0])[0]) < 0.2
+        assert abs(lon - _latlon(raw[0])[1]) < 0.2
+    turned = rotate_anchors(raw, 90.0)
+    assert abs(_latlon(turned[0], 90.0)[1] - _latlon(raw[0])[1]) < 1e-6
+
+
+def test_the_build_lays_the_zone_where_its_card_did():
+    override = (ROOT / "world" / "override.py").read_text(encoding="utf-8")
+    assert "reference_anchors(cfg, authored_climate_zones, seed=cfg.seed)" in override
+    assert "anchors=authored_zone_anchors" in override
 
 
 def test_placed_climates_are_part_of_the_inputs_a_card_and_its_build_share():

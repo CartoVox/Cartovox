@@ -139,30 +139,59 @@ def aridity(cfg, climate) -> np.ndarray:
     return climate.precip_annual / np.maximum(threshold, 1e-6)
 
 
+def anchors_for(cfg, grid, land: np.ndarray, zones: Sequence[Mapping[str, Any]], *,
+                seed: int, tectonic_intent: Optional[Mapping[str, Any]] = None,
+                seam_shift_deg: float = 0.0):
+    """Where the zones sit on this preview, resolved as the build resolves them.
+
+    A card at the reference size is the reference itself, in its own frame;
+    any other preview (Choose's sharper one) reads the reference and turns
+    it by its own seam shift (``climate_zones.reference_anchors``).
+    """
+    from .climate_zones import (REFERENCE_GRID, reference_anchors, resolve_anchors,
+                                rotate_anchors)
+    if not zones:
+        return None
+    if (int(grid.w), int(grid.h)) == REFERENCE_GRID:
+        return resolve_anchors(grid, land, zones)
+    return rotate_anchors(reference_anchors(cfg, zones, seed=int(seed),
+                                            tectonic_intent=tectonic_intent),
+                          seam_shift_deg)
+
+
 def card_zones(cfg, grid, elevation: np.ndarray, land: np.ndarray, *,
                seed: int, applied: Sequence[Mapping[str, Any]],
-               measured: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+               measured: Sequence[Mapping[str, Any]],
+               tectonic_intent: Optional[Mapping[str, Any]] = None,
+               seam_shift_deg: float = 0.0) -> Dict[str, Any]:
     """The card's climate with the placed climates applied, and measured.
 
     ``applied`` are the brief's placed climates, steered into the climate
     by ``apply_zones`` as the build steers them; ``measured`` are every
     zone a check asks about (the applied ones and the places a rule says to
-    avoid). Returns ``metrics`` (one share per measured zone, keyed as the
-    checks read them), ``tint`` (what to draw over the card, or None) and
+    avoid). Each is laid where the build lays it (:func:`anchors_for`).
+    Returns ``metrics`` (one share per measured zone, keyed as the checks
+    read them), ``tint`` (what to draw over the card, or None) and
     ``report`` (``apply_zones``'s own account, or None).
     """
     from .climate_zones import apply_zones, zone_fields, zone_shares
     land = np.asarray(land, dtype=bool)
+    where = dict(seed=int(seed), tectonic_intent=tectonic_intent,
+                 seam_shift_deg=seam_shift_deg)
+    applied_at = anchors_for(cfg, grid, land, list(applied), **where)
+    measured_at = anchors_for(cfg, grid, land, list(measured), **where)
     climate = solve(cfg, grid, elevation, land)
-    report = apply_zones(climate, grid, land, list(applied), seed=int(seed))
+    report = apply_zones(climate, grid, land, list(applied), seed=int(seed),
+                         anchors=applied_at)
     dryness = aridity(cfg, climate)
     metrics = zone_shares(grid, land, list(measured), seed=int(seed),
                           aridity=dryness, temp_annual=climate.temp_annual,
-                          temp_coldest=climate.temp_coldest)
+                          temp_coldest=climate.temp_coldest, anchors=measured_at)
     tint = None
     if applied:
         from .climate_zones import climate_holds
-        cores = zone_fields(grid, land, list(applied), seed=int(seed))["confidence"]
+        cores = zone_fields(grid, land, list(applied), seed=int(seed),
+                            anchors=applied_at)["confidence"]
         colour = np.zeros(land.shape + (3,))
         alpha = np.zeros(land.shape)
         rows, cols = np.indices(land.shape)

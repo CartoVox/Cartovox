@@ -135,11 +135,15 @@ def structure_for_config(cfg: PlanetConfig, seed: int,
     elev, levelled = apply_land_relief(cfg, grid, elev)
     if levelled:
         tec.elevation = elev
+    shift = 0
     if cfg.center_continents and not frame_is_held(tec.intent):
         shift = best_seam_shift(grid, land, cfg.seam_window_km)
         if shift:
             recenter_fields(tec, shift, grid.h, grid.w)
             elev, land = tec.elevation, tec.land
+    # How far the seam moved, so what was resolved in the plates' own frame
+    # can be turned into this one (climate_zones.rotate_anchors).
+    tec.seam_shift_cells = int(shift or 0)
     return grid, tec, elev, land
 
 
@@ -227,7 +231,9 @@ def generate_preview(
         from .card_climate import card_zones
         placed_climates = card_zones(cfg, grid, elev, land, seed=seed,
                                      applied=list(climate_zones or ()),
-                                     measured=list(measured_zones or climate_zones or ()))
+                                     measured=list(measured_zones or climate_zones or ()),
+                                     tectonic_intent=tectonic_intent,
+                                     seam_shift_deg=tec.seam_shift_cells * 360.0 / grid.w)
         metrics.update(placed_climates["metrics"])
     result = {
         "seed": seed,

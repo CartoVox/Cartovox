@@ -8,9 +8,11 @@ set on.
 
 A zone is that request written down: a climate (desert, dry, wet, cold,
 warm), a place on a landmass (its centre, or a side of it) and a size. It is
-resolved against the finished land -- the continent a sentence means is the
-largest one, and "the centre" is its middle, not a coordinate chosen before
-the land existed -- and applied to the solved climate the same way an
+resolved against the land -- the continent a sentence means is the largest
+one, and "the centre" is its middle, not a coordinate chosen before the land
+existed; the land it is resolved on is the structure the candidate card was
+drawn from (:func:`reference_anchors`), so the card and the world built from
+it place the zone alike -- and applied to the solved climate the same way an
 imported map's painted classes are: rainfall and temperature are blended
 most of the way toward what the climate implies, with a soft edge, so the
 winds, the rain shadows and the rivers that follow are still the model's.
@@ -137,10 +139,125 @@ def _anchor(grid, cells: np.ndarray, interior_km: np.ndarray, where: str):
     return xyz[best]
 
 
+# ---------------------------------------------------------------------------
+# One place for a zone, on the card and in the world built from it
+# ---------------------------------------------------------------------------
+#
+# A card resolved its zone on the 240 x 120 structure and the build on its
+# own finished land, and the two often disagreed: a well-inland anchor 20°
+# apart, or, with two near-equal landmasses, a different landmass (seed 20:
+# 9.5 against 16.2 million km²). Every consumer now resolves the zone on one
+# reference: the tectonic structure at the card's size, before the seam is
+# moved (so the anchor is in the plates' own longitudes), turned into each
+# consumer's frame by that consumer's own seam shift. The land a zone is
+# laid on is still each consumer's own; only where it sits and how big it is
+# come from the reference.
+
+#: The grid placed climates are resolved on: the size cards are drawn at.
+REFERENCE_GRID = (240, 120)
+
+
+def _xyz(lat: float, lon: float) -> np.ndarray:
+    lat_r, lon_r = math.radians(lat), math.radians(lon)
+    return np.array([math.cos(lat_r) * math.cos(lon_r),
+                     math.cos(lat_r) * math.sin(lon_r), math.sin(lat_r)])
+
+
+def resolve_anchors(grid, land: np.ndarray, zones: Sequence[Mapping[str, Any]]
+                    ) -> Optional[List[Dict[str, Any]]]:
+    """Where each zone sits on ``land``: ``{"centre", "radius_km"}``, or None
+    when there is no land to place it on."""
+    from .analysis import label_components
+    from .sphere import jump_flood_distance
+    land = np.asarray(land, dtype=bool)
+    if not zones or not land.any():
+        return None
+    _labels, comps = label_components(grid, land)
+    if not comps:
+        return None
+    biggest = max(comps, key=lambda comp: comp["area_km2"])
+    cells = np.asarray(biggest["cells"])
+    interior_km, _nearest = jump_flood_distance(grid, ~land)
+    reach_km = math.sqrt(float(biggest["area_km2"]) / math.pi)
+    return [{"centre": [float(v) for v in _anchor(grid, cells, interior_km, zone["where"])],
+             "radius_km": float(ZONE_SIZES[zone["size"]] * reach_km)} for zone in zones]
+
+
+def rotate_anchors(anchors: Optional[Sequence[Mapping[str, Any]]], degrees: float
+                   ) -> Optional[List[Dict[str, Any]]]:
+    """``anchors`` turned east by ``degrees``, as a seam shift turns the map."""
+    if anchors is None:
+        return None
+    turn = math.radians(float(degrees))
+    cos, sin = math.cos(turn), math.sin(turn)
+    return [{**anchor, "centre": [cos * anchor["centre"][0] - sin * anchor["centre"][1],
+                                  sin * anchor["centre"][0] + cos * anchor["centre"][1],
+                                  anchor["centre"][2]]} for anchor in anchors]
+
+
+_REFERENCE_CACHE: "OrderedDict[str, Optional[List[Dict[str, Any]]]]" = OrderedDict()
+_REFERENCE_LOCK = threading.Lock()
+
+
+def reference_anchors(cfg, zones: Sequence[Mapping[str, Any]], *, seed: int,
+                      tectonic_intent: Optional[Mapping[str, Any]] = None
+                      ) -> Optional[List[Dict[str, Any]]]:
+    """Each zone resolved on the reference structure, in the plates' own frame.
+
+    The reference is the tectonic stage at :data:`REFERENCE_GRID` for this
+    seed and config, with the seam left where the plates put it
+    (``center_continents`` off); turn the anchors into a frame with
+    :func:`rotate_anchors` by that frame's seam shift. ``tectonic_intent``
+    is the drawing as the build reads it; without it the config's own
+    ``tectonic_intent_path`` is read, as the build's tectonics read it.
+    """
+    import dataclasses
+    import json
+    from .preview import structure_for_config
+    if not zones:
+        return None
+    width, height = REFERENCE_GRID
+    small = dataclasses.replace(cfg, width=width, height=height, seed=int(seed),
+                                center_continents=False)
+    key = json.dumps([dataclasses.asdict(small), list(zones), tectonic_intent],
+                     sort_keys=True, default=str)
+    with _REFERENCE_LOCK:
+        if key in _REFERENCE_CACHE:
+            _REFERENCE_CACHE.move_to_end(key)
+            cached = _REFERENCE_CACHE[key]
+            return None if cached is None else [dict(item) for item in cached]
+    grid, _tec, _elev, land = structure_for_config(small, int(seed), tectonic_intent)
+    anchors = resolve_anchors(grid, land, zones)
+    with _REFERENCE_LOCK:
+        _REFERENCE_CACHE[key] = anchors
+        while len(_REFERENCE_CACHE) > 64:
+            _REFERENCE_CACHE.popitem(last=False)
+    return None if anchors is None else [dict(item) for item in anchors]
+
+
+def _placed_on(grid, land: np.ndarray, labels: np.ndarray, anchor: Mapping[str, Any]):
+    """A resolved zone laid on this land: its centre, radius, and the
+    landmass it covers most of (the nearest one when it covers none)."""
+    centre = np.asarray(anchor["centre"], dtype=np.float64)
+    centre /= max(float(np.linalg.norm(centre)), 1e-12)
+    radius = float(anchor["radius_km"])
+    facing = grid.xyz @ centre
+    distance = np.arccos(np.clip(facing, -1.0, 1.0)) * float(grid.radius_km)
+    within = land & (distance <= radius) & (labels >= 0)
+    if within.any():
+        weight = np.bincount(labels[within], weights=grid.cell_area_km2[within])
+        own_id = int(np.argmax(weight))
+    else:
+        own_id = int(labels[np.unravel_index(int(np.argmax(np.where(land, facing, -2.0))),
+                                             land.shape)])
+    return centre, radius, labels == own_id
+
+
 def zone_fields(grid, land: np.ndarray, zones: Sequence[Mapping[str, Any]],
                 *, masks: Sequence[np.ndarray] = (),
                 mask_climates: Sequence[str] = (),
-                seed: int = 0) -> Dict[str, Any]:
+                seed: int = 0,
+                anchors: Optional[Sequence[Mapping[str, Any]]] = None) -> Dict[str, Any]:
     """The moisture and temperature intents the zones ask for.
 
     NaN where no zone has an opinion, and a confidence that eases from one at
@@ -148,6 +265,11 @@ def zone_fields(grid, land: np.ndarray, zones: Sequence[Mapping[str, Any]],
     brief) with their climates in `mask_climates`. ``confidence`` holds each
     of ``zones``' own confidence, in order, for the checks that measure them
     (:func:`zone_shares`).
+
+    ``anchors`` are where the zones were resolved already, one per zone
+    (:func:`reference_anchors`): each is laid at its centre and radius on
+    the landmass it covers most of here. Without them each zone is resolved
+    on ``land`` itself.
     """
     from .analysis import label_components
     from .sculpt_stroke import PortableNoise
@@ -175,35 +297,40 @@ def zone_fields(grid, land: np.ndarray, zones: Sequence[Mapping[str, Any]],
     noise = PortableNoise(int(seed) & 0x7FFFFFFF)
     if zones and land.any():
         labels, comps = label_components(grid, land)
-        if comps:
+        if comps and anchors is None:
             biggest = max(comps, key=lambda comp: comp["area_km2"])
             cells = np.asarray(biggest["cells"])
             interior_km, _nearest = jump_flood_distance(grid, ~land)
             own = labels == biggest["id"]
             reach_km = math.sqrt(float(biggest["area_km2"]) / math.pi)
-            for zone in zones:
-                centre = _anchor(grid, cells, interior_km, zone["where"])
-                radius = ZONE_SIZES[zone["size"]] * reach_km
-                angle = np.arccos(np.clip(grid.xyz @ centre, -1.0, 1.0))
-                distance = angle * float(grid.radius_km)
-                # Not a circle: the edge wanders by a quarter of the radius,
-                # at a scale a few times smaller than the zone itself.
-                frequency = max(1.5, float(grid.radius_km) / max(radius, 1.0) * 1.6)
-                wander = noise.fbm(grid.xyz[..., 0], grid.xyz[..., 1],
-                                   grid.xyz[..., 2], octaves=3, freq=frequency)
-                reach = radius * (1.0 + 0.28 * wander)
-                confidence = 1.0 - _smooth((distance - 0.65 * reach)
-                                           / np.maximum(0.6 * reach, 1e-6))
-                confidence = np.where(own, confidence, 0.0)
-                each.append(confidence)
-                lay(zone["climate"], confidence)
-                placed.append({**zone, "radius_km": round(radius, 1),
-                               "lat": round(float(math.degrees(math.asin(
-                                   float(np.clip(centre[2], -1, 1))))), 2),
-                               "lon": round(float(math.degrees(math.atan2(
-                                   centre[1], centre[0]))), 2),
-                               "land_km2": round(float(grid.cell_area_km2[
-                                   (confidence > 0.5) & land].sum()), 0)})
+            placements = [(_anchor(grid, cells, interior_km, zone["where"]),
+                           ZONE_SIZES[zone["size"]] * reach_km, own)
+                          for zone in zones]
+        elif comps:
+            placements = [_placed_on(grid, land, labels, anchor) for anchor in anchors]
+        else:
+            placements = []
+        for zone, (centre, radius, own) in zip(zones, placements):
+            angle = np.arccos(np.clip(grid.xyz @ centre, -1.0, 1.0))
+            distance = angle * float(grid.radius_km)
+            # Not a circle: the edge wanders by a quarter of the radius,
+            # at a scale a few times smaller than the zone itself.
+            frequency = max(1.5, float(grid.radius_km) / max(radius, 1.0) * 1.6)
+            wander = noise.fbm(grid.xyz[..., 0], grid.xyz[..., 1],
+                               grid.xyz[..., 2], octaves=3, freq=frequency)
+            reach = radius * (1.0 + 0.28 * wander)
+            confidence = 1.0 - _smooth((distance - 0.65 * reach)
+                                       / np.maximum(0.6 * reach, 1e-6))
+            confidence = np.where(own, confidence, 0.0)
+            each.append(confidence)
+            lay(zone["climate"], confidence)
+            placed.append({**zone, "radius_km": round(radius, 1),
+                           "lat": round(float(math.degrees(math.asin(
+                               float(np.clip(centre[2], -1, 1))))), 2),
+                           "lon": round(float(math.degrees(math.atan2(
+                               centre[1], centre[0]))), 2),
+                           "land_km2": round(float(grid.cell_area_km2[
+                               (confidence > 0.5) & land].sum()), 0)})
     for mask, climate in zip(masks, mask_climates):
         mask = np.asarray(mask, dtype=bool)
         if not mask.any() or climate not in ZONE_CLIMATES:
@@ -229,13 +356,20 @@ def _smooth(x):
 def apply_zones(climate, grid, land, zones: Sequence[Mapping[str, Any]], *,
                 masks: Sequence[np.ndarray] = (),
                 mask_climates: Sequence[str] = (),
-                seed: int = 0) -> Optional[Dict[str, Any]]:
-    """Steer the solved climate toward the zones; None if there are none."""
+                seed: int = 0,
+                anchors: Optional[Sequence[Mapping[str, Any]]] = None
+                ) -> Optional[Dict[str, Any]]:
+    """Steer the solved climate toward the zones; None if there are none.
+
+    ``anchors`` are the zones resolved on the reference structure and turned
+    into this map's frame (:func:`reference_anchors`), so the card and the
+    build lay each zone in one place.
+    """
     if not zones and not len(masks):
         return None
     from .map_intent import apply_climate_intent
     fields = zone_fields(grid, land, zones, masks=masks,
-                         mask_climates=mask_climates, seed=seed)
+                         mask_climates=mask_climates, seed=seed, anchors=anchors)
     report = apply_climate_intent(
         climate, fields, land, precip_steer=PRECIP_STEER,
         temp_steer=TEMP_STEER, precip_floor=PRECIP_FLOOR)
@@ -265,12 +399,14 @@ def apply_zones(climate, grid, land, zones: Sequence[Mapping[str, Any]], *,
 #: 26 seeds and under 15% on the other 7, so at 25% three cards in four pass.
 #: Twelve of those seeds built at Quick passed on ten builds; card and build
 #: agreed on eleven, their shares 5.6 points apart at the median (correlation
-#: 0.90, the build 2.3 points drier on average). The seeds that fail are a
-#: desert placed on a cool continent, where the 150 mm a placed desert is
-#: steered to is still too wet for Köppen's test: the check says so rather
-#: than pass a zone that is not a desert. A placed dry zone passed 12 of 14
-#: cards at 25%, cold 12 of 14 at 30%, wet all 14 at 60%. Warm is not
-#: proposed by any phrase yet.
+#: 0.90, the build 2.3 points drier on average); laying the zone where the
+#: card laid it (:func:`reference_anchors`) then took six seeds from 10.1
+#: points apart on average to 4.5, and from five agreeing to six. The seeds
+#: that fail are a desert placed on a cool continent, where the 150 mm a
+#: placed desert is steered to is still too wet for Köppen's test: the check
+#: says so rather than pass a zone that is not a desert. A placed dry zone
+#: passed 12 of 14 cards at 25%, cold 12 of 14 at 30%, wet all 14 at 60%.
+#: Warm is not proposed by any phrase yet.
 ZONE_TESTS: Dict[str, Dict[str, Any]] = {
     "desert": {"is": "desert", "floor": 25, "ceiling": 25},
     "dry": {"is": "steppe or desert", "floor": 25, "ceiling": 40},
@@ -302,17 +438,19 @@ def zone_metric(zone: Mapping[str, Any]) -> str:
 
 
 def zone_shares(grid, land: np.ndarray, zones: Sequence[Mapping[str, Any]], *,
-                seed: int, aridity, temp_annual, temp_coldest) -> Dict[str, float]:
+                seed: int, aridity, temp_annual, temp_coldest,
+                anchors: Optional[Sequence[Mapping[str, Any]]] = None) -> Dict[str, float]:
     """Each zone's share of its own land that is its climate, 0 to 1.
 
-    The zone is resolved on ``land`` exactly as the build resolves it (the
-    largest landmass, its centre or side, the same seeded edge), whether or
-    not it was applied: a place a rule avoids is measured the same way.
+    The zone is laid on ``land`` exactly as the build lays it (at its
+    ``anchors``, or resolved on ``land`` itself without them, with the same
+    seeded edge), whether or not it was applied: a place a rule avoids is
+    measured the same way.
     """
     if not zones:
         return {}
     land = np.asarray(land, dtype=bool)
-    fields = zone_fields(grid, land, zones, seed=int(seed))
+    fields = zone_fields(grid, land, zones, seed=int(seed), anchors=anchors)
     area = grid.cell_area_km2
     shares: Dict[str, float] = {}
     for zone, confidence in zip(zones, fields["confidence"]):
@@ -541,10 +679,59 @@ def saved_zone_metrics(world_dir: str, brief: Mapping[str, Any]) -> Dict[str, fl
     height, width = land.shape
     shares = zone_shares(Grid(int(width), int(height), radius_km), land, measured,
                          seed=seed, aridity=aridity, temp_annual=temp_annual,
-                         temp_coldest=temp_coldest)
+                         temp_coldest=temp_coldest,
+                         anchors=_saved_anchors(world_dir, measured, saved))
     with _SAVED_LOCK:
         _SAVED_CACHE[key] = dict(shares)
         _SAVED_CACHE.move_to_end(key)
         while len(_SAVED_CACHE) > _SAVED_CACHE_MAX:
             _SAVED_CACHE.popitem(last=False)
     return shares
+
+
+def _saved_anchors(world_dir: str, zones: Sequence[Mapping[str, Any]],
+                   saved_config: Mapping[str, Any]) -> Optional[List[Dict[str, Any]]]:
+    """Where a saved world's zones sit: where its build laid them.
+
+    A placed zone is read from the build's own report (``world_summary.json``
+    ``climate_zones``); a zone only measured -- a place a rule avoids -- is
+    resolved on the reference structure and turned by the world's saved
+    seam shift, as the build would have laid it. None, so each zone is
+    resolved on the saved land itself, for land no card was drawn from (an
+    imported map, a deep-time era) or when the record cannot be read.
+    """
+    import dataclasses
+    import os
+
+    from .manifest import read_json
+    if (saved_config.get("terrain_heightmap_path")
+            or saved_config.get("geologic_foundation_path")):
+        return None
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    report = [row for row in ((summary.get("climate_zones") or {}).get("zones") or [])
+              if isinstance(row, Mapping) and row.get("lat") is not None]
+    anchors: List[Optional[Dict[str, Any]]] = []
+    for zone in zones:
+        row = next((row for row in report if all(
+            row.get(key) == zone[key] for key in ("climate", "where", "size"))), None)
+        anchors.append(None if row is None else {
+            "centre": [float(v) for v in _xyz(float(row["lat"]), float(row["lon"]))],
+            "radius_km": float(row["radius_km"])})
+    missing = [zone for zone, anchor in zip(zones, anchors) if anchor is None]
+    if missing:
+        frame = summary.get("frame") or {}
+        try:
+            from .config import load_saved_config
+            cfg, _migration = load_saved_config(dict(saved_config))
+            cfg = dataclasses.replace(cfg, out_dir=world_dir)
+            shift = (float(frame.get("seam_shift_cells") or 0) * 360.0
+                     / float(frame.get("grid_width") or cfg.width))
+            resolved = rotate_anchors(reference_anchors(cfg, missing, seed=int(cfg.seed)),
+                                      shift)
+        except (OSError, ValueError, TypeError, KeyError):
+            return None
+        if resolved is None:
+            return None
+        found = iter(resolved)
+        anchors = [anchor if anchor is not None else next(found) for anchor in anchors]
+    return anchors
