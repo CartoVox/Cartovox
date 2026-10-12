@@ -143,6 +143,20 @@ CHANNEL_MIN_CATCHMENT_CELLS = 25.0
 OPERATIONS = ("invert", "threshold", "crop", "rotate", "flip", "roll",
               "smooth", "despeckle", "remove_ink")
 
+#: Why "Remove small artifacts" does nothing to a GeoJSON or a shapefile.
+#: That cleanup takes scale bars, graticule lines and lettering off a
+#: *picture* by shape: anything a few pixels thick is a pen stroke. A vector
+#: file's land is drawn from polygons, and at the 1024 x 512 its outlines are
+#: read at, a continent under about three degrees wide is "a few pixels
+#: thick" -- a tester's thin S-shaped continent vanished that way.
+VECTOR_OUTLINES_KEPT = ("the land in a GeoJSON or shapefile is drawn from its "
+                        "polygons, not read off a picture, so it has no stray "
+                        "marks to remove: every landmass, island and lake is "
+                        "kept as the file draws it")
+
+#: The world-extent reason for a vector file, by source.
+VECTOR_SOURCE_NAMES = {"geojson": "GeoJSON file", "shapefile": "shapefile"}
+
 
 # ---------------------------------------------------------------------------
 # Reading a source
@@ -214,7 +228,7 @@ def read_source(data: bytes, filename: str = "", *,
         found = meta.get("crs") or {}
         return {"kind": "numeric-grid", "field": field, "rgb": None,
                 "shape": list(field.shape), "working_shape": list(field.shape),
-                "shapefile": meta, **_crs_record(found),
+                "shapefile": meta, "vector": "shapefile", **_crs_record(found),
                 "units": ("land mask, from a shapefile of "
                           f"{meta['outlines']:,} outline"
                           f"{'' if meta['outlines'] == 1 else 's'}"
@@ -276,7 +290,7 @@ def read_source(data: bytes, filename: str = "", *,
         found = meta.get("crs") or {}
         return {"kind": "numeric-grid", "field": field, "rgb": None,
                 "shape": list(field.shape), "working_shape": list(field.shape),
-                **_crs_record(found),
+                "vector": "geojson", **_crs_record(found),
                 "units": "land mask" + (_reprojected_words(found)
                                         if found.get("reprojected") else "")}
     if extension in (".npy", ".npz"):
@@ -874,6 +888,9 @@ def apply_operations(source: Mapping[str, Any],
             rejected.append({"op": name or "(unnamed)",
                              "reason": "not a cleanup this workshop performs"})
             continue
+        if name == "despeckle" and source.get("vector"):
+            rejected.append({"op": name, "reason": VECTOR_OUTLINES_KEPT})
+            continue
         try:
             if name == "invert":
                 span = float(field.max() - field.min())
@@ -951,7 +968,8 @@ def apply_operations(source: Mapping[str, Any],
 
     return {"field": field, "rgb": rgb, "alpha": alpha, "applied": applied,
             "rejected": rejected,
-            **({"mosaic": source["mosaic"]} if source.get("mosaic") else {})}
+            **({"mosaic": source["mosaic"]} if source.get("mosaic") else {}),
+            **({"vector": source["vector"]} if source.get("vector") else {})}
 
 
 # ---------------------------------------------------------------------------
@@ -1445,12 +1463,15 @@ def _confirmed_land(cleaned: Mapping[str, Any], resolved: str, sea_level: float,
                     ocean_sensitivity: float,
                     operations: Sequence[Mapping[str, Any]], *, auto_mask: bool = False
                     ) -> Tuple[np.ndarray, Dict[str, Any], int]:
-    """The land mask the author confirms: the kind's reading plus despeckling."""
+    """The land mask the author confirms: the kind's reading plus despeckling.
+
+    A vector file's polygons are never despeckled (VECTOR_OUTLINES_KEPT).
+    """
     land, interpretation = _land_for_kind(
         cleaned, resolved, sea_level, ocean_sensitivity, operations, auto_mask=auto_mask)
     specks_removed = 0
     for step in operations or []:
-        if str((step or {}).get("op") or "") == "despeckle":
+        if str((step or {}).get("op") or "") == "despeckle" and not cleaned.get("vector"):
             land, specks_removed = _despeckle(
                 land, max(1, int(step.get("min_cells", 6))))
             land, thin_removed = _remove_thin_land_artifacts(land)
@@ -1548,7 +1569,8 @@ def aspect_report(shape: Sequence[int]) -> Dict[str, Any]:
 
 
 def suggest_world_extent(land: np.ndarray, interpretation: Optional[Mapping[str, Any]] = None,
-                         *, shape: Optional[Sequence[int]] = None
+                         *, shape: Optional[Sequence[int]] = None,
+                         vector: Optional[str] = None
                          ) -> Dict[str, Any]:
     """Does this sheet look like a whole planet, or a region of one?
 
@@ -1558,6 +1580,12 @@ def suggest_world_extent(land: np.ndarray, interpretation: Optional[Mapping[str,
     that runs off the edge is the sign of a whole-world sheet whose
     continents continue round the back. The author is told the reason and
     can choose either way.
+
+    A ``vector`` file (GeoJSON, shapefile) is a whole planet whatever its
+    land does: its sheet is the globe from -180 to 180 and pole to pole, and
+    its coordinates already say where every coast is. Read as a region, the
+    whole globe was squeezed into 68% of the world's width and every
+    landmass moved off its own longitude and latitude.
     """
     land = np.asarray(land, dtype=bool)
     height, width = land.shape
@@ -1575,6 +1603,14 @@ def suggest_world_extent(land: np.ndarray, interpretation: Optional[Mapping[str,
     extent_share = ((rows[-1] - rows[0] + 1) / height) * ((cols[-1] - cols[0] + 1) / width)
     # The sheet's own proportions: the preview mask is resampled to 2:1.
     aspect = aspect_report(shape if shape is not None else land.shape)
+    if vector:
+        return {
+            "suggested": "planet", "edge_land_share": round(edge_land, 4),
+            "land_share": round(land_share, 4), "aspect": aspect,
+            "reason": (f"This {VECTOR_SOURCE_NAMES.get(vector, 'file')} gives every "
+                       "coast in longitude and latitude, so its land is placed on "
+                       "the whole planet exactly where the file puts it."),
+        }
     if aspect["distorted"] and aspect["ratio"] > 2.0:
         # A wide world map: its sides still meet, its top and bottom are not
         # the poles. Kept whole it is a band the whole way round.
@@ -1658,12 +1694,16 @@ def inspect(data: bytes, filename: str = "",
     result["plan"] = rebuild_plan(resolved)
     result["world_extent"] = suggest_world_extent(
         land, result.get("interpretation"),
-        shape=source.get("working_shape") or source["shape"])
+        shape=source.get("working_shape") or source["shape"],
+        vector=source.get("vector"))
     result["source"] = {"filename": str(filename or ""),
                         "shape": source["shape"],
                         "working_shape": source.get("working_shape",
                                                     source["shape"]),
                         "units": source["units"]}
+    if source.get("vector"):
+        # The review hides "Remove small artifacts" for a vector file.
+        result["source"]["vector"] = source["vector"]
     result["source"]["frame"] = source.get("frame")
     if source.get("crs"):
         result["source"]["crs"] = source["crs"]
@@ -1835,7 +1875,9 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
     preserved.append(row("Coastline", (
         f"{landmasses} landmass{'' if landmasses == 1 else 'es'}, land "
         f"{float(after.get('land_share') or 0):.1%} of the sheet, protected "
-        "through every later stage.")))
+        "through every later stage."
+        + (" Every polygon in the file is kept, however thin or small."
+           if (result.get("source") or {}).get("vector") else ""))))
     # What the file's coordinates were, when it said so and it mattered
     # (world/crs.py): reprojected, read on another datum, or not undone.
     crs = (result.get("source") or {}).get("crs") or {}
@@ -2912,7 +2954,8 @@ def prepare_generation(data: bytes, filename: str = "",
                 "height_answers": interview.get("settings") or {},
                 "source": {"filename": str(filename or ""), "shape": source["shape"],
                            "frame": source.get("frame"),
-                           **({"crs": source["crs"]} if source.get("crs") else {})},
+                           **({"crs": source["crs"]} if source.get("crs") else {}),
+                           **({"vector": source["vector"]} if source.get("vector") else {})},
                 "geojson_geometry": geojson_geometry,
                 "azgaar": source.get("azgaar"),
                 "merak": source.get("merak"),

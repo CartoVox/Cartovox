@@ -988,9 +988,14 @@
           <label class="switch"><input type="checkbox" data-import-op="invert"
             ${cleanup.invert ? 'checked' : ''}>
             <span class="switch-text"><strong>Invert</strong></span></label>
-          <label class="switch"><input type="checkbox" data-import-op="despeckle"
+          ${data.source?.vector
+            /* A GeoJSON or shapefile has no stray marks: the cleanup took a
+               thin continent for a pen stroke, so the server never runs it
+               on one (world/import_workshop.py VECTOR_OUTLINES_KEPT). */
+            ? `<p class="side-note" data-keep-note data-import-vector-kept>Every polygon in the file is kept as drawn, however thin or small.</p>`
+            : `<label class="switch"><input type="checkbox" data-import-op="despeckle"
             ${cleanup.despeckle ? 'checked' : ''}>
-            <span class="switch-text"><strong>Remove small artifacts</strong></span></label>
+            <span class="switch-text"><strong>Remove small artifacts</strong></span></label>`}
           ${usesOceanPalette
             ? `<label class="composer-field"><span>Ocean colour tolerance · ${
               Math.round(cleanup.ocean_sensitivity * 100)}%</span>
