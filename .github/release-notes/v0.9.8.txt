@@ -1059,6 +1059,11 @@ recorded here before Delta V7 is released.
 
 ## Create
 
+- **Each kind of "brief" has its own name.** The realms you name before a build
+  are the realm roster (it was a "nation brief", or "Nations, cultures and
+  tongues"), a shape drawn with Describe a region is a described region, and
+  what the Regional lens measures is a lens summary; only the World Brief is
+  called a brief. Verdicts, saved files and behaviour are unchanged.
 - **A candidate is drawn from the same settings its world is built from.**
   Cards, variations and every preview use your planet type, Advanced settings
   and tectonic drawing, as the build does: a thin, cold planet's card no longer
