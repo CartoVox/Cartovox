@@ -247,9 +247,19 @@
         return services.worldBriefDomain.save();
       }
 
+      /* A search asks about the reading's suggestions not yet applied
+         (web/search-suggestions.js). One per app, owned here with the brief. */
+      let searchSuggestions = null;
+
       function setupBriefComposer() {
         const controller = services.worldBriefDomain.init();
         services.tonguesDomain.init();
+        if (!searchSuggestions && window.AtlasSearchSuggestions) {
+          searchSuggestions = window.AtlasSearchSuggestions.create({
+            document,
+            brief: () => services.worldBriefDomain,
+          }).init();
+        }
         return controller;
       }
 

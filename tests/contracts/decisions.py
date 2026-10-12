@@ -37,6 +37,15 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# Delta V8 placed climates: the two existing search buttons (Describe's Search
+# candidates and the Candidates step's search) ask about the reading's
+# suggestions not yet applied in #search-suggestions-modal
+# (web/search-suggestions.js). Its close, "Search without them" and "Apply N
+# suggestions and search" exist only inside that dialog, which modal-focus.js
+# traps and closes on Escape. No existing control, route or payload identity
+# changes; cards and /api/preview gain zone_* metrics and placed-climate checks
+# in the existing check shape (CHECK_SCHEMA_VERSION 1).
+
 # Scene tree transfers retain their existing controls and endpoints. Both
 # controls reflect navigation, hierarchy and transfer ownership, so an early
 # action waits for the operation instead of silently ignoring a visible click.

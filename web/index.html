@@ -7886,6 +7886,33 @@
       </form>
     </div>
 
+    <!-- Suggestions from the description not yet applied, asked about before
+         a search (web/search-suggestions.js). Its x and Escape close it with
+         nothing done; the two buttons both search. -->
+    <div id="search-suggestions-modal" class="modal hidden" role="dialog" aria-modal="true"
+         aria-labelledby="search-suggestions-title" aria-describedby="search-suggestions-lead"
+         aria-hidden="true">
+      <div class="modal-content text-input-content">
+        <div class="modal-head">
+          <div>
+            <span class="eyebrow">Before you search</span>
+            <h2 id="search-suggestions-title">Apply these suggestions first?</h2>
+          </div>
+          <button type="button" id="btn-search-suggestions-close" class="close-modal"
+                  data-panel-close aria-label="Close" data-i18n-attrs="aria-label">&times;</button>
+        </div>
+        <div class="modal-body text-input-body">
+          <p id="search-suggestions-lead">CartoVox read these in your description and rules,
+            but they are not applied, so the search would not look for them.</p>
+          <ul id="search-suggestions-list"></ul>
+        </div>
+        <div class="modal-foot text-input-foot">
+          <button type="button" id="btn-search-without-suggestions" class="btn btn-ghost">Search without them</button>
+          <button type="button" id="btn-apply-suggestions-search" class="btn btn-primary">Apply suggestions and search</button>
+        </div>
+      </div>
+    </div>
+
     <!-- A name by what it should mean (web/name-by-meaning.js). -->
     <div id="name-meaning-modal" class="modal hidden" role="dialog" aria-modal="true"
          aria-labelledby="name-meaning-title" aria-describedby="name-meaning-intro" aria-hidden="true">
@@ -8496,6 +8523,7 @@
   <script src="family-rules.js" defer></script>
   <script src="tongues.js" defer></script>
   <script src="world-brief.js" defer></script>
+  <script src="search-suggestions.js" defer></script>
   <script src="candidate-workspace.js" defer></script>
   <script src="candidate-results.js" defer></script>
   <script src="candidate-choice.js" defer></script>

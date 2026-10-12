@@ -1245,6 +1245,28 @@
         return cue.kind === 'setting' ? 2 : 1;
       }
 
+      /* The suggestions the reading offers that are not applied yet, read
+         against the brief as it is now. A reading still waiting out its
+         delay is read at once, so a search started straight after typing
+         asks about what was just written. */
+      function readingPending() {
+        return Boolean(readingTimer) || (initialized && !lastReading
+          && Boolean(doc.getElementById?.('brief-thesis')?.value));
+      }
+
+      function unappliedCues() {
+        return (lastReading?.cues || []).filter(cue => !cue.agrees);
+      }
+
+      async function pendingSuggestions() {
+        if (readingPending()) {
+          if (readingTimer) cancel(readingTimer);
+          readingTimer = null;
+          await readThesis();
+        }
+        return unappliedCues();
+      }
+
       async function applyAllCues() {
         const pending = (lastReading?.cues || [])
           .filter(cue => !cue.agrees)
@@ -1397,6 +1419,9 @@
         refreshReading: scheduleReading,
         applyCue,
         applyAllCues,
+        readingPending,
+        unappliedCues,
+        pendingSuggestions,
         useExample,
         dispose,
         load,
