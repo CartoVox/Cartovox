@@ -1,9 +1,49 @@
-CartoVox Delta V7 (v0.9.8) — in development
+CartoVox Delta V7 — 12 October 2026
 
-Delta V7 is the seventh Delta release. Everything below is new or fixed
-since Delta V6, which was shared with invited testers on 6 October 2026.
-This note grows as completed work lands, with each implementation section
-recorded here before Delta V7 is released.
+Delta V7 is the seventh Delta release, shared with invited testers on 12
+October 2026. Your Delta access code carries over, and 500 new codes join
+it. The licence is unchanged since Delta V6 (version 2.3). Everything below
+is new or fixed since Delta V6. Installers are available for Apple Silicon
+Macs, Windows x64 and Linux x64, and they are smaller again because the
+offline starter worlds are gone. Worlds made with Delta V6 open as they
+are. This build lays out water, lakes and climate differently, so the same
+seed rebuilt here gets different ground: Library's Update to this version
+rebuilds a world with this build when you choose to, keeping the old copy
+beside it.
+
+## Highlights
+
+- **Your brief wins over the planet type.** Create composes every world as
+  land shape, then planet type, then your brief, then Advanced. Warm, Cold,
+  Lush, Arid and the other graded choices move the world from where the
+  shape and planet put it, and each control's middle keeps the world's own
+  value. Describe says where every value came from.
+- **A chosen card keeps its promise.** Candidates are drawn from the same
+  settings their world is built from, and the built world is checked against
+  the card you chose. Every land shape checks for what makes it that shape,
+  Best brief match puts the safest matches first, and a Prefer box sits
+  beside Must have and Avoid.
+- **Lakes settle and rivers run downhill.** Lakes fill, spill and merge
+  hollow by hollow, rivers follow the actual ground, erosion follows real
+  catchments, and moisture is carried round the globe without losing water.
+- **Seasons belong to the place.** Climate follows the finished terrain and
+  is read at each place's own height; southern places have southern seasons,
+  Mediterranean means a dry summer, and monsoon winds turn with the seasons.
+- **A river through a lake is one river,** named above and below the lake
+  and ranked by its whole basin. Held passes are real cols on every road
+  over them.
+- **History and trade follow the ground.** Living History conserves food;
+  famine, migration and expansion follow places people can reach; goods cost
+  what their journey costs; every port has a sea lane.
+- **Countries, states and counties on the map.** Political divisions are
+  ready by default, with States and Counties as map layers.
+- **Play inside CartoVox.** A native tabletop with a GM desk, tokens, fog,
+  live sight, doors, turn order, dice and a player window.
+- **Make, a fifth workspace,** with three illustrated paths to a finished
+  piece: a playable region, maps in a chapter, or finished map artwork.
+- **Find any map layer from one place,** keep favourite layers, save named
+  map views and keep shortlists of places.
+- **Closing during a build asks first,** and no longer freezes the app.
 
 ## Interface and navigation
 
