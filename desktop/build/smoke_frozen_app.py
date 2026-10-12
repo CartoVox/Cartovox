@@ -85,8 +85,8 @@ def wait_for_start_url(
 
 
 #: The window key the frozen app was started with. An installed build
-#: serves its interface only to its own window (studio.py), so the smoke
-#: test presents the key the window would.
+#: serves its interface and its API only to its own window (studio.py), so
+#: the smoke test presents the key the window would on every request.
 WINDOW_KEY = ""
 
 
@@ -111,11 +111,11 @@ def expected_asset(relative: str, source: bytes) -> tuple:
 def fetch_json(base_url: str, relative: str, *, token: str | None = None,
                body: dict | None = None, timeout: float = 15.0) -> dict:
     data = None
-    headers = {}
+    headers = {"X-CartoVox-Window": WINDOW_KEY} if WINDOW_KEY else {}
     method = "GET"
     if body is not None:
         data = json.dumps(body).encode("utf-8")
-        headers = {"Content-Type": "application/json"}
+        headers["Content-Type"] = "application/json"
         method = "POST"
         if token:
             headers["X-Atlas-Session"] = token

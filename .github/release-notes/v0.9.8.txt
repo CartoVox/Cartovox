@@ -2304,3 +2304,8 @@ beside it.
 - The in-app tabletop correction passed host/navigation, desktop close and
   feature-preservation checks, plus 18 responsive browser journeys covering
   blank-canvas setup, in-app launch/resume, play and Child maps connections.
+- **The installer check presents the app's window key.** Delta V7's API asks
+  for the per-launch window key, and the packaged smoke test sent it only for
+  the interface's own files, so every installer's verification stopped at its
+  first API request. It now sends the key on every request, as the app's
+  window does.
