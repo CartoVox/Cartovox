@@ -96,5 +96,65 @@ class MoistureSolverTests(unittest.TestCase):
             by_id["climate.moisture_source_closure"]["status"], "pass")
 
 
+    def test_drift_provenance_and_separate_health_review(self):
+        climate = Climate(self.grid, self.cfg, self.elevation, self.land).run()
+        provenance = climate.moisture_provenance
+        terms = provenance["transport_drift"]
+        self.assertEqual(set(terms), {"advection", "eddy_mix", "grid_smooth"})
+        for term in terms.values():
+            self.assertGreaterEqual(term["gross_absolute_to_physical_source"] + 1e-12,
+                                    abs(term["signed_to_physical_source"]))
+        self.assertAlmostEqual(sum(t["signed_mm_year_equivalent"] for t in terms.values()),
+                               provenance["budget"]["numerical_transport_adjustment"], places=7)
+        provenance["transport_gross_absolute_to_physical_source"] = 0.2
+        health = build_simulation_health(self.grid, self.cfg,
+            elevation=self.elevation, land=self.land, climate=climate)
+        checks = {c["id"]: c for c in health["checks"]}
+        self.assertEqual(checks["climate.moisture_budget_closure"]["status"], "pass")
+        self.assertEqual(checks["climate.moisture_transport_drift"]["status"], "warning")
+        del provenance["transport_gross_absolute_to_physical_source"]
+        legacy = build_simulation_health(self.grid, self.cfg,
+            elevation=self.elevation, land=self.land, climate=climate)
+        self.assertNotIn("climate.moisture_transport_drift", {c["id"] for c in legacy["checks"]})
+
+    def test_eddy_default_offsets_and_local_long_wave_derivation(self):
+        from types import SimpleNamespace
+        for height, expected in ((720, [16, 8, 4, 2]), (360, [8, 4, 2, 1])):
+            offsets = []
+            grid = SimpleNamespace(h=height, radius_km=CONFIG.radius_km,
+                roll_x=lambda field, offset: offsets.append(offset) or field,
+                roll_y=lambda field, offset: field)
+            climate = Climate.__new__(Climate)
+            climate.g = grid
+            climate._eddy_mix(np.ones((1, 1), dtype=np.float32),
+                              CONFIG.eddy_mixing, CONFIG.eddy_length_km)
+            self.assertEqual(offsets[::2], expected)
+            dx = np.pi * CONFIG.radius_km * 1000 / height
+            strength = 1 - (1 - CONFIG.eddy_mixing) ** .25
+            kappa = strength * dx ** 2 * sum(o ** 2 for o in expected) / (4 * 30000)
+            self.assertAlmostEqual(kappa, 278650, delta=20)
+            offsets.clear()
+            # Python ties-to-even rounding is part of the existing stencil.
+            climate._eddy_mix(np.ones((1, 1), dtype=np.float32), .45, 2.5 * dx / 1000)
+            self.assertEqual(offsets[::2], [2, 1, 1, 1])
+
+    def test_real_eddy_operator_damps_a_long_wave_at_both_build_resolutions(self):
+        measured = []
+        for height in (720, 360):
+            grid = Grid(2 * height, height, CONFIG.radius_km)
+            wave = np.cos(2 * np.pi * np.arange(grid.w) / grid.w)
+            field = np.broadcast_to(1 + .1 * wave, (grid.h, grid.w)).copy()
+            climate = Climate.__new__(Climate)
+            climate.g = grid
+            result = climate._eddy_mix(field, CONFIG.eddy_mixing, CONFIG.eddy_length_km)
+            # Equatorial samples stay away from the polar boundary; extract
+            # Fourier amplitude from the actual operator, not its formula.
+            amplitude = np.dot(result[height // 2] - 1, wave) / np.dot(wave, wave)
+            kappa = -np.log(amplitude / .1) * (CONFIG.radius_km * 1000) ** 2 / 30000
+            self.assertAlmostEqual(kappa, 278650, delta=200)
+            measured.append(kappa)
+        self.assertAlmostEqual(measured[0], measured[1], delta=.1)
+
+
 if __name__ == "__main__":
     unittest.main()

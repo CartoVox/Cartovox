@@ -616,7 +616,13 @@ class Climate:
         starve and the whole landmass turns to desert. On a real planet most of
         the inland and poleward moisture flux is done by travelling storms,
         which a mean field cannot represent. This is that flux: a wide-stencil
-        mixing step with an atmospheric eddy diffusivity of order 2e6 m^2/s.
+        mixing step, not a calibrated atmospheric diffusivity. For equatorial
+        long waves each offset o contributes s*(o*dx)^2/(4*dt), where
+        s=1-(1-strength)^0.25, dx=pi*radius/height and dt=30000 s.
+        Defaults (6100 km radius, 420 km length, strength .45) give offsets
+        [16,8,4,2] at Full and [8,4,2,1] at Quick: about 2.7865e5 m^2/s
+        at either grid. Rounding, poles, short waves and the spherical stencil
+        preclude interpreting this local approximation as global calibration.
         """
         g = self.g
         cell_km = np.pi * g.radius_km / g.h
@@ -778,7 +784,11 @@ class Climate:
             "numerical_transport_adjustment": 0.0,
         }
 
-        def transport(operation):
+        for name in ("advection", "eddy_mix", "grid_smooth"):
+            budget[f"transport_{name}_signed"] = 0.0
+            budget[f"transport_{name}_gross_absolute"] = 0.0
+
+        def transport(operation, name):
             """Apply one existing q operation and advance diagnostic tracers."""
             nonlocal q, source_q
             q_before = self._area_total(q)
@@ -791,8 +801,10 @@ class Climate:
             }
             source_q = self._reconcile_moisture_sources(
                 q, source_q, before_totals)
-            budget["numerical_transport_adjustment"] += (
-                self._area_total(q) - q_before)
+            drift = self._area_total(q) - q_before
+            budget["numerical_transport_adjustment"] += drift
+            budget[f"transport_{name}_signed"] += drift
+            budget[f"transport_{name}_gross_absolute"] += abs(drift)
 
         # Static forcing terms
         # Orographic uplift responds to the mountain barrier the airflow
@@ -859,7 +871,7 @@ class Climate:
             # Humidity and its three source tracers follow the same flow.
             # Release the stencil before the rest of the moisture step; keeping
             # all six storm states would trade this saving for persistent RAM.
-            transport(advect)
+            transport(advect, "advection")
             del advect
 
             # Evaporation from the sea surface
@@ -917,8 +929,8 @@ class Climate:
             budget["recycled_evapotranspiration"] += self._area_total(returned)
 
             transport(lambda field: self._eddy_mix(
-                field, cfg.eddy_mixing, cfg.eddy_length_km))
-            transport(lambda field: g.smooth(field, passes=1, weight=0.10))
+                field, cfg.eddy_mixing, cfg.eddy_length_km), "eddy_mix")
+            transport(lambda field: g.smooth(field, passes=1, weight=0.10), "grid_smooth")
 
         budget["final_storage"] = self._area_total(q)
         budget["closure_residual"] = (
@@ -1190,6 +1202,18 @@ class Climate:
             + abs(annual_budget["recycled_evapotranspiration"])
             + abs(annual_budget["numerical_transport_adjustment"]),
             1e-12)
+        physical_source = (annual_budget["ocean_evaporation"]
+                           + annual_budget["recycled_evapotranspiration"])
+        transport_drift = {}
+        for name in ("advection", "eddy_mix", "grid_smooth"):
+            signed = annual_budget[f"transport_{name}_signed"]
+            gross = annual_budget[f"transport_{name}_gross_absolute"]
+            transport_drift[name] = {
+                "signed_mm_year_equivalent": equivalent[f"transport_{name}_signed"],
+                "gross_absolute_mm_year_equivalent": equivalent[f"transport_{name}_gross_absolute"],
+                "signed_to_physical_source": signed / max(physical_source, 1e-12),
+                "gross_absolute_to_physical_source": gross / max(physical_source, 1e-12),
+            }
         source_totals = {
             "ocean": self._area_total(self.precip_ocean_source_mm),
             "recycled": self._area_total(self.precip_recycled_source_mm),
@@ -1208,6 +1232,11 @@ class Climate:
             "closure_relative": round(
                 abs(annual_budget["closure_residual"]) / budget_scale, 12),
             "closure_tolerance_relative": 1e-8,
+            "closure_scope": "ledger consistency including measured numerical drift; not independent physical conservation",
+            "transport_drift": transport_drift,
+            "transport_drift_scope": "gross sums absolute global area-weighted change at each operation; local spatial cancellations remain possible",
+            "transport_gross_absolute_to_physical_source": sum(
+                item["gross_absolute_to_physical_source"] for item in transport_drift.values()),
             "source_share": {
                 key: round(value / total_source_rain, 8)
                 for key, value in source_totals.items()

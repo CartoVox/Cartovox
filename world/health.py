@@ -37,8 +37,9 @@ _ISSUE_TITLES = {
     "terrain.compact_inland_seas": "A large inland sea is unusually compact",
     "climate.nonnegative_precipitation": "Annual precipitation contains negative values",
     "climate.water_budget": "Global precipitation misses the configured water budget",
-    "climate.moisture_budget_closure": "Moisture accounting does not close",
+    "climate.moisture_budget_closure": "Moisture ledger is inconsistent",
     "climate.moisture_source_closure": "Rainfall source fields do not reproduce precipitation",
+    "climate.moisture_transport_drift": "Numerical moisture transport needs review",
     "climate.unresolved_moisture": "Wet regions rely heavily on unresolved moisture",
     "climate.temperature_range": "Surface temperature exceeds compact-model rails",
     "climate.ice_target": "Realized ice cover misses the requested target",
@@ -525,13 +526,25 @@ def _climate_checks(report: _Report, grid: Grid,
         report.add(
             "climate.moisture_budget_closure", "Climate",
             "error" if not np.isfinite(closure) or closure > tolerance else "pass",
-            "Moisture source, sink, storage, and numerical terms close",
-            f"The relative global closure residual is {closure:.3g} against a {tolerance:.0e} tolerance.",
+            "Moisture ledger is internally consistent",
+            f"The ledger residual is {closure:.3g} against {tolerance:.0e}; measured numerical drift is included, so this is not independent physical conservation.",
             evidence={"relative_residual": _json_number(closure, 12),
                       "tolerance": tolerance},
             suggested_action=(
                 "Inspect moisture_provenance.json and the transport accounting "
                 "before comparing rainfall source fractions."),
+        )
+
+    if "moisture_transport_gross_relative" in arrays:
+        drift = float(np.ravel(arrays["moisture_transport_gross_relative"])[0])
+        report.add(
+            "climate.moisture_transport_drift", "Climate",
+            "error" if not np.isfinite(drift) or drift < 0 else "warning" if drift > 0.05 else "pass",
+            "Numerical moisture transport drift is below the review threshold",
+            f"Gross absolute transport drift is {drift:.3g} of declared ocean plus recycled sources. The 5% review threshold is a reporting policy, not a calibrated physical tolerance; spatial cancellations remain possible.",
+            evidence={"gross_absolute_to_physical_source": _json_number(drift, 12),
+                      "review_threshold": 0.05},
+            suggested_action="Inspect signed and gross drift by operation in moisture_provenance.json before interpreting rainfall sources.",
         )
 
     if "temp_annual" in arrays:
@@ -1296,6 +1309,9 @@ def build_simulation_health(
         if "closure_relative" in provenance:
             fields.setdefault("moisture_budget_closure_relative", np.asarray(
                 [provenance["closure_relative"]], dtype=float))
+        if "transport_gross_absolute_to_physical_source" in provenance:
+            fields.setdefault("moisture_transport_gross_relative", np.asarray(
+                [provenance["transport_gross_absolute_to_physical_source"]], dtype=float))
     if hydrology is not None:
         for key in ("drainage_km2", "is_river", "lake", "salt_pan"):
             if hasattr(hydrology, key):
@@ -1579,6 +1595,9 @@ def build_saved_simulation_health(world_dir: str) -> Dict[str, Any]:
     if "closure_relative" in moisture:
         arrays["moisture_budget_closure_relative"] = np.asarray(
             [moisture["closure_relative"]], dtype=float)
+    if "transport_gross_absolute_to_physical_source" in moisture:
+        arrays["moisture_transport_gross_relative"] = np.asarray(
+            [moisture["transport_gross_absolute_to_physical_source"]], dtype=float)
     provenance = read_json(os.path.join(world_dir, "tectonic_provenance.json"), {}) or {}
     graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
     reaches = graph.get("river_reaches") if isinstance(graph, dict) else None

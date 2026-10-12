@@ -132,6 +132,10 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **Moisture accounting shows numerical drift.** Ledger closure is identified
+  as bookkeeping consistency. Signed and gross transport drift are recorded
+  by operation, with a separate review warning and explicit limits. The eddy
+  mixing explanation is corrected; measured solver arrays remain unchanged.
 - **The water-balance reading counts all water reaching the sea.** World
   health compared land runoff with discharge at each drainage basin's single
   mouth and converted it with an Earth year. It missed water entering the sea
