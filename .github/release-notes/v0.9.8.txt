@@ -1086,6 +1086,11 @@ recorded here before Delta V7 is released.
 
 ## Create
 
+- **A clearer first visit.** Describe identifies its pictures as preset
+  illustrations. Candidates opens with Ready to search, explains how the
+  brief is compared with measured geography, and says where earlier searches
+  remain available. Opening it does not start a search or add another search
+  button. Searches with conflicting checks still offer Review the brief.
 - **Every land shape checks for what makes it that shape.** Rifted, Drowned,
   Fjordland and Equatorial belt were judged as Balanced worlds, so most
   rifted candidates showed a 0% miss. A Rifted world now needs the one great
@@ -1930,6 +1935,12 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- **First-use Create guidance.** Focused controller and startup checks cover
+  one render owner, initialization without a search, and recovery after
+  conflicting checks. Desktop and laptop browser journeys check loaded
+  illustrations, the first Candidates visit, repeat searches and retained
+  search history in dark and light themes. The full release and native
+  packaging gates were not rerun for this change.
 - **Startup budget runs without a browser.** The default source gate measures
   eager JavaScript from parsed script tags, rejects missing or ambiguous
   assets, and shares the existing 3.2 MB ceiling with runtime browser checks.

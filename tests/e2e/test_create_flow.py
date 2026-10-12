@@ -181,6 +181,14 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     assert not page.locator("#btn-roll-similar").is_visible()
     assert not page.locator("#btn-toggle-shortlist-filters").is_visible()
     assert page.locator("#seed-grid button").count() == 0
+    assert page.locator('.brief-reading-preview-note').is_visible()
+    page.wait_for_function("() => document.getElementById('brief-reading-land-img').naturalWidth > 0")
+    page.locator('#create-step-candidates').click()
+    stage('candidates').wait_for(state='visible')
+    page.locator('#seed-grid .interaction-state-label').filter(has_text='Ready to search').wait_for(state='visible')
+    assert 'Nothing here yet' not in page.locator('#seed-grid').inner_text()
+    page.locator('#create-step-describe').click()
+    stage('describe').wait_for(state='visible')
 
     page.locator("#brief-thesis").fill(
         "A warm inner sea connects rival ports beneath a glaciated north.")

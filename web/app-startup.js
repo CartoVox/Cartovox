@@ -106,13 +106,8 @@
              beside them that was four next steps for an empty box (design audit,
              2026-10-02). Before there are results the search above is the one
              action here; variations and filters arrive with the results. */
-          const emptyGrid = actions.renderProductState(elements.seedGrid, {
-            kind: 'empty',
-            title: 'No worlds yet',
-            // The cost stands beside the search button, per depth; this says only
-            // the one thing that button cannot: that the answer is kept.
-            detail: 'Results stay here between visits.',
-          });
+          actions.renderSeedGrid([]);
+          const emptyGrid = elements.seedGrid.firstElementChild;
           /* The shape of what a search returns -- twelve worlds, each with a map
              and a fit against the brief -- drawn as empty slots rather than sample
              pictures, which would be candidates that are not candidates. */

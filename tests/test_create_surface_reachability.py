@@ -509,21 +509,17 @@ def test_the_answer_is_restored_rather_than_regenerated():
     assert 'thumbnail: null' in save
 
 
-def test_the_first_run_answer_carries_facts_not_instructions():
+def test_the_first_run_answer_uses_the_candidate_render_owner():
     result = run_workspace_boot_probe('await boot();return calls;')
-    empty = [call for call in result if call[0]=='empty']
-    assert empty == [['empty', 'candidates', {'kind': 'empty', 'title': 'No worlds yet',
-                                           'detail': 'Results stay here between visits.'}]]
+    assert ['renderSeedGrid', []] in result
+    assert not any(call[0] == 'empty' for call in result)
     assert 'data-time="25 s"' in INDEX
 
 
 def test_the_empty_state_points_at_the_search_instead_of_repeating_it():
     result = run_workspace_boot_probe('await boot();return calls;')
-    empty = next(call[2] for call in result if call[0]=='empty')
-    assert 'action' not in empty and 'routeElement' not in empty
-    html = next(call[2] for call in result if call[0]=='placeholder')
-    assert 'btn-primary' not in html and '<button' not in html
-    assert html.count('class="candidate-ghost"') == 12 and 'aria-hidden="true"' in html
+    assert not any(call[0] in {'empty', 'rollBatch'} for call in result)
+    assert sum(call == ['renderSeedGrid', []] for call in result) == 1
     css = (ROOT / 'web' / 'create-workspace.css').read_text(encoding='utf-8')
     rail = css.split(':not([data-create-results="true"]) .candidate-rail {', 1)[1].split('}', 1)[0]
     assert 'display: none' in rail

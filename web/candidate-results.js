@@ -46,7 +46,9 @@
       const pause = context.pause || (ms => new Promise(resolve => setTimeout(resolve, ms)));
 
       function init() {
+        if (initialized) return controller;
         initialized = true;
+        if (!currentWorlds().length && !state.searchResult) render();
         return controller;
       }
 
@@ -874,20 +876,21 @@
           const conflicts = state.searchResult?.search_contract?.conflicts || [];
           renderProductState(elements.seedGrid, {
             kind: 'empty',
+            label: !state.searchResult ? 'Ready to search' : 'Review search results',
             title: conflicts.length ? 'Two of your checks disagree'
               : !state.searchResult ? 'Find worlds for your story' : 'No world met every must-have',
             detail: conflicts.length ? conflicts.join(' ')
-              : !state.searchResult ? 'Choose a search depth above, then find 12 matches. Earlier searches stay available here.'
+              : !state.searchResult ? 'Search compares measured geography against your brief. Choose a depth above, then Search candidates. Earlier searches stay available here.'
                 : 'Loosen one must-have or search deeper.',
             recovery: conflicts.length ? 'Keep one exact count in Must have and remove any Avoid rule that forbids it.'
               : '',
-            action: {
+            action: state.searchResult ? {
               label: 'Review the brief',
               className: 'route-step',
               dataset: {
                 routeStep: 'explorer', routeElement: 'brief-must-have',
               },
-            },
+            } : null,
           });
           onChange();
           return [];

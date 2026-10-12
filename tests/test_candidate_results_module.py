@@ -54,6 +54,28 @@ def _run(script):
     return json.loads(result.stdout)
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_first_use_guidance_initializes_once_and_keeps_failed_search_recovery():
+    result = _run(f"""
+      const states=require({json.dumps((WEB / 'interaction-state.js').as_posix())});
+      const state={{candidateWorlds:[],candidateCuration:{{}},compareSeeds:new Set()}};
+      let renders=0;
+      const controller=candidateResults.create({{document,state,elements,escapeHtml,
+        fetch:()=>{{throw Error('Opening Candidates must not start a search');}},
+        renderProductState:(host,model)=>{{renders++;host.innerHTML=states.markup(model);}}}});
+      controller.init(); controller.init();
+      const initialMarkup=elements.seedGrid.innerHTML;
+      state.searchResult={{search_contract:{{conflicts:['Conflicting coast requirements']}}}};
+      controller.render();
+      process.stdout.write(JSON.stringify({{renders,first:initialMarkup,recovery:elements.seedGrid.innerHTML}}));
+    """)
+    assert result['renders'] == 2  # one init and one explicit result update
+    assert 'Ready to search' in result['first']
+    assert 'Nothing here yet' not in result['first'] and '<button' not in result['first']
+    assert 'Review the brief' in result['recovery']
+    assert 'Conflicting coast requirements' in result['recovery']
+
+
 def _candidate(seed, score, *, hostile=False):
     suffix = '\"><script>bad()</script>' if hostile else ''
     return {
