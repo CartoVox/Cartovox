@@ -451,6 +451,26 @@ def temperature_target_c(temperature: np.ndarray) -> np.ndarray:
     return -12.0 + t * 40.0
 
 
+def temperature_shift(base_temp, fields: Mapping[str, Any], land: np.ndarray,
+                      *, temp_steer: float = TEMP_STEER):
+    """The shift `apply_climate_intent` gives each cell's temperatures.
+
+    Returns ``(delta, steered)``: degrees per cell, and where an intent had
+    an opinion.
+    """
+    land = np.asarray(land, dtype=bool)
+    temperature = np.asarray(fields["temperature"], dtype=np.float64)
+    t_conf = np.asarray(fields["temperature_confidence"], dtype=np.float64)
+    base_temp = np.asarray(base_temp, dtype=np.float64)
+    has_t = ~np.isnan(temperature) & land
+    delta = np.zeros(base_temp.shape, dtype=np.float64)
+    if has_t.any():
+        target_t = temperature_target_c(np.where(has_t, temperature, 0.5))
+        raw_delta = (target_t - base_temp) * temp_steer * t_conf
+        delta = np.where(has_t, np.clip(raw_delta, -TEMP_LIMIT_C, TEMP_LIMIT_C), 0.0)
+    return delta, has_t
+
+
 def apply_climate_intent(climate, fields: Mapping[str, Any], land: np.ndarray,
                          *, precip_steer: float = PRECIP_STEER,
                          temp_steer: float = TEMP_STEER,
@@ -460,19 +480,36 @@ def apply_climate_intent(climate, fields: Mapping[str, Any], land: np.ndarray,
     One factor per cell scales every rainfall field; one delta per cell shifts
     every temperature field. Both fall to nothing where the map had no
     opinion. Returns what was done, in numbers the dossier can print.
+
+    ``fields`` may carry ``precip_target_mm``: rainfall a cell aims at in
+    place of what its moisture leaning implies (NaN where the leaning
+    stands). A placed desert uses it to aim under Köppen's dryness line
+    where it lies (`world.climate_zones`); a map's painted classes never do.
+    An aimed cell is pulled toward its aim in ratio rather than in
+    millimetres, so wet ground dries as surely as dry ground does: a linear
+    pull keeps a tenth of the solve at a zone's core and more on its soft
+    edge, which on cold, wet ground was still steppe.
     """
     land = np.asarray(land, dtype=bool)
     moisture = np.asarray(fields["moisture"], dtype=np.float64)
     m_conf = np.asarray(fields["moisture_confidence"], dtype=np.float64)
-    temperature = np.asarray(fields["temperature"], dtype=np.float64)
-    t_conf = np.asarray(fields["temperature_confidence"], dtype=np.float64)
 
     annual = np.asarray(climate.precip_annual, dtype=np.float64)
     has_m = ~np.isnan(moisture) & land
     factor = np.ones(annual.shape, dtype=np.float64)
     if has_m.any():
         target = moisture_target_mm(np.where(has_m, moisture, 0.5))
+        aimed = fields.get("precip_target_mm")
+        if aimed is not None:
+            aimed = np.asarray(aimed, dtype=np.float64)
+            target = np.where(np.isnan(aimed), target, aimed)
         blended = annual + (target - annual) * precip_steer * m_conf
+        if aimed is not None:
+            # Bone-dry ground has no ratio to scale and keeps the linear pull.
+            by_ratio = has_m & ~np.isnan(aimed) & (annual > 1e-6)
+            ratio = np.maximum(target, 0.0) / np.maximum(annual, 1e-6)
+            blended = np.where(by_ratio, annual * np.power(ratio, precip_steer * m_conf),
+                               blended)
         raw = np.where(annual > 1e-6, blended / np.maximum(annual, 1e-6),
                        np.where(blended > 0, 1e6, 1.0))
         factor = np.where(has_m, np.maximum(raw, precip_floor), 1.0)
@@ -486,13 +523,8 @@ def apply_climate_intent(climate, fields: Mapping[str, Any], land: np.ndarray,
         # its coast should not be a step.
         factor = np.where(land, factor, 1.0)
 
-    base_temp = np.asarray(climate.temp_annual, dtype=np.float64)
-    has_t = ~np.isnan(temperature) & land
-    delta = np.zeros(base_temp.shape, dtype=np.float64)
-    if has_t.any():
-        target_t = temperature_target_c(np.where(has_t, temperature, 0.5))
-        raw_delta = (target_t - base_temp) * temp_steer * t_conf
-        delta = np.where(has_t, np.clip(raw_delta, -TEMP_LIMIT_C, TEMP_LIMIT_C), 0.0)
+    delta, has_t = temperature_shift(climate.temp_annual, fields, land,
+                                     temp_steer=temp_steer)
 
     changed_precip = bool(np.any(factor != 1.0))
     changed_temp = bool(np.any(delta != 0.0))

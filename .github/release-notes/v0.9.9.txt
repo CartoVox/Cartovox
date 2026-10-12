@@ -98,6 +98,23 @@ drawn worlds with rivers too.
   - If you press Search candidates before applying what CartoVox read in
     your description, it asks whether to apply those suggestions first or
     search without them, and lists each one.
+- **A desert you place is a desert on a cool or wet continent too.** A
+  placed desert was steered toward 150 mm of rain a year wherever it lay.
+  That is desert in warm country, but below about 8 °C it is steppe or even
+  green, and a tenth of the original rain always stayed, so a desert placed
+  on a continent near a pole hardly showed: on 32 test cards of "a large
+  desert in the center of the continent", 7 had less than 15% of the zone
+  as desert, and two of the worlds built from them held 9% and 6%. A
+  placed desert now aims well under the dryness line the biome map draws
+  deserts by, where it lies, is drawn toward it in proportion so wet
+  ground dries as surely as dry ground, and never adds rain to ground that
+  is already drier. Dry country aims at the middle of the steppe band the
+  same way. On the same cards every desert covers 82–98% of its zone, and
+  those two worlds now hold 94% and 89%; a card's check asks for at least
+  60%. A region you describe as desert or dry follows the same rule.
+  Worlds without a placed desert or dry country build exactly as before; a
+  world with one comes out drier there when you rebuild it or take Update
+  to this version.
 
 ## Opening Delta V6 worlds
 

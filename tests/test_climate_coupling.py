@@ -106,7 +106,7 @@ def test_drainage_repair_alone_reconciles_climate_without_erosion(tmp_path, monk
 
 
 def test_author_desert_zone_is_reapplied_once_to_the_final_solve(tmp_path):
-    from world.climate_zones import apply_zones
+    from world.climate_zones import apply_zones, reference_anchors, rotate_anchors
     zones = [{"climate": "desert", "where": "centre", "size": "large"}]
     (tmp_path / "world_brief.json").write_text(json.dumps({"climate_zones": zones}))
     ctx = context(tmp_path)
@@ -114,7 +114,12 @@ def test_author_desert_zone_is_reapplied_once_to_the_final_solve(tmp_path):
     reference = Climate(ctx.grid, ctx.cfg, terrain.elev, terrain.land,
                         orbital_state=terrain.clim.orbital_state).run()
     unsteered = reference.precip_annual.copy()
-    apply_zones(reference, ctx.grid, terrain.land, zones, seed=ctx.cfg.seed)
+    # Laid where the card laid it: resolved on the reference structure and
+    # turned by this world's seam shift, as the build lays it.
+    anchors = rotate_anchors(reference_anchors(ctx.cfg, zones, seed=ctx.cfg.seed),
+                             terrain.seam_shift * 360.0 / ctx.grid.w)
+    apply_zones(reference, ctx.grid, terrain.land, zones, cfg=ctx.cfg, seed=ctx.cfg.seed,
+                anchors=anchors)
     assert np.max(np.abs(unsteered - reference.precip_annual)) > 100
     np.testing.assert_array_equal(reference.precip_annual, terrain.clim.precip_annual)
     np.testing.assert_array_equal(reference.temp_annual, terrain.clim.temp_annual)
@@ -179,7 +184,7 @@ def test_described_sand_temperature_is_reapplied_without_accumulating_twice(tmp_
     reference = Climate(ctx.grid, ctx.cfg, terrain.elev, terrain.land,
                         orbital_state=terrain.clim.orbital_state).run()
     masks, climates = region_briefs.climate_masks(ctx.grid, regions)
-    climate_zones.apply_zones(reference, ctx.grid, terrain.land, [], masks=masks,
+    climate_zones.apply_zones(reference, ctx.grid, terrain.land, [], cfg=ctx.cfg, masks=masks,
                               mask_climates=climates, seed=ctx.seed)
     response = desert_ground.apply_air_temperature(reference, ctx.grid, ctx.cfg, terrain.land, regions)
     assert response["applied"]

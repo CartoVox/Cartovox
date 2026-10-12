@@ -16,6 +16,9 @@ it place the zone alike -- and applied to the solved climate the same way an
 imported map's painted classes are: rainfall and temperature are blended
 most of the way toward what the climate implies, with a soft edge, so the
 winds, the rain shadows and the rivers that follow are still the model's.
+A desert's rainfall is aimed under Köppen's dryness line where it lies, the
+line the biome map draws deserts by, so it is a desert on a cool continent
+as well as a hot one.
 
 A region described after the world is built ("desert" written in a drawn
 circle) becomes a zone with the drawn shape instead of a resolved place.
@@ -32,8 +35,8 @@ import numpy as np
 #: What each climate asks of the ground, on the same 0..1 scales the map
 #: reader uses for painted classes (see `world.map_intent`).
 ZONE_CLIMATES: Dict[str, Dict[str, Any]] = {
-    "desert": {"moisture": 0.0, "label": "desert"},
-    "dry": {"moisture": 0.2, "label": "dry steppe"},
+    "desert": {"moisture": 0.0, "aridity": 0.25, "label": "desert"},
+    "dry": {"moisture": 0.2, "aridity": 0.75, "label": "dry steppe"},
     "wet": {"moisture": 0.95, "label": "wet, green country"},
     "cold": {"temperature": 0.1, "label": "cold country"},
     "warm": {"temperature": 0.85, "label": "warm country"},
@@ -59,6 +62,21 @@ TEMP_STEER = 0.8
 #: class floor (40% of the solved rain) keeps a forest-green map honest and
 #: would stop a desert at steppe.
 PRECIP_FLOOR = 0.05
+#: Köppen's aridity (rain over his dryness line, `biomes.classify`) below
+#: which ground is desert. A desert or dry zone aims at a share of that line
+#: (``aridity`` in `ZONE_CLIMATES`) where the rainfall its moisture implies
+#: would not reach it: 150 mm is a desert only where the line is above
+#: 300 mm, about 8 °C and warmer, so on a cool continent a placed desert
+#: came out steppe or green (7 of 32 cards under 15% desert, 2026-10-12).
+#: Each cell aims at the drier of the two: a quarter of the line for a
+#: desert, well under 0.5, and three quarters for dry country, the middle
+#: of the steppe band. A desert never adds rain: ground already drier than
+#: its aim keeps the rain it had. The aim is approached in ratio, not in
+#: millimetres (`map_intent.apply_climate_intent`): pulled linearly, the
+#: tenth of the solve left at the core and the more left on the soft edge
+#: kept cold, wet ground steppe, and a desert on a wet southern continent
+#: was a quarter desert where the ratio makes it four fifths.
+DESERT_LINE = 0.5
 
 
 def normalise_zone(raw: Any) -> Optional[Dict[str, Any]]:
@@ -279,6 +297,7 @@ def zone_fields(grid, land: np.ndarray, zones: Sequence[Mapping[str, Any]],
     shape = land.shape
     moisture = np.full(shape, np.nan)
     moisture_conf = np.zeros(shape)
+    aim = np.full(shape, np.nan)
     temperature = np.full(shape, np.nan)
     temperature_conf = np.zeros(shape)
     placed: List[Dict[str, Any]] = []
@@ -292,6 +311,8 @@ def zone_fields(grid, land: np.ndarray, zones: Sequence[Mapping[str, Any]],
                 continue
             stronger = confidence > conf
             field[stronger] = spec[key]
+            if key == "moisture":
+                aim[stronger] = spec.get("aridity", np.nan)
             conf[stronger] = confidence[stronger]
 
     noise = PortableNoise(int(seed) & 0x7FFFFFFF)
@@ -343,6 +364,7 @@ def zone_fields(grid, land: np.ndarray, zones: Sequence[Mapping[str, Any]],
         placed.append({"climate": climate, "where": "drawn",
                        "land_km2": round(float(grid.cell_area_km2[mask & land].sum()), 0)})
     return {"moisture": moisture, "moisture_confidence": moisture_conf,
+            "aridity_aim": aim,
             "temperature": temperature, "temperature_confidence": temperature_conf,
             "placed": placed,
             "confidence": each or [np.zeros(shape) for _zone in zones]}
@@ -353,23 +375,51 @@ def _smooth(x):
     return t * t * (3.0 - 2.0 * t)
 
 
+def dryness_targets(cfg, climate, fields: Mapping[str, Any], land) -> Optional[np.ndarray]:
+    """The rainfall each desert or dry cell aims at; NaN elsewhere, or None.
+
+    Köppen's line is read as the biome map reads it (`biomes.classify`), at
+    the temperature the zones themselves leave (a cold zone over a desert
+    lowers the line too).
+    """
+    from .biomes import koppen_offset
+    from .map_intent import moisture_target_mm, temperature_shift
+    land = np.asarray(land, dtype=bool)
+    aim = np.asarray(fields["aridity_aim"], dtype=np.float64)
+    has = ~np.isnan(aim) & land
+    if not has.any():
+        return None
+    shift, _steered = temperature_shift(climate.temp_annual, fields, land,
+                                        temp_steer=TEMP_STEER)
+    temp = np.asarray(climate.temp_annual, dtype=np.float64) + shift
+    line = np.maximum(20.0 * temp + koppen_offset(cfg, climate), 60.0)
+    target = np.minimum(moisture_target_mm(np.where(has, fields["moisture"], 0.5)),
+                        np.where(has, aim, 0.0) * line)
+    annual = np.asarray(climate.precip_annual, dtype=np.float64)
+    target = np.where(aim < DESERT_LINE, np.minimum(target, annual), target)
+    return np.where(has, target, np.nan)
+
+
 def apply_zones(climate, grid, land, zones: Sequence[Mapping[str, Any]], *,
-                masks: Sequence[np.ndarray] = (),
+                cfg, masks: Sequence[np.ndarray] = (),
                 mask_climates: Sequence[str] = (),
                 seed: int = 0,
                 anchors: Optional[Sequence[Mapping[str, Any]]] = None
                 ) -> Optional[Dict[str, Any]]:
     """Steer the solved climate toward the zones; None if there are none.
 
-    ``anchors`` are the zones resolved on the reference structure and turned
-    into this map's frame (:func:`reference_anchors`), so the card and the
-    build lay each zone in one place.
+    ``cfg`` is the world's configuration: Köppen's seasonal allowance, which
+    a desert's rainfall is aimed under (:func:`dryness_targets`). ``anchors``
+    are the zones resolved on the reference structure and turned into this
+    map's frame (:func:`reference_anchors`), so the card and the build lay
+    each zone in one place.
     """
     if not zones and not len(masks):
         return None
     from .map_intent import apply_climate_intent
     fields = zone_fields(grid, land, zones, masks=masks,
                          mask_climates=mask_climates, seed=seed, anchors=anchors)
+    fields["precip_target_mm"] = dryness_targets(cfg, climate, fields, land)
     report = apply_climate_intent(
         climate, fields, land, precip_steer=PRECIP_STEER,
         temp_steer=TEMP_STEER, precip_floor=PRECIP_FLOOR)
@@ -395,21 +445,21 @@ def apply_zones(climate, grid, land, zones: Sequence[Mapping[str, Any]], *,
 #: below -3 °C, Köppen's line for snowy winters.
 #:
 #: The floors are measured (2026-10-12, large zones on the Balanced shape,
-#: 240 x 120 cards): a placed desert's share was 23-88% of its zone on 19 of
-#: 26 seeds and under 15% on the other 7, so at 25% three cards in four pass.
-#: Twelve of those seeds built at Quick passed on ten builds; card and build
-#: agreed on eleven, their shares 5.6 points apart at the median (correlation
-#: 0.90, the build 2.3 points drier on average); laying the zone where the
-#: card laid it (:func:`reference_anchors`) then took six seeds from 10.1
-#: points apart on average to 4.5, and from five agreeing to six. The seeds
-#: that fail are a desert placed on a cool continent, where the 150 mm a
-#: placed desert is steered to is still too wet for Köppen's test: the check
-#: says so rather than pass a zone that is not a desert. A placed dry zone
-#: passed 12 of 14 cards at 25%, cold 12 of 14 at 30%, wet all 14 at 60%.
-#: Warm is not proposed by any phrase yet.
+#: 240 x 120 cards, seeds 1-23 and nine others), since a desert and dry
+#: country aim under Köppen's line where they lie (`DESERT_LINE`): a placed
+#: desert was 82-98% of its zone on all 32 cards (median 93%), dry country
+#: 79-100% steppe or desert. Seventeen desert and eight dry seeds built at
+#: Quick held 71-95% and 74-95%, the zone laid where the card laid it
+#: (:func:`reference_anchors`); card and build were 5.3 points apart at the
+#: median for a desert (the build 5.2 points wetter on average) and at most
+#: 16.4, so at 60% every card passes with room for its build. Before the
+#: aim, 7 of 32 cards were under 15% and the same builds held 1-81% (median
+#: 43%): a desert on a cool continent was steered to 150 mm, which there is
+#: steppe. Cold passed 12 of 14 cards at 30%, wet all 14 at 60%. Warm is not
+#: proposed by any phrase yet.
 ZONE_TESTS: Dict[str, Dict[str, Any]] = {
-    "desert": {"is": "desert", "floor": 25, "ceiling": 25},
-    "dry": {"is": "steppe or desert", "floor": 25, "ceiling": 40},
+    "desert": {"is": "desert", "floor": 60, "ceiling": 25},
+    "dry": {"is": "steppe or desert", "floor": 60, "ceiling": 40},
     "wet": {"is": "neither steppe nor desert", "floor": 60, "ceiling": 40},
     "cold": {"is": "frozen in winter", "floor": 30, "ceiling": 30},
     "warm": {"is": "warm all year", "floor": 50, "ceiling": 30},

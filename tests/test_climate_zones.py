@@ -15,8 +15,10 @@ from types import SimpleNamespace
 import numpy as np
 
 from world import region_briefs
+from world.biomes import koppen_offset
 from world.brief import normalize_brief, read_thesis
 from world.climate_zones import apply_zones, describe_zone, zone_fields
+from world.config import CONFIG
 from world.sphere import Grid
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -93,11 +95,65 @@ def test_applying_a_desert_dries_its_ground_and_nothing_else():
                               temp_annual=np.full(land.shape, 18.0),
                               seasons={})
     report = apply_zones(climate, grid, land, [
-        {"climate": "desert", "where": "centre", "size": "large"}])
+        {"climate": "desert", "where": "centre", "size": "large"}], cfg=CONFIG)
     assert report["applied"]
     assert climate.precip_annual[45, 90] < 250.0     # a desert, not a steppe
     assert climate.precip_annual[5, 5] == 900.0      # the sea is the model's
     assert climate.precip_annual[22, 42] > 600.0     # the far coast barely moves
+
+
+def _steered(zone, temp_c, rain_mm):
+    """A uniform climate with ``zone`` applied, and Köppen's aridity after."""
+    grid, land = _continent()
+    climate = SimpleNamespace(precip_annual=np.full(land.shape, float(rain_mm)),
+                              temp_annual=np.full(land.shape, float(temp_c)),
+                              precip_warm_half_share=np.full(land.shape, 0.5),
+                              seasons={})
+    apply_zones(climate, grid, land, [{"climate": zone, "where": "centre",
+                                       "size": "large"}], cfg=CONFIG)
+    line = np.maximum(20.0 * climate.temp_annual + koppen_offset(CONFIG, climate), 60.0)
+    return climate, climate.precip_annual / line
+
+
+def test_a_desert_on_a_cool_continent_is_a_desert_by_the_biome_maps_own_test():
+    # At 0 °C Köppen's line is 140 mm on evenly watered ground, so the
+    # 150 mm a desert used to be steered to came out at 165 mm: humid.
+    climate, aridity = _steered("desert", 0.0, 300.0)
+    assert aridity[45, 90] < 0.5
+    assert climate.precip_annual[45, 90] < 0.5 * 140.0
+    # Pulled in ratio, wet cold ground dries too: a linear pull kept a tenth
+    # of 600 mm, 60 mm, and came out at 92 mm, steppe.
+    wet, wet_aridity = _steered("desert", 0.0, 600.0)
+    assert wet_aridity[45, 90] < 0.5
+    # On hot ground the line is far above 150 mm, and a desert still aims there.
+    hot, hot_aridity = _steered("desert", 24.0, 900.0)
+    assert hot_aridity[45, 90] < 0.5
+    assert 150.0 < hot.precip_annual[45, 90] < 250.0
+
+
+def test_a_painted_map_is_still_pulled_in_millimetres():
+    from world.map_intent import apply_climate_intent
+    land = np.ones((4, 4), bool)
+    climate = SimpleNamespace(precip_annual=np.full((4, 4), 900.0),
+                              temp_annual=np.full((4, 4), 10.0), seasons={})
+    apply_climate_intent(climate, {"moisture": np.zeros((4, 4)),
+                                   "moisture_confidence": np.ones((4, 4)),
+                                   "temperature": np.full((4, 4), np.nan),
+                                   "temperature_confidence": np.zeros((4, 4))},
+                         land, precip_steer=0.9, precip_floor=0.05)
+    np.testing.assert_allclose(climate.precip_annual, 900.0 + (150.0 - 900.0) * 0.9)
+
+
+def test_a_desert_never_adds_rain_to_ground_already_drier():
+    climate, aridity = _steered("desert", 24.0, 60.0)
+    np.testing.assert_array_equal(climate.precip_annual, np.full((90, 180), 60.0))
+    assert aridity[45, 90] < 0.5
+
+
+def test_dry_country_aims_at_the_middle_of_the_steppe_band_wherever_it_lies():
+    for temp_c, rain in ((-4.0, 150.0), (8.0, 700.0), (22.0, 1200.0)):
+        _climate, aridity = _steered("dry", temp_c, rain)
+        assert 0.5 <= aridity[45, 90] < 1.0, (temp_c, aridity[45, 90])
 
 
 def test_a_described_region_can_name_a_climate_or_seal_its_ground():

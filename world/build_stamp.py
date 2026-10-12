@@ -56,7 +56,11 @@ from typing import Any, Dict, Mapping, Optional
 #:       land routes on actual ground; no 1 cm minimum pools or uphill rivers.
 #: 11 -- Delta V7: moisture advection and mixing conserve spherical column
 #:       amounts locally, including source tracers and rainfall smoothing.
-GENERATOR_EPOCH = 11
+#: 12 -- Delta V8: placed desert and dry climates aim under Köppen's dryness
+#:       line where they lie and are pulled toward it in ratio, so a desert
+#:       on a cool or wet continent is a desert; a placed desert never adds
+#:       rain. Worlds without one are unchanged.
+GENERATOR_EPOCH = 12
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -99,6 +103,8 @@ GENERATOR_CHANGES = (
      "Lakes settle hollow by hollow and rivers run downhill; rebuilding may remove tiny lakes and move rivers and ecology."),
     (11, "Delta V7",
      "Moisture transport conserves column amounts locally; rebuilding may change rainfall, lakes, rivers, biomes and settlement placement."),
+    (12, "Delta V8",
+     "Placed deserts and dry country come out drier on cool continents; rebuilding may change rainfall, rivers and biomes there."),
 )
 
 

@@ -1088,7 +1088,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         # centre of the continent") and in the words of a described region
         # ("desert" written inside a drawn circle).
         climate_zone_report = apply_zones(
-            clim, grid, land, authored_climate_zones, masks=_masks,
+            clim, grid, land, authored_climate_zones, cfg=cfg, masks=_masks,
             mask_climates=_mask_climates, seed=cfg.seed,
             anchors=authored_zone_anchors)
         if climate_zone_report:
