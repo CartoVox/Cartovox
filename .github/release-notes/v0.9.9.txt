@@ -33,6 +33,14 @@ This note grows as the work lands.
   hydrology.remaining_basins". The lake that gathers at the planet's lowest
   point is now accepted as the world's final water body.
 
+## Opening Delta V6 worlds
+
+- **Fixed: opening a Delta V6 world for the first time could fail.** A
+  world from Delta V6 gains its states and counties when it first opens, and
+  the map panel and a rename can ask for them at the same moment. Two of
+  those writes collided, the world answered with a server error, and a
+  rename made just then could be lost. Each write now finishes safely.
+
 ## Editing a built world
 
 - **Fixed: removing a river no longer stops the world rebuilding.** After a
