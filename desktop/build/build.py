@@ -164,6 +164,32 @@ def verify_frozen_linux_python(output: Path) -> Path:
     return expected[0]
 
 
+def verify_frozen_linux_system_libraries(output: Path) -> Path:
+    """The Linux bundle leaves the graphics, font and runtime stack to the system.
+
+    A host copy of libstdc++, libgbm, fontconfig or their kin in ``_internal``
+    is found before the system's by everything loaded into the process,
+    including the system's own Mesa -- which is how Delta V7 lost EGL and GLX
+    on a current Arch desktop. ``cartovox.spec`` leaves them out; this is the
+    check that it did, and that nothing copied in afterwards put one back.
+    """
+    from desktop.build.linux_system_libraries import bundled_system_libraries
+
+    internal = Path(output).parent / "_internal"
+    if not internal.is_dir():
+        raise RuntimeError(
+            f"Frozen Linux library verification failed: no bundle at {internal}")
+    found = bundled_system_libraries(internal)
+    if found:
+        raise RuntimeError(
+            "Frozen Linux library verification failed: the bundle carries "
+            "libraries that must come from the system it runs on, where they "
+            "shadow the copies the system's graphics and font stack need: "
+            + ", ".join(found)
+        )
+    return internal
+
+
 def _bundle_root(output: Path) -> Path:
     output = Path(output)
     if output.suffix.lower() == ".app":
@@ -642,6 +668,7 @@ def freeze() -> Path:
         verify_frozen_macos_floor(output)
     if sys.platform.startswith("linux"):
         verify_frozen_linux_python(output)
+        verify_frozen_linux_system_libraries(output)
     return output
 
 
@@ -807,6 +834,7 @@ def _linux_installer() -> Path:
     if not executable.is_file():
         raise FileNotFoundError(f"Build the application first: {executable}")
     verify_frozen_linux_python(executable)
+    verify_frozen_linux_system_libraries(executable)
     dpkg_deb = shutil.which("dpkg-deb")
     if not dpkg_deb:
         raise RuntimeError("dpkg-deb is required to build the Linux installer")
@@ -864,6 +892,9 @@ def _linux_portable() -> Path:
     if not executable.is_file():
         raise FileNotFoundError(f"Build the application first: {executable}")
     verify_frozen_linux_python(executable)
+    # Again here: build_linux_portable.sh copies the xcb-util libraries into
+    # the freeze between the two build.py runs.
+    verify_frozen_linux_system_libraries(executable)
     release_arch, _package_arch = linux_architecture_tags()
     bundle_name = (
         f"{installer_stem()}-Linux-{release_arch}-"

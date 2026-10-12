@@ -117,6 +117,29 @@ analysis = Analysis(
     optimize=1,
 )
 
+BINARIES = analysis.binaries
+DATAS = analysis.datas
+if IS_LINUX:
+    # The build host's graphics, font, C++ runtime and session libraries
+    # must not ship: from `_internal` they shadow the copies the system's
+    # Mesa and fontconfig were built against (desktop/build/
+    # linux_system_libraries.py). Loaded by path because `desktop` resolves
+    # to the staging copy here, which carries no build machinery.
+    import importlib.util
+
+    _location = DESKTOP / "build" / "linux_system_libraries.py"
+    _loader = importlib.util.spec_from_file_location(
+        "cartovox_linux_system_libraries", _location)
+    _system_libraries = importlib.util.module_from_spec(_loader)
+    _loader.loader.exec_module(_system_libraries)
+    BINARIES, _dropped_binaries = _system_libraries.drop_system_libraries(BINARIES)
+    DATAS, _dropped_datas = _system_libraries.drop_system_libraries(DATAS)
+    print(
+        "Left to the system: " + ", ".join(sorted(
+            Path(entry[0]).name for entry in _dropped_binaries + _dropped_datas)),
+        flush=True,
+    )
+
 pyz = PYZ(analysis.pure)
 
 executable = EXE(
@@ -141,8 +164,8 @@ executable = EXE(
 
 collection = COLLECT(
     executable,
-    analysis.binaries,
-    analysis.datas,
+    BINARIES,
+    DATAS,
     strip=False,
     upx=False,
     upx_exclude=[],

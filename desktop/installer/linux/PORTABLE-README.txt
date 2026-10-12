@@ -22,9 +22,14 @@ System requirements
 -------------------
 
 - 64-bit x86 Linux with glibc @GLIBC_BASELINE@ or newer
-- X11/XCB, libxkbcommon, fontconfig, FreeType, D-Bus, OpenGL/EGL, and the usual
-  desktop graphics libraries
+- X11/XCB, libxkbcommon, fontconfig, FreeType, D-Bus, GLib, OpenGL/EGL with
+  Mesa's GBM (or your GPU driver's equivalent), the GCC C++ runtime (GCC 8 or
+  newer), and the usual desktop graphics libraries
 - Enough free memory and disk space for the selected world resolution
+
+CartoVox uses your system's own graphics, font, C++ runtime and desktop
+libraries rather than carrying copies of them, so that they always match your
+graphics driver and font configuration.
 
 Slackware package names do not match Debian dependency names exactly. If the
 runtime check reports a missing library, install the corresponding official
