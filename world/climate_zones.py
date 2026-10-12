@@ -259,11 +259,23 @@ def apply_zones(climate, grid, land, zones: Sequence[Mapping[str, Any]], *,
 #: Desert and dry use the dryness test the biome map is drawn with (Köppen's
 #: aridity below 0.5 is desert, below 1 steppe); cold is a coldest season
 #: below -3 °C, Köppen's line for snowy winters.
+#:
+#: The floors are measured (2026-10-12, large zones on the Balanced shape,
+#: 240 x 120 cards): a placed desert's share was 23-88% of its zone on 19 of
+#: 26 seeds and under 15% on the other 7, so at 25% three cards in four pass.
+#: Twelve of those seeds built at Quick passed on ten builds; card and build
+#: agreed on eleven, their shares 5.6 points apart at the median (correlation
+#: 0.90, the build 2.3 points drier on average). The seeds that fail are a
+#: desert placed on a cool continent, where the 150 mm a placed desert is
+#: steered to is still too wet for Köppen's test: the check says so rather
+#: than pass a zone that is not a desert. A placed dry zone passed 12 of 14
+#: cards at 25%, cold 12 of 14 at 30%, wet all 14 at 60%. Warm is not
+#: proposed by any phrase yet.
 ZONE_TESTS: Dict[str, Dict[str, Any]] = {
-    "desert": {"is": "desert", "floor": 50, "ceiling": 25},
-    "dry": {"is": "steppe or desert", "floor": 60, "ceiling": 40},
+    "desert": {"is": "desert", "floor": 25, "ceiling": 25},
+    "dry": {"is": "steppe or desert", "floor": 25, "ceiling": 40},
     "wet": {"is": "neither steppe nor desert", "floor": 60, "ceiling": 40},
-    "cold": {"is": "frozen in winter", "floor": 50, "ceiling": 30},
+    "cold": {"is": "frozen in winter", "floor": 30, "ceiling": 30},
     "warm": {"is": "warm all year", "floor": 50, "ceiling": 30},
 }
 #: The part of a zone its check measures: where its confidence is over half,

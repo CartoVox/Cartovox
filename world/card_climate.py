@@ -43,14 +43,17 @@ _TEMP_FIELDS = ("temp_annual", "temp_warmest", "temp_coldest")
 
 #: What each placed climate is drawn as on a card: its biome's colour.
 TINTS = {
-    "desert": (232, 202, 132),     # biomes: Subtropical desert
+    "desert": (234, 192, 112),
     "dry": (206, 190, 128),
     "wet": (64, 128, 70),
     "cold": (214, 222, 230),
     "warm": (214, 168, 104),
 }
+#: Desert is stippled as a map draws dunes, so it reads as sand beside the
+#: relief's own tan uplands.
+STIPPLE = {"desert": (192, 142, 72), "dry": (170, 152, 96)}
 #: How strongly a placed climate is drawn at its core.
-TINT_ALPHA = 0.72
+TINT_ALPHA = 0.85
 
 
 def _edges(source: int, target: int) -> np.ndarray:
@@ -162,6 +165,8 @@ def card_zones(cfg, grid, elevation: np.ndarray, land: np.ndarray, *,
         cores = zone_fields(grid, land, list(applied), seed=int(seed))["confidence"]
         colour = np.zeros(land.shape + (3,))
         alpha = np.zeros(land.shape)
+        rows, cols = np.indices(land.shape)
+        dots = ((rows + 2 * cols) % 4 == 0) & (rows % 2 == 0)
         for zone, confidence in zip(applied, cores):
             holds = climate_holds(zone["climate"], aridity=dryness,
                                   temp_annual=climate.temp_annual,
@@ -169,6 +174,9 @@ def card_zones(cfg, grid, elevation: np.ndarray, land: np.ndarray, *,
             strength = np.where(holds & land, confidence, 0.0) * TINT_ALPHA
             stronger = strength > alpha
             colour[stronger] = TINTS[zone["climate"]]
+            stipple = STIPPLE.get(zone["climate"])
+            if stipple is not None:
+                colour[stronger & dots] = stipple
             alpha[stronger] = strength[stronger]
         tint = (colour, alpha) if alpha.any() else None
     return {"metrics": metrics, "tint": tint, "report": report}
@@ -181,7 +189,10 @@ def paint(image, tint: Optional[tuple]):
     from PIL import Image
     colour, alpha = tint
     pixels = np.asarray(image.convert("RGB"), dtype=np.float64)
-    # Keep the relief's light and shade under the colour.
-    shade = np.clip(pixels.mean(axis=-1, keepdims=True) / 165.0, 0.62, 1.22)
+    # Keep the relief's light and shade under the colour, around the zone's
+    # own middle tone, so a lowland desert reads as sand and not as olive.
+    light = pixels.mean(axis=-1, keepdims=True)
+    middle = float(np.median(light[alpha > 0])) if (alpha > 0).any() else 1.0
+    shade = np.clip(light / max(middle, 1.0), 0.72, 1.18)
     painted = pixels * (1.0 - alpha[..., None]) + colour * shade * alpha[..., None]
     return Image.fromarray(np.clip(painted, 0, 255).astype(np.uint8), mode="RGB")
