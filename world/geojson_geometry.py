@@ -14,7 +14,9 @@ OpenStreetMap exports say it: ``kind``, ``type``, ``category``, ``class``,
 ``name``, ``title`` or ``label``. A line that says neither river nor road, or
 a point with no name, is counted and left out rather than guessed at.
 Coordinates are GeoJSON's own ``[longitude, latitude]``, which is what the
-drawn records hold.
+drawn records hold. A file whose legacy ``crs`` member names Web Mercator or a
+UTM zone is turned back into degrees first (world/crs.py), the same way the
+land mask beside it is.
 """
 
 from __future__ import annotations
@@ -183,7 +185,15 @@ def _outer_ring(geometry: Mapping[str, Any]) -> List[Any]:
 
 
 def read(document: Any) -> Dict[str, Any]:
-    """Drawn-canvas geometry from a parsed GeoJSON document, with counts."""
+    """Drawn-canvas geometry from a parsed GeoJSON document, with counts.
+
+    Raises ValueError (world.crs.CRSError) when the document's ``crs`` names
+    a system that cannot be turned back into longitude and latitude.
+    """
+    from .crs import from_geojson, reproject_geojson
+    found = from_geojson(document)
+    if found is not None and not found.geographic:
+        document = reproject_geojson(document, found)
     rivers, roads, sea_lanes, cities, labels, realms = [], [], [], [], [], []
     skipped = {"lines": 0, "points": 0}
     for properties, geometry in _features(document):

@@ -284,18 +284,31 @@ def test_a_shapefile_arrives_in_the_zip_it_was_shared_in():
 
 def test_a_projected_shapefile_names_its_projection_instead_of_its_numbers():
     """Metres are not longitude, and "closed longitude/latitude rings in
-    degrees" describes the format rather than the file in front of them."""
-    utm = shapefile([_polygon_record(1, [_ring([
-        (400000, 5000000), (400000, 5100000),
-        (500000, 5100000), (500000, 5000000)])])],
-        bbox=(400000, 5000000, 500000, 5100000))
-    payload = zipped({"utm.shp": utm,
-                      "utm.prj": 'PROJCS["WGS 84 / UTM zone 31N",GEOGCS["WGS 84"]]'})
+    degrees" describes the format rather than the file in front of them.
+
+    A UTM or Web Mercator shapefile is turned back into degrees now
+    (tests/test_import_crs.py); the refusal is left for a projection CartoVox
+    cannot undo, and for a projected file with no .prj to say what it is."""
+    lambert = shapefile([_polygon_record(1, [_ring([
+        (600000, 6600000), (600000, 6700000),
+        (700000, 6700000), (700000, 6600000)])])],
+        bbox=(600000, 6600000, 700000, 6700000))
+    payload = zipped({"france.shp": lambert,
+                      "france.prj": 'PROJCS["RGF93_Lambert_93",GEOGCS["GCS_RGF_1993",'
+                                    'DATUM["D_RGF_1993",SPHEROID["GRS_1980",6378137.0,'
+                                    '298.257222101]],PRIMEM["Greenwich",0.0],'
+                                    'UNIT["Degree",0.0174532925199433]],'
+                                    'PROJECTION["Lambert_Conformal_Conic"],'
+                                    'PARAMETER["Central_Meridian",3.0],UNIT["Meter",1.0]]'})
     with pytest.raises(ValueError) as caught:
-        ti.shapefile_field(payload, "utm.zip")
+        ti.shapefile_field(payload, "france.zip")
     message = str(caught.value)
-    assert "UTM zone 31N" in message
+    assert "RGF93 Lambert 93" in message and "Lambert Conformal Conic" in message
     assert "EPSG:4326" in message
+    with pytest.raises(ValueError) as caught:
+        ti.shapefile_field(lambert, "france.shp")
+    assert "no .prj" in str(caught.value)
+    assert "EPSG:4326" in str(caught.value)
 
 
 def test_a_line_shapefile_is_refused_because_it_cannot_say_which_side_is_sea():

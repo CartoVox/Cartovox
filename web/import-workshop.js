@@ -1005,7 +1005,7 @@
               <li><strong>Colour maps:</strong> labels, borders and decorative relief are mostly ignored.</li>
               <li><strong>Land/water masks:</strong> one clear colour for each.</li>
               <li><strong>Heightmaps:</strong> dark low, bright high; a sea clipped flat is fine.</li>
-              <li><strong>GeoJSON:</strong> land polygons in longitude/latitude; holes become lakes.</li>
+              <li><strong>GeoJSON and shapefiles:</strong> land polygons in longitude/latitude, Web Mercator or UTM; holes become lakes.</li>
               <li><strong>STL / OBJ:</strong> Z up in metres, sea level at zero.</li>
               <li>Best: an edge-to-edge world map near 2:1, without legends or frames.</li>
             </ul>

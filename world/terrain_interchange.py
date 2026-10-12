@@ -145,9 +145,14 @@ def shapefile_field(data: bytes, filename: str = '', width=1024, height=512):
     """A shapefile as a land mask.
 
     Accepts the `.shp` on its own or the zip a shapefile is usually shared
-    in. The `.prj` is read only to explain a refusal: a projected shapefile
-    carries metres, and metres are not longitude.
+    in. The `.prj` says what the coordinates are (world/crs.py): a shapefile
+    in Web Mercator or a UTM zone is turned back into longitude and latitude
+    before its outlines are read, and one in a system CartoVox cannot undo
+    is refused by that system's name. A `.prj` that is not WKT at all is
+    ignored, as every `.prj` used to be.
     """
+    from . import crs as crs_module
+
     projection = ''
     if filename.lower().endswith('.zip'):
         import zipfile
@@ -172,13 +177,24 @@ def shapefile_field(data: bytes, filename: str = '', width=1024, height=512):
                 stem = shp_name[:-4]
                 for name in archive.namelist():
                     if name.lower() == f'{stem.lower()}.prj':
-                        projection = archive.read(name).decode(
-                            'utf-8', 'replace')[:400]
+                        if archive.getinfo(name).file_size <= MAX_PRJ_BYTES:
+                            projection = archive.read(name).decode(
+                                'utf-8', 'replace')
                         break
         except zipfile.BadZipFile as exc:
             raise ValueError(f'That .zip could not be opened: {exc}') from exc
 
     polygons = shapefile_polygons(data)
+    found = None
+    if projection.strip():
+        try:
+            found = crs_module.from_wkt(projection)
+        except crs_module.CRSError as exc:
+            if not exc.unreadable:
+                raise exc.about('That shapefile') from None
+    if found is not None and not found.geographic:
+        polygons = [[_ring_to_lonlat(ring, found) for ring in rings]
+                    for rings in polygons]
     document = {'type': 'FeatureCollection', 'features': [
         {'type': 'Feature', 'properties': {},
          'geometry': {'type': 'Polygon', 'coordinates': rings}}
@@ -188,15 +204,41 @@ def shapefile_field(data: bytes, filename: str = '', width=1024, height=512):
     except ValueError as exc:
         if 'longitude/latitude' in str(exc):
             projected = _projection_name(projection)
-            raise ValueError(
-                'That shapefile is not in longitude and latitude'
-                + (f' -- its .prj says {projected}' if projected else '')
-                + '. Reproject it to WGS 84 (EPSG:4326) and export again.'
-            ) from exc
+            if found is not None and found.geographic:
+                message = (f'That shapefile\'s .prj says {found.label}, which is '
+                           'longitude and latitude, but its coordinates are not '
+                           'degrees. Export it again with the .prj that matches '
+                           'its coordinates.')
+            elif projected:
+                message = ('That shapefile is not in longitude and latitude -- its '
+                           f'.prj says {projected}. Reproject it to WGS 84 '
+                           '(EPSG:4326) and export again.')
+            else:
+                message = ('That shapefile is not in longitude and latitude, and '
+                           'there is no .prj with it to say what it is in. Import '
+                           'the zip with its .prj, or reproject it to WGS 84 '
+                           '(EPSG:4326) and export again.')
+            raise ValueError(message) from exc
         raise
     meta = {'source': 'shapefile', 'outlines': len(polygons),
             'projection': _projection_name(projection)}
+    if found is not None:
+        meta['crs'] = found.summary()
     return field, meta
+
+
+def _ring_to_lonlat(ring, found):
+    """One ring of projected coordinates as longitude/latitude, still closed."""
+    points = np.asarray(ring, dtype=np.float64)
+    lon, lat = found.to_lonlat(points[:, 0], points[:, 1])
+    out = [[float(x), float(y)] for x, y in zip(lon, lat)]
+    if len(out) > 1 and ring[0] == ring[-1]:
+        out[-1] = list(out[0])
+    return out
+
+
+#: A `.prj` is one line of WKT; anything this long is not one.
+MAX_PRJ_BYTES = 64 * 1024
 
 
 #: Enough for a national coastline at full detail; past it, the import is
@@ -305,6 +347,18 @@ def geotiff_field(image):
             nodata = float(str(raw_nodata).strip().split()[0])
         except (TypeError, ValueError, IndexError):
             nodata = None
+    # What the GeoKeys say the coordinates are (world/crs.py). A raster in
+    # Web Mercator or a UTM zone is resampled onto longitude and latitude;
+    # one in a system CartoVox cannot undo is read in its own grid, as every
+    # GeoTIFF was, and the refusal travels with it for the review to show.
+    from . import crs as crs_module
+    found, refused = None, ''
+    try:
+        found = crs_module.from_geokeys(tags)
+    except crs_module.CRSError as exc:
+        refused = str(exc.about('That GeoTIFF'))
+    if found is not None and not found.geographic and reference:
+        return _projected_geotiff(field, tags, reference, nodata, found)
     holes = 0
     if nodata is not None:
         mask = np.isclose(field, nodata)
@@ -334,7 +388,85 @@ def geotiff_field(image):
         'degrees': bool(pixel and width * pixel[0] <= 361.0
                         and height * pixel[1] <= 181.0),
     }
+    if found is not None:
+        meta['crs'] = found.summary()
+    if refused:
+        meta['crs_refused'] = refused
     return field, meta
+
+
+#: GTRasterTypeGeoKey: 2 is PixelIsPoint, where the tie point is a pixel's
+#: centre rather than its corner.
+GEOKEY_RASTER_TYPE = 1025
+
+
+def _geotiff_affine(tags, reference):
+    """(a, b, c, d, e, f): X = a*col + b*row + c, Y = d*col + e*row + f.
+
+    In raster coordinates whose pixel corners are whole numbers. The tie
+    point's own raster position counts, and so does PixelIsPoint, which
+    puts the model coordinates on pixel centres.
+    """
+    from . import crs as crs_module
+
+    if reference.get('source') == 'tiepoint':
+        tie = tags.get(GEOTIFF_TIEPOINT)
+        scale = tags.get(GEOTIFF_PIXEL_SCALE)
+        sx, sy = float(scale[0]), float(scale[1])
+        i, j, x, y = float(tie[0]), float(tie[1]), float(tie[3]), float(tie[4])
+        affine = [sx, 0.0, x - i * sx, 0.0, -sy, y + j * sy]
+    else:
+        m = [float(v) for v in tags.get(GEOTIFF_TRANSFORM)]
+        affine = [m[0], m[1], m[3], m[4], m[5], m[7]]
+    keys = crs_module.geokeys(tags) or {}
+    if keys.get(GEOKEY_RASTER_TYPE) == 2:
+        a, b, c, d, e, f = affine
+        affine = [a, b, c - 0.5 * (a + b), d, e, f - 0.5 * (d + e)]
+    return affine
+
+
+def _projected_geotiff(field, tags, reference, nodata, found):
+    """A projected DEM resampled onto longitude/latitude, then read as one.
+
+    Each output pixel is projected forward into the source and sampled
+    bilinearly; no-data stays no-data, and so does ground outside the
+    source's footprint (the corners a rotated tile leaves). Both are then
+    read as sea, as no-data always has been. The meta reads exactly as an
+    EPSG:4326 GeoTIFF's would, plus where it came from.
+    """
+    from . import crs as crs_module
+
+    source_height, source_width = field.shape
+    valid = np.isfinite(field)
+    if nodata is not None:
+        valid &= ~np.isclose(field, nodata)
+    grid, (west, south, east, north), (dlon, dlat), outside = \
+        crs_module.reproject_raster(field, valid, _geotiff_affine(tags, reference), found)
+    missing = ~np.isfinite(grid)
+    holes = int(missing.sum())
+    if holes:
+        kept = grid[~missing]
+        grid = np.where(missing, float(kept.min()) if kept.size else 0.0, grid)
+    height, width = grid.shape
+    pixel = [dlon, dlat]
+    meta = {
+        'source': 'geotiff',
+        'pixel_size': pixel,
+        'origin': [west, north],
+        'nodata': nodata,
+        'nodata_pixels': holes,
+        'size': [width, height],
+        'degrees': bool(width * pixel[0] <= 361.0 and height * pixel[1] <= 181.0),
+        'crs': found.summary(),
+        'reprojected': {
+            'from': found.label,
+            'source_size': [source_width, source_height],
+            'source_pixel_size': reference.get('pixel_size'),
+            'outside_footprint_pixels': int(outside),
+            'extent': [west, south, east, north],
+        },
+    }
+    return grid, meta
 
 
 def looks_like_azgaar(document) -> bool:
@@ -520,8 +652,28 @@ def azgaar_field(data: bytes):
 
 
 def geojson_field(data: bytes, width=1024, height=512):
+    return geojson_land(data, width, height)[0]
+
+
+def geojson_land(data: bytes, width=1024, height=512):
+    """GeoJSON land polygons as a mask, with what its ``crs`` member said.
+
+    RFC 7946 GeoJSON is longitude/latitude and is read as it always was. A
+    file whose legacy ``crs`` names Web Mercator or a UTM zone is turned
+    back into degrees first (world/crs.py); one naming a system CartoVox
+    cannot undo is refused by name, and one naming nothing whose numbers
+    are not degrees is told to name it.
+
+    Returns ``(mask, meta)``; ``meta['crs']`` is None for a file without a
+    ``crs`` member.
+    """
+    from . import crs as crs_module
+
     try:
         document = json.loads(data)
+        found = crs_module.from_geojson(document)
+        if found is not None and not found.geographic:
+            document = crs_module.reproject_geojson(document, found)
         mask = np.zeros((height, width), dtype=bool)
         work = 0
         count = 0
@@ -552,10 +704,14 @@ def geojson_field(data: bytes, width=1024, height=512):
                         coords = np.asarray(ring, dtype=float)
                         if (coords.ndim != 2 or coords.shape[1] < 2 or len(coords) < 4
                                 or not np.isfinite(coords).all()
-                                or not np.array_equal(coords[0], coords[-1])
-                                or np.any(np.abs(coords[:, 0]) > 180)
-                                or np.any(np.abs(coords[:, 1]) > 90)):
+                                or not np.array_equal(coords[0], coords[-1])):
                             raise ValueError('GeoJSON needs closed longitude/latitude rings in degrees')
+                        outside = (np.abs(coords[:, 0]) > 180) | (np.abs(coords[:, 1]) > 90)
+                        if outside.any():
+                            if found is not None and not found.geographic:
+                                raise ValueError('GeoJSON needs closed longitude/latitude rings in degrees')
+                            x, y = coords[int(np.argmax(outside)), :2]
+                            raise crs_module.not_degrees(found, float(x), float(y))
                         # RFC 7946 polygons that cross the seam should be split there.
                         xy = np.column_stack(((coords[:, 0] + 180) / 360 * width - .5,
                                               (90 - coords[:, 1]) / 180 * height - .5))
@@ -580,7 +736,8 @@ def geojson_field(data: bytes, width=1024, height=512):
         geometry(document)
         if not count:
             raise ValueError('GeoJSON needs Polygon or MultiPolygon land outlines; points and lines alone cannot define terrain')
-        return np.asarray(mask, dtype=float)
+        return np.asarray(mask, dtype=float), {
+            'crs': found.summary() if found is not None else None}
     except (TypeError, KeyError, UnicodeError, json.JSONDecodeError, RecursionError, OverflowError) as exc:
         raise ValueError(f'Could not read GeoJSON: {exc}') from exc
 

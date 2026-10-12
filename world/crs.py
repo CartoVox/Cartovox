@@ -1,0 +1,1147 @@
+"""Coordinate reference systems for map imports, read and undone in NumPy.
+
+A GIS file says where it sits in one of thousands of coordinate systems.
+Everything after the import reads longitude and latitude in degrees, so a
+file in metres is turned back into degrees first -- and one this module
+cannot turn back is refused by name rather than read as if it were degrees.
+
+Three families are supported, which between them cover most files an author
+is handed:
+
+* geographic longitude/latitude: EPSG:4326 and its relatives (NAD83, ETRS89,
+  GDA94 ...). All are taken as WGS 84; datum shifts are not applied, and the
+  result says so when the datum is not WGS 84;
+* Web Mercator / Pseudo-Mercator (EPSG:3857 and its aliases), the projection
+  of web map tiles;
+* Transverse Mercator, which includes every UTM zone, by the Krüger series to
+  sixth order in the third flattening (C. F. F. Karney, "Transverse Mercator
+  with an accuracy of a few nanometers", J. Geodesy 85 (2011) 475-485). Its
+  truncation error inside a UTM zone is nanometres; the checks against
+  published values and PROJ are in tests/test_import_crs.py.
+
+pyproj and GDAL would read every CRS there is. They are not used because the
+installers carry one locked set of dependencies on three platforms
+(desktop/build/requirements.txt), and these three families fit in one module.
+
+Detection reads what a file says and nothing else: a shapefile's ``.prj``
+(WKT 1, ESRI's dialect of it, or WKT 2), a GeoTIFF's GeoKey directory, and a
+GeoJSON file's legacy ``crs`` member. Nothing is inferred from the size of the
+numbers.
+"""
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass, replace
+from typing import Any, Dict, List, Mapping, Optional, Tuple
+
+import numpy as np
+
+GEOGRAPHIC = "geographic"
+WEB_MERCATOR = "web-mercator"
+TRANSVERSE_MERCATOR = "transverse-mercator"
+
+WGS84_A, WGS84_F = 6378137.0, 1 / 298.257223563
+GRS80_A, GRS80_F = 6378137.0, 1 / 298.257222101
+
+REPROJECT_ADVICE = ("reproject to WGS 84 (EPSG:4326), Web Mercator or UTM and "
+                    "import again")
+
+
+class CRSError(ValueError):
+    """A coordinate system that is unreadable, or readable but unsupported.
+
+    ``found`` names what the file said, so a caller can put it in a sentence
+    about that file ("That shapefile is in ...").
+    """
+
+    def __init__(self, found: str, why: str = "is not supported yet",
+                 subject: str = "", unreadable: bool = False,
+                 message: Optional[str] = None):
+        self.found, self.why, self.unreadable = found, why, unreadable
+        self.composed = message is None
+        if message is None:
+            text = f"{subject} is in {found}, which {why}" if subject else f"{found} {why}"
+            message = f"{text}; {REPROJECT_ADVICE}"
+        super().__init__(message)
+
+    def about(self, subject: str) -> "CRSError":
+        """The same refusal, said about one file."""
+        if not self.composed:
+            return self
+        return CRSError(self.found, self.why, subject, self.unreadable)
+
+
+def not_degrees(found: Optional[CRS], x: float, y: float) -> CRSError:
+    """The refusal for coordinates that cannot be degrees.
+
+    Said about what the file claimed: nothing, or a longitude/latitude
+    system its numbers do not fit. The words "longitude/latitude" are kept
+    in it; the shapefile reader recognises its own failure by them.
+    """
+    point = f"one point reads {x:,.6g}, {y:,.6g}"
+    if found is None:
+        return CRSError("", unreadable=True, message=(
+            f"GeoJSON needs longitude/latitude in degrees, and these coordinates "
+            f"are not ({point}); the file does not name a coordinate system. Add a "
+            '"crs" member that names it, such as "EPSG:32633" or "EPSG:3857", or '
+            "reproject it to WGS 84 (EPSG:4326) and export again."))
+    return CRSError(found.label, unreadable=True, message=(
+        f"This GeoJSON names {found.label}, longitude/latitude in degrees, but its "
+        f"coordinates are not degrees ({point}). Correct its \"crs\" member, or "
+        "reproject it to WGS 84 (EPSG:4326) and export again."))
+
+
+# ---------------------------------------------------------------------------
+# Datums and ellipsoids
+# ---------------------------------------------------------------------------
+
+#: name -> (a, f). Only the ellipsoids a supported projection is met on.
+ELLIPSOIDS = {
+    "WGS 84": (WGS84_A, WGS84_F),
+    "GRS 1980": (GRS80_A, GRS80_F),
+    "Clarke 1866": (6378206.4, 1 / 294.978698213898),
+    "International 1924": (6378388.0, 1 / 297.0),
+    "Airy 1830": (6377563.396, 1 / 299.3249646),
+    "Bessel 1841": (6377397.155, 1 / 299.1528128),
+}
+#: EPSG ellipsoid codes, as GeoTIFF's GeogEllipsoidGeoKey gives them.
+ELLIPSOID_CODES = {7030: "WGS 84", 7019: "GRS 1980", 7008: "Clarke 1866",
+                   7022: "International 1924", 7001: "Airy 1830",
+                   7004: "Bessel 1841"}
+
+#: (words in a datum's name, label, ellipsoid, how far it sits from WGS 84).
+#: "small" datums are realisations of the same frame and sit within a metre
+#: or two of WGS 84; "large" ones are older and can sit hundreds of metres off.
+DATUMS = (
+    (("wgs1984", "wgs84", "worldgeodeticsystem1984"), "WGS 84", "WGS 84", None),
+    (("northamerican1983", "nad83", "northamericandatum1983"), "NAD83", "GRS 1980", "small"),
+    (("etrs1989", "etrs89", "europeanterrestrialreference"), "ETRS89", "GRS 1980", "small"),
+    (("gda2020", "geocentricdatumofaustralia2020"), "GDA2020", "GRS 1980", "small"),
+    (("gda94", "geocentricdatumofaustralia1994"), "GDA94", "GRS 1980", "small"),
+    (("sirgas2000", "sistemadereferenciageocentricoparalasamericas2000"),
+     "SIRGAS 2000", "GRS 1980", "small"),
+    (("nzgd2000", "newzealandgeodeticdatum2000"), "NZGD2000", "GRS 1980", "small"),
+    (("jgd2011",), "JGD2011", "GRS 1980", "small"),
+    (("jgd2000", "japanesegeodeticdatum2000"), "JGD2000", "GRS 1980", "small"),
+    (("rgf93", "reseaugeodesiquefrancais1993"), "RGF93", "GRS 1980", "small"),
+    (("cgcs2000", "chinageodeticcoordinatesystem2000"), "CGCS2000", "GRS 1980", "small"),
+    (("sweref99",), "SWEREF99", "GRS 1980", "small"),
+    (("hartebeesthoek94",), "Hartebeesthoek94", "WGS 84", "small"),
+    (("northamerican1927", "nad27", "northamericandatum1927"), "NAD27", "Clarke 1866", "large"),
+    (("european1950", "ed50", "europeandatum1950"), "ED50", "International 1924", "large"),
+    (("osgb1936", "osgb36", "ordnancesurveyofgreatbritain1936"), "OSGB 1936", "Airy 1830", "large"),
+    (("tokyo",), "Tokyo", "Bessel 1841", "large"),
+)
+
+
+def _squash(text: Any) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(text or "").lower())
+
+
+def _datum(*names: str):
+    """(label, ellipsoid, shift) for the first name that is a known datum."""
+    for name in names:
+        squashed = _squash(name)
+        if not squashed:
+            continue
+        for words, label, ellipsoid, shift in DATUMS:
+            if any(word in squashed for word in words):
+                return label, ellipsoid, shift
+    return None
+
+
+def _pretty(name: str) -> str:
+    """ESRI writes names with underscores; people read them with spaces."""
+    text = str(name or "").strip()
+    if text.startswith(("D_", "GCS_")):
+        text = text.split("_", 1)[1]
+    return re.sub(r"\s+", " ", text.replace("_", " ")).strip()[:120]
+
+
+# ---------------------------------------------------------------------------
+# The coordinate system
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class CRS:
+    """One supported coordinate system, with its own forward and inverse."""
+
+    name: str
+    kind: str = GEOGRAPHIC
+    code: str = ""
+    datum: str = "WGS 84"
+    datum_shift: Optional[str] = None     # None (WGS 84), "small", "large", "unknown"
+    a: float = WGS84_A
+    f: float = WGS84_F
+    lon0: float = 0.0                     # degrees
+    lat0: float = 0.0                     # degrees
+    k0: float = 1.0
+    false_easting: float = 0.0            # metres
+    false_northing: float = 0.0           # metres
+    unit: float = 1.0                     # metres per coordinate unit
+    unit_name: str = "metre"
+
+    @property
+    def geographic(self) -> bool:
+        return self.kind == GEOGRAPHIC
+
+    @property
+    def label(self) -> str:
+        if self.code and self.code not in self.name:
+            return f"{self.name} ({self.code})"
+        return self.name
+
+    @property
+    def datum_note(self) -> str:
+        """What reading this datum as WGS 84 leaves out, or ''."""
+        if self.datum_shift is None:
+            return ""
+        if self.datum_shift == "small":
+            return (f"Its datum, {self.datum}, is read as WGS 84; the two differ "
+                    "by about a metre or two, which is not applied.")
+        if self.datum_shift == "large":
+            return (f"Its datum, {self.datum}, is read as WGS 84; the shift "
+                    "between them, which can reach a few hundred metres, is not "
+                    "applied.")
+        return (f"Its datum, {self.datum}, is not WGS 84; its coordinates are "
+                "used as they are, with no shift applied.")
+
+    def summary(self) -> Dict[str, Any]:
+        """JSON-safe, for an import's meta and its review."""
+        return {"name": self.name, "code": self.code, "label": self.label,
+                "kind": self.kind, "datum": self.datum,
+                "units": "degrees" if self.geographic else self.unit_name,
+                "reprojected": not self.geographic, "note": self.datum_note}
+
+    # -- projection --------------------------------------------------------
+
+    def to_lonlat(self, x, y, wrap: bool = True) -> Tuple[np.ndarray, np.ndarray]:
+        """Longitude and latitude in degrees for this system's coordinates.
+
+        ``wrap`` folds longitudes into [-180, 180); a raster that crosses the
+        antimeridian is resampled unwrapped, around its own central meridian.
+        """
+        x = np.asarray(x, dtype=np.float64)
+        y = np.asarray(y, dtype=np.float64)
+        if self.kind == GEOGRAPHIC:
+            return x, y
+        east = x * self.unit - self.false_easting
+        north = y * self.unit - self.false_northing
+        if self.kind == WEB_MERCATOR:
+            lon = self.lon0 + np.degrees(east / self.a)
+            lat = np.degrees(np.arctan(np.sinh(north / self.a)))
+        else:
+            tm = _tm(self.a, self.f)
+            lam, phi = tm.inverse(east / self.k0,
+                                  north / self.k0 + tm.arc(math.radians(self.lat0)))
+            lon = self.lon0 + np.degrees(lam)
+            lat = np.degrees(phi)
+        if wrap:
+            lon = (lon + 180.0) % 360.0 - 180.0
+        return lon, lat
+
+    def from_lonlat(self, lon, lat) -> Tuple[np.ndarray, np.ndarray]:
+        """This system's coordinates for longitude and latitude in degrees."""
+        lon = np.asarray(lon, dtype=np.float64)
+        lat = np.asarray(lat, dtype=np.float64)
+        if self.kind == GEOGRAPHIC:
+            return lon, lat
+        offset = lon - self.lon0
+        offset = np.where(offset > 180.0, offset - 360.0,
+                          np.where(offset < -180.0, offset + 360.0, offset))
+        lam = np.radians(offset)
+        phi = np.radians(np.clip(lat, -89.999999, 89.999999))
+        if self.kind == WEB_MERCATOR:
+            east = self.a * lam
+            north = self.a * np.arcsinh(np.tan(phi))
+        else:
+            tm = _tm(self.a, self.f)
+            east, north = tm.forward(lam, phi)
+            east = east * self.k0
+            north = (north - tm.arc(math.radians(self.lat0))) * self.k0
+        return ((east + self.false_easting) / self.unit,
+                (north + self.false_northing) / self.unit)
+
+
+class _KrugerTM:
+    """Transverse Mercator on one ellipsoid, unit scale, origin on the equator.
+
+    Karney (2011) eqs. 7-12 and 35-36: the conformal latitude, the spherical
+    transverse Mercator of it, and a sixth-order series in n between that
+    and the ellipsoid's. Lengths are metres; angles radians.
+    """
+
+    def __init__(self, a: float, f: float):
+        n = f / (2.0 - f)
+        n2, n3, n4, n5, n6 = n ** 2, n ** 3, n ** 4, n ** 5, n ** 6
+        self.e2 = f * (2.0 - f)
+        self.e = math.sqrt(self.e2)
+        self.A = a / (1.0 + n) * (1.0 + n2 / 4.0 + n4 / 64.0 + n6 / 256.0)
+        self.alpha = (
+            n / 2 - 2 * n2 / 3 + 5 * n3 / 16 + 41 * n4 / 180 - 127 * n5 / 288 + 7891 * n6 / 37800,
+            13 * n2 / 48 - 3 * n3 / 5 + 557 * n4 / 1440 + 281 * n5 / 630 - 1983433 * n6 / 1935360,
+            61 * n3 / 240 - 103 * n4 / 140 + 15061 * n5 / 26880 + 167603 * n6 / 181440,
+            49561 * n4 / 161280 - 179 * n5 / 168 + 6601661 * n6 / 7257600,
+            34729 * n5 / 80640 - 3418889 * n6 / 1995840,
+            212378941 * n6 / 319334400,
+        )
+        self.beta = (
+            n / 2 - 2 * n2 / 3 + 37 * n3 / 96 - n4 / 360 - 81 * n5 / 512 + 96199 * n6 / 604800,
+            n2 / 48 + n3 / 15 - 437 * n4 / 1440 + 46 * n5 / 105 - 1118711 * n6 / 3870720,
+            17 * n3 / 480 - 37 * n4 / 840 - 209 * n5 / 4480 + 5569 * n6 / 90720,
+            4397 * n4 / 161280 - 11 * n5 / 504 - 830251 * n6 / 7257600,
+            4583 * n5 / 161280 - 108847 * n6 / 3991680,
+            20648693 * n6 / 638668800,
+        )
+
+    def _taup(self, tau):
+        """tan of the conformal latitude, from tan of the geographic one."""
+        tau1 = np.hypot(1.0, tau)
+        sig = np.sinh(self.e * np.arctanh(self.e * tau / tau1))
+        return np.hypot(1.0, sig) * tau - sig * tau1
+
+    def _tau(self, taup):
+        """The inverse of _taup by Newton's method (Karney 2011, eqs. 19-21)."""
+        e2m = 1.0 - self.e2
+        tau = taup / e2m
+        for _ in range(5):
+            taupa = self._taup(tau)
+            tau = tau + ((taup - taupa) * (1.0 + e2m * tau ** 2)
+                         / (e2m * np.hypot(1.0, tau) * np.hypot(1.0, taupa)))
+        return tau
+
+    def forward(self, lam, phi):
+        taup = self._taup(np.tan(phi))
+        xip = np.arctan2(taup, np.cos(lam))
+        etap = np.arcsinh(np.sin(lam) / np.hypot(taup, np.cos(lam)))
+        xi, eta = xip.copy(), etap.copy()
+        for j, coefficient in enumerate(self.alpha, 1):
+            xi += coefficient * np.sin(2 * j * xip) * np.cosh(2 * j * etap)
+            eta += coefficient * np.cos(2 * j * xip) * np.sinh(2 * j * etap)
+        return self.A * eta, self.A * xi
+
+    def inverse(self, east, north):
+        xi = np.asarray(north, dtype=np.float64) / self.A
+        eta = np.asarray(east, dtype=np.float64) / self.A
+        xip, etap = xi.copy(), eta.copy()
+        for j, coefficient in enumerate(self.beta, 1):
+            xip -= coefficient * np.sin(2 * j * xi) * np.cosh(2 * j * eta)
+            etap -= coefficient * np.cos(2 * j * xi) * np.sinh(2 * j * eta)
+        sinh_etap, cos_xip = np.sinh(etap), np.cos(xip)
+        taup = np.sin(xip) / np.hypot(sinh_etap, cos_xip)
+        lam = np.arctan2(sinh_etap, cos_xip)
+        return lam, np.arctan(self._tau(taup))
+
+    def arc(self, phi: float) -> float:
+        """Distance along the central meridian from the equator to ``phi``."""
+        if phi == 0.0:
+            return 0.0
+        return float(self.forward(np.array(0.0), np.array(phi))[1])
+
+
+_TM_CACHE: Dict[Tuple[float, float], _KrugerTM] = {}
+
+
+def _tm(a: float, f: float) -> _KrugerTM:
+    key = (float(a), float(f))
+    if key not in _TM_CACHE:
+        _TM_CACHE[key] = _KrugerTM(*key)
+    return _TM_CACHE[key]
+
+
+# ---------------------------------------------------------------------------
+# EPSG codes
+# ---------------------------------------------------------------------------
+
+WEB_MERCATOR_CODES = (3857, 900913, 3785, 102100, 102113)
+
+#: Geographic 2D/3D systems in degrees from Greenwich: code -> (name, datum words).
+GEOGRAPHIC_CODES = {
+    4326: "WGS 84", 4979: "WGS 84", 4269: "NAD83", 4258: "ETRS89",
+    4283: "GDA94", 7844: "GDA2020", 4167: "NZGD2000", 4674: "SIRGAS 2000",
+    4612: "JGD2000", 6668: "JGD2011", 4490: "CGCS2000", 4171: "RGF93",
+    4617: "NAD83(CSRS)", 4148: "Hartebeesthoek94", 4619: "SWEREF99",
+    4267: "NAD27", 4230: "ED50", 4277: "OSGB 1936", 4301: "Tokyo",
+}
+
+#: Common systems this module does not project, so a refusal can name them.
+KNOWN_UNSUPPORTED = {
+    2154: "RGF93 / Lambert-93", 27700: "OSGB 1936 / British National Grid",
+    3035: "ETRS89-extended / LAEA Europe", 3034: "ETRS89-extended / LCC Europe",
+    3395: "WGS 84 / World Mercator", 5070: "NAD83 / Conus Albers",
+    2056: "CH1903+ / LV95", 31370: "Belge 1972 / Belgian Lambert 72",
+    28992: "Amersfoort / RD New", 3577: "GDA94 / Australian Albers",
+    2193: "NZGD2000 / New Zealand Transverse Mercator 2000",
+    3006: "SWEREF99 TM", 32662: "WGS 84 / Plate Carree",
+    4087: "WGS 84 / World Equidistant Cylindrical", 54030: "World Robinson",
+    3031: "WGS 84 / Antarctic Polar Stereographic",
+    3413: "WGS 84 / NSIDC Sea Ice Polar Stereographic North",
+    3976: "WGS 84 / NSIDC Sea Ice Polar Stereographic South",
+    4978: "WGS 84 (geocentric)", 4807: "NTF (Paris)",
+}
+
+
+def _utm(zone: int, south: bool, datum: str, ellipsoid: str, shift, code: str,
+         name: str = "") -> CRS:
+    a, f = ELLIPSOIDS[ellipsoid]
+    return CRS(name=name or f"{datum} / UTM zone {zone}{'S' if south else 'N'}",
+               kind=TRANSVERSE_MERCATOR, code=code, datum=datum, datum_shift=shift,
+               a=a, f=f, lon0=-183.0 + 6.0 * zone, lat0=0.0, k0=0.9996,
+               false_easting=500000.0,
+               false_northing=10000000.0 if south else 0.0)
+
+
+def web_mercator(code: str = "EPSG:3857", name: str = "WGS 84 / Pseudo-Mercator") -> CRS:
+    return CRS(name=name, kind=WEB_MERCATOR, code=code, a=WGS84_A, f=0.0)
+
+
+def from_epsg(code: Any, name: str = "", authority: str = "EPSG") -> CRS:
+    """A supported system by its EPSG (or ESRI alias) code, or CRSError."""
+    try:
+        number = int(str(code).strip())
+    except (TypeError, ValueError):
+        raise CRSError(f"{authority}:{code}", "is not a code CartoVox can read",
+                       unreadable=True) from None
+    label = f"{authority.upper()}:{number}"
+    if number in WEB_MERCATOR_CODES:
+        return web_mercator(label)
+    if number in GEOGRAPHIC_CODES:
+        datum = GEOGRAPHIC_CODES[number]
+        found = _datum(datum) or (datum, "WGS 84", "unknown")
+        return CRS(name=datum, code=label, datum=found[0], datum_shift=found[2],
+                   a=ELLIPSOIDS[found[1]][0], f=ELLIPSOIDS[found[1]][1])
+    if 32601 <= number <= 32660 or 32701 <= number <= 32760:
+        return _utm(number % 100, number > 32700, "WGS 84", "WGS 84", None, label)
+    if 26901 <= number <= 26923:
+        return _utm(number - 26900, False, "NAD83", "GRS 1980", "small", label)
+    if 25828 <= number <= 25838:
+        return _utm(number - 25800, False, "ETRS89", "GRS 1980", "small", label)
+    if 28348 <= number <= 28358:
+        zone = number - 28300
+        return _utm(zone, True, "GDA94", "GRS 1980", "small", label,
+                    f"GDA94 / MGA zone {zone}")
+    if 7846 <= number <= 7859:
+        zone = number - 7800
+        return _utm(zone, True, "GDA2020", "GRS 1980", "small", label,
+                    f"GDA2020 / MGA zone {zone}")
+    # The file's own name for it, when it gave one: that is what was found.
+    known = _pretty(name) or KNOWN_UNSUPPORTED.get(number)
+    raise CRSError(f"{label} ({known})" if known else label)
+
+
+# ---------------------------------------------------------------------------
+# Names: GeoJSON's crs member, URNs and URLs
+# ---------------------------------------------------------------------------
+
+_AUTHORITY_CODE = re.compile(r"(?i)\b(epsg|esri)\b.*?(\d+)\s*$")
+
+
+def from_name(text: Any) -> CRS:
+    """A system named the way GeoJSON and OGC services name them.
+
+    ``EPSG:32633``, ``urn:ogc:def:crs:EPSG::3857``,
+    ``http://www.opengis.net/def/crs/EPSG/0/4326`` and the OGC CRS84 URN.
+    GeoJSON's positions are longitude first whatever the name says about
+    axis order, as every GeoJSON writer has always written them.
+    """
+    value = str(text or "").strip()
+    if not value:
+        raise CRSError('a "crs" with no name', "cannot be read", unreadable=True)
+    squashed = _squash(value)
+    if squashed.endswith(("crs84", "crs84h")):
+        return CRS(name="WGS 84", code="OGC:CRS84")
+    if squashed.endswith("crs83"):
+        return from_epsg(4269)
+    if squashed.endswith("crs27"):
+        return from_epsg(4267)
+    match = _AUTHORITY_CODE.search(value)
+    if match:
+        return from_epsg(match.group(2), authority=match.group(1))
+    if re.match(r"(?i)\s*(PROJCS|GEOGCS|PROJCRS|GEOGCRS|GEODCRS)\b", value):
+        return from_wkt(value)
+    raise CRSError(f'"{value[:80]}"', "is not a coordinate system name CartoVox can read",
+                   unreadable=True)
+
+
+def from_geojson(document: Any) -> Optional[CRS]:
+    """The system a GeoJSON document's legacy ``crs`` member names, or None.
+
+    RFC 7946 removed the member: a file without it is longitude/latitude on
+    WGS 84, and None says exactly that.
+    """
+    if not isinstance(document, Mapping) or document.get("crs") is None:
+        return None
+    member = document["crs"]
+    if not isinstance(member, Mapping):
+        raise CRSError('a "crs" member CartoVox cannot read', "is not readable",
+                       unreadable=True)
+    kind = str(member.get("type") or "").lower()
+    properties = member.get("properties") if isinstance(member.get("properties"), Mapping) else {}
+    if kind == "name":
+        return from_name(properties.get("name"))
+    if kind == "epsg":
+        return from_epsg(properties.get("code"))
+    if kind == "link":
+        href = str(properties.get("href") or "")[:120]
+        raise CRSError(f"a coordinate system given only as a link ({href})",
+                       "cannot be read without fetching it", unreadable=True)
+    raise CRSError(f'a "crs" member of type "{str(member.get("type"))[:40]}"',
+                   "is not one CartoVox can read", unreadable=True)
+
+
+def reproject_geojson(document: Any, crs: CRS) -> Any:
+    """A copy of ``document`` with every position in longitude/latitude.
+
+    The ``crs`` member goes (the copy is RFC 7946 GeoJSON now) and so does
+    every ``bbox``, which was in the old units. Positions keep any third
+    value; a closed ring stays exactly closed.
+    """
+    if crs.geographic:
+        return document
+
+    def positions(value):
+        if not isinstance(value, list) or not value:
+            return value
+        if isinstance(value[0], (int, float)) and not isinstance(value[0], bool):
+            return positions([value])[0]
+        if isinstance(value[0], list) and value[0] and all(
+                isinstance(v, (int, float)) and not isinstance(v, bool) for v in value[0]):
+            try:
+                array = np.asarray(value, dtype=np.float64)
+            except (TypeError, ValueError):
+                return value
+            if array.ndim != 2 or array.shape[1] < 2:
+                return value
+            lon, lat = crs.to_lonlat(array[:, 0], array[:, 1])
+            out = [[float(lo), float(la), *row[2:]] for lo, la, row in zip(lon, lat, value)]
+            if len(out) > 1 and value[0][:2] == value[-1][:2]:
+                out[-1][:2] = out[0][:2]
+            return out
+        return [positions(item) for item in value]
+
+    def walk(item, depth=0):
+        if depth > 64:
+            raise ValueError("Invalid or excessively nested GeoJSON")
+        if isinstance(item, list):
+            return [walk(child, depth + 1) for child in item]
+        if not isinstance(item, Mapping):
+            return item
+        out = {}
+        for key, value in item.items():
+            if key in ("crs", "bbox"):
+                continue
+            if key == "coordinates":
+                out[key] = positions(value)
+            elif key in ("features", "geometries", "geometry"):
+                out[key] = walk(value, depth + 1)
+            else:
+                out[key] = value
+        return out
+
+    return walk(document)
+
+
+# ---------------------------------------------------------------------------
+# WKT: shapefile .prj files (WKT 1, ESRI WKT) and WKT 2
+# ---------------------------------------------------------------------------
+
+class _Node:
+    __slots__ = ("key", "args")
+
+    def __init__(self, key: str, args: List[Any]):
+        self.key, self.args = key.upper(), args
+
+    @property
+    def name(self) -> str:
+        return self.args[0] if self.args and isinstance(self.args[0], str) else ""
+
+    def nodes(self, *keys: str) -> List["_Node"]:
+        return [arg for arg in self.args if isinstance(arg, _Node)
+                and (not keys or arg.key in keys)]
+
+    def node(self, *keys: str) -> Optional["_Node"]:
+        found = self.nodes(*keys)
+        return found[0] if found else None
+
+    def find(self, *keys: str) -> Optional["_Node"]:
+        for child in self.nodes():
+            if child.key in keys:
+                return child
+            deeper = child.find(*keys)
+            if deeper is not None:
+                return deeper
+        return None
+
+    def number(self, index: int) -> Optional[float]:
+        numbers = [arg for arg in self.args if isinstance(arg, float)]
+        return numbers[index] if len(numbers) > index else None
+
+
+_WKT_TOKEN = re.compile(r'\s*(?:(?P<word>[A-Za-z_][A-Za-z0-9_.]*)|(?P<string>"(?:[^"]|"")*")'
+                        r'|(?P<number>[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)'
+                        r'|(?P<open>[\[(])|(?P<close>[\])])|(?P<comma>,))')
+
+PROJECTED_KEYS = ("PROJCS", "PROJCRS", "PROJECTEDCRS")
+GEOGRAPHIC_KEYS = ("GEOGCS", "GEOGCRS", "GEOGRAPHICCRS", "GEODCRS", "GEODETICCRS",
+                   "BASEGEOGCRS", "BASEGEODCRS")
+
+
+def _parse_wkt(text: str) -> _Node:
+    text = str(text or "").strip().lstrip("﻿")
+    if not text or len(text) > 65536:
+        raise CRSError("a .prj CartoVox cannot read", "is empty or too long",
+                       unreadable=True)
+    tokens, position = [], 0
+    while position < len(text):
+        match = _WKT_TOKEN.match(text, position)
+        if not match or match.end() == position:
+            if text[position:].strip():
+                raise CRSError("a .prj CartoVox cannot read", "is not WKT",
+                               unreadable=True)
+            break
+        position = match.end()
+        tokens.append((match.lastgroup, match.group(match.lastgroup)))
+    index = 0
+
+    def parse(depth: int) -> _Node:
+        nonlocal index
+        if depth > 32 or index + 1 >= len(tokens) or tokens[index][0] != "word" \
+                or tokens[index + 1][0] != "open":
+            raise CRSError("a .prj CartoVox cannot read", "is not WKT", unreadable=True)
+        key = tokens[index][1]
+        index += 2
+        args: List[Any] = []
+        while index < len(tokens):
+            kind, value = tokens[index]
+            if kind == "close":
+                index += 1
+                return _Node(key, args)
+            if kind == "comma":
+                index += 1
+                continue
+            if kind == "word" and index + 1 < len(tokens) and tokens[index + 1][0] == "open":
+                args.append(parse(depth + 1))
+                continue
+            if kind == "string":
+                args.append(value[1:-1].replace('""', '"'))
+            elif kind == "number":
+                args.append(float(value))
+            elif kind == "word":
+                args.append(value)          # an enumeration: AXIS["X",EAST]
+            else:
+                raise CRSError("a .prj CartoVox cannot read", "is not WKT",
+                               unreadable=True)
+            index += 1
+        raise CRSError("a .prj CartoVox cannot read", "is not complete WKT",
+                       unreadable=True)
+
+    return parse(0)
+
+
+def _authority(node: _Node) -> Optional[Tuple[str, str]]:
+    for child in node.nodes("AUTHORITY", "ID"):
+        if len(child.args) >= 2:
+            code = child.args[1]
+            if isinstance(code, float):
+                code = str(int(code))
+            return str(child.args[0]).upper(), str(code)
+    return None
+
+
+def _ellipsoid(node: Optional[_Node]) -> Optional[Tuple[float, float]]:
+    found = node.find("SPHEROID", "ELLIPSOID") if node is not None else None
+    if found is None:
+        return None
+    a, inverse = found.number(0), found.number(1)
+    if not a or inverse is None or a <= 0 or inverse < 0:
+        return None
+    unit = found.node("LENGTHUNIT", "UNIT")
+    if unit is not None and unit.number(0):
+        a *= unit.number(0)
+    return a, (0.0 if inverse == 0 else 1.0 / inverse)
+
+
+def _datum_name(node: Optional[_Node]) -> str:
+    if node is None:
+        return ""
+    found = node.find("DATUM", "TRF", "GEODETICDATUM", "ENSEMBLE")
+    return found.name if found is not None else ""
+
+
+def _geographic_from_wkt(node: _Node, label: str) -> CRS:
+    """A geographic system in degrees from Greenwich, or CRSError."""
+    if node.key in ("GEODCRS", "GEODETICCRS"):
+        cs = node.node("CS")
+        if cs is not None and cs.args and _squash(cs.args[0]) == "cartesian":
+            raise CRSError(f"{label} (an Earth-centred X, Y, Z system)")
+    primem = node.node("PRIMEM", "PRIMEMERIDIAN")
+    if primem is not None and primem.number(0):
+        meridian = primem.name or "a meridian other than Greenwich"
+        raise CRSError(f"{label} (longitudes counted from {meridian})")
+    units = [node.node("UNIT", "ANGLEUNIT")]
+    units += [axis.node("ANGLEUNIT", "UNIT") for axis in node.nodes("AXIS")]
+    for unit in units:
+        if unit is not None and unit.number(0) is not None \
+                and abs(unit.number(0) - math.pi / 180.0) > 1e-12:
+            raise CRSError(f"{label} (angles in {unit.name or 'a unit other than degrees'})")
+    datum_name = _datum_name(node)
+    known = _datum(datum_name, node.name)
+    ellipsoid = _ellipsoid(node)
+    if known is not None:
+        datum, ellipsoid_name, shift = known
+        a, f = ellipsoid or ELLIPSOIDS[ellipsoid_name]
+    else:
+        datum, shift = _pretty(datum_name or node.name) or "an unnamed datum", "unknown"
+        a, f = ellipsoid or (WGS84_A, WGS84_F)
+    return CRS(name=_pretty(node.name) or datum, datum=datum, datum_shift=shift,
+               a=a, f=f)
+
+
+def _linear_unit(node: _Node) -> Tuple[float, str]:
+    unit = node.node("UNIT", "LENGTHUNIT")
+    if unit is None:
+        cs_axes = node.nodes("AXIS")
+        for axis in cs_axes:
+            unit = axis.node("LENGTHUNIT", "UNIT")
+            if unit is not None:
+                break
+    if unit is None or not unit.number(0):
+        return 1.0, "metre"
+    factor = unit.number(0)
+    name = unit.name.lower().replace("_", " ")
+    if abs(factor - 1.0) < 1e-12:
+        return 1.0, "metre"
+    if abs(factor - 0.3048) < 1e-9:
+        return 0.3048, "foot"
+    if abs(factor - 1200 / 3937) < 1e-9:
+        return 1200 / 3937, "US survey foot"
+    return factor, name or "a linear unit"
+
+
+#: Parameter names, squashed, in WKT 1, ESRI WKT and WKT 2.
+TM_PARAMETERS = {
+    "lon0": ("centralmeridian", "longitudeofnaturalorigin", "longitudeoforigin",
+             "longitudeofcenter"),
+    "lat0": ("latitudeoforigin", "latitudeofnaturalorigin", "latitudeofcenter"),
+    "k0": ("scalefactor", "scalefactoratnaturalorigin"),
+    "false_easting": ("falseeasting",),
+    "false_northing": ("falsenorthing",),
+}
+
+
+def _parameters(node: _Node, conversion: Optional[_Node], linear: float,
+                angular: float) -> Dict[str, float]:
+    """Projection parameters in degrees and metres, by their squashed name."""
+    out: Dict[str, float] = {}
+    for parameter in (conversion or node).nodes("PARAMETER"):
+        value = parameter.number(0)
+        if value is None:
+            continue
+        unit = parameter.node("LENGTHUNIT", "ANGLEUNIT", "SCALEUNIT", "UNIT")
+        factor = unit.number(0) if unit is not None and unit.number(0) else None
+        name = _squash(parameter.name)
+        if unit is not None and unit.key == "ANGLEUNIT" and factor:
+            value = _to_degrees(value, factor)
+        elif unit is not None and unit.key == "LENGTHUNIT" and factor:
+            value *= factor
+        elif unit is None and name in ("falseeasting", "falsenorthing"):
+            value *= linear                         # WKT 1: the PROJCS unit
+        elif unit is None and any(name in words for key, words in TM_PARAMETERS.items()
+                                  if key in ("lon0", "lat0")):
+            value = _to_degrees(value, angular)     # WKT 1: the GEOGCS unit
+        out[name] = value
+    return out
+
+
+def _to_degrees(value: float, radians_per_unit: float) -> float:
+    if abs(radians_per_unit - math.pi / 180.0) < 1e-12:
+        return value
+    return math.degrees(value * radians_per_unit)
+
+
+def _parameter(parameters: Mapping[str, float], key: str, default=None):
+    for name in TM_PARAMETERS[key]:
+        if name in parameters:
+            return parameters[name]
+    return default
+
+
+_UTM_NAME = re.compile(r"(?i)utm[\s_]*zone[\s_]*(\d{1,2})\s*([ns])?(?![a-z])")
+_UTM_HEMISPHERE = re.compile(r"(?i)utm[\s_]*zone[\s_]*\d{1,2}[\s_,]*(north|south)")
+_MGA_NAME = re.compile(r"(?i)mga[\s_]*zone[\s_]*(\d{1,2})")
+_WEB_MERCATOR_NAME = re.compile(
+    r"(?i)pseudo[\s_-]*mercator|web[\s_-]*mercator|popular[\s_]*visuali[sz]ation"
+    r"|google[\s_]*maps[\s_]*global[\s_]*mercator|mercator[\s_]*auxiliary[\s_]*sphere")
+
+
+def _projected_from_wkt(node: _Node, label: str) -> CRS:
+    name = node.name
+    base = node.node("GEOGCS", "BASEGEOGCRS", "BASEGEODCRS", "GEODCRS", "GEOGCRS")
+    geographic = _geographic_from_wkt(base, label) if base is not None else None
+    if geographic is None:
+        known = _datum(name)
+        if known is not None:
+            a, f = ELLIPSOIDS[known[1]]
+            geographic = CRS(name=known[0], datum=known[0], datum_shift=known[2], a=a, f=f)
+    linear, unit_name = _linear_unit(node)
+    angular = math.pi / 180.0
+    if base is not None:
+        unit = base.node("UNIT", "ANGLEUNIT")
+        if unit is not None and unit.number(0):
+            angular = unit.number(0)
+    conversion = node.node("CONVERSION", "DERIVINGCONVERSION")
+    method_node = (conversion.node("METHOD", "PROJECTION") if conversion is not None
+                   else node.node("PROJECTION", "METHOD"))
+    method = _squash(method_node.name) if method_node is not None else ""
+    method_id = _authority(method_node) if method_node is not None else None
+    parameters = _parameters(node, conversion, linear, angular)
+    pretty = _pretty(name) or "an unnamed projection"
+
+    def need_ellipsoid() -> CRS:
+        if geographic is None:
+            raise CRSError(label, "names no datum or ellipsoid, so its metres cannot be "
+                                  "turned into degrees")
+        return geographic
+
+    common = dict(name=pretty, code="", unit=linear, unit_name=unit_name)
+    tm_ids = {("EPSG", "9807")}
+    if method in ("transversemercator", "gausskruger", "transversemercatorcomplex",
+                  "gaussboagaz") or (method_id in tm_ids):
+        lon0 = _parameter(parameters, "lon0")
+        if lon0 is None:
+            raise CRSError(label, "does not say its central meridian")
+        base_crs = need_ellipsoid()
+        return CRS(kind=TRANSVERSE_MERCATOR, datum=base_crs.datum,
+                   datum_shift=base_crs.datum_shift, a=base_crs.a, f=base_crs.f,
+                   lon0=lon0, lat0=_parameter(parameters, "lat0", 0.0),
+                   k0=_parameter(parameters, "k0", 1.0),
+                   false_easting=_parameter(parameters, "false_easting", 0.0),
+                   false_northing=_parameter(parameters, "false_northing", 0.0),
+                   **common)
+    extension = node.node("EXTENSION")
+    proj4 = " ".join(str(arg) for arg in extension.args) if extension is not None else ""
+    sphere = geographic is not None and geographic.f == 0.0 and abs(geographic.a - WGS84_A) < 1e-6
+    if method in ("mercatorauxiliarysphere", "popularvisualisationpseudomercator",
+                  "popularvisualizationpseudomercator") or method_id == ("EPSG", "1024") or (
+            method in ("mercator", "mercator1sp", "mercatorvarianta")
+            and (_WEB_MERCATOR_NAME.search(name) or sphere
+                 or ("+nadgrids=@null" in proj4 and "+a=6378137" in proj4))):
+        if parameters.get("auxiliaryspheretype", 0.0) not in (0.0,):
+            raise CRSError(f"{label} (a Mercator on an auxiliary sphere of type "
+                           f"{parameters['auxiliaryspheretype']:g})")
+        return CRS(kind=WEB_MERCATOR, a=WGS84_A, f=0.0,
+                   lon0=_parameter(parameters, "lon0", 0.0),
+                   false_easting=_parameter(parameters, "false_easting", 0.0),
+                   false_northing=_parameter(parameters, "false_northing", 0.0),
+                   **common)
+    if method:
+        what = _pretty(method_node.name) if method_node is not None else method
+        raise CRSError(f"{label} (a {what} projection)")
+    # No method at all: a bare name. Only the two whose names fix every
+    # parameter are read from it.
+    if _WEB_MERCATOR_NAME.search(name):
+        return replace(web_mercator("", pretty), unit=linear, unit_name=unit_name)
+    utm, mga = _UTM_NAME.search(name), _MGA_NAME.search(name)
+    if utm or mga:
+        zone = int((utm or mga).group(1))
+        hemisphere = (utm.group(2) if utm else "S") or ""
+        if not hemisphere:
+            word = _UTM_HEMISPHERE.search(name)
+            hemisphere = word.group(1)[0] if word else ""
+        if not 1 <= zone <= 60 or not hemisphere:
+            raise CRSError(label, "does not say which UTM zone and hemisphere it is")
+        base_crs = need_ellipsoid()
+        crs = _utm(zone, hemisphere.upper() == "S", base_crs.datum, "WGS 84",
+                   base_crs.datum_shift, "", pretty)
+        return replace(crs, a=base_crs.a, f=base_crs.f, unit=linear, unit_name=unit_name)
+    raise CRSError(label, "does not say which projection it uses")
+
+
+def from_wkt(text: str) -> CRS:
+    """A supported system from WKT (a ``.prj``), or CRSError.
+
+    An EPSG authority code is read first; then the projection method and
+    its parameters; then, for a WKT that has neither, a name that fixes
+    every parameter (a UTM zone, Web Mercator).
+    """
+    node = _parse_wkt(text)
+    if node.key in ("COMPD_CS", "COMPOUNDCRS"):
+        horizontal = node.nodes(*PROJECTED_KEYS, *GEOGRAPHIC_KEYS)
+        if not horizontal:
+            raise CRSError(_pretty(node.name) or "a compound system",
+                           "has no horizontal part CartoVox can read")
+        node = horizontal[0]
+    if node.key == "BOUNDCRS":
+        source = node.node("SOURCECRS")
+        inner = source.nodes()[0] if source is not None and source.nodes() else None
+        if inner is None:
+            raise CRSError("a bound coordinate system", "has no source system")
+        node = inner
+    authority = _authority(node)
+    name = _pretty(node.name)
+    label = name or "an unnamed coordinate system"
+    refusal: Optional[CRSError] = None
+    if authority and authority[0] in ("EPSG", "ESRI"):
+        code = f"{authority[0]}:{authority[1]}"
+        label = f"{code} ({name})" if name else code
+        try:
+            return from_epsg(authority[1], name=node.name, authority=authority[0])
+        except CRSError as exc:
+            refusal = exc
+    try:
+        if node.key in PROJECTED_KEYS:
+            crs = _projected_from_wkt(node, label)
+        elif node.key in GEOGRAPHIC_KEYS:
+            crs = _geographic_from_wkt(node, label)
+        else:
+            raise CRSError(label if label != "an unnamed coordinate system"
+                           else f"a {node.key} system", "is not a map projection CartoVox reads")
+    except CRSError:
+        if refusal is not None:
+            raise refusal from None
+        raise
+    if authority and crs.code == "":
+        crs = replace(crs, code=f"{authority[0]}:{authority[1]}")
+    return crs
+
+
+# ---------------------------------------------------------------------------
+# GeoTIFF GeoKeys
+# ---------------------------------------------------------------------------
+
+GEOKEY_DIRECTORY, GEOKEY_DOUBLES, GEOKEY_ASCII = 34735, 34736, 34737
+USER_DEFINED = 32767
+LINEAR_UNITS = {9001: (1.0, "metre"), 9002: (0.3048, "foot"),
+                9003: (1200 / 3937, "US survey foot")}
+DEGREE = 9102
+
+
+def geokeys(tags: Mapping[int, Any]) -> Optional[Dict[int, Any]]:
+    """The GeoKey directory as {key: value}, or None when there is none."""
+    directory = tags.get(GEOKEY_DIRECTORY) if tags else None
+    if not directory:
+        return None
+    try:
+        values = [int(v) for v in directory]
+    except (TypeError, ValueError):
+        raise CRSError("a GeoTIFF key directory CartoVox cannot read", "is not readable",
+                       unreadable=True) from None
+    if len(values) < 4:
+        return None
+    doubles = tuple(tags.get(GEOKEY_DOUBLES) or ())
+    ascii_params = tags.get(GEOKEY_ASCII) or ""
+    if isinstance(ascii_params, bytes):
+        ascii_params = ascii_params.decode("latin-1")
+    if isinstance(ascii_params, (tuple, list)):
+        ascii_params = "".join(str(part) for part in ascii_params)
+    keys: Dict[int, Any] = {}
+    for start in range(4, min(len(values), 4 + 4 * values[3]) - 3, 4):
+        key, location, count, offset = values[start:start + 4]
+        if location == 0:
+            keys[key] = offset
+        elif location == GEOKEY_DOUBLES:
+            chunk = doubles[offset:offset + count]
+            keys[key] = float(chunk[0]) if count == 1 and chunk else tuple(map(float, chunk))
+        elif location == GEOKEY_ASCII:
+            keys[key] = str(ascii_params)[offset:offset + count].rstrip("|\x00").strip()
+    return keys
+
+
+def from_geokeys(tags: Mapping[int, Any]) -> Optional[CRS]:
+    """The system a GeoTIFF's GeoKeys name, None if it names none, or CRSError.
+
+    EPSG codes in GeographicTypeGeoKey (2048) and ProjectedCSTypeGeoKey
+    (3072), and user-defined systems when they are simple: a UTM zone by
+    ProjectionGeoKey (3074), or a Transverse Mercator by its parameters.
+    """
+    keys = geokeys(tags)
+    if not keys:
+        return None
+    model = keys.get(1024)
+    projected = keys.get(3072)
+    geographic = keys.get(2048)
+    citation = str(keys.get(3073) or keys.get(1026) or "")
+    if model == 3:
+        raise CRSError("an Earth-centred X, Y, Z system", "is not a map projection")
+    if model == 1 or (model is None and projected):
+        if projected and projected != USER_DEFINED:
+            return from_epsg(projected, name=citation)
+        return _user_projected(keys, citation)
+    if model == 2 or geographic:
+        if geographic and geographic != USER_DEFINED:
+            return from_epsg(geographic, name=str(keys.get(2049) or ""))
+        return _user_geographic(keys)
+    return None
+
+
+def _user_geographic(keys: Mapping[int, Any]) -> CRS:
+    citation = str(keys.get(2049) or "")
+    angular = keys.get(2054)
+    if angular not in (None, DEGREE):
+        raise CRSError(f"{_pretty(citation) or 'a user-defined geographic system'} "
+                       f"(angles in unit {angular})")
+    datum_code = keys.get(2050)
+    known = _datum(citation) or ({6326: ("WGS 84", "WGS 84", None),
+                                  6269: ("NAD83", "GRS 1980", "small"),
+                                  6258: ("ETRS89", "GRS 1980", "small")}.get(datum_code))
+    ellipsoid = None
+    if keys.get(2056) in ELLIPSOID_CODES:
+        ellipsoid = ELLIPSOIDS[ELLIPSOID_CODES[keys[2056]]]
+    elif isinstance(keys.get(2057), float) and isinstance(keys.get(2059), float):
+        inverse = keys[2059]
+        ellipsoid = (keys[2057], 0.0 if inverse == 0 else 1.0 / inverse)
+    if known is None and ellipsoid is None:
+        raise CRSError(_pretty(citation) or "a user-defined geographic system",
+                       "names no datum or ellipsoid CartoVox knows")
+    if known is not None:
+        datum, ellipsoid_name, shift = known
+        a, f = ellipsoid or ELLIPSOIDS[ellipsoid_name]
+    else:
+        datum, shift = _pretty(citation) or "an unnamed datum", "unknown"
+        a, f = ellipsoid
+    return CRS(name=_pretty(citation) or datum, datum=datum, datum_shift=shift, a=a, f=f)
+
+
+def _user_projected(keys: Mapping[int, Any], citation: str) -> CRS:
+    label = _pretty(citation) or "a user-defined projection"
+    geographic = keys.get(2048)
+    if geographic and geographic != USER_DEFINED:
+        base = from_epsg(geographic)
+        if not base.geographic:
+            raise CRSError(label, "is not readable")
+    else:
+        base = _user_geographic(keys)
+    unit = keys.get(3076)
+    if unit is None:
+        linear, unit_name = 1.0, "metre"
+    elif unit in LINEAR_UNITS:
+        linear, unit_name = LINEAR_UNITS[unit]
+    elif unit == USER_DEFINED and isinstance(keys.get(3077), float):
+        linear, unit_name = keys[3077], "a linear unit"
+    else:
+        raise CRSError(f"{label} (lengths in unit {unit})")
+    common = dict(datum=base.datum, datum_shift=base.datum_shift, a=base.a, f=base.f)
+    projection = keys.get(3074)
+    if isinstance(projection, int) and (16001 <= projection <= 16060
+                                        or 16101 <= projection <= 16160):
+        zone = projection % 100
+        crs = _utm(zone, projection > 16100, base.datum, "WGS 84", base.datum_shift, "",
+                   _pretty(citation) or f"{base.datum} / UTM zone {zone}"
+                   f"{'S' if projection > 16100 else 'N'}")
+        return replace(crs, unit=linear, unit_name=unit_name, a=base.a, f=base.f)
+    transform = keys.get(3075)
+    if transform == 1:
+        lon0 = keys.get(3080, keys.get(3088))
+        if not isinstance(lon0, float):
+            raise CRSError(label, "does not say its central meridian")
+        angular = keys.get(2054)
+        if angular not in (None, DEGREE):
+            raise CRSError(f"{label} (angles in unit {angular})")
+
+        def number(*ids, default=0.0):
+            for key in ids:
+                if isinstance(keys.get(key), float):
+                    return keys[key]
+            return default
+
+        return CRS(name=label, kind=TRANSVERSE_MERCATOR, lon0=lon0,
+                   lat0=number(3081, 3089), k0=number(3092, 3093, default=1.0),
+                   false_easting=number(3082, 3086) * linear,
+                   false_northing=number(3083, 3087) * linear,
+                   unit=linear, unit_name=unit_name, **common)
+    if transform == 7 and _WEB_MERCATOR_NAME.search(citation):
+        return replace(web_mercator("", label), unit=linear, unit_name=unit_name)
+    raise CRSError(label, "is a user-defined projection CartoVox cannot read yet")
+
+
+# ---------------------------------------------------------------------------
+# Rasters
+# ---------------------------------------------------------------------------
+
+#: The most pixels a reprojected raster is given. Its size otherwise follows
+#: the source's own pixel count.
+MAX_REPROJECTED_PIXELS = 4096 * 4096
+
+
+def reproject_raster(values: np.ndarray, valid: np.ndarray, affine, crs: CRS,
+                     max_pixels: int = MAX_REPROJECTED_PIXELS):
+    """A projected raster resampled onto a regular longitude/latitude grid.
+
+    ``affine`` is (a, b, c, d, e, f) with X = a*col + b*row + c and
+    Y = d*col + e*row + f for raster coordinates whose pixel corners are
+    whole numbers (GeoTIFF's PixelIsArea). The grid covers the source's
+    whole extent with square-degree pixels and about as many of them as the
+    source had. Each output pixel is projected forward into the source and
+    sampled bilinearly from the valid neighbours; a pixel whose nearest
+    source pixel is invalid, or which falls outside the source, is NaN.
+
+    Returns ``(grid, extent, pixel_size, outside)``: extent is
+    (west, south, east, north) in degrees and outside the number of output
+    pixels beyond the source's footprint.
+    """
+    height, width = values.shape
+    a, b, c, d, e, f = (float(v) for v in affine)
+    det = a * e - b * d
+    if not det or not all(np.isfinite([a, b, c, d, e, f])):
+        raise CRSError("", message="That GeoTIFF's pixel grid cannot be inverted, so it "
+                                   "cannot be reprojected")
+
+    # The extent: the footprint's edge, projected back to degrees. A
+    # conformal projection maps the edge of a region to the edge of its image.
+    steps = int(min(max(width, height), 2048)) + 1
+    t = np.linspace(0.0, 1.0, steps)
+    cols = np.concatenate([t * width, np.full(steps, width), t * width, np.zeros(steps)])
+    rows = np.concatenate([np.zeros(steps), t * height, np.full(steps, height), t * height])
+    lon, lat = crs.to_lonlat(a * cols + b * rows + c, d * cols + e * rows + f, wrap=False)
+    if not (np.isfinite(lon).all() and np.isfinite(lat).all()):
+        raise CRSError(crs.label, message=f"That GeoTIFF reaches beyond the area "
+                                          f"{crs.label} can describe, so it cannot be "
+                                          "reprojected")
+    west, east = float(lon.min()), float(lon.max())
+    south, north = max(-90.0, float(lat.min())), min(90.0, float(lat.max()))
+    lon_span, lat_span = east - west, north - south
+    if lon_span <= 0 or lat_span <= 0:
+        raise CRSError("", message="That GeoTIFF covers no area, so it cannot be "
+                                   "reprojected")
+
+    pixels = min(width * height, int(max_pixels))
+    size = math.sqrt(lon_span * lat_span / pixels)
+    out_w = max(2, int(round(lon_span / size)))
+    out_h = max(2, int(round(lat_span / size)))
+    dlon, dlat = lon_span / out_w, lat_span / out_h
+
+    inverse = np.array([[e, -b], [-d, a]]) / det
+    filled = np.where(valid, values, 0.0)
+    grid = np.empty((out_h, out_w), dtype=np.float64)
+    outside = 0
+    lons = west + (np.arange(out_w) + 0.5) * dlon
+    chunk = max(1, 262144 // out_w)
+    for top in range(0, out_h, chunk):
+        lats = north - (np.arange(top, min(out_h, top + chunk)) + 0.5) * dlat
+        glon, glat = np.meshgrid(lons, lats)
+        x, y = crs.from_lonlat(glon, glat)
+        x, y = x - c, y - f
+        u = inverse[0, 0] * x + inverse[0, 1] * y - 0.5    # pixel-centre index
+        v = inverse[1, 0] * x + inverse[1, 1] * y - 0.5
+        inside = ((u >= -0.5) & (u <= width - 0.5) & (v >= -0.5) & (v <= height - 0.5)
+                  & np.isfinite(u) & np.isfinite(v))
+        outside += int((~inside).sum())
+        u = np.clip(np.where(inside, u, 0.0), 0.0, width - 1.0)
+        v = np.clip(np.where(inside, v, 0.0), 0.0, height - 1.0)
+        u0 = np.minimum(np.floor(u).astype(np.int64), max(width - 2, 0))
+        v0 = np.minimum(np.floor(v).astype(np.int64), max(height - 2, 0))
+        u1, v1 = np.minimum(u0 + 1, width - 1), np.minimum(v0 + 1, height - 1)
+        fu, fv = u - u0, v - v0
+        total = np.zeros(u.shape)
+        weighted = np.zeros(u.shape)
+        for rr, cc, w in ((v0, u0, (1 - fu) * (1 - fv)), (v0, u1, fu * (1 - fv)),
+                          (v1, u0, (1 - fu) * fv), (v1, u1, fu * fv)):
+            w = w * valid[rr, cc]
+            total += w
+            weighted += w * filled[rr, cc]
+        nearest = valid[np.rint(v).astype(np.int64), np.rint(u).astype(np.int64)]
+        keep = inside & nearest & (total > 0)
+        grid[top:top + len(lats)] = np.where(keep, weighted / np.where(total > 0, total, 1.0),
+                                             np.nan)
+    return grid, (west, south, east, north), (dlon, dlat), outside

@@ -165,6 +165,32 @@ def _bounded_numeric(array: np.ndarray) -> Tuple[np.ndarray, List[int]]:
             (width, height), Image.Resampling.BILINEAR), dtype=float)
     return values, original_shape
 
+def _reprojected_words(found: Mapping[str, Any]) -> str:
+    """How a source's units text says it was reprojected."""
+    return f", reprojected from {found.get('label')} to longitude/latitude"
+
+
+def _crs_record(found: Mapping[str, Any], *,
+                reprojected: Optional[Mapping[str, Any]] = None,
+                refused: str = "") -> Dict[str, Any]:
+    """The source's coordinate system, for the review, when it has news.
+
+    Nothing for a file already in WGS 84 longitude/latitude or one that
+    names no system, so its review reads exactly as it always did.
+    """
+    if not (found.get("reprojected") or found.get("note") or refused):
+        return {}
+    record = {key: found[key] for key in ("label", "kind", "datum", "note", "reprojected")
+              if key in found}
+    if reprojected:
+        record["grid"] = {"source_size": reprojected.get("source_size"),
+                          "outside_footprint_pixels":
+                              int(reprojected.get("outside_footprint_pixels") or 0)}
+    if refused:
+        record["refused"] = refused
+    return {"crs": record}
+
+
 def read_source(data: bytes, filename: str = "", *,
                 max_source_bytes: int = MAX_SOURCE_BYTES,
                 crop_frame: bool = True) -> Dict[str, Any]:
@@ -185,16 +211,18 @@ def read_source(data: bytes, filename: str = "", *,
         from world.terrain_interchange import shapefile_field
         field, meta = shapefile_field(data, filename)
         projection = meta.get("projection")
+        found = meta.get("crs") or {}
         return {"kind": "numeric-grid", "field": field, "rgb": None,
                 "shape": list(field.shape), "working_shape": list(field.shape),
-                "shapefile": meta,
+                "shapefile": meta, **_crs_record(found),
                 "units": ("land mask, from a shapefile of "
                           f"{meta['outlines']:,} outline"
                           f"{'' if meta['outlines'] == 1 else 's'}"
-                          + (f" in {projection}" if projection else ""))}
+                          + (_reprojected_words(found) if found.get("reprojected")
+                             else f" in {projection}" if projection else ""))}
     if extension in (".geojson", ".json", ".warmap", ".stl", ".obj"):
-        from world.terrain_interchange import (azgaar_field, geojson_field,
-                                               looks_like_azgaar, mesh_field)
+        from world.terrain_interchange import (azgaar_field, looks_like_azgaar,
+                                               mesh_field)
         if extension in (".stl", ".obj"):
             field = mesh_field(data, extension)
             return {"kind": "elevation-metres", "field": field,
@@ -231,8 +259,13 @@ def read_source(data: bytes, filename: str = "", *,
                               f"grid of {meta['cells'][0]}x{meta['cells'][1]} cells"
                               + (f" spanning {span:g} degrees of longitude"
                                  if span else ""))}
+        from world.crs import CRSError
+        from world.terrain_interchange import geojson_land
         try:
-            field = geojson_field(data)
+            field, meta = geojson_land(data)
+        except CRSError:
+            # The file is GeoJSON; what it is in is the whole problem.
+            raise
         except ValueError as exc:
             if extension == ".json":
                 raise ValueError(
@@ -240,9 +273,12 @@ def read_source(data: bytes, filename: str = "", *,
                     "Fantasy Map Generator export. From Azgaar, use Save to "
                     f"machine or Export to JSON; the reader said: {exc}") from exc
             raise
+        found = meta.get("crs") or {}
         return {"kind": "numeric-grid", "field": field, "rgb": None,
                 "shape": list(field.shape), "working_shape": list(field.shape),
-                "units": "land mask"}
+                **_crs_record(found),
+                "units": "land mask" + (_reprojected_words(found)
+                                        if found.get("reprojected") else "")}
     if extension in (".npy", ".npz"):
         try:
             loaded = np.load(io.BytesIO(data), allow_pickle=False)
@@ -323,12 +359,17 @@ def read_source(data: bytes, filename: str = "", *,
     # the tags are checked first. A TIFF without them is still a picture and
     # still goes below.
     if extension in (".tif", ".tiff"):
+        from world.crs import CRSError
         from world.terrain_interchange import geotiff_field, geotiff_reference
         try:
             with Image.open(io.BytesIO(data)) as probe:
                 reference = geotiff_reference(probe)
                 if reference:
                     field, meta = geotiff_field(probe)
+        except CRSError:
+            # Georeferenced, but the reprojection could not be made: read as
+            # a picture it would be placed nowhere and say nothing.
+            raise
         except ValueError:
             # A georeferenced colour image: a picture with coordinates, and
             # the image path below reads pictures.
@@ -342,14 +383,22 @@ def read_source(data: bytes, filename: str = "", *,
                     if meta.get("degrees") else
                     f"{pixel[0]:g} by {pixel[1]:g} per pixel")
             holes = meta.get("nodata_pixels") or 0
+            found = meta.get("crs") or {}
+            reprojected = meta.get("reprojected") or {}
             return {"kind": "elevation-metres", "field": field, "rgb": None,
                     "shape": [int(field.shape[0]), int(field.shape[1])],
                     "working_shape": [int(field.shape[0]), int(field.shape[1])],
                     "geotiff": meta,
+                    **_crs_record(found, reprojected=reprojected,
+                                  refused=meta.get("crs_refused") or ""),
                     "units": ("metres, from a georeferenced GeoTIFF spanning "
                               + span
+                              + (_reprojected_words(found) if reprojected else "")
                               + (f"; {holes:,} no-data pixels read as sea"
-                                 if holes else ""))}
+                                 if holes else "")
+                              + ("; its coordinate system cannot be reprojected "
+                                 "yet, so it is read in its own grid"
+                                 if meta.get("crs_refused") else ""))}
 
     try:
         with Image.open(io.BytesIO(data)) as image:
@@ -1616,6 +1665,8 @@ def inspect(data: bytes, filename: str = "",
                                                     source["shape"]),
                         "units": source["units"]}
     result["source"]["frame"] = source.get("frame")
+    if source.get("crs"):
+        result["source"]["crs"] = source["crs"]
     if source.get("merak"):
         result["merak"] = source["merak"]
     if (source.get("frame") or {}).get("applied"):
@@ -1785,6 +1836,28 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
         f"{landmasses} landmass{'' if landmasses == 1 else 'es'}, land "
         f"{float(after.get('land_share') or 0):.1%} of the sheet, protected "
         "through every later stage.")))
+    # What the file's coordinates were, when it said so and it mattered
+    # (world/crs.py): reprojected, read on another datum, or not undone.
+    crs = (result.get("source") or {}).get("crs") or {}
+    if crs.get("reprojected"):
+        grid = crs.get("grid") or {}
+        outside = int(grid.get("outside_footprint_pixels") or 0)
+        transformed.append(row("Coordinate system", (
+            f"Reprojected from {crs.get('label')} to longitude/latitude"
+            + (", resampled bilinearly onto a regular grid; no-data stays no-data"
+               + (f", and {outside:,} pixels past the source's edges are read as sea"
+                  if outside else "")
+               if grid else " before its outlines were read")
+            + "." + (f" {crs['note']}" if crs.get("note") else ""))))
+    elif crs.get("note"):
+        # A datum shift is metres; a cell of the world is kilometres.
+        preserved.append(row("Coordinate system", (
+            f"Longitude and latitude from {crs.get('label')}, used as supplied. "
+            f"{crs['note']}")))
+    if crs.get("refused"):
+        uncertain.append(row("Coordinate system", (
+            f"{crs['refused']}. For now it is read in its own grid, as a heightmap "
+            "with no place on the globe.")))
     combined = result.get("mosaic") or {}
     if combined.get("sections"):
         parts = combined["sections"]
@@ -2787,6 +2860,9 @@ def prepare_generation(data: bytes, filename: str = "",
             "source_shape": source["shape"],
             **({"azgaar": source["azgaar"]} if source.get("azgaar") else {}),
             **({"merak": source["merak"]} if source.get("merak") else {}),
+            # What the file's coordinates were, when they were reprojected or
+            # read on another datum (world/crs.py).
+            **({"source_crs": source["crs"]} if source.get("crs") else {}),
             "source_frame": source.get("frame"),
             "working_shape": [int(v) for v in land.shape],
             "detected": detected,
@@ -2835,7 +2911,8 @@ def prepare_generation(data: bytes, filename: str = "",
                 "height_evidence": evidence,
                 "height_answers": interview.get("settings") or {},
                 "source": {"filename": str(filename or ""), "shape": source["shape"],
-                           "frame": source.get("frame")},
+                           "frame": source.get("frame"),
+                           **({"crs": source["crs"]} if source.get("crs") else {})},
                 "geojson_geometry": geojson_geometry,
                 "azgaar": source.get("azgaar"),
                 "merak": source.get("merak"),
