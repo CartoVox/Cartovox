@@ -271,6 +271,23 @@ class AtlasBrowserPage:
         self.page.locator(f"#create-step-{step}").click()
         self.page.locator(self.CREATE_STAGES[step]).wait_for(state="visible")
 
+    def answer_suggestions(self, answer: str = "without", wait_ms: int = 1500) -> bool:
+        """Answer the question a search asks when the description's
+        suggestions are not applied (web/search-suggestions.js): ``without``
+        searches as written, ``apply`` applies them first, ``close`` searches
+        nothing. False when the search did not ask within ``wait_ms``."""
+        dialog = self.page.locator("#search-suggestions-modal")
+        try:
+            dialog.wait_for(state="visible", timeout=wait_ms)
+        except Exception:  # Playwright's TimeoutError: nothing was asked.
+            return False
+        button = {"without": "#btn-search-without-suggestions",
+                  "apply": "#btn-apply-suggestions-search",
+                  "close": "#btn-search-suggestions-close"}[answer]
+        self.page.locator(button).click()
+        dialog.wait_for(state="hidden")
+        return True
+
     def open_tab(self, tab_id: str) -> None:
         self.page.locator(f'.tab-btn[data-tab="{tab_id}"]').click()
         self.page.locator(f"#tab-{tab_id}.active").wait_for(state="visible")

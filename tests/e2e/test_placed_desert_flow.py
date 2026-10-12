@@ -37,11 +37,13 @@ def test_the_testers_desert_is_applied_searched_shown_built_and_kept(atlas_page)
     page.locator("#candidate-search-depth").select_option("24")
     page.locator("#create-step-describe").click()
 
-    # Typed, then searched straight away: the reading has not caught up.
+    # Typed, then Search candidates straight away: the reading has not
+    # caught up. The step opens and the search is asked about.
     page.locator("#brief-thesis").fill(SENTENCE)
     page.locator("#btn-create-to-candidates").click()
     dialog = page.locator("#search-suggestions-modal")
     dialog.wait_for(state="visible")
+    page.locator("#tab-explorer .candidate-stage").wait_for(state="visible")
     items = dialog.locator("#search-suggestions-list li")
     texts = items.all_text_contents()
     assert any("a large desert across the centre of the largest continent" in text
@@ -57,9 +59,11 @@ def test_the_testers_desert_is_applied_searched_shown_built_and_kept(atlas_page)
     dialog.wait_for(state="hidden")
     assert page.evaluate("(state.activeBrief?.climate_zones || []).length") == 0
     assert page.locator("#seed-grid .candidate-card").count() == 0
-    # Nothing in it is cut off.
-    page.locator("#btn-create-to-candidates").click()
+    # The step's own search asks the same, and waits for the answer.
+    page.locator("#btn-roll-batch").click()
     dialog.wait_for(state="visible")
+    assert page.locator("#seed-grid .candidate-card").count() == 0
+    # Nothing in it is cut off.
     for selector in ("#btn-apply-suggestions-search", "#btn-search-without-suggestions",
                      "#search-suggestions-title"):
         assert page.locator(selector).evaluate(

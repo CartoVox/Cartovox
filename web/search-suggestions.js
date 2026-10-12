@@ -4,11 +4,13 @@
    read -- "a large desert in the center of the continent" was offered as a
    placed climate with an Apply -- but nothing changes until the author
    presses it, and a search started straight after typing searched without
-   it. The search buttons now ask first, when the reading has suggestions
-   that are not applied: Apply them and search, or search without them,
-   listing what they are. The dialog closes with nothing done (its x, or
-   Escape through modal-focus.js), and once the author has chosen to search
-   without a set of suggestions the same set is not asked about again. */
+   it. When the reading has suggestions that are not applied, Search
+   candidates opens the Candidates step as it always did and then asks, and
+   the step's own search button waits for the same answer: Apply them and
+   search, or search without them, listing what they are. The dialog closes
+   with nothing searched (its x, or Escape through modal-focus.js), and once
+   the author has chosen to search without a set of suggestions the same set
+   is not asked about again. */
 (function attachSearchSuggestions(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -61,13 +63,11 @@
       listeners.push({ target, type, handler, options });
     }
 
-    /* What the button would have done, then the search when the author
-       chose to search from Describe. */
-    function proceed(button, search) {
+    /* The search the author chose, on the Candidates step's own button. */
+    function proceed(button) {
       bypass = true;
       try {
         button?.click?.();
-        if (search && button?.id === DESCRIBE) node(SEARCH)?.click?.();
       } finally {
         bypass = false;
       }
@@ -94,7 +94,7 @@
 
     function show(cues, button) {
       const modal = node('search-suggestions-modal');
-      if (!modal) return proceed(button, false);
+      if (!modal) return proceed(button);
       opener = button;
       shown = cues;
       render(cues);
@@ -113,20 +113,25 @@
       return button;
     }
 
-    async function ask(button) {
+    /* ``held`` is a search the author started and that waits for the
+       answer; from Describe nothing is held -- the step opens as it always
+       did, and the question is whether to search there now. */
+    async function ask(button, held = true) {
       let cues = [];
       try {
         cues = await brief()?.pendingSuggestions?.() || [];
       } catch (_error) {
         cues = [];
       }
-      if (!cues.length || signature(cues) === declined) return proceed(button, false);
+      if (!cues.length || signature(cues) === declined) {
+        return held ? proceed(button) : false;
+      }
       return show(cues, button);
     }
 
-    /* Capture, so the buttons' own handlers wait for the answer. Nothing is
-       held back when there is nothing to ask: no suggestion left to apply
-       and no reading still to come. */
+    /* Capture, so the search button's own handlers wait for the answer.
+       Nothing is held back when there is nothing to ask: no suggestion left
+       to apply and no reading still to come. */
     function onClick(event) {
       if (bypass) return;
       const button = event.target?.closest?.(TRIGGERS);
@@ -136,6 +141,11 @@
       const waiting = reading.readingPending?.();
       const cues = reading.unappliedCues?.() || [];
       if (!waiting && (!cues.length || signature(cues) === declined)) return;
+      if (button.id === DESCRIBE) {
+        // Search candidates opens the step; the search is then offered.
+        Promise.resolve().then(() => ask(node(SEARCH), false));
+        return;
+      }
       event.preventDefault?.();
       event.stopImmediatePropagation?.();
       ask(button);
@@ -145,12 +155,12 @@
       const button = hide();
       declined = null;
       await brief()?.applyAllCues?.();
-      proceed(button, true);
+      proceed(button);
     }
 
     function searchWithout() {
       declined = signature(shown);
-      proceed(hide(), true);
+      proceed(hide());
     }
 
     function close() {

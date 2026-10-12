@@ -120,14 +120,29 @@ def test_search_candidates_asks_then_applies_and_searches():
     asked = result["asked"]
     assert asked["open"] is True and len(asked["list"]) == 2
     assert asked["label"] == "Apply 2 suggestions and search"
-    # Held: the button's own handler waited for the answer.
-    assert asked["log"] == ["held btn-create-to-candidates",
+    # Search candidates opened the Candidates step as it always did, and
+    # the search is what is asked about.
+    assert asked["log"] == ["clicked btn-create-to-candidates",
                             "focus btn-apply-suggestions-search"]
     assert result["open"] is False
-    # Applied first, then Describe's way on, then the search itself.
+    # Applied first, then the search itself.
     tail = result["log"][result["log"].index("applied 2"):]
     assert tail == ["applied 2", "clicked btn-apply-suggestions-search",
-                    "clicked btn-create-to-candidates", "clicked btn-roll-batch"]
+                    "clicked btn-roll-batch"]
+
+
+def test_the_search_button_waits_for_the_answer():
+    result = _run("""
+      nodes['btn-roll-batch'].click();
+      await settle();
+      const asked = [...log];
+      nodes['btn-apply-suggestions-search'].click();
+      await settle();
+      console.log(JSON.stringify({asked, log}));
+    """)
+    assert result["asked"] == ["held btn-roll-batch", "focus btn-apply-suggestions-search"]
+    assert result["log"][-2:] == ["clicked btn-apply-suggestions-search",
+                                  "clicked btn-roll-batch"]
 
 
 def test_searching_without_them_searches_and_does_not_ask_again_for_the_same_set():
@@ -157,8 +172,9 @@ def test_closing_does_nothing_and_nothing_is_held_when_there_is_nothing_to_ask()
       console.log(JSON.stringify({open: controller.isOpen(), log}));
     """)
     assert closed["open"] is False
+    # Closed: the step opened, and nothing was searched.
     assert "clicked btn-roll-batch" not in closed["log"]
-    assert "clicked btn-create-to-candidates" not in closed["log"]
+    assert "clicked btn-create-to-candidates" in closed["log"]
     quiet = _run("""
       nodes['btn-create-to-candidates'].click();
       console.log(JSON.stringify(log));

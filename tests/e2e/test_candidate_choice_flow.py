@@ -63,6 +63,9 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
                               and response.json().get('status') == 'completed',
                               timeout=SEARCH_TIMEOUT) as pending:
         page.locator("#btn-roll-batch").click()
+        # The description's suggestions are not applied, so the search asks
+        # first (web/search-suggestions.js); this journey searches as written.
+        assert atlas_page.answer_suggestions("without")
     data = whole_search(atlas_page, pending.value.json())
     assert data["budget"] == 24 and len(data["results"]) == 12
     # The search is drawn from the build's own structural inputs, and every
