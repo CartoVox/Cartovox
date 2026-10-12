@@ -36,7 +36,7 @@ SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
 SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
-SCALED_RENDER_VERSION = 26
+SCALED_RENDER_VERSION = 27
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -2176,6 +2176,7 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1) -> list:
     from .river_course import courses_for_reaches, walk_receivers
 
     scale = validate_scale(scale)
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
     reaches = graph.get("river_reaches") or []
     width, height = int(grid.w), int(grid.h)
@@ -2226,8 +2227,10 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1) -> list:
         })
     courses_for_reaches(
         rebuilt, width, height, land=fields.get("land"), water=fields.get("water"),
+        elevation=fields.get("elevation"), lake=fields.get("lake"),
         flow_angle=fields.get("flow_angle"), dlon_km=getattr(grid, "dlon_km", None),
-        dlat_km=float(getattr(grid, "dlat_km", 1.0)), scale=float(scale))
+        dlat_km=float(getattr(grid, "dlat_km", 1.0)), scale=float(scale),
+        meander_scale=float(config.get("channel_meander_scale", 1.0)))
     for reach in rebuilt:
         reach["geometry_xy"] = [[float(x), float(y)] for x, y in reach["geometry_xy"]]
     return rebuilt
@@ -2248,11 +2251,15 @@ def _saved_routing_fields(world_dir: str, width: int, height: int) -> dict:
                 return value if value.shape == (height, width) else None
             land = field("land")
             elevation = field("elevation")
+            if elevation is not None:
+                out["elevation"] = elevation
             if land is None and elevation is not None:
                 land = elevation > 0.0
             if land is not None:
                 out["land"] = land.astype(bool)
             lake = field("lake")
+            if lake is not None:
+                out["lake"] = lake.astype(bool)
             salt = field("salt_pan")
             water = np.zeros((height, width), dtype=bool)
             if lake is not None:

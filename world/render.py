@@ -182,37 +182,37 @@ def _split_wrapped_path(path, width, excluded=None):
     return sequences
 
 
-def _split_wrapped_geometry(points, width, excluded=None):
-    """Split precomputed sub-cell geometry at seams and standing water."""
+def _split_wrapped_geometry(points, width, excluded=None, height=None):
+    """Shared seam/pole parts, then split visual exclusions without new curves.
 
-    sequences = []
-    current = []
-    previous_x = None
+    Without a mask, pass height to identify the south frame; the north frame
+    is always zero. Production supplies the native mask and grid height.
+    """
+    from .river_course import projected_parts
     if points is None:
-        return sequences
+        return []
+    native_height = height if height is not None else (excluded.shape[0] if excluded is not None else np.inf)
+    chunks, current = [], []
     for point in np.asarray(points, dtype=float):
         if point.size < 2 or not np.isfinite(point[:2]).all():
-            if len(current) >= 2:
-                sequences.append(current)
-            current, previous_x = [], None
-            continue
-        x, y = float(point[0]) % width, float(point[1])
-        row = int(np.clip(np.floor(y), 0, excluded.shape[0] - 1)) \
-            if excluded is not None else 0
-        col = int(np.floor(x)) % width
-        if excluded is not None and bool(excluded[row, col]):
-            if len(current) >= 2:
-                sequences.append(current)
-            current, previous_x = [], None
-            continue
-        if previous_x is not None and abs(x - previous_x) > width // 2:
-            if len(current) >= 2:
-                sequences.append(current)
+            if len(current) >= 2: chunks.append(current)
             current = []
-        current.append((x, y))
-        previous_x = x
-    if len(current) >= 2:
-        sequences.append(current)
+        else:
+            current.append(point[:2])
+    if len(current) >= 2: chunks.append(current)
+    sequences = []
+    for chunk in chunks:
+        for part in projected_parts(chunk, width, native_height):
+            current = []
+            for x, y in part:
+                row = int(np.clip(np.floor(y), 0, excluded.shape[0]-1)) if excluded is not None else 0
+                col = int(np.floor(x)) % width
+                if excluded is not None and bool(excluded[row, col]):
+                    if len(current) >= 2: sequences.append(current)
+                    current = []
+                else:
+                    current.append((x,y))
+            if len(current) >= 2: sequences.append(current)
     return sequences
 
 

@@ -889,8 +889,11 @@ class _Builder:
             points = np.asarray(reach.get("geometry_xy") or [], dtype=np.float64)
             if order < lowest or len(points) < 2:
                 continue
-            by_order.setdefault(order, []).append(
-                cell_degrees(points[:, 0], points[:, 1], self.shape, centred=False))
+            from .river_course import projected_parts
+            for part in projected_parts(points, self.shape[1], self.shape[0]):
+                part = np.asarray(part)
+                by_order.setdefault(order, []).append(
+                    cell_degrees(part[:, 0], part[:, 1], self.shape, centred=False))
         for order in sorted(by_order):
             sheet = self.lens.lines(by_order[order], min_length=0.5)
             if sheet:

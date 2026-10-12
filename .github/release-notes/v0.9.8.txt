@@ -132,6 +132,13 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **Drawn rivers follow the delivered ground.** A curved river could cut
+  through a higher dry neighbour even when its routed cells descended.
+  Shared river artwork now keeps safe bends and replaces only offending
+  legs with their native course. Dry salt pans and protected ground remain
+  subject to the height check. Routes across a pole split correctly in
+  raster, vector and export views. Native river paths, flow and lake budgets
+  are preserved; existing saved pictures need a redraw.
 - **Moisture accounting shows numerical drift.** Ledger closure is identified
   as bookkeeping consistency. Signed and gross transport drift are recorded
   by operation, with a separate review warning and explicit limits. The eddy
@@ -1935,6 +1942,14 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- **River ground and artwork agree in the tested cohort.** Six compact
+  ordinary worlds, Quick seed 991 and Full seed 60613 retain their native
+  paths and pass dry-channel and lake checks. Corrected artwork has no
+  measured uphill dry cell crossings in this cohort. Reference, saved
+  replay and rendering checks passed 185 tests; two endpoint mocks that
+  already fail at the pinned baseline are recorded separately. Paired
+  measurements and contact sheets retain all seeds and the drawing tradeoff.
+  This is bounded cohort evidence, not proof of every seed or lake equilibrium.
 - **Editor API routes remain in the contracts.** The endpoint scanner follows
   Sculpt's lifecycle-owned request wrapper only when it delegates to fetch.
   All 13 existing calls remain tracked, with no retirements or waivers.

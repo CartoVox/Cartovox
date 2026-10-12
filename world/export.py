@@ -33,8 +33,16 @@ def _reach_geojson_geometry(grid: Grid, points: np.ndarray) -> dict:
     points = np.asarray(points, dtype=float)
     if points.size == 0:
         return {"type": "MultiLineString", "coordinates": []}
-    return line_geometry(np.column_stack((-180 + points[:, 0] * 360 / grid.w,
-                                          90 - points[:, 1] * 180 / grid.h)))
+    from .river_course import projected_parts
+    lines = []
+    for part in projected_parts(points, grid.w, grid.h, split_seam=False):
+        part = np.asarray(part)
+        geometry = line_geometry(np.column_stack((-180 + part[:, 0]*360/grid.w,
+                                                  90 - part[:, 1]*180/grid.h)))
+        lines.extend([geometry['coordinates']] if geometry['type'] == 'LineString'
+                     else geometry['coordinates'])
+    return ({'type': 'LineString', 'coordinates': lines[0]} if len(lines) == 1
+            else {'type': 'MultiLineString', 'coordinates': lines})
 
 
 def _uncapitalled_centres(civ: Any) -> List[Dict[str, Any]]:
@@ -492,7 +500,9 @@ def _feature_name_paths(grid: Grid, land: np.ndarray, elevation, hydro: Any,
 
         def screen(kind, river):
             if kind != "live":
-                return river
+                from .river_course import projected_parts
+                parts = projected_parts(river, width, grid.h*sy, split_seam=False)
+                return max(parts, key=along, default=[])
             path = np.asarray(river.get("path", []), dtype=np.int64)
             return [((int(idx) % grid.w + 0.5) * sx, (int(idx) // grid.w + 0.5) * sy) for idx in path]
 
@@ -635,14 +645,9 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
         points = np.asarray(reach.get("geometry_xy", []), dtype=float)
         if len(points) < 2:
             continue
-        segments = [[]]
-        previous_x = None
-        for x, y in points:
-            x = float(x) % grid.w
-            if previous_x is not None and abs(x - previous_x) > grid.w / 2.0:
-                segments.append([])
-            segments[-1].append((x * sx, float(y) * sy))
-            previous_x = x
+        from .river_course import projected_parts
+        segments = [[(x*sx, y*sy) for x, y in part]
+                    for part in projected_parts(points, grid.w, grid.h)]
         width_value = np.clip(
             0.65 + 0.20 * int(reach.get("stream_order", 1)), 0.75, 3.2)
         for segment in segments:

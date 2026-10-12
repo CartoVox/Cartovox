@@ -154,8 +154,10 @@ def _recourse_reaches(reaches: list[dict], grid, land, hydrology) -> list[dict]:
         | np.asarray(getattr(hydrology, "salt_pan", np.zeros(land.shape)), dtype=bool)
     courses_for_reaches(
         reaches, int(grid.w), int(grid.h), land=np.asarray(land, dtype=bool), water=water,
+        elevation=getattr(hydrology, "elev", None), lake=getattr(hydrology, "lake", None),
         flow_angle=getattr(hydrology, "flow_angle_rad", None),
-        dlon_km=getattr(grid, "dlon_km", None), dlat_km=float(getattr(grid, "dlat_km", 1.0)))
+        dlon_km=getattr(grid, "dlon_km", None), dlat_km=float(getattr(grid, "dlat_km", 1.0)),
+        meander_scale=float(getattr(hydrology, "channel_meander_scale", 1.0)))
     return reaches
 
 
@@ -183,6 +185,10 @@ def _saved_atlas_inputs(world_dir: str, quality: str = "") -> dict:
         grid = Grid(width, height, float(config.get("radius_km", cfg.radius_km)))
         hyd_source = source.get("hydrology") or {}
         hydrology = SimpleNamespace(
+            elev=np.asarray(saved["elevation"], dtype=np.float32),
+            channel_meander_scale=float(cfg.channel_meander_scale),
+            flow_angle_rad=(np.asarray(saved["flow_angle_rad"], dtype=np.float32)
+                            if "flow_angle_rad" in saved.files else None),
             is_river=np.asarray(saved["is_river"], dtype=bool),
             drainage_km2=np.asarray(saved["drainage_km2"], dtype=float),
             lake=np.asarray(saved["lake"], dtype=bool),

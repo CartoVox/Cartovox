@@ -1333,11 +1333,12 @@ class Hydrology:
             flat_floodplain[cells] = np.maximum(
                 flat_floodplain[cells], float(reach["floodplain_width_km"]))
 
-        from .river_course import courses_for_reaches
+        from .river_course import courses_for_reaches, GEOMETRY_MODEL_VERSION
         courses_for_reaches(
             reaches, self.g.w, self.g.h,
             land=np.asarray(self.land, dtype=bool),
             water=np.asarray(getattr(self, "water", np.zeros(self.land.shape)), dtype=bool),
+            elevation=self.elev, lake=np.asarray(self.lake, dtype=bool),
             flow_angle=getattr(self, "flow_angle_rad", None),
             dlon_km=self.g.dlon_km, dlat_km=float(self.g.dlat_km),
             meander_scale=float(self.cfg.channel_meander_scale))
@@ -1361,10 +1362,13 @@ class Hydrology:
             orthogonal += int((valid & (np.abs(cosines) < 0.08)).sum())
         self.river_geometry_diagnostics = {
             "reach_count": len(reaches),
+            "geometry_model_version": GEOMETRY_MODEL_VERSION,
+            "terrain_fallback_legs": sum(r.get("geometry_terrain_fallback_legs", 0) for r in reaches),
+            "terrain_fallback_reaches": sum(bool(r.get("geometry_terrain_fallback")) for r in reaches),
             "orthogonal_turns": orthogonal,
             "routed_turns": turns,
             "orthogonal_turn_share": round(orthogonal / max(turns, 1), 6),
-            "geometry": "shared river course: centripetal spline, physical wander, tangential confluences",
+            "geometry": "shared river course: terrain-constrained centripetal spline and wander, native-leg fallback and polar projected parts",
         }
 
     def _reach_geometry(self, reach):
@@ -1374,6 +1378,7 @@ class Hydrology:
         return reach_course(
             np.asarray(reach["path"], dtype=np.int64), self.g.w, self.g.h,
             attributes=reach, land=np.asarray(self.land, dtype=bool), water=water,
+            elevation=self.elev, lake=np.asarray(self.lake, dtype=bool),
             flow_angle=getattr(self, "flow_angle_rad", None),
             dlon_km=self.g.dlon_km, dlat_km=float(self.g.dlat_km),
             meander_scale=float(self.cfg.channel_meander_scale))

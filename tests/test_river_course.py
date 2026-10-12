@@ -116,3 +116,129 @@ def test_the_saved_routing_walks_back_to_the_channel_and_gives_up_honestly():
                              drainage=drainage) == [11, 12, 22, 23]
     assert rc.walk_receivers(11, 39, receiver, 20, alternate=alternate) == [11, 39]
     assert list(rc.taper_widths(1.0, 3.0, 3)) == [1.0, 2.0, 3.0]
+
+
+def test_terrain_intersections_detect_narrow_crossings_and_diagonal_corner():
+    z = np.array([[100., 900.], [900., 90.]])
+    # The true diagonal visits neither high off-diagonal cell.
+    assert not rc.course_climbs_terrain([[.5,.5],[1.5,1.5]], z)
+    # A tiny near-corner detour still crosses a high cell interior; endpoint
+    # sampling alone would miss it.
+    assert rc.course_climbs_terrain([[.5,.5],[1.5,1.499]], z)
+    wet = np.zeros((2,2), bool); wet[0,1] = True
+    assert not rc.course_climbs_terrain([[.5,.5],[1.5,1.499]], z, water=wet)
+
+
+def test_terrain_constraint_preserves_native_seam_and_cannot_hide_uphill_paths():
+    z = np.full((3,5),100.); z[1]=[80.,70.,60.,110.,100.]
+    path = np.array([9,5,6,7])
+    course = rc.reach_course(path,5,3,elevation=z)
+    assert not rc.course_climbs_terrain(course,z)
+    assert np.array_equal(course[0],[4.5,1.5])
+    assert np.array_equal(course[-1],[2.5,1.5])
+    uphill = rc.reach_course([7,6],5,3,elevation=z)
+    assert rc.course_climbs_terrain(uphill,z), 'Artwork must not conceal a native routing error'
+
+
+def test_cone_artwork_descends_float32_saved_ground_and_keeps_all_native_paths(tmp_path):
+    from dataclasses import replace
+    from world.config import CONFIG
+    from world.hydrology import Hydrology
+    from world.hydrology_export import build_hydrology_graph
+    from world.reference_worlds import cone
+    from world.sphere import Grid
+    cfg=replace(CONFIG,width=65,height=33,erosion_passes=0,
+                river_threshold_km2=1.,river_convergence_min=0.,channel_meander_scale=.7)
+    fields=cone(65,33).fields; z=fields['elevation']; land=fields['land']
+    model=Hydrology(Grid(65,33,cfg.radius_km),cfg,z,land,np.full(z.shape,1000.),np.full(z.shape,15.)).run()
+    graph=build_hydrology_graph(model)
+    assert model.river_geometry_diagnostics['terrain_fallback_reaches'] > 0
+    for live, portable in zip(model.river_reaches,graph['river_reaches']):
+        assert np.array_equal(live['path'],portable['cells'])
+        assert not rc.course_climbs_terrain(live['geometry_xy'],z,land=land,water=model.lake)
+        assert len(live['geometry_xy']) == 1+rc.SAMPLES_PER_CELL*(len(live['path'])-1)
+    replay=[dict(row,path=np.asarray(row['cells'])) for row in graph['river_reaches']]
+    rc.courses_for_reaches(replay,65,33,land=land,water=model.lake,elevation=z.astype(np.float32),
+                          flow_angle=model.flow_angle_rad,dlon_km=model.g.dlon_km,dlat_km=model.g.dlat_km,
+                          meander_scale=cfg.channel_meander_scale)
+    for live,saved in zip(model.river_reaches,replay):
+        assert np.array_equal(live['geometry_xy'],saved['geometry_xy'])
+        assert not rc.course_climbs_terrain(saved['geometry_xy'],z.astype(np.float32),land=land,water=model.lake)
+    import json
+    from types import SimpleNamespace
+    from world.upsample import saved_river_reaches
+    from world.deferred_atlas import _recourse_reaches
+    np.savez(tmp_path/'world_data.npz',**model.export_fields(),land=land,elevation=z.astype(np.float32))
+    (tmp_path/'hydrology_graph.json').write_text(json.dumps(graph))
+    (tmp_path/'world_config.json').write_text(json.dumps({'channel_meander_scale':.7}))
+    vectors=saved_river_reaches(str(tmp_path),model.g)
+    atlas=_recourse_reaches([dict(row,path=np.asarray(row['cells'])) for row in graph['river_reaches']],
+        model.g,land,SimpleNamespace(elev=z.astype(np.float32),lake=model.lake,salt_pan=model.salt_pan,
+        flow_angle_rad=model.flow_angle_rad.astype(np.float32),channel_meander_scale=.7))
+    for live,vector,saved_atlas in zip(model.river_reaches,vectors,atlas):
+        assert np.array_equal(live['geometry_xy'],vector['geometry_xy'])
+        assert np.array_equal(live['geometry_xy'],saved_atlas['geometry_xy'])
+
+
+
+def test_polar_transfer_keeps_projected_parts_without_a_horizontal_frame_river():
+    from world.render import _split_wrapped_geometry
+    from world.export import _reach_geojson_geometry
+    from world.sphere import Grid
+    z = np.full((4,8),900.); z[0,1]=100.; z[0,5]=90.
+    course=rc.reach_course([1,5],8,4,elevation=z)
+    assert not rc.course_climbs_terrain(course,z)
+    parts=rc.projected_parts(course,8,4)
+    assert len(parts)==2 and len(course)==7
+    assert all(np.ptp(np.asarray(part)[:,0]) == 0 for part in parts)
+    raster=_split_wrapped_geometry(course,8,excluded=np.zeros(z.shape,bool))
+    assert raster == parts
+    assert _split_wrapped_geometry(course,8) == parts
+    south=course.copy();south[:,1]=4-course[:,1]
+    assert len(_split_wrapped_geometry(south,8,height=4))==2
+    geo=_reach_geojson_geometry(Grid(8,4,6371.),course)
+    assert geo['type']=='MultiLineString' and len(geo['coordinates'])==2
+
+
+def test_dry_salt_pan_is_a_visual_obstacle_but_not_a_wet_terrain_exception():
+    z=np.full((4,8),900.);z[0,1]=100.;z[0,5]=90.
+    # Same path is water/salt excluded visually. Only actual lake may exempt
+    # dry-height validation; polar projection still preserves endpoints.
+    course=rc.reach_course([1,5],8,4,elevation=z,water=np.ones(z.shape,bool),lake=np.zeros(z.shape,bool),samples_per_cell=2)
+    assert np.array_equal(course[0],[1.5,.5]) and np.array_equal(course[-1],[5.5,.5])
+    assert not rc.course_climbs_terrain(course,z)
+    assert len(rc.projected_parts(course,8,4)) == 2
+    narrow=np.array([[.5,.5],[1.5,1.5-1e-13]])
+    assert rc.course_climbs_terrain(narrow,np.array([[100.,900.],[900.,90.]]))
+
+
+def test_salt_pan_corner_interior_is_dry_and_actual_lake_contact_is_wet():
+    z=np.array([[100.,900.],[900.,90.]])
+    points=np.array([[.5,.5],[1.5,1.499]])
+    pan=np.zeros(z.shape,bool);pan[0,1]=True
+    lake=np.zeros(z.shape,bool)
+    assert rc.course_climbs_terrain(points,z,water=pan,lake=lake)
+    lake[0,1]=True
+    assert not rc.course_climbs_terrain(points,z,water=pan,lake=lake)
+
+
+def test_dynamic_and_vector_views_never_paint_the_polar_boundary_connector():
+    from unittest.mock import patch
+    from PIL import Image
+    from types import SimpleNamespace
+    from world.dynamic_map_paint import _draw_river_reaches
+    from world import vector_map as vm
+    z=np.full((4,8),900.);z[0,1]=100.;z[0,5]=90.
+    course=rc.reach_course([1,5],8,4,elevation=z)
+    with patch('world.upsample.saved_river_reaches',return_value=[dict(geometry_xy=course*5,stream_order=2)]):
+        painted=_draw_river_reaches(Image.new('RGB',(40,20)), '/disposable',5)
+    assert painted.getpixel((17,0)) == (0,0,0)
+    assert painted.getpixel((7,2)) != (0,0,0)
+    captured=[]
+    builder=vm._Builder.__new__(vm._Builder)
+    builder.shape=z.shape;builder.width=1000;builder._reaches=[dict(geometry_xy=course.tolist(),stream_order=2)]
+    builder.ids=lambda name:name;builder.width_of=lambda value:value;builder.inks={'river':'blue'}
+    builder.lens=SimpleNamespace(lines=lambda lines,**kw:captured.extend(lines) or [])
+    builder.rivers()
+    assert len(captured)==2
+    assert all(np.ptp(part[:,0]) == 0 for part in captured)

@@ -27,6 +27,9 @@ import numpy as np
 #: four times the grid without a polyline showing its joints.
 SAMPLES_PER_CELL = 6
 
+# Derived artwork only; native water routing and portable paths are unchanged.
+GEOMETRY_MODEL_VERSION = 2
+
 #: How far a wander may swing a channel from its routed cell centre, in
 #: cells, before the physics scales it down. A reach never leaves the cells
 #: hydrology gave it by more than this, whatever its morphology.
@@ -141,6 +144,10 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
                  attributes: Optional[Mapping[str, Any]] = None,
                  land: Optional[np.ndarray] = None,
                  water: Optional[np.ndarray] = None,
+                 lake: Optional[np.ndarray] = None,
+                 elevation: Optional[np.ndarray] = None,
+                 diagnostics: Optional[Dict[str, Any]] = None,
+                 _terrain=None,
                  flow_angle: Optional[np.ndarray] = None,
                  dlon_km: Optional[np.ndarray] = None,
                  dlat_km: float = 1.0,
@@ -156,7 +163,17 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
     or standing water) keep the wander off ground a river cannot cross;
     the final cell may itself be water, the mouth, and is left alone.
     """
+    if diagnostics is not None:
+        diagnostics["terrain_fallback"] = False
+        diagnostics["terrain_fallback_legs"] = 0
     attributes = dict(attributes or {})
+    if elevation is not None:
+        # Portable graph attributes use six decimal places; native archive
+        # angles use float32. Live and saved artwork must make the same decision.
+        for key in ("sinuosity_target", "confinement"):
+            if key in attributes: attributes[key] = round(float(attributes[key]), 6)
+        if flow_angle is not None:
+            flow_angle = np.asarray(flow_angle, dtype=np.float32)
     path = np.asarray(path_cells, dtype=np.int64)
     if path.size == 0:
         return np.zeros((0, 2), dtype=float)
@@ -174,6 +191,9 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
     if exit_ is None and flow_angle is not None:
         exit_ = _flow_tangent(flow_angle, path[-1], rows[-1], columns[-1], dlon_km, dlat_km)
     samples = max(2, int(samples_per_cell))
+    if any(a[1] == b[1] and a[1] in (.5, height-.5) and abs(b[0]-a[0]) > 1.5
+           for a, b in zip(centres[:-1], centres[1:])):
+        samples = max(3, samples)
     points = _catmull_rom(centres, samples, entry=entry, exit_=exit_)
     points = _ease_ends(points, samples, entry=entry, exit_=exit_)
     if land is not None or water is not None:
@@ -208,9 +228,155 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
                 offset = _keep_on_land(points, normal, offset, width, height, land, water)
             points = points + normal * offset[:, None]
 
+    if elevation is not None:
+        terrain = _terrain if _terrain is not None else _terrain_fields(elevation, land, water if lake is None else lake)
+        if terrain[0].shape != (height, width):
+            raise ValueError("River artwork terrain must match its native grid")
+        # Pin every routed cell, then constrain each leg independently. A bad
+        # bend has no authority to move the neighbouring valid legs or erase
+        # a native channel. This also keeps adjoining fallbacks continuous.
+        points[::samples] = centres
+        fallback_legs = 0
+        for i in range(len(centres)-1):
+            span = slice(i*samples, (i+1)*samples+1)
+            a, b = centres[i:i+2]
+            polar = (a[1] == b[1] and a[1] in (.5, height-.5)
+                     and abs(b[0]-a[0]) > 1.5)
+            if polar or _course_climbs_prepared(points[span], *terrain):
+                points[span] = _native_chords(centres[i:i+2], samples, width, height)
+                fallback_legs += 1
+        if diagnostics is not None:
+            diagnostics["terrain_fallback"] = bool(fallback_legs)
+            diagnostics["terrain_fallback_legs"] = fallback_legs
+
     points[:, 0] = np.mod(points[:, 0], width)
-    points[:, 1] = np.clip(points[:, 1], 0.0, height - 1e-6)
+    points[:, 1] = np.clip(points[:, 1], 0.0, float(height))
     return points
+
+
+def _native_chords(centres, samples, width, height):
+    """Ordered native legs, with reflected polar neighbours meeting the pole.
+
+    All longitudes at y=0/height represent one point. A planar chord between
+    opposite cells on a polar row instead cuts across unrelated row terrain.
+    Keep the same sample count while the leg approaches/leaves that boundary.
+    """
+    parts = [centres[:1]]
+    t = np.linspace(0., 1., samples+1)[1:]
+    for a, b in zip(centres[:-1], centres[1:]):
+        leg = a+(b-a)*t[:,None]
+        polar = (a[1] == b[1] and a[1] in (.5, height-.5)
+                 and abs(b[0]-a[0]) > 1.5)
+        if polar:
+            boundary = 0. if a[1] == .5 else float(height)
+            for i, fraction in enumerate(t):
+                if fraction < .5:
+                    leg[i] = [a[0], a[1]+(boundary-a[1])*2*fraction]
+                elif fraction == .5:
+                    leg[i] = [a[0], boundary]
+                else:
+                    leg[i] = [b[0], boundary+(b[1]-boundary)*(2*fraction-1)]
+            # Use two samples on the singular boundary so no interior segment
+            # connects distant longitudes across unrelated top-row ground.
+            middle = max(0, samples//2-1)
+            leg[middle] = [a[0], boundary]
+            if middle+1 < samples: leg[middle+1] = [b[0], boundary]
+        parts.append(leg)
+    return np.vstack(parts)
+
+
+def projected_parts(points, width, height, *, split_seam=True):
+    """Flat-map parts of one complete course, split at seam and polar frame.
+
+    Two distinct longitudes at the pole identify the same spherical point;
+    their boundary connector must never paint a horizontal map-frame river.
+    """
+    parts, current = [], []
+    previous = None
+    for x, y in np.asarray(points, float):
+        point = (float(x) % width, float(y))
+        boundary = (previous is not None and previous[1] == point[1]
+                    and point[1] in (0., float(height)) and previous[0] != point[0])
+        seam = split_seam and previous is not None and abs(point[0]-previous[0]) > width/2
+        if boundary or seam:
+            if len(current) >= 2: parts.append(current)
+            current = []
+        current.append(point)
+        previous = point
+    if len(current) >= 2: parts.append(current)
+    return parts
+
+
+def course_climbs_terrain(points, elevation, *, land=None, water=None, lake=None):
+    """Whether a polyline climbs delivered dry raster ground by over 1 mm.
+
+    Visit every cell interior crossed by each line segment, including cells
+    narrower than the drawing sample spacing. Simultaneous corner crossings
+    do not visit the two off-diagonal cells. This constrains raster artwork;
+    it does not invent a subcell terrain or water-head solution.
+    """
+    return _course_climbs_prepared(points, *_terrain_fields(elevation, land, water if lake is None else lake))
+
+
+def _terrain_fields(elevation, land, water):
+    z = np.asarray(elevation, dtype=np.float32)
+    if z.ndim != 2 or not np.isfinite(z).all():
+        raise ValueError("River artwork needs finite native terrain")
+    h, w = z.shape
+    ground = np.ones(z.shape, bool) if land is None else np.asarray(land, bool)
+    wet = np.zeros(z.shape, bool) if water is None else np.asarray(water, bool)
+    if ground.shape != z.shape or wet.shape != z.shape:
+        raise ValueError("River artwork terrain and masks must share a grid")
+    return z, ground, wet
+
+
+def _course_climbs_prepared(points, z, ground, wet):
+    h, w = z.shape
+    points = np.asarray(points, dtype=float).copy()
+    if points.ndim != 2 or points.shape[1] != 2 or not np.isfinite(points).all():
+        raise ValueError("River artwork needs finite (x, y) points")
+    # Accept wrapped saved geometry as well as the unwrapped live spline.
+    for i in range(1, len(points)):
+        dx = points[i, 0]-points[i-1, 0]
+        if dx > w/2: points[i:, 0] -= w
+        elif dx < -w/2: points[i:, 0] += w
+    previous = None
+    def cell(point):
+        return (min(h-1, max(0, int(np.floor(point[1])))), int(np.floor(point[0])) % w)
+    def climbs(current):
+        nonlocal previous
+        rising = (previous is not None and ground[previous] and ground[current]
+                  and not wet[previous] and not wet[current]
+                  and float(z[current])-float(z[previous]) > .001)
+        previous = current
+        return rising
+    if len(points) and climbs(cell(points[0])): return True
+    for a, b in zip(points[:-1], points[1:]):
+        # A segment on a pole is one physical point, not a trip through the
+        # neighbouring latitude row. Preserve the previous head across it.
+        if a[1] == b[1] and a[1] in (0., float(h)):
+            continue
+        delta = b-a
+        times = [0., 1.]
+        for axis in (0, 1):
+            if abs(delta[axis]) < 1e-14: continue
+            low, high = sorted((a[axis], b[axis]))
+            for boundary in range(int(np.floor(low))+1, int(np.ceil(high))):
+                t = (boundary-a[axis])/delta[axis]
+                if 0 < t < 1: times.append(float(t))
+        # Coalesce only floating-point corner slivers within coordinate ULPs.
+        times = sorted(times)
+        unique = [times[0]]
+        # Coordinate-ULP bound, not a metre-height exemption. Intersections
+        # closer than representable coordinate precision share one corner.
+        tolerance = 4*np.spacing(max(1., float(np.max(np.abs([a, b]))))) / max(float(np.max(np.abs(delta))), 1e-14)
+        for value in times[1:]:
+            if value-unique[-1] > tolerance: unique.append(value)
+        times = unique
+        for left, right in zip(times[:-1], times[1:]):
+            if climbs(cell(a+delta*((left+right)/2))): return True
+    if len(points) and climbs(cell(points[-1])): return True
+    return False
 
 
 def _hermite(p0: np.ndarray, m0: np.ndarray, p1: np.ndarray, m1: np.ndarray,
@@ -343,6 +509,8 @@ def _leg_direction(path: np.ndarray, width: int, *, at_start: bool) -> Optional[
 def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: int, *,
                         land: Optional[np.ndarray] = None,
                         water: Optional[np.ndarray] = None,
+                        lake: Optional[np.ndarray] = None,
+                        elevation: Optional[np.ndarray] = None,
                         flow_angle: Optional[np.ndarray] = None,
                         dlon_km: Optional[np.ndarray] = None,
                         dlat_km: float = 1.0,
@@ -358,6 +526,11 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
     drawn larger than the grid. Returns how many reaches were given a course.
     """
     rows = list(reaches)
+    terrain = _terrain_fields(elevation, land, water if lake is None else lake) if elevation is not None else None
+    if terrain is not None:
+        if terrain[0].shape != (height, width):
+            raise ValueError("River artwork terrain must match its native grid")
+        if flow_angle is not None: flow_angle = np.asarray(flow_angle, dtype=np.float32)
     by_id = {int(reach.get("id", index)): reach for index, reach in enumerate(rows)}
     count = 0
     for reach in rows:
@@ -376,14 +549,18 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
         if feeders:
             main = max(feeders, key=lambda row: float(row.get("mean_discharge_m3s", 0.0) or 0.0))
             entry_tangent = _leg_direction(main["path"], width, at_start=False)
+        diagnostics = {}
         course = reach_course(
-            path, width, height, attributes=reach, land=land, water=water,
+            path, width, height, attributes=reach, land=land, water=water, lake=lake,
+            elevation=elevation, diagnostics=diagnostics, _terrain=terrain,
             flow_angle=flow_angle, dlon_km=dlon_km, dlat_km=dlat_km,
             meander_scale=meander_scale, entry_tangent=entry_tangent,
             exit_tangent=exit_tangent, samples_per_cell=samples_per_cell)
         if scale != 1.0:
             course = course * float(scale)
         reach["geometry_xy"] = course
+        reach["geometry_terrain_fallback"] = diagnostics["terrain_fallback"]
+        reach["geometry_terrain_fallback_legs"] = diagnostics["terrain_fallback_legs"]
         count += 1
     return count
 
