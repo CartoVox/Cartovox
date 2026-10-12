@@ -18,7 +18,8 @@ drawn worlds with rivers too.
   at the very end of the build.
 - **Removing a river no longer stops later rebuilds**, and the first open of
   a Delta V6 world no longer fails when the map panel and a rename collide.
-- **Every build, rebuild and update says how much memory it needs.**
+- **Every build, rebuild and update says how much memory it needs, and
+  uses the spare memory it finds** to work out climate seasons side by side.
 
 ## Imported and drawn worlds
 
@@ -79,6 +80,16 @@ drawn worlds with rivers too.
 
 ## Builds and updates
 
+- **Worlds build faster wherever your computer has memory to spare.** The
+  climate seasons are now worked out side by side instead of one after
+  another, for new worlds, rebuilds, drafts, resolution upgrades and Update
+  to this version, as many at once as free memory and cores allow (up to
+  four). The world comes out exactly the same: on a test world every saved
+  number was identical, and the climate step took 17 s instead of 31 s.
+- **The Fast build option is gone,** because every build now does what it
+  did. Create's Build performance offers Standard and Low memory, and Low
+  memory still works through one season at a time to keep its memory use
+  down.
 - **Every build, rebuild and update says how much memory it needs.** Unless
   you chose Low memory, the build log opened with "peak memory could not be
   estimated" on every computer: only Low memory builds declared their peak.
