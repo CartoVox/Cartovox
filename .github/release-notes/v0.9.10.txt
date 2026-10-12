@@ -1,0 +1,5 @@
+CartoVox Delta V9 — in development
+
+Delta V9 is the ninth Delta release. Everything below is new or fixed
+since Delta V8, which was shared with invited testers on 12 October 2026.
+This note grows as the work lands.
