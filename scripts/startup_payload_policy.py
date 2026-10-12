@@ -1,0 +1,72 @@
+"""Library JavaScript policy: raw source and runtime decoded bytes are distinct.
+
+The source inventory counts each src tag (conservatively including duplicates),
+not compression, inline code, dynamic requests, or native packaged bytes.
+"""
+from dataclasses import dataclass
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+LIBRARY_SCRIPT_BUDGET_BYTES = 3_200_000
+WORKSPACE_SCRIPT_TYPE = "application/x-cartovox-workspace"
+EXECUTABLE_SCRIPT_TYPES = frozenset(("", "module", "text/javascript", "application/javascript"))
+
+
+@dataclass(frozen=True)
+class ScriptAsset:
+    src: str
+    deferred_workspace: bool
+    raw_bytes: int
+
+
+class _Scripts(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.scripts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag != "script":
+            return
+        attributes = dict(attrs)
+        if "src" not in attributes:
+            return
+        if len(attributes) != len(attrs):
+            raise ValueError("Duplicate script attributes make loading ambiguous")
+        source = attributes["src"]
+        loading_type = attributes.get("type") or ""
+        if loading_type not in EXECUTABLE_SCRIPT_TYPES and loading_type != WORKSPACE_SCRIPT_TYPE:
+            raise ValueError(f"Unknown src script loading type {loading_type!r}: {source}")
+        self.scripts.append((source, loading_type == WORKSPACE_SCRIPT_TYPE))
+
+
+def source_inventory(index: Path, asset_root: Path | None = None) -> tuple[ScriptAsset, ...]:
+    index = Path(index)
+    root = (Path(asset_root) if asset_root else index.parent).resolve()
+    parser = _Scripts()
+    parser.feed(index.read_text(encoding="utf-8"))
+    parser.close()
+    rows = []
+    for src, deferred in parser.scripts:
+        if not src:
+            raise ValueError("Empty script src")
+        parsed = urlsplit(src)
+        if parsed.scheme or parsed.netloc:
+            raise ValueError(f"Nonlocal script cannot be measured from source: {src}")
+        path = (root / unquote(parsed.path).lstrip("/")).resolve()
+        if not path.is_relative_to(root):
+            raise ValueError(f"Script escapes asset root: {src}")
+        if not path.is_file():
+            raise ValueError(f"Missing script asset: {src}")
+        rows.append(ScriptAsset(src, deferred, path.stat().st_size))
+    return tuple(rows)
+
+
+def eager_source_bytes(inventory: tuple[ScriptAsset, ...]) -> int:
+    return sum(row.raw_bytes for row in inventory if not row.deferred_workspace)
+
+
+def assert_library_budget(byte_count: int, measurement: str) -> None:
+    if byte_count < 0 or byte_count >= LIBRARY_SCRIPT_BUDGET_BYTES:
+        raise AssertionError(f"Library {measurement} JavaScript bytes {byte_count:,} must be below "
+                             f"{LIBRARY_SCRIPT_BUDGET_BYTES:,}")

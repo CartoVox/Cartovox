@@ -1899,6 +1899,9 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- **Startup budget runs without a browser.** The default source gate measures
+  eager JavaScript from parsed script tags, rejects missing or ambiguous
+  assets, and shares the existing 3.2 MB ceiling with runtime browser checks.
 - **Political-map dependency coverage.** Render checks distinguish saved
   picture inputs from hierarchy preparation reads. Geometry and naming edits
   invalidate their views; publication bookkeeping avoids unrelated redraws.

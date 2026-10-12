@@ -7,6 +7,8 @@ import sys
 
 import pytest
 
+from scripts.startup_payload_policy import assert_library_budget
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -62,11 +64,8 @@ def test_library_does_not_fetch_unopened_workspace_groups(page):
     assert page.evaluate('typeof AtlasManuscript') == 'undefined'
     assert page.evaluate('typeof AtlasRenderStudio') == 'undefined'
     page.wait_for_function("performance.getEntriesByName('cartovox.library.paint').length === 1")
-    # The source budget is measured on the entry point, not a timing assertion
-    # sensitive to the test host. Leave room above the measured 2.7 MB startup
-    # while preventing a return toward the eager 6.86 MB baseline.
-    # Raised from 3.0 MB on 2026-10-11: deliberate Delta V7 features grew it to 3.01 MB (19f97363's search history crossed 3.0); any deferred group turning eager still fails here or in the list above.
-    assert page.evaluate("() => performance.getEntriesByType('resource').filter(r=>new URL(r.name).pathname.endsWith('.js')).reduce((n,r)=>n+r.decodedBodySize,0)") < 3_200_000
+    decoded_bytes = page.evaluate("() => performance.getEntriesByType('resource').filter(r=>new URL(r.name).pathname.endsWith('.js')).reduce((n,r)=>n+r.decodedBodySize,0)")
+    assert_library_budget(decoded_bytes, "runtime decoded")
 
 
 def test_changing_display_units_in_library_keeps_world_tools_unloaded(page):
