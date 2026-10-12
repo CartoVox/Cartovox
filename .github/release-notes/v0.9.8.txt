@@ -1434,6 +1434,10 @@ recorded here before Delta V7 is released.
 
 ## Sculpt terrain
 
+- **Sculpt owns its lifecycle.** Repeated initialization binds once. Disposing
+  releases listeners, observers, timers and browser requests; reopening keeps
+  staged edits and undo history while ignoring stale callbacks. Rebuilt
+  controls replace their old listeners without retaining discarded targets.
 - **A rebuilt copy that fails to save says so.** Saving a comparison draft as
   a new world in the background (with name transfers) used to leave the status
   reading "Saving the rebuilt copy in the background" for ever when the save

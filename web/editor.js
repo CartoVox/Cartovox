@@ -90,6 +90,14 @@ const SCULPT_TOOL_KEYS = Object.freeze({
 
 class MapEditor {
   constructor() {
+    this._initialized = false;
+    this._disposed = false;
+    this._lifecycleEpoch = 0;
+    this._listeners = [];
+    this._transientListeners = new Map();
+    this._timers = new Set();
+    this._frames = new Set();
+    this._requests = new Set();
     this.activeTool = 'view';
     this.brushRadiusKm = 250;
     this.brushIntensityM = 1800;
@@ -116,10 +124,7 @@ class MapEditor {
     this.strokeShape = 'freehand';
     this.toolMemory = {};
     this.gesture = null;
-    this.live = window.AtlasSculptLive ? new window.AtlasSculptLive.LiveSculpt({
-      canvas: document.getElementById('sculpt-live-canvas'),
-      onChange: state => this.liveChanged(state),
-    }) : null;
+    this.live = null;
     this.liveView = 'terrain';
     this.regionTerrain = new Map();
     /* Realms traced with the Realm tool: saved on the world's realm roster,
@@ -187,15 +192,161 @@ class MapEditor {
     this._previewSequence = 0;
     this._previewTimer = null;
     this._previewAbort = null;
-    
+
     this.init();
   }
 
   init() {
+    if (this._initialized) return this;
+    this._initialized = true;
+    this._disposed = false;
+    if (!this.live && window.AtlasSculptLive) {
+      const epoch = this._lifecycleEpoch;
+      this.live = new window.AtlasSculptLive.LiveSculpt({
+        canvas: document.getElementById('sculpt-live-canvas'),
+        fetch: (...args) => this.request(...args),
+        onChange: state => { if (this.isCurrent(epoch)) this.liveChanged(state); },
+      });
+    }
     this.bindEvents();
     this.workspace = window.AtlasSculptWorkspace?.mount();
     this.refreshUnitLabels();
     this.updateToolControls();
+    return this;
+  }
+
+  isCurrent(epoch) {
+    return !this._disposed && epoch === this._lifecycleEpoch;
+  }
+
+  listen(target, type, callback, options, transientKey = null) {
+    // Mounted controls live until dispose. Rebuilt review/feedback controls
+    // replace a named owner so detached targets do not accumulate here.
+    if (transientKey) this.releaseTransientListener(transientKey);
+    if (!target || this._disposed) return;
+    const epoch = this._lifecycleEpoch;
+    const listener = event => {
+      if (this.isCurrent(epoch)) return callback(event);
+    };
+    target.addEventListener(type, listener, options);
+    const remove = () => target.removeEventListener(type, listener, options);
+    if (transientKey) (this._transientListeners ||= new Map()).set(transientKey, remove);
+    else (this._listeners ||= []).push(remove);
+  }
+
+  releaseTransientListener(key) {
+    this._transientListeners?.get(key)?.();
+    this._transientListeners?.delete(key);
+  }
+
+  later(callback, delay) {
+    if (this._disposed) return null;
+    const epoch = this._lifecycleEpoch;
+    const timer = setTimeout(() => {
+      this._timers.delete(timer);
+      if (this.isCurrent(epoch)) callback();
+    }, delay);
+    (this._timers ||= new Set()).add(timer);
+    return timer;
+  }
+
+  nextFrame(callback) {
+    if (this._disposed) return 0;
+    const epoch = this._lifecycleEpoch;
+    const frame = window.requestAnimationFrame(time => {
+      this._frames.delete(frame);
+      if (this.isCurrent(epoch)) callback(time);
+    });
+    (this._frames ||= new Set()).add(frame);
+    return frame;
+  }
+
+  cancelLater(timer) {
+    clearTimeout(timer);
+    this._timers?.delete(timer);
+  }
+
+  async request(url, options = {}) {
+    // Cancellation owns the browser request and its continuation. A save or
+    // rebuild already accepted by the server remains a server operation.
+    const epoch = this._lifecycleEpoch;
+    const cancelled = () => new DOMException('The Sculptor was closed', 'AbortError');
+    if (this._disposed) throw cancelled();
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    if (options.signal?.aborted) abort();
+    else options.signal?.addEventListener('abort', abort, { once: true });
+    (this._requests ||= new Set()).add(controller);
+    const finish = () => {
+      options.signal?.removeEventListener('abort', abort);
+      this._requests.delete(controller);
+    };
+    try {
+      const response = await fetch(url, { ...options, signal: controller.signal });
+      if (!this.isCurrent(epoch)) throw cancelled();
+      // A fetch can finish before disposal while its body is still loading.
+      // Check both boundaries, even when a transport ignores cancellation.
+      for (const method of ['json', 'arrayBuffer']) {
+        if (!response[method]) continue;
+        const read = response[method].bind(response);
+        response[method] = async (...args) => {
+          try {
+            const body = await read(...args);
+            if (!this.isCurrent(epoch)) throw cancelled();
+            return body;
+          } finally { finish(); }
+        };
+      }
+      return response;
+    } catch (error) {
+      finish();
+      throw error;
+    }
+  }
+
+  dispose() {
+    if (this._disposed) return this;
+    this._disposed = true;
+    this._initialized = false;
+    this._lifecycleEpoch += 1;
+    for (const remove of this._listeners.splice(0)) remove();
+    for (const remove of this._transientListeners.values()) remove();
+    this._transientListeners.clear();
+    for (const timer of this._timers) clearTimeout(timer);
+    for (const frame of this._frames) window.cancelAnimationFrame(frame);
+    this._timers.clear();
+    this._frames.clear();
+    for (const controller of this._requests) controller.abort();
+    this._requests.clear();
+    this._previewAbort?.abort();
+    this._previewAbort = null;
+    this.workspace?.dispose?.();
+    if (this._capturedPointer) {
+      const { target, id } = this._capturedPointer;
+      try { target?.releasePointerCapture?.(id); } catch (_) { /* already released */ }
+      this._capturedPointer = null;
+    }
+    if (this.live?.frame) window.cancelAnimationFrame(this.live.frame);
+    this.live?.unload();
+    this.live = null;
+    // Cancel the unfinished pointer gesture, retaining all staged edits and
+    // history. Disposing must never turn half a stroke into a saved edit.
+    this.gesture = null;
+    this.markerDrag = null;
+    this.isMouseDown = false;
+    this.spaceHeld = false;
+    this.altHeld = false;
+    this._cursorFrame = 0;
+    this._landmarkFrame = 0;
+    this._reviewInFlight = false;
+    this.featureTerrainPending = false;
+    this.featureClassPending = false;
+    this.featureCivilizationPending = false;
+    this.previewApplying = false;
+    if (this.previewStatus === 'loading') this.previewStatus = 'idle';
+    this._previewTimer = this._planTimer = this._feedbackTimer = null;
+    this._gestureHoldTimer = null;
+    return this;
   }
 
   /* Closing the Sculptor puts the brush down.
@@ -229,7 +380,7 @@ class MapEditor {
     // hiding it — ends in the same attribute change, so listen for that
     // rather than for one of the buttons that causes it.
     const toolbar = document.getElementById('editor-toolbar');
-    toolbar?.addEventListener('toggle', () => {
+    this.listen(toolbar, 'toggle', () => {
       if (!toolbar.open) this.standDown();
       // Opening the Sculptor starts loading the saved terrain, so the first
       // brush stroke finds it ready rather than waiting on the network.
@@ -239,17 +390,17 @@ class MapEditor {
       // The landmarks come with the Sculptor and go when it closes.
       this.refreshLandmarks();
     });
-    document.getElementById('editor-show-landmarks')?.addEventListener(
+    this.listen(document.getElementById('editor-show-landmarks'),
       'change', event => this.setLandmarksShown(event.target.checked));
-    document.getElementById('sculpt-landmark-categories')?.addEventListener(
+    this.listen(document.getElementById('sculpt-landmark-categories'),
       'change', event => {
         const input = event.target.closest?.('[data-sculpt-landmark-category]');
         if (input) this.setLandmarkCategory(
           input.dataset.sculptLandmarkCategory, input.checked);
       });
-    document.getElementById('sculpt-landmark-kinds')?.addEventListener(
+    this.listen(document.getElementById('sculpt-landmark-kinds'),
       'toggle', () => this.renderLandmarkCategories());
-    document.getElementById('btn-minimize-sculptor')?.addEventListener(
+    this.listen(document.getElementById('btn-minimize-sculptor'),
       'click', event => {
         event.preventDefault();
         event.stopPropagation();
@@ -261,7 +412,7 @@ class MapEditor {
     const toolButtons = document.querySelectorAll(
       '#editor-toolbar .editor-tool-btn[data-tool]');
     toolButtons.forEach(btn => {
-      btn.addEventListener('click', () => {
+      this.listen(btn, 'click', () => {
         // A prepared diagnostic recipe belongs to exactly one deliberate
         // stroke. Choosing a tool manually cancels that association; the
         // recipe itself selects its tool before guidedRepair is populated.
@@ -284,7 +435,7 @@ class MapEditor {
           ? 'Drag out from the centre to size it'
           : 'Drag on the map to size it';
     };
-    regionShape?.addEventListener('change', () => {
+    this.listen(regionShape, 'change', () => {
       if (['polygon', 'shape'].includes(this.gesture?.phase)) this.cancelGesture('Cancelled the region');
       regionHint();
       this.updateToolControls();
@@ -292,7 +443,7 @@ class MapEditor {
     regionHint();
 
     // A brush is drawn freehand, as a straight line, or as a filled polygon.
-    document.getElementById('editor-stroke-shape')?.addEventListener('change', event => {
+    this.listen(document.getElementById('editor-stroke-shape'), 'change', event => {
       if (['polygon', 'line', 'shape'].includes(this.gesture?.phase)) this.cancelGesture('Cancelled the shape');
       this.strokeShape = ['line', 'polygon', 'sided'].includes(event.target.value)
         ? event.target.value : 'freehand';
@@ -302,94 +453,94 @@ class MapEditor {
     // A polygon dragged out from its centre: how many sides, and whether
     // they are all the same length.
     const sides = document.getElementById('editor-polygon-sides');
-    sides?.addEventListener('change', () => {
+    this.listen(sides, 'change', () => {
       sides.value = String(this.polygonSides());
       this.updateToolControls();
     });
-    document.getElementById('editor-polygon-equilateral')?.addEventListener(
+    this.listen(document.getElementById('editor-polygon-equilateral'),
       'change', () => this.updateToolControls());
 
     // Brush Sliders. Each one is a view of the same brush the map gesture
     // drives, so a dragged footprint and a dragged slider cannot disagree.
-    document.getElementById('editor-radius-slider')?.addEventListener(
+    this.listen(document.getElementById('editor-radius-slider'),
       'input', event => this.setBrushRadiusKm(
         this.sliderValue(event.target), { fromSlider: true }));
 
-    document.getElementById('editor-intensity-slider')?.addEventListener(
+    this.listen(document.getElementById('editor-intensity-slider'),
       'input', event => this.setBrushIntensityM(
         this.sliderValue(event.target), { fromSlider: true }));
 
-    document.getElementById('editor-hardness-slider')?.addEventListener(
+    this.listen(document.getElementById('editor-hardness-slider'),
       'input', event => this.setBrushHardness(event.target.value));
-    document.getElementById('editor-step-slider')?.addEventListener(
+    this.listen(document.getElementById('editor-step-slider'),
       'input', event => this.setBrushStepM(event.target.value));
-    document.getElementById('editor-blend-slider')?.addEventListener(
+    this.listen(document.getElementById('editor-blend-slider'),
       'input', event => this.setBrushBlendKm(this.sliderValue(event.target), { fromSlider: true }));
-    document.getElementById('editor-scale-slider')?.addEventListener(
+    this.listen(document.getElementById('editor-scale-slider'),
       'input', event => this.setBrushScaleKm(
         this.sliderValue(event.target), { fromSlider: true }));
-    document.getElementById('editor-target-input')?.addEventListener(
+    this.listen(document.getElementById('editor-target-input'),
       'change', event => this.setBrushTargetM(event.target.value, { manual: true }));
-    document.getElementById('editor-settlement-fit')?.addEventListener(
+    this.listen(document.getElementById('editor-settlement-fit'),
       'change', () => this.refreshSettlementFit());
-    document.getElementById('editor-realm-found')?.addEventListener(
+    this.listen(document.getElementById('editor-realm-found'),
       'click', () => this.foundDrawnRealms());
-    document.getElementById('editor-realm-list')?.addEventListener('click', event => {
+    this.listen(document.getElementById('editor-realm-list'), 'click', event => {
       const button = event.target?.closest?.('[data-remove-realm]');
       if (button) this.removeDrawnRealm(button.dataset.removeRealm);
     });
     // Overlays drawn in degrees follow a turned sheet (overlay-projection.js).
-    document.addEventListener('cartovox:map-turned', () => this.syncPreviewOverlay());
-    document.getElementById('editor-target-auto')?.addEventListener(
+    this.listen(document, 'cartovox:map-turned', () => this.syncPreviewOverlay());
+    this.listen(document.getElementById('editor-target-auto'),
       'change', event => {
         this.brushTargetAuto = Boolean(event.target.checked);
         this.rememberTool();
         this.updateToolControls();
       });
-    document.getElementById('btn-sculpt-eyedropper')?.addEventListener(
+    this.listen(document.getElementById('btn-sculpt-eyedropper'),
       'click', () => this.setEyedropper(!this.eyedropperArmed));
-    document.getElementById('btn-sculpt-level')?.addEventListener(
+    this.listen(document.getElementById('btn-sculpt-level'),
       'click', () => this.levelAllLand());
     document.querySelectorAll('input[name="sculpt-affect"]').forEach(input => {
-      input.addEventListener('change', () => {
+      this.listen(input, 'change', () => {
         if (input.checked) this.setBrushAffect(input.value);
       });
     });
-    document.getElementById('editor-keep-coast')?.addEventListener(
+    this.listen(document.getElementById('editor-keep-coast'),
       'change', event => {
         this.brushKeepCoast = Boolean(event.target.checked);
         this.brushChanged();
       });
-    document.getElementById('editor-cliff-flip')?.addEventListener(
+    this.listen(document.getElementById('editor-cliff-flip'),
       'change', event => {
         this.brushCliffFlip = Boolean(event.target.checked);
         this.brushChanged();
       });
-    document.getElementById('editor-pressure-select')?.addEventListener(
+    this.listen(document.getElementById('editor-pressure-select'),
       'change', event => {
         this.brushPressure = String(event.target.value || 'strength');
       });
     document.querySelectorAll('[data-sculpt-view]').forEach(button => {
-      button.addEventListener('click', () => this.setLiveView(button.dataset.sculptView));
+      this.listen(button, 'click', () => this.setLiveView(button.dataset.sculptView));
     });
-    document.getElementById('btn-sculpt-quick-look')?.addEventListener(
+    this.listen(document.getElementById('btn-sculpt-quick-look'),
       'click', () => this.runQuickLook());
-    document.getElementById('sculpt-quick-look-result')?.addEventListener(
+    this.listen(document.getElementById('sculpt-quick-look-result'),
       'click', event => {
         const side = event.target?.closest?.('[data-quick-look-side]');
         if (side) this.showQuickLookSide(side.dataset.quickLookSide);
       });
 
-    document.getElementById('editor-bearing-slider')?.addEventListener(
+    this.listen(document.getElementById('editor-bearing-slider'),
       'input', event => this.setBrushBearingDeg(event.target.value));
 
-    document.getElementById('editor-roughness-slider')?.addEventListener(
+    this.listen(document.getElementById('editor-roughness-slider'),
       'input', event => this.setBrushRoughness(event.target.value));
 
     const aspectSlider = document.getElementById('editor-aspect-slider');
     const aspectVal = document.getElementById('editor-aspect-val');
     if (aspectSlider) {
-      aspectSlider.addEventListener('input', (e) => {
+      this.listen(aspectSlider, 'input', (e) => {
         this.brushAspect = Number(e.target.value);
         if (aspectVal) aspectVal.textContent = `${this.brushAspect.toFixed(2)}×`;
         this.refreshImmediatePreview();
@@ -401,7 +552,7 @@ class MapEditor {
       'editor-irregularity-slider');
     const irregularityVal = document.getElementById('editor-irregularity-val');
     if (irregularitySlider) {
-      irregularitySlider.addEventListener('input', (e) => {
+      this.listen(irregularitySlider, 'input', (e) => {
         this.brushIrregularity = Number(e.target.value);
         if (irregularityVal) {
           irregularityVal.textContent = `${Math.round(
@@ -415,12 +566,12 @@ class MapEditor {
     const strengthSlider = document.getElementById('editor-strength-slider');
     const strengthVal = document.getElementById('editor-strength-val');
     if (strengthSlider) {
-      strengthSlider.addEventListener('input', (e) => {
+      this.listen(strengthSlider, 'input', (e) => {
         this.setBrushStrength(e.target.value);
       });
     }
 
-    window.addEventListener('atlas:preferences-changed', event => {
+    this.listen(window, 'atlas:preferences-changed', event => {
       if (event.detail?.preferences?.appearance?.units) this.refreshUnitLabels();
     });
 
@@ -430,7 +581,7 @@ class MapEditor {
       // Pointer events, not mouse events: a pen reports its pressure only
       // through these, and a brush that ignores a tablet's pressure is the
       // first thing anyone who paints in Krita notices.
-      img.addEventListener('pointermove', (e) => {
+      this.listen(img, 'pointermove', (e) => {
         this.syncAltFromPointer(e);
         // The window handler owns a live gesture or a dragged marker.
         if (this.gesture || this.markerDrag) return;
@@ -445,7 +596,7 @@ class MapEditor {
         this.landmarkHover = this.landmarkHoverAt(e);
         this.refreshImmediatePreview();
       });
-      img.addEventListener('pointerleave', () => {
+      this.listen(img, 'pointerleave', () => {
         if (this.gesture || this.markerDrag) return;
         this.pointerCoordinate = null;
         this.hoverOperationIndex = null;
@@ -454,23 +605,23 @@ class MapEditor {
         if (!this.isBrushTool()) this.refreshImmediatePreview();
       });
       // A press on the map belongs to the brush, not to the panning surface.
-      img.addEventListener('pointerdown', e => this.handleMapPointerDown(e));
-      window.addEventListener('pointermove', e => this.handleGestureMove(e));
-      window.addEventListener('pointerup', e => this.handleGestureRelease(e));
-      window.addEventListener('pointercancel', e => this.handleGestureRelease(e));
-      window.addEventListener('keydown', e => {
+      this.listen(img, 'pointerdown', e => this.handleMapPointerDown(e));
+      this.listen(window, 'pointermove', e => this.handleGestureMove(e));
+      this.listen(window, 'pointerup', e => this.handleGestureRelease(e));
+      this.listen(window, 'pointercancel', e => this.handleGestureRelease(e));
+      this.listen(window, 'keydown', e => {
         this.handleModifierKey(e, true);
         this.handleGestureKey(e);
         this.handleSculptShortcut(e);
         this.handleBrushKey(e);
       });
-      window.addEventListener('keyup', e => this.handleModifierKey(e, false));
-      window.addEventListener('blur', () => {
+      this.listen(window, 'keyup', e => this.handleModifierKey(e, false));
+      this.listen(window, 'blur', () => {
         this.spaceHeld = false;
         this.altHeld = false;
         this.scheduleBrushCursor();
       });
-      img.addEventListener('click', (e) => {
+      this.listen(img, 'click', (e) => {
         if (this._suppressMapClick && Date.now() < this._suppressMapClick) {
           this._suppressMapClick = 0;
           e.stopImmediatePropagation();
@@ -531,13 +682,15 @@ class MapEditor {
     // Re-simulate Button
     const btnResim = document.getElementById('btn-apply-resimulate');
     if (btnResim) {
-      btnResim.addEventListener('click', () => this.applyAndResimulate());
+      this.listen(btnResim, 'click', () => this.applyAndResimulate());
     }
 
     // Clear Edits Button
     const btnClear = document.getElementById('btn-clear-edits');
     if (btnClear) {
-      btnClear.addEventListener('click', async () => {
+      this.listen(btnClear, 'click', async () => {
+        const lifecycle = this._lifecycleEpoch;
+        if (this._disposed) return;
         const pending = (this.pendingEdits.elevation_nudges || []).length
           + (this.pendingEdits.feature_removals || []).length
           + (this.pendingEdits.custom_pois || []).length
@@ -555,6 +708,7 @@ class MapEditor {
           description: 'Pending edits will be removed and applied-edit changes will return to the last saved baseline. The committed world and its saved history stay untouched.',
           confirmLabel: 'Discard terrain draft',
         });
+        if (!this.isCurrent(lifecycle)) return;
         if (!confirmed) return;
         this.pendingEdits = {
           elevation_nudges: [], feature_removals: [], custom_pois: [],
@@ -574,11 +728,13 @@ class MapEditor {
       });
     }
 
-    document.getElementById('btn-undo-edit')?.addEventListener('click', () => this.undo());
-    document.getElementById('btn-redo-edit')?.addEventListener('click', () => this.redo());
+    this.listen(document.getElementById('btn-undo-edit'), 'click', () => this.undo());
+    this.listen(document.getElementById('btn-redo-edit'), 'click', () => this.redo());
     // Clear undo history (Settings) takes the steps kept with this world's
     // draft too; the pending edits themselves stay.
-    window.AtlasPersistentUndo?.store?.().onCleared(detail => {
+    const epoch = this._lifecycleEpoch;
+    const stopUndo = window.AtlasPersistentUndo?.store?.().onCleared(detail => {
+      if (!this.isCurrent(epoch)) return;
       if (!this.currentWorldId
           || (detail.world && detail.world !== this.currentWorldId)) return;
       this.history = [];
@@ -586,9 +742,10 @@ class MapEditor {
       this.persistPending();
       this.updateEditsBadge();
     });
+    if (typeof stopUndo === 'function') this._listeners.push(stopUndo);
     // The map belongs to the brush while one is up: a right-drag pans, and
     // must not end in the browser's context menu.
-    document.getElementById('map-container')?.addEventListener(
+    this.listen(document.getElementById('map-container'),
       'contextmenu', event => {
         if (this.activeTool !== 'view'
             && document.getElementById('editor-toolbar')?.open) {
@@ -596,7 +753,7 @@ class MapEditor {
         }
       });
     const pendingList = document.getElementById('sculpt-pending-list');
-    pendingList?.addEventListener('click', event => {
+    this.listen(pendingList, 'click', event => {
       const remove = event.target.closest('[data-sculpt-remove]');
       if (remove) {
         this.removePendingOperation(
@@ -617,53 +774,56 @@ class MapEditor {
       this.renderPendingList();
       this.refreshImmediatePreview();
     });
-    pendingList?.addEventListener('mouseover', event => {
+    this.listen(pendingList, 'mouseover', event => {
       const button = event.target.closest('[data-sculpt-operation]');
       if (!button) return;
       this.hoverOperationIndex = Number(button.dataset.sculptOperation);
       this.refreshImmediatePreview();
     });
-    pendingList?.addEventListener('mouseleave', () => {
+    this.listen(pendingList, 'mouseleave', () => {
       this.hoverOperationIndex = null;
       this.refreshImmediatePreview();
     });
-    document.getElementById('feature-selection-clear')?.addEventListener(
+    this.listen(document.getElementById('feature-selection-clear'),
       'click', () => this.clearFeatureSelection());
-    document.getElementById('feature-selection-choices')?.addEventListener(
+    this.listen(document.getElementById('feature-selection-choices'),
       'click', event => {
         const button = event.target.closest('[data-feature-target]');
         if (!button) return;
         this.chooseFeature(String(button.dataset.featureTarget || ''));
       });
-    document.getElementById('feature-selection-remove')?.addEventListener(
+    this.listen(document.getElementById('feature-selection-remove'),
       'click', () => this.removeSelectedFeature());
     /* Every generated realm at once is Realms & settlements' "Clear
        generated realms" (realms-control.js), asked from the realm itself. */
-    document.getElementById('feature-selection-clear-realms')?.addEventListener(
+    this.listen(document.getElementById('feature-selection-clear-realms'),
       'click', async () => {
+        const lifecycle = this._lifecycleEpoch;
+        if (this._disposed) return;
         const started = await window.AtlasEditorBridge?.realms?.clear();
+        if (!this.isCurrent(lifecycle)) return;
         if (started) this.flashFeedback(`${started.label}: the peoples are rebuilt, the terrain stays as it is`);
         this.renderFeatureSelection();
       });
     for (const action of ['raise', 'lower', 'smooth']) {
-      document.getElementById(`feature-selection-${action}`)?.addEventListener(
+      this.listen(document.getElementById(`feature-selection-${action}`),
         'click', () => this.stageTerrainFeatureAction(action));
     }
     for (const action of ['expand', 'shrink']) {
-      document.getElementById(`feature-selection-${action}`)?.addEventListener(
+      this.listen(document.getElementById(`feature-selection-${action}`),
         'click', () => this.stageBiomeFeatureAction(action));
     }
-    document.getElementById('feature-selection-reroute')?.addEventListener(
+    this.listen(document.getElementById('feature-selection-reroute'),
       'click', () => (this.selectedFeature?.drawn
         ? this.redrawDrawnRoad(this.selectedFeature)
         : this.stageRouteFeatureAction('reroute')));
-    document.getElementById('feature-selection-move')?.addEventListener(
+    this.listen(document.getElementById('feature-selection-move'),
       'click', () => this.beginSettlementRelocation());
-    document.getElementById('feature-selection-keep')?.addEventListener(
+    this.listen(document.getElementById('feature-selection-keep'),
       'click', () => this.stageKeepFeatureAction());
-    document.getElementById('feature-selection-rename')?.addEventListener(
+    this.listen(document.getElementById('feature-selection-rename'),
       'click', () => this.renameSelectedFeature());
-    document.getElementById('applied-edits-list')?.addEventListener(
+    this.listen(document.getElementById('applied-edits-list'),
       'click', event => {
         const button = event.target.closest('[data-applied-action]');
         if (!button) return;
@@ -1283,6 +1443,7 @@ class MapEditor {
   capturePointer(event) {
     try {
       event.target?.setPointerCapture?.(event.pointerId);
+      this._capturedPointer = { target: event.target, id: event.pointerId };
     } catch (_) { /* a synthetic event has no live pointer */ }
   }
 
@@ -1981,7 +2142,7 @@ class MapEditor {
       // peak gives it a height of its own.
       this.gesture.phase = 'node';
     } else {
-      this._gestureHoldTimer = window.setTimeout(() => {
+      this._gestureHoldTimer = this.later(() => {
         this._gestureHoldTimer = null;
         if (this.gesture?.phase === 'press') this.promoteGestureToSizing();
       }, GESTURE_HOLD_MS);
@@ -2219,7 +2380,7 @@ class MapEditor {
       return;
     }
     if (this._gestureHoldTimer) {
-      window.clearTimeout(this._gestureHoldTimer);
+      this.cancelLater(this._gestureHoldTimer);
       this._gestureHoldTimer = null;
     }
     if (gesture.phase === 'press') {
@@ -2455,7 +2616,7 @@ class MapEditor {
 
   endGesture() {
     if (this._gestureHoldTimer) {
-      window.clearTimeout(this._gestureHoldTimer);
+      this.cancelLater(this._gestureHoldTimer);
       this._gestureHoldTimer = null;
     }
     if (this.gesture?.phase === 'paint') this.live?.cancelStroke();
@@ -2744,6 +2905,8 @@ class MapEditor {
      better." Climate, rivers and biomes solved coarsely over the pending
      edits (world/quick_look.py), before and after, in a few seconds. */
   async runQuickLook() {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     const worldId = this.currentWorldId;
     const host = document.getElementById('sculpt-quick-look-result');
     const button = document.getElementById('btn-sculpt-quick-look');
@@ -2760,31 +2923,38 @@ class MapEditor {
     this._quickLookSequence = sequence;
     try {
       const { response, data } = await editorTrackWork(async () => {
-        const answer = await fetch(
+        const lifecycle = this._lifecycleEpoch;
+        if (this._disposed) return;
+        const answer = await this.request(
           `/api/worlds/${encodeURIComponent(worldId)}/sculpt-quick-look`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ active_revision: this.currentRevision(), ...operations }),
           });
+        if (!this.isCurrent(lifecycle)) return;
         return { response: answer, data: await answer.json() };
       }, {
         control: button, working: 'Solving climate, rivers and biomes…', region: host,
         notice: { title: 'Still solving the quick look',
           detail: 'Climate, rivers and biomes are solved coarsely twice, with and without your pending edits.' },
       });
+      if (!this.isCurrent(lifecycle)) return;
       if (!response.ok) throw new Error(data.error || 'The quick look failed');
       if (sequence !== this._quickLookSequence || worldId !== this.currentWorldId) return null;
       this._quickLook = data;
       this.renderQuickLook(data);
       return data;
     } catch (error) {
+      if (!this.isCurrent(lifecycle)) return;
       if (sequence === this._quickLookSequence) {
         host.innerHTML = `<p class="side-note">Quick look unavailable: ${editorEscapeHtml(error.message)}</p>`;
       }
       return null;
     } finally {
-      if (button && sequence === this._quickLookSequence) {
-        button.disabled = false;
-        button.textContent = 'Run the quick look again';
+      if (this.isCurrent(lifecycle)) {
+        if (button && sequence === this._quickLookSequence) {
+          button.disabled = false;
+          button.textContent = 'Run the quick look again';
+        }
       }
     }
   }
@@ -2845,7 +3015,7 @@ class MapEditor {
      sweep the whole grid, and the brush must not wait for them. */
   schedulePaintSummary() {
     if (this._paintSummaryTimer) return;
-    this._paintSummaryTimer = setTimeout(() => {
+    this._paintSummaryTimer = this.later(() => {
       this._paintSummaryTimer = null;
       this.renderPreviewSummary();
       this.updateToolControls();
@@ -2856,7 +3026,7 @@ class MapEditor {
 
   scheduleBrushCursor() {
     if (this._cursorFrame) return;
-    this._cursorFrame = window.requestAnimationFrame(() => {
+    this._cursorFrame = this.nextFrame(() => {
       this._cursorFrame = 0;
       this.renderBrushCursor();
     });
@@ -3007,6 +3177,8 @@ class MapEditor {
      names is chosen among the candidates, and a second click on it keeps it
      selected rather than clearing it. Answers the selected feature. */
   async selectFeatureAt(lat, lon, options = {}) {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     if (!this.currentWorldId) return null;
     const clickedCell = window.AtlasMapGeometry?.latLonToGridCell(
       lat, lon, this.featureSelectionGrid?.width,
@@ -3030,10 +3202,12 @@ class MapEditor {
     if (detail) detail.textContent = `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
     try {
       const reach = this.pickReachKm();
-      const response = await fetch(
+      const response = await this.request(
         `/api/worlds/${encodeURIComponent(worldId)}/cell?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}${
           reach ? `&pick_km=${encodeURIComponent(reach.toFixed(1))}` : ''}`);
+      if (!this.isCurrent(lifecycle)) return;
       const data = await response.json();
+      if (!this.isCurrent(lifecycle)) return;
       if (sequence !== this._featureSelectionSequence
           || worldId !== this.currentWorldId) return null;
       if (!response.ok) throw new Error(data.error || 'feature query failed');
@@ -3064,6 +3238,7 @@ class MapEditor {
       }
       return this.selectedFeature;
     } catch (error) {
+      if (!this.isCurrent(lifecycle)) return;
       if (sequence !== this._featureSelectionSequence
           || worldId !== this.currentWorldId) return null;
       this.featureCandidates = [];
@@ -3112,6 +3287,8 @@ class MapEditor {
   }
 
   async loadFeatureHighlight() {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     const feature = this.selectedFeature;
     const worldId = this.currentWorldId;
     const sequence = ++this._featureSelectionSequence;
@@ -3121,9 +3298,11 @@ class MapEditor {
     try {
       // Asked for in degrees, like every editing overlay, and drawn on the
       // sheet's projection and turn in the browser (overlay-projection.js).
-      const response = await fetch(
+      const response = await this.request(
         `/api/worlds/${encodeURIComponent(worldId)}/feature-selection?feature_id=${encodeURIComponent(feature.id)}`);
+      if (!this.isCurrent(lifecycle)) return;
       const data = await response.json();
+      if (!this.isCurrent(lifecycle)) return;
       if (!response.ok) throw new Error(data.error || 'feature highlight failed');
       if (sequence !== this._featureSelectionSequence
           || worldId !== this.currentWorldId
@@ -3131,6 +3310,7 @@ class MapEditor {
       this.selectedFeatureOverlay = data.overlay || null;
       this.syncPreviewOverlay();
     } catch (_) {
+      if (!this.isCurrent(lifecycle)) return;
       if (sequence === this._featureSelectionSequence) {
         this.selectedFeatureOverlay = null;
         this.syncPreviewOverlay();
@@ -3468,6 +3648,8 @@ class MapEditor {
   }
 
   async stageTerrainFeatureAction(action) {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     const feature = this.selectedFeature;
     const worldId = this.currentWorldId;
     const permitted = action === 'remove' ? 'remove' : 'reshape';
@@ -3481,7 +3663,7 @@ class MapEditor {
     this.featureTerrainPending = true;
     this.renderFeatureSelection();
     try {
-      const response = await fetch(
+      const response = await this.request(
         `/api/worlds/${encodeURIComponent(worldId)}/feature-terrain-operation`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -3493,7 +3675,9 @@ class MapEditor {
             active_revision: revision,
           }),
         });
+      if (!this.isCurrent(lifecycle)) return;
       const data = await response.json();
+      if (!this.isCurrent(lifecycle)) return;
       if (!response.ok) throw new Error(data.error || 'terrain feature edit failed');
       if (sequence !== this._featureTerrainSequence
           || worldId !== this.currentWorldId
@@ -3503,18 +3687,23 @@ class MapEditor {
       this.selectedOperationIndex = this.pendingEdits.elevation_nudges.length - 1;
       this.flashFeedback(`Staged ${data.operation.feature_action_label}`);
     } catch (error) {
+      if (!this.isCurrent(lifecycle)) return;
       if (sequence === this._featureTerrainSequence) {
         this.flashProblem(error.message || 'Could not prepare that terrain edit');
       }
     } finally {
-      if (sequence === this._featureTerrainSequence) {
-        this.featureTerrainPending = false;
-        this.renderFeatureSelection();
+      if (this.isCurrent(lifecycle)) {
+        if (sequence === this._featureTerrainSequence) {
+          this.featureTerrainPending = false;
+          this.renderFeatureSelection();
+        }
       }
     }
   }
 
   async stageBiomeFeatureAction(action) {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     const feature = this.selectedFeature;
     const worldId = this.currentWorldId;
     const isBiome = feature?.domain === 'ecology' && feature.type === 'biome';
@@ -3537,7 +3726,7 @@ class MapEditor {
         : isFantasy
           ? `/api/worlds/${encodeURIComponent(worldId)}/feature-fantasy-operation`
           : `/api/worlds/${encodeURIComponent(worldId)}/feature-class-operation`;
-      const response = await fetch(requestPath, {
+      const response = await this.request(requestPath, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -3546,7 +3735,9 @@ class MapEditor {
             active_revision: revision,
           }),
         });
+      if (!this.isCurrent(lifecycle)) return;
       const data = await response.json();
+      if (!this.isCurrent(lifecycle)) return;
       if (!response.ok) throw new Error(
         data.error || `${isRealm ? 'realm' : isFantasy ? 'magical region' : 'biome'} edit failed`);
       if (sequence !== this._featureClassSequence
@@ -3563,19 +3754,24 @@ class MapEditor {
       this.flashFeedback(
         `Staged ${data.operation.feature_action_label} across ${data.summary.changed_cells} cells`);
     } catch (error) {
+      if (!this.isCurrent(lifecycle)) return;
       if (sequence === this._featureClassSequence) {
         this.flashProblem(error.message
           || `Could not prepare that ${isRealm ? 'realm' : isFantasy ? 'magical-region' : 'biome'} edit`);
       }
     } finally {
-      if (sequence === this._featureClassSequence) {
-        this.featureClassPending = false;
-        this.renderFeatureSelection();
+      if (this.isCurrent(lifecycle)) {
+        if (sequence === this._featureClassSequence) {
+          this.featureClassPending = false;
+          this.renderFeatureSelection();
+        }
       }
     }
   }
 
   async stageRouteFeatureAction(action) {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     const feature = this.selectedFeature;
     const worldId = this.currentWorldId;
     if (!worldId || feature?.domain !== 'settlement'
@@ -3590,7 +3786,7 @@ class MapEditor {
     this.featureClassPending = true;
     this.renderFeatureSelection();
     try {
-      const response = await fetch(
+      const response = await this.request(
         `/api/worlds/${encodeURIComponent(worldId)}/feature-route-operation`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -3602,7 +3798,9 @@ class MapEditor {
             active_revision: revision,
           }),
         });
+      if (!this.isCurrent(lifecycle)) return;
       const data = await response.json();
+      if (!this.isCurrent(lifecycle)) return;
       if (!response.ok) throw new Error(data.error || 'route edit failed');
       if (sequence !== this._featureClassSequence
           || worldId !== this.currentWorldId
@@ -3616,18 +3814,23 @@ class MapEditor {
       }
       this.flashFeedback(`Staged ${data.operation.feature_action_label}`);
     } catch (error) {
+      if (!this.isCurrent(lifecycle)) return;
       if (sequence === this._featureClassSequence) {
         this.flashProblem(error.message || 'Could not prepare that route edit');
       }
     } finally {
-      if (sequence === this._featureClassSequence) {
-        this.featureClassPending = false;
-        this.renderFeatureSelection();
+      if (this.isCurrent(lifecycle)) {
+        if (sequence === this._featureClassSequence) {
+          this.featureClassPending = false;
+          this.renderFeatureSelection();
+        }
       }
     }
   }
 
   async stageKeepFeatureAction() {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     // A kept settlement stands on its cell through every rebuild (the same
     // kind nearby is moved back, or it is founded again); a kept road joins
     // the same two places along its old line; a kept river's valley keeps
@@ -3645,13 +3848,15 @@ class MapEditor {
     this.featureCivilizationPending = true;
     this.renderFeatureSelection();
     try {
-      const response = await fetch(
+      const response = await this.request(
         `/api/worlds/${encodeURIComponent(worldId)}/feature-keep-operation`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ feature_id: feature.id, active_revision: revision }),
         });
+      if (!this.isCurrent(lifecycle)) return;
       const data = await response.json();
+      if (!this.isCurrent(lifecycle)) return;
       if (!response.ok) throw new Error(data.error || 'keep failed');
       if (sequence !== this._featureCivilizationSequence
           || worldId !== this.currentWorldId
@@ -3669,13 +3874,16 @@ class MapEditor {
       }
       this.flashFeedback(`Staged ${data.operation.feature_action_label}`);
     } catch (error) {
+      if (!this.isCurrent(lifecycle)) return;
       if (sequence === this._featureCivilizationSequence) {
         this.flashProblem(error.message || 'Could not keep that feature');
       }
     } finally {
-      if (sequence === this._featureCivilizationSequence) {
-        this.featureCivilizationPending = false;
-        this.renderFeatureSelection();
+      if (this.isCurrent(lifecycle)) {
+        if (sequence === this._featureCivilizationSequence) {
+          this.featureCivilizationPending = false;
+          this.renderFeatureSelection();
+        }
       }
     }
   }
@@ -3697,6 +3905,8 @@ class MapEditor {
   }
 
   async stageSettlementFeatureAction(action, targetLatitude, targetLongitude) {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     const feature = this.relocatingFeature;
     const worldId = this.currentWorldId;
     if (this.featureCivilizationPending || !worldId
@@ -3710,7 +3920,7 @@ class MapEditor {
     this.featureCivilizationPending = true;
     this.renderFeatureSelection();
     try {
-      const response = await fetch(
+      const response = await this.request(
         `/api/worlds/${encodeURIComponent(worldId)}/feature-civilization-operation`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -3722,7 +3932,9 @@ class MapEditor {
             active_revision: revision,
           }),
         });
+      if (!this.isCurrent(lifecycle)) return;
       const data = await response.json();
+      if (!this.isCurrent(lifecycle)) return;
       if (!response.ok) throw new Error(
         data.error || 'settlement relocation failed');
       if (sequence !== this._featureCivilizationSequence
@@ -3740,16 +3952,19 @@ class MapEditor {
       this.flashFeedback(`Staged ${data.operation.feature_action_label}`);
       return operation;
     } catch (error) {
+      if (!this.isCurrent(lifecycle)) return;
       if (sequence === this._featureCivilizationSequence) {
         this.flashProblem(
           error.message || 'Could not move that settlement there');
       }
       return null;
     } finally {
-      if (sequence === this._featureCivilizationSequence) {
-        this.featureCivilizationPending = false;
-        this.renderFeatureSelection();
-        this.updateToolControls();
+      if (this.isCurrent(lifecycle)) {
+        if (sequence === this._featureCivilizationSequence) {
+          this.featureCivilizationPending = false;
+          this.renderFeatureSelection();
+          this.updateToolControls();
+        }
       }
     }
   }
@@ -3769,6 +3984,8 @@ class MapEditor {
   }
 
   async refreshSettlementFit() {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     if (!this.settlementFitShown()) { this.syncPreviewOverlay(); return; }
     const worldId = this.currentWorldId;
     const key = this.settlementFitKey();
@@ -3779,29 +3996,36 @@ class MapEditor {
     }
     this._settlementFitKey = key;
     try {
-      const response = await fetch(
+      const response = await this.request(
         `/api/worlds/${encodeURIComponent(worldId)}/feature-civilization-operation`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'fit' }),
         });
+      if (!this.isCurrent(lifecycle)) return;
       const data = await response.json();
+      if (!this.isCurrent(lifecycle)) return;
       if (!response.ok) throw new Error(data.error || 'could not read settlement suitability');
       if (this._settlementFitKey !== key) return;
       this.settlementFit = { key, overlay: data.overlay, share: data.land_share };
       this.loadSettlementFitPixels();
     } catch (error) {
+      if (!this.isCurrent(lifecycle)) return;
       if (this._settlementFitKey === key) {
         this.settlementFit = null;
         this.flashProblem(`Could not show where settlements fit: ${error.message}`);
       }
     } finally {
-      if (this._settlementFitKey === key) this._settlementFitKey = null;
-      this.syncPreviewOverlay();
+      if (this.isCurrent(lifecycle)) {
+        if (this._settlementFitKey === key) this._settlementFitKey = null;
+        this.syncPreviewOverlay();
+      }
     }
   }
 
   async stageNewSettlement(targetLatitude, targetLongitude) {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     const worldId = this.currentWorldId;
     if (this.featureCivilizationPending || !worldId) return;
     const tier = String(
@@ -3814,7 +4038,7 @@ class MapEditor {
     this.featureCivilizationPending = true;
     this.updateToolControls();
     try {
-      const response = await fetch(
+      const response = await this.request(
         `/api/worlds/${encodeURIComponent(worldId)}/feature-civilization-operation`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -3827,7 +4051,9 @@ class MapEditor {
             active_revision: revision,
           }),
         });
+      if (!this.isCurrent(lifecycle)) return;
       const data = await response.json();
+      if (!this.isCurrent(lifecycle)) return;
       if (!response.ok) throw new Error(data.error || 'settlement placement failed');
       if (sequence !== this._featureCivilizationSequence
           || worldId !== this.currentWorldId
@@ -3841,18 +4067,23 @@ class MapEditor {
       const score = Math.round(Number(data.summary?.target_suitability || 0) * 100);
       this.flashFeedback(`Staged ${data.operation.feature_action_label} · ${score}% suitability`);
     } catch (error) {
+      if (!this.isCurrent(lifecycle)) return;
       if (sequence === this._featureCivilizationSequence) {
         this.flashProblem(error.message || 'Could not place a settlement there');
       }
     } finally {
-      if (sequence === this._featureCivilizationSequence) {
-        this.featureCivilizationPending = false;
-        this.updateToolControls();
+      if (this.isCurrent(lifecycle)) {
+        if (sequence === this._featureCivilizationSequence) {
+          this.featureCivilizationPending = false;
+          this.updateToolControls();
+        }
       }
     }
   }
 
   async renameSelectedFeature() {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     const feature = this.selectedFeature;
     const worldId = this.currentWorldId;
     const entityId = String(feature?.name_entity_id || '');
@@ -3865,6 +4096,7 @@ class MapEditor {
     try {
       const selected = String(await app.renameCanonicalName(
         entityId, feature.name || '') || '').trim();
+      if (!this.isCurrent(lifecycle)) return;
       if (!selected || selected === feature.name) return;
       const renamed = { ...feature, name: selected };
       this.selectedFeature = renamed;
@@ -3872,10 +4104,13 @@ class MapEditor {
         candidate.id === feature.id ? renamed : candidate);
       this.flashFeedback(`Renamed ${feature.name} to ${selected} everywhere`);
     } catch (error) {
+      if (!this.isCurrent(lifecycle)) return;
       this.flashProblem(error.message || 'Could not rename that feature');
     } finally {
-      this.featureCivilizationPending = false;
-      this.renderFeatureSelection();
+      if (this.isCurrent(lifecycle)) {
+        this.featureCivilizationPending = false;
+        this.renderFeatureSelection();
+      }
     }
   }
 
@@ -4069,13 +4304,15 @@ class MapEditor {
 
   scheduleLandmarkFrame() {
     if (this._landmarkFrame) return;
-    this._landmarkFrame = window.requestAnimationFrame(() => {
+    this._landmarkFrame = this.nextFrame(() => {
       this._landmarkFrame = 0;
       this.syncPreviewOverlay();
     });
   }
 
   async releaseMarkerDrag(event) {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     const drag = this.markerDrag;
     this.markerDrag = null;
     this.updateCursor();
@@ -4116,6 +4353,8 @@ class MapEditor {
       Move click is, and it lands in the same pending list, Undo and review.
       Refused, nothing is staged and the marker stays where it was. */
   async stageLandmarkMove(target, to) {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     let restore = null;
     if (target.staged) {
       // Moving a staged move again replaces it.
@@ -4127,10 +4366,12 @@ class MapEditor {
       }
     }
     const feature = await this.selectLandmark(target);
+    if (!this.isCurrent(lifecycle)) return;
     let staged = null;
     if (feature?.domain === 'civilization' && feature.type === 'settlement') {
       this.relocatingFeature = { ...feature };
       staged = await this.stageSettlementFeatureAction('move', to.lat, to.lon);
+      if (!this.isCurrent(lifecycle)) return;
     } else {
       this.flashProblem(`Could not find ${target.name} to move`);
     }
@@ -4253,12 +4494,16 @@ class MapEditor {
   }
 
   async loadAppliedEdits() {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     const worldId = this.currentWorldId;
     if (!worldId) return;
     try {
-      const response = await fetch(
+      const response = await this.request(
         `/api/worlds/${encodeURIComponent(worldId)}/edits`);
+      if (!this.isCurrent(lifecycle)) return;
       const data = await response.json();
+      if (!this.isCurrent(lifecycle)) return;
       if (!response.ok || this.currentWorldId !== worldId) return;
       this.appliedBaseline = structuredClone(
         Array.isArray(data.operations) ? data.operations : []);
@@ -4285,6 +4530,7 @@ class MapEditor {
       }
       this._appliedLoaded = true;
     } catch (_) {
+      if (!this.isCurrent(lifecycle)) return;
       this.appliedEdits = [];
       this.appliedBaseline = [];
       // Keep a revision-keyed local draft intact across a transient request
@@ -5283,7 +5529,7 @@ class MapEditor {
   }
 
   clearCumulativePreview() {
-    clearTimeout(this._previewTimer);
+    this.cancelLater(this._previewTimer);
     this._previewAbort?.abort();
     this._previewAbort = null;
     this._previewSequence += 1;
@@ -5325,7 +5571,7 @@ class MapEditor {
   }
 
   scheduleCumulativePreview(delay = 260) {
-    clearTimeout(this._previewTimer);
+    this.cancelLater(this._previewTimer);
     this._previewAbort?.abort();
     this._previewAbort = null;
     const sequence = ++this._previewSequence;
@@ -5400,11 +5646,13 @@ class MapEditor {
     }
     this.previewStatus = 'loading';
     this.renderPreviewSummary();
-    this._previewTimer = setTimeout(async () => {
+    this._previewTimer = this.later(async () => {
+      const lifecycle = this._lifecycleEpoch;
+      if (this._disposed) return;
       const controller = new AbortController();
       this._previewAbort = controller;
       try {
-        const response = await fetch(
+        const response = await this.request(
           `/api/worlds/${encodeURIComponent(worldId)}/sculpt-preview`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -5415,7 +5663,9 @@ class MapEditor {
               ...operations,
             }),
           });
+        if (!this.isCurrent(lifecycle)) return;
         const data = await response.json();
+        if (!this.isCurrent(lifecycle)) return;
         if (!response.ok) throw new Error(data.error || 'preview failed');
         const currentOperations = {
           elevation_nudges: this.pendingEdits.elevation_nudges || [],
@@ -5435,11 +5685,14 @@ class MapEditor {
         if (result) result.src = data.terrain_preview;
         this.renderPreviewOverlays();
       } catch (error) {
+        if (!this.isCurrent(lifecycle)) return;
         if (error.name === 'AbortError' || sequence !== this._previewSequence) return;
         this.previewStatus = 'error';
         this.renderPreviewOverlays();
       } finally {
-        if (sequence === this._previewSequence) this._previewAbort = null;
+        if (this.isCurrent(lifecycle)) {
+          if (sequence === this._previewSequence) this._previewAbort = null;
+        }
       }
     }, Math.max(0, Number(delay) || 0));
   }
@@ -5457,6 +5710,8 @@ class MapEditor {
   }
 
   async promptStoryPin(lat, lon) {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     const app = editorAppBridge();
     if (typeof app.requestTextInput !== 'function') {
       this.flashFeedback('Story-pin editor is not ready yet. Try again in a moment.');
@@ -5468,6 +5723,7 @@ class MapEditor {
       initial: 'The Citadel of the Sun',
       confirmLabel: 'Continue',
     });
+    if (!this.isCurrent(lifecycle)) return;
     if (!name) return;
     const kind = await app.requestTextInput({
       title: 'Choose a landmark kind',
@@ -5475,6 +5731,7 @@ class MapEditor {
       initial: 'Fortress',
       confirmLabel: 'Continue',
     });
+    if (!this.isCurrent(lifecycle)) return;
     if (kind === null) return;
     const desc = await app.requestTextInput({
       title: 'Add story-pin lore',
@@ -5483,6 +5740,7 @@ class MapEditor {
       confirmLabel: 'Add story pin',
       multiline: true,
     });
+    if (!this.isCurrent(lifecycle)) return;
     if (desc === null) return;
 
     this.recordOperation('custom_pois', {
@@ -5515,12 +5773,16 @@ class MapEditor {
   }
 
   async loadDrawnRealms() {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     const worldId = this.currentWorldId;
     if (!worldId) return;
     try {
-      const response = await editorAppBridge().fetch(
+      const response = await this.request(
         `/api/worlds/${encodeURIComponent(worldId)}/nation-brief`);
+      if (!this.isCurrent(lifecycle)) return;
       const data = await response.json();
+      if (!this.isCurrent(lifecycle)) return;
       if (!response.ok || worldId !== this.currentWorldId) return;
       // The last build's reconciliation says which realms a hearth carries:
       // an unfounded one leads its findings with the "founded" request.
@@ -5534,6 +5796,7 @@ class MapEditor {
             .some(finding => finding.request === 'founded') };
         });
     } catch (_error) {
+      if (!this.isCurrent(lifecycle)) return;
       this.drawnRealms = [];
     }
     this.renderDrawnRealms();
@@ -5570,6 +5833,8 @@ class MapEditor {
   }
 
   async promptRealm(points) {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     const app = editorAppBridge();
     if (!this.currentWorldId || typeof app.requestTextInput !== 'function') {
       this.flashFeedback('Open a saved world to draw its realms.');
@@ -5587,6 +5852,7 @@ class MapEditor {
         initial: '',
         confirmLabel: 'Next',
       });
+      if (!this.isCurrent(lifecycle)) return;
       if (!name || !String(name).trim()) return;
       const capital = await app.requestTextInput({
         title: 'Name its capital',
@@ -5595,6 +5861,7 @@ class MapEditor {
         initial: '',
         confirmLabel: 'Place the capital',
       });
+      if (!this.isCurrent(lifecycle)) return;
       if (capital === null) return;
       keep = true;
       this.realmAwaitingCapital = {
@@ -5607,9 +5874,11 @@ class MapEditor {
       this.workspace?.focusMap();
       this.flashFeedback(`Click where ${this.realmAwaitingCapital.capital || 'its capital'} stands, or press Enter`);
     } finally {
-      if (!keep) {
-        this.pendingRegion = null;
-        this.refreshImmediatePreview();
+      if (this.isCurrent(lifecycle)) {
+        if (!keep) {
+          this.pendingRegion = null;
+          this.refreshImmediatePreview();
+        }
       }
     }
   }
@@ -5648,6 +5917,8 @@ class MapEditor {
   }
 
   async finishRealmCapital(site) {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     const waiting = this.realmAwaitingCapital;
     this.realmAwaitingCapital = null;
     this.pendingRegion = null;
@@ -5662,26 +5933,35 @@ class MapEditor {
         radius_km: Math.max(150, Math.min(3000, Math.round(span * 111 / 2))) };
     }
     await this.saveDrawnRealm(realm);
+    if (!this.isCurrent(lifecycle)) return;
   }
 
   async saveRoster(mutate) {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     const worldId = this.currentWorldId;
     const app = editorAppBridge();
-    const current = await app.fetch(`/api/worlds/${encodeURIComponent(worldId)}/nation-brief`);
+    const current = await this.request(`/api/worlds/${encodeURIComponent(worldId)}/nation-brief`);
+    if (!this.isCurrent(lifecycle)) return;
     const data = await current.json();
+    if (!this.isCurrent(lifecycle)) return;
     if (!current.ok) throw new Error(data.error || 'the realm roster could not be read');
     const roster = { ...(data.brief || {}), realms: [...((data.brief || {}).realms || [])] };
     mutate(roster);
-    const response = await app.fetch(`/api/worlds/${encodeURIComponent(worldId)}/nation-brief`, {
+    const response = await this.request(`/api/worlds/${encodeURIComponent(worldId)}/nation-brief`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ brief: roster }),
     });
+    if (!this.isCurrent(lifecycle)) return;
     const saved = await response.json();
+    if (!this.isCurrent(lifecycle)) return;
     if (!response.ok) throw new Error(saved.error || 'the realm could not be saved');
     return saved;
   }
 
   async saveDrawnRealm(realm) {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     const status = document.getElementById('editor-realm-status');
     try {
       await this.saveRoster(roster => {
@@ -5689,6 +5969,7 @@ class MapEditor {
         roster.realms = roster.realms.filter(row => String(row.name || '').toLowerCase() !== key);
         roster.realms.push(realm);
       });
+      if (!this.isCurrent(lifecycle)) return;
       this.drawnRealms = [...this.drawnRealms.filter(row => row.name.toLowerCase() !== realm.name.toLowerCase()),
         { ...realm, founded: false }];
       this.renderDrawnRealms();
@@ -5697,11 +5978,14 @@ class MapEditor {
       if (status) status.textContent = message;
       this.flashFeedback(message);
     } catch (error) {
+      if (!this.isCurrent(lifecycle)) return;
       this.flashProblem(`Could not save the realm: ${error.message}`);
     }
   }
 
   async removeDrawnRealm(name) {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     const key = String(name || '').toLowerCase();
     if (!key) return;
     const status = document.getElementById('editor-realm-status');
@@ -5709,6 +5993,7 @@ class MapEditor {
       await this.saveRoster(roster => {
         roster.realms = roster.realms.filter(row => String(row.name || '').toLowerCase() !== key);
       });
+      if (!this.isCurrent(lifecycle)) return;
       const was = this.drawnRealms.find(row => row.name.toLowerCase() === key);
       this.drawnRealms = this.drawnRealms.filter(row => row.name.toLowerCase() !== key);
       if (was?.founded) {
@@ -5718,6 +6003,7 @@ class MapEditor {
       this.renderPreviewOverlays();
       if (status) status.textContent = `${name} taken off the realm roster. It goes when the peoples are rebuilt.`;
     } catch (error) {
+      if (!this.isCurrent(lifecycle)) return;
       this.flashProblem(`Could not remove the realm: ${error.message}`);
     }
   }
@@ -5726,6 +6012,8 @@ class MapEditor {
      kept, world/stage_checkpoint.py), through the same job as the Realms &
      settlements choice. */
   async foundDrawnRealms() {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     const worldId = this.currentWorldId;
     const app = editorAppBridge();
     const status = document.getElementById('editor-realm-status');
@@ -5735,11 +6023,13 @@ class MapEditor {
     const releaseDrawing = app.holdWorldDrawing?.(worldId);
     let followed = false;
     try {
-      const response = await app.fetch(`/api/worlds/${encodeURIComponent(worldId)}/civilisation`, {
+      const response = await this.request(`/api/worlds/${encodeURIComponent(worldId)}/civilisation`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ found_drawn: true }),
       });
+      if (!this.isCurrent(lifecycle)) return;
       const data = await response.json();
+      if (!this.isCurrent(lifecycle)) return;
       if (!response.ok) throw new Error(data.error || 'the rebuild could not start');
       const seconds = Number(data.price?.seconds);
       const message = data.price?.starts_at === 'peoples'
@@ -5748,15 +6038,19 @@ class MapEditor {
       if (status) status.textContent = message;
       this.drawnRealms.forEach(row => { row.founded = true; });
       followed = await app.pollGenerationLogs(worldId, { kind: 'civilisation' }) === true;
+      if (!this.isCurrent(lifecycle)) return;
       app.notify?.('loading', 'Founding your realms', message);
     } catch (error) {
+      if (!this.isCurrent(lifecycle)) return;
       if (status) status.textContent = error.message;
       this.flashProblem(`Could not found the realms: ${error.message}`);
     } finally {
-      if (!followed) releaseDrawing?.();
-      this._realmsFounding = false;
-      this.renderDrawnRealms();
-      this.renderPreviewOverlays();
+      if (this.isCurrent(lifecycle)) {
+        if (!followed) releaseDrawing?.();
+        this._realmsFounding = false;
+        this.renderDrawnRealms();
+        this.renderPreviewOverlays();
+      }
     }
   }
 
@@ -5996,6 +6290,8 @@ class MapEditor {
   }
 
   async promptDescribedRegion(region) {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     const app = editorAppBridge();
     if (typeof app.requestTextInput !== 'function') {
       this.flashFeedback('The region editor is not ready yet. Try again in a moment.');
@@ -6022,6 +6318,7 @@ class MapEditor {
         confirmLabel: 'Read it',
         multiline: true,
       });
+      if (!this.isCurrent(lifecycle)) return;
       if (!text || !String(text).trim()) return;
 
       const shape = { ...region, lat, lon };
@@ -6029,6 +6326,7 @@ class MapEditor {
       // so, or the pause between the two dialogs reads as nothing happening.
       this.flashFeedback('Reading the description…');
       const reading = await this.readRegionDescription(text, shape);
+      if (!this.isCurrent(lifecycle)) return;
       if (reading === null) return;
       const name = await app.requestTextInput({
         title: 'Name this region',
@@ -6037,6 +6335,7 @@ class MapEditor {
         initial: reading.kind || '',
         confirmLabel: 'Add region',
       });
+      if (!this.isCurrent(lifecycle)) return;
       if (name === null) return;
 
       const described = {
@@ -6065,8 +6364,10 @@ class MapEditor {
             ? `${reading.understood.length} thing${reading.understood.length === 1 ? '' : 's'} CartoVox will place`
             : 'kept as written'));
     } finally {
-      this.pendingRegion = null;
-      this.refreshImmediatePreview();
+      if (this.isCurrent(lifecycle)) {
+        this.pendingRegion = null;
+        this.refreshImmediatePreview();
+      }
     }
   }
 
@@ -6074,17 +6375,22 @@ class MapEditor {
      vocabularies drift, and the half that drifts is the half nobody tested.
      With the shape attached, the answer includes the ground edits it makes. */
   async readRegionDescription(text, region = null) {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     try {
-      const response = await editorAppBridge().fetch('/api/region-brief/reading', {
+      const response = await this.request('/api/region-brief/reading', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(region
           ? { text: String(text), region } : { text: String(text) }),
       });
+      if (!this.isCurrent(lifecycle)) return;
       const body = await response.json();
+      if (!this.isCurrent(lifecycle)) return;
       if (!response.ok) throw new Error(body.error || 'the description could not be read');
       return body;
     } catch (error) {
+      if (!this.isCurrent(lifecycle)) return;
       this.flashProblem(`Could not read that description: ${error.message}`);
       return null;
     }
@@ -6093,6 +6399,8 @@ class MapEditor {
   /* Described regions restored from a saved draft have no cached ground edits
      yet; ask the server once for each, so the live terrain includes them. */
   async hydrateRegionTerrain() {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     for (const described of this.pendingEdits.region_briefs || []) {
       if (!described?.id || this.regionTerrain.has(described.id)) continue;
       this.regionTerrain.set(described.id, []);
@@ -6101,6 +6409,7 @@ class MapEditor {
         radius_km: described.radius_km, lat_span_deg: described.lat_span_deg,
         lon_span_deg: described.lon_span_deg,
       });
+      if (!this.isCurrent(lifecycle)) return;
       if (reading?.terrain_operations?.length) {
         this.regionTerrain.set(described.id, reading.terrain_operations);
         this.syncLive();
@@ -6170,9 +6479,11 @@ class MapEditor {
   }
 
   async refreshEditPlan() {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     const host = document.getElementById('editor-edit-plan');
     if (!host) return;
-    clearTimeout(this._planTimer);
+    this.cancelLater(this._planTimer);
     const sequence = this._planSequence = (this._planSequence || 0) + 1;
     const edits = {
       elevation_nudges: this.pendingEdits.elevation_nudges || [],
@@ -6186,10 +6497,12 @@ class MapEditor {
         ? 'Applied edits changed. Review the rebuild to inspect released areas and downstream scope.' : '';
       return;
     }
-    clearTimeout(this._planTimer);
-    this._planTimer = setTimeout(async () => {
+    this.cancelLater(this._planTimer);
+    this._planTimer = this.later(async () => {
+      const lifecycle = this._lifecycleEpoch;
+      if (this._disposed) return;
       try {
-        const response = await fetch('/api/edit-plan', {
+        const response = await this.request('/api/edit-plan', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -6206,12 +6519,15 @@ class MapEditor {
             atlas: !!document.getElementById('header-atlas')?.checked,
           }),
         });
+        if (!this.isCurrent(lifecycle)) return;
         if (!response.ok) return;
         const plan = await response.json();
+        if (!this.isCurrent(lifecycle)) return;
         if (sequence !== this._planSequence) return;
         this._lastEditPlan = plan;
         host.innerHTML = this.renderEditPlan(plan);
       } catch (error) {
+        if (!this.isCurrent(lifecycle)) return;
         if (sequence === this._planSequence) host.innerHTML = '';
       }
     }, 200);
@@ -6250,7 +6566,7 @@ class MapEditor {
     const box = document.getElementById('map-editor-feedback');
     if (!box) return;
     const text = box.querySelector('.map-editor-feedback-text') || box;
-    clearTimeout(this._feedbackTimer);
+    this.cancelLater(this._feedbackTimer);
     text.textContent = String(msg || '');
     box.classList.toggle('is-problem', Boolean(problem));
     box.setAttribute('role', problem ? 'alert' : 'status');
@@ -6261,21 +6577,20 @@ class MapEditor {
       : Math.max(2500, words * 250);
     const close = () => {
       if (box.matches(':hover')) {
-        this._feedbackTimer = setTimeout(close, 1000);
+        this._feedbackTimer = this.later(close, 1000);
         return;
       }
       box.hidden = true;
       this._feedbackTimer = null;
     };
-    if (!box.dataset.bound) {
-      box.dataset.bound = '1';
-      box.querySelector('.map-editor-feedback-close')?.addEventListener('click', () => {
-        clearTimeout(this._feedbackTimer);
-        this._feedbackTimer = null;
-        box.hidden = true;
-      });
-    }
-    this._feedbackTimer = setTimeout(close, hold);
+    // Feedback may be replaced along with a panel; replace its listener
+    // owner rather than retaining every detached close button until dispose.
+    this.listen(box.querySelector('.map-editor-feedback-close'), 'click', () => {
+      this.cancelLater(this._feedbackTimer);
+      this._feedbackTimer = null;
+      box.hidden = true;
+    }, undefined, 'feedback-close');
+    this._feedbackTimer = this.later(close, hold);
   }
 
   flashProblem(msg) {
@@ -6333,6 +6648,7 @@ class MapEditor {
      (web/rebuild-drafts.js). There is no plain "duplicate world"; the draft
      is the copy, and it can be saved as a new world or discarded. */
   renderComparisonDraftOffer() {
+    this.releaseTransientListener('comparison-offer');
     const row = document.createElement('p');
     row.className = 'sculpt-generator-offer';
     const draft = document.getElementById('btn-build-draft');
@@ -6341,17 +6657,18 @@ class MapEditor {
     button.type = 'button';
     button.className = 'btn btn-ghost btn-sm';
     button.textContent = 'Build a comparison draft first';
-    button.addEventListener('click', () => {
+    this.listen(button, 'click', () => {
       const panel = document.getElementById('rebuild-drafts-panel');
       if (panel) panel.open = true;
       draft.scrollIntoView?.({ block: 'nearest' });
       draft.click();
-    });
+    }, undefined, 'comparison-offer');
     row.appendChild(button);
     return row;
   }
 
   renderLocalRegenerationReview(local) {
+    this.releaseTransientListener('local-review-download');
     const details = document.createElement('details');
     details.className = 'local-regeneration-review';
     const summary = document.createElement('summary');
@@ -6415,15 +6732,17 @@ class MapEditor {
     download.type = 'button'; download.className = 'btn btn-ghost btn-sm';
     download.textContent = 'Download boundary evidence';
     download.dataset.tip = 'Save the exact footprint, dependency list, protection overlap, blockers, saved-world provenance and edit digest as JSON.';
-    download.addEventListener('click', () => {
+    this.listen(download, 'click', () => {
       window.AtlasHelpers.saveBlob(new Blob([JSON.stringify(local, null, 2)], { type: 'application/json' }),
         `${local.review_id || 'local-regeneration-boundary'}.json`, { attach: false });
-    });
+    }, undefined, 'local-review-download');
     details.appendChild(download);
     return details;
   }
 
   async applyAndResimulate() {
+    const lifecycle = this._lifecycleEpoch;
+    if (this._disposed) return;
     const app = editorAppBridge();
     const appState = app.state;
     if (this._reviewInFlight || appState?.isGenerating) return;
@@ -6465,27 +6784,30 @@ class MapEditor {
     const applyButton = document.getElementById('btn-apply-resimulate');
     this._reviewInFlight = true;
     if (applyButton) applyButton.disabled = true;
-    clearTimeout(this._planTimer);
+    this.cancelLater(this._planTimer);
     this._planSequence = (this._planSequence || 0) + 1;
     // A big batch of long strokes can take a while to measure, so the wait
     // shows its clock on the button and in the plan and, past a few
     // seconds, says it is still working; it gives up after REVIEW_TIMEOUT_MS.
     const showReviewProgress = elapsed => {
-      if (!host || this.currentWorldId !== worldId) return;
+      if (!this.isCurrent(lifecycle) || !host || this.currentWorldId !== worldId) return;
       const seconds = Math.floor(elapsed / 1000);
       host.textContent = 'Reviewing the current saved world and edit batch…'
         + (seconds ? ` ${seconds} s so far.` : '') + ' No rebuild has started.';
     };
     showReviewProgress(0);
     const reviewController = new AbortController();
-    const reviewTimeout = setTimeout(() => reviewController.abort(), REVIEW_TIMEOUT_MS);
+    const reviewTimeout = this.later(() => reviewController.abort(), REVIEW_TIMEOUT_MS);
     try {
       const { response, review } = await window.AtlasInteractionState.track(document, async () => {
-        const answer = await fetch(`/api/worlds/${worldId}/sculpt-review`, {
+        const lifecycle = this._lifecycleEpoch;
+        if (this._disposed) return;
+        const answer = await this.request(`/api/worlds/${worldId}/sculpt-review`, {
           signal: reviewController.signal,
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(submission),
         });
+        if (!this.isCurrent(lifecycle)) return;
         return { response: answer, review: await answer.json() };
       }, {
         control: applyButton, working: 'Reviewing…', onTick: showReviewProgress,
@@ -6495,6 +6817,7 @@ class MapEditor {
           detail: 'Long strokes take a while to measure. The review is working; no rebuild has started yet.',
         },
       });
+      if (!this.isCurrent(lifecycle)) return;
       if (!response.ok) throw new Error(review.error || 'Rebuild review failed');
       if (!stillCurrent()) throw new Error('The world or edits changed during review. Review again.');
       const description = `${this.rebuildReviewText(review)}\n\nA new restore point will be recorded before downstream outputs are replaced, so the current committed world remains recoverable.`;
@@ -6519,8 +6842,10 @@ class MapEditor {
           : 'Review and re-simulate this world?',
         description, confirmLabel: 'Apply and re-simulate',
       })) return;
+      if (!this.isCurrent(lifecycle)) return;
       if (!stillCurrent()) throw new Error('The world or edits changed after review. Review again.');
     } catch (error) {
+      if (!this.isCurrent(lifecycle)) return;
       const detail = error.name === 'AbortError'
         ? `The review was still working after ${REVIEW_TIMEOUT_MS / 60000} minutes, so it stopped. Apply fewer edits at a time, or split very long strokes, and review again.`
         : error.message;
@@ -6528,10 +6853,12 @@ class MapEditor {
       app.notify?.('failed', 'Rebuild review needs attention', detail);
       return;
     } finally {
-      clearTimeout(reviewTimeout);
-      this._reviewInFlight = false;
-      if (applyButton) applyButton.disabled = this.appliedChangeCount()
-        + Object.values(this.pendingEdits).reduce((sum, rows) => sum + rows.length, 0) === 0;
+      if (this.isCurrent(lifecycle)) {
+        this.cancelLater(reviewTimeout);
+        this._reviewInFlight = false;
+        if (applyButton) applyButton.disabled = this.appliedChangeCount()
+          + Object.values(this.pendingEdits).reduce((sum, rows) => sum + rows.length, 0) === 0;
+      }
     }
     const releaseDrawing = app.holdWorldDrawing?.(worldId);
     appState.isGenerating = true;
@@ -6559,7 +6886,7 @@ class MapEditor {
     document.getElementById('btn-cancel-generation')?.classList.add('hidden');
 
     try {
-      const res = await fetch(`/api/worlds/${worldId}/resimulate`, {
+      const res = await this.request(`/api/worlds/${worldId}/resimulate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -6570,6 +6897,7 @@ class MapEditor {
           overrides: submission.overrides
         })
       });
+      if (!this.isCurrent(lifecycle)) return;
       if (!res.ok) throw new Error((await res.json()).error || 're-simulation request failed');
 
       // One poller serves both pipelines: it reports the phase the server
@@ -6577,6 +6905,7 @@ class MapEditor {
       const followed = await app.pollGenerationLogs(worldId, {
         doneText: 'Re-simulation complete — every layer rebuilt from your edits.',
         onComplete: () => {
+          if (!this.isCurrent(lifecycle)) return;
           // The server has folded this batch into the world's stored overrides,
           // so the client must drop it — otherwise the next apply would send it
           // again and the same peak would be raised twice.
@@ -6599,11 +6928,13 @@ class MapEditor {
             window.mapEditor.loadAppliedEdits();
           }
         },
-        onFailure: () => window.mapEditor?.setPreviewApplying(false),
-        onCancel: () => window.mapEditor?.setPreviewApplying(false),
+        onFailure: () => { if (this.isCurrent(lifecycle)) this.setPreviewApplying(false); },
+        onCancel: () => { if (this.isCurrent(lifecycle)) this.setPreviewApplying(false); },
       });
+      if (!this.isCurrent(lifecycle)) return;
       if (!followed) releaseDrawing?.();
     } catch (err) {
+      if (!this.isCurrent(lifecycle)) return;
       releaseDrawing?.();
       console.error('Re-simulation failed:', err);
       appState.isGenerating = false;

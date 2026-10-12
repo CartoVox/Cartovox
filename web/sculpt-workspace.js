@@ -1,9 +1,25 @@
 /* The Sculpt workbench presents the editor's original controls and actions. */
 'use strict';
+const sculptWorkspaceMounts = new WeakMap();
 window.AtlasSculptWorkspace = {mount() {
   const node = id => document.getElementById(id);
   const panel = node('editor-toolbar');
-  if (!panel || panel.classList.contains('sculpt-workspace-ready')) return null;
+  if (!panel) return null;
+  const existing = sculptWorkspaceMounts.get(panel);
+  if (existing) return existing.init();
+  const listeners = [];
+  let disposed = false;
+  let epoch = 0;
+  function attach(row) {
+    const current = epoch;
+    row.listener = event => { if (!disposed && current === epoch) row.callback(event); };
+    row.target.addEventListener(row.type, row.listener);
+  }
+  function listen(target, type, callback) {
+    const row = {target, type, callback};
+    listeners.push(row);
+    attach(row);
+  }
   const body = panel.querySelector('.sculptor-body');
   const picker = panel.querySelector('.sculpt-tool-picker');
   const nav = panel.querySelector('.sculpt-task-nav');
@@ -83,15 +99,15 @@ window.AtlasSculptWorkspace = {mount() {
     if (show) { search.value = ''; filter(); if (focus) search.focus(); }
     else { search.value = ''; filter(); revealSelection(); if (focus) select.focus({preventScroll: true}); }
   }
-  browse.addEventListener('click', () => showCatalogue(catalogue.hidden));
-  close.addEventListener('click', () => showCatalogue(false));
-  search.addEventListener('input', filter);
-  catalogue.addEventListener('keydown', event => {
+  listen(browse, 'click', () => showCatalogue(catalogue.hidden));
+  listen(close, 'click', () => showCatalogue(false));
+  listen(search, 'input', filter);
+  listen(catalogue, 'keydown', event => {
     if (event.key !== 'Escape') return;
     event.preventDefault(); event.stopPropagation(); showCatalogue(false);
   });
-  select.addEventListener('change', () => buttons.find(button => button.dataset.tool === select.value)?.click());
-  shelf.addEventListener('click', event => {
+  listen(select, 'change', () => buttons.find(button => button.dataset.tool === select.value)?.click());
+  listen(shelf, 'click', event => {
     if (event.target.closest('[data-tool]')) {
       if (!catalogue.hidden) showCatalogue(false);
       content.scrollTop = 0;
@@ -117,25 +133,49 @@ window.AtlasSculptWorkspace = {mount() {
     ['sculpt-open-preview', node('sculpt-quick-look')],
     ['sculpt-open-edits', edits], ['sculpt-open-compare', node('rebuild-drafts-panel')],
     ['sculpt-open-help', node('sculpt-shortcuts')],
-  ]) node(id).addEventListener('click', () => reveal(target));
+  ]) listen(node(id), 'click', () => reveal(target));
   // Live preview switches stay at the top of the preview task, before Quick
   // look's simulation preview. Its terrain-only statement keeps its own owner.
-  node('sculpt-open-preview').addEventListener('click', () => {
+  listen(node('sculpt-open-preview'), 'click', () => {
     if (!node('sculpt-preview-panel').matches('.hidden,[hidden]')) reveal(node('sculpt-preview-panel'));
   });
   const header = panel.querySelector(':scope > summary');
-  new ResizeObserver(() => panel.style.setProperty('--sculpt-head-h',
-    `${header.getBoundingClientRect().height}px`)).observe(header);
-  panel.addEventListener('toggle', () => { if (!panel.open) showCatalogue(false, {focus: false}); });
+  let observer;
+  function observeHeader() {
+    const current = epoch;
+    observer = new ResizeObserver(() => {
+      if (!disposed && current === epoch) panel.style.setProperty('--sculpt-head-h',
+        `${header.getBoundingClientRect().height}px`);
+    });
+    observer.observe(header);
+  }
+  observeHeader();
+  listen(panel, 'toggle', () => { if (!panel.open) showCatalogue(false, {focus: false}); });
   panel.classList.add('sculpt-workspace-ready');
   const activeIcon = document.createElement('span');
   activeIcon.className = 'sculpt-selected-icon'; activeIcon.setAttribute('aria-hidden', 'true');
   node('sculpt-tool-name').before(activeIcon);
   let active;
-  return {focusMap() {
+  const workspace = {init() {
+    if (disposed) {
+      disposed = false;
+      for (const row of listeners) attach(row);
+      observeHeader();
+    }
+    return workspace;
+  }, dispose() {
+    if (disposed) return;
+    showCatalogue(false, {focus: false});
+    disposed = true;
+    epoch += 1;
+    for (const row of listeners) row.target.removeEventListener(row.type, row.listener);
+    observer.disconnect();
+  }, focusMap() {
+    if (disposed) return;
     const map = node('map-container');
     if (map) { map.tabIndex = -1; map.focus({preventScroll: true}); }
   }, sync(tool) {
+    if (disposed) return;
     select.value = tool;
     if (tool !== active) {
       active = tool; content.scrollTop = 0;
@@ -145,4 +185,6 @@ window.AtlasSculptWorkspace = {mount() {
       revealSelection();
     }
   }};
+  sculptWorkspaceMounts.set(panel, workspace);
+  return workspace;
 }};
