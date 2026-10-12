@@ -132,6 +132,44 @@ def memory_estimate(cfg: Any) -> Dict[str, Any]:
     }
 
 
+def tier_estimate_bytes(tier: str, memory_profile: str = "standard") -> int:
+    """The simulation peak a new world at ``tier`` declares when it starts.
+
+    The job log and its memory row compare this with the memory free at the
+    time. Only Low memory builds used to declare one, so every other build,
+    rebuild and update logged "peak memory could not be estimated".
+    """
+    from .config import CONFIG
+    from .generation_quality import TIER_MINIMUMS, normalise_tier
+    from .low_memory import resolve
+    cfg, _adjustments = resolve(
+        replace(CONFIG, **TIER_MINIMUMS[normalise_tier(tier)]), memory_profile)
+    return int(memory_estimate(cfg)["estimate_bytes"])
+
+
+def saved_world_estimate_bytes(world_dir: os.PathLike[str] | str,
+                               tier: Optional[str] = None) -> Optional[int]:
+    """The simulation peak for re-simulating a saved world.
+
+    Measured on the world's own grid and climate workers, or on a finer
+    tier's grid for a resolution upgrade. None when the world records no
+    readable configuration, which the log still says in words.
+    """
+    import json
+    from .config import load_saved_config
+    try:
+        with open(os.path.join(world_dir, "world_config.json"),
+                  encoding="utf-8") as handle:
+            cfg, _report = load_saved_config(json.load(handle))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+    if tier is not None:
+        from .generation_quality import TIER_MINIMUMS, normalise_tier
+        grid = TIER_MINIMUMS[normalise_tier(tier)]
+        cfg = replace(cfg, width=grid["width"], height=grid["height"])
+    return int(memory_estimate(cfg)["estimate_bytes"])
+
+
 def machine_label() -> str:
     """A presentation-safe identity for machine-local measurements."""
     system = platform.system() or "this operating system"

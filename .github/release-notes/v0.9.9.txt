@@ -16,3 +16,13 @@ This note grows as the work lands.
   that reaches the sea now meets it at sea level. A river drawn into an
   inland basin still ends there as before. Worlds that built in Delta V7 are
   unchanged, because their river mouths never went below sea level.
+
+## Builds and updates
+
+- **Every build, rebuild and update says how much memory it needs.** Unless
+  you chose Low memory, the build log opened with "peak memory could not be
+  estimated" on every computer: only Low memory builds declared their peak.
+  New worlds, rebuilds, Update to this version, rebuilt drafts and
+  resolution upgrades now state it, for example "needs about 4.4 GB; 9.1 GB
+  free of 16.0 GB", measured for the world's own grid (or the finer grid of
+  an upgrade). How the world is built does not change.

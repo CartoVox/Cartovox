@@ -76,6 +76,22 @@ def test_http_launch_carries_profile_and_rejects_conflicting_inputs(tmp_path):
     assert 0 < launcher.launches[0].memory_estimate_bytes < 4_000_000_000
 
 
+def test_every_profile_declares_its_simulation_peak_not_only_low_memory(tmp_path):
+    """Standard and Fast builds launched with no estimate, so their logs read
+    "[memory] peak memory could not be estimated" on every machine."""
+    from test_studio_job_routes import _dispatch
+    from world.generation_preflight import tier_estimate_bytes
+    for profile in ('standard', 'fast'):
+        with patch('studio_routes.jobs.create_world_identity', return_value=f'world_{profile}'):
+            response, launcher = _dispatch(tmp_path, '/api/generate', {
+                'memory_profile': profile, 'tier': 'full', 'atlas': False})
+        assert response.status == 200
+        declared = launcher.launches[0].memory_estimate_bytes
+        assert declared == tier_estimate_bytes('full', profile) > 0
+    # Fast runs seasons side by side, and says it needs the room.
+    assert tier_estimate_bytes('full', 'fast') >= tier_estimate_bytes('full', 'standard')
+
+
 def test_checklist_rejects_a_profile_that_cannot_match_the_requested_run(tmp_path, monkeypatch):
     from studio_routes.creation import post_creation_checklist
     monkeypatch.setattr('studio_routes.creation.worlds_dir', lambda: str(tmp_path))

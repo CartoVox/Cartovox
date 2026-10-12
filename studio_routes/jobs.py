@@ -33,6 +33,7 @@ from studio_routes.world_actions import render_studio_plan
 from world import atlas_job_runners, render_job_runner, world_update_job_runners
 from world import job_runners
 from world.config import SETTING_CHOICES
+from world.generation_preflight import saved_world_estimate_bytes, tier_estimate_bytes
 from world.generation_quality import normalise_tier
 from world.jobs import LIGHT_MEMORY, JobLaunch
 from world.manager import create_world_identity, saved_world_seed
@@ -852,7 +853,7 @@ def post_generate(body: Body, context: Context,
             400)
     try:
         tier = normalise_tier(body.get("tier") or "full")
-        from world.low_memory import normalize as normalize_memory, validate_run, estimate_bytes
+        from world.low_memory import normalize as normalize_memory, validate_run
         memory_profile = normalize_memory(body.get('memory_profile'))
         validate_run(memory_profile, tier=tier, atlas=atlas)
     except ValueError as exc:
@@ -982,7 +983,7 @@ def post_generate(body: Body, context: Context,
         runner=lambda handle: _run_generation(handle, spec, promise),
         kind="generation", cancellable=True, world_dir=out_dir,
         exclusive=True, exclusive_conflict=_generation_conflict,
-        memory_estimate_bytes=(estimate_bytes() if memory_profile == 'low_memory' else None),
+        memory_estimate_bytes=tier_estimate_bytes(tier, memory_profile),
         started_response={"seed": seed}))
 
 
@@ -1607,6 +1608,7 @@ def post_upgrade_resolution(source_world_id: str, source_dir: str, body: Body,
         runner=lambda handle: world_update_job_runners.run_resolution_upgrade(handle, spec),
         kind="resolution_upgrade", cancellable=True, world_dir=target_dir,
         exclusive=True, exclusive_conflict=_generation_conflict,
+        memory_estimate_bytes=saved_world_estimate_bytes(source_dir, target_tier),
         started_response={"source_world_id": source_world_id, "seed": seed,
                           "resolution_upgrade": upgrade_plan}))
 
@@ -1705,6 +1707,7 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
         # offer itself once it starts rewriting the world's files.
         kind="world_recovery" if recovery else "resimulate", cancellable=True, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
+        memory_estimate_bytes=saved_world_estimate_bytes(world_dir),
         started_response={"seed": seed,
                           "override_strategy": override_strategy}))
 
@@ -1776,6 +1779,7 @@ def post_version_update(world_id: str, world_dir: str, body: Body,
         # the offer once it starts rewriting the world's files.
         kind="version_update", cancellable=True, world_dir=world_dir,
         exclusive=True, exclusive_conflict=_generation_conflict,
+        memory_estimate_bytes=saved_world_estimate_bytes(world_dir),
         world_conflict=_project_conflict(world_id),
         started_response={"seed": seed, "keep": planned["keep"],
                           "made_with": planned["made_with"],
@@ -1824,6 +1828,7 @@ def post_rebuild_drafts(world_id: str, world_dir: str, body: Body, context: Cont
             runner=lambda handle: drafts.run(handle, world_dir, state["id"]),
             kind="rebuild_draft", cancellable=True, world_dir=str(folder),
             exclusive=True, exclusive_conflict=_generation_conflict,
+            memory_estimate_bytes=saved_world_estimate_bytes(world_dir),
             started_response={"draft_id": state["id"]}))
         if response.status >= 400:
             state.update(status="failed", error="Another job prevented this draft from starting.")

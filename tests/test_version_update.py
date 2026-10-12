@@ -367,6 +367,30 @@ def test_an_update_keeps_the_old_world_and_carries_the_authors_work(library, mon
     assert any("updated from Delta V4" in line for line in handle.logs)
 
 
+def test_an_update_says_how_much_memory_its_simulation_needs(library):
+    """A tester's Delta V7 update log opened with "[memory] peak memory could
+    not be estimated": only Low memory builds declared their peak."""
+    from studio_routes.jobs import post_version_update
+    from world.generation_preflight import saved_world_estimate_bytes
+    from world.jobs import memory_budget
+
+    world = library["fresh"]()
+    launches = []
+
+    def launch(spec):
+        launches.append(spec)
+        return {"status": "started", "world_id": spec.world_id}, 200
+
+    response = post_version_update(
+        WORLD_ID, str(world), {},
+        {"worlds_root": lambda: str(library["worlds"]), "launch": launch})
+    assert response.status == 200, response
+    assert launches[0].kind == "version_update"
+    declared = launches[0].memory_estimate_bytes
+    assert declared == saved_world_estimate_bytes(world) > 0
+    assert memory_budget(declared)["note"].startswith("needs about")
+
+
 def test_failure_after_writing_keeps_the_published_previous_world(library, monkeypatch):
     from world import override
     from world.world_update_job_runners import run_version_update

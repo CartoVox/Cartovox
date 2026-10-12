@@ -251,6 +251,10 @@ def test_resimulate_and_erosion_validate_before_launching(tmp_path):
     assert launcher.launches[0].cancellable is True
     assert launcher.launches[0].world_conflict["status"] == (
         "generation_in_progress")
+    # A re-simulation says what its own grid needs, not "could not be estimated".
+    from world.generation_preflight import saved_world_estimate_bytes
+    assert launcher.launches[0].memory_estimate_bytes == (
+        saved_world_estimate_bytes(world)) > 0
 
     # Omitting the seed uses the world's own, never a default.
     omitted, launcher = _dispatch(
