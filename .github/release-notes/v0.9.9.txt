@@ -146,3 +146,16 @@ drawn worlds with rivers too.
   resolution upgrades now state it, for example "needs about 4.4 GB; 9.1 GB
   free of 16.0 GB", measured for the world's own grid (or the finer grid of
   an upgrade). How the world is built does not change.
+
+## Linux
+
+- **Fixed: CartoVox starts on current Linux desktops again.** The Linux
+  installers carried old copies of the C++ runtime, graphics and font
+  libraries from the system they were built on. On current distributions
+  such as Arch and Ubuntu 24.04, your system's own graphics driver could not
+  load beside them, so Delta V7 could stop at start with "EGL not
+  available", "Could not initialize GLX" or a blank window, and filled the
+  log with fontconfig errors. CartoVox now uses your system's own graphics,
+  font and C++ libraries, and draws with your system's OpenGL.
+  `check-runtime.sh` names any system library that is missing and what to
+  install, and both Linux downloads are a little smaller.
