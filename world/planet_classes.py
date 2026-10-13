@@ -223,9 +223,9 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
                    "ocean or desert, a terminator ring, a frozen night side.",
         "supported": False,
         "unsupported_reason": (
-            "CartoVox's climate assumes a diurnal cycle and solves seasons "
-            "around it. A permanent day and night side is a different "
-            "circulation problem, not a very long day."),
+            "The permanent day/night control offers stationary stellar forcing "
+            "with an approximate climate response. A fully synchronous planet "
+            "class requires coupled circulation and rotation physics beyond this model."),
         "model_profile_id": None,
         "ranges": {"day_length_hours": _range(None, None)},
         "capabilities": {

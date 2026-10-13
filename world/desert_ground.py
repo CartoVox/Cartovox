@@ -713,6 +713,11 @@ def annotate_journey(world_dir: str, timeline: List[Dict[str, Any]],
         from .config import load_saved_config
         from .ground_forcing import saved_ground_forcing, GROUND_READING_VERSION
         config, _ = load_saved_config(read_json(os.path.join(world_dir, "world_config.json"), {}) or {})
+        fixed_light = (bool(np.asarray(data["illumination_fixed"]).reshape(-1)[0])
+                       if "illumination_fixed" in data else config.illumination_mode == "fixed")
+        if fixed_light:
+            from .ground_forcing import ground_status
+            return {'ground_status': ground_status('fixed_illumination')}
         report = read_json(os.path.join(world_dir, "orbital_forcing.json"), {})
         legacy = report.get('orbital_state') if isinstance(report, dict) else None
         forcing = saved_ground_forcing(config, data, legacy)

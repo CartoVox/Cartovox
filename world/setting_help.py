@@ -142,6 +142,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "tectonic_director": "tectonics",
     "tectonic_provenance": "tectonics",
     "geologic_history": "tectonics",
+    "geologic_history_jobs": "tectonics",
     "frame": "tectonics",
     "terrain_import": "terrain_import",
     # Levels the land the tectonics (or an import) raised.
@@ -151,6 +152,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "map_intent": "climate",
     "orbit": "orbit",
     "climate": "climate",
+    "climate_zones": "climate",
+    "world_update_job_runners": "climate",
     "tides": "tides",
     "glaciation": "glaciation",
     "hydrology": "hydrology",
@@ -198,6 +201,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "naming": "names",
     "render": "render",
     "dynamic_maps": "render",
+    "environment_maps": "render",
     "map_catalog": "render",
     "map_tiles": "render",
     "sea_ice": "render",
@@ -223,10 +227,12 @@ MODULE_SYSTEM: Dict[str, str] = {
     "codex": "lore",
     "lore_map": "lore",
     "preview": "preview",
+    "card_climate": "preview",
     # The Sculptor's quick look: a coarse climate, river and biome solve over
     # pending edits, like the seed preview a throwaway run.
     "quick_look": "preview",
     "health": "health",
+    "metrics": "health",
     "climate_lab": "climate_lab",
     "climate_explain": "climate_lab",
     # Plays the saved seasons as a year; reads the orbit only to date them.
@@ -1021,6 +1027,20 @@ DEFINITIONS: Dict[str, str] = {
                       "you drew raise flags of their own.",
 
     # --- the planet ---
+    "illumination_mode": "Rotating gives daily and seasonal stellar forcing. "
+                         "Fixed keeps a permanent light and dark hemisphere and "
+                         "changes climate, winds, rainfall and water-shaped terrain. "
+                         "This is an approximate climate scenario, not a synchronous "
+                         "orbital or general circulation solution. Spin still sets "
+                         "Coriolis. Axial tilt no longer moves sunlight; orbital "
+                         "eccentricity can still vary heating intensity. Rebuild "
+                         "a saved world to change its simulated mode.",
+    "substellar_lat_deg": "Latitude in degrees north of the point facing the star "
+                          "in permanent day/night mode. Its opposite hemisphere "
+                          "receives no direct stellar heating.",
+    "substellar_lon_deg": "Longitude in degrees east of the point facing the star "
+                          "in permanent day/night mode. Moving it moves the "
+                          "stationary light/dark boundary around the world.",
     "rotation_direction": "Which way the planet turns against its orbit. "
                           "Prograde is Earth's: the sun rises in the east, "
                           "the trades blow from the east and the storm "
@@ -1414,7 +1434,10 @@ HINTS: Dict[str, str] = {
     # --- the planet ---
     "gravity": "Only the tide model reads it for now.",
     "day_length_hours": "A shorter day gives more, narrower wind and rain bands.",
-    "rotation_direction": "Retrograde mirrors every wind belt, gyre and rain shadow; the sun rises in the west.",
+    "rotation_direction": "Retrograde reverses Coriolis; on rotating-light worlds the sun rises in the west.",
+    "illumination_mode": "Permanent day/night changes generated climate; spin remains independently authored.",
+    "substellar_lat_deg": "Star-facing point, degrees north; used with permanent day/night.",
+    "substellar_lon_deg": "Star-facing point, degrees east; used with permanent day/night.",
     "year_length_days": "In local days. Follows the orbit while the year is kept in step.",
     "star_mass_solar": "Also sets the solar tide and, with the orbit, the year.",
     "orbital_eccentricity": "0 is a circle; Earth's is about 0.017.",

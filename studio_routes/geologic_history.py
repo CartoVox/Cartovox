@@ -65,6 +65,10 @@ def history_response(history_id: str,
                      manifest: Mapping[str, Any]) -> dict[str, Any]:
     """Add local HTTP frame URLs to a durable history manifest."""
     public = dict(manifest)
+    public.setdefault("climate_forcing", {
+        "illumination_mode": (manifest.get("config") or {}).get("illumination_mode", "rotating"),
+        "fixed_illumination_supported": False,
+        "scope": "Rotating terrestrial thermal-history proxy; cached history does not qualify permanent-illumination climate."})
     public["id"] = history_id
     public["snapshots"] = []
     for snapshot in manifest.get("snapshots") or []:
@@ -284,6 +288,8 @@ def post_history_run(worlds_root: str, _query: Query,
     from world.geologic_history_jobs import HistorySpec, launch_history
 
     try:
+        if body.get("illumination_mode", "rotating") != "rotating":
+            raise ValueError("Deep Time climate history is unavailable for permanent illumination; its thermal proxy assumes rotating stellar forcing. Turn off Permanent day/night to run Deep Time.")
         seed = int(body.get("seed", 60613))
         height = max(48, min(180, int(body.get("height", 120))))
         duration = max(100.0, min(800.0, float(body.get("duration_myr", 420))))

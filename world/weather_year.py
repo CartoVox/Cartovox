@@ -296,6 +296,14 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         available = set(data.files)
         from .environment_maps import saved_orbit
         climate_orbit = saved_orbit(data)
+        illumination = {
+            "illumination_mode": ("fixed" if bool(np.asarray(data["illumination_fixed"]).reshape(-1)[0]) else "rotating")
+                if "illumination_fixed" in available else cfg.illumination_mode,
+            "substellar_lat_deg": float(np.asarray(data["substellar_lat_deg"]).reshape(-1)[0])
+                if "substellar_lat_deg" in available else cfg.substellar_lat_deg,
+            "substellar_lon_deg": float(np.asarray(data["substellar_lon_deg"]).reshape(-1)[0])
+                if "substellar_lon_deg" in available else cfg.substellar_lon_deg,
+        }
         for name in season_names:
             keys = {field: f"season_{name}_{field}" for field in SEASON_FIELDS}
             if not all(key in available for key in keys.values()):
@@ -347,6 +355,7 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
 
     calendar = build_calendar(cfg)
     orbit = {
+        **illumination,
         "year_length_days": float(getattr(cfg, "year_length_days", 365.25)),
         "orbital_eccentricity": float(getattr(cfg, "orbital_eccentricity", 0.0)),
         "periapsis_phase_deg": float(getattr(cfg, "periapsis_phase_deg", 0.0)),
@@ -588,6 +597,14 @@ def scalar_field(year: YearData, layer: str, step: int, steps: int
     if layer == "storm":
         return storm_index(year, blended_field(year, "temperature", phase))
     if layer == "itcz":
+        if year.orbit.get("illumination_mode") == "fixed":
+            # A stationary heating footprint, not a migrating terrestrial ITCZ.
+            from .orbit import fixed_stellar_insolation
+            longitude = np.linspace(-180., 180., year.shape[1], endpoint=False) + 180. / year.shape[1]
+            return fixed_stellar_insolation(
+                np.deg2rad(year.latitude_deg[:, None]), np.deg2rad(longitude[None, :]),
+                year.orbit.get("substellar_lat_deg", 0.),
+                year.orbit.get("substellar_lon_deg", 0.), 1.).astype(np.float32)
         from .orbit import solar_declination
         declination = np.rad2deg(solar_declination(year.obliquity_deg, phase))
         shift = declination / max(year.obliquity_deg, 1e-6) * year.itcz_shift_deg
@@ -784,6 +801,9 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
     calendar = year.calendar
     layers = []
     for key, spec in LAYERS.items():
+        if key == "itcz" and year.orbit.get("illumination_mode") == "fixed":
+            spec = {**spec, "label": "Stationary heating footprint", "moves": False,
+                    "note": "Projected stellar illumination proxy; stationary in longitude, not a simulated ITCZ or convergence diagnosis."}
         lo, hi = year.bounds[key]
         layers.append({
             "id": key,

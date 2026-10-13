@@ -202,11 +202,11 @@ def _tongue_label(key: str, spec: Mapping[str, Any]) -> str:
 
 def _sky_issues(scene: dict[str, Any], label: str, text: str, entry: dict[str, Any],
                 calendar: dict[str, Any], year_days: float, tilt: float,
-                day_hours: float, moonless: bool) -> list[dict[str, Any]]:
+                day_hours: float, moonless: bool, illumination: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """Daylight and moon words against the sky over the place on the day."""
     from ..calendar import date_for_day
     from .continuity_checks import excerpt, finding
-    from .scene_context import _moon_word, daylight_hours
+    from .scene_context import _moon_word, daylight_hours, fixed_daylight
     issues: list[dict[str, Any]] = []
     day = scene["day"]
     where = f"{entry['name']} on day {int(day)}"
@@ -220,31 +220,43 @@ def _sky_issues(scene: dict[str, Any], label: str, text: str, entry: dict[str, A
                               excerpt=excerpt(text, match.start(), match.end()) if match else "",
                               world=world[:1].upper() + world[1:], subjects=subjects))
 
-    hours = daylight_hours(calendar, year_days, tilt, day_hours, entry["lat"], day)
-    never_sets = hours >= day_hours - 0.05
-    never_rises = hours <= 0.05
-    light = f"about {round(hours, 1)} hours of daylight"
-    if (match := _MIDNIGHT_SUN.search(text)) and not never_sets:
-        add("daylight", f"mentions “{match.group(0)}” but the sun sets at {where}; {light}.", match)
-    if (match := _POLAR_NIGHT.search(text)) and not never_rises:
-        add("daylight", f"mentions “{match.group(0)}” but the sun rises at {where}; {light}.", match)
-    sun_up = _SUN_UP_WORDS.search(text)
-    night_sky = _NIGHT_SKY_WORDS.search(text)
-    if sun_up and never_rises:
-        add("daylight", f"mentions “{sun_up.group(0)}” but the sun does not rise at {where}.", sun_up)
-    elif night_sky and never_sets:
-        add("daylight", f"mentions “{night_sky.group(0)}” but the sun does not set at {where}.", night_sky)
-    elif scene.get("hour") is not None and not (never_sets or never_rises):
-        from .scene_context import _fmt_hours
-        hour = float(scene["hour"])
-        noon = day_hours / 2.0
-        sunrise, sunset = noon - hours / 2.0, noon + hours / 2.0
-        times = f"the sun rises at {_fmt_hours(sunrise)} and sets at {_fmt_hours(sunset)}"
-        opens = f"the scene opens at {_fmt_hours(hour)}"
-        if sun_up and (hour < sunrise - TWILIGHT_MARGIN_HOURS or hour > sunset + TWILIGHT_MARGIN_HOURS):
-            add("daylight", f"mentions “{sun_up.group(0)}” but {opens} and at {entry['name']} {times}.", sun_up)
-        elif night_sky and sunrise + TWILIGHT_MARGIN_HOURS < hour < sunset - TWILIGHT_MARGIN_HOURS:
-            add("daylight", f"mentions “{night_sky.group(0)}” but {opens} and at {entry['name']} {times}.", night_sky)
+    fixed = (fixed_daylight(illumination or {}, entry["lat"], entry["lon"], day_hours)
+             if entry.get("lon") is not None else None)
+    if fixed:
+        for match in re.finditer(r"\b(?:sunrise|sunset|sun rises|sun sets|dawn breaks|night falls)\b", text, re.I):
+            add("daylight", f"mentions “{match.group(0)}” but the star stays fixed at {where}; there is no daily sunrise or sunset.", match)
+        sun_up = _SUN_UP_WORDS.search(text)
+        night_sky = _NIGHT_SKY_WORDS.search(text)
+        if sun_up and fixed["regime"] == "dark":
+            add("daylight", f"mentions “{sun_up.group(0)}” but {where} has permanent darkness.", sun_up)
+        if night_sky and fixed["regime"] == "lit":
+            add("daylight", f"mentions “{night_sky.group(0)}” but {where} has permanent daylight.", night_sky)
+    elif (illumination or {}).get("illumination_mode") != "fixed":
+        hours = daylight_hours(calendar, year_days, tilt, day_hours, entry["lat"], day)
+        never_sets = hours >= day_hours - 0.05
+        never_rises = hours <= 0.05
+        light = f"about {round(hours, 1)} hours of daylight"
+        if (match := _MIDNIGHT_SUN.search(text)) and not never_sets:
+            add("daylight", f"mentions “{match.group(0)}” but the sun sets at {where}; {light}.", match)
+        if (match := _POLAR_NIGHT.search(text)) and not never_rises:
+            add("daylight", f"mentions “{match.group(0)}” but the sun rises at {where}; {light}.", match)
+        sun_up = _SUN_UP_WORDS.search(text)
+        night_sky = _NIGHT_SKY_WORDS.search(text)
+        if sun_up and never_rises:
+            add("daylight", f"mentions “{sun_up.group(0)}” but the sun does not rise at {where}.", sun_up)
+        elif night_sky and never_sets:
+            add("daylight", f"mentions “{night_sky.group(0)}” but the sun does not set at {where}.", night_sky)
+        elif scene.get("hour") is not None and not (never_sets or never_rises):
+            from .scene_context import _fmt_hours
+            hour = float(scene["hour"])
+            noon = day_hours / 2.0
+            sunrise, sunset = noon - hours / 2.0, noon + hours / 2.0
+            times = f"the sun rises at {_fmt_hours(sunrise)} and sets at {_fmt_hours(sunset)}"
+            opens = f"the scene opens at {_fmt_hours(hour)}"
+            if sun_up and (hour < sunrise - TWILIGHT_MARGIN_HOURS or hour > sunset + TWILIGHT_MARGIN_HOURS):
+                add("daylight", f"mentions “{sun_up.group(0)}” but {opens} and at {entry['name']} {times}.", sun_up)
+            elif night_sky and sunrise + TWILIGHT_MARGIN_HOURS < hour < sunset - TWILIGHT_MARGIN_HOURS:
+                add("daylight", f"mentions “{night_sky.group(0)}” but {opens} and at {entry['name']} {times}.", night_sky)
 
     if moonless:
         if (match := _ANY_MOON_WORDS.search(text)):
@@ -279,6 +291,7 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
     from .. import gazetteer as gz
     from ..calendar import date_for_day, is_moonless
     from .scenes import split_scenes
+    from .scene_context import illumination_for_world
     from .continuity_checks import excerpt, finding, route_between
     from .prose_claims import season_issues
     issues: list[dict[str, Any]] = []
@@ -303,6 +316,7 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
     # The calendar's own test, so a world these checks call moonless is one
     # whose calendar keeps no months.
     moonless = is_moonless(world.config.get("moon_mass_lunar"))
+    illumination = illumination_for_world(world)
     try:
         people = readings["people"] if "people" in readings else _characters_by_name(world_dir)
     except Exception:  # noqa: BLE001 - character pages are optional
@@ -390,7 +404,7 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
                 issues.extend(season_issues(scene, label, text, entry, local, temperature, day))
         if family in {None, "sky"} and day is not None and entry is not None and entry.get("lat") is not None and calendar:
             issues.extend(_sky_issues(scene, label, segments.get(scene["id"], ""), entry,
-                                      calendar, year_days, tilt, day_hours, moonless))
+                                      calendar, year_days, tilt, day_hours, moonless, illumination))
         if family in {None, "characters"} and people:
             names = [str(scene.get("pov") or "")]
             names += [match.group(2).split("#")[0].split("/")[-1]

@@ -179,6 +179,19 @@ def orbital_time_weights(state: OrbitalState, phases) -> np.ndarray:
     return weights / np.maximum(np.sum(weights), 1e-12)
 
 
+def fixed_stellar_insolation(lat_rad, lon_rad, substellar_lat_deg,
+                             substellar_lon_deg, stellar_flux):
+    """Stationary TOA flux in W/m²; projected beam area S max(n·s, 0).
+
+    The illuminated hemisphere integrates to pi R² S, hence global mean S/4.
+    This is illumination geometry, not a synchronously rotating circulation model.
+    """
+    slat, slon = np.deg2rad([substellar_lat_deg, substellar_lon_deg])
+    cosine = (np.sin(lat_rad) * np.sin(slat)
+              + np.cos(lat_rad) * np.cos(slat) * np.cos(lon_rad - slon))
+    return np.asarray(stellar_flux) * np.maximum(cosine, 0.0)
+
+
 def daily_mean_insolation(lat_rad: np.ndarray, declination_rad: float,
                           stellar_flux: float) -> np.ndarray:
     """Daily-mean top-of-atmosphere insolation, including polar day/night."""
@@ -227,6 +240,13 @@ def write_orbital_provenance(out_dir: str, climate, tides) -> Dict[str, object]:
 
     data = {
         "schema_version": 1,
+        "illumination": {
+            "mode": climate.cfg.illumination_mode,
+            "substellar_lat_deg": climate.cfg.substellar_lat_deg,
+            "substellar_lon_deg": climate.cfg.substellar_lon_deg,
+            "model": "stationary projected-beam forcing with approximate climate response" if climate.cfg.illumination_mode == "fixed" else "rotating daily-mean forcing",
+            "synchronous_rotation_gcm": False,
+        },
         "orbital_state": dict(climate.orbital_state),
         "seasonal_samples": seasonal_samples,
         "climate_response": {
@@ -264,6 +284,7 @@ def write_orbital_provenance(out_dir: str, climate, tides) -> Dict[str, object]:
     atomic_write_json(f"{out_dir}/orbital_forcing.json", data)
     return {
         "manifest": "orbital_forcing.json",
+        "illumination": data["illumination"],
         "obliquity_deg": data["orbital_state"]["obliquity_deg"],
         "eccentricity": data["orbital_state"]["eccentricity"],
         "annual_mean_stellar_flux_wm2": data["orbital_state"][

@@ -89,6 +89,7 @@ class CycleConfig:
     """
 
     seed: int = 60613
+    illumination_mode: str = "rotating"
     width: int = 240
     height: int = 120
     radius_km: float = 6100.0
@@ -290,6 +291,8 @@ class CycleConfig:
     albedo_global_cooling_c: float = 10.0
 
     def validate(self) -> "CycleConfig":
+        if self.illumination_mode != "rotating":
+            raise ValueError("Deep Time climate history is unavailable for permanent illumination; the thermal-history proxy assumes rotating stellar forcing.")
         if self.width < 24 or self.height < 12:
             raise ValueError("history grid must be at least 24 by 12")
         if self.width != self.height * 2:
@@ -2432,6 +2435,8 @@ class GeologicCycle:
             last_rift_myr=self._last_rift_myr)
 
     def run(self, *, progress_callback=None, cancel_callback=None) -> GeologicHistory:
+        if self.cfg.illumination_mode != "rotating":
+            raise ValueError("Deep Time climate history is unavailable for permanent illumination; its geological thermal proxy assumes rotating stellar forcing. Final world generation supports the approximate fixed scenario.")
         if cancel_callback is not None:
             cancel_callback()
         history = GeologicHistory(self.cfg)
@@ -3081,6 +3086,9 @@ def save_history(history: GeologicHistory, output_dir: str,
     manifest = {
         "schema_version": 1,
         "kind": "geologic-cycle-history",
+        "climate_forcing": {"illumination_mode": history.config.illumination_mode,
+                            "fixed_illumination_supported": False,
+                            "scope": "Rotating terrestrial thermal-history proxy; not qualification of fixed-illumination climate history."},
         "config": _config_dict(history.config),
         "snapshots": rows,
         "event_ledger": history.event_ledger,

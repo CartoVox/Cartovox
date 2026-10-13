@@ -76,6 +76,23 @@ def _insolation(cfg, field: str, value: Any) -> Dict[str, Any]:
     lat_deg = np.linspace(-90.0, 90.0, SAMPLES)
     lat_rad = np.deg2rad(np.clip(lat_deg, -89.5, 89.5))
     proposed, coerced = _with(cfg, field, value)
+    if cfg.illumination_mode == "fixed":
+        from world.orbit import fixed_stellar_insolation, annual_mean_stellar_flux
+        # Longitude-average stationary beam. Tilt does not move the authored
+        # direction, while distance/luminosity still alter its energy level.
+        longitude = np.linspace(-np.pi, np.pi, 360, endpoint=False)
+        now = fixed_stellar_insolation(lat_rad[:, None], longitude[None, :],
+            cfg.substellar_lat_deg, cfg.substellar_lon_deg,
+            annual_mean_stellar_flux(fixed_orbital_state(cfg))).mean(axis=1)
+        then = fixed_stellar_insolation(lat_rad[:, None], longitude[None, :],
+            proposed.substellar_lat_deg, proposed.substellar_lon_deg,
+            annual_mean_stellar_flux(fixed_orbital_state(proposed))).mean(axis=1)
+        title = ("Permanent illumination: axial tilt does not change forcing"
+                 if field == "axial_tilt_deg" else "Permanent stellar forcing, averaged over longitude")
+        return {"kind": "curve", "title": title,
+                "x_label": "latitude", "y_label": "W/m²", "x": lat_deg.tolist(),
+                "series": _two_series(now, then, cfg, field, coerced),
+                "source": "Stationary stellar forcing, averaged over longitude; move the star-facing point to change this scenario."}
     now = annual_insolation_by_latitude(lat_rad, fixed_orbital_state(cfg))
     then = annual_insolation_by_latitude(lat_rad, fixed_orbital_state(proposed))
     return {

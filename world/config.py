@@ -44,6 +44,9 @@ class PlanetConfig:
     # carries the sign, so a retrograde world's trades, westerlies, gyres
     # and rain shadows all run mirror-wise to Earth's.
     rotation_direction: str = "prograde"  # retrograde spins against the orbit: sun rises in the west, wind belts mirror
+    illumination_mode: str = "rotating"  # fixed is an approximate permanent day/night scenario
+    substellar_lat_deg: float = 0.0   # fixed star-facing point, degrees north
+    substellar_lon_deg: float = 0.0   # fixed star-facing point, degrees east
     year_length_days: float = 402.0    # local days per orbit
     solar_constant: float = 1395.0     # W/m^2 for a Sun-like star at 1 AU
     star_luminosity_solar: float = 1.0 # stellar luminosity in Suns
@@ -737,6 +740,8 @@ CONFIG = PlanetConfig()
 # the same control and prevents a spelling mistake from silently becoming a
 # different simulation mode.
 SETTING_CHOICES = {
+    "illumination_mode": (("rotating", "Rotating day and night"),
+                          ("fixed", "Permanent day and night (approximate climate)")),
     "rotation_direction": (
         ("prograde", "Prograde: with its orbit, as Earth"),
         ("retrograde", "Retrograde: against its orbit, as Venus"),
@@ -861,6 +866,8 @@ LIMITS = {
     "gravity": (0.5, 40.0),
     "axial_tilt_deg": (0.0, 90.0),        # past 90 the poles simply swap
     "day_length_hours": (1.0, 2000.0),
+    "substellar_lat_deg": (-90.0, 90.0),
+    "substellar_lon_deg": (-180.0, 180.0),
     "year_length_days": (2.0, 100000.0),
     "solar_constant": (50.0, 6000.0),
     "star_luminosity_solar": (0.001, 1000.0),
@@ -1045,6 +1052,8 @@ def clamp_field(name, value):
     all the way down to the lowest point on the planet. The world came out
     entirely land, with no error anywhere.
     """
+    if name == "illumination_mode" and value not in ("rotating", "fixed"):
+        raise ValueError("illumination_mode must be 'rotating' or 'fixed'")
     if isinstance(value, float) and not math.isfinite(value):
         raise ValueError(
             f"{name} must be a finite number, not {value!r}")
@@ -1316,7 +1325,7 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    world: the seasons solved side by side hold the same numbers as one at a
 #:    time. A world saved with it still loads; the migration report names it
 #:    under `unknown_fields`.
-CONFIG_SCHEMA_VERSION = 29
+CONFIG_SCHEMA_VERSION = 30
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

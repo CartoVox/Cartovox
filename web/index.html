@@ -718,6 +718,30 @@
                     <div id="planet-pills" class="pill-group"></div>
                   </div>
                   <div id="planet-class-card" class="planet-class-card"></div>
+                  <fieldset id="permanent-light" class="celestial-group permanent-light">
+                    <legend>Light &amp; dark sides</legend>
+                    <label class="celestial-switch">
+                      <input id="permanent-light-toggle" type="checkbox">
+                      <span><strong>Permanent day/night</strong></span>
+                    </label>
+                    <p class="side-note">Keep one side facing the star. This changes generated climate,
+                      winds, rainfall and terrain shaped by water.</p>
+                    <div id="permanent-light-placement" hidden>
+                      <div class="celestial-field-grid">
+                        <label class="celestial-field"><span>Star-facing latitude (°)</span>
+                          <input id="permanent-light-lat" type="number" min="-90" max="90" step="1" value="0"></label>
+                        <label class="celestial-field"><span>Star-facing longitude (°)</span>
+                          <input id="permanent-light-lon" type="number" min="-180" max="180" step="1" value="0"></label>
+                      </div>
+                      <canvas id="permanent-light-map" width="720" height="360"
+                        role="img" aria-label="Permanent light and dark hemispheres on a world coordinate map"></canvas>
+                      <p id="permanent-light-status" class="side-note" aria-live="polite"></p>
+                      <p class="side-note">Click the map or enter coordinates to move the star-facing point.
+                        Gold is day, blue is night; their boundary is the horizon.
+                        Climate uses an approximate heat-transport model. Axial seasons stop;
+                        an eccentric orbit can still change heating intensity.</p>
+                    </div>
+                  </fieldset>
                   <details id="celestial-designer" class="celestial-designer">
                     <summary>
                       <strong>Star, orbit &amp; moon</strong>

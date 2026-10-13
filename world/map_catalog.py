@@ -836,6 +836,8 @@ VECTOR_SOURCE_FIELDS = (
 )
 
 MAP_FIELD_UNITS = {
+    "illumination_fixed": "boolean mask", "illumination_model_version": "version",
+    "substellar_lat_deg": "degrees", "substellar_lon_deg": "degrees",
     "elevation": "m", "land": "boolean mask", "is_river": "boolean mask", "salt_pan": "boolean mask",
     "geologic_crust_age_myr": "million years", "continental_crust": "boolean mask",
     "orbital_obliquity_deg": "degrees", "orbital_eccentricity": "dimensionless",

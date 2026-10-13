@@ -838,7 +838,7 @@ body.create-workspace-ready {
   grid-column: 1 / -1;
 }
 
-:where(body.create-workspace-ready) #tab-explorer #create-tuning > :is(.planet-class-card, .celestial-designer) {
+:where(body.create-workspace-ready) #tab-explorer #create-tuning > :is(.planet-class-card, .celestial-designer, .permanent-light) {
   grid-column: 1 / -1;
 }
 

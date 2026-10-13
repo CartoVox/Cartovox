@@ -96,6 +96,9 @@ class Tides:
         return max(float(getattr(self.cfg, "moon_mass_lunar", 0.0)), 0.0)
 
     def _semidiurnal_period_hours(self):
+        if (getattr(self.cfg, "illumination_mode", "rotating") == "fixed"
+                and is_moonless(self._moon_mass())):
+            return None  # stationary stellar direction cannot cross a meridian
         return semidiurnal_period_hours(
             self.cfg.day_length_hours,
             getattr(self.cfg, "moon_orbital_period_days", 27.3217),
@@ -105,6 +108,12 @@ class Tides:
     def run(self):
         g, cfg = self.g, self.cfg
         lunar_range, stellar_range = self._equilibrium_components()
+        fixed_light = getattr(cfg, "illumination_mode", "rotating") == "fixed"
+        static_stellar_range = stellar_range if fixed_light else 0.0
+        if fixed_light:
+            # A stationary stellar tide is a potential shape, not a periodic
+            # rise/fall. This layer reports intertidal forcing only.
+            stellar_range = 0.0
         equilibrium = lunar_range + stellar_range
         if not self.enabled:
             equilibrium = 0.0
@@ -197,6 +206,9 @@ class Tides:
             "enabled": self.enabled,
             "model": "equilibrium tide with shelf and coastal-funnel amplification",
             "is_hourly_hydrodynamic_simulation": False,
+            "illumination_mode": getattr(cfg, "illumination_mode", "rotating"),
+            "static_stellar_equivalent_range_m": static_stellar_range,
+            "fixed_illumination_scope": ("Stationary stellar potential excluded from periodic/intertidal range; lunar timing retains independently configured spin as an approximation." if fixed_light else None),
             "lunar_equilibrium_range_m": lunar_range if self.enabled else 0.0,
             "stellar_equilibrium_range_m": stellar_range if self.enabled else 0.0,
             "equilibrium_range_m": equilibrium,

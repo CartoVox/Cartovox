@@ -919,6 +919,11 @@ THESIS_SETTING_CUES = (
      {"irrigation_gain": 1.32},
      "irrigated farming along desert rivers"),
     # --- the spin ---------------------------------------------------------
+    (r"\b(tidally locked|eternal day and night|eyeball world|"
+     r"the sun never moves|permanent (?:day(?:light)?|night|light|dark)(?: side)?|"
+     r"one (?:face|side) (?:always )?faces the (?:sun|star))\b",
+     {"illumination_mode": "fixed"},
+     "permanent day/night climate; choose the star-facing point in Planet & climate"),
     # A retrograde rotation is one setting with no number to it, so it gets
     # its own block rather than a place in the planet rows above.
     (r"\b(retrograde|spins? backwards?|turns? backwards?|"
@@ -936,11 +941,6 @@ THESIS_UNSUPPORTED = (
      r"moons hang)\b",
      "CartoVox models one dominant moon. A second moon can live in your "
      "story, but it won't pull on the tides."),
-    (r"\b(tidally locked|one face|eternal day and night|eyeball world|"
-     r"the sun never moves)\b",
-     "CartoVox can't build a tidally locked world yet: its climate needs a "
-     "sun that rises and sets. The closest it can make is the long-day "
-     "planet type."),
     (r"\b(ringed (world|planet)|the rings?|a ring across the sky)\b",
      "Rings aren't modelled, so they cast no shadow and add no light. Keep "
      "them in your story."),
@@ -1430,6 +1430,10 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     for match, (_pattern, values, label) in sorted(
             _matches(THESIS_SETTING_CUES, lowered),
             key=lambda hit: hit[0].start()):
+        if "illumination_mode" in values and (_negated(lowered, match) or
+                re.search(r"\b(?:not|without|no)\s+(?:a\s+)?$", lowered[max(0,match.start()-24):match.start()])):
+            values = {"illumination_mode": "rotating"}
+            label = "a rotating light cycle instead of permanent day/night"
         # Two phrases asking for the same field is one request, not two.
         if setting_seen & set(values):
             # Say so rather than dropping it. The phrase is in the

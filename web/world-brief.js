@@ -1241,7 +1241,7 @@
           await context.applyPlanetProfile(cue.value);
         } else if (cue.kind === 'setting') {
           if (!context.applySettings) return false;
-          context.applySettings(cue.value || {});
+          await context.applySettings(cue.value || {});
         } else if (String(field).startsWith('climate_zones.')) {
           if (!addZone(cue.value)) return false;
         } else {

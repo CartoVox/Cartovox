@@ -147,6 +147,29 @@ def structure_for_config(cfg: PlanetConfig, seed: int,
     return grid, tec, elev, land
 
 
+def shade_fixed_illumination(image, grid, cfg):
+    """Gold/blue day-night geometry over relief; never a climate map.
+
+    Positive projected beam comes from the forcing geometry itself. The
+    opposite-facing point supplies night depth. Neither changes terrain,
+    temperature, rainfall, or the card's scientific metrics.
+    """
+    if cfg.illumination_mode != "fixed":
+        return image
+    from .orbit import fixed_stellar_insolation
+    lat, lon = np.deg2rad(grid.lat2d_deg), np.deg2rad(grid.lon2d_deg)
+    day = fixed_stellar_insolation(lat, lon, cfg.substellar_lat_deg,
+                                  cfg.substellar_lon_deg, 1.0)
+    night = fixed_stellar_insolation(lat, lon, -cfg.substellar_lat_deg,
+                                    cfg.substellar_lon_deg + 180.0, 1.0)
+    pixels = np.asarray(image.convert("RGB"), dtype=np.float64)
+    day_alpha, night_alpha = 0.28 * day[..., None], 0.5 * night[..., None]
+    pixels = (pixels * (1.0 - day_alpha - night_alpha)
+              + np.array([244., 193., 92.]) * day_alpha
+              + np.array([30., 48., 89.]) * night_alpha)
+    return Image.fromarray(np.clip(pixels, 0, 255).astype(np.uint8), mode="RGB")
+
+
 def generate_preview(
     seed: int,
     preset: str = "balanced",
@@ -264,11 +287,26 @@ def generate_preview(
         },
     }
     
+    if cfg.illumination_mode == "fixed":
+        result["preview"]["illumination"] = {
+            "mode": "fixed",
+            "substellar_lat_deg": float(cfg.substellar_lat_deg),
+            "substellar_lon_deg": float(cfg.substellar_lon_deg),
+            "shading": "projected-beam day/night geometry",
+            "climate": "simulated during generation; shading is not temperature or rainfall",
+        }
+        result["preview"]["note"] += (
+            " Gold/blue shading shows permanent day/night geometry only; "
+            "climate is simulated during generation. Accepted feature areas "
+            "are approximate and still require suitable land and climate.")
+
     if include_image:
         img = render_fast_relief(grid, elev, land)
         if placed_climates is not None:
             from .card_climate import paint
             img = paint(img, placed_climates["tint"])
+        if cfg.illumination_mode == "fixed":
+            img = shade_fixed_illumination(img, grid, cfg)
         result["thumbnail"] = image_to_base64(img, format="JPEG", quality=82)
         
     return result

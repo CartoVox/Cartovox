@@ -46,6 +46,49 @@ def daylight_hours(calendar: Mapping[str, Any], year_days: float, tilt: float,
     return gz._daylight_hours(lat, declination, day_hours)
 
 
+
+
+def illumination_for_world(world) -> dict[str, Any]:
+    """Prefer generated forcing provenance over later edits to author settings."""
+    import numpy as np
+    config = {**(world.summary.get("planet") or {}), **world.config}
+    path = os.path.join(world.dir, "world_data.npz")
+    try:
+        with np.load(path, allow_pickle=False) as data:
+            if "illumination_fixed" in data:
+                return {"illumination_mode": "fixed" if bool(data["illumination_fixed"].item()) else "rotating",
+                        "substellar_lat_deg": float(data["substellar_lat_deg"].item()),
+                        "substellar_lon_deg": float(data["substellar_lon_deg"].item())}
+    except (OSError, ValueError, KeyError):
+        pass
+    forcing = world._json("orbital_forcing.json", {}).get("illumination", {})
+    if forcing.get("mode") in {"fixed", "rotating"}:
+        return {"illumination_mode": forcing["mode"],
+                "substellar_lat_deg": forcing.get("substellar_lat_deg", 0.0),
+                "substellar_lon_deg": forcing.get("substellar_lon_deg", 0.0)}
+    return config
+
+
+def fixed_daylight(config: Mapping[str, Any], lat: float, lon: float,
+                   day_hours: float) -> Optional[dict[str, Any]]:
+    """Stationary stellar geometry; twilight is the approximate -6° to 0° band."""
+    if config.get("illumination_mode", "rotating") != "fixed":
+        return None
+    from ..orbit import fixed_stellar_insolation
+    slat = float(config.get("substellar_lat_deg", 0.0))
+    slon = float(config.get("substellar_lon_deg", 0.0))
+    latitude, longitude = math.radians(lat), math.radians(lon)
+    cosine = float(fixed_stellar_insolation(latitude, longitude, slat, slon, 1.0)
+                   - fixed_stellar_insolation(-latitude, longitude + math.pi, slat, slon, 1.0))
+    elevation = math.degrees(math.asin(max(-1.0, min(1.0, cosine))))
+    regime = "lit" if elevation > 1e-8 else "dark" if elevation < -6.0 else "twilight"
+    note = {"lit": "permanent daylight", "dark": "permanent darkness",
+            "twilight": "permanent twilight near the terminator"}[regime]
+    return {"mode": "fixed", "regime": regime, "hours": day_hours if regime == "lit" else 0.0 if regime == "dark" else None,
+            "sunrise": None, "sunset": None, "day_hours": day_hours,
+            "stellar_elevation_deg": round(elevation, 3), "note": note, "hour_word": note}
+
+
 def _moon_word(phase: Optional[float]) -> Optional[str]:
     if phase is None:
         return None
@@ -281,6 +324,8 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
     tilt = gz._num(planet.get("axial_tilt_deg")) or gz._num(world.config.get("axial_tilt_deg")) or 23.4
     day_hours = gz._num(planet.get("day_length_hours")) or gz._num(world.config.get("day_length_hours")) or 24.0
 
+    illumination = illumination_for_world(world)
+
     # The date, its season as the locals name it, and the moon. A moonless
     # world's calendar has no months and no phase, so neither appears here.
     if day_number is not None:
@@ -303,26 +348,31 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
         if out["date"]["moon"]:
             prose.append(f"The moon is {out['date']['moon']}.")
         # Daylight from the tilt and the day's distance from the spring equinox.
-        if lat is not None:
-            hours = daylight_hours(calendar, year_days, tilt, day_hours, lat, day_number)
-            noon = day_hours / 2.0
-            sunrise = max(0.0, noon - hours / 2.0)
-            sunset = min(day_hours, noon + hours / 2.0)
-            note = ("the sun does not set" if hours >= day_hours - 0.05 else "the sun does not rise"
-                    if hours <= 0.05 else "long light evenings" if hours >= day_hours * 0.7
-                    else "short days" if hours <= day_hours * 0.3 else "")
-            out["daylight"] = {"hours": round(hours, 1), "sunrise": _fmt_hours(sunrise), "sunset": _fmt_hours(sunset),
-                               "day_hours": day_hours, "note": note}
-            if 0.05 < hours < day_hours - 0.05:
-                prose.append(f"The sun rises at {_fmt_hours(sunrise)} and sets at {_fmt_hours(sunset)}, {round(hours, 1)} hours of daylight.")
-            elif note:
-                prose.append(f"This far from the equator, {note} at this time of year.")
-            if hour_number is not None:
-                when = ("before dawn" if hour_number < sunrise - 0.5 else "at dawn" if hour_number < sunrise + 1
-                        else "in the morning" if hour_number < noon - 1 else "at midday" if hour_number < noon + 1
-                        else "in the afternoon" if hour_number < sunset - 1 else "at dusk" if hour_number < sunset + 0.5
-                        else "after dark")
-                out["daylight"]["hour_word"] = when
+        if lat is not None and (lon is not None or illumination.get("illumination_mode") != "fixed"):
+            fixed = fixed_daylight(illumination, lat, lon, day_hours)
+            if fixed:
+                out["daylight"] = fixed
+                prose.append(f"In this fixed illumination scenario, the star stays at a fixed position here: {fixed['note']}, with no daily sunrise or sunset.")
+            else:
+                hours = daylight_hours(calendar, year_days, tilt, day_hours, lat, day_number)
+                noon = day_hours / 2.0
+                sunrise = max(0.0, noon - hours / 2.0)
+                sunset = min(day_hours, noon + hours / 2.0)
+                note = ("the sun does not set" if hours >= day_hours - 0.05 else "the sun does not rise"
+                        if hours <= 0.05 else "long light evenings" if hours >= day_hours * 0.7
+                        else "short days" if hours <= day_hours * 0.3 else "")
+                out["daylight"] = {"hours": round(hours, 1), "sunrise": _fmt_hours(sunrise), "sunset": _fmt_hours(sunset),
+                                   "day_hours": day_hours, "note": note}
+                if 0.05 < hours < day_hours - 0.05:
+                    prose.append(f"The sun rises at {_fmt_hours(sunrise)} and sets at {_fmt_hours(sunset)}, {round(hours, 1)} hours of daylight.")
+                elif note:
+                    prose.append(f"This far from the equator, {note} at this time of year.")
+                if hour_number is not None:
+                    when = ("before dawn" if hour_number < sunrise - 0.5 else "at dawn" if hour_number < sunrise + 1
+                            else "in the morning" if hour_number < noon - 1 else "at midday" if hour_number < noon + 1
+                            else "in the afternoon" if hour_number < sunset - 1 else "at dusk" if hour_number < sunset + 0.5
+                            else "after dark")
+                    out["daylight"]["hour_word"] = when
         # Weather from the seasonal frames.
         if lat is not None:
             weather = _weather(world_dir, lat, lon, day_number - 1, world.radius_km, world, year_days)
@@ -331,6 +381,12 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
                 prose.append(f"{weather['sky'].capitalize()} and {weather['water']}, {weather['temperature_c']} °C, {weather['wind']} from the {weather['wind_from']}.")
                 for storm in weather.get("storms") or []:
                     prose.append(f"{(storm.get('name') or storm['kind']).capitalize()} within {storm['distance_km']} km, winds of {storm['wind']} m/s.")
+
+    if day_number is None and lat is not None and lon is not None:
+        fixed = fixed_daylight(illumination, lat, lon, day_hours)
+        if fixed:
+            out["daylight"] = fixed
+            prose.append(f"In this fixed illumination scenario, the star stays at a fixed position here: {fixed['note']}, with no daily sunrise or sunset.")
 
     # The place: biome and climate, from the cell inspector when it answers.
     cell = world.cell(lat, lon) if lat is not None else None

@@ -171,7 +171,10 @@
           prepareRestore: () => services.planetClassificationDomain.ready(),
           planetProfile: () => services.planetClassificationDomain.currentProfile(),
           applyPlanetProfile: profile => services.planetClassificationDomain.select(profile),
-          applySettings: values => services.advancedSettingsDomain.applyValues(values),
+          applySettings: async values => {
+            await actions.loadSettingsSchema();
+            return services.advancedSettingsDomain.applyValues(values);
+          },
           requestConfirmation: actions.requestConfirmation,
           setTimeout: (callback, delay) => window.setTimeout(callback, delay),
           clearTimeout: timer => window.clearTimeout(timer),

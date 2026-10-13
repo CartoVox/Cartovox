@@ -115,6 +115,7 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
     rotation_regime, rotation_effect = _rotation_regime(day_hours)
     direction = str(_value(source, "rotation_direction") or "prograde")
     retrograde = direction.strip().lower() == "retrograde"
+    fixed_light = _value(source, "illumination_mode") == "fixed"
     if retrograde:
         direction = "retrograde"
         rotation_effect += (
@@ -125,6 +126,12 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
         )
     else:
         direction = "prograde"
+
+    if fixed_light:
+        rotation_effect = ("The stellar direction is fixed in world coordinates: the lit hemisphere, "
+                           "dark hemisphere and terminator do not sweep around each day. "
+                           "Day length still sets the modeled spin and Coriolis strength; "
+                           "this option does not prove synchronous rotation or solve its circulation.")
 
     kepler_earth_days = EARTH_ORBIT_DAYS * math.sqrt(
         distance_au ** 3 / star_mass)
@@ -187,6 +194,17 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
             "coasts amplify it later from the generated geography."
         )
 
+    static_stellar_scale_m = stellar_range_m if fixed_light else 0.0
+    if fixed_light:
+        stellar_range_m = 0.0
+        if is_moonless(moon_mass):
+            semidiurnal_hours = math.inf
+            if tides_enabled:
+                tide_note = ("No lunar tide is present. The fixed star supplies stationary potential, "
+                             "not a twice-daily solar tide; there is no periodic tide in this scenario.")
+        tide_note += (" Lunar timing, when present, still uses the authored spin and moon periods "
+                      "as an approximation, not a solved tidally locked orbit.")
+
     return {
         "schema_version": SCHEMA_VERSION,
         "rotation": {
@@ -198,6 +216,12 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
             "regime": rotation_regime,
             "effect": rotation_effect,
             "affected_stages": ["climate", "hydrology", "calendar", "tides"],
+        },
+        "illumination": {
+            "mode": "fixed" if fixed_light else "rotating",
+            "substellar_lat_deg": float(_value(source, "substellar_lat_deg")),
+            "substellar_lon_deg": float(_value(source, "substellar_lon_deg")),
+            "daily_sunrise_sunset": not fixed_light,
         },
         "orbit": {
             "authored_year_local_days": round(year_local_days, 6),
@@ -238,6 +262,7 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
                 lunar_range_m if tides_enabled else 0.0, 6),
             "stellar_equilibrium_range_m": round(
                 stellar_range_m if tides_enabled else 0.0, 6),
+            **({"static_stellar_equilibrium_scale_m": round(static_stellar_scale_m if tides_enabled else 0.0, 6)} if fixed_light else {}),
             "combined_equilibrium_range_m": round(
                 (lunar_range_m + stellar_range_m) if tides_enabled else 0.0, 6),
             "lunar_tide_ratio_to_earth": round(

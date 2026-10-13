@@ -122,6 +122,9 @@ def solve(cfg, grid, elevation: np.ndarray, land: np.ndarray) -> SimpleNamespace
     with worker_limit(1):
         solved = Climate(small_grid, small_cfg, small_elev, small_land).run()
     out = SimpleNamespace()
+    out.illumination_mode = cfg.illumination_mode
+    out.substellar_lat_deg = float(cfg.substellar_lat_deg)
+    out.substellar_lon_deg = float(cfg.substellar_lon_deg)
     for name in _PRECIP_FIELDS:
         setattr(out, name, np.maximum(upsample(getattr(solved, name), height, width), 0.0))
     # Air cools with height: the card's own ground, not the block's mean.

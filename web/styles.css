@@ -8974,6 +8974,11 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
   border-radius: var(--r-sm);
   background: var(--surface-recessed);
 }
+
+.permanent-light { margin: 0; min-width: 0; }
+.permanent-light p { line-height: 1.45; }
+#permanent-light-map { display: block; width: 100%; height: auto; margin-top: .6rem;
+  border: 1px solid var(--border); border-radius: 6px; cursor: crosshair; }
 .celestial-designer > summary {
   display: flex;
   align-items: baseline;

@@ -4,6 +4,15 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Generate permanent light and dark sides.** In Planet & climate, switch on
+  **Permanent day/night** and click the map or enter the star-facing point.
+  The fixed direction changes temperature, winds, rainfall and water-shaped
+  terrain. Switching it off restores rotating sunlight. Recipes keep the mode
+  and coordinates. Saved insolation maps, Weather Year and scene cards follow
+  generated forcing; fixed worlds have no daily sunrise/sunset. This is an
+  approximate climate scenario with independently authored spin. Daily ground
+  cycles and Deep Time thermal history remain unavailable in this mode.
+
 - **Separate tectonic guides are easier to upload.** The import workshop places
   tectonics beside heightmaps, explains combining a land/water map with both
   guides, and downloads valid examples for Boundary lines or Plate colours.

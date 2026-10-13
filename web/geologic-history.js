@@ -312,6 +312,11 @@
         stopHistoryPlayback();
         state.activeGeologicHistory = history;
         setHistoryStageMode(false);
+        const forcingNote = doc.getElementById('history-stage-copy');
+        if (forcingNote && history.climate_forcing?.scope) {
+          forcingNote.textContent = 'This history uses rotating sunlight. Its climate history does not model permanent day/night.';
+          forcingNote.hidden = state.settingsValues?.illumination_mode !== 'fixed';
+        }
         elements.historyEditorClosed.classList.add('hidden');
         elements.historyEmpty.classList.add('hidden');
         elements.historyResult.classList.remove('hidden');
@@ -1408,6 +1413,7 @@
               doc.getElementById('history-plates').value || 12),
             continental_fraction: Number(
               doc.getElementById('history-land-fraction').value || 0.36),
+            illumination_mode: state.settingsValues?.illumination_mode || 'rotating',
             star_luminosity_solar: Number(
               doc.getElementById('history-star-luminosity').value || 1),
             orbital_distance_au: Number(

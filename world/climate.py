@@ -29,6 +29,7 @@ import numpy as np
 from .moisture_transport import projected_sampler, exchange_mix, eddy_offsets
 from .config import rotation_sign
 from .orbit import (annual_mean_stellar_flux, daily_mean_insolation,
+                    fixed_stellar_insolation,
                     fixed_orbital_state, orbital_distance_au,
                     orbital_time_weights, REFERENCE_SOLAR_CONSTANT_WM2,
                     stellar_flux_wm2)
@@ -103,10 +104,16 @@ class Climate:
     def declination(self, phase):
         """Solar declination, radians. phase 0 = northern midwinter."""
         from .orbit import solar_declination
+        if self.cfg.illumination_mode == "fixed":
+            return np.deg2rad(self.cfg.substellar_lat_deg)
         return solar_declination(self.orbit.obliquity_deg, phase)
 
     def insolation(self, decl, phase=0.0):
         """Daily-mean top-of-atmosphere flux, W/m^2. Handles polar day/night."""
+        if self.cfg.illumination_mode == "fixed":
+            return fixed_stellar_insolation(
+                self.g.lat2d, self.g.lon2d, self.cfg.substellar_lat_deg,
+                self.cfg.substellar_lon_deg, float(stellar_flux_wm2(self.orbit, phase)))
         return daily_mean_insolation(
             self.g.lat2d, decl, float(stellar_flux_wm2(self.orbit, phase)))
 
@@ -318,6 +325,12 @@ class Climate:
         weight = (_thermal_weight if _thermal_weight is not None else
                   self._thermal_pressure_weight())
         p = p - cfg.thermal_pressure_gain * anom * weight
+        if cfg.illumination_mode == "fixed":
+            # Permanent thermal forcing replaces migrating terrestrial belts.
+            # Retain the existing friction/Coriolis solver as an explicit proxy.
+            global_mean = np.average(temp, weights=g.cell_area_km2)
+            p = -cfg.thermal_pressure_gain * g.smooth_km(
+                temp - global_mean, cfg.pressure_smoothing_km)
 
         # These band amplitudes are hPa departures calibrated against a
         # one-bar atmosphere. A quarter-bar planet cannot sustain a ten-hPa

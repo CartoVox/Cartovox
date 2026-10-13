@@ -92,7 +92,7 @@ VIEWS = (
            _variant("slope", "Surface slope", "surface_slope", "m / m", 0, .15, "cividis"))),
     _view("annual_insolation", "Mean annual insolation", "climate", (),
           "Orbit-weighted annual sunlight at the top of the atmosphere, in W/m².", "deterministic_derivative",
-          "Daily-mean top-of-atmosphere flux integrated over the saved orbit; clouds, terrain shadows and surface absorption are excluded.",
+          "Orbit-mean top-of-atmosphere flux: daily mean on rotating worlds, stationary stellar forcing on permanent day/night worlds. Clouds, terrain shadows and surface absorption are excluded.",
           (_variant("flux", "Mean annual solar flux", "annual_insolation_wm2", "W/m²", 0, 600, "inferno"),),
           required_files=("world_config.json",)),
     _view("doldrums", "Doldrums potential", "water_air", ("wind_u", "wind_v"),
@@ -298,7 +298,9 @@ VIEWS += (
 )
 BY_ID = {row["id"]: row for row in VIEWS}
 SCALED_VIEWS = {key: row["spec"] for key, row in BY_ID.items()}
-SCALED_VIEWS["annual_insolation"]["optional_fields"] = tuple(ORBIT_FIELDS)
+SCALED_VIEWS["annual_insolation"]["optional_fields"] = tuple(ORBIT_FIELDS) + (
+    "illumination_fixed", "illumination_model_version", "substellar_lat_deg", "substellar_lon_deg")
+SCALED_VIEWS["annual_insolation"]["recipe_version"] = 3
 SCALED_VIEWS["ocean_biodiversity"]["recipe_version"] = 3
 SCALED_VIEWS["ocean_biodiversity"]["optional_fields"] = ("sst_anomaly", "current_v", "discharge_mean_m3s")
 from .deposits import FIELDS as DEPOSIT_FIELDS, FINGERPRINT_FILES as DEPOSIT_FILES
@@ -372,11 +374,21 @@ def calculate(view_id, fields, world_dir=None, radius_km=6371., *, origin=None, 
         return {"ocean_age_myr": np.where(oceanic, age, np.nan)}
     if view_id == "annual_insolation":
         from .config import load_saved_config
-        from .orbit import fixed_orbital_state, annual_insolation_by_latitude
+        from .orbit import (fixed_orbital_state, annual_insolation_by_latitude,
+                            fixed_stellar_insolation, annual_mean_stellar_flux)
         with open(os.path.join(world_dir, "world_config.json"), encoding="utf-8") as handle:
             cfg, _ = load_saved_config(json.load(handle))
         orbit = fixed_orbital_state(cfg, saved_orbit(fields))
         lat = np.deg2rad(90 - (np.arange(land.shape[0]) + .5) * 180 / land.shape[0])
+        fixed_light = (bool(np.asarray(fields["illumination_fixed"]).item())
+                       if "illumination_fixed" in fields else cfg.illumination_mode == "fixed")
+        if fixed_light:
+            longitude = np.deg2rad(-180 + (np.arange(land.shape[1]) + .5) * 360 / land.shape[1])
+            slat = float(np.asarray(fields["substellar_lat_deg"]).item()) if "substellar_lat_deg" in fields else cfg.substellar_lat_deg
+            slon = float(np.asarray(fields["substellar_lon_deg"]).item()) if "substellar_lon_deg" in fields else cfg.substellar_lon_deg
+            return {"annual_insolation_wm2": fixed_stellar_insolation(
+                lat[:, None], longitude[None, :], slat, slon,
+                annual_mean_stellar_flux(orbit))}
         flux = annual_insolation_by_latitude(lat, orbit, samples=360)
         return {"annual_insolation_wm2": np.broadcast_to(flux[:, None], land.shape)}
     if view_id == "isotherms":

@@ -293,3 +293,16 @@ def test_high_tilt_insolation_uses_exact_declination(world):
         for phase, weight in zip(phases, orbital_time_weights(state, phases)))
     actual = em.calculate("annual_insolation", f, str(directory))["annual_insolation_wm2"]
     np.testing.assert_allclose(actual[:, 0], expected, rtol=1e-12)
+
+
+def test_fixed_insolation_uses_saved_stationary_point_and_survives_render_resampling(world):
+    directory, fields = world
+    fields.update(illumination_fixed=np.array([1],dtype=np.uint8),
+                  substellar_lat_deg=np.array([0.]), substellar_lon_deg=np.array([90.]))
+    actual=em.calculate('annual_insolation',fields,str(directory))['annual_insolation_wm2']
+    cols=actual.shape[1]; assert actual[:,cols//2:].max()>1000
+    assert np.max(actual[:,:cols//2])<1e-10
+    np.savez_compressed(directory/'world_data.npz',**fields)
+    with np.load(directory/'world_data.npz') as data:
+        rendered=_resampled_fields(data,'annual_insolation',1,str(directory),'flux')
+    np.testing.assert_allclose(rendered['annual_insolation_wm2'],actual)
