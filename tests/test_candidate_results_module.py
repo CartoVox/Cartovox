@@ -672,5 +672,5 @@ def test_the_24_more_are_named_on_from_the_twelve_not_after_the_chosen_card():
     assert result['labels'][:2] == ['World M', 'World N'] and result['labels'][13] == 'World Z'
     assert result['labels'][14:16] == ['World 27', 'World 28']
     assert not any('World B' in label for label in result['labels'])
-    assert result['status'] == 'Trying 24 more seeds…'
+    assert result['status'] == 'Finding nearby coasts and relief on this world…'
     assert result['record']['search_seed'] == 5

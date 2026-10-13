@@ -160,23 +160,75 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
     page.locator("#seed-grid").wait_for(state="visible")
     assert _chosen(page).get_attribute("data-seed") == seed
 
-    # Find 24 more worlds: a second search started from the chosen card's
-    # seed fills the same grid, named on from the twelve; back to the 12.
-    assert page.locator("#candidate-variations-label").inner_text() == "Find 24 more worlds"
+    # True neighbours keep the parent's physical seed and vary bounded
+    # structural settings. Distinct choice IDs identify cards with that
+    # shared seed through selection, comparison, Build and the return path.
+    assert page.locator("#candidate-variations-label").inner_text() == "Find 24 variations"
     with page.expect_response(lambda response: response.url.endswith("/api/variations")
                               and response.json().get('status') == 'completed',
                               timeout=SEARCH_TIMEOUT) as pending:
         page.locator("#btn-roll-similar").click()
     variations = whole_search(atlas_page, pending.value.json(), "/api/variations")
     assert variations["parent_seed"] == int(seed) and len(variations["results"]) == 24
+    assert variations['variation_kind'] == 'neighbour'
+    assert {row['seed'] for row in variations['results']} == {int(seed)}
+    choice_ids = {row['choice_id'] for row in variations['results']}
+    assert len(choice_ids) == 24 and int(seed) not in choice_ids
+    assert all(row['variation_overrides'] for row in variations['results'])
     page.locator("#seed-grid .candidate-card").nth(23).wait_for()
-    assert page.locator("#create-candidates-title").inner_text() == "24 more worlds"
+    assert page.locator("#create-candidates-title").inner_text() == "24 variations"
     labels = page.evaluate("state.candidateVariations.map(row => row.label)")
     assert len(set(labels)) == 24 and not set(labels) & set(names)
-    assert not any(label.startswith(f"{name}·") or label == name for label in labels)
+    # Progressive ranking retains a card's first label, even when an early
+    # neighbour is replaced. Final suffixes can therefore have gaps.
+    assert all(re.fullmatch(rf'{re.escape(name)}·[1-9]\d*', label) for label in labels)
+    first_variation = page.locator('#seed-grid .candidate-pick').nth(0)
+    first_choice = first_variation.get_attribute('data-seed')
+    first_name = first_variation.locator('.candidate-name').inner_text()
+    first_variation.click()
+    assert int(first_choice) in choice_ids
+    assert _chosen(page).get_attribute('data-seed') == first_choice
+    second_variation = page.locator('#seed-grid .candidate-pick').nth(1)
+    second_choice = second_variation.get_attribute('data-seed')
+    second_name = second_variation.locator('.candidate-name').inner_text()
+    second_variation.click()
+    assert first_choice != second_choice
+    assert _chosen(page).get_attribute('data-seed') == second_choice
+    # The two original comparisons survive, and adding two same-seed
+    # neighbours must add two columns rather than merge their identities.
+    for index in (0, 1):
+        page.locator('#seed-grid .candidate-card').nth(index).locator('.compare-choice').click()
+    assert page.locator('#compare-count').inner_text() == '4'
+    page.locator('#btn-open-compare').click()
+    page.locator('#candidate-compare').wait_for(state='visible')
+    headings = page.locator('#compare-grid thead th[scope=col]')
+    assert headings.count() == 4
+    assert first_name in headings.all_text_contents() and second_name in headings.all_text_contents()
+    page.locator('#btn-candidates-back').click()
+    page.locator('#seed-grid').wait_for(state='visible')
+    assert _chosen(page).get_attribute('data-seed') == second_choice
+    # Build shows the shared physical seed; its strip still swaps unique
+    # choices and their names, without losing the original match set.
+    _chosen(page).focus()
+    page.keyboard.press('Enter')
+    page.locator('#create-stage-build').wait_for(state='visible')
+    assert page.locator('#create-choose-title').inner_text() == second_name
+    assert page.locator('#create-chosen-seed').inner_text() == seed
+    assert page.locator('#create-choose-strip .create-choose-neighbour').count() == 24
+    assert page.locator('#create-choose-strip [aria-checked="true"]').get_attribute('data-seed') == second_choice
+    page.locator(f'#create-choose-strip [data-seed="{first_choice}"]').click()
+    assert page.locator('#create-choose-title').inner_text() == first_name
+    assert page.locator('#create-chosen-seed').inner_text() == seed
+    atlas_page.open_create_step('candidates')
+    assert _chosen(page).get_attribute('data-seed') == first_choice
     page.locator("#btn-candidates-back").click()
     page.locator("#seed-grid .candidate-card").nth(11).wait_for()
     assert page.locator("#seed-grid .candidate-card").count() == 12
+    # Returning changes the visible set, not the chosen world. The selected
+    # variation remains available to Build until an original match is chosen.
+    assert page.evaluate('state.candidateSelected') == int(first_choice)
+    assert onward.inner_text() == f'Continue with {first_name} →'
+    page.locator(f'#seed-grid .candidate-pick[data-seed="{seed}"]').click()
     assert _chosen(page).get_attribute("data-seed") == seed
 
     # Enter opens Build with the chosen preview, seed and output controls.

@@ -85,6 +85,14 @@ This note grows as the work lands.
 
 ## Authoring
 
+- **Find nearby variations of a chosen world.** **Find 24 variations** keeps
+  the parent's seed and plate layout, tries small coast and relief changes,
+  and puts the closest hard matches first. Same-seed cards keep separate
+  identities, pictures and settings through selection, comparison, favourites,
+  reload, sharper previews and building. A restored known-seed route uses the
+  base settings. The chosen card explains that its seed alone does not repeat
+  its variation settings. Fine coastlines and final checks can still differ
+  from the small preview. Older saved independent-search sets stay readable.
 - **Describe hills, lakes, inland seas and deltas.** Draw a region in the
   Sculptor and describe **hills** to add modest relief, **a lake** or **a
   great inland sea** to dig an inland basin, or **a deep lake** to cut it
@@ -144,5 +152,10 @@ checks and six fixed structural-calibration seeds with zero metric drift,
 plus three copied Full-grid classifier replays. Atlas sizing passed 157
 focused checks and 76 adjacent export/command checks, with real saved-world
 render measurements and effective-size pixel parity. Kernel validation passed
-104 focused checks without deselection. This is local development validation;
+104 focused checks without deselection. Neighbour variation and preserved
+Create contracts passed 296 source/controller/layout checks, plus a final
+115-check preview/workspace/generation/contract/release regression pass. Six
+desktop/laptop/compact candidate journeys passed, including six actual Sketch
+builds and three Quick builds, with saved-settings and promise checks. This is
+local development validation;
 full release gates, installers and native platform qualification remain open.

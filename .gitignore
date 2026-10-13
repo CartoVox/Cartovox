@@ -228,3 +228,7 @@ services/delta-service/node_modules/
 !docs/scientific-evidence/delta-v9-generation-performance/*.md
 !docs/scientific-evidence/delta-v9-generation-performance/*.png
 !docs/scientific-evidence/delta-v9-generation-performance/*.log
+!docs/scientific-evidence/delta-v9-neighbour-variations/*.md
+!docs/scientific-evidence/delta-v9-neighbour-variations/*.png
+!docs/scientific-evidence/delta-v9-neighbour-variations/*.log
+!docs/DELTA-V9-SECOND-BATCH-2026-10-13.md

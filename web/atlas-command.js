@@ -251,8 +251,8 @@
           run: () => { go('explorer'); after(() => click('btn-quick-preview'), 80); } },
         { id: 'act:candidates', group: 'Action', label: 'Find 12 strong matches', hint: 'Score seeds against the brief',
           run: () => { go('explorer'); after(() => click('btn-roll-batch'), 80); } },
-        { id: 'act:variations', group: 'Action', label: 'Find 24 more worlds',
-          hint: 'A second 24-seed search; needs a chosen world',
+        { id: 'act:variations', group: 'Action', label: 'Find 24 variations',
+          hint: 'Nearby coast and relief choices; needs a chosen world',
           run: () => { go('explorer'); after(() => click('btn-roll-similar'), 80); } },
         { id: 'act:compare', group: 'Action', label: 'Compare candidates', hint: 'Two to six side by side',
           run: () => {

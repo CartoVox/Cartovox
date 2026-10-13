@@ -588,8 +588,8 @@ class CandidateVisibilityTests(unittest.TestCase):
                 60613, starter_brief("balanced"), count=24,
                 width=48, height=24)
 
-        self.assertEqual(result["budget"], 24)
-        self.assertEqual(result["pass_count"], 24)
+        self.assertEqual(result["budget"], 48)
+        self.assertEqual(result["pass_count"], 48)
         self.assertEqual(result["result_count"], 24)
         self.assertEqual(len(result["results"]), 24)
         self.assertTrue(all(

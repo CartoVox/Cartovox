@@ -33,6 +33,8 @@
       Object.freeze({ width: 720, height: 360 }),
     ]);
 
+    const candidateKey = world => Number(world?.choice_id ?? world?.seed);
+
     function create(context = {}) {
       const doc = context.document || {};
       const win = context.window || {};
@@ -164,7 +166,7 @@
         // Dots that would land on one another step aside along the row.
         const taken = new Map();
         const chosenSeed = Number(state.candidateSelected);
-        const anyChosen = points.some(point => Number(point.world.seed) === chosenSeed);
+        const anyChosen = points.some(point => candidateKey(point.world) === chosenSeed);
         plot.innerHTML = points.map((point, index) => {
           const x = place(point.values[xKey], xMin, xMax);
           const y = place(point.values[yKey], yMin, yMax);
@@ -174,10 +176,10 @@
           const nudge = crowd ? (crowd % 2 ? 1 : -1) * Math.ceil(crowd / 2) * 2.2 : 0;
           const left = Math.min(100, Math.max(0, 4 + x * 92 + nudge));
           const top = 6 + (1 - y) * 86;
-          const seed = escapeHtml(point.world.seed);
+          const seed = escapeHtml(candidateKey(point.world));
           const name = nameOf(point.world);
-          const selected = Number(point.world.seed) === chosenSeed;
-          const decision = state.candidateCuration?.[String(point.world.seed)] || {};
+          const selected = candidateKey(point.world) === chosenSeed;
+          const decision = state.candidateCuration?.[String(candidateKey(point.world))] || {};
           const label = `${name}: ${figureLabel(xKey).label} ${formatFigure(xKey, point.values[xKey])}, ${
             figureLabel(yKey).label} ${formatFigure(yKey, point.values[yKey])}`;
           return `<button type="button" class="candidate-spread-dot${selected ? ' is-selected' : ''}${
@@ -311,7 +313,7 @@
             `<li>${escapeHtml(story)}</li>`).join('');
         }
         if (note) {
-          const decision = state.candidateCuration?.[String(world.seed)] || {};
+          const decision = state.candidateCuration?.[String(candidateKey(world))] || {};
           const taste = world.taste?.applied ? world.taste.explanation : '';
           const text = decision.rejected
             ? `Rejected${decision.reason ? `: ${decision.reason}` : ''}`
@@ -447,7 +449,7 @@
       }
 
       function sharpKeyFor(subject) {
-        return subject ? `${subject.seed}|${subject.preset}|${briefSignature()}` : '';
+        return subject ? `${subject.choice_id ?? subject.seed}|${subject.preset}|${briefSignature()}` : '';
       }
 
       /* A world's sharp maps by width; the largest is shown, the first one
@@ -479,7 +481,7 @@
          card's 240 x 120 ones. Null before it lands. */
       function detailFor(world) {
         if (!world) return null;
-        const key = sharpKeyFor({ seed: Number(world.seed),
+        const key = sharpKeyFor({ seed: Number(world.seed), choice_id: world.choice_id,
           preset: world.preset || state.activePreset || 'balanced' });
         return sharpCache.get(key)?.[SHARP_PASSES[SHARP_PASSES.length - 1].width] || null;
       }
@@ -594,7 +596,7 @@
             preset: subject.preset,
             width: pass.width,
             height: pass.height,
-            ...generationInputs(),
+            ...generationInputs({ candidate: subject.choice_id ?? (subject.candidate ? subject.seed : null) }),
           }),
         });
         const data = await response.json();
@@ -691,18 +693,19 @@
 
       function neighbourSet(world) {
         if (!world) return { worlds: [], title: '' };
-        const seed = Number(world.seed);
-        // The 24 more come from a second search, so they are named as a set
-        // of their own, never after the card that started it.
+        const seed = candidateKey(world);
+        // Older saved sets can still contain independent related-search worlds.
         const more = Array.isArray(state.candidateVariations) ? state.candidateVariations : [];
-        if (more.some(item => Number(item.seed) === seed)) {
+        if (more.some(item => candidateKey(item) === seed)) {
           const worlds = results.visibleWorlds?.(more) || more;
-          return { worlds, title: `${worlds.length} more ${worlds.length === 1 ? 'world' : 'worlds'}` };
+          return { worlds, title: state.variationResult?.variation_kind === 'neighbour'
+            ? `${worlds.length} nearby variations`
+            : `${worlds.length} more ${worlds.length === 1 ? 'world' : 'worlds'}` };
         }
         const matches = Array.isArray(state.candidateWorlds) ? state.candidateWorlds : [];
         const shown = results.visibleWorlds?.(matches) || matches;
         // A chosen world the shortlist filter hides is still its own set's.
-        const worlds = shown.some(item => Number(item.seed) === seed)
+        const worlds = shown.some(item => candidateKey(item) === seed)
           ? shown : matches;
         return { worlds, title: `The ${worlds.length} ${worlds.length === 1 ? 'match' : 'matches'}` };
       }
@@ -719,11 +722,11 @@
         }
         const heading = node('create-choose-neighbours-title');
         if (heading) heading.textContent = title;
-        const chosenSeed = Number(world.seed);
+        const chosenSeed = candidateKey(world);
         strip.innerHTML = worlds.map(item => {
-          const seed = escapeHtml(item.seed);
-          const selected = Number(item.seed) === chosenSeed;
-          const decision = state.candidateCuration?.[String(item.seed)] || {};
+          const seed = escapeHtml(candidateKey(item));
+          const selected = candidateKey(item) === chosenSeed;
+          const decision = state.candidateCuration?.[String(candidateKey(item))] || {};
           const fit = results.fitSummary?.(item.contract || {});
           return `<button type="button" class="create-choose-neighbour${selected ? ' is-selected' : ''}${
             decision.rejected ? ' is-rejected' : ''}" role="radio" aria-checked="${selected}"
@@ -771,7 +774,7 @@
       function syncChoose(kind, world) {
         let subject = null;
         if (kind === 'candidate' && world) {
-          subject = { seed: Number(world.seed), preset: world.preset || state.activePreset || 'balanced',
+          subject = { seed: Number(world.seed), choice_id: world.choice_id, preset: world.preset || state.activePreset || 'balanced',
             candidate: true };
         } else if (kind === 'seed') {
           const seed = seedValue();
@@ -821,7 +824,7 @@
           requestedKey = key;
           sharpen(subject);
         };
-        if (kind === 'candidate' || !previous || previous.seed === subject.seed) go();
+        if (kind === 'candidate' || !previous || previous.seed === subject.seed && previous.choice_id === subject.choice_id) go();
         else {
           // A seed being typed: once the typing pauses.
           seedTimer = win.setTimeout?.(() => {

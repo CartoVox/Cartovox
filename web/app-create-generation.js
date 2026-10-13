@@ -98,7 +98,7 @@
             onSelectionDropped: () => services.candidateChoiceDomain.selectionDropped(),
             // The Build sheet names the world it builds by the name Choose gave it.
             chosenName: seed => {
-              const world = services.candidateResultsDomain.findCandidate(seed);
+              const world = services.candidateResultsDomain.findCandidate(state.candidateSelected);
               return world ? services.candidateResultsDomain.candidateName(world) : '';
             },
           });
@@ -126,7 +126,9 @@
           seedValue: value => window.AtlasCreateWorkflow.seedValue(value),
           switchTab: actions.switchTab,
           syncPresetUI: actions.syncPresetUI,
-          generationInputs: () => generationInputs(),
+          generationInputs: () => generationInputs({ candidate:
+            services.createGenerationControlsDomain.chosenSeed() === null
+              ? null : state.candidateSelected }),
           chosenCandidate,
           rememberGenerationRecipe: actions.rememberGenerationRecipe,
           setGenerationRecipeNote: actions.setGenerationRecipeNote,
@@ -169,10 +171,13 @@
          `settingsOverrides` for the Advanced changes (the Advanced preview
          draws the preset's side without them). */
       function generationInputs(options = {}) {
+        const candidate = options.candidate === null || options.candidate === undefined
+          ? null : services.candidateResultsDomain?.findCandidate?.(options.candidate);
+        const settings = 'settingsOverrides' in options
+          ? options.settingsOverrides : actions.collectSettingsOverrides();
         return window.AtlasCreateWorkflow.generationInputs({
           brief: 'brief' in options ? options.brief : actions.collectBrief(),
-          settingsOverrides: 'settingsOverrides' in options
-            ? options.settingsOverrides : actions.collectSettingsOverrides(),
+          settingsOverrides: { ...settings, ...(candidate?.variation_overrides || {}) },
           planetProfile: services.planetClassificationDomain?.currentProfile?.() || null,
           tectonicIntent: actions.directorPayload(),
         });
@@ -184,7 +189,7 @@
       function chosenCandidate(seed) {
         const chosen = services.createGenerationControlsDomain.chosenSeed();
         if (chosen === null || Number(chosen) !== Number(seed)) return null;
-        const world = services.candidateResultsDomain.findCandidate(chosen);
+        const world = services.candidateResultsDomain.findCandidate(state.candidateSelected);
         if (!world) return null;
         return {
           seed: Number(world.seed),

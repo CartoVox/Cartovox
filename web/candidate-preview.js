@@ -28,6 +28,7 @@
       const generationAction = context.generationAction
         || (() => ({ label: 'Generate this world' }));
       const syncPresetUI = context.syncPresetUI || (() => {});
+      const saveWorkspace = context.saveWorkspace || (() => {});
       const switchTab = context.switchTab || (() => {});
       const announce = context.announce || (() => {});
       const logError = context.logError || (() => {});
@@ -73,15 +74,20 @@
       function inspect(seed) {
         const numericSeed = Number(seed);
         if (!Number.isFinite(numericSeed)) return null;
-        const candidate = (state.candidateWorlds || []).find(item =>
-          Number(item.seed) === numericSeed);
+        const candidate = [...(state.candidateWorlds || []), ...(state.candidateVariations || [])]
+          .find(item => Number(item.choice_id ?? item.seed) === numericSeed);
+        if (candidate) {
+          state.candidateSelected = Number(candidate.choice_id ?? candidate.seed);
+          state.createSeedShortcut = false;
+        }
         const preset = candidate?.preset || state.activePreset;
-        state.activeSeed = numericSeed;
+        state.activeSeed = Number(candidate?.seed ?? numericSeed);
         if (elements.headerSeedInput) {
-          elements.headerSeedInput.value = String(numericSeed);
+          elements.headerSeedInput.value = String(candidate?.seed ?? numericSeed);
         }
         syncPresetUI(preset);
-        const result = preview(numericSeed, preset);
+        if (candidate) saveWorkspace();
+        const result = preview(Number(candidate?.seed ?? numericSeed), preset, numericSeed);
         switchTab('studio');
         return result;
       }
@@ -96,7 +102,11 @@
         });
       }
 
-      async function preview(seed, preset) {
+      async function preview(seed, preset, choiceId = state.candidateSelected) {
+        const subject = [...(state.candidateWorlds || []), ...(state.candidateVariations || [])]
+          .find(item => Number(item.choice_id ?? item.seed) === Number(choiceId));
+        const matchingChoice = !state.createSeedShortcut && subject
+          && Number(subject.seed) === Number(seed) ? choiceId : null;
         if (!initialized) return null;
         const version = ++previewVersion;
         setBusy(true);
@@ -168,7 +178,7 @@
               preset,
               width: 720,
               height: 360,
-              ...generationInputs(),
+              ...generationInputs({ candidate: matchingChoice }),
             }),
           });
           if (!isCurrent(version)) return null;

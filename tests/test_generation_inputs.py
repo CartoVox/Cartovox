@@ -126,12 +126,21 @@ def test_every_search_request_and_its_cards_carry_the_inputs_they_were_drawn_fro
         varied = post_variations({**body, "parent_seed": 5, "count": 2}, {}, {}).body
     archetype, compiled = compiled_overrides(structural_inputs(body))
     drawn = intent_as_built(structural_inputs(body)["tectonic_intent"])
-    assert calls and all(call == (archetype, compiled, drawn) for call in calls)
+    assert calls and all(call == (archetype, compiled, drawn) for call in calls[:5])
+    for call_archetype, call_overrides, call_intent in calls[5:]:
+        assert call_archetype == archetype and call_intent == drawn
+        assert {key: value for key, value in call_overrides.items()
+                if key not in {"coast_raggedness", "craton_warp", "craton_gulf_warp", "continental_relief_m"}} == {
+                key: value for key, value in compiled.items()
+                if key not in {"coast_raggedness", "craton_warp", "craton_gulf_warp", "continental_relief_m"}}
     stamp = inputs_hash(structural_inputs(body))
+    assert {row["inputs_hash"] for row in searched["results"]} == {stamp}
     for result in (searched, varied):
         assert result["inputs_hash"] == stamp
-        assert {row["inputs_hash"] for row in result["results"]} == {stamp}
         assert {row["search_seed"] for row in result["results"]} == {result["search_seed"]}
+    for row in varied["results"]:
+        effective = {**body, "overrides": {**body.get("overrides", {}), **row["variation_overrides"]}}
+        assert row["inputs_hash"] == inputs_hash(structural_inputs(effective))
 
 
 def test_the_search_counts_unapplied_cues_as_the_reading_the_author_sees():

@@ -1949,7 +1949,7 @@
                 </figure>
                 <div class="candidate-rail-group candidate-rail-actions">
                   <button type="button" id="btn-roll-similar" class="text-btn candidate-rail-action"
-                          data-tip="A second search that shows all 24 worlds it tries, near misses too. It starts from the chosen world's seed, but its worlds are no more like that one than the twelve are · about 20 s"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg> <span id="candidate-variations-label">Find 24 more worlds</span></button>
+                          data-tip="Keep this world's seed and plate layout, try small changes to its coasts and relief, and show the 24 closest variations. Each choice keeps its own settings · about 30 s"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg> <span id="candidate-variations-label">Find 24 variations</span></button>
                   <button type="button" id="btn-open-compare" class="text-btn candidate-rail-action"
                           aria-controls="candidate-compare" aria-expanded="false">Compare <span class="candidate-compare-count" id="compare-count">0</span></button>
                   <span class="candidate-controls" id="candidate-controls" role="group" aria-label="Shortlist">
@@ -2064,6 +2064,7 @@
                             aria-label="Copy the seed" data-i18n="Copy">Copy</button>
                   </div>
                 </div>
+                <small id="create-chosen-settings-note" hidden>This variation builds with its own coast and relief settings. Copying the seed alone does not repeat it.</small>
                 <dl id="create-choose-figures" class="create-choose-figures"></dl>
                 <div class="create-build-main">
                   <!-- What to make: one choice. The tier radios and the atlas
@@ -8105,8 +8106,10 @@
                  against your brief; nothing is saved. Click a candidate to choose it, or
                  compare two to six side by side. Brief constraints decide eligibility;
                  favourites and rejection reasons gently guide later searches.
-                 <strong>Find 24 more worlds</strong> runs a second search and shows every
-                 world it tries; they are no more like the chosen one than the twelve are.
+                 <strong>Find 24 variations</strong> keeps the chosen world's seed and
+                 plate layout, tries small changes to its coasts and relief, and
+                 shows the closest candidates. Each variation keeps its own settings
+                 through comparison, preview, reload and build.
                  <strong>Search again</strong> is always a new search, with a fresh seed;
                  choosing a card does not change what it finds, and
                  <strong>Recent searches</strong> keeps the last ten sets.

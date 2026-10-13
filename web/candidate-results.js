@@ -8,6 +8,8 @@
   function candidateResultsModule() {
     'use strict';
 
+    const candidateKey = world => Number(world?.choice_id ?? world?.seed);
+
     function create(context = {}) {
       const doc = context.document || {};
       const state = context.state || {};
@@ -83,8 +85,7 @@
         return true;
       }
 
-      /* The twelve matches and the 24 more (a second search started from
-         the chosen card's seed, kept in candidateVariations) are two sets;
+      /* The twelve matches and nearby variations of the chosen card are two sets;
          the grid shows one at a time and every lookup reads both. */
       function pool() {
         return [...(Array.isArray(state.candidateWorlds) ? state.candidateWorlds : []),
@@ -101,7 +102,7 @@
       function findCandidate(seed) {
         const numeric = Number(seed);
         if (seed === null || seed === undefined || !Number.isFinite(numeric)) return null;
-        return pool().find(item => Number(item.seed) === numeric) || null;
+        return pool().find(item => candidateKey(item) === numeric) || null;
       }
 
       /* A short name in place of the seed, assigned when a passing world
@@ -208,7 +209,7 @@
       /* A selection or a comparison that names a world no longer in either
          set says nothing true, so it goes with the set. */
       function pruneToPool() {
-        const seeds = new Set(pool().map(item => Number(item.seed)));
+        const seeds = new Set(pool().map(item => candidateKey(item)));
         if (state.candidateSelected !== null && state.candidateSelected !== undefined
             && !seeds.has(Number(state.candidateSelected))) {
           state.candidateSelected = null;
@@ -289,15 +290,21 @@
           elements.seedScanStatus.dataset.interactionState = 'loading';
         }
         const inputs = generationInputs();
+        const parent = baseSeed === null ? null : findCandidate(baseSeed);
+        const parentSeed = Number(parent?.seed ?? baseSeed);
+        if (parent?.variation_overrides) inputs.overrides = {
+          ...inputs.overrides, ...parent.variation_overrides };
         const budget = parseInt(
           doc.getElementById?.('brief-budget')?.value || '36', 10);
         if (elements.scanStatusText) {
           elements.scanStatusText.textContent = baseSeed === null
             ? `Trying ${budget} seeds to find ${count} good, different matches…`
-            : `Trying ${count} more seeds…`;
+            : `Finding nearby coasts and relief on this world…`;
         }
         searchingView(count);
         const names = new Map();
+        const variationName = index => parent
+          ? `${candidateName(parent)}·${index + 1}` : moreName(index);
         let receivedProgress = false;
         let firstProgress = true;
         let startedSet = false;
@@ -310,22 +317,23 @@
           state.createCandidateBrief = submittedBrief;
           let rows = data.results || [];
           if (progressing || receivedProgress) {
-            const seeds = new Set(rows.map(row => Number(row.seed)));
+            const seeds = new Set(rows.map(row => candidateKey(row)));
             // The final ranking may replace an early match. Preserve any world
             // the author chose, compared or annotated during this search.
-            const kept = currentWorlds().filter(row => names.has(Number(row.seed))
-              && !seeds.has(Number(row.seed))
-              && (Number(state.candidateSelected) === Number(row.seed)
-                || state.compareSeeds.has(Number(row.seed))
-                || state.candidateCuration[String(row.seed)]));
+            const kept = currentWorlds().filter(row => names.has(candidateKey(row))
+              && !seeds.has(candidateKey(row))
+              && (Number(state.candidateSelected) === candidateKey(row)
+                || state.compareSeeds.has(candidateKey(row))
+                || state.candidateCuration[String(candidateKey(row))]));
             rows = [...rows, ...kept].map(row => {
-              const seed = Number(row.seed);
+              const seed = candidateKey(row);
               if (!names.has(seed)) names.set(seed, baseSeed === null
                 ? (names.size < 26 ? matchName(names.size) : `World ${names.size + 1}`)
-                : moreName(names.size));
+                : (data.variation_kind === 'neighbour' ? variationName(names.size) : moreName(names.size)));
               return Object.assign({}, row, { label: names.get(seed) });
             });
-          } else rows = nameResults(rows, baseSeed === null ? matchName : moreName);
+          } else rows = nameResults(rows, baseSeed === null ? matchName
+            : data.variation_kind === 'neighbour' ? variationName : moreName);
           if (baseSeed === null) {
             // Which seed field the search started from, beside the seed it
             // was searched with (search_seed): the next search reads both.
@@ -336,7 +344,7 @@
             state.candidateView = 'matches';
           } else {
             state.variationResult = { budget: data.budget,
-              pass_count: data.pass_count, parent_seed: data.parent_seed ?? baseSeed,
+              pass_count: data.pass_count, variation_kind: data.variation_kind, parent_seed: data.parent_seed ?? baseSeed,
               search_seed: data.search_seed ?? null,
               status: data.status, completed: data.completed };
             state.candidateVariations = rows;
@@ -362,17 +370,12 @@
           if (progressing) {
             const summary = doc.getElementById?.('candidate-search-summary');
             if (summary) summary.textContent = `Search continuing · ${data.completed} of ${
-              data.budget} seeds checked · ${data.pass_count} passed`;
+              data.budget} ${data.variation_kind === 'neighbour' ? 'settings' : 'seeds'} checked · ${data.pass_count} passed`;
           }
         }
 
         try {
-          /* The 24 more ask /api/variations, which today is a second search
-             whose seed comes from the chosen card's (world/search.py
-             controlled_variations): its worlds are no more like that card
-             than the twelve are. Real neighbour variations of one world
-             would be a new request here, answered from the card's own seed
-             and structure rather than a fresh seed stream. */
+          // Nearby choices preserve the parent seed and carry their own settings.
           const endpoint = baseSeed === null ? '/api/search' : '/api/variations';
           const payload = baseSeed === null
             ? {
@@ -382,7 +385,7 @@
               progressive: true,
             }
             : {
-              ...inputs, count, parent_seed: baseSeed, width: 240, height: 120,
+              ...inputs, count, parent_seed: parentSeed, width: 240, height: 120,
               taste_profile: buildTasteProfile(),
               progressive: true,
             };
@@ -406,12 +409,12 @@
               if (key !== 'results' && key !== 'order') merged[key] = item;
             }
             for (const row of answer?.results || []) {
-              const before = received.get(Number(row.seed));
-              received.set(Number(row.seed), before && !('thumbnail' in row)
+              const before = received.get(candidateKey(row));
+              received.set(candidateKey(row), before && !('thumbnail' in row)
                 ? Object.assign({}, row, { thumbnail: before.thumbnail }) : row);
             }
             const order = Array.isArray(answer?.order) ? answer.order
-              : (answer?.results || []).map(row => row.seed);
+              : (answer?.results || []).map(row => candidateKey(row));
             merged.results = order.map(seed => received.get(Number(seed))).filter(Boolean);
             if (Number.isFinite(Number(answer?.rev))) since = Number(answer.rev);
             return Object.assign({}, merged);
@@ -470,7 +473,7 @@
             announce(
               'completed',
               baseSeed === null ? 'Your shortlist is ready'
-                : `${shown} more world${shown === 1 ? ' is' : 's are'} ready`,
+                : `${shown} variation${shown === 1 ? ' is' : 's are'} ready`,
               `${shown} world${shown === 1 ? ' is' : 's are'} saved in this browser.`,
             );
           }
@@ -733,7 +736,7 @@
 
       function isSelected(world) {
         return state.candidateSelected !== null && state.candidateSelected !== undefined
-          && Number(state.candidateSelected) === Number(world?.seed);
+          && Number(state.candidateSelected) === candidateKey(world);
       }
 
       // Short geographic signatures, never inferred lore. Use the same
@@ -763,7 +766,7 @@
       function geographicSignature(world) {
         const features = geographicFeatures(world);
         if (features.length) {
-          const others = currentWorlds().filter(item => Number(item.seed) !== Number(world.seed))
+          const others = currentWorlds().filter(item => candidateKey(item) !== candidateKey(world))
             .map(geographicFeatures);
           const shared = feature => others.filter(items => items.includes(feature)).length;
           return features.reduce((best, feature) => shared(feature) < shared(best) ? feature : best);
@@ -796,12 +799,12 @@
          them whole. */
       function cardMarkup(world, focusable = false) {
         const contract = world.contract || {};
-        const checked = state.compareSeeds.has(Number(world.seed));
-        const decision = state.candidateCuration[String(world.seed)] || {};
+        const checked = state.compareSeeds.has(candidateKey(world));
+        const decision = state.candidateCuration[String(candidateKey(world))] || {};
         const selected = isSelected(world);
         const warning = cardWarning(contract);
         const facts = figures(world);
-        const seed = escapeHtml(world.seed);
+        const seed = escapeHtml(candidateKey(world));
         const name = escapeHtml(candidateName(world));
         const thumbnail = escapeHtml(world.thumbnail || '');
         const continents = facts.continents === null ? '—' : facts.continents;
@@ -867,7 +870,7 @@
          same list, so all three agree. */
       function visibleWorlds(worlds = currentWorlds()) {
         const visible = (worlds || []).slice().filter(world => {
-          const decision = state.candidateCuration[String(world.seed)] || {};
+          const decision = state.candidateCuration[String(candidateKey(world))] || {};
           if (state.candidateFilter === 'favorites') return !!decision.favorite;
           if (state.candidateFilter === 'kept') return !decision.rejected;
           if (state.candidateFilter === 'rejected') return !!decision.rejected;
@@ -883,7 +886,7 @@
               - Number(left.stats?.land_fraction_pct || 0);
           }
           if (state.candidateSort === 'seed') {
-            return Number(left.seed) - Number(right.seed);
+            return candidateKey(left) - candidateKey(right);
           }
           return byBriefMatch(left, right);
         });
@@ -1089,7 +1092,7 @@
           return [];
         }
         const selected = pool().filter(item =>
-          state.compareSeeds.has(Number(item.seed)));
+          state.compareSeeds.has(candidateKey(item)));
         if (!selected.length) {
           renderProductState(container, {
             kind: 'empty',
@@ -1131,17 +1134,17 @@
             (item.story_affordances || []).map(story =>
               `<li>${escapeHtml(story)}</li>`).join('')}</ul></td>`).join('')}</tr>`);
         const notes = selected.map(item =>
-          state.candidateCuration[String(item.seed)]?.note || '');
+          state.candidateCuration[String(candidateKey(item))]?.note || '');
         if (notes.some(Boolean)) {
           body.push(`<tr class="compare-notes"><th scope="row">Your note</th>${
             notes.map(note => `<td>${escapeHtml(note)}</td>`).join('')}</tr>`);
         }
         body.push(`<tr class="compare-actions"><th scope="row"></th>${
           selected.map(item => `<td><button type="button" class="text-btn compare-remove"
-            data-ui-action="candidate-compare" data-seed="${escapeHtml(item.seed)}"
+            data-ui-action="candidate-compare" data-seed="${escapeHtml(candidateKey(item))}"
             aria-label="Remove ${escapeHtml(candidateName(item))} from the comparison" data-i18n="Remove">Remove</button></td>`).join('')}</tr>`);
         container.innerHTML = `<table class="compare-table"><thead><tr><td></td>${selected.map(item => {
-          const seed = escapeHtml(item.seed);
+          const seed = escapeHtml(candidateKey(item));
           const chosen = isSelected(item);
           return `<th scope="col"><button type="button" class="compare-pick${
             chosen ? ' is-selected' : ''}" aria-pressed="${chosen}"
@@ -1192,6 +1195,7 @@
         candidateName,
         findCandidate,
         currentWorlds,
+        candidateKey,
         visibleWorlds,
         pool,
         resetFilter,

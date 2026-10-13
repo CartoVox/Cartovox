@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import bisect
 import copy
+import hashlib
 import json
 import threading
 from collections import OrderedDict
@@ -214,6 +215,7 @@ def _diverse_shortlist(pool: List[Dict[str, Any]], count: int) -> List[Dict[str,
 #: all of it; the job layer now sends each picture once (search_jobs.py).
 WIRE_KEYS = ("seed", "preset", "thumbnail", "quality_score",
              "nearest_selected_distance", "parent_seed", "variation_kind",
+             "choice_id", "variation_overrides", "parent_distance",
              "story_affordances",
              # The build reads these back from the chosen card to keep its
              # promise (web/app-create-generation.js chosenCandidate,
@@ -397,34 +399,100 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
                           on_progress: Callable[[Dict[str, Any]], None] | None = None,
                           cancelled: Callable[[], bool] | None = None,
                           ) -> Dict[str, Any]:
-    """A second search whose seed comes from ``parent_seed``: "Find 24 more worlds".
+    """Nearby settings on the parent's seed and plate layout, ranked by likeness.
 
-    These are not variations of the parent. The search seed is
-    ``parent_seed ^ 0x5F3759DF``, a fresh seed stream: measured 2026-10-11,
-    the median shape distance from the parent was 0.39, the same as between
-    unrelated shortlist members (0.38), and a six-continent parent's set
-    ranged from two continents to ten. The parent is recorded on each card
-    as lineage (which card the search was started from), not likeness.
-
-    Real neighbour variations would go here: keep the parent's own seed and
-    plate layout, perturb only what reshapes it locally (the compiled
-    overrides' continent and coast terms, or a sub-seed for the secondary
-    noise), and keep the 24 closest to the parent by ``shape_distance``
-    instead of running ``search_candidates`` on a new stream.
+    The seed, plate count, land fraction and authored tectonic drawing stay
+    fixed. Only small coast/continental-relief settings vary. Every card
+    carries its own explicit overrides and identity so its preview and build
+    reproduce it, and same-seed cards are never collapsed by progress polls.
     """
-    # At the 24 the app asks for, every seed the search tries is shown, near
-    # misses too: the evaluated set and the displayed set are the same size.
-    result = search_candidates(raw_brief, count=count, budget=max(count, 24),
-                               search_seed=int(parent_seed) ^ 0x5F3759DF,
-                               width=width, height=height,
-                               expert_overrides=expert_overrides,
-                               planet_profile=planet_profile,
-                               tectonic_intent=tectonic_intent,
-                               taste_profile=taste_profile,
-                               on_progress=on_progress, cancelled=cancelled)
-    result["parent_seed"] = int(parent_seed)
-    for candidate in result["results"]:
-        candidate["parent_seed"] = int(parent_seed)
-        # A separate search, not a structural variation of the parent.
-        candidate["variation_kind"] = "related_search"
-    return result
+    from .config import apply_dict_overrides, LIMITS
+    from .presets import get_preset_config
+    parent_seed = int(parent_seed)
+    if not 0 <= parent_seed <= 2_147_483_647:
+        raise ValueError("parent_seed must be between 0 and 2147483647")
+    count = max(1, min(int(count), 24))
+    budget = max(24, count * 2)
+    inputs = {"brief": raw_brief, "overrides": copy.deepcopy(expert_overrides or {}),
+              "planet_profile": planet_profile, "tectonic_intent": tectonic_intent}
+    brief = normalize_brief(raw_brief)
+    archetype, compiled = compiled_overrides(inputs)
+    cfg = apply_dict_overrides(get_preset_config(archetype), compiled)
+    zones = zone_plan(brief)
+    intent = intent_as_built(tectonic_intent)
+    taste = normalize_taste_profile(taste_profile)
+    plan = describe_brief_contract(brief, planet_profile)
+    reading = read_thesis(brief.get("thesis"), raw_brief,
+                          settings=inputs["overrides"], planet_profile=planet_profile)
+    plan["unapplied_cue_count"] = reading["conflict_count"]
+    metadata = {"brief": brief, "archetype": archetype, "search_seed": parent_seed,
+                "parent_seed": parent_seed, "variation_kind": "neighbour",
+                "compiled_overrides": compiled, "inputs_hash": inputs_hash(inputs),
+                "search_contract": plan, "messages": validate_brief(raw_brief),
+                "taste_summary": {**taste["summary"], "enabled": taste["enabled"],
+                                  "influence": taste["influence"], "weight": taste["weight"]}}
+    if plan["conflicts"]:
+        return {**metadata, "budget": 0, "requested_budget": budget,
+                "pass_count": 0, "result_count": 0, "results": []}
+    if cancelled and cancelled():
+        raise InterruptedError("Candidate search cancelled")
+    preview_options = {"tectonic_intent": intent,
+                       **({"zones": zones} if zones["measured"] else {})}
+    parent = _cached_preview(parent_seed, archetype, width, height, compiled,
+                             include_image=True, **preview_options)
+    # Deliberate authoring bounds, not new physical parameters. A zero warp
+    # stays zero, and no plate or continent-count settings are changed.
+    spans = {"coast_raggedness": .12, "craton_warp": .008,
+             "craton_gulf_warp": .016, "continental_relief_m": 60.}
+    rng = np.random.default_rng(parent_seed ^ 0x5F3759DF)
+    pool = []
+    seen = {inputs_hash(inputs)}
+    def nearest():
+        return sorted(pool, key=lambda row: (not row["contract"]["passed"],
+                      row["parent_distance"], -row["quality_score"], row["choice_id"]))[:count]
+    for index in range(budget):
+        if cancelled and cancelled():
+            raise InterruptedError("Candidate search cancelled")
+        changes = {}
+        for name, span in spans.items():
+            value = float(getattr(cfg, name))
+            low, high = LIMITS.get(name, (0., float("inf")))
+            changes[name] = round(float(np.clip(value + rng.uniform(-span, span)
+                              if value else 0., low, high)), 6)
+        changed_inputs = {**inputs, "overrides": {**inputs["overrides"], **changes}}
+        stamp = inputs_hash(changed_inputs)
+        if stamp in seen:
+            if on_progress:
+                on_progress(copy.deepcopy({**metadata, "completed": index + 1,
+                            "budget": budget, "pass_count": sum(row["contract"]["passed"] for row in pool),
+                            "results": [wire_candidate(row) for row in nearest()]}))
+            continue
+        seen.add(stamp)
+        _, changed = compiled_overrides(changed_inputs)
+        candidate = _cached_preview(parent_seed, archetype, width, height, changed,
+                                    include_image=True, **preview_options)
+        # Outside the legal seed range, but within JavaScript's exact integer
+        # range. This is a browser choice identity, never a simulation seed.
+        choice_id = 2_147_483_648 + int(hashlib.sha256(
+            f"{parent_seed}:{stamp}".encode()).hexdigest()[:12], 16)
+        candidate.update(choice_id=choice_id, parent_seed=parent_seed,
+                         variation_kind="neighbour", variation_overrides=changes,
+                         search_seed=parent_seed, inputs_hash=stamp,
+                         parent_distance=shape_distance(parent, candidate))
+        candidate["contract"] = evaluate_brief_contract(brief, candidate["metrics"], planet_profile)
+        candidate["contract"]["unapplied_cue_count"] = reading["conflict_count"]
+        candidate["story_affordances"] = story_affordances(candidate["metrics"], archetype, brief.get("avoid"))
+        candidate["taste"] = assess_candidate_taste(candidate, taste)
+        candidate["quality_score"] = round(_quality(candidate), 2)
+        pool.append(candidate)
+        if on_progress:
+            on_progress(copy.deepcopy({**metadata, "completed": index + 1,
+                        "budget": budget, "pass_count": sum(row["contract"]["passed"] for row in pool),
+                        "results": [wire_candidate(row) for row in nearest()]}))
+    selected = nearest()
+    if not selected:
+        metadata["messages"].append({"level": "warning", "message":
+            "These coast and relief settings leave no nearby variation. Your original shortlist is kept."})
+    return {**metadata, "budget": budget,
+            "pass_count": sum(row["contract"]["passed"] for row in pool),
+            "result_count": len(selected), "results": selected}

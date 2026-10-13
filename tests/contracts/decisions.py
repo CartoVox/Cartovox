@@ -669,14 +669,11 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "at two, three, four or six across; every seed tried is drawn on the "
         "way, so twelve costs no more search time than six."),
     "btn-roll-similar": (
-        "Show 24 variations of this seed", "Find 24 more worlds",
-        "Delta V7 (user decision, 2026-10-11): they were never variations. "
-        "The request runs a fresh search seeded with the card's seed XOR a "
-        "constant; measured, its worlds were as far from the card (median "
-        "shape distance 0.39) as unrelated shortlist members (0.38), and a "
-        "six-continent card's set ran from two continents to ten. The label "
-        "no longer names the card; the tip says what it is. Real neighbour "
-        "variations are future work (world/search.py controlled_variations)."),
+        "Find 24 more worlds", "Find 24 variations",
+        "Delta V9 (2026-10-13): true neighbours now keep the parent's seed "
+        "and plate layout, perturb bounded coast/relief settings and rank "
+        "by distance from the parent. Every card carries explicit settings "
+        "and a separate choice identity through preview and build."),
     "btn-create-to-choose": (
         "Choose →", "Continue →",
         "Delta V5 Create flow, track 2: step 2's one brass button. It names "

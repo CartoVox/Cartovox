@@ -295,7 +295,8 @@
           ...(Array.isArray(state.candidateWorlds) ? state.candidateWorlds : []),
           ...(Array.isArray(state.candidateVariations) ? state.candidateVariations : []),
         ];
-        return pool.some(candidate => Number(candidate?.seed) === seed) ? seed : null;
+        const chosen = pool.find(candidate => Number(candidate?.choice_id ?? candidate?.seed) === seed);
+        return chosen ? Number(chosen.seed) : null;
       }
 
       function chosenCandidate() {
@@ -1034,8 +1035,7 @@
           syncPrimaryAction();
           rollBatch(12);
         });
-        // The 24 more are a second search started from the seed of the
-        // candidate chosen on step 2; they are not variations of it.
+        // Find nearby settings on the chosen card, preserving its parent seed.
         listen(elements.btnRollSimilar, 'click', () => {
           const seed = Number(state.candidateSelected);
           if (state.candidateSelected === null || state.candidateSelected === undefined

@@ -14,6 +14,7 @@
     const TASTE_INFLUENCES = new Set(['off', 'gentle', 'balanced', 'strong']);
     const SEARCH_HISTORY_LIMIT = 10;
 
+    const candidateKey = world => Number(world?.choice_id ?? world?.seed);
     const copy = value => JSON.parse(JSON.stringify(value));
     function searchRecord(result) {
       if (!result) return null;
@@ -119,7 +120,8 @@
             const count = row.kind === 'variations' ? row.variations?.length : row.results?.length;
             const depth = { 24: 'Quick', 36: 'Thorough', 72: 'Deep' }[row.searchResult?.budget] || '';
             const brief = String(row.searchResult?.brief?.thesis || '').slice(0, 65);
-            const label = [`Search ${row.id}`, row.kind === 'variations' ? `${count || 0} more worlds`
+            const label = [`Search ${row.id}`, row.kind === 'variations'
+              ? `${count || 0} ${row.variationResult?.variation_kind === 'neighbour' ? 'variations' : 'more worlds'}`
               : [depth, `${count || 0} worlds`].filter(Boolean).join(' · '), brief].filter(Boolean).join(' · ');
             return `<option value="${escapeHtml(row.id)}">${escapeHtml(label)}</option>`;
           }).join('') : '<option value="">No searches yet</option>';
@@ -163,7 +165,7 @@
         state.candidateVariationParent = saved.variationParent ?? null;
         state.candidateView = saved.view === 'variations' && state.candidateVariations.length
           ? 'variations' : 'matches';
-        const seeds = new Set([...state.candidateWorlds, ...state.candidateVariations].map(row => Number(row.seed)));
+        const seeds = new Set([...state.candidateWorlds, ...state.candidateVariations].map(row => candidateKey(row)));
         state.candidateSelected = saved.selected !== null && seeds.has(Number(saved.selected))
           ? Number(saved.selected) : null;
         state.compareSeeds = new Set((saved.compareSeeds || []).map(Number).filter(seed => seeds.has(seed)));
@@ -198,14 +200,14 @@
         listeners.push({ target, type, handler, options });
       }
 
-      /* How many seeds met the brief, out of how many were tried. When fewer
+      /* How many search inputs met the brief, out of how many were tried. When fewer
          passed than the grid holds, the rest are near misses and say so. */
       function searchSummary(result) {
         const unapplied = Number(result?.search_contract?.unapplied_cue_count) || 0;
         const pending = unapplied ? ` · ${unapplied} suggestion${unapplied === 1 ? '' : 's'} not applied` : '';
         if (['queued', 'running', 'failed', 'cancelled'].includes(result?.status)) {
           return `${state.isScanning ? 'Search continuing' : 'Partial shortlist'} · ${
-            Number(result.completed) || 0} of ${Number(result.budget) || 0} seeds checked · ${
+            Number(result.completed) || 0} of ${Number(result.budget) || 0} ${result.variation_kind === 'neighbour' ? 'settings' : 'seeds'} checked · ${
             Number(result.pass_count) || 0} passed required checks${pending}`;
         }
         const checked = Math.max(0, Number(result?.budget) || 0);
@@ -221,7 +223,7 @@
 
       function tasteExample(candidate) {
         if (!candidate?.metrics) return null;
-        return { seed: Number(candidate.seed), metrics: candidate.metrics };
+        return { seed: candidateKey(candidate), metrics: candidate.metrics };
       }
 
       function tasteProfile() {
@@ -266,8 +268,8 @@
           history: copy(history()),
           searchId: state.candidateSearchId || '',
           searchSerial: Number(state.candidateSearchSerial) || 0,
-          // The 24 more (a second search started from one card's seed),
-          // that card, and which set the grid shows; the chosen world, so a
+          // The nearby choices, their parent, and which set the grid shows;
+          // the chosen card, so a
           // reload lands on it again.
           variations: state.candidateVariations || [],
           variationResult: state.variationResult || null,
@@ -337,7 +339,7 @@
           state.candidateView = saved.view === 'variations'
             && state.candidateVariations.length ? 'variations' : 'matches';
           const seeds = new Set([...state.candidateWorlds, ...state.candidateVariations]
-            .map(item => Number(item.seed)));
+            .map(item => candidateKey(item)));
           state.candidateSelected = saved.selected !== null && saved.selected !== undefined
             && seeds.has(Number(saved.selected)) ? Number(saved.selected) : null;
           state.candidateCuration = saved.curation
@@ -353,7 +355,7 @@
           // derived example, without touching notes or rejection reasons.
           state.candidateWorlds.forEach(candidate => {
             const decision = state.candidateCuration[
-              String(Number(candidate.seed))];
+              String(candidateKey(candidate))];
             if (decision && !decision.example && candidate.metrics) {
               decision.example = tasteExample(candidate);
             }

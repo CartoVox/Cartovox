@@ -1,7 +1,7 @@
 /* CartoVox: choosing a world on Create's steps 2 and 3.
 
-   Step 2 is one choice among the twelve matches (or the 24 more found by a
-   second search): every card is a radio, so a click or an arrow key chooses,
+   Step 2 is one choice among the twelve matches or their nearby variations:
+   every card is a radio, so a click or an arrow key chooses,
    and Enter goes on. The comparison opens over the grid and the rail beside
    it holds the search, the shortlist and Compare; the stage's foot holds the
    way on, named for the chosen world.
@@ -105,7 +105,7 @@
         const world = results.findCandidate?.(seed);
         if (!world) return false;
         const numeric = Number(world.seed);
-        state.candidateSelected = numeric;
+        state.candidateSelected = Number(world.choice_id ?? world.seed);
         state.createSeedShortcut = false;
         state.activeSeed = numeric;
         if (elements.headerSeedInput) elements.headerSeedInput.value = String(numeric);
@@ -114,7 +114,7 @@
         results.markSelected?.();
         syncGenerationAction();
         sync();
-        if (options.focus) pickFor(numeric)?.focus?.();
+        if (options.focus) pickFor(state.candidateSelected)?.focus?.();
         return true;
       }
 
@@ -224,7 +224,7 @@
 
       /* Step 2's heading says which set is on screen, and Back returns to
          the one before it: the grid from the comparison, the twelve from
-         the 24 more. */
+         the nearby choices. */
       function renderHead(view, compareOpen) {
         const matches = state.candidateWorlds?.length || 0;
         const more = state.candidateVariations?.length || 0;
@@ -233,7 +233,9 @@
         if (title) {
           title.textContent = compareOpen ? `Compare ${count}`
             : view === 'variations'
-              ? `${more} more ${more === 1 ? 'world' : 'worlds'}`
+              ? state.variationResult?.variation_kind === 'neighbour'
+                ? `${more} ${more === 1 ? 'variation' : 'variations'}`
+                : `${more} more ${more === 1 ? 'world' : 'worlds'}`
               : matches ? `${matches} ${matches === 1 ? 'match' : 'matches'}` : 'Candidates';
         }
         const backButton = node('btn-candidates-back');
@@ -259,9 +261,8 @@
           summary.textContent = result ? searchSummary(result) : '';
           if (summary.dataset) summary.dataset.tip = summary.textContent;
         }
-        // Find 24 more worlds: a second search started from the chosen
-        // card's seed, so it waits for a choice. Its label names no card:
-        // the 24 are no more like it than the twelve are.
+        // Neighbour variations keep this world's seed and plate layout,
+        // with small explicit coast and relief settings per card.
         const more = node('btn-roll-similar');
         setDisabled(more, state.isScanning || !world || stale(), stale() ? STALE : NOT_CHOSEN);
         const compare = node('btn-open-compare');
@@ -323,7 +324,7 @@
         if (!host) return null;
         const chosen = chosenSeed();
         const foundation = state.terrainImportUpload;
-        const world = foundation || chosen === null ? null : results.findCandidate?.(chosen);
+        const world = foundation || chosen === null ? null : results.findCandidate?.(state.candidateSelected);
         const kind = foundation ? 'map' : world ? 'candidate' : 'seed';
         if (host.dataset) host.dataset.chooseKind = kind;
         let subject = world;
@@ -362,6 +363,8 @@
         if (chosenRow) chosenRow.hidden = kind !== 'candidate';
         const seedOut = node('create-chosen-seed');
         if (seedOut) seedOut.textContent = world ? String(world.seed) : '';
+        const recipeNote = node('create-chosen-settings-note');
+        if (recipeNote) recipeNote.hidden = !world?.variation_overrides;
         // A chosen candidate's sharper map, once drawn at the size a Quick
         // build simulates, answers for it here: its own figures and checks,
         // with a line for each check that changed since the card.
@@ -385,7 +388,7 @@
         }
         const note = node('create-choose-note');
         if (note) {
-          const decision = world ? state.candidateCuration?.[String(world.seed)] || {} : {};
+          const decision = world ? state.candidateCuration?.[String(world.choice_id ?? world.seed)] || {} : {};
           const taste = world?.taste?.applied ? world.taste.explanation : '';
           const text = decision.rejected
             ? `Rejected${decision.reason ? `: ${decision.reason}` : ''}`
@@ -398,7 +401,7 @@
         const look = node('btn-choose-preview');
         if (look) {
           look.hidden = kind !== 'candidate';
-          if (world && look.dataset) look.dataset.seed = String(world.seed);
+          if (world && look.dataset) look.dataset.seed = String(world.choice_id ?? world.seed);
         }
         view?.syncChoose?.(kind, world);
         return kind;
@@ -465,7 +468,7 @@
         // saved world opened meanwhile) is the chosen world's before Choose.
         listen(continueButton(), 'click', () => {
           const world = selected();
-          if (world) select(world.seed);
+          if (world) select(world.choice_id ?? world.seed);
         });
         listen(node('btn-copy-chosen-seed'), 'click', copySeed);
         const depth = node('candidate-search-depth');

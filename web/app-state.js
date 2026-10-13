@@ -31,13 +31,12 @@
       activeWorldData: null,
       loreOverrides: null,
       candidateWorlds: [],
-      // Step 2's second set: the 24 more, a second search started from one
-      // chosen world's seed (not variations of it), and that world's seed.
+      // Step 2's nearby coast/relief choices, and the parent card's identity.
       candidateVariations: [],
       candidateVariationParent: null,
       variationResult: null,
       candidateView: 'matches',
-      // The candidate chosen on step 2 (a seed), and whether the comparison is
+      // The candidate chosen on step 2 (choice_id, or a legacy seed), and whether the comparison is
       // open over the grid.
       candidateSelected: null,
       candidateCompareOpen: false,

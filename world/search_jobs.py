@@ -58,7 +58,7 @@ class SearchJobs:
             return
         order = []
         for row in data["results"] or []:
-            seed = row.get("seed")
+            seed = row.get("choice_id", row.get("seed"))
             body = {key: value for key, value in row.items() if key != "thumbnail"}
             picture = (row["thumbnail"],) if "thumbnail" in row else ()
             entry = job["rows"].get(seed)

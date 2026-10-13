@@ -1465,7 +1465,7 @@ def test_a_card_is_one_radio_of_the_choice_and_the_way_on_names_it(browser):
         assert picks.nth(3).get_attribute("aria-checked") == "false"
         # The second search names no card: its worlds are not variations.
         assert page.locator("#candidate-variations-label").inner_text() == (
-            "Find 24 more worlds")
+            "Find 24 variations")
         # Nothing moved: choosing marks the card, it does not redraw the grid.
         before = _rect(page, "#seed-grid .candidate-card:nth-child(7)")
         picks.nth(6).click()
@@ -1540,7 +1540,7 @@ def test_the_24_more_fill_the_same_grid_with_a_way_back_to_the_twelve(browser):
     try:
         _cards(page, selected=1001)
         assert page.locator("#candidate-variations-label").inner_text() == (
-            "Find 24 more worlds")
+            "Find 24 variations")
         # Named on from the twelve, as candidate-results.js names them: a
         # second search's worlds, not World B's variations.
         page.evaluate("""() => { const s = window.candidateState;
