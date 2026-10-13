@@ -85,6 +85,12 @@ This note grows as the work lands.
 
 ## Authoring
 
+- **Books check mentions of places released by a rebuild.** Checks quotes an
+  exact plain-prose mention and asks whether you mean the former place or a
+  replacement. Accept it or settle it in the Continuity Log. Current names,
+  known characters and explicit historical contexts are protected. Checks
+  leave your prose unchanged and use saved release records; they cannot find
+  disappearances that were never recorded.
 - **Bring saved regiments and fleets onto the campaign map.** In **Tokens**,
   expand **Saved regiments & fleets** and place a private copy at its saved
   station or choose a position on the map. Rename, move, reload and templates
@@ -278,6 +284,13 @@ This note grows as the work lands.
   Implementing this workflow does not waive any Delta V9 gate.
 
 ## Development validation
+
+The eighth batch's recorded removed-place advisory passed 98 focused checks
+and three actual browser layouts, including Accept/Restore, canon disposition,
+literal-name exclusions and explicit unavailable evidence. A saved-reference
+replay used the actual release writer and retained every saved file's hash.
+This covers recorded authored/reference-keyed releases, not every generated
+place's disappearance or a full packaged release.
 
 The 13 October implementation batch passed 567 focused regression checks,
 plus three real-browser sailing-chart journeys at desktop, laptop and phone

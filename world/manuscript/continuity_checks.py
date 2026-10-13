@@ -75,7 +75,7 @@ KIND_LABELS = {
     "name": "Name and tongue", "birth": "Before a birth", "death": "After a death",
     "gone": "After its end", "later-name": "Name before its time", "spelling": "Spelling",
     "distance": "Journey time", "distance-claim": "Distance", "realm": "Wrong realm",
-    "kind": "Wrong kind", "renamed": "Old name",
+    "kind": "Wrong kind", "renamed": "Old name", "removed-place": "Removed place",
 }
 #: The words a line of canon uses about a kind of finding (see ``canon.py``);
 #: kinds not listed are settled by a line saying the words the book quotes.

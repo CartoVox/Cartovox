@@ -25,6 +25,7 @@ LABELS = {
     "journeys": "Journey times in prose", "years": "Year changes",
     "distance": "Distances in prose", "realms": "Realm claims",
     "kinds": "Place kinds", "renames": "Renamed places",
+    "removed_places": "Removed places in prose",
     "canon": "Author canon", "accepted": "Accepted findings",
     "historical_state": "Dated map state",
 }
@@ -35,7 +36,7 @@ INPUT_FILES = (
     "name_choices.json", "name_transfers.json", "historical_map.json",
     "tongues.json", "physiography.json", "world_features.geojson",
     "history_run.json", "history_eras.json", "history_parcels.npz", "history_pins.json",
-    "history_chronicle_ids.json",
+    "history_chronicle_ids.json", "world_name_reconciliation.json",
 )
 
 

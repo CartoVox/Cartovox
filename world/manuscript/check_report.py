@@ -29,6 +29,7 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
     from .canon import Canon, finding_id, load_accepted, load_canon
     from .impact import renamed
     from .journeys import RouteReader, evaluate, predecessors
+    from .removed_places import released_places, removed_place_issues
 
     book_dir = _book_dir(world_dir, book)
     manifest = _load_manifest(book_dir, include_missing=True)
@@ -97,6 +98,24 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
 
     pairs, pairs_error = _read(rename_input, [])
     people, people_error = _read(lambda: links._characters_by_name(world_dir), {})
+    released, released_error = _read(lambda: released_places(world_dir), [])
+    live_place_names = {str(name) for entry in entries
+                        for name in [entry.get("name"), *(entry.get("aliases") or [])] if name}
+
+    def live_names_input():
+        from .removed_places import PLACE_BUCKETS
+        saved_names = (world.summary or {}).get("names") or {}
+        if not isinstance(saved_names, dict):
+            raise ValueError("Invalid saved world names")
+        names = set(live_place_names)
+        for bucket in PLACE_BUCKETS:
+            values = saved_names.get(bucket) or {}
+            if not isinstance(values, dict):
+                raise ValueError("Invalid saved place-name bucket")
+            names.update(name for name in values.values() if isinstance(name, str))
+        return names
+
+    live_place_names, saved_summary_error = _read(live_names_input, set())
 
     def specs_input():
         from .. import names as naming_families
@@ -144,6 +163,8 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
                 facts.realm_names[fid] = name
                 facts.realm_by_name.setdefault(name.casefold(), fid)
                 facts.realm_by_name.setdefault(claims._bare_the(name).casefold(), fid)
+    book_people = set(people)
+    book_people.update(str(scene.get("pov") or "").strip() for scenes in scene_lists.values() for scene in scenes)
     readings['history_states'] = history_states
     route_reader = RouteReader(world_dir, world)
     world_summary, _ = _read(lambda: world.summary, {})
@@ -241,6 +262,13 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
                 labels, pairs, current_names), pairs_error or index_error),
         ):
             issues += coverage.run(key, 1 if text_error else passages, task, blocked=text_error or blocked, default=[])
+        issues += coverage.run("removed_places", 1 if released_error or text_error else passages if released else 0,
+            lambda: removed_place_issues(segments, scenes, labels, released, live_place_names, book_people),
+            blocked=text_error or released_error or index_error or people_error or saved_summary_error
+                    or shared_error or targets_error, default=[])
+        if not released and not released_error:
+            coverage.rows[-1]["reason"] = ("No recorded rebuild releases to examine. This check cannot infer "
+                                           "unrecorded disappearances or earlier rebuilds without release evidence.")
         coverage.run("canon", 1, lambda: canon, blocked=canon_error)
         coverage.run("accepted", 1, lambda: accepted, blocked=accepted_error)
         journey_context = []
