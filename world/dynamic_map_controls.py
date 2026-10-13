@@ -10,7 +10,7 @@ import zipfile
 
 import numpy as np
 
-from .biomes import BIOMES
+from .biome_display import biome_display_rows, order_biome_categories
 from .render import (
     PRECIPITATION_BOUNDS_MM,
     PRECIPITATION_COLORS,
@@ -328,7 +328,7 @@ def _view_categories(world_dir: str, view_id: str,
         return _precipitation_categories()
     if view_id == "biomes":
         return [_category(row[0], row[1], row[2], index)
-                for index, row in enumerate(BIOMES)]
+                for index, row in biome_display_rows()]
     if view_id == "realms":
         realm = np.asarray(data["realm"], dtype=np.int32)
         land = np.asarray(data["land"], dtype=bool)
@@ -818,6 +818,8 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
         spec["reading_note"] = "Grid-scale peaks and candidate waterfalls/oases. River drops span cells; groundwater salinity is unknown."
     for row in spec.get("categories", []):
         row["color"] = grade_hex(row["color"], style)
+    if view_id == "biomes":
+        spec["categories"] = order_biome_categories(spec["categories"])
     for scale in [spec.get("value_scale")] + list(spec.get("variants", [])):
         if scale and scale.get("gradient"):
             scale["gradient"] = [grade_hex(color, style) for color in scale["gradient"]]
@@ -830,6 +832,8 @@ def drawn_spec(world_dir: str, view_id: str, spec: dict) -> dict:
     The catalogue offers the Marine zones' vent and seep habitats on every
     world with sea, so listing it never waits for the geosites; once the map
     has been drawn they are measured, and the key names only those there."""
+    if view_id == "biomes":
+        return {**spec, "categories": order_biome_categories(spec.get("categories") or [])}
     if view_id in {"rock_types", "rock_families"} and spec.get("categories"):
         from .lithology import effective
         fields, _, _ = effective(world_dir)

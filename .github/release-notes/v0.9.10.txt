@@ -92,6 +92,10 @@ This note grows as the work lands.
 
 ## Authoring
 
+- **Biome classes are grouped by similar colours.** Blues, greens, ochres
+  and other colour families sit together, from darker to lighter within each
+  family. The class list and newly drawn biome keys use the selected palette's
+  colours. Saved biome IDs and map colours keep their existing meaning.
 - **Measurements travel with your world.** Finished routes and shapes save
   in the world folder and project backups, including their names, colours,
   hidden state and geographic points. Existing browser measurements import
@@ -338,6 +342,9 @@ The map-key feedback's class-filter fix passed 50 existing legend/catalog
 checks and a real Chromium pointer regression. The original redraw between
 mouse press and release lost the click; the fixed renderer retains the target,
 rapid distinct exclusions, None, restoration and the current selection count.
+Shared biome ordering preserves original numeric IDs, colours and source grids.
+Tests cover contiguous colour families, lightness ordering and palette changes
+after grading. Previously saved PNGs retain their historic layout in Normal.
 
 The ninth batch's town specialties passed 156 focused/source/browser checks,
 including three actual app HTTP save/reload/restore journeys, rebuild identity

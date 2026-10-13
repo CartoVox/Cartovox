@@ -1152,15 +1152,17 @@ def render_currents(grid, land, climate, out_path):
 
 
 def render_biome_legend(grid, land, biome_id, out_path):
+    from .biome_display import biome_display_rows
+
     fig, ax = _base_fig(grid)
     cmap = ListedColormap(BIOME_COLORS / 255.0)
     ax.pcolormesh(grid.lon_deg, grid.lat_deg, biome_id, cmap=cmap, shading="auto",
                   vmin=0, vmax=len(BIOME_NAMES) - 1)
     _coast(ax, grid, land, color="#111", lw=0.8)
-    present = sorted(set(biome_id.reshape(-1).tolist()))
+    present = set(biome_id.reshape(-1).tolist())
     handles = [plt.Line2D([], [], marker="s", ls="", markersize=8,
                           color=BIOME_COLORS[i] / 255.0, label=BIOME_NAMES[i])
-               for i in present]
+               for i, _ in biome_display_rows() if i in present]
     ax.legend(handles=handles, loc="center left", bbox_to_anchor=(1.005, 0.5),
               fontsize=7.5, frameon=False)
     ax.set_title("Biomes", fontsize=13, pad=10)
