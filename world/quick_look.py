@@ -152,6 +152,7 @@ def quick_look(world_dir: str, world_id: str, operations: Any, *,
     from .sculpt_preview import (_validated_operations, calculate_delta,
                                  pending_digest)
     from .sphere import Grid
+    from .low_memory import saved_worker_policy
 
     started = time.monotonic()
     edits = _validated_operations(operations)
@@ -177,7 +178,8 @@ def quick_look(world_dir: str, world_id: str, operations: Any, *,
     with _CACHE_LOCK:
         before = _BEFORE_CACHE.get(key)
     if before is None:
-        before = _cascade(grid, cfg, _downsample(elevation, height, width))
+        with saved_worker_policy(world_dir):
+            before = _cascade(grid, cfg, _downsample(elevation, height, width))
         before["picture"] = _picture(before)
         with _CACHE_LOCK:
             # One world open at a time is the normal case; keep the cache
@@ -195,8 +197,9 @@ def quick_look(world_dir: str, world_id: str, operations: Any, *,
         region_woodland = woodland_field(grid, region_briefs)
         region_wetland = wetland_field(grid, region_briefs)
     woodland = combine_woodland(region_woodland, woodland_from_strokes(grid, edits))
-    after = _cascade(grid, cfg, _downsample(elevation + delta, height, width),
-                     woodland=woodland, wetland_wish=region_wetland)
+    with saved_worker_policy(world_dir):
+        after = _cascade(grid, cfg, _downsample(elevation + delta, height, width),
+                         woodland=woodland, wetland_wish=region_wetland)
     return {
         "schema_version": 1,
         "world_id": str(world_id),

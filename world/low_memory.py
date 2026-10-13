@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from contextlib import contextmanager, nullcontext
+from collections.abc import Mapping
 import json
 from typing import Any
 
@@ -29,6 +31,55 @@ def saved(value: Any) -> str:
     every run now does) reads as the default.
     """
     return PROFILE if value == PROFILE else 'standard'
+
+
+def saved_profile(world_dir: str) -> str:
+    """Read the world's build policy, including completed older worlds.
+
+    Initial generation metadata owns the legacy profile; the active revision
+    may be an edit with no build metadata. New worlds record it before their
+    first simulation so an interrupted initial build retains the policy too.
+    """
+    from .manifest import load_manifest
+    manifest = load_manifest(world_dir) or {}
+    return _saved_profile(manifest)
+
+
+def _saved_profile(manifest: Mapping) -> str:
+    if 'memory_profile' in manifest:
+        return saved(manifest['memory_profile'])
+    for revision in manifest.get('revisions') or []:
+        if isinstance(revision, Mapping) and revision.get('kind') == 'generation':
+            metadata = revision.get('metadata') or {}
+            return saved(metadata.get('memory_profile') if isinstance(metadata, Mapping) else None)
+    return 'standard'
+
+
+def saved_worker_limit(world_dir: str) -> int | None:
+    """The saved serial preference, independent of a finer world's profile.
+
+    A resolution upgrade keeps the worker cap without claiming the new grid
+    qualifies for the Quick-only Low memory build profile.
+    """
+    from .manifest import load_manifest
+    manifest = load_manifest(world_dir) or {}
+    explicit = manifest.get('generation_worker_limit')
+    return 1 if (type(explicit) is int and explicit == 1
+                 or _saved_profile(manifest) == PROFILE) else None
+
+
+@contextmanager
+def saved_worker_policy(world_dir: str):
+    with worker_policy(PROFILE if saved_worker_limit(world_dir) == 1 else 'standard'):
+        yield
+
+
+@contextmanager
+def worker_policy(profile: str):
+    """Keep Low memory serial, leaving ordinary runs' enclosing limit intact."""
+    from .generation_performance import worker_limit
+    with worker_limit(1) if saved(profile) == PROFILE else nullcontext():
+        yield
 
 
 def validate_run(profile: str, *, tier: str, atlas: bool) -> None:

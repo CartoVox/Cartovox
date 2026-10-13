@@ -1,7 +1,8 @@
 """Seasons solved side by side preserve every seasonal field and moisture diagnostic.
 
 How many run at once is each run's own decision, from the machine's spare
-memory now; it is not a setting and never reaches a saved world."""
+memory now. The observed worker count is not a physical setting; saved Low
+memory profiles and finer copies may retain an explicit serial preference."""
 from dataclasses import replace
 from threading import current_thread
 

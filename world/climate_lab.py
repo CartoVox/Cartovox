@@ -894,8 +894,10 @@ def compare_climate(world_dir: str, changes: Mapping[str, Any],
     changed_cfg = dataclasses.replace(base_cfg, **requested)
     grid = Grid(width, height, float(getattr(base_cfg, "radius_km", 6100.0)))
 
-    before = Climate(grid, base_cfg, elevation, land).run()
-    after = Climate(grid, changed_cfg, elevation, land).run()
+    from .low_memory import saved_worker_policy
+    with saved_worker_policy(world_dir):
+        before = Climate(grid, base_cfg, elevation, land).run()
+        after = Climate(grid, changed_cfg, elevation, land).run()
 
     area = np.asarray(grid.cell_area_km2, dtype=float)
     comparisons = []

@@ -1,10 +1,10 @@
 """Solve climate seasons side by side when the machine has room, without changing physics.
 
 How many seasons run at once is decided by each run, from this machine's
-spare memory and cores at the moment the climate starts. It is not a setting
-and it is not saved with a world: a world built with four seasons at once and
-the same world built with one hold the same numbers, so a rebuild, an update
-or a draft on another machine decides afresh.
+spare memory and cores at the moment the climate starts. The worker count is
+not saved: parallel and serial seasons hold the same numbers. A saved Low
+memory profile keeps rebuilds, updates and drafts serial; ordinary worlds
+decide afresh on each machine.
 """
 from __future__ import annotations
 

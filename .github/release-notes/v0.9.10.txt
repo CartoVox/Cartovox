@@ -109,6 +109,13 @@ This note grows as the work lands.
 
 ## Reliability
 
+- **Low memory stays serial on rebuild.** Saved Low memory worlds solve one
+  climate season at a time during rebuilds, recovery, restores, updates,
+  isolated drafts and saved-world climate/sculpt comparisons. The preference
+  is recorded before a first build, including an interrupted one. Finer
+  copies retain a serial worker cap under Standard without reapplying Quick
+  bounds. Normal profiles keep choosing workers from available capacity.
+  This changes execution policy, not the world's physical settings or values.
 - **The gazetteer and Landmarks wait for a save.** Opening the gazetteer, a
   place's dossier or the Landmarks overlay during a document save now waits
   for the completed documents and reads them together. A slow rename no

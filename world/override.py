@@ -467,6 +467,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     from .progress import cancel_scope
     from .precommit_hold import PreCommitHold
     from . import publication
+    from .low_memory import saved_worker_policy
     world_dir = output_dir or os.path.join(worlds_dir(), world_id)
     from .terrain_datum import generation_config
     # Capture before reading, so an edit between loading the inputs and
@@ -514,7 +515,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
 
     try:
         publication_started = publication.begin(world_dir)
-        with installed_tongues(specs_from_world_dir(world_dir)), cancel_scope(cancel_callback):
+        with saved_worker_policy(world_dir), installed_tongues(specs_from_world_dir(world_dir)), cancel_scope(cancel_callback):
             return _resimulate_with_overrides(
                 world_id, seed, preset, overrides_data, log_callback=log_callback,
                 progress_callback=progress_callback, cancel_callback=cancel_callback,

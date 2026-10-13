@@ -227,7 +227,9 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                     name=spec.world_name or f"World {seed}",
                     resolved_config=cfg, project_status="generating")
     from .creation_names import recipe_key
-    update_manifest(out_dir, {"creation_name_key": recipe_key(
+    update_manifest(out_dir, {"memory_profile": spec.memory_profile,
+                             "generation_worker_limit": None,
+                             "creation_name_key": recipe_key(
         cfg, brief=resolved_brief, nation_brief=spec.nation_brief,
         tectonic_intent=spec.tectonic_intent, terrain_bytes=spec.terrain_bytes,
         foundation_path=spec.foundation_path)})
@@ -243,15 +245,11 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     for message in brief_messages:
         handle.log(f"[brief:{message['level']}] {message['message']}")
 
-    from contextlib import nullcontext
-    from .generation_performance import worker_limit
-    from .low_memory import PROFILE as LOW_MEMORY
+    from .low_memory import worker_policy
     # Every build solves its climate seasons side by side when this machine
     # has spare memory for them; Low memory keeps to one at a time.
-    seasons = (worker_limit(1) if spec.memory_profile == LOW_MEMORY
-               else nullcontext())
     try:
-        with seasons:
+        with worker_policy(spec.memory_profile):
             stats = build_world(cfg, atlas_enabled=atlas,
                                 log_callback=handle.log,
                                 progress_callback=handle.progress,
