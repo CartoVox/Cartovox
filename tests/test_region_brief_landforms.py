@@ -148,4 +148,3 @@ def test_the_new_basin_can_hold_solved_water_but_does_not_invent_it():
     wet = solve_equilibrium(geometry, AnnualForcing(runoff, zeros, zeros, zeros))
     assert (wet.depth_m > 0.).any()
     assert not wet.depth_m[~land].any()
-

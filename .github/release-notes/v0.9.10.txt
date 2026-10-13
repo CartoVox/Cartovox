@@ -100,3 +100,11 @@ This note grows as the work lands.
   the document snapshot lock, so it does not block document saves during
   that calculation; pending Compendium publication finishes before the
   overlay is returned. The division calculation itself is still expensive.
+
+## Development validation
+
+The 13 October implementation batch passed 567 focused regression checks,
+plus three real-browser sailing-chart journeys at desktop, laptop and phone
+widths, including PNG downloads and unchanged saved-input checks. Map/control
+contracts and diff checks passed. This is local development validation;
+full release gates, installers and native platform qualification remain open.

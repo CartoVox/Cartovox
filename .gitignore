@@ -83,6 +83,8 @@ outputs/
 !docs/scientific-evidence/wet-flat-soils-2026-09-28/*.md
 !docs/scientific-evidence/high-latitudes-2026-09-28/*.png
 !docs/scientific-evidence/high-latitudes-2026-09-28/*.md
+!docs/scientific-evidence/delta-v9-region-landforms/*.md
+!docs/DELTA-V9-IMPLEMENTATION-2026-10-13.md
 
 # Runtime logs and local configuration
 # build_history.json is how long this machine's own builds took. It is local
