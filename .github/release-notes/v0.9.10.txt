@@ -6,6 +6,13 @@ This note grows as the work lands.
 
 ## Maps
 
+- **Regional river artwork follows the saved dominant branch.** Split-flow
+  cells use the larger saved share, matching inherited river corridor selection.
+  Polar and longitude-seam geometry follows the same saved route. View and
+  Foundry/VTT export paths bypass older artwork cache keys. Numerical terrain
+  and water fields stay unchanged; physical child-map river retention remains
+  a separate open issue.
+
 - **Import Lambert-93 and World Mercator geography.** GeoJSON with an explicit
   legacy CRS, shapefile PRJ and GeoTIFF metadata can name EPSG:2154 or EPSG:3395.
   Explicit Lambert 2SP and Mercator A parameters also work, including declared
@@ -490,6 +497,12 @@ This note grows as the work lands.
   Implementing this workflow does not waive any Delta V9 gate.
 
 ## Development validation
+
+The fourteenth batch's regional-art gate passed 41 focused tests, including
+polar/seam branch identity, reread pixel equality and stale-cache view/export
+checks. Three saved-world comparisons preserve archive hashes and correct
+river geometry. A separate polar refinement diagnostic still loses parent
+river detail; this batch does not claim that physical model issue is fixed.
 
 The fourteenth batch's sculpt gates passed 37 geometry and 136 lifecycle/parity
 checks, with an additional eight nearest-bearing/cutoff checks after review.

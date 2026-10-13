@@ -117,3 +117,65 @@ def test_art_cache_tracks_palette_and_legacy_world_keeps_its_original_views(tmp_
     changed['world']['appearance']['layer_styles']['rivers']['color'] = '#abcdef'
     with patch.dict(art.ART_VIEWS, {'art_engraved':changed}):
         assert art.cache_name('art_engraved') != first
+
+
+@pytest.mark.parametrize('row,col,target_col,bounds', [
+    (0, 71, 0, (75, 90, 170, 190)),
+    (35, 0, 71, (-90, -75, -190, -170)),
+])
+def test_parent_art_draws_saved_dominant_branch_at_pole_and_seam(tmp_path, row, col, target_col, bounds):
+    from world.regional_refinement_hydrology import _channel_receivers
+    z = np.full((36, 72), 500, dtype=np.float32)
+    rivers = np.zeros(z.shape, bool)
+    rivers[row, col] = True
+    a = np.full(z.shape, -1, dtype=np.int32)
+    b = a.copy()
+    a[row, col] = row * 72 + (col - 1) % 72
+    b[row, col] = row * 72 + target_col
+    fa = np.ones(z.shape, dtype=np.float32)
+    fb = np.zeros(z.shape, dtype=np.float32)
+    fa[row, col], fb[row, col] = .2, .8
+    fields = dict(elevation=z, is_river=rivers, flow_receiver_a=a,
+                  flow_receiver_b=b, flow_fraction_a=fa, flow_fraction_b=fb)
+    np.savez_compressed(tmp_path / 'world_data.npz', **fields)
+    before = _digest(tmp_path)
+    result = art.parent_data(str(tmp_path), bounds)
+    win = result['window']
+    local_row = row - win['row0']
+    local_col = (col - win['col0']) % 72
+    target_local_col = local_col + ((target_col - col + 36) % 72 - 36)
+    assert _channel_receivers(fields)[row, col] == b[row, col]
+    assert result['receiver'][local_row, local_col] == local_row * result['receiver'].shape[1] + target_local_col
+    body = render_sheet(result, bounds, 'art_adventure', 360)
+    assert Image.open(io.BytesIO(body)).size[0] == 360
+    # A fresh read must retain the saved source branch and identical artwork.
+    assert render_sheet(art.parent_data(str(tmp_path), bounds), bounds, 'art_adventure', 360) == body
+    assert _digest(tmp_path) == before
+
+
+def test_old_art_cache_is_not_served_by_view_or_export(parent):
+    from pathlib import Path
+    from world.foundry_module import region_image
+    world, _, town = parent
+    project = _project(world, town['lat'], town['lon'])
+    data = update_regional_projects(str(world), {'action': 'refine', 'project_id': project['id'], 'factor': 2})
+    project = next(row for row in data['projects'] if row['id'] == project['id'])
+    view = 'art_adventure'
+    project = {**project, 'view': view}
+    folder = Path(rr.refinement_dir(str(world), project['id'], project['refinement']['input_digest']))
+    with patch.object(art, 'RENDER_VERSION', 1):
+        old_name = art.cache_name(view)
+    new_name = art.cache_name(view)
+    assert old_name != new_name
+    stale = b'old render cache sentinel'
+    (folder / old_name).write_bytes(stale)
+    expected = render_sheet(rr._load_arrays(str(folder)), project['bounds'], view)
+    before = _digest(world)
+    with patch.object(rr, '_run_project', side_effect=AssertionError('style regenerated terrain')):
+        # Export must bypass the old key even before a fresh sheet is cached.
+        assert region_image(world, project) == expected
+        assert rr.refined_sheet(str(world), project, view) == expected
+        assert (folder / new_name).read_bytes() == expected
+        assert region_image(world, project) == expected
+    assert (folder / old_name).read_bytes() == stale
+    assert _digest(world) == before

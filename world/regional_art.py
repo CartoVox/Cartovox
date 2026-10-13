@@ -13,7 +13,7 @@ from .cartography import ART_DIRECTIONS
 from .map_appearance import MAP_STYLES, ramp, ramp_stops
 
 ART_VIEWS = {f"art_{item['id']}": item for item in ART_DIRECTIONS}
-RENDER_VERSION = 1
+RENDER_VERSION = 2
 
 
 def cache_name(view: str) -> str:
@@ -96,9 +96,16 @@ def parent_data(world_dir: str, bounds):
         result["river_drawn"] = result["is_river"] & ~result["lake_shown"]
         result.setdefault("drainage_km2", np.ones(window["shape"]))
         if "flow_receiver_a" in archive:
-            field = archive["flow_receiver_a"]
-            if field.shape != z.shape:
-                raise ValueError("Saved river receivers do not match the elevation grid")
+            from .regional_refinement_hydrology import _channel_receivers
+            # Use the saved dominant split-flow branch, as inherited river
+            # corridors do. Branch A is not necessarily the channel.
+            routing = {}
+            for name in ("flow_receiver_a", "flow_receiver_b", "flow_fraction_a", "flow_fraction_b"):
+                if name in archive:
+                    routing[name] = archive[name]
+                    if routing[name].shape != z.shape:
+                        raise ValueError("Saved river receivers do not match the elevation grid")
+            field = _channel_receivers(routing)
             receiver = take(field).astype(np.int64)
             target_row, target_col = receiver // width, receiver % width
             delta = (target_col - cols[None, :] + width // 2) % width - width // 2
