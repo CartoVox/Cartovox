@@ -660,6 +660,7 @@
       const removeListeners = [];
       let initialized = false;
       let revision = 0;
+      let pendingApply = null;
       let draftStore = null;
       const coast = context.coastlineDetection?.create({
         document: doc, Image: ImageClass, prefix: 'import-coast', createCanvas,
@@ -1592,26 +1593,46 @@
         };
       }
 
-      function applyRegions() {
+      async function applyRegions() {
         if (state.mode !== 'inspect' || !state.regionFix?.steps) return false;
+        if (pendingApply?.revision === revision) return false;
+        const token = { revision, fix: state.regionFix, steps: state.regionFix.steps,
+          mask: state.regionFix.mask.slice() };
+        const isCurrent = () => token.revision === revision && state.regionFix === token.fix
+          && state.regionFix.steps === token.steps
+          && token.mask.every((value, index) => state.regionFix.mask[index] === value);
         const result = regionResult();
         if (!result?.counts.land) {
           setStatusOnce('Every region is sea now: swap at least one region back to land.');
           return false;
         }
         const callback = state.onTrace;
-        if (typeof callback === 'function' && callback(result) === false) return false;
+        pendingApply = token;
+        try {
+          if (typeof callback === 'function' && await callback(result, { isCurrent }) === false) return false;
+          if (!isCurrent()) return false;
+        } catch (error) { if (isCurrent()) setStatusOnce(error.message || 'Could not apply coastline.'); return false; }
+        finally { if (pendingApply === token) pendingApply = null; }
         setStatusOnce(`Coastline applied with ${result.swapped} region${
           result.swapped === 1 ? '' : 's'} swapped. Close this window to continue.`);
         return true;
       }
 
-      function applyTrace() {
+      async function applyTrace() {
         if (state.mode !== 'trace' || !polygonCounts(state.polygons).land) return false;
+        if (pendingApply?.revision === revision) return false;
+        const token = { revision, polygons: JSON.stringify(state.polygons) };
+        const isCurrent = () => token.revision === revision
+          && JSON.stringify(state.polygons) === token.polygons;
         const result = traceResult();
         const callback = state.onTrace;
-        if (typeof callback === 'function' && callback(result) === false) return false;
-        state.appliedText = JSON.stringify(state.polygons);
+        pendingApply = token;
+        try {
+          if (typeof callback === 'function' && await callback(result, { isCurrent }) === false) return false;
+          if (!isCurrent()) return false;
+        } catch (error) { if (isCurrent()) setStatusOnce(error.message || 'Could not apply coastline.'); return false; }
+        finally { if (pendingApply === token) pendingApply = null; }
+        state.appliedText = token.polygons;
         setStatusOnce('Coastline applied.');
         return true;
       }

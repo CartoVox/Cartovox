@@ -501,7 +501,7 @@ def post_import_workshop_mosaic(body: Body, _params: Mapping[str, str],
     from world import import_mosaic
     from world.import_limits import import_limit
     step = str(body.get("step") or "")
-    if step not in ("match", "build"):
+    if step not in ("match", "build", "prepare", "trace"):
         return JsonResponse({"error": "Ask to match the sections or to build the map"}, 400)
     worlds_root = str(_context(context, "worlds_root")())
     source_limit = int(import_limit(worlds_root)["source_bytes"])
@@ -509,6 +509,13 @@ def post_import_workshop_mosaic(body: Body, _params: Mapping[str, str],
     try:
         sections = import_mosaic.decode_sections(
             body.get("sections"), source_limit, need_transforms=step == "build")
+        if step == "prepare":
+            return JsonResponse(import_mosaic.prepared_sections(sections, trim=trim))
+        if step == "trace":
+            if len(sections) != 2:
+                raise ValueError("Send the combined source and its traced mask")
+            traced = import_mosaic.preserve_traced_gaps(sections[0]["data"], sections[1]["data"])
+            return JsonResponse({"data_url": import_mosaic.data_url(traced), "size": len(traced)})
         if step == "match":
             return JsonResponse(import_mosaic.match_sections(sections, trim=trim))
         gaps = str(body.get("gaps") or "unknown")

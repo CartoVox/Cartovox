@@ -176,3 +176,51 @@ def test_maps_that_are_not_photographs_keep_their_pixels():
     assert mosaic.trim_backdrop(rgba)[1] is None
     trimmed, sheet = mosaic.trim_section(rgba)
     assert sheet is None and (trimmed[..., 3] == 255).all()
+
+
+def patterned_sheet_photo():
+    photo = paper_sheet_photos(1)[0]
+    rgb = photo['photo'].copy()
+    y, x = np.indices(rgb.shape[:2])
+    check = (x // 22 + y // 22) % 2 == 0
+    rgb[check & ~photo['sheet']] = [20, 30, 80]
+    rgb[~check & ~photo['sheet']] = [180, 70, 30]
+    return {**photo, 'photo': rgb, 'jpeg': encode(rgb, 'JPEG')}
+
+
+def test_patterned_tablecloth_requires_drawn_paper_and_keeps_original_plane():
+    photo = patterned_sheet_photo()
+    source = section(0, photo['jpeg'], photo['name'])
+    prepared = mosaic.prepared_sections([source])['sections'][0]
+    pixels = np.asarray(Image.open(io.BytesIO(base64.b64decode(
+        prepared['preview_data_url'].split(',')[1]))))
+    assert (prepared['width'], prepared['height']) == (photo['photo'].shape[1], photo['photo'].shape[0])
+    known = pixels[..., 3] >= 128
+    assert iou(known, photo['sheet']) > .94
+    assert (known & ~photo['sheet']).sum() / (~photo['sheet']).sum() < .002
+    assert source['data'] == photo['jpeg']
+    combined = _combined([photo])
+    assert combined['sections'][0]['paper_sheet']
+    assert drawn_outline.prepare_photo(photo['photo']) is None
+
+
+@pytest.mark.parametrize('mode', ['unknown', 'sea'])
+def test_traced_mosaic_preserves_gap_mode_alpha_and_provenance(sheets, mode):
+    parts = [section(i, p['jpeg'], p['name'], {'x': i * p['photo'].shape[1]})
+             for i, p in enumerate(sheets)]
+    built = mosaic.build_mosaic(parts, gaps=mode)
+    original = Image.open(io.BytesIO(built['png']))
+    mask = np.full((original.height // 2, original.width // 2, 3), 255, np.uint8)
+    saved = mosaic.preserve_traced_gaps(built['png'], encode(mask))
+    traced = Image.open(io.BytesIO(saved))
+    assert mosaic.read_marker(traced.info) == mosaic.read_marker(original.info)
+    expected = original.getchannel('A').resize(traced.size, Image.Resampling.NEAREST)
+    assert np.array_equal(traced.getchannel('A'), expected)
+    review = workshop.inspect(saved, 'traced.png', kind='land-water')
+    assert review['mosaic']['gaps'] == mode
+    for fill in ('generated', 'ocean'):
+        rebuilt = workshop.prepare_generation(saved, 'traced.png', kind='land-water',
+            complete_world=True, completion_fill=fill)
+        record = rebuilt['report']['mosaic']
+        assert record['uncovered_read_as'] == ('sea' if mode == 'sea' else fill)
+        assert record['sections'] == mosaic.read_marker(original.info)['sections']

@@ -271,7 +271,9 @@ def sheet_backdrop(rgb: np.ndarray) -> Optional[Dict[str, Any]]:
     """
     rgb = np.ascontiguousarray(rgb, dtype=np.uint8)
     sheet = find_sheet(rgb)
-    if sheet is None or not _plain_backdrop(rgb, ~sheet["mask"]):
+    if sheet is None:
+        return None
+    if not _plain_backdrop(rgb, ~sheet["mask"]) and not _patterned_paper_backdrop(rgb, sheet):
         return None
     holes = punch_holes(rgb, sheet["mask"])
     # Inside the sheet's four corners only, as squaring it up keeps: a glare
@@ -284,6 +286,44 @@ def sheet_backdrop(rgb: np.ndarray) -> Optional[Dict[str, Any]]:
         return None
     return {"paper": paper, "share": round(float(paper.mean()), 4),
             "holes": int(cv2.connectedComponents(holes.astype(np.uint8))[0] - 1)}
+
+
+def _patterned_paper_backdrop(rgb, sheet):
+    """A narrow cloth exception: clean sheet, drawn ink, repeated backdrop.
+
+    Kept out of prepare_photo so a pale relief plateau still cannot trigger
+    full-frame cropping. Irregular terrain and painted map fills fail these
+    independent paper and repeated-texture checks.
+    """
+    if sheet["fit"] < 0.95:
+        return False
+    squared = rectify(rgb, sheet["corners"])["rgb"]
+    evidence = drawn_evidence(squared, photographed=True)
+    if not evidence["drawn"] or evidence["plain_share"] < 0.94:
+        return False
+    scale = min(1.0, 512 / max(rgb.shape[:2]))
+    size = (round(rgb.shape[1] * scale), round(rgb.shape[0] * scale))
+    grey = cv2.cvtColor(cv2.resize(rgb, size), cv2.COLOR_RGB2GRAY).astype(float)
+    outside = ~cv2.resize(sheet["mask"].astype(np.uint8), size,
+                         interpolation=cv2.INTER_NEAREST).astype(bool)
+    # Remove illumination before testing repeat periods in either direction.
+    texture = grey - cv2.GaussianBlur(grey, (0, 0), 12)
+    if np.std(texture[outside]) < 8:
+        return False
+    for axis in (0, 1):
+        for lag in range(8, min(81, size[1 - axis] // 3)):
+            other = np.roll(texture, lag, axis=axis)
+            valid = outside & np.roll(outside, lag, axis=axis)
+            if axis == 0:
+                valid[:lag] = False
+            else:
+                valid[:, :lag] = False
+            if valid.sum() < 1000:
+                continue
+            a, b = texture[valid], other[valid]
+            if np.std(a) > 8 and np.std(b) > 8 and np.corrcoef(a, b)[0, 1] > 0.85:
+                return True
+    return False
 
 
 # ---------------------------------------------------------------------------

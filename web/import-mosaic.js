@@ -257,6 +257,8 @@
       };
       const listeners = [];
       let initialized = false;
+      let preparationSequence = 0;
+      let openingSequence = 0;
       let rendered = false;
       let frame = null;
 
@@ -375,14 +377,16 @@
       }
 
       async function makeSection(entry) {
-        const image = await loadImage(entry.data_url);
-        const width = number(entry.width, 0) || image?.naturalWidth || 0;
-        const height = number(entry.height, 0) || image?.naturalHeight || 0;
+        const prepared = await post({ step: 'prepare', sections: [{ name: entry.name, data_url: entry.data_url }] });
+        const preview = prepared.sections?.[0];
+        const image = await loadImage(preview?.preview_data_url || entry.data_url);
+        const width = number(preview?.width, 0) || image?.naturalWidth || 0;
+        const height = number(preview?.height, 0) || image?.naturalHeight || 0;
         if (!image || !width || !height) throw new Error(`${entry.name} is not a picture this window can show`);
         return {
           id: state.nextId++, name: String(entry.name || 'section.png'),
           size: number(entry.size, entry.data_url.length), data_url: entry.data_url,
-          image, width, height,
+          image, width, height, paper_sheet: preview?.paper_sheet || null,
           transform: normaliseTransform(entry.transform || IDENTITY),
           include: entry.include !== false, opacity: number(entry.opacity, 0.85),
           method: entry.placed_by || entry.method || 'new',
@@ -400,6 +404,7 @@
       }
 
       async function addFiles(files) {
+        const opening = openingSequence;
         const list = Array.from(files || []).filter(Boolean);
         if (!list.length) return 0;
         const room = MAX_SECTIONS - state.sections.length;
@@ -417,10 +422,12 @@
           try {
             const dataUrl = await readFile(file);
             const section = await makeSection({ name: file.name, size: file.size, data_url: dataUrl });
+            if (opening !== openingSequence || !state.open) return added;
             state.sections.push(section);
             placeToTheRight(section);
             added += 1;
           } catch (error) {
+            if (opening !== openingSequence || !state.open) return added;
             setStatus(error.message || `Could not read ${file.name}`, 'warn');
           }
         }
@@ -439,6 +446,33 @@
             ...(section.bounds ? { bounds: section.bounds } : {}),
           } : {}),
         }));
+      }
+
+      async function refreshPreparedSections(trim = state.trim) {
+        state.trim = trim; state.pairs = null;
+        const sequence = ++preparationSequence;
+        const sections = [...state.sections];
+        const current = () => state.open && sequence === preparationSequence
+          && state.trim === trim && sections.length === state.sections.length
+          && sections.every((section, index) => state.sections[index]?.id === section.id);
+        try {
+          const prepared = await post({ step: 'prepare', sections: payloadSections(false) });
+          if (!current()) return false;
+          const images = await Promise.all(sections.map(async (section, index) => {
+            const preview = prepared.sections?.[index];
+            return preview ? loadImage(preview.preview_data_url) : section.image;
+          }));
+          if (!current()) return false;
+          sections.forEach((section, index) => {
+            section.image = images[index];
+            section.paper_sheet = prepared.sections?.[index]?.paper_sheet || null;
+          });
+          refresh();
+          return true;
+        } catch (error) {
+          if (current()) setStatus(error.message, 'warn');
+          return false;
+        }
       }
 
       async function post(body) {
@@ -1003,6 +1037,8 @@
       /* ---- open and close ------------------------------------------------- */
 
       async function open(options = {}) {
+        const opening = ++openingSequence;
+        preparationSequence++;
         init();
         render();
         const root = modal();
@@ -1026,8 +1062,11 @@
           for (const entry of previous.sections) {
             if (!entry?.data_url) continue;
             try {
-              state.sections.push(await makeSection(entry));
+              const section = await makeSection(entry);
+              if (opening !== openingSequence || !state.open) return false;
+              state.sections.push(section);
             } catch (error) {
+              if (opening !== openingSequence || !state.open) return false;
               setStatus(error.message, 'warn');
             }
           }
@@ -1038,16 +1077,20 @@
           refresh({ fit: true });
         } else if (options.files) {
           const added = await addFiles(options.files);
+          if (opening !== openingSequence || !state.open) return false;
           if (added >= 2 && options.autoPlace !== false) await autoPlace();
         } else {
           refresh({ fit: true });
           setStatus('Add the files that make up your map.');
         }
+        if (opening !== openingSequence || !state.open) return false;
         canvas()?.focus?.({ preventScroll: true });
         return true;
       }
 
       function close() {
+        openingSequence++;
+        preparationSequence++;
         modal()?.classList.add('hidden');
         state.open = false;
         state.drag = null;
@@ -1177,7 +1220,7 @@
           }
           if (data.mosaicGaps !== undefined) state.gaps = target.value === 'sea' ? 'sea' : 'unknown';
           if (data.mosaicBlend !== undefined) state.blend = target.value === 'best' ? 'best' : 'feather';
-          if (data.mosaicTrim !== undefined) { state.trim = target.checked; state.pairs = null; }
+          if (data.mosaicTrim !== undefined) refreshPreparedSections(target.checked);
           if (data.mosaicSnap !== undefined) state.snap = target.checked;
         });
       }
@@ -1201,6 +1244,8 @@
       }
 
       function dispose() {
+        openingSequence++;
+        preparationSequence++;
         listeners.splice(0).forEach(remove => remove());
         initialized = false;
         windowBound = false;
@@ -1208,6 +1253,7 @@
 
       return Object.freeze({
         init, dispose, open, close, autoPlace, arrangeGrid, arrangeByCoordinates, build, addFiles,
+        refreshPreparedSections,
         get sections() { return state.sections; },
         get pairs() { return state.pairs; },
         get isOpen() { return state.open; },

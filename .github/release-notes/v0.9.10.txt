@@ -284,6 +284,14 @@ This note grows as the work lands.
 
 ## Reliability
 
+- **Combined paper photos keep their map and gap choices.** The arrangement
+  shows prepared sheets instead of the surrounding table. Strongly repeating
+  cloth is removed only when clean paper geometry and drawn-map evidence agree;
+  uncertain backdrops stay intact. Originals, dimensions and placements remain
+  available. Tracing retains **Generated with the world around it** or **Sea**
+  for uncovered areas through generation. Delayed replies after edits, reset,
+  reorder or closing a window cannot overwrite the current work; failed traces
+  can be retried.
 - **World renames keep distinct town names in route descriptions.** Renaming
   a world no longer changes a town merely because its name contains the former
   world name. Generated routes resolve their endpoints by stable town identity,

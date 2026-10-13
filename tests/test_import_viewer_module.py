@@ -100,7 +100,7 @@ def test_a_trace_replaces_the_upload_with_a_land_water_mask_and_can_be_discarded
           return {ok:true,json:async()=>({using_kind:'land-water',preview_data_url:'data:preview',
             detected:{kind:'land-water',confidence:1},after:{land_share:.3,landmasses:1}})};}});
       controller.openViewer('inspect');
-      const applied=controller.applyTrace({data_url:'data:image/png;base64,MASK',width:64,height:32,
+      const applied=await controller.applyTrace({data_url:'data:image/png;base64,MASK',width:64,height:32,
         counts:{land:2,water:1},land_share:.31,
         polygons:[{kind:'land',points:[[1,1],[5,1],[5,5]]}]});
       await new Promise(resolve=>setTimeout(resolve,0));
@@ -466,3 +466,83 @@ def test_trace_keeps_archipelagos_above_the_old_limit_and_reports_removed_featur
     assert result["fineReport"]["removed"] == 0
     assert result["coarse"] == 0 and result["coarseReport"]["removed"] == result["fine"]
     assert result["limitedReport"]["limited"] is True
+
+
+def test_delayed_mosaic_trace_ignores_reset_and_older_results_and_allows_retry():
+    result = _run("""
+      const nodes={}; const node=id=>nodes[id]||(nodes[id]={id,textContent:'',innerHTML:'',
+        classList:{add(){},remove(){},toggle(){},contains(){return false;}},querySelector:()=>null,
+        addEventListener(){},removeEventListener(){}});
+      const upload=()=>({name:'combined.png',data_url:'data:source',mosaic:{gaps:'unknown'}});
+      const state={terrainImportUpload:upload()}; const pending=[];
+      const controller=workshopModule.create({document:{getElementById:node},state,
+        fetch:async(url,options)=>url.endsWith('/mosaic')
+          ? await new Promise(resolve=>pending.push(resolve))
+          : {ok:false,json:async()=>({error:'offline'})}});
+      const trace={data_url:'data:mask',counts:{land:1},polygons:[],width:20,height:10};
+      const response=(value,ok=true)=>({ok,json:async()=>({data_url:value,error:'failed'})});
+      const reset=controller.applyTrace(trace);state.terrainImportUpload=null;
+      pending.shift()(response('stale'));const resetResult=await reset;
+      const resetClean=!state.terrainImportOriginal&&!state.terrainImportTrace;
+      state.terrainImportUpload=upload();
+      const older=controller.applyTrace(trace),latest=controller.applyTrace(trace);
+      const old=pending.shift(),fresh=pending.shift();fresh(response('latest'));
+      const latestResult=await latest;old(response('older'));const olderResult=await older;
+      const latestData=state.terrainImportUpload.data_url;
+      state.terrainImportUpload=upload();state.terrainImportOriginal=null;state.terrainImportTrace=null;
+      const failure=controller.applyTrace(trace);pending.shift()(response('',false));
+      let failed=false;try{await failure;}catch(_){failed=true;}
+      const cleanAfterFailure=!state.terrainImportOriginal&&!state.terrainImportTrace;
+      let active=true;const edited=controller.applyTrace(trace,{isCurrent:()=>active});active=false;
+      pending.shift()(response('edited'));const editedResult=await edited;
+      const retry=controller.applyTrace(trace);pending.shift()(response('retry'));const retried=await retry;
+      process.stdout.write(JSON.stringify({resetResult,resetClean,latestResult,olderResult,latestData,
+        failed,cleanAfterFailure,editedResult,retried,final:state.terrainImportUpload.data_url}));
+    """)
+    assert result == {'resetResult': False, 'resetClean': True, 'latestResult': True,
+                      'olderResult': False, 'latestData': 'latest', 'failed': True,
+                      'cleanAfterFailure': True, 'editedResult': False,
+                      'retried': True, 'final': 'retry'}
+
+
+def test_viewer_apply_waits_rejects_duplicates_and_discards_edited_or_reopened_results():
+    result = _run("""
+      const nodes={};const node=id=>nodes[id]||(nodes[id]={id,textContent:'',innerHTML:'',disabled:false,
+        style:{},classList:{add(){},remove(){},toggle(){},contains(){return false;}},setAttribute(){},
+        getBoundingClientRect(){return {left:0,top:0,width:800,height:500};},
+        addEventListener(){},removeEventListener(){},getContext(){return new Proxy({},{get:()=>()=>{}});}});
+      class Image{set src(value){this.width=40;this.height=20;queueMicrotask(()=>this.onload?.());}}
+      const createCanvas=()=>({getContext:()=>({createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
+        drawImage(){},getImageData:(x,y,w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
+        putImageData(){}}),toDataURL:()=> 'data:mask'});
+      const pending=[];
+      const callback=(_result,lifecycle)=>new Promise((resolve,reject)=>pending.push({resolve,reject,lifecycle}));
+      const viewer=viewerModule.create({document:{getElementById:node},Image,createCanvas,
+        requestAnimationFrame:cb=>{cb();return 0;},window:{devicePixelRatio:1}});
+      const open=()=>viewer.open({mode:'trace',sourceDataUrl:'data:source',name:'map',onTrace:callback});
+      const polygon=()=>({kind:'land',points:[[1,1],[20,1],[20,10]]});
+      await open();viewer.state.polygons=[polygon()];
+      const first=viewer.applyTrace();const duplicate=await viewer.applyTrace();
+      viewer.state.polygons[0].points[0]=[2,2];const old=pending.shift();
+      const editedCurrent=old.lifecycle.isCurrent();old.resolve(true);const edited=await first;
+      const second=viewer.applyTrace();const stale=pending.shift();await open();
+      const reopenedCurrent=stale.lifecycle.isCurrent();stale.resolve(true);const reopened=await second;
+      viewer.state.polygons=[polygon()];const failure=viewer.applyTrace();pending.shift().reject(new Error('retry me'));
+      const failed=await failure;const failureStatus=node('import-viewer-status').textContent;
+      const retry=viewer.applyTrace();pending.shift().resolve(true);const retried=await retry;
+      viewer.state.mode='inspect';viewer.state.regionSize={width:20,height:10};
+      const mask=new Uint8Array(200);for(let y=2;y<8;y++)for(let x=3;x<16;x++)mask[y*20+x]=1;
+      viewer.state.regionFix={steps:1,swapped:1,mask};
+      const regions=viewer.applyRegions();const regionPending=pending.shift();
+      mask[4*20+5]=0;const regionCurrent=regionPending.lifecycle.isCurrent();
+      regionPending.resolve(true);const changedRegions=await regions;
+      process.stdout.write(JSON.stringify({duplicate,editedCurrent,edited,reopenedCurrent,reopened,
+        failed,failureStatus,retried,regionCurrent,changedRegions,pending:pending.length}));
+    """)
+    assert result['duplicate'] is False
+    assert result['editedCurrent'] is False and result['edited'] is False
+    assert result['reopenedCurrent'] is False and result['reopened'] is False
+    assert result['failed'] is False and result['retried'] is True
+    assert 'retry me' in result['failureStatus']
+    assert result['regionCurrent'] is False and result['changedRegions'] is False
+    assert result['pending'] == 0

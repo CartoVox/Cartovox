@@ -62,6 +62,7 @@
       };
       const removeListeners = [];
       let initialized = false;
+      let traceApplySequence = 0;
       let inspectTimer = null;
       // Work the trace window was closed on without using it, and the upload
       // it belongs to. Closing pauses a trace; only its own button uses it.
@@ -1212,9 +1213,29 @@
         });
       }
 
-      function applyTrace(result) {
+      async function applyTrace(result, lifecycle = {}) {
         const upload = state.terrainImportUpload;
         if (!upload || !result?.data_url || !result.counts?.land) return false;
+        const sequence = ++traceApplySequence;
+        const sourceData = upload.data_url;
+        const current = () => sequence === traceApplySequence
+          && state.terrainImportUpload === upload && upload.data_url === sourceData
+          && (typeof lifecycle.isCurrent !== 'function' || lifecycle.isCurrent());
+        if (upload.mosaic) {
+          const original = state.terrainImportOriginal || upload;
+          const response = await fetch('/api/import-workshop/mosaic', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ step: 'trace', sections: [
+              { name: original.name, data_url: original.data_url },
+              { name: 'traced.png', data_url: result.data_url },
+            ] }),
+          });
+          const preserved = await response.json();
+          if (!current()) return false;
+          if (!response.ok) throw new Error(preserved.error || 'Could not preserve the combined map gaps');
+          result = { ...result, data_url: preserved.data_url };
+        }
+        if (!current()) return false;
         if (!state.terrainImportOriginal) {
           state.terrainImportOriginal = {
             name: upload.name, size: upload.size, data_url: upload.data_url,

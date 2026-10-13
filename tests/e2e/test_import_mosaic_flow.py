@@ -12,6 +12,7 @@ from playwright.sync_api import expect
 from tests.e2e.clipped_text import format_rows, scan
 from tests.handdrawn_fixtures import paper_sheet_photos
 from tests.test_import_mosaic import encode, relief_map
+from tests.test_import_mosaic_paper import patterned_sheet_photo
 
 pytestmark = pytest.mark.e2e
 
@@ -41,7 +42,7 @@ def test_two_overlapping_files_become_one_map(atlas_page, tmp_path, viewport):
 
     button = page.locator("#btn-import-mosaic")
     button.scroll_into_view_if_needed()
-    with page.expect_response("**/api/import-workshop/mosaic", timeout=60_000) as matched:
+    with page.expect_response(lambda response: response.url.endswith("/api/import-workshop/mosaic") and response.request.post_data_json.get("step") == "match", timeout=60_000) as matched:
         with page.expect_file_chooser() as chooser:
             button.click()
         chooser.value.set_files([str(p) for p in paths])
@@ -125,14 +126,14 @@ def test_photographed_paper_sheets_are_read_sheet_by_sheet_and_can_be_traced(
         page.get_by_role("button", name="Writing and world building").click()
     page.locator('.create-route-segment[data-create-segment="own"]').click()
     paths = []
-    for photo in paper_sheet_photos():
+    for photo in [patterned_sheet_photo(), *paper_sheet_photos()[1:]]:
         path = tmp_path / photo["name"]
         path.write_bytes(photo["jpeg"])
         paths.append(path)
 
     button = page.locator("#btn-import-mosaic")
     button.scroll_into_view_if_needed()
-    with page.expect_response("**/api/import-workshop/mosaic", timeout=60_000) as matched:
+    with page.expect_response(lambda response: response.url.endswith("/api/import-workshop/mosaic") and response.request.post_data_json.get("step") == "match", timeout=60_000) as matched:
         with page.expect_file_chooser() as chooser:
             button.click()
         chooser.value.set_files([str(p) for p in paths])
@@ -141,11 +142,21 @@ def test_photographed_paper_sheets_are_read_sheet_by_sheet_and_can_be_traced(
     window = page.locator("#import-mosaic")
     expect(window).to_be_visible()
     expect(window.locator("[data-mosaic-trim]")).to_be_checked()
+    # Display copies remove the cloth, while source bytes and source-pixel
+    # dimensions remain available for matching and saved arrangements.
+    assert page.evaluate("""() => importMosaicDomain.sections.every(section => {
+      const canvas = document.createElement('canvas');
+      canvas.width = section.image.naturalWidth; canvas.height = section.image.naturalHeight;
+      const context = canvas.getContext('2d'); context.drawImage(section.image, 0, 0);
+      return section.data_url.startsWith('data:image/jpeg') && section.paper_sheet
+        && context.getImageData(0, 0, 1, 1).data[3] === 0;
+    })""")
     window.locator("[data-mosaic-grid] summary").click()
     window.locator("[data-mosaic-grid-rows]").fill("1")
     window.locator("[data-mosaic-grid-columns]").fill("3")
     window.locator("[data-mosaic-grid-apply]").click()
     expect(window.locator('[data-mosaic-method="grid"]')).to_have_count(3)
+    page.screenshot(path=str(SHOTS / f"paper-sheets-arrangement-{viewport['name']}.png"))
     # The margins choice now names the table too, and every word of it shows.
     expect(window.locator("label:has([data-mosaic-trim])")).to_contain_text("the table around paper")
     clipped = [row for row in scan(page) if "mosaic" in row["selector"] or "table around" in row["text"]]
@@ -206,6 +217,8 @@ def test_photographed_paper_sheets_are_read_sheet_by_sheet_and_can_be_traced(
     with page.expect_response("**/api/import-workshop/inspect", timeout=90_000) as traced:
         use.click()
     corrected = traced.value.json()
+    assert corrected["mosaic"]["gaps"] == "unknown"
+    assert corrected["mosaic"]["known_share"] < .9
     assert abs(corrected["after"]["land_share"] - review["after"]["land_share"]) < 0.03
     page.locator("#import-viewer-close").click()
     page.locator("#import-viewer").wait_for(state="hidden")

@@ -407,6 +407,41 @@ def trim_section(rgba: np.ndarray) -> Tuple[np.ndarray, Optional[Dict[str, Any]]
     return trim_margins(rgba)[0], None
 
 
+def prepared_sections(sections, *, trim=True):
+    """Display copies in the original pixel plane; originals stay in the recipe."""
+    rows = []
+    for section in sections:
+        image = _open(section["data"], section["name"])
+        rgba = np.asarray(image)
+        sheet = None
+        if trim:
+            rgba, sheet = trim_section(rgba)
+        stream = io.BytesIO()
+        preview = Image.fromarray(rgba)
+        preview.thumbnail((MATCH_SIDE, MATCH_SIDE), Image.Resampling.LANCZOS)
+        preview.save(stream, format="PNG")
+        rows.append({"width": image.width, "height": image.height,
+                     "preview_data_url": data_url(stream.getvalue()),
+                     "paper_sheet": sheet})
+    return {"sections": rows}
+
+
+def preserve_traced_gaps(source: bytes, traced: bytes) -> bytes:
+    """Keep the source coverage and gap decision on a hand-traced mask."""
+    with Image.open(io.BytesIO(source)) as original:
+        marker = read_marker(original.info)
+        if not marker:
+            raise ValueError("The trace source is not a combined map")
+        alpha = ImageOps.exif_transpose(original).convert("RGBA").getchannel("A")
+    mask = _open(traced, "traced.png")
+    mask.putalpha(alpha.resize(mask.size, Image.Resampling.NEAREST))
+    info = PngInfo()
+    info.add_text(MOSAIC_PNG_KEY, json.dumps(marker, separators=(",", ":")))
+    stream = io.BytesIO()
+    mask.save(stream, format="PNG", pnginfo=info)
+    return stream.getvalue()
+
+
 def _size(data: bytes, name: str) -> Tuple[int, int]:
     try:
         with Image.open(io.BytesIO(data)) as image:
@@ -928,15 +963,16 @@ def build_mosaic(sections: Sequence[Mapping[str, Any]], *,
     sheets: List[Optional[Dict[str, Any]]] = []
     for section, size, matrix, s in zip(chosen, sizes, matrices, own_scale):
         image = _open(section["data"], section["name"])
+        sheet = None
+        if trim:
+            rgba, sheet = trim_section(np.asarray(image))
+            image = Image.fromarray(rgba)
         factor = min(1.0, scale * s)
         if factor < 0.999:
             image = image.resize((max(1, round(size[0] * factor)), max(1, round(size[1] * factor))),
                                  Image.Resampling.LANCZOS)
         rgba = np.asarray(image)
         del image
-        sheet = None
-        if trim:
-            rgba, sheet = trim_section(rgba)
         sheets.append(sheet)
         factor_x = rgba.shape[1] / size[0]
         factor_y = rgba.shape[0] / size[1]

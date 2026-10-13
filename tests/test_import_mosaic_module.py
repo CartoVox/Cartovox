@@ -125,3 +125,49 @@ def test_a_combined_map_reaches_the_workshop_as_one_upload():
     assert result["inspect"] == {"url": "/api/import-workshop/inspect", "complete": True,
                                  "filename": "combined-map.png"}
     assert result["several"] is True and result["opened"] == 2
+
+
+def test_delayed_preparation_never_replaces_reordered_closed_or_newer_previews():
+    result = _node("""
+      (async () => {
+        const modal={innerHTML:'',classList:{add(){},remove(){}},setAttribute(){},
+          querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){},removeEventListener(){}};
+        class Image { set src(value){this.value=value;this.naturalWidth=100;this.naturalHeight=80;
+          queueMicrotask(()=>this.onload?.());} }
+        let delayed=false;const requests=[];
+        const controller=M.create({document:{getElementById:id=>id==='import-mosaic'?modal:null},Image,
+          window:{},fetch:async(_url,options)=>{
+            const body=JSON.parse(options.body);
+            if(delayed) return await new Promise(resolve=>requests.push(resolve));
+            return {ok:true,json:async()=>({sections:body.sections.map(s=>({width:100,height:80,
+              preview_data_url:s.data_url+'-initial'}))})};
+          }});
+        await controller.open({arrangement:{sections:[{name:'a',data_url:'data:a'}, {name:'b',data_url:'data:b'}]}});
+        delayed=true;
+        const response=label=>({ok:true,json:async()=>({sections:[
+          {preview_data_url:label+'-a'}, {preview_data_url:label+'-b'}]})});
+        const reorder=controller.refreshPreparedSections(false);
+        controller.sections.reverse();requests.shift()(response('wrong'));
+        const reordered=await reorder;
+        const removal=controller.refreshPreparedSections(true);
+        const removedSection=controller.sections.pop();requests.shift()(response('removed'));
+        const removed=await removal;controller.sections.push(removedSection);
+        const first=controller.refreshPreparedSections(true);
+        const second=controller.refreshPreparedSections(false);
+        const old=requests.shift(),fresh=requests.shift();fresh(response('fresh'));
+        const latest=await second;old(response('old'));const older=await first;
+        const displayed=controller.sections.map(s=>s.image.value);
+        const closing=controller.refreshPreparedSections(true);controller.close();
+        requests.shift()(response('closed'));const closed=await closing;
+        const final=controller.sections.map(s=>s.image.value);
+        const staleOpen=controller.open({arrangement:{sections:[{name:'old',data_url:'data:old'}]}});
+        const pendingOpen=requests.shift();controller.close();delayed=false;
+        await controller.open({arrangement:{sections:[{name:'new',data_url:'data:new'}]}});
+        pendingOpen(response('old-open'));const oldOpening=await staleOpen;
+        console.log(JSON.stringify({reordered,removed,latest,older,displayed,closed,
+          final,oldOpening,newNames:controller.sections.map(s=>s.name)}));
+      })().catch(error=>{console.error(error);process.exitCode=1;});
+    """)
+    assert result == {'reordered': False, 'removed': False, 'latest': True, 'older': False,
+                      'displayed': ['fresh-a', 'fresh-b'], 'closed': False,
+                      'final': ['fresh-a', 'fresh-b'], 'oldOpening': False, 'newNames': ['new']}
