@@ -55,7 +55,7 @@ from .measurements import LAND_BASIS as MEASURED_LAND_BASIS
 from .population import LABOUR_YIELD, reference_population
 from .history_reach import ROAD_DISCOUNT, graph as reach_graph, shortest_paths, distance_text as reach_text
 
-ENGINE_VERSION = 13
+ENGINE_VERSION = 14
 TEMPOS = {"calm": 0.6, "steady": 1.0, "turbulent": 1.6}
 TEMPO_LABELS = {"calm": "Calm", "steady": "Steady", "turbulent": "Turbulent"}
 SPAN_MIN, SPAN_MAX = 100, 600
@@ -2093,16 +2093,20 @@ class Engine:
                     self._pin_hit(pin, None, self._pin_text(pin))
                     continue
                 self._end_town(town, year, "abandoned")
-                shocks = self._town_shocks(owner, p, year)
+                shock_records = self._town_shock_records(owner, p, year)[-3:]
+                shocks = [text for _, text, _ in shock_records]
+                local_wars = [event_id for _, _, event_id in shock_records if event_id is not None]
                 self.events.append(ev.make_event(
                     year=year, kind="town_abandoned", title=f"{town['name']} is abandoned", subject=town["id"],
                     participants=[realm["name"], town["name"]], realms=[realm["id"]],
                     causes=[ev.cause("Emptying", f"The country around {town['name']} had fallen to "
                                                  f"{ev.pct(emptied)} of its peak population"
-                                                 + (f", after {', '.join(shocks[-3:])}" if shocks else "") + ".",
-                                     "parcel population"), self._ground_cause(np.asarray([p]))],
+                                                 + (f", after {', '.join(shocks)}" if shocks else "") + ".",
+                                     "parcel population; recorded local war parcel transfers (local_war_events)"
+                                     if local_wars else "parcel population"), self._ground_cause(np.asarray([p]))],
                     geometry=ev.point_geometry(town["lon"], town["lat"]), settlements=[town["id"]],
-                    ends=[town["name"]]))
+                    ends=[town["name"]],
+                    extra={"local_war_events": local_wars} if local_wars else None))
 
     def _growth_base(self, town: Mapping[str, Any], p: int) -> float:
         """The country's people a town's growth is measured from.
@@ -2127,7 +2131,11 @@ class Engine:
                 f"there in {founded}, settlers included, to {now}.")
 
     def _town_shocks(self, r: int, p: int, year: int) -> List[str]:
-        """The realm's recent famines, plagues and lost wars that bear on parcel ``p``.
+        """Recent famines, plagues and recorded war losses local to parcel ``p``."""
+        return [text for _, text, _ in self._town_shock_records(r, p, year)]
+
+    def _town_shock_records(self, r: int, p: int, year: int) -> List[Tuple[int, str, Optional[str]]]:
+        """Local shock descriptions with the identity of any war they cite.
 
         A famine is the town's only where it was a famine in the town's own
         province: where a year of it killed :data:`FAMINE_LOCAL_SHARE` of the
@@ -2142,13 +2150,43 @@ class Engine:
         to a quarter of a named town's own country. A lean year, under that
         share in every province, is never one. A plague is the town's only
         if the province was the realm's when it struck.
+
+        A realm's defeat elsewhere does not directly empty this province.
+        A war belongs here only where its recorded parcel transfer names
+        this province, its loser and its winner: the fight reduces the
+        population of the taken parcels. That local loss stays with the
+        ground after ownership changes. Describe the taking of the province,
+        not a defeat of the town or its present realm. Read one record per
+        actual war event, never the realm's potentially repeated loss notes.
+        An authored realm-end transfer is political, with no combat loss;
+        its explicit origin marker excludes it. Protective notes on an
+        actual fight do not exclude that fight. Unknown subjects and missing
+        event identities are not evidence, and repeated raw event IDs are
+        cited only once.
+        This is recorded scenario context, not proof that war caused the
+        town's later abandonment.
         """
         realm = self.realms[r]
         hungry = {event["year"] for event in self.events if event["kind"] == "famine"
                   and event["realms"] == [realm["id"]] and p in event["famine_parcels"]}
-        return [text for y, kind, text in realm["notes"] if y >= year - 30
-                and kind in {"famine", "plague", "war_lost"} and (kind != "famine" or y in hungry)
-                and (kind != "plague" or self._owner_before(p, y) == r)]
+        records = [(y, text, None) for y, kind, text in realm["notes"] if year - 30 <= y <= year
+                   and kind in {"famine", "plague"} and (kind != "famine" or y in hungry)
+                   and (kind != "plague" or self._owner_before(p, y) == r)]
+        names = {row["id"]: row["name"] for row in self.realms}
+        seen_wars: Set[str] = set()
+        for event in self.events:
+            winner, loser = event.get("winner"), event.get("loser")
+            event_id = event.get("id")
+            if (event["kind"] not in {"conquest", "annexation"} or not year - 30 <= event["year"] <= year
+                    or event.get("transfer_origin") == "authored_realm_end"
+                    or winner not in names or loser not in names or winner == loser
+                    or not isinstance(event_id, str) or not event_id or event_id in seen_wars
+                    or [p, loser, winner] not in event.get("parcels", [])):
+                continue
+            seen_wars.add(event_id)
+            text = f"the taking of this province by {names[winner]} in year {event['year']}"
+            records.append((event["year"], text, event_id))
+        return sorted(records, key=lambda row: row[0])
 
     def _owner_before(self, p: int, year: int) -> int:
         """Which realm held parcel ``p`` as ``year`` began, from the run's change log."""
@@ -2200,7 +2238,8 @@ class Engine:
                 consequence=f"{realm['name']} is no more; its ground passed to its strongest neighbour, {W['name']}.",
                 geometry=ev.area_geometry(self.g.labels, parcels),
                 parcels=[[int(p), realm["id"], W["id"]] for p in parcels], pins=[note],
-                extra={"winner": W["id"], "loser": realm["id"]})
+                extra={"winner": W["id"], "loser": realm["id"],
+                       "transfer_origin": "authored_realm_end"})
         else:
             # No neighbour to take it: it falls apart into its peoples' own lands.
             self.transfer(parcels, -1, year)

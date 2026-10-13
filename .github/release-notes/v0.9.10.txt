@@ -4,6 +4,14 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Abandoned towns cite local war events.** New Living History runs use
+  recorded transfers in the town's own province, with exact event IDs, rather
+  than its realm's remote defeat notes. Repeated notes do not duplicate a war;
+  distinct actual wars remain distinct. Pinned political annexations are kept
+  separate from combat. Numerical state and war outcomes stay unchanged in six
+  paired production histories. Engine 14 requires a fresh run for corrected
+  explanations; old completed histories remain readable.
+
 - **More browser checks wait for real map readiness.** Five sleeps in map-aid
   and fresh-world-opening journeys now observe completed images, detail and
   geometry. Library reopening also checks its actual response and home map,
