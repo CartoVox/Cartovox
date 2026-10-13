@@ -39,9 +39,11 @@ from desktop.build.release_checksums import (
 )
 from desktop.build.release_evidence import (
     artifact_policy,
+    EvidenceError,
     build_candidate_manifest,
     candidate_manifest_path,
     write_candidate_manifest,
+    source_gate_waiver_path,
 )
 from desktop.version import APP_VERSION, RELEASE_NAME, installer_stem
 
@@ -65,6 +67,8 @@ class ReleaseState:
     status: str
     started_at: str
     updated_at: str
+    # Missing on legacy schema-2 states means unknown, never a past gate pass.
+    source_gate: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -253,6 +257,8 @@ def load_release_state(context: ReleaseContext) -> ReleaseState | None:
         state = ReleaseState(**payload)
     except TypeError as exc:
         raise ReleaseError(f"Unreadable release state: {context.state_file}") from exc
+    if state.source_gate is not None and not isinstance(state.source_gate, dict):
+        raise ReleaseError(f"Unreadable source gate state: {context.state_file}")
     for expected, actual, label in (
         (context.version, state.version, "version"),
         (context.tag, state.tag, "tag"),
@@ -298,6 +304,7 @@ def prepare_release_notes(
     source_commit: str,
     *,
     persist: bool = True,
+    certification: dict | None = None,
 ) -> Path:
     source = release_notes_source(context)
     if not persist:
@@ -306,6 +313,13 @@ def prepare_release_notes(
     marker = "Built from private development commit:"
     lines = [line for line in text.splitlines() if not line.startswith(marker)]
     rendered = "\n".join(lines).rstrip()
+    if certification and "source_full" in certification.get("waived_gates", []):
+        waiver = certification["gates"]["source_full"]["owner_waiver"]
+        rendered += ("\n\nCertification: full source gate waived by the owner; full "
+                     "certification remains incomplete. All other required candidate "
+                     "evidence passed.\n"
+                     f"Owner: {waiver['owner']}\nReason: {waiver['reason']}\n"
+                     f"Authorization reference: {waiver['authorization_reference']}\n")
     rendered += f"\n\n{marker} {source_commit}\n"
     context.release_dir.mkdir(parents=True, exist_ok=True)
     context.notes_file.write_text(rendered, encoding="utf-8")
@@ -328,8 +342,17 @@ def start_release(
     runner: Runner,
     *,
     skip_tests: bool,
+    waiver_owner: str | None = None,
+    waiver_reason: str | None = None,
+    waiver_reference: str | None = None,
 ) -> ReleaseState:
     """Open a release on the tagged main checkout: gate it, record it, render notes."""
+    provenance = (waiver_owner, waiver_reason, waiver_reference)
+    if skip_tests and not all(isinstance(value, str) and value.strip() for value in provenance):
+        raise ReleaseError("--skip-tests requires explicit --waiver-owner, "
+                           "--waiver-reason and --waiver-reference authorization")
+    if not skip_tests and any(value is not None for value in provenance):
+        raise ReleaseError("Owner waiver options require --skip-tests")
     source_commit = validate_source_checkout(
         context,
         runner,
@@ -337,11 +360,30 @@ def start_release(
         require_head_at_tag=True,
         require_synced=True,
     )
-    if not skip_tests:
-        run_release_tests(runner)
     state = ensure_release_state(
         context, source_commit, persist=not runner.dry_run
     )
+    if skip_tests:
+        source_tree = _git_output(runner, "rev-parse", "HEAD^{tree}")
+        if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", source_tree):
+            raise ReleaseError("Cannot bind source gate waiver to a valid Git tree")
+        waiver = {
+            "schema_version": 1, "kind": "cartovox-source-full-owner-waiver",
+            "version": context.version, "gate": "source_full",
+            "source": {"commit": source_commit, "tree": source_tree, "dirty": False},
+            "owner": waiver_owner.strip(), "reason": waiver_reason.strip(),
+            "authorization_reference": waiver_reference.strip(), "recorded_at": _timestamp(),
+        }
+        state.source_gate = {"status": "waiver-planned" if runner.dry_run else "waived",
+                             "owner_waiver": waiver}
+        if not runner.dry_run:
+            # Resolve relative to this release context, including isolated tests.
+            write_candidate_manifest(context.release_dir / "evidence" /
+                                     source_gate_waiver_path(context.version).name, waiver)
+    else:
+        run_release_tests(runner)
+        state.source_gate = {"status": "planned" if runner.dry_run else "run-completed",
+                             "report": "out/release-gate/release-start.json"}
     prepare_release_notes(
         context, source_commit, persist=not runner.dry_run
     )
@@ -492,13 +534,17 @@ def staged_installer_assets(context: ReleaseContext) -> list[Path]:
     )
 
 
-def require_candidate_certificate(context: ReleaseContext) -> dict:
-    """Refuse publication unless every mandatory proof belongs to this source."""
+def require_candidate_certificate(context: ReleaseContext, *, for_checksums: bool = False,
+                                  persist: bool = True) -> dict:
+    """Require complete evidence, or a source-only waiver for checksums."""
     manifest = build_candidate_manifest(context.version, root=ROOT)
     output = candidate_manifest_path(ROOT, context.version)
-    write_candidate_manifest(output, manifest)
-    if not manifest["complete"]:
-        missing = ", ".join(manifest["missing_or_failed"])
+    if persist:
+        write_candidate_manifest(output, manifest)
+    eligible = manifest["complete"] or (for_checksums and manifest.get("checksums_eligible") is True)
+    if not eligible:
+        missing = ", ".join(manifest.get("checksum_blockers", manifest["missing_or_failed"])
+                            if for_checksums else manifest["missing_or_failed"])
         raise ReleaseError(
             f"Candidate certificate is incomplete ({missing}). Review {output}"
         )
@@ -512,8 +558,9 @@ def write_release_checksums(
     """Write and verify SHA256SUMS.txt over the included staged installers.
 
     The manifest is what testers check a download against, so it is written
-    only for a certified candidate whose required installers are all staged, and
-    read back against the files before anything is announced.
+    only when all required proofs pass or only the full source gate carries a
+    valid owner waiver. Required installers must be staged and the checksums
+    are read back against the files before anything is announced.
     """
     source_commit = validate_source_checkout(
         context,
@@ -522,7 +569,8 @@ def write_release_checksums(
         require_head_at_tag=False,
         require_synced=False,
     )
-    require_candidate_certificate(context)
+    certificate = require_candidate_certificate(context, for_checksums=True,
+                                                persist=not runner.dry_run)
     state = ensure_release_state(
         context, source_commit, persist=not runner.dry_run
     )
@@ -538,13 +586,14 @@ def write_release_checksums(
     if runner.dry_run:
         print("Would write and verify", manifest)
         return manifest
-    prepare_release_notes(context, source_commit, persist=True)
+    prepare_release_notes(context, source_commit, persist=True, certification=certificate)
     manifest = write_manifest(context.asset_dir, installers)
     try:
         verify_manifest(context.asset_dir, installers)
     except RuntimeError as exc:
         raise ReleaseError(str(exc)) from exc
-    state.status = "ready-to-share"
+    state.status = ("ready-to-share-with-source-waiver"
+                    if "source_full" in certificate.get("waived_gates", []) else "ready-to-share")
     write_release_state(context, state)
     return manifest
 
@@ -553,6 +602,7 @@ def print_status(context: ReleaseContext, runner: Runner) -> None:
     state = load_release_state(context)
     print(f"CartoVox {context.version} ({context.tag})")
     print(f"Local state: {state.status if state else 'not started'}")
+    print(f"Source gate start record: {(state.source_gate or {}).get('status', 'unknown') if state else 'unknown'}")
     local_names = {path.name for path in staged_installer_assets(context)}
     policy = artifact_policy(ROOT, context.version)
     for row in policy['platform_waivers']:
@@ -576,6 +626,9 @@ def build_parser() -> argparse.ArgumentParser:
     start = subparsers.add_parser(
         "start", help="gate the tagged main checkout and open the local release")
     start.add_argument("--skip-tests", action="store_true")
+    start.add_argument("--waiver-owner", help="owner explicitly authorizing this source-gate waiver")
+    start.add_argument("--waiver-reason", help="reason for waiving this full source gate")
+    start.add_argument("--waiver-reference", help="reference to the owner's explicit authorization")
 
     build = subparsers.add_parser("build", help="build and stage this host platform")
     build.add_argument("--portable", action="store_true")
@@ -622,6 +675,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 context,
                 runner,
                 skip_tests=args.skip_tests,
+                waiver_owner=args.waiver_owner,
+                waiver_reason=args.waiver_reason,
+                waiver_reference=args.waiver_reference,
             )
             print(f"Release {context.tag} started locally ({state.status}); "
                   f"notes at {context.notes_file}")
@@ -664,21 +720,29 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.command == "certify":
             manifest = build_candidate_manifest(context.version, root=ROOT)
             output = candidate_manifest_path(ROOT, context.version)
-            write_candidate_manifest(output, manifest)
+            if not runner.dry_run:
+                write_candidate_manifest(output, manifest)
             state = "COMPLETE" if manifest["complete"] else "INCOMPLETE"
             print(f"{state}: CartoVox {context.version} candidate evidence")
+            print("Checksum eligibility:", "eligible" if manifest.get("checksums_eligible", manifest["complete"])
+                  else "blocked")
+            for gate in manifest.get("waived_gates", []):
+                print(f"  - {gate}: waived by the owner; not passed")
             for item in manifest["missing_or_failed"]:
                 print(f"  - {item}")
-            print("Manifest:", output)
+            print("Would write manifest:" if runner.dry_run else "Manifest:", output)
             if not manifest["complete"] and not args.allow_incomplete:
                 return 1
         elif args.command == "checksums":
             manifest = write_release_checksums(context, runner)
             print("Checksums:", manifest)
-            print("Share the four installers and this file on Discord.")
+            print("Share the included installers, release notes, candidate manifest and this file on Discord.")
+            state = load_release_state(context)
+            if state and state.status == "ready-to-share-with-source-waiver":
+                print("Full source gate waived by the owner; full certification remains incomplete.")
         else:  # pragma: no cover - argparse enforces the command choices.
             raise ReleaseError(f"Unsupported command: {args.command}")
-    except (ReleaseError, subprocess.CalledProcessError) as exc:
+    except (ReleaseError, EvidenceError, subprocess.CalledProcessError) as exc:
         print(f"release error: {exc}", file=sys.stderr)
         return 1
     return 0

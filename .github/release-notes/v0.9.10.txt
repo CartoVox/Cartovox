@@ -158,6 +158,19 @@ This note grows as the work lands.
   memory in the bounded native-grid case. Complete Full-build performance
   remains under investigation.
 
+## Release tooling
+
+- **Skipped source gates have explicit owner provenance.** Starting with
+  skipped tests requires an owner, reason and authorization reference tied
+  to the exact version, commit and tree. A waived source gate remains
+  incomplete certification and retains the observed missing or failed result.
+  Checksums become eligible only when every other required proof passes;
+  generated release notes disclose the waiver. Native installer receipts
+  require matching host, package kind and performed checks. Older status
+  labels do not substitute for evidence. Checksum/certification dry runs
+  leave release files unchanged. Local guide-video captures are ignored by Git.
+  Implementing this workflow does not waive any Delta V9 gate.
+
 ## Development validation
 
 The 13 October implementation batch passed 567 focused regression checks,

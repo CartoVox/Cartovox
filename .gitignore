@@ -236,3 +236,5 @@ services/delta-service/node_modules/
 !docs/scientific-evidence/delta-v9-saved-low-memory/*.log
 !docs/scientific-evidence/numeric-import-coastline-2026-10-13/*.md
 !docs/scientific-evidence/numeric-import-coastline-2026-10-13/*.png
+# Local guide-video captures are not release source inputs.
+/tools/guide-videos/

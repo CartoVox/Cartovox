@@ -224,7 +224,7 @@ def _gate_record(root: Path, relative: Path, *, status: str,
     return record
 
 
-def _source_gate(root: Path, source: dict) -> dict:
+def _source_gate_result(root: Path, source: dict) -> dict:
     failures = []
     for relative in SOURCE_REPORTS:
         payload, detail = _load_report(root, relative, source)
@@ -244,6 +244,43 @@ def _source_gate(root: Path, source: dict) -> dict:
         "reports": [path.as_posix() for path in SOURCE_REPORTS],
         "detail": "; ".join(failures),
     }
+
+
+def source_gate_waiver_path(version: str) -> Path:
+    return (Path("desktop/dist/releases") / f"v{version}" / "evidence"
+            / "source-full-owner-waiver.json")
+
+
+def _source_gate(root: Path, source: dict, version: str) -> dict:
+    observed = _source_gate_result(root, source)
+    relative = source_gate_waiver_path(version)
+    if not (root / relative).exists() and not (root / relative).is_symlink():
+        return observed
+    payload, detail = _load_report(root, relative, source)
+    try:
+        recorded_at = datetime.fromisoformat((payload or {}).get("recorded_at", ""))
+        dated = recorded_at.tzinfo is not None
+    except (TypeError, ValueError):
+        dated = False
+    valid = (payload is not None
+             and dated
+             and payload.get("schema_version") == 1
+             and payload.get("kind") == "cartovox-source-full-owner-waiver"
+             and payload.get("version") == version
+             and payload.get("gate") == "source_full"
+             and all(isinstance(payload.get(key), str) and payload[key].strip()
+                     for key in ("owner", "reason", "authorization_reference", "recorded_at")))
+    if not valid:
+        return {"status": "failed", "detail": "Invalid source gate owner waiver: "
+                + (detail or "required provenance is missing"), "observed_gate": observed}
+    waiver = _gate_record(root, relative, status="waived", payload=payload)
+    waiver.update({key: payload[key] for key in
+                   ("owner", "reason", "authorization_reference", "recorded_at")})
+    if observed["status"] == "passed":
+        return {**observed, "owner_waiver": waiver}
+    return {"status": "waived", "detail": "Full source gate waived by the owner; "
+            "this is not a passing test result", "owner_waiver": waiver,
+            "observed_gate": observed}
 
 
 def _browser_gate(root: Path, source: dict) -> dict:
@@ -450,7 +487,26 @@ def _artifact_verification(root: Path, report_path: Path, artifact: dict,
         )
     recorded_artifact = payload.get("artifact") or {}
     build_record = payload.get("build_record") or {}
+    if not isinstance(recorded_artifact, dict) or not isinstance(build_record, dict):
+        return _gate_record(root, report_path, status="failed", detail="Malformed artifact receipt")
     build_source = build_record.get("source") or {}
+    if (not isinstance(build_source, dict)
+            or not isinstance(build_record.get("application") or {}, dict)
+            or not isinstance(build_record.get("builder") or {}, dict)):
+        return _gate_record(root, report_path, status="failed", detail="Malformed artifact build provenance")
+    host = payload.get("verification_host") or {}
+    verification = payload.get("verification") or {}
+    family, native_kind = (
+        (("Windows-",), "Windows installer") if artifact["name"].endswith("-Windows-Setup.exe") else
+        (("macOS-", "Darwin-"), "macOS disk image") if artifact["name"].endswith(".dmg") else
+        (("Linux-",), "Debian package") if artifact["name"].endswith(".deb") else
+        (("Linux-",), "portable Linux bundle")
+    )
+    native = (isinstance(host, dict) and isinstance(verification, dict)
+              and isinstance(host.get("platform"), str) and host["platform"].startswith(family)
+              and verification.get("kind") == native_kind
+              and isinstance(verification.get("checks"), list) and bool(verification["checks"])
+              and all(isinstance(check, str) and check.strip() for check in verification["checks"]))
     valid = (
         payload.get("kind") == "cartovox-artifact-verification"
         and payload.get("passed") is True
@@ -463,16 +519,19 @@ def _artifact_verification(root: Path, report_path: Path, artifact: dict,
         and build_source.get("dirty") is False
         and bool((build_record.get("builder") or {}).get("python"))
         and isinstance(build_record.get("dependencies"), list)
+        and native
     )
     record = _gate_record(
         root, report_path, status="passed" if valid else "failed",
         detail="" if valid else (
-            "artifact verification, digest, runtime provenance, or source does "
+            "native artifact verification, digest, runtime provenance, or source does "
             "not match the candidate"),
         payload=payload,
     )
     if valid:
         record["build_record"] = build_record
+        record["verification_host"] = host
+        record["verification"] = verification
     return record
 
 
@@ -512,7 +571,7 @@ def build_candidate_manifest(version: str, *, root: Path = ROOT,
         ),
     }
     gates = {
-        "source_full": _source_gate(root, source),
+        "source_full": _source_gate(root, source, version),
         "browser_full": _browser_gate(root, source),
     }
     for identifier, (relative, kind) in manual_gate_report_paths(version).items():
@@ -559,6 +618,9 @@ def build_candidate_manifest(version: str, *, root: Path = ROOT,
         *[f"input:{row['path']}" for row in inputs
           if row["status"] != "present"],
     ]
+    waived = [name for name, row in gates.items() if row["status"] == "waived"]
+    checksum_blockers = [item for item in missing
+                         if item != "gate:source_full" or "source_full" not in waived]
     return {
         "schema_version": SCHEMA_VERSION,
         "kind": "cartovox-release-candidate",
@@ -578,6 +640,12 @@ def build_candidate_manifest(version: str, *, root: Path = ROOT,
         "artifacts": artifacts,
         "complete": complete,
         "missing_or_failed": missing,
+        "waived_gates": waived,
+        "checksums_eligible": not checksum_blockers,
+        "checksum_blockers": checksum_blockers,
+        "certification_status": ("complete" if complete else
+                                 "owner_waived_source_gate" if not checksum_blockers
+                                 else "incomplete"),
     }
 
 
