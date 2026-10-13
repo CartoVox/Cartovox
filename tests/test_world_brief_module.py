@@ -587,3 +587,71 @@ def test_the_rules_rainfall_is_offered_with_an_apply_and_applied_only_by_the_aut
     assert result["before"] == "auto", "reading the rules changes nothing"
     assert (result["after"], result["wetness"]) == ("arid", "arid")
     assert result["touched"] == ["brief-wetness"], "an applied suggestion is the author's choice"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_explicit_planet_starter_composes_geography_and_preserves_authored_choices():
+    from world.brief import list_starter_briefs
+    result = _run_verbatim("""
+      let profile='earthlike';
+      const rows={};
+      const storage={getItem:key=>rows[key]??null,setItem(key,value){rows[key]=value;}};
+      const state={activePreset:'drowned',activeBrief:null,briefStarters:[]};
+      const fetch=async()=>({ok:true,json:async()=>({briefs:STARTERS})});
+      const make=()=>worldBrief.create({document,state,storage,fetch,planetProfile:()=>profile});
+      const controller=make();controller.init();
+      (async()=>{
+        await controller.load();
+        profile='glaciated';
+        const ice=structuredClone(controller.applyPlanetStarter());
+        const untouched=controller.state().touched;
+        profile='earthlike';
+        const earth=structuredClone(controller.applyPlanetStarter());
+        controls['brief-coasts'].value='broken';controls['brief-coasts'].emit('change');
+        profile='glaciated';
+        const authored=structuredClone(controller.applyPlanetStarter());
+        controller.dispose();state.activeBrief=null;
+        const restored=make();restored.init();await restored.load();
+        const saved=restored.state();restored.dispose();
+        process.stdout.write(JSON.stringify({ice,earth,authored,untouched,saved}));
+      })();
+    """, STARTERS=list_starter_briefs())
+    assert result['ice']['geology']['coasts'] == 'fjorded'
+    assert result['ice']['geology']['mountains'] == 'subtle'
+    assert result['ice']['climate']['temperature'] == 'auto'
+    assert result['ice']['topology']['archetype'] == 'drowned'
+    assert result['untouched'] == []
+    assert result['earth']['geology']['coasts'] == 'auto'
+    assert result['authored']['geology']['coasts'] == 'broken'
+    assert result['saved']['activeBrief']['geology']['coasts'] == 'broken'
+    assert 'brief-coasts' in result['saved']['touched']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_recipe_and_legacy_restore_infer_choices_against_the_ready_planet():
+    from world.brief import list_starter_briefs
+    result = _run_verbatim("""
+      let profile='earthlike';
+      const state={activePreset:'balanced',activeBrief:null,briefStarters:[]};
+      const rows={'fantasymap.worldBrief':JSON.stringify(STARTERS.find(r=>r.id==='ice_age').brief)};
+      // A legacy draft has no touched record; profile readiness must win the
+      // /api/briefs race before inferring ownership of its automatic fjords.
+      const controller=worldBrief.create({document,state,
+        storage:{getItem:key=>rows[key]??null,setItem:(key,value)=>rows[key]=value},
+        fetch:async()=>({ok:true,json:async()=>({briefs:STARTERS})}),
+        planetProfile:()=>profile,prepareRestore:async()=>{await Promise.resolve();profile='glaciated';}});
+      controller.init();
+      (async()=>{
+        await controller.load();
+        const initial=controller.state().touched;
+        const automatic=JSON.parse(JSON.stringify(STARTERS.find(r=>r.id==='ice_age').brief));
+        automatic.topology.archetype='balanced';state.activeBrief=automatic;controller.fill(automatic);
+        profile='earthlike';const released=JSON.parse(JSON.stringify(controller.applyPlanetStarter()));
+        profile='glaciated';automatic.geology.coasts='broken';state.activeBrief=automatic;controller.fill(automatic);
+        profile='earthlike';const authored=controller.applyPlanetStarter();
+        controller.dispose();process.stdout.write(JSON.stringify({initial,released,authored}));
+      })();
+    """, STARTERS=list_starter_briefs())
+    assert 'brief-coasts' not in result['initial']
+    assert result['released']['geology']['coasts'] == 'auto'
+    assert result['authored']['geology']['coasts'] == 'broken'

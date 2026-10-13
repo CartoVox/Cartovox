@@ -169,8 +169,9 @@
       }
 
       /** Move a validated recipe onto the Create sheet, in dependency order:
-          preset first (it decides the settings schema), then the brief and
-          the planet type (they decide where every setting starts,
+          preset first (it decides the settings schema), then the planet type
+          before the brief (so authored choices compare to its starter),
+          together they decide where every setting starts (
           world/composition.py), then the Advanced settings on top of them,
           then everything else. */
       async function apply(recipe, options = {}) {
@@ -178,8 +179,8 @@
         const applied = [];
         if (!options.stay) hooks.switchTab?.('explorer');
         hooks.syncPresetUI?.(recipe.preset);
-        if (recipe.brief) hooks.fillBrief?.(recipe.brief);
         await hooks.applyPlanetProfile?.(recipe.planet_profile || 'earthlike');
+        if (recipe.brief) hooks.fillBrief?.(recipe.brief);
         await hooks.loadSettingsSchema?.({ reset: true, values: recipe.overrides || {} });
         applied.push(`${recipe.preset} preset`);
         const count = Object.keys(recipe.overrides || {}).length;

@@ -14,6 +14,15 @@
       const doc = context.document || {};
       const state = context.state || {};
       const request = context.fetch;
+      const storage = (() => {
+        try { return context.storage || globalThis.localStorage; } catch (_error) { return null; }
+      })();
+      const PROFILE_STORE = 'fantasymap.planetProfile';
+      let restoredProfile = null;
+      try { restoredProfile = storage?.getItem(PROFILE_STORE); } catch (_error) {}
+      function saveProfile() {
+        try { storage?.setItem(PROFILE_STORE, taxonomy.profile); } catch (_error) {}
+      }
       const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
       const taxonomy = {
         catalog: null,
@@ -23,6 +32,7 @@
       const ownedListeners = [];
       let initialized = false;
       let loadPromise = null;
+      let readyPromise = null;
       let resolveVersion = 0;
       const trackWork = (task, options) => Helpers.trackWork(task, options);
 
@@ -72,8 +82,8 @@
 
       /* Whatever else is showing the current planet — today the strip's
          world-shape button — is told when it changes, rather than polling. */
-      function announce() {
-        context.onProfileChange?.(taxonomy.profile);
+      function announce(options = {}) {
+        context.onProfileChange?.(taxonomy.profile, options);
       }
 
       function renderPlanetPills() {
@@ -195,7 +205,9 @@
       }
 
       async function reset() {
+        restoredProfile = null;
         taxonomy.profile = 'earthlike';
+        saveProfile();
         renderPlanetPills();
         announce();
         await resolvePlanetComposition();
@@ -206,13 +218,15 @@
          thesis cue that named one. It goes through the same two steps a
          click does, so the card, the resolved config and the overrides the
          next generate uses are all the ones the author can see. */
-      async function select(profileId) {
+      async function select(profileId, options = {}) {
         const known = (taxonomy.catalog?.planet_profiles || [])
           .some(profile => profile.profile_id === profileId);
         if (!known) return false;
+        restoredProfile = null;
         taxonomy.profile = profileId;
+        saveProfile();
         renderPlanetPills();
-        announce();
+        announce({ applyStarter: options.applyStarter !== false });
         await resolvePlanetComposition();
         return true;
       }
@@ -232,6 +246,11 @@
           state.activePreset = 'balanced';
           context.onGeographyReset?.('balanced');
         }
+        if (!legacy && restoredProfile && taxonomy.catalog.planet_profiles
+          .some(profile => profile.profile_id === restoredProfile)) {
+          taxonomy.profile = restoredProfile;
+        }
+        restoredProfile = null;
         renderPlanetPills();
         announce();
         resolvePlanetComposition();
@@ -244,12 +263,9 @@
         listen(host, 'click', event => {
           const pill = event.target.closest?.('.pill-btn');
           if (!pill || !host.contains(pill)) return;
-          taxonomy.profile = pill.dataset.profile;
-          renderPlanetPills();
-          announce();
-          resolvePlanetComposition();
+          select(pill.dataset.profile);
         });
-        initializePlanetClassification().catch(error => {
+        readyPromise = initializePlanetClassification().catch(error => {
           const card = doc.getElementById('planet-class-card');
           if (card && initialized) card.textContent = error.message;
         });
@@ -272,6 +288,7 @@
         render: renderPlanetPills,
         dispose,
         load: loadPlanetTaxonomy,
+        ready: () => readyPromise || Promise.resolve(),
         profileForPreset: planetProfileForPreset,
         geographyIds,
         profileName: planetProfileName,

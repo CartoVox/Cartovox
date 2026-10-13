@@ -107,7 +107,7 @@
               actions.collectBrief();
             },
             // The planet type travels as itself; Earth-like when none.
-            applyPlanetProfile: profile => services.planetClassificationDomain?.select?.(profile),
+            applyPlanetProfile: profile => services.planetClassificationDomain?.select?.(profile, { applyStarter: false }),
             applyNationBrief: document => services.nationBriefDomain.replace(document),
             applyTectonicIntent: intent => services.tectonicDirectorDomain.replace(intent),
             restoreTerrainUpload: upload => services.importWorkshopDomain.restoreUpload(upload),
@@ -271,9 +271,9 @@
           if (elements.headerSeedInput) elements.headerSeedInput.value = '60613';
           services.createGenerationControlsDomain.resetPreferences();
           actions.syncPresetUI('balanced');
-          await loadSettingsSchema({ reset: true });
-          actions.applyStarterBrief('balanced', true);
           await services.planetClassificationDomain.reset();
+          actions.applyStarterBrief('balanced', true);
+          await loadSettingsSchema({ reset: true });
           services.nationBriefDomain.clear();
           services.tectonicDirectorDomain.clearAll();
           actions.clearTerrainImport();

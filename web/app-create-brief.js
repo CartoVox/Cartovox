@@ -17,7 +17,8 @@
           escapeHtml: actions.escapeHtml,
           // The strip's world shape names both decisions, so it repaints when the
           // planet half changes — from the pills, a thesis cue or a legacy preset id.
-          onProfileChange: () => {
+          onProfileChange: (_profile, options = {}) => {
+            if (options.applyStarter) services.worldBriefDomain?.applyPlanetStarter?.();
             services.createPresetsDomain?.renderComposedName?.();
             // The contract line names the planet too, so it repaints with the strip.
             actions.renderCreateContractInputs();
@@ -167,6 +168,7 @@
           // Both are applied through the control that owns them, so the override
           // count, the recipe and Reset all see them like any other change.
           settingsOverrides: () => actions.collectSettingsOverrides(),
+          prepareRestore: () => services.planetClassificationDomain.ready(),
           planetProfile: () => services.planetClassificationDomain.currentProfile(),
           applyPlanetProfile: profile => services.planetClassificationDomain.select(profile),
           applySettings: values => services.advancedSettingsDomain.applyValues(values),

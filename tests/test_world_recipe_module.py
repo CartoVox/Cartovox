@@ -139,7 +139,7 @@ def test_replicating_a_world_applies_every_input_in_dependency_order():
     result = _run(f"""
       const recipe={json.dumps(RECIPE)};
       const calls=[];const fetches=[];const announcements=[];const statuses=[];
-      const hooks=Object.fromEntries(['switchTab','syncPresetUI','setSeed','fillBrief',
+      const hooks=Object.fromEntries(['switchTab','syncPresetUI','applyPlanetProfile','setSeed','fillBrief',
         'clearTerrainImport','updateOverrideCount','renderCreateContractInputs',
         'loadCreationChecklist','restoreTerrainUpload','applyGenerationOptions']
         .map(name=>[name,(...args)=>{{calls.push([name,...args]);return true;}}]));
@@ -178,7 +178,7 @@ def test_replicating_a_world_applies_every_input_in_dependency_order():
     order = result["order"]
     # The preset decides the schema; the brief (and the planet) decide where
     # every setting starts, so they land before the settings on top of them.
-    assert order[:4] == ["switchTab", "syncPresetUI", "fillBrief", "loadSettingsSchema"], \
+    assert order[:5] == ["switchTab", "syncPresetUI", "applyPlanetProfile", "fillBrief", "loadSettingsSchema"], \
         "the preset, then the brief, before the settings that sit on them"
     assert order.index("loadSettingsSchema") < order.index("setSeed") \
         < order.index("applyNationBrief")

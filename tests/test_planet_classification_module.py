@@ -144,3 +144,62 @@ def test_app_commands_use_injected_controllers():
         ('resolvePlanetComposition', 'resolve', []),
         ('planetOverrides', 'overrides', []),
     ])
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_explicit_selection_requests_starters_but_restore_does_not():
+    result = _run("""
+      const changes=[];
+      const controller=planets.create({document:{getElementById(){return null;}},
+        onProfileChange:(profile,options)=>changes.push([profile,options]),
+        async fetch(){return {json:async()=>({planet_profiles:[
+          {profile_id:'earthlike'},{profile_id:'glaciated'}],geographies:[]})};}});
+      return (async()=>{
+        await controller.load();
+        await controller.select('glaciated');
+        await controller.select('earthlike',{applyStarter:false});
+        await controller.reset();
+        return changes;
+      })();
+    """)
+    assert result == [['glaciated', {'applyStarter': True}],
+                      ['earthlike', {'applyStarter': False}], ['earthlike', {}]]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_saved_planet_restores_without_requesting_starters_and_reset_persists_earth():
+    result = _run("""
+      const changes=[], writes=[];
+      const host={innerHTML:'',addEventListener(){},removeEventListener(){}};
+      const controller=planets.create({document:{getElementById(id){
+          return id==='planet-pills'?host:null;}},
+        state:{activePreset:'balanced'},
+        storage:{getItem:()=> 'glaciated',setItem:(key,value)=>writes.push([key,value])},
+        onProfileChange:(profile,options)=>changes.push([profile,options]),
+        async fetch(){return {json:async()=>({planet_profiles:[
+          {profile_id:'earthlike'},{profile_id:'glaciated'}],geographies:[]})};}});
+      controller.init();
+      return (async()=>{
+        await controller.load();await Promise.resolve();
+        const restored=controller.currentProfile();
+        await controller.reset();controller.dispose();
+        return {restored,changes,writes};
+      })();
+    """)
+    assert result['restored'] == 'glaciated'
+    assert result['changes'][0] == ['glaciated', {}]
+    assert result['writes'] == [['fantasymap.planetProfile', 'earthlike']]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_blocked_storage_getter_does_not_prevent_planet_selection():
+    result = _run("""
+      const context={document:{getElementById(){return null;}},
+        get storage(){throw new Error('blocked');},
+        async fetch(){return {json:async()=>({planet_profiles:[
+          {profile_id:'earthlike'},{profile_id:'glaciated'}],geographies:[]})};}};
+      const controller=planets.create(context);
+      return (async()=>{await controller.load();await controller.select('glaciated');
+        await controller.reset();return controller.currentProfile();})();
+    """)
+    assert result == 'earthlike'

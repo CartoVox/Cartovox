@@ -28,6 +28,8 @@ import textwrap
 import unittest
 from pathlib import Path
 
+from scripts.runtime_markup import workspace_markup
+
 from conftest import code_between, strip_comments
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -153,6 +155,16 @@ STATE_OWNERSHIP = {
         "tectonic-director.js", RETAIN, "authored tectonic intent"),
     "cartovox.tectonicIntentDraft": (
         "tectonic-director.js", RETAIN, "unsaved authored intent"),
+    "cartovox.createStep.v1": (
+        "create-workspace.js", RETAIN, "current place in the authored creation draft"),
+    "cartovox.createBriefSection.v1": (
+        "create-workspace.js", RETAIN, "current section of the authored creation draft"),
+    "cartovox.deepTimeJob.v1": (
+        "geologic-history.js", RETAIN, "reconnection to an authored history generation job"),
+    "cartovox.travelMapView": (
+        "travel.js", RETAIN, "chosen map for an authored travel draft"),
+    "fantasymap.planetProfile": (
+        "planet-classification.js", RETAIN, "planet selected for the authored brief"),
     "fantasymap.worldBrief": (
         "world-brief.js", RETAIN, "the author's brief text"),
     "fantasymap.worldBriefTouched": (
@@ -217,6 +229,7 @@ PREFIXED_STATE_OWNERSHIP = {
 
 #: Deliberately session-scoped: gone on restart, so a reset need not touch it.
 SESSION_STATE_OWNERSHIP = {
+    "cartovox.animationJobs": ("animation-exports.js", "session only", "active animation export jobs"),
     "cartovox.rollTableDrafts.v1": ("roll-tables.js", "session only",
                                   "unsaved author tables recover in this tab"),
     "cartovox.lastJob": ("generation-runner.js", "session only", ""),
@@ -248,16 +261,25 @@ def _resolve_storage_keys(kind):
                 r"['\"]([^'\"]+)['\"]", src):
             consts[match.group(1)] = match.group(2)
         for match in re.finditer(
-                r"([A-Za-z_$][\w$.]*)\.(?:getItem|setItem|removeItem)"
+                r"([A-Za-z_$][\w$.]*)(?:\?\.|\.)(?:getItem|setItem|removeItem)"
                 r"(?:\?\.)?\(\s*([^,)\s]+)", src):
             receiver, token = match.group(1), match.group(2).strip()
-            is_session = receiver.split(".")[-1] == "sessionStorage"
+            alias = receiver.split(".")[-1]
+            session_alias = re.search(
+                rf"(?:const|let|var)\s+{re.escape(alias)}\s*=\s*[^;]*sessionStorage", src)
+            is_session = alias == "sessionStorage" or bool(session_alias)
             if (kind == "sessionStorage") != is_session:
                 continue
             if token[:1] in "'\"":
-                found[token.strip("'\"")] = path.name
+                key = token.strip("'\"")
+                # Supplemental optional accesses do not replace a previously
+                # discovered canonical owner in another module.
+                if receiver + "?." not in match.group(0) or key not in found:
+                    found[key] = path.name
             elif token in consts:
-                found[consts[token]] = path.name
+                key = consts[token]
+                if receiver + "?." not in match.group(0) or key not in found:
+                    found[key] = path.name
             else:
                 dynamic.append((token, path.name))
     return found, dynamic
@@ -310,7 +332,7 @@ class StateOwnershipTests(unittest.TestCase):
         # not be able to delete a brief, an intent draft, or unsaved edits.
         protected = {
             "cartovox.nationBrief", "cartovox.tectonicIntent",
-            "cartovox.tectonicIntentDraft", "fantasymap.worldBrief",
+            "cartovox.tectonicIntentDraft", "fantasymap.worldBrief", "fantasymap.planetProfile",
             "fantasymap.candidateWorkspace",
         }
         for key in protected:
@@ -597,7 +619,7 @@ class FirstPaintBootstrapTests(unittest.TestCase):
         block = module[module.index("const RESET_KEYS = ["):]
         block = block[:block.index("]")]
         for protected in ("cartovox.nationBrief", "cartovox.tectonicIntent",
-                          "fantasymap.worldBrief", "fantasymap.pendingEdits",
+                          "fantasymap.worldBrief", "fantasymap.planetProfile", "fantasymap.pendingEdits",
                           "fantasymap.activeWorldId", "cartovox.playerMode"):
             self.assertNotIn(protected, block)
 
@@ -632,7 +654,7 @@ class SettingsSurfaceTests(unittest.TestCase):
     """The dialog: a global utility, not a fifth author destination."""
 
     def setUp(self):
-        self.index = (WEB / "index.html").read_text(encoding="utf-8")
+        self.index = workspace_markup(ROOT)
         self.module = (WEB / "app-settings.js").read_text(encoding="utf-8")
         self.css = (WEB / "app-settings.css").read_text(encoding="utf-8")
         start = self.index.index('<aside id="app-settings"')
@@ -720,7 +742,7 @@ class WorkspaceAndCreationDefaultsTests(unittest.TestCase):
     """Phase 4: adapters, not second copies."""
 
     def setUp(self):
-        self.index = (WEB / "index.html").read_text(encoding="utf-8")
+        self.index = workspace_markup(ROOT)
         self.module = (WEB / "app-settings.js").read_text(encoding="utf-8")
         self.shell = (WEB / "dashboard-shell.js").read_text(encoding="utf-8")
 
@@ -804,7 +826,7 @@ class DataPrivacyAndSupportTests(unittest.TestCase):
     """Phase 5: one support panel, an honest browser mode, and a version."""
 
     def setUp(self):
-        self.index = (WEB / "index.html").read_text(encoding="utf-8")
+        self.index = workspace_markup(ROOT)
         self.module = (WEB / "app-settings.js").read_text(encoding="utf-8")
         self.app = (WEB / "app.js").read_text(encoding="utf-8")
         self.studio = (ROOT / "studio.py").read_text(encoding="utf-8")

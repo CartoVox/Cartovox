@@ -80,3 +80,30 @@ def test_a_new_land_shape_brings_its_own_values_and_keeps_the_authors(atlas_page
     if drowned["climate"]["wetness"] != "lush":
         note.filter(has_text="Your own Rainfall (Lush) stays as you set it.").wait_for(
             state="visible")
+
+
+def test_planet_selection_applies_only_unset_starters_and_rebases_advanced(atlas_page):
+    page = _describe(atlas_page)
+    page.locator('#brief-tab-planet').click()
+    page.locator('#planet-pills [data-profile="glaciated"]').click()
+    page.wait_for_function("state.activeBrief.geology.coasts === 'fjorded'")
+    assert page.locator('#brief-temperature').input_value() == 'auto'
+    page.wait_for_function("state.settingsBaseline.equator_sst_c === 22")
+    page.locator('#brief-tab-land').click()
+    page.locator('#brief-coasts').select_option('broken')
+    page.locator('#brief-tab-planet').click()
+    page.locator('#planet-pills [data-profile="tropical"]').click()
+    page.wait_for_function("state.settingsBaseline.equator_sst_c === 32")
+    assert page.locator('#brief-coasts').input_value() == 'broken'
+    assert page.locator('#brief-temperature').input_value() == 'auto'
+    atlas_page.reload()
+    page = _describe(atlas_page)
+    assert page.locator('#brief-coasts').input_value() == 'broken'
+    page.wait_for_function("planetClassificationDomain.currentProfile() === 'tropical'")
+    # A fresh reset must compose its starter after the planet returns to Earth.
+    page.locator('#brief-tab-planet').click()
+    page.locator('#planet-pills [data-profile="glaciated"]').click()
+    page.locator('#btn-reset-create-defaults').click()
+    page.get_by_role('button', name='Reset Create inputs', exact=True).click()
+    page.wait_for_function("planetClassificationDomain.currentProfile() === 'earthlike' && state.activeBrief.geology.coasts === 'auto'")
+    page.wait_for_function("state.settingsBaseline.equator_sst_c === 29.5")

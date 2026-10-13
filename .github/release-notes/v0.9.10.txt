@@ -349,6 +349,13 @@ This note grows as the work lands.
 
 ## Generation
 
+- **Planet choices bring their starter descriptions.** Choosing a planet
+  updates untouched description choices alongside its Advanced starting values;
+  your own choices, words, rules and tongues stay intact. Ice age brings its
+  fjorded coasts without applying its temperature twice. Reload restores the
+  selected planet, recipes use their own planet before interpreting choices,
+  and **Reset all** starts from Earth-like and Balanced. Storage-blocked tabs
+  remain usable; saving the profile across reload requires browser storage.
 - **See the seed that found your shortlist.** Candidates shows the recorded
   search seed, including fresh repeat searches and sets restored from Recent
   searches or after reload. Choosing a world keeps its own Build seed separate.

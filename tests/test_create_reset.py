@@ -32,8 +32,9 @@ def test_reset_is_visible_outside_advanced_and_covers_every_pending_input():
     assert result['seed'] == '60613' and result['saved'] == [{'id': 'keep'}]
     assert result['calls'] == [
         ['createGenerationControlsDomain', 'resetPreferences'], ['syncPresetUI', 'balanced'],
+        ['planetClassificationDomain', 'reset'], ['applyStarterBrief', 'balanced', True],
         ['advancedSettingsDomain', 'loadSettingsSchema', {'reset': True}], ['celestialSettingsDomain', 'syncFromState'],
-        ['applyStarterBrief', 'balanced', True], ['planetClassificationDomain', 'reset'], ['nations'], ['intent'],
+        ['nations'], ['intent'],
         ['clearTerrainImport'], ['worldCanvasDomain', 'clearDraft'], ['clearDomesticationIntent'],
         ['generationRecipesDomain', 'forgetSettingsDraft'],
         ['generationRecipesDomain', 'setRecipeStatus', 'All pending Create inputs returned to built-in defaults.'],
@@ -53,3 +54,22 @@ def test_advanced_draft_status_is_visible_and_immediate_close_is_guarded():
     assert "add(win, 'pagehide', flushSettingsDraft)" in recipes
     assert "doc.visibilityState === 'hidden'" in recipes
     assert "Recovered ${count} Advanced change" in recipes
+
+
+def test_reset_clears_old_planet_before_brief_starter_and_advanced_baseline():
+    result = run_app_section('create-settings', """
+      let profile='glaciated';const result={};
+      document.getElementById=()=>null;
+      actions.requestConfirmation=async()=>true;actions.trackWork=work=>work();
+      Object.setPrototypeOf(actions,new Proxy({}, {get:()=>()=>{}}));
+      Object.setPrototypeOf(services,new Proxy({}, {get:()=>new Proxy({}, {get:()=>()=>{}})}));
+      services.planetClassificationDomain={reset:async()=>{profile='earthlike';}};
+      services.nationBriefDomain={payload:()=>({realms:[]}),clear:()=>{}};
+      services.tectonicDirectorDomain={payload:()=>null,clearAll:()=>{}};
+      actions.applyStarterBrief=()=>{result.briefCoasts=profile==='glaciated'?'fjorded':'auto';};
+      services.advancedSettingsDomain={loadSettingsSchema:async()=>{
+        result.baselineProfile=profile;result.baselineCoasts=result.briefCoasts;}};
+      await section.resetAllCreateInputs();return result;
+    """)
+    assert result == {'briefCoasts': 'auto', 'baselineProfile': 'earthlike',
+                      'baselineCoasts': 'auto'}

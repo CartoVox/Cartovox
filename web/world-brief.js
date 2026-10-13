@@ -225,7 +225,30 @@
       }
 
       function starterFor(archetype) {
-        return (state.briefStarters || []).find(item => item.id === archetype) || null;
+        const rows = state.briefStarters || [];
+        const geography = rows.find(item => item.id === archetype);
+        if (!geography) return null;
+        const planet = rows.find(item => item.planet_profile
+          === context.planetProfile?.());
+        const balanced = rows.find(item => item.id === 'balanced');
+        if (!planet || !balanced) return geography;
+        const composed = copy(geography);
+        composed.name = `${geography.name || archetype} · ${planet.name}`;
+        // Planet starters contain only additions their physical profile does
+        // not already supply. Overlay those differences, retaining the land
+        // shape's own description choices and its archetype.
+        Object.values(CONTROL_FIELDS).flat().forEach(path => {
+          const value = getPath(planet.brief, path);
+          if (value !== undefined && comparable(path, value)
+            !== comparable(path, getPath(balanced.brief, path))) {
+            setPath(composed.brief, path, value);
+          }
+        });
+        return composed;
+      }
+
+      function applyPlanetStarter() {
+        return applyStarter(state.activePreset || 'balanced', false);
       }
 
       /* A brief that arrives whole — an autosave from before this record was
@@ -512,8 +535,7 @@
       }
 
       function applyStarter(archetype, overwriteCreativeFields = true) {
-        const starter = (state.briefStarters || [])
-          .find(item => item.id === archetype);
+        const starter = starterFor(archetype);
         if (!starter) {
           state.activeBrief = state.activeBrief || { topology: { archetype } };
           state.activeBrief.topology = Object.assign(
@@ -680,6 +702,8 @@
           }
           if (!initialized || version !== loadVersion) return null;
           state.briefStarters = data.briefs || [];
+          await context.prepareRestore?.();
+          if (!initialized || version !== loadVersion) return null;
           let saved = null;
           try {
             saved = storage.getItem(WORLD_BRIEF_STORE);
@@ -1426,6 +1450,7 @@
         dispose,
         load,
         applyStarter,
+        applyPlanetStarter,
         fill,
         syncFamilyRange,
         collect,
