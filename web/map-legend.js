@@ -238,7 +238,30 @@
             : `No ${noun} matches${query ? ` “${query}”` : ''}${group ? ' in this group' : ''}`)
           : `${options.length} ${noun} · type a name or a use (spice, wine, dye, wool)`;
         const domain = chosen?.domain === 'sea' ? 'sea' : 'land';
-        const legend = parameter.legend?.[domain] || {};
+        const variant = (view.dynamic?.variants || []).find(row => row.key === filter.variant)
+          || view.dynamic?.variants?.[0];
+        const comparing = key === 'species' && variant?.key !== 'suitability';
+        const secondKey = filter.parameters?.compare_species || 'none';
+        const second = options.find(row => row.key === secondKey);
+        const mixed = comparing && second && second.domain !== chosen?.domain;
+        const marineUnknown = comparing && domain === 'sea' && !mixed
+          && view.dynamic?.comparison_contract?.marine_data_available === false;
+        const legend = comparing ? {
+          gradient: variant.gradient,
+          stops: variant.key === 'difference' ? [
+            {value: -1, color: '#40004b', label: '−1: second species more suitable'},
+            {value: 0, color: '#f7f7f7', label: '0: equal suitability (including neither suitable)'},
+            {value: 1, color: '#00441b', label: '+1: first species more suitable'},
+          ] : [
+            {value: 0, color: '#919085', label: '0: at least one cannot live here'},
+            {value: 0.5, color: '#228343', label: '0.5: both at least moderately suitable'},
+            {value: 1, color: '#004529', label: '1: both suitability indices are 1'},
+          ],
+          context: [{color: '#919085', label: mixed
+            ? 'Land and sea habitats are incomparable: no cells coloured.'
+            : marineUnknown ? 'Marine habitat data unavailable; blank cells are not zero suitability.'
+            : `Only shared ${domain} habitat compared; the other domain keeps plain geography.`}],
+        } : parameter.legend?.[domain] || {};
         const stops = legend.stops || [];
         const gradient = `linear-gradient(90deg, ${(legend.gradient || []).join(', ')})`;
         const contextRows = legend.context || [];
@@ -284,12 +307,16 @@
           <section class="map-species-key" aria-label="What the colours mean">
             <div class="map-species-key-head">
               <strong>Key</strong>
-              <span>Habitat suitability, 0 to 1</span>
+              <span>${escape(comparing ? variant.label + ' · ' + variant.unit : 'Habitat suitability, 0 to 1')}</span>
               <button type="button" data-map-filter-action="collapse"
                       aria-expanded="${!collapsed}"
                       aria-label="${collapsed ? 'Show' : 'Hide'} what it needs and the plain colours">${
                         collapsed ? 'More' : 'Less'}</button>
             </div>
+            ${comparing ? `<p class="map-species-note" role="status">${escape(mixed
+              ? 'Land and sea habitats are incomparable: no cells coloured.'
+              : marineUnknown ? 'Marine habitat data unavailable; blank cells are not zero suitability.'
+              : `${chosen?.label || 'First species'} compared with ${second?.label || 'second species'} · same ${domain} habitat`)}</p>` : ''}
             <i class="map-species-ramp" style="--map-property-gradient:${escape(gradient)}"></i>
             <ol class="map-species-stops">
               ${stops.map(stop => `
@@ -384,12 +411,20 @@
                 <span>${escape(active.label)} · ${escape(active.unit || '')}</span>
               </div>
               ${browsing.map(parameter => browseParameter(parameter, filter, view)).join('')}
+              ${parameters.filter(parameter => !parameter.browse).map(parameter => `
+                <label class="map-browse-pick"><span>${escape(parameter.label)}</span>
+                  <select data-map-parameter="${escape(parameter.key)}" aria-label="${escape(parameter.label)}">
+                    ${(parameter.options || []).map(option => `<option value="${escape(option.key)}"
+                      ${option.key === (filter.parameters?.[parameter.key] || parameter.default) ? 'selected' : ''}>${escape(option.label)}</option>`).join('')}
+                  </select></label>`).join('')}
+              ${view.id === 'species_ranges' ? '<p class="map-species-note">Compare habitat envelopes from the same saved world. Shared suitability is the lower of both values; difference is first minus second. Scores are indices, not area percentages. These are not observed distributions, history or counts. Land and sea habitats are incomparable; marine envelopes exclude lake surfaces. Wetland species use land-cell envelopes.</p>' : ''}
               ${variants.length > 1 ? `
                 <div class="map-property-options" role="radiogroup"
                      aria-label="${escape(view.title)} property shown">
                   ${variants.map(variant => `
                     <label class="map-filter-chip map-property-chip"${variant.description ? ` title="${escape(variant.description)}"` : ''}>
                       <input type="radio" name="map-property" data-map-variant="${escape(variant.key)}"
+                             ${view.id === 'species_ranges' && variant.key !== 'suitability' && (!filter.parameters?.compare_species || filter.parameters.compare_species === 'none') ? 'disabled' : ''}
                              ${variant.key === active.key ? 'checked' : ''}>
                       <span>${escape(variant.label)}</span>
                     </label>`).join('')}

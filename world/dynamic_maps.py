@@ -41,7 +41,7 @@ from world.dynamic_map_types import DYNAMIC_VIEW_IDS, _VIEW_ARRAY
 
 def _render(data_path: str, view_id: str, variant_key: str,
             origin_key: str, season_key: str, direction_key: str,
-            sea_level_delta_key: str, species_key: str,
+            sea_level_delta_key: str, species_key: str, compare_species_key: str,
             selected_keys: tuple[str, ...],
             river_enabled: bool, lake_enabled: bool,
             graticule_enabled: bool, label_enabled: bool,
@@ -69,7 +69,7 @@ def _render(data_path: str, view_id: str, variant_key: str,
         render_data = _resampled_fields(
             data, view_id, scale, world_dir, variant_key or None,
             origin_key or None, season_key, direction_key,
-            sea_level_delta_key, species_key)
+            sea_level_delta_key, species_key, compare_species_key)
         elevation = np.asarray(render_data["elevation"], dtype=float)
         land = np.asarray(render_data["land"], dtype=bool)
         if elevation.ndim != 2 or land.shape != elevation.shape:
@@ -239,6 +239,7 @@ def render_dynamic_map(world_dir: str, view_id: str,
                        direction: str | None = None,
                        sea_level_delta: str | None = None,
                        species: str | None = None,
+                       compare_species: str | None = None,
                        scale: int = 1) -> bytes:
     """Render one filtered PNG without mutating the saved world."""
     if view_id not in DYNAMIC_VIEW_IDS:
@@ -258,11 +259,11 @@ def render_dynamic_map(world_dir: str, view_id: str,
     variant_key = str(validate_view_variant(view_id, variant) or "")
     supplied_parameters = {
         "origin": origin, "season": season, "direction": direction,
-        "sea_level_delta": sea_level_delta, "species": species,
+        "sea_level_delta": sea_level_delta, "species": species, "compare_species": compare_species,
     }
     parameter_values = {"origin": "", "season": "annual",
                         "direction": "outbound", "sea_level_delta": "0",
-                        "species": ""}
+                        "species": "", "compare_species": "none"}
     for parameter in spec.get("parameters") or []:
         key = str(parameter.get("key") or "")
         options = {
@@ -323,7 +324,7 @@ def render_dynamic_map(world_dir: str, view_id: str,
         view_id, variant_key,
         parameter_values["origin"], parameter_values["season"],
         parameter_values["direction"], parameter_values["sea_level_delta"],
-        parameter_values["species"], selected,
+        parameter_values["species"], parameter_values["compare_species"], selected,
         bool(rivers), bool(lakes), bool(graticule), bool(labels),
         bool(spread), bool(wild_crops), bool(cradles), bool(arid_support),
         scale, bool(tracks), bool(active_only),

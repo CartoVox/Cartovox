@@ -29,7 +29,7 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
                       season_key: str = "annual",
                       direction_key: str = "outbound",
                       sea_level_delta_key: str = "0",
-                      species_key: str = "") -> _FieldBundle:
+                      species_key: str = "", compare_species_key: str = "none") -> _FieldBundle:
     """Load only fields used by one dynamic drawing under the central rules."""
     scale = validate_scale(scale)
     computed = SCALED_VIEW_REGISTRY[view_id].get("computed")
@@ -141,11 +141,17 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
 
     if computed == "species_ranges":
         from .species_ranges import (
-            is_sea_species, saved_fields, species, suitability_fields, saved_radius_km)
+            is_sea_species, saved_fields, species, suitability_fields, comparison_fields, saved_radius_km)
         if not variant:
             raise ValueError("species_ranges requires a property variant")
         component = str(variant["field"])
-        calculated = suitability_fields(saved_fields(data), species_key or None, radius_km=saved_radius_km(world_dir))
+        if component != "species_suitability":
+            if compare_species_key == "none":
+                raise ValueError("Choose a second species to compare habitat envelopes")
+            calculated = comparison_fields(saved_fields(data), species_key or None,
+                                           compare_species_key, radius_km=saved_radius_km(world_dir))
+        else:
+            calculated = suitability_fields(saved_fields(data), species_key or None, radius_km=saved_radius_km(world_dir))
         # A land species is painted on land only and a sea species at sea
         # only, so a coast smoothed by the upsampling tints neither side.
         home = (~native_land if is_sea_species(species(species_key or None)) else native_land)

@@ -745,6 +745,23 @@ _SLOPE_WORDS = ((0.06, "Flat ground only"), (0.15, "Level or gently rolling grou
                 (None, "Steep, rocky ground as well"))
 
 
+def comparison_fields(fields: Mapping[str, Any], first_id: Optional[str], second_id: str,
+                      *, radius_km=DEFAULT_RADIUS_KM) -> Dict[str, np.ndarray]:
+    """Native habitat envelopes, never occurrences. Difference is first minus second;
+    overlap is their minimum. Different domains have no comparable cells."""
+    first, second = species(first_id), species(second_id)
+    habitat = Habitat(fields, radius_km=radius_km)
+    a, b = habitat.suitability(first), habitat.suitability(second)
+    same = is_sea_species(first) == is_sea_species(second)
+    home = habitat.ocean if is_sea_species(first) else habitat.land
+    known = not is_sea_species(first) or habitat.sea() is not None
+    valid = home if same and known else np.zeros(habitat.shape, dtype=bool)
+    return {
+        "species_difference": np.where(valid, a - b, np.nan).astype(np.float32),
+        "species_overlap": np.where(valid, np.minimum(a, b), np.nan).astype(np.float32),
+    }
+
+
 def needs(row: Mapping[str, Any]) -> List[Dict[str, Any]]:
     """The measured bounds of an envelope, for the key to print in the
     author's units: label, low, high (None when open) and a metric unit."""
@@ -930,3 +947,52 @@ def species_parameter(world_dir: str) -> Optional[Dict[str, Any]]:
         "legend": key_rows(),
         "options": options,
     }
+
+
+@lru_cache(maxsize=4)
+def _hover_envelopes(path: str, stamp: tuple, first: str, second: str,
+                     radius_km: float):
+    del stamp
+    with np.load(path, allow_pickle=False) as data:
+        habitat = Habitat(saved_fields(data), radius_km=radius_km)
+    a = species(first)
+    b = species(second) if second != "none" else None
+    return (habitat.land, habitat.ocean, habitat.suitability(a),
+            habitat.suitability(b) if b else None, habitat.sea() is not None)
+
+
+def envelope_reading(world_dir: str, latitude: float, longitude: float,
+                     first_id: Optional[str], second_id: str = "none",
+                     variant: str = "suitability") -> Dict[str, Any]:
+    """Native-cell readings keyed by source stamp and both selections."""
+    from .freshness import stat_stamp
+    first = species(first_id)
+    second = species(second_id) if second_id != "none" else None
+    if variant not in {"suitability", "difference", "overlap"}:
+        raise ValueError("Unknown species comparison property")
+    path = os.path.join(world_dir, "world_data.npz")
+    land, ocean, a, b, sea_known = _hover_envelopes(path, stat_stamp(path), first["id"],
+                                  second_id, saved_radius_km(world_dir))
+    h, w = land.shape
+    row = min(h - 1, max(0, int((90 - max(-90, min(90, latitude))) / 180 * h)))
+    col = min(w - 1, int(((longitude + 180) % 360) / 360 * w))
+    home = bool((ocean if is_sea_species(first) else land)[row, col])
+    compared = variant != "suitability"
+    if compared and second is None:
+        line = "Choose a second species to compare habitat envelopes"
+    elif compared and is_sea_species(first) != is_sea_species(second):
+        line = "Land and sea habitat envelopes are incomparable; no shared domain"
+    elif is_sea_species(first) and not sea_known:
+        line = "Marine habitat data unavailable; missing sea ice field is not zero suitability"
+    elif not home:
+        line = "Outside the selected habitat domain (including unmapped lake surfaces); plain geography"
+    else:
+        av = float(a[row, col])
+        line = f"{first['name']}: {av:.2f} habitat suitability"
+        if compared:
+            bv = float(b[row, col])
+            value = av - bv if variant == "difference" else min(av, bv)
+            label = "first − second" if variant == "difference" else "shared minimum"
+            line += f" · {second['name']}: {bv:.2f} · {label}: {value:+.2f}"
+        line += " · habitat envelope, not observed occurrence"
+    return {"species": {"line": line}, "cell": {"row": row, "col": col}}

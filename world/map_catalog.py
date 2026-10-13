@@ -891,6 +891,8 @@ MAP_FIELD_UNITS = {
     "settlement_attraction": "saved suitability index",
     "growing_window_count": "seasonal samples of 4",
     "species_suitability": "habitat suitability 0-1",
+    "species_difference": "first minus second habitat suitability -1 to +1",
+    "species_overlap": "minimum of both habitat suitability indices 0-1",
     "vegetation_class": "vegetation class",
     "habitat_richness": "wild species at home",
     "island_endemism": "endemism index",
@@ -1956,7 +1958,7 @@ def _cache_contract(view: dict, stages: tuple[str, ...]) -> dict:
             *tuple(spec.get("cache_dependencies") or ()),
             *sorted(scaled_view_required_files(view_id)),
             "view_id", "scale", "variant", "dynamic_filters",
-            "origin", "season", "direction", "sea_level_delta",
+            "origin", "season", "direction", "sea_level_delta", "species", "compare_species",
             f"scaled_render_version:{SCALED_RENDER_VERSION}",
         ]
         mode = "content-addressed+parameterized" if dynamic else "content-addressed"

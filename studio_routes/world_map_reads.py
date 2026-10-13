@@ -202,7 +202,7 @@ def _keyed(response: RouteResponse, world_dir: str, view: str, control_spec: Map
         title = next((row["title"] for row in STATIC_MAP_VIEWS if row["id"] == view), view)
         key = describe(control_spec, title, variant=options.get("variant"),
                        parameters={name: options.get(name) for name in
-                                   ("origin", "season", "direction", "sea_level_delta", "species")
+                                   ("origin", "season", "direction", "sea_level_delta", "species", "compare_species")
                                    if options.get(name) is not None},
                        selected=options.get("selected_keys"))
     else:

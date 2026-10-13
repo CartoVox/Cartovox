@@ -466,6 +466,8 @@
         } else if (input.matches?.('[data-map-parameter]')) {
           if (!filter.parameters) filter.parameters = {};
           filter.parameters[input.dataset.mapParameter] = input.value;
+          if (view.id === 'species_ranges' && input.dataset.mapParameter === 'compare_species'
+              && input.value === 'none') filter.variant = 'suitability';
           refreshActiveDynamicMap();
         } else if (input.matches?.('[data-map-class]')) {
           if (input.checked) filter.selected.add(input.dataset.mapClass);

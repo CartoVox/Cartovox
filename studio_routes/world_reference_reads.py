@@ -182,6 +182,12 @@ def get_reading(_world_id: str, world_dir: str, query: Query,
         lon = _finite_query(query, "lon", "0")
         season = query_value(query, "season", "") or None
         layer = query_value(query, "layer", "") or None
+        if layer == "species_ranges":
+            from world.species_ranges import envelope_reading
+            return JsonResponse(envelope_reading(
+                world_dir, lat, lon, query_value(query, "species", "") or None,
+                query_value(query, "compare_species", "none"),
+                query_value(query, "variant", "suitability")))
         return JsonResponse(read_point(world_dir, lat, lon, season, layer))
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)

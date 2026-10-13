@@ -596,3 +596,25 @@ def test_the_pdf_plan_names_the_gazetteer_when_the_book_carries_one():
     assert result[0] == ("15 pages: 6 map plates, title, contents, a gazetteer of 1,204 places, "
                          "and production notes.")
     assert result[1] == "9 pages: 6 map plates, title, contents, and production notes."
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_species_provenance_names_both_envelopes_and_comparison():
+    result = _run("""
+      state.activeLayer='species_ranges';
+      state.dynamicMapFilters={'world-a:species_ranges':{
+        variant:'difference',parameters:{species:'coffee',compare_species:'cod'}}};
+      state.mapCatalog=[{id:'species_ranges',title:'Species',dynamic:{
+        comparison_contract:{meaning:'habitat envelopes, not observed distribution',
+          mixed_domains:'no comparable cells'},parameters:[
+          {key:'species',default:'cattle',options:[{key:'coffee',label:'Coffee',domain:'land'}]},
+          {key:'compare_species',default:'none',options:[{key:'cod',label:'Cod',domain:'sea'}]}]},
+        contract:{evidence:{primary_class:'proxy'},source:{},resolution:{},
+          visual_encoding:{},export:{provenance_sidecar:true}}}];
+      exportsModule.create(base).downloadMapProvenance({preventDefault(){}});
+      process.stdout.write(JSON.stringify(JSON.parse(await lastBlob.text()).habitat_comparison));
+    """)
+    assert result['variant'] == 'difference'
+    assert result['selected_parameters']['species'] == {'value': 'coffee', 'label': 'Coffee', 'domain': 'land'}
+    assert result['selected_parameters']['compare_species']['domain'] == 'sea'
+    assert result['mixed_domains'] == 'no comparable cells'

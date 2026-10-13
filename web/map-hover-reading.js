@@ -22,7 +22,7 @@
 
   /* Which maps get a reading, and which part of the reading they show. */
   const LAYERS = Object.freeze({
-    koppen: 'koppen',
+    koppen: 'koppen', species_ranges: 'species',
     wind_midwinter: 'wind', wind_spring: 'wind', wind_midsummer: 'wind', wind_autumn: 'wind',
     biomes: 'biome', biome_key: 'biome',
     temperature: 'temperature', precipitation: 'precipitation', aridity: 'aridity',
@@ -44,6 +44,7 @@
   /* The line for a layer, from a reading. Exported for tests. */
   function readingText(kind, reading) {
     if (!reading) return '';
+    if (kind === 'species') return reading.species?.line || '';
     if (kind === 'hazard') return reading.hazard ? reading.hazard.line : '';
     if (kind === 'koppen') {
       if (!reading.land) return reading.biome ? reading.biome.name : 'Sea';
@@ -195,9 +196,9 @@
       reading.title = ''; // Also clears the shared tooltip converted from title.
     }
 
-    async function fetchReading(worldId, key, lat, lon, season, layer) {
+    async function fetchReading(worldId, key, lat, lon, season, layer, speciesQuery = '') {
       try {
-        const response = await win.fetch(`/api/worlds/${encodeURIComponent(worldId)}/reading?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}${season ? `&season=${season}` : ''}${layer ? `&layer=${encodeURIComponent(layer)}` : ''}`);
+        const response = await win.fetch(`/api/worlds/${encodeURIComponent(worldId)}/reading?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}${season ? `&season=${season}` : ''}${layer ? `&layer=${encodeURIComponent(layer)}` : ''}${speciesQuery}`);
         const data = await response.json();
         const value = response.ok ? data : null;
         remember(key, value);
@@ -219,7 +220,13 @@
       const layer = st.activeLayer;
       const season = WIND_SEASON[layer] || '';
       /* Cells are a quarter degree on the finest saved grids; key at that. */
-      const key = `${layer}:${(Math.round(point.lat * 4) / 4).toFixed(2)},${(Math.round(point.lon * 4) / 4).toFixed(2)}`;
+      const filter = st.dynamicMapFilters?.[`${st.activeWorldId}:${layer}`] || {};
+      const speciesQuery = kind === 'species' ? '&' + new URLSearchParams({
+        species: filter.parameters?.species || 'cattle',
+        compare_species: filter.parameters?.compare_species || 'none',
+        variant: filter.variant || 'suitability',
+      }).toString() : '';
+      const key = `${st.activeWorldId}:${speciesQuery}:${layer}:${(Math.round(point.lat * 4) / 4).toFixed(2)},${(Math.round(point.lon * 4) / 4).toFixed(2)}`;
       const view = Array.isArray(st.mapCatalog) ? st.mapCatalog.find(row => row.id === layer) : null;
       /* Maps that cannot be inspected get their coordinates here; the
          inspectable ones already show them. */
@@ -240,7 +247,7 @@
       last = now;
       show(baseText, '…', overrideBase);
       fetchReading(st.activeWorldId, key, point.lat, point.lon, season,
-        kind === 'hazard' ? layer : '').then(reading => {
+        kind === 'hazard' || kind === 'species' ? layer : '', speciesQuery).then(reading => {
         if (current?.key !== key) return;
         show(current.base, readingText(kind, reading), current.overrideBase);
       });
@@ -269,6 +276,7 @@
       const img = image();
       if (!img) return;
       active = true;
+      img.addEventListener('load', clearReading);
       img.addEventListener('mousemove', onMove);
       img.addEventListener('mouseleave', onLeave);
       doc.addEventListener('mouseover', onDocumentMouseOver);
@@ -277,6 +285,7 @@
     function dispose() {
       if (!active) return;
       active = false;
+      image()?.removeEventListener('load', clearReading);
       image()?.removeEventListener('mousemove', onMove);
       image()?.removeEventListener('mouseleave', onLeave);
       doc.removeEventListener('mouseover', onDocumentMouseOver);

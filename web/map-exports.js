@@ -674,6 +674,18 @@
             selected_parameters: parameters,
           };
         }
+        if (view.id === 'species_ranges') {
+          const filter = state.dynamicMapFilters?.[`${worldId}:${view.id}`] || {};
+          payload.habitat_comparison = {
+            ...(view.dynamic?.comparison_contract || {}),
+            variant: filter.variant || 'suitability',
+            selected_parameters: Object.fromEntries((view.dynamic?.parameters || []).map(parameter => {
+              const value = filter.parameters?.[parameter.key] || parameter.default;
+              const option = parameter.options?.find(row => row.key === value);
+              return [parameter.key, {value, label: option?.label || value, domain: option?.domain || null}];
+            })),
+          };
+        }
         const BlobConstructor = context.Blob || globalThis.Blob;
         const blob = new BlobConstructor(
           [JSON.stringify(payload, null, 2) + '\n'],

@@ -6,6 +6,14 @@ This note grows as the work lands.
 
 ## Maps
 
+- **Compare two species' habitats.** In **Species & varieties**, choose
+  **Compare with** and show **Suitability difference** or **Shared suitability**.
+  Difference is the first species minus the second; shared suitability is the
+  lower of their two scores. Hover, embedded Key, downloads and provenance keep
+  the pair and property. Clear the second species to return to the usual map.
+  Land and sea habitats are incomparable; marine envelopes exclude lake surfaces
+  and missing marine inputs stay unavailable. Scores describe habitat potential,
+  not observed populations, history, area percentages or coexistence probability.
 - **KML includes mineral and fuel prospects.** The **Places, roads and
   deposits** download groups worked sites and undiscovered prospects, retaining
   their modelled locations and source details. The file explains that these
@@ -379,6 +387,11 @@ Search-seed visibility passed 28 focused controller checks and three final real
 browser journeys, covering choice, repeat search, history and reload. Empty
 variations retain the original displayed shortlist's seed; missing/invalid
 records are unavailable, and zero remains a valid recorded seed.
+Species comparison passed 155 focused checks, 47 final followup checks, and three
+final browser journeys. Parent compatibility checks passed 198 tests for other
+dynamic maps, density, catalogues and existing Key views. The shared contract,
+endpoint, feature, theme, settings, mutation and cache checks passed 205 tests.
+These sets overlap and are not full-suite/native release qualification.
 
 The map-key feedback's class-filter fix passed 50 existing legend/catalog
 checks and a real Chromium pointer regression. The original redraw between

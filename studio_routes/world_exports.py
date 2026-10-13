@@ -79,8 +79,8 @@ def _dynamic_projection_source(world_dir: str, view: str, query: Query):
         return JsonResponse({"error": str(exc)}, 400)
     # Named for its choices, so a coffee export is not a cattle one.
     choices = [str(options.get(key)) for key in
-               ("species", "origin", "season", "direction", "sea_level_delta", "variant")
-               if options.get(key) not in (None, "")]
+               ("species", "compare_species", "origin", "season", "direction", "sea_level_delta", "variant")
+               if options.get(key) not in (None, "", "none")]
     stem = "_".join([view, *(re.sub(r"[^A-Za-z0-9-]+", "-", value) for value in choices)])
     relative = os.path.join("projection_sources", "dynamic", f"{stem}.png")
     target = os.path.join(world_dir, relative)

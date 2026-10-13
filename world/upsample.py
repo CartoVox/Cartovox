@@ -424,7 +424,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         # 3: configured planet radius and spherical water proximity.
         # 4: beside the calendar's reliable water (a perennial river still
         #    carrying 10 m3/s in its driest season, or a fresh lake).
-        "recipe_version": 4,
+        "recipe_version": 5,
         "variants": (
             {
                 "key": "suitability", "label": "Habitat suitability",
@@ -435,6 +435,21 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
                            "blend_start": 0.03, "blend_full": 0.35},
                 # What the eye sees: the ramp blended over the plain relief
                 # (species_ranges.key_rows samples the same blend).
+                "gradient": ("#919085", "#c2d29a", "#77c679", "#228343", "#004529"),
+            },
+            {
+                "key": "difference", "label": "Suitability difference",
+                "field": "species_difference", "unit": "first − second (−1 to +1)",
+                "description": "Purple favours the second species; green favours the first. Equal suitability is pale. Land and sea cannot be compared.",
+                "scalar": {"cmap": "PRGn", "vmin": -1.0, "vmax": 1.0},
+                "gradient": ("#40004b", "#f7f7f7", "#00441b"),
+            },
+            {
+                "key": "overlap", "label": "Shared suitability",
+                "field": "species_overlap", "unit": "minimum of both (0 to 1)",
+                "description": "The weaker of the two habitat envelopes at each cell; not species counts or coexistence evidence.",
+                "scalar": {"cmap": "YlGn", "vmin": 0.0, "vmax": 1.0,
+                           "blend_start": 0.03, "blend_full": 0.35},
                 "gradient": ("#919085", "#c2d29a", "#77c679", "#228343", "#004529"),
             },
         ),
@@ -1176,6 +1191,8 @@ FIELD_RESAMPLING = MappingProxyType({
     "settlement_attraction": "continuous",
     "growing_window_count": "continuous",
     "species_suitability": "continuous",
+    "species_difference": "continuous",
+    "species_overlap": "continuous",
     "growing_midwinter": "continuous",
     "growing_spring": "continuous",
     "growing_midsummer": "continuous",

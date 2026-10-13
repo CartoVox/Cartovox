@@ -95,6 +95,7 @@ def describe(spec: Mapping[str, Any], title: str, *, variant: Optional[str] = No
     mode = spec.get("mode")
     choices: List[str] = []
     note = ""
+    option_notes = []
     scale = None
     swatches: List[Tuple[str, str]] = []
     for parameter in spec.get("parameters") or []:
@@ -102,14 +103,16 @@ def describe(spec: Mapping[str, Any], title: str, *, variant: Optional[str] = No
         chosen = str((parameters or {}).get(key) or parameter.get("default") or "")
         option = next((row for row in parameter.get("options") or []
                        if str(row.get("key")) == chosen), None)
-        if option:
+        if option and not (key == "compare_species" and (chosen == "none" or variant in (None, "suitability"))):
             choices.append(f"{parameter.get('label')}: {option.get('label')}")
             note = str(option.get("note") or "") or note
+            if option.get("note"):
+                option_notes.append(str(option["note"]))
     if mode == "variants":
         rows = spec.get("variants") or []
         active = next((row for row in rows if row.get("key") == variant), rows[0] if rows else None)
         if active:
-            if len(rows) > 1:
+            if len(rows) > 1 and not (active.get("key") == "suitability" and any(p.get("key") == "compare_species" for p in spec.get("parameters") or [])):
                 choices.append(str(active.get("label")))
             scale = {"label": str(active.get("label")), "unit": str(active.get("unit") or ""),
                      "log": bool(active.get("log")),
@@ -129,6 +132,16 @@ def describe(spec: Mapping[str, Any], title: str, *, variant: Optional[str] = No
             if chosen is not None and str(row.get("key")) not in chosen:
                 continue
             swatches.append((str(row.get("label")), str(row.get("color"))))
+    if variant in {"difference", "overlap"} and any(p.get("key") == "compare_species" for p in spec.get("parameters") or []):
+        note = "Habitat envelopes, not observed distribution, history or counts. Difference is first minus second; shared suitability is their minimum. Only the common land or sea domain is compared; mixed domains have no comparable cells."
+        if option_notes:
+            note += " " + " ".join(option_notes)
+        contract = spec.get("comparison_contract") or {}
+        selected_options = [next((o for o in p.get("options") or [] if o.get("key") == (parameters or {}).get(p.get("key"))), {})
+                            for p in spec.get("parameters") or []]
+        if contract.get("marine_data_available") is False and any(o.get("domain") == "sea" for o in selected_options):
+            note += " Marine habitat inputs are unavailable; uncoloured cells are not zero suitability."
+        note += " Lake surfaces are excluded from marine envelopes; wetland species are land-cell envelopes."
     return {"title": str(title or ""), "choices": choices, "note": note or str(spec.get("reading_note") or ""),
             "scale": scale, "swatches": swatches}
 

@@ -149,6 +149,8 @@ class ResolutionContractTests(unittest.TestCase):
             "settlement_attraction": "continuous",
             "growing_window_count": "continuous",
             "species_suitability": "continuous",
+            "species_difference": "continuous",
+            "species_overlap": "continuous",
             "growing_midwinter": "continuous",
             "growing_spring": "continuous",
             "growing_midsummer": "continuous",

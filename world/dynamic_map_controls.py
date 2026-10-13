@@ -670,7 +670,19 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
                 parameter = species_parameter(world_dir)
                 if not parameter:
                     return None
-                result["parameters"] = [parameter]
+                comparison = {"key": "compare_species", "label": "Compare with", "default": "none",
+                              "options": [{"key": "none", "label": "Choose a second species"},
+                                          *parameter["options"]]}
+                result["parameters"] = [parameter, comparison]
+                result["comparison_contract"] = {
+                    "meaning": "habitat envelopes, not observed distribution, history or counts",
+                    "marine_data_available": "ice_fraction" in fields,
+                    "difference": "first species minus second species suitability",
+                    "overlap": "minimum of both suitability values",
+                    "mixed_domains": "no comparable cells; land and sea habitats are incomparable",
+                    "unmapped_domain": "lake surfaces excluded from marine envelopes; wetland species are land-cell envelopes",
+                    "scores": "0 to 1 suitability indices, not area percentages; overlap is minimum, not coexistence",
+                    "zero_unknown": "zero is unsuitable within a known habitat; unmapped domains and missing marine inputs are not compared"}
             elif view_id == "sea_level_scenario":
                 from .sea_level_scenario import scenario_parameter
                 radius_km = 6371.0
