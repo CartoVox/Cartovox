@@ -303,7 +303,7 @@ def test_a_projected_shapefile_names_its_projection_instead_of_its_numbers():
     with pytest.raises(ValueError) as caught:
         ti.shapefile_field(payload, "france.zip")
     message = str(caught.value)
-    assert "RGF93 Lambert 93" in message and "Lambert Conformal Conic" in message
+    assert "RGF93 Lambert 93" in message and "both standard parallels and its origin" in message
     assert "EPSG:4326" in message
     with pytest.raises(ValueError) as caught:
         ti.shapefile_field(lambert, "france.shp")

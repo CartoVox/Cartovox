@@ -37,6 +37,13 @@ This note grows as the work lands.
 
 ## Maps
 
+- **Import polar and Albers maps.** EPSG:3413 (north), EPSG:3031 (Antarctic)
+  and EPSG:5070 (CONUS Albers) work through GeoJSON, shapefiles and GeoTIFF.
+  Explicit Polar A/B and Albers definitions retain units and false origins;
+  contradictory metadata is refused. Polar rasters preserve interior poles
+  and longitude-seam placement. Datum shifts remain approximate, and the
+  existing unsupported-GeoTIFF fallback remains. No runtime dependency added.
+
 - **Regional river artwork follows the saved dominant branch.** Split-flow
   cells use the larger saved share, matching inherited river corridor selection.
   Polar and longitude-seam geometry follows the same saved route. View and

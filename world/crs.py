@@ -5,7 +5,7 @@ Everything after the import reads longitude and latitude in degrees, so a
 file in metres is turned back into degrees first -- and one this module
 cannot turn back is refused by name rather than read as if it were degrees.
 
-Five families are supported, which between them cover most files an author
+Seven families are supported, which between them cover most files an author
 is handed:
 
 * geographic longitude/latitude: EPSG:4326 and its relatives (NAD83, ETRS89,
@@ -15,6 +15,8 @@ is handed:
   of web map tiles;
 * ellipsoidal Mercator (EPSG:3395 and explicit variant A parameters);
 * Lambert Conic Conformal 2SP (EPSG:2154 and explicit parameters);
+* Polar Stereographic variants A/B (EPSG:3413/3031 and explicit parameters);
+* Albers Equal Area (EPSG:5070 and explicit parameters);
 * Transverse Mercator, which includes every UTM zone, by the Krüger series to
   sixth order in the third flattening (C. F. F. Karney, "Transverse Mercator
   with an accuracy of a few nanometers", J. Geodesy 85 (2011) 475-485). Its
@@ -23,7 +25,7 @@ is handed:
 
 pyproj and GDAL would read every CRS there is. They are not used because the
 installers carry one locked set of dependencies on three platforms
-(desktop/build/requirements.txt), and these five families fit in one module.
+(desktop/build/requirements.txt), and these seven families fit in one module.
 
 Detection reads what a file says and nothing else: a shapefile's ``.prj``
 (WKT 1, ESRI's dialect of it, or WKT 2), a GeoTIFF's GeoKey directory, and a
@@ -44,6 +46,8 @@ WEB_MERCATOR = "web-mercator"
 TRANSVERSE_MERCATOR = "transverse-mercator"
 MERCATOR = "mercator"
 LAMBERT_CONFORMAL_CONIC = "lambert-conformal-conic"
+POLAR_STEREOGRAPHIC = "polar-stereographic"
+ALBERS_EQUAL_AREA = "albers-equal-area"
 
 WGS84_A, WGS84_F = 6378137.0, 1 / 298.257223563
 GRS80_A, GRS80_F = 6378137.0, 1 / 298.257222101
@@ -187,6 +191,7 @@ class CRS:
     unit_name: str = "metre"
     lat1: float = 0.0
     lat2: float = 0.0
+    lat_ts: Optional[float] = None        # polar variant B true-scale latitude
 
     @property
     def geographic(self) -> bool:
@@ -249,6 +254,21 @@ class CRS:
                 psi = -np.log(rho / (self.a * F)) / n
             lon = self.lon0 + np.degrees(theta / n)
             lat = np.degrees(_inverse_isometric(psi, self.f))
+        elif self.kind == POLAR_STEREOGRAPHIC:
+            hemisphere, factor = _polar(self)
+            rho = np.hypot(east, north)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                psi = -np.log(rho / factor)
+            lat = hemisphere * np.degrees(_inverse_isometric(psi, self.f))
+            lon = self.lon0 + np.degrees(np.arctan2(east, -hemisphere * north))
+            lon = np.where(rho == 0, self.lon0, lon)
+        elif self.kind == ALBERS_EQUAL_AREA:
+            n, C, rho0 = _albers(self)
+            dy = rho0 - north
+            rho = np.copysign(np.hypot(east, dy), n)
+            q = (C - (rho * n / self.a)**2) / n
+            lat = np.degrees(_inverse_authalic(q, self.f))
+            lon = self.lon0 + np.degrees(np.arctan2(east * np.sign(n), dy * np.sign(n)) / n)
         else:
             tm = _tm(self.a, self.f)
             lam, phi = tm.inverse(east / self.k0,
@@ -257,6 +277,9 @@ class CRS:
             lat = np.degrees(phi)
         if self.kind in (MERCATOR, LAMBERT_CONFORMAL_CONIC):
             valid = np.isfinite(x) & np.isfinite(y) & (np.abs(lat) < 90)
+            lon, lat = np.where(valid, lon, np.nan), np.where(valid, lat, np.nan)
+        if self.kind in (POLAR_STEREOGRAPHIC, ALBERS_EQUAL_AREA):
+            valid = np.isfinite(x) & np.isfinite(y) & np.isfinite(lat)
             lon, lat = np.where(valid, lon, np.nan), np.where(valid, lat, np.nan)
         if wrap:
             lon = (lon + 180.0) % 360.0 - 180.0
@@ -289,6 +312,25 @@ class CRS:
             else:
                 n, F, rho0 = _lcc(self)
                 rho = self.a * F * np.exp(-n * psi)
+                east = rho * np.sin(n * lam)
+                north = rho0 - rho * np.cos(n * lam)
+            east, north = np.where(valid, east, np.nan), np.where(valid, north, np.nan)
+        elif self.kind in (POLAR_STEREOGRAPHIC, ALBERS_EQUAL_AREA):
+            valid = np.isfinite(lon) & np.isfinite(lat) & (np.abs(lat) <= 90)
+            phi = np.radians(np.where(valid, lat, 0.0))
+            lam = np.where(valid, lam, 0.0)
+            if self.kind == POLAR_STEREOGRAPHIC:
+                hemisphere, factor = _polar(self)
+                valid &= lat * hemisphere > -90  # antipode has infinite radius
+                psi = _isometric(np.where(valid, hemisphere * phi, 0.0), self.f)
+                rho = np.where(lat * hemisphere == 90, 0.0, factor * np.exp(-psi))
+                east = rho * np.sin(lam)
+                north = -hemisphere * rho * np.cos(lam)
+            else:
+                n, C, rho0 = _albers(self)
+                radicand = C - n * _authalic(phi, self.f)
+                valid &= radicand >= -1e-14
+                rho = self.a * np.sqrt(np.maximum(radicand, 0.0)) / n
                 east = rho * np.sin(n * lam)
                 north = rho0 - rho * np.cos(n * lam)
             east, north = np.where(valid, east, np.nan), np.where(valid, north, np.nan)
@@ -331,6 +373,76 @@ def _lcc(crs):
         raise CRSError(crs.label, "has opposite or equatorial Lambert parallels")
     F = m1 * math.exp(n * psi1) / n
     return n, F, crs.a * F * math.exp(-n * float(_isometric(p0, crs.f)))
+
+
+def _polar(crs):
+    """Polar stereographic A/B radius coefficient (EPSG 9810/9829)."""
+    _check_added_projection(crs)
+    if not math.isfinite(crs.lat0) or abs(crs.lat0) != 90:
+        raise CRSError(crs.label, "has a non-polar stereographic origin")
+    hemisphere = math.copysign(1.0, crs.lat0)
+    if not math.isfinite(crs.k0) or crs.k0 <= 0:
+        raise CRSError(crs.label, "has an invalid polar scale factor")
+    e = math.sqrt(crs.f * (2 - crs.f))
+    if crs.lat_ts is None:
+        factor = 2 * crs.a * crs.k0 / math.sqrt((1 + e)**(1 + e) * (1 - e)**(1 - e))
+    else:
+        if not math.isfinite(crs.lat_ts) or not 0 < hemisphere * crs.lat_ts < 90:
+            raise CRSError(crs.label, "has an invalid polar standard parallel")
+        if crs.k0 != 1:
+            raise CRSError(crs.label, "combines polar standard-parallel and scale parameters")
+        phi = math.radians(abs(crs.lat_ts))
+        m = math.cos(phi) / math.sqrt(1 - e * e * math.sin(phi)**2)
+        factor = crs.a * m * math.exp(float(_isometric(phi, crs.f)))
+    return hemisphere, factor
+
+
+def _authalic(phi, f):
+    """Ellipsoidal equal-area q(phi), with its exact spherical limit."""
+    e2 = f * (2 - f)
+    sine = np.sin(phi)
+    if e2 == 0:
+        return 2 * sine
+    e = math.sqrt(e2)
+    return (1 - e2) * (sine / (1 - e2 * sine**2) + np.arctanh(e * sine) / e)
+
+
+def _inverse_authalic(q, f):
+    qp = float(_authalic(math.pi / 2, f))
+    valid = np.isfinite(q) & (np.abs(q) <= qp + 1e-12)
+    target = np.clip(np.where(valid, q, 0.0), -qp, qp)
+    pole = np.abs(target) >= qp - 1e-12
+    phi = np.arcsin(np.clip(target / qp, -1, 1))
+    e2 = f * (2 - f)
+    for _ in range(12):
+        derivative = 2 * (1 - e2) * np.cos(phi) / (1 - e2 * np.sin(phi)**2)**2
+        step = (_authalic(phi, f) - target) / np.where(pole, 1.0, derivative)
+        phi = np.where(pole, np.copysign(math.pi / 2, target), phi - step)
+    return np.where(valid, phi, np.nan)
+
+
+def _albers(crs):
+    """Albers Equal Area parameters (EPSG 9822), north or south cones."""
+    _check_added_projection(crs)
+    p1, p2, p0 = np.radians([crs.lat1, crs.lat2, crs.lat0])
+    if not all(np.isfinite([p1, p2, p0])) or max(abs(p1), abs(p2), abs(p0)) > math.pi / 2:
+        raise CRSError(crs.label, "has invalid Albers latitudes")
+    if abs(p1 + p2) < 1e-12:
+        raise CRSError(crs.label, "has opposite or equatorial Albers parallels")
+    e2 = crs.f * (2 - crs.f)
+    m1 = math.cos(p1) / math.sqrt(1 - e2 * math.sin(p1)**2)
+    m2 = math.cos(p2) / math.sqrt(1 - e2 * math.sin(p2)**2)
+    q1, q2, q0 = _authalic(np.array([p1, p2, p0]), crs.f)
+    n = math.sin(p1) if abs(p1 - p2) < 1e-12 else (m1*m1 - m2*m2) / (q2 - q1)
+    C = m1*m1 + n*q1
+    return n, C, crs.a * math.sqrt(max(0.0, C - n*q0)) / n
+
+
+def _check_added_projection(crs):
+    if not all(math.isfinite(value) for value in
+               (crs.a, crs.f, crs.lon0, crs.false_easting, crs.false_northing, crs.unit)) \
+            or crs.a <= 0 or not 0 <= crs.f < 1 or crs.unit <= 0:
+        raise CRSError(crs.label, "has invalid ellipsoid, origin or units")
 
 
 class _KrugerTM:
@@ -438,14 +550,11 @@ GEOGRAPHIC_CODES = {
 KNOWN_UNSUPPORTED = {
     27700: "OSGB 1936 / British National Grid",
     3035: "ETRS89-extended / LAEA Europe", 3034: "ETRS89-extended / LCC Europe",
-    5070: "NAD83 / Conus Albers",
     2056: "CH1903+ / LV95", 31370: "Belge 1972 / Belgian Lambert 72",
     28992: "Amersfoort / RD New", 3577: "GDA94 / Australian Albers",
     2193: "NZGD2000 / New Zealand Transverse Mercator 2000",
     3006: "SWEREF99 TM", 32662: "WGS 84 / Plate Carree",
     4087: "WGS 84 / World Equidistant Cylindrical", 54030: "World Robinson",
-    3031: "WGS 84 / Antarctic Polar Stereographic",
-    3413: "WGS 84 / NSIDC Sea Ice Polar Stereographic North",
     3976: "WGS 84 / NSIDC Sea Ice Polar Stereographic South",
     4978: "WGS 84 (geocentric)", 4807: "NTF (Paris)",
 }
@@ -473,6 +582,17 @@ def from_epsg(code: Any, name: str = "", authority: str = "EPSG") -> CRS:
         raise CRSError(f"{authority}:{code}", "is not a code CartoVox can read",
                        unreadable=True) from None
     label = f"{authority.upper()}:{number}"
+    if number in (3413, 3031):
+        north = number == 3413
+        return CRS(name=("WGS 84 / NSIDC Sea Ice Polar Stereographic North" if north
+                         else "WGS 84 / Antarctic Polar Stereographic"),
+                   code=label, kind=POLAR_STEREOGRAPHIC,
+                   lat0=90 if north else -90, lat_ts=70 if north else -71,
+                   lon0=-45 if north else 0)
+    if number == 5070:
+        return CRS(name="NAD83 / Conus Albers", code=label, kind=ALBERS_EQUAL_AREA,
+                   datum="NAD83", datum_shift="small", a=GRS80_A, f=GRS80_F,
+                   lon0=-96, lat0=23, lat1=29.5, lat2=45.5)
     if number == 3395:
         return CRS(name="WGS 84 / World Mercator", code=label, kind=MERCATOR)
     if number == 2154:
@@ -802,6 +922,7 @@ TM_PARAMETERS = {
     "lat0": ("latitudeoforigin", "latitudeofnaturalorigin", "latitudeofcenter", "latitudeoffalseorigin"),
     "lat1": ("standardparallel1", "latitudeof1ststandardparallel"),
     "lat2": ("standardparallel2", "latitudeof2ndstandardparallel"),
+    "lat_ts": ("latitudeofstandardparallel", "standardparallel", "latitudetruescale"),
     "k0": ("scalefactor", "scalefactoratnaturalorigin"),
     "false_easting": ("falseeasting", "eastingatfalseorigin"),
     "false_northing": ("falsenorthing", "northingatfalseorigin"),
@@ -823,10 +944,12 @@ def _parameters(node: _Node, conversion: Optional[_Node], linear: float,
             value = _to_degrees(value, factor)
         elif unit is not None and unit.key == "LENGTHUNIT" and factor:
             value *= factor
+        elif unit is not None and unit.key == "SCALEUNIT" and factor:
+            value *= factor
         elif unit is None and name in ("falseeasting", "falsenorthing", "eastingatfalseorigin", "northingatfalseorigin"):
             value *= linear                         # WKT 1: the PROJCS unit
         elif unit is None and any(name in words for key, words in TM_PARAMETERS.items()
-                                  if key in ("lon0", "lat0", "lat1", "lat2")):
+                                  if key in ("lon0", "lat0", "lat1", "lat2", "lat_ts")):
             value = _to_degrees(value, angular)     # WKT 1: the GEOGCS unit
         out[name] = value
     return out
@@ -843,6 +966,34 @@ def _parameter(parameters: Mapping[str, float], key: str, default=None):
         if name in parameters:
             return parameters[name]
     return default
+
+
+def _validate_added_wkt_parameters(node, conversion, linear, angular, polar):
+    """Bounded new methods must not guess dimensions or discard parameters."""
+    allowed = {"lon0", "lat0", "false_easting", "false_northing"}
+    allowed |= {"lat_ts", "lat1", "k0"} if polar else {"lat1", "lat2"}
+    aliases = {name: key for key in allowed for name in TM_PARAMETERS[key]}
+    seen = {}
+    for parameter in (conversion or node).nodes("PARAMETER"):
+        key = aliases.get(_squash(parameter.name))
+        if key is None:
+            raise CRSError(_pretty(node.name), f"uses unsupported projection parameter {parameter.name}")
+        value = parameter.number(0)
+        if value is None or not math.isfinite(value):
+            raise CRSError(_pretty(node.name), "has an invalid projection parameter")
+        dimension = ("LENGTHUNIT" if key.startswith("false_") else
+                     "SCALEUNIT" if key == "k0" else "ANGLEUNIT")
+        unit = parameter.node("UNIT", "LENGTHUNIT", "ANGLEUNIT", "SCALEUNIT")
+        if unit is not None and unit.key != dimension:
+            raise CRSError(_pretty(node.name), "has a projection parameter with an incompatible unit dimension")
+        factor = unit.number(0) if unit is not None else (
+            linear if dimension == "LENGTHUNIT" else angular if dimension == "ANGLEUNIT" else 1.0)
+        value = _to_degrees(value, factor) if dimension == "ANGLEUNIT" else value * factor
+        # Polar standard_parallel_1 is an alias of latitude of standard parallel.
+        canonical = "lat_ts" if polar and key == "lat1" else key
+        if canonical in seen and not math.isclose(value, seen[canonical], rel_tol=1e-12, abs_tol=1e-12):
+            raise CRSError(_pretty(node.name), "has conflicting aliases for a projection parameter")
+        seen[canonical] = value
 
 
 _UTM_NAME = re.compile(r"(?i)utm[\s_]*zone[\s_]*(\d{1,2})\s*([ns])?(?![a-z])")
@@ -875,6 +1026,36 @@ def _projected_from_wkt(node: _Node, label: str) -> CRS:
     method_id = _authority(method_node) if method_node is not None else None
     parameters = _parameters(node, conversion, linear, angular)
     pretty = _pretty(name) or "an unnamed projection"
+    supported_names = {
+        ("EPSG", "9810"): ("polarstereographic", "polarstereographicvarianta",
+                            "stereographicnorthpole", "stereographicsouthpole"),
+        ("EPSG", "9829"): ("polarstereographic", "polarstereographicvariantb",
+                            "stereographicnorthpole", "stereographicsouthpole"),
+        ("EPSG", "9822"): ("albers", "albersequalarea", "albersconicequalarea"),
+    }
+    if method_id in supported_names and method not in supported_names[method_id]:
+        raise CRSError(label, "has a projection method name inconsistent with its method authority")
+    if "polarstereographic" in method or method in ("stereographicnorthpole", "stereographicsouthpole",
+                                                   "albers", "albersequalarea", "albersconicequalarea") \
+            or method_id in (("EPSG", "9810"), ("EPSG", "9829"), ("EPSG", "9822")):
+        units = node.nodes("UNIT", "LENGTHUNIT")
+        units += [unit for axis in node.nodes("AXIS") for unit in axis.nodes("UNIT", "LENGTHUNIT")]
+        units += [unit for parameter in (conversion or node).nodes("PARAMETER")
+                  for unit in parameter.nodes("UNIT", "ANGLEUNIT", "LENGTHUNIT", "SCALEUNIT")]
+        if any(unit.number(0) is None or not math.isfinite(unit.number(0)) or unit.number(0) <= 0
+               for unit in units):
+            raise CRSError(label, "has an invalid projection parameter or coordinate unit")
+        polar = method_id in (("EPSG", "9810"), ("EPSG", "9829")) or "stereographic" in method
+        _validate_added_wkt_parameters(node, conversion, linear, angular, polar)
+        if base is not None and _ellipsoid(base) is None and _datum(_datum_name(base), base.name) is None:
+            raise CRSError(label, "names no known datum or explicit ellipsoid for its projection")
+    # A conflicting ID must not route a named new projection through an older
+    # method branch and silently use different mathematics.
+    if method in ("albers", "albersequalarea", "albersconicequalarea") and method_id not in (None, ("EPSG", "9822")):
+        raise CRSError(label, "declares an Albers method other than supported EPSG:9822")
+    if method in ("polarstereographic", "polarstereographicvarianta", "polarstereographicvariantb",
+                  "stereographicnorthpole", "stereographicsouthpole") and method_id not in (None, ("EPSG", "9810"), ("EPSG", "9829")):
+        raise CRSError(label, "declares an unsupported polar stereographic variant")
 
     def need_ellipsoid() -> CRS:
         if geographic is None:
@@ -944,6 +1125,62 @@ def _projected_from_wkt(node: _Node, label: str) -> CRS:
                      **required, **common)
         _lcc(result)
         return result
+    if method in ("polarstereographic", "polarstereographicvarianta", "polarstereographicvariantb",
+                  "stereographicnorthpole", "stereographicsouthpole") or method_id in (("EPSG", "9810"), ("EPSG", "9829")):
+        base_crs = need_ellipsoid()
+        if method_id is not None and method_id not in (("EPSG", "9810"), ("EPSG", "9829")):
+            raise CRSError(label, "declares an unsupported polar stereographic variant")
+        if _parameter(parameters, "lat2") is not None:
+            raise CRSError(label, "uses unsupported polar second-parallel parameters")
+        if any(("scale" in key or "scaling" in key) and key not in TM_PARAMETERS["k0"]
+               for key in parameters):
+            raise CRSError(label, "uses unsupported polar scale parameters")
+        lat0 = _parameter(parameters, "lat0")
+        lat_ts = _parameter(parameters, "lat_ts", _parameter(parameters, "lat1"))
+        scale = _parameter(parameters, "k0")
+        variant_a = method_id == ("EPSG", "9810") or method == "polarstereographicvarianta"
+        variant_b = method_id == ("EPSG", "9829") or method == "polarstereographicvariantb"
+        # GDAL WKT1 uses latitude_of_origin for variant B's true-scale latitude.
+        if not variant_a and not variant_b and lat_ts is None and lat0 is not None and abs(lat0) != 90:
+            lat_ts, lat0 = lat0, math.copysign(90, lat0)
+        if variant_a and lat_ts is not None:
+            raise CRSError(label, "combines polar variant A and standard-parallel parameters")
+        if variant_b and lat_ts is None:
+            raise CRSError(label, "does not say its polar standard parallel")
+        if lat_ts is not None:
+            if scale is not None and scale != 1:
+                raise CRSError(label, "combines polar standard-parallel and scale parameters")
+            if lat0 is None:
+                lat0 = math.copysign(90, lat_ts)
+        elif scale is None:
+            raise CRSError(label, "does not say its polar scale factor")
+        lon0 = _parameter(parameters, "lon0")
+        if lat0 is None or lon0 is None:
+            raise CRSError(label, "does not say its polar origin")
+        result = CRS(kind=POLAR_STEREOGRAPHIC, datum=base_crs.datum,
+                     datum_shift=base_crs.datum_shift, a=base_crs.a, f=base_crs.f,
+                     lat0=lat0, lon0=lon0, lat_ts=lat_ts, k0=scale if scale is not None else 1,
+                     false_easting=_parameter(parameters, "false_easting", 0.0),
+                     false_northing=_parameter(parameters, "false_northing", 0.0), **common)
+        _polar(result)
+        return result
+    if method in ("albers", "albersequalarea", "albersconicequalarea") or method_id == ("EPSG", "9822"):
+        base_crs = need_ellipsoid()
+        if method_id is not None and method_id != ("EPSG", "9822"):
+            raise CRSError(label, "declares an Albers method other than supported EPSG:9822")
+        if any("scale" in name or "scaling" in name for name in parameters):
+            raise CRSError(label, "uses unsupported Albers scale parameters")
+        if _parameter(parameters, "lat_ts") is not None:
+            raise CRSError(label, "uses unsupported Albers true-scale latitude parameters")
+        required = {key: _parameter(parameters, key) for key in ("lon0", "lat0", "lat1", "lat2")}
+        if any(value is None for value in required.values()):
+            raise CRSError(label, "does not say both Albers parallels and its origin")
+        result = CRS(kind=ALBERS_EQUAL_AREA, datum=base_crs.datum,
+                     datum_shift=base_crs.datum_shift, a=base_crs.a, f=base_crs.f,
+                     false_easting=_parameter(parameters, "false_easting", 0.0),
+                     false_northing=_parameter(parameters, "false_northing", 0.0), **required, **common)
+        _albers(result)
+        return result
     if method:
         what = _pretty(method_node.name) if method_node is not None else method
         raise CRSError(f"{label} (a {what} projection)")
@@ -995,9 +1232,26 @@ def from_wkt(text: str) -> CRS:
         code = f"{authority[0]}:{authority[1]}"
         label = f"{code} ({name})" if name else code
         try:
-            return from_epsg(authority[1], name=node.name, authority=authority[0])
+            named = from_epsg(authority[1], name=node.name, authority=authority[0])
         except CRSError as exc:
             refusal = exc
+        else:
+            if named.kind in (POLAR_STEREOGRAPHIC, ALBERS_EQUAL_AREA) and node.key in PROJECTED_KEYS \
+                    and (node.node("CONVERSION", "DERIVINGCONVERSION", "PROJECTION", "METHOD") is not None):
+                # These bounded codes do not excuse a contradictory explicit
+                # method/definition. Otherwise an Albers file labelled 3413
+                # would be inverted as polar stereographic without warning.
+                explicit = _projected_from_wkt(node, label)
+                fields = ("a", "f", "lon0", "lat0", "k0", "lat1", "lat2", "lat_ts",
+                          "false_easting", "false_northing", "unit")
+                matches = explicit.kind == named.kind
+                for key in fields:
+                    first, second = getattr(explicit, key), getattr(named, key)
+                    matches &= (first is second if first is None or second is None else
+                                math.isclose(first, second, rel_tol=1e-11, abs_tol=1e-11))
+                if not matches:
+                    raise CRSError(label, "has projection parameters or a method inconsistent with its authority code")
+            return named
     try:
         if node.key in PROJECTED_KEYS:
             crs = _projected_from_wkt(node, label)
@@ -1140,6 +1394,42 @@ def _user_projected(keys: Mapping[int, Any], citation: str) -> CRS:
                    f"{'S' if projection > 16100 else 'N'}")
         return replace(crs, unit=linear, unit_name=unit_name, a=base.a, f=base.f)
     transform = keys.get(3075)
+    if transform in (11, 15):
+        if keys.get(2054) not in (None, DEGREE):
+            raise CRSError(label, "uses angular units other than degrees")
+        if not math.isfinite(linear) or linear <= 0:
+            raise CRSError(label, "has an invalid linear unit")
+        def number(*ids, default=None):
+            for key in ids:
+                if key in keys:
+                    value = keys[key]
+                    if not isinstance(value, (int, float)) or not math.isfinite(value):
+                        raise CRSError(label, f"has invalid projection parameter {key}")
+                    return float(value)
+            if default is None:
+                raise CRSError(label, f"does not say projection parameter {ids[0]}")
+            return default
+        offsets = dict(false_easting=number(3082, 3086, default=0.0) * linear,
+                       false_northing=number(3083, 3087, default=0.0) * linear,
+                       unit=linear, unit_name=unit_name)
+        if transform == 15:
+            if any(key in keys for key in (3078, 3079, 3093)):
+                raise CRSError(label, "uses unsupported polar parallel or centre-scale parameters")
+            latitude = number(3081)
+            lat_ts = latitude if abs(latitude) != 90 else None
+            result = CRS(name=label, kind=POLAR_STEREOGRAPHIC,
+                         lat0=math.copysign(90, latitude), lat_ts=lat_ts,
+                         lon0=number(3095, 3080), k0=number(3092, default=1.0),
+                         **offsets, **common)
+            _polar(result)
+        else:
+            if 3092 in keys or 3093 in keys:
+                raise CRSError(label, "uses unsupported Albers scale parameters")
+            result = CRS(name=label, kind=ALBERS_EQUAL_AREA,
+                         lat0=number(3081, 3085, 3089), lon0=number(3080, 3084, 3088),
+                         lat1=number(3078), lat2=number(3079), **offsets, **common)
+            _albers(result)
+        return result
     if transform == 1:
         lon0 = keys.get(3080, keys.get(3088))
         if not isinstance(lon0, float):
@@ -1225,7 +1515,7 @@ def reproject_raster(values: np.ndarray, valid: np.ndarray, affine, crs: CRS,
                                    "cannot be reprojected")
 
     # The extent: the footprint's edge, projected back to degrees. A
-    # conformal projection maps the edge of a region to the edge of its image.
+    # ordinary projection maps the edge of a region to the edge of its image.
     steps = int(min(max(width, height), 2048)) + 1
     t = np.linspace(0.0, 1.0, steps)
     cols = np.concatenate([t * width, np.full(steps, width), t * width, np.zeros(steps)])
@@ -1237,6 +1527,25 @@ def reproject_raster(values: np.ndarray, valid: np.ndarray, affine, crs: CRS,
                                           "reprojected")
     west, east = float(lon.min()), float(lon.max())
     south, north = max(-90.0, float(lat.min())), min(90.0, float(lat.max()))
+    if crs.kind == POLAR_STEREOGRAPHIC:
+        # A pole inside the footprint is an interior latitude maximum and a
+        # longitude singularity. Edge-only bounds would discard its centre.
+        inverse = np.array([[e, -b], [-d, a]]) / det
+        pole_x, pole_y = crs.false_easting / crs.unit, crs.false_northing / crs.unit
+        pole_col, pole_row = inverse @ np.array([pole_x - c, pole_y - f])
+        if 0 <= pole_col <= width and 0 <= pole_row <= height:
+            west, east = -180.0, 180.0
+            if crs.lat0 > 0:
+                north = 90.0
+            else:
+                south = -90.0
+        else:
+            # Choose the longitude branch around the tile centre; e.g. a
+            # compact tile at 135E must not become a nearly global raster.
+            centre_lon, _ = crs.to_lonlat(a*width/2 + b*height/2 + c,
+                                         d*width/2 + e*height/2 + f)
+            lon = float(centre_lon) + (lon - float(centre_lon) + 180) % 360 - 180
+            west, east = float(lon.min()), float(lon.max())
     lon_span, lat_span = east - west, north - south
     if lon_span <= 0 or lat_span <= 0:
         raise CRSError("", message="That GeoTIFF covers no area, so it cannot be "
