@@ -92,6 +92,13 @@ This note grows as the work lands.
 
 ## Authoring
 
+- **Collect books in one omnibus.** Choose **Omnibus** in the book export
+  menu, select books in your preferred order and give the collection a title.
+  Word, Markdown, standalone HTML and EPUB keep book boundaries, chapter
+  identities and source metadata. Export waits for pending writing; missing
+  chapters or sources changed during export stop the download. The first
+  selected book supplies typography. HTML embeds figures; Word and EPUB
+  package them. Markdown keeps world-relative image links.
 - **Switch any map to its Key view.** A **Key** toggle beside each map name
   and the active title puts its legend inside the picture and hides the outside
   class controls. Normal remains the default; switching back retains your class
@@ -358,6 +365,10 @@ nine real browser journeys across desktop, laptop and compact layouts. The
 cropped relief source retains its exact pixels and dimensions through inspection;
 existing photographed-paper journeys still pass. Full release/native gates remain
 separate. See docs/DELTA-V9-TENTH-BATCH-2026-10-13.md for receipts and limits.
+Omnibus exports passed 112 focused manuscript checks and three real downloads
+after typing at desktop/laptop/compact widths. Source/metadata/figure snapshot
+refusals, book order and all four format contents are covered. Native readers,
+PDF/Scrivener omnibus and a round-trip import contract remain unqualified.
 
 The map-key feedback's class-filter fix passed 50 existing legend/catalog
 checks and a real Chromium pointer regression. The original redraw between

@@ -228,11 +228,16 @@ def get_manuscript_chapter_figure(_world_id: str, world_dir: str, query: Query,
 
 def get_manuscript_export(_world_id: str, world_dir: str, query: Query,
                           _params: Mapping[str, str]) -> RouteResponse:
-    """One book in chapter order as docx, Markdown or a Scrivener package."""
+    """One book, or an ordered omnibus selection, as a supported book document."""
     from world.manuscript import export_book
 
     try:
-        if query_value(query, "format", "docx") == "insights-xlsx":
+        if query_value(query, "books", ""):
+            from world.manuscript.omnibus import export_omnibus
+            result = export_omnibus(world_dir, query_value(query, "books", ""),
+                                    query_value(query, "format", "docx"),
+                                    query_value(query, "title", "Omnibus"))
+        elif query_value(query, "format", "docx") == "insights-xlsx":
             from world.manuscript.report_files import export_report
             result = export_report(world_dir, query_value(query, "book", ""),
                                    query_value(query, "report", ""))

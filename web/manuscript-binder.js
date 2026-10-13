@@ -578,6 +578,29 @@
       const worldId = view.worldId;
       const book = currentBook();
       if (!book || !format) return null;
+      if (format.startsWith('omnibus-')) {
+        const books = view.manuscript?.books || [];
+        const order = await requestTextInput({
+          title: 'Omnibus books and order', initial: books.map((_, index) => index + 1).join(', '),
+          description: books.map((row, index) => `${index + 1}: ${row.title}`).join(' · ') +
+            '. Enter book numbers separated by commas, in export order. Typography uses the first selected book; original styles remain in metadata. Markdown images keep world-relative links.',
+          confirmLabel: 'Choose books',
+        });
+        if (!order) return null;
+        const numbers = order.split(',').map(value => Number(value.trim()));
+        if (numbers.some(number => !Number.isInteger(number) || number < 1 || number > books.length) ||
+            new Set(numbers).size !== numbers.length) {
+          announceInteraction('failed', 'Invalid book selection', 'Use distinct book numbers separated by commas.');
+          return null;
+        }
+        const title = await requestTextInput({ title: 'Omnibus title', initial: 'Omnibus', confirmLabel: 'Export' });
+        if (!title || !await flush() || view.worldId !== worldId) return null;
+        const url = manuscriptUrl(worldId, '/export', {
+          books: JSON.stringify(numbers.map(number => books[number - 1].id)), format: format.slice(8), title,
+        });
+        openExternal(url, '_blank');
+        return url;
+      }
       // The appendix is the latest saved report; without one the download
       // would be an error page, so say what to do instead.
       if (format === 'docx-insights' && !book.insights_report) {
