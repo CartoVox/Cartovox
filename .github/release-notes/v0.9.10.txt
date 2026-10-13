@@ -232,6 +232,11 @@ This note grows as the work lands.
 
 ## Release tooling
 
+- **Opt-in Python coverage reports.** Development tests can measure lines and
+  branches and write HTML, XML and JSON reports, including normally exiting
+  Python children. The guide explains focused-test denominators and limits.
+  Ordinary tests and release gate criteria stay unchanged; the tools are not
+  desktop runtime dependencies.
 - **Skipped source gates have explicit owner provenance.** Starting with
   skipped tests requires an owner, reason and authorization reference tied
   to the exact version, commit and tree. A waived source gate remains
@@ -288,3 +293,8 @@ cancellation browser journeys. Six procedural/painted fixed-seed pairs retain
 exact manifests, numeric fields, foundations and frame bytes against the prior
 code. The central API/control-preservation gate passed 107 checks; these scopes
 overlap and do not establish full release qualification.
+
+The seventh batch's coverage workflow passed 15 existing source checks and
+three plumbing probes: parent/child measurement, expected test-failure reporting,
+and ordinary pytest without instrumentation. No whole-suite coverage percentage
+or additional release qualification is claimed.

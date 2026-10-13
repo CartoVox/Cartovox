@@ -4,6 +4,11 @@
 
 pytest>=8.0,<10
 
+# Opt-in Python coverage; absent from desktop runtime/build inputs.
+# Coverage's subprocess patch is used instead of pytest-cov's retired hook.
+pytest-cov==7.1.0
+coverage==7.16.2
+
 # Browser automation is a development/CI concern.  It is deliberately absent
 # from the desktop runtime and release bundles.
 playwright==1.60.0

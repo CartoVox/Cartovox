@@ -1,0 +1,25 @@
+# Opt in explicitly with pytest --cov --cov-config=/absolute/path/.coveragerc.
+# The default denominator is the Python world and HTTP-route packages only.
+[run]
+branch = True
+source =
+    world
+    studio_routes
+relative_files = True
+data_file = out/coverage/.coverage
+patch = subprocess
+
+[report]
+show_missing = True
+precision = 2
+
+[html]
+directory = out/coverage/html
+title = CartoVox Python coverage
+
+[xml]
+output = out/coverage/coverage.xml
+
+[json]
+output = out/coverage/coverage.json
+pretty_print = True
