@@ -142,6 +142,8 @@ LAYERS: Tuple[Dict[str, Any], ...] = (
      "note": "Soft mist gathered over the highest saved ground."},
     {"id": "borders", "label": "Realm borders", "kind": "ink",
      "note": "Contours between realm territories."},
+    {"id": "divisions", "label": "Authored regions and divisions", "kind": "ink",
+     "note": "Saved described-region outlines and province or deeper political division boundaries."},
     {"id": "roads", "label": "Roads", "kind": "ink",
      "note": "Saved roads and author-drawn roads; no invented connections."},
     {"id": "sea_lanes", "label": "Sea lanes", "kind": "ink",
@@ -818,7 +820,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
             available=float(np.max(source.elevation)) >= appearance["contour_interval"],
             reason="no land reaches the selected contour interval",
             source=f"saved elevation, {appearance['contour_interval']:g} m interval")
-        for layer in ("roads", "sea_lanes", "landmarks"):
+        for layer in ("roads", "sea_lanes", "landmarks", "divisions"):
             if layer in chosen:
                 records = cartography.lore_records(source, layer)
                 have[layer].update(available=bool(records), reason="no matching saved features",
@@ -889,6 +891,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         "map_style": map_style,
         "appearance": appearance,
         "label_editor": label_editor,
+        "landmark_editor": [] if local_only else [{"id": str(r["id"]), "name": r.get("name", r["id"]), "category": r["category"]} for r in cartography.lore_records(source, "landmarks")],
         "caption_notes": map_lettering.notes(appearance,width,height) if "captions" in chosen else [],
         "caption_extents": map_lettering.extents(appearance, width, height),
         "resolution": {"width": width, "height": height},
@@ -1403,7 +1406,11 @@ def _draw_polylines(window: _Window, polylines: Iterable[np.ndarray],
         ys = np.rint((points[:, 1] - wy0) * fy)
         # Split where the path jumps more than half the sheet: that is the
         # antimeridian, not a real segment.
-        breaks = np.nonzero(np.abs(np.diff(xs)) > sheet_width * 0.5)[0]
+        # A regional sheet can magnify an ordinary segment past half its
+        # width. Seam detection belongs to source longitudes, before scaling.
+        jumps = np.diff(points[:, 0]) if cell_units else np.diff(xs)
+        seam_span = window.source.columns if cell_units else sheet_width
+        breaks = np.nonzero(np.abs(jumps) > seam_span * 0.5)[0]
         pieces = np.split(np.column_stack([xs, ys]), breaks + 1)
         for piece in pieces:
             if len(piece) < 2:
@@ -2067,6 +2074,7 @@ _CACHED_LAYERS: Dict[str, Callable[[_Window, Dict[str, Any]], np.ndarray]] = {
     "forests": map_illustration.render_forests,
     "clouds": map_illustration.render_clouds,
     "landmarks": cartography.landmarks,
+    "divisions": lambda window, cache: cartography.routes(window, cache, "divisions"),
     "roads": lambda window, cache: cartography.routes(window, cache, "roads"),
     "sea_lanes": lambda window, cache: cartography.routes(window, cache, "sea_lanes"),
 }

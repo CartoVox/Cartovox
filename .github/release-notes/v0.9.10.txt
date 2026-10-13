@@ -6,6 +6,15 @@ This note grows as the work lands.
 
 ## Maps
 
+- **Style individual landmarks in Render Studio.** Choose a saved wonder,
+  pass or story pin, then set its color, symbol, size or visibility. **Use layer
+  style** restores shared defaults. Map documents and exported recipes retain
+  each choice. The new **Authored regions and divisions** layer draws described
+  regions and saved political boundaries with shared ink/width/opacity controls.
+  Regional placement and seam drawing are corrected; polar and wide rectangular
+  outlines retain their intended extent. Region fills and individual division
+  styles remain outside this workflow.
+
 - **Compare two species' habitats.** In **Species & varieties**, choose
   **Compare with** and show **Suitability difference** or **Shared suitability**.
   Difference is the first species minus the second; shared suitability is the
@@ -453,6 +462,12 @@ This note grows as the work lands.
   Implementing this workflow does not waive any Delta V9 gate.
 
 ## Development validation
+
+The thirteenth batch's Render Studio gate passed 148 focused rendering,
+cartography, geometry and controller checks. Three Chromium journeys verify
+individual styles and division-layer choices through save/reload/recipe export
+at desktop/laptop/compact widths. Polar/wide-region geometry is covered by
+backend regressions; full rendering/native release qualification stays separate.
 
 The thirteenth batch's font gate passed 100 focused subset/build/security checks
 and six Chromium payload/fallback/typography cases across three layouts.

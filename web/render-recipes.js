@@ -157,6 +157,21 @@
       }
       appearance.layer_styles[id] = clean;
     }
+    const landmarkStyles = appearance.landmark_styles || {};
+    if (!landmarkStyles || typeof landmarkStyles !== 'object' || Array.isArray(landmarkStyles) || Object.keys(landmarkStyles).length > 5000) throw Error('Invalid landmark styles.');
+    appearance.landmark_styles = Object.create(null);
+    for (const [id, spec] of Object.entries(landmarkStyles)) {
+      if (!id || id.length > 200 || ['__proto__', 'constructor', 'prototype'].includes(id) || !spec || typeof spec !== 'object' || Array.isArray(spec)) throw Error('Invalid landmark style.');
+      const clean = {};
+      for (const [key, value] of Object.entries(spec)) {
+        if (key === 'visible' && typeof value === 'boolean') clean[key] = value;
+        else if (key === 'size') clean[key] = number(value, .25, 4);
+        else if (key === 'color' && typeof value === 'string' && /^#[a-f0-9]{6}$/i.test(value)) clean[key] = value;
+        else if (key === 'symbol' && ['default','circle','square','diamond','triangle','star'].includes(value)) clean[key] = value;
+        else throw Error('Invalid landmark style option.');
+      }
+      appearance.landmark_styles[id] = clean;
+    }
     appearance.page_labels = lettering.validate(appearance.page_labels);
     appearance.scene = sceneTools.validate(appearance.scene, catalog.scene_defaults);
     appearance.lighting = lightingTools.validate(appearance.lighting);
@@ -392,8 +407,12 @@
       node('render-detail-val').textContent = studio.detail ? `${studio.detail.toFixed(2)} — invented grain` : 'off';
       directionEditor.render(); showcaseEditor.render(); featureLetteringEditor.render(); renderLayers(); renderCaptions(); placeEditor.render(); objectEditor.render(); rampEditor.render();
     }
+    let landmarkCatalog = [];
+    let selectedLandmark = null;
     function renderLayers() {
-      const host = node('render-layers'); host.replaceChildren();
+      const host = node('render-layers');
+      const openedStyles = new Set([...host.querySelectorAll?.('[data-layer-id] > details[open]') || []].map(details => details.parentElement.dataset.layerId));
+      host.replaceChildren();
       const order = visibleOrder();
       [...order].reverse().forEach((id, position) => {
         const layer = studio.catalog.layers.find(x => x.id === id);
@@ -410,13 +429,13 @@
           if (button.disabled) button.dataset.disabledReason = `${layer.label} is already the ${direction === 'up' ? 'top' : 'bottom'} layer.`;
           row.append(button);
         }
-        const details = doc.createElement('details'); details.className = 'render-layer-style';
+        const details = doc.createElement('details'); details.className = 'render-layer-style'; details.open = openedStyles.has(id);
         const summary = doc.createElement('summary'); summary.textContent = 'Style'; details.append(summary);
         const spec = studio.appearance.layer_styles[id] || {};
         const controls = doc.createElement('div'); controls.className = 'render-style-fields';
         const keys = ['opacity'];
         if (id !== 'lighting') keys.push('color');
-        if (['coastline', 'borders', 'contours', 'graticule', 'rivers', 'roads', 'sea_lanes'].includes(id)) keys.push('width');
+        if (['coastline', 'borders', 'contours', 'graticule', 'rivers', 'roads', 'sea_lanes', 'divisions'].includes(id)) keys.push('width');
         if (['labels', 'settlements', 'compass', 'scale_bar', 'landmarks', 'captions'].includes(id)) keys.push('size');
         if (['mountains', 'forests'].includes(id)) keys.push('size', 'density');
         if (['labels', 'compass', 'scale_bar', 'captions'].includes(id)) keys.push('halo_color', 'halo_width', 'font');
@@ -443,6 +462,39 @@
           }
           field.append(input); controls.append(field);
         });
+        if (id === 'landmarks' && landmarkCatalog.length) {
+          const pickerLabel = doc.createElement('label'); pickerLabel.textContent = 'Individual landmark';
+          const picker = doc.createElement('select'); picker.setAttribute('aria-label', 'Individual landmark');
+          for (const record of landmarkCatalog) option(picker, record.id, record.name);
+          if (!landmarkCatalog.some(record => record.id === selectedLandmark)) selectedLandmark = landmarkCatalog[0].id;
+          picker.value = selectedLandmark;
+          picker.addEventListener('change', () => { selectedLandmark = picker.value; renderLayers(); });
+          pickerLabel.append(picker); controls.append(pickerLabel);
+          for (const record of landmarkCatalog.filter(record => record.id === selectedLandmark)) {
+            const group = doc.createElement('fieldset');
+            const legend = doc.createElement('legend'); legend.textContent = record.name; group.append(legend);
+            const individual = Object.hasOwn(studio.appearance.landmark_styles || {}, record.id) ? studio.appearance.landmark_styles[record.id] : {};
+            for (const key of ['visible', 'color', 'size', 'symbol']) {
+              const label = doc.createElement('label'); label.textContent = key;
+              const input = doc.createElement(key === 'symbol' ? 'select' : 'input');
+              input.dataset.landmarkStyle = record.id; input.dataset.styleKey = key;
+              input.setAttribute('aria-label', `${record.name} ${key}`);
+              if (key === 'symbol') {
+                for (const value of ['default','circle','square','diamond','triangle','star']) option(input, value, value);
+                input.value = individual.symbol ?? spec.symbol ?? 'default';
+              } else {
+                input.type = key === 'visible' ? 'checkbox' : key === 'size' ? 'number' : 'color';
+                if (key === 'visible') input.checked = individual.visible !== false;
+                else input.value = individual[key] ?? spec[key] ?? (key === 'color' ? '#7d3d34' : 1);
+                if (key === 'size') { input.min = .25; input.max = 4; input.step = .05; }
+              }
+              label.append(input); group.append(label);
+            }
+            const resetOne = doc.createElement('button'); resetOne.type = 'button'; resetOne.textContent = 'Use layer style';
+            resetOne.addEventListener('click', () => { const before = settings(); delete studio.appearance.landmark_styles[record.id]; history.record('reset landmark style', before, settings()); renderLayers(); update(); });
+            group.append(resetOne); controls.append(group);
+          }
+        }
         const reset = doc.createElement('button'); reset.type = 'button'; reset.className = 'text-btn';
         reset.dataset.resetLayer = id; reset.textContent = 'Reset style'; controls.append(reset);
         const hint = doc.createElement('small');
@@ -732,6 +784,16 @@
         } else if (reset) { const before=settings();delete studio.appearance.layer_styles[reset.dataset.resetLayer];history.record('reset layer style',before,settings());renderLayers();update(); }
       });
       listen(node('render-layers'), 'change', e => {
+        const individual = e.target.closest('[data-landmark-style]');
+        if (individual) {
+          if (!individual.checkValidity()) { individual.reportValidity(); return; }
+          const before = settings(); studio.appearance.landmark_styles ||= {};
+          const id = individual.dataset.landmarkStyle;
+          if (!Object.hasOwn(studio.appearance.landmark_styles, id)) Object.defineProperty(studio.appearance.landmark_styles, id, {value: {}, writable: true, configurable: true, enumerable: true});
+          const spec = studio.appearance.landmark_styles[id];
+          spec[individual.dataset.styleKey] = individual.type === 'checkbox' ? individual.checked : individual.type === 'number' ? Number(individual.value) : individual.value;
+          history.record('change landmark style', before, settings()); update(); return;
+        }
         const input = e.target.closest('[data-layer-style]');
         if (!input) { if (e.target.matches('[data-render-layer]')) update(); return; }
         if (!input.checkValidity()) { input.reportValidity(); return; }
@@ -816,6 +878,7 @@
       selectObject: id => objectEditor.selectObject?.(id),
       moveObject: (id, dx, dy) => objectEditor.moveObject?.(id, dx, dy) || false,
       setLabelCatalog: placeEditor.setCatalog,
+      setLandmarkCatalog(value) { const next = Array.isArray(value) ? value.filter(record => !['__proto__', 'constructor', 'prototype'].includes(record.id)) : []; if (JSON.stringify(next) !== JSON.stringify(landmarkCatalog)) { landmarkCatalog = next; renderLayers(); } },
       setCaptionExtents: list => { captionExtents = Array.isArray(list) ? list : []; },
       setShowcaseRenders: showcaseEditor.setRenders,
       dispose() { objectEditor.dispose(); placeEditor.dispose(); directionEditor.dispose(); showcaseEditor.dispose(); featureLetteringEditor.dispose(); alive = false; listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn)); }};

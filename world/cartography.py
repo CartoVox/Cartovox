@@ -273,7 +273,7 @@ DEFAULTS = {
     "stamp_style": "drawn",
     # The author's own land and sea colours by height; None uses the palette.
     "custom_ramp": None,
-    "layer_styles": {}, "page_labels": [], "label_edits": {"world": "", "items": []},
+    "landmark_styles": {}, "layer_styles": {}, "page_labels": [], "label_edits": {"world": "", "items": []},
     "label_layout": {"density": "balanced"}, "objects": [], "assets": [], "scene": {},
     "reference": None, "showcase_review": None,
     # Further reference images, drawn above `reference` in order; empty
@@ -458,6 +458,31 @@ def clean_appearance(value, layer_ids):
                     raise ValueError(f"{layer} {key} must be a six-digit hex color")
                 clean[key] = spec[key].lower()
         result["layer_styles"][layer] = clean
+    overrides = result["landmark_styles"]
+    if not isinstance(overrides, dict) or len(overrides) > 5000:
+        raise ValueError("landmark_styles must be an object of at most 5000 records")
+    result["landmark_styles"] = {}
+    for ident, spec in overrides.items():
+        if not isinstance(ident, str) or not ident or len(ident) > 200 or ident in {"__proto__", "constructor", "prototype"}:
+            raise ValueError("invalid landmark ID")
+        if not isinstance(spec, dict) or set(spec) - {"color", "size", "symbol", "visible"}:
+            raise ValueError("invalid landmark style")
+        clean = {}
+        if "visible" in spec:
+            if not isinstance(spec["visible"], bool):
+                raise ValueError("landmark visible must be boolean")
+            clean["visible"] = spec["visible"]
+        if "size" in spec:
+            clean["size"] = _number(spec["size"], .25, 4, "landmark size")
+        if "symbol" in spec:
+            if spec["symbol"] not in SYMBOLS:
+                raise ValueError("invalid landmark symbol")
+            clean["symbol"] = spec["symbol"]
+        if "color" in spec:
+            if not isinstance(spec["color"], str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", spec["color"]):
+                raise ValueError("invalid landmark color")
+            clean["color"] = spec["color"].lower()
+        result["landmark_styles"][ident] = clean
     from .map_lettering import clean_captions
     result["page_labels"] = clean_captions(result["page_labels"])
     from .map_objects import clean_objects, clean_layers
@@ -739,13 +764,71 @@ def lore_overlay(source):
     return source.cartography_lore
 
 
+def authored_region_routes(source):
+    """Outlines of saved described regions, without executing their instructions."""
+    import json
+    from pathlib import Path
+    from .region_briefs import normalise_region, _destination, KM_PER_DEGREE
+    from .line_geometry import split_longitude
+    try:
+        data = json.loads((Path(source.world_dir) / "overrides.json").read_text())
+    except (OSError, ValueError):
+        return []
+    records = data.get("region_briefs", []) if isinstance(data, dict) else []
+    if not isinstance(records, list):
+        return []
+    result = []
+    for index, raw in enumerate(records):
+        try:
+            region = normalise_region(raw, index)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not region or not region["enabled"]:
+            continue
+        outline_lines = None
+        if region["shape"] == "polygon":
+            points = [[p["lon"], p["lat"]] for p in region["points"]]
+        elif region["shape"] == "circle":
+            points = []
+            for bearing in range(0, 360, 3):
+                lat, lon = _destination(region["lat"], region["lon"], bearing, region["radius_km"] * (KM_PER_DEGREE * 180 / math.pi / source.radius_km))
+                points.append([lon, lat])
+        else:
+            lat, lon = region["lat"], region["lon"]
+            dy, span = region["lat_span_deg"] / 2, region["lon_span_deg"]
+            if not math.isfinite(dy) or not math.isfinite(span):
+                continue
+            south, north = max(-90.0, lat-dy), min(90.0, lat+dy)
+            if south >= north:
+                continue
+            span = min(360.0, span)
+            # Retain wide rectangles' intended arc: seam splitting follows
+            # shortest arcs, so each horizontal edge needs intermediate points.
+            longitudes = np.linspace(lon-span/2, lon+span/2, max(1, math.ceil(span/90)) + 1)
+            bottom = [[float(x), south] for x in longitudes]
+            top = [[float(x), north] for x in reversed(longitudes)]
+            if span == 360.0:
+                # A full-longitude band has no meridian sides.
+                outline_lines = [bottom, top]
+            else:
+                points = [*bottom, *top]
+        try:
+            segments = [segment for line in (outline_lines or [[*points, points[0]]])
+                        for segment in split_longitude(line)]
+        except (TypeError, ValueError):
+            continue
+        if segments:
+            result.append({"id": region["id"], "category": "divisions", "name": region["name"], "segments": segments})
+    return result
+
+
 def lore_records(source, layer):
     data = lore_overlay(source)
-    if layer in ("roads", "sea_lanes", "railways"):
+    if layer in ("roads", "sea_lanes", "railways", "divisions"):
         categories = (layer,)
         records = []
         for record in data["routes"]:
-            if record["category"] not in categories:
+            if record["category"] not in categories and not (layer == "divisions" and (record["category"] == "provinces" or record["category"].startswith("divisions_"))):
                 continue
             segments = []
             for segment in record["segments"]:
@@ -761,6 +844,8 @@ def lore_records(source, layer):
                     segments.append(run)
             if segments:
                 records.append({**record, "segments": segments})
+        if layer == "divisions":
+            records.extend(authored_region_routes(source))
         return records
     return [r for r in data["features"] if r["category"] in ("wonders", "passes", "story_pins")
             and math.isfinite(r["lon"]) and math.isfinite(r["lat"])
@@ -798,17 +883,27 @@ def landmarks(window, cache):
     ox, oy = window.origin
     image = Image.new("RGBA", window.size)
     draw = ImageDraw.Draw(image)
-    spec = style(window.plan, "landmarks")
-    radius = max(3, width / 500) * spec.get("size", 1)
-    ink = color(window.plan, "landmarks", (125, 61, 52, 255))
+    from .render_studio import sheet_factors
+    fx, fy, wx0, wy0 = sheet_factors(window.plan)
+    if not window.plan.get("window", {}).get("cells"):
+        fx /= window.source.columns
+        fy /= window.source.rows
+    base_spec = style(window.plan, "landmarks")
+    base_ink = color(window.plan, "landmarks", (125, 61, 52, 255))
     for record in lore_records(window.source, "landmarks"):
-        x = (record["lon"] + 180) / 360 * width - ox
-        y = (90 - record["lat"]) / 180 * height - oy
+        override = window.plan.get("appearance", {}).get("landmark_styles", {}).get(str(record["id"]), {})
+        if not override.get("visible", True):
+            continue
+        spec = {**base_spec, **override}
+        ink = (*tuple(int(override["color"][i:i+2], 16) for i in (1, 3, 5)), 255) if "color" in override else base_ink
+        marker_radius = max(3, width / 500) * spec.get("size", 1)
+        x = ((record["lon"] + 180) / 360 * window.source.columns - wx0) * fx - ox
+        y = ((90 - record["lat"]) / 180 * window.source.rows - wy0) * fy - oy
         symbol = spec.get("symbol", "default")
         if symbol == "default":
             symbol = {"wonders": "star", "passes": "triangle"}.get(record["category"], "diamond")
-        for shift in (-width, 0, width):
-            draw_symbol(draw, x+shift, y, radius, symbol, ink)
+        for shift in ((-width, 0, width) if (window.plan.get("window") or {}).get("whole_world", True) else (0,)):
+            draw_symbol(draw, x+shift, y, marker_radius, symbol, ink)
     return np.asarray(image)
 
 
