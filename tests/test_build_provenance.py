@@ -180,7 +180,9 @@ def test_release_dependencies_and_provenance_are_reviewable_repo_contracts():
     portable_script = (root / "scripts/build_linux_portable.sh").read_text()
     readme = (root / "README.md").read_text()
 
-    assert "-c constraints-py312.txt" in requirements
+    assert "--require-hashes" in requirements
+    assert "-r lock-py312.txt" in requirements
+    assert "-c constraints-py312.txt" in (root / "desktop/build/requirements.in").read_text()
     assert any(line.startswith("pypdf")
                for line in runtime_requirements.splitlines())
     assert ("pypdf", "runtime") in provenance.DEPENDENCIES
@@ -326,4 +328,4 @@ def test_every_freeze_checks_the_lock_before_recording_provenance():
     source = inspect.getsource(desktop_build.freeze)
     assert source.index("verify_locked_environment()") < source.index("write_build_provenance(")
     root = Path(__file__).resolve().parents[1]
-    assert "-c lock-py312.txt" in (root / "desktop/build/requirements.txt").read_text()
+    assert "-r lock-py312.txt" in (root / "desktop/build/requirements.txt").read_text()

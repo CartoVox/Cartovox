@@ -393,6 +393,13 @@ This note grows as the work lands.
 
 ## Release tooling
 
+- **Release dependencies verify their archive hashes.** The universal Python
+  3.12 lock now includes SHA-256 hashes and the release install entrypoint
+  requires them. All reviewed versions and platform markers stay unchanged.
+  The lock generator, provenance reader and source/test constraint companion
+  support the new format. Missing or changed archives fail installation.
+  A fresh disposable macOS environment passed; native release and source-build
+  toolchain qualification remain separate.
 - **Opt-in Python coverage reports.** Development tests can measure lines and
   branches and write HTML, XML and JSON reports, including normally exiting
   Python children. The guide explains focused-test denominators and limits.

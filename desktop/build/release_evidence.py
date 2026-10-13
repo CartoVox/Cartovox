@@ -80,8 +80,10 @@ DEPENDENCY_INPUTS = (
     Path("requirements-test.txt"),
     Path("desktop/requirements.txt"),
     Path("desktop/build/requirements.txt"),
+    Path("desktop/build/requirements.in"),
     Path("desktop/build/constraints-py312.txt"),
     Path("desktop/build/lock-py312.txt"),
+    Path("desktop/build/versions-py312.txt"),
     Path("tools/atlas-editor/package-lock.json"),
 )
 

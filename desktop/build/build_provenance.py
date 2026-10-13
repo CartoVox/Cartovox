@@ -371,6 +371,40 @@ def build_documents(*, system: str | None = None,
 LOCK_FILE = ROOT / "desktop" / "build" / "lock-py312.txt"
 
 
+def locked_requirements(lock: Path = LOCK_FILE) -> list[tuple[Requirement, tuple[str, ...]]]:
+    """Read version pins and SHA-256 hashes from pip's continued records.
+
+    Legacy version-only locks remain readable for historical provenance. Hash
+    enforcement belongs to the release install entrypoint and pip itself.
+    """
+    records = []
+    pending = ""
+    for raw in Path(lock).read_text(encoding="utf-8").splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        continued = line.endswith("\\")
+        pending += " " + (line[:-1].rstrip() if continued else line)
+        if continued:
+            continue
+        logical, pending = pending.strip(), ""
+        if logical.startswith("-"):
+            raise RuntimeError(f"{lock.name} contains an unsupported lock directive: {logical}")
+        hashes = tuple(re.findall(r"(?:^|\s)--hash=sha256:([0-9a-fA-F]{64})(?=\s|$)", logical))
+        requirement_text = re.sub(r"(?:^|\s)--hash=sha256:[0-9a-fA-F]{64}(?=\s|$)", "", logical).strip()
+        if "--hash" in requirement_text:
+            raise RuntimeError(f"{lock.name} contains an invalid SHA-256 hash")
+        requirement = Requirement(requirement_text)
+        specifiers = list(requirement.specifier)
+        if (requirement.url or len(specifiers) != 1 or specifiers[0].operator != "=="
+                or "*" in specifiers[0].version):
+            raise RuntimeError(f"{lock.name} must pin exactly: {requirement_text}")
+        records.append((requirement, tuple(value.lower() for value in hashes)))
+    if pending:
+        raise RuntimeError(f"{lock.name} has an unfinished continued requirement")
+    return records
+
+
 def locked_versions(lock: Path = LOCK_FILE, *,
                     environment: dict | None = None) -> dict[str, str]:
     """The exact version the lock names for each package on this platform.
@@ -381,17 +415,14 @@ def locked_versions(lock: Path = LOCK_FILE, *,
     """
     environment = environment or default_environment()
     pins = {}
-    for raw in Path(lock).read_text(encoding="utf-8").splitlines():
-        line = raw.split("#", 1)[0].strip()
-        if not line or line.startswith("-"):
-            continue
-        requirement = Requirement(line)
+    for requirement, _hashes in locked_requirements(lock):
         if requirement.marker and not requirement.marker.evaluate(environment):
             continue
-        specifiers = list(requirement.specifier)
-        if len(specifiers) != 1 or specifiers[0].operator != "==":
-            raise RuntimeError(f"{lock.name} must pin exactly: {line}")
-        pins[_normalized_name(requirement.name)] = specifiers[0].version
+        (pin,) = requirement.specifier
+        name = _normalized_name(requirement.name)
+        if name in pins and pins[name] != pin.version:
+            raise RuntimeError(f"{lock.name} contains conflicting pins for {name}")
+        pins[name] = pin.version
     return pins
 
 

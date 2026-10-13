@@ -1,8 +1,5 @@
--r ../requirements.txt
--c constraints-py312.txt
-# Every package the release resolves to, for macOS, Windows and Linux:
-# regenerate with scripts/lock_release_dependencies.sh. build.py refuses to
-# freeze when the installed environment differs from it.
--c lock-py312.txt
-pyinstaller==6.22.3
-pytest>=8.0,<10
+# Release installation: all dependencies are exact, platform-marked and hashed.
+# Reviewed resolver inputs live in requirements.in; regenerate both lock files
+# with scripts/lock_release_dependencies.sh. Source/test installs stay separate.
+--require-hashes
+-r lock-py312.txt

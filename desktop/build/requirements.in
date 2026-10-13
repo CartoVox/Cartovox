@@ -1,0 +1,5 @@
+# Reviewed release resolver inputs; not the hash-enforced install entrypoint.
+-r ../requirements.txt
+-c constraints-py312.txt
+pyinstaller==6.22.3
+pytest>=8.0,<10

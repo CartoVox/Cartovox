@@ -18,14 +18,17 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-# Resolve without the existing lock as a constraint, or nothing could move.
-INPUT=desktop/build/.lock-input.txt
-trap 'rm -f "$INPUT"' EXIT
-grep -v '^-c lock-py312.txt' desktop/build/requirements.txt > "$INPUT"
-
-uv pip compile "$INPUT" \
+# Resolve reviewed inputs, not the hash-enforced installation entrypoint.
+uv pip compile desktop/build/requirements.in \
   --universal \
   --python-version 3.12 \
+  --generate-hashes \
   --no-annotate \
   --custom-compile-command "scripts/lock_release_dependencies.sh" \
   --output-file desktop/build/lock-py312.txt
+
+# pip's hash mode is all-or-nothing. Source/test installs use this version-only
+# companion as a constraint; release installs always consume the hashed lock.
+{ printf '# Version-only source/test constraints; generated from lock-py312.txt.\n';
+  awk '/^[[:alnum:]]/ { sub(/[[:space:]]+\\$/, ""); print }' desktop/build/lock-py312.txt;
+} > desktop/build/versions-py312.txt
