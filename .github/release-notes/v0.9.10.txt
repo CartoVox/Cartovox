@@ -284,6 +284,13 @@ This note grows as the work lands.
 
 ## Reliability
 
+- **Smaller local UI font downloads.** Archivo, DM Mono, Newsreader and Cinzel
+  use subsets for interface text; original faces remain available for covered
+  extended text. Reading/accessibility and contextual map fonts keep their
+  existing assets. The checked Library requests 100,108 fewer font bytes
+  (14.6%). Keeping full fonts increases bundled assets; this does not claim
+  a smaller installer or measured native startup speed.
+
 - **Imported author rivers cut their beds without raising low reaches.** The
   channel profile removes ground within its existing 400 m limit. Bridging
   respects imported coverage and preserved terrain; coastal cuts retain the
@@ -447,6 +454,11 @@ This note grows as the work lands.
 
 ## Development validation
 
+The thirteenth batch's font gate passed 100 focused subset/build/security checks
+and six Chromium payload/fallback/typography cases across three layouts.
+An unrelated candidate-seed escaping assertion also fails on the unchanged
+baseline and is recorded in the batch evidence. Original font hashes, glyph
+metrics, selected variable outlines and full fallback coverage are verified.
 The thirteenth batch's river gate passed 106 focused checks, including three
 small production terrain/climate/hydrology runs for fresh import, protected
 rebuild and supplied ground. Its ridge fixture goes from 24 raised cells

@@ -110,3 +110,31 @@ are bundled unchanged for offline caption shaping. Each has its own retained
 Google Fonts commit, exact upstream URLs and SHA-256 digests. These faces are
 map-lettering fallbacks and do not change the interface font. Fonts without
 a covered glyph are refused rather than replaced by empty boxes.
+
+## Delta V9 interface subsets
+
+The seven Archivo, DM Mono, Newsreader and Cinzel faces also have `-UI.woff2`
+companions. These retain Latin/Latin Extended-A for all six interface locales,
+combining accents, punctuation, math/unit symbols and presentation ligatures.
+`web/styles.css` selects them with `unicode-range`; each original full face
+covers its remaining cmap codepoints through a disjoint range. Unsupported
+characters continue to the existing font-family fallbacks without downloading
+an original face that also lacks them. Vietnamese and other covered extended
+text still request the original locally. Atkinson Hyperlegible, OpenDyslexic,
+contextual Noto fonts and the original TrueType/export faces are unchanged.
+The Library's italic preload targets its subset.
+
+Regenerate with `python3 scripts/subset_ui_fonts.py`, or verify without edits
+using `--check`, under the reviewed fontTools 4.62.1/Brotli environment.
+`ui-subsets.json` records source/output hashes, coverage and sizes. The generator
+keeps hinting, relevant OpenType layout closure, all layout features, names,
+licence metadata and variable axes; all existing OFL notices ship alongside it.
+See [fontTools subsetting documentation](https://fonttools.readthedocs.io/en/latest/subset/index.html)
+and the [CSS unicode-range descriptor](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@font-face/unicode-range).
+
+All seven subsets total 802,964 bytes versus 947,120 for their full WOFF2 faces.
+In the checked Library fixture, five requested faces total 585,304 bytes versus
+685,412 with prior full-face declarations: 100,108 fewer bytes (14.6%). This
+reduces font response bodies on initial load, not installed size: keeping the
+originals adds the 802,964 subset bytes to shipped assets. Browser timing,
+native startup and installer size are separate measurements.

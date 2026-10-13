@@ -12,9 +12,11 @@
 
 /* The dashboard type system is part of the offline application, not a network
    dependency. These variable faces and their OFL license texts live under
-   web/vendor/fonts and are byte-checked by the desktop build. Each face is
-   served as WOFF2 (the same glyphs and axes, less than half the bytes) with
-   the TrueType original as the fallback. */
+   web/vendor/fonts and are byte-checked by the desktop build. Common interface text uses a smaller
+   WOFF2 subset. Full WOFF2 faces (and TrueType format fallbacks) retain all
+   original coverage for other authored text. Disjoint unicode-range rules select
+   the subset for interface text and the original for its remaining glyphs;
+   unsupported characters go straight to the existing family fallbacks. */
 @font-face {
   font-family: 'Archivo';
   src: url('vendor/fonts/Archivo-Variable.woff2') format('woff2'),
@@ -23,6 +25,16 @@
   font-weight: 100 900;
   font-stretch: 62% 125%;
   font-display: swap;
+  unicode-range: U+018F, U+0192, U+019D, U+01A0-01A1, U+01AF-01B0, U+01C4-01DC, U+01E6-01E7, U+01EA-01EB, U+01FA-021B, U+022A-022D, U+0230-0233, U+0237, U+0259, U+0272, U+02B9-02BA, U+02BC, U+02C6-02C7, U+02C9, U+02D8-02DD, U+0394, U+03A9, U+03BC, U+03C0, U+1E24-1E25, U+1E62-1E63, U+1E6C-1E6D, U+1E80-1E85, U+1E9E, U+1EA0-1EF9, U+E0FF, U+EFFD, U+F000;
+}
+@font-face {
+  font-family: 'Archivo';
+  src: url('vendor/fonts/Archivo-Variable-UI.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  unicode-range: U+0000-017F, U+0300-036F, U+2000-2BFF, U+FB00-FB06, U+FEFF;
 }
 
 @font-face {
@@ -33,6 +45,16 @@
   font-weight: 100 900;
   font-stretch: 62% 125%;
   font-display: swap;
+  unicode-range: U+018F, U+0192, U+019D, U+01A0-01A1, U+01AF-01B0, U+01C4-01DC, U+01E6-01E7, U+01EA-01EB, U+01FA-021B, U+022A-022D, U+0230-0233, U+0237, U+0259, U+0272, U+02B9-02BA, U+02BC, U+02C6-02C7, U+02C9, U+02D8-02DD, U+0394, U+03A9, U+03BC, U+03C0, U+1E24-1E25, U+1E62-1E63, U+1E6C-1E6D, U+1E80-1E85, U+1E9E, U+1EA0-1EF9, U+E0FF, U+EFFD, U+F000;
+}
+@font-face {
+  font-family: 'Archivo';
+  src: url('vendor/fonts/Archivo-Italic-Variable-UI.woff2') format('woff2');
+  font-style: italic;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  unicode-range: U+0000-017F, U+0300-036F, U+2000-2BFF, U+FB00-FB06, U+FEFF;
 }
 
 @font-face {
@@ -42,6 +64,15 @@
   font-style: normal;
   font-weight: 400;
   font-display: swap;
+  unicode-range: U+018F, U+0192, U+01FC-01FD, U+0218-021B, U+0259, U+02C6-02C7, U+02D8-02DD, U+03C0, U+1E80-1E85, U+1EBC-1EBD, U+1EF2-1EF3, U+1EF8-1EF9;
+}
+@font-face {
+  font-family: 'DM Mono';
+  src: url('vendor/fonts/DMMono-Regular-UI.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+0000-017F, U+0300-036F, U+2000-2BFF, U+FB00-FB06, U+FEFF;
 }
 
 @font-face {
@@ -51,6 +82,15 @@
   font-style: normal;
   font-weight: 500;
   font-display: swap;
+  unicode-range: U+018F, U+0192, U+01FC-01FD, U+0218-021B, U+0259, U+02C6-02C7, U+02D8-02DD, U+03C0, U+1E80-1E85, U+1EBC-1EBD, U+1EF2-1EF3, U+1EF8-1EF9;
+}
+@font-face {
+  font-family: 'DM Mono';
+  src: url('vendor/fonts/DMMono-Medium-UI.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  unicode-range: U+0000-017F, U+0300-036F, U+2000-2BFF, U+FB00-FB06, U+FEFF;
 }
 
 @font-face {
@@ -60,6 +100,15 @@
   font-style: normal;
   font-weight: 200 800;
   font-display: swap;
+  unicode-range: U+018F, U+0192, U+01A0-01A1, U+01AF-01B0, U+01C4-01CC, U+01E6-01E7, U+01EA-01EB, U+01FA-021B, U+022A-022D, U+0230-0233, U+0237, U+0259, U+02B9-02BA, U+02BC, U+02C6-02C7, U+02D8-02DD, U+1E80-1E85, U+1E9E, U+1EA0-1EF9;
+}
+@font-face {
+  font-family: 'Newsreader';
+  src: url('vendor/fonts/Newsreader-Variable-UI.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  unicode-range: U+0000-017F, U+0300-036F, U+2000-2BFF, U+FB00-FB06, U+FEFF;
 }
 
 @font-face {
@@ -69,6 +118,15 @@
   font-style: italic;
   font-weight: 200 800;
   font-display: swap;
+  unicode-range: U+018F, U+0192, U+01A0-01A1, U+01AF-01B0, U+01C4-01CC, U+01E6-01E7, U+01EA-01EB, U+01FA-021B, U+022A-022D, U+0230-0233, U+0237, U+0259, U+02B9-02BA, U+02BC, U+02C6-02C7, U+02D8-02DD, U+1E80-1E85, U+1E9E, U+1EA0-1EF9;
+}
+@font-face {
+  font-family: 'Newsreader';
+  src: url('vendor/fonts/Newsreader-Italic-Variable-UI.woff2') format('woff2');
+  font-style: italic;
+  font-weight: 200 800;
+  font-display: swap;
+  unicode-range: U+0000-017F, U+0300-036F, U+2000-2BFF, U+FB00-FB06, U+FEFF;
 }
 
 @font-face {
@@ -78,6 +136,15 @@
   font-style: normal;
   font-weight: 400 900;
   font-display: swap;
+  unicode-range: U+0192, U+0218-021B, U+02C6-02C7, U+02D8-02DD, U+0394, U+03A9, U+03BC, U+03C0, U+1E80-1E85, U+1EF2-1EF3;
+}
+@font-face {
+  font-family: 'Cinzel';
+  src: url('vendor/fonts/Cinzel-Variable-UI.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  unicode-range: U+0000-017F, U+0300-036F, U+2000-2BFF, U+FB00-FB06, U+FEFF;
 }
 /* Reading faces for the Write tab, chosen for dyslexic and low-vision
    readers. The browser fetches them only when a page asks for them. */

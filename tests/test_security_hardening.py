@@ -494,7 +494,7 @@ class OfflineAssetTests(unittest.TestCase):
             "OpenDyslexic-BoldItalic.woff2": "d055755690b99774a69e90600d1efc60b99ce05b3092155165609453b4b81c34",
         }
         font_dir = REPO / "web" / "vendor" / "fonts"
-        self.assertEqual(styles.count("@font-face"), len(expected_fonts))
+        self.assertEqual(styles.count("@font-face"), len(expected_fonts) + 7)
         for table in (expected_fonts, expected_woff2):
             for name, expected_digest in table.items():
                 asset = font_dir / name
@@ -511,7 +511,7 @@ class OfflineAssetTests(unittest.TestCase):
             license_text = (font_dir / f"OFL-{family}.txt").read_text(encoding="utf-8")
             self.assertIn("SIL OPEN FONT LICENSE Version 1.1", license_text)
         font_sources = re.findall(r"@font-face\s*\{.*?url\(['\"]?([^)'\"]+)", styles, re.S)
-        self.assertEqual(len(font_sources), len(expected_fonts))
+        self.assertEqual(len(font_sources), len(expected_fonts) + 7)
         self.assertTrue(all(source.startswith("vendor/fonts/") for source in font_sources))
         self.assertFalse(any(source.startswith(("http:", "https:", "//")) for source in font_sources))
         readme = (font_dir / "README.md").read_text(encoding="utf-8")
