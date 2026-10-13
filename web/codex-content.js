@@ -587,6 +587,8 @@ ${kv([
 ${cityPlanFigure(world, r.capital, figures)}
 ${rulerPrompt}
 
+${governmentDesignMarkdown(r)}
+
 ${governmentAlternativesMarkdown(r)}
 
 ${r.disputes && r.disputes.length ? (r.field_status?.disputes === 'author' ? '**Authored disputes**\n' : '**Dispute suggestions · not established**\n') + r.disputes.map(d => `- ${d}`).join('\n') : ''}
@@ -600,6 +602,18 @@ ${presentation.compact.length ? `## Other polities
 ${presentation.compact.map(r => `- **${r.name}** — capital [[${r.capital}]] · ${r.government_type || 'Realm'} · ${Number(r.territory_share_pct || 0).toFixed(1)}% of land outside lakes\n  - ${r.strategic_vulnerability || r.strategic_strength || 'Measured frontier'}`).join('\n')}` : ''}
 ${authoredLoreMarkdown(['faction'], 'Your factions')}
   `;
+}
+
+function governmentDesignMarkdown(realm) {
+  if (!realm?.government) return '';
+  const rows = (Array.isArray(realm.government_design?.display_rows)
+    ? realm.government_design.display_rows : [])
+    .filter(row => row && typeof row.label === 'string'
+      && typeof row.value === 'string' && row.value.trim());
+  if (!rows.length) return '> Government design: saved choices need review in the realm roster.';
+  return `### Government design\n\n> Your chosen origin, values and institutions.\n\n${kv(
+    rows.map(row => [escapeHtml(row.label), escapeHtml(row.value)
+      .replace(/\n/g, '<br>')]))}`;
 }
 
 function generateCulturesMarkdown(lore) {

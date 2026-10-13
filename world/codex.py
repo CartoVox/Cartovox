@@ -21,6 +21,7 @@ from .analysis import (CONTINENT_MIN_AREA_KM2, ISLAND_MIN_AREA_KM2,
 from .lore import to_the_sea
 from .lore_status import ensure_lore_field_status, lore_value, field_status, trade_section
 from .names import resolve_hearth_display_names
+from .government_reading import markdown_lines as government_markdown_lines
 from .physiography import region_detail
 from .political_presentation import NO_REALMS_YET, resolve_political_presentation
 
@@ -1035,6 +1036,7 @@ def _write_realm_file(realms_dir: str, realm: dict, lore: dict,
     history = lore_value(realm, "history")
     if history is not None:
         lines.extend(["", "## History", "", str(history)])
+    lines.extend(government_markdown_lines(realm))
     lines.extend(["", "## Sovereign & Court"])
     ruler = realm.get("ruler") or {}
     ruler_name = lore_value(ruler, "name")

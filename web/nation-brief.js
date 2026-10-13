@@ -78,6 +78,133 @@
       let vocabularyVersion = 0;
       let checkVersion = 0;
       let pin = null;
+      let governmentCatalog = null;
+      let catalogVersion = 0;
+      let catalogError = '';
+      const governmentViews = new WeakMap();
+
+      function governmentInput(value) {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+        const ordered = field => {
+          const selected = copyRows(value[field]);
+          const known = governmentCatalog?.[field] || [];
+          return known.map(row => row.id).filter(key => selected.includes(key))
+            .concat(selected.filter(key => !known.some(row => row.id === key)));
+        };
+        const result = { schema_version: value.schema_version ?? 1,
+          origin: value.origin || '', origin_story: String(value.origin_story || '').trim(),
+          values: ordered('values'), pillars: ordered('pillars'), authority: value.authority || '' };
+        return result.origin || result.origin_story || result.values.length || result.pillars.length || result.authority ? result : null;
+      }
+
+      function governmentView(realm) {
+        if (!governmentViews.has(realm)) governmentViews.set(realm, { open: false, stamp: '', token: 0, html: '', timer: null });
+        return governmentViews.get(realm);
+      }
+
+      function governmentOptions(rows, selected) {
+        const known = (rows || []).map(row => `<option value="${escapeHtml(row.id)}" ${selected === row.id ? 'selected' : ''} title="${escapeHtml(row.description)}">${escapeHtml(row.label)}</option>`).join('');
+        return `<option value="">Let CartoVox choose</option>${known}`
+          + (selected && !(rows || []).some(row => row.id === selected) ? `<option selected value="${escapeHtml(selected)}">${escapeHtml(selected)} (saved choice)</option>` : '');
+      }
+
+      function governmentChecks(field, rows, selected = []) {
+        const limit = governmentCatalog?.limits?.[field] || (field === 'values' ? 4 : 3);
+        return `<fieldset class="nation-government-choices"><legend>${field === 'values' ? 'Values' : 'Societal pillars'} <small>Choose up to ${limit}</small></legend>${(rows || []).map(row => `<label title="${escapeHtml(row.description)}"><input type="checkbox" data-government-field="${field}" value="${escapeHtml(row.id)}" ${selected.includes(row.id) ? 'checked' : ''} ${selected.length >= limit && !selected.includes(row.id) ? 'disabled' : ''}><span>${escapeHtml(row.label)}</span></label>`).join('')}</fieldset>`;
+      }
+
+      function governmentEditor(realm) {
+        const input = governmentInput(realm.government) || {};
+        const view = governmentView(realm);
+        return `<details class="nation-government" ${view.open || realm.government_error ? 'open' : ''}>
+          <summary>Government <span class="side-note">${realm.government_error ? 'Saved choices need attention' : input.origin || input.authority || input.values?.length || input.pillars?.length || input.origin_story ? 'Your choices' : 'Optional'}</span></summary>
+          ${realm.government_error ? `<p class="cell-error" data-government-error role="alert">Saved government choices could not be read: ${escapeHtml(realm.government_error)} Select new choices or clear this notice.</p>` : ''}
+          <p class="nation-government-help">Describe how this society began, what it values, and who holds power. These are your worldbuilding choices; they do not predict a society from its language or land.</p>
+          ${governmentCatalog ? `<div class="nation-government-grid">
+            <label>Origin<select data-government-field="origin" aria-label="Government origin">${governmentOptions(governmentCatalog.origins, input.origin)}</select></label>
+            <label>Authority<select data-government-field="authority" aria-label="Government authority">${governmentOptions(governmentCatalog.authorities, input.authority)}</select></label>
+          </div>
+          <label class="nation-government-story">Origin story (optional)<textarea data-government-field="origin_story" aria-label="Government origin story" maxlength="${governmentCatalog.limits.origin_story}" rows="3" placeholder="Tell the founders’ story in your own words…">${escapeHtml(realm.government?.origin_story || '')}</textarea><small>Up to ${governmentCatalog.limits.origin_story} characters. Add detail to an origin, or choose Author’s origin.</small></label>
+          <div class="nation-government-grid">${governmentChecks('values', governmentCatalog.values, input.values)}${governmentChecks('pillars', governmentCatalog.pillars, input.pillars)}</div>` : `<p class="nation-government-help">${escapeHtml(catalogError || 'Loading government choices…')}</p>${catalogError ? '<button type="button" class="text-btn" data-government-retry>Retry government choices</button>' : ''}`}
+          <div class="nation-government-preview" data-government-preview aria-live="polite">${view.html || '<p class="nation-government-help">Leave these choices empty to use the existing government generator. With choices, authority is inferred unless you select it.</p>'}</div>
+          <button type="button" class="text-btn" data-government-clear>Clear government choices</button>
+        </details>`;
+      }
+
+      function publishGovernment(realm) {
+        const index = roster.realms.indexOf(realm);
+        const host = index >= 0 ? doc.querySelector?.(`[data-realm-index="${index}"] [data-government-preview]`) : null;
+        if (host) host.innerHTML = governmentView(realm).html;
+      }
+
+      function previewGovernment(realm, delay = 0) {
+        const input = governmentInput(realm.government);
+        const view = governmentView(realm);
+        const stamp = JSON.stringify({ input, error: realm.government_error || '' });
+        if (view.stamp === stamp) return;
+        view.stamp = stamp;
+        const token = ++view.token;
+        clearTimeout(view.timer);
+        view.html = input ? '<p class="side-note">Reading your government choices…</p>' : realm.government_error ? '<p class="nation-government-help">The unreadable saved design is not applied. Choose new fields to describe a government, or clear to use the existing generator.</p>' : '<p class="nation-government-help">Leave these choices empty to use the existing government generator. With choices, authority is inferred unless you select it.</p>';
+        publishGovernment(realm);
+        if (!input) return;
+        view.timer = setTimeout(async () => {
+          try {
+            const response = await request('/api/government/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ government: input }) });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Could not read government choices.');
+            if (!initialized || !roster.realms.includes(realm) || token !== view.token) return;
+            const result = data.government;
+            view.html = result ? `<strong>${escapeHtml(result.government_type)}</strong><p>${escapeHtml(result.government_desc)}</p><small>${escapeHtml(result.ruler_title)} · Authority ${result.authority_source === 'chosen' ? 'chosen by you' : 'inferred from your choices'}. Authored worldbuilding.</small>${(result.warnings || []).map(warning => `<p class="nation-government-help">${escapeHtml(warning)}</p>`).join('')}` : '';
+          } catch (error) {
+            if (!initialized || !roster.realms.includes(realm) || token !== view.token) return;
+            view.html = `<p class="cell-error">${escapeHtml(error.message)}</p><button type="button" class="text-btn" data-government-preview-retry>Retry government preview</button>`;
+          }
+          publishGovernment(realm);
+        }, delay);
+      }
+
+      async function loadGovernmentCatalog() {
+        const version = ++catalogVersion;
+        catalogError = '';
+        try {
+          const response = await request('/api/government/catalog');
+          const data = await response.json();
+          if (!response.ok || !Array.isArray(data.government?.origins)) throw new Error(data.error || 'Government choices could not be loaded. Your saved choices are retained.');
+          if (!initialized || version !== catalogVersion) return;
+          governmentCatalog = data.government;
+        } catch (error) {
+          if (!initialized || version !== catalogVersion) return;
+          catalogError = error.message;
+        }
+        render();
+      }
+
+      function updateGovernment(target) {
+        const field = target?.dataset?.governmentField;
+        if (!['origin', 'origin_story', 'values', 'pillars', 'authority'].includes(field)) return false;
+        const row = target.closest?.('[data-realm-index]');
+        const realm = roster.realms[Number(row?.dataset.realmIndex)];
+        if (!realm) return false;
+        const input = governmentInput(realm.government) || { schema_version: 1, origin: '', origin_story: '', values: [], pillars: [], authority: '' };
+        if (['values', 'pillars'].includes(field)) {
+          const selections = new Set(input[field]);
+          if (target.checked) selections.add(target.value); else selections.delete(target.value);
+          const limit = governmentCatalog?.limits?.[field] || (field === 'values' ? 4 : 3);
+          if (selections.size > limit) { target.checked = false; return true; }
+          input[field] = [...selections];
+          row?.querySelectorAll?.(`input[data-government-field="${field}"]`).forEach(box => { box.disabled = input[field].length >= limit && !box.checked; });
+        } else input[field] = target.value;
+        realm.government = input;
+        delete realm.government_error;
+        row?.querySelector?.('[data-government-error]')?.remove?.();
+        const summary = row?.querySelector?.('.nation-government > summary .side-note');
+        if (summary) summary.textContent = governmentInput(input) ? 'Your choices' : 'Optional';
+        governmentView(realm).open = true;
+        invalidateCheck(); save();
+        previewGovernment(realm, field === 'origin_story' ? 250 : 0);
+        return true;
+      }
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
@@ -113,6 +240,8 @@
                 ? (realm.language_family_mode || 'prefer') : '',
             };
             if (realm.id) result.id = realm.id;
+            const government = governmentInput(realm.government);
+            if (government) result.government = government;
             if (Number.isFinite(realm.lat) && Number.isFinite(realm.lon)) {
               result.homeland = { lat: realm.lat, lon: realm.lon };
               if (Number.isFinite(realm.radius_km)) {
@@ -128,6 +257,10 @@
         const host = doc.getElementById?.('nation-brief-realms');
         const count = doc.getElementById?.('nation-brief-count');
         if (!host) return;
+        host.querySelectorAll?.('[data-realm-index]').forEach(row => {
+          const realm = roster.realms[Number(row.dataset.realmIndex)];
+          if (realm) governmentView(realm).open = !!row.querySelector('.nation-government')?.open;
+        });
         if (count) {
           const named = roster.realms.filter(
             realm => (realm.name || '').trim()).length;
@@ -186,7 +319,9 @@
                   ${realm.language_family_mode === 'lock' ? 'selected' : ''}>Lock family</option>
               </select>
             </div>
+            ${governmentEditor(realm)}
           </div>`).join('') || '<p class="side-note">No realms yet.</p>';
+        roster.realms.forEach(realm => previewGovernment(realm));
       }
 
       /* The installed families, then the author's own tongues from the
@@ -326,6 +461,11 @@
               language_family_mode: String(realm.language_family_mode || 'prefer'),
             };
             if (realm.id) row.id = String(realm.id);
+            const government = governmentInput(realm.government);
+            if (government) row.government = government;
+            if (typeof realm.government_error === 'string' && realm.government_error) {
+              row.government_error = realm.government_error;
+            }
             const home = realm.homeland;
             if (home && Number.isFinite(Number(home.lat))
                 && Number.isFinite(Number(home.lon))) {
@@ -423,10 +563,12 @@
       }
 
       function handleInput(event) {
+        if (updateGovernment(event.target)) return;
         if (updateField(event.target)) updateCount();
       }
 
       function handleChange(event) {
+        if (updateGovernment(event.target)) return;
         if (!updateField(event.target)) return;
         if (['language_family', 'radius_km'].includes(event.target.dataset.realmField) && event.target.tagName === 'SELECT') render();
       }
@@ -438,6 +580,14 @@
       }
 
       function handleClick(event) {
+        if (event.target.closest?.('[data-government-retry]')) { loadGovernmentCatalog(); return; }
+        if (event.target.closest?.('[data-government-clear], [data-government-preview-retry]')) {
+          const realm = roster.realms[Number(event.target.closest('[data-realm-index]').dataset.realmIndex)];
+          if (!realm) return;
+          if (event.target.closest('[data-government-clear]')) { delete realm.government; delete realm.government_error; invalidateCheck(); save(); render(); }
+          else { governmentView(realm).stamp = ''; previewGovernment(realm); }
+          return;
+        }
         if (event.target.closest?.('[data-realm-pin]')) {
           openPin(Number(event.target.closest('[data-realm-index]').dataset.realmIndex)); return;
         }
@@ -554,6 +704,7 @@
         });
         render();
         request('/api/workflows').catch(() => null);
+        loadGovernmentCatalog();
         refresh();
         return controller;
       }
@@ -562,6 +713,8 @@
         if (!initialized) return;
         initialized = false;
         vocabularyVersion += 1;
+        catalogVersion += 1;
+        roster.realms.forEach(realm => { const view = governmentView(realm); view.token += 1; clearTimeout(view.timer); view.stamp = ''; });
         checkVersion += 1;
         while (ownedListeners.length) {
           const listener = ownedListeners.pop();

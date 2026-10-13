@@ -216,7 +216,7 @@ class LoreForge:
 
     def __init__(self, seed: int, names: Dict[str, Any], civ_data: Any,
                  hydro_data: Any, fantasy_data: Any, settle_data: Any,
-                 stats: Dict[str, Any]):
+                 stats: Dict[str, Any], *, nation_brief=None):
         self.seed = seed
         self.rng = np.random.default_rng(seed + 1337)
         self.names = names or {}
@@ -225,6 +225,9 @@ class LoreForge:
         self.fantasy = fantasy_data
         self.settle = settle_data
         self.stats = stats or {}
+        self.government_requests = {
+            str(realm["id"]): realm for realm in (nation_brief or {}).get("realms", [])
+            if isinstance(realm, dict) and realm.get("id") and realm.get("government")}
 
     @property
     def radius_km(self) -> float:
@@ -652,6 +655,11 @@ class LoreForge:
                 "rivals": [],
                 "disputes": [],
             })
+            requested = self.government_requests.get(str(cradle.get("nation_realm_id") or ""))
+            if requested is not None:
+                from .government import apply_design
+                apply_design(realms[-1], requested["government"],
+                             roster_realm_id=requested["id"], named_government=named_government)
 
         # Map topology establishes neighbours. Rivalry is only a story option;
         # capital midpoints and nearby feature labels do not establish a border.
@@ -1823,6 +1831,8 @@ def without_suggestions(lore: Dict[str, Any]) -> Dict[str, Any]:
         if isinstance(ruler, dict):
             statuses = ruler.get(FIELD_STATUS_KEY)
             for field in [name for name in ruler if name != FIELD_STATUS_KEY]:
+                if isinstance(statuses, dict) and statuses.get(field) == "author":
+                    continue
                 ruler[field] = None
                 if isinstance(statuses, dict):
                     statuses[field] = UNSET_STATUS

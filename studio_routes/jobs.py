@@ -915,12 +915,13 @@ def post_generate(body: Body, context: Context,
             + [row for row in drawn if row["name"].lower() not in taken])
     if roster_document.get("realms"):
         from world.names import installed_tongues
-        from world.nation_brief import normalise as normalise_roster
+        from world.nation_brief import normalise as normalise_roster, validate_governments
         from world.tongues import specs_from_brief
         # A realm may name one of the author's tongues; the World Brief on
         # the same sheet is where those are defined.
         with installed_tongues(specs_from_brief(
                 body.get("brief") if isinstance(body.get("brief"), dict) else None)):
+            validate_governments(roster_document)
             candidate = normalise_roster(roster_document)
         if candidate["realms"]:
             nation_brief = candidate

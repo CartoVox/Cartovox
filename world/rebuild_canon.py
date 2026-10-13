@@ -11,7 +11,7 @@ SCHEMAS = {
         # Every realm field an author writes as prose: the JSON editor can set
         # any of them, and a rebuild used to carry only the motto and ruler.
         # Allies, rivals and disputes are lists of names (world/diplomacy.py).
-        'paths': (('motto',), ('ruler',), ('government_type',), ('government_desc',),
+        'paths': (('motto',), ('ruler',), ('government_type',), ('government_desc',), ('government',),
                   ('strategic_strength',), ('strategic_vulnerability',),
                   ('allies',), ('rivals',), ('disputes',)),
         'context': (('Capital', 'capital'),),
@@ -115,6 +115,12 @@ def _extract(value, schema):
             if not isinstance(detail, dict): continue
             detail = {key: val for key, val in detail.items() if key != 'field_status'}
             if not detail: continue
+        elif path == ('government',):
+            from .government import normalise
+            try:
+                detail = normalise(detail)
+            except (TypeError, ValueError):
+                continue
         elif path in LIST_PATHS:
             if not isinstance(detail, list) or not all(isinstance(item, str) for item in detail):
                 continue

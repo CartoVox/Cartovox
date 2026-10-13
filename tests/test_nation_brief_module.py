@@ -202,3 +202,129 @@ def test_map_coordinates_and_search_circle_use_the_same_geography():
             assert abs(x-previous) <= 500, 'A search circle must not draw across the map seam'
         previous = x
     assert result['ring'].count('M') >= 2
+
+
+@pytest.mark.skipif(not NODE, reason='node is required')
+def test_government_is_optional_persists_and_clear_preserves_the_realm():
+    result = _run('''
+      const stored={}; const storage={getItem:key=>stored[key]||null,setItem:(key,value)=>stored[key]=value};
+      const fetch=async url=>({ok:true,async json(){return url.endsWith('/catalog') ? {government:{origins:[],values:[],pillars:[],authorities:[],limits:{values:4,pillars:3,origin_story:800}}} : {};}});
+      const controller=nationBrief.create({document,storage,fetch}); controller.init();
+      controller.replace({realms:[{name:'Old realm'}]}); const legacy=controller.payload();
+      const government={schema_version:1,origin:'custom',origin_story:'A shared refuge.',values:['trade'],pillars:['clan_houses'],authority:'council'};
+      controller.replace({realms:[{name:'Refuge',government}]}); const recipe=controller.payload();
+      controller.dispose(); controller.init(); const restored=controller.payload();
+      const row={dataset:{realmIndex:'0'}};
+      controls['nation-brief-realms'].emit('click',{target:{closest(selector){return selector.includes('data-government-clear') ? row : selector==='[data-realm-index]' ? row : null;}}});
+      const cleared=controller.payload(); controller.dispose();
+      console.log(JSON.stringify({legacy,recipe,restored,cleared,persisted:JSON.parse(stored['cartovox.nationBrief'])}));
+    ''')
+    assert 'government' not in result['legacy']['realms'][0]
+    assert result['recipe'] == result['restored']
+    assert result['recipe']['realms'][0]['government']['origin_story'] == 'A shared refuge.'
+    assert result['cleared']['realms'][0]['name'] == 'Refuge'
+    assert 'government' not in result['cleared']['realms'][0]
+    assert 'government' not in result['persisted']['realms'][0]
+
+
+@pytest.mark.skipif(not NODE, reason='node is required')
+def test_government_caps_and_late_preview_do_not_overwrite_current_choices():
+    result = _run('''
+      const pending=[]; const preview={innerHTML:''}; document.querySelector=()=>preview;
+      const fetch=async(url,options={})=>{
+        if(url.endsWith('/preview')) return new Promise(resolve=>pending.push({resolve,body:JSON.parse(options.body)}));
+        return {ok:true,async json(){return {government:{origins:[],values:[],pillars:[],authorities:[],limits:{values:4,pillars:3,origin_story:800}}};}};
+      };
+      const controller=nationBrief.create({document,fetch,escapeHtml:value=>String(value).replaceAll('<','&lt;')}); controller.init();
+      controller.replace({realms:[{name:'Refuge'}]});
+      const row={dataset:{realmIndex:'0'}};
+      function choose(field,value,checked=true){const target={dataset:{governmentField:field},value,checked,closest:()=>row}; controls['nation-brief-realms'].emit('change',{target});return target.checked;}
+      for(const value of ['trade','faith','openness','collective']) choose('values',value);
+      const fifth=choose('values','hive');
+      setTimeout(()=>{
+        choose('authority','council');
+        setTimeout(()=>{
+          pending[1].resolve({ok:true,async json(){return {government:{government_type:'CURRENT <Council>',government_desc:'Current',ruler_title:'Speaker',authority_source:'chosen',warnings:[]}};}});
+          setTimeout(()=>{
+            pending[0].resolve({ok:true,async json(){return {government:{government_type:'STALE',government_desc:'Old',ruler_title:'Old',warnings:[]}};}});
+            setTimeout(()=>{console.log(JSON.stringify({fifth,payload:controller.payload(),html:preview.innerHTML,requests:pending.map(p=>p.body)}));controller.dispose();},0);
+          },0);
+        },10);
+      },10);
+    ''')
+    assert result['fifth'] is False
+    assert len(result['payload']['realms'][0]['government']['values']) == 4
+    assert result['payload']['realms'][0]['government']['authority'] == 'council'
+    assert 'CURRENT &lt;Council>' in result['html'] and 'STALE' not in result['html']
+    assert len(result['requests']) == 2
+
+
+@pytest.mark.skipif(not NODE, reason='node is required')
+def test_unavailable_catalog_retains_saved_government_and_late_preview_after_dispose_is_ignored():
+    result = _run('''
+      let finish; const preview={innerHTML:''}; document.querySelector=()=>preview;
+      const government={schema_version:1,origin:'custom',origin_story:'Saved <story>',values:['trade'],pillars:[],authority:''};
+      const storage={getItem:()=>JSON.stringify({realms:[{name:'Saved realm',government}]}),setItem:()=>{}};
+      const fetch=async(url)=>{
+        if(url.endsWith('/catalog')) throw new Error('Catalog unavailable');
+        if(url.endsWith('/preview')) return new Promise(resolve=>finish=resolve);
+        return {ok:true,async json(){return {};}};
+      };
+      const controller=nationBrief.create({document,storage,fetch});controller.init();
+      setTimeout(()=>{
+        const before=preview.innerHTML; const payload=controller.payload(); const editor=controls['nation-brief-realms'].innerHTML;
+        controller.dispose(); finish({ok:true,async json(){return {government:{government_type:'STALE',government_desc:'Late',ruler_title:'Late',warnings:[]}};}});
+        setTimeout(()=>console.log(JSON.stringify({before,after:preview.innerHTML,payload,editor})),0);
+      },10);
+    ''')
+    assert result['before'] == result['after']
+    assert 'STALE' not in result['after']
+    assert result['payload']['realms'][0]['government']['origin_story'] == 'Saved <story>'
+    assert 'Catalog unavailable' in result['editor']
+    assert 'Retry government choices' in result['editor']
+
+
+@pytest.mark.skipif(not NODE, reason='node is required')
+def test_malformed_saved_government_remains_visible_until_new_choices_or_clear(tmp_path):
+    from world.nation_brief import ROSTER_FILE, load_roster
+
+    (tmp_path / ROSTER_FILE).write_text(json.dumps({
+        'realms': [{'id': 'kept', 'name': 'Keep this realm',
+                    'government': {'<unreadable>': True}}],
+    }))
+    saved = load_roster(str(tmp_path))
+    assert saved['realms'][0]['government_error']
+    assert 'government' not in saved['realms'][0]
+    result = _run('''
+      const saved=SAVED_FIXTURE;
+      const stored={}; const storage={getItem:key=>stored[key]||null,setItem:(key,value)=>stored[key]=value};
+      const fetch=async()=>({ok:true,async json(){return {};}});
+      const controller=nationBrief.create({document,storage,fetch,
+        escapeHtml:value=>String(value).replaceAll('<','&lt;').replaceAll('>','&gt;')});
+      controller.init(); controller.replace(saved);
+      const visible=controls['nation-brief-realms'].innerHTML;
+      const retained=controller.state().realms[0];
+      controller.dispose(); controller.init();
+      const restored=controller.state().realms[0];
+      const row={dataset:{realmIndex:'0'}};
+      controls['nation-brief-realms'].emit('change',{target:{dataset:{governmentField:'authority'},value:'council',closest:()=>row}});
+      controller.render(); const edited=controller.state().realms[0]; const editedHTML=controls['nation-brief-realms'].innerHTML;
+      controller.replace(saved);
+      controls['nation-brief-realms'].emit('click',{target:{closest(selector){return selector.includes('data-government-clear') ? row : selector==='[data-realm-index]' ? row : null;}}});
+      const cleared=controller.state().realms[0]; const clearedHTML=controls['nation-brief-realms'].innerHTML;
+      const payload=controller.payload(); controller.dispose();
+      console.log(JSON.stringify({visible,retained,restored,edited,editedHTML,cleared,clearedHTML,payload}));
+    '''.replace('SAVED_FIXTURE', json.dumps(saved)))
+    assert result['retained']['government_error'] == result['restored']['government_error']
+    assert 'Saved choices need attention' in result['visible']
+    assert 'data-government-error role="alert"' in result['visible']
+    assert '&lt;unreadable&gt;' in result['visible']
+    assert '<unreadable>' not in result['visible']
+    assert 'government_error' not in result['edited']
+    assert result['edited']['government']['authority'] == 'council'
+    assert 'data-government-error' not in result['editedHTML']
+    assert 'government_error' not in result['cleared']
+    assert 'government' not in result['cleared']
+    assert 'data-government-error' not in result['clearedHTML']
+    assert result['payload']['realms'][0]['name'] == 'Keep this realm'
+    assert 'government_error' not in result['payload']['realms'][0]

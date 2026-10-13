@@ -31,6 +31,7 @@ from .manifest import read_json
 from .lore_status import field_status, lore_value
 from .measurements import LAND_BASIS
 from .political_presentation import NO_REALMS_YET
+from .government_reading import reading_rows as government_reading_rows
 
 SCHEMA_VERSION = 1
 
@@ -1873,6 +1874,8 @@ def _people_section(world: _World, realm_fid: Optional[str]) -> Tuple[Optional[d
     if lore.get("government_type"):
         facts.append(_fact("Government", f"{lore['government_type']} — {lore.get('government_desc') or ''}".rstrip(" —"),
                            _status_of(lore, "government_desc")))
+    facts.extend(_fact(label, value, AUTHORED)
+                 for label, value in government_reading_rows(lore))
     ruler = lore.get("ruler") or {}
     if ruler.get("name"):
         facts.append(_fact("Ruler", f"{ruler['name']}" + (f" ({ruler['title']})" if ruler.get("title") else ""),

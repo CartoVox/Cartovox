@@ -20,6 +20,7 @@ import numpy as np
 
 from .biomes import BIOME_NAMES, BIOME_INDEX
 from .lore import to_the_sea
+from .government_reading import reading_rows as government_reading_rows
 from .lore_status import lore_value, trade_section, field_status
 from .measurements import LAND_BASIS, MEASUREMENT_VERSION
 from .political_presentation import NO_REALMS_YET, resolve_political_presentation
@@ -396,6 +397,8 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
         if government is not None:
             suffix = f" — {government_desc}" if government_desc is not None else ""
             lines.append(f"- **Government**: {government}{suffix}")
+        lines.extend(f"- **{label} (your design)**: {value.replace(chr(10), chr(10) + '  ')}"
+                     for label, value in government_reading_rows(r))
         motto = lore_value(r, "motto")
         if motto is not None:
             lines.append(f"- **Motto**: *{motto}*")

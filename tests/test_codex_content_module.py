@@ -55,6 +55,21 @@ def _run(script):
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_realms_page_reads_authored_government_choices_and_escapes_origin_text():
+    result = _run(r"""
+      const controller = content.create({document:{}});
+      const realm = {id:'realm_1',name:'Refuge',capital:'Haven',culture_name:'Islanders',
+        government_type:'Fishing Guild Council',government:{origin:'custom'},
+        government_design:{display_rows:[{label:'Origin story',value:'Exiles <img src=x onerror=alert(1)>\nA new home.'},
+          {label:'Values',value:'Openness, Collective duty'}]}};
+      return controller.realms({realms:[realm]}, {});
+    """)
+    assert "Government design" in result and "Openness, Collective duty" in result
+    assert "&lt;img src=x onerror=alert(1)&gt;<br>A new home." in result
+    assert "<img src=x" not in result
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_codex_content_lifecycle_is_idempotent_and_explicit():
     result = _run("""
       const controller = content.create({document:{}});

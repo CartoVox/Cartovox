@@ -19,6 +19,7 @@ from studio_routes.creation import (
 from studio_routes.artwork import get_artwork, post_artwork, get_artwork_preview
 from studio_routes.structures import get_structures, post_structures, get_structure_preview
 from studio_routes.styles import get_styles, post_styles
+from studio_routes.government import get_government_catalog, post_government_preview
 from studio_routes.parsers import JsonResponse
 
 
@@ -134,6 +135,8 @@ EXACT_ROUTES = (
                post_brief_keyword_preview, "body"),
     ExactRoute("GET", "/api/tongues/flavours", get_tongue_flavours),
     ExactRoute("POST", "/api/tongues/preview", post_tongue_preview, "body"),
+    ExactRoute("GET", "/api/government/catalog", get_government_catalog),
+    ExactRoute("POST", "/api/government/preview", post_government_preview, "body"),
     ExactRoute("GET", "/api/storage", get_storage, "query"),
     ExactRoute("GET", "/api/storage/policy", get_storage_policy),
     ExactRoute("POST", "/api/storage/policy", post_storage_policy, "body"),

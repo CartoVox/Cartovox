@@ -364,6 +364,24 @@ def test_a_realms_authored_government_and_strengths_move_with_it(source,monkeypa
     assert lore['realms'][0].get('government_desc')!=extra['government_desc']
 
 
+def test_structured_government_moves_and_rederives_on_selected_realm(source,monkeypatch):
+    from world.government import normalise, design
+    choices={'origin':'exile_clans','values':['trade'],
+             'pillars':['clan_houses'],'authority':'council'}
+    normalized=normalise(choices)
+    folder,state=fixture(source,monkeypatch,realm_extra={'government':normalized})
+    row=next(r for r in impact(source,state)['rows'] if r['location']==LOCATION)
+    assert row['canon_review']['fields']['government']==normalized
+    choose(source,state);drafts.act(source,state['id'],'accept')
+    target=source.parent/state['target_id']
+    moved=read_json(str(target/'lore_overrides.json'))['realms']['realm_3']
+    assert moved['government']==normalized and 'government_design' not in moved
+    lore=reapply_to_world(str(target),strict=True)
+    assert lore['realms'][2]['government']==normalized
+    assert lore['realms'][2]['government_type']==design(choices)['government_type']
+    assert 'government' not in lore['realms'][0]
+
+
 def test_a_realms_authored_allies_rivals_and_disputes_move_with_it(source,monkeypatch):
     extra={'allies':['Realm 2'],'rivals':['Realm 1'],'disputes':['the salt road tolls'],
            'strategic_strength':'The only fords for a hundred miles.'}

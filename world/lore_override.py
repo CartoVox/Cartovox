@@ -132,13 +132,19 @@ def get_lore_overrides(world_dir: str) -> Dict[str, Any]:
 
 def save_lore_overrides(world_dir: str, data: Dict[str, Any]):
     """Persist the author's lore overrides next to the terrain overrides."""
-    data = data or {}
+    data = copy.deepcopy(data or {})
     path = os.path.join(world_dir, "lore_overrides.json")
     preserve_unreadable_json(path)
     from . import flags, lineages
     from .names import installed_tongues
     from .tongues import specs_from_world_dir
     for realm in (data.get("realms") or {}).values():
+        if isinstance(realm, dict):
+            if "government" in realm:
+                from .government import normalise as normalise_government
+                realm["government"] = normalise_government(realm["government"])
+            # Computed previews cannot be promoted as independent canon.
+            realm.pop("government_design", None)
         if isinstance(realm, dict) and realm.get("flag") is not None:
             flags.clean_spec(realm["flag"])
     if data.get("lineages"):
@@ -656,6 +662,20 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
     out = ensure_lore_field_status(copy.deepcopy(lore or {}))
     ov = _merge_defaults(overrides or {})
     renames = ov.get("renames") or {}
+    from .government import apply_design
+    from .lore import government_implied_by_name
+    for realm in out.get("realms") or []:
+        if isinstance(realm, dict) and realm.get("government") is not None:
+            previous = realm.get("government_design")
+            previous = previous if isinstance(previous, dict) else {}
+            provenance = previous.get("provenance")
+            provenance = provenance if isinstance(provenance, dict) else {}
+            source = provenance.get("source")
+            source = source if source in ("author_roster", "author_lore_override") else "author_lore_override"
+            apply_design(realm, realm["government"],
+                         roster_realm_id=provenance.get("roster_realm_id"),
+                         source=source,
+                         named_government=government_implied_by_name(realm.get("name", "")))
 
     # Culture display names are author locks just like accepted map names. Keep
     # their stable IDs before substitutions change the display strings, so a
@@ -683,8 +703,12 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
             idx = _index_of_realm(out.get("realms", []), str(key))
             r = out["realms"][idx] if idx is not None else None
         if r is not None and isinstance(fields, dict):
+            if "government" in fields:
+                apply_design(r, fields["government"],
+                             source="author_lore_override",
+                             named_government=government_implied_by_name(r.get("name", "")))
             for field, value in fields.items():
-                if field == FIELD_STATUS_KEY:
+                if field in (FIELD_STATUS_KEY, "government", "government_design"):
                     continue
                 if field == "ruler" and isinstance(value, dict) \
                         and isinstance(r.get("ruler"), dict):
@@ -880,7 +904,28 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
             out["author_note_meta"] = meta
 
     # --- follow every rename through cross-references ------------------
+    # Choice IDs and provenance are data, not realm-name references. Preserve
+    # them while letting the author's origin prose follow place references.
+    designs = {index: (copy.deepcopy(realm["government"]),
+                       copy.deepcopy(realm.get("government_design") or {}))
+               for index, realm in enumerate(out.get("realms") or [])
+               if isinstance(realm, dict) and realm.get("government") is not None}
     _rewrite_references(out, subs)
+    for index, realm in enumerate(out.get("realms") or []):
+        if index not in designs:
+            continue
+        realm["government"], previous = designs[index]
+        realm["government"]["origin_story"] = _replace_text(
+            realm["government"].get("origin_story", ""), subs)
+        previous = previous if isinstance(previous, dict) else {}
+        provenance = previous.get("provenance")
+        provenance = provenance if isinstance(provenance, dict) else {}
+        scratch = copy.deepcopy(realm)
+        apply_design(scratch, realm["government"],
+                     roster_realm_id=provenance.get("roster_realm_id"),
+                     source=provenance.get("source", "author_lore_override"),
+                     named_government=government_implied_by_name(realm.get("name", "")))
+        realm["government_design"] = scratch["government_design"]
 
     # A culture-page lock carries its demonym with it. The global substitution
     # updates prose and wiki references; this updates the separate structured

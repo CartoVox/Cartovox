@@ -207,6 +207,7 @@ SERVICE_OWNER_RULES = (
     ("/generated-lore", "world.lore"),
     ("/civilisation", "world.civilization"),
     ("/naming-families", "world.names"),
+    ("/api/government/", "world.government"),
     ("/lexicon", "world.lexicon"),
     ("/tectonic-director", "world.tectonic_director"),
     ("/tectonic-intent", "world.tectonic_intent"),
@@ -377,7 +378,7 @@ READ_COMPUTE_POSTS = frozenset({
     "/api/tectonic-director/preflight", "/api/planet-classes/resolve",
     "/api/preview", "/api/variations", "/api/import-workshop/inspect",
     "/api/import-workshop/labels", "/api/import-workshop/mosaic",
-    "/api/recipe/inspect", "/api/brief/reading",
+    "/api/recipe/inspect", "/api/brief/reading", "/api/government/preview",
     "/api/world-canvas/detect-outline",
     "/api/world-canvas/export",
 })

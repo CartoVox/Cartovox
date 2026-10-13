@@ -771,7 +771,11 @@ def normalise_recipe(raw: Any, *,
 
     nation_brief = None
     if isinstance(raw.get("nation_brief"), Mapping):
-        from .nation_brief import normalise as normalise_nations
+        from .nation_brief import normalise as normalise_nations, validate_governments
+        try:
+            validate_governments(raw["nation_brief"])
+        except ValueError as exc:
+            problems.append(str(exc))
         candidate = normalise_nations(dict(raw["nation_brief"]))
         if candidate["realms"]:
             nation_brief = candidate

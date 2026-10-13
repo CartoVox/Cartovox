@@ -45,7 +45,7 @@ import numpy as np
 
 from . import annotations as anno
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 ROSTER_FILE = "nation_brief.json"
 
@@ -148,6 +148,18 @@ def _normalise_realm(value: Mapping[str, Any]) -> Dict[str, Any]:
         "border": _border(value.get("border")),
         "warnings": [],
     }
+    # The roster may state social canon without asking the physical model to
+    # prove it. Keep a readable realm even if an old hand-edited design is
+    # malformed; write/API entry points use validate_governments to refuse it.
+    from .government import normalise as normalise_government
+    try:
+        government = normalise_government(value.get("government"))
+    except ValueError as exc:
+        realm["government_error"] = str(exc)
+        realm["warnings"].append(f"The government design could not be read: {exc}")
+    else:
+        if government is not None:
+            realm["government"] = government
     if realm["border"] and not (homeland.get("lat") is not None
                                 and homeland.get("lon") is not None):
         # A border traced with no capital placed (the Sculptor's Realm tool,
@@ -244,6 +256,20 @@ def normalise(document: Any) -> Dict[str, Any]:
         "name_clashes": clashes,
         "skipped_records": skipped,
     }
+
+
+def validate_governments(document: Any) -> None:
+    """Strict incoming-author-data guard, separate from tolerant legacy reads."""
+    from .government import normalise as normalise_government
+    if not isinstance(document, Mapping):
+        return
+    for realm in document.get("realms") or []:
+        if isinstance(realm, Mapping):
+            try:
+                normalise_government(realm.get("government"))
+            except ValueError as exc:
+                name = anno.text(realm.get("name"), 120) or "Unnamed realm"
+                raise ValueError(f"{name}: {exc}") from exc
 
 
 # ---------------------------------------------------------------------------
@@ -511,8 +537,11 @@ def reconcile_realm(realm: Mapping[str, Any], ground: Ground) -> Dict[str, Any]:
             "homeland.",
             "Move the homeland or drop the restriction." if present else ""))
 
+    from .government import design as government_design
+    authored = government_design(realm.get("government"))
     return {"realm": realm.get("name"), "id": realm.get("id"),
-            "measured": measured, "findings": findings}
+            "measured": measured, "findings": findings,
+            **({"government_design": authored} if authored is not None else {})}
 
 
 def _check_identity(identity: str, measured: Mapping[str, Any]) -> Dict[str, Any]:
@@ -953,6 +982,7 @@ def load_roster(world_dir: str) -> Dict[str, Any]:
 
 def save_roster(world_dir: str, document: Any) -> Dict[str, Any]:
     from .manifest import atomic_write_json
+    validate_governments(document)
     roster = normalise(document)
     atomic_write_json(os.path.join(world_dir, ROSTER_FILE), roster)
     return roster
@@ -989,6 +1019,7 @@ def ground_from_world(world_dir: str) -> Ground:
 
 def check(world_dir: str, document: Any) -> Dict[str, Any]:
     """Validate a roster and reconcile it against a world, without saving."""
+    validate_governments(document)
     roster = normalise(document)
     report = reconcile(roster, ground_from_world(world_dir))
     return {"brief": roster, "report": report,

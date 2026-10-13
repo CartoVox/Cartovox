@@ -92,6 +92,13 @@ This note grows as the work lands.
   Names use original roots with clearly labelled fictional meanings.
   Explicit choices can span eleven installed families; automatic worlds
   keep the classic six-family pool and existing saved names.
+- **Design a realm's government before generation.** In **Describe → Peoples**,
+  expand a realm's **Government** and choose its origin, values, societal
+  pillars and authority, with an optional founding story. A live preview
+  combines them into a government and authority title. Recipes, rebuilds,
+  dossiers, the Compendium and handbooks keep these authored choices; they
+  also remain when generated lore is disabled. Empty choices keep existing
+  generation. Contradictory choices and saved errors get explicit explanations.
 
 - **Import a separate tectonic map beside your coastline.** Add a
   **Tectonic plate map** under Guide layers, choose closed **Boundary lines**
@@ -236,3 +243,11 @@ browser journeys. Saved-worker, numeric-import and release-tooling evidence is
 recorded separately. Numeric import qualification retains one unchanged
 hydrology failure reproduced on the baseline; it does not claim a full-suite
 pass. No actual source-gate waiver or release qualification was performed.
+
+The fifth batch passed 104 final naming checks, a saved-family rebuild check,
+and three naming browser journeys. Government validation passed 269 broader
+source checks, 85 final canon/rename checks and nine controller checks; three
+more browser journeys imported real recipes and built Sketch worlds with the
+selected governments. A bounded 180×90 generation pair retained all 179
+simulation arrays exactly while adding authored government lore. These are
+local authoring checks; full release and native installer gates remain open.
