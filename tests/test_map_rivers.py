@@ -233,7 +233,7 @@ def test_forcing_cuts_a_channel_that_descends_to_the_sea():
     assert report["descends_everywhere"], report
     # Cut only, and bounded.
     cut = original - elevation
-    assert cut.min() >= -author_rivers.MAX_FILL_M - 1e-6
+    assert cut.min() >= -1e-6
     assert cut.max() <= author_rivers.MAX_CUT_M + 1e-6
     # Wherever the channel runs, it is the lowest thing on its own row.
     carved_here = cut[24] > 1.0
@@ -418,3 +418,139 @@ def test_a_rebuild_cuts_the_authors_rivers_as_the_first_build_did():
     assert source.index("force_channels(") < source.index("water = Hydrology(")
     # Preserved ground keeps the channel it was saved with.
     assert "~terrain_protection.mask" in source
+
+
+def test_forced_geojson_river_cuts_low_reaches_instead_of_filling_them(tmp_path):
+    """A low headwater before a ridge used to become a raised river bed."""
+    elevation, land = _slope()
+    height, width = land.shape
+    elevation[24, 60:82] = 80.0
+    elevation[24, 40:60] = 1100.0
+    original = elevation.copy()
+    from world.geojson_geometry import read_bytes
+    upload = {"type": "FeatureCollection", "features": [{
+        "type": "Feature", "properties": {"waterway": "river", "name": "Low River"},
+        "geometry": {"type": "LineString",
+                     "coordinates": _line_across(height, width)[0]["points"]}}]}
+    drawing = read_bytes(json.dumps(upload).encode("utf-8"))
+    assert len(drawing["rivers"]) == 1
+    recipe = {"drawn_canvas": {**drawing, "source": "geojson", "rivers_mode": "author"}}
+    (tmp_path / "terrain_import_recipe.json").write_text(json.dumps(recipe))
+    rivers = author_rivers.forced_rivers(
+        author_rivers.author_rivers_from_recipe(str(tmp_path)))
+    assert rivers[0]["origin"] == "geojson"
+    report = author_rivers.force_channels(elevation, land, rivers)
+    assert np.all(elevation <= original), "neither bed nor banks may be raised"
+    assert np.any(elevation[24, 60:82] < original[24, 60:82])
+    assert report["mean_cut_m"] > 0
+    assert report["max_cut_anywhere_m"] <= author_rivers.MAX_CUT_M
+    assert report["bounded_cells"] > 0
+    assert not report["descends_everywhere"], "a ridge exceeding the cap is reported"
+    # Keeping supplied heights suppresses forcing on the same import recipe.
+    assert author_rivers.forced_rivers(author_rivers.author_rivers_from_recipe(
+        str(tmp_path), ground_kept=True)) == []
+
+
+def test_channel_bridging_and_banks_do_not_escape_the_import_or_protected_scope():
+    elevation, land = _slope()
+    height, width = land.shape
+    within = land.copy()
+    # A preserved cell in the channel and a preserved bank cell. Morphological
+    # bridging must not put either back after the footprint was removed.
+    within[24, 50] = False
+    within[23, 51] = False
+    within[:, 70:] = False
+    original = elevation.copy()
+    report = author_rivers.force_channels(
+        elevation, land, _line_across(height, width), within=within)
+    assert report["forced"]
+    assert np.array_equal(elevation[~within], original[~within])
+    assert np.any(elevation[within] < original[within])
+    assert np.all(elevation <= original)
+
+
+def test_forced_seam_river_stays_cut_only_and_meets_a_nonzero_sea_level():
+    from world.sphere import Grid
+    from world.surface_water_boundary import surface_heads
+    height, width = 18, 36
+    land = np.ones((height, width), dtype=bool)
+    land[:, 3:14] = False
+    elevation = np.full((height, width), 350.0)
+    elevation[~land] = -500.0
+    elevation[9, 34:36] = 90.0
+    original = elevation.copy()
+    river = [{"points": [[x / width * 360 - 180, -5.0]
+                          for x in (32, 34, 35, 0, 1, 2, 3)]}]
+    report = author_rivers.force_channels(elevation, land, river, sea_level_m=50.0)
+    assert report["forced"] and report["stranded_networks"] == 0
+    assert np.all(elevation <= original)
+    assert np.array_equal(elevation[~land], original[~land])
+    assert elevation[9, 2] >= 50.0
+    assert elevation[9, 35] < original[9, 35]
+    surface_heads(Grid(width, height, 100.), elevation, land, ocean_level_m=50.0)
+
+
+@pytest.mark.parametrize("mode", ["generation", "protected_rebuild", "as_supplied"])
+def test_production_import_and_rebuild_keep_forced_rivers_cut_only(tmp_path, monkeypatch, mode):
+    from dataclasses import replace
+    from types import SimpleNamespace
+    from world.config import CONFIG
+    from world.generation_policy import story_config
+    from world.override import _simulate_terrain
+    from world.progress import FULL_PIPELINE, Progress
+    from world.sphere import Grid
+    from world.terrain_protection import TerrainProtection
+
+    source, _land = _slope()
+    height, width = source.shape
+    source[24, 60:82] = 80.0
+    source[24, 40:60] = 1100.0
+    np.save(tmp_path / "source.npy", source)
+    (tmp_path / "terrain_import_recipe.json").write_text(json.dumps({
+        "drawn_canvas": {"source": "geojson", "rivers_mode": "author",
+                         "rivers": _line_across(height, width)}}))
+    cfg = replace(CONFIG, seed=60613, width=width, height=height, out_dir=str(tmp_path),
+                  terrain_heightmap_path=str(tmp_path / "source.npy"),
+                  terrain_ground="as_supplied" if mode == "as_supplied" else "reconstruct",
+                  moisture_iterations=20, current_iterations=40,
+                  erosion_passes=0, glaciation_enabled=False)
+    grid = Grid(width, height, cfg.radius_km)
+    mask = np.zeros(source.shape, dtype=bool)
+    mask[24, 50] = mask[23, 51] = True
+    protection = (TerrainProtection(mask, source[mask].copy())
+                  if mode == "protected_rebuild" else None)
+    reports = []
+    force = author_rivers.force_channels
+
+    def observe_cut(elevation, land, rivers, **kwargs):
+        before = elevation.copy()
+        report = force(elevation, land, rivers, **kwargs)
+        assert np.all(elevation <= before)
+        assert elevation[land].min() >= 0.0
+        assert report["max_cut_anywhere_m"] <= author_rivers.MAX_CUT_M
+        if protection is not None:
+            np.testing.assert_array_equal(elevation[mask], before[mask])
+        reports.append(report)
+        return report
+
+    monkeypatch.setattr(author_rivers, "force_channels", observe_cut)
+    ctx = SimpleNamespace(cfg=cfg, grid=grid, seed=cfg.seed, out_dir=str(tmp_path),
+        overrides_data={}, terrain_protection=protection, previous_summary={},
+        names_before=None, name_continuity=False, step=lambda *_a, **_k: None,
+        prog=Progress(FULL_PIPELINE, None), local_paths={}, emit_preview=None,
+        generation=mode == "generation", story_cfg=story_config(cfg))
+    ctx.story_seed = ctx.story_cfg.seed
+    terrain = _simulate_terrain(ctx)
+    if mode == "as_supplied":
+        assert reports == [], "supplied heights must suppress river carving"
+        # Numeric imports convert to the canonical float32 heightfield.
+        np.testing.assert_array_equal(terrain.elev, source.astype(np.float32))
+    else:
+        assert len(reports) == 1 and reports[0]["forced"]
+        assert reports[0]["bounded_cells"] > 0
+        assert not reports[0]["descends_everywhere"]
+    if protection is not None:
+        np.testing.assert_array_equal(terrain.elev[mask], source[mask])
+    np.testing.assert_array_equal(terrain.elev, terrain.clim.elev)
+    np.testing.assert_array_equal(terrain.hyd.precip, terrain.clim.precip_annual)
+    assert terrain.hyd.rivers

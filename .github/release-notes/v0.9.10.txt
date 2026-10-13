@@ -284,6 +284,13 @@ This note grows as the work lands.
 
 ## Reliability
 
+- **Imported author rivers cut their beds without raising low reaches.** The
+  channel profile removes ground within its existing 400 m limit. Bridging
+  respects imported coverage and preserved terrain; coastal cuts retain the
+  sea floor. A ridge beyond the cut limit still reports unmet descent rather
+  than promising that every drawn line can carry water. Keeping supplied
+  ground continues to skip forcing.
+
 - **Combined paper photos keep their map and gap choices.** The arrangement
   shows prepared sheets instead of the surrounding table. Strongly repeating
   cloth is removed only when clean paper geometry and drawn-map evidence agree;
@@ -439,6 +446,13 @@ This note grows as the work lands.
   Implementing this workflow does not waive any Delta V9 gate.
 
 ## Development validation
+
+The thirteenth batch's river gate passed 106 focused checks, including three
+small production terrain/climate/hydrology runs for fresh import, protected
+rebuild and supplied ground. Its ridge fixture goes from 24 raised cells
+(maximum +120 m) to zero, retaining the 400 m depth cap. These are local,
+bounded checks, not full-world publication or broad water-routing qualification.
+See docs/DELTA-V9-THIRTEENTH-BATCH-2026-10-13.md.
 
 The twelfth batch passed focused dependency/build, Create, import and Settings
 gates: 159, 196, 130 and 250 checks respectively, with overlapping adjacent
