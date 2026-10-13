@@ -480,6 +480,7 @@ THESIS_CUES = (
      "climate.forests", "open", "open country with few forests"),
     # --- climate ----------------------------------------------------------
     (r"\b(ice ages?|glaciat\w*|glaciers?|frozen|tundra|permafrost|boreal|"
+     r"glacial waste(?:land)?s?|frostbitten waste(?:land)?s?|"
      r"sub-?arctic|frost-?bound|iron winters?|snowbound|polar world|"
      r"cold(?!\s+(?:iron|steel|comfort|blood|shoulder))|chill|bitter winters?)\b",
      "climate.temperature", "cold", "a cold world"),
@@ -499,7 +500,7 @@ THESIS_CUES = (
      r"swamps?|mangroves?|rain-?soaked|drenched|green and wet)\b",
      "climate.wetness", "lush", "lush, wet lands"),
     (r"\b(deserts?|arid|droughts?|dry ?lands?|drylands?|parched|dust ?bowls?|"
-     r"wastes?|badlands?|salt ?flats?|salt ?pans?|dunes?|rainless|"
+     r"waste(?:land)?s?|badlands?|salt ?flats?|salt ?pans?|dunes?|rainless|"
      r"scrub|sun-?baked)\b",
      "climate.wetness", "arid", "arid lands"),
     (r"\b(harsh winters?|long winters?|brutal seasons?|extreme seasons?|"
@@ -878,11 +879,11 @@ THESIS_SETTING_CUES = (
      {"theme_ocean": True, "theme_volcanic": False, "theme_blight": False,
       "theme_fey": False, "theme_frost": False, "theme_fungal": False,},
      "an impossible layer that is all sea"),
-    (r"\b(born of the fire|magic of the fire|fire ?magic|"
+    (r"\b(born of the fire|magic of the fire|fire ?magic|ash(?:en)? waste(?:land)?s?|"
      r"the mountain's heart|sworn to the fire)\b",
      {"theme_volcanic": True, "theme_ocean": False, "theme_blight": False,
       "theme_fey": False, "theme_frost": False, "theme_fungal": False,},
-     "an impossible layer that is all fire"),
+     "an impossible layer that is all fire and ash"),
     (r"\b(sworn to the (wood|forest)|fey ?wood|the wood is alive|"
      r"greenwood magic|magic of the forest)\b",
      {"theme_fey": True, "theme_ocean": False, "theme_volcanic": False,
@@ -893,7 +894,7 @@ THESIS_SETTING_CUES = (
      {"theme_frost": True, "theme_ocean": False, "theme_volcanic": False,
       "theme_blight": False, "theme_fey": False, "theme_fungal": False,},
      "an impossible layer that is all frost"),
-    (r"\b(blighted lands?|the dead lands?|cursed ground|ashen wastes?|"
+    (r"\b(blighted lands?|blighted waste(?:land)?s?|cursed waste(?:land)?s?|the dead lands?|cursed ground|"
      r"the blight)\b",
      {"theme_blight": True, "theme_ocean": False, "theme_volcanic": False,
       "theme_fey": False, "theme_frost": False, "theme_fungal": False,},
@@ -990,10 +991,10 @@ THESIS_UNSUPPORTED = (
 # size is a zone (`world.climate_zones`), and these phrases propose one.
 
 _ZONE_CLIMATE_WORDS = (
-    ("desert", r"deserts?|sand ?seas?|dune ?seas?|dunes|wastelands?|badlands"),
+    ("desert", r"deserts?|sand ?seas?|dune ?seas?|dunes|waste(?:land)?s?|badlands"),
     ("dry", r"steppes?|dry grasslands?|scrublands?|drylands?"),
     ("wet", r"rain ?forests?|jungles?|swamps?|marshes|marshlands?|wetlands?"),
-    ("cold", r"tundras?|ice ?fields?|frozen wastes?|snowfields?"),
+    ("cold", r"tundras?|ice ?fields?|(?:frozen|frostbound|icebound|glacial|frostbitten) waste(?:land)?s?|snowfields?"),
 )
 _ZONE_SIZE = (r"(?:(?P<size>small|little|modest|large|big|great|huge|vast|"
               r"immense|enormous|wide|sprawling|broad)\s+)?")
@@ -1041,8 +1042,14 @@ _ZONE_SIZE_WORDS = {
 def zone_matches(lowered: str) -> List[Dict[str, Any]]:
     """Every placed climate the text asks for, first mention of each."""
     found: List[Dict[str, Any]] = []
+    from .region_briefs import qualified_waste_spans
+    qualified_wastes = qualified_waste_spans(lowered)
     for climate, pattern in _ZONE_PATTERNS:
         for match in pattern.finditer(lowered):
+            if climate == "desert" and any(
+                    match.start("kind") < end and start < match.end("kind")
+                    for start, end in qualified_wastes):
+                continue
             if any(match.start() < row["end"] and row["start"] < match.end()
                    for row in found):
                 continue
@@ -1294,12 +1301,25 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     zones = affirmative_zones(lowered, zone_matches(lowered))
     from .thesis_places import read_places
     places = read_places(text, legacy_spans=[(row["start"], row["end"]) for row in zones])
+    from .region_briefs import negated_waste_spans, qualified_waste_spans
+    qualified_wastes = qualified_waste_spans(lowered)
+    rejected_wastes = negated_waste_spans(lowered)
     # Zones of continents: "the other two zones, frosty" is two cold zones,
     # not a cold planet, so the climate words inside them are theirs.
     from .story_contract import zone_reading
     grouping = zone_reading(text)
     grouped = grouping["spans"] if grouping else []
     for match, (_pattern, field, value, label) in _matches(THESIS_CUES, lowered):
+        if field == "climate.temperature" and value == "cold" and any(
+                match.start() < end and start < match.end()
+                for start, end in rejected_wastes):
+            # Rejecting frozen wastes does not ask for a cold or warm planet.
+            # Other positive temperature words remain independent cues.
+            continue
+        if field == "climate.wetness" and any(
+                match.start() < end and start < match.end()
+                for start, end in qualified_wastes):
+            continue
         # A desert with a place is one desert, not an arid planet.
         if field.startswith(("climate.", "geology.")) and any(
                 match.start() < end and start < match.end()
@@ -1440,6 +1460,21 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     for match, (_pattern, values, label) in sorted(
             _matches(THESIS_SETTING_CUES, lowered),
             key=lambda hit: hit[0].start()):
+        evidence = match.group(0)
+        if re.fullmatch(r"(?:ash(?:en)?|blighted|cursed) waste(?:land)?s?", match.group(0)):
+            negated = _negated(lowered, match)
+            if not negated:
+                before = lowered[max(0, match.start() - 32):match.start()]
+                denied = re.search(r"\b(?:not|avoid)\s+(?:a\s+|any\s+)?$", before)
+                if denied:
+                    negated = before[denied.start():] + evidence
+            if negated:
+                # Rejecting one authored theme does not request every other
+                # theme, nor enable the impossible layer itself.
+                theme = "theme_volcanic" if match.group(0).startswith("ash") else "theme_blight"
+                values = {theme: False}
+                label = "no ash/fire in the impossible layer" if theme == "theme_volcanic" else "no blight in the impossible layer"
+                evidence = negated
         if "illumination_mode" in values and (_negated(lowered, match) or
                 re.search(r"\b(?:not|without|no)\s+(?:a\s+)?$", lowered[max(0,match.start()-24):match.start()])):
             values = {"illumination_mode": "rotating"}
@@ -1450,17 +1485,17 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
             # vocabulary; an earlier one simply reached these fields first.
             clash = sorted(setting_seen & set(values))
             won_evidence, won_values = setting_won[clash[0]]
-            if match.group(0) != won_evidence:
+            if evidence != won_evidence:
                 echoes.append(_echo(
                     "settings." + "+".join(clash), "settings-body",
-                    match.start(), match.group(0), label, won_evidence,
+                    match.start(), evidence, label, won_evidence,
                     same=all(_same_setting(won_values.get(name), value)
                              for name, value in values.items()
                              if name in won_values)))
             continue
         setting_seen |= set(values)
         for name in values:
-            setting_won[name] = (match.group(0), values)
+            setting_won[name] = (evidence, values)
         current = {name: _plain_value(getattr(cfg, name, None))
                    for name in values}
         cues.append({
@@ -1469,7 +1504,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
             "control": "settings-body",
             "value": {name: _plain_value(value) for name, value in values.items()},
             "label": label,
-            "evidence": match.group(0),
+            "evidence": evidence,
             "current": current,
             "agrees": all(_same_setting(current[name], value)
                           for name, value in values.items()),
@@ -2257,7 +2292,7 @@ def relief_factor(age: Any, mountains: Any) -> float:
     return factor
 
 
-_DESERT_WORDS = re.compile(r"\b(deserts?|arid|dry ?lands?|drylands?|droughts?|dunes?|wastelands?)\b")
+_DESERT_WORDS = re.compile(r"\b(deserts?|arid|dry ?lands?|drylands?|droughts?|dunes?|waste(?:land)?s?)\b")
 _LUSH_WORDS = re.compile(r"\b(jungles?|rain ?forests?|monsoons?|lush|swamps?|marsh(?:es|land)?)\b")
 
 
@@ -2292,10 +2327,13 @@ def rule_wetness(brief: Dict[str, Any]) -> Dict[str, Any]:
     both ways. Nothing here changes the brief: the reading offers it.
     """
     leaning: Dict[str, List[str]] = {"arid": [], "lush": []}
+    from .region_briefs import qualified_waste_spans
     for key, word in RULE_LISTS:
         for rule in brief.get(key) or []:
             text = str(rule.get("rule", "") if isinstance(rule, dict) else rule).strip()
             lowered = text.lower()
+            for start, end in qualified_waste_spans(lowered):
+                lowered = lowered[:start] + " " * (end - start) + lowered[end:]
             # "A large desert in the centre" is one desert in one place
             # (world/climate_zones.py), not a drier planet: its words lean
             # nothing, as the description's do not.

@@ -4,6 +4,18 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Waste descriptions keep their qualifiers.** Create and described regions
+  read ordinary wastes as dry desert, frozen wastes as cold, ashen wastes as
+  ash, and blighted/cursed wastes as magical blight. Qualified wastes no longer
+  also request unrelated aridity. Explicit rejected waste phrases stay unacted
+  in region descriptions; rejected cold wastes propose neither cold nor warmth.
+  Negative ash/blight theme cues disable only their named theme. This is bounded
+  phrase handling; unsupported wording still needs review. Saved bare-waste
+  regions will request desert on their next explicit rebuild: use **blighted
+  waste** to retain deliberate magical blight. Saved maps and original prose
+  remain unchanged until rebuilt. The listed many-islands preference issue was
+  already correct; new integrated regressions verify its existing direction.
+
 - **Abandoned towns cite local war events.** New Living History runs use
   recorded transfers in the town's own province, with exact event IDs, rather
   than its realm's remote defeat notes. Repeated notes do not duplicate a war;

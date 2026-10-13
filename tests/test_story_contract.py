@@ -20,6 +20,40 @@ def metrics(count=3, **extra):
                 shape_signature=[0] * 288, **extra)
 
 
+@pytest.mark.parametrize("key,mode", [("must_have", "must"), ("prefer", "prefer"), ("avoid", "avoid")])
+@pytest.mark.parametrize("words,negated", [("many islands", False), ("not many islands", True), ("without many islands", True)])
+def test_island_direction_agrees_in_reading_candidate_score_and_search(key, mode, words, negated):
+    from world.search import _quality
+    brief = starter_brief()
+    brief[key] = [{"rule": words}]
+    original = copy.deepcopy(brief)
+    reading = read_thesis("", brief)
+    declaration = next(c for c in reading["search_contract"]["checks"] if c["metric"] == "island_count")
+    more = (mode != "avoid") != negated
+    assert (declaration["low"], declaration["high"]) == ((12, None) if more else (None, 11))
+    assert declaration["hard"] is (mode != "prefer")
+    worlds = []
+    for islands in (11, 12):
+        fields = metrics()
+        fields["island_count"] = islands
+        contract = evaluate_brief_contract(brief, fields)
+        check = next(c for c in contract["checks"] if c["id"] == declaration["id"])
+        assert check["passed"] is ((islands == 12) == more)
+        worlds.append({"metrics": fields, "contract": contract})
+    wanted, other = (worlds[1], worlds[0]) if more else (worlds[0], worlds[1])
+    assert _quality(wanted) > _quality(other)
+
+    def preview(seed, archetype, width, height, overrides, include_image, tectonic_intent=None):
+        row = copy.deepcopy(worlds[seed % 2])
+        return {"seed": seed, "preset": archetype, "metrics": row["metrics"], "stats": {}}
+
+    with patch("world.search._cached_preview", side_effect=preview):
+        found = search_candidates(brief, count=2, budget=4, search_seed=17)
+    first = next(c for c in found["results"][0]["contract"]["checks"] if c["id"] == declaration["id"])
+    assert first["passed"] is True
+    assert brief == original
+
+
 @pytest.mark.parametrize(('text', 'count'), [
     ('exactly three continents', 3), ('3 continents', 3),
     ('Only 1 great continent.', 1), ('zero major continents', 0),

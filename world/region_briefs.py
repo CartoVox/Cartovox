@@ -101,12 +101,16 @@ VOCABULARY: Tuple[Dict[str, Any], ...] = (
     _term(("volcano", "volcanic", "volcanoes", "caldera", "lava"),
           kind="Volcanic country", fantasy="firelands", terrain="raise",
           says="volcanic country, standing higher and rougher"),
-    _term(("ashland", "ashlands", "ashen", "ash waste", "cinder"),
+    _term(("ashland", "ashlands", "ashen", "ash waste", "ash wastes",
+           "ash wasteland", "ash wastelands", "cinder",
+           "ashen waste", "ashen wastes", "ashen wasteland", "ashen wastelands"),
           kind="Ashlands", fantasy="ashland",
           says="ashlands"),
     _term(("ruin", "ruins", "ruined", "fallen city", "lost city"),
           kind="Ruins", says="ruins"),
-    _term(("blight", "blighted", "blightland", "cursed", "waste"),
+    _term(("blight", "blighted", "blightland", "cursed",
+           "blighted waste", "blighted wastes", "blighted wasteland", "blighted wastelands",
+           "cursed waste", "cursed wastes", "cursed wasteland", "cursed wastelands"),
           kind="Blighted waste", fantasy="blightland",
           says="a blighted waste"),
     _term(("fey", "feywood", "enchanted", "silverwood", "faerie"),
@@ -115,10 +119,16 @@ VOCABULARY: Tuple[Dict[str, Any], ...] = (
     _term(("fungal", "fungus", "mushroom", "myconid"),
           kind="Fungal forest", fantasy="fungal",
           says="fungal forest"),
-    _term(("frozen", "frostbound", "frostbitten", "glacial", "icebound"),
+    _term(("frozen", "frostbound", "frostbitten", "glacial", "icebound",
+           "frozen waste", "frozen wastes", "frozen wasteland", "frozen wastelands",
+           "frostbound waste", "frostbound wastes", "frostbound wasteland", "frostbound wastelands",
+           "icebound waste", "icebound wastes", "icebound wasteland", "icebound wastelands",
+           "glacial waste", "glacial wastes", "glacial wasteland", "glacial wastelands",
+           "frostbitten waste", "frostbitten wastes", "frostbitten wasteland", "frostbitten wastelands"),
           kind="Frostbound reach", fantasy="frostbound", climate="cold",
           says="frostbound country, colder than the land around it"),
-    _term(("desert", "deserts", "arid", "badlands", "wasteland"),
+    _term(("desert", "deserts", "arid", "badlands", "wasteland", "wastelands",
+           "waste", "wastes", "dry waste", "dry wastes"),
           kind="Desert", climate="desert",
           says="desert, far drier than the land around it"),
     _term(("steppe", "steppes", "scrubland", "semi-arid", "dry grassland",
@@ -153,7 +163,8 @@ VOCABULARY: Tuple[Dict[str, Any], ...] = (
           kind="Built ground", hydrology="sealed",
           says="built-over ground, where no river rises and a river that "
                "reaches it runs under the streets"),
-    _term(("glass waste", "glasswaste", "glassed", "vitrified"),
+    _term(("glass waste", "glass wastes", "glass wasteland", "glass wastelands",
+           "glasswaste", "glassed", "vitrified"),
           kind="Glass waste", fantasy="glasswaste",
           says="a glass waste"),
     _term(("floating isle", "floating isles", "floating island",
@@ -256,6 +267,27 @@ VOCABULARY: Tuple[Dict[str, Any], ...] = (
     _term(("tower", "citadel", "fortress", "keep", "stronghold"),
           kind="Stronghold", says="a stronghold"),
 )
+
+# A waste's explicit character takes precedence over the ordinary dry-land
+# noun. Share its spans with the world reading so frozen/ashen/blighted
+# wastes cannot also suggest an unrelated arid planet.
+_QUALIFIED_WASTES = re.compile(
+    r"\b(?:frozen|frostbound|icebound|glacial|frostbitten|ashen|ash|blighted|cursed|glass)\s+"
+    r"(?P<noun>waste(?:land)?s?)\b", re.I)
+_WASTE_PHRASES = re.compile(
+    r"\b(?:(?:frozen|frostbound|icebound|glacial|frostbitten|ashen|ash|blighted|cursed|glass|dry)\s+)?"
+    r"waste(?:land)?s?\b", re.I)
+_NEGATED_WASTE = re.compile(r"\b(?:no|not|without|avoid|never)\s+(?:a\s+|any\s+)?$")
+
+
+def qualified_waste_spans(text: str) -> List[Tuple[int, int]]:
+    return [match.span("noun") for match in _QUALIFIED_WASTES.finditer(text)]
+
+
+def negated_waste_spans(text: str) -> List[Tuple[int, int]]:
+    """The exact waste phrases rejected by the bounded negative grammar."""
+    return [match.span() for match in _WASTE_PHRASES.finditer(text)
+            if _NEGATED_WASTE.search(text[max(0, match.start() - 32):match.start()])]
 
 #: What a desert is made of (`world.desert_ground`): the sand's colour sets
 #: how much sunlight the ground throws back, so how hot it gets underfoot,
@@ -395,6 +427,10 @@ def read_description(text: Any) -> Dict[str, Any]:
     lowered = _normalise(text)
     matched: List[Dict[str, Any]] = []
     consumed: List[Tuple[int, int]] = []
+    # A rejected waste is kept as prose, not placed as a positive region.
+    # Keep these spans out of matching without consuming them: the remaining
+    # words must still appear in the explanation as not acted on.
+    rejected = negated_waste_spans(lowered)
 
     # Longest phrase first, so "cave system" is not read as "system", and
     # "floating island" is not read as two unrelated words.
@@ -402,7 +438,7 @@ def read_description(text: Any) -> Dict[str, Any]:
         ((term, word) for term in VOCABULARY for word in term["words"]),
         key=lambda pair: len(pair[1]), reverse=True)
     for term, word in terms:
-        span = _find(word, lowered, consumed)
+        span = _find(word, lowered, consumed + rejected)
         if span is None:
             continue
         consumed.append(span)
