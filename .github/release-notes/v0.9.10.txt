@@ -123,6 +123,17 @@ This note grows as the work lands.
   Existing worlds keep their saved biomes until rebuilt. Biome model 4 and
   generator epoch 13 disclose the possible ecology and settlement changes.
 
+## Generation
+
+- **Less repeated work in generation.** Noise sampling gathers gradient
+  components more efficiently, and climate samples share terrain, land and
+  wind-forcing terms within each run. Nine paired benchmark cases keep exact
+  numeric fields, moisture diagnostics and rendered pixels. Noise measured
+  about 1.44–1.45× faster and repeated pressure forcing about 1.78× faster.
+  Whole-climate time was effectively unchanged, with about 21 MiB extra peak
+  memory in the bounded native-grid case. Complete Full-build performance
+  remains under investigation.
+
 ## Development validation
 
 The 13 October implementation batch passed 567 focused regression checks,
@@ -132,5 +143,6 @@ contracts and diff checks passed. The grassland addition passed 595 focused
 checks and six fixed structural-calibration seeds with zero metric drift,
 plus three copied Full-grid classifier replays. Atlas sizing passed 157
 focused checks and 76 adjacent export/command checks, with real saved-world
-render measurements and effective-size pixel parity. This is local development validation;
+render measurements and effective-size pixel parity. Kernel validation passed
+104 focused checks without deselection. This is local development validation;
 full release gates, installers and native platform qualification remain open.

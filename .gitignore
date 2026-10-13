@@ -225,3 +225,6 @@ services/delta-service/node_modules/
 !docs/scientific-evidence/delta-v9-atlas-memory/*.md
 !docs/scientific-evidence/delta-v9-atlas-memory/*.png
 !docs/scientific-evidence/delta-v9-atlas-memory/*.log
+!docs/scientific-evidence/delta-v9-generation-performance/*.md
+!docs/scientific-evidence/delta-v9-generation-performance/*.png
+!docs/scientific-evidence/delta-v9-generation-performance/*.log

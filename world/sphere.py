@@ -292,10 +292,14 @@ class Noise3D:
         xf1, yf1, zf1 = xf - 1, yf - 1, zf - 1
 
         def grad(dx, dy, dz):
-            g = _GRAD3[p[(pxy[(dx, dy)] + (zb if dz else za)) & 511] % 12]
-            return (g[..., 0] * (xf1 if dx else xf)
-                    + g[..., 1] * (yf1 if dy else yf)
-                    + g[..., 2] * (zf1 if dz else zf))
+            index = p[(pxy[(dx, dy)] + (zb if dz else za)) & 511] % 12
+            # Gather each component directly into a contiguous plane. A
+            # whole (..., 3) gradient gather made every multiply stride over
+            # three channels and retained all three while building its sum.
+            # Components and arithmetic order are exactly the same.
+            return (_GRAD3[index, 0] * (xf1 if dx else xf)
+                    + _GRAD3[index, 1] * (yf1 if dy else yf)
+                    + _GRAD3[index, 2] * (zf1 if dz else zf))
 
         n000, n100 = grad(0, 0, 0), grad(1, 0, 0)
         n010, n110 = grad(0, 1, 0), grad(1, 1, 0)

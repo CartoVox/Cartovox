@@ -86,7 +86,12 @@ def test_seasonal_rainfall_receives_finite_ocean_temperatures(monkeypatch):
         return original(u, v, temperature, sst, **kwargs)
 
     monkeypatch.setattr(climate, 'precipitation', observed)
-    climate.run()
+    # This probe closes over the original instance's diagnostic. Seasonal
+    # workers copy instances, so observe this one serially; parallel output
+    # equality is exercised independently by the kernel-neutrality tests.
+    from world.generation_performance import worker_limit
+    with worker_limit(1):
+        climate.run()
     assert samples
     assert np.isfinite(climate.precip_annual).all()
 

@@ -244,7 +244,7 @@ class Climate:
             + fixed_offset + self.ice_target_temperature_offset_c,
             passes=4, weight=0.4)
 
-    def base_temperature(self, decl, phase=0.0):
+    def base_temperature(self, decl, phase=0.0, *, _damping=None):
         """Surface temperature before ocean-current and wind corrections."""
         cfg = self.cfg
         seasonal = self._to_temp(self._shape(self.insolation(decl, phase)))
@@ -261,20 +261,24 @@ class Climate:
         # follows. Ice damps it too: in summer that energy goes into melting
         # rather than into raising the temperature, which is what stops polar
         # summers from running hotter than the tropics under 24-hour daylight.
-        damp = np.where(
+        damp = _damping if _damping is not None else self._thermal_damping()
+
+        t = self._annual_mean_raw + swing * damp
+        return t - self.elev_km * cfg.lapse_rate_c_per_km
+
+    def _thermal_damping(self):
+        cfg = self.cfg
+        return np.where(
             self.ocean,
             cfg.ocean_thermal_damping,
             cfg.land_thermal_damping * (1.0 + cfg.continentality_gain * self.continentality),
         ) * (1.0 - 0.45 * self.ice_fraction)
 
-        t = self._annual_mean_raw + swing * damp
-        return t - self.elev_km * cfg.lapse_rate_c_per_km
-
     # ------------------------------------------------------------------
     # Winds
     # ------------------------------------------------------------------
 
-    def pressure_field(self, temp, decl):
+    def pressure_field(self, temp, decl, *, _land_pull=None, _thermal_weight=None):
         """
         Modeled sea-level pressure anomaly in hPa, not absolute pressure.
 
@@ -290,7 +294,8 @@ class Climate:
         # heats faster than sea.
         itcz = (np.rad2deg(decl) / max(self.orbit.obliquity_deg, 1e-6)
                 * cfg.itcz_shift_deg)
-        land_pull = g.smooth(self.land.astype(float), passes=10, weight=0.6)
+        land_pull = (_land_pull if _land_pull is not None else
+                     g.smooth(self.land.astype(float), passes=10, weight=0.6))
         itcz_line = itcz * (1.0 + cfg.itcz_land_boost * land_pull)
         y = lat - itcz_line
 
@@ -310,7 +315,8 @@ class Climate:
         # swamp the real circulation.
         zonal_mean = temp.mean(axis=1, keepdims=True)
         anom = g.smooth_km(temp - zonal_mean, cfg.pressure_smoothing_km)
-        weight = np.where(self.land, 1.0, 0.28) * smoothstep(78.0, 45.0, np.abs(lat))
+        weight = (_thermal_weight if _thermal_weight is not None else
+                  self._thermal_pressure_weight())
         p = p - cfg.thermal_pressure_gain * anom * weight
 
         # These band amplitudes are hPa departures calibrated against a
@@ -325,7 +331,11 @@ class Climate:
 
         return g.smooth(p, passes=6, weight=0.5)
 
-    def winds(self, pressure):
+    def _thermal_pressure_weight(self):
+        return np.where(self.land, 1.0, 0.28) * smoothstep(
+            78.0, 45.0, np.abs(self.g.lat2d_deg))
+
+    def winds(self, pressure, *, _constants=None):
         """Balance of pressure gradient, Coriolis and surface friction."""
         g = self.g
         # Pressure in Pa per km -> per m
@@ -342,15 +352,7 @@ class Climate:
         # the rotation and every 1/f in this function doubles. Holding it at
         # the value a 48-hour day would give leaves Earth-like worlds exactly
         # as they were and stops a slow rotator amplifying itself.
-        lat = g.lat2d_deg
-        rotation_floor = 2.0 * (2.0 * np.pi / (self.cfg.day_length_hours * 3600.0)) \
-            * np.sin(np.deg2rad(7.0))
-        absolute_floor = 2.0 * (2.0 * np.pi / (48.0 * 3600.0)) * np.sin(np.deg2rad(7.0))
-        f_floor = max(rotation_floor, absolute_floor)
-        # The floor keeps f's own sign, which on a retrograde world is the
-        # opposite of the hemisphere's.
-        f_eff = np.where(np.abs(self.f) < f_floor,
-                         self.spin * np.sign(lat + 1e-9) * f_floor, self.f)
+        f_eff, k = _constants if _constants is not None else self._wind_constants()
 
         # Geostrophic: v = (z_hat x grad p) / (rho f)
         ug = -dpn / (self.air_density * f_eff)
@@ -359,6 +361,30 @@ class Climate:
         # Ageostrophic (frictional) component points straight down-gradient.
         ua = -dpe / (self.air_density * 6.0e-5)
         va = -dpn / (self.air_density * 6.0e-5)
+
+        u = ug * (1.0 - k) + ua * k
+        v = vg * (1.0 - k) + va * k
+
+        speed = np.hypot(u, v)
+        cap = self.cfg.max_wind_ms
+        scale = np.where(speed > cap, cap / np.maximum(speed, 1e-9), 1.0)
+        u, v = u * scale, v * scale
+
+        u = g.smooth(u, passes=3, weight=0.5)
+        v = g.smooth(v, passes=3, weight=0.5)
+        return u, v
+
+    def _wind_constants(self):
+        """Rotation and terrain terms shared by samples within one run."""
+        lat = self.g.lat2d_deg
+        rotation_floor = 2.0 * (2.0 * np.pi / (self.cfg.day_length_hours * 3600.0)) \
+            * np.sin(np.deg2rad(7.0))
+        absolute_floor = 2.0 * (2.0 * np.pi / (48.0 * 3600.0)) * np.sin(np.deg2rad(7.0))
+        f_floor = max(rotation_floor, absolute_floor)
+        # The floor keeps f's own sign, which on a retrograde world is the
+        # opposite of the hemisphere's.
+        f_eff = np.where(np.abs(self.f) < f_floor,
+                         self.spin * np.sign(lat + 1e-9) * f_floor, self.f)
 
         # Friction is stronger over rough land, and the tropics are nearly
         # frictional/down-gradient because f vanishes there.
@@ -377,17 +403,7 @@ class Climate:
         slow = smoothstep(48.0, 480.0, float(self.cfg.day_length_hours))
         k = np.clip(k + slow * 0.62, 0.0, 0.97)
 
-        u = ug * (1.0 - k) + ua * k
-        v = vg * (1.0 - k) + va * k
-
-        speed = np.hypot(u, v)
-        cap = self.cfg.max_wind_ms
-        scale = np.where(speed > cap, cap / np.maximum(speed, 1e-9), 1.0)
-        u, v = u * scale, v * scale
-
-        u = g.smooth(u, passes=3, weight=0.5)
-        v = g.smooth(v, passes=3, weight=0.5)
-        return u, v
+        return f_eff, k
 
     # ------------------------------------------------------------------
     # Ocean currents
@@ -731,7 +747,7 @@ class Climate:
 
         return wander
 
-    def precipitation(self, u, v, temp, sst, *, _wander=None):
+    def precipitation(self, u, v, temp, sst, *, _wander=None, _terrain_gradient=None):
         """
         Moisture is picked up over warm water, carried by the wind, and
         dropped where the air is forced to rise: over mountains (orographic),
@@ -782,7 +798,8 @@ class Climate:
         # actually sees, not to single-pixel roughness. Differencing the raw
         # terrain and then rectifying with max(...,0) turns that roughness into
         # speckled uplift, which the wind then smears into streaks.
-        dhe, dhn = g.gradient(g.smooth(np.maximum(self.elev, 0.0), passes=3, weight=0.5))
+        dhe, dhn = (_terrain_gradient if _terrain_gradient is not None else
+                    self._rain_terrain_gradient())
         # Divergence is effectively a second derivative of the pressure field,
         # built from central differences twice over. That chain amplifies
         # small-scale noise, and because the wind field is steady the resulting
@@ -831,6 +848,8 @@ class Climate:
             + cfg.convective_gain * convective * 0.012
         ) * suppress
         recycle = cfg.land_recycle * np.clip((temp - 2.0) / 22.0, 0.0, 1.0)
+        land_recycle = np.where(self.land, recycle, 0.0)
+        mixing_offsets = eddy_offsets(g, cfg.eddy_length_km)
 
         dt = 3.0e4
         prepared_flows = {}  # At most the six seeded wander states per call.
@@ -877,7 +896,7 @@ class Climate:
             # wetter cell, more moisture, wetter still -- and coupling that to
             # advection produces Turing-style banding right across every
             # continent at the scale of the mixing length.
-            returned = p * np.where(self.land, recycle, 0.0)
+            returned = p * land_recycle
             # Record the land source before boundary-layer mixing spreads it
             # across cell boundaries. Mixing conserves the declared source mass.
             evapotranspiration_source += returned
@@ -888,7 +907,7 @@ class Climate:
             budget["recycled_evapotranspiration"] += self._area_total(returned)
 
             transport(lambda field: exchange_mix(
-                g, field, cfg.eddy_mixing, eddy_offsets(g, cfg.eddy_length_km)), "eddy_mix")
+                g, field, cfg.eddy_mixing, mixing_offsets), "eddy_mix")
             transport(lambda field: exchange_mix(g, field, 0.10), "grid_smooth")
 
         budget["final_storage"] = self._area_total(q)
@@ -911,6 +930,10 @@ class Climate:
 
         return precip
 
+    def _rain_terrain_gradient(self):
+        return self.g.gradient(self.g.smooth(
+            np.maximum(self.elev, 0.0), passes=3, weight=0.5))
+
     # ------------------------------------------------------------------
     # Driver
     # ------------------------------------------------------------------
@@ -931,6 +954,15 @@ class Climate:
 
         self._precompute_annual()
 
+        # These planes depend on this run's terrain/configuration and annual
+        # ice, never on a seasonal sample. Keep them local, shared read-only
+        # by seasonal workers, so a later run rebuilds them from its inputs.
+        damping = self._thermal_damping()
+        land_pull = g.smooth(self.land.astype(float), passes=10, weight=0.6)
+        thermal_weight = self._thermal_pressure_weight()
+        wind_constants = self._wind_constants()
+        terrain_gradient = self._rain_terrain_gradient()
+
         # Pass 1: temperature and winds without ocean currents, so we can build
         # the currents; pass 2 folds the resulting SST anomalies back in.
         phases = np.linspace(0.0, 1.0, 4, endpoint=False)
@@ -939,9 +971,10 @@ class Climate:
         prelim_u, prelim_v = [], []
         for i, ph in enumerate(phases):
             decl = self.declination(ph)
-            t = self.base_temperature(decl, ph)
-            p = self.pressure_field(t, decl)
-            uu, vv = self.winds(p)
+            t = self.base_temperature(decl, ph, _damping=damping)
+            p = self.pressure_field(t, decl, _land_pull=land_pull,
+                                    _thermal_weight=thermal_weight)
+            uu, vv = self.winds(p, _constants=wind_constants)
             prelim_u.append(uu)
             prelim_v.append(vv)
             beat(i + 1)
@@ -959,6 +992,7 @@ class Climate:
         # Carry the SST signal inland on the wind, so maritime climates are
         # mild well past the shoreline and continental interiors are not.
         coastal_reach = smoothstep(900.0, 0.0, self.dist_to_sea)
+        sst_reach = np.where(self.ocean, 1.0, coastal_reach * 0.75)
 
         # Local to this invocation, rebuilt for every run/configuration. Only
         # seeded spatial perturbations are shared; each season retains its
@@ -1006,17 +1040,18 @@ class Climate:
             for offset, index in enumerate(group):
                 ph = float(sample_phases[index])
                 decl = worker.declination(ph)
-                t = worker.base_temperature(decl, ph)
-                t = t + self.sst_anomaly * np.where(
-                    self.ocean, 1.0, coastal_reach * 0.75)
+                t = worker.base_temperature(decl, ph, _damping=damping)
+                t = t + self.sst_anomaly * sst_reach
                 t = g.smooth(t, passes=2, weight=0.4)
-                p = worker.pressure_field(t, decl)
-                uu, vv = worker.winds(p)
+                p = worker.pressure_field(t, decl, _land_pull=land_pull,
+                                         _thermal_weight=thermal_weight)
+                uu, vv = worker.winds(p, _constants=wind_constants)
                 # Land is 0, not NaN: `precipitation` clips this into
                 # magnus_qsat, and a NaN there would propagate into the
                 # evaporation term for every cell the wind touches.
                 sst = np.where(self.ocean, t, 0.0)
-                pr = worker.precipitation(uu, vv, t, sst, _wander=wander)
+                pr = worker.precipitation(uu, vv, t, sst, _wander=wander,
+                                          _terrain_gradient=terrain_gradient)
                 rainfall = (pr * weights[offset] if rainfall is None
                             else rainfall + pr * weights[offset])
                 diagnostic = worker._last_moisture_diagnostic
