@@ -210,10 +210,13 @@ def rectify(rgb: np.ndarray, corners: np.ndarray, inset: float = 0.008,
 def prepare_photo(rgb: np.ndarray) -> Optional[Dict[str, Any]]:
     """The sheet squared up, its holes and torn edges painted as blank paper.
 
-    None when the picture is not a photographed sheet with clean corners.
+    None when the picture is not a photographed sheet with clean corners
+    and a plain backdrop. A rectangular pale highland can fit the sheet
+    geometry; its surrounding terrain must not be cropped away as a table.
     """
     sheet = find_sheet(rgb)
-    if sheet is None or not sheet["rectify"]:
+    if (sheet is None or not sheet["rectify"]
+            or not _plain_backdrop(rgb, ~sheet["mask"])):
         return None
     holes = punch_holes(rgb, sheet["mask"])
     warped = rectify(rgb, sheet["corners"])

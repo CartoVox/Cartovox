@@ -13,6 +13,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from tests.handdrawn_fixtures import ink_cream_photo, iou, pencil_notebook_photo
+from tests.test_import_mosaic import relief_map
 from world import drawn_outline
 from world import import_workshop as iw
 from world import outline_detection as detector
@@ -170,7 +171,47 @@ def test_a_greyscale_heightmap_is_never_a_drawn_outline_map():
 @pytest.mark.parametrize("picture", list(_flat_pictures()))
 def test_digital_pictures_are_not_mistaken_for_photographed_sheets(picture):
     assert drawn_outline.find_sheet(picture) is None
+    assert drawn_outline.prepare_photo(picture) is None
     assert not drawn_outline.drawn_evidence(picture)["drawn"]
+
+
+def test_cropped_relief_highlands_are_not_rectified_as_paper():
+    rgb, _ = relief_map(1200, 800, seed=11)
+    cropped = rgb[:400, :600].copy()
+    before = cropped.copy()
+    # This crop has a bright, nearly rectangular highland: geometry alone
+    # accepts it. Surrounding sea and terrain distinguish it from a table.
+    candidate = drawn_outline.find_sheet(cropped)
+    assert candidate is not None and candidate["rectify"]
+    assert drawn_outline.prepare_photo(cropped) is None
+    np.testing.assert_array_equal(cropped, before)
+    source = iw.read_source(encoded(cropped), "cropped-relief.png")
+    assert source["frame"] is None
+    assert source["shape"] == source["working_shape"] == [400, 600]
+    np.testing.assert_array_equal(np.rint(source["rgb"] * 255).astype(np.uint8), cropped)
+    review = iw.inspect(encoded(cropped), "cropped-relief.png", complete_world=False)
+    assert review["source"]["frame"] is None
+    assert not any(row["what"] == "Sheet" for row in review["report"]["transformed"])
+    # Auto and the explicitly chosen drawn reading both keep the whole map.
+    # Disabling sheet discovery should make no difference to their masks.
+    for mode in ("auto", "drawn-outline", "colour"):
+        land, details = detector.segment_land(cropped, None, {"mode": mode})
+        unframed, _ = detector.segment_land(cropped, None, {"mode": mode, "sheet": False})
+        assert "sheet" not in details
+        np.testing.assert_array_equal(land, unframed)
+
+
+@pytest.mark.parametrize("name", ["pencil", "ink"])
+def test_skewed_shadowed_paper_still_rectifies_with_its_holes(name, request):
+    fixture = request.getfixturevalue(name)
+    photo = fixture["photo"]
+    prepared = drawn_outline.prepare_photo(photo)
+    assert prepared is not None
+    assert iou(prepared["sheet_mask"], fixture["sheet"]) > 0.95
+    assert prepared["rgb"].shape[:2] != photo.shape[:2]
+    if name == "pencil":
+        assert prepared["holes"] == 3
+        assert prepared["excluded"].any()
 
 
 def test_a_ruled_frame_around_the_map_is_not_a_coast():

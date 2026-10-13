@@ -239,6 +239,11 @@ This note grows as the work lands.
 
 ## Reliability
 
+- **Cropped relief maps keep pale highlands.** The single-file importer checks
+  the background before treating a bright rectangle as photographed paper.
+  Terrain surrounded by sea and relief keeps its complete frame. Photographed
+  paper on a plain backdrop still supports skew, shadows and punched holes.
+  Combined photos on patterned tablecloths remain a separate limitation.
 - **Class filters respond to the first click.** Redrawing a categorical map
   updates its existing checkboxes and selection count instead of replacing the
   controls during a click. Quick changes to several classes keep every choice.
@@ -347,6 +352,12 @@ This note grows as the work lands.
   Implementing this workflow does not waive any Delta V9 gate.
 
 ## Development validation
+
+The tenth batch's single-photo fix passed 24 focused source/import checks and
+nine real browser journeys across desktop, laptop and compact layouts. The
+cropped relief source retains its exact pixels and dimensions through inspection;
+existing photographed-paper journeys still pass. Full release/native gates remain
+separate. See docs/DELTA-V9-TENTH-BATCH-2026-10-13.md for receipts and limits.
 
 The map-key feedback's class-filter fix passed 50 existing legend/catalog
 checks and a real Chromium pointer regression. The original redraw between
