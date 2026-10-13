@@ -161,7 +161,7 @@ def test_edit_capability_matrix_covers_every_generated_feature_family():
         # A realm can be removed: its capital stops raising a flag.
         "realm": ("select", "rename", "remove", "reshape"),
         "river": ("select", "remove", "reshape", "keep"),
-        "lake": ("select", "remove", "reshape"),
+        "lake": ("select", "remove", "reshape", "keep"),
         "natural_region": ("select", "reshape"),
         "relief_region": ("select", "reshape", "remove"),
         "land_biome": ("select", "remove", "reshape"),

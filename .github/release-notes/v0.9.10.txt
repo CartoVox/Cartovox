@@ -100,6 +100,13 @@ This note grows as the work lands.
 
 ## Authoring
 
+- **Keep a lake's basin through rebuilds.** Select a lake in the Sculptor
+  and choose **Keep its basin**. Its saved footprint and immediate land rim
+  retain their heights when you Apply or reopen a revision. Water supply and
+  drainage still rebuild, so its wet extent or seasonality can change and it
+  can dry out. The keep remains tied to its captured footprint if the generated
+  lake identity changes. A different grid or planet radius is refused. Keep,
+  Remove and Reshape cannot be staged together for the same feature.
 - **Suggested market prices in your world's currency.** In **Lore editor →
   Markets**, define the currency unit, its scale against the relative price
   index and a reference quantity for each good. Markets, dossiers, Compendium

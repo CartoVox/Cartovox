@@ -205,8 +205,112 @@ def test_a_kept_river_is_its_valley_kept_as_preserved_terrain(tmp_path):
     assert (raised[land & ~kept] > elevation[land & ~kept]).any()
 
 
-def test_only_a_river_valley_can_be_kept_as_terrain(tmp_path):
+def test_lake_keep_survives_reopen_and_rebuild_without_freezing_water(tmp_path):
+    from world.feature_keeps import build_keep_operation
+    from world.terrain_protection import TerrainProtection, sculpt_protection_mask
+    elevation, land, _ = _world(tmp_path)
+    built = build_keep_operation(str(tmp_path), "hydrology:lake:4",
+                                 expected_revision="rev_test")
+    op = built["operation"]
+    grid = Grid(12, 6, 1000.0)
+    mask = sculpt_protection_mask(grid, op)
+    expected = np.zeros_like(land)
+    expected[3, 10] = True
+    expected[2:5, 9:11] = True
+    np.testing.assert_array_equal(mask, expected)
+    assert built["bucket"] == "elevation_nudges"
+    assert built["preview_overlay"].startswith("data:image/png;base64,")
+    assert op["feature_type"] == "lake"
+    assert "dry out" in built["summary"]["statement"]
+    protection = TerrainProtection.from_world(grid, str(tmp_path), [op])
+    protection.save(str(tmp_path), grid)
+    # A later saved world has different heights and no longer has this lake ID.
+    np.savez_compressed(tmp_path / "world_data.npz",
+                        elevation=elevation + 500, land=land,
+                        lake_id=np.full(land.shape, -1))
+    reopened = TerrainProtection.from_world(grid, str(tmp_path), [op])
+    future = elevation.astype(float) + 900
+    reopened.restore(future)
+    np.testing.assert_array_equal(future[mask], elevation[mask])
+    np.testing.assert_array_equal(future[~mask], (elevation + 900)[~mask])
+    assert TerrainProtection.from_world(grid, str(tmp_path),
+                                       [{**op, "enabled": False}]) is None
+    with pytest.raises(RuntimeError, match="active revision changed"):
+        build_keep_operation(str(tmp_path), "hydrology:lake:4",
+                             expected_revision="old_revision")
+
+
+def test_lake_keep_land_rim_wraps_the_seam_but_excludes_ocean(tmp_path):
+    from world.feature_keeps import build_keep_operation
+    from world.terrain_protection import sculpt_protection_mask
     _world(tmp_path)
-    with pytest.raises(ValueError, match="river's valley"):
-        build_feature_terrain_operation(str(tmp_path), "hydrology:lake:4", "keep",
-                                        expected_revision="rev_test")
+    shape = (6, 12)
+    land = np.zeros(shape, dtype=bool)
+    land[2, 11] = land[1, 0] = True
+    lake = np.full(shape, -1)
+    lake[2, 0] = 4
+    np.savez_compressed(tmp_path / "world_data.npz",
+                        elevation=np.full(shape, 100.0), land=land, lake_id=lake)
+    op = build_keep_operation(str(tmp_path), "hydrology:lake:4")["operation"]
+    kept = sculpt_protection_mask(Grid(12, 6, 1000.0), op)
+    assert kept.sum() == 3
+    assert kept[2, 0] and kept[2, 11] and kept[1, 0]
+    assert not kept[2, 1] and not kept[3, 0]
+
+
+def test_lake_keep_polar_rim_and_fail_closed_resolution(tmp_path):
+    from world.feature_keeps import build_keep_operation
+    from world.terrain_protection import TerrainProtection, sculpt_protection_mask
+    _world(tmp_path)
+    shape = (6, 12)
+    land = np.ones(shape, dtype=bool)
+    ids = np.full(shape, -1)
+    ids[0, 0] = 4
+    np.savez_compressed(tmp_path / "world_data.npz",
+                        elevation=np.full(shape, 100.0), land=land, lake_id=ids)
+    op = build_keep_operation(str(tmp_path), "hydrology:lake:4")["operation"]
+    mask = sculpt_protection_mask(Grid(12, 6, 1000.0), op)
+    assert mask.sum() == 6
+    assert mask[:2, [11, 0, 1]].all() and not mask[-1].any()
+    with pytest.raises(ValueError, match="original saved grid resolution"):
+        TerrainProtection.from_world(Grid(24, 12, 1000.0), str(tmp_path), [op])
+    with pytest.raises(ValueError, match="planet radius"):
+        TerrainProtection.from_world(Grid(12, 6, 2000.0), str(tmp_path), [op])
+    with pytest.raises(ValueError, match="nonnegative lake identity"):
+        build_keep_operation(str(tmp_path), "hydrology:lake:-1")
+    np.savez_compressed(tmp_path / "world_data.npz",
+                        elevation=np.full(shape, np.nan), land=land, lake_id=ids)
+    with pytest.raises(ValueError, match="finite terrain"):
+        build_keep_operation(str(tmp_path), "hydrology:lake:4")
+
+
+def test_kept_lake_rebuild_solves_water_and_passes_existing_routing_audit(tmp_path):
+    from tests.test_settled_water import one_cell_hollow, audit
+    from world.hydrology import Hydrology
+    from world.feature_keeps import build_keep_operation
+    from world.terrain_protection import TerrainProtection
+    cfg, grid, elevation, land = one_cell_hollow()
+    wet = Hydrology(grid, cfg, elevation.copy(), land,
+                    np.full(land.shape, 1000.), np.full(land.shape, 20.)).run()
+    lake_id = int(wet.lake_id[3, 5])
+    assert lake_id >= 0
+    np.savez_compressed(tmp_path / "world_data.npz", elevation=wet.elev,
+                        land=land, lake_id=wet.lake_id)
+    (tmp_path / "world_config.json").write_text(json.dumps({"radius_km": cfg.radius_km}))
+    (tmp_path / "world.json").write_text(json.dumps({"active_revision": "wet"}))
+    op = build_keep_operation(str(tmp_path), f"hydrology:lake:{lake_id}")["operation"]
+    constraint = TerrainProtection.from_world(grid, str(tmp_path), [op])
+    altered = wet.elev.copy() + 200
+    constraint.restore(altered)
+    rebuilt = Hydrology(grid, cfg, altered, land,
+                        np.full(land.shape, 1000.), np.full(land.shape, 20.),
+                        terrain_protection=constraint).run()
+    np.testing.assert_array_equal(rebuilt.elev[constraint.mask], wet.elev[constraint.mask])
+    assert rebuilt.lake_id[3, 5] >= 0
+    assert audit(rebuilt, land, cfg).status == "pass"
+    dry = Hydrology(grid, cfg, altered.copy(), land,
+                    np.zeros(land.shape), np.full(land.shape, 20.),
+                    terrain_protection=constraint).run()
+    np.testing.assert_array_equal(dry.elev[constraint.mask], wet.elev[constraint.mask])
+    assert not dry.water[3, 5]  # Keep does not inject water or override the solver.
+    assert audit(dry, land, cfg).status == "pass"

@@ -62,7 +62,7 @@ def test_a_keep_is_offered_on_settlements_roads_and_rivers_and_reaches_settlemen
     from world.cell_inspector import FEATURE_EDIT_ACTIONS
     from world.edit_plan import plan
     assert {kind for kind, actions in FEATURE_EDIT_ACTIONS.items() if "keep" in actions} == {
-        "settlement", "route", "river"}
+        "settlement", "route", "river", "lake"}
     priced = plan({"feature_removals": [dict(_keep("t1", 1, 6), id="edit_keep_t1")]})
     assert priced["edits"][0]["needs"] == "civilization"
 

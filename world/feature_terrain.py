@@ -113,6 +113,9 @@ def build_feature_terrain_operation(
     with np.load(data_path, allow_pickle=False) as saved:
         elevation = np.asarray(saved["elevation"], dtype=float)
         land = np.asarray(saved["land"], dtype=bool)
+    if (elevation.ndim != 2 or land.shape != elevation.shape
+            or mask.shape != elevation.shape or not np.isfinite(elevation).all()):
+        raise ValueError("Selected feature needs finite terrain and matching saved cell grids")
     grid = Grid(elevation.shape[1], elevation.shape[0],
                 _radius(world_dir, manifest))
     area_km2 = float(grid.cell_area_km2[mask].sum())
@@ -126,8 +129,12 @@ def build_feature_terrain_operation(
     feature_name = selection_label.title()
     landform = None
     if action == "keep":
-        if domain != "hydrology" or feature_type != "river":
-            raise ValueError("Only a river's valley can be kept through rebuilds")
+        if domain != "hydrology" or feature_type not in {"river", "lake"}:
+            raise ValueError("Only a river valley or lake basin can be kept through rebuilds")
+        if feature_type == "lake":
+            if len(parts) != 3 or not parts[2].isdigit():
+                raise ValueError("A lake keep needs a saved nonnegative lake identity")
+            return _kept_lake(grid, mask, land, feature_id, revision)
         return _kept_valley(grid, mask, land, feature_id, revision)
     if domain == "hydrology" and feature_type in {"river", "lake"}:
         if action == "remove":
@@ -274,5 +281,42 @@ def _kept_valley(grid: Grid, river: np.ndarray, land: np.ndarray, feature_id: st
                 "saved heights through every rebuild, so water that still reaches "
                 "the valley runs where it ran. Ground raised elsewhere can still "
                 "take water away from it."),
+        },
+    }
+
+
+def _kept_lake(grid: Grid, lake: np.ndarray, land: np.ndarray, feature_id: str,
+               revision: str) -> dict[str, Any]:
+    """Hold the basin and its immediate land rim, never fabricate water.
+
+    The saved wet footprint and one-cell rim preserve the local depression
+    against terrain edits. Catchment, precipitation, evaporation and outlet
+    routing still solve normally; keeping ground cannot guarantee wetness.
+    """
+    mask = _grown(lake, 1) & (land | lake)
+    area_km2 = float(grid.cell_area_km2[mask].sum())
+    latitude, longitude = _centroid(grid, mask)
+    return {
+        "schema_version": 1, "active_revision": revision,
+        "operation": {
+            "domain": "hydrology", "action": "keep", "mode": "protect",
+            "protection_scope": "terrain",
+            "lat": round(latitude, 6), "lon": round(longitude, 6),
+            "radius_km": round(math.sqrt(max(area_km2, 1.0) / math.pi), 3),
+            "source_feature_id": feature_id, "feature_type": "lake",
+            "source_radius_km": float(grid.radius_km),
+            "feature_name": "Lake basin",
+            "feature_action_label": "Keep this lake's basin",
+            "footprint": encode_mask(mask),
+        },
+        "summary": {
+            "feature_id": feature_id, "feature_name": "Lake basin",
+            "feature_type": "lake", "action": "keep",
+            "area_km2": area_km2, "cells": int(mask.sum()),
+            "statement": (
+                "The lake basin and its immediate land rim keep their saved "
+                "heights through every rebuild. Water supply and drainage still "
+                "rebuild: the lake can change extent, seasonality or dry out "
+                "if its catchment or climate changes."),
         },
     }

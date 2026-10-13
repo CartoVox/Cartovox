@@ -47,7 +47,7 @@ FEATURE_EDIT_ACTIONS = {
     "drawn_road": ("select", "remove", "reshape"),
     "realm": ("select", "rename", "remove", "reshape"),
     "river": ("select", "remove", "reshape", "keep"),
-    "lake": ("select", "remove", "reshape"),
+    "lake": ("select", "remove", "reshape", "keep"),
     "natural_region": ("select", "reshape"),
     "relief_region": ("select", "reshape", "remove"),
     "land_biome": ("select", "remove", "reshape"),

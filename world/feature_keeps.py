@@ -1,4 +1,4 @@
-"""Keep a generated settlement in place, a road on its line or a river in its valley.
+"""Keep generated settlements, road lines, river valleys and lake basins.
 
 A rebuild solves the world again, and a sculpt on one coast can move a town on
 another: of 441 settlements on a Sketch world, one broad sculpt disturbed 27.
@@ -30,6 +30,10 @@ its channel and one cell either side are kept as preserved terrain (a
 built by world/feature_terrain.py), so the valley keeps its saved heights while
 the world changes round it. A sculpt that moves its catchment can still take
 the water away, and nothing here pretends otherwise.
+
+A kept **lake** similarly preserves its basin and immediate land rim, while
+water supply, outlet routing and classification rebuild normally. Changing
+catchment or climate can still dry it out.
 """
 
 from __future__ import annotations
@@ -46,9 +50,9 @@ from .manifest import load_manifest
 MAX_ROAD_POINTS = 240
 
 
-def _river(world_dir: str, feature_id: str, shape: tuple[int, int],
+def _water(world_dir: str, feature_id: str, shape: tuple[int, int],
            revision: str) -> Dict[str, Any]:
-    """A kept river is its valley kept as preserved terrain (a terrain edit)."""
+    """A kept river valley or lake basin is preserved terrain (a terrain edit)."""
     from .feature_selection import _overlay_data_url
     from .feature_terrain import build_feature_terrain_operation
     from .terrain_footprint import decode_mask
@@ -101,7 +105,7 @@ def _road(world_dir: str, feature_id: str, shape: tuple[int, int],
 
 def build_keep_operation(world_dir: str, feature_id: str, *,
                          expected_revision: str | None = None) -> Dict[str, Any]:
-    """One durable keep edit for a selected settlement or road, with its preview."""
+    """One durable keep edit for a selected place, route or water feature."""
     from .feature_civilization import _centre, _preview, settlement_reference
     manifest = load_manifest(world_dir) or {}
     revision = str(manifest.get("active_revision") or "legacy")
@@ -116,10 +120,10 @@ def build_keep_operation(world_dir: str, feature_id: str, *,
         shape = tuple(saved["elevation"].shape)
     if feature_id.startswith("settlement:road:"):
         return _road(world_dir, feature_id, shape, revision)
-    if feature_id.startswith("hydrology:river:"):
-        return _river(world_dir, feature_id, shape, revision)
+    if feature_id.startswith(("hydrology:river:", "hydrology:lake:")):
+        return _water(world_dir, feature_id, shape, revision)
     if not feature_id.startswith("civilization:settlement:"):
-        raise ValueError("Only a settlement, a road or a river can be kept through rebuilds")
+        raise ValueError("Only a settlement, road, river or lake can be kept through rebuilds")
     prefix, number, tier, record = settlement_reference(world_dir, feature_id)
     row, col = int(record.get("row", -1)), int(record.get("col", -1))
     if not (0 <= row < shape[0] and 0 <= col < shape[1]):

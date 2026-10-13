@@ -224,7 +224,13 @@ def sculpt_protection_mask(grid: Grid, operation: Mapping[str, Any]) -> np.ndarr
     if operation.get("footprint") is not None:
         from .terrain_footprint import decode_mask
         validate_sculpt_protection(operation)
-        return decode_mask(operation["footprint"], (grid.h, grid.w))
+        footprint = operation["footprint"]
+        if (operation.get("feature_type") == "lake"
+                and operation.get("action") == "keep"
+                and ((footprint.get("height"), footprint.get("width")) != (grid.h, grid.w)
+                     or operation.get("source_radius_km") != grid.radius_km)):
+            raise ValueError("A kept lake basin requires its original saved grid resolution and planet radius")
+        return decode_mask(footprint, (grid.h, grid.w))
     if operation.get("polygon") is not None:
         validate_sculpt_protection(operation)
         return polygon_mask(grid, protection_polygon(operation))

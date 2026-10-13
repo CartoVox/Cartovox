@@ -5,17 +5,18 @@
 // app.js loads after this controller. Resolve its deliberately small
 // compatibility surface at interaction time, once both scripts are ready.
 // What "Keep through every rebuild" is offered for: a generated settlement,
-// or a road (a sea lane follows the sea and is not kept).
+// road, river valley or lake basin (a sea lane follows the sea).
 function keepableFeature(feature) {
   return Boolean(feature && (feature.actions || []).includes('keep')
     && ((feature.domain === 'civilization' && feature.type === 'settlement')
       || (feature.domain === 'settlement' && feature.type === 'road')
-      || (feature.domain === 'hydrology' && feature.type === 'river')));
+      || (feature.domain === 'hydrology' && ['river', 'lake'].includes(feature.type))));
 }
 
 function keepButtonText(feature) {
   return feature?.type === 'road' ? 'Keep on its line'
-    : feature?.type === 'river' ? 'Keep its valley' : 'Keep in place';
+    : feature?.type === 'river' ? 'Keep its valley'
+    : feature?.type === 'lake' ? 'Keep its basin' : 'Keep in place';
 }
 
 function editorAppBridge() {
@@ -3491,7 +3492,12 @@ class MapEditor {
     const keepActions = document.getElementById('feature-selection-keep-actions');
     const keepButton = document.getElementById('feature-selection-keep');
     const canKeep = keepableFeature(this.selectedFeature);
-    if (keepActions) keepActions.hidden = !canKeep;
+    if (keepActions) {
+      keepActions.hidden = !canKeep;
+      const keepNote = keepActions.querySelector("span");
+      if (keepNote) keepNote.textContent = this.selectedFeature.type === 'lake'
+        ? 'Basin heights kept; water supply still rebuilds' : 'Through every rebuild';
+    }
     if (keepButton) {
       keepButton.disabled = staged || this.featureCivilizationPending
         || Boolean(this.relocatingFeature);
@@ -3619,7 +3625,9 @@ class MapEditor {
       return;
     }
     if ((this.pendingEdits.feature_removals || []).some(
-      operation => operation.feature_id === feature.id)) return;
+      operation => operation.feature_id === feature.id)
+        || (this.pendingEdits.elevation_nudges || []).some(
+          operation => operation.source_feature_id === feature.id)) return;
     const anchor = feature.anchor || {};
     const latitude = Number(anchor.latitude);
     const longitude = Number(anchor.longitude);
@@ -3665,7 +3673,9 @@ class MapEditor {
     if (!worldId || !['terrain', 'hydrology'].includes(feature?.domain)
         || !(feature.actions || []).includes(permitted)) return;
     if ((this.pendingEdits.elevation_nudges || []).some(
-      operation => operation.source_feature_id === feature.id)) return;
+      operation => operation.source_feature_id === feature.id)
+        || (this.pendingEdits.feature_removals || []).some(
+          operation => operation.feature_id === feature.id)) return;
     const revision = String(
       editorAppBridge().state?.activeWorldData?.active_revision || 'legacy');
     const sequence = ++this._featureTerrainSequence;
