@@ -52,9 +52,10 @@ REFERENCE_MACHINE = "fast Apple Silicon development Mac"
 # figure from before the solver budgets it now runs with; the publication
 # batch figure is the earlier beta measurement and has not been repeated.
 REFERENCE_NOTE = (
-    "CartoVox reference on a fast Apple Silicon Mac, without plates: Sketch "
+    "Historical September 2026 / 0.9.2 reference on a fast Apple Silicon Mac, without plates: Sketch "
     "about 31 seconds, Quick about 1½ minutes, Full about 6½ minutes. A full "
-    "publication atlas batch measured 20–25 minutes in beta testing."
+    "publication atlas batch measured 20–25 minutes in beta testing. These "
+    "predate the current generator and do not predict this land shape or machine."
 )
 
 # Broad empirical base ranges.  A full saved world occupied 187--340 MB in the
@@ -191,6 +192,11 @@ def normalise_atlas_options(options: Optional[Mapping[str, Any]]) -> Dict[str, A
     raw = options if isinstance(options, Mapping) else {}
     from world.atlas_edition import normalise_edition
     from world.plates import normalise_label_output, normalise_world_format
+    from world.lake_display import normalise_lake_display_profile
+    density = raw.get('village_label_density')
+    profile = raw.get('label_profile')
+    if not profile and density is not None:
+        profile = 'quiet' if float(density) <= .3 else 'reference' if float(density) >= .8 else 'balanced'
     return {
         "edition": normalise_edition(raw.get("edition")),
         "quality": "draft" if raw.get("quality") == "draft" else "publication",
@@ -199,6 +205,8 @@ def normalise_atlas_options(options: Optional[Mapping[str, Any]]) -> Dict[str, A
         "include_regions": bool(raw.get("include_regions", True)),
         "world_format": normalise_world_format(raw.get("world_format")),
         "label_output": normalise_label_output(raw.get("label_output")),
+        "lake_profile": normalise_lake_display_profile(raw.get('lake_profile', 'balanced')),
+        "label_profile": str(profile or 'balanced'),
     }
 
 
@@ -228,7 +236,9 @@ def render_bundles(atlas: bool) -> list[Dict[str, str]]:
 def selected_shape(cfg: Any, *, tier: str, atlas: bool,
                    atlas_options: Optional[Mapping[str, Any]] = None,
                    atlas_source: Optional[bool] = None,
-                   climate_workers: int = 1) -> Dict[str, Any]:
+                   climate_workers: int = 1, memory_profile: str = 'standard',
+                   source_kind: str = 'procedural', morphology: str = '') -> Dict[str, Any]:
+    from .build_history import workload
     options = normalise_atlas_options(atlas_options)
     types = sheet_types(options) if atlas else []
     counts = {
@@ -252,6 +262,10 @@ def selected_shape(cfg: Any, *, tier: str, atlas: bool,
     bundles = render_bundles(atlas)
     supersample = int(getattr(cfg, "atlas_supersample", 1)) if atlas else 0
     return {
+        "workload": workload(cfg, memory_profile=memory_profile, source_kind=source_kind),
+        "morphology": (morphology or _morphology_name(cfg)) + {
+            'imported': ' · imported map', 'drawn': ' · drawn tectonics',
+            'authored': ' · authored layout'}.get(source_kind, ''),
         "tier": tier,
         "grid": {
             "width": int(getattr(cfg, "width", 0)),
@@ -261,13 +275,14 @@ def selected_shape(cfg: Any, *, tier: str, atlas: bool,
         "atlas": bool(atlas),
         # Seasons solved at once: a run at four is not timed like one at one.
         "climate_workers": max(1, int(climate_workers)),
+        "samples_per_year": int(getattr(cfg, 'climate_samples_per_year', 4)),
         "city_maps": bool(getattr(cfg, 'generate_city_maps', True)),
         # A non-atlas run still saves the source that lets plates be drawn
         # later without re-simulating, and that file is about a quarter of a
         # Quick world. It is a cost lever, so the shape has to carry it or the
         # storage estimate compares runs that write it against runs that do
         # not — which is exactly how it under-predicted by 11%.
-        "atlas_source": (not atlas) if atlas_source is None else bool(atlas_source),
+        "atlas_source": True if atlas_source is None else bool(atlas_source),
         "quality": options["quality"] if atlas else "none",
         "label_output": options["label_output"] if atlas else "none",
         # The bound book asked for with the plates; it binds after the build
@@ -297,7 +312,42 @@ def selected_shape(cfg: Any, *, tier: str, atlas: bool,
     }
 
 
+def _morphology_name(cfg: Any) -> str:
+    from .presets import PRESETS, GEOGRAPHY_FAMILY
+    for entry in PRESETS.values():
+        if entry.get('family') == GEOGRAPHY_FAMILY and entry.get('config') and all(
+                getattr(cfg, key, None) == value for key, value in entry['config'].items()):
+            return entry['name']
+    from .config import CONFIG
+    return 'Custom land shape' if any(getattr(cfg, key, None) != getattr(CONFIG, key) for key in
+        ('n_assemblies', 'n_cratons', 'craton_radius_km', 'coast_raggedness', 'land_break_m')) else 'Balanced Earth-like'
+
+
+def _same_timing_work(row: Mapping[str, Any], shape: Mapping[str, Any]) -> bool:
+    if not isinstance(row, Mapping):
+        return False
+    if any(type(row.get(key)) is not int for key in ('width', 'height', 'climate_workers', 'samples_per_year')):
+        return False
+    if any(type(row.get(key)) is not bool for key in ('atlas', 'atlas_source', 'city_maps')):
+        return False
+    recorded, requested = row.get('workload'), shape.get('workload')
+    return (isinstance(recorded, Mapping) and isinstance(requested, Mapping)
+            and recorded.get('eligible') is True and requested.get('eligible') is True
+            and recorded == requested
+            and row.get('samples_per_year') == shape['samples_per_year']
+            and _same_history_shape(row, shape))
+
+
 def _same_history_shape(row: Mapping[str, Any], shape: Mapping[str, Any]) -> bool:
+    if not isinstance(row, Mapping):
+        return False
+    try:
+        return _history_shape_matches(row, shape)
+    except (ValueError, TypeError, OverflowError, KeyError):
+        return False
+
+
+def _history_shape_matches(row: Mapping[str, Any], shape: Mapping[str, Any]) -> bool:
     if (int(row.get('climate_workers', 1)) != int(shape.get('climate_workers', 1))
             or bool(row.get('city_maps', True)) != bool(shape.get('city_maps', True))):
         return False
@@ -396,9 +446,10 @@ def _reference_plate_work(cfg: Any, shape: Mapping[str, Any]) -> float:
 def time_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any,
                   shape: Mapping[str, Any], samples_per_year: int = 4) -> Dict[str, Any]:
     rows = [row for row in (history or [])
-            if isinstance(row.get("seconds"), (int, float))
+            if isinstance(row, Mapping) and type(row.get("seconds")) in (int, float)
             and float(row["seconds"]) > 0
-            and _same_history_shape(row, shape)]
+            and math.isfinite(float(row['seconds']))
+            and _same_timing_work(row, shape)]
     if rows:
         seconds = sorted(float(row["seconds"]) for row in rows)
         if len(seconds) == 1:
@@ -417,12 +468,11 @@ def time_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any,
             "source": "local_history",
             "range_seconds": duration_range,
             "range_text": text,
-            "text": f"{text}, based on {basis} on {machine_label()}.",
+            "text": f"{shape['morphology']}: {text}, based on {basis} on {machine_label()} with this generator and settings.",
+            "note": f"{shape['morphology']} · {basis} with matching settings on this machine.",
             "samples": len(seconds),
             "reference_machine": machine_label(),
-            "same_sampling": any(
-                int(row.get("samples_per_year", 4) or 4) == int(samples_per_year)
-                for row in rows),
+            "same_sampling": True,
         }
 
     base = BASE_DURATION_SECONDS[shape["tier"]]
@@ -439,14 +489,20 @@ def time_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any,
         duration_range = _rounded_duration_range(*base)
     text = _range_text(duration_range, _duration)
     return {
-        "known": True,
+        "known": False,
         "source": "reference",
-        "range_seconds": duration_range,
-        "range_text": text,
-        "text": f"{text}. {REFERENCE_NOTE}",
+        "range_seconds": None,
+        "range_text": "Not measured",
+        "reference_range_seconds": duration_range,
+        "reference_range_text": text,
+        "text": f"{shape['morphology']}: no matching finished build has been timed on this machine with the current generator and settings. Older reference: {text}. {REFERENCE_NOTE}",
+        "note": (f"{shape['morphology']} · no matching timing for this generator and settings yet. "
+                 + ("Imported, drawn or saved-world inputs are excluded from procedural timings. "
+                    if not shape['workload']['eligible'] else '')
+                 + f"Older reference {text}; this is not a prediction for this recipe."),
         "samples": 0,
         "reference_machine": REFERENCE_MACHINE,
-        "same_sampling": int(samples_per_year) == 4,
+        "same_sampling": False,
     }
 
 
@@ -541,7 +597,8 @@ def library_location(path: Optional[os.PathLike[str] | str] = None) -> str:
 def storage_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any,
                      shape: Mapping[str, Any], storage_path=None) -> Dict[str, Any]:
     matching = [int(row["output_bytes"]) for row in (history or [])
-                if isinstance(row.get("output_bytes"), (int, float))
+                if isinstance(row, Mapping) and type(row.get("output_bytes")) in (int, float)
+                and math.isfinite(row['output_bytes'])
                 and int(row["output_bytes"]) > 0
                 and _same_history_shape(row, shape)]
     if matching:
@@ -587,7 +644,8 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
               samples_per_year: int = 4, storage_path=None,
               width: int = 0, height: int = 0,
               atlas_source: Optional[bool] = None,
-              memory_profile: str = 'standard') -> Dict[str, Any]:
+              memory_profile: str = 'standard', source_kind: str = 'procedural',
+              morphology: str = '') -> Dict[str, Any]:
     from world.config import apply_dict_overrides
     from world.generation_quality import apply_atlas_finish, enforce_studio_quality
     from world.low_memory import PROFILE, normalize, resolve, validate_run, offer
@@ -611,9 +669,13 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
     effective_cfg, _memory_adjustments = resolve(effective_cfg, memory_profile)
     if isinstance((atlas_options or {}).get('city_maps'), bool):
         effective_cfg = replace(effective_cfg, generate_city_maps=atlas_options['city_maps'])
-    if serial:
-        samples_per_year = effective_cfg.climate_samples_per_year
+    samples_per_year = effective_cfg.climate_samples_per_year
+    # These renderer policies are applied by the actual Studio generation too.
+    effective_cfg = replace(effective_cfg, lake_display_profile=normalise_atlas_options(atlas_options)['lake_profile'])
     if atlas:
+        effective_cfg = replace(effective_cfg, atlas_label_profile=normalise_atlas_options(atlas_options)['label_profile'])
+        if (atlas_options or {}).get('village_label_density') is not None:
+            effective_cfg = replace(effective_cfg, atlas_village_label_density=max(0., min(1., float(atlas_options['village_label_density']))))
         effective_cfg = apply_atlas_finish(
             effective_cfg,
             normalise_atlas_options(atlas_options)["quality"],
@@ -625,18 +687,19 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
     shape = selected_shape(effective_cfg, tier=tier, atlas=atlas,
                            atlas_options=atlas_options,
                            atlas_source=atlas_source,
-                           climate_workers=memory["climate_workers"])
+                           climate_workers=memory["climate_workers"], memory_profile=memory_profile,
+                           source_kind=source_kind, morphology=morphology)
     timing = time_estimate(history, cfg=effective_cfg, shape=shape,
                            samples_per_year=samples_per_year)
     storage = storage_estimate(history, cfg=effective_cfg, shape=shape,
                                storage_path=storage_path)
     warnings = []
     if (shape["atlas"] and shape["quality"] == "publication"
-            and timing["range_seconds"][1] > LONG_PUBLICATION_SECONDS):
+            and (timing.get('range_seconds') or timing['reference_range_seconds'])[1] > LONG_PUBLICATION_SECONDS):
         warnings.append({
             "id": "long-publication",
             "title": "Long publication batch",
-            "text": (f"May take {timing['range_text']}. Draft finish is "
+            "text": (f"{'May take ' + timing['range_text'] if timing['known'] else 'Timing unmeasured; older atlas reference ' + timing['reference_range_text']}. Draft finish is "
                      "faster; you can stop after any plate."),
             "action": "draft",
         })
@@ -705,7 +768,8 @@ def make_choices(*, cfg: Any, overrides: Optional[Mapping[str, Any]] = None,
                  atlas_tier: str = "full",
                  history: Optional[Sequence[Mapping[str, Any]]] = None,
                  samples_per_year: int = 4,
-                 storage_path=None, memory_profile: str = 'standard') -> Dict[str, Dict[str, Any]]:
+                 storage_path=None, memory_profile: str = 'standard', source_kind: str = 'procedural',
+                 morphology: str = '') -> Dict[str, Dict[str, Any]]:
     """Time and peak memory for each choice on Create's Build step.
 
     Each row is the same preflight the selected run gets, on the grid a
@@ -726,12 +790,15 @@ def make_choices(*, cfg: Any, overrides: Optional[Mapping[str, Any]] = None,
             overrides=overrides, history=history,
             samples_per_year=samples_per_year, storage_path=storage_path,
             memory_profile=memory_profile if choice == 'quick' else 'standard',
+            source_kind=source_kind, morphology=morphology,
             width=int(grid.width), height=int(grid.height))
         memory = report["memory"]
         rows[choice] = {
             "tier": tier,
             "atlas": atlas,
             "time": report["time"]["range_text"],
+            "time_known": report["time"]["known"],
+            "time_note": report["time"]["note"],
             "memory": memory.get("estimate_text", ""),
             "fits": memory.get("fits"),
             "output": report["storage"]["range_text"],

@@ -137,6 +137,31 @@ def test_persisted_progress_is_sanitized_and_request_payload_is_exact():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_cost_payload_uses_the_chosen_recipe_and_rejects_old_inflight_estimate():
+    result = _run("""
+      let coast=1.4, finish;
+      const controller=checklistModule.create({...base,
+        generationInputs:()=>({brief:{topology:{archetype:'archipelago'}},
+          overrides:{coast_raggedness:coast},planet_profile:'earthlike'}),
+        timingSource:()=>({terrain_import:true,nation_brief:false}),
+        fetch:()=>new Promise(resolve=>{finish=resolve;})});
+      controller.setupCreationChecklist();
+      const before=controller.checklistPayload();coast=1.8;
+      controller.refreshForInputs();
+      finish({ok:true,json:async()=>plan});
+      await Promise.resolve();await Promise.resolve();await Promise.resolve();
+      const rejected=controller.checklist.plan===null;
+      const queued=[...timers.values()].some(timer=>timer.delay===0||timer.delay===250);
+      process.stdout.write(JSON.stringify({before,rejected,queued,
+        cleared:state.createPreflight===null,after:controller.checklistPayload()}));
+    """)
+    assert result['before']['generation_inputs']['overrides']['coast_raggedness'] == 1.4
+    assert result['before']['terrain_import'] is True
+    assert result['after']['generation_inputs']['overrides']['coast_raggedness'] == 1.8
+    assert result['rejected'] and result['queued'] and result['cleared']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_successful_load_renders_progress_preflight_and_all_steps():
     result = _run("""
       let request=null;const controller=checklistModule.create({...base,

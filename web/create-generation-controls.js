@@ -467,13 +467,13 @@
          chosen run is quoted by (state.createMakeChoices, with the guide). */
       function renderMakeCosts() {
         const choices = state.createMakeChoices;
-        if (!choices) return;
         (doc.querySelectorAll?.('[data-make-cost]') || []).forEach(cost => {
-          const row = choices[cost.dataset?.makeCost];
-          if (row?.time) cost.textContent = shortRange(row.time);
+          const row = choices?.[cost.dataset?.makeCost];
+          cost.textContent = row?.time ? shortRange(row.time) : 'Checking…';
+          if (cost.dataset) cost.dataset.tip = row?.time_note || '';
         });
         (doc.querySelectorAll?.('[data-make-memory]') || []).forEach(memory => {
-          const row = choices[memory.dataset?.makeMemory];
+          const row = choices?.[memory.dataset?.makeMemory];
           if (!row) return;
           const peak = String(row.memory || '').replace(/^about\s+/, '');
           memory.textContent = peak ? `${peak} memory` : '';
@@ -523,7 +523,10 @@
         const memory = String(state.createPreflight?.memory?.estimate_text || '')
           .replace(/^about\s+/, '');
         const takes = node('create-build-time');
-        if (takes) takes.textContent = time || 'Working out the time…';
+        if (takes) {
+          takes.textContent = [state.createPreflight?.shape?.morphology, time].filter(Boolean).join(' · ') || 'Working out the time…';
+          if (takes.dataset) takes.dataset.tip = state.createPreflight?.time?.note || '';
+        }
         const peak = node('create-build-memory');
         if (peak) peak.textContent = memory ? `${memory} at peak` : '';
         if (!runActive) {

@@ -85,6 +85,12 @@ This note grows as the work lands.
 
 ## Authoring
 
+- **Build estimates learn your land shape.** Matching local timings now
+  account for the chosen geography, planet, Advanced settings and selected
+  variation, alongside generator, memory policy and actual build work.
+  Shattered Archipelago no longer inherits another shape's timing. Until a
+  matching current build finishes, the menu says **Not measured** and labels
+  older references clearly. Changing inputs clears the previous quote.
 - **No-ocean checks follow Advanced land coverage.** With Land set to
   **From the world**, dry and inland targets now get the appropriate checks
   throughout Describe, Choose and preview. Older dropped card checks show

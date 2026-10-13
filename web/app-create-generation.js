@@ -41,6 +41,13 @@
           setTimeout: (callback, delay) => window.setTimeout(callback, delay),
           clearTimeout: timer => window.clearTimeout(timer),
           collectSettingsOverrides: actions.collectSettingsOverrides,
+          // collectBrief writes the model and synchronizes Create. Cost reads
+          // that already-current model so a contract sync cannot recurse.
+          generationInputs: () => generationInputs({ brief: state.activeBrief || null, candidate:
+            services.createGenerationControlsDomain?.chosenSeed?.() == null
+              ? null : state.candidateSelected }),
+          timingSource: () => ({ terrain_import: Boolean(state.terrainImportUpload),
+            nation_brief: Boolean(actions.nationBriefPayload?.()?.realms?.length) }),
           collectAtlasOptions,
           renderSettingChoiceOptions: actions.renderSettingChoiceOptions,
           saveGenerationPreferences,
@@ -88,7 +95,10 @@
             switchTab: actions.switchTab,
             openWorld: worldId => actions.loadWorldIntoStudio(worldId, { fresh: true }),
             rollBatch: actions.rollBatch,
-            onSync: () => services.candidateChoiceDomain?.sync(),
+            onSync: () => {
+              services.candidateChoiceDomain?.sync();
+              services.creationChecklistDomain?.refreshForInputs?.();
+            },
             triggerFullGeneration,
             // The foundation map row beside Generate: where it goes, and how it is
             // dropped without leaving Create.

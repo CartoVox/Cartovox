@@ -452,11 +452,27 @@ def plan(*, path_id: str = "", purpose_id: str = "",
          history: Optional[Sequence[Mapping[str, Any]]] = None,
          visited: Sequence[str] = (),
          width: int = 0, height: int = 0, storage_path=None,
-         memory_profile: str = 'standard') -> Dict[str, Any]:
+         memory_profile: str = 'standard', generation_inputs: Optional[Mapping[str, Any]] = None,
+         source_kind: str = 'procedural', morphology: str = '') -> Dict[str, Any]:
     """The six steps, resolved against what the author has answered so far."""
     values = dict(values or {})
     visited = set(visited or ())
     samples = int(values.get("climate_samples_per_year", 4) or 4)
+    cost_cfg, cost_overrides = preset_config or CONFIG, values
+    if generation_inputs is not None:
+        from .composition import compose
+        from .presets import PRESETS
+        composed = compose(generation_inputs.get('brief') or None, generation_inputs.get('planet_profile'),
+                           generation_inputs.get('overrides') or {},
+                           preset=generation_inputs.get('preset'))
+        cost_cfg, cost_overrides = composed['config'], {}
+        width, height = 0, 0  # Resolve the composed Advanced grid as the build does.
+        morphology = PRESETS.get(composed['archetype'], {}).get('name', 'Custom land shape')
+        if generation_inputs.get('overrides'):
+            morphology += ' · custom settings'
+        from .generation_inputs import tectonic_intent
+        if tectonic_intent(generation_inputs.get('tectonic_intent')) is not None:
+            source_kind = 'drawn'
 
     steps = []
     for row in STEPS:
@@ -495,8 +511,8 @@ def plan(*, path_id: str = "", purpose_id: str = "",
     # resolution of a temporary config value so its cost model matches the run.
     from world.generation_preflight import preflight as generation_preflight
     preflight = generation_preflight(
-        cfg=preset_config or CONFIG,
-        overrides=values,
+        cfg=cost_cfg,
+        overrides=cost_overrides,
         tier=tier,
         atlas=atlas,
         atlas_options=atlas_options,
@@ -506,19 +522,21 @@ def plan(*, path_id: str = "", purpose_id: str = "",
         width=width,
         height=height,
         memory_profile=memory_profile,
+        source_kind=source_kind, morphology=morphology,
     )
 
     # What each of the Build step's choices costs, beside the one chosen.
     from world.generation_preflight import make_choices
     choices = make_choices(
-        cfg=preset_config or CONFIG,
-        overrides=values,
+        cfg=cost_cfg,
+        overrides=cost_overrides,
         atlas_options=atlas_options,
         atlas_tier=tier if atlas else "full",
         memory_profile=memory_profile,
         history=history,
         samples_per_year=samples,
         storage_path=storage_path,
+        source_kind=source_kind, morphology=morphology,
     )
 
     blocking = [row["id"] for row in steps if row["blocks"]]

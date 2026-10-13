@@ -38,6 +38,7 @@
       const collectSettingsOverrides = context.collectSettingsOverrides
         || (() => ({}));
       const collectAtlasOptions = context.collectAtlasOptions || (() => ({}));
+      let lastInputFingerprint = '';
       const route = context.route || {};
       const skipped = context.skipped;
       const schedule = context.setTimeout || setTimeout;
@@ -139,6 +140,8 @@
           memory_profile: node('header-memory-profile')?.value || 'standard',
           atlas_options: collectAtlasOptions(),
           visited: checklist.visited,
+          ...(context.generationInputs ? { generation_inputs: context.generationInputs() } : {}),
+          ...(context.timingSource?.() || {}),
         };
       }
 
@@ -149,13 +152,16 @@
           return;
         }
         const version = ++loadVersion;
+        const submitted = checklistPayload();
+        const fingerprint = JSON.stringify(submitted);
+        lastInputFingerprint = fingerprint;
         checklist.pending = true;
         checklist.error = '';
         try {
           const response = await fetch('/api/creation-checklist', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(checklistPayload()),
+            body: fingerprint,
           });
           let payload = {};
           try {
@@ -172,7 +178,9 @@
           if (!payload || !Array.isArray(payload.steps)) {
             throw new Error('Run details returned incomplete data.');
           }
-          if (version === loadVersion && !disposed) checklist.plan = payload;
+          if (fingerprint !== JSON.stringify(checklistPayload())) {
+            checklist.refreshQueued = true;
+          } else if (version === loadVersion && !disposed) checklist.plan = payload;
         } catch (error) {
           if (version === loadVersion && !disposed) {
             checklist.error = error?.message
@@ -422,7 +430,7 @@
             <span class="preflight-shape"><em>Run</em><strong>${escapeHtml(
               shape.grid?.text || '')} · ${escapeHtml(atlasDetail)} · ${
               escapeHtml(shape.bundle_text || '')}</strong></span>
-          </div>${preflight.low_memory_profile?.active ? `<p data-keep-note class="side-note">${escapeHtml(preflight.low_memory_profile.text)} ${escapeHtml(preflight.low_memory_profile.reference?.text || '')} ${escapeHtml(preflight.low_memory_profile.scope)}</p>` : ''}`;
+          </div>${timing.note ? `<p data-keep-note class="side-note" data-timing-note>${escapeHtml(timing.note)}</p>` : ''}${preflight.low_memory_profile?.active ? `<p data-keep-note class="side-note">${escapeHtml(preflight.low_memory_profile.text)} ${escapeHtml(preflight.low_memory_profile.reference?.text || '')} ${escapeHtml(preflight.low_memory_profile.scope)}</p>` : ''}`;
         host.classList.remove('hidden');
         // The build step names these facts on its sheet; it reads them from
         // here rather than asking the server a second time, and the cost of
@@ -671,6 +679,19 @@
         checklistTimer = defer(loadCreationChecklist, 250);
       }
 
+      function refreshForInputs() {
+        if (!initialized || disposed) return;
+        const fingerprint = JSON.stringify(checklistPayload());
+        if (fingerprint === lastInputFingerprint) return;
+        lastInputFingerprint = fingerprint;
+        checklist.plan = null;
+        state.createPreflight = null;
+        state.createMakeChoices = null;
+        node('create-generation-preflight')?.classList?.add('hidden');
+        context.onGenerationPreflight?.(null);
+        scheduleChecklistRefresh();
+      }
+
       function setChecklistOpen(open) {
         const host = node('creation-checklist');
         const button = node('btn-open-checklist');
@@ -801,6 +822,7 @@
         renderBuildReview,
         wireChecklistStep,
         scheduleChecklistRefresh,
+        refreshForInputs,
         setChecklistOpen,
         syncChecklistChip,
         setupCreationChecklist,

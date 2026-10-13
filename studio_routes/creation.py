@@ -70,6 +70,13 @@ def post_creation_checklist(body: Mapping[str, Any]) -> JsonResponse:
             body, "visited", label="Visited steps")
         atlas_options = optional_object(
             body, "atlas_options", label="Atlas options")
+        generation_inputs = optional_object(body, 'generation_inputs', label='Generation inputs') if 'generation_inputs' in body else None
+        if generation_inputs is not None:
+            # Match Build's nullable brief/profile/intent vocabulary while
+            # rejecting an override container composition cannot read.
+            optional_object(generation_inputs, 'overrides', label='Generation overrides')
+            from world.generation_inputs import structural_inputs
+            generation_inputs = structural_inputs(generation_inputs)
     except RequestValidationError as error:
         return error.response()
 
@@ -98,6 +105,9 @@ def post_creation_checklist(body: Mapping[str, Any]) -> JsonResponse:
         height=height,
         storage_path=worlds_dir(),
         memory_profile=memory_profile,
+        **({'generation_inputs': {**generation_inputs, 'preset': preset},
+            'source_kind': 'imported' if body.get('terrain_import') else 'authored' if body.get('nation_brief') else 'procedural'}
+           if generation_inputs is not None else {}),
     )
     return JsonResponse(payload)
 

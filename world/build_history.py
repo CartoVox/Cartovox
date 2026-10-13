@@ -26,6 +26,9 @@ a timing record is a convenience and must never be able to fail a build.
 from __future__ import annotations
 
 import json
+import hashlib
+import dataclasses
+import math
 import os
 import platform
 from typing import Any, Dict, List, Mapping, Optional
@@ -39,7 +42,9 @@ from typing import Any, Dict, List, Mapping, Optional
 #: 4  adds atlas label output, because a both-version batch writes twice as
 #:    many illustrated PNGs as a named-only or no-label batch.
 #: 5 separates parallel climate execution and deferred city drawing in estimates.
-SCHEMA_VERSION = 5
+#: 6 adds effective recipe, generator/runtime/machine identity and build kind
+#:   for timing. Older records remain useful for geometry-based storage.
+SCHEMA_VERSION = 6
 
 #: Kept short deliberately. The useful signal is what this machine does *now* —
 #: an old record from before a hardware change or a slow stage being optimised
@@ -47,6 +52,39 @@ SCHEMA_VERSION = 5
 MAX_ROWS = 40
 
 FILENAME = "build_history.json"
+
+
+def timing_machine() -> dict:
+    """Local execution identity; a copied data directory is not this hardware."""
+    import numpy as np
+    return {'platform': platform.platform(), 'architecture': platform.machine(),
+            'host': platform.node(), 'cpus': os.cpu_count(),
+            'python': platform.python_version(), 'numpy': np.__version__}
+
+
+def workload(cfg: Any, *, memory_profile: str = 'standard',
+             source_kind: str = 'procedural', build_kind: str = 'generation') -> dict:
+    """Describe compatible fresh build work without turning a seed into a cost.
+
+    All resolved settings matter conservatively, including terrain morphology,
+    physics/solver budgets and drawing. External source bytes and saved authored
+    edits are not described by config alone, so those runs cannot teach a fresh
+    procedural estimate. A rebuild/upgrade may resume and has different overhead.
+    """
+    from .build_stamp import current_stamp
+    from .low_memory import saved
+    values = dataclasses.asdict(cfg) if dataclasses.is_dataclass(cfg) else dict(vars(cfg))
+    external = any(values.get(name) for name in (
+        'terrain_heightmap_path', 'geologic_foundation_path', 'tectonic_intent_path'))
+    eligible = build_kind == 'generation' and source_kind == 'procedural' and not external
+    identity = {key: value for key, value in values.items()
+                if key not in ('seed', 'story_seed', 'out_dir')}
+    digest = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(',', ':'),
+                                     allow_nan=False).encode()).hexdigest()
+    return {'schema_version': 1, 'recipe_sha256': digest,
+            'generator': current_stamp(), 'machine': timing_machine(),
+            'memory_profile': saved(memory_profile), 'build_kind': build_kind,
+            'source_kind': source_kind, 'eligible': eligible}
 
 
 def _path(data_root: Optional[str] = None) -> str:
@@ -71,7 +109,8 @@ def load(data_root: Optional[str] = None) -> List[Dict[str, Any]]:
     # One malformed record must not lose the rest — the same per-record
     # resilience B13 taught, applied to a file nothing depends on.
     return [row for row in rows
-            if isinstance(row, dict) and isinstance(row.get("seconds"), (int, float))
+            if isinstance(row, dict) and type(row.get("seconds")) in (int, float)
+            and math.isfinite(row['seconds'])
             and row["seconds"] > 0]
 
 
@@ -115,6 +154,8 @@ def record(seconds: float, *, tier: str = "full", atlas: bool = False,
            atlas_source: bool = False,
            climate_workers: int = 1, city_maps: bool = True,
            phases: Optional[List[Dict[str, Any]]] = None,
+           cfg: Any = None, memory_profile: str = 'standard',
+           build_kind: str = 'unknown', source_kind: str = 'procedural',
            data_root: Optional[str] = None) -> bool:
     """Add one finished build. Returns whether it was written.
 
@@ -122,6 +163,8 @@ def record(seconds: float, *, tier: str = "full", atlas: bool = False,
     record, which is a shame, and must not lose the world that was just built.
     """
     try:
+        if not math.isfinite(float(seconds)) or float(seconds) <= 0:
+            return False
         rows = load(data_root)
         row = {
             "seconds": round(float(seconds), 1),
@@ -150,6 +193,9 @@ def record(seconds: float, *, tier: str = "full", atlas: bool = False,
                 {"key": str(row.get("key")), "seconds": round(float(row.get("seconds") or 0.0), 1)}
                 for row in (phases or []) if isinstance(row, dict)],
         }
+        if cfg is not None:
+            row['workload'] = workload(cfg, memory_profile=memory_profile,
+                                       build_kind=build_kind, source_kind=source_kind)
         if atlas:
             from world.plates import LABEL_OUTPUTS
             lettering = str(label_output or "").strip().lower()
@@ -169,7 +215,7 @@ def record(seconds: float, *, tier: str = "full", atlas: bool = False,
         from world.manifest import atomic_write_json
         atomic_write_json(_path(data_root), payload)
         return True
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, OverflowError):
         return False
 
 

@@ -236,10 +236,11 @@ def run_resolution_upgrade(handle: JobHandle,
             atlas_render = stats.get("atlas_render") or {}
             record_build(
                 time.time() - started, tier=prepared["target_tier"],
+                cfg=_cfg, build_kind='resolution_upgrade',
                 atlas=bool(atlas_render.get("requested")),
                 width=prepared["target"]["width"],
                 height=prepared["target"]["height"],
-                samples_per_year=int(getattr(_cfg, "samples_per_year", 4)),
+                samples_per_year=int(getattr(_cfg, "climate_samples_per_year", 4)),
                 label_output=(atlas_render.get("selection") or {}).get(
                     "label_output", "both"),
                 requested_plate_count=int(
@@ -483,9 +484,10 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
             saved = _saved_config(world_dir)
             record_build(
                 seconds, tier="full", atlas=update._has_plates(world_dir),
+                build_kind='version_update',
                 width=int(saved.get("width") or 0),
                 height=int(saved.get("height") or 0),
-                samples_per_year=int(saved.get("samples_per_year") or 4),
+                samples_per_year=int(saved.get("climate_samples_per_year") or 4),
                 output_bytes=directory_size(world_dir),
                 phases=(stats.get("build_timings") or {}).get("phases"))
         except Exception:

@@ -2765,11 +2765,18 @@ def _finish_generation(ctx: SimpleNamespace, stats: Dict[str, Any],
     try:
         from .build_history import record as record_build, directory_size
         from .generation_quality import tier_for_grid
+        from .low_memory import saved_profile
+        from .manifest import read_json
         selection = request["selection"]
         sheet_types = {"world": selection["include_world"],
                        "continents": selection["include_continents"],
                        "regions": selection["include_regions"]}
         record_build(seconds,
+                     cfg=cfg, build_kind='generation', memory_profile=saved_profile(o),
+                     source_kind=('authored' if any(value for key, value in ctx.overrides_data.items()
+                                                   if key != 'schema_version') or
+                                  (read_json(os.path.join(o, 'nation_brief.json'), {}) or {}).get('realms')
+                                  else 'procedural'),
                      phases=(stats.get("build_timings") or {}).get("phases"),
                      tier=tier_for_grid(cfg.width),
                      atlas=bool(request["draw"]),

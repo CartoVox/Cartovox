@@ -68,9 +68,10 @@ def test_publication_preflight_resolves_every_cost_lever(tmp_path):
     assert shape["bundle_count"] == 5
 
     timing = result["time"]
-    assert timing["range_seconds"] == [20 * 60, 25 * 60]
+    assert timing['known'] is False and timing['range_text'] == 'Not measured'
+    assert timing["reference_range_seconds"] == [20 * 60, 25 * 60]
     assert timing["reference_machine"] == "fast Apple Silicon development Mac"
-    assert timing["range_seconds"][1] > LONG_PUBLICATION_SECONDS
+    assert timing["reference_range_seconds"][1] > LONG_PUBLICATION_SECONDS
     # No storage warning: the run is large in bytes but tiny against a
     # development disk, and "large" is a question about this disk. See
     # test_a_large_output_is_measured_against_the_disk_it_lands_on.
@@ -89,7 +90,7 @@ def test_draft_uses_the_same_effective_renderer_policy_as_generation(tmp_path):
         history=[], storage_path=tmp_path)
 
     assert draft["shape"]["supersample"] == 1
-    assert draft["time"]["range_seconds"][1] < publication["time"]["range_seconds"][0]
+    assert draft["time"]["reference_range_seconds"][1] < publication["time"]["reference_range_seconds"][0]
     assert draft["storage"]["range_bytes"][1] < publication["storage"]["range_bytes"][1]
     assert "long-publication" not in {row["id"] for row in draft["warnings"]}
 
@@ -106,7 +107,7 @@ def test_selected_sheets_change_plate_ceiling_and_reference_range(tmp_path):
         history=[], storage_path=tmp_path)
 
     assert world_only["shape"]["plate_count"]["maximum"] == 1
-    assert world_only["time"]["range_seconds"][1] < all_sheets["time"]["range_seconds"][1]
+    assert world_only["time"]["reference_range_seconds"][1] < all_sheets["time"]["reference_range_seconds"][1]
     assert world_only["storage"]["range_bytes"][1] < all_sheets["storage"]["range_bytes"][1]
 
 
@@ -120,7 +121,10 @@ def test_only_detailed_same_shape_atlas_history_is_used(tmp_path):
         "requested_plate_count": 9, "completed_plate_count": 9,
         "render_bundles": ["maps", "vectors", "record", "writing", "atlas"],
         "output_bytes": 400 * 1024 ** 2,
+        "atlas_source": True, "city_maps": True, "climate_workers": 1,
     }
+    detailed['workload'] = preflight(cfg=CONFIG, tier='full', atlas=True,
+        atlas_options=ALL_SHEETS, storage_path=tmp_path)['shape']['workload']
     result = preflight(
         cfg=CONFIG, tier="full", atlas=True, atlas_options=ALL_SHEETS,
         history=[detailed], storage_path=tmp_path)
@@ -297,9 +301,8 @@ def test_checklist_preflight_resolves_the_run_the_caller_asked_for():
     full = plan(atlas="false", tier="full")
     assert full["shape"]["grid"]["width"] == 1440
     assert full["shape"]["quality"] == "none"
-    assert len({publication["time"]["range_text"], quick["time"]["range_text"],
-                sketch["time"]["range_text"],
-                full["time"]["range_text"]}) == 4
+    assert all(row['time']['range_text'] == 'Not measured' for row in (publication, quick, sketch, full))
+    assert len({row['time']['reference_range_text'] for row in (publication, quick, sketch, full)}) == 4
 
 
 def test_the_visible_client_keeps_both_publication_escape_hatches():
