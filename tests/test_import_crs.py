@@ -228,13 +228,8 @@ def test_a_geographic_prj_is_longitude_latitude_and_names_a_foreign_datum():
 
 
 def test_a_projection_cartovox_cannot_undo_is_refused_by_name():
-    with pytest.raises(crs.CRSError) as caught:
-        crs.from_wkt(GDAL_LAMBERT_93)
-    assert str(caught.value) == (
-        f"EPSG:2154 (RGF93 v1 / Lambert-93) is not supported yet; {ADVICE}")
-    with pytest.raises(crs.CRSError) as caught:
-        crs.from_wkt(WORLD_MERCATOR)
-    assert "World Mercator" in str(caught.value) and "Mercator 1SP" in str(caught.value)
+    assert crs.from_wkt(GDAL_LAMBERT_93).kind == crs.LAMBERT_CONFORMAL_CONIC
+    assert crs.from_wkt(WORLD_MERCATOR).kind == crs.MERCATOR
     # Never a guess: a name with a zone but no hemisphere is not a UTM zone.
     with pytest.raises(crs.CRSError) as caught:
         crs.from_wkt('PROJCS["WGS 84 / UTM zone 33",GEOGCS["WGS 84"]]')
@@ -263,8 +258,8 @@ def test_a_geojson_crs_member_says_which_system_it_is(member, code):
 
 def test_unknown_systems_are_refused_by_what_the_file_said():
     with pytest.raises(crs.CRSError) as caught:
-        crs.from_name("EPSG:2154")
-    assert str(caught.value) == f"EPSG:2154 (RGF93 / Lambert-93) is not supported yet; {ADVICE}"
+        crs.from_name("EPSG:3035")
+    assert str(caught.value) == f"EPSG:3035 (ETRS89-extended / LAEA Europe) is not supported yet; {ADVICE}"
     with pytest.raises(crs.CRSError) as caught:
         crs.from_name("urn:ogc:def:crs:EPSG::99999")
     assert str(caught.value) == f"EPSG:99999 is not supported yet; {ADVICE}"
@@ -354,8 +349,8 @@ def test_a_shapefile_in_an_unsupported_system_is_refused_by_its_name():
                                               (700000, 6700000), (700000, 6600000),
                                               (600000, 6600000)]])])
     with pytest.raises(ValueError) as caught:
-        read_source(zipped({"fr.shp": lambert, "fr.prj": GDAL_LAMBERT_93}), "fr.zip")
-    assert str(caught.value) == ("That shapefile is in EPSG:2154 (RGF93 v1 / Lambert-93), "
+        read_source(zipped({"fr.shp": lambert, "fr.prj": GDAL_LAMBERT_93.replace("2154", "3035").replace("Lambert_Conformal_Conic_2SP", "Lambert_Azimuthal_Equal_Area")}), "fr.zip")
+    assert str(caught.value) == ("That shapefile is in EPSG:3035 (RGF93 v1 / Lambert-93), "
                                  f"which is not supported yet; {ADVICE}")
 
 
@@ -412,12 +407,12 @@ def test_a_geojson_in_metres_that_names_no_system_is_told_to_name_it():
 def test_a_geojson_in_an_unsupported_system_is_refused_by_name():
     lambert = _geojson([[600000, 6600000], [600000, 6700000], [700000, 6700000],
                         [700000, 6600000], [600000, 6600000]],
-                       {"type": "name", "properties": {"name": "urn:ogc:def:crs:EPSG::2154"}})
+                       {"type": "name", "properties": {"name": "urn:ogc:def:crs:EPSG::3035"}})
     for name in ("fr.geojson", "fr.json"):
         with pytest.raises(ValueError) as caught:
             read_source(lambert, name)
         assert str(caught.value) == (
-            f"EPSG:2154 (RGF93 / Lambert-93) is not supported yet; {ADVICE}")
+            f"EPSG:3035 (ETRS89-extended / LAEA Europe) is not supported yet; {ADVICE}")
 
 
 # ---------------------------------------------------------------------------
@@ -534,18 +529,19 @@ def test_a_web_mercator_geotiff_is_resampled_onto_longitude_and_latitude():
 
 
 def test_a_geotiff_in_an_unsupported_system_is_read_as_before_and_says_why():
-    """A Lambert-93 DEM imported before this change, as a heightmap in its
-    own grid. It still does -- refusing it would lose a working import --
-    and the review says it was not reprojected and why."""
+    """Unsupported LAEA still imports in its own grid with a warning.
+
+    The owner decision about stricter refusal remains open.
+    """
     values = (np.indices((40, 50))[0] * 3.0).astype(np.float32)
-    payload = _geotiff(values, 30.0, (700000.0, 6600000.0), _keys((1024, 1), (3072, 2154)))
+    payload = _geotiff(values, 30.0, (700000.0, 6600000.0), _keys((1024, 1), (3072, 3035)))
     source = read_source(payload, "france.tif")
     assert source["kind"] == "elevation-metres"
     assert source["field"].shape == (40, 50)
     assert source["geotiff"]["degrees"] is False
-    assert "EPSG:2154 (RGF93 / Lambert-93), which is not supported yet" in source["crs"]["refused"]
+    assert "EPSG:3035 (ETRS89-extended / LAEA Europe), which is not supported yet" in source["crs"]["refused"]
     assert "read in its own grid" in source["units"]
     report = inspect(payload, "france.tif")["report"]
     rows = {row["what"]: row["detail"] for row in report["uncertain"]}
-    assert rows["Coordinate system"].startswith("That GeoTIFF is in EPSG:2154 (RGF93 / Lambert-93)")
+    assert rows["Coordinate system"].startswith("That GeoTIFF is in EPSG:3035 (ETRS89-extended / LAEA Europe)")
     assert "no place on the globe" in rows["Coordinate system"]

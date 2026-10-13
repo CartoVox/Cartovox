@@ -5,7 +5,7 @@ Everything after the import reads longitude and latitude in degrees, so a
 file in metres is turned back into degrees first -- and one this module
 cannot turn back is refused by name rather than read as if it were degrees.
 
-Three families are supported, which between them cover most files an author
+Five families are supported, which between them cover most files an author
 is handed:
 
 * geographic longitude/latitude: EPSG:4326 and its relatives (NAD83, ETRS89,
@@ -13,6 +13,8 @@ is handed:
   result says so when the datum is not WGS 84;
 * Web Mercator / Pseudo-Mercator (EPSG:3857 and its aliases), the projection
   of web map tiles;
+* ellipsoidal Mercator (EPSG:3395 and explicit variant A parameters);
+* Lambert Conic Conformal 2SP (EPSG:2154 and explicit parameters);
 * Transverse Mercator, which includes every UTM zone, by the Krüger series to
   sixth order in the third flattening (C. F. F. Karney, "Transverse Mercator
   with an accuracy of a few nanometers", J. Geodesy 85 (2011) 475-485). Its
@@ -21,7 +23,7 @@ is handed:
 
 pyproj and GDAL would read every CRS there is. They are not used because the
 installers carry one locked set of dependencies on three platforms
-(desktop/build/requirements.txt), and these three families fit in one module.
+(desktop/build/requirements.txt), and these five families fit in one module.
 
 Detection reads what a file says and nothing else: a shapefile's ``.prj``
 (WKT 1, ESRI's dialect of it, or WKT 2), a GeoTIFF's GeoKey directory, and a
@@ -40,6 +42,8 @@ import numpy as np
 GEOGRAPHIC = "geographic"
 WEB_MERCATOR = "web-mercator"
 TRANSVERSE_MERCATOR = "transverse-mercator"
+MERCATOR = "mercator"
+LAMBERT_CONFORMAL_CONIC = "lambert-conformal-conic"
 
 WGS84_A, WGS84_F = 6378137.0, 1 / 298.257223563
 GRS80_A, GRS80_F = 6378137.0, 1 / 298.257222101
@@ -181,6 +185,8 @@ class CRS:
     false_northing: float = 0.0           # metres
     unit: float = 1.0                     # metres per coordinate unit
     unit_name: str = "metre"
+    lat1: float = 0.0
+    lat2: float = 0.0
 
     @property
     def geographic(self) -> bool:
@@ -231,12 +237,27 @@ class CRS:
         if self.kind == WEB_MERCATOR:
             lon = self.lon0 + np.degrees(east / self.a)
             lat = np.degrees(np.arctan(np.sinh(north / self.a)))
+        elif self.kind == MERCATOR:
+            lon = self.lon0 + np.degrees(east / (self.a * self.k0))
+            lat = np.degrees(_inverse_isometric(north / (self.a * self.k0), self.f))
+        elif self.kind == LAMBERT_CONFORMAL_CONIC:
+            n, F, rho0 = _lcc(self)
+            dy = rho0 - north
+            rho = np.copysign(np.hypot(east, dy), n)
+            theta = np.arctan2(east * np.sign(n), dy * np.sign(n))
+            with np.errstate(divide="ignore", invalid="ignore"):
+                psi = -np.log(rho / (self.a * F)) / n
+            lon = self.lon0 + np.degrees(theta / n)
+            lat = np.degrees(_inverse_isometric(psi, self.f))
         else:
             tm = _tm(self.a, self.f)
             lam, phi = tm.inverse(east / self.k0,
                                   north / self.k0 + tm.arc(math.radians(self.lat0)))
             lon = self.lon0 + np.degrees(lam)
             lat = np.degrees(phi)
+        if self.kind in (MERCATOR, LAMBERT_CONFORMAL_CONIC):
+            valid = np.isfinite(x) & np.isfinite(y) & (np.abs(lat) < 90)
+            lon, lat = np.where(valid, lon, np.nan), np.where(valid, lat, np.nan)
         if wrap:
             lon = (lon + 180.0) % 360.0 - 180.0
         return lon, lat
@@ -255,6 +276,22 @@ class CRS:
         if self.kind == WEB_MERCATOR:
             east = self.a * lam
             north = self.a * np.arcsinh(np.tan(phi))
+        elif self.kind in (MERCATOR, LAMBERT_CONFORMAL_CONIC):
+            # These added projections refuse poles/nonfinite positions rather
+            # than silently clipping them as the legacy projections do.
+            phi = np.radians(lat)
+            valid = np.isfinite(lon) & np.isfinite(lat) & (np.abs(lat) < 90)
+            lam = np.where(valid, lam, 0.0)
+            psi = _isometric(np.where(valid, phi, 0.0), self.f)
+            if self.kind == MERCATOR:
+                east = self.a * self.k0 * lam
+                north = self.a * self.k0 * psi
+            else:
+                n, F, rho0 = _lcc(self)
+                rho = self.a * F * np.exp(-n * psi)
+                east = rho * np.sin(n * lam)
+                north = rho0 - rho * np.cos(n * lam)
+            east, north = np.where(valid, east, np.nan), np.where(valid, north, np.nan)
         else:
             tm = _tm(self.a, self.f)
             east, north = tm.forward(lam, phi)
@@ -262,6 +299,38 @@ class CRS:
             north = (north - tm.arc(math.radians(self.lat0))) * self.k0
         return ((east + self.false_easting) / self.unit,
                 (north + self.false_northing) / self.unit)
+
+
+def _isometric(phi, f):
+    """Ellipsoidal isometric latitude (PROJ Mercator mathematical definition)."""
+    e = math.sqrt(f * (2 - f))
+    return np.arcsinh(np.tan(phi)) - e * np.arctanh(e * np.sin(phi))
+
+
+def _inverse_isometric(psi, f):
+    e = math.sqrt(f * (2 - f))
+    # Fixed point inversion of t(phi), avoiding sinh overflow near the poles.
+    with np.errstate(over="ignore", invalid="ignore"):
+        phi = 2 * np.arctan(np.exp(psi)) - math.pi / 2
+        for _ in range(12):
+            phi = 2 * np.arctan(np.exp(psi + e * np.arctanh(e * np.sin(phi)))) - math.pi / 2
+    return phi
+
+
+def _lcc(crs):
+    """EPSG Lambert Conic Conformal 2SP (9802), including equal parallels."""
+    p1, p2, p0 = np.radians([crs.lat1, crs.lat2, crs.lat0])
+    if not all(np.isfinite([p1, p2, p0])) or max(abs(p1), abs(p2), abs(p0)) >= math.pi / 2:
+        raise CRSError(crs.label, "has invalid Lambert latitudes")
+    e2 = crs.f * (2 - crs.f)
+    m1 = math.cos(p1) / math.sqrt(1 - e2 * math.sin(p1)**2)
+    m2 = math.cos(p2) / math.sqrt(1 - e2 * math.sin(p2)**2)
+    psi1, psi2 = float(_isometric(p1, crs.f)), float(_isometric(p2, crs.f))
+    n = math.sin(p1) if abs(p1 - p2) < 1e-12 else math.log(m1 / m2) / (psi2 - psi1)
+    if abs(n) < 1e-12:
+        raise CRSError(crs.label, "has opposite or equatorial Lambert parallels")
+    F = m1 * math.exp(n * psi1) / n
+    return n, F, crs.a * F * math.exp(-n * float(_isometric(p0, crs.f)))
 
 
 class _KrugerTM:
@@ -367,9 +436,9 @@ GEOGRAPHIC_CODES = {
 
 #: Common systems this module does not project, so a refusal can name them.
 KNOWN_UNSUPPORTED = {
-    2154: "RGF93 / Lambert-93", 27700: "OSGB 1936 / British National Grid",
+    27700: "OSGB 1936 / British National Grid",
     3035: "ETRS89-extended / LAEA Europe", 3034: "ETRS89-extended / LCC Europe",
-    3395: "WGS 84 / World Mercator", 5070: "NAD83 / Conus Albers",
+    5070: "NAD83 / Conus Albers",
     2056: "CH1903+ / LV95", 31370: "Belge 1972 / Belgian Lambert 72",
     28992: "Amersfoort / RD New", 3577: "GDA94 / Australian Albers",
     2193: "NZGD2000 / New Zealand Transverse Mercator 2000",
@@ -404,6 +473,13 @@ def from_epsg(code: Any, name: str = "", authority: str = "EPSG") -> CRS:
         raise CRSError(f"{authority}:{code}", "is not a code CartoVox can read",
                        unreadable=True) from None
     label = f"{authority.upper()}:{number}"
+    if number == 3395:
+        return CRS(name="WGS 84 / World Mercator", code=label, kind=MERCATOR)
+    if number == 2154:
+        return CRS(name="RGF93 / Lambert-93", code=label, kind=LAMBERT_CONFORMAL_CONIC,
+                   datum="RGF93", datum_shift="small", a=GRS80_A, f=GRS80_F,
+                   lon0=3, lat0=46.5, lat1=49, lat2=44,
+                   false_easting=700000, false_northing=6600000)
     if number in WEB_MERCATOR_CODES:
         return web_mercator(label)
     if number in GEOGRAPHIC_CODES:
@@ -722,11 +798,13 @@ def _linear_unit(node: _Node) -> Tuple[float, str]:
 #: Parameter names, squashed, in WKT 1, ESRI WKT and WKT 2.
 TM_PARAMETERS = {
     "lon0": ("centralmeridian", "longitudeofnaturalorigin", "longitudeoforigin",
-             "longitudeofcenter"),
-    "lat0": ("latitudeoforigin", "latitudeofnaturalorigin", "latitudeofcenter"),
+             "longitudeofcenter", "longitudeoffalseorigin"),
+    "lat0": ("latitudeoforigin", "latitudeofnaturalorigin", "latitudeofcenter", "latitudeoffalseorigin"),
+    "lat1": ("standardparallel1", "latitudeof1ststandardparallel"),
+    "lat2": ("standardparallel2", "latitudeof2ndstandardparallel"),
     "k0": ("scalefactor", "scalefactoratnaturalorigin"),
-    "false_easting": ("falseeasting",),
-    "false_northing": ("falsenorthing",),
+    "false_easting": ("falseeasting", "eastingatfalseorigin"),
+    "false_northing": ("falsenorthing", "northingatfalseorigin"),
 }
 
 
@@ -745,10 +823,10 @@ def _parameters(node: _Node, conversion: Optional[_Node], linear: float,
             value = _to_degrees(value, factor)
         elif unit is not None and unit.key == "LENGTHUNIT" and factor:
             value *= factor
-        elif unit is None and name in ("falseeasting", "falsenorthing"):
+        elif unit is None and name in ("falseeasting", "falsenorthing", "eastingatfalseorigin", "northingatfalseorigin"):
             value *= linear                         # WKT 1: the PROJCS unit
         elif unit is None and any(name in words for key, words in TM_PARAMETERS.items()
-                                  if key in ("lon0", "lat0")):
+                                  if key in ("lon0", "lat0", "lat1", "lat2")):
             value = _to_degrees(value, angular)     # WKT 1: the GEOGCS unit
         out[name] = value
     return out
@@ -835,6 +913,33 @@ def _projected_from_wkt(node: _Node, label: str) -> CRS:
                    false_easting=_parameter(parameters, "false_easting", 0.0),
                    false_northing=_parameter(parameters, "false_northing", 0.0),
                    **common)
+    if method in ("mercator", "mercator1sp", "mercatorvarianta") or method_id == ("EPSG", "9804"):
+        base_crs = need_ellipsoid()
+        if method_id == ("EPSG", "9805") or any(
+                _parameter(parameters, key) is not None for key in ("lat1", "lat2")):
+            raise CRSError(label, "uses Mercator standard-parallel parameters that are not supported yet")
+        if _parameter(parameters, "lat0", 0.0) != 0:
+            raise CRSError(label, "has a non-equatorial Mercator origin")
+        scale = _parameter(parameters, "k0", 1.0)
+        if not math.isfinite(scale) or scale <= 0:
+            raise CRSError(label, "has an invalid scale factor")
+        return CRS(kind=MERCATOR, datum=base_crs.datum, datum_shift=base_crs.datum_shift,
+                   a=base_crs.a, f=base_crs.f, k0=scale,
+                   lon0=_parameter(parameters, "lon0", 0.0),
+                   false_easting=_parameter(parameters, "false_easting", 0.0),
+                   false_northing=_parameter(parameters, "false_northing", 0.0), **common)
+    if method in ("lambertconformalconic2sp", "lambertconicconformal2sp", "lambertconformalconic") or method_id == ("EPSG", "9802"):
+        base_crs = need_ellipsoid()
+        required = {key: _parameter(parameters, key) for key in ("lon0", "lat0", "lat1", "lat2")}
+        if any(value is None for value in required.values()):
+            raise CRSError(label, "does not say both standard parallels and its origin")
+        result = CRS(kind=LAMBERT_CONFORMAL_CONIC, datum=base_crs.datum,
+                     datum_shift=base_crs.datum_shift, a=base_crs.a, f=base_crs.f,
+                     false_easting=_parameter(parameters, "false_easting", 0.0),
+                     false_northing=_parameter(parameters, "false_northing", 0.0),
+                     **required, **common)
+        _lcc(result)
+        return result
     if method:
         what = _pretty(method_node.name) if method_node is not None else method
         raise CRSError(f"{label} (a {what} projection)")
@@ -1050,6 +1155,32 @@ def _user_projected(keys: Mapping[int, Any], citation: str) -> CRS:
                    false_easting=number(3082, 3086) * linear,
                    false_northing=number(3083, 3087) * linear,
                    unit=linear, unit_name=unit_name, **common)
+    if transform in (7, 8) and not (transform == 7 and _WEB_MERCATOR_NAME.search(citation)):
+        if keys.get(2054) not in (None, DEGREE):
+            raise CRSError(label, "uses angular units other than degrees")
+        def required(key):
+            value = keys.get(key)
+            if not isinstance(value, (float, int)) or not math.isfinite(value):
+                raise CRSError(label, f"does not say projection parameter {key}")
+            return float(value)
+        if transform == 7:
+            if 3078 in keys or 3079 in keys:
+                raise CRSError(label, "uses Mercator standard-parallel parameters that are not supported yet")
+            scale = float(keys.get(3092, 1.0))
+            if not math.isfinite(scale) or scale <= 0 or keys.get(3081, 0.0) != 0:
+                raise CRSError(label, "has invalid Mercator scale or origin")
+            return CRS(name=label, kind=MERCATOR, lon0=required(3080), k0=scale,
+                       false_easting=float(keys.get(3082, 0)) * linear,
+                       false_northing=float(keys.get(3083, 0)) * linear,
+                       unit=linear, unit_name=unit_name, **common)
+        result = CRS(name=label, kind=LAMBERT_CONFORMAL_CONIC,
+                     lon0=required(3084), lat0=required(3085),
+                     lat1=required(3078), lat2=required(3079),
+                     false_easting=required(3086) * linear,
+                     false_northing=required(3087) * linear,
+                     unit=linear, unit_name=unit_name, **common)
+        _lcc(result)
+        return result
     if transform == 7 and _WEB_MERCATOR_NAME.search(citation):
         return replace(web_mercator("", label), unit=linear, unit_name=unit_name)
     raise CRSError(label, "is a user-defined projection CartoVox cannot read yet")
