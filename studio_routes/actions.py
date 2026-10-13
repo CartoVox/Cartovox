@@ -183,7 +183,8 @@ def post_preview(body: Body, _params: Mapping[str, str],
                                    height=height, overrides=overrides,
                                    tectonic_intent=intent,
                                    climate_zones=zones["applied"],
-                                   measured_zones=zones["measured"])
+                                   measured_zones=zones["measured"],
+                                   region_briefs=normalised.get("region_briefs"))
         preview["contract"] = evaluate_brief_contract(
             normalised, preview["metrics"], inputs["planet_profile"],
             effective_config=compose(normalised, inputs["planet_profile"], inputs["overrides"])["config"])

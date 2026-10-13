@@ -180,6 +180,7 @@ def generate_preview(
     tectonic_intent: Optional[Dict[str, Any]] = None,
     climate_zones: Optional[List[Dict[str, Any]]] = None,
     measured_zones: Optional[List[Dict[str, Any]]] = None,
+    region_briefs: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """
     Generate a fast preview of a world in ~0.3-0.6 seconds.
@@ -209,6 +210,11 @@ def generate_preview(
 
 
     grid, tec, elev, land = structure_for_config(cfg, seed, tectonic_intent)
+
+    region_tint, region_report = None, []
+    if region_briefs:
+        from .thesis_places import preview_places
+        elev, land, region_tint, region_report = preview_places(cfg, grid, elev, land, region_briefs)
 
     # Measure geography
     area = grid.cell_area_km2
@@ -259,6 +265,7 @@ def generate_preview(
                                      seam_shift_deg=tec.seam_shift_cells * 360.0 / grid.w)
         metrics.update(placed_climates["metrics"])
     result = {
+        "placed_regions": region_report,
         "seed": seed,
         "preset": preset,
         "elapsed_ms": round(elapsed_ms, 1),
@@ -305,6 +312,9 @@ def generate_preview(
         if placed_climates is not None:
             from .card_climate import paint
             img = paint(img, placed_climates["tint"])
+        if region_tint is not None:
+            from .card_climate import paint
+            img = paint(img, region_tint)
         if cfg.illumination_mode == "fixed":
             img = shade_fixed_illumination(img, grid, cfg)
         result["thumbnail"] = image_to_base64(img, format="JPEG", quality=82)

@@ -369,6 +369,18 @@ def build_recipe(world_dir: str, *, embed_terrain: bool = True) -> Dict[str, Any
         seed = saved_config.get("seed")
     overrides = dict(metadata.get("overrides") or {})
     brief = load_world_brief(world_dir)
+    # Initial placement records become durable sculpt edits on creation.
+    # Export their current shapes/text, including removals, rather than
+    # resurrecting the original source-brief copy in a newly built world.
+    if (brief and brief.get("region_briefs")
+            and os.path.exists(os.path.join(world_dir, "overrides.json"))):
+        from .override import get_world_overrides
+        from .thesis_places import normalise_places
+        initial_ids = {row.get("id") for row in brief["region_briefs"]
+                       if isinstance(row, Mapping)}
+        current = get_world_overrides(world_dir).get("region_briefs") or []
+        brief = dict(brief, region_briefs=normalise_places(
+            [row for row in current if row.get("id") in initial_ids]))
     nation_brief = read_json(os.path.join(world_dir, "nation_brief.json"), None)
     if not (isinstance(nation_brief, Mapping) and nation_brief.get("realms")):
         nation_brief = None

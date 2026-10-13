@@ -214,12 +214,24 @@ def test_the_vocabulary_reaches_far_past_the_dozen_brief_controls():
 # --------------------------------------------------------------------------
 
 def test_the_phrase_written_first_wins_its_control():
-    early = B.read_thesis("An ancient, worn-down shield. Volcanoes in the south.")
-    late = B.read_thesis("Volcanoes in the south. An ancient, worn-down shield.")
+    early = B.read_thesis("An ancient, worn-down shield. Volcanoes everywhere.")
+    late = B.read_thesis("Volcanoes everywhere. An ancient, worn-down shield.")
     assert [cue["value"] for cue in early["cues"]
             if cue["field"] == "geology.age"] == ["old"]
     assert [cue["value"] for cue in late["cues"]
             if cue["field"] == "geology.age"] == ["young"]
+
+
+def test_local_volcanoes_propose_a_region_without_reaging_the_whole_world():
+    for thesis in ("An ancient, worn-down shield. Volcanoes in the south.",
+                   "Volcanoes in the south. An ancient, worn-down shield."):
+        result = B.read_thesis(thesis)
+        assert [cue["value"] for cue in result["cues"]
+                if cue["field"] == "geology.age"] == ["old"]
+        proposal = result['places']['proposals'][0]
+        assert proposal['feature'] == 'volcanoes'
+        assert proposal['region']['lat'] == -45
+        assert proposal['region']['text'] == 'volcanoes'
 
 
 def test_a_cue_agrees_when_the_setting_is_already_applied():

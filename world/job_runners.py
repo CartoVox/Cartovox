@@ -231,6 +231,8 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     save_presentation(out_dir, presentation)
     if resolved_brief:
         save_world_brief(out_dir, resolved_brief)
+        from .thesis_places import materialise_places
+        materialise_places(out_dir, resolved_brief)
     ensure_manifest(out_dir, world_id=world_id, seed=seed,
                     preset=preset_name,
                     name=spec.world_name or f"World {seed}",

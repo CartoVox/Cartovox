@@ -4,6 +4,15 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Place key features from your description.** Requests such as “mountains
+  in the northwest, a desert to the east, forests in the south” offer editable
+  areas under Story. Review their map positions and sizes, then **Apply area**.
+  Up to eight accepted areas guide terrain, climate and forest generation;
+  recipes retain edits and removals. Compass directions mean the whole map,
+  and an ocean-only area reports that it has no land. Forests remain dependent
+  on climate. Uncertain, negative and unsupported requests stay visible for
+  author review. Existing continent-relative climate cues retain their scope.
+
 - **Generate permanent light and dark sides.** In Planet & climate, switch on
   **Permanent day/night** and click the map or enter the star-facing point.
   The fixed direction changes temperature, winds, rainfall and water-shaped

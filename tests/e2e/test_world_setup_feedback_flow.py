@@ -66,12 +66,70 @@ def test_fixed_light_and_reviewed_places_roundtrip(atlas_page, tmp_path):
     assert result['illumination']['daily_sunrise_sunset'] is False
     assert 'fixed' in result['rotation']['effect']
 
+    page.locator('#brief-tab-story').click()
+    with page.expect_response('**/api/brief/reading', timeout=30000):
+        page.locator('#brief-thesis').fill('mountains in northwest, desert to the east, forests to the south')
+    host = page.locator('#brief-placed-features')
+    expect(host.locator('[data-place-apply]')).to_have_count(3)
+    assert page.evaluate('(collectWorldRecipe().brief.region_briefs || []).length') == 0
+    row = host.locator('[data-place-id]').first
+    region_id = row.get_attribute('data-place-id')
+    change_number(row.locator('[data-place-field="radius_km"]'), 640)
+    row = host.locator(f'[data-place-id="{region_id}"]')
+    row.locator('[data-place-pick]').click()
+    map_point(host.locator('[data-place-map]'), .25, .25)
+    row = host.locator(f'[data-place-id="{region_id}"]')
+    assert abs(float(row.locator('[data-place-field="lat"]').input_value()) - 45) <= 1
+    assert abs(float(row.locator('[data-place-field="lon"]').input_value()) + 90) <= 1
+    change_number(row.locator('[data-place-field="lat"]'), 45)
+    change_number(row.locator('[data-place-field="lon"]'), -90)
+    assert page.evaluate('(collectWorldRecipe().brief.region_briefs || []).length') == 0
+    host.locator('section > strong').scroll_into_view_if_needed()
+    page.screenshot(path=str(ARTIFACTS / f'placed-features-review-{name}.png'))
+    row.locator('[data-place-apply]').click()
+    expect(host.locator('[data-place-remove]')).to_have_count(1)
+    # Apply the remaining reviewed regions through the same controls.
+    host.locator('[data-place-apply]').first.click()
+    host.locator('[data-place-apply]').first.click()
+    recipe = page.evaluate('collectWorldRecipe()')
+    assert len(recipe['brief']['region_briefs']) == 3
+    moved = next(item for item in recipe['brief']['region_briefs'] if item['id'] == region_id)
+    assert (moved['lat'], moved['lon'], moved['radius_km']) == (45, -90, 640)
+    host.scroll_into_view_if_needed()
+    page.screenshot(path=str(ARTIFACTS / f'placed-features-{name}.png'))
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+
+    # Clear a visible area and lighting, then restore via the actual recipe file UI.
+    host.locator('[data-place-remove]').first.click()
+    page.locator('#brief-tab-planet').click()
     page.locator('#permanent-light-toggle').uncheck()
-    load_recipe(page, fixed_recipe, tmp_path)
+    load_recipe(page, recipe, tmp_path)
     page.wait_for_function('state.settingsValues.illumination_mode === "fixed"')
+    page.locator('#brief-tab-story').click()
+    expect(page.locator('#brief-placed-features [data-place-remove]')).to_have_count(3)
+    assert page.evaluate('collectWorldRecipe().brief.region_briefs') == recipe['brief']['region_briefs']
     atlas_page.reload()
     page = open_create(atlas_page)
     page.locator('#brief-tab-planet').click()
     expect(page.locator('#permanent-light-toggle')).to_be_checked()
     expect(page.locator('#permanent-light-lat')).to_have_value('45')
     expect(page.locator('#permanent-light-lon')).to_have_value('90')
+    assert page.evaluate('collectWorldRecipe().brief.region_briefs') == recipe['brief']['region_briefs']
+
+    # The eight-area cap also holds when existing areas came from a recipe.
+    capped = json.loads(json.dumps(recipe))
+    template = capped['brief']['region_briefs'][0]
+    capped['brief']['region_briefs'].extend({**template, 'id': f'extra-{index}', 'name': f'Extra area {index}'}
+                                           for index in range(5))
+    load_recipe(page, capped, tmp_path)
+    page.locator('#brief-tab-story').click()
+    expect(page.locator('#brief-placed-features [data-place-remove]')).to_have_count(8)
+    with page.expect_response('**/api/brief/reading', timeout=30000):
+        page.locator('#brief-thesis').fill('mountains in northeast')
+    pending = page.locator('#brief-placed-features [data-place-apply]')
+    expect(pending).to_have_count(1)
+    expect(pending).to_be_disabled()
+    page.locator('#brief-placed-features [data-place-remove]').first.click()
+    expect(pending).to_be_enabled()
+    pending.click()
+    assert len(page.evaluate('collectWorldRecipe().brief.region_briefs')) == 8

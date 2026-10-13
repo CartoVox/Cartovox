@@ -84,7 +84,9 @@ def test_saved_brief_round_trips_and_a_new_shape_preserves_creative_work():
         naming:{max_syllables:5,apostrophes:'forbid',family_relation:'varied_world',
           family_count:[2,5],allowed_families:['motu'],forbidden_families:['qadir']},
         must_have:[{rule:'ringed harbour',priority:'must'}],
-        avoid:[{rule:'single empire',priority:'avoid'}], author_notes:'keep me'};
+        avoid:[{rule:'single empire',priority:'avoid'}],
+        region_briefs:[{id:'edit_author_mountains',shape:'circle',text:'mountains',lat:45,lon:-90,radius_km:1000}],
+        author_notes:'keep me'};
       const storageRows={{'fantasymap.worldBrief':JSON.stringify(saved)}};
       const writes=[];const touchedWrites=[];
       const storage={{getItem:key=>storageRows[key]||null,
@@ -150,7 +152,9 @@ def test_saved_brief_round_trips_and_a_new_shape_preserves_creative_work():
     assert set(collected) == {
         "schema_version", "thesis", "story_frame", "topology", "geology",
         "climate", "hydrology", "civilisation", "magic", "naming",
-        "must_have", "prefer", "avoid", "climate_zones"}
+        "must_have", "prefer", "avoid", "climate_zones", "region_briefs"}
+    assert switched['region_briefs'] == collected['region_briefs']
+    assert switched['region_briefs'][0]['lat'] == 45
     assert switched["naming"]["family_count"] == [1, 1]
     assert switched["civilisation"]["use_domestication_hearths"] is False
     assert result["familyMin"] == result["familyMax"] == "1"

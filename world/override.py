@@ -564,7 +564,7 @@ def generate_world(cfg: PlanetConfig, atlas_enabled: bool = False,
     # The roads drawn on the blank canvas or carried by an imported map are
     # the world's first edits: the Road tool's records, laid as drawn.
     from . import recipe_roads
-    overrides_data, adopted_roads = recipe_roads.adopt(out_dir, {})
+    overrides_data, adopted_roads = recipe_roads.adopt(out_dir, get_world_overrides(out_dir))
 
     def _write_author_edits() -> None:
         if adopted_roads:

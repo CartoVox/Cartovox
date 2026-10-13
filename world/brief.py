@@ -284,6 +284,9 @@ BRIEF_SCHEMA: Tuple[BriefField, ...] = (
                "suggest a Rainfall in the reading", control="brief-avoid"),
     # Climates placed on the land: [{"climate", "where", "size"}]. See
     # `world.climate_zones`; applied from a thesis cue.
+    BriefField("region_briefs", "regions", [], "Placed features",
+               "reviewed described regions applied through the Sculptor authoring pipeline",
+               control="brief-region-briefs"),
     BriefField("climate_zones", "zones", [], "Placed climates",
                "climates laid on the largest continent when the world is built "
                "(world/climate_zones.py)", control="brief-climate-zones"),
@@ -1287,7 +1290,10 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     # in the vocabulary; it is, and it asked for the same thing.
     echoes: List[Dict[str, Any]] = []
     brief_claims: Dict[str, List[tuple]] = {}
-    zones = zone_matches(lowered)
+    from .thesis_places import affirmative_zones
+    zones = affirmative_zones(lowered, zone_matches(lowered))
+    from .thesis_places import read_places
+    places = read_places(text, legacy_spans=[(row["start"], row["end"]) for row in zones])
     # Zones of continents: "the other two zones, frosty" is two cold zones,
     # not a cold planet, so the climate words inside them are theirs.
     from .story_contract import zone_reading
@@ -1295,6 +1301,10 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     grouped = grouping["spans"] if grouping else []
     for match, (_pattern, field, value, label) in _matches(THESIS_CUES, lowered):
         # A desert with a place is one desert, not an arid planet.
+        if field.startswith(("climate.", "geology.")) and any(
+                match.start() < end and start < match.end()
+                for start, end in places["spans"]):
+            continue
         if field.startswith("climate.") and any(
                 match.start() < row["end"] and row["start"] < match.end()
                 for row in zones):
@@ -1537,6 +1547,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
                     or (described and len(words) >= 12)
                     else "thin")
     return {
+        "places": {key: value for key, value in places.items() if key != "spans"},
         "word_count": len(words),
         "sentence_count": len(sentences),
         "strength": strength,
@@ -1798,6 +1809,12 @@ def _read_field(field: BriefField, value: Any, out: Dict[str, Any],
         return list(dict.fromkeys(kept))
     if kind == "rules":
         return _read_rules(field, value, notes)
+    if kind == "regions":
+        from .thesis_places import normalise_places
+        kept = normalise_places(value)
+        if not isinstance(value, (list, tuple)) or len(kept) != len(value):
+            notes.append(_note(field.path, "Placed features: invalid, duplicate or excess areas were left out (maximum eight)."))
+        return kept
     if kind in ("tongues", "zones"):
         if isinstance(value, (list, tuple)):
             if kind == "tongues":

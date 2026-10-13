@@ -205,7 +205,10 @@
           win.planetGlobe?.updateTexture?.(data.thumbnail);
           if (previewStatus) {
             previewStatus.textContent = 'Approximate preview ready. Generate '
-              + 'this world to unlock editing, diagnostics and saved-world tools.';
+              + 'this world to unlock editing, diagnostics and saved-world tools.'
+              + (data.placed_regions || []).map(region => Number(region.land_cells) === 0
+                ? ` ${region.name || 'An authored area'} has no land here; move it in Describe.`
+                : '').join('');
           }
           renderStatsStrip(data.stats || {});
           renderWorldDashboard({

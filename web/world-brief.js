@@ -175,6 +175,9 @@
       let readingTimer = null;
       let readingVersion = 0;
       let lastReading = null;
+      const placeDrafts = new Map();
+      let placePicking = null;
+      let placesThesis = null;
       /* The reading is rebuilt from scratch every time it is read — including
          the read that follows an Apply. A fold the author opened has to
          survive that, or applying the first of three folded cues shuts the
@@ -413,6 +416,108 @@
           : '';
       }
 
+      function placeRows() {
+        const saved = state.activeBrief?.region_briefs || [];
+        const ids = new Set(saved.map(row => row.id));
+        return [...saved.map(region => ({region, applied: true})),
+          ...(lastReading?.places?.proposals || []).filter(row => !ids.has(row.id))
+            .map(row => ({...row, region: placeDrafts.get(row.id) || row.region, applied: false}))];
+      }
+
+      function placeFields(region, applied) {
+        const circle = region.shape === 'circle';
+        return `<div class="thesis-place-fields">
+          <label>Latitude (°)<input type="number" data-place-field="lat" value="${escapeHtml(String(region.lat))}" min="-90" max="90" step="1" ${circle ? '' : 'disabled'}></label>
+          <label>Longitude (°)<input type="number" data-place-field="lon" value="${escapeHtml(String(region.lon))}" min="-180" max="180" step="1" ${circle ? '' : 'disabled'}></label>
+          ${circle ? `<label>Radius (km)<input type="number" data-place-field="radius_km" value="${escapeHtml(String(region.radius_km))}" min="10" max="2500" step="10"></label>` : '<span>Saved shaped area</span>'}
+        </div>${applied ? `<label class="side-note">Area description<textarea class="thesis-place-description" data-place-field="text" maxlength="4000">${escapeHtml(region.text || '')}</textarea></label>` : ''}`;
+      }
+
+      function renderPlaces() {
+        const host = doc.getElementById?.('brief-placed-features');
+        if (!host) return;
+        const rows = placeRows();
+        const leftovers = lastReading?.places?.leftovers || [];
+        host.hidden = !rows.length && !leftovers.length;
+        if (host.hidden) { host.innerHTML = '';return; }
+        const markers = rows.map(({region, applied}, index) => {
+          const x = (Number(region.lon) + 180) / 360 * 720;
+          const y = (90 - Number(region.lat)) / 180 * 360;
+          const planetRadius = Number(state.settingsValues?.radius_km) || 6100;
+          const radius = Math.max(4, Math.min(90, Number(region.radius_km || 500) / planetRadius * 720 / (Math.PI * 2)));
+          return `<g><circle cx="${x}" cy="${y}" r="${radius}" fill="${applied ? '#67915e40' : '#d9a44830'}" stroke="${applied ? '#476f42' : '#a37b2b'}" ${applied ? '' : 'stroke-dasharray="4 3"'}/><text x="${x + 5}" y="${y - 5}" font-size="18" fill="currentColor">${index + 1}</text></g>`;
+        }).join('');
+        host.innerHTML = `<section class="thesis-places"><strong>Place your key features</strong>
+          <p class="side-note">Directions are approximate positions on the whole world map, not a named continent.
+            Review each area, move it, then Apply. Areas affect land; an area over ocean may do nothing.
+            The system fills the surrounding terrain. Forests still need a suitable climate.</p>
+          ${rows.length ? `<svg class="thesis-place-map" data-place-map viewBox="0 0 720 360" role="img" aria-label="Proposed and applied feature positions on the world coordinate map">
+            <path d="M0 180H720 M360 0V360 M180 0V360 M540 0V360 M0 90H720 M0 270H720" fill="none" stroke="currentColor" opacity=".15"/>
+            <text x="6" y="20" font-size="16" fill="currentColor">90°N</text><text x="6" y="350" font-size="16" fill="currentColor">90°S · 180°W</text><text x="628" y="350" font-size="16" fill="currentColor">180°E</text>${markers}</svg>
+            <p class="side-note" role="status">${placePicking ? 'Click the map to move the selected area, or enter coordinates below.' : 'Numbered outlines show approximate area positions; dashed areas are waiting for Apply.'}</p>` : ''}
+          ${rows.map(({region, applied, evidence, reading}, index) => `<div class="thesis-place-row" data-place-id="${escapeHtml(region.id)}">
+            <strong>${index + 1}. ${escapeHtml(region.name || region.text || 'Area')}</strong>
+            <p class="side-note">${escapeHtml(applied ? 'Applied to generation. You can edit or remove this area.' : `From “${evidence}”. ${reading || ''}`)}</p>
+            ${placeFields(region, applied)}
+            <div class="thesis-place-actions">${region.shape === 'circle' ? `<button type="button" class="text-btn" data-place-pick="${escapeHtml(region.id)}">Pick on map</button>` : '<span class="side-note">Edit this outline in the world’s area tools.</span>'}
+              ${applied ? `<button type="button" class="text-btn" data-place-remove="${escapeHtml(region.id)}">Remove</button>` : `<button type="button" class="btn btn-sm" data-place-apply="${escapeHtml(region.id)}" ${(state.activeBrief?.region_briefs || []).length >= 8 ? 'disabled' : ''}>Apply area</button>`}</div></div>`).join('')}
+          ${leftovers.length ? `<details><summary>Details left for you to place</summary><ul>${leftovers.map(row => `<li>${escapeHtml(row.text)} — ${escapeHtml(row.reason)}</li>`).join('')}</ul></details>` : ''}
+          <p class="side-note">Up to eight areas. Saved recipes keep their exact positions and descriptions.
+            Non-circular saved outlines retain their shape; this overview shows their centres.</p></section>`;
+      }
+
+      function storePlace(region, applied) {
+        if (applied) {
+          state.activeBrief.region_briefs = (state.activeBrief.region_briefs || [])
+            .map(row => row.id === region.id ? region : row);
+          collect();updateOverrideCount();loadCreationChecklist();
+        } else placeDrafts.set(region.id, region);
+      }
+
+      function onPlaceChange(event) {
+        const field = event.target?.dataset?.placeField;
+        const id = event.target?.closest?.('[data-place-id]')?.dataset?.placeId;
+        const row = placeRows().find(item => item.region.id === id);
+        if (!row || !['lat', 'lon', 'radius_km', 'text'].includes(field)) return;
+        const region = copy(row.region);
+        if (field === 'text') region.text = String(event.target.value).slice(0,4000);
+        else {
+          const value = Number(event.target.value);
+          const bounds = {lat:[-90,90],lon:[-180,180],radius_km:[10,2500]}[field];
+          if (event.target.value.trim() === '' || !Number.isFinite(value)) { renderPlaces();return; }
+          region[field] = Math.max(bounds[0], Math.min(bounds[1],value));
+        }
+        storePlace(region, row.applied);renderPlaces();
+      }
+
+      function onPlaceClick(event) {
+        const apply = event.target?.closest?.('[data-place-apply]');
+        if (apply) {
+          const row = placeRows().find(item => item.region.id === apply.dataset.placeApply);
+          const brief = state.activeBrief || (state.activeBrief = {});
+          if (!row || row.applied || (brief.region_briefs || []).length >= 8) return;
+          brief.region_briefs = [...(brief.region_briefs || []), copy(row.region)];
+          placePicking = null;collect();renderPlaces();updateOverrideCount();loadCreationChecklist();scheduleReading();return;
+        }
+        const remove = event.target?.closest?.('[data-place-remove]');
+        if (remove && state.activeBrief) {
+          state.activeBrief.region_briefs = (state.activeBrief.region_briefs || [])
+            .filter(row => row.id !== remove.dataset.placeRemove);
+          placePicking = null;collect();renderPlaces();updateOverrideCount();loadCreationChecklist();scheduleReading();return;
+        }
+        const pick = event.target?.closest?.('[data-place-pick]');
+        if (pick) { placePicking = pick.dataset.placePick;renderPlaces();return; }
+        const map = event.target?.closest?.('[data-place-map]');
+        const row = placeRows().find(item => item.region.id === placePicking);
+        if (!map || !row) return;
+        const rect = map.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const region = {...copy(row.region),
+          lat: Math.round(Math.max(-90,Math.min(90,90-(event.clientY-rect.top)/rect.height*180))),
+          lon: Math.round(Math.max(-180,Math.min(180,(event.clientX-rect.left)/rect.width*360-180)))};
+        storePlace(region,row.applied);placePicking = null;renderPlaces();
+      }
+
       function addZone(zone) {
         if (!zone?.climate) return false;
         const brief = state.activeBrief || (state.activeBrief = {});
@@ -422,6 +527,7 @@
           size: zone.size || 'medium' });
         brief.climate_zones = zones.slice(-8);
         renderZones();
+        renderPlaces();
         return true;
       }
 
@@ -440,6 +546,8 @@
          it whole, so what counts as the author's own is read from it. */
       function fill(brief) {
         if (!brief) return;
+        placeDrafts.clear();placePicking = null;placesThesis = null;
+        if (lastReading) lastReading = {...lastReading,places:null};
         fillForm(brief);
         setTouched(touchedFrom(brief));
         clearSwitchNote();
@@ -518,6 +626,7 @@
         setMany('brief-family-forbidden', brief.naming?.forbidden_families || []);
         syncFamilyRange();
         renderZones();
+        renderPlaces();
         renderGroupSummaries();
         set('brief-must-have', (brief.must_have || []).map(ruleText).join(', '));
         set('brief-prefer', (brief.prefer || []).map(ruleText).join(', '));
@@ -556,7 +665,7 @@
         // What the author wrote stays whatever the shape: the description,
         // the rules, the placed climates and the tongues.
         next.thesis = previous.thesis || '';
-        ['must_have', 'prefer', 'avoid', 'climate_zones'].forEach(key => {
+        ['must_have', 'prefer', 'avoid', 'climate_zones', 'region_briefs'].forEach(key => {
           next[key] = copy(previous[key] || []);
         });
         setPath(next, 'naming.tongues', previous.naming?.tongues || []);
@@ -684,6 +793,7 @@
           prefer: rules('brief-prefer', base.prefer),
           avoid: rules('brief-avoid', base.avoid),
           climate_zones: base.climate_zones || [],
+          region_briefs: base.region_briefs || [],
         };
         save();
         renderGroupSummaries();
@@ -954,7 +1064,7 @@
           </div>
           <p class="thesis-pending-note">${pending.length
             ? `<strong>${pending.length} suggestion${pending.length === 1 ? '' : 's'} not applied.</strong> Use Apply or Add check below to include them. You can also search with the current checks.`
-            : 'No recognized suggestions are waiting to be applied. Other story details remain yours to judge.'}</p>
+            : 'No control suggestions are waiting to be applied. Review any proposed areas under Place your key features; other story details remain yours to judge.'}</p>
           ${groups ? `<ul class="thesis-cue-groups">${groups}</ul>` : ''}
           ${searchContract}
           ${composition}
@@ -1172,6 +1282,9 @@
         const host = doc.getElementById?.('brief-thesis-reading');
         if (!host || !request) return null;
         const thesis = doc.getElementById?.('brief-thesis')?.value || '';
+        if (thesis !== placesThesis) {
+          placeDrafts.clear();placePicking = null;placesThesis = thesis;
+        }
         const version = ++readingVersion;
         try {
           const response = await request('/api/brief/reading', {
@@ -1195,6 +1308,7 @@
           lastReading = data;
           state.briefReading = data;
           renderReading(host, data);
+          renderPlaces();
           renderMessages(data.messages || []);
           return data;
         } catch (error) {
@@ -1408,6 +1522,8 @@
         listen(doc.getElementById?.('brief-thesis-reading'), 'click', onReadingClick);
         listen(doc.getElementById?.('settings-body'), 'input', scheduleReading);
         listen(doc.getElementById?.('brief-climate-zones'), 'click', onZonesClick);
+        listen(doc.getElementById?.('brief-placed-features'), 'click', onPlaceClick);
+        listen(doc.getElementById?.('brief-placed-features'), 'change', onPlaceChange);
         // Capture: a fold's own toggle event does not bubble to the panel.
         listen(doc.getElementById?.('brief-thesis-reading'), 'toggle',
           onReadingToggle, true);

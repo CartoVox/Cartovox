@@ -61,7 +61,9 @@ def test_candidate_selection_builds_an_explicit_unsaved_preview():
       const calls={requests:[],worldStates:[],dashboards:[],stats:[],tabs:[],
         presets:[],travel:0,catalog:[],closed:0,codex:0,announced:[],globe:[]};
       const payload={thumbnail:'data:image/png;base64,preview-nine',
-        stats:{continent_count:3}};
+        stats:{continent_count:3},placed_regions:[
+          {name:'Eastern desert',land_cells:0,climate_compatible_cells:0},
+          {name:'Southern forest',land_cells:12,climate_compatible_cells:4}]};
       async function fetch(url,options){
         calls.requests.push([url,JSON.parse(options.body),state.activeWorldData]);
         return {ok:true,status:200,async json(){return payload;}};
@@ -121,6 +123,8 @@ def test_candidate_selection_builds_an_explicit_unsaved_preview():
     assert result["header"] == "9"
     assert result["title"] == "Candidate #9 · not saved"
     assert result["status"].startswith("Approximate preview ready.")
+    assert 'Eastern desert has no land here; move it in Describe.' in result['status']
+    assert 'Southern forest has no land' not in result['status']
     assert result["action"] == "Create Quick world"
     assert result["actionData"] == {"seed": "9", "preset": "archipelago"}
     assert result["contextHidden"] is False

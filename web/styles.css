@@ -8979,6 +8979,15 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .permanent-light p { line-height: 1.45; }
 #permanent-light-map { display: block; width: 100%; height: auto; margin-top: .6rem;
   border: 1px solid var(--border); border-radius: 6px; cursor: crosshair; }
+.thesis-places { margin-block: .75rem; padding: .7rem; border: 1px solid var(--border); border-radius: 6px; }
+.thesis-place-row { margin-top: .6rem; padding-top: .5rem; border-top: 1px solid var(--border); }
+.thesis-place-fields { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: .4rem; }
+.thesis-place-fields label { font-size: .75rem; }
+.thesis-place-fields input { width: 100%; min-width: 0; }
+.thesis-place-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .4rem; }
+.thesis-place-map { display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; margin-block: .5rem;
+  border: 1px solid var(--border); background: var(--surface); cursor: crosshair; }
+.thesis-place-description { width: 100%; min-height: 3rem; }
 .celestial-designer > summary {
   display: flex;
   align-items: baseline;

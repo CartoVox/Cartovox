@@ -1,0 +1,190 @@
+from world.thesis_places import read_places
+from world.brief import read_thesis, DEFAULT_BRIEF
+from world.region_briefs import terrain_operations, read_description
+
+
+def test_cardinals_are_bounded_existing_engine_records():
+    result = read_thesis('mountains in the northwest, a desert to the east, forests in the south')
+    places = result['places']['proposals']
+    assert [(p['region']['lat'], p['region']['lon']) for p in places] == [(45, -90), (0, 90), (-45, 0)]
+    assert all(p['region']['radius_km'] == 1000 for p in places)
+    assert terrain_operations([places[0]['region']])
+    assert read_description(places[1]['region']['text'])['climate'] == 'desert'
+    assert read_description(places[2]['region']['text'])['vegetation'] == 'forest'
+    assert DEFAULT_BRIEF['climate_zones'] == []
+    assert not any(c['field'].startswith(('climate.', 'geology.')) for c in result['cues'])
+
+
+def test_negative_scope_does_not_swallow_following_positive_clause():
+    result = read_places('no mountains in the north, forests in the south')
+    assert [p['feature'] for p in result['proposals']] == ['forests']
+    assert 'Negative' in result['leftovers'][0]['reason']
+
+
+def test_uncertainty_relative_places_and_missing_places_are_visible():
+    for text in ['maybe mountains in the north', 'forests in the north or south',
+                 'mountains in the north of Aldmark', 'deserts near the city',
+                 'mountains and forests in the north']:
+        result = read_places(text)
+        assert result['leftovers'], text
+        assert not result['proposals'], text
+
+
+def test_defaults_and_legacy_climate_reading_are_unchanged():
+    assert read_thesis('')['places']['proposals'] == []
+    result = read_thesis('a large desert in the center of the continent')
+    assert not result['places']['proposals']
+    assert any(c['field'] == 'climate_zones.desert.centre' for c in result['cues'])
+
+
+def test_unread_tail_size_and_limit():
+    result = read_places('large mountains in the north with flying castles')
+    assert result['proposals'][0]['region']['radius_km'] == 1600
+    assert result['leftovers'][0]['text'] == 'with flying castles'
+    result = read_places(', '.join(['forests in the south'] * 10))
+    assert len(result['proposals']) == 8
+    assert len(result['leftovers']) == 2
+
+
+def test_accepted_records_reach_creation_and_preserve_saved_edits(tmp_path):
+    from world.thesis_places import materialise_places
+    from world.override import get_world_overrides, save_world_overrides
+    from world.brief import normalize_brief
+    regions = [p['region'] for p in read_places('mountains in the northwest')['proposals']]
+    brief = normalize_brief({'region_briefs': regions})
+    materialise_places(str(tmp_path), brief)
+    assert get_world_overrides(str(tmp_path))['region_briefs'][0]['id'] == regions[0]['id']
+    assert get_world_overrides(str(tmp_path))['region_briefs'][0]['text'] == 'mountains'
+    saved = get_world_overrides(str(tmp_path))
+    saved['region_briefs'][0]['text'] = 'hills'
+    save_world_overrides(str(tmp_path), saved)
+    materialise_places(str(tmp_path), brief)
+    assert get_world_overrides(str(tmp_path))['region_briefs'][0]['text'] == 'hills'
+
+
+def test_region_bounds_and_defaults_are_unchanged():
+    from world.brief import normalize_brief, brief_overrides
+    from world.thesis_places import normalise_places
+    import copy
+    region = read_places('forests in the south')['proposals'][0]['region']
+    for key, value in [('lat', 91), ('lon', 181), ('radius_km', float('inf')), ('radius_km', 2501)]:
+        bad = dict(region, **{key: value})
+        assert not normalise_places([bad])
+    assert brief_overrides({}) == brief_overrides({'region_briefs': []})
+    before = copy.deepcopy(DEFAULT_BRIEF)
+    read_thesis('mountains in the north', before)
+    assert before == DEFAULT_BRIEF
+
+
+def test_preview_applies_production_terrain_and_climate_functions():
+    import numpy as np
+    from dataclasses import replace
+    from world.config import CONFIG
+    from world.sphere import Grid
+    from world.thesis_places import preview_places
+    cfg = replace(CONFIG, width=72, height=36, seed=991, moisture_iterations=8, current_iterations=4)
+    grid = Grid(72, 36, cfg.radius_km)
+    elev = np.full((36, 72), 500.0)
+    regions = [p['region'] for p in read_places('mountains in the northwest, desert to the east, forests in the south')['proposals']]
+    modified, land, tint, report = preview_places(cfg, grid, elev, elev > 0, regions)
+    mountain_mask = __import__('world.region_briefs', fromlist=['region_mask']).region_mask(grid, regions[0])
+    assert modified[mountain_mask].mean() > elev[mountain_mask].mean()
+    far_mask = __import__('world.region_briefs', fromlist=['region_mask']).region_mask(grid, dict(regions[0], radius_km=2000))
+    assert np.array_equal(modified[~far_mask], elev[~far_mask])
+    assert report[1]['climate_compatible_cells'] > 0
+    assert tint is not None
+
+
+def test_generation_pipeline_reads_accepted_author_regions(tmp_path):
+    from unittest.mock import patch
+    from dataclasses import replace
+    from world.config import CONFIG
+    from world.override import generate_world
+    from world.thesis_places import materialise_places
+    regions = [p['region'] for p in read_places('mountains in the northwest')['proposals']]
+    materialise_places(str(tmp_path), {'region_briefs': regions})
+    cfg = replace(CONFIG, seed=991, width=72, height=36, out_dir=str(tmp_path))
+    captured = []
+    with patch('world.override._simulate_world', lambda ctx: captured.append(ctx) or object()), patch('world.override._publish_world', lambda ctx, simulation: {}):
+        generate_world(cfg, log_callback=lambda message: None)
+    assert captured[0].overrides_data['region_briefs'][0]['text'] == 'mountains'
+    assert captured[0].overrides_data['region_briefs'][0]['id'] == regions[0]['id']
+
+
+def test_empty_regions_preserve_preview_science():
+    from world.preview import generate_preview
+    first = generate_preview(991, width=72, height=36, include_image=False)
+    second = generate_preview(991, width=72, height=36, include_image=False, region_briefs=[])
+    first.pop('elapsed_ms'); second.pop('elapsed_ms')
+    assert first == second
+
+
+def test_reading_api_is_review_only_and_reports_scoped_leftovers():
+    import copy
+    from studio_routes.create import post_brief_reading
+    brief = copy.deepcopy(DEFAULT_BRIEF)
+    source = 'no mountains in the north, forests in the south, perhaps desert to the east'
+    response = post_brief_reading({'thesis': source, 'brief': brief})
+    assert response.status == 200
+    assert brief == DEFAULT_BRIEF
+    assert brief['region_briefs'] == []
+    assert [p['feature'] for p in response.body['places']['proposals']] == ['forests']
+    assert len(response.body['places']['leftovers']) == 2
+    assert post_brief_reading({'thesis': 'x' * 4001}).status == 400
+
+
+def test_uncertain_legacy_zone_is_not_offered_through_another_channel():
+    for text in ['desert in the east or west', 'desert in the east, maybe forests in the south']:
+        result = read_thesis(text)
+        if 'or west' in text:
+            assert not any(c['field'].startswith('climate_zones.') for c in result['cues'])
+            assert not result['places']['proposals']
+            assert result['places']['leftovers']
+        else:
+            assert any(c['field'].startswith('climate_zones.') for c in result['cues'])
+            assert not result['places']['proposals']
+
+
+def test_distinct_feature_intents_at_same_offset_have_distinct_ids():
+    forest = read_places('forest in the south')['proposals'][0]
+    mountain = read_places('mountain in the south')['proposals'][0]
+    assert forest['id'] != mountain['id']
+    assert forest['id'] == read_places('forest in the south')['proposals'][0]['id']
+
+
+def test_disabled_regions_do_not_tint_or_report_as_applied():
+    import numpy as np
+    from dataclasses import replace
+    from world.config import CONFIG
+    from world.sphere import Grid
+    from world.thesis_places import preview_places
+    cfg = replace(CONFIG, seed=991, width=72, height=36)
+    grid = Grid(72,36,cfg.radius_km)
+    region = read_places('forest in the south')['proposals'][0]['region']
+    region['enabled'] = False
+    elevation = np.full((36,72), 500.)
+    modified, land, tint, report = preview_places(cfg, grid, elevation, elevation > 0, [region])
+    assert np.array_equal(modified, elevation)
+    assert tint is None and report == []
+
+
+def test_exported_recipe_retains_current_edits_and_deletions(tmp_path):
+    from world.manifest import ensure_manifest, save_world_brief
+    from world.thesis_places import materialise_places
+    from world.override import get_world_overrides, save_world_overrides
+    from world.world_recipe import build_recipe, normalise_recipe
+    regions = [p['region'] for p in read_places('mountains in the northwest, forests in the south')['proposals']]
+    brief = {'thesis': 'mountains in the northwest, forests in the south', 'region_briefs': regions}
+    ensure_manifest(str(tmp_path), world_id='test', seed=991, preset='balanced')
+    save_world_brief(str(tmp_path), brief)
+    materialise_places(str(tmp_path), brief)
+    saved = get_world_overrides(str(tmp_path))
+    saved['region_briefs'] = [dict(saved['region_briefs'][0], text='hills', lon=-70)]
+    save_world_overrides(str(tmp_path), saved)
+    recipe = build_recipe(str(tmp_path))
+    assert recipe['brief']['thesis'] == brief['thesis']
+    assert len(recipe['brief']['region_briefs']) == 1
+    assert recipe['brief']['region_briefs'][0]['text'] == 'hills'
+    assert recipe['brief']['region_briefs'][0]['lon'] == -70
+    loaded = normalise_recipe(recipe)
+    assert loaded['recipe']['brief']['region_briefs'] == recipe['brief']['region_briefs']

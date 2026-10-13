@@ -310,7 +310,11 @@
         }
         if (stories) {
           stories.innerHTML = (world.story_affordances || []).map(story =>
-            `<li>${escapeHtml(story)}</li>`).join('');
+            `<li>${escapeHtml(story)}</li>`).join('')
+            + (world.placed_regions || []).map(region => `<li data-placed-region-report><strong>${escapeHtml(region.name || 'Authored area')}:</strong> ${
+              Number(region.land_cells) === 0 ? 'This area has no land in this candidate. Move it in Describe to affect generation.'
+                : `${Number(region.land_cells)} land cells in the approximate preview; ${Number(region.climate_compatible_cells)} compatible with its description.`
+              }</li>`).join('');
         }
         if (note) {
           const decision = state.candidateCuration?.[String(candidateKey(world))] || {};

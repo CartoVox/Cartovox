@@ -228,6 +228,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "lore_map": "lore",
     "preview": "preview",
     "card_climate": "preview",
+    "thesis_places": "preview",
     # The Sculptor's quick look: a coarse climate, river and biome solve over
     # pending edits, like the seed preview a throwaway run.
     "quick_look": "preview",

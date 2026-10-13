@@ -40,7 +40,7 @@ def _cached_preview(seed: int, archetype: str, width: int, height: int,
     zones = zones or {}
     key = json.dumps([int(seed), archetype, int(width), int(height),
                       bool(include_image), overrides, tectonic_intent]
-                     + ([zones] if zones.get("measured") else []),
+                     + ([zones] if zones.get("measured") or zones.get("region_briefs") else []),
                      sort_keys=True, default=str)
     with _PREVIEW_CACHE_LOCK:
         cached = _PREVIEW_CACHE.get(key)
@@ -51,7 +51,8 @@ def _cached_preview(seed: int, archetype: str, width: int, height: int,
                              overrides=overrides, include_image=include_image,
                              tectonic_intent=tectonic_intent,
                              climate_zones=zones.get("applied"),
-                             measured_zones=zones.get("measured"))
+                             measured_zones=zones.get("measured"),
+                             region_briefs=zones.get("region_briefs"))
     with _PREVIEW_CACHE_LOCK:
         _PREVIEW_CACHE[key] = copy.deepcopy(value)
         _PREVIEW_CACHE.move_to_end(key)
@@ -300,6 +301,8 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
     # The climates the author placed are applied to every card, as the build
     # applies them, and measured with the places a rule avoids.
     zones = zone_plan(brief)
+    if brief.get("region_briefs"):
+        zones["region_briefs"] = brief["region_briefs"]
     # The standard search asks for twelve (full rows at 2, 3, 4 or 6 across);
     # controlled variations show the complete 24-member neighbourhood rather
     # than evaluating 24 structures and silently discarding twelve.
@@ -421,6 +424,8 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
     archetype, compiled = compiled_overrides(inputs)
     cfg = apply_dict_overrides(get_preset_config(archetype), compiled)
     zones = zone_plan(brief)
+    if brief.get("region_briefs"):
+        zones["region_briefs"] = brief["region_briefs"]
     intent = intent_as_built(tectonic_intent)
     taste = normalize_taste_profile(taste_profile)
     plan = describe_brief_contract(brief, planet_profile, effective_config=cfg)
