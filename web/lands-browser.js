@@ -12,6 +12,9 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function landsBrowserModule() {
   'use strict';
 
+  const Formatting = typeof module !== 'undefined' && module.exports
+    ? require('./formatting.js') : globalThis.AtlasFormatting;
+
   function create(context = {}) {
     const doc = context.document || {};
     const state = context.state || {};
@@ -95,13 +98,11 @@
     }
 
     function formatLandNumber(value, digits = 0) {
-      if (value === null || value === undefined || value === '') return null;
-      const number = Number(value);
-      if (!Number.isFinite(number)) return null;
-      return number.toLocaleString(undefined, {
+      const shown = Formatting.number(value, {
         minimumFractionDigits: digits,
         maximumFractionDigits: digits,
       });
+      return shown === '—' ? null : shown;
     }
 
     function formatLandCoordinate(value, positive, negative) {
@@ -242,8 +243,8 @@
         createLandElement(
           'p', 'lands-count',
           state.codexSearchQuery
-            ? `${visibleCount.toLocaleString()} of ${regions.length.toLocaleString()} regions match this search.`
-            : `${regions.length.toLocaleString()} named regions, grouped by landform and ordered by area.`,
+            ? `${Formatting.number(visibleCount)} of ${Formatting.number(regions.length)} regions match this search.`
+            : `${Formatting.number(regions.length)} named regions, grouped by landform and ordered by area.`,
         ),
       );
       root.append(header);
@@ -262,7 +263,7 @@
         const heading = createLandElement(
           'h2', '', LAND_FORM_LABELS[group.key] || humanizeLandValue(group.key));
         const count = createLandElement(
-          'span', 'landform-count', group.regions.length.toLocaleString());
+          'span', 'landform-count', Formatting.number(group.regions.length));
         heading.append(count);
         section.append(heading);
         const list = createLandElement('ul', 'land-region-list');

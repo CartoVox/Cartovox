@@ -17,6 +17,8 @@
   const SYSTEMS = Object.freeze(['metric', 'imperial']);
   const METRIC = 'metric';
   const IMPERIAL = 'imperial';
+  const Formatting = typeof module !== 'undefined' && module.exports
+    ? require('./formatting.js') : null;
 
   const DEFINITIONS = Object.freeze({
     'distance-km': Object.freeze({ metric: [1, 'km'], imperial: [0.621371192237334, 'mi'], digits: 0 }),
@@ -91,16 +93,18 @@
   }
 
   function number(kind, value, options = {}) {
+    if (!['number', 'string'].includes(typeof value)
+        || (typeof value === 'string' && !value.trim())) return '—';
     const amount = convert(kind, value, options.system);
     if (!Number.isFinite(amount)) return '—';
     const item = definition(kind);
     const digits = Number.isInteger(options.digits)
       ? Math.max(0, options.digits) : item.digits;
-    return amount.toLocaleString(options.locale || 'en-US', {
+    return (Formatting || globalThis.AtlasFormatting).number(amount, {
       minimumFractionDigits: options.fixed ? digits : 0,
       maximumFractionDigits: digits,
       useGrouping: options.grouping !== false,
-    });
+    }, options.locale || 'en-US');
   }
 
   function format(kind, value, options = {}) {

@@ -222,6 +222,11 @@ This note grows as the work lands.
 
 ## Getting started
 
+- **Large measurements are easier to read.** Shared measurements and selected
+  population/count readers group digits with narrow no-break spaces, preserving
+  precision, decimal marks and unit conversions. Seeds, identifiers, numeric
+  editor inputs and saved numbers keep their existing values. Planet cards can
+  wrap long unit labels without splitting the grouped number.
 - **Preview themes on a miniature interface.** Appearance shows the actual
   colours of each built-in, system or saved custom theme around the same map
   plate. Custom theme drafts update as you edit; Follow system tracks the OS
@@ -307,3 +312,6 @@ Polygon hardness passed 180 focused checks, an analytical tilted-plane
 reference and three real browser layouts. Nine fixed legacy pairs remain
 byte-identical; 27 new variants retain exact exterior cells and browser/server
 field agreement within 1e-6 m. Physical generation defaults are unchanged.
+Number formatting passed 75 focused checks, three measurement/unit/language
+browser journeys and three existing settlement-reader journeys. Numeric source
+archives, configuration, summaries and canonical population values were retained.

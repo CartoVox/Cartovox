@@ -13,6 +13,8 @@
   'use strict';
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+  const Formatting = typeof module !== 'undefined' && module.exports
+    ? require('./formatting.js') : globalThis.AtlasFormatting;
 
   function create(context = {}) {
     const doc = context.document || {};
@@ -991,7 +993,7 @@ function releasedNamesSection(world, actionTargets) {
     }
     (row.nearby || []).forEach(place => options.push(target(row, place.id, {
       label: `Give to ${place.name}`,
-      note: `${Number(place.km).toLocaleString()} km away${place.authored ? ' · replaces a name you chose' : ''}`,
+      note: `${Formatting.number(place.km)} km away${place.authored ? ' · replaces a name you chose' : ''}`,
     })));
     const why = row.released_by === 'rebuild'
       ? `The ${kind} it named was not found when this world was rebuilt.`
@@ -1042,7 +1044,7 @@ function releasedEntriesSection(world, actionTargets) {
 <p>This ${escapeHtml(kind)} was not found when the world was rebuilt. ${escapeHtml(what)}</p>
 </article>`;
     }
-    const summary = `${(row.fields || []).join(', ')}${row.words ? ` · ${Number(row.words).toLocaleString()} words` : ''}`;
+    const summary = `${(row.fields || []).join(', ')}${row.words ? ` · ${Formatting.number(row.words)} words` : ''}`;
     if (row.held_by) {
       return `<article class="name-record released-name">
 <span class="eyebrow">released notes · from ${escapeHtml(from)}</span>

@@ -36,11 +36,11 @@
         let kind = window.AtlasUnits?.kindForMetricUnit(metricUnit);
         if (options.delta && kind === 'temperature-c') kind = 'temperature-delta-c';
         if (kind) return displayUnit(kind, value, digits, options);
-        const amount = Number(value);
-        if (!Number.isFinite(amount)) return '—';
-        const shown = amount.toLocaleString(undefined, {
+        const shown = Formatting.number(value, {
           maximumFractionDigits: digits,
-        });
+        }, options.locale);
+        if (shown === '—') return shown;
+        const amount = Number(value);
         return `${options.sign && amount > 0 ? '+' : ''}${shown}${
           metricUnit ? ` ${metricUnit}` : ''}`;
       }

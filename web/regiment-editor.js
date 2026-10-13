@@ -11,6 +11,9 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function regimentEditorModule() {
   'use strict';
 
+  const Formatting = typeof module !== 'undefined' && module.exports
+    ? require('./formatting.js') : globalThis.AtlasFormatting;
+
   const UNITS = {army: [['infantry', 'foot'], ['archers', 'archers'], ['cavalry', 'horse'], ['siege', 'siege']],
     fleet: [['warships', 'warships'], ['transports', 'transports'], ['crew', 'crew'], ['marines', 'marines']]};
 
@@ -146,7 +149,7 @@
       const regiments = regimentsOf(realm);
       const basis = lore()?.military_reference?.realms?.[realm?.id];
       node('le-regiments-budget').textContent = basis
-        ? `Suggested budget: ${basis.personnel_budget.toLocaleString()} people, including crews. Your changes can exceed this.`
+        ? `Suggested budget: ${Formatting.number(basis.personnel_budget)} people, including crews. Your changes can exceed this.`
         : 'Legacy suggestions; population budget and some fleet crews may be unrecorded.';
       node('le-regiments-evidence').textContent = basis?.explanation || 'No saved population basis. Rebuild the world to create a new reference; your canon is preserved.';
       node('le-regiments-world').disabled = !regiments.some(row => row.authored)

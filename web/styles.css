@@ -4205,7 +4205,11 @@ input[type=range]::-moz-range-thumb {
 }
 .stat-cell { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .stat-cell .figure-label { font-size: var(--text-2xs); }
-.stat-cell .figure-value { font-size: var(--text-md); }
+.stat-cell .figure-value {
+  font-size: var(--text-md);
+  /* Keep grouped digits together; let the unit move to the next line. */
+  white-space: normal;
+}
 
 /* ================================================================ atlas == */
 

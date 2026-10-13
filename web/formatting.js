@@ -28,11 +28,32 @@
       ? '—' : `${measurement}${suffix}`;
   }
 
+  const GROUP_SEPARATOR = '\u202f';
+
+  // Presentation only: replace Intl's grouping parts, never decimal marks,
+  // signs, unit text or scientific exponents. Raw value() stays suitable for
+  // seeds, identifiers and authored strings.
+  function number(measurement, options = {}, locale) {
+    if (!['number', 'string'].includes(typeof measurement)
+        || (typeof measurement === 'string' && !measurement.trim())
+        || !Number.isFinite(Number(measurement))) return '—';
+    return new Intl.NumberFormat(locale, { useGrouping: true, ...options }).formatToParts(Number(measurement))
+      .map(part => part.type === 'group' ? GROUP_SEPARATOR : part.value).join('');
+  }
+
+  function groupDecimal(text) {
+    return String(text).replace(/^([+-]?)(\d+)(\.\d+)?$/, (_match, sign, integer, fraction) =>
+      `${sign}${integer.replace(/\B(?=(\d{3})+(?!\d))/g, GROUP_SEPARATOR)}${fraction || ''}`);
+  }
+
   function rounded(measurement, digits = 1, suffix = '') {
-    if (measurement === null || measurement === undefined || measurement === '') {
+    if (measurement === null || measurement === undefined || measurement === ''
+        || !['number', 'string'].includes(typeof measurement)
+        || (typeof measurement === 'string' && !measurement.trim())
+        || !Number.isFinite(Number(measurement))) {
       return '—';
     }
-    return `${Number(measurement).toFixed(digits).replace(/\.0+$/, '')}${suffix}`;
+    return `${groupDecimal(Number(measurement).toFixed(digits).replace(/\.0+$/, ''))}${suffix}`;
   }
 
   function duration(seconds) {
@@ -71,15 +92,18 @@
   }
 
   function fixed(value, digits, suffix = '') {
-    if (value === undefined || value === null || !Number.isFinite(Number(value))) {
+    if (value === undefined || value === null || value === ''
+        || !['number', 'string'].includes(typeof value)
+        || (typeof value === 'string' && !value.trim()) || !Number.isFinite(Number(value))) {
       return '—';
     }
-    return `${Number(value).toFixed(digits)}${suffix}`;
+    return `${groupDecimal(Number(value).toFixed(digits))}${suffix}`;
   }
 
   return {
     escapeHtml,
     value,
+    number,
     rounded,
     duration,
     bytes,
