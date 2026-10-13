@@ -293,6 +293,13 @@ This note grows as the work lands.
 
 ## Reliability
 
+- **The compact map stage stays visible before Settings opens.** The empty
+  Settings mount no longer takes the map's grid row. Browser map/projection
+  journeys wait for loaded pictures and completed detail work; political
+  hierarchy reloads settle before switching maps. This resolves the reproduced
+  hierarchy navigation abort without relaxing error checks. Three fixed waits
+  are removed; the remaining browser-wait migration stays open.
+
 - **Smaller local UI font downloads.** Archivo, DM Mono, Newsreader and Cinzel
   use subsets for interface text; original faces remain available for covered
   extended text. Reading/accessibility and contextual map fonts keep their
@@ -463,6 +470,13 @@ This note grows as the work lands.
 
 ## Development validation
 
+The thirteenth batch's shared contract/settings/security gate passed 193 checks.
+Thirty-six browser cases cover divisions, provinces, projections, caching and
+Settings at three layouts; the repaired hierarchy journey passed again in all
+three. Error collectors remain active. Fixed-wait debt is measured at 50 calls
+in 32 files after three targeted replacements, rather than claiming a complete
+suite cleanup. Native and full release gates remain separate.
+
 The thirteenth batch's Render Studio gate passed 148 focused rendering,
 cartography, geometry and controller checks. Three Chromium journeys verify
 individual styles and division-layer choices through save/reload/recipe export
@@ -471,8 +485,9 @@ backend regressions; full rendering/native release qualification stays separate.
 
 The thirteenth batch's font gate passed 100 focused subset/build/security checks
 and six Chromium payload/fallback/typography cases across three layouts.
-An unrelated candidate-seed escaping assertion also fails on the unchanged
-baseline and is recorded in the batch evidence. Original font hashes, glyph
+The stale candidate-seed escaping assertion reproduced on the unchanged
+baseline is corrected to require numeric normalization while retaining the
+escaping checks. Original font hashes, glyph
 metrics, selected variable outlines and full fallback coverage are verified.
 The thirteenth batch's river gate passed 106 focused checks, including three
 small production terrain/climate/hydrology runs for fresh import, protected

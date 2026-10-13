@@ -134,10 +134,16 @@ class AtlasBrowserPage:
         # Opening is complete only once the initial raster and viewport tiles
         # finish. Tests can then author or change workspaces without racing old
         # canonical reads. Strict error collectors remain active throughout.
+        self.wait_for_map_ready()
+
+    def wait_for_map_ready(self) -> None:
+        """Finish the selected picture and queued automatic detail reads."""
         self.page.wait_for_function("""() => {
           const image = document.getElementById('active-map-img');
-          return image?.complete && image.naturalWidth
-            && !state.mapDetailPending;
+          return image?.complete && image.naturalWidth > 0
+            && image.getAttribute('aria-busy') !== 'true'
+            && document.getElementById('map-viewport')?.getAttribute('aria-busy') !== 'true'
+            && !state.mapDetailPending && !state.mapDetailDebounceTimer;
         }""")
 
     #: The map instruments the World shell moves into the dock's Tools menu.

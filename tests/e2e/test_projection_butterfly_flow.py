@@ -16,8 +16,11 @@ def _project(page, projection):
     page.wait_for_function(f"""() => window.AtlasMapProjection.activeId() === '{projection}'
         && document.querySelector('#active-map-img').getAttribute('src')?.includes('projection={projection}')
         && document.querySelector('#active-map-img').complete
-        && document.querySelector('#active-map-img').naturalWidth > 0""", timeout=60000)
-    page.wait_for_timeout(300)
+        && document.querySelector('#active-map-img').naturalWidth > 0
+        && document.querySelector('#map-viewport').getAttribute('aria-busy') !== 'true'
+        && !state.mapDetailPending && !state.mapDetailDebounceTimer
+        && document.querySelector('#map-container .map-grid-lines')?.getAttribute('d')?.length > 0
+        && !document.querySelector('#map-container .map-grid-overlay pattern')""", timeout=60000)
     return page.evaluate("""() => { const img = document.getElementById('active-map-img');
       return img.naturalWidth / img.naturalHeight; }""")
 

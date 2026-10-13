@@ -376,7 +376,8 @@ class InlineHandlerEscapingTests(unittest.TestCase):
             self.assertNotIn('script', parser.tags)
             self.assertFalse(any(name.lower().startswith('on') for name, _value in parser.attributes))
             if key in ('rejected', 'noted', 'compare'):
-                self.assertIn(('data-seed', result['unsafe']), parser.attributes)
+                self.assertIn(('data-seed', 'NaN'), parser.attributes)
+                self.assertNotIn(('data-seed', result['unsafe']), parser.attributes)
                 self.assertIn(('src', 'data:image/png;base64,' + result['unsafe']), parser.attributes)
 
     def test_name_suggestions_use_data_not_javascript_string_escaping(self):

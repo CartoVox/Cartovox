@@ -3107,6 +3107,12 @@ body {
 
 
 /* =================================================================== shell */
+@layer components {
+  /* The lazy settings mount hosts fixed overlays. Its empty container must
+     not consume the app grid's stage row before the settings are opened. */
+  #app > #app-settings-host { position: absolute; }
+}
+
 @media (min-width: 821px) {
 @layer components {
 

@@ -16,6 +16,7 @@ pytestmark = pytest.mark.e2e
 SHOWN = """id => {
   const img = document.getElementById('active-map-img');
   return state.activeLayer === id && img.complete && img.naturalWidth > 0
+    && img.getAttribute('aria-busy') !== 'true'
     && !state.mapDetailPending && !state.mapDetailDebounceTimer;
 }"""
 
@@ -36,9 +37,6 @@ def _views(page):
 def _show(page, view_id):
     started = time.perf_counter()
     page.evaluate("id => selectMapView(id)", view_id)
-    page.wait_for_function(SHOWN, arg=view_id, timeout=90_000)
-    # Let an automatic denser drawing, if any, start and settle.
-    page.wait_for_timeout(250)
     page.wait_for_function(SHOWN, arg=view_id, timeout=90_000)
     return time.perf_counter() - started, page.evaluate(
         "document.getElementById('active-map-img').getAttribute('src')")

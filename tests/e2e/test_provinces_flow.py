@@ -55,6 +55,7 @@ def open_and_divide(province_page):
       ?.includes('Province Test World')""")
     page.locator("#active-world-badge").wait_for(state="hidden")
     page.locator("#world-dashboard .eyebrow").filter(has_text="Active r0001").wait_for(state="attached")
+    province_page.wait_for_map_ready()
     province_page.open_workspace("write", "dossier")
     _open_lore_editor(page)
     sections = page.get_by_label("Jump to a Lore editor section", exact=True)

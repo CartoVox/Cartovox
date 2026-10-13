@@ -164,12 +164,21 @@ def test_political_hierarchy_is_reachable_from_the_territory_map(province_page, 
     province_page.open_workspace('home', 'archive')
     page.locator(f'.card-media-open[data-world-id="{WORLD_ID}"]').click()
     page.locator('#active-world-badge').wait_for(state='hidden')
+    province_page.wait_for_map_ready()
     province_page.open_workspace('world', 'studio')
     page.evaluate("selectMapView('realms')")
     page.locator('.lore-label.is-realm').first.wait_for(state='visible')
     open_view_menu(page)
     expect(page.locator('[data-political-layer="divisions_2"]')).not_to_be_checked()
     expect(page.locator('[data-political-layer="capitals"]')).to_be_checked()
+    # Realm labels can attach before the projected raster/detail request
+    # finishes. Complete the view before the disposable world is removed.
+    page.wait_for_function("""() => {
+      const image = document.querySelector('#active-map-img');
+      return state.activeLayer === 'realms' && image?.complete && image.naturalWidth > 0
+        && document.querySelector('#map-viewport').getAttribute('aria-busy') !== 'true'
+        && !state.mapDetailPending && !state.mapDetailDebounceTimer;
+    }""")
 
 
 def test_realm_borders_lie_over_the_biomes_in_any_projection(province_page, tmp_path):
@@ -187,8 +196,10 @@ def test_realm_borders_lie_over_the_biomes_in_any_projection(province_page, tmp_
         open_view_menu(page)
         page.locator('#map-projection-select').select_option(projection)
         page.wait_for_function("""projection => window.AtlasMapProjection.activeId() === projection
-            && document.querySelector('#active-map-img').complete""", arg=projection)
-        page.wait_for_timeout(300)
+            && document.querySelector('#active-map-img').complete
+            && document.querySelector('#active-map-img').naturalWidth > 0
+            && document.querySelector('#map-viewport').getAttribute('aria-busy') !== 'true'
+            && !state.mapDetailPending && !state.mapDetailDebounceTimer""", arg=projection)
         geometry = ready_route_geometry(page, "realm_borders")
         assert geometry["points"] and not geometry["outside"] and not geometry["leaps"] and not geometry["hidden"], (
             projection, geometry)
