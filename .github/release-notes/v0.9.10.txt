@@ -92,6 +92,12 @@ This note grows as the work lands.
 
 ## Authoring
 
+- **Kept streets shape a new town plan.** Re-plan uses locked street
+  centrelines and widths before placing blocks, lots and buildings. The saved
+  street features stay exact and new streets connect to them. Incompatible
+  places/frames, water-crossing locks and the classic planner refuse the change,
+  preserving the previous plan. Wide or dangling streets can leave fewer lots
+  and change the housing capacity.
 - **Download Insights as a spreadsheet.** **Export .xlsx** saves and downloads
   the current Chapter, Book or Series report after flushing your writing.
   Sheets keep the report's context, source versions, numeric counts and literal
@@ -330,6 +336,12 @@ viewports, with ZIP/XML/openpyxl readback and unchanged durable source hashes.
 Final parent validation passed 55 source and 51 controller checks and repeated
 all nine downloads after one consistent source snapshot guard. Native Excel/
 LibreOffice and installer qualification remain open.
+Locked-street planning passed 111 focused checks, 14 final lock/merge checks
+and three actual browser Re-plan/save/reload journeys. Independent geometry
+checks found zero footprint collisions and nine emitted endpoint joins per
+layout. Three no-lock baseline pairs remain byte-identical. Peer review caught
+reserved-ID fallback collisions; both planner and landmark merge now allocate
+unique identities, with strict regressions and rejected-request preservation.
 
 The eighth batch's recorded removed-place advisory passed 98 focused checks
 and three actual browser layouts, including Accept/Restore, canon disposition,

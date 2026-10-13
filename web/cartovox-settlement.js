@@ -3,6 +3,7 @@
  * Strategy: connected street lattice, reserved civic sites, road-frontage parcels,
  * occupancy rejection, and procedural vector roofs. No external engine or assets.
  */
+import {lockedStreetsFor,avoidsLockedStreets,verifyLockedConnections} from './cartovox-settlement-locked-streets.js';
 import {ASSETS, ART_STYLES, artworkDefinitions, artworkUse, fieldArtwork, mix} from './cartovox-settlement-art.js';
 import {landPlan, agricultureReport, polygonArea, woodlandDefinitions} from './cartovox-settlement-land.js';
 import {validateWaterSystem,waterGeometry,waterReport} from './cartovox-settlement-water.js';
@@ -202,8 +203,9 @@ export function pathExit(path,h){
  }
  return null;
 }
-export function generate(input){
+export function generate(input,options={}){
  const recipe=validateRecipe(input),b=recipe.settlement,rng=random(recipe.seed),village=recipe.engine==='village'||recipe.engine==='auto'&&b.population<=1000;
+ const lockedStreets=lockedStreetsFor(options.previousScene,recipe);
  const target=Math.max(1,Math.ceil(b.population/(b.urbanDensity|| (village?4:8))));
  if(target>30000)throw Error('This population/density combination exceeds 30,000 building lots. Increase occupancy or reduce population.');
  // The sheet is sized from the settlement, never from the annual land budget.
@@ -263,7 +265,7 @@ export function generate(input){
  const railStrips=(records,size)=>records.flatMap(record=>clippedLines(coordinates(record.path,2,'Railway'),size).flatMap(line=>line.slice(1).map((z,i)=>{
   const a=line[i];return ring((a[0]+z[0])/2,(a[1]+z[1])/2,Math.hypot(z[0]-a[0],z[1]-a[1])+2,12,Math.atan2(z[1]-a[1],z[0]-a[0]));
  })));
- const town=usesBlocks?planTown(recipe,{axis:planAxis,site:site?site.at:null,stretch,obstacles:authoredWater.map(w=>w.points),archetype:askedArchetype||undefined}):null;
+ const town=usesBlocks?planTown(recipe,{lockedStreets,axis:planAxis,site:site?site.at:null,stretch,obstacles:authoredWater.map(w=>w.points),archetype:askedArchetype||undefined}):null;
  const siteWater=town?.site||null;
  // The town calibrates its own radius to carry its population, so that radius is the
  // authoritative one. Sizing water, fields and woodland off a separate formula put the
@@ -273,7 +275,14 @@ export function generate(input){
  const countrysideDepth=recipe.agriculture?.countrysideDepth??1;
  const urbanHalf=radius*1.35+padding,half=Math.max(urbanHalf,radius*(1.25+Math.max(0,countrysideDepth))+padding);
  const objects=[],warnings=[],waters=[],riverWaters=[],roads=[],bridgeDecks=[];let serial=0;
- const add=(kind,geometry,props={})=>{const feature={type:'Feature',id:`cartovox:${recipe.seed}:${++serial}`,properties:{...props,kind},geometry};objects.push(feature);return feature;};
+ const usedIds=new Set(lockedStreets.map(f=>f.id));
+ const add=(kind,geometry,props={})=>{
+  const base=`cartovox:${recipe.seed}:${++serial}`;let id=base;
+  // Authored IDs may also occupy our fallback names. Check each candidate against
+  // both the reserved locks and every feature already emitted by this generation.
+  for(let suffix=1;usedIds.has(id);suffix++)id=base+'~new'+(suffix===1?'':suffix);
+  usedIds.add(id);const feature={type:'Feature',id,properties:{...props,kind},geometry};objects.push(feature);return feature;
+ };
  const area=(kind,points,props={})=>add(kind,{type:'Polygon',coordinates:[[...points,points[0]]]},props);
  const path=(kind,points,props={})=>add(kind,{type:'LineString',coordinates:points},props);
  const waterArea=(points,props={})=>{waters.push(points);if(props.water_kind==='river')riverWaters.push(points);area('water',points,{water_kind:'water',...props});};
@@ -324,6 +333,7 @@ export function generate(input){
  for(const bar of localWater.bars)area('bar',bar.points,bar.properties);
  const grids=new Map(),gridOf=poly=>{let g=grids.get(poly);if(!g){g=new WaterGrid(poly);grids.set(poly,g);}return g;};
  const wet=p=>waters.some(poly=>inWater(p,poly,gridOf(poly)));
+ for(const f of lockedStreets){objects.push(f);roads.push({points:f.geometry.coordinates,width:f.properties.width??6,class:f.properties.class||'main',id:f.id});}
  const street=(points,props={})=>{const feature=path('road',points,props),road={points,width:props.width||6,class:props.class||'road',id:feature.id,...(props.role==='approach'||props.approach_spur?{role:'approach'}:props.role==='bridge'||props.role==='quay'?{role:props.role}:{}),...(props.follows_contour&&props.role==='approach'?{ramped:true}:{})};roads.push(road);return feature;};
  for(const record of railRecords){
   if(!RAIL_KINDS.includes(record.kind))throw Error('Unknown railway kind.');
@@ -393,7 +403,7 @@ export function generate(input){
   for(let e=0;e<g.edgeCount;e++){
    const a=g.point(g.ea[e]),z=g.point(g.eb[e]);
    const meta=g.emeta[e]||{};
-   if(meta.role==='bridge')continue;
+   if(meta.role==='bridge'||meta.locked_id)continue;
    const cls=meta.kind||(g.eclass[e]>=6?'royal':g.eclass[e]>=5?'main':g.eclass[e]>=4?'town':g.eclass[e]>=2?'local':'trail');
    // On steep ground a lane steeper than 1 in 6 is a flight of steps, and a street the
    // plan laid across the slope says so (cartovox-settlement-terrain.js).
@@ -408,6 +418,7 @@ export function generate(input){
   // owns too.
   const blockBoxes=[...town.blocks.map(x=>x.ring),...town.buildings.map(x=>x.ring)].map(ring=>{const xs=ring.map(q=>q[0]),ys=ring.map(q=>q[1]);return {ring,x0:Math.min(...xs),y0:Math.min(...ys),x1:Math.max(...xs),y1:Math.max(...ys)};});
   for(const spur of town.spurs){
+   if(spur.props?.locked_id)continue;
    if(spur.props?.role==='bridge')continue;
    const lo=[Math.min(spur.a[0],spur.b[0]),Math.min(spur.a[1],spur.b[1])],hi=[Math.max(spur.a[0],spur.b[0]),Math.max(spur.a[1],spur.b[1])];
    const near=blockBoxes.filter(x=>x.x0<=hi[0]&&x.x1>=lo[0]&&x.y0<=hi[1]&&x.y1>=lo[1]).map(x=>x.ring);
@@ -1087,6 +1098,15 @@ export function generate(input){
    }
   }
  }
+ // The local water/props pass must also respect the fixed road corridor. Keep ground
+ // cover semantics, but refuse water laid over a lock rather than moving the street.
+ if(lockedStreets.length){
+  const waterHits=objects.filter(f=>f.properties.kind==='water'&&f.geometry.type==='Polygon'&&!avoidsLockedStreets(f.geometry.coordinates[0],lockedStreets));
+  if(waterHits.length)throw Error('Cannot re-plan with locked streets: a generated water body meets a locked street. Change the water inputs or unlock the street first.');
+  const cover=new Set(['aquifer','woodland','meadow','field','water','bar','plaza','yard']);
+  for(let i=objects.length-1;i>=0;i--){const f=objects[i];if(f.geometry.type==='Polygon'&&!cover.has(f.properties.kind)&&!avoidsLockedStreets(f.geometry.coordinates[0],lockedStreets)){if(f.properties.roof)placed--;objects.splice(i,1);}}
+ }
+ verifyLockedConnections(objects,lockedStreets);
  if(placed<target)warnings.push(`Building target: ${placed} placed out of ${target}; ${target-placed} could not fit.`);
  const water=waterReport(recipe,objects);
  if(water.status==='no-visible-source')warnings.push('No visible water source supports this settlement. Add a river, lake, pond, spring, well or cistern.');

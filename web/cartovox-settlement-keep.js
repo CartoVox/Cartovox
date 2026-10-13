@@ -40,14 +40,20 @@ export function keepLocked(previous,next,options={}){
  const locked=(previous?.features||[]).filter(f=>f.properties?.locked).map(f=>structuredClone(f));
  if(!locked.length)return {scene:next,kept:0,gaveWay:0,lanes:0,unjoined:0};
  const ids=new Set(locked.map(f=>f.id));
+ const reserved=new Set([...ids,...next.features.map(f=>f.id)]);
  let gaveWay=0;
  const features=[];
  for(const f of next.features){
+  // Planner-constrained streets were emitted exactly once by generation.
+  if(locked.some(k=>k.id===f.id&&JSON.stringify(k)===JSON.stringify(f)))continue;
   const kind=f.properties?.kind;
   const yields=!COVER.has(kind)&&!(STANDING_LINES.has(kind)&&f.geometry.type==='LineString');
   if(yields&&locked.some(k=>clashes(f,k))){gaveWay++;continue;}
   // A new feature that happens to share a kept one's name keeps its own.
-  features.push(ids.has(f.id)?{...f,id:`${f.id}~new`.slice(0,160)}:f);
+  if(ids.has(f.id)){
+   let id,suffix=0;do{const tail='~new'+(++suffix===1?'':suffix);id=f.id.slice(0,160-tail.length)+tail;}while(reserved.has(id));
+   reserved.add(id);features.push({...f,id});
+  }else features.push(f);
  }
  const scene={...next,features:[...features,...locked]};
  const lanes=options.reconnect===false?{features:[],unjoined:[]}:reconnectLanes(scene,{idPrefix:'author:kept'});

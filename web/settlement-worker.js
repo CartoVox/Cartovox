@@ -12,7 +12,7 @@ self.onmessage=async event=>{
  try{
   let response;
   switch(request.action){
-   case 'generate':{const candidate=generate(request.recipe);completed=candidate;response=candidate;break;}
+   case 'generate':{if(request.previousScene)validateEditableScene(request.previousScene);const candidate=generate(request.recipe,{previousScene:request.previousScene});completed=candidate;response=candidate;break;}
    case 'edit-scene':{
     const scene=validateEditableScene(request.scene),svg=renderScene(scene),prior=request.metadata||{};
     const water=waterReport(scene.recipe,scene.features),diagnostics=(prior.diagnostics||[]).filter(note=>!String(note).startsWith('Local farmland covers')&&!String(note).startsWith('No visible water source')&&!String(note).startsWith('Estimated groundwater capacity'));

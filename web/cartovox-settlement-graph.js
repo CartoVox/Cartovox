@@ -145,8 +145,9 @@ function planarise(segments,eps){
    const sa=segments[a],sb=segments[b];
    const hit=segmentIntersect(sa.a,sa.b,sb.a,sb.b);
    if(hit.kind==='point'){
-    if(hit.t>eps/dist(sa.a,sa.b)&&hit.t<1-eps/dist(sa.a,sa.b))cuts[a].push(hit.t);
-    if(hit.u>eps/dist(sb.a,sb.b)&&hit.u<1-eps/dist(sb.a,sb.b))cuts[b].push(hit.u);
+    const fixed=sa.props.locked_id||sb.props.locked_id,margin=fixed?1e-7:eps;
+    if(hit.t>margin/dist(sa.a,sa.b)&&hit.t<1-margin/dist(sa.a,sa.b))cuts[a].push(hit.t);
+    if(hit.u>margin/dist(sb.a,sb.b)&&hit.u<1-margin/dist(sb.a,sb.b))cuts[b].push(hit.u);
    }else if(hit.kind==='overlap'&&(hit.span[1]-hit.span[0])*dist(sa.a,sa.b)>1e-6){
     // Collinear overlap: record it so the shorter run can be dropped. Left alone it
     // puts two half-edges at identical angles on one node and the face walk breaks.
@@ -161,7 +162,8 @@ function planarise(segments,eps){
  for(const [a,b] of overlaps){
   if(dropped.has(a)||dropped.has(b))continue;
   const la=dist(segments[a].a,segments[a].b),lb=dist(segments[b].a,segments[b].b);
-  dropped.add(la<lb?a:b)
+  if(segments[a].props.locked_id&&segments[b].props.locked_id)continue;
+  dropped.add(segments[a].props.locked_id?b:segments[b].props.locked_id?a:la<lb?a:b)
  }
  const out=[];
  segments.forEach((s,i)=>{
@@ -172,7 +174,7 @@ function planarise(segments,eps){
    if(t1-t0<1e-9)continue;
    const a=[s.a[0]+(s.b[0]-s.a[0])*t0,s.a[1]+(s.b[1]-s.a[1])*t0];
    const b=[s.a[0]+(s.b[0]-s.a[0])*t1,s.a[1]+(s.b[1]-s.a[1])*t1];
-   if(dist(a,b)<3*eps)continue;
+   if(dist(a,b)<(s.props.locked_id?1e-7:3*eps))continue;
    out.push({a,b,props:s.props});
   }
  });
@@ -184,14 +186,20 @@ function planarise(segments,eps){
  * required, not an optimisation: two points 0.1 m apart either side of a cell
  * boundary would otherwise stay separate and leave the graph non-planar.
  */
-function snapNodes(points,eps){
+function snapNodes(points,eps,fixed=[]){
  const set=new DisjointSet(points.length),buckets=new Map();
  const key=(ix,iy)=>ix+','+iy;
  points.forEach((p,i)=>{
   const ix=Math.floor(p[0]/eps),iy=Math.floor(p[1]/eps);
   for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
    for(const j of buckets.get(key(ix+dx,iy+dy))||[]){
-    if(dist(points[i],points[j])<eps)set.union(i,j);
+    if(dist(points[i],points[j])<eps){
+     // A fixed centreline can acquire junctions, but two distinct points on it
+     // never collapse merely because the town's usual snap radius is larger.
+     const ri=set.find(i),rj=set.find(j),fi=fixed[ri],fj=fixed[rj];
+     if(fi&&fj&&dist(fi,fj)>1e-7)continue;
+     set.union(i,j);if(fi||fj)fixed[set.find(i)]=fi||fj;
+    }
    }
   }
   const k=key(ix,iy);
@@ -207,7 +215,7 @@ function snapNodes(points,eps){
   let sx=0,sy=0;
   for(const i of members){sx+=points[i][0];sy+=points[i][1];}
   const id=centres.length;
-  centres.push([sx/members.length,sy/members.length]);
+  centres.push(fixed[set.find(members[0])]||[sx/members.length,sy/members.length]);
   for(const i of members)nodeOf[i]=id;
  }
  return {nodeOf,centres};
@@ -235,9 +243,9 @@ export function buildStreetGraph(polylines,options={}){
  let pieces=segments,graph=null;
  for(let pass=0;pass<3;pass++){
   pieces=planarise(pieces,eps)
-  const ends=[];
-  for(const p of pieces){ends.push(p.a,p.b);}
-  const {nodeOf,centres}=snapNodes(ends,eps);
+  const ends=[],fixed=[];
+  for(const p of pieces){ends.push(p.a,p.b);fixed.push(p.props.locked_id?p.a:null,p.props.locked_id?p.b:null);}
+  const {nodeOf,centres}=snapNodes(ends,eps,fixed);
   graph=new PlanarGraph();
   for(const c of centres)graph.addNode(c[0],c[1]);
   const seen=new Set();
@@ -300,7 +308,7 @@ function mergeShallowAngles(graph,degrees){
    // Where a street meets a quay or a bridge at a shallow angle both are kept: dropping
    // the quay opens every block along the water, and dropping the street cuts the town
    // off from its waterside (and from its bridge).
-   const fixed=h=>['quay','bridge'].includes(graph.emeta[h>>>1]?.role);
+   const fixed=h=>graph.emeta[h>>>1]?.locked_id||['quay','bridge'].includes(graph.emeta[h>>>1]?.role);
    if(fixed(ha)||fixed(hb))continue;
    drop.add(la<lb?ha>>>1:hb>>>1);
   }

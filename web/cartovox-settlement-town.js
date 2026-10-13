@@ -6,6 +6,7 @@
  * a fixed radius formula cannot serve both. Instead the town is built, counted, and
  * rebuilt at a corrected radius until it carries the housing its population needs.
  */
+import {constrainStreetPlan,avoidsLockedStreets,verifyLockedGraph,streetWidth} from './cartovox-settlement-locked-streets.js';
 import {streams} from './cartovox-settlement-rng.js';
 import {area, centroid, dist, bbox, pointInRing} from './cartovox-settlement-geom.js';
 import {planSeed, chooseArchetype, approachLines, ARCHETYPES} from './cartovox-settlement-plan.js';
@@ -69,6 +70,7 @@ function attempt(archetype,radius,seed,context){
  const wetRings=[...(site?.bodies||[]).map(body=>body.corridor||body.ring).filter(Boolean),...obstacles];
  let fitted=null;
  if(wetRings.length){fitted=fitPlanToWater(planLines,site,{radius,population:context.population,obstacles,toward:anchors.find(a=>a.kind==='market'||a.kind==='green')?.pt||[0,0]});planLines=fitted.lines;}
+ planLines=constrainStreetPlan(planLines,context.lockedStreets,wetRings,radius);
  let graph=buildStreetGraph(planLines);
  if(fitted){const middle=anchors.find(a=>a.kind==='market'||a.kind==='green')?.pt||[0,0],home=wetRings.some(r=>pointInRing(middle,r))?[0,0]:middle;graph=keepComponentNear(graph,home);
   // A town built on one bank of a river has, across its bridge, a bridgehead suburb and
@@ -89,7 +91,9 @@ function attempt(archetype,radius,seed,context){
  const skip=wetRings.length?face=>isWetFace(face.ring,wetRings):null;
  const {faces,diagnostics}=densifyBlocks(graph,context.targetBlockArea??1700,s.stream('street.densify'),9,{skip});
  markSteppedLanes(graph,ground);
- const {blocks}=buildBlocks(graph,faces,{skip});
+ const built=buildBlocks(graph,faces,{skip});
+ // Dangling fixed streets have no face boundary; reserve their full width as well.
+ const blocks=context.lockedStreets.length?built.blocks.filter(b=>avoidsLockedStreets(b.ring,context.lockedStreets)):built.blocks;
  const shorePoints=(fitted?.shore||[]).flat();
  assignWards(blocks,{population:context.population,anchors,water:shorePoints,slumShare:context.slumShare,districts:context.districts,temple:context.temple});
  const wards=context.wards;
@@ -99,7 +103,8 @@ function attempt(archetype,radius,seed,context){
  const lots=blocks.flatMap(b=>subdivideBlock(b,s,{wards,dense}));
  // A church's length from the place it serves: a chapel of twenty metres in a hamlet, a
  // parish church of forty in a market town, a great church of a hundred in a capital.
- const buildings=buildingsFor(lots,s,{wards,maxAspect:archetype==='boroughs'?3.1:undefined,churchLength:Math.max(18,Math.min(105,12+.85*Math.sqrt(context.population||400)))});
+ let buildings=buildingsFor(lots,s,{wards,maxAspect:archetype==='boroughs'?3.1:undefined,churchLength:Math.max(18,Math.min(105,12+.85*Math.sqrt(context.population||400)))});
+ if(context.lockedStreets.length)buildings=buildings.filter(b=>avoidsLockedStreets(b.ring,context.lockedStreets));
  return {graph,blocks,lots,buildings,spurs:pruned.spurs,bridges,shore:fitted?.shore||[],site,anchors,axis,faces,diagnostics};
 }
 
@@ -132,6 +137,7 @@ export function planTown(recipe,options={}){
   axis:options.axis,
   site:options.site||null,
   obstacles:options.obstacles||[],
+  lockedStreets:options.lockedStreets||[],
   lots:target,
   stretch:options.stretch||null,
   // A town asked for no temple has no churchyard block for one (a village always has its church).
@@ -165,20 +171,25 @@ export function planTown(recipe,options={}){
   return n;
  };
  const inBand=n=>n>=target*.85&&n<=target*1.2;
- let radius=pinned??Math.max(70,Math.sqrt(target)*(village?10:9));
+ // A locked street fixes part of the town's footprint. The calibration may grow
+ // around it, but cannot start or shrink to a town that excludes that footprint.
+ const minimumRadius=context.lockedStreets.length?context.lockedStreets.reduce((reach,f)=>f.geometry.coordinates.reduce((r,p)=>Math.max(r,Math.hypot(...p)+streetWidth(f)/2),reach),50):0;
+ if(context.lockedStreets.length&&minimumRadius>6000)throw Error('Cannot re-plan with locked streets: the fixed street footprint exceeds the planner\'s 6,000 metre radius limit. Unlock or shorten the street first.');
+ let radius=pinned??Math.max(70,minimumRadius,Math.sqrt(target)*(village?10:9));
  let n=measure(radius);
  if(pinned){best.radius=pinned;best.archetype=archetype;best.target=target;best.calibration=trace;best.village=village;best.plan=plan;
   const pinnedLots=best.buildings.length;
   best.band=pinnedLots<=1200?'full':pinnedLots<=2500?'courses':pinnedLots<=9000?'plain':'massed';
   best.notes=[];best.hillRadius=hillFor(pinned);
-  const fixedPts=best.buildings.flatMap(x=>x.ring).concat(best.blocks.flatMap(x=>x.ring));
+  const fixedPts=best.buildings.flatMap(x=>x.ring).concat(best.blocks.flatMap(x=>x.ring),context.lockedStreets.flatMap(f=>f.geometry.coordinates));
   best.extent=fixedPts.length?bbox(fixedPts):{x0:-pinned,y0:-pinned,x1:pinned,y1:pinned,w:pinned*2,h:pinned*2};
   best.builtRadius=fixedPts.length?Math.max(Math.abs(best.extent.x0),Math.abs(best.extent.x1),Math.abs(best.extent.y0),Math.abs(best.extent.y1)):pinned;
+  verifyLockedGraph(best.graph,best.spurs,context.lockedStreets);
   return best;}
  // A plan can collapse at an unlucky axis and yield nothing at all. Try other radii,
  // then other archetypes, rather than returning an empty settlement.
  if(n===0){
-  for(const factor of [1.6,.6,2.4]){n=measure(radius*factor);if(n>0){radius*=factor;break;}}
+  for(const factor of [1.6,.6,2.4]){n=measure(Math.max(minimumRadius,radius*factor));if(n>0){radius=Math.max(minimumRadius,radius*factor);break;}}
  }
  if(n===0){
   for(const alt of ARCHETYPES){
@@ -195,7 +206,7 @@ export function planTown(recipe,options={}){
    // more time would step the bracket past the answer entirely.
    for(let i=0;i<6;i++){lo=hi;loN=hiN;hi=Math.min(6000,hi*1.4);hiN=measure(hi);if(hiN>=target)break;}
   }else{
-   for(let i=0;i<6;i++){hi=lo;hiN=loN;lo=Math.max(50,lo/1.4);loN=measure(lo);if(loN<=target)break;}
+   for(let i=0;i<6;i++){hi=lo;hiN=loN;lo=Math.max(50,minimumRadius,lo/1.4);loN=measure(lo);if(loN<=target)break;}
   }
   for(let i=0;i<5&&hi-lo>3;i++){
    if(inBand(best.buildings.length))break;
@@ -213,7 +224,7 @@ export function planTown(recipe,options={}){
   let rescued=null;
   for(const alt of ['crossroads','radial','green','organic']){
    if(alt===asked)continue;
-   const trial=attempt(alt,Math.max(70,Math.sqrt(target)*(village?10:9)),seed,context);
+   const trial=attempt(alt,Math.max(70,minimumRadius,Math.sqrt(target)*(village?10:9)),seed,context);
    trace.push({radius:Math.round(radius),buildings:trial.buildings.length,archetype:alt});
    if(trial.buildings.length>best.buildings.length*1.5){rescued={result:trial,alt};break;}
   }
@@ -245,11 +256,12 @@ export function planTown(recipe,options={}){
  best.calibration=trace;
  best.village=village;
  best.plan=plan;
- const pts=best.buildings.flatMap(x=>x.ring).concat(best.blocks.flatMap(x=>x.ring));
+ const pts=best.buildings.flatMap(x=>x.ring).concat(best.blocks.flatMap(x=>x.ring),context.lockedStreets.flatMap(f=>f.geometry.coordinates));
  best.extent=pts.length?bbox(pts):{x0:-best.radius,y0:-best.radius,x1:best.radius,y1:best.radius,w:best.radius*2,h:best.radius*2};
  best.builtRadius=pts.length?Math.max(
   Math.abs(best.extent.x0),Math.abs(best.extent.x1),Math.abs(best.extent.y0),Math.abs(best.extent.y1)
  ):best.radius;
+ verifyLockedGraph(best.graph,best.spurs,context.lockedStreets);
  return best;
 }
 
