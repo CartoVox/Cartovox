@@ -313,6 +313,9 @@ KML deposits passed 58 focused checks and three actual browser downloads,
 retaining saved-source hashes and the existing model's point identities,
 coordinates and metadata. Independent review corrected style ordering before
 the final gate. Actual XML download validation is not native GIS qualification.
+The central contract/API/feature/theme/settings gate passed 359 checks after
+two curve-control margins adopted the existing spacing token. Initial and
+final receipts are retained; layout dimensions and editing behavior are intact.
 
 The 13 October implementation batch passed 567 focused regression checks,
 plus three real-browser sailing-chart journeys at desktop, laptop and phone

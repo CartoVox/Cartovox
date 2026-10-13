@@ -10965,9 +10965,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 
 #render-object-canvas { display: block; width: 100%; aspect-ratio: 2; border: 1px solid var(--line); border-radius: 0; touch-action: none; user-select: none; }
 #render-object-fields { border: 0; padding: 10px 0; margin: 0; min-width: 0; }
-.render-curve-handle-fields { min-width: 0; border: 0; margin: 8px 0; padding: 0; }
+.render-curve-handle-fields { min-width: 0; border: 0; margin: var(--space-2) 0; padding: 0; }
 .render-curve-handle-fields legend { font-size: var(--text-sm); margin-bottom: 6px; }
-.render-curve-handle-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; margin-bottom: 8px; }
+.render-curve-handle-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; margin-bottom: var(--space-2); }
 .render-curve-handle-pair label { display: flex; flex-direction: column; min-width: 0; }
 .render-curve-handle-pair input { width: 100%; min-width: 0; }
 .render-curve-handle-pair button { grid-column: 1 / -1; justify-self: start; }
