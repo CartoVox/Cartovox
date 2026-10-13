@@ -786,22 +786,26 @@ def list_book_text(world_dir: str, book: Any) -> dict[str, Any]:
     the client keep a per-chapter cache and re-measure only what changed.
     """
     book_dir = _book_dir(world_dir, book)
-    manifest = _load_manifest(book_dir)
+    manifest = _load_manifest(book_dir, include_missing=True)
     chapters = []
     for row in manifest["chapters"]:
         path = os.path.join(book_dir, row["file"] + ".md")
         try:
             text = _read_text(path)
-        except OSError:
-            text = ""
+        except OSError as exc:
+            raise ManuscriptError(f"Chapter {row['title']} could not be read for Insights") from exc
         # Only a scene's id and point of view: enough for Insights to measure
         # the book per viewpoint, without sending every scene's notes along.
         scenes = [{"id": scene["id"], "pov": scene["pov"]} for scene in (row.get("scenes") or [])
                   if isinstance(scene, dict) and scene.get("id") and str(scene.get("pov") or "").strip()]
         chapters.append({"file": row["file"], "title": row["title"], "status": row["status"],
                          "version": _version(text), "markdown": text, "scenes": scenes})
+    metadata = {"title": manifest["title"], "dialogue_quotes": manifest["style"].get("dialogue_quotes", "auto"),
+                "chapters": [{key: chapter[key] for key in ("file", "title", "status", "scenes")}
+                             for chapter in chapters]}
     return {"schema_version": SCHEMA_VERSION, "book": os.path.basename(book_dir),
-            "title": manifest["title"], "chapters": chapters}
+            "title": manifest["title"], "chapters": chapters,
+            "metadata_version": _version(json.dumps(metadata, ensure_ascii=False, sort_keys=True))}
 
 
 REPORT_DIR = os.path.join("renders", "manuscript")
@@ -840,8 +844,21 @@ def save_report(world_dir: str, book: Any, report: Any) -> dict[str, Any]:
         cleaned[name] = text
     if total > MAX_REPORT_BYTES:
         raise ManuscriptError("The report is too large to save")
+    report_data = report.get("data")
+    xlsx = None
+    if isinstance(report_data, Mapping) and "context" in report_data:
+        from .insights_xlsx import validate_sources, report_workbook
+        if report_data.get("scope") != scope:
+            raise ManuscriptError("The Insights report scope does not match")
+        validate_sources(world_dir, book, report_data)
+        xlsx = report_workbook(report_data)
     stamp = _stamp().split(".")[0]
     folder = os.path.join(world_dir, REPORT_DIR, os.path.basename(book_dir), f"insights-{scope}-{stamp}")
+    # Reports saved in the same second are separate snapshots.
+    suffix = 2
+    while os.path.exists(folder):
+        folder = os.path.join(world_dir, REPORT_DIR, os.path.basename(book_dir), f"insights-{scope}-{stamp}-{suffix}")
+        suffix += 1
     root = os.path.realpath(os.path.join(world_dir, REPORT_DIR))
     if not _inside(root, os.path.realpath(folder)):
         raise ManuscriptError("Report folder is outside the world")
@@ -854,7 +871,7 @@ def save_report(world_dir: str, book: Any, report: Any) -> dict[str, Any]:
     tables = (report.get("data") or {}).get("tables") if isinstance(report.get("data"), Mapping) else None
     if isinstance(tables, Mapping) and tables:
         from .report_files import workbook
-        data = workbook((str(name), [list(row) for row in rows if isinstance(row, (list, tuple))])
+        data = xlsx if xlsx is not None else workbook((str(name), [list(row) for row in rows if isinstance(row, (list, tuple))])
                         for name, rows in tables.items() if isinstance(rows, (list, tuple)))
         target = os.path.join(folder, "report.xlsx")
         with open(target + ".tmp", "wb") as handle:

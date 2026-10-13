@@ -310,6 +310,7 @@
       insightsScope2: 'manuscript-insights-scope-view',
       insightsInfo: 'manuscript-insights-info',
       insightsSave: 'manuscript-insights-save',
+      insightsXlsx: 'manuscript-insights-xlsx',
       insightsBody2: 'manuscript-insights-view',
       lensMenu: 'manuscript-lens-menu',
       sceneForm: 'manuscript-scene-form',

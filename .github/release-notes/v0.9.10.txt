@@ -92,6 +92,13 @@ This note grows as the work lands.
 
 ## Authoring
 
+- **Download Insights as a spreadsheet.** **Export .xlsx** saves and downloads
+  the current Chapter, Book or Series report after flushing your writing.
+  Sheets keep the report's context, source versions, numeric counts and literal
+  authored text, including Unicode. Missing or changed source chapters stop
+  the export. Reports retain the analysis engine's labelled ranking/preview
+  limits; empty readability is unavailable. Existing report companions and book
+  exports stay available.
 - **Give any town its own specialty.** In **Lore editor → Markets**, choose
   a named town and write its specialty and description, or restore its generated
   suggestion. Authored specialties appear separately in dossiers and the vault;
@@ -318,6 +325,11 @@ Three original market journeys fail on the exact baseline because their fixture
 has no saved markets; the same strict journey passes with that prerequisite
 prepared. Both receipts are retained. Existing whole-document save semantics
 remain; no numerical economy model changes.
+Insights XLSX passed 105 focused checks and nine real downloads across three
+viewports, with ZIP/XML/openpyxl readback and unchanged durable source hashes.
+Final parent validation passed 55 source and 51 controller checks and repeated
+all nine downloads after one consistent source snapshot guard. Native Excel/
+LibreOffice and installer qualification remain open.
 
 The eighth batch's recorded removed-place advisory passed 98 focused checks
 and three actual browser layouts, including Accept/Restore, canon disposition,

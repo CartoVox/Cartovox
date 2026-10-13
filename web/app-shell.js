@@ -209,8 +209,13 @@
             throw new Error(reason || `The server answered ${response.status}.`);
           }
           const disposition = response.headers?.get?.('Content-Disposition') || '';
-          const named = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
-          if (named) filename = decodeURIComponent(named[1]);
+          const extended = /(?:^|;)\s*filename\*=UTF-8''([^;]+)/i.exec(disposition);
+          const named = /(?:^|;)\s*filename="([^"]+)"|(?:^|;)\s*filename=([^;]+)/i.exec(disposition);
+          if (named) filename = (named[1] || named[2]).trim();
+          if (extended) {
+            try { filename = decodeURIComponent(extended[1].trim()); }
+            catch (_) { /* retain the legacy filename if the extended value is damaged */ }
+          }
           const href = URL.createObjectURL(await response.blob());
           const link = document.createElement('a');
           link.href = href;

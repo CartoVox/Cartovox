@@ -95,6 +95,7 @@
     let chapterSequence = 0;
     let worker = null;
     let workerSequence = 0;
+    let reportBusy = false;
     const pending = new Map();
     const cache = new Map();
 
@@ -272,7 +273,7 @@
       const speakers = (view.gazetteer?.entries || []).filter(entry => entry.kind === 'characters')
         .map(entry => [String(entry.name || ''), ...(entry.aliases || [])]).filter(row => row[0]);
       const options = { names, dialogue, speakers,
-        key: `${dialogue}|${names.length}|${names.slice(0, 3).join('|')}|${speakers.map(row => row.join('/')).join(';')}` };
+        key: JSON.stringify([dialogue, names, speakers]) };
       optionsMemo = { gazetteer: view.gazetteer, targets: view.linkTargets, dialogue, options };
       return options;
     }
@@ -354,7 +355,8 @@
       const title = view.chapter?.title || 'Chapter';
       return {
         scope: 'chapter', title, summary: Prose.summarize(result, summaryOptions()), result,
-        columns: [], chapters: [{ file: view.chapter?.chapter, title, result }],
+        columns: [], chapters: [{ file: view.chapter?.chapter, title, result,
+          book: view.bookId, bookTitle: currentBook()?.title, version: view.version, status: view.chapter?.status }],
       };
     }
 
@@ -426,7 +428,8 @@
       for (const row of rows) {
         const key = `${worldId}/${book.id}/${row.file}`;
         const hit = cache.get(key);
-        if (hit && hit.version === row.version && hit.options === options.key) continue;
+        if (hit && hit.version === row.version && hit.options === options.key
+            && hit.metadataVersion === listing.body.metadata_version) continue;
         todo.push({ key, markdown: row.markdown, version: row.version });
         for (const scene of viewpoints(row)) {
           todo.push({ key: `${key}#${scene.id}`, markdown: row.markdown.slice(scene.start, scene.end), version: row.version });
@@ -435,17 +438,21 @@
       if (todo.length) {
         const results = await analyzeMany(todo, options);
         for (const item of todo) {
-          if (results[item.key]) cache.set(item.key, { version: item.version, options: options.key, result: results[item.key] });
+          if (results[item.key]) cache.set(item.key, { version: item.version, options: options.key,
+            metadataVersion: listing.body.metadata_version, result: results[item.key] });
         }
       }
-      return rows.map(row => ({
+      const measuredRows = rows.map(row => ({
         file: row.file, title: row.title, status: row.status,
+        version: listing.body.chapters.find(source => source.file === row.file)?.version,
         result: cache.get(`${worldId}/${book.id}/${row.file}`)?.result || Prose.analyze('', options),
         viewpoints: viewpoints(row).map(scene => ({
           pov: scene.pov.trim(),
           result: cache.get(`${worldId}/${book.id}/${row.file}#${scene.id}`)?.result,
         })).filter(entry => entry.result),
       }));
+      measuredRows.metadataVersion = listing.body.metadata_version;
+      return measuredRows;
     }
 
 
@@ -480,7 +487,8 @@
           const rows = await bookResults(book, options);
           if (sequence !== scopeSequence) return null;
           const result = Prose.merge(rows.map(row => row.result));
-          columns.push({ id: book.id, title: book.title, result, summary: Prose.summarize(result, summaryOptions()) });
+          columns.push({ id: book.id, title: book.title, result, metadataVersion: rows.metadataVersion,
+            summary: Prose.summarize(result, summaryOptions()) });
           for (const row of rows) chapters.push({ ...row, book: book.id, bookTitle: book.title });
         }
         const result = Prose.merge(columns.map(column => column.result));
@@ -489,6 +497,7 @@
           summary: Prose.summarize(result, summaryOptions()), result,
           columns: scope === 'series' ? columns : [], chapters,
           viewpoints: viewpointRows(chapters),
+          bookVersions: columns.map(column => ({ book: column.id, version: column.metadataVersion })),
         };
       } catch (error) {
         if (sequence !== scopeSequence) return null;
@@ -559,6 +568,14 @@
 
     function columnHeads(data) {
       return (data.columns || []).map(column => column.title);
+    }
+
+    function wordColumnCount(word, column) {
+      return Object.keys(word.forms).reduce((sum, form) => sum + (column.result.vocab[form] || 0), 0);
+    }
+
+    function nameColumnCount(name, column) {
+      return column.result.names[name] ?? column.result.vocab[name] ?? 0;
     }
 
     function overviewHtml(data, compact) {
@@ -663,7 +680,7 @@
       const limit = compact ? 12 : 40;
       const heads = columnHeads(data);
       const rows = data.summary.reused.slice(0, limit).map((row, index) => [index + 1, row.label, row.count, num(row.per1000, 1),
-        ...(data.columns || []).map(column => (column.summary.reused.find(item => item.lemma === row.lemma) || {}).count || 0)]);
+        ...(data.columns || []).map(column => wordColumnCount(row, column))]);
       const controls = compact ? '' : `<div class="ms-insights-controls">
         <label><input type="checkbox" id="manuscript-insights-stop"${view.insightsStopWords ? ' checked' : ''}> Show grammatical words</label>
         <label>Ignore <input type="text" id="manuscript-insights-ignore" value="${escapeHtml(view.insightsIgnore)}" placeholder="words to leave out, comma separated"></label>
@@ -716,7 +733,7 @@
         width: 620, title: 'Dialogue tag frequency', id: `ms-tags-${data.scope}`,
       });
       const body = rows.map((row, index) => [index + 1, row.tag, row.count, `${num(row.share, 2)}%`,
-        ...(data.columns || []).map(column => (column.summary.tags.find(item => item.tag === row.tag) || {}).count || 0)]);
+        ...(data.columns || []).map(column => column.result.tags[row.tag] || 0)]);
       let extras = '';
       if (!compact) {
         if (data.summary.tagAdverbs.length) extras += `<h4>Tags with adverbs</h4>${table(['Tag', 'Count'], data.summary.tagAdverbs.map(row => [row.key, row.count]))}`;
@@ -729,9 +746,9 @@
       const limit = compact ? 10 : 40;
       const heads = columnHeads(data);
       const named = data.summary.names.slice(0, limit).map(row => [row.key, row.count,
-        ...(data.columns || []).map(column => (column.summary.names.find(item => item.key === row.key) || {}).count || 0)]);
+        ...(data.columns || []).map(column => nameColumnCount(row.key, column))]);
       const unknown = data.summary.properNouns.filter(row => !data.summary.names.some(name => name.key.toLowerCase() === row.key)).slice(0, limit);
-      const others = unknown.map(row => [row.key, row.count, ...(data.columns || []).map(column => (column.summary.properNouns.find(item => item.key === row.key) || {}).count || 0)]);
+      const others = unknown.map(row => [row.key, row.count, ...(data.columns || []).map(column => nameColumnCount(row.key, column))]);
       const actions = compact || !unknown.length ? '' : `<div class="ms-insights-controls ms-character-actions">${unknown.slice(0, 20).map(row =>
         `<button type="button" class="btn btn-ghost btn-sm" data-create-character="${escapeHtml(row.key)}" title="Make a character page so the world knows this name">＋ ${escapeHtml(row.key)}</button>`).join('')}</div>`;
       return `<h4>World names</h4>${table(['Name', 'Mentions', ...heads], named)}`
@@ -804,9 +821,11 @@
       const info = el(ids.insightsInfo);
       const scopeBox = el(ids.insightsScope2);
       const save = el(ids.insightsSave);
+      const xlsx = el(ids.insightsXlsx);
       if (scopeBox) setHtml(scopeBox, scopeButtons(view.insightsScope));
       const data = scopeData && scopeData.scope === view.insightsScope ? scopeData : null;
-      if (save) save.disabled = !data || view.insightsBusy;
+      if (save) save.disabled = !data || view.insightsBusy || reportBusy;
+      if (xlsx) xlsx.disabled = !data || view.insightsBusy || reportBusy;
       if (info) {
         info.textContent = view.insightsBusy ? 'Measuring…' : view.insightsError ? view.insightsError
           : data ? `${data.title} · ${formatWords(data.summary.overview.words)} · ${num(data.summary.overview.sentences)} sentences`
@@ -850,39 +869,134 @@
 
     function reportFiles(data) {
       const tables = Prose.reportTables(data.summary, data.columns || []);
+      const columns = data.columns || [];
+      // A per-book ranked list is truncated. Read the measured maps for
+      // this scope's selected rows so a lower-ranked occurrence stays real.
+      data.summary.reused.forEach((word, index) => {
+        columns.forEach((column, c) => {
+          tables['03 reused words'][index + 1][c + 5] = wordColumnCount(word, column);
+        });
+      });
+      data.summary.tags.forEach((tag, index) => {
+        columns.forEach((column, c) => { tables['05 dialogue tags'][index + 1][c + 4] = column.result.tags[tag.tag] || 0; });
+      });
+      for (const row of tables['06 names'].slice(1)) {
+        columns.forEach((column, c) => { row[c + 2] = nameColumnCount(row[0], column); });
+      }
+      tables['01 corpus metrics'] = [['Metric', 'Value', ...columns.map(column => column.title)],
+        ...Object.entries(data.summary.overview).filter(([key]) => key !== 'longest')
+          .map(([key, value]) => [key, value, ...columns.map(column => column.summary.overview[key])])];
+      // The engine uses zero placeholders for unmeasurable readability;
+      // report those explicitly so a blank chapter does not imply grade 0.
+      for (const row of tables['11 readability'].slice(1)) {
+        if (!data.summary.readability.measurable) row[1] = 'Unavailable (no prose sentences)';
+        columns.forEach((column, index) => {
+          if (!column.summary.readability.measurable) row[index + 2] = 'Unavailable (no prose sentences)';
+        });
+      }
       if ((data.viewpoints || []).length) {
-        tables['14 points of view'] = [['Point of view', 'Scenes', 'Words', 'Dialogue %', 'Words per sentence'],
-          ...data.viewpoints.map(row => [row.pov, row.scenes, row.words, row.dialogue, row.sentence])];
+        const total = data.viewpoints.reduce((sum, row) => sum + row.words, 0) || 1;
+        tables['14 points of view'] = [['Point of view', 'Scenes', 'Words', 'Share %', 'Dialogue %', 'Words per sentence'],
+          ...data.viewpoints.map(row => [row.pov, row.scenes, row.words,
+            Math.round(row.words / total * 1000) / 10, row.dialogue, row.sentence])];
       }
       if ((data.summary.speakers || []).length) {
         tables['15 speakers'] = [['Speaker', 'Lines', 'Words', '% of dialogue'],
           ...data.summary.speakers.map(row => [row.name, row.lines, row.words, row.share])];
       }
+      tables['16 chapters'] = [['Book', 'Chapter', 'Words', 'Sentences', 'Dialogue %', 'Status',
+        'Reading ease', 'Reading ease band', 'Flesch-Kincaid grade', 'ARI', 'Passive %'],
+        ...(data.chapters || []).map(chapter => {
+          const summary = Prose.summarize(chapter.result, summaryOptions());
+          const read = summary.readability;
+          const value = key => read.measurable ? read[key] : 'Unavailable (no prose sentences)';
+          return [chapter.bookTitle || currentBook()?.title || '', chapter.title,
+            summary.overview.words, summary.overview.sentences, summary.dialogue.share, chapter.status || '',
+            value('ease'), value('easeBand'), value('grade'), value('ari'), summary.passive.share];
+        })];
+      tables['17 tag adverbs'] = [['Tag', 'Count'], ...data.summary.tagAdverbs.map(row => [row.key, row.count])];
+      tables['18 possible dialogue tags'] = [['Word', 'Count'], ...data.summary.candidates.map(row => [row.key, row.count])];
+      tables['19 longest sentences'] = [['Sentence preview (up to 400 characters)', 'Words'],
+        ...(data.summary.overview.longest?.words
+          ? [[data.summary.overview.longest.text, data.summary.overview.longest.words]] : [])];
+      tables['21 chapter sentence length'] = [['Book', 'Chapter', 'Tier', 'Sentence count', '% of chapter sentences'],
+        ...(data.chapters || []).flatMap(chapter => Prose.summarize(chapter.result, summaryOptions()).tiers.map(tier =>
+          [chapter.bookTitle || currentBook()?.title || '', chapter.title, tier.label, tier.count, tier.share]))];
       const files = {};
       for (const [name, rows] of Object.entries(tables)) files[`${name}.csv`] = Prose.csv(rows);
       files['report.md'] = Prose.reportMarkdown(`${data.title} — prose insights`, tables);
       return { tables, files };
     }
 
-    async function saveInsightsReport() {
-      const data = scopeData && scopeData.scope === view.insightsScope ? scopeData : null;
+    function reportIdentity() {
+      return JSON.stringify([view.worldId, view.bookId, view.chapter?.chapter, view.text,
+        view.insightsScope, view.insightsStopWords, view.insightsIgnore, analysisOptions().key,
+        (view.manuscript?.books || []).map(book => book.id).sort()]);
+    }
+
+    async function saveInsightsReport({ download = false } = {}) {
       const book = currentBook();
-      if (!data || !book) return null;
-      const { tables, files } = reportFiles(data);
-      const result = await trackWork(() => runCommand({
-        action: 'save_report', book: book.id,
-        report: {
-          scope: data.scope, files,
-          data: { scope: data.scope, title: data.title, generated_at: Math.floor(Date.now() / 1000),
-                  overview: data.summary.overview, tables, books: (data.columns || []).map(column => column.title) },
-        },
-      }), { control: el(ids.insightsSave), working: 'Saving…',
-            notice: { title: 'Still saving the Insights report',
-                      detail: 'The tables are being written beside the book\'s exports.' } });
-      if (!result?.report) return null;
-      announceInteraction('completed', 'Insights report saved',
-        `${result.report.files.length} files under ${result.report.path} in the world folder.`);
-      return result.report;
+      if (!book || reportBusy) return null;
+      const worldId = view.worldId;
+      const scope = view.insightsScope;
+      const identity = reportIdentity();
+      reportBusy = true;
+      renderInsightsView();
+      try {
+        if (!await flush() || reportIdentity() !== identity) return null;
+        // Book/series results may have outlived edits to another chapter.
+        // Remeasure from saved versions, then hold this exact snapshot.
+        const data = await measureScope(scope);
+        if (!data || reportIdentity() !== identity || (scope === 'chapter' && chapterText !== view.text)) return null;
+        const context = { schema_version: 1, book: book.id, scope,
+          chapter: scope === 'chapter' ? view.chapter?.chapter : null,
+          books: scope === 'series' ? (view.manuscript?.books || []).map(row => row.id).sort() : [book.id],
+          filters: { include_stop_words: Boolean(view.insightsStopWords), ignored_words: ignoreList(), limit: 40 },
+          dialogue_style: dialogueStyle(), analysis: 'CartoVox browser prose analysis; heuristic readability and passive voice',
+          book_versions: data.bookVersions || [],
+          sources: data.chapters.map(chapter => ({ book: chapter.book || book.id,
+            chapter: chapter.file, title: chapter.title, version: chapter.version })) };
+        const { tables, files } = reportFiles(data);
+        const generatedAt = Math.floor(Date.now() / 1000);
+        tables['00 report context'] = [['Field', 'Value'], ['Scope', scope], ['Title', data.title],
+          ['Book', book.id], ['Generated UTC', new Date(generatedAt * 1000).toISOString()],
+          ['Include stop words', context.filters.include_stop_words ? 'Yes' : 'No'],
+          ['Ignored words', context.filters.ignored_words.join(', ')], ['Ranked table limit', 40],
+          ['Dialogue style', context.dialogue_style], ['Analysis', context.analysis],
+          ['Unavailable values', 'Unavailable means a value cannot be measured; readability needs prose sentences.'],
+          ['Percentages', 'Values are percentage points (0–100), not spreadsheet fractions.']];
+        tables['20 source versions'] = [['Book', 'Chapter', 'Title', 'Source version (SHA-256 prefix)'],
+          ...context.sources.map(source => [source.book, source.chapter, source.title, source.version]),
+          ...context.book_versions.map(source => [source.book, 'manuscript.json', 'Book metadata', source.version])];
+        // Rebuild text companions after adding provenance tables.
+        for (const [name, rows] of Object.entries(tables)) files[`${name}.csv`] = Prose.csv(rows);
+        files['report.md'] = Prose.reportMarkdown(`${data.title} — prose insights`, tables);
+        const result = await trackWork(() => runCommand({
+          action: 'save_report', book: book.id,
+          report: {
+            scope: data.scope, files,
+            data: { scope: data.scope, title: data.title, generated_at: generatedAt,
+                    context, overview: data.summary.overview, tables, books: (data.columns || []).map(column => column.title) },
+          },
+        }), { control: el(download ? ids.insightsXlsx : ids.insightsSave), working: download ? 'Exporting…' : 'Saving…',
+              notice: { title: 'Still saving the Insights report',
+                        detail: 'The tables are being written beside the book\'s exports.' } });
+        if (!result?.report) return null;
+        if (download && reportIdentity() === identity && result.report.files.includes('report.xlsx')) {
+          deps.openExternal(manuscriptUrl(worldId, '/export', {
+            book: book.id, format: 'insights-xlsx', report: result.report.path,
+          }), '_blank');
+        }
+        announceInteraction('completed', 'Insights report saved',
+          `${result.report.files.length} files under ${result.report.path} in the world folder.`);
+        return result.report;
+      } catch (error) {
+        announceInteraction('unavailable', 'Insights export could not be saved', error.message || 'Measure and try again.');
+        return null;
+      } finally {
+        reportBusy = false;
+        renderInsightsView();
+      }
     }
 
     // ------------------------------------------------------------------
@@ -893,6 +1007,7 @@
       listen(el(ids.insightsToggle), 'click', () => { setInsightsOpen(!view.insightsOpen); });
       listen(el(ids.insightsClose), 'click', () => { setInsightsOpen(false); });
       listen(el(ids.insightsSave), 'click', () => { saveInsightsReport(); });
+      listen(el(ids.insightsXlsx), 'click', () => { saveInsightsReport({ download: true }); });
       for (const id of [ids.insightsScope, ids.insightsScope2]) {
         listen(el(id), 'click', event => {
           const button = event?.target?.closest?.('[data-insights-scope]');

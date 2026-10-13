@@ -25,10 +25,10 @@ from typing import Any, Iterable, Mapping, Sequence
 from .base import NOVELS_DIR
 
 REPORT_DIR = os.path.join("renders", "manuscript")
-_FOLDER_RE = re.compile(r"^insights-(chapter|book|series)-(\d{8}T\d{6})$")
+_FOLDER_RE = re.compile(r"^insights-(chapter|book|series)-(\d{8}T\d{6})(?:-(\d+))?$")
 _SHEET_BAD = re.compile(r"[\[\]:*?/\\]")
 _NUMBER_RE = re.compile(r"^-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$")
-_ILLEGAL_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+_ILLEGAL_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
 def _world_dir_of(book_dir: str) -> str:
@@ -53,10 +53,10 @@ def latest_report(book_dir: str) -> dict[str, Any] | None:
     for name in names:
         match = _FOLDER_RE.match(name)
         if match and os.path.isfile(os.path.join(folder, name, "report.json")):
-            found.append((match.group(1) == "book", match.group(2), match.group(1), name))
+            found.append((match.group(1) == "book", match.group(2), int(match.group(3) or 1), match.group(1), name))
     if not found:
         return None
-    _book, stamp, scope, name = max(found)
+    _book, stamp, _sequence, scope, name = max(found)
     return {"path": "/".join([REPORT_DIR.replace(os.sep, "/"), os.path.basename(book_dir), name]),
             "scope": scope, "stamp": stamp, "folder": os.path.join(folder, name)}
 
@@ -89,7 +89,7 @@ def _column(index: int) -> str:
 
 def sheet_name(name: str, used: set[str]) -> str:
     """An Excel sheet name: at most 31 characters, none of []:*?/\\, unique."""
-    base = _SHEET_BAD.sub(" ", str(name)).strip().strip("'")[:31] or "Sheet"
+    base = _SHEET_BAD.sub(" ", _cell_text(name)).strip().strip("'")[:31].strip("'") or "Sheet"
     candidate, number = base, 2
     while candidate.casefold() in used:
         suffix = f" ({number})"
@@ -99,7 +99,7 @@ def sheet_name(name: str, used: set[str]) -> str:
     return candidate
 
 
-def _sheet_xml(rows: Sequence[Sequence[Any]]) -> str:
+def _sheet_xml(rows: Sequence[Sequence[Any]], *, literal_text: bool = False) -> str:
     out = []
     for r, row in enumerate(rows, 1):
         cells = []
@@ -108,7 +108,7 @@ def _sheet_xml(rows: Sequence[Sequence[Any]]) -> str:
             style = ' s="1"' if r == 1 else ""
             if isinstance(value, bool) or value is None:
                 value = _cell_text(value)
-            if isinstance(value, (int, float)) or (isinstance(value, str) and _NUMBER_RE.match(value.strip())):
+            if isinstance(value, (int, float)) or (not literal_text and isinstance(value, str) and _NUMBER_RE.match(value.strip())):
                 number = float(value) if isinstance(value, str) else value
                 if number == number and abs(number) != float("inf"):
                     cells.append(f'<c r="{ref}"{style}><v>{repr(number) if isinstance(number, float) else number}</v></c>')
@@ -125,11 +125,12 @@ def _sheet_xml(rows: Sequence[Sequence[Any]]) -> str:
                    for c, width in sorted(widths.items()))
     return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            + '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
             + (f'<cols>{cols}</cols>' if cols else '')
             + f'<sheetData>{"".join(out)}</sheetData></worksheet>')
 
 
-def workbook(tables: Iterable[tuple[str, Sequence[Sequence[Any]]]]) -> bytes:
+def workbook(tables: Iterable[tuple[str, Sequence[Sequence[Any]]]], *, literal_text: bool = False) -> bytes:
     """One sheet per table, header row bold."""
     sheets = []
     used: set[str] = set()
@@ -177,8 +178,9 @@ def workbook(tables: Iterable[tuple[str, Sequence[Sequence[Any]]]]) -> bytes:
         '<fill><patternFill patternType="gray125"/></fill></fills>'
         '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
         '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-        '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
-        '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>'
+        '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>'
+        '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs>'
+        '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
         '</styleSheet>')
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -188,8 +190,16 @@ def workbook(tables: Iterable[tuple[str, Sequence[Sequence[Any]]]]) -> bytes:
         archive.writestr("xl/_rels/workbook.xml.rels", book_rels)
         archive.writestr("xl/styles.xml", styles)
         for i, (_name, rows) in enumerate(sheets, 1):
-            archive.writestr(f"xl/worksheets/sheet{i}.xml", _sheet_xml(rows))
+            archive.writestr(f"xl/worksheets/sheet{i}.xml", _sheet_xml(rows, literal_text=literal_text))
     return output.getvalue()
+
+
+def export_report(world_dir: str, book: Any, report: Any) -> dict[str, str]:
+    """Download the explicitly selected saved XLSX snapshot, never a latest report."""
+    from .insights_xlsx import export_report as selected_report
+    from ..document_lock import document_lock
+    with document_lock(world_dir, timeout=None):
+        return selected_report(world_dir, book, report)
 
 
 def docx_appendix(report: Mapping[str, Any], heading, para) -> str:
