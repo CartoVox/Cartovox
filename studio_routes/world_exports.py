@@ -504,7 +504,7 @@ def get_mesh(world_id: str, world_dir: str, query: Query,
 
 def get_kml(world_id: str, world_dir: str, _query: Query,
             _params: Mapping[str, str]) -> RouteResponse:
-    """Every named place with a position, and every road and sea lane, as KML."""
+    """Named places, routes and modelled mineral/fuel deposits as KML."""
     import tempfile
     from world.kml_export import places_kml
     try:

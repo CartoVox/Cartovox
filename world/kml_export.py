@@ -1,5 +1,6 @@
-"""The world's named places, roads and sea lanes as KML, one folder per kind.
+"""The world's named places, routes and modelled deposits as KML.
 
+Current deposit-model points carry their prospect/status provenance separately.
 Every gazetteer entry that has a position becomes a placemark: settlements,
 realms at their seat, ranges, rivers, lakes, seas and the rest at the point
 the gazetteer already uses for them. Every road and sea lane becomes a line,
@@ -17,6 +18,7 @@ Earth's radius over this world's. The document says so.
 from __future__ import annotations
 
 import math
+from pathlib import Path
 from typing import Any, Dict, List, Mapping, Sequence
 from xml.sax.saxutils import escape
 
@@ -183,8 +185,89 @@ def _route_folders(features: Sequence[Mapping[str, Any]]) -> tuple[List[str], Di
     return parts, counts
 
 
+def _deposit_folders(world_dir: str) -> tuple[List[str], Dict[str, Any]]:
+    """Export the current deposit model's points, never stale map annotations."""
+    from . import deposits
+
+    if not (Path(world_dir) / "world_data.npz").exists():
+        return [], {"status": "unavailable", "count": None,
+                    "reason": "Deposit locations are unavailable: no numerical world archive was saved."}
+    result = deposits.world_deposits(world_dir, write_cache=False)
+    if (type(result.get("schema_version")) is not int or result["schema_version"] != deposits.SCHEMA_VERSION
+            or type(result.get("rules_version")) is not int or result["rules_version"] != deposits.RULES_VERSION
+            or not isinstance(result.get("deposits"), list)):
+        raise ValueError("Deposit export has unsupported source schema or rules")
+    groups: Dict[str, List[str]] = {"worked": [], "undiscovered": []}
+    identities = set()
+    for record in result.get("deposits") or []:
+        if not isinstance(record, Mapping):
+            raise ValueError("Deposit export has an invalid source record")
+        identity, mineral, status = record.get("id"), record.get("mineral"), record.get("status")
+        if (not isinstance(identity, str) or not identity or identity in identities
+                or mineral not in deposits.MINERALS_BY_ID or status not in groups
+                or type(record.get("worked")) is not bool
+                or record["worked"] != (status == "worked")
+                or record.get("grade") not in deposits.GRADES or record.get("size") not in deposits.SIZES
+                or ("offshore" in record and type(record["offshore"]) is not bool)):
+            raise ValueError("Deposit export has invalid or repeated source identity/status")
+        identities.add(identity)
+        lat, lon = record.get("lat"), record.get("lon")
+        if (type(lat) not in (int, float) or type(lon) not in (int, float)
+                or not math.isfinite(lat) or not math.isfinite(lon)
+                or not -90 <= lat <= 90 or not -180 <= lon <= 180):
+            raise ValueError(f"Deposit {identity} has invalid geographic coordinates")
+        spec = deposits.MINERALS_BY_ID[mineral]
+        label = record.get("label") or record.get("name") or f"Undiscovered {spec['name'].lower()}"
+        words = [spec["name"], "Worked site (modelled reach)" if status == "worked"
+                 else "Undiscovered prospect", record.get("reason")]
+        if record.get("offshore"):
+            words.append("Offshore")
+        data = {"cartovox_id": identity, "kind": "Deposit", "mineral": mineral,
+                "group": spec["group"], "status": status,
+                "grade": record.get("grade"), "size": record.get("size"),
+                "reason": record.get("reason"), "offshore": bool(record.get("offshore")),
+                "provenance": "modelled potential", "deposit_rules_version": result.get("rules_version"),
+                "limits": "Geology-based prospect; not measured reserves, output or extraction."}
+        if record.get("offshore") and record.get("depth_m") is not None:
+            depth = record["depth_m"]
+            if type(depth) not in (int, float) or not math.isfinite(depth) or depth < 0:
+                raise ValueError(f"Deposit {identity} has invalid sea-floor depth")
+            data["sea_floor_depth_m"] = depth
+        extended = "".join(f'<Data name="{key}"><value>{_text(value)}</value></Data>'
+                           for key, value in data.items() if value is not None)
+        groups[status].append(
+            "      <Placemark>\n"
+            f"        <name>{_text(label)}</name>\n"
+            f"        <description>{_text(' · '.join(str(word) for word in words if word))}</description>\n"
+            f"        <styleUrl>#deposit-{status}</styleUrl>\n"
+            f"        <ExtendedData>{extended}</ExtendedData>\n"
+            f"        <Point><altitudeMode>clampToGround</altitudeMode><coordinates>{lon:.8f},{lat:.8f},0</coordinates></Point>\n"
+            "      </Placemark>\n")
+    parts = []
+    if identities:
+        parts.extend([
+            "    <Folder>\n      <name>Deposits</name>\n",
+            "      <description>Modelled mineral and fuel prospects. Worked means within modelled settlement or road reach; reserves and production are not measured.</description>\n",
+        ])
+        for status, title in (("worked", "Worked sites"), ("undiscovered", "Undiscovered prospects")):
+            if groups[status]:
+                parts.append(f"      <Folder><name>{title}</name>\n")
+                parts.extend(groups[status])
+                parts.append("      </Folder>\n")
+        parts.append("    </Folder>\n")
+    return parts, {"status": "available", "count": len(identities),
+                   "worked": len(groups["worked"]), "undiscovered": len(groups["undiscovered"])}
+
+
 def places_kml(world_dir: str) -> Dict[str, Any]:
-    """The KML document and how many placemarks it holds, per kind."""
+    """Read names, routes and deposits from one consistent document snapshot."""
+    from .document_lock import document_lock
+    with document_lock(world_dir, timeout=None):
+        return _places_kml(world_dir)
+
+
+def _places_kml(world_dir: str) -> Dict[str, Any]:
+    """The KML document and its named-place, route and deposit counts."""
     index = gz.build_gazetteer_index(world_dir)
     world = gz._World(world_dir)
     title = str(index.get("world") or "World")
@@ -207,10 +290,13 @@ def places_kml(world_dir: str) -> Dict[str, Any]:
             f"        <Point><coordinates>{lon:.5f},{lat:.5f},0</coordinates></Point>\n"
             "      </Placemark>\n")
     radius = float(world.radius_km or 6371.0)
-    note = (f"Named places, roads and sea lanes of {title}, exported by CartoVox. "
+    deposit_parts, deposit_counts = _deposit_folders(world_dir)
+    note = (f"Named places, routes and modelled deposits of {title}, exported by CartoVox. "
             "Coordinates are this world's own "
             f"degrees of latitude and longitude; its radius is {radius:,.0f} km, so a distance "
             "measured by a tool that assumes Earth is off by the ratio of the two radii.")
+    if deposit_counts["status"] == "unavailable":
+        note += " " + deposit_counts["reason"]
     parts = ['<?xml version="1.0" encoding="UTF-8"?>\n',
              f'<kml xmlns="{KML_NAMESPACE}">\n',
              "  <Document>\n",
@@ -223,6 +309,11 @@ def places_kml(world_dir: str) -> Dict[str, Any]:
     for style, (colour, width) in styles.items():
         parts.append(f'    <Style id="{style}"><LineStyle><color>{colour}</color>'
                      f"<width>{width}</width></LineStyle></Style>\n")
+    if deposit_counts.get("count"):
+        parts.extend([
+            '    <Style id="deposit-worked"><IconStyle><color>ff70a388</color><scale>0.8</scale></IconStyle></Style>\n',
+            '    <Style id="deposit-undiscovered"><IconStyle><color>ffaaa6a1</color><scale>0.8</scale></IconStyle></Style>\n',
+        ])
     counts: Dict[str, int] = {}
     for kind in sorted(folders, key=lambda value: (order.index(value) if value in order else len(order), value)):
         label = labels.get(kind, kind.title())
@@ -231,6 +322,8 @@ def places_kml(world_dir: str) -> Dict[str, Any]:
         parts.extend(folders[kind])
         parts.append("    </Folder>\n")
     routes = route_counts
+    parts.extend(deposit_parts)
     parts.extend(route_parts)
     parts.append("  </Document>\n</kml>\n")
-    return {"kml": "".join(parts), "counts": counts, "routes": routes, "world": title}
+    return {"kml": "".join(parts), "counts": counts, "routes": routes,
+            "deposits": deposit_counts, "world": title}

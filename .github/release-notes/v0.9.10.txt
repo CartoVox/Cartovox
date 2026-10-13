@@ -6,6 +6,13 @@ This note grows as the work lands.
 
 ## Maps
 
+- **KML includes mineral and fuel prospects.** The **Places, roads and
+  deposits** download groups worked sites and undiscovered prospects, retaining
+  their modelled locations and source details. The file explains that these
+  are geological potential, not measured reserves or production. Export uses
+  the current saved fields and leaves their cache unchanged. Missing archives
+  get an unavailable note; broken evidence refuses the export and retains your
+  previous download.
 - **Sketch and Quick atlases follow their source.** New and deferred sheets
   use smaller mapped surfaces suited to the saved grid. Publication and
   Draft retain their requested sampling finish; the memory guard can reduce
@@ -302,6 +309,10 @@ journeys. Three overlapping final browser cases directly verified autosave
 before explicit Save. Independent review passed 129 adjacent checks, including
 portable objects, geometry and document history. Optional link metadata is
 omitted for independent curves; older strict readers may reject linked objects.
+KML deposits passed 58 focused checks and three actual browser downloads,
+retaining saved-source hashes and the existing model's point identities,
+coordinates and metadata. Independent review corrected style ordering before
+the final gate. Actual XML download validation is not native GIS qualification.
 
 The 13 October implementation batch passed 567 focused regression checks,
 plus three real-browser sailing-chart journeys at desktop, laptop and phone

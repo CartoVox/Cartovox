@@ -1269,7 +1269,7 @@
           'KML export needs a saved world',
           'Open or generate a committed world before exporting it.');
         if (worldId) {
-          exportWork('the KML places and roads', () => openExternal(`/api/worlds/${worldId}/export/kml`, '_blank'));
+          exportWork('the KML places, roads and deposits', () => openExternal(`/api/worlds/${worldId}/export/kml`, '_blank'));
         }
       }
 
