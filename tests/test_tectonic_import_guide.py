@@ -141,6 +141,7 @@ def test_height_guide_keeps_priority_and_originals_recipe_format_and_reseed_surv
     guides = {**guide_input('plate-colors'), 'height': {'data': height.getvalue(), 'filename': 'height.npy'}}
     prepared = iw.prepare_generation(main, 'main.png', kind='land-water', guides=guides, outcome='as_supplied')
     assert prepared['tectonic_guide']['report']['supplied_height_priority']
+    np.testing.assert_array_equal(prepared['tectonic_guide']['authored_land'], land)
     foundation = tmp_path / 'source_heightfield.npz'; foundation.write_bytes(prepared['data'])
     tg.write_sidecar(tg.sidecar_path(foundation), prepared['tectonic_guide'])
     for name, data in prepared['guide_files']: (tmp_path / name).write_bytes(data)
@@ -151,6 +152,7 @@ def test_height_guide_keeps_priority_and_originals_recipe_format_and_reseed_surv
     from world.terrain_import import import_heightfield
     result = import_heightfield(cfg, Grid(96, 48, cfg.radius_km))
     np.testing.assert_array_equal(result.elevation, field)
+    np.testing.assert_array_equal(result.land, land)
     saved = {'terrain_heightmap_path': str(foundation), 'terrain_image_mode': 'auto'}
     reseed = _terrain_from_world(str(tmp_path), saved)
     np.testing.assert_array_equal(reseed['preparation']['tectonic_guide']['plate_id'], prepared['tectonic_guide']['plate_id'])
@@ -159,6 +161,16 @@ def test_height_guide_keeps_priority_and_originals_recipe_format_and_reseed_surv
     problems = []
     normal = _normalise_guides(recipe, problems, 100000)
     assert not problems and normal['tectonic']['format'] == 'plate-colors'
+    restored_guides = {kind: {'data': base64.b64decode(normal[kind]['data_url'].split(',', 1)[1]),
+                             'filename': normal[kind]['name'],
+                             **({'format': normal[kind]['format']} if kind == 'tectonic' else {})}
+                       for kind in ('height', 'tectonic')}
+    assert restored_guides['tectonic']['data'] == guides['tectonic']['data']
+    assert restored_guides['height']['data'] == height.getvalue()
+    restored = iw.prepare_generation(main, 'main.png', kind='land-water', guides=restored_guides, outcome='as_supplied')
+    np.testing.assert_array_equal(restored['tectonic_guide']['plate_id'], prepared['tectonic_guide']['plate_id'])
+    np.testing.assert_array_equal(restored['tectonic_guide']['authored_land'], land)
+    assert restored['tectonic_guide']['report']['supplied_height_priority']
     Path(tg.sidecar_path(foundation)).unlink()
     with pytest.raises(ValueError, match='missing'):
         _terrain_from_world(str(tmp_path), saved)

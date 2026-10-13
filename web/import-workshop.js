@@ -727,6 +727,8 @@
                 <option value="plate-colors" ${guides.tectonic?.format === 'plate-colors' ? 'selected' : ''}>Plate colours</option>
               </select></label>
               <p class="side-note">Opaque PNG, 2–16 connected plates. Thin closed black lines on white, or exact solid colours without outlines or labels. Every plate covers at least 1% of the sheet. Left and right edges join; maps cover the same area.</p>
+              <button type="button" class="btn btn-ghost btn-sm" data-import-tectonic-example>Download example PNG</button>
+              <p class="side-note">The example uses the selected format. Redraw its two plate regions to match your map; keep the PNG opaque and free of labels.</p>
               <p class="import-tectonic-scope">Geometry guides generated relief. Speed, direction and boundary types remain simulated. A height guide keeps priority over generated relief.</p>
               ${read?.preview_data_url ? `<figure class="import-tectonic-preview"><img src="${escapeHtml(read.preview_data_url)}" alt="Reviewed tectonic plate regions with the main coastline in white"><figcaption>Reviewed plate regions · coastline in white · boundaries in dark ink</figcaption></figure>` : ''}` : ''}
           </div>`;
@@ -734,10 +736,10 @@
         const followable = Boolean(guides.biome);
         return `<fieldset class="import-guides" data-import-guides>
           <legend>Guide layers <small>optional</small></legend>
-          <p class="side-note">Extra maps of the same area; this map keeps the coastline.</p>
+          <p class="side-note">Add separate height and tectonic maps below to combine them with your land/water map. All maps must cover the same area; the main map keeps the coastline.</p>
           ${row('height', 'Heightmap', 'Heights kept inside your coastline instead of simulated.')}
+          ${row('tectonic', 'Tectonic plate map', 'Add a separate plate map alongside your heightmap.')}
           ${row('biome', 'Biome or colour map', 'Painted forest, desert, ice and other cover.')}
-          ${row('tectonic', 'Tectonic plate map', 'Boundary lines or solid plate regions that guide tectonic geometry.')}
           <label class="switch import-guide-follow ${followable ? '' : 'hidden'}">
             <input type="checkbox" data-import-guide-follow ${guides.follow_biomes !== false ? 'checked' : ''}>
             <span>Follow the biome map <small>Off, the colours only lean rainfall and warmth.</small></span>
@@ -2041,6 +2043,21 @@
           if (target.closest?.('[data-import-arrange]')) {
             const arrangement = state.terrainImportUpload?.mosaic;
             if (arrangement) context.openMosaic?.({ arrangement });
+            return;
+          }
+          if (target.closest?.('[data-import-tectonic-example]')) {
+            const format = state.terrainImportUpload?.guides?.tectonic?.format || 'boundary-lines';
+            const canvas = document.createElement('canvas');
+            canvas.width = 192; canvas.height = 96;
+            const drawing = canvas.getContext('2d');
+            drawing.fillStyle = format === 'plate-colors' ? '#d47755' : '#ffffff';
+            drawing.fillRect(0, 0, 192, 96);
+            drawing.fillStyle = format === 'plate-colors' ? '#5592c4' : '#000000';
+            drawing.fillRect(0, 48, 192, format === 'plate-colors' ? 48 : 1);
+            const link = document.createElement('a');
+            link.href = canvas.toDataURL('image/png');
+            link.download = `tectonic-${format}-example.png`;
+            link.click();
             return;
           }
           const chooseGuide = target.closest?.('[data-import-guide-choose]');

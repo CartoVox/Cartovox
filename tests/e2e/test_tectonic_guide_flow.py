@@ -3,6 +3,7 @@ import pytest
 from tests.e2e.test_v082_flow import open_create
 from tests.test_tectonic_import_guide import boundary_map, coast, colours, png
 from PIL import Image, ImageDraw
+from pathlib import Path
 import numpy as np
 
 pytestmark = pytest.mark.e2e
@@ -23,7 +24,19 @@ def test_boundary_or_colour_guide_is_previewed_errors_block_confirmation_and_for
         page.locator('#terrain-heightfield-file').set_input_files({
             'name': 'coast.png', 'mimeType': 'image/png', 'buffer': coast()[1]})
     page.wait_for_function("document.querySelector('#import-workshop')?.getAttribute('aria-busy') !== 'true'")
-    report = choose_guide(page, boundary_map())
+    with page.expect_file_chooser() as chooser:
+        page.locator('[data-import-guide-choose="height"]').click()
+    with page.expect_response('**/api/import-workshop/inspect', timeout=90000):
+        chooser.value.set_files({'name': 'height.png', 'mimeType': 'image/png',
+                                'buffer': png(np.tile(np.linspace(30, 240, 96).astype(np.uint8), (48, 1)))})
+    page.wait_for_function("document.querySelector('#import-workshop')?.getAttribute('aria-busy') !== 'true'")
+    with page.expect_download() as downloaded:
+        page.locator('[data-import-tectonic-example]').click()
+    assert downloaded.value.suggested_filename == 'tectonic-boundary-lines-example.png'
+    example = Path(downloaded.value.path()).read_bytes()
+    report = choose_guide(page, example)
+    assert 'height' in report['guides']['layers']
+    assert not report['guides']['errors']
     assert report['guides']['layers']['tectonic']['plate_count'] == 2
     row = page.locator('[data-import-guide-row="tectonic"]')
     assert 'Speed, direction and boundary types remain simulated' in row.inner_text()
@@ -39,10 +52,15 @@ def test_boundary_or_colour_guide_is_previewed_errors_block_confirmation_and_for
     with page.expect_response('**/api/import-workshop/inspect', timeout=90000):
         row.locator('[data-import-tectonic-format]').select_option('plate-colors')
     page.wait_for_function("document.querySelector('#import-workshop')?.getAttribute('aria-busy') !== 'true'")
-    report = choose_guide(page, colours(), 'coloured-plates.png')
+    with page.expect_download() as downloaded:
+        page.locator('[data-import-tectonic-example]').click()
+    assert downloaded.value.suggested_filename == 'tectonic-plate-colors-example.png'
+    report = choose_guide(page, Path(downloaded.value.path()).read_bytes(), 'coloured-plates.png')
+    assert 'height' in report['guides']['layers']
     assert report['guides']['layers']['tectonic']['format'] == 'plate-colors'
     assert page.locator('[data-confirm-import]').is_enabled()
     page.locator('[data-confirm-import]').click()
     page.locator('#create-stage-build').wait_for(state='visible')
     assert page.evaluate('state.terrainImportUpload.interpretation.confirmed')
     assert page.evaluate('state.terrainImportUpload.guides.tectonic.format') == 'plate-colors'
+    assert page.evaluate('Boolean(state.terrainImportUpload.guides.height.data_url)')
