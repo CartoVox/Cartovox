@@ -181,6 +181,12 @@ This note grows as the work lands.
 
 ## Reliability
 
+- **Fixed two name-related world save failures.** Older realm-name overrides
+  now update neighbouring realms' references and map names together. A city
+  rename keeps the literal name you gave a drawn road, while its endpoint
+  descriptions follow the city. Repeated saves retain explicit choices and
+  realm-name swaps, including text/vector exports. Route identities, evidence
+  and geometry are preserved; geographic consistency checks remain enforced.
 - **Failed world saves explain the failed check.** Build, rebuild and version
   update logs now include a bounded explanation of final consistency failures.
   The unfinished build record retains the check's evidence for diagnosis,
@@ -340,3 +346,7 @@ The reported V6-to-V8 upgrade failure prompted 39 publication/recovery checks,
 including a real geographic-evidence failure through the update runner and
 put-back recovery, plus bounded logs and failure-detail write errors. The
 tester supplied logs only, so their exact geographic mismatch is unconfirmed.
+Two independently reproduced naming failures now pass saved-source and
+repeated-save checks. Final integration passed 146 tests, including a real
+small-world rebuild with a legacy realm-name override, unchanged geographic
+validation and upgrade/recovery behavior. No updated installer was built.

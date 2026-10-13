@@ -24,7 +24,7 @@ import zipfile
 from typing import Any, Dict, List, Optional
 
 from .lore_status import (FIELD_STATUS_KEY, ensure_lore_field_status,
-                          mark_author_fields)
+                          field_status, mark_author_fields)
 from .manifest import (
     UnreadableProjectFile, preserve_unreadable_json, atomic_write_json, read_json,
 )
@@ -351,6 +351,44 @@ def _index_of_culture(cultures: List[Dict[str, Any]], key: str) -> Optional[int]
     return None
 
 
+def _realm_name_renames(lore: Dict[str, Any], overrides: Dict[str, Any]):
+    """Interpret old realm field names as canonical renames, without migration.
+
+    Resolve against pristine identities before field merges. Explicit renames
+    win even when written under another supported alias of the same realm.
+    """
+    renames = copy.deepcopy(overrides.get("renames") or {})
+    supplied = dict(renames.get("realms") or {})
+    realms = lore.get("realms") or []
+    realm_renames = {}
+    explicit = set()
+    for key, value in supplied.items():
+        index = _index_of_realm(realms, str(key))
+        if index is None:
+            realm_renames[key] = value
+        else:
+            explicit.add(index)
+            realm_renames[str(realms[index].get("id") or f"C{index + 1}")] = value
+    handled = set()
+    for key, fields in (overrides.get("realms") or {}).items():
+        if not isinstance(fields, dict) or "name" not in fields:
+            continue
+        realm = _find(realms, key)
+        index = next((i for i, row in enumerate(realms) if row is realm), None)
+        if index is None:
+            index = _index_of_realm(realms, str(key))
+        if index is None:
+            continue
+        value = fields["name"]
+        if index in explicit:
+            handled.add(index)
+        elif isinstance(value, str) and value:
+            handled.add(index)
+            realm_renames[str(realms[index].get("id") or f"C{index + 1}")] = value
+    renames["realms"] = realm_renames
+    return renames, handled
+
+
 def _apply_renames(lore: Dict[str, Any], names: Optional[Dict[str, Any]],
                    renames: Dict[str, Any]) -> Dict[str, str]:
     """Collect every rename and update the separate name registry.
@@ -620,28 +658,94 @@ def _atomic_write_text(path: str, text: str) -> None:
     os.replace(tmp, path)
 
 
-def _rewrite_derived_exports(world_dir: str, subs: Dict[str, str]) -> None:
+def _rewrite_literal_route_text(text: str, subs: Dict[str, str], labels: List[str]) -> str:
+    """Shield complete literal authored route labels while place prose follows names."""
+    if not labels:
+        return _replace_text(text, subs)
+    alternatives = sorted(set(filter(None, labels)), key=len, reverse=True)
+    pattern = re.compile(r"(?<!\w)(?:" + "|".join(re.escape(label) for label in alternatives) + r")(?!\w)")
+    protected = {}
+
+    def protect(match):
+        token = f"\x00ATLAS_LITERAL_ROUTE_{len(protected)}\x00"
+        protected[token] = match.group(0)
+        return token
+
+    rewritten = _replace_text(pattern.sub(protect, text), subs)
+    for token, value in protected.items():
+        rewritten = rewritten.replace(token, value)
+    return rewritten
+
+
+def _rewrite_derived_exports(world_dir: str, subs: Dict[str, str],
+                             names: Optional[Dict[str, Any]] = None) -> None:
     """Keep text/vector exports consistent after a fast lore-only rename."""
     if not subs:
         return
-    for relative in ("WORLDBOOK.md",):
-        path = os.path.join(world_dir, relative)
-        if os.path.isfile(path):
-            with open(path, "r", encoding="utf-8") as handle:
-                source = handle.read()
-            _atomic_write_text(path, _replace_text(source, subs))
+    from .transport_facts import (is_transport_feature, transport_records,
+                                   validate_transport_source)
+    # Validate and calculate every native label before touching ANY export.
+    # Corrupt source evidence is a refusal, not permission to rewrite prose.
+    native_names, literal_names = {}, []
+    transport_path = os.path.join(world_dir, "transport_source.json")
+    source = None
+    if os.path.isfile(transport_path):
+        from types import SimpleNamespace
+        source = read_json(transport_path)
+        validate_transport_source(source)
+        if names is not None and isinstance(names.get("cities"), dict):
+            source["names"] = {"cities": copy.deepcopy(names["cities"])}
+            validate_transport_source(source)
+        grid = source["grid"]
+        records = transport_records(SimpleNamespace(**source["settlement"]), source["names"],
+            grid=SimpleNamespace(w=grid["width"], h=grid["height"], radius_km=grid["radius_km"]))
+        native_names = {row["id"]: row["name"] for row in records}
+        literal_names = [row["name"] for row in records if row["edit_id"]]
 
     geojson_path = os.path.join(world_dir, "world_features.geojson")
+    rewritten = None
     if os.path.isfile(geojson_path):
         geojson = read_json(geojson_path, {}) or {}
-        atomic_write_json(geojson_path, _rewrite_value(geojson, subs))
+        rewritten = _rewrite_value(geojson, subs)
+        for original, updated in zip(geojson.get("features") or [], rewritten.get("features") or []):
+            properties = original.get("properties") or {}
+            for key in ("id", "edit_id", "type", "source", "source_fingerprint", "provenance"):
+                if key in properties:
+                    updated["properties"][key] = copy.deepcopy(properties[key])
+            if not is_transport_feature(original):
+                continue
+            properties = original.get("properties") or {}
+            # Transport coordinates, stable identities and source facts are
+            # not display-name references. Only the label follows final names.
+            updated["geometry"] = copy.deepcopy(original["geometry"])
+            updated["properties"] = copy.deepcopy(properties)
+            feature_id = properties.get("id")
+            if feature_id in native_names:
+                updated["properties"]["name"] = native_names[feature_id]
+            elif properties.get("source") == "author" and properties.get("edit_id"):
+                literal_names.append(properties.get("name"))
+            elif isinstance(properties.get("name"), str):
+                # No native source survived: keep the old generated rename
+                # behavior without changing geometry or machine metadata.
+                updated["properties"]["name"] = _replace_text(properties["name"], subs)
+
+    book_path = os.path.join(world_dir, "WORLDBOOK.md")
+    if os.path.isfile(book_path):
+        with open(book_path, "r", encoding="utf-8") as handle:
+            book = handle.read()
+        _atomic_write_text(book_path, _rewrite_literal_route_text(book, subs, literal_names))
+    if source is not None:
+        atomic_write_json(transport_path, source)
+    if rewritten is not None:
+        atomic_write_json(geojson_path, rewritten)
 
     svg_path = os.path.join(world_dir, "vectors", "world_map.svg")
     if os.path.isfile(svg_path):
         with open(svg_path, "r", encoding="utf-8") as handle:
             source = handle.read()
         escaped = {old: html.escape(new) for old, new in subs.items()}
-        _atomic_write_text(svg_path, _replace_text(source, escaped))
+        _atomic_write_text(svg_path, _rewrite_literal_route_text(
+            source, escaped, [html.escape(label) for label in literal_names if label]))
 
     # The downloadable bundle must reflect the updated loose exports too.
     bundle_path = os.path.join(world_dir, "vectors_bundle.zip")
@@ -661,7 +765,7 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
     """Return a copy of the lore with the author's overrides applied."""
     out = ensure_lore_field_status(copy.deepcopy(lore or {}))
     ov = _merge_defaults(overrides or {})
-    renames = ov.get("renames") or {}
+    renames, legacy_realm_names = _realm_name_renames(out, ov)
     from .government import apply_design
     from .lore import government_implied_by_name
     for realm in out.get("realms") or []:
@@ -709,6 +813,8 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
                              named_government=government_implied_by_name(r.get("name", "")))
             for field, value in fields.items():
                 if field in (FIELD_STATUS_KEY, "government", "government_design"):
+                    continue
+                if field == "name" and any(out["realms"][i] is r for i in legacy_realm_names):
                     continue
                 if field == "ruler" and isinstance(value, dict) \
                         and isinstance(r.get("ruler"), dict):
@@ -790,9 +896,9 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
     if renames.get("world"):
         mark_author_fields(out, ["world_name"])
     for key in (renames.get("realms") or {}):
-        realm = _find(out.get("realms", []), key)
-        if realm is not None:
-            mark_author_fields(realm, ["name"])
+        index = _index_of_realm(out.get("realms", []), str(key))
+        if index is not None:
+            mark_author_fields(out["realms"][index], ["name"])
     for key in (renames.get("cities") or {}):
         index = _index_of_realm(out.get("realms", []), str(key))
         if index is not None:
@@ -910,7 +1016,29 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
                        copy.deepcopy(realm.get("government_design") or {}))
                for index, realm in enumerate(out.get("realms") or [])
                if isinstance(realm, dict) and realm.get("government") is not None}
+    route_fields = {index: {key: copy.deepcopy(route[key]) for key in
+                          ("id", "endpoint_ids", "kind", "evidence", "field_status") if key in route}
+                    for index, route in enumerate((out.get("trade") or {}).get("routes") or [])
+                    if isinstance(route, dict)}
+    literal_route_names = {index: copy.deepcopy(route["name"])
+                           for index, route in enumerate((out.get("trade") or {}).get("routes") or [])
+                           if isinstance(route, dict) and "name" in route
+                           and field_status(route, "name") == "author"}
+    realm_fields = {index: {key: copy.deepcopy(realm[key]) for key in
+                          ("id", "provenance", "field_status") if key in realm}
+                    for index, realm in enumerate(out.get("realms") or [])}
+    border_fields = {index: [{key: copy.deepcopy(value) for key, value in border.items() if key != "name"}
+                            for border in realm.get("border_evidence") or []]
+                     for index, realm in enumerate(out.get("realms") or [])}
     _rewrite_references(out, subs)
+    for index, fields in route_fields.items():
+        out["trade"]["routes"][index].update(fields)
+    for index, name in literal_route_names.items():
+        out["trade"]["routes"][index]["name"] = name
+    for index, fields in realm_fields.items():
+        out["realms"][index].update(fields)
+        for border, saved in zip(out["realms"][index].get("border_evidence") or [], border_fields[index]):
+            border.update(saved)
     for index, realm in enumerate(out.get("realms") or []):
         if index not in designs:
             continue
@@ -1073,21 +1201,31 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
                                         _planet_radius_km(world_dir), world_dir=world_dir)
     generated_for_subs = copy.deepcopy(lore)
 
-    subs = _apply_renames(generated_for_subs, copy.deepcopy(pristine_names),
-                          ov.get("renames") or {})
+    generated_renames, _ = _realm_name_renames(generated_for_subs, ov)
+    subs = _apply_renames(generated_for_subs, copy.deepcopy(pristine_names), generated_renames)
     # Export files already carry the previous edit, unlike immutable lore.
     # Include their current labels so a second rename refreshes them as well.
-    current_subs = _apply_renames(copy.deepcopy(summary.get("lore") or {}),
-                                 copy.deepcopy(names), ov.get("renames") or {})
+    current_lore = copy.deepcopy(summary.get("lore") or {})
+    # Resolve aliases once against immutable lore. Looking up an old-name
+    # alias in already-renamed lore can otherwise revive a legacy field name.
+    current_subs = _apply_renames(current_lore, copy.deepcopy(names), generated_renames)
     from .name_reconciliation import has_transfers
     if has_transfers(world_dir):
         # Reviewed transfers already refreshed exports. Reusing immutable lore
         # substitutions here would rotate a completed swap on every later save.
         subs = current_subs
     else:
+        # Realm exports already carry the previous names. Reapplying pristine
+        # A→B/B→A substitutions would rotate a completed swap on every save.
+        old_realm_subs = _apply_renames(generated_for_subs, copy.deepcopy(pristine_names),
+                                      {"realms": generated_renames.get("realms") or {}})
+        if isinstance(current_lore.get("realms"), list) and current_lore["realms"]:
+            for old, new in old_realm_subs.items():
+                if subs.get(old) == new:
+                    subs.pop(old)
         subs.update(current_subs)
     lore = apply_lore_overrides(
-        lore, ov, names=names, rename_source_names=pristine_names,
+        lore, {**ov, "renames": generated_renames}, names=names, rename_source_names=pristine_names,
         regiment_context={'summary': summary, 'realms': division.get('realms') or {},
                           'population': population,
                           'previous': (summary.get('lore') or {}).get('regiments') or []})
@@ -1100,7 +1238,7 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     # for lore.  A map image still needs a later label render, but every
     # immediately downloadable textual export is consistent before Save
     # returns.
-    _rewrite_derived_exports(world_dir, subs)
+    _rewrite_derived_exports(world_dir, subs, names=names)
 
     # What each name means now: an author's meaning, or none for a name the
     # author chose without one -- never the replaced name's meaning.
