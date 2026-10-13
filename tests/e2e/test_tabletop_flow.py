@@ -125,6 +125,18 @@ def test_tabletop_launch_tokens_turns_dice_and_recovery(atlas_page, tmp_path):
     # The ruler measures using the scene scale without changing table state.
     before = table.read(identifier)['revision']
     gm.get_by_role('button', name='Measure', exact=True).click()
+    # Measure exposes the Distance controls, changing the board height. Wait
+    # for the real ResizeObserver fit before using its pixels for this drag.
+    # A stale pre-fit box made this same 20% move measure 43.5 ft on laptop.
+    gm.wait_for_function("""() => {
+      const board=document.getElementById('tabletop-board');
+      const image=document.getElementById('tabletop-map');
+      const sheet=document.getElementById('tabletop-sheet').getBoundingClientRect();
+      const scale=Math.min(board.clientWidth/image.naturalWidth,
+        board.clientHeight/image.naturalHeight)*.96;
+      return Math.abs(sheet.width-image.naturalWidth*scale)<.1
+        && Math.abs(sheet.height-image.naturalHeight*scale)<.1;
+    }""")
     sheet = gm.locator('#tabletop-sheet').bounding_box()
     gm.mouse.move(sheet['x'] + sheet['width']*.3, sheet['y'] + sheet['height']*.3)
     gm.mouse.down(); gm.mouse.move(sheet['x'] + sheet['width']*.5, sheet['y'] + sheet['height']*.3, steps=4); gm.mouse.up()

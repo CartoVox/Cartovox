@@ -1,6 +1,7 @@
 /* The GM desk is an app workspace; only the player display opens a window. */
 (function () {
   'use strict';
+  const t = key => window.__atlasInterfaceLanguage?.t(key) || key;
   function bridge() {
     for (const candidate of [window, window.parent]) {
       try { if (candidate.pywebview?.api?.open_tabletop) return candidate.pywebview.api; } catch (_) { /* another origin */ }
@@ -12,23 +13,23 @@
     if (floor !== null) query.set('floor', floor);
     const address = '/tabletop.html?' + query;
     if (!players) {
-      if (beforeOpen && !await beforeOpen()) throw Error('Save the open scene before opening the tabletop.');
+      if (beforeOpen && !await beforeOpen()) throw Error(t('Save the open scene before opening the tabletop.'));
       if (window.CartoVoxHost) {
-        if (!await window.CartoVoxHost.navigate(address)) throw Error('Save or cancel the open tabletop edits before switching tables.');
+        if (!await window.CartoVoxHost.navigate(address)) throw Error(t('Save or cancel the open tabletop edits before switching tables.'));
       } else if (window.CartoVoxPage) {
-        if (!await window.CartoVoxPage.go(address)) throw Error('Save or cancel the open tabletop edits before switching tables.');
+        if (!await window.CartoVoxPage.go(address)) throw Error(t('Save or cancel the open tabletop edits before switching tables.'));
       } else window.location.assign(address);
       return;
     }
     const api = bridge();
     // Reserve the browser window within the click gesture, before saving.
     const popup = api ? null : window.open('about:blank', '_blank');
-    if (!api && !popup) throw Error('Allow a new window for CartoVox, then try again.');
+    if (!api && !popup) throw Error(t('Allow a new window for CartoVox, then try again.'));
     try {
-      if (beforeOpen && !await beforeOpen()) throw Error('Save the open scene before opening the tabletop.');
+      if (beforeOpen && !await beforeOpen()) throw Error(t('Save the open scene before opening the tabletop.'));
       if (api) {
         const result = await api.open_tabletop(scene, document, players, world, channel, floor);
-        if (!result.ok) throw Error(result.error || 'The tabletop did not open.');
+        if (!result.ok) throw Error(result.error || t('The tabletop did not open.'));
       } else {
         popup.location.replace(address);
       }

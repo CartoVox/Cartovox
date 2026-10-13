@@ -85,6 +85,11 @@ This note grows as the work lands.
 
 ## Authoring
 
+- **Tabletop follows your interface language.** GM and player windows use
+  the saved English, German, French, Spanish, Portuguese or Polish preference,
+  including controls, live statuses and accessible names. Language changes
+  preserve token edits, notes and campaign content. Offline dictionaries fall
+  back to English if unavailable. Human review of the translations is pending.
 - **Single structure files carry original artwork.** Export a saved structure
   and its stored high-resolution images travel with it. Load that file directly
   into another map, or import it into the structure library. Transfers verify
@@ -267,3 +272,7 @@ The sixth batch's theme previews passed 132 source checks and three real
 browser layouts, including system/custom palettes and unchanged saved maps.
 Portable structures passed 119 source checks and 15 browser journeys across
 three layouts, including exact stored-original transfers and explicit refusals.
+Tabletop language passed 89 source checks and six language/fallback browser
+cases. Three existing English journeys passed after a test-only map-fit
+readiness correction; the same assertions also pass on unchanged baseline
+assets. Human translation and native-window qualification remain open.

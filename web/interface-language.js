@@ -50,7 +50,7 @@
     function attributes(element) {
       let record=records.get(element);if(!record) {record={attrs:new Map()};records.set(element,record);}
       for(const name of (element.getAttribute('data-i18n-attrs')||'').split(' ')) {
-        if(!['aria-label','title','placeholder'].includes(name) || !element.hasAttribute(name)) continue;
+        if(!['aria-label','title','placeholder','alt'].includes(name) || !element.hasAttribute(name)) continue;
         const current=element.getAttribute(name),saved=record.attrs.get(name);
         const legacy=saved && [...history.values()].some(values=>values[saved.key]===current);
         const key=saved && (current===saved.applied || legacy)?saved.key:current;
@@ -100,7 +100,7 @@
       }
       if(!scheduled) {scheduled=true;win.queueMicrotask(()=>{scheduled=false;const work=[...pending];pending.clear();work.forEach(node=>{if(node?.isConnected) scan(node);});});}
     });
-    observer.observe(doc.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','title','placeholder']});
+    observer.observe(doc.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','title','placeholder','alt']});
     win.addEventListener('atlas:preferences-changed',event=>{const chosen=normalize(event.detail?.preferences?.appearance?.language);if(chosen!==desired) void set(chosen);});
     win.addEventListener('storage',event=>{if(event.key===KEY || event.key===null) void set(read());});
     const api=Object.freeze({set,t:(key,values)=>message(messages,key,values),language:()=>language});

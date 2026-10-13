@@ -2,7 +2,10 @@
 (function () {
   'use strict';
   const preferences = window.AtlasAppSettings.install(window);
-  addEventListener('storage', event => {if (event.key === window.AtlasAppSettings.STORAGE_KEY) preferences.set(window.AtlasAppSettings.read(localStorage));});
+  const language = window.AtlasInterfaceLanguage.install(window);
+  const t = (key, values) => language.t(key, values);
+  let statusMessage = {key: 'Opening tabletop…', values: {}};
+  addEventListener('storage', event => {if (event.key === window.AtlasAppSettings.STORAGE_KEY || event.key === null) preferences.set(window.AtlasAppSettings.read(localStorage));});
   const node = id => document.getElementById(id), params = new URLSearchParams(location.search);
   const player = params.get('players') === '1', sessionToken = document.querySelector('meta[name="atlas-session-token"]').content;
   const paint = window.AtlasFogPaint, board = node('tabletop-board'), sheet = node('tabletop-sheet'), image = node('tabletop-map');
@@ -17,7 +20,12 @@
   let data = null, context = null, sceneRows = [], selected = null, draft = null, tokenDirty = false, notesDirty = false;
   let busy = false, loading = false, epoch = 0, renderKey = '', imageUrl = null, tool = 'select', drag = null, previousParty = [];
   let zoom = 1, offset = {x: 0, y: 0}, fitScale = 1, previousWorld = null, previousCampaign = '';
-  const status = text => {node('tabletop-status').textContent = text;};
+  const status = (key, values = {}) => {
+    statusMessage = {key, values};
+    const translated = {...values};
+    for (const field of ['message', 'error']) if (typeof translated[field] === 'string') translated[field] = t(translated[field]);
+    node('tabletop-status').textContent = t(key, translated);
+  };
   const suffix = () => `?document=${encodeURIComponent(map)}${floor === null ? '' : '&floor=' + floor}`;
   const base = () => `/api/scenes/${scene}/tabletop`;
   function goodScene(id) {return /^scene_[0-9a-f]{32}$/.test(id);}
@@ -48,7 +56,7 @@
   }
   function choices(select, rows, current, emptyLabel = null) {
     select.replaceChildren();
-    if (emptyLabel !== null) select.add(new Option(emptyLabel, ''));
+    if (emptyLabel !== null) select.add(new Option(t(emptyLabel), ''));
     rows.forEach(row => select.add(new Option(row.name, row.id)));
     select.value = current || '';
   }
@@ -73,7 +81,7 @@
       }
       document.querySelectorAll('[data-tool]').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.tool === tool)));
     }
-    node('tabletop-save-state').textContent = busy ? 'Saving…' : loading ? 'Opening…' : tokenDirty || notesDirty ? 'Unsaved form edits' : data ? `Saved · revision ${data.revision}` : '';
+    node('tabletop-save-state').textContent = busy ? t('Saving…') : loading ? t('Opening…') : tokenDirty || notesDirty ? t('Unsaved form edits') : data ? t('Saved · revision {revision}', {revision: data.revision}) : '';
   }
   function transform() {
     sheet.style.transform = `translate(${offset.x}px,${offset.y}px) scale(${zoom})`;
@@ -127,9 +135,9 @@
     node('tabletop-door-markers').replaceChildren();
     if (player || !data) return;
     for (const row of data.doors) {
-      const el = button(row.state === 'open' ? '○' : '▣', () => change({action: 'door', id: row.id, state: row.state === 'open' ? 'closed' : 'open'}, `Door ${row.state === 'open' ? 'closed' : 'opened'}.`));
-      el.className = 'tabletop-door-marker'; el.dataset.state = row.state; el.style.left = row.x + '%'; el.style.top = row.y + '%'; el.title = row.name + ' · ' + row.state;
-      el.setAttribute('aria-label', `${row.name} · ${row.state}. Toggle door`); el.disabled = busy || loading;
+      const el = button(row.state === 'open' ? '○' : '▣', () => change({action: 'door', id: row.id, state: row.state === 'open' ? 'closed' : 'open'}, row.state === 'open' ? 'Door closed.' : 'Door opened.'));
+      el.className = 'tabletop-door-marker'; el.dataset.state = row.state; el.style.left = row.x + '%'; el.style.top = row.y + '%'; el.title = row.name + ' · ' + t(row.state);
+      el.setAttribute('aria-label', t('{name} · {state}. Toggle door', {name: row.name, state: t(row.state)})); el.disabled = busy || loading;
       node('tabletop-door-markers').append(el);
     }
   }
@@ -138,26 +146,26 @@
     if (player || !data) return;
     node('tabletop-token-list').replaceChildren();
     for (const row of data.state.tokens) {
-      const el = button(`${row.name} · ${row.visible ? 'shared when revealed' : 'GM only'}${row.hp === null ? '' : ' · HP ' + row.hp}`, () => selectToken(row.id));
+      const el = button(`${row.name} · ${t(row.visible ? 'shared when revealed' : 'GM only')}${row.hp === null ? '' : ' · ' + t('HP {hp}', {hp: row.hp})}`, () => selectToken(row.id));
       el.setAttribute('aria-pressed', String(selected === row.id)); node('tabletop-token-list').append(el);
     }
-    if (!data.state.tokens.length) node('tabletop-token-list').textContent = 'No tokens yet.';
+    if (!data.state.tokens.length) node('tabletop-token-list').textContent = t('No tokens yet.');
     node('tabletop-turn-list').replaceChildren();
     [...data.state.tokens].filter(row => row.initiative !== null).sort((a, b) => b.initiative - a.initiative || a.id.localeCompare(b.id)).forEach(row => {
       const li = document.createElement('li'); li.textContent = `${row.initiative} · ${row.name}${row.conditions ? ' · ' + row.conditions : ''}`; li.classList.toggle('is-active', row.id === data.state.active); node('tabletop-turn-list').append(li);
     });
-    node('tabletop-round').textContent = data.state.round ? `· round ${data.state.round}` : '';
+    node('tabletop-round').textContent = data.state.round ? t('· round {round}', {round: data.state.round}) : '';
     node('tabletop-rolls').replaceChildren();
-    [...data.state.log].reverse().forEach(row => {const li = document.createElement('li'); li.textContent = rollText(row) + (row.public ? ' · Shared' : ' · GM only'); node('tabletop-rolls').append(li);});
+    [...data.state.log].reverse().forEach(row => {const li = document.createElement('li'); li.textContent = rollText(row) + (' · ' + t(row.public ? 'Shared' : 'GM only')); node('tabletop-rolls').append(li);});
     node('tabletop-doors').replaceChildren();
     for (const row of data.doors) {
-      const div = document.createElement('div'); div.className = 'tabletop-door-row'; const label = document.createElement('span'); label.textContent = row.name || 'Door';
-      const select = document.createElement('select'); select.setAttribute('aria-label', label.textContent + ' state');
-      ['closed', 'open', 'locked', 'secret'].forEach(state => select.add(new Option(state, state))); select.value = row.state;
+      const div = document.createElement('div'); div.className = 'tabletop-door-row'; const label = document.createElement('span'); label.textContent = row.name || t('Door');
+      const select = document.createElement('select'); select.setAttribute('aria-label', t('{name} state', {name: label.textContent}));
+      ['closed', 'open', 'locked', 'secret'].forEach(state => select.add(new Option(t(state), state))); select.value = row.state;
       select.addEventListener('change', () => change({action: 'door', id: row.id, state: select.value}, 'Door state saved.'));
       div.append(label, select); node('tabletop-doors').append(div);
     }
-    if (!data.doors.length) node('tabletop-doors').textContent = 'No authored doors on this floor.';
+    if (!data.doors.length) node('tabletop-doors').textContent = t('No authored doors on this floor.');
     node('tabletop-snap').checked = data.state.snap; node('tabletop-visibility').value = data.state.visibility;
     if (!notesDirty) node('tabletop-notes').value = data.state.notes;
     document.querySelectorAll('.tabletop-unit').forEach(el => {el.textContent = data.grid.unit;});
@@ -166,16 +174,40 @@
   function drawPlayerInfo() {
     if (!player || !data) return;
     const active = data.state.tokens.find(row => row.id === data.state.active);
-    node('tabletop-player-turn').textContent = data.state.round ? `Round ${data.state.round}${active ? ' · ' + active.label + "'s turn" : ''}` : '';
+    node('tabletop-player-turn').textContent = data.state.round ? t('Round {round}', {round: data.state.round}) + (active ? ' · ' + t("{name}'s turn", {name: active.label}) : '') : '';
     node('tabletop-player-rolls').replaceChildren();
     data.state.log.slice(-3).forEach(row => {const li = document.createElement('li'); li.textContent = rollText(row); node('tabletop-player-rolls').append(li);});
     node('tabletop-player-info').hidden = !data.state.round && !data.state.log.length;
   }
   function sync() {
     if (!data) return;
-    node('tabletop-scale').textContent = `Floor ${data.floor} · ${data.grid.cell_size} ${data.grid.unit} per cell${data.grid.grid === 'none' ? ' · gridless' : ''}`;
+    node('tabletop-scale').textContent = t('Floor {floor} · {size} {unit} per cell', {floor: data.floor, size: data.grid.cell_size, unit: data.grid.unit}) + (data.grid.grid === 'none' ? ' · ' + t('gridless') : '');
     drawFog(); drawTokens(); drawLists(); drawPlayerInfo();
   }
+  function updateTitle() {
+    document.title = `${t(player ? 'Players' : 'Tabletop')} · ${player || !data ? 'CartoVox' : data.name + ' · CartoVox'}`;
+  }
+  addEventListener('atlas:interface-language-changed', event => {
+    // Live UI is translated with t(), rather than the static marker observer.
+    // Give it the same pronunciation, including English catalog-failure fallback.
+    for (const id of ['tabletop-status', 'tabletop-save-state', 'tabletop-scale',
+      'tabletop-measure', 'tabletop-token-list', 'tabletop-token-heading',
+      'tabletop-token-source', 'tabletop-round', 'tabletop-rolls', 'tabletop-doors',
+      'tabletop-door-markers', 'tabletop-related', 'tabletop-source',
+      'tabletop-player-turn', 'tabletop-player-rolls']) {
+      node(id).lang = event.detail.failed ? 'en' : event.detail.language;
+    }
+    const source = node('tabletop-source').value;
+    const choice = node('tabletop-scene').value;
+    if (!player && sceneRows.length) choices(node('tabletop-scene'), sceneRows, choice, 'Choose a saved scene');
+    sync();
+    if (!player && context && data) {relatedContext(); node('tabletop-source').value = source;}
+    if (draft) node('tabletop-token-heading').textContent = t(selected ? 'Edit token' : 'New token');
+    if (draft?.source) node('tabletop-token-source').textContent = t('Source: {source}', {source: draft.source});
+    if (drag) guide();
+    if (!player) controls();
+    updateTitle(); status(statusMessage.key, statusMessage.values);
+  });
   async function render(version, reset = false) {
     const expected = `${scene}/${map}/${data.floor}/${data.render_key}`;
     if (expected === renderKey) return;
@@ -193,7 +225,7 @@
     drawFog(); drawTokens(); // Paint the opaque player fog before showing a map.
     sheet.hidden = false; node('tabletop-empty').hidden = true;
     if (reset) fit(); else transform();
-    document.title = `${player ? 'Players' : 'Tabletop'} · ${player ? 'CartoVox' : data.name + ' · CartoVox'}`;
+    updateTitle();
   }
   async function change(command, message = 'Table saved.') {
     if (busy || loading || !data || player) return false;
@@ -201,18 +233,18 @@
     try {
       const value = await json(base(), {revision: data.revision, document: map, floor: data.floor, map_revision: data.map_revision, ...command});
       data = value; floor = value.floor; sync(); announceDisplay();
-      try {await render(epoch); status(message);} catch (error) {status(message + ' The picture could not refresh: ' + error.message + '. Reload saved table to retry.');}
+      try {await render(epoch); status(message);} catch (error) {status('{message} The picture could not refresh: {error}. Reload saved table to retry.', {message, error: error.message});}
       return true;
     } catch (error) {status(error.message); sync(); return false;}
     finally {busy = false; controls(); drawDoors();}
   }
   function fillToken(row) {
     draft = {...row}; selected = row.id || null;
-    node('tabletop-token-heading').textContent = selected ? 'Edit token' : 'New token';
+    node('tabletop-token-heading').textContent = t(selected ? 'Edit token' : 'New token');
     const keys = ['name', 'label', 'kind', 'color', 'x', 'y', 'size', 'vision', 'hp', 'max_hp', 'initiative', 'conditions', 'notes'];
     keys.forEach(key => {node('tabletop-token-' + key.replace('_', '-')).value = row[key] ?? '';});
     node('tabletop-token-visible').checked = row.visible || false;
-    node('tabletop-token-source').textContent = row.source ? 'Source: ' + row.source : '';
+    node('tabletop-token-source').textContent = row.source ? t('Source: {source}', {source: row.source}) : '';
     const character = sameWorld(row.source_world, worldIdentity()) ? context?.characters.find(item => item.id === row.source) : null;
     node('tabletop-token-lore').hidden = !character || !context?.scene.link;
     if (character && context.scene.link) node('tabletop-token-lore').href = '/?' + new URLSearchParams({scene_world: context.scene.link.world_id, scene_page: character.path});
@@ -228,12 +260,12 @@
   function newToken(values = {}) {
     if (!data || busy || loading) return;
     if (tokenDirty) {status('Save or cancel the token edit first.'); return;}
-    fillToken({name: 'New token', label: 'Token', color: '#ae7857', kind: 'npc', x: 50, y: 50, size: 1, vision: 0, hp: null, max_hp: null, initiative: null, conditions: '', notes: '', visible: false, source: '', ...values});
+    fillToken({name: t('New token'), label: t('Token'), color: '#ae7857', kind: 'npc', x: 50, y: 50, size: 1, vision: 0, hp: null, max_hp: null, initiative: null, conditions: '', notes: '', visible: false, source: '', ...values});
     tokenDirty = true; controls(); node('tabletop-token-name').focus();
   }
   function relatedContext() {
     if (!context || !data) return;
-    node('tabletop-context').textContent = context.link.message;
+    node('tabletop-context').textContent = context.link.status === 'linked' ? context.link.message : t(context.link.message);
     node('tabletop-edit-scene').href = `/scene-studio.html?scene=${scene}`;
     const link = context.link.link, available = context.link.status === 'linked' || context.link.status === 'changed';
     node('tabletop-open-world').hidden = !available;
@@ -241,7 +273,7 @@
     node('tabletop-related').replaceChildren();
     const family = context.hierarchy;
     for (const row of [...(family.ancestors || []), ...(family.children || [])]) {
-      const el = button(`${row.name} · ${family.children?.includes(row) ? 'Child scene' : 'Parent scene'}`, () => load(row.id, 'composition', null));
+      const el = button(`${row.name} · ${t(family.children?.includes(row) ? 'Child scene' : 'Parent scene')}`, () => load(row.id, 'composition', null));
       node('tabletop-related').append(el);
     }
     node('tabletop-copy-party').hidden = !previousParty.length;
@@ -249,7 +281,7 @@
     for (const pin of context.pins.filter(row => row.document === map)) {
       const destination = pin.destination;
       if (!destination && pin.target) {
-        const el = button(pin.label + (pin.available ? '' : ' · Unavailable'), () => load(pin.target.id));
+        const el = button(pin.label + (pin.available ? '' : ' · ' + t('Unavailable')), () => load(pin.target.id));
         el.disabled = !pin.available; if (!pin.available) el.dataset.unavailable = ''; node('tabletop-scene-pins').append(el);
       } else if (destination && pin.available) {
         const el = document.createElement('a'); el.className = 'btn btn-ghost'; el.textContent = pin.label;
@@ -271,9 +303,9 @@
     if (!context || !data) return;
     const campaign = context.campaigns.find(row => row.id === node('tabletop-campaign').value);
     node('tabletop-campaign-clock').textContent = campaign?.clock_label || '';
-    const select = node('tabletop-source'); select.replaceChildren(new Option('Choose a character or campaign token', ''));
-    for (const row of context.characters) select.add(new Option(row.name + ' · Character', 'character:' + row.id));
-    for (const row of campaign?.tokens || []) select.add(new Option(row.name + ' · Campaign token', 'campaign:' + row.id));
+    const select = node('tabletop-source'); select.replaceChildren(new Option(t('Choose a character or campaign token'), ''));
+    for (const row of context.characters) select.add(new Option(row.name + ' · ' + t('Character'), 'character:' + row.id));
+    for (const row of campaign?.tokens || []) select.add(new Option(row.name + ' · ' + t('Campaign token'), 'campaign:' + row.id));
   }
   async function load(id, document = 'composition', chosenFloor = null, {force = false} = {}) {
     if (busy || loading) return;
@@ -297,7 +329,7 @@
       sync(); relatedContext(); await render(version, true); announceDisplay();
       status('Table ready. Changes save as you finish each action.');
       const url = new URL(location.href); url.searchParams.set('scene', scene); url.searchParams.set('document', map); url.searchParams.set('floor', floor); url.searchParams.set('channel', channel); history.replaceState(null, '', url);
-    } catch (error) {status(error.message + '. Use Reload saved table to retry.');}
+    } catch (error) {status('{error}. Use Reload saved table to retry.', {error: error.message});}
     finally {loading = false; controls(); drawDoors();}
   }
   function measure(a, b, direct = false) {
@@ -316,7 +348,7 @@
       if (tool === 'area') c.arc(a.x / 100 * canvas.width, a.y / 100 * canvas.height, Math.hypot((b.x - a.x) / 100 * canvas.width, (b.y - a.y) / 100 * canvas.height), 0, Math.PI * 2);
       else {c.moveTo(a.x / 100 * canvas.width, a.y / 100 * canvas.height); c.lineTo(b.x / 100 * canvas.width, b.y / 100 * canvas.height);}
       c.stroke(); if (tool === 'area') c.fill();
-      node('tabletop-measure').textContent = (tool === 'area' ? 'Radius ' : '') + measure(a, b, tool === 'area').toFixed(1) + ' ' + data.grid.unit;
+      node('tabletop-measure').textContent = (tool === 'area' ? t('Radius') + ' ' : '') + measure(a, b, tool === 'area').toFixed(1) + ' ' + data.grid.unit;
     } else {
       c.strokeRect(Math.min(a.x, b.x) / 100 * canvas.width, Math.min(a.y, b.y) / 100 * canvas.height, Math.abs(b.x - a.x) / 100 * canvas.width, Math.abs(b.y - a.y) / 100 * canvas.height);
     }
@@ -388,7 +420,7 @@
         if (!player && selected && !tokenDirty) selectToken(selected);
         await render(epoch, player && !renderKey); if (player) status(''); else status('Saved table refreshed.');
       }
-    } catch (error) {if (player) {sheet.hidden = true; renderKey = '';} status(error.message + '. Trying again…');}
+    } catch (error) {if (player) {sheet.hidden = true; renderKey = '';} status('{error}. Trying again…', {error: error.message});}
     finally {setTimeout(poll, 1500);}
   }
   window.CartoVoxTabletopSession = Object.freeze({async flush() {
@@ -423,7 +455,7 @@
   document.querySelectorAll('[data-tool]').forEach(el => el.addEventListener('click', () => {
     tool = el.dataset.tool; drag = null; guide(); node('tabletop-measure').textContent = '';
     document.querySelectorAll('[data-tool]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.tool === tool)));
-    status(tool === 'select' ? 'Drag tokens to move or drag the background to pan.' : tool === 'sight' ? 'Click a point to reveal its sight into manual fog.' : 'Drag on the map to ' + ({ruler: 'measure a distance', area: 'measure an area radius', reveal: 'reveal an area', cover: 'cover an area'})[tool] + '.');
+    status(tool === 'select' ? 'Drag tokens to move or drag the background to pan.' : tool === 'sight' ? 'Click a point to reveal its sight into manual fog.' : ({ruler: 'Drag on the map to measure a distance.', area: 'Drag on the map to measure an area radius.', reveal: 'Drag on the map to reveal an area.', cover: 'Drag on the map to cover an area.'})[tool]);
   }));
   node('tabletop-new-token').addEventListener('click', () => newToken());
   node('tabletop-token-form').addEventListener('input', () => {tokenDirty = true; controls();});
@@ -445,7 +477,7 @@
   node('tabletop-document').addEventListener('change', () => load(scene, node('tabletop-document').value, null));
   node('tabletop-floor').addEventListener('change', () => load(scene, map, Number(node('tabletop-floor').value)));
   node('tabletop-reload').addEventListener('click', () => {
-    if ((tokenDirty || notesDirty) && !window.confirm('Discard unsaved form edits and reload the saved table?')) return;
+    if ((tokenDirty || notesDirty) && !window.confirm(t('Discard unsaved form edits and reload the saved table?'))) return;
     load(scene, map, floor, {force: true});
   });
   node('tabletop-players').addEventListener('click', () => {
@@ -470,9 +502,9 @@
   node('tabletop-add-source').addEventListener('click', () => {
     const value = node('tabletop-source').value, campaign = context.campaigns.find(row => row.id === node('tabletop-campaign').value);
     if (value.startsWith('character:')) {
-      const row = context.characters.find(row => 'character:' + row.id === value); if (row) newToken({name: row.name.slice(0, 80), label: campaign?.known.includes(row.id) ? row.name.slice(0, 80) : 'Character', kind: 'party', source: row.id, source_world: worldIdentity()});
+      const row = context.characters.find(row => 'character:' + row.id === value); if (row) newToken({name: row.name.slice(0, 80), label: campaign?.known.includes(row.id) ? row.name.slice(0, 80) : t('Character'), kind: 'party', source: row.id, source_world: worldIdentity()});
     } else if (value.startsWith('campaign:')) {
-      const row = campaign?.tokens.find(row => 'campaign:' + row.id === value); if (row) newToken({name: row.name, label: row.visible ? row.name : 'Token', color: row.color, kind: row.kind === 'party' ? 'party' : 'marker', source: campaign.id + ':' + row.id, source_world: worldIdentity()});
+      const row = campaign?.tokens.find(row => 'campaign:' + row.id === value); if (row) newToken({name: row.name, label: row.visible ? row.name : t('Token'), color: row.color, kind: row.kind === 'party' ? 'party' : 'marker', source: campaign.id + ':' + row.id, source_world: worldIdentity()});
     } else status('Choose a token source first. Link this scene to a world in Scene Studio to use its characters.');
   });
   node('tabletop-copy-party').addEventListener('click', async () => {

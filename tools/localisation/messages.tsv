@@ -385,3 +385,209 @@ Equilateral	Gleichseitig	Équilatéral	Equilátero	Equilátero	Równoboczny
 Scene maps	Szenenkarten	Cartes de scènes	Mapas de escenas	Mapas de cenas	Mapy scen
 Scene maps and settlements	Szenenkarten und Siedlungen	Cartes de scènes et localités	Mapas de escenas y asentamientos	Mapas de cenas e povoações	Mapy scen i osad
 Chapter scenes	Szenen im Kapitel	Scènes du chapitre	Escenas del capítulo	Cenas do capítulo	Sceny rozdziału
+Add token	Spielstein hinzufügen	Ajouter un pion	Añadir ficha	Adicionar ficha	Dodaj żeton
+After exporting a table or scene backup, clear undo history to make room for more detailed fog. The current revealed areas stay as they are.	Exportiere zuerst ein Tisch- oder Szenenbackup. Lösche dann den Rückgängig-Verlauf für mehr Nebeldetails. Aufgedeckte Bereiche bleiben erhalten.	Après avoir exporté une sauvegarde de table ou de scène, effacez l’historique d’annulation pour détailler davantage le brouillard. Les zones révélées restent intactes.	Tras exportar una copia de la mesa o escena, borra el historial de deshacer para añadir más detalle a la niebla. Las zonas reveladas se conservan.	Após exportar uma cópia da mesa ou cena, limpe o histórico de anulação para detalhar mais a névoa. As áreas reveladas permanecem.	Po wyeksportowaniu kopii stołu lub sceny wyczyść historię cofania, aby dodać szczegóły mgły. Odkryte obszary pozostaną bez zmian.
+Allow a new window for CartoVox, then try again.	Erlaube ein neues Fenster für CartoVox und versuche es erneut.	Autorisez une nouvelle fenêtre pour CartoVox, puis réessayez.	Permite una ventana nueva para CartoVox y vuelve a intentarlo.	Permita uma nova janela para o CartoVox e tente novamente.	Zezwól na nowe okno CartoVox i spróbuj ponownie.
+Alternating diagonals	Wechselnde Diagonalen	Diagonales alternées	Diagonales alternas	Diagonais alternadas	Naprzemienne przekątne
+Area radius	Flächenradius	Rayon de zone	Radio de área	Raio da área	Promień obszaru
+Backup & restore	Backup und Wiederherstellung	Sauvegarde et restauration	Copia y restauración	Cópia e restauro	Kopia i przywracanie
+Bring your world to the table	Bring deine Welt an den Spieltisch	Amenez votre monde à la table	Lleva tu mundo a la mesa	Traga o seu mundo para a mesa	Przenieś swój świat na stół
+Campaign & characters	Kampagne und Figuren	Campagne et personnages	Campaña y personajes	Campanha e personagens	Kampania i postacie
+Campaign token	Kampagnen-Spielstein	Pion de campagne	Ficha de campaña	Ficha de campanha	Żeton kampanii
+Cancel edit	Bearbeitung abbrechen	Annuler la modification	Cancelar edición	Cancelar edição	Anuluj edycję
+Cancel note edits	Notizbearbeitung abbrechen	Annuler les notes	Cancelar edición de notas	Cancelar edição das notas	Anuluj edycję notatek
+CartoVox · at the table	CartoVox · am Spieltisch	CartoVox · à la table	CartoVox · en la mesa	CartoVox · à mesa	CartoVox · przy stole
+Changing a door here affects this table's sight and picture. The saved map stays as authored.	Türänderungen beeinflussen Sicht und Bild dieses Tisches. Die gespeicherte Karte bleibt unverändert.	Modifier une porte ici affecte la vue et l’image de cette table. La carte enregistrée reste intacte.	Cambiar una puerta aquí afecta a la visión y la imagen de esta mesa. El mapa guardado no cambia.	Alterar uma porta aqui afeta a visão e a imagem desta mesa. O mapa guardado mantém-se intacto.	Zmiana drzwi wpływa na widoczność i obraz tego stołu. Zapisana mapa pozostaje bez zmian.
+Character	Figur	Personnage	Personaje	Personagem	Postać
+Child scene	Untergeordnete Szene	Scène enfant	Escena secundaria	Cena subordinada	Scena podrzędna
+Choose Manual exploration fog to reveal or cover areas. Reveal party sight can record the current view for that mode while live sight is running.	Wähle manuellen Erkundungsnebel zum Aufdecken oder Verdecken. Gruppensicht aufdecken zeichnet die aktuelle Sicht dafür auf, auch bei aktivem Live-Sichtmodus.	Choisissez le brouillard manuel pour révéler ou masquer des zones. La vue du groupe peut y être enregistrée même pendant la vision en direct.	Elige niebla manual para revelar o cubrir áreas. Revelar la visión del grupo puede registrar la vista actual incluso con visión en directo.	Escolha a névoa manual para revelar ou cobrir áreas. Revelar a visão do grupo pode registar a vista atual mesmo com visão em direto.	Wybierz ręczną mgłę eksploracji, aby odkrywać lub zasłaniać obszary. Odkrywanie widoku drużyny może zapisać bieżący widok także przy widoczności na żywo.
+Choose a character or campaign token	Figur oder Kampagnen-Spielstein wählen	Choisir un personnage ou pion de campagne	Elige un personaje o ficha de campaña	Escolha uma personagem ou ficha de campanha	Wybierz postać lub żeton kampanii
+Choose a saved scene	Gespeicherte Szene wählen	Choisir une scène enregistrée	Elige una escena guardada	Escolha uma cena guardada	Wybierz zapisaną scenę
+Choose a saved scene above.	Wähle oben eine gespeicherte Szene.	Choisissez une scène enregistrée ci-dessus.	Elige una escena guardada arriba.	Escolha uma cena guardada acima.	Wybierz zapisaną scenę powyżej.
+Choose a saved scene above. Interiors, caves, settlement plans and imported maps are ready to play.	Wähle oben eine gespeicherte Szene. Innenräume, Höhlen, Siedlungspläne und importierte Karten sind spielbereit.	Choisissez une scène enregistrée ci-dessus. Intérieurs, grottes, plans de localités et cartes importées sont prêts à jouer.	Elige una escena guardada arriba. Interiores, cuevas, planos de poblaciones y mapas importados están listos para jugar.	Escolha uma cena guardada acima. Interiores, cavernas, plantas de povoações e mapas importados estão prontos para jogar.	Wybierz zapisaną scenę powyżej. Wnętrza, jaskinie, plany osad i importowane mapy są gotowe do gry.
+Clear fog undo history	Nebel-Rückgängig-Verlauf löschen	Effacer l’historique du brouillard	Borrar historial de niebla	Limpar histórico da névoa	Wyczyść historię cofania mgły
+Combat stats	Kampfwerte	Statistiques de combat	Estadísticas de combate	Estatísticas de combate	Statystyki walki
+Composition	Komposition	Composition	Composición	Composição	Kompozycja
+Conditions · shared	Zustände · geteilt	États · partagés	Estados · compartidos	Estados · partilhados	Stany · udostępnione
+Connections	Verbindungen	Connexions	Conexiones	Ligações	Powiązania
+Copy party from previous table	Gruppe vom vorigen Tisch kopieren	Copier le groupe de la table précédente	Copiar grupo de la mesa anterior	Copiar grupo da mesa anterior	Kopiuj drużynę z poprzedniego stołu
+Cover all	Alles verdecken	Tout masquer	Cubrir todo	Cobrir tudo	Zasłoń wszystko
+Cover area	Bereich verdecken	Masquer une zone	Cubrir área	Cobrir área	Zasłoń obszar
+Create or import a scene	Szene erstellen oder importieren	Créer ou importer une scène	Crear o importar una escena	Criar ou importar uma cena	Utwórz lub importuj scenę
+Creates a table token without moving its world marker. GM names and source references stay private. Choose the player label and sharing in Tokens.	Erstellt einen Tisch-Spielstein, ohne seine Weltmarkierung zu verschieben. Namen und Quellen der Spielleitung bleiben privat. Wähle Spielername und Freigabe unter Spielsteine.	Crée un pion sans déplacer son repère dans le monde. Les noms du MJ et références restent privés. Choisissez son libellé et son partage dans Pions.	Crea una ficha sin mover su marcador mundial. Los nombres del DJ y referencias son privados. Elige etiqueta y visibilidad en Fichas.	Cria uma ficha sem mover o marcador no mundo. Os nomes do MJ e referências ficam privados. Escolha o rótulo e a partilha em Fichas.	Tworzy żeton bez przesuwania jego znacznika w świecie. Nazwy MG i źródła pozostają prywatne. Wybierz etykietę i udostępnianie w Żetonach.
+Dice	Würfel	Dés	Dados	Dados	Kości
+Dice history	Würfelverlauf	Historique des dés	Historial de dados	Histórico dos dados	Historia rzutów
+Door closed.	Tür geschlossen.	Porte fermée.	Puerta cerrada.	Porta fechada.	Drzwi zamknięte.
+Door opened.	Tür geöffnet.	Porte ouverte.	Puerta abierta.	Porta aberta.	Drzwi otwarte.
+Door state saved.	Türzustand gespeichert.	État de la porte enregistré.	Estado de puerta guardado.	Estado da porta guardado.	Stan drzwi zapisany.
+Doors	Türen	Portes	Puertas	Portas	Drzwi
+Edit scene	Szene bearbeiten	Modifier la scène	Editar escena	Editar cena	Edytuj scenę
+Edit token	Spielstein bearbeiten	Modifier le pion	Editar ficha	Editar ficha	Edytuj żeton
+Encounter map	Begegnungskarte	Carte de rencontre	Mapa de encuentro	Mapa de encontro	Mapa spotkania
+End combat	Kampf beenden	Terminer le combat	Terminar combate	Terminar combate	Zakończ walkę
+Export table state	Tischzustand exportieren	Exporter l’état de la table	Exportar estado de mesa	Exportar estado da mesa	Eksportuj stan stołu
+Fit map	Karte einpassen	Ajuster la carte	Ajustar mapa	Ajustar mapa	Dopasuj mapę
+Fit the entire map	Gesamte Karte einpassen	Ajuster toute la carte	Ajustar el mapa entero	Ajustar todo o mapa	Dopasuj całą mapę
+Floor {floor} · {size} {unit} per cell	Etage {floor} · {size} {unit} pro Zelle	Étage {floor} · {size} {unit} par case	Planta {floor} · {size} {unit} por casilla	Piso {floor} · {size} {unit} por célula	Piętro {floor} · {size} {unit} na pole
+Fog history capacity	Kapazität des Nebelverlaufs	Capacité de l’historique du brouillard	Capacidad del historial de niebla	Capacidade do histórico da névoa	Pojemność historii mgły
+Fullscreen	Vollbild	Plein écran	Pantalla completa	Ecrã inteiro	Pełny ekran
+GM controls	Spielleitung	Commandes du MJ	Controles del DJ	Controlos do MJ	Sterowanie MG
+GM name	Name für Spielleitung	Nom pour le MJ	Nombre para el DJ	Nome para o MJ	Nazwa dla MG
+GM notes	Notizen der Spielleitung	Notes du MJ	Notas del DJ	Notas do MJ	Notatki MG
+GM only	Nur Spielleitung	MJ uniquement	Solo DJ	Só para o MJ	Tylko MG
+GM session notes	Sitzungsnotizen der Spielleitung	Notes de séance du MJ	Notas de sesión del DJ	Notas da sessão do MJ	Notatki sesji MG
+Game master controls	Steuerung der Spielleitung	Commandes du maître de jeu	Controles del director de juego	Controlos do mestre de jogo	Sterowanie mistrza gry
+HP {hp}	LP {hp}	PV {hp}	PV {hp}	PV {hp}	PŻ {hp}
+HP · GM only	LP · nur Spielleitung	PV · MJ uniquement	PV · solo DJ	PV · só para o MJ	PŻ · tylko MG
+Higher initiative acts first. Set your own values on tokens for your game's rules.	Höhere Initiative handelt zuerst. Trage eigene Werte nach deinen Spielregeln bei den Spielsteinen ein.	L’initiative la plus élevée agit d’abord. Réglez les pions selon les règles de votre jeu.	La iniciativa más alta actúa primero. Ajusta los valores de las fichas a las reglas de tu juego.	A iniciativa mais alta age primeiro. Defina os valores das fichas pelas regras do seu jogo.	Wyższa inicjatywa działa pierwsza. Ustaw wartości żetonów zgodnie z zasadami swojej gry.
+Imported scene: choose a world to reconnect its saved context	Importierte Szene: Welt wählen, um den gespeicherten Kontext wieder zu verbinden	Scène importée : choisissez un monde pour rétablir son contexte	Escena importada: elige un mundo para reconectar su contexto	Cena importada: escolha um mundo para religar o contexto	Importowana scena: wybierz świat, aby ponownie połączyć jej kontekst
+Independent scene	Unabhängige Szene	Scène indépendante	Escena independiente	Cena independente	Niezależna scena
+Initiative · GM only	Initiative · nur Spielleitung	Initiative · MJ uniquement	Iniciativa · solo DJ	Iniciativa · só para o MJ	Inicjatywa · tylko MG
+Keep your table	Deinen Tisch behalten	Conserver votre table	Conserva tu mesa	Conserve a sua mesa	Zachowaj swój stół
+Kind	Art	Type	Tipo	Tipo	Rodzaj
+Left (%)	Links (%)	Gauche (%)	Izquierda (%)	Esquerda (%)	Od lewej (%)
+Linked campaign	Verknüpfte Kampagne	Campagne liée	Campaña vinculada	Campanha ligada	Powiązana kampania
+Live sight shows the area visible from shared tokens with a vision range. Walls and closed doors block it. Manual fog keeps areas revealed until you cover them.	Live-Sicht zeigt den Sichtbereich geteilter Spielsteine mit Sichtweite. Wände und geschlossene Türen blockieren ihn. Manueller Nebel bleibt aufgedeckt, bis du ihn verdeckst.	La vision en direct montre les zones visibles des pions partagés ayant une portée de vision. Murs et portes fermées la bloquent. Le brouillard manuel reste révélé jusqu’à ce que vous le masquiez.	La visión en directo muestra lo visible desde fichas compartidas con alcance de visión. Muros y puertas cerradas la bloquean. La niebla manual mantiene las áreas reveladas hasta cubrirlas.	A visão em direto mostra as áreas visíveis das fichas partilhadas com alcance de visão. Paredes e portas fechadas bloqueiam-na. A névoa manual mantém as áreas reveladas até as cobrir.	Widoczność na żywo pokazuje obszary widoczne dla udostępnionych żetonów z zasięgiem wzroku. Ściany i zamknięte drzwi ją blokują. Ręczna mgła zachowuje odkryte obszary, dopóki ich nie zasłonisz.
+Live token sight	Live-Sicht der Spielsteine	Vision des pions en direct	Visión de fichas en directo	Visão das fichas em direto	Widoczność żetonów na żywo
+Manual exploration fog	Manueller Erkundungsnebel	Brouillard d’exploration manuel	Niebla de exploración manual	Névoa de exploração manual	Ręczna mgła eksploracji
+Manual exploration tools	Manuelle Erkundungswerkzeuge	Outils d’exploration manuels	Herramientas de exploración manual	Ferramentas de exploração manual	Narzędzia ręcznej eksploracji
+Map pins & GM notes	Kartenmarkierungen und SL-Notizen	Repères et notes du MJ	Marcadores y notas del DJ	Marcadores e notas do MJ	Znaczniki i notatki MG
+Map pins & imported notes	Kartenmarkierungen und importierte Notizen	Repères et notes importées	Marcadores y notas importadas	Marcadores e notas importadas	Znaczniki i importowane notatki
+Map tools	Kartenwerkzeuge	Outils de carte	Herramientas de mapa	Ferramentas do mapa	Narzędzia mapy
+Map view	Kartenansicht	Vue de la carte	Vista del mapa	Vista do mapa	Widok mapy
+Marker	Markierung	Repère	Marcador	Marcador	Znacznik
+Maximum HP	Maximale LP	PV maximum	PV máximos	PV máximos	Maksymalne PŻ
+Measure	Messen	Mesurer	Medir	Medir	Zmierz
+Move / pan	Bewegen / schwenken	Déplacer / panoramique	Mover / desplazar	Mover / deslocar	Przesuń / panoramuj
+Movement and measurement	Bewegung und Messung	Déplacement et mesure	Movimiento y medición	Movimento e medição	Ruch i pomiary
+NPC	NSC	PNJ	PNJ	PNJ	BN
+New token	Neuer Spielstein	Nouveau pion	Nueva ficha	Nova ficha	Nowy żeton
+Next turn	Nächster Zug	Tour suivant	Siguiente turno	Próximo turno	Następna tura
+No authored doors on this floor.	Keine erstellten Türen auf dieser Etage.	Aucune porte créée à cet étage.	No hay puertas creadas en esta planta.	Não há portas criadas neste piso.	Na tym piętrze nie ma utworzonych drzwi.
+No campaign selected	Keine Kampagne gewählt	Aucune campagne sélectionnée	Ninguna campaña seleccionada	Nenhuma campanha selecionada	Nie wybrano kampanii
+No map open	Keine Karte geöffnet	Aucune carte ouverte	Ningún mapa abierto	Nenhum mapa aberto	Brak otwartej mapy
+No tokens yet.	Noch keine Spielsteine.	Pas encore de pions.	Aún no hay fichas.	Ainda não há fichas.	Nie ma jeszcze żetonów.
+On the table	Auf dem Tisch	Sur la table	En la mesa	Na mesa	Na stole
+One per diagonal	Eine Zelle pro Diagonale	Une case par diagonale	Una por diagonal	Uma por diagonal	Jedno pole na przekątną
+Open character in Compendium	Figur im Kompendium öffnen	Ouvrir le personnage dans le Compendium	Abrir personaje en el Compendio	Abrir personagem no Compêndio	Otwórz postać w Kompendium
+Open linked world & lore	Verknüpfte Welt und Überlieferung öffnen	Ouvrir le monde et ses récits liés	Abrir mundo y saber vinculados	Abrir mundo e história ligados	Otwórz powiązany świat i wiedzę
+Open player window	Spielerfenster öffnen	Ouvrir la fenêtre des joueurs	Abrir ventana de jugadores	Abrir janela dos jogadores	Otwórz okno graczy
+Opening saved scene and table…	Gespeicherte Szene und Tisch werden geöffnet…	Ouverture de la scène et de la table…	Abriendo escena y mesa guardadas…	A abrir a cena e a mesa guardadas…	Otwieranie zapisanej sceny i stołu…
+Opening tabletop…	Tabletop wird geöffnet…	Ouverture de la table…	Abriendo mesa virtual…	A abrir a mesa de jogo…	Otwieranie stołu gry…
+Opening…	Wird geöffnet…	Ouverture…	Abriendo…	A abrir…	Otwieranie…
+Parent scene	Übergeordnete Szene	Scène parente	Escena principal	Cena principal	Scena nadrzędna
+Party	Gruppe	Groupe	Grupo	Grupo	Drużyna
+Player label	Spielerbezeichnung	Libellé des joueurs	Etiqueta para jugadores	Rótulo dos jogadores	Etykieta dla graczy
+Players	Spieler	Joueurs	Jugadores	Jogadores	Gracze
+Position & vision	Position und Sicht	Position et vision	Posición y visión	Posição e visão	Pozycja i widoczność
+Prepare token from source	Spielstein aus Quelle vorbereiten	Préparer un pion depuis la source	Preparar ficha desde origen	Preparar ficha a partir da origem	Przygotuj żeton ze źródła
+Prone, concentrating…	Liegend, konzentriert…	À terre, concentré…	Derribado, concentrado…	Caído, concentrado…	Powalony, skoncentrowany…
+Radius	Radius	Rayon	Radio	Raio	Promień
+Reload saved table	Gespeicherten Tisch neu laden	Recharger la table enregistrée	Recargar mesa guardada	Recarregar mesa guardada	Wczytaj zapisany stół ponownie
+Remove token	Spielstein entfernen	Supprimer le pion	Eliminar ficha	Remover ficha	Usuń żeton
+Restore table state	Tischzustand wiederherstellen	Restaurer l’état de la table	Restaurar estado de mesa	Restaurar estado da mesa	Przywróć stan stołu
+Reveal all	Alles aufdecken	Tout révéler	Revelar todo	Revelar tudo	Odkryj wszystko
+Reveal and cover	Aufdecken und verdecken	Révéler et masquer	Revelar y cubrir	Revelar e cobrir	Odkrywanie i zasłanianie
+Reveal area	Bereich aufdecken	Révéler une zone	Revelar área	Revelar área	Odkryj obszar
+Reveal by sight	Mit Sicht aufdecken	Révéler par la vision	Revelar por visión	Revelar pela visão	Odkryj według widoczności
+Reveal party sight into manual fog	Gruppensicht in manuellen Nebel übernehmen	Révéler la vue du groupe dans le brouillard manuel	Revelar visión del grupo en niebla manual	Revelar visão do grupo na névoa manual	Odkryj widok drużyny w ręcznej mgle
+Roll dice	Würfeln	Lancer les dés	Tirar dados	Lançar dados	Rzuć kośćmi
+Roll initiative	Initiative würfeln	Lancer l’initiative	Tirar iniciativa	Lançar iniciativa	Rzuć na inicjatywę
+Round {round}	Runde {round}	Manche {round}	Ronda {round}	Ronda {round}	Runda {round}
+Save or cancel the open edits before changing tables.	Speichere oder verwirf offene Änderungen vor dem Tischwechsel.	Enregistrez ou annulez les modifications avant de changer de table.	Guarda o cancela las ediciones antes de cambiar de mesa.	Guarde ou cancele as edições antes de mudar de mesa.	Zapisz lub anuluj zmiany przed zmianą stołu.
+Save or cancel the open tabletop edits before switching tables.	Speichere oder verwirf offene Tischänderungen vor dem Wechsel.	Enregistrez ou annulez les modifications de table avant de changer.	Guarda o cancela las ediciones de la mesa antes de cambiar.	Guarde ou cancele as edições da mesa antes de mudar.	Zapisz lub anuluj zmiany stołu przed przełączeniem.
+Save or cancel the token edit before moving.	Speichere oder verwirf die Spielsteinänderung vor dem Bewegen.	Enregistrez ou annulez la modification du pion avant de le déplacer.	Guarda o cancela la edición de la ficha antes de moverla.	Guarde ou cancele a edição da ficha antes de a mover.	Zapisz lub anuluj edycję żetonu przed przesunięciem.
+Save or cancel the token edit first.	Speichere oder verwirf zuerst die Spielsteinänderung.	Enregistrez ou annulez d’abord la modification du pion.	Guarda o cancela primero la edición de la ficha.	Guarde ou cancele primeiro a edição da ficha.	Najpierw zapisz lub anuluj edycję żetonu.
+Save session notes	Sitzungsnotizen speichern	Enregistrer les notes de séance	Guardar notas de sesión	Guardar notas da sessão	Zapisz notatki sesji
+Save the open scene before opening the tabletop.	Speichere die offene Szene vor dem Öffnen des Tisches.	Enregistrez la scène ouverte avant d’ouvrir la table.	Guarda la escena abierta antes de abrir la mesa.	Guarde a cena aberta antes de abrir a mesa.	Zapisz otwartą scenę przed otwarciem stołu.
+Save token	Spielstein speichern	Enregistrer le pion	Guardar ficha	Guardar ficha	Zapisz żeton
+Saved encounter map	Gespeicherte Begegnungskarte	Carte de rencontre enregistrée	Mapa de encuentro guardado	Mapa de encontro guardado	Zapisana mapa spotkania
+Saved scene map	Gespeicherte Szenenkarte	Carte de scène enregistrée	Mapa de escena guardado	Mapa de cena guardado	Zapisana mapa sceny
+Saved · revision {revision}	Gespeichert · Revision {revision}	Enregistré · révision {revision}	Guardado · revisión {revision}	Guardado · revisão {revision}	Zapisano · rewizja {revision}
+Saving table…	Tisch wird gespeichert…	Enregistrement de la table…	Guardando mesa…	A guardar a mesa…	Zapisywanie stołu…
+Scene connections	Szenenverbindungen	Connexions de scène	Conexiones de escena	Ligações da cena	Powiązania sceny
+Select a token to edit. Drag to move; use the exact position fields with a keyboard.	Wähle einen Spielstein zum Bearbeiten. Ziehe zum Bewegen oder nutze die genauen Positionsfelder mit der Tastatur.	Sélectionnez un pion à modifier. Faites-le glisser ou utilisez les champs de position exacte au clavier.	Selecciona una ficha para editar. Arrástrala o usa los campos de posición exacta con el teclado.	Selecione uma ficha para editar. Arraste-a ou use os campos de posição exata com o teclado.	Wybierz żeton do edycji. Przeciągnij go lub użyj pól dokładnej pozycji z klawiaturą.
+Session notes · GM only	Sitzungsnotizen · nur Spielleitung	Notes de séance · MJ uniquement	Notas de sesión · solo DJ	Notas da sessão · só para o MJ	Notatki sesji · tylko MG
+Share with players when revealed	Mit Spielern teilen, wenn aufgedeckt	Partager avec les joueurs une fois révélé	Compartir con jugadores al revelar	Partilhar com jogadores quando revelado	Udostępnij graczom po odkryciu
+Shared	Geteilt	Partagé	Compartido	Partilhado	Udostępnione
+Show player fog over GM map	Spielernebel über SL-Karte zeigen	Afficher le brouillard des joueurs sur la carte du MJ	Mostrar niebla de jugadores sobre mapa del DJ	Mostrar névoa dos jogadores sobre o mapa do MJ	Pokaż mgłę graczy na mapie MG
+Show roll to players	Wurf den Spielern zeigen	Montrer le jet aux joueurs	Mostrar tirada a jugadores	Mostrar lançamento aos jogadores	Pokaż rzut graczom
+Sight revealed into manual fog.	Sicht in manuellen Nebel aufgedeckt.	Vision révélée dans le brouillard manuel.	Visión revelada en niebla manual.	Visão revelada na névoa manual.	Widok odkryty w ręcznej mgle.
+Size (cells)	Größe (Zellen)	Taille (cases)	Tamaño (casillas)	Tamanho (células)	Rozmiar (pola)
+Snap	Einrasten	Aligner	Ajustar	Ajustar	Przyciąganie
+Source: {source}	Quelle: {source}	Source : {source}	Origen: {source}	Origem: {source}	Źródło: {source}
+Straight line	Gerade Linie	Ligne droite	Línea recta	Linha reta	Linia prosta
+Table controls	Tischsteuerung	Commandes de table	Controles de mesa	Controlos da mesa	Sterowanie stołu
+Table ready. Changes save as you finish each action.	Tisch bereit. Änderungen werden nach jeder Aktion gespeichert.	Table prête. Les changements sont enregistrés après chaque action.	Mesa lista. Los cambios se guardan al terminar cada acción.	Mesa pronta. As alterações são guardadas após cada ação.	Stół gotowy. Zmiany zapisują się po każdej czynności.
+Table saved.	Tisch gespeichert.	Table enregistrée.	Mesa guardada.	Mesa guardada.	Stół zapisany.
+Table state also travels in scene backups. A table-state file restores the current map and floor; it does not contain the map image.	Tischzustände gehören auch zu Szenenbackups. Eine Tischdatei stellt die aktuelle Karte und Etage wieder her; das Kartenbild ist nicht enthalten.	L’état de table accompagne aussi les sauvegardes de scène. Son fichier restaure la carte et l’étage actuels, sans contenir l’image de la carte.	El estado de mesa también viaja en copias de escena. Su archivo restaura mapa y planta actuales, sin incluir la imagen del mapa.	O estado da mesa também acompanha as cópias de cena. O ficheiro restaura o mapa e piso atuais, sem conter a imagem do mapa.	Stan stołu jest też w kopiach scen. Plik stanu przywraca bieżącą mapę i piętro; nie zawiera obrazu mapy.
+Tabletop	Tabletop	Table virtuelle	Mesa virtual	Mesa de jogo	Stół gry
+Tabletop floor	Tabletop-Etage	Étage de table	Planta de mesa	Piso da mesa	Piętro stołu
+Tabletop map. Drag tokens to move them. Drag the background to pan; scroll to zoom. Arrow keys move the selected token.	Tischkarte. Ziehe Spielsteine zum Bewegen. Ziehe den Hintergrund zum Schwenken; scrolle zum Zoomen. Pfeiltasten bewegen den gewählten Spielstein.	Carte de table. Glissez les pions pour les déplacer et le fond pour faire un panoramique ; défilez pour zoomer. Les flèches déplacent le pion sélectionné.	Mapa de mesa. Arrastra fichas para moverlas y el fondo para desplazar la vista; desplázate para ampliar. Las flechas mueven la ficha seleccionada.	Mapa da mesa. Arraste fichas para mover e o fundo para deslocar; deslize para ampliar. As setas movem a ficha selecionada.	Mapa stołu. Przeciągaj żetony, aby je przesuwać, a tło, aby przesuwać widok; przewijaj, aby przybliżać. Strzałki przesuwają wybrany żeton.
+Tabletop scene	Tabletop-Szene	Scène de table	Escena de mesa	Cena da mesa	Scena stołu
+The map image could not be read.	Das Kartenbild konnte nicht gelesen werden.	L’image de la carte n’a pas pu être lue.	No se pudo leer la imagen del mapa.	Não foi possível ler a imagem do mapa.	Nie można odczytać obrazu mapy.
+The scene could not be drawn.	Die Szene konnte nicht gezeichnet werden.	La scène n’a pas pu être dessinée.	No se pudo dibujar la escena.	Não foi possível desenhar a cena.	Nie można narysować sceny.
+The table could not be read.	Der Tisch konnte nicht gelesen werden.	La table n’a pas pu être lue.	No se pudo leer la mesa.	Não foi possível ler a mesa.	Nie można odczytać stołu.
+The tabletop did not open.	Tabletop wurde nicht geöffnet.	La table ne s’est pas ouverte.	La mesa virtual no se abrió.	A mesa de jogo não abriu.	Stół gry się nie otworzył.
+The world identity changed. Choose the intended world to reconnect.	Die Weltidentität hat sich geändert. Wähle die gewünschte Welt zum erneuten Verbinden.	L’identité du monde a changé. Choisissez le monde voulu pour le reconnecter.	La identidad del mundo cambió. Elige el mundo deseado para reconectar.	A identidade do mundo mudou. Escolha o mundo pretendido para religar.	Tożsamość świata się zmieniła. Wybierz właściwy świat, aby połączyć ponownie.
+The world revision changed. Review the region and place before reconnecting.	Die Weltrevision hat sich geändert. Prüfe Region und Ort vor dem erneuten Verbinden.	La révision du monde a changé. Vérifiez la région et le lieu avant de reconnecter.	La revisión del mundo cambió. Revisa región y lugar antes de reconectar.	A revisão do mundo mudou. Reveja a região e o local antes de religar.	Rewizja świata się zmieniła. Sprawdź region i miejsce przed ponownym połączeniem.
+Token	Spielstein	Pion	Ficha	Ficha	Żeton
+Token source	Spielsteinquelle	Source du pion	Origen de ficha	Origem da ficha	Źródło żetonu
+Tokens	Spielsteine	Pions	Fichas	Fichas	Żetony
+Top (%)	Oben (%)	Haut (%)	Arriba (%)	Topo (%)	Od góry (%)
+Turn order	Zugreihenfolge	Ordre des tours	Orden de turnos	Ordem dos turnos	Kolejność tur
+Turns & dice	Züge und Würfel	Tours et dés	Turnos y dados	Turnos e dados	Tury i kości
+Undo fog	Nebel rückgängig	Annuler le brouillard	Deshacer niebla	Anular névoa	Cofnij mgłę
+Unsaved form edits	Ungespeicherte Formularänderungen	Modifications non enregistrées	Ediciones sin guardar	Edições por guardar	Niezapisane zmiany formularza
+Uses the saved scene's cell size and units. Calibrate imported images in Scene Studio → Canvas & grid.	Nutzt Zellgröße und Einheiten der gespeicherten Szene. Kalibriere importierte Bilder in Scene Studio → Leinwand und Raster.	Utilise la taille et les unités des cases enregistrées. Calibrez les images importées dans Scene Studio → Canevas et grille.	Usa tamaño y unidades de celda guardados. Calibra imágenes importadas en Scene Studio → Lienzo y cuadrícula.	Usa o tamanho e unidades das células guardados. Calibre imagens importadas no Scene Studio → Tela e grelha.	Używa rozmiaru pola i jednostek zapisanej sceny. Skalibruj importowane obrazy w Scene Studio → Płótno i siatka.
+Visibility	Sichtbarkeit	Visibilité	Visibilidad	Visibilidade	Widoczność
+Vision	Sicht	Vision	Visión	Visão	Widoczność
+What players see	Was Spieler sehen	Ce que voient les joueurs	Lo que ven los jugadores	O que os jogadores veem	Co widzą gracze
+Zoom in	Vergrößern	Zoom avant	Acercar	Ampliar	Przybliż
+Zoom out	Verkleinern	Zoom arrière	Alejar	Reduzir	Oddal
+closed	geschlossen	fermée	cerrada	fechada	zamknięte
+gridless	ohne Raster	sans grille	sin cuadrícula	sem grelha	bez siatki
+locked	verschlossen	verrouillée	bloqueada	trancada	zablokowane
+open	offen	ouverte	abierta	aberta	otwarte
+secret	geheim	secrète	secreta	secreta	tajne
+shared when revealed	geteilt, wenn aufgedeckt	partagé une fois révélé	compartida al revelar	partilhada quando revelada	udostępniony po odkryciu
+{error}. Trying again…	{error}. Neuer Versuch…	{error}. Nouvelle tentative…	{error}. Reintentando…	{error}. A tentar novamente…	{error}. Ponawianie próby…
+{error}. Use Reload saved table to retry.	{error}. Lade den gespeicherten Tisch zum Wiederholen neu.	{error}. Rechargez la table enregistrée pour réessayer.	{error}. Recarga la mesa guardada para reintentar.	{error}. Recarregue a mesa guardada para tentar novamente.	{error}. Wczytaj zapisany stół ponownie, aby spróbować jeszcze raz.
+{message} The picture could not refresh: {error}. Reload saved table to retry.	{message} Das Bild konnte nicht aktualisiert werden: {error}. Lade den gespeicherten Tisch zum Wiederholen neu.	{message} L’image n’a pas pu s’actualiser : {error}. Rechargez la table enregistrée pour réessayer.	{message} No se pudo actualizar la imagen: {error}. Recarga la mesa guardada para reintentar.	{message} Não foi possível atualizar a imagem: {error}. Recarregue a mesa guardada para tentar novamente.	{message} Nie można odświeżyć obrazu: {error}. Wczytaj zapisany stół ponownie, aby spróbować jeszcze raz.
+{name} state	Zustand von {name}	État de {name}	Estado de {name}	Estado de {name}	Stan {name}
+{name} · {state}. Toggle door	{name} · {state}. Tür umschalten	{name} · {state}. Basculer la porte	{name} · {state}. Cambiar puerta	{name} · {state}. Alternar porta	{name} · {state}. Przełącz drzwi
+{name}'s turn	{name} ist am Zug	Tour de {name}	Turno de {name}	Turno de {name}	Tura: {name}
+· round {round}	· Runde {round}	· manche {round}	· ronda {round}	· ronda {round}	· runda {round}
+Token saved.	Spielstein gespeichert.	Pion enregistré.	Ficha guardada.	Ficha guardada.	Żeton zapisany.
+Token moved.	Spielstein bewegt.	Pion déplacé.	Ficha movida.	Ficha movida.	Żeton przesunięty.
+Token removed.	Spielstein entfernt.	Pion supprimé.	Ficha eliminada.	Ficha removida.	Żeton usunięty.
+Token edit cancelled.	Spielsteinbearbeitung abgebrochen.	Modification du pion annulée.	Edición de ficha cancelada.	Edição da ficha cancelada.	Edycja żetonu anulowana.
+Area revealed.	Bereich aufgedeckt.	Zone révélée.	Área revelada.	Área revelada.	Obszar odkryty.
+Area covered.	Bereich verdeckt.	Zone masquée.	Área cubierta.	Área coberta.	Obszar zasłonięty.
+Saved table refreshed.	Gespeicherter Tisch aktualisiert.	Table enregistrée actualisée.	Mesa guardada actualizada.	Mesa guardada atualizada.	Zapisany stół odświeżony.
+Save or cancel the open edits before following this link.	Speichere oder verwirf offene Änderungen, bevor du diesem Link folgst.	Enregistrez ou annulez les modifications avant de suivre ce lien.	Guarda o cancela las ediciones antes de seguir este enlace.	Guarde ou cancele as edições antes de seguir esta ligação.	Zapisz lub anuluj zmiany przed otwarciem tego łącza.
+Open the player window from Tabletop.	Öffne das Spielerfenster vom Tabletop aus.	Ouvrez la fenêtre des joueurs depuis la table virtuelle.	Abre la ventana de jugadores desde la mesa virtual.	Abra a janela dos jogadores a partir da mesa de jogo.	Otwórz okno graczy ze stołu gry.
+Drag tokens to move or drag the background to pan.	Ziehe Spielsteine zum Bewegen oder den Hintergrund zum Schwenken.	Glissez les pions pour les déplacer ou le fond pour faire un panoramique.	Arrastra fichas para moverlas o el fondo para desplazar la vista.	Arraste fichas para mover ou o fundo para deslocar a vista.	Przeciągaj żetony, aby je przesuwać, lub tło, aby przesuwać widok.
+Click a point to reveal its sight into manual fog.	Klicke einen Punkt, um seine Sicht im manuellen Nebel aufzudecken.	Cliquez sur un point pour révéler sa vue dans le brouillard manuel.	Haz clic en un punto para revelar su visión en niebla manual.	Clique num ponto para revelar a sua visão na névoa manual.	Kliknij punkt, aby odkryć jego widok w ręcznej mgle.
+Drag on the map to measure a distance.	Ziehe auf der Karte, um eine Entfernung zu messen.	Glissez sur la carte pour mesurer une distance.	Arrastra sobre el mapa para medir una distancia.	Arraste no mapa para medir uma distância.	Przeciągnij na mapie, aby zmierzyć odległość.
+Drag on the map to measure an area radius.	Ziehe auf der Karte, um einen Flächenradius zu messen.	Glissez sur la carte pour mesurer le rayon d’une zone.	Arrastra sobre el mapa para medir un radio de área.	Arraste no mapa para medir o raio de uma área.	Przeciągnij na mapie, aby zmierzyć promień obszaru.
+Drag on the map to reveal an area.	Ziehe auf der Karte, um einen Bereich aufzudecken.	Glissez sur la carte pour révéler une zone.	Arrastra sobre el mapa para revelar un área.	Arraste no mapa para revelar uma área.	Przeciągnij na mapie, aby odkryć obszar.
+Drag on the map to cover an area.	Ziehe auf der Karte, um einen Bereich zu verdecken.	Glissez sur la carte pour masquer une zone.	Arrastra sobre el mapa para cubrir un área.	Arraste no mapa para cobrir uma área.	Przeciągnij na mapie, aby zasłonić obszar.
+Discard unsaved form edits and reload the saved table?	Ungespeicherte Formularänderungen verwerfen und den gespeicherten Tisch neu laden?	Abandonner les modifications et recharger la table enregistrée ?	¿Descartar las ediciones sin guardar y recargar la mesa guardada?	Descartar as edições por guardar e recarregar a mesa guardada?	Odrzucić niezapisane zmiany i ponownie wczytać zapisany stół?
+Player visibility saved.	Spielersichtbarkeit gespeichert.	Visibilité des joueurs enregistrée.	Visibilidad de jugadores guardada.	Visibilidade dos jogadores guardada.	Widoczność graczy zapisana.
+Manual fog saved.	Manueller Nebel gespeichert.	Brouillard manuel enregistré.	Niebla manual guardada.	Névoa manual guardada.	Ręczna mgła zapisana.
+Initiative rolled. Edit tokens to add modifiers.	Initiative gewürfelt. Bearbeite Spielsteine für Modifikatoren.	Initiative lancée. Modifiez les pions pour ajouter des modificateurs.	Iniciativa lanzada. Edita fichas para añadir modificadores.	Iniciativa lançada. Edite fichas para adicionar modificadores.	Inicjatywa wylosowana. Edytuj żetony, aby dodać modyfikatory.
+Turn state saved.	Zugzustand gespeichert.	État du tour enregistré.	Estado de turno guardado.	Estado do turno guardado.	Stan tury zapisany.
+Dice rolled.	Gewürfelt.	Dés lancés.	Dados lanzados.	Dados lançados.	Kości rzucone.
+Session notes saved.	Sitzungsnotizen gespeichert.	Notes de séance enregistrées.	Notas de sesión guardadas.	Notas da sessão guardadas.	Notatki sesji zapisane.
+Note edits cancelled.	Notizbearbeitung abgebrochen.	Modifications des notes annulées.	Edición de notas cancelada.	Edição das notas cancelada.	Edycja notatek anulowana.
+Campaign linked to this table.	Kampagne mit diesem Tisch verknüpft.	Campagne liée à cette table.	Campaña vinculada a esta mesa.	Campanha ligada a esta mesa.	Kampania powiązana z tym stołem.
+Choose a token source first. Link this scene to a world in Scene Studio to use its characters.	Wähle zuerst eine Spielsteinquelle. Verknüpfe die Szene in Scene Studio mit einer Welt, um deren Figuren zu nutzen.	Choisissez d’abord une source de pion. Liez cette scène à un monde dans Scene Studio pour utiliser ses personnages.	Elige primero un origen de ficha. Vincula la escena a un mundo en Scene Studio para usar sus personajes.	Escolha primeiro uma origem de ficha. Ligue a cena a um mundo no Scene Studio para usar as personagens.	Najpierw wybierz źródło żetonu. Połącz scenę ze światem w Scene Studio, aby używać jego postaci.
+Party token copied.	Gruppen-Spielstein kopiert.	Pion du groupe copié.	Ficha de grupo copiada.	Ficha do grupo copiada.	Żeton drużyny skopiowany.
+Party and campaign copied to this table.	Gruppe und Kampagne auf diesen Tisch kopiert.	Groupe et campagne copiés sur cette table.	Grupo y campaña copiados a esta mesa.	Grupo e campanha copiados para esta mesa.	Drużyna i kampania skopiowane na ten stół.
+Table-state files support up to 4 MiB.	Tischdateien unterstützen bis zu 4 MiB.	Les fichiers de table acceptent jusqu’à 4 MiB.	Los archivos de mesa admiten hasta 4 MiB.	Os ficheiros da mesa suportam até 4 MiB.	Pliki stanu stołu obsługują do 4 MiB.
+This table-state file belongs to a different scene, map, floor or map revision. Use a scene backup to transfer maps.	Diese Tischdatei gehört zu einer anderen Szene, Karte, Etage oder Kartenrevision. Nutze ein Szenenbackup zum Übertragen von Karten.	Ce fichier appartient à une autre scène, carte, étage ou révision. Utilisez une sauvegarde de scène pour transférer les cartes.	Este archivo pertenece a otra escena, mapa, planta o revisión. Usa una copia de escena para transferir mapas.	Este ficheiro pertence a outra cena, mapa, piso ou revisão. Use uma cópia de cena para transferir mapas.	Ten plik należy do innej sceny, mapy, piętra lub rewizji. Użyj kopii sceny, aby przenieść mapy.
+Table state restored; the previous table was downloaded as a safety copy.	Tischzustand wiederhergestellt; der vorherige Tisch wurde als Sicherheitskopie heruntergeladen.	État restauré ; la table précédente a été téléchargée en copie de sécurité.	Estado restaurado; la mesa anterior se descargó como copia de seguridad.	Estado restaurado; a mesa anterior foi descarregada como cópia de segurança.	Stan stołu przywrócony; poprzedni stół pobrano jako kopię bezpieczeństwa.
+Choose a saved scene to start or resume a table.	Wähle eine gespeicherte Szene, um einen Tisch zu starten oder fortzusetzen.	Choisissez une scène enregistrée pour commencer ou reprendre une table.	Elige una escena guardada para iniciar o continuar una mesa.	Escolha uma cena guardada para iniciar ou retomar uma mesa.	Wybierz zapisaną scenę, aby rozpocząć lub wznowić grę przy stole.
+Create or import a scene in Scene Studio, then return here.	Erstelle oder importiere eine Szene in Scene Studio und kehre dann zurück.	Créez ou importez une scène dans Scene Studio, puis revenez ici.	Crea o importa una escena en Scene Studio y vuelve aquí.	Crie ou importe uma cena no Scene Studio e regresse aqui.	Utwórz lub importuj scenę w Scene Studio, a potem wróć tutaj.
+Floor level	Etage	Étage	Planta	Piso	Piętro
