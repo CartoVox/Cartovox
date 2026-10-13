@@ -541,6 +541,96 @@ def test_a_hex_smaller_than_a_refined_cell_reads_the_cell_under_its_middle(world
     assert rows.tolist() == [0, 0] and cols.tolist() == [0, 5]
 
 
+def test_every_hex_output_of_a_refined_child_map_has_the_rivers_its_picture_draws(world, monkeypatch):
+    """The illustrated hex map of a refined child map drew its refinement's
+    rivers while the hexcrawl table and the VTT bundles' hex notes still
+    described the world's (Delta V9). Every hex output of one child map now
+    agrees: a river on the picture is in that hex's notes, and only there."""
+    import csv
+    import re
+    import zipfile
+    from world import vtt_maps
+    project = {"id": "north", "title": "North shore", "pins": [], "refinement": {"settlements": {}}}
+    arrays = _refinement(brooks=True)
+    _child(monkeypatch, project, arrays)
+    (world / "world.json").write_text(json.dumps({"id": "testland", "name": "Testland", "created_at": 1,
+                                                  "active_revision": "r1", "project_status": "completed"}))
+    size = 200
+    # The picture's rivers, from a reading of its own.
+    read = hex_map.Reading(str(world), size, REGION, project_id="north")
+    number = {(cell["column"] - 1, cell["row"] - 1): cell["hex"] for cell in read.sheet["hexes"]}
+    drawn = {number[key] for river in read.rivers() for key in river["hexes"]}
+    # The refinement has brooks in far more hexes than a hex board can draw.
+    rows, cols = np.nonzero(arrays["river_drawn"])
+    lat, lon = _fine_lat_lon(rows, cols)
+    brooks = {number[key] for key in zip(*(v.tolist() for v in read.hex_of(lat, lon))) if key in number}
+    assert drawn and brooks - drawn
+
+    def flagged(rows):
+        return {row["hex"] for row in rows if row["river"] in (True, "True")}
+
+    # Foundry and Atlas VTT hex notes.
+    data, _meta = vtt_maps.build(str(world), "foundry", size, REGION, project_id="north",
+                                 options=dict(long_side=4096, compass=False))
+    with zipfile.ZipFile(io.BytesIO(data)) as bundle:
+        prefix = next(name for name in bundle.namelist() if name.endswith("/content.json"))
+        journals = json.loads(bundle.read(prefix))["journals"]
+    noted = {journal["key"][4:] for journal in journals if journal["key"].startswith("hex:")
+             and re.search(r"<dt>river</dt><dd>True</dd>", journal["pages"][0]["text"]["content"])}
+    assert noted == drawn
+    # Universal VTT's hex table.
+    data, _meta = vtt_maps.build(str(world), "dd2vtt", size, REGION, project_id="north",
+                                 options=dict(long_side=4096, compass=False))
+    with zipfile.ZipFile(io.BytesIO(data)) as bundle:
+        assert flagged(json.loads(bundle.read("hexes.json"))["hexes"]) == drawn
+    # The hexcrawl sheet: its table, its JSON and its flat hex map.
+    blob, sheet = hexcrawl.archive(str(world), size, REGION, project_id="north")
+    with zipfile.ZipFile(io.BytesIO(blob)) as bundle:
+        table = list(csv.DictReader(io.StringIO(bundle.read("hexes.csv").decode())))
+        saved = json.loads(bundle.read("hexes.json"))
+        drawing = bundle.read("hexmap.svg").decode()
+        note = bundle.read("README.txt").decode()
+    assert flagged(table) == flagged(saved["hexes"]) == drawn
+    assert drawing.count('stroke="#2f6fa3"') == len(drawn)
+    assert saved["child_map"] == "North shore" and saved["read_from"] == "refined child map"
+    assert "child map's refinement" in note and "North shore" in note
+    # Terrain and lakes agree with the picture too: the refinement's lake,
+    # not the world's square one.
+    kinds = {cell["hex"]: cell["kind"] for cell in read.sheet["hexes"]}
+    assert {row["hex"] for row in table if row["terrain"] == "Lake"} == \
+        {key for key, kind in kinds.items() if kind == "lake"}
+
+
+def test_the_sheet_route_reads_a_child_map(world, monkeypatch):
+    import zipfile
+    from studio_routes.parsers import FileResponse, JsonResponse
+    from studio_routes.world_exports import dispatch_world_export_route
+    folder = world / "child_sheet"
+    folder.mkdir()
+    for name in ("world_data.npz", "world_config.json", "world_summary.json", "hydrology_graph.json"):
+        (folder / name).write_bytes((world / name).read_bytes())
+    query = {"size_km": ["300"], **{key: [str(value)] for key, value in REGION.items()}}
+
+    def note(extra):
+        answer = dispatch_world_export_route("/api/worlds/child_sheet/export/hexcrawl", query={**query, **extra},
+                                             worlds_root=str(world))
+        assert isinstance(answer, FileResponse), getattr(answer, "body", answer)
+        with zipfile.ZipFile(answer.path) as bundle:
+            return bundle.read("README.txt").decode()
+
+    plain = note({})
+    assert "Child map" not in plain and "read from the saved world" in plain
+    project = {"id": "north", "title": "North shore", "pins": [], "refinement": {"settlements": {}}}
+    _child(monkeypatch, project, _refinement())
+    assert "North shore" in note({"project": ["north"]}) and "refinement" in note({"project": ["north"]})
+    _child(monkeypatch, project, None)
+    assert "It is not refined" in note({"project": ["north"]})
+    monkeypatch.undo()
+    gone = dispatch_world_export_route("/api/worlds/child_sheet/export/hexcrawl",
+                                       query={**query, "project": ["gone"]}, worlds_root=str(world))
+    assert isinstance(gone, JsonResponse) and gone.status == 400 and "child map" in gone.body["error"]
+
+
 def test_an_unrefined_child_map_reads_the_worlds_ground_as_before(world, monkeypatch):
     project = {"id": "north", "title": "North shore", "pins": []}
     _child(monkeypatch, project, None)

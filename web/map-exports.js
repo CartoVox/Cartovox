@@ -1125,11 +1125,12 @@
             + `&names=${flag('hexcrawl-names')}&numbers=${flag('hexcrawl-numbers')}`
             + `&borders=${flag('hexcrawl-borders')}&compass=${flag('hexcrawl-compass')}`
             + `&pins=${flag('hexcrawl-pins')}&pin_names=${flag('hexcrawl-pin-names')}`;
-          // A child map is painted as its own map: its refined rivers and its pins.
-          const choice = node('hexcrawl-region')?.value || '';
-          if (choice.startsWith('child:')) query += `&project=${encodeURIComponent(choice.slice(6))}`;
         }
-        if (hexReference() && !preview) query += `&format=${node('hexcrawl-format').value}&reference=1&project=${encodeURIComponent(node('hexcrawl-region').value.slice(6))}`;
+        const choice = node('hexcrawl-region')?.value || '';
+        if (hexReference() && !preview) query += `&format=${node('hexcrawl-format').value}&reference=1&project=${encodeURIComponent(choice.slice(6))}`;
+        // A child map is read as its own map in every format: its refined
+        // ground, lakes and rivers, and its pins.
+        else if (choice.startsWith('child:')) query += `&project=${encodeURIComponent(choice.slice(6))}`;
         return query;
       }
 

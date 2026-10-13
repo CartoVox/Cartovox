@@ -15,7 +15,10 @@ wider on the ground. The export says so. Nothing is simulated or changed.
 A child map refined on its own ground (world/regional_refinement.py) is read
 from its refinement instead of the world's cells: its biomes, land, heights,
 lakes, rivers and realms, and its towns where the refinement put them, as
-its illustrated hex map (world/hex_map.py) paints them.
+its illustrated hex map (world/hex_map.py) paints them. Its sheet is read
+through that map's reading (``child_sheet``), so a hex has a river exactly
+where the picture draws one, and the sheet, the picture and a VTT bundle's
+hex notes describe one map.
 """
 
 from __future__ import annotations
@@ -286,13 +289,37 @@ def _escape(text: Any) -> str:
     return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def archive(world_dir: str, size_km: float, bounds: Any = None) -> Tuple[bytes, Dict[str, Any]]:
-    """A zip of hexes.csv, hexes.json, hexmap.svg and a note on how it was read."""
-    sheet = build(world_dir, size_km, bounds)
+#: Each hex's columns in the table, in order.
+COLUMNS = ("hex", "column", "row", "latitude", "longitude", "terrain", "land_share", "elevation_m",
+           "highest_m", "river", "lake", "coast", "realm", "settlements")
+
+
+def child_sheet(world_dir: str, size_km: float, bounds: Any, project_id: str) -> Dict[str, Any]:
+    """A child map's sheet, read as its illustrated hex map reads it.
+
+    A refined child map's hexes are its refinement's ground, lakes and town
+    sites, and a hex has a river exactly where its hex map draws one; an
+    unrefined child map reads the world, as its map does.
+    """
+    from .hex_map import Reading
+
+    reading = Reading(world_dir, size_km, bounds, project_id=project_id)
+    return {**reading.sheet, "hexes": [{key: cell[key] for key in COLUMNS} for cell in reading.sheet["hexes"]],
+            "child_map": str(reading.project.get("title") or ""),
+            "read_from": "refined child map" if reading.refined is not None else "world"}
+
+
+def archive(world_dir: str, size_km: float, bounds: Any = None,
+            project_id: str = "") -> Tuple[bytes, Dict[str, Any]]:
+    """A zip of hexes.csv, hexes.json, hexmap.svg and a note on how it was read.
+
+    With ``project_id`` the region is read as that child map
+    (``child_sheet``), so the sheet agrees with its illustrated hex map.
+    """
+    sheet = child_sheet(world_dir, size_km, bounds, project_id) if project_id else build(world_dir, size_km, bounds)
     table = io.StringIO()
     writer = csv.writer(table, lineterminator="\r\n")
-    header = ["hex", "column", "row", "latitude", "longitude", "terrain", "land_share", "elevation_m",
-              "highest_m", "river", "lake", "coast", "realm", "settlements"]
+    header = list(COLUMNS)
     writer.writerow(header)
     for cell in sheet["hexes"]:
         writer.writerow([cell[key] if key != "settlements" else "; ".join(cell[key]) for key in header])
@@ -302,9 +329,19 @@ def archive(world_dir: str, size_km: float, bounds: Any = None) -> Tuple[bytes, 
             f"Region: {region['north']:.2f}° to {region['south']:.2f}° latitude, {region['west']:.2f}° to "
             f"{region['east']:.2f}° longitude.\n"
             f"Hexes are laid on the map's sheet at {sheet['middle_latitude']:.1f}° latitude, where they are the stated "
-            "size; north and south of it they are slightly wider or narrower on the ground.\n"
-            "Terrain is each hex's commonest biome; land share, heights, rivers, lakes, coast, realm and settlements "
-            "are read from the saved world. Nothing was simulated.\n")
+            "size; north and south of it they are slightly wider or narrower on the ground.\n")
+    if sheet.get("read_from") == "refined child map":
+        note += (f"Child map: {sheet['child_map'] or 'untitled'}. Terrain is each hex's commonest biome in the "
+                 "child map's refinement; land share, heights, lakes, coast, realm and settlements are read from "
+                 "its refined cells, and a hex has a river where its illustrated hex map draws one (the "
+                 "refinement's largest channels: a brook that starts and ends inside one hex is left out). "
+                 "Nothing was simulated.\n")
+    else:
+        if "child_map" in sheet:
+            note += (f"Child map: {sheet['child_map'] or 'untitled'}. It is not refined, so its hexes are read "
+                     "from the world's cells, as its map draws them.\n")
+        note += ("Terrain is each hex's commonest biome; land share, heights, rivers, lakes, coast, realm and "
+                 "settlements are read from the saved world. Nothing was simulated.\n")
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as bundle:
         bundle.writestr("hexes.csv", table.getvalue())

@@ -32,6 +32,15 @@ This note grows as the work lands.
   much ground as on the world's hex map, so they keep their meaning and about
   the same share of the map. A child map that is not refined, and any other
   region, is painted exactly as before.
+- **Fixed: a child map's hexcrawl sheet and VTT hex notes describe that
+  map.** They still described the world's rivers and terrain under a refined
+  child map's own hex map. Choose a child map under Region and the hexcrawl
+  sheet (its table, flat hex map and note) is now read as the illustrated hex
+  map is: terrain, lakes, heights, realms and towns from the child map's
+  refinement, and a river in a hex exactly where the picture draws one. The
+  sheet, the picture and the hex notes in Universal VTT, Foundry and Atlas
+  VTT bundles agree hex for hex, and the sheet's note names the child map it
+  was read from.
 - **New: Pins on the illustrated hex map.** Your landmarks, hotspots and the
   pins you placed on a child map (and on the child maps it was opened from),
   with the active volcanoes and hot springs the map shows, are marked on the

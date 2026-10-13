@@ -350,6 +350,7 @@ class Reading:
         self.sites = ((self.project.get("refinement") or {}).get("settlements") or {}) \
             if self.refined is not None else None
         self.sheet = hexcrawl.build(world_dir, size_km, bounds, refined=self.refined, sites=self.sites)
+        self._rivers: Optional[List[Dict[str, Any]]] = None
         sheet = self.sheet
         self.size_km = float(size_km)
         self.columns, self.rows = sheet["columns"], sheet["rows"]
@@ -415,6 +416,16 @@ class Reading:
         for i, cell in enumerate(cells):
             self.terrain[cell["row"] - 1, cell["column"] - 1] = cell["kind"]
         self.sea_ring = self._sea_rings()
+        if self.refined is not None:
+            # A hex of the sheet has a river exactly where the picture draws
+            # one, so the hexcrawl table and a VTT bundle's hex notes agree
+            # with the map: the refinement's brooks too small for a hex board
+            # are in none of them. (The world's sheet keeps flagging every
+            # river cell, as it always has.)
+            self._rivers = self.rivers()
+            drawn = {key for river in self._rivers for key in river["hexes"]}
+            for cell in cells:
+                cell["river"] = (cell["column"] - 1, cell["row"] - 1) in drawn
 
     # -- positions --------------------------------------------------------
 
@@ -550,7 +561,11 @@ class Reading:
 
         A refined child map's rivers are its refinement's own channels, as
         its map draws them; anywhere else they are the world's river graph.
+        A refined child map's are read once: its sheet's river flags and its
+        picture use the same.
         """
+        if self._rivers is not None:
+            return self._rivers
         segments = self._refined_segments() if self.refined is not None else self._graph_segments()
         return self._courses(segments) if segments else []
 
