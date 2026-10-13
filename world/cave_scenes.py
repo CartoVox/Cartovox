@@ -12,7 +12,6 @@ import cv2
 import numpy as np
 from . import lithology, map_documents, scene_projects
 from .manifest import atomic_write_json, load_manifest
-from .document_lock import document_lock
 
 MODEL = 1
 CARBONATES = {'limestone', 'reef_limestone', 'dolostone', 'chalk', 'marble'}
@@ -151,8 +150,10 @@ def publish(world_dir: str,body: dict) -> dict:
     if body.get('token')!=proposed['token']:raise Changed('The source or cave options changed since preview. Review again.')
     request=body.get('request_id')
     if not isinstance(request,str) or not re.fullmatch('[0-9a-f]{32}',request):raise ValueError('A cave scene needs a valid request identity')
-    root=scene_projects.root();root.mkdir(parents=True,exist_ok=True);identifier='scene_'+request
-    with document_lock(root):
+    identifier='scene_'+request
+    from .scene_library_lock import library_lock
+    with library_lock():
+        root=scene_projects.root()
         existing=root/identifier
         if existing.exists():
             saved=scene_projects.metadata(scene_projects.resolve(identifier))

@@ -9,6 +9,7 @@ import tempfile
 
 from . import scene_projects as scenes, scene_hierarchy as hierarchy, scene_hotspots
 from .manifest import atomic_write_json
+from .scene_library_lock import synchronized as library_transaction
 
 MARKER = '.world-import-owner'
 PREFIX = '.world-scene-import-'
@@ -20,13 +21,15 @@ def owned(target, token):
             and marker.stat().st_size <= 100 and marker.read_text(encoding='utf-8') == token)
 
 
+@library_transaction(directory='folder')
 def recover(folder):
     """The atomic world-directory rename commits its complete scene set.
 
     A pending world has no published directory. Once that directory is visible,
     record committed cleanup before removing ownership markers. This also handles
     a process exit between world publication and recording the committed phase.
-    Called under the shared document lock by scene listing and world imports.
+    The cross-process library transaction also spans the caller's prepare,
+    scene publication and atomic world-directory commit.
     """
     folder = Path(folder)
     if folder.is_symlink():
@@ -105,6 +108,7 @@ def other_world(folder, link):
     return dict(link, world_name=str(manifest.get('name') or link.get('world_name') or '')[:120])
 
 
+@library_transaction(directory='folder')
 def prepare(folder, world_stage, manifest, source_world_id, payloads, originals,
             nested=frozenset(), elsewhere=frozenset()):
     """Validate every scene and graph before publishing any new scene."""
@@ -155,6 +159,7 @@ def prepare(folder, world_stage, manifest, source_world_id, payloads, originals,
         raise
 
 
+@library_transaction(directory='folder')
 def publish(ready, folder, identifiers):
     for identifier in identifiers:
         (ready/identifier).rename(Path(folder)/identifier)

@@ -682,6 +682,7 @@ def import_project_backup_upload(upload_path: str,
 
     from world.manager import get_world, invalidate_search_index, rebuild_index
     from world.project_backup import import_project_backup
+    from world.document_lock import DocumentBusy
 
     try:
         imported = import_project_backup(upload_path, worlds_root)
@@ -689,6 +690,8 @@ def import_project_backup_upload(upload_path: str,
         invalidate_search_index(worlds_root)
         world = get_world(imported["world_id"])
         return JsonResponse({"world": world, **imported}, 201)
+    except DocumentBusy as exc:
+        return JsonResponse({"error": str(exc)}, 409)
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
         return JsonResponse({"error": str(exc)}, 400)
 

@@ -61,9 +61,21 @@ def _world_files(world_dir: str, *, include_cache: bool = False):
                 yield source, relative
 
 
-@document_snapshot
 def export_project_backup(world_dir: str, *,
                           include_cache: bool = False) -> str:
+    """Package committed world and linked scenes under ordered snapshot locks."""
+    from .scene_library_lock import library_lock
+    folder = Path(world_dir).resolve()
+    if folder.parent.name == 'worlds':
+        # Scene enumeration, nested graph and archive bytes need one namespace
+        # snapshot; a linked scene cannot be trashed halfway through its copy.
+        with library_lock(folder.parent.parent / 'scenes'):
+            return _export_project_backup(world_dir, include_cache=include_cache)
+    return _export_project_backup(world_dir, include_cache=include_cache)
+
+
+@document_snapshot
+def _export_project_backup(world_dir: str, *, include_cache: bool = False) -> str:
     """Package the complete committed project, including author state."""
     manifest = load_manifest(world_dir)
     if not manifest or not manifest.get("active_revision"):
@@ -168,6 +180,15 @@ def _safe_member(info: zipfile.ZipInfo) -> str | None:
 @document_snapshot
 def import_project_backup(archive_path: str, worlds_dir: str, *,
                           manifest_updates: Dict[str, Any] | None = None) -> Dict[str, Any]:
+    from .scene_library_lock import library_lock
+    # Recovery must never mistake a live prepare/publish transaction for an
+    # abandoned one. Keep its lock until the world rename commits its scenes.
+    with library_lock(Path(worlds_dir).resolve().parent / 'scenes'):
+        return _import_project_backup(archive_path, worlds_dir, manifest_updates=manifest_updates)
+
+
+def _import_project_backup(archive_path: str, worlds_dir: str, *,
+                           manifest_updates: Dict[str, Any] | None = None) -> Dict[str, Any]:
     """Validate and import a backup under a fresh non-colliding world ID."""
     from .world_scene_import import recover
     recover(Path(worlds_dir).resolve().parent/'scenes')

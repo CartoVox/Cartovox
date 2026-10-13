@@ -200,6 +200,14 @@ This note grows as the work lands.
 
 ## Reliability
 
+- **Scene-library changes coordinate across local app processes.** Creation,
+  restore, imports, backups and recovery share one library claim, so another
+  process cannot take the last slot or recover an import still being published.
+  Scene saves cooperate with trash moves; stale saves refuse to recreate an
+  old folder. Changing the save folder protects both scene libraries through
+  the copy and preference update. Busy operations explain how to retry, and
+  process exit releases ownership. This coordinates apps on one machine;
+  distributed/cloud locking and native Windows qualification remain open.
 - **Fixed two name-related world save failures.** Older realm-name overrides
   now update neighbouring realms' references and map names together. A city
   rename keeps the literal name you gave a drawn road, while its endpoint
@@ -316,6 +324,14 @@ the final gate. Actual XML download validation is not native GIS qualification.
 The central contract/API/feature/theme/settings gate passed 359 checks after
 two curve-control margins adopted the existing spacing token. Initial and
 final receipts are retained; layout dimensions and editing behavior are intact.
+Scene-library locking passed 325 focused checks; independent review passed
+20 process/lifecycle checks and verified the reproduced stale-save/root cases.
+Four overlapping final review checks verified the direct backup helper's
+namespace-before-project order and retained stale-save/root guards.
+The final frozen source passed 359 central checks and 18 actual browser
+journeys covering autosave, scene-tree transfers and linked-world backups.
+These scopes overlap; local POSIX execution does not qualify native Windows
+or distributed coordination. Full release gates and installers remain open.
 
 The 13 October implementation batch passed 567 focused regression checks,
 plus three real-browser sailing-chart journeys at desktop, laptop and phone

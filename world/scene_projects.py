@@ -14,6 +14,7 @@ import zipfile
 from .paths import data_root
 from .manifest import atomic_write_json
 from . import map_documents as documents
+from .scene_library_lock import current_root, synchronized as library_transaction
 
 FORMAT = 'atlas-scene-project'
 LAYERS = ('scene', 'objects', 'lighting', 'scene_grid', 'captions')
@@ -23,7 +24,7 @@ BACKUP_OVERHEAD = 4096 + 65536 + 48 * 1024 * 1024
 
 
 def root():
-    folder = Path(data_root()) / 'scenes'
+    folder = current_root() or Path(data_root()) / 'scenes'
     if folder.is_symlink():
         raise ValueError('Scene projects must stay inside their library')
     return folder
@@ -76,6 +77,7 @@ def require_local(settings):
         raise ValueError('Standalone scenes require Local scene units and scene paper, grid, objects or captions. Import a scene recipe or create a scene layout.')
 
 
+@library_transaction
 def require_capacity():
     from .scene_tree import recover
     recover(root())
@@ -85,6 +87,7 @@ def require_capacity():
         raise ValueError('The scene library holds up to 100 projects. Move an unused scene to trash first.')
 
 
+@library_transaction
 @documents.synchronized
 def listing(world_id=None, region_id=None, feature_id=None, article_id=None):
     from .scene_tree import recover
@@ -107,6 +110,7 @@ def listing(world_id=None, region_id=None, feature_id=None, article_id=None):
     return result
 
 
+@library_transaction
 @documents.synchronized
 def create(name, canvas='square', parent_id='', *, settlement_source=None, image=None, request_id=None, link=None,
            atlas_source=None, imported_appearance=None):
@@ -199,8 +203,17 @@ def create(name, canvas='square', parent_id='', *, settlement_source=None, image
     return item
 
 
+@library_transaction
 @documents.synchronized
 def move(identifier, *, restore=False):
+    from .document_lock import document_lock
+    # Membership ownership also drains direct map-document saves before a
+    # directory move. Neither side can recreate a half-saved former location.
+    with document_lock(resolve(identifier, trashed=restore)):
+        return _move(identifier, restore=restore)
+
+
+def _move(identifier, *, restore=False):
     folder = resolve(identifier, trashed=restore)
     if restore:
         require_capacity()
@@ -215,14 +228,21 @@ def move(identifier, *, restore=False):
     folder.rename(destination)
 
 
+@library_transaction
 @documents.synchronized
 def export_backup(identifier):
     return export_folder(resolve(identifier))
 
 
-@documents.synchronized
 def export_folder(folder):
-    folder = Path(folder)
+    return _export_folder(folder)
+
+
+@documents.synchronized
+def _export_folder(world_dir):
+    # The directory parameter activates namespace→project snapshot ordering
+    # even when a caller uses this lower-level helper outside export_backup.
+    folder = Path(world_dir)
     if folder.is_symlink() or (folder / 'map_documents').is_symlink():
         raise ValueError('Scene folders must not be symbolic links')
     metadata(folder)
@@ -273,10 +293,15 @@ def export_folder(folder):
     return output.getvalue()
 
 
+@library_transaction(directory='destination_root')
 @documents.synchronized
 def import_backup(encoded, *, destination_root=None, world_rebind=None, nested=False,
                   elsewhere=None):
     destination_root = Path(destination_root) if destination_root is not None else root()
+    from .scene_tree import recover
+    from .world_scene_import import recover as recover_world
+    recover(destination_root)
+    recover_world(destination_root)
     if destination_root.is_symlink() or len(list(destination_root.glob('scene_*'))) >= 100:
         raise ValueError('The scene library is unavailable or already holds 100 projects')
     if not isinstance(encoded, str) or len(encoded) > MAX_ARCHIVE * 4 // 3 + 4:

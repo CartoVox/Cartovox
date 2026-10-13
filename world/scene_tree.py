@@ -11,6 +11,7 @@ import zipfile
 from . import scene_projects as scenes, scene_hierarchy as hierarchy
 from .manifest import atomic_write_json
 from .map_documents import synchronized
+from .scene_library_lock import synchronized as library_transaction
 
 FORMAT = 'atlas-scene-tree'
 MAX_ARCHIVE = 24 * 1024 * 1024
@@ -20,8 +21,9 @@ ID = re.compile(r'scene_[0-9a-f]{32}')
 MARKER = '.tree-import-owner'
 
 
+@library_transaction(directory='folder')
 def recover(folder):
-    """Called under the document lock before listing/capacity checks.
+    """Recover under the same cross-process membership lock as publication.
 
     Only transaction-owned destinations may be removed. A durable commit marker
     distinguishes unfinished publication from cleanup after a successful import.
@@ -93,6 +95,7 @@ def inspect_scene(data):
         return json.loads(archive.read('scene.json')), len(entries), sum(row.file_size for row in entries)
 
 
+@library_transaction
 @synchronized
 def export_backup(identifier):
     inventory = scenes.listing()
@@ -121,6 +124,7 @@ def export_backup(identifier):
     return output.getvalue()
 
 
+@library_transaction
 @synchronized
 def import_backup(encoded):
     if not isinstance(encoded, str) or len(encoded) > MAX_ARCHIVE*4//3+4:

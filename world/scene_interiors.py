@@ -30,6 +30,7 @@ import collections
 import math
 from typing import Any, Dict, List, Sequence, Tuple
 from uuid import uuid4
+from .scene_library_lock import synchronized as library_transaction
 
 #: Footprints you can step into. Town walls, gates, rock and yard clutter are not.
 BUILDINGS = frozenset({"house", "temple", "hall", "market", "citadel", "chapel", "forge",
@@ -948,6 +949,7 @@ def plan_shape(appearance: Dict[str, Any], x: float, y: float, storeys: Any = "a
                      storeys_of(kind, footprint, storeys, tall), named)
 
 
+@library_transaction
 def create(parent_id: str, x: Any, y: Any, document: str = "composition", storeys: Any = "auto") -> Dict[str, Any]:
     """Make the interior scene, a hotspot to it on the building, and one back out."""
     from . import map_documents as documents

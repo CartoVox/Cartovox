@@ -121,7 +121,16 @@ def _copy_world_library(source: Path, destination: Path) -> int:
             # Register partial copies too, so a failed copy cannot block retry.
             created.append(target)
             if child.is_dir():
-                shutil.copytree(child, target)
+                from contextlib import ExitStack
+                from .document_lock import document_lock
+                with ExitStack() as snapshot:
+                    if library == 'scenes':
+                        # The namespace claim blocks member moves; direct map
+                        # saves also need a coherent per-scene asset snapshot.
+                        folders = sorted(child.glob('scene_*')) if child.name == '.trash' else [child]
+                        for folder in folders:
+                            snapshot.enter_context(document_lock(folder))
+                    shutil.copytree(child, target)
                 if library == 'worlds' and not child.name.startswith("."):
                     copied += 1
             elif child.is_file():
@@ -140,9 +149,35 @@ def _copy_world_library(source: Path, destination: Path) -> int:
 
 
 def set_data_root_preference(target: Path, *, copy_worlds: bool = True) -> dict:
-    """Select a writable installed-app data root without deleting old data."""
+    """Copy/switch roots while both scene namespaces are quiescent."""
+    from contextlib import ExitStack
+    from .scene_library_lock import library_lock
     destination = Path(target).expanduser().resolve()
     current = data_root()
+    if destination.exists() and not destination.is_dir():
+        raise ValueError("The selected save location is not a folder")
+    if any(destination == current / library or current / library in destination.parents
+           for library in LIBRARY_FOLDERS):
+        raise ValueError(
+            "Choose a folder outside the current Worlds, Scenes, Structure Library, Artwork Library and Style Library folders")
+    # A→B and B→A copies acquire the same order. Keep both claims through the
+    # pointer commit; no process can create a half-copied destination scene.
+    libraries = sorted({(current / 'scenes').resolve(), (destination / 'scenes').resolve()}, key=str)
+    # Check the original paths too: resolve must not turn a symlink into a
+    # permitted scene namespace before the library guard sees it.
+    if (current / 'scenes').is_symlink() or (destination / 'scenes').is_symlink():
+        raise ValueError('Library folders must not be symbolic links')
+    with ExitStack() as stack:
+        for library in libraries:
+            stack.enter_context(library_lock(library))
+        if data_root() != current:
+            raise ValueError('The save folder changed in another request. Retry using its current location.')
+        return _set_data_root_preference(destination, current, copy_worlds=copy_worlds)
+
+
+def _set_data_root_preference(target: Path, current: Path, *, copy_worlds: bool) -> dict:
+    """Select a writable installed-app data root without deleting old data."""
+    destination = Path(target).expanduser().resolve()
     if any(destination == current / library or current / library in destination.parents
            for library in LIBRARY_FOLDERS):
         raise ValueError(

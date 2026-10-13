@@ -7,6 +7,7 @@ from studio_routes.parsers import JsonResponse
 def post_cave_scene(world_id: str, world_dir: str, body: Mapping[str, Any],
                     _context: Mapping[str, Any]) -> JsonResponse:
     from world import cave_scenes
+    from world.document_lock import DocumentBusy
     from world.jobs import REGISTRY
     with REGISTRY.lock:
         if (REGISTRY.jobs.get(world_id) or {}).get('status') in ('running','queued','starting'):
@@ -17,5 +18,6 @@ def post_cave_scene(world_id: str, world_dir: str, body: Mapping[str, Any],
             if action=='create':return JsonResponse(cave_scenes.publish(world_dir,body),201)
             raise ValueError('Unknown cave scene action')
         except cave_scenes.Changed as error:return JsonResponse({'error':str(error)},409)
+        except DocumentBusy as error:return JsonResponse({'error':str(error)},409)
         except (ValueError,KeyError,TypeError,OSError,EOFError) as error:
             return JsonResponse({'error':str(error)},400)

@@ -40,10 +40,31 @@ def synchronized(function):
     first_parameter = next(iter(inspect.signature(function).parameters))
     @wraps(function)
     def run(*args, **kwargs):
+        from contextlib import nullcontext
         from .document_lock import document_lock
-        first = (args[0] if args else kwargs.get(first_parameter)) if first_parameter in ('world_dir', 'root', 'directory', 'scene_dir', 'scenes_dir') else None
-        with document_lock(first), LOCK:
-            return function(*args, **kwargs)
+        from .scene_library_lock import current_root, library_lock
+        value = args[0] if args else kwargs.get(first_parameter)
+        first = value if first_parameter in ('world_dir', 'root', 'directory', 'scene_dir', 'scenes_dir') else None
+        guard, scene_path = nullcontext(), None
+        if first is not None:
+            path = Path(first).absolute()
+            if re.fullmatch(r'scene_[0-9a-f]{32}', path.name):
+                parent = path.parent
+                library = parent if parent.name == 'scenes' else parent.parent if parent.name == '.trash' and parent.parent.name == 'scenes' else None
+                if library is not None:
+                    scene_path = path
+                    guard = library_lock(library)
+        elif (first_parameter in ('identifier', 'parent_id') and isinstance(value, str)
+              and re.fullmatch(r'scene_[0-9a-f]{32}', value) and current_root() is None):
+            guard = library_lock()
+        with guard:
+            if scene_path is not None:
+                if scene_path.is_symlink() or scene_path.parent.is_symlink():
+                    raise ValueError('Scene projects must stay inside their library')
+                if not scene_path.is_dir():
+                    raise FileNotFoundError('Scene project was moved or removed. Refresh the scene library before saving.')
+            with document_lock(first), LOCK:
+                return function(*args, **kwargs)
     return run
 
 

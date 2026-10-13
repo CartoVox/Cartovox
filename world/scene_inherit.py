@@ -27,6 +27,7 @@ parent's back.
 """
 from .manifest import atomic_write_json
 from .map_documents import DocumentConflict, list_documents, read_document, save_document, synchronized
+from .scene_library_lock import synchronized as library_transaction
 
 PARTS = ('place', 'sun', 'lighting')
 #: What of the lighting a child takes: the dark, not the parent's lamps.
@@ -165,6 +166,7 @@ def _part(appearance, part):
         return None
 
 
+@library_transaction
 def settle(folder, document):
     """A scene's map was saved: a sun or dark the author set here that is not
     its parent's means it no longer follows that; then its children follow it.
@@ -232,6 +234,7 @@ def describe(item):
     return {'inherit': following(item), 'can_inherit': bool(found)}
 
 
+@library_transaction
 @synchronized
 def save(identifier, command):
     """Choose what a child follows; anything newly followed is taken now."""

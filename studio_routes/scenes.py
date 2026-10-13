@@ -8,6 +8,7 @@ from . import world_actions, world_tools, jobs
 from world import scene_projects as scenes
 from world import scene_links, scene_hierarchy, scene_tree, scene_hotspots
 from world.map_documents import DocumentConflict
+from world.document_lock import DocumentBusy
 
 GET = {'map-documents': world_tools.get_map_documents,
        'render-studio/renders': world_tools.get_render_list,
@@ -141,12 +142,12 @@ def dispatch_scene_route(
                         from world.map_documents import read_document
                         document = read_document(scenes.resolve(identifier), body.get('id'))
                         response = JsonResponse({**response.body, 'document': document}, response.status)
-                except (OSError, ValueError, KeyError, TypeError) as error:
+                except (OSError, ValueError, KeyError, TypeError, DocumentBusy) as error:
                     # The map is saved; only passing it on went wrong, and says so.
                     response = JsonResponse({**response.body, 'following_error': str(error)}, response.status)
             return response
         return JsonResponse({'error': 'Unknown scene endpoint'}, 404)
-    except DocumentConflict as error:
+    except (DocumentConflict, DocumentBusy) as error:
         return JsonResponse({'error': str(error)}, 409)
     except FileNotFoundError as error:
         return JsonResponse({'error': str(error)}, 404)

@@ -822,6 +822,7 @@ def _is_committed(world_dir: str) -> bool:
 
 def get_project_backup(world_id: str, world_dir: str, query: Query,
                        _params: Mapping[str, str]) -> RouteResponse:
+    from world.document_lock import DocumentBusy
     if not _is_committed(world_dir):
         return JsonResponse(
             {"error": "Only a committed world can be backed up"}, 409)
@@ -832,6 +833,8 @@ def get_project_backup(world_id: str, world_dir: str, query: Query,
             query, "include_cache", bool(read_policy()["backups_include_cache"]))
         backup_path = export_project_backup(
             world_dir, include_cache=include_cache)
+    except DocumentBusy as exc:
+        return JsonResponse({"error": str(exc)}, 409)
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     return FileResponse(

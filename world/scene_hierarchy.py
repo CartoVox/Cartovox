@@ -3,6 +3,7 @@ import math
 import re
 from .manifest import atomic_write_json
 from .map_documents import DocumentConflict, synchronized
+from .scene_library_lock import synchronized as library_transaction
 
 MAX_DEPTH = 8
 
@@ -99,6 +100,7 @@ def describe(item, rows):
                 children=children, choices=candidates, message=message, max_depth=MAX_DEPTH)
 
 
+@library_transaction
 @synchronized
 def read(identifier):
     from . import scene_projects as scenes
@@ -107,6 +109,7 @@ def read(identifier):
     return {**describe(item, active_rows()), **following(item)}
 
 
+@library_transaction
 @synchronized
 def save(identifier, command):
     from . import scene_projects as scenes
