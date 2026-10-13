@@ -215,6 +215,7 @@ def test_reference_catalog_contains_all_documented_analytical_worlds():
         'moist-air-columns', 'water-saturation-columns',
     }
     expected.add("grassland-transect")
+    expected.add("reviewed-numeric-coast")
     report = catalog()
     assert set(BUILDERS) == expected
     assert {row["id"] for row in report["worlds"]} == expected

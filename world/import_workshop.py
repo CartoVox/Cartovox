@@ -294,6 +294,7 @@ def read_source(data: bytes, filename: str = "", *,
                 "units": "land mask" + (_reprojected_words(found)
                                         if found.get("reprojected") else "")}
     if extension in (".npy", ".npz"):
+        authored_land = None
         try:
             loaded = np.load(io.BytesIO(data), allow_pickle=False)
             if isinstance(loaded, np.lib.npyio.NpzFile):
@@ -308,6 +309,12 @@ def read_source(data: bytes, filename: str = "", *,
                     raise ValueError("the archive contains no 2D numeric grid")
                 array_key = candidates[0]
                 array = np.asarray(loaded[array_key])
+                if "authored_land" in loaded.files:
+                    mask = loaded["authored_land"]
+                    if mask.shape != array.shape or not np.isin(mask, (0, 1)).all():
+                        loaded.close()
+                        raise ValueError("Invalid authored land mask")
+                    authored_land = np.asarray(mask, dtype=bool)
                 loaded.close()
             else:
                 array_key, array = None, loaded
@@ -320,10 +327,14 @@ def read_source(data: bytes, filename: str = "", *,
         if not np.isfinite(array).all():
             raise ValueError("A numeric heightfield must be finite throughout")
         array, original_shape = _bounded_numeric(array)
+        if authored_land is not None:
+            authored_land = np.asarray(Image.fromarray(authored_land).resize(
+                (array.shape[1], array.shape[0]), Image.Resampling.NEAREST), dtype=bool)
         return {"kind": "elevation-metres", "field": array, "rgb": None,
                 "shape": original_shape,
                 "working_shape": [int(v) for v in array.shape],
-                "units": "metres", "array_key": array_key}
+                "units": "metres", "array_key": array_key,
+                **({"authored_land": authored_land} if authored_land is not None else {})}
 
     if extension in (".csv", ".tsv", ".txt", ".asc"):
         try:
@@ -889,6 +900,7 @@ def apply_operations(source: Mapping[str, Any],
     field = np.asarray(source["field"], dtype=float).copy()
     rgb = source.get("rgb")
     alpha = source.get("alpha")
+    authored_land = source.get("authored_land")
     applied: List[Dict[str, Any]] = []
     rejected: List[Dict[str, Any]] = []
 
@@ -906,10 +918,13 @@ def apply_operations(source: Mapping[str, Any],
                 span = float(field.max() - field.min())
                 field = float(field.max()) - field + float(field.min()) \
                     if span > 0 else field
+                if authored_land is not None:
+                    authored_land = ~authored_land
                 applied.append({"op": name})
             elif name == "threshold":
                 at = float(step.get("at", 0.5))
                 field = np.where(field >= at, 1.0, 0.0)
+                authored_land = None  # This explicit rereading replaces the saved coastline.
                 applied.append({"op": name, "at": at})
             elif name == "crop":
                 top = max(0, int(step.get("top", 0)))
@@ -921,6 +936,8 @@ def apply_operations(source: Mapping[str, Any],
                 if bottom - top < 2 or right - left < 2:
                     raise ValueError("the crop leaves nothing behind")
                 field = field[top:bottom, left:right]
+                if authored_land is not None:
+                    authored_land = authored_land[top:bottom, left:right]
                 if rgb is not None:
                     rgb = rgb[top:bottom, left:right]
                 if alpha is not None:
@@ -929,6 +946,8 @@ def apply_operations(source: Mapping[str, Any],
             elif name == "rotate":
                 turns = int(step.get("quarter_turns", 1)) % 4
                 field = np.rot90(field, turns)
+                if authored_land is not None:
+                    authored_land = np.rot90(authored_land, turns)
                 if rgb is not None:
                     rgb = np.rot90(rgb, turns)
                 if alpha is not None:
@@ -937,6 +956,8 @@ def apply_operations(source: Mapping[str, Any],
             elif name == "flip":
                 axis = 0 if str(step.get("axis", "vertical")) == "vertical" else 1
                 field = np.flip(field, axis=axis)
+                if authored_land is not None:
+                    authored_land = np.flip(authored_land, axis=axis)
                 if rgb is not None:
                     rgb = np.flip(rgb, axis=axis)
                 if alpha is not None:
@@ -947,6 +968,8 @@ def apply_operations(source: Mapping[str, Any],
                 # map is centred on a different meridian from CartoVox's.
                 by = int(step.get("columns", 0))
                 field = np.roll(field, by, axis=1)
+                if authored_land is not None:
+                    authored_land = np.roll(authored_land, by, axis=1)
                 if rgb is not None:
                     rgb = np.roll(rgb, by, axis=1)
                 if alpha is not None:
@@ -955,6 +978,8 @@ def apply_operations(source: Mapping[str, Any],
             elif name == "smooth":
                 radius = int(step.get("radius", 1))
                 field = _blur(field, radius)
+                if radius > 0:
+                    authored_land = None  # Smoothing asks the preview to read a changed surface.
                 applied.append({"op": name, "radius": radius})
             elif name == "remove_ink":
                 if rgb is None:
@@ -978,6 +1003,7 @@ def apply_operations(source: Mapping[str, Any],
 
     return {"field": field, "rgb": rgb, "alpha": alpha, "applied": applied,
             "rejected": rejected,
+            **({"authored_land": authored_land} if authored_land is not None else {}),
             **({"mosaic": source["mosaic"]} if source.get("mosaic") else {}),
             **({"vector": source["vector"]} if source.get("vector") else {})}
 
@@ -1020,6 +1046,9 @@ def _land_for_kind(cleaned: Mapping[str, Any], kind: str,
                    sea_level: float, ocean_sensitivity: float,
                    operations: Sequence[Mapping[str, Any]], *, auto_mask: bool = False
                    ) -> Tuple[np.ndarray, Dict[str, Any]]:
+    if kind == "elevation-metres" and cleaned.get("authored_land") is not None:
+        return np.asarray(cleaned["authored_land"], dtype=bool).copy(), {
+            "method": "confirmed numeric land/water mask"}
     if cleaned.get("mosaic") and cleaned.get("alpha") is not None:
         # Several map files combined: the parts no file covers are read as
         # neither land nor sea here -- not land -- and placed or generated
@@ -2010,7 +2039,10 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
             "the coastline and scaled like any heightmap import; no ranges are raised "
             "from the map's colours.")))
     elif kind == "elevation-metres":
-        preserved.append(row("Elevations", "Your heights in metres, as supplied."))
+        preserved.append(row("Elevations", (
+            "Your heights in metres, interpolated to the simulation grid. "
+            "Where an interpolated height disagrees with the confirmed coastline, "
+            "it is set to 1 m on land or -1 m in water; consistent heights are kept.")))
     elif kind in ("heightfield", "hypsometric-map"):
         source = "tones" if kind == "heightfield" else "colours"
         evidence = result.get("height_evidence") or {}
@@ -2876,27 +2908,26 @@ def prepare_generation(data: bytes, filename: str = "",
         prepared_sea_level = 0.5
     elif output_kind == "elevation-metres":
         field = np.asarray(output_cleaned["field"], dtype=np.float32)
-        authored_land = land.copy() if source.get("azgaar") or source.get("merak") else None
+        # The reviewed categorical coastline is independent of interpolated
+        # metre heights: low coasts, tiny lakes and cleanup edits must survive
+        # the final simulation resize, including a combined height guide.
+        authored_land = land.copy()
         coverage = None
         if complete_world:
-            if authored_land is not None:
-                authored_land, _, _ = _place_on_world_canvas(
-                    authored_land, coverage_fraction, categorical=True,
-                    centre_latitude=centre_latitude, trim=trim)
+            authored_land, _, _ = _place_on_world_canvas(
+                authored_land, coverage_fraction, categorical=True,
+                centre_latitude=centre_latitude, trim=trim)
             field, coverage, completion = _place_on_world_canvas(
                 field, coverage_fraction, centre_latitude=centre_latitude,
                 trim=trim)
-        if coverage is not None or authored_land is not None:
-            arrays = {"elevation": field}
-            if coverage is not None:
-                arrays["coverage"] = coverage.astype(np.uint8)
-            if authored_land is not None:
-                arrays["authored_land"] = authored_land.astype(np.uint8)
-            np.savez_compressed(output, **arrays)
-            extension = ".npz"
-        else:
-            np.save(output, field)
-            extension = ".npy"
+            if unknown_gaps:
+                coverage = _mosaic_coverage(coverage, known, completion, coverage_fraction,
+                                            centre_latitude, trim)
+        arrays = {"elevation": field, "authored_land": authored_land.astype(np.uint8)}
+        if coverage is not None:
+            arrays["coverage"] = coverage.astype(np.uint8)
+        np.savez_compressed(output, **arrays)
+        extension = ".npz"
         terrain_mode = "auto"
         prepared_sea_level = guided["sea_level"]
     else:

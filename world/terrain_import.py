@@ -503,12 +503,17 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         if not np.isfinite(elevation).all():
             raise ValueError('Numeric heightfield exceeds the supported finite elevation range')
         land = elevation > 0.0
+        reconciled_cells = 0
         if authored_land is not None:
             land = authored_land.copy()
             # Interpolation of metre heights must not spread water/land into
             # neighbouring categorical cells, especially tiny inland lakes.
-            elevation = np.where(land, np.maximum(elevation, 1.0),
-                                 np.minimum(elevation, -1.0))
+            # Reconcile only a sign disagreement. Already consistent supplied
+            # heights, even sub-metre land or water, retain their precision.
+            reconciled_cells = int(np.count_nonzero(
+                (land & (elevation <= 0.0)) | (~land & (elevation >= 0.0))))
+            elevation = np.where(land & (elevation <= 0.0), 1.0,
+                                 np.where(~land & (elevation >= 0.0), -1.0, elevation))
         # Every downstream altitude, sculpt target and generated completion
         # terrain uses metres above world sea level. Keep the source unchanged
         # on disk and carry its datum in config so rebuilding translates once.
@@ -518,6 +523,15 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             "sea_level_m": 0.0,
             "applied_vertical_offset_m": -source_level,
         }
+        if authored_land is not None:
+            mapping["coastline"] = {
+                "source": "confirmed imported land/water mask",
+                "resampling": "nearest neighbour",
+                "height_reconciled_cells": reconciled_cells,
+                "conflicting_land_height_m": 1.0,
+                "conflicting_water_height_m": -1.0,
+                "consistent_heights": "retained",
+            }
     else:
         try:
             with Image.open(source) as image:

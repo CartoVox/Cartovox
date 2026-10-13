@@ -502,7 +502,29 @@ def grassland_transect(width: int = 64, height: int = 32) -> ReferenceWorld:
         tolerances={'biome_id': 0.})
 
 
+def reviewed_numeric_coast(width: int = 64, height: int = 32) -> ReferenceWorld:
+    """Shallow supplied land beside deep water, with one-cell shoreline detail."""
+    if width < 24 or height < 16:
+        raise ValueError('Reviewed numeric coast needs at least 24 by 16 cells')
+    x, y = _coordinates(width, height)
+    land = ((x / .65) ** 2 + (y / .70) ** 2) < 1
+    land[height // 2, width // 2] = False  # supplied inland lake
+    land[height // 4, width // 8] = True  # isolated supplied island
+    land[height // 2, :width // 4] = True  # one-cell peninsula near the seam
+    elevation = np.where(land, .125 + (x + 1) * .25 + (y + 1) * .125,
+                         -6000.).astype(np.float32)
+    return _world('reviewed-numeric-coast',
+        'Sub-metre land beside deep water, a tiny inland lake, island and narrow peninsula.',
+        {'elevation': elevation, 'land': land},
+        exact=('reviewed land/water categories survive categorical resizing',
+               'consistent sub-metre heights are preserved',
+               'only heights disagreeing with the reviewed mask are reconciled'),
+        qualitative=('features smaller than a target cell may disappear when downsampled',),
+        tolerances={'mask_disagreement_cells': 0.})
+
+
 BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
+    "reviewed-numeric-coast": reviewed_numeric_coast,
     "grassland-transect": grassland_transect,
     "tilted-plane": tilted_plane,
     "cone": cone,

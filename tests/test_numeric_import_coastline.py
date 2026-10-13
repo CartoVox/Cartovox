@@ -1,0 +1,227 @@
+"""Confirmed numeric coastlines reach the terrain build independently of heights."""
+import base64
+import io
+from dataclasses import replace
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from studio_routes.jobs import _terrain_upload
+from world.config import CONFIG
+from world import import_workshop as iw
+from world.reference_worlds import reviewed_numeric_coast
+from world.sphere import Grid
+from world.terrain_import import import_heightfield, _resize_float
+
+
+def numeric_bytes(field, extension):
+    stream = io.BytesIO()
+    if extension == '.npy':
+        np.save(stream, field)
+        return stream.getvalue()
+    text = io.StringIO()
+    np.savetxt(text, field, delimiter=',' if extension == '.csv' else ' ')
+    header = (f'ncols {field.shape[1]}\nnrows {field.shape[0]}\n'
+              'xllcorner 0\nyllcorner 0\ncellsize 1\nNODATA_value -9999\n')
+    return ((header if extension == '.asc' else '') + text.getvalue()).encode()
+
+
+def mask_from_url(url):
+    return np.asarray(Image.open(io.BytesIO(base64.b64decode(url.split(',')[1]))).convert('L')) >= 128
+
+
+def nearest(mask, width, height):
+    return np.asarray(Image.fromarray(np.asarray(mask, bool)).resize(
+        (width, height), Image.Resampling.NEAREST), dtype=bool)
+
+
+def build_prepared(tmp_path, prepared, width=128, height=64, *, complete=False, fill='ocean'):
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    source = tmp_path / ('foundation' + prepared['extension'])
+    source.write_bytes(prepared['data'])
+    cfg = replace(CONFIG, width=width, height=height,
+                  terrain_heightmap_path=str(source), out_dir=str(tmp_path / 'world'),
+                  terrain_complete_world=complete, terrain_completion_fill=fill,
+                  terrain_ground='as_supplied')
+    return import_heightfield(cfg, Grid(width, height, cfg.radius_km),
+                              reference_elevation=np.full((height, width), 250.) if complete else None)
+
+
+@pytest.mark.parametrize('extension', ['.npy', '.csv', '.asc'])
+@pytest.mark.parametrize('complete', [False, True])
+def test_confirmed_numeric_upload_build_and_archived_rebuild_keep_reviewed_coast(tmp_path, extension, complete):
+    reference = reviewed_numeric_coast()
+    raw = numeric_bytes(reference.fields['elevation'], extension)
+    options = dict(kind='elevation-metres', complete_world=complete, coverage_fraction=.4,
+                   completion_fill='ocean', ocean_margin=1.)
+    review = iw.inspect(raw, 'coast' + extension, **options)
+    reviewed = mask_from_url(review['land_mask_data_url'])
+    np.testing.assert_array_equal(reviewed, reference.fields['land'])
+    uploaded = _terrain_upload({
+        'name': 'coast' + extension,
+        'data_url': 'data:application/octet-stream;base64,' + base64.b64encode(raw).decode(),
+        'interpretation': {**options, 'confirmed': True, 'operations': [], 'outcome': 'as_supplied'},
+    }, str(tmp_path))
+    prepared = uploaded['preparation']
+    assert prepared['extension'] == '.npz'
+    with np.load(io.BytesIO(prepared['data'])) as archive:
+        placed = archive['authored_land']
+        if complete:
+            expected, _, _ = iw._place_on_world_canvas(reviewed, .4, categorical=True)
+        else:
+            expected = reviewed
+        np.testing.assert_array_equal(placed, expected)
+    imported = build_prepared(tmp_path / 'first', prepared, complete=complete)
+    expected = nearest(expected, 128, 64)
+    np.testing.assert_array_equal(imported.land, expected)
+    np.testing.assert_array_equal(imported.authored_land, expected)
+    assert np.all(imported.elevation[expected] > 0)
+    assert np.all(imported.elevation[~expected] < 0)
+    archived = tmp_path / 'first' / 'world' / imported.local_source
+    rebuild = build_prepared(tmp_path / 'rebuild', {
+        'extension': '.npz', 'data': archived.read_bytes()}, complete=complete)
+    np.testing.assert_array_equal(rebuild.land, imported.land)
+    np.testing.assert_array_equal(rebuild.elevation, imported.elevation)
+
+
+def test_confirmed_cleanup_is_preserved_even_when_numeric_sign_disagrees(tmp_path):
+    reference = reviewed_numeric_coast()
+    raw = numeric_bytes(reference.fields['elevation'], '.npy')
+    operations = [{'op': 'despeckle', 'min_cells': 4}]
+    review = iw.inspect(raw, 'coast.npy', operations, kind='elevation-metres')
+    reviewed = mask_from_url(review['land_mask_data_url'])
+    assert np.any(reference.fields['land'] & ~reviewed)
+    prepared = iw.prepare_generation(raw, 'coast.npy', operations, kind='elevation-metres')
+    imported = build_prepared(tmp_path, prepared, width=64, height=32)
+    np.testing.assert_array_equal(imported.land, reviewed)
+    changed = reference.fields['land'] & ~reviewed
+    assert np.all(imported.elevation[changed] == -1.)
+    filled = reviewed & ~reference.fields['land']
+    assert np.all(imported.elevation[filled] == 1.)
+    consistent = reviewed & reference.fields['land']
+    np.testing.assert_array_equal(imported.elevation[consistent], reference.fields['elevation'][consistent])
+
+
+def test_combined_main_coastline_and_numeric_height_guide_keep_tiny_water(tmp_path):
+    reference = reviewed_numeric_coast()
+    stream = io.BytesIO()
+    Image.fromarray(np.where(reference.fields['land'], 255, 0).astype(np.uint8)).save(stream, format='PNG')
+    guide = {'height': {'data': numeric_bytes(reference.fields['elevation'], '.npy'), 'filename': 'height.npy'}}
+    prepared = iw.prepare_generation(stream.getvalue(), 'coast.png', kind='land-water', guides=guide)
+    imported = build_prepared(tmp_path, prepared)
+    np.testing.assert_array_equal(imported.land, nearest(reference.fields['land'], 128, 64))
+    assert prepared['report']['guides']['layers']['height']['filename'] == 'height.npy'
+
+
+def test_combined_sheets_with_numeric_guide_keep_unknown_gaps_outside_authored_coverage(tmp_path):
+    from world.import_mosaic import build_mosaic
+    land = reviewed_numeric_coast().fields['land']
+    stream = io.BytesIO()
+    Image.fromarray(np.where(land, 255, 0).astype(np.uint8)).save(stream, format='PNG')
+    sections = [{'data': stream.getvalue(), 'name': f'coast-{index}.png',
+                 'transform': {'x': x, 'y': 0, 'scale': 1, 'rotation': 0}}
+                for index, x in enumerate((0, 88))]
+    combined = build_mosaic(sections, gaps='unknown', trim=False)
+    guide_field = np.linspace(1., 100., 32 * 152).reshape(32, 152)
+    guides = {'height': {'data': numeric_bytes(guide_field, '.npy'), 'filename': 'heights.npy'}}
+    prepared = iw.prepare_generation(combined['png'], 'combined.png', kind='land-water',
+                                     guides=guides, complete_world=True, coverage_fraction=.4)
+    with np.load(io.BytesIO(prepared['data'])) as saved:
+        coverage = saved['coverage'].astype(bool)
+        top, left, bottom, right = prepared['report']['world_completion']['placed_bounds_pixels']
+        assert (~coverage[top:bottom, left:right]).any(), 'unknown gap must be generated, not fixed water'
+        assert not saved['authored_land'][~coverage].any()
+    imported = build_prepared(tmp_path, prepared, complete=True, fill='generated')
+    assert imported.land[~nearest(coverage, 128, 64)].any()
+    assert not imported.authored_land[~nearest(coverage, 128, 64)].any()
+
+
+def test_legacy_bare_numeric_foundation_keeps_its_existing_bilinear_sign_read(tmp_path):
+    raw = reviewed_numeric_coast().fields['elevation']
+    imported = build_prepared(tmp_path, {'extension': '.npy', 'data': numeric_bytes(raw, '.npy')})
+    np.testing.assert_array_equal(imported.land, _resize_float(raw, 128, 64) > 0)
+    assert imported.authored_land is None
+
+
+def test_reimported_npz_mask_takes_precedence_and_transforms_with_the_review(tmp_path):
+    reference = reviewed_numeric_coast()
+    saved = io.BytesIO()
+    field = reference.fields['elevation'].copy()
+    field[reference.fields['land']] = -50.  # deliberate conflicting mask, not inferred land
+    np.savez_compressed(saved, elevation=field, authored_land=reference.fields['land'])
+    operations = [{'op': 'crop', 'top': 2, 'left': 3, 'bottom': 30, 'right': 61},
+                  {'op': 'rotate', 'quarter_turns': 1}, {'op': 'flip', 'axis': 'horizontal'},
+                  {'op': 'roll', 'columns': 4}, {'op': 'invert'}]
+    expected = ~np.roll(np.flip(np.rot90(reference.fields['land'][2:30, 3:61]), 1), 4, axis=1)
+    review = iw.inspect(saved.getvalue(), 'reimport.npz', operations, kind='elevation-metres', import_rivers='water')
+    np.testing.assert_array_equal(mask_from_url(review['land_mask_data_url']), expected)
+    prepared = iw.prepare_generation(saved.getvalue(), 'reimport.npz', operations, kind='elevation-metres', import_rivers='water')
+    imported = build_prepared(tmp_path, prepared)
+    np.testing.assert_array_equal(imported.land, nearest(expected, 128, 64))
+
+
+@pytest.mark.parametrize('operation', [{'op': 'threshold', 'at': -.5}, {'op': 'smooth', 'radius': 1}])
+def test_explicit_surface_rereading_overrides_a_saved_mask(operation):
+    reference = reviewed_numeric_coast()
+    saved = io.BytesIO()
+    np.savez_compressed(saved, elevation=reference.fields['elevation'], authored_land=~reference.fields['land'])
+    source = iw.read_source(saved.getvalue(), 'reimport.npz')
+    cleaned = iw.apply_operations(source, [operation])
+    assert 'authored_land' not in cleaned
+    land, _, _ = iw._confirmed_land(cleaned, 'elevation-metres', .5, .22, [operation])
+    np.testing.assert_array_equal(land, cleaned['field'] > 0)
+
+
+@pytest.mark.parametrize('mask', [np.zeros((2, 2)), np.full((32, 64), np.nan), np.full((32, 64), 2)])
+def test_invalid_npz_mask_is_refused_during_review_and_build(tmp_path, mask):
+    saved = io.BytesIO()
+    np.savez_compressed(saved, elevation=reviewed_numeric_coast().fields['elevation'], authored_land=mask)
+    with pytest.raises(ValueError, match='Invalid authored land mask'):
+        iw.read_source(saved.getvalue(), 'invalid.npz')
+    with pytest.raises(ValueError, match='Invalid authored land mask'):
+        build_prepared(tmp_path, {'extension': '.npz', 'data': saved.getvalue()})
+
+
+def test_consistent_submetre_land_and_depth_are_not_normalized(tmp_path):
+    land = reviewed_numeric_coast().fields['land']
+    field = np.where(land, .125, -.25).astype(np.float32)
+    saved = io.BytesIO()
+    np.savez_compressed(saved, elevation=field, authored_land=land)
+    imported = build_prepared(tmp_path, {'extension': '.npz', 'data': saved.getvalue()}, width=64, height=32)
+    np.testing.assert_array_equal(imported.elevation, field)
+
+
+def test_inverting_a_flat_numeric_source_still_inverts_its_categorical_mask():
+    land = reviewed_numeric_coast().fields['land']
+    source = {'field': np.full(land.shape, -50.), 'authored_land': land}
+    cleaned = iw.apply_operations(source, [{'op': 'invert'}])
+    np.testing.assert_array_equal(cleaned['authored_land'], ~land)
+
+
+def test_noop_or_rejected_cleanup_does_not_drop_the_saved_mask():
+    land = reviewed_numeric_coast().fields['land']
+    source = {'field': np.full(land.shape, -50.), 'authored_land': land}
+    cleaned = iw.apply_operations(source, [{'op': 'smooth', 'radius': 0},
+                                          {'op': 'crop', 'top': 31, 'bottom': 32}])
+    np.testing.assert_array_equal(cleaned['authored_land'], land)
+    assert cleaned['rejected'][0]['op'] == 'crop'
+
+
+@pytest.mark.parametrize('datum', [100., -100.])
+def test_authored_mask_reconciliation_uses_world_relative_height_after_source_datum(tmp_path, datum):
+    land = reviewed_numeric_coast().fields['land']
+    relative = np.where(land, 10., -10.).astype(np.float32)
+    relative[10, 20] = -5. if land[10, 20] else 5.
+    relative[0, 0] = 5.  # contradictory water at +5 m relative to the source sea
+    source = tmp_path / 'foundation.npz'
+    np.savez_compressed(source, elevation=relative + datum, authored_land=land)
+    cfg = replace(CONFIG, width=64, height=32, terrain_heightmap_path=str(source),
+                  terrain_source_sea_level_m=datum, out_dir=str(tmp_path / 'world'))
+    result = import_heightfield(cfg, Grid(64, 32, cfg.radius_km))
+    expected = np.where(land & (relative <= 0), 1.,
+                        np.where(~land & (relative >= 0), -1., relative))
+    np.testing.assert_array_equal(result.elevation, expected)
+    np.testing.assert_array_equal(result.land, land)
+    assert result.report['mapping']['source_sea_level_m'] == datum
+    assert result.report['mapping']['coastline']['height_reconciled_cells'] == 2

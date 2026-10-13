@@ -704,7 +704,7 @@ class InspectTests(unittest.TestCase):
             "region.npy", complete_world=True, coverage_fraction=0.4)
         self.assertEqual(prepared["extension"], ".npz")
         with np.load(io.BytesIO(prepared["data"])) as archive:
-            self.assertEqual(set(archive.files), {"elevation", "coverage"})
+            self.assertEqual(set(archive.files), {"elevation", "coverage", "authored_land"})
 
     def test_large_source_is_bounded_before_float_expansion(self):
         large = Image.new("RGB", (2600, 1300), (50, 90, 160))

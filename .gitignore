@@ -234,3 +234,5 @@ services/delta-service/node_modules/
 !docs/DELTA-V9-SECOND-BATCH-2026-10-13.md
 !docs/scientific-evidence/delta-v9-saved-low-memory/*.md
 !docs/scientific-evidence/delta-v9-saved-low-memory/*.log
+!docs/scientific-evidence/numeric-import-coastline-2026-10-13/*.md
+!docs/scientific-evidence/numeric-import-coastline-2026-10-13/*.png
