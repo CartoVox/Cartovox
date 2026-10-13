@@ -140,12 +140,12 @@
       if (String(row.notes || '').trim()) edit.notes = String(row.notes).trim();
       if (Object.keys(edit).length) edits[row.id] = edit; else delete edits[row.id];
     }
-    return {edits};
+    return {...current, edits};
   }
 
   function withoutMarkets(current, ids) {
     const drop = new Set(ids.map(String));
-    return {edits: Object.fromEntries(Object.entries(current?.edits || {}).filter(([id]) => !drop.has(id)))};
+    return {...current, edits: Object.fromEntries(Object.entries(current?.edits || {}).filter(([id]) => !drop.has(id)))};
   }
 
   /* world/markets.py NOT_TRADED and catch_note, in the same words: where a
@@ -172,6 +172,7 @@
   function create({document: doc, state, escapeHtml, save, changed: onChanged = () => {}}) {
     const node = id => doc.getElementById(id);
     let mounted = false;
+    let townDrafts = {}, currentTown = '', saving = false;
     const lore = () => state.activeWorldData?.lore || null;
     const status = text => { const line = node('le-markets-status'); if (line) line.textContent = text; };
 
@@ -187,9 +188,15 @@
         <label>Markets of the chosen realm</label>
         <p class="side-note">Relative price estimates follow available routes. Production and demand are not measured.</p>
         <div id="le-markets-rows" class="le-markets-rows"></div>
+        <details open class="le-market" id="le-town-specialties">
+          <summary>Town specialties</summary>
+          <p class="side-note">Author narrative. Goods, production, sea catch and routes keep their modelled evidence.</p>
+          <label>Town<select id="le-specialty-town" aria-label="Town specialty settlement"></select></label>
+          <div id="le-specialty-fields"></div>
+        </details>
         <div class="lore-section-footer">
           <div class="btn-row">
-            <button type="button" id="le-markets-keep" class="btn btn-primary btn-sm" disabled>Keep these markets</button>
+            <button type="button" id="le-markets-keep" class="btn btn-primary btn-sm" disabled>Keep markets and specialties</button>
             <button type="button" id="le-markets-world" class="btn btn-ghost btn-sm">Use the world's markets</button>
           </div>
           <p id="le-markets-status" class="side-note" role="status"></p>
@@ -198,6 +205,7 @@
       const changed = () => { node('le-markets-keep').disabled = false; status('Not kept yet.'); };
       group.addEventListener('input', event => { if (!event.target.matches('[data-market-add]')) changed(); });
       group.addEventListener('change', event => {
+        if (event.target.id === 'le-specialty-town') return;
         const add = event.target.closest('[data-market-add]');
         if (add && add.value) {
           const item = add.closest('.le-market');
@@ -221,6 +229,11 @@
       node('le-realm-select').addEventListener('change', render);
       node('le-markets-keep').addEventListener('click', keep);
       node('le-markets-world').addEventListener('click', useWorlds);
+      node('le-specialty-town').addEventListener('change', () => { rememberTown(); currentTown = node('le-specialty-town').value; renderTown(); });
+      node('le-specialty-fields').addEventListener('click', event => {
+        if (!event.target.closest('[data-specialty-default]') || saving) return;
+        delete townDrafts[currentTown]; renderTown(); changed();
+      });
       new MutationObserver(render).observe(node('le-realm-select'), {childList: true});
       return true;
     }
@@ -259,9 +272,34 @@
     };
     const marketsOf = realm => (lore()?.markets || []).filter(row => realm && row.realm_id === realm.id);
 
+    function rememberTown() {
+      const name = node('le-specialty-fields')?.querySelector('[data-town-specialty-name]');
+      const description = node('le-specialty-fields')?.querySelector('[data-town-specialty-description]');
+      if (!currentTown || !name) return;
+      if (name.value.trim() || description.value.trim()) townDrafts[currentTown] = {name: name.value.trim(), description: description.value.trim()};
+      else delete townDrafts[currentTown];
+    }
+    function renderTown() {
+      const fields = node('le-specialty-fields'), entry = townDrafts[currentTown] || {};
+      if (!currentTown) { fields.innerHTML = '<p class="side-note">No settlements are recorded.</p>'; return; }
+      const generated = (lore()?.markets || []).flatMap(row => row.specialties || []).find(item => item.settlement === currentTown);
+      const caught = generated ? catchNote(generated, lore()?.markets || []) : '';
+      fields.innerHTML = `<p class="side-note">Generated suggestion: ${escapeHtml(generated?.name || 'None recorded')}${caught ? ` (${escapeHtml(caught)})` : ''}</p>
+        <label>Authored specialty<input type="text" maxlength="200" data-town-specialty-name aria-label="Authored town specialty" value="${escapeHtml(entry.name || '')}" placeholder="Leave blank to use the generated suggestion"></label>
+        <label>Description<textarea rows="2" maxlength="2000" data-town-specialty-description aria-label="Town specialty description">${escapeHtml(entry.description || '')}</textarea></label>
+        <button type="button" class="btn btn-ghost btn-sm" data-specialty-default>Use generated specialty</button>`;
+    }
+
     function render() {
       if (!mount()) return;
       const realm = chosen(), rows = node('le-markets-rows');
+      townDrafts = JSON.parse(JSON.stringify(state.loreOverrides?.markets?.town_specialties || {}));
+      const names = state.activeWorldData?.summary?.names?.cities || {};
+      const ids = [...new Set([...Object.keys(names), ...(lore()?.markets || []).flatMap(row => [row.settlement, ...(row.towns || [])]), ...Object.keys(townDrafts)])].filter(Boolean);
+      ids.sort((a, b) => String(names[a] || a).localeCompare(String(names[b] || b)));
+      node('le-specialty-town').innerHTML = ids.map(id => `<option value="${escapeHtml(id)}">${escapeHtml(names[id] || id)} (${escapeHtml(id)})</option>`).join('');
+      currentTown = ids.includes(currentTown) ? currentTown : ids[0] || '';
+      node('le-specialty-town').value = currentTown; renderTown();
       node('le-markets-keep').disabled = true;
       const markets = marketsOf(realm);
       node('le-markets-world').disabled = !markets.some(row => row.authored);
@@ -303,7 +341,9 @@
 
     async function keep() {
       const realm = chosen();
-      if (!realm) return;
+      if (saving) return;
+      rememberTown();
+      if (Object.values(townDrafts).some(entry => !entry.name)) { status('Give each authored specialty a name, or use the generated specialty.'); return; }
       const rows = [...node('le-markets-rows').querySelectorAll('.le-market')].map(item => ({
         id: item.dataset.market,
         world: (item.dataset.world || '').split(' ').filter(Boolean),
@@ -313,22 +353,55 @@
         notes: item.querySelector('[data-market-notes]').value,
       }));
       state.loreOverrides = state.loreOverrides || {};
+      const previous = state.loreOverrides.markets;
       state.loreOverrides.markets = nextOverrides(state.loreOverrides.markets, rows);
+      if (Object.keys(townDrafts).length) state.loreOverrides.markets.town_specialties = JSON.parse(JSON.stringify(townDrafts));
+      else delete state.loreOverrides.markets.town_specialties;
+      saving = true;
+      const controls = [...node('le-markets').querySelectorAll('input,textarea,select,button'), node('le-realm-select')]
+        .filter(Boolean).map(control => [control, control.disabled]);
+      controls.forEach(([control]) => { control.disabled = true; });
       node('le-markets-keep').disabled = true;
-      const name = realm.name;
-      if (await save(`the markets of ${name}`)) { onChanged(); render(); status(`Kept as the markets of ${name}.`); }
+      const name = realm?.name || 'this world';
+      let kept = false;
+      try {
+        if (await save(`markets and town specialties of ${name}`)) { kept = true; onChanged(); render(); status(`Kept as the markets of ${name}. Town specialties kept.`); }
+        else { state.loreOverrides.markets = previous; node('le-markets-keep').disabled = false; status('Could not keep these edits. Your draft is still here.'); }
+      } finally {
+        saving = false;
+        controls.forEach(([control, disabled]) => {
+          if (control.isConnected && !(kept && ['le-markets-keep', 'le-markets-world'].includes(control.id))) control.disabled = disabled;
+        });
+      }
     }
 
     async function useWorlds() {
       const realm = chosen();
-      if (!realm) return;
+      if (!realm || saving) return;
       state.loreOverrides = state.loreOverrides || {};
+      const previous = state.loreOverrides.markets;
       state.loreOverrides.markets = withoutMarkets(state.loreOverrides.markets, marketsOf(realm).map(row => row.id));
       const name = realm.name;
-      if (await save(`going back to the world's markets for ${name}`)) {
-        onChanged();
-        render();
-        status(`${name} has the world's markets again.`);
+      saving = true;
+      const controls = [...node('le-markets').querySelectorAll('input,textarea,select,button'), node('le-realm-select')]
+        .filter(Boolean).map(control => [control, control.disabled]);
+      controls.forEach(([control]) => { control.disabled = true; });
+      let restored = false;
+      try {
+        if (await save(`going back to the world's markets for ${name}`)) {
+          restored = true;
+          onChanged();
+          render();
+          status(`${name} has the world's markets again.`);
+        } else {
+          state.loreOverrides.markets = previous;
+          status('Could not restore the markets. Your specialties are unchanged.');
+        }
+      } finally {
+        saving = false;
+        controls.forEach(([control, disabled]) => {
+          if (control.isConnected && !(restored && ['le-markets-keep', 'le-markets-world'].includes(control.id))) control.disabled = disabled;
+        });
       }
     }
 

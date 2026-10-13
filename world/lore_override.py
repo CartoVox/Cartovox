@@ -135,6 +135,19 @@ def save_lore_overrides(world_dir: str, data: Dict[str, Any]):
     data = copy.deepcopy(data or {})
     path = os.path.join(world_dir, "lore_overrides.json")
     preserve_unreadable_json(path)
+    from .markets import clean_town_specialties
+    market_edits = data.get("markets")
+    if isinstance(market_edits, dict) and "town_specialties" in market_edits:
+        specialties = clean_town_specialties(market_edits["town_specialties"])
+        summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+        known = set((summary.get("names") or {}).get("cities") or {})
+        # A rebuild can retire a settlement: keep its already saved canon,
+        # but reject a newly invented target when the settlement list is known.
+        previous = read_json(path, {}) or {}
+        retained = set((previous.get("markets") or {}).get("town_specialties") or {})
+        if known and set(specialties) - known - retained:
+            raise ValueError("Town specialty targets an unknown settlement")
+        market_edits["town_specialties"] = specialties
     from . import flags, lineages
     from .names import installed_tongues
     from .tongues import specs_from_world_dir

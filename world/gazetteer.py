@@ -2669,8 +2669,13 @@ def _market_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
     from .markets import (NOT_TRADED, REACH_KM, carried_inland, catch_note, goods_line, label, landing_of,
                           market_of, specialty_line, unlanded_catch)
     market = market_of(world.lore, fid)
+    authored = (world.lore.get("town_specialties") or {}).get(fid)
+    author_facts = ([_fact("Author specialty", str(authored.get("name") or "")
+                          + (f" — {authored['description']}" if authored.get("description") else ""), AUTHORED,
+                          "author narrative; does not establish goods, production, sea catch or transport routes")]
+                    if isinstance(authored, Mapping) else [])
     if not market:
-        return None
+        return _section("market", "Specialty", author_facts) if author_facts else None
     # What the place is known for by name, drawn from its ground (a town's
     # wine, a port's pearls, the stones of a worked deposit).
     specialties = [item for item in market.get("specialties") or [] if isinstance(item, Mapping)]
@@ -2715,7 +2720,7 @@ def _market_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
                            f"{landing[0].get('name')}, where it is landed, to set it aside")]
         return _section("market", "Market", [
             _fact("Local collection market", str(market.get('name')), MODELLED,
-                  _collection_note((market.get("collection_paths") or {}).get(fid)))] + catch + known)
+                  _collection_note((market.get("collection_paths") or {}).get(fid)))] + catch + known + author_facts)
     status = AUTHORED if (market.get("field_status") or {}).get("famous_for") == "author" else SUGGESTION
     others = [str(item.get("name")) for item in specialties if item is not own and item.get("name")]
     # A coastal town of an inland market keeps its name for its catch, which
@@ -2753,7 +2758,7 @@ def _market_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
               f"{'its' if unlanded_towns == 1 else 'their'} catch is not traded"] if unlanded_towns else [])
     facts = [_fact("Market", f"a {market.get('tier')} collecting from {count} town{'' if count == 1 else 's'}", MODELLED,
                    "; ".join(notes)),
-             *known,
+             *known, *author_facts,
              _fact("Famous for", str(market.get("famous_for") or ""), status, str(market.get("notes") or "")),
              _fact("Its towns' specialties", ", ".join(others[:6]) + (f", and {len(others) - 6} more" if len(others) > 6 else ""),
                    SUGGESTION, "; ".join(["proposed drinks or luxuries, not established production", *offshore])),

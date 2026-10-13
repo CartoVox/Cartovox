@@ -106,7 +106,8 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
 
     # 5. Trade_and_Economy.md
     _write_trade(generated_dir, world_name, lore.get("trade", {}), lore.get("markets") or [],
-                 cities=(stats.get("names") or {}).get("cities") or {})
+                 cities=(stats.get("names") or {}).get("cities") or {},
+                 town_specialties=lore.get("town_specialties") or {})
 
     # 6. Story_Hooks.md
     _write_story_hooks(generated_dir, world_name, lore.get("story_hooks", []),
@@ -807,7 +808,7 @@ def _write_religions(codex_dir: str, world_name: str, religions: list,
 
 
 def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | None = None,
-                 cities: dict | None = None):
+                 cities: dict | None = None, town_specialties: dict | None = None):
     lines = [f"# Trade, Resources, and Economy", ""]
     currency = lore_value(trade, "currency_system")
     if currency is not None:
@@ -889,6 +890,13 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | N
                 catch = catch_note({"markets": markets}, item, lambda name: f"[[{name}]]")
                 where += f"; {catch}" if catch else ""
                 lines.append(f"  - Suggested: **{item.get('name')}** ({where}) — {item.get('description') or ''}".rstrip(" —"))
+
+    if town_specialties:
+        from .markets import specialty_line
+        lines.extend(["", "## Authored town specialties", "",
+                      "> Author narrative; these entries do not establish goods, production, sea catch or routes.", ""])
+        for fid, entry in town_specialties.items():
+            lines.append(f"- **{(cities or {}).get(fid) or entry.get('settlement_name') or fid}** ({fid}): {specialty_line(entry)}")
 
     with open(os.path.join(codex_dir, "Trade_and_Economy.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))

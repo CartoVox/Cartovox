@@ -207,8 +207,10 @@ def released_entries(directory):
         if not section or not source: continue
         entry = row.get('entry') if isinstance(row.get('entry'), dict) else None
         held_by = None
-        if entry is not None and section in sections:
-            for key, current in ((overrides.get(section) or {}) if isinstance(overrides.get(section), dict) else {}).items():
+        if entry is not None and (section in sections or section == 'markets.town_specialties'):
+            candidates = ((overrides.get('markets') or {}).get('town_specialties')
+                          if section == 'markets.town_specialties' else overrides.get(section))
+            for key, current in (candidates if isinstance(candidates, dict) else {}).items():
                 if current == entry:
                     held_by = str(key).removeprefix(f'{bucket}:'); break
         fields = sorted(str(key) for key in (entry or {}) if key != 'field_status')

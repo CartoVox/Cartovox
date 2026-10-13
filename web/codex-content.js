@@ -1150,11 +1150,27 @@ async function restoreReleasedEntry(index) {
       const held = await read.json();
       if (!read.ok) throw new Error(held.error || 'the canon edits could not be read');
       const overrides = held.overrides || {};
-      const section = { ...(overrides[row.section] || {}) };
-      section[key] = { ...(section[key] || {}), ...row.entry };
+      let candidate;
+      if (row.section === 'markets.town_specialties') {
+        const markets = { ...(overrides.markets || {}) };
+        const towns = { ...(markets.town_specialties || {}) };
+        const existing = towns[place];
+        if (existing && JSON.stringify(existing) !== JSON.stringify(row.entry)) {
+          const replace = await requestConfirmation({title: 'Replace this town specialty?',
+            description: `${world.summary?.names?.cities?.[place] || place} already has the authored specialty ${existing.name || ''}.`,
+            confirmLabel: 'Replace specialty'});
+          if (!replace) return;
+        }
+        towns[place] = {...row.entry};
+        candidate = {...overrides, markets: {...markets, town_specialties: towns}};
+      } else {
+        const section = { ...(overrides[row.section] || {}) };
+        section[key] = { ...(section[key] || {}), ...row.entry };
+        candidate = { ...overrides, [row.section]: section };
+      }
       const response = await request(endpoint, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ overrides: { ...overrides, [row.section]: section } }),
+        body: JSON.stringify({ overrides: candidate }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'the notes were not saved');

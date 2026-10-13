@@ -633,6 +633,21 @@ def carry_author_data(world_dir: str, pairs: Mapping[str, Mapping[str, str]],
                     released_entry(section, bucket, ident, entry=entry)
                     changed = True
             overrides[section] = {**kept, **moving}
+        market_choices = overrides.get("markets")
+        if isinstance(market_choices, dict) and isinstance(market_choices.get("town_specialties"), dict):
+            kept, moving = {}, {}
+            for ident, entry in market_choices["town_specialties"].items():
+                fate, new = fates.of("cities", ident)
+                if fate == "keep":
+                    kept[ident] = entry
+                elif fate == "move":
+                    moving[new] = entry
+                    moved("cities", ident, new)
+                    changed = True
+                else:
+                    released_entry("markets.town_specialties", "cities", ident, entry=entry)
+                    changed = True
+            market_choices["town_specialties"] = {**kept, **moving}
         if changed:
             write("lore_overrides.json", overrides)
 

@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import copy
 import math
+import re
 import zlib
 from functools import lru_cache, partial
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
@@ -1640,6 +1641,31 @@ def goods_line(row: Mapping[str, Any], staples_named: int = 3) -> str:
 # The author's part
 # ---------------------------------------------------------------------------
 
+def clean_town_specialties(value: Any) -> Dict[str, Dict[str, str]]:
+    """Validate authored narrative without attaching goods or route claims.
+
+    Keys are saved settlement IDs, remapped by rebuild continuity, not names
+    or market memberships. No
+    truncation or coercion: a rejected save must leave the author's bytes intact.
+    """
+    if not isinstance(value, Mapping) or len(value) > 10000:
+        raise ValueError("Town specialties must be an object with at most 10000 towns")
+    out = {}
+    for key, entry in value.items():
+        if not isinstance(key, str) or not re.fullmatch(r"[Cst][1-9][0-9]*", key):
+            raise ValueError("Town specialties require stable settlement IDs (C1, s1 or t1)")
+        if not isinstance(entry, Mapping) or set(entry) - {"name", "description"}:
+            raise ValueError(f"{key}: specialty accepts only name and description")
+        name, description = entry.get("name"), entry.get("description", "")
+        if not isinstance(name, str) or not name.strip() or len(name) > FAMOUS_LIMIT:
+            raise ValueError(f"{key}: specialty name must contain 1 to {FAMOUS_LIMIT} characters")
+        if not isinstance(description, str) or len(description) > NOTES_LIMIT:
+            raise ValueError(f"{key}: specialty description must contain at most {NOTES_LIMIT} characters")
+        if any(ord(char) < 32 and char not in "\n\t" for char in name + description):
+            raise ValueError(f"{key}: specialty contains unsupported control characters")
+        out[key] = {"name": name.strip(), "description": description.strip()}
+    return out
+
 def clean_overrides(value: Any) -> Dict[str, Any]:
     value = value if isinstance(value, Mapping) else {}
     edits: Dict[str, Dict[str, Any]] = {}
@@ -1655,13 +1681,27 @@ def clean_overrides(value: Any) -> Dict[str, Any]:
         row = {field: item for field, item in row.items() if item}
         if row:
             edits[str(key)] = row
-    return {"edits": edits}
+    out = {"edits": edits}
+    if "town_specialties" in value:
+        out["town_specialties"] = clean_town_specialties(value["town_specialties"])
+    return out
 
 
 def apply(lore: Dict[str, Any], overrides: Any, names: Optional[Mapping[str, Any]] = None) -> List[Dict[str, Any]]:
     """The markets with the author's goods in, then every price reckoned again."""
-    edits = clean_overrides(overrides)["edits"]
+    cleaned = clean_overrides(overrides)
+    edits = cleaned["edits"]
     cities = (names or {}).get("cities") or {}
+    authored = cleaned.get("town_specialties") or {}
+    if authored:
+        lore["town_specialties"] = {
+            key: {**entry, "settlement": key, "settlement_name": str(cities.get(key) or key),
+                  "field_status": {"name": "author", "description": "author"},
+                  "provenance": {"source": "author_lore_override", "kind": "narrative",
+                                 "limits": "Author narrative; does not establish goods, production, catch or routes"}}
+            for key, entry in authored.items()}
+    else:
+        lore.pop("town_specialties", None)
     rows = [row for row in lore.get("markets") or [] if isinstance(row, dict) and row.get("id")]
     radius_km = float((rows[0].get("radius_km") if rows else None) or 6100.0)
     for row in rows:
@@ -1798,6 +1838,9 @@ def catch_note(lore: Mapping[str, Any], item: Mapping[str, Any], link: Callable[
 
 def specialty_of(lore: Mapping[str, Any], settlement_id: str) -> Optional[Mapping[str, Any]]:
     """What a settlement is known for, by name, if anything."""
+    author = (lore.get("town_specialties") or {}).get(settlement_id)
+    if isinstance(author, Mapping):
+        return author
     market = market_of(lore, settlement_id)
     for item in (market or {}).get("specialties") or []:
         if isinstance(item, Mapping) and item.get("settlement") == settlement_id:
@@ -1808,6 +1851,8 @@ def specialty_of(lore: Mapping[str, Any], settlement_id: str) -> Optional[Mappin
 def specialty_line(item: Mapping[str, Any]) -> str:
     """"Vaniath red — a dark, mineral red from the volcanic slopes above the town"."""
     line = str(item.get("name") or "")
+    if (item.get("provenance") or {}).get("source") == "author_lore_override":
+        line = "Author specialty: " + line
     if item.get("description"):
         line += f" — {item['description']}"
     native = item.get("native") or {}
