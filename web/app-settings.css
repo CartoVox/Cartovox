@@ -272,15 +272,6 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
   border: 1px solid var(--line-strong);
   border-radius: var(--r-sm);
 }
-[data-theme-preview="cartovox-dark"] .theme-swatch {
-  background: linear-gradient(150deg, #1e2126 0 58%, #d8b163 58% 100%);
-}
-[data-theme-preview="parchment-light"] .theme-swatch {
-  background: linear-gradient(150deg, #f2e9db 0 58%, #725411 58% 100%);
-}
-[data-theme-preview="system"] .theme-swatch {
-  background: linear-gradient(90deg, #1e2126 0 50%, #f2e9db 50% 100%);
-}
 
 .custom-theme-list { display: grid; gap: 6px; margin-bottom: var(--space-2); }
 .custom-theme-row {
@@ -301,6 +292,44 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
   white-space: nowrap;
 }
 .custom-theme-report { min-height: 1.2em; }
+}
+
+/* Palette samples use the real surface, ink and action tokens read by the
+   settings controller. The little map's colours stay fixed across themes. */
+@layer overrides {
+  #app .theme-choices { --theme-swatch-size: 76px; }
+  #app .theme-choice { min-height: 70px; }
+  #app .theme-swatch[data-theme-miniature] {
+    --mini-bg: var(--bg); --mini-bg-sunken: var(--bg-sunken);
+    --mini-bg-panel: var(--bg-panel); --mini-ink: var(--ink);
+    --mini-ink-2: var(--ink-2); --mini-rule-2: var(--rule-2);
+    --mini-accent: var(--accent); --mini-ink-inverse: var(--ink-inverse);
+    display: block; flex: 0 0 76px; width: 76px; height: 52px;
+    padding: var(--space-1); background: var(--mini-bg-sunken);
+    border: 1px solid var(--mini-rule-2); overflow: hidden;
+  }
+  #app .theme-swatch[data-theme-miniature]::before,
+  #app .theme-swatch[data-theme-miniature]::after { content: none; }
+  #app .theme-mini-sheet { display: grid; height: 100%; grid-template-rows: 12px 1fr 8px; background: var(--mini-bg); border: 1px solid var(--mini-rule-2); }
+  #app .theme-mini-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px; border-bottom: 1px solid var(--mini-rule-2); background: var(--mini-bg-panel); color: var(--mini-ink); font: 600 10px/1 var(--serif); }
+  #app .theme-mini-head > i { display: block; width: 12px; height: 4px; background: var(--mini-accent); }
+  #app .theme-mini-body { display: grid; min-height: 0; grid-template-columns: 13px 1fr; }
+  #app .theme-mini-sidebar { display: grid; align-content: start; gap: 2px; padding: var(--space-1) 2px; background: var(--mini-bg-panel); }
+  #app .theme-mini-sidebar > i { height: 2px; background: var(--mini-ink-2); }
+  #app .theme-mini-sidebar > i:first-child { background: var(--mini-accent); }
+  #app .theme-mini-map { position: relative; overflow: hidden; margin: 2px; background: #31596a; }
+  #app .theme-mini-map > i { position: absolute; inset: 1px 6px 2px 1px; background: #c4bb89; clip-path: polygon(0 0, 43% 0, 52% 22%, 79% 16%, 100% 55%, 66% 73%, 51% 100%, 21% 77%, 0 80%); }
+  #app .theme-mini-map > b { position: absolute; top: 40%; left: 43%; width: 3px; height: 3px; border-radius: 50%; background: #f3dfb6; }
+  #app .theme-mini-foot { display: flex; align-items: center; justify-content: space-between; padding: 0 2px; border-top: 1px solid var(--mini-rule-2); }
+  #app .theme-mini-foot > i { width: 19px; height: 2px; background: var(--mini-ink-2); }
+  #app .theme-mini-foot > b { width: 13px; height: 4px; background: var(--mini-accent); border-top: 1px solid var(--mini-ink-inverse); }
+  #app .custom-theme-row { flex-wrap: wrap; }
+  #app .custom-theme-row strong { flex: 1 1 110px; }
+  @media (max-width: 620px) {
+    #app .theme-choices { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-flow: row; }
+  }
+}
+@layer components {
 .custom-theme-editor {
   margin: 0 0 var(--space-4);
   padding: var(--space-3);

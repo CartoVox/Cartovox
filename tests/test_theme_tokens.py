@@ -289,7 +289,7 @@ class TokenCompletenessTests(unittest.TestCase):
 #: line here so they cannot quietly come back. Audited 2026-10-01: 536
 #: literals became 373, and every one left is named by CONTENT_SELECTORS.
 COLOUR_LITERAL_BUDGET = {
-    "app-settings.css": 6, "dashboard-shell.css": 1,
+    "app-settings.css": 3, "dashboard-shell.css": 1,  # Mini sheets keep three fixed map colours.
     "manuscript-design.css": 3, "map-dock.css": 4, "scene-player.css": 4,
     # styles.css 252: 76b3f0b1 (2026-10-11) labels the lore map's settlement
     # names (.lore-place-name) in parchment white, drawn on the map.

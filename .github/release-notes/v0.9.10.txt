@@ -199,6 +199,11 @@ This note grows as the work lands.
 
 ## Getting started
 
+- **Preview themes on a miniature interface.** Appearance shows the actual
+  colours of each built-in, system or saved custom theme around the same map
+  plate. Custom theme drafts update as you edit; Follow system tracks the OS
+  preference. Compact screens keep readable cards in the scrollable picker.
+  Opening previews preserves your current theme and map.
 - **The welcome pictures match stepped Create.** Describe and all four
   build choices are recaptured from the current interface. The two source
   captures can be regenerated without redrawing saved-world map plates;
@@ -251,3 +256,6 @@ more browser journeys imported real recipes and built Sketch worlds with the
 selected governments. A bounded 180×90 generation pair retained all 179
 simulation arrays exactly while adding authored government lore. These are
 local authoring checks; full release and native installer gates remain open.
+
+The sixth batch's theme previews passed 132 source checks and three real
+browser layouts, including system/custom palettes and unchanged saved maps.

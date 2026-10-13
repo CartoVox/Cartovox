@@ -949,6 +949,63 @@
 
     const themeReport = () => doc.getElementById('custom-theme-report');
 
+    // Read the actual palette declarations without saving or announcing a
+    // theme choice. Restore every touched property before the browser paints.
+    function paletteTokens(theme, keys) {
+      if (typeof context.getComputedStyle !== 'function') return {};
+      const root = doc.documentElement;
+      const previous = root.getAttribute('data-app-theme');
+      const inline = CUSTOM_THEME_TOKENS.map(key => [key,
+        root.style.getPropertyValue?.(key) || '', root.style.getPropertyPriority?.(key) || '']);
+      try {
+        CUSTOM_THEME_TOKENS.forEach(key => root.style.removeProperty(key));
+        root.setAttribute('data-app-theme', theme);
+        const computed = context.getComputedStyle(root);
+        return Object.fromEntries(keys.map(key => [key, computed.getPropertyValue(key).trim()]));
+      } finally {
+        if (previous === null) root.removeAttribute('data-app-theme');
+        else root.setAttribute('data-app-theme', previous);
+        inline.forEach(([key, value, priority]) => {
+          if (value) root.style.setProperty(key, value, priority);
+          else root.style.removeProperty(key);
+        });
+      }
+    }
+
+    const MINI_KEYS = ['--bg-sunken', '--bg', '--bg-panel', '--ink', '--ink-2',
+      '--rule-2', '--accent', '--ink-inverse'];
+    const miniaturePalettes = new Map();
+    function miniatureTheme(theme) {
+      const light = context.matchMedia?.('(prefers-color-scheme: light)')?.matches;
+      return resolveTheme(theme, light === undefined ? undefined : !light);
+    }
+
+    function paintMiniature(host, theme, custom) {
+      if (!host || typeof context.getComputedStyle !== 'function') return;
+      const resolved = miniatureTheme(theme);
+      if (!miniaturePalettes.has(resolved)) {
+        miniaturePalettes.set(resolved, paletteTokens(resolved, MINI_KEYS));
+      }
+      const palette = { ...miniaturePalettes.get(resolved) };
+      if (custom) themeProperties(custom).forEach(([key, value]) => { palette[key] = value; });
+      if (!host.dataset.themeMiniature) {
+        // Decorative chrome and fixed map colours; no authored world content.
+        host.innerHTML = '<span class="theme-mini-sheet"><span class="theme-mini-head"><span>Aa</span><i></i></span><span class="theme-mini-body"><span class="theme-mini-sidebar"><i></i><i></i><i></i></span><span class="theme-mini-map"><i></i><b></b></span></span><span class="theme-mini-foot"><i></i><b></b></span></span>';
+        host.dataset.themeMiniature = 'true';
+        host.setAttribute('aria-hidden', 'true');
+      }
+      host.dataset.resolvedTheme = resolved;
+      MINI_KEYS.forEach(key => {
+        if (palette[key]) host.style.setProperty('--mini-' + key.slice(2), palette[key]);
+      });
+    }
+
+    function renderMiniatures() {
+      dialog.querySelectorAll('[data-theme-preview] .theme-swatch').forEach(host => {
+        paintMiniature(host, host.closest('[data-theme-preview]').dataset.themePreview);
+      });
+    }
+
     function report(lines) {
       const host = themeReport();
       if (!host) return;
@@ -962,17 +1019,12 @@
     }
 
     function baseTokensFor(base) {
-      const root = doc.documentElement;
-      const previous = root.getAttribute('data-app-theme');
-      root.setAttribute('data-app-theme',
-        base === 'light' ? 'parchment-light' : 'cartovox-dark');
-      const computed = context.getComputedStyle(root);
       const tokens = {};
+      const palette = paletteTokens(base === 'light' ? 'parchment-light' : 'cartovox-dark', CUSTOM_THEME_TOKENS);
       CUSTOM_THEME_TOKENS.forEach(key => {
-        const value = computed.getPropertyValue(key).trim();
+        const value = palette[key];
         if (parseHex(value)) tokens[key] = parseHex(value).value;
       });
-      if (previous) root.setAttribute('data-app-theme', previous);
       return tokens;
     }
 
@@ -1000,6 +1052,10 @@
       customThemes.forEach(theme => {
         const row = doc.createElement('div');
         row.className = 'custom-theme-row';
+        const miniature = doc.createElement('span');
+        miniature.className = 'theme-swatch';
+        paintMiniature(miniature, theme.base === 'light' ? 'parchment-light' : 'cartovox-dark', theme);
+        row.appendChild(miniature);
         const name = doc.createElement('strong');
         name.textContent = theme.name;          // never innerHTML
         row.appendChild(name);
@@ -1025,6 +1081,8 @@
       editor.hidden = !draft;
       if (!draft) return;
       if (nameInput && nameInput.value !== draft.name) nameInput.value = draft.name;
+      paintMiniature(doc.getElementById('custom-theme-draft-preview'),
+        draft.base === 'light' ? 'parchment-light' : 'cartovox-dark', draft);
       fields.replaceChildren();
       CUSTOM_THEME_TOKENS.forEach(key => {
         /* A swatch that opens the native picker, and a hex field beside it
@@ -1186,6 +1244,7 @@
     }
 
     function syncControls() {
+      renderMiniatures();
       const prefs = controller.get();
       const set = (name, value) => {
         const input = dialog.querySelector(
@@ -1495,6 +1554,8 @@
       draft.tokens[key] = value.toLowerCase();
       syncDraftField(key, draft.tokens[key]);
       previewDraft();
+      paintMiniature(doc.getElementById('custom-theme-draft-preview'),
+        draft.base === 'light' ? 'parchment-light' : 'cartovox-dark', draft);
       return true;
     };
     dialog.addEventListener('keydown', event => {
@@ -1614,6 +1675,9 @@
 
     // The system may resolve differently while the dialog is open.
     context.addEventListener?.(CHANGE_EVENT, () => { if (isOpen()) syncControls(); });
+    context.matchMedia?.('(prefers-color-scheme: light)')?.addEventListener?.('change', () => {
+      if (isOpen()) renderMiniatures();
+    });
 
     syncControls();
     renderThemeList();
