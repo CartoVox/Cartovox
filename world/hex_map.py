@@ -295,6 +295,45 @@ def _local_range(elevation: np.ndarray) -> np.ndarray:
     return np.where(np.isfinite(low), np.maximum(high - low, 0.0), 0.0).astype(np.float32)
 
 
+def _sweep(values: np.ndarray, reach: int, pick, fill: float) -> np.ndarray:
+    """``pick`` (np.maximum or np.minimum) over each cell's neighbours within
+    about ``reach`` cells, a round window rather than a square one.
+
+    A square window copies a single deep valley floor or peak across a
+    square, and the hills drawn from it come out as rectangles. The window
+    is the union of five rectangles, each found row by row then column by
+    column, whose corners lie on the circle. The grid does not wrap: past
+    its edge counts as ``fill``.
+    """
+    out = None
+    for angle in (0.0, 22.5, 45.0, 67.5, 90.0):
+        part = values
+        across = (int(round(reach * math.cos(math.radians(angle)))),
+                  int(round(reach * math.sin(math.radians(angle)))))
+        for axis, step_reach in enumerate(across):
+            if step_reach <= 0:
+                continue
+            moved = np.moveaxis(part, axis, 0)
+            count = moved.shape[0]
+            pad = np.full((step_reach,) + moved.shape[1:], fill, dtype=moved.dtype)
+            padded = np.concatenate([pad, moved, pad])
+            result = moved.copy()
+            for step in range(2 * step_reach + 1):
+                pick(result, padded[step:step + count], out=result)
+            part = np.moveaxis(result, 0, axis)
+        out = part if out is None else pick(out, part)
+    return out
+
+
+def _reach_range(elevation: np.ndarray, reach: int, sea_level: float = 0.0) -> np.ndarray:
+    """``_local_range`` over a round window ``reach`` cells across each way
+    of a refined child map: highest minus lowest ground (land only)."""
+    high = _sweep(elevation, reach, np.maximum, -np.inf)
+    low = _sweep(np.where(elevation > sea_level, elevation, np.inf).astype(elevation.dtype), reach,
+                 np.minimum, np.inf)
+    return np.where(np.isfinite(low), np.maximum(high - low, 0.0), 0.0).astype(np.float32)
+
+
 class Reading:
     """The hexcrawl sheet with what painting needs on top of it."""
 
@@ -304,10 +343,13 @@ class Reading:
 
         self.world_dir = world_dir
         # A child map's hex map reads what its map draws: its own pins, and
-        # the rivers of its refinement when it has a fresh one.
+        # when it has a fresh refinement, that refinement's ground, lakes,
+        # rivers and town sites rather than the world's coarse cells.
         self.project, self.projects, self.refined = child_map(world_dir, project_id) \
             if project_id else (None, {}, None)
-        self.sheet = hexcrawl.build(world_dir, size_km, bounds)
+        self.sites = ((self.project.get("refinement") or {}).get("settlements") or {}) \
+            if self.refined is not None else None
+        self.sheet = hexcrawl.build(world_dir, size_km, bounds, refined=self.refined, sites=self.sites)
         sheet = self.sheet
         self.size_km = float(size_km)
         self.columns, self.rows = sheet["columns"], sheet["rows"]
@@ -327,26 +369,39 @@ class Reading:
                 if "farming_potential" in names else None
             lake = np.asarray(data["lake"]).astype(bool) if "lake" in names else None
         self.grid_shape = elevation.shape
-        relief = _local_range(elevation)
+        cells = sheet["hexes"]
+        # Relief, canopy and farming at a hex: the most (or the mean) over its
+        # middle and six points half-way to its corners, so a hex smaller than
+        # a cell reads the cell it is in and a larger one reads across itself.
+        spread = self._spread(cells)
+        if self.refined is None:
+            relief = _local_range(elevation)
+            ground = spread
+        else:
+            # A refined child map's own ground: its relief (``_world_reach``:
+            # hills and mountains mean what they mean on the world's hex
+            # map) and its canopy. Its lakes are the sheet's, read from its
+            # cells. Farming potential is the world's: a refinement has none.
+            fine = self.refined
+            relief = _reach_range(np.asarray(fine["elevation"], dtype=np.float32), self._world_reach(),
+                                  float(fine.get("sea_level", 0.0)))
+            canopy = np.asarray(fine["canopy"], dtype=np.float32) if fine.get("canopy") is not None else None
+            lake = None
+            ground = hexcrawl.fine_cells(fine["window"], relief.shape, *self._spread_points(cells))
 
         by_name = {name: key for key, name, _rgb in BIOMES}
         present = np.zeros((self.rows, self.columns), dtype=bool)
         self.land = np.zeros((self.rows, self.columns), dtype=bool)
         self.terrain = np.full((self.rows, self.columns), "", dtype=object)
         self.index = {}
-        cells = sheet["hexes"]
-        rr, cc = self._cells_of([cell["latitude"] for cell in cells], [cell["longitude"] for cell in cells])
-        # Relief, canopy and farming at a hex: the most (or the mean) over its
-        # middle and six points half-way to its corners, so a hex smaller than
-        # a cell reads the cell it is in and a larger one reads across itself.
-        spread = self._spread(cells)
         for i, cell in enumerate(cells):
             column, row = cell["column"] - 1, cell["row"] - 1
             present[row, column] = True
             self.index[(column, row)] = i
             points_r, points_c = spread[0][i], spread[1][i]
-            cell["relief_m"] = float(relief[points_r, points_c].max())
-            cell["canopy"] = float(np.clip(canopy[points_r, points_c], 0, 1).mean()) if canopy is not None else 0.5
+            ground_r, ground_c = ground[0][i], ground[1][i]
+            cell["relief_m"] = float(relief[ground_r, ground_c].max())
+            cell["canopy"] = float(np.clip(canopy[ground_r, ground_c], 0, 1).mean()) if canopy is not None else 0.5
             cell["farming"] = float(farming[points_r, points_c].mean()) if farming is not None else 1.0
             cell["lake_cells"] = bool(lake[points_r, points_c].any()) if lake is not None else cell["lake"]
             key = by_name.get(cell["terrain"], "")
@@ -370,15 +425,34 @@ class Reading:
         cc = (((lons + 180.0) % 360 / 360.0 * width).astype(int)) % width
         return rr, cc
 
-    def _spread(self, cells):
+    def _spread_points(self, cells):
+        """Each hex's middle and six points half-way to its corners, as
+        (latitudes, longitudes), one row of seven a hex."""
         radius_deg = self.size_km / SQRT3 * 0.5 / self.km_per_degree
         lat = np.array([cell["latitude"] for cell in cells])[:, None]
         lon = np.array([cell["longitude"] for cell in cells])[:, None]
         angles = np.radians(np.arange(6) * 60.0 - 30.0)
         dlat = np.concatenate([[0.0], -np.sin(angles)]) * radius_deg
         dlon = np.concatenate([[0.0], np.cos(angles)]) * radius_deg / self.squeeze
-        return self._cells_of(np.clip(lat + dlat[None, :], -89.99, 89.99),
-                              lon + dlon[None, :])
+        return np.clip(lat + dlat[None, :], -89.99, 89.99), lon + dlon[None, :]
+
+    def _spread(self, cells):
+        return self._cells_of(*self._spread_points(cells))
+
+    def _world_reach(self) -> int:
+        """How far each way a refined child map's relief is measured, in its
+        own cells: a round window with the area of one world cell.
+
+        The world's relief is the range of its cells' heights three cells
+        across; a refinement's cells keep the peaks and valley floors a world
+        cell averages away, so over the same ground it reads far more relief
+        (on two refined child maps, every hill country hex and then some).
+        Over one world cell's area it reads about as much as the world does:
+        hills and mountains keep their meaning and their share of the map.
+        """
+        window = self.refined["window"]
+        fine = window["dlat"] / int(self.refined["factor"])
+        return max(1, int(round(180.0 / self.grid_shape[0] / fine / math.sqrt(math.pi))))
 
     def hex_of(self, lat, lon):
         """The (column, row) of the hex holding each point, 0-based."""
@@ -400,17 +474,13 @@ class Reading:
 
         found: Dict[Tuple[int, int], Dict[str, Any]] = {}
         rows = []
-        # On a refined child map a town stands where the refined ground put
-        # it, inside its own world cell, as the child map draws it.
-        sites = ((self.project.get("refinement") or {}).get("settlements") or {}) \
-            if self.refined is not None else {}
         for entry in build_gazetteer_index(self.world_dir)["entries"]:
             if entry.get("kind") != "cities" or entry.get("lat") is None:
                 continue
             rank = int(entry.get("rank", 2))
-            site = sites.get(str(entry.get("id", "")).split(":", 1)[-1])
-            lat, lon = ((float(site["lat"]), float(site["lon"])) if isinstance(site, Mapping)
-                        and site.get("lat") is not None else (float(entry["lat"]), float(entry["lon"])))
+            # On a refined child map a town stands where the refined ground
+            # put it, inside its own world cell, as the child map draws it.
+            lat, lon = hexcrawl.refined_site(entry, self.sites)
             rows.append((rank, entry["name"], lat, lon, ("capital", "city", "town")[min(max(rank, 0), 2)]))
         # A place of power on land stands as a tower: the fantasy map's way of
         # marking somewhere that is not a town but must not be missed.

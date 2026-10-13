@@ -11,6 +11,11 @@ The hexes are laid on the map's own sheet, scaled by the cosine of the
 region's middle latitude, so they are the stated size along that parallel and
 on every north-south line; away from it a hex is a few per cent narrower or
 wider on the ground. The export says so. Nothing is simulated or changed.
+
+A child map refined on its own ground (world/regional_refinement.py) is read
+from its refinement instead of the world's cells: its biomes, land, heights,
+lakes, rivers and realms, and its towns where the refinement put them, as
+its illustrated hex map (world/hex_map.py) paints them.
 """
 
 from __future__ import annotations
@@ -21,7 +26,7 @@ import json
 import math
 import os
 import zipfile
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 
@@ -87,8 +92,35 @@ def _centre(column, row, size_km):
     return x, y
 
 
-def build(world_dir: str, size_km: float, bounds: Any = None) -> Dict[str, Any]:
-    """Every hex of the region, read from the saved world."""
+#: The saved fields a sheet reads, from the world or from a refinement.
+FIELDS = ("elevation", "land", "biome_id", "is_river", "lake", "realm")
+
+
+def fine_cells(window: Mapping[str, Any], shape: Tuple[int, int], lats, lons) -> Tuple[np.ndarray, np.ndarray]:
+    """The refined cell (row, column) holding each point of a refinement's
+    window (``regional_refinement._load_arrays``), clipped to the window.
+
+    A window may run across the date line, so a column is counted from the
+    window's first one round the whole world.
+    """
+    factor = int(window["factor"])
+    height, width = shape
+    lats, lons = np.asarray(lats, dtype=float), np.asarray(lons, dtype=float)
+    rows = np.floor(((90.0 - lats) / window["dlat"] - window["row0"]) * factor).astype(int)
+    world_columns = int(round(360.0 / window["dlon"]))
+    columns = np.floor(((lons + 180.0) / window["dlon"] - window["col0"]) % world_columns * factor).astype(int)
+    return np.clip(rows, 0, height - 1), np.clip(columns, 0, width - 1)
+
+
+def build(world_dir: str, size_km: float, bounds: Any = None, *, refined: Optional[Mapping[str, Any]] = None,
+          sites: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """Every hex of the region, read from the saved world.
+
+    ``refined`` is a child map's refinement (its arrays, with their window):
+    the hexes are read from its fine cells instead of the world's, and a town
+    in ``sites`` (the refinement's own ``settlements``) stands at its refined
+    site.
+    """
     from .biomes import BIOME_NAMES
     from .gazetteer import build_gazetteer_index
     from .manifest import read_json
@@ -104,12 +136,22 @@ def build(world_dir: str, size_km: float, bounds: Any = None) -> Dict[str, Any]:
     km_per_degree = 2 * math.pi * radius / 360.0
     squeeze = max(math.cos(math.radians(shape["middle_latitude"])), 0.05)
 
-    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
-        fields = {key: np.asarray(data[key]) for key in ("elevation", "land", "biome_id", "is_river", "lake", "realm")
-                  if key in data.files}
-    height, width = fields["elevation"].shape
-    lats = 90.0 - (np.arange(height) + 0.5) * 180.0 / height
-    lons = -180.0 + (np.arange(width) + 0.5) * 360.0 / width
+    if refined is None:
+        with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+            fields = {key: np.asarray(data[key]) for key in FIELDS if key in data.files}
+        height, width = fields["elevation"].shape
+        lats = 90.0 - (np.arange(height) + 0.5) * 180.0 / height
+        lons = -180.0 + (np.arange(width) + 0.5) * 360.0 / width
+    else:
+        fields = {key: np.asarray(refined[key]) for key in FIELDS if refined.get(key) is not None}
+        # The rivers its map draws; ``is_river`` in an archive from before
+        # the drawn network was kept.
+        if refined.get("river_drawn") is not None:
+            fields["is_river"] = np.asarray(refined["river_drawn"])
+        window, factor = refined["window"], int(refined["factor"])
+        height, width = fields["elevation"].shape
+        lats = 90.0 - (window["row0"] + (np.arange(height) + 0.5) / factor) * window["dlat"]
+        lons = -180.0 + (window["col0"] + (np.arange(width) + 0.5) / factor) * window["dlon"]
     rows_in = np.nonzero((lats <= north) & (lats >= south))[0]
     offsets = (lons - west) % 360
     cols_in = np.nonzero(offsets <= east - west)[0]
@@ -125,7 +167,7 @@ def build(world_dir: str, size_km: float, bounds: Any = None) -> Dict[str, Any]:
     for entry in build_gazetteer_index(world_dir)["entries"]:
         if entry.get("kind") != "cities" or entry.get("lat") is None:
             continue
-        lat, lon = float(entry["lat"]), float(entry["lon"])
+        lat, lon = refined_site(entry, sites)
         offset = (lon - west) % 360
         if not (south <= lat <= north and offset <= east - west):
             continue
@@ -173,8 +215,10 @@ def build(world_dir: str, size_km: float, bounds: Any = None) -> Dict[str, Any]:
             if not (south <= lat <= north and west <= lon <= east):
                 continue
             members = groups.get(row * 1_000_000 + column)
-            if members is None:
+            if members is None and refined is not None:
                 # A hex smaller than a cell reads the cell under its middle.
+                rr, cc = fine_cells(refined["window"], (height, width), [lat], [lon])
+            elif members is None:
                 rr = np.array([min(height - 1, max(0, int((90.0 - lat) / 180.0 * height)))])
                 cc = np.array([int((lon + 180.0) % 360 / 360.0 * width) % width])
             else:
@@ -185,6 +229,19 @@ def build(world_dir: str, size_km: float, bounds: Any = None) -> Dict[str, Any]:
     return {"size_km": float(size_km), "radius_km": radius, "region": shape["region"],
             "middle_latitude": shape["middle_latitude"], "columns": shape["columns"], "rows": shape["rows"],
             "hexes": hexes, "world": str(summary.get("world_name") or names.get("world") or "")}
+
+
+def refined_site(entry: Mapping[str, Any], sites: Optional[Mapping[str, Any]]) -> Tuple[float, float]:
+    """A gazetteer town's latitude and longitude, or its refined site.
+
+    A refined child map moves each town to the best ground inside its own
+    world cell (its refinement's ``settlements``, keyed by the town's id),
+    and its maps draw it there.
+    """
+    site = (sites or {}).get(str(entry.get("id", "")).split(":", 1)[-1])
+    if isinstance(site, Mapping) and site.get("lat") is not None:
+        return float(site["lat"]), float(site["lon"])
+    return float(entry["lat"]), float(entry["lon"])
 
 
 def _colour(terrain: str, land_share: float) -> str:

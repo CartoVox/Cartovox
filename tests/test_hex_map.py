@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import math
 
 import numpy as np
 import pytest
@@ -359,9 +360,22 @@ def _refinement(brooks=False):
                         river[row + step, col] = True
                         receiver[row + step, col] = (row + step + 1) * width + col
                         drainage[row + step, col] = 20.0 + step + (row * width + col) % 7 * 0.1
+    # Its own ground, finer than the world's: the world's 6-degree square
+    # lake is a round one 2 degrees across the middle; a round meadow lies
+    # in the world's southern swamp; the spine is a narrow ridge.
+    lake = land & ((lat - 30.0) ** 2 + (lon - 30.0) ** 2 < 2.0 ** 2)
+    meadow = land & ((lat + 10.0) ** 2 + (lon - 40.0) ** 2 < 4.0 ** 2)
+    elevation = np.where(land, 300.0, -3000.0)
+    elevation = np.where(land & (np.abs(lon - 50.25) < 0.5), 4200.0, elevation)
+    biome = np.where(land, 12, 0)
+    biome = np.where(meadow, 14, biome)
+    biome = np.where(lake, 3, biome)
+    realm = np.where(land, np.where(lon < 30, 0, 1), -1)
     return {"window": dict(WINDOW), "factor": FACTOR, "land": land, "river_drawn": river,
             "is_river": river, "receiver": receiver.astype(np.int64), "drainage_km2": drainage,
-            "discharge_m3s": (drainage * 0.01).astype(np.float32)}
+            "discharge_m3s": (drainage * 0.01).astype(np.float32), "elevation": elevation,
+            "biome_id": biome, "lake": lake, "realm": realm, "canopy": np.where(land, 0.8, 0.0),
+            "sea_level": 0.0}
 
 
 def _child(monkeypatch, project, arrays=None, others=()):
@@ -436,6 +450,106 @@ def test_a_town_on_a_refined_child_map_stands_where_the_refinement_put_it(world,
     read = hex_map.Reading(str(world), 150, REGION, project_id="north")
     new = next(hex_key for hex_key, place in read.places.items() if place["name"] == capital["name"])
     assert new != old and new == tuple(int(v) for v in read.hex_of(capital["lat"] + 6.0, capital["lon"] + 6.0))
+    # The sheet (and so a VTT's hex notes) lists it in the hex it is drawn in.
+    listed = [(cell["column"] - 1, cell["row"] - 1) for cell in read.sheet["hexes"]
+              if capital["name"] in cell["settlements"]]
+    assert listed == [new]
+
+
+def _kinds(reading):
+    return {(cell["column"] - 1, cell["row"] - 1): cell["kind"] for cell in reading.sheet["hexes"]}
+
+
+def test_a_refined_child_maps_ground_and_lakes_are_its_refinements(world, monkeypatch):
+    """A 6 km-hex map of a refined child map painted the world's cells:
+    blocks of biome and rectangular lakes. Its hexes read the refinement's
+    own cells (Delta V9: hex terrain and lakes from the refinement)."""
+    project = {"id": "north", "title": "North shore", "pins": [], "refinement": {"settlements": {}}}
+    _child(monkeypatch, project, _refinement())
+    # Hexes a little smaller than the refinement's cells: each reads one.
+    lakes = {"north": 34.0, "south": 26.0, "west": 26.0, "east": 34.0}
+    world_read = hex_map.Reading(str(world), 50, lakes)
+    read = hex_map.Reading(str(world), 50, lakes, project_id="north")
+
+    def lake_hexes(reading):
+        return [cell for cell in reading.sheet["hexes"] if cell["kind"] == "lake"]
+
+    def off_middle(cell):
+        return math.hypot(cell["latitude"] - 30.0, (cell["longitude"] - 30.0) * math.cos(math.radians(30.0)))
+
+    # The world's lake is a square four degrees a side; the refinement's is
+    # round, two degrees from its middle, and the hexes follow each.
+    assert max(off_middle(cell) for cell in lake_hexes(world_read)) > 2.5
+    refined_lakes = lake_hexes(read)
+    assert refined_lakes and max(off_middle(cell) for cell in refined_lakes) < 2.3
+    assert len(refined_lakes) < len(lake_hexes(world_read))
+    # A lake is lake in the sheet, in the picture and in the notes alike.
+    assert all(cell["lake"] and cell["terrain"] == "Lake" for cell in refined_lakes)
+    assert not read.land[[c["row"] - 1 for c in refined_lakes], [c["column"] - 1 for c in refined_lakes]].any()
+
+    # The refinement's meadow lies in the world's southern swamp; its forest
+    # covers the world's north-western desert.
+    world_kinds = _kinds(hex_map.Reading(str(world), 150, REGION))
+    kinds = _kinds(hex_map.Reading(str(world), 150, REGION, project_id="north"))
+    meadow = tuple(int(v) for v in hex_map.Reading(str(world), 150, REGION).hex_of(-10.0, 40.0))
+    assert world_kinds[meadow] == "swamp" and kinds[meadow] == "grassland"
+    assert "desert" in world_kinds.values() and "desert" not in kinds.values()
+    # Its narrow ridge is a line of mountain hexes, not the world's broad spine.
+    full = hex_map.Reading(str(world), 150, REGION, project_id="north")
+    ridge = [cell["longitude"] for cell in full.sheet["hexes"] if cell["kind"] == "mountains"]
+    world_ridge = [cell["longitude"] for cell in hex_map.Reading(str(world), 150, REGION).sheet["hexes"]
+                   if cell["kind"] == "mountains"]
+    assert ridge and max(abs(lon - 50.25) for lon in ridge) < 1.0
+    assert max(abs(lon - 50.25) for lon in world_ridge) > 1.0
+    assert len(ridge) < len(world_ridge)
+
+
+def test_a_refined_child_maps_relief_is_measured_over_a_world_cell(world, monkeypatch):
+    """The refinement keeps the valley floors and peaks a world cell
+    averages away; its relief is read over a round window with the area of a
+    world cell, so hills mean what they mean on the world's hex map."""
+    project = {"id": "north", "title": "North shore", "pins": [], "refinement": {"settlements": {}}}
+    _child(monkeypatch, project, _refinement())
+    read = hex_map.Reading(str(world), 150, REGION, project_id="north")
+    # Four refined cells to a world cell: a round window two cells each way.
+    assert read._world_reach() == 2
+    # One deep hollow in flat ground reaches about that far, round, not square.
+    ground = np.full((21, 21), 500.0, dtype=np.float32)
+    ground[10, 10] = 100.0
+    rough = hex_map._reach_range(ground, 4) > 0
+    assert rough[10, 6] and rough[10, 14] and rough[6, 10] and rough[14, 10]
+    assert not rough[10, 5] and not rough[6, 6] and not rough[14, 14]
+    assert rough[7, 7] and rough[13, 13]
+    # The window stops at the edge of the refinement; it does not wrap.
+    edge = np.full((21, 21), 500.0, dtype=np.float32)
+    edge[10, 0] = 100.0
+    assert not (hex_map._reach_range(edge, 4)[:, 15:] > 0).any()
+    # Sea is not ground: a coast is not a cliff.
+    coast = np.full((21, 21), 200.0, dtype=np.float32)
+    coast[:, :10] = -3000.0
+    assert hex_map._reach_range(coast, 4)[10, 12] == 0
+
+
+def test_a_hex_smaller_than_a_refined_cell_reads_the_cell_under_its_middle(world):
+    arrays = _refinement()
+    sheet = hexcrawl.build(str(world), 10, {"north": -8.0, "south": -12.0, "west": 38.0, "east": 42.0},
+                           refined=arrays)
+    assert sheet["hexes"] and {cell["terrain"] for cell in sheet["hexes"]} == {"Temperate grassland"}
+    # A window that crosses the date line counts its columns round the world.
+    window = {"row0": 10, "row1": 20, "col0": 358, "col1": 364, "factor": 2, "dlat": 1.0, "dlon": 1.0}
+    rows, cols = hexcrawl.fine_cells(window, (20, 12), [79.75, 79.75], [178.25, -179.25])
+    assert rows.tolist() == [0, 0] and cols.tolist() == [0, 5]
+
+
+def test_an_unrefined_child_map_reads_the_worlds_ground_as_before(world, monkeypatch):
+    project = {"id": "north", "title": "North shore", "pins": []}
+    _child(monkeypatch, project, None)
+    plain = hex_map.Reading(str(world), 150, REGION)
+    child = hex_map.Reading(str(world), 150, REGION, project_id="north")
+    assert child.sheet == plain.sheet
+    image, _ = hex_map.render(str(world), 150, REGION, long_side=2048, reading=child)
+    same, _ = hex_map.render(str(world), 150, REGION, long_side=2048, reading=plain)
+    assert np.array_equal(np.asarray(image), np.asarray(same))
 
 
 def _pinned(world):

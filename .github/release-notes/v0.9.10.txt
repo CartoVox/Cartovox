@@ -23,6 +23,15 @@ This note grows as the work lands.
   landmass is unchanged.
 - **Towns on a refined child map's hex map stand where that map puts them**,
   on the refined ground, rather than in the middle of the world's cell.
+- **Fixed: a refined child map's hex map has that map's own ground and
+  lakes.** Its hexes were read from the world's coarse cells, so a map of
+  small hexes came out in big rectangles of one terrain, with square lakes.
+  They are now read from the child map's refinement: forest, meadow, swamp,
+  hills and coast follow the child map's biome and relief maps, and its lakes
+  and inland seas keep their shapes. Hills and mountains are judged over as
+  much ground as on the world's hex map, so they keep their meaning and about
+  the same share of the map. A child map that is not refined, and any other
+  region, is painted exactly as before.
 - **New: Pins on the illustrated hex map.** Your landmarks, hotspots and the
   pins you placed on a child map (and on the child maps it was opened from),
   with the active volcanoes and hot springs the map shows, are marked on the
