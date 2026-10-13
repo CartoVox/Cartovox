@@ -458,6 +458,8 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
     """Load, map, archive, and describe an author-supplied heightfield."""
     from .terrain_datum import numeric_source_level
     source = _resolve_source(cfg)
+    from .tectonic_guide import load_sidecar as load_plates
+    plate_guide = load_plates(source, grid.w, grid.h)
     as_supplied = ground_as_supplied(cfg)
     extension = os.path.splitext(source)[1].lower()
     source_kind = (
@@ -635,6 +637,10 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
                     weights = _latitude_weights(normalized.shape) * coverage
                 sea, water_line = water_tone(normalized, weights=weights, stated=sea)
             land = normalized > sea
+        if plate_guide is not None:
+            known_plates = plate_guide["plate_id"] >= 0
+            land = np.where(known_plates, plate_guide["authored_land"], land)
+            authored_land = plate_guide["authored_land"] & known_plates
         summit_m = float(cfg.terrain_land_max_m)
         if applied_mode == "hypsometric-map":
             # A physical map's tints are shore-to-foothill; its summits are
@@ -838,6 +844,17 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         os.makedirs(cfg.out_dir, exist_ok=True)
         temp_path = local_path + ".tmp"
         shutil.copyfile(source, temp_path)
+        from .tectonic_guide import sidecar_path as plate_sidecar, load_sidecar as load_plates, write_sidecar as write_plates
+        plate_guide = load_plates(source)
+        if plate_guide is not None:
+            write_plates(plate_sidecar(local_path), plate_guide)
+        else:
+            # A replaced foundation cannot inherit the previous file's
+            # authored plate geometry or coastline on its next rebuild.
+            try:
+                os.unlink(plate_sidecar(local_path))
+            except FileNotFoundError:
+                pass
         os.replace(temp_path, local_path)
 
     report = {

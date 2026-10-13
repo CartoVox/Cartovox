@@ -13,7 +13,7 @@
     const MAX_SOURCE_BYTES = 24 * 1024 * 1024;
     const OUTCOME_IDS = ['reconstruct', 'as_supplied', 'picture', 'project'];
     // Guide layers an import may carry beside its main map (world/import_guides.py).
-    const GUIDE_KINDS = Object.freeze(['height', 'biome']);
+    const GUIDE_KINDS = Object.freeze(['height', 'biome', 'tectonic']);
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -606,6 +606,7 @@
           upload.reading_label = data.reading_label || '';
           upload.reading_method = data.interpretation?.method || '';
           upload.interview = data.interview || null;
+          upload.guide_errors = data.guides?.errors || {};
           // An outcome this reading no longer offers falls back to a rebuild.
           upload.outcomes = Array.isArray(data.outcomes) ? data.outcomes : [];
           if (!upload.outcomes.some(row => row.id === cleanup.outcome && row.available)) {
@@ -689,7 +690,8 @@
         const payload = { follow_biomes: guides.follow_biomes !== false };
         GUIDE_KINDS.forEach(kind => {
           if (guides[kind]?.data_url) {
-            payload[kind] = { name: guides[kind].name, data_url: guides[kind].data_url };
+            payload[kind] = { name: guides[kind].name, data_url: guides[kind].data_url,
+              ...(kind === 'tectonic' ? { format: guides[kind].format || 'boundary-lines' } : {}) };
           }
         });
         return payload;
@@ -701,7 +703,7 @@
         const layers = report?.layers || {};
         const errors = report?.errors || {};
         const row = (kind, title, blurb) => {
-          const chosen = guides[kind];
+          const chosen = guides[kind]?.data_url ? guides[kind] : null;
           const read = layers[kind];
           const status = errors[kind]
             ? `<p class="workshop-warn">${escapeHtml(errors[kind])}</p>`
@@ -718,6 +720,14 @@
               ${chosen ? `<button type="button" class="btn btn-ghost btn-sm" data-import-guide-remove="${kind}" data-i18n="Remove">Remove</button>` : ''}
             </div>
             ${status}
+            ${kind === 'tectonic' ? `<label>Read tectonic map as
+              <select data-import-tectonic-format>
+                <option value="boundary-lines" ${guides.tectonic?.format !== 'plate-colors' ? 'selected' : ''}>Boundary lines</option>
+                <option value="plate-colors" ${guides.tectonic?.format === 'plate-colors' ? 'selected' : ''}>Plate colours</option>
+              </select></label>
+              <p class="side-note">Opaque PNG, 2–16 connected plates. Thin closed black lines on white, or exact solid colours without outlines or labels. Every plate covers at least 1% of the sheet. Left and right edges join; maps cover the same area.</p>
+              <p class="import-tectonic-scope">Geometry guides generated relief. Speed, direction and boundary types remain simulated. A height guide keeps priority over generated relief.</p>
+              ${read?.preview_data_url ? `<figure class="import-tectonic-preview"><img src="${escapeHtml(read.preview_data_url)}" alt="Reviewed tectonic plate regions with the main coastline in white"><figcaption>Reviewed plate regions · coastline in white · boundaries in dark ink</figcaption></figure>` : ''}` : ''}
           </div>`;
         };
         const followable = Boolean(guides.biome);
@@ -726,6 +736,7 @@
           <p class="side-note">Extra maps of the same area; this map keeps the coastline.</p>
           ${row('height', 'Heightmap', 'Heights kept inside your coastline instead of simulated.')}
           ${row('biome', 'Biome or colour map', 'Painted forest, desert, ice and other cover.')}
+          ${row('tectonic', 'Tectonic plate map', 'Boundary lines or solid plate regions that guide tectonic geometry.')}
           <label class="switch import-guide-follow ${followable ? '' : 'hidden'}">
             <input type="checkbox" data-import-guide-follow ${guides.follow_biomes !== false ? 'checked' : ''}>
             <span>Follow the biome map <small>Off, the colours only lean rainfall and warmth.</small></span>
@@ -749,7 +760,8 @@
         reader.onload = () => {
           if (upload !== state.terrainImportUpload) return;
           upload.guides = { follow_biomes: true, ...(upload.guides || {}),
-            [kind]: { name: file.name, size: file.size, data_url: reader.result } };
+            [kind]: { name: file.name, size: file.size, data_url: reader.result,
+              ...(kind === 'tectonic' ? { format: upload.guides?.tectonic?.format || 'boundary-lines' } : {}) } };
           if (status) status.textContent = `${file.name} added as a guide · reading…`;
           inspectImportSource();
         };
@@ -1032,7 +1044,7 @@
             </div>
             <span class="import-uncommitted" role="status">Not generated</span>
             <div class="import-generation-buttons">
-              <button type="button" class="btn btn-ghost" data-confirm-import>Use this coastline</button>
+              <button type="button" class="btn btn-ghost" data-confirm-import ${Object.keys(data.guides?.errors || {}).length ? 'disabled' : ''}>Use this coastline</button>
               <button type="button" class="text-btn" data-import-continue hidden disabled data-i18n="Continue to Build →">Continue to Build →</button>
             </div>
           </div>`;
@@ -1572,9 +1584,11 @@
       }
 
       function confirmImport(button, panel = node('import-workshop')) {
-        if (!button || !state.terrainImportUpload?.interpretation) return false;
+        if (!button || button.disabled || !state.terrainImportUpload?.interpretation
+            || Object.keys(state.terrainImportUpload.guide_errors || {}).length) return false;
         state.terrainImportUpload.interpretation.confirmed = true;
-        button.textContent = state.terrainImportUpload.interpretation.reading?.readable
+        button.textContent = state.terrainImportUpload.guides?.tectonic?.data_url
+          ? 'Coastline and plate map confirmed' : state.terrainImportUpload.interpretation.reading?.readable
           ? 'Coastline and legend confirmed' : 'Coastline confirmed';
         button.disabled = true;
         const next = panel?.querySelector('[data-import-continue]');
@@ -1819,6 +1833,14 @@
         listen(drop, 'drop', event => readImportFiles(
           event.dataTransfer?.files));
         listen(panel, 'change', event => {
+          if (event.target.dataset.importTectonicFormat !== undefined) {
+            const upload = state.terrainImportUpload;
+            if (!upload) return;
+            upload.guides = { ...(upload.guides || {}), tectonic: {
+              ...(upload.guides?.tectonic || {}), format: event.target.value } };
+            inspectImportSource();
+            return;
+          }
           // A typed measurement, or the unit it is typed in. Both re-read
           // the box beside them, so switching km to miles re-converts the
           // number already there rather than leaving it meaning something
@@ -2005,6 +2027,7 @@
             const picker = panel.querySelector?.('[data-import-guide-file]');
             if (picker) {
               picker.dataset.guideKind = chooseGuide.dataset.importGuideChoose;
+              picker.accept = chooseGuide.dataset.importGuideChoose === 'tectonic' ? '.png' : '.png,.jpg,.jpeg,.tif,.tiff,.webp,.bmp,.gif,.npy,.npz,.csv,.tsv,.txt,.asc';
               picker.value = '';
               picker.click?.();
             }

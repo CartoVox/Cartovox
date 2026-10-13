@@ -1,0 +1,48 @@
+"""Main coastline plus a separate tectonic guide is reviewed before Build."""
+import pytest
+from tests.e2e.test_v082_flow import open_create
+from tests.test_tectonic_import_guide import boundary_map, coast, colours, png
+from PIL import Image, ImageDraw
+import numpy as np
+
+pytestmark = pytest.mark.e2e
+
+
+def choose_guide(page, data, name='plates.png'):
+    with page.expect_file_chooser() as chooser:
+        page.locator('[data-import-guide-choose="tectonic"]').click()
+    with page.expect_response('**/api/import-workshop/inspect', timeout=90000) as response:
+        chooser.value.set_files({'name': name, 'mimeType': 'image/png', 'buffer': data})
+    page.wait_for_function("document.querySelector('#import-workshop')?.getAttribute('aria-busy') !== 'true'")
+    return response.value.json()
+
+
+def test_boundary_or_colour_guide_is_previewed_errors_block_confirmation_and_format_reaches_build(atlas_page, tmp_path):
+    page = open_create(atlas_page)
+    with page.expect_response('**/api/import-workshop/inspect', timeout=90000):
+        page.locator('#terrain-heightfield-file').set_input_files({
+            'name': 'coast.png', 'mimeType': 'image/png', 'buffer': coast()[1]})
+    page.wait_for_function("document.querySelector('#import-workshop')?.getAttribute('aria-busy') !== 'true'")
+    report = choose_guide(page, boundary_map())
+    assert report['guides']['layers']['tectonic']['plate_count'] == 2
+    row = page.locator('[data-import-guide-row="tectonic"]')
+    assert 'Speed, direction and boundary types remain simulated' in row.inner_text()
+    assert row.locator('[data-import-tectonic-format]').input_value() == 'boundary-lines'
+    assert row.locator('img').is_visible() and page.locator('[data-confirm-import]').is_enabled()
+    row.scroll_into_view_if_needed()
+    assert row.locator('img').bounding_box()['width'] <= row.bounding_box()['width'] + 1
+    page.screenshot(path=str(tmp_path / 'tectonic-boundary-review.png'))
+    image = Image.new('L', (96,48), 255); ImageDraw.Draw(image).line((20,20,60,20), fill=0, width=2)
+    refused = choose_guide(page, png(np.asarray(image)), 'open-lines.png')
+    assert refused['guides']['errors']['tectonic']
+    assert page.locator('[data-confirm-import]').is_disabled()
+    with page.expect_response('**/api/import-workshop/inspect', timeout=90000):
+        row.locator('[data-import-tectonic-format]').select_option('plate-colors')
+    page.wait_for_function("document.querySelector('#import-workshop')?.getAttribute('aria-busy') !== 'true'")
+    report = choose_guide(page, colours(), 'coloured-plates.png')
+    assert report['guides']['layers']['tectonic']['format'] == 'plate-colors'
+    assert page.locator('[data-confirm-import]').is_enabled()
+    page.locator('[data-confirm-import]').click()
+    page.locator('#create-stage-build').wait_for(state='visible')
+    assert page.evaluate('state.terrainImportUpload.interpretation.confirmed')
+    assert page.evaluate('state.terrainImportUpload.guides.tectonic.format') == 'plate-colors'

@@ -165,6 +165,17 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
                 "data_url": "", "interpretation": interpretation,
                 "available": False}
     if source is prepared and original is None:
+        from .tectonic_guide import sidecar_path as plate_sidecar
+        if ("tectonic" in ((report.get("guides") or {}).get("layers") or {})
+                or os.path.isfile(plate_sidecar(prepared))):
+            reason = ("This guided world's original main map is missing. A recipe cannot "
+                      "fit the original tectonic PNG to its already-placed foundation without "
+                      "changing the plate geometry. Restore the original map or share a project backup.")
+            if embed:
+                raise ValueError(reason)
+            notes.append(reason)
+            return {"name": os.path.basename(prepared), "data_url": "",
+                    "interpretation": interpretation, "available": False}
         # The prepared foundation is the exact mask or surface generation
         # used, already placed on the world canvas. Reading it back is a
         # plain mask or heightfield read, without a second placement.
@@ -224,6 +235,15 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
     terrain["size_bytes"] = int(size)
     guides = _guides_from_world(world_dir, report, notes, embed=embed,
                                 room=MAX_EMBEDDED_TERRAIN_BYTES - size)
+    from .tectonic_guide import sidecar_path as plate_sidecar
+    required_tectonic = ("tectonic" in ((report.get("guides") or {}).get("layers") or {})
+                         or bool(prepared and os.path.isfile(plate_sidecar(prepared))))
+    if required_tectonic and "tectonic" not in (guides or {}):
+        reason = "This recipe cannot carry its confirmed tectonic guide; restore the original guide or share a project backup."
+        if embed:
+            raise ValueError(reason)
+        notes.append(reason)
+        terrain["available"] = False
     if guides:
         terrain["guides"] = guides
     mosaic = _mosaic_from_world(world_dir, report, embed=embed,
@@ -293,6 +313,11 @@ def _guides_from_world(world_dir: str, report: Mapping[str, Any], notes: List[st
     recorded = report.get("guides") if isinstance(report.get("guides"), Mapping) else {}
     layers = recorded.get("layers") if isinstance(recorded.get("layers"), Mapping) else {}
     for kind in GUIDE_KINDS:
+        if kind == "tectonic" and kind not in layers:
+            # Unlike older guide formats this opt-in layer always has a
+            # reviewed record. An orphan original must not add constraints
+            # that the world's latest foundation was built without.
+            continue
         path = _find_file(world_dir, f"source_guide_{kind}")
         if path is None:
             if kind in layers:
@@ -302,6 +327,8 @@ def _guides_from_world(world_dir: str, report: Mapping[str, Any], notes: List[st
         size = os.path.getsize(path)
         name = str((layers.get(kind) or {}).get("filename") or os.path.basename(path))
         entry: Dict[str, Any] = {"name": name, "size_bytes": int(size)}
+        if kind == "tectonic":
+            entry["format"] = str((layers.get(kind) or {}).get("format") or "boundary-lines")
         if not embed:
             entry["data_url"] = ""
             entry["file"] = os.path.basename(path)
@@ -310,6 +337,14 @@ def _guides_from_world(world_dir: str, report: Mapping[str, Any], notes: List[st
                          "beside the foundation map; share a project backup to carry it.")
             continue
         else:
+            if kind == "tectonic":
+                expected = str((layers.get(kind) or {}).get("source_sha256") or "")
+                if expected:
+                    import hashlib
+                    with open(path, "rb") as stream:
+                        actual = hashlib.sha256(stream.read()).hexdigest()
+                    if actual != expected:
+                        raise ValueError("The original tectonic guide changed after review; review it again or share a project backup of the confirmed inputs.")
             entry["data_url"] = _data_url(path) or ""
             room -= size
         guides[kind] = entry
@@ -632,6 +667,14 @@ def _normalise_guides(raw: Any, problems: List[str], max_bytes: int
             continue
         guides[kind] = {"name": str(entry.get("name") or f"{kind}-guide.png")[:160],
                         "size": len(payload), "data_url": data_url}
+        if kind == "tectonic":
+            from .tectonic_guide import FORMATS
+            format = str(entry.get("format") or "boundary-lines")
+            if format not in FORMATS:
+                problems.append("The tectonic guide format must be boundary-lines or plate-colors.")
+                del guides[kind]
+                continue
+            guides[kind]["format"] = format
     if not guides:
         return None
     guides["follow_biomes"] = raw.get("follow_biomes") is not False

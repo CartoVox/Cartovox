@@ -216,6 +216,7 @@ def test_reference_catalog_contains_all_documented_analytical_worlds():
     }
     expected.add("grassland-transect")
     expected.add("reviewed-numeric-coast")
+    expected.add("authored-plate-partition")
     report = catalog()
     assert set(BUILDERS) == expected
     assert {row["id"] for row in report["worlds"]} == expected

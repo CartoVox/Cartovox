@@ -97,7 +97,8 @@ STAGES = ("tec", "clim", "glacial", "hyd", "surface", "resources", "civ", "fant"
 #: Arrays, and values holding arrays, that the second half reads, by class.
 #: Everything else small is kept anyway; everything else large is dropped.
 READ: Dict[str, frozenset] = {
-    "Tectonics": frozenset({"btype", "hotspot_mask", "ridge_skeleton_mask", "terrain_import"}),
+    "Tectonics": frozenset({"btype", "hotspot_mask", "ridge_skeleton_mask", "terrain_import",
+                            "plate_guide", "tectonic_guide_report"}),
     "Climate": frozenset({
         "dist_to_sea", "precip_annual", "sst_anomaly", "temp_annual",
         "temp_coldest", "temp_warmest", "wind_u_annual", "wind_v_annual",
@@ -134,7 +135,7 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         "foundation_plate_group_id", "foundation_selected_age_myr",
         "foundation_terrane_id", "hotspot_mask", "igneous_province_intensity", "intent",
         "plate_id", "plates", "primary_ridge_anchors", "ridge_skeleton_mask",
-        "terrain_import", "vel_e", "vel_n"}),
+        "terrain_import", "vel_e", "vel_n", "plate_guide", "tectonic_guide_report"}),
     "Climate": frozenset({
         "current_solver", "current_u", "current_v", "dist_to_sea",
         "evaporation_annual_mm", "ice_fraction",
@@ -374,6 +375,11 @@ def _referenced_files(cfg: Any) -> Dict[str, Optional[str]]:
         if path is None:
             continue
         out[field] = _file_digest(path)
+        if field == "terrain_heightmap_path":
+            from .tectonic_guide import sidecar_path as plate_sidecar
+            # Missing is a real state: deleting or adding the authored plate
+            # archive must invalidate cached ground before its next build.
+            out[f"{field}:tectonic_guide"] = _file_digest(plate_sidecar(path))
         if field == "geologic_foundation_path" and os.path.isfile(path):
             # The manifest names its arrays beside it.
             try:

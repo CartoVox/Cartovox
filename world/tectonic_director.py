@@ -275,6 +275,7 @@ def saved_tectonics(world_dir: str) -> Dict[str, Any]:
     report = {
         "source": "provenance" if provenance else "saved_fields",
         "model_scope": provenance.get("model_scope", {}),
+        **({"tectonic_guide": provenance["tectonic_guide"]} if provenance.get("tectonic_guide") else {}),
         "plate_motion": provenance.get("plate_motion", {}),
         "plates": provenance.get("plates", []),
         "boundaries": provenance.get("boundaries", []),

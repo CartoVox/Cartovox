@@ -2023,7 +2023,8 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
         for note in layer.get("notes") or ():
             uncertain.append(row(f"{layer.get('label', 'Guide')} guide", note))
     for layer, reason in (guides.get("errors") or {}).items():
-        dropped.append(row(f"{'Heightmap' if layer == 'height' else 'Biome map'} guide", reason))
+        label = {"height": "Heightmap", "biome": "Biome map", "tectonic": "Tectonic plate map"}.get(layer, "Guide")
+        dropped.append(row(f"{label} guide", reason))
     if "biome" in layers:
         preserved.append(row("Biomes" if guides.get("follow_biomes") else "Climate leanings", (
             f"From the biome guide {layers['biome'].get('filename') or ''}: "
@@ -2032,6 +2033,10 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
                if guides.get("follow_biomes") else
                "its classes lean the rainfall and warmth; the biomes follow the "
                "climate that results."))))
+    if "tectonic" in layers:
+        preserved.append(row("Plate geometry", (
+            f"{layers['tectonic'].get('plate_count', 0)} plate regions from the tectonic guide; "
+            "the main map keeps its coastline. Speed, direction and boundary types are simulated.")))
     if "height" in layers:
         preserved.append(row("Heights", (
             f"From the heightmap guide {layers['height'].get('filename') or ''}, read as "
@@ -2735,11 +2740,20 @@ def apply_guides(source: Mapping[str, Any], cleaned: Mapping[str, Any],
     result: Dict[str, Any] = {"kind": resolved, "cleaned": cleaned,
                               "sea_level": float(sea_level), "reading": None,
                               "reports": {}, "files": [], "errors": {}}
-    for layer in ("height", "biome"):
+    for layer in ("height", "biome", "tectonic"):
         if layer not in inputs:
             continue
         entry = inputs[layer]
         try:
+            if layer == "tectonic":
+                from .tectonic_guide import read, preview as plate_preview
+                tectonic = read(entry["data"], entry["filename"], source, operations,
+                                format=entry["format"], max_source_bytes=max_source_bytes)
+                result["tectonic_guide"] = tectonic
+                result["reports"][layer] = {**tectonic["report"],
+                    "preview_data_url": plate_preview(tectonic["plate_id"], land)}
+                result["files"].append((guide_filename(layer, entry["filename"]), entry["data"]))
+                continue
             guide = read_guide(entry["data"], entry["filename"], source, operations,
                                kind=layer, crop_frame=crop_frame,
                                max_source_bytes=max_source_bytes)
@@ -2848,6 +2862,9 @@ def prepare_generation(data: bytes, filename: str = "",
     guided = apply_guides(source, cleaned, land, resolved, sea_level, operations,
                           guides, legend=legend, crop_frame=crop_frame,
                           max_source_bytes=max_source_bytes)
+    if "tectonic" in guided["reports"]:
+        guided["reports"]["tectonic"].pop("preview_data_url", None)
+    guide_land = land.copy()
     output_kind, output_cleaned = guided["kind"], guided["cleaned"]
     geojson_geometry = _geojson_summary(data, filename)
     from .import_outcomes import resolve as resolve_outcome
@@ -2974,6 +2991,28 @@ def prepare_generation(data: bytes, filename: str = "",
         canvas_classes[top:bottom, left:right] = placed
         class_index = canvas_classes
 
+    tectonic_guide = guided.get("tectonic_guide")
+    if tectonic_guide is not None:
+        from .tectonic_guide import SCHEMA_VERSION as PLATE_GUIDE_SCHEMA, resize as resize_plates
+        ids = tectonic_guide["plate_id"]
+        tectonic_land = guide_land
+        if complete_world and completion:
+            top, left, bottom, right = completion["placed_bounds_pixels"]
+            placed_ids = resize_plates(_crop_to_box(ids, trim), right-left, bottom-top)
+            placed_land = resize_plates(_crop_to_box(guide_land, trim), right-left, bottom-top) != 0
+            ids = np.full(completion["canvas_shape"], -1, np.int16)
+            tectonic_land = np.zeros(ids.shape, bool)
+            ids[top:bottom, left:right] = placed_ids
+            tectonic_land[top:bottom, left:right] = placed_land
+            if unknown_gaps:
+                known_canvas = _mosaic_coverage(np.ones(ids.shape, bool), known, completion,
+                                                 coverage_fraction, centre_latitude, trim)
+                ids[~known_canvas] = -1
+        tectonic_guide = {"plate_id": ids, "authored_land": tectonic_land,
+            "report": {**tectonic_guide["report"], "schema_version": PLATE_GUIDE_SCHEMA,
+                       "supplied_height_priority": "height" in guided["reports"] or output_kind == "elevation-metres",
+                       "regional": bool(complete_world)}}
+
     prepared = {
         "data": output.getvalue(),
         "extension": extension,
@@ -2990,6 +3029,7 @@ def prepare_generation(data: bytes, filename: str = "",
                         "follow_biomes": bool(follow_biomes) and "biome" in guided["reports"]},
         # The guides' own files, kept in the world folder for recipes.
         "guide_files": guided["files"],
+        **({"tectonic_guide": tectonic_guide} if tectonic_guide is not None else {}),
         "report": {
             "reading": reading,
             "guides": ({"layers": guided["reports"],

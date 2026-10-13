@@ -918,7 +918,16 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
 
     # 1. Tectonics Base
     step("tectonics: plates, cratons, boundaries, orogeny", phase="tectonics")
-    tec = Tectonics(grid, cfg, rng)
+    plate_guide = None
+    if cfg.terrain_heightmap_path:
+        from .terrain_import import _resolve_source
+        from .tectonic_guide import load_sidecar as load_plates
+        plate_source = _resolve_source(cfg)
+        plate_guide = load_plates(plate_source, grid.w, grid.h)
+        recipe = read_json(os.path.join(os.path.dirname(plate_source), "terrain_import_recipe.json"), {}) or {}
+        if "tectonic" in ((recipe.get("guides") or {}).get("layers") or {}) and plate_guide is None:
+            raise ValueError("The confirmed tectonic guide archive is missing; restore it before rebuilding.")
+    tec = Tectonics(grid, cfg, rng, plate_guide=plate_guide)
     if generation and tec.intent is not None:
         from .tectonic_intent import describe
         step(f"  {describe(tec.intent)}")
@@ -955,7 +964,10 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         # to the ones the author actually supplied, so the tectonics sheet,
         # the geological survey, bedrock and resources describe this map
         # rather than the one the seed happened to make first.
-        refit = tec.refit_plates_to_land(land)
+        refit = tec.refit_plates_to_land(land) if plate_guide is None else None
+        if plate_guide is not None:
+            terrain_import.report["tectonic_guide"] = tec.tectonic_guide_report
+            atomic_write_json(os.path.join(out_dir, "terrain_import.json"), terrain_import.report)
         if refit:
             tec.terrain_import = dict(tec.terrain_import or {})
             tec.terrain_import["plate_refit"] = refit

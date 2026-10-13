@@ -258,7 +258,7 @@ def repair_four_way_junctions(plate_id: np.ndarray, scores: np.ndarray,
 
 
 class Tectonics:
-    def __init__(self, grid: Grid, cfg, rng: np.random.Generator):
+    def __init__(self, grid: Grid, cfg, rng: np.random.Generator, *, plate_guide=None):
         self.grid = grid
         self.cfg = cfg
         self.rng = rng
@@ -281,6 +281,9 @@ class Tectonics:
         # Which boundary cell each point belongs to, per boundary class, kept
         # from the jump flood so belt-segment properties can ride it inland.
         self._boundary_seed = {}
+        self.plate_guide = plate_guide
+        if plate_guide is not None and (self.foundation is not None or self.intent is not None):
+            raise ValueError("A tectonic image guide cannot be combined with pinned tectonic intent or a deep-time foundation.")
 
     def _report(self, fraction):
         """Report an internal tectonics boundary and check cancellation."""
@@ -335,6 +338,12 @@ class Tectonics:
             self._report(0.34)
             return
         n = cfg.n_plates
+        guide = self.plate_guide
+        if guide is not None:
+            if self.foundation is not None or self.intent is not None:
+                raise ValueError("A tectonic image guide cannot be combined with pinned tectonic intent or a deep-time foundation.")
+            guide_count = int(np.max(guide["plate_id"])) + 1
+            n = guide_count if (guide["plate_id"] >= 0).all() else max(n, guide_count)
 
         # Jittered Fibonacci spiral: plates end up different sizes but none
         # degenerate, which is what a real plate mosaic looks like.
@@ -347,6 +356,12 @@ class Tectonics:
         )
         seeds += rng.normal(0.0, 0.26, seeds.shape)
         seeds /= np.linalg.norm(seeds, axis=-1, keepdims=True)
+        if guide is not None:
+            for identity in range(guide_count):
+                mask = guide["plate_id"] == identity
+                centre = (g.xyz[mask] * g.cell_area_km2[mask, None]).sum(axis=0)
+                norm = np.linalg.norm(centre)
+                seeds[identity] = centre / norm if norm > 1e-9 else g.xyz[mask][0]
 
         # An author's plate seeds take the low ids; the spiral fills the rest.
         # The jitter draw above happens either way, so a world with no intent
@@ -373,11 +388,41 @@ class Tectonics:
         # One implementation of the assignment, so an imported world that
         # re-fits the mosaic to its own coastline cannot drift from this one.
         self._assign_plate_cells(np.stack([p.seed_xyz for p in self.plates]))
+        if guide is not None:
+            owner = guide["plate_id"].astype(np.int32, copy=True)
+            # Only guided regions reaching the patch edge may grow into its
+            # exterior. Reusing their Voronoi ids anywhere outside could make
+            # detached fragments of an enclosed authored plate.
+            for identity in range(guide_count, n):
+                empty = owner < 0
+                if not empty.any():
+                    break
+                score = np.einsum("ijk,k->ij", g.xyz, self.plates[identity].seed_xyz)
+                index = int(np.argmax(np.where(empty, score, -np.inf)))
+                owner.flat[index] = identity
+            self.plate_id = self._flood_plate_owners(owner)
+            from .tectonic_guide import components
+            for identity in np.unique(self.plate_id):
+                if components(self.plate_id == identity)[1] != 1:
+                    raise ValueError("Tectonic guide completion produced disconnected plates; review broader connected regions.")
+            self.plate_junctions_before = count_four_way_junctions(self.plate_id)
+            self.plate_junctions_after = self.plate_junctions_before
+            self.plate_junction_cells_reassigned = 0
         self._report(0.16)
 
         self.build_cratons()
+        if guide is not None:
+            # Supplied land describes continental crust near guided contacts;
+            # generated cratons still determine inherited broad relief.
+            supplied_crust = g.smooth(guide["authored_land"].astype(float), passes=5, weight=.45) > .12
+            self.continental_mask = np.where(guide["plate_id"] >= 0, supplied_crust, self.continental_mask)
         self._report(0.36)
         self._assign_correlated_plate_motions()
+        if guide is not None:
+            self.tectonic_guide_report = {**guide["report"], "effective_plate_count": n,
+                "constrained_cells": int(np.count_nonzero(guide["plate_id"] >= 0)),
+                "motion_model": self.motion_model,
+                "motion_source": "simulated Euler rotations; geometry only supplied"}
         self._report(0.40)
 
         # Velocity field of whichever plate owns each cell

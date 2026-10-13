@@ -2478,6 +2478,11 @@ body.cmdk-open .ui-tip { display: none; }
 #app .import-guide-copy span { color: var(--ink-3); font-size: var(--text-xs); line-height: 1.35; overflow-wrap: anywhere; }
 #app .import-guide-buttons { display: flex; gap: var(--space-1); }
 #app .import-guide-row > p { grid-column: 1 / -1; margin: 0; font-size: var(--text-xs); }
+#app .import-guide-row > label,
+#app .import-guide-row > .import-tectonic-preview { grid-column: 1 / -1; }
+#app .import-tectonic-preview { margin: 0; min-width: 0; }
+#app .import-tectonic-preview img { display: block; width: 100%; max-height: 240px; object-fit: contain; }
+#app .import-tectonic-preview figcaption { font-size: var(--text-xs); }
 #app .import-guide-follow small { display: block; color: var(--ink-3); font-size: var(--text-xs); line-height: 1.35; }
 #app .import-extent-placement { display: grid; gap: var(--space-2); padding: 6px 2px 0; }
 #app .import-extent-placement.hidden { display: none; }

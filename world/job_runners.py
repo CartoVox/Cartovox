@@ -177,6 +177,15 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         with open(terrain_path + ".tmp", "wb") as handle_file:
             handle_file.write(spec.terrain_bytes)
         os.replace(terrain_path + ".tmp", terrain_path)
+        if terrain_preparation.get("tectonic_guide") is not None:
+            from .tectonic_guide import sidecar_path as plate_sidecar, write_sidecar as write_plates
+            write_plates(plate_sidecar(terrain_path), terrain_preparation["tectonic_guide"])
+        else:
+            from .tectonic_guide import sidecar_path as plate_sidecar
+            try:
+                os.unlink(plate_sidecar(terrain_path))
+            except FileNotFoundError:
+                pass
         class_raster = terrain_preparation.get("class_index")
         if class_raster is not None:
             # The map's classes ride beside the heightfield so the build can

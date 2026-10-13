@@ -523,7 +523,25 @@ def reviewed_numeric_coast(width: int = 64, height: int = 32) -> ReferenceWorld:
         tolerances={'mask_disagreement_cells': 0.})
 
 
+def authored_plate_partition(width: int = 96, height: int = 48) -> ReferenceWorld:
+    """A closed interior plate crossing a supplied continental coastline."""
+    if width < 24 or height < 16:
+        raise ValueError('Authored plate partition needs at least 24 by 16 cells')
+    x, y = _coordinates(width, height)
+    land = (x / .68) ** 2 + (y / .76) ** 2 < 1
+    plate_id = ((np.abs(x) < .45) & (np.abs(y) < .5)).astype(np.int16)
+    return _world('authored-plate-partition',
+        'Two connected plate regions with a closed boundary crossing one authored continent.',
+        {'land': land, 'elevation': np.where(land, 200., -500.), 'plate_id': plate_id},
+        exact=('supplied plate ids survive registered categorical sampling',
+               'confirmed coastline remains independent of generated plate motion',
+               'each cell velocity belongs to its supplied plate Euler rotation'),
+        qualitative=('the same geometry admits different simulated motions for different seeds',),
+        tolerances={'plate_id_mismatch_cells': 0., 'velocity': 1e-12})
+
+
 BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
+    "authored-plate-partition": authored_plate_partition,
     "reviewed-numeric-coast": reviewed_numeric_coast,
     "grassland-transect": grassland_transect,
     "tilted-plane": tilted_plane,

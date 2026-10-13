@@ -25,8 +25,8 @@ from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 import numpy as np
 from PIL import Image
 
-GUIDE_KINDS = ("height", "biome")
-GUIDE_LABELS = {"height": "Heightmap", "biome": "Biome or colour map"}
+GUIDE_KINDS = ("height", "biome", "tectonic")
+GUIDE_LABELS = {"height": "Heightmap", "biome": "Biome or colour map", "tectonic": "Tectonic plate map"}
 #: The cleanup steps that move pixels about. Tone steps (invert, threshold,
 #: smooth, ink removal) belong to the main map's own reading and are not
 #: repeated on a guide.
@@ -52,7 +52,8 @@ def normalise_guides(raw: Any) -> Dict[str, Dict[str, Any]]:
         data = entry.get("data")
         if isinstance(data, (bytes, bytearray)) and data:
             guides[kind] = {"data": bytes(data),
-                            "filename": str(entry.get("filename") or f"{kind}-guide")}
+                            "filename": str(entry.get("filename") or f"{kind}-guide"),
+                            **({"format": str(entry.get("format") or "boundary-lines")} if kind == "tectonic" else {})}
     return guides
 
 
@@ -221,6 +222,8 @@ def guide_summary(reports: Mapping[str, Mapping[str, Any]], follow_biomes: bool)
     if "biome" in reports:
         parts.append(("biomes follow " if follow_biomes else "the climate leans toward ")
                      + (reports["biome"].get("filename") or "the biome map"))
+    if "tectonic" in reports:
+        parts.append(f"plate geometry follows {reports['tectonic'].get('filename') or 'the tectonic map'}; motion is simulated")
     if not parts:
         return ""
     text = "; ".join(parts)
@@ -264,5 +267,6 @@ def decode_guides(raw: Any, max_bytes: int) -> Tuple[Dict[str, Dict[str, Any]], 
             raise ValueError(f"The {label} guide is larger than the "
                              f"{int(max_bytes) // (1024 * 1024)} MB limit")
         guides[kind] = {"data": data,
-                        "filename": str(entry.get("name") or f"{kind}-guide.png")[:160]}
+                        "filename": str(entry.get("name") or f"{kind}-guide.png")[:160],
+                        **({"format": str(entry.get("format") or "boundary-lines")} if kind == "tectonic" else {})}
     return guides, raw.get("follow_biomes") is not False

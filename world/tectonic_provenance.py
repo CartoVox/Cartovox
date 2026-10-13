@@ -316,6 +316,15 @@ def build_tectonic_provenance(grid, tectonics, elevation: np.ndarray,
                 "coastal elevation envelopes"),
         }
 
+    guide_report = getattr(tectonics, "tectonic_guide_report", None)
+    if guide_report is not None:
+        model_scope["boundary_basis"] = (
+            "Author-supplied plate geometry; relative Euler-rotation motion and boundary types are simulated. "
+            "The image supplies no speed or direction. "
+            + ("Supplied heights keep their relief priority; the plates are a kinematic overlay."
+               if guide_report.get("supplied_height_priority") else
+               "Generated tectonic relief follows these contacts inside the confirmed coastline."))
+
     return {
         "schema_version": 1,
         "model_scope": model_scope,
@@ -348,6 +357,7 @@ def build_tectonic_provenance(grid, tectonics, elevation: np.ndarray,
         # What the author pinned by hand, if anything. Absent on every world
         # the generator laid out on its own.
         "author_intent": _author_intent(tectonics),
+        **({"tectonic_guide": guide_report} if guide_report is not None else {}),
         "checks": checks,
     }
 

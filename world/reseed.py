@@ -107,6 +107,10 @@ def _terrain_from_world(world_dir: str, saved: Mapping[str, Any],
     completion.setdefault("enabled", bool(saved.get("terrain_complete_world")))
     completion.setdefault("fill", str(saved.get("terrain_completion_fill", "generated")))
     report["world_completion"] = completion
+    from .tectonic_guide import load_sidecar as load_plates
+    plate_guide = load_plates(prepared)
+    if "tectonic" in ((report.get("guides") or {}).get("layers") or {}) and plate_guide is None:
+        raise ValueError("This world's confirmed tectonic guide archive is missing; restore it from a project backup.")
     return {
         "bytes": prepared_bytes,
         "filename": os.path.basename(prepared),
@@ -124,6 +128,7 @@ def _terrain_from_world(world_dir: str, saved: Mapping[str, Any],
             # Kept heights and followed biomes hold through a reseed.
             "class_flags": (sidecar or {}).get("flags") or {},
             "guide_files": _guide_files(world_dir),
+            **({"tectonic_guide": plate_guide} if plate_guide is not None else {}),
             "report": report,
         },
         "drawn": isinstance(report.get("drawn_canvas"), Mapping),
