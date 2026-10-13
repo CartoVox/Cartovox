@@ -19,7 +19,8 @@ This note grows as the work lands.
   terrain. Switching it off restores rotating sunlight. Recipes keep the mode
   and coordinates. Saved insolation maps, Weather Year and scene cards follow
   generated forcing; fixed worlds have no daily sunrise/sunset. This is an
-  approximate climate scenario with independently authored spin. Daily ground
+  approximate climate scenario with independently authored spin. Scene cards
+  keep calendar phases separate from physical axial seasons. Daily ground
   cycles and Deep Time thermal history remain unavailable in this mode.
 
 - **Separate tectonic guides are easier to upload.** The import workshop places

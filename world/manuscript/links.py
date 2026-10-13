@@ -317,6 +317,7 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
     # whose calendar keeps no months.
     moonless = is_moonless(world.config.get("moon_mass_lunar"))
     illumination = illumination_for_world(world)
+    fixed_light = illumination.get("illumination_mode") == "fixed"
     try:
         people = readings["people"] if "people" in readings else _characters_by_name(world_dir)
     except Exception:  # noqa: BLE001 - character pages are optional
@@ -375,9 +376,10 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
             temperature = values.get("temperature_c")
             share = values.get("rain_share")
             # The season as the locals name it: the calendar's is the north's.
-            local = _LOCAL_SEASON.get(season, season) if entry["lat"] < 0 else season
+            local = None if fixed_light else (_LOCAL_SEASON.get(season, season) if entry["lat"] < 0 else season)
             if temperature is not None:
-                averages = f"{entry['name']} averages {round(temperature)} °C in {local}."
+                averages = (f"{entry['name']} averages {round(temperature)} °C in the saved climate phase for day {int(day)}."
+                            if fixed_light else f"{entry['name']} averages {round(temperature)} °C in {local}.")
                 cold = _COLD_WORDS.search(text)
                 # Snow on far peaks and a hot kitchen are both right in any
                 # season, so a weather word is a low-confidence reading.
@@ -395,10 +397,13 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
             if share is not None and share <= 0.1:
                 wet = _WET_WORDS.search(text)
                 if wet:
+                    dry = (f"{entry['name']} has low rainfall in the saved climate phase for day {int(day)}."
+                           if fixed_light else f"It is {entry['name']}'s dry season.")
                     issues.append(finding(
-                        scene["id"], label, "climate", f"mentions “{wet.group(0)}” in {entry['name']}'s dry season.",
+                        scene["id"], label, "climate", (f"mentions “{wet.group(0)}” but {dry[:1].lower() + dry[1:]}" if fixed_light
+                                               else f"mentions “{wet.group(0)}” in {entry['name']}'s dry season."),
                         quote=wet.group(0), excerpt=excerpt(text, wet.start(), wet.end()),
-                        world=f"It is {entry['name']}'s dry season.", confidence="low",
+                        world=dry, confidence="low",
                         subjects=[entry["name"]]))
             if local:
                 issues.extend(season_issues(scene, label, text, entry, local, temperature, day))

@@ -76,3 +76,52 @@ def test_fixed_moonless_celestial_has_no_twice_daily_solar_tide():
     assert tide['combined_equilibrium_range_m'] == 0
     assert tide['static_stellar_equilibrium_scale_m'] > 0
     assert 'not a twice-daily solar tide' in tide['effect']
+
+
+@pytest.mark.parametrize('place', ['cities:C1', 'cities:t1'])
+def test_fixed_scene_calendar_phase_is_not_a_physical_local_season(tmp_path, place):
+    world = build_world(tmp_path)
+    old = scene_context(str(world), place, day=1)
+    path = world / 'world_config.json'
+    config = json.loads(path.read_text())
+    config['illumination_mode'] = 'fixed'
+    path.write_text(json.dumps(config))
+    fixed = scene_context(str(world), place, day=1)
+    assert fixed['date']['season'] == old['date']['season']
+    assert fixed['date']['local_season'] is None
+    assert not any(line.startswith('It is winter') or line.startswith('It is summer') for line in fixed['prose'])
+    assert any('The calendar calls this phase' in line for line in fixed['prose'])
+
+
+def test_fixed_climate_checks_keep_saved_numbers_without_farm_season_inference(tmp_path, monkeypatch):
+    from world.manuscript.links import scene_checks
+    from world.manuscript.scenes import scene_rows
+    world = build_world(tmp_path)
+    path = world / 'world_config.json'
+    config = json.loads(path.read_text())
+    config['illumination_mode'] = 'fixed'
+    path.write_text(json.dumps(config))
+    from world.manuscript import prose_claims
+    def forbidden_season_inference(*args):
+        raise AssertionError('Fixed illumination must not infer physical farm seasons')
+    monkeypatch.setattr(prose_claims, 'season_issues', forbidden_season_inference)
+    # The current saved phase has low rainfall, independently of its calendar name.
+    from world import gazetteer as gz
+    from world.calendar import date_for_day
+    season = date_for_day(gz._World(str(world)).calendar, 199)['season']
+    key = {'summer': 'midsummer', 'winter': 'midwinter'}.get(season, season)
+    data_path = world / 'world_data.npz'
+    with np.load(data_path, allow_pickle=False) as data:
+        fields = {name: data[name] for name in data.files}
+    fields[f'season_{key}_precip_raw'] = np.full_like(fields[f'season_{key}_precip_raw'], 0.001)
+    np.savez_compressed(data_path, **fields)
+    markdown = 'They were harvesting wheat. Snow lay on the roofs in a monsoon.\n'
+    metadata = [{'id': 'open', 'location_id': 'cities:C1', 'day': 200, 'hour': None, 'year': None,
+                 'title': '', 'pov': '', 'location': '', 'when': '', 'summary': ''}]
+    issues = scene_checks(str(world), markdown, scene_rows(markdown, metadata), family='climate')
+    assert not any(issue['kind'] == 'season' for issue in issues)
+    climate = [issue for issue in issues if issue['kind'] == 'climate']
+    assert climate and any('snow' in issue['message'].lower() for issue in climate)
+    assert any('monsoon' in issue['message'].lower() for issue in climate)
+    assert all('saved climate phase' in issue['message'] for issue in climate)
+    assert all(' in summer' not in issue['message'] and ' in winter' not in issue['message'] for issue in climate)

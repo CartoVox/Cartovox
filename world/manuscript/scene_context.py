@@ -333,7 +333,10 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
         date = date_for_day(calendar, day_number - 1) if calendar else {"day_of_year": day_number - 1}
         season = date.get("season")
         southern = lat is not None and lat < 0
+        fixed_light = illumination.get("illumination_mode") == "fixed"
         local = {"spring": "autumn", "summer": "winter", "autumn": "spring", "winter": "summer"}.get(season, season) if southern else season
+        if fixed_light:
+            local = None  # Calendar phase names are not latitude-derived physical seasons.
         label = f"Day {int(day_number)}"
         if "month_index" in date:
             label += f" · month {int(date['month_index']) + 1}, day {int(math.floor(date['day_of_month'])) + 1}"
@@ -343,7 +346,9 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
             "moon_phase": date.get("moon_phase"), "moon": _moon_word(date.get("moon_phase")),
             "hour": hour_number,
         }
-        if local:
+        if fixed_light and season:
+            prose.append(f"The calendar calls this phase {season}, day {int(day_number)} of the year; fixed stellar geometry has no axial light seasons.")
+        elif local:
             prose.append(f"It is {local} in {entry['name']}, day {int(day_number)} of the year.")
         if out["date"]["moon"]:
             prose.append(f"The moon is {out['date']['moon']}.")
