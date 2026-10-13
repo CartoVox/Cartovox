@@ -39,6 +39,8 @@
       const setTimeoutFn = context.setTimeout || win.setTimeout?.bind(win);
       const clearTimeoutFn = context.clearTimeout || win.clearTimeout?.bind(win);
       const warn = context.warn || (() => {});
+      let stopJobPolling = () => {};
+      let restoreHistoryJob = async () => false;
       const ownedListeners = [];
       const Animations = typeof module !== 'undefined' && module.exports
         ? require('./animation-exports.js') : globalThis.AtlasAnimationExports;
@@ -241,7 +243,7 @@
       /* Every history the library holds, newest first, in one select, so a
          history simulated last week is as easy to reopen as the last one.
          Until now only the newest came back, and only on the next launch. */
-      async function refreshSavedHistories(activeId = state.activeGeologicHistory?.id) {
+      async function refreshSavedHistories(activeId = state.activeGeologicHistory?.id, isCurrent = () => initialized) {
         let rows = [];
         try {
           const response = await request('/api/geologic-histories');
@@ -250,6 +252,7 @@
         } catch (error) {
           warn('Could not list geological histories:', error);
         }
+        if (!isCurrent()) return rows;
         const select = doc.getElementById?.('history-saved');
         if (!select) return rows;
         select.innerHTML = rows.map(row =>
@@ -261,7 +264,7 @@
         return rows;
       }
 
-      async function openSavedHistory(historyId) {
+      async function openSavedHistory(historyId, isCurrent = () => initialized) {
         if (!historyId) return null;
         if (elements.historyRunStatus) {
           elements.historyRunStatus.textContent = 'Reopening that history…';
@@ -271,17 +274,24 @@
         const history = await trackWork(async () => {
           const response = await request(
             `/api/geologic-history/${encodeURIComponent(historyId)}`);
-          if (!response.ok) throw new Error('That geological history is missing.');
-          return response.json();
+          if (!response.ok) {
+            const error = new Error('That geological history is unavailable.');
+            error.historyUnavailable = response.status >= 400 && response.status < 500;
+            throw error;
+          }
+          try { return await response.json(); }
+          catch (error) { error.historyUnavailable = true; throw error; }
         }, { region: elements.historyResult, notice: { title: 'Still reopening the history',
           detail: 'Every era of the saved history is being read back.' } });
-        showGeologicHistory(history);
+        if (!isCurrent()) return null;
+        try { showGeologicHistory(history); }
+        catch (error) { error.historyUnavailable = true; throw error; }
         if (elements.historyRunStatus) {
           const config = history.config || {};
           elements.historyRunStatus.textContent =
             `Reopened the ${Math.round(Number(config.duration_myr || 0))} million-year history of seed ${config.seed ?? '?'}.`;
         }
-        await refreshSavedHistories(history.id);
+        await refreshSavedHistories(history.id, isCurrent);
         return history;
       }
 
@@ -322,6 +332,7 @@
       async function restoreLatestGeologicHistory() {
         if (!elements.historyResult) return;
         try {
+          if (await restoreHistoryJob()) return;
           const rows = await refreshSavedHistories();
           const latest = rows[0];
           if (!latest) return;
@@ -390,6 +401,168 @@
         let plateDrag = null;
         let maskValid = false;
         let historyRunning = false;
+        let runningJob = null;
+        let pollTimer = null;
+        let pollVersion = 0;
+        const storage = context.storage || win.localStorage;
+        const JOB_KEY = 'cartovox.deepTimeJob.v1';
+        const cancelButton = doc.getElementById('btn-cancel-history');
+        const jobProgress = doc.getElementById('history-job-progress');
+        const runFields = ['history-seed', 'history-duration', 'history-resolution', 'history-plates',
+          'history-land-fraction', 'history-star-luminosity', 'history-orbital-distance',
+          'history-milankovitch', 'history-tectonic-tempo', 'history-feedback-model'];
+        let reconnectConfig = false;
+        const restoreJobInputs = (cfg, controls = {}) => {
+          const values = {
+            'history-seed': cfg.seed, 'history-duration': cfg.duration_myr - Number(cfg.lookahead_myr || 0),
+            'history-resolution': cfg.height, 'history-plates': cfg.n_plates,
+            'history-land-fraction': cfg.continental_fraction,
+            'history-star-luminosity': cfg.star_luminosity_solar,
+            'history-orbital-distance': cfg.orbital_distance_au,
+            'history-feedback-model': cfg.feedback_model,
+            'history-tectonic-tempo': controls.tectonic_tempo,
+            'history-lookahead': Number(cfg.lookahead_myr || 0),
+          };
+          for (const [id, value] of Object.entries(values)) {
+            const node = doc.getElementById(id);
+            if (!node || value === undefined) continue;
+            const text = String(value);
+            if (node.tagName === 'SELECT' && !Array.from(node.options || []).some(option => option.value === text)
+                && doc.createElement) {
+              const option = doc.createElement('option'); option.value = text;
+              option.textContent = `${text} (running job)`; node.appendChild(option);
+            }
+            node.value = text;
+          }
+          const orbit = doc.getElementById('history-milankovitch');
+          if (orbit) orbit.checked = Boolean(cfg.milankovitch_enabled);
+          doc.querySelectorAll?.('[data-lookahead]').forEach(button => {
+            button.setAttribute('aria-checked', String(Number(button.dataset.lookahead) === Number(cfg.lookahead_myr || 0)));
+          });
+          // A generated outline restored from browser undo may belong to the
+          // old controls. Recompute it for the captured run before unlocking.
+          if (!state.historyMaskDirty) loadGeneratedMask();
+        };
+        const rememberJob = id => {
+          try { if (id) storage?.setItem(JOB_KEY, id); else storage?.removeItem(JOB_KEY); }
+          catch (_error) { /* The live job still runs if browser storage is unavailable. */ }
+        };
+        stopJobPolling = () => {
+          pollVersion += 1;
+          if (pollTimer && clearTimeoutFn) clearTimeoutFn(pollTimer);
+          pollTimer = null;
+        };
+        const paintJob = job => {
+          if (jobProgress) {
+            jobProgress.hidden = false;
+            jobProgress.max = 100;
+            jobProgress.value = Number(job.progress || 0);
+          }
+          if (cancelButton) {
+            cancelButton.hidden = !['running', 'queued'].includes(job.status);
+            cancelButton.disabled = !job.cancellable || Boolean(job.cancel_requested);
+            cancelButton.textContent = job.cancel_requested ? 'Stopping…' : 'Cancel cycle';
+          }
+          elements.historyRunStatus.textContent = `${job.current_step || 'Geological cycle'}${Number.isFinite(Number(job.progress)) ? ` · ${Math.round(Number(job.progress))}%` : ''}`;
+        };
+        const pollJob = async (id, version) => {
+          try {
+            const response = await request(`/api/geologic-history/${encodeURIComponent(id)}/job`);
+            const job = await response.json();
+            if (version !== pollVersion || !initialized) return;
+            if (!response.ok) {
+              if (response.status === 404) {
+                job.status = 'failed';
+                job.error = 'This geological job is no longer available. Start a new cycle.';
+              } else throw new Error(job.error || 'Could not reconnect to the geological job');
+            }
+            if (reconnectConfig && job.config) { restoreJobInputs(job.config, job.controls); reconnectConfig = false; }
+            paintJob(job);
+            if (job.status === 'completed') {
+              try {
+                await openSavedHistory(id, () => version === pollVersion && initialized);
+              } catch (error) {
+                if (!error.historyUnavailable) throw error;
+                job.status = 'failed';
+                job.error = 'The completed history is unavailable. Outputs were preserved; start a new cycle.';
+              }
+              if (version !== pollVersion || !initialized) return;
+              if (job.status === 'completed') {
+              const history = state.activeGeologicHistory;
+              const cfg = history?.config || job.config || {};
+              const kept = Number(history?.selected_foundation?.selected_age_myr);
+              const keptNote = Number.isFinite(kept)
+                ? ` Holding ${Math.round(kept)} Myr, where the continents stand most apart — scrub to any other era and keep that one instead.` : '';
+              const paintedNote = cfg.plate_mask
+                ? ` The ${cfg.n_plates} plates you painted carried their outlines through the run.` : '';
+              const aheadNote = Number(cfg.lookahead_myr) > 0
+                ? ` The last ${Math.round(cfg.lookahead_myr)} million years lie ahead of it: scrub right to see where the plates go next, or keep a future era and build the world there.` : '';
+              elements.historyRunStatus.textContent = `Recorded ${history?.snapshots?.length || 0} eras across ${Math.round(cfg.duration_myr)} million years at ${cfg.width}×${cfg.height} tectonic detail.${paintedNote}${keptNote}${aheadNote}`;
+              }
+            }
+            if (job.status === 'cancelled' || job.status === 'failed') {
+              const message = job.status === 'cancelled'
+                ? 'Cycle cancelled. Incomplete outputs were removed; completed histories were kept.'
+                : `Cycle failed: ${job.error || 'The local server stopped. Start a new cycle.'}`;
+              const isCurrent = () => version === pollVersion && initialized;
+              try {
+                const saved = await refreshSavedHistories(undefined, isCurrent);
+                if (isCurrent() && !state.activeGeologicHistory && saved[0]) await openSavedHistory(saved[0].id, isCurrent);
+              } catch (error) {
+                // Restoring an unrelated old history must not trap a terminal
+                // job in the reconnect loop or keep its controls locked.
+                warn('Could not restore an older geological history:', error);
+              }
+              if (version !== pollVersion || !initialized) return;
+              elements.historyRunStatus.textContent = message;
+            } else if (job.status !== 'completed') {
+              if (setTimeoutFn) pollTimer = setTimeoutFn(() => pollJob(id, version), 600);
+              return;
+            }
+            runningJob = null;
+            rememberJob(null);
+            historyRunning = false;
+            setRunBusy(false);
+            updateRunAvailability();
+            if (cancelButton) cancelButton.hidden = true;
+          } catch (error) {
+            if (version !== pollVersion || !initialized) return;
+            // A disconnected request never means that the worker stopped.
+            elements.historyRunStatus.textContent = `Connection interrupted; reconnecting to the cycle… ${error.message}`;
+            if (setTimeoutFn) pollTimer = setTimeoutFn(() => pollJob(id, version), 1800);
+          }
+        };
+        const followJob = (id, reconnect = false) => {
+          stopJobPolling();
+          runningJob = id;
+          reconnectConfig = reconnect;
+          rememberJob(id);
+          historyRunning = true;
+          setRunBusy(true);
+          updateRunAvailability();
+          pollJob(id, pollVersion);
+        };
+        restoreHistoryJob = async () => {
+          let id;
+          try { id = storage?.getItem(JOB_KEY); } catch (_error) { return false; }
+          if (!id || !/^history_[a-z0-9_]+$/i.test(id)) return false;
+          followJob(id, true);
+          return true;
+        };
+        listen(cancelButton, 'click', async () => {
+          if (!runningJob || cancelButton.disabled) return;
+          cancelButton.disabled = true;
+          try {
+            const response = await request(`/api/geologic-history/${encodeURIComponent(runningJob)}/cancel`,
+              { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'The cycle could not be cancelled');
+            elements.historyRunStatus.textContent = 'Cancellation requested; finishing the current safe unit…';
+          } catch (error) {
+            elements.historyRunStatus.textContent = error.message;
+            cancelButton.disabled = false;
+          }
+        });
         /* Plates the author painted: one byte per pixel of the plate layer,
            0 where nothing is painted, 1 upwards the plate's number as the
            swatches show it. Half the crust canvas's resolution, still finer
@@ -442,8 +615,8 @@
         let keepSoon = () => {};
         let restoringDrawing = true;
         const updateUndoButtons = () => {
-          undoButton.disabled = undoStack.length === 0;
-          redoButton.disabled = redoStack.length === 0;
+          undoButton.disabled = historyRunning || undoStack.length === 0;
+          redoButton.disabled = historyRunning || redoStack.length === 0;
           keepSoon();
         };
 
@@ -504,34 +677,28 @@
           }
           button.disabled = Boolean(reason);
         };
-        /* The run is one synchronous request, so the only progress there is
-           to show is that it is still going and for how long. A greyed
-           button says neither. */
-        let runStartedAt = 0;
-        let runTicker = null;
         const runLabel = elements.btnRunHistory.textContent;
-        const runningStatus = () => {
-          const seconds = Math.max(0, Math.round((Date.now() - runStartedAt) / 1000));
-          const detailed = String(doc.getElementById('history-resolution')?.value || '') === '180';
-          return `Evolving plates and persistent crust through deep time… ${seconds} s so far.`
-            + (detailed ? ' Detailed runs usually take a minute or two.' : '');
-        };
         const setRunBusy = busy => {
           const button = elements.btnRunHistory;
           button.classList.toggle('is-busy', busy);
           button.setAttribute('aria-busy', String(busy));
           button.textContent = busy ? 'Simulating…' : runLabel;
-          if (runTicker && clearIntervalFn) clearIntervalFn(runTicker);
-          runTicker = null;
-          if (busy) {
-            runStartedAt = Date.now();
-            elements.historyRunStatus.textContent = runningStatus();
-            if (setIntervalFn) {
-              runTicker = setIntervalFn(() => {
-                elements.historyRunStatus.textContent = runningStatus();
-              }, 1000);
-            }
+          for (const id of runFields) {
+            const field = doc.getElementById(id);
+            if (field) field.disabled = busy;
           }
+          doc.querySelectorAll?.('[data-lookahead], .continent-sketch-tools button, .continent-sketch-tools input, #history-plate-tools button').forEach(field => {
+            if (busy) {
+              if (!field.dataset.historyBusy) field.dataset.historyBusy = field.disabled ? 'disabled' : 'enabled';
+              field.disabled = true;
+            } else if (field.dataset.historyBusy) {
+              field.disabled = field.dataset.historyBusy === 'disabled';
+              delete field.dataset.historyBusy;
+            }
+          });
+          canvas.setAttribute('aria-disabled', String(busy));
+          if (!busy) updateUndoButtons();
+          if (busy) elements.historyRunStatus.textContent = 'Submitting the geological cycle…';
         };
 
         /* --- painted plates --------------------------------------------- */
@@ -821,6 +988,7 @@
           });
         };
         listen(canvas, 'pointerdown', event => {
+          if (historyRunning) return;
           canvas.focus({ preventScroll: true });
           moveBrushCursor(event);
           const point = pointFromEvent(event);
@@ -883,6 +1051,7 @@
           drawStroke(lastPoint, lastPoint);
         });
         listen(canvas, 'pointermove', event => {
+          if (historyRunning) return;
           moveBrushCursor(event);
           if (plateStroke) {
             const point = pointFromEvent(event);
@@ -1055,7 +1224,7 @@
                 detail: 'The mosaic a run would start from is being laid over the drawing.' } });
             showPlatesButton.setAttribute('aria-pressed', 'true');
             showPlatesButton.classList.add('active');
-            if (adoptPlatesButton) adoptPlatesButton.disabled = false;
+            if (adoptPlatesButton) adoptPlatesButton.disabled = historyRunning;
             analyseDrawing(paintedPlateCount()
               ? `Your ${paintedPlateCount()} painted plates, with the unpainted ground joined to the nearest of them, as the run would start.`
               : `The ${result.plate_count} generated plates the run would start from are shown under the drawing. Paint over them, or paint your own.`);
@@ -1120,10 +1289,17 @@
               if (generatedReloadTimer && clearTimeoutFn) {
                 clearTimeoutFn(generatedReloadTimer);
               }
+              // Withdraw Run immediately, before the debounce starts its
+              // image request; a click must not land during that transition.
+              generatedRequest += 1;
+              maskSource = 'loading';
+              maskValid = false;
+              setMaskStatus('Loading generated outline…', maskSource);
+              updateRunAvailability();
               if (setTimeoutFn) {
                 generatedReloadTimer = setTimeoutFn(
-                  () => loadGeneratedMask(), 180);
-              }
+                  () => { generatedReloadTimer = null; loadGeneratedMask(); }, 180);
+              } else loadGeneratedMask();
             } else {
               analyseDrawing();
             }
@@ -1255,37 +1431,23 @@
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(payload),
             });
-            const history = await response.json();
+            const job = await response.json();
             if (!response.ok) {
               throw new Error(
-                history.error || 'deep-time simulation failed');
+                job.error || 'deep-time simulation failed');
             }
-            showGeologicHistory(history);
-            // Say which era was kept and why. A cycle ends where it began, on
-            // one assembled supercontinent, so the last frame is the worst
-            // possible default and an author who did not know to scrub back
-            // got a world with a single landmass on it.
-            const kept = Number(
-              history.selected_foundation?.selected_age_myr);
-            const keptNote = Number.isFinite(kept)
-              ? ` Holding ${Math.round(kept)} Myr, where the continents stand most apart — scrub to any other era and keep that one instead.`
-              : '';
-            const paintedNote = payload.plate_mask
-              ? ` The ${history.config?.n_plates ?? paintedPlateCount()} plates you painted carried their outlines through the run.`
-              : '';
-            const aheadNote = payload.lookahead_myr > 0
-              ? ` The last ${Math.round(payload.lookahead_myr)} million years lie ahead of it: scrub right to see where the plates go next, or keep a future era and build the world there.`
-              : '';
-            elements.historyRunStatus.textContent =
-              `Recorded ${history.snapshots.length} eras across ${Math.round(payload.duration_myr + payload.lookahead_myr)} million years at ${payload.height * 2}×${payload.height} tectonic detail.${paintedNote}${keptNote}${aheadNote}`;
-            refreshSavedHistories(history.id);
+            if (!job.history_id || !job.job_url) throw new Error('The server did not return a geological job');
+            followJob(job.history_id);
+            return;
           } catch (error) {
             elements.historyRunStatus.textContent =
               `Could not run the cycle: ${error.message}`;
           } finally {
-            historyRunning = false;
-            setRunBusy(false);
-            updateRunAvailability();
+            if (!runningJob) {
+              historyRunning = false;
+              setRunBusy(false);
+              updateRunAvailability();
+            }
           }
         });
 
@@ -1427,6 +1589,7 @@
       function dispose() {
         if (!initialized) return;
         animation.dispose();
+        stopJobPolling();
         generatedRequest += 1;
         if (generatedReloadTimer && clearTimeoutFn) {
           clearTimeoutFn(generatedReloadTimer);

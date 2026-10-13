@@ -236,18 +236,23 @@ def test_a_dismissed_finished_notice_stays_dismissed_across_a_reload():
 def test_draft_job_restores_through_its_review_panel_not_a_missing_library_world():
     result = _run_module("""
       let attached = false;
+      let dockReads = 0;
       const controller = jobs.create({
-        document: {getElementById: () => null}, state: {},
+        document: {getElementById: () => {dockReads += 1; return null;}}, state: {},
+        sessionStorage: {getItem: () => 'history_finished'},
         fetch: async () => ({ok: true, json: async () => ({running: [
           {world_id: 'world_draft', status: 'running', kind: 'rebuild_draft'},
           {world_id: 'world_names', status: 'running', kind: 'rebuild_accept'},
-          {world_id: 'animation_test', status: 'running', kind: 'animation_export'}
+          {world_id: 'animation_test', status: 'running', kind: 'animation_export'},
+          {world_id: 'history_test', status: 'running', kind: 'geologic_history'}
+        ], finished: [
+          {world_id: 'history_finished', status: 'completed', kind: 'geologic_history'}
         ]})}),
         reattach() {attached = true;}
       });
-      return (async () => {await controller.restore(); return {attached};})();
+      return (async () => {await controller.restore(); return {attached, dockReads};})();
     """)
-    assert result == {"attached": False}
+    assert result == {"attached": False, "dockReads": 0}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

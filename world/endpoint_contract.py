@@ -397,12 +397,15 @@ JOB_CONTROL_SUFFIXES = (
     "/atlas/render-deferred", "/atlas/render-unlabelled",
     "/atlas/render-variants", "/erosion-lab/accept", "/generated-lore", "/civilisation", "/naming-families",
     "/render-studio/render", "/reseed", "/resimulate", "/restore", "/upgrade-resolution", "/rebuild-drafts",
-    "/history/run",
+    "/history/run", "/geologic-history/run",
 )
 
 
 def _side_effect(method: str, pattern: str) -> str:
     if method == "GET":
+        if pattern == "/api/geologic-history/{history_id}/job":
+            # A poll may retire an interrupted checkpoint and its staging area.
+            return "read-with-job-recovery"
         if pattern == "/api/library/rebuild":
             return "local-index-rebuild"
         if pattern == "/api/search":
@@ -427,7 +430,7 @@ def _side_effect(method: str, pattern: str) -> str:
         return "read-only"
     if pattern in READ_COMPUTE_POSTS or pattern.endswith(READ_COMPUTE_SUFFIXES):
         return "read-only-computation"
-    if pattern == "/api/generate/cancel":
+    if pattern in {"/api/generate/cancel", "/api/geologic-history/{history_id}/cancel"}:
         return "job-control"
     if pattern == "/api/animations":
         return "derived-artifact-write"

@@ -2431,7 +2431,9 @@ class GeologicCycle:
             plate_group_id=self.plate_group_id.copy(),
             last_rift_myr=self._last_rift_myr)
 
-    def run(self) -> GeologicHistory:
+    def run(self, *, progress_callback=None, cancel_callback=None) -> GeologicHistory:
+        if cancel_callback is not None:
+            cancel_callback()
         history = GeologicHistory(self.cfg)
         history.snapshots.append(self._snapshot())
         next_snapshot = float(self.cfg.snapshot_interval_myr)
@@ -2441,9 +2443,14 @@ class GeologicCycle:
             "continental_collision", "continental_escape", "terrane_suture")}
 
         while self.state.time_myr < self.cfg.duration_myr - 1e-9:
+            if cancel_callback is not None:
+                cancel_callback()
             dt = min(self.cfg.step_myr,
                      self.cfg.duration_myr - self.state.time_myr)
             events = self.step(dt)
+            if progress_callback is not None:
+                progress_callback(float(self.state.time_myr) / self.cfg.duration_myr,
+                                  f"Simulating {self.state.time_myr:g} of {self.cfg.duration_myr:g} Myr")
             for name, value in events.items():
                 cumulative[name] = cumulative.get(name, 0) + int(value)
             history.event_ledger.append({
@@ -3020,12 +3027,15 @@ def most_distinct_era_myr(history: GeologicHistory) -> float:
 
 def save_history(history: GeologicHistory, output_dir: str,
                  selected_age_myr: Optional[float] = None,
-                 render_frames: bool = True) -> Dict[str, object]:
+                 render_frames: bool = True, *, progress_callback=None,
+                 cancel_callback=None) -> Dict[str, object]:
     """Persist timeline metadata, numerical snapshots, and optional frames."""
     os.makedirs(output_dir, exist_ok=True)
     arrays: Dict[str, np.ndarray] = {}
     rows = []
     for index, snapshot in enumerate(history.snapshots):
+        if cancel_callback is not None:
+            cancel_callback()
         prefix = f"s{index:03d}"
         for name in (
                 "plate_id", "crust_kind", "terrane_id", "crust_age_myr",
@@ -3055,12 +3065,19 @@ def save_history(history: GeologicHistory, output_dir: str,
             "frame": frame,
             "array_prefix": prefix,
         })
+        if progress_callback is not None:
+            progress_callback((index + 1) / len(history.snapshots),
+                              f"Saving era {index + 1} of {len(history.snapshots)}")
+    if cancel_callback is not None:
+        cancel_callback()
     atomic_savez_compressed(os.path.join(output_dir, "history_data.npz"), **arrays)
 
     selected = history.nearest_snapshot(
         most_distinct_era_myr(history) if selected_age_myr is None
         else selected_age_myr)
     foundation = save_foundation(selected, history.config, output_dir)
+    if cancel_callback is not None:
+        cancel_callback()
     manifest = {
         "schema_version": 1,
         "kind": "geologic-cycle-history",

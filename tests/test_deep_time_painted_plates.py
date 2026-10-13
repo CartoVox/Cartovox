@@ -221,16 +221,17 @@ def test_a_painted_run_records_its_plates(tmp_path):
         "POST", "/api/geologic-history/run", worlds_root=str(tmp_path),
         body={"seed": 5, "height": 48, "duration_myr": 100,
               "n_plates": 12, "plate_mask": data_url})
-    assert response.status == 201, response.body
-    config = response.body["config"]
+    from tests.test_geologic_history_jobs import wait_for_history
+    manifest = wait_for_history(tmp_path, response)
+    config = manifest["config"]
     assert config["n_plates"] == 2
     assert config["plate_mask"] == "initial_plates.png"
-    assert response.body["selected_foundation"]["painted_plates"] is True
-    directory = tmp_path / ".geologic-history" / response.body["id"]
+    assert manifest["selected_foundation"]["painted_plates"] is True
+    directory = tmp_path / ".geologic-history" / manifest["id"]
     assert (directory / "initial_plates.png").is_file()
     with np.load(directory / "history_data.npz") as data:
         first = data["s000_plate_id"]
-        last = data[f"{response.body['snapshots'][-1]['array_prefix']}_plate_id"]
+        last = data[f"{manifest['snapshots'][-1]['array_prefix']}_plate_id"]
     assert set(np.unique(first)) == {0, 1}
     assert set(np.unique(last)) == {0, 1}
     listing = dispatch_history_route(

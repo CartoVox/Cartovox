@@ -1,0 +1,312 @@
+"""Deep Time runs outside requests and publishes only complete histories."""
+from dataclasses import replace
+import json
+import os
+from pathlib import Path
+import threading
+import time
+
+import numpy as np
+import pytest
+
+from studio_routes.geologic_history import dispatch_history_route
+from world import geologic_history_jobs as jobs
+from world.geologic_history import CycleConfig, GeologicCycle, save_history
+from world.jobs import Checkpoint, JobLaunch, JobRegistry, MemoryGate, checkpoint_path
+from world.manifest import atomic_write_json
+
+
+def wait_for_history(worlds_root, response, timeout=60):
+    """Test-only polling, never part of a request adapter."""
+    assert response.status == 202, response.body
+    history_id = response.body["history_id"]
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        status = dispatch_history_route("GET", response.body["job_url"], worlds_root=str(worlds_root)).body
+        if status["status"] in ("completed", "failed", "cancelled"):
+            assert status["status"] == "completed", status
+            return dispatch_history_route("GET", f"/api/geologic-history/{history_id}", worlds_root=str(worlds_root)).body
+        time.sleep(.02)
+    raise AssertionError("Geological job did not finish")
+
+
+@pytest.fixture
+def registry(monkeypatch):
+    registry = JobRegistry("test_deep_time", MemoryGate())
+    monkeypatch.setattr(jobs, "REGISTRY", registry)
+    return registry
+
+
+def _submit(tmp_path, **values):
+    return dispatch_history_route("POST", "/api/geologic-history/run", worlds_root=str(tmp_path),
+        body={"seed": 7, "height": 48, "duration_myr": 100, "step_myr": 10,
+              "snapshot_interval_myr": 50, "n_plates": 5, **values})
+
+
+def _terminal(root, history_id, timeout=10):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        status = jobs.history_job_status(str(root), history_id)
+        if status["status"] in ("completed", "failed", "cancelled"):
+            return status
+        time.sleep(.01)
+    raise AssertionError(status)
+
+
+def test_run_returns_before_solver_and_cancel_stops_worker_without_losing_completed_history(tmp_path, registry, monkeypatch):
+    started = threading.Event()
+    stopped = threading.Event()
+    class Cycle:
+        def __init__(self, *args): pass
+        def run(self, *, progress_callback, cancel_callback):
+            started.set()
+            try:
+                while True:
+                    cancel_callback()
+                    progress_callback(.25, "Working through geological time")
+                    time.sleep(.01)
+            finally:
+                stopped.set()
+    monkeypatch.setattr(jobs, "GeologicCycle", Cycle)
+    completed = tmp_path / ".geologic-history/history_saved"
+    completed.mkdir(parents=True)
+    original = b'{"kind":"geologic-cycle-history","snapshots":[]}'
+    (completed / "history.json").write_bytes(original)
+    began = time.monotonic()
+    response = _submit(tmp_path)
+    assert response.status == 202 and time.monotonic() - began < 1
+    assert started.wait(1)
+    history_id = response.body["history_id"]
+    assert dispatch_history_route("GET", f"/api/geologic-history/{history_id}", worlds_root=str(tmp_path)).status == 404
+    cancel = dispatch_history_route("POST", response.body["cancel_url"], worlds_root=str(tmp_path))
+    assert cancel.status == 200
+    assert stopped.wait(2)
+    status = _terminal(tmp_path, history_id)
+    assert status["status"] == "cancelled"
+    assert not (tmp_path / ".geologic-history" / history_id).exists()
+    assert not (Path(jobs.job_dir(str(tmp_path), history_id)) / "output").exists()
+    assert (completed / "history.json").read_bytes() == original
+
+
+def test_queued_cancel_is_durable_and_cannot_start_after_queue_releases(tmp_path, registry, monkeypatch):
+    registry.gate.acquire("other", "existing_world", "generation")
+    calls = []
+    monkeypatch.setattr(jobs, "GeologicCycle", lambda *args: calls.append(args))
+    response = _submit(tmp_path)
+    assert response.status == 202 and response.body["status"] == "queued"
+    history_id = response.body["history_id"]
+    assert jobs.cancel_history(str(tmp_path), history_id)[1] == 200
+    registry.gate.release("other", "existing_world")
+    assert calls == []
+    saved = json.loads(Path(checkpoint_path(jobs.job_dir(str(tmp_path), history_id))).read_text())
+    assert saved["status"] == "cancelled"
+    with registry.lock:
+        registry.jobs.pop(history_id)
+        registry._checkpoints.pop(history_id)
+    assert jobs.history_job_status(str(tmp_path), history_id)["status"] == "cancelled"
+
+
+def test_worker_failure_cleans_staging_and_reports_error_after_registry_retirement(tmp_path, registry, monkeypatch):
+    def broken(*args): raise ValueError("bounded solver failure")
+    monkeypatch.setattr(jobs, "GeologicCycle", broken)
+    response = _submit(tmp_path)
+    history_id = response.body["history_id"]
+    status = _terminal(tmp_path, history_id)
+    assert status["status"] == "failed" and "bounded solver failure" in status["error"]
+    assert not (Path(jobs.job_dir(str(tmp_path), history_id)) / "output").exists()
+    with registry.lock:
+        registry.jobs.pop(history_id)
+        registry._checkpoints.pop(history_id)
+    assert "bounded solver failure" in jobs.history_job_status(str(tmp_path), history_id)["error"]
+
+
+def test_restart_marks_incomplete_run_failed_and_preserves_other_histories(tmp_path, registry):
+    history_id = "history_interrupted"
+    directory = Path(jobs.job_dir(str(tmp_path), history_id))
+    (directory / "output").mkdir(parents=True)
+    (directory / "output/partial.png").write_bytes(b"partial")
+    atomic_write_json(str(directory / "request.json"), {"kind": jobs.KIND, "history_id": history_id, "owner_pid": os.getpid()})
+    atomic_write_json(checkpoint_path(str(directory)), {"status": "running", "progress": 40, "stage": "Simulating"})
+    status = jobs.history_job_status(str(tmp_path), history_id)
+    assert status["status"] == "failed" and "server stopped" in status["error"]
+    assert not (directory / "output").exists()
+
+
+def test_cancel_refuses_other_job_kind_and_other_data_root(tmp_path, registry):
+    history_id = "history_other"
+    registry.jobs[history_id] = {"status": "running", "kind": "generation", "cancellable": True}
+    registry._checkpoints[history_id] = Checkpoint(history_id, "generation", jobs.job_dir(str(tmp_path), history_id))
+    assert jobs.cancel_history(str(tmp_path), history_id)[1] == 409
+    registry.jobs[history_id]["kind"] = jobs.KIND
+    assert jobs.cancel_history(str(tmp_path / "another-root"), history_id)[1] == 409
+    assert not registry.jobs[history_id].get("cancel_requested")
+
+
+def test_actual_async_job_matches_direct_solver_and_saved_fields_exactly(tmp_path, registry):
+    response = _submit(tmp_path)
+    manifest = wait_for_history(tmp_path, response)
+    cfg = replace(CycleConfig(), seed=7, width=96, height=48, duration_myr=100,
+        step_myr=10, snapshot_interval_myr=50, n_plates=5, breakup_end_myr=36, convergence_start_myr=46)
+    direct = GeologicCycle(cfg).run()
+    expected_dir = tmp_path / "direct"
+    save_history(direct, str(expected_dir), render_frames=True)
+    expected = json.loads((expected_dir / "history.json").read_text())
+    final = tmp_path / ".geologic-history" / response.body["history_id"]
+    archived = dict(manifest)
+    archived.pop("id")
+    for snapshot in archived["snapshots"]: snapshot.pop("frame_url", None)
+    assert archived == expected
+    with np.load(final / "history_data.npz") as actual, np.load(expected_dir / "history_data.npz") as baseline:
+        assert actual.files == baseline.files
+        for field in actual.files:
+            np.testing.assert_array_equal(actual[field], baseline[field], err_msg=field)
+    assert (final / "selected_foundation.json").read_bytes() == (expected_dir / "selected_foundation.json").read_bytes()
+    for frame in expected["snapshots"]:
+        assert (final / frame["frame"]).read_bytes() == (expected_dir / frame["frame"]).read_bytes()
+
+
+@pytest.mark.parametrize("evidence", ["request", "checkpoint", "manifest"])
+@pytest.mark.parametrize("raw", ["[1]", "{broken"])
+def test_unreadable_recovery_is_terminal_and_preserves_unknown_outputs(tmp_path, registry, evidence, raw):
+    history_id = "history_unreadable"
+    directory = Path(jobs.job_dir(str(tmp_path), history_id))
+    (directory / "output").mkdir(parents=True)
+    partial = directory / "output/partial.png"
+    partial.write_bytes(b"preserve unknown ownership")
+    request = directory / "request.json"
+    checkpoint = Path(checkpoint_path(str(directory)))
+    final = tmp_path / ".geologic-history" / history_id
+    final.mkdir(parents=True)
+    manifest = final / "history.json"
+    atomic_write_json(str(request), {"kind": jobs.KIND, "history_id": history_id, "owner_pid": os.getpid()})
+    atomic_write_json(str(checkpoint), {"status": "running", "progress": 40})
+    atomic_write_json(str(manifest), {"kind": "geologic-cycle-history", "snapshots": []})
+    {"request": request, "checkpoint": checkpoint, "manifest": manifest}[evidence].write_text(raw)
+    response = dispatch_history_route("GET", f"/api/geologic-history/{history_id}/job", worlds_root=str(tmp_path))
+    assert response.status == 200
+    assert response.body["status"] == "failed" and not response.body["cancellable"]
+    assert "preserved" in response.body["error"]
+    assert partial.read_bytes() == b"preserve unknown ownership"
+    assert manifest.exists()
+    assert jobs.cancel_history(str(tmp_path), history_id)[1] == 409
+    assert dispatch_history_route("GET", "/api/geologic-histories", worlds_root=str(tmp_path)).status == 200
+
+
+@pytest.mark.parametrize("status", ["completed", "unknown_status"])
+def test_missing_published_output_or_unknown_checkpoint_state_is_terminal(tmp_path, registry, status):
+    history_id = "history_missing_output"
+    directory = Path(jobs.job_dir(str(tmp_path), history_id))
+    (directory / "output").mkdir(parents=True)
+    atomic_write_json(str(directory / "request.json"), {"kind": jobs.KIND, "history_id": history_id})
+    atomic_write_json(checkpoint_path(str(directory)), {"status": status, "progress": 100})
+    result = jobs.history_job_status(str(tmp_path), history_id)
+    assert result["status"] == "failed" and "preserved" in result["error"]
+    assert (directory / "output").exists()
+
+
+def test_live_completed_job_with_lost_output_is_terminal(tmp_path, registry):
+    response = _submit(tmp_path)
+    wait_for_history(tmp_path, response)
+    history_id = response.body["history_id"]
+    (tmp_path / ".geologic-history" / history_id / "history.json").unlink()
+    result = jobs.history_job_status(str(tmp_path), history_id)
+    assert result["status"] == "failed" and not result["cancellable"]
+
+
+def test_reconnect_captures_original_tempo_and_physical_settings(tmp_path, registry):
+    registry.gate.acquire("other", "existing_world", "generation")
+    response = _submit(tmp_path, tectonic_tempo="measured", duration_myr=600, lookahead_myr=100)
+    assert response.status == 202, response.body
+    status = jobs.history_job_status(str(tmp_path), response.body["history_id"])
+    assert status["controls"] == {"tectonic_tempo": "measured"}
+    assert status["config"]["duration_myr"] == 700
+    assert status["config"]["lookahead_myr"] == 100
+    jobs.cancel_history(str(tmp_path), response.body["history_id"])
+    registry.gate.release("other", "existing_world")
+
+
+@pytest.mark.parametrize("queued", [False, True])
+def test_worker_process_shutdown_recovery_for_running_and_queued_jobs(tmp_path, registry, queued):
+    """Terminate a real disposable local worker, then reconnect with no owner."""
+    import subprocess
+    import sys
+    import textwrap
+    script = textwrap.dedent('''
+        import json, sys, time
+        from pathlib import Path
+        from world import geologic_history_jobs as jobs
+        from world.jobs import JobRegistry, MemoryGate
+        from studio_routes.geologic_history import dispatch_history_route
+        root, queued = sys.argv[1], sys.argv[2] == 'True'
+        jobs.REGISTRY = JobRegistry('shutdown_witness', MemoryGate())
+        if queued: jobs.REGISTRY.gate.acquire('other', 'other', 'generation')
+        class PausedCycle:
+            def __init__(self, *args): pass
+            def run(self, *, progress_callback, cancel_callback):
+                while True:
+                    cancel_callback(); progress_callback(.25, 'Shutdown witness'); time.sleep(.01)
+        jobs.GeologicCycle = PausedCycle
+        response = dispatch_history_route('POST', '/api/geologic-history/run', worlds_root=root,
+            body={'height':48, 'duration_myr':100})
+        identity = response.body['history_id']
+        if not queued:
+            while not (Path(jobs.job_dir(root, identity)) / 'output').exists(): time.sleep(.01)
+            assert jobs.REGISTRY.active_snapshot()[0]['kind'] == jobs.KIND
+        else:
+            assert jobs.REGISTRY.jobs_snapshot()['running'][0]['status'] == 'queued'
+        Path(root, 'ready.json').write_text(json.dumps({'id':identity}))
+        while True: time.sleep(.1)
+    ''')
+    process = subprocess.Popen([sys.executable, "-c", script, str(tmp_path), str(queued)],
+        cwd=Path(__file__).resolve().parents[1], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        ready = tmp_path / "ready.json"
+        deadline = time.monotonic() + 10
+        while not ready.exists() and process.poll() is None and time.monotonic() < deadline:
+            time.sleep(.01)
+        assert ready.exists(), process.communicate(timeout=1) if process.poll() is not None else "worker not ready"
+        history_id = json.loads(ready.read_text())["id"]
+        process.terminate()
+        process.communicate(timeout=5)
+        result = jobs.history_job_status(str(tmp_path), history_id)
+        assert result["status"] == "failed" and "server stopped" in result["error"]
+        assert not (Path(jobs.job_dir(str(tmp_path), history_id)) / "output").exists()
+        assert not (tmp_path / ".geologic-history" / history_id).exists()
+    finally:
+        if process.poll() is None:
+            process.kill(); process.communicate(timeout=5)
+
+
+@pytest.mark.parametrize("owner", [None, -1, True, "123"])
+def test_incomplete_recovery_without_valid_owner_preserves_outputs(tmp_path, registry, owner):
+    history_id = "history_unknown_owner"
+    directory = Path(jobs.job_dir(str(tmp_path), history_id))
+    (directory / "output").mkdir(parents=True)
+    partial = directory / "output/partial"
+    partial.write_bytes(b"keep")
+    atomic_write_json(str(directory / "request.json"), {"kind": jobs.KIND,
+        "history_id": history_id, "owner_pid": owner})
+    atomic_write_json(checkpoint_path(str(directory)), {"status": "running"})
+    result = jobs.history_job_status(str(tmp_path), history_id)
+    assert result["status"] == "failed" and "owner" in result["error"]
+    assert partial.read_bytes() == b"keep"
+
+
+@pytest.mark.parametrize("field,value", [("config", [1]), ("snapshots", [1]),
+    ("snapshots", {}), ("selected_foundation", [1])])
+def test_nested_malformed_publication_is_unavailable_and_not_listed(tmp_path, registry, field, value):
+    history_id = "history_malformed_publication"
+    directory = Path(jobs.job_dir(str(tmp_path), history_id))
+    directory.mkdir(parents=True)
+    atomic_write_json(str(directory / "request.json"), {"kind": jobs.KIND, "history_id": history_id})
+    atomic_write_json(checkpoint_path(str(directory)), {"status": "completed"})
+    final = tmp_path / ".geologic-history" / history_id
+    final.mkdir(parents=True)
+    manifest = {"kind": "geologic-cycle-history", "config": {}, "snapshots": [], field: value}
+    atomic_write_json(str(final / "history.json"), manifest)
+    original = (final / "history.json").read_bytes()
+    status = jobs.history_job_status(str(tmp_path), history_id)
+    assert status["status"] == "failed" and "preserved" in status["error"]
+    assert dispatch_history_route("GET", "/api/geologic-histories", worlds_root=str(tmp_path)).body == {"histories": []}
+    assert dispatch_history_route("GET", f"/api/geologic-history/{history_id}", worlds_root=str(tmp_path)).status == 404
+    assert (final / "history.json").read_bytes() == original

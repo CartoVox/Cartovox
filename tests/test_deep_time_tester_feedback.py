@@ -65,8 +65,8 @@ def test_the_run_route_extends_the_run_by_the_look_ahead(tmp_path):
         body={"seed": 3, "height": 48, "duration_myr": 100,
               "lookahead_myr": 100, "step_myr": 10,
               "snapshot_interval_myr": 50, "n_plates": 5})
-    assert response.status == 201, response.body
-    manifest = response.body
+    from tests.test_geologic_history_jobs import wait_for_history
+    manifest = wait_for_history(tmp_path, response)
     assert manifest["config"]["duration_myr"] == 200.0
     assert manifest["config"]["lookahead_myr"] == 100.0
     # The past keeps its own tempo: the phases are timed from the past alone.

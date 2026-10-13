@@ -7,6 +7,7 @@ from collections.abc import Callable, Mapping, Sequence
 import dataclasses
 from dataclasses import dataclass
 import io
+import math
 import os
 import re
 from typing import Any, Literal
@@ -47,6 +48,19 @@ def history_dir(worlds_root: str, history_id: str) -> str:
     return os.path.join(histories_dir(worlds_root), clean)
 
 
+def valid_history_manifest(manifest: Any) -> bool:
+    """The read/publication boundary accepts only safe saved row shapes."""
+    if not isinstance(manifest, Mapping) or manifest.get("kind") != "geologic-cycle-history":
+        return False
+    if not isinstance(manifest.get("config", {}), Mapping):
+        return False
+    selected = manifest.get("selected_foundation")
+    if selected is not None and not isinstance(selected, Mapping):
+        return False
+    snapshots = manifest.get("snapshots", [])
+    return isinstance(snapshots, list) and all(isinstance(row, Mapping) for row in snapshots)
+
+
 def history_response(history_id: str,
                      manifest: Mapping[str, Any]) -> dict[str, Any]:
     """Add local HTTP frame URLs to a durable history manifest."""
@@ -75,7 +89,7 @@ def list_geologic_histories(worlds_root: str) -> list[dict[str, Any]]:
         except ValueError:
             continue
         manifest = read_json(os.path.join(directory, "history.json"), {})
-        if manifest.get("kind") != "geologic-cycle-history":
+        if not valid_history_manifest(manifest):
             continue
         config = manifest.get("config") or {}
         selected = manifest.get("selected_foundation") or {}
@@ -134,7 +148,7 @@ def get_history(worlds_root: str, _query: Query, params: Mapping[str, str],
     except ValueError as exc:
         return JsonResponse({"error": str(exc)}, 400)
     manifest = read_json(os.path.join(directory, "history.json"), {})
-    if manifest.get("kind") == "geologic-cycle-history":
+    if valid_history_manifest(manifest):
         return JsonResponse(history_response(history_id, manifest))
     return JsonResponse({"error": "Geological history not found"}, 404)
 
@@ -266,8 +280,8 @@ def post_history_run(worlds_root: str, _query: Query,
                      _params: Mapping[str, str],
                      body: Mapping[str, Any]) -> JsonResponse:
     from world.geologic_history import (
-        CycleConfig, GeologicCycle, load_initial_mask, load_plate_mask,
-        save_history, with_tectonic_tempo)
+        CycleConfig, load_initial_mask, load_plate_mask, with_tectonic_tempo)
+    from world.geologic_history_jobs import HistorySpec, launch_history
 
     try:
         seed = int(body.get("seed", 60613))
@@ -312,36 +326,44 @@ def post_history_run(worlds_root: str, _query: Query,
             plate_hints=tuple(hints)).validate()
 
         history_id = f"history_{uuid.uuid4().hex[:12]}"
-        directory = history_dir(worlds_root, history_id)
-        os.makedirs(directory, exist_ok=False)
         initial_mask = None
-        raw = _drawing_bytes(body.get("initial_mask"), "initial continent drawing")
-        if raw:
-            mask_path = os.path.join(directory, "initial_continent.png")
-            with open(mask_path, "wb") as handle:
-                handle.write(raw)
-            initial_mask = load_initial_mask(mask_path, cfg.width, cfg.height)
+        initial_raw = _drawing_bytes(body.get("initial_mask"), "initial continent drawing")
+        if initial_raw:
+            initial_mask = load_initial_mask(io.BytesIO(initial_raw), cfg.width, cfg.height)
         plate_mask = None
-        raw = _drawing_bytes(body.get("plate_mask"), "plate drawing")
-        if raw:
-            plate_path = os.path.join(directory, PLATE_MASK_FILENAME)
-            with open(plate_path, "wb") as handle:
-                handle.write(raw)
-            plate_mask = load_plate_mask(plate_path, cfg.width, cfg.height)
+        plate_raw = _drawing_bytes(body.get("plate_mask"), "plate drawing")
+        if plate_raw:
+            plate_mask = load_plate_mask(io.BytesIO(plate_raw), cfg.width, cfg.height)
             cfg = _painted_config(cfg, plate_mask)
-
-        history = GeologicCycle(cfg, initial_mask, plate_mask).run()
-        # Without an explicit choice, keep the era whose continents are most
-        # distinct rather than the last one. A cycle ends where it began, on an
-        # assembled supercontinent, so defaulting to the final era handed the
-        # world generator a planet with one landmass on it every time.
         requested = body.get("selected_age_myr")
-        manifest = save_history(
-            history, directory,
-            selected_age_myr=None if requested is None else float(requested),
-            render_frames=True)
-        return JsonResponse(history_response(history_id, manifest), 201)
+        age = None if requested is None else float(requested)
+        if age is not None and not math.isfinite(age):
+            raise ValueError("selected geological age must be finite")
+        result, status = launch_history(HistorySpec(
+            history_id, worlds_root, cfg, initial_mask, plate_mask,
+            initial_raw, plate_raw, age, str(body.get("tectonic_tempo", "measured"))))
+        return JsonResponse(result, status)
     except Exception as exc:  # the historical route reported every failure
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_history_job(worlds_root: str, _query: Query, params: Mapping[str, str],
+                    _body: Mapping[str, Any]) -> JsonResponse:
+    from world.geologic_history_jobs import history_job_status
+    try:
+        result = history_job_status(worlds_root, urllib.parse.unquote(params["history_id"]))
+        return JsonResponse(result, 404 if result["status"] == "missing" else 200)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def post_history_cancel(worlds_root: str, _query: Query, params: Mapping[str, str],
+                        _body: Mapping[str, Any]) -> JsonResponse:
+    from world.geologic_history_jobs import cancel_history
+    try:
+        result, status = cancel_history(worlds_root, urllib.parse.unquote(params["history_id"]))
+        return JsonResponse(result, status)
+    except ValueError as exc:
         return JsonResponse({"error": str(exc)}, 400)
 
 
@@ -377,6 +399,10 @@ HISTORY_ROUTES = (
     _route("GET", "/api/geologic-history/initial-continent",
            r"^/api/geologic-history/initial-continent$",
            get_initial_continent),
+    _route("GET", "/api/geologic-history/{history_id}/job",
+           r"^/api/geologic-history/(?P<history_id>[^/]+)/job$", get_history_job),
+    _route("POST", "/api/geologic-history/{history_id}/cancel",
+           r"^/api/geologic-history/(?P<history_id>[^/]+)/cancel$", post_history_cancel),
     _route("GET", "/api/geologic-history/{history_id}",
            r"^/api/geologic-history/(?P<history_id>[^/]+)$", get_history),
     _route("GET", "/api/geologic-history/{history_id}/frame/{path}",

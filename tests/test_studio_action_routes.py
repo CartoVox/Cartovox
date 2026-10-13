@@ -55,7 +55,7 @@ def test_registries_are_unique_governed_and_match_examples():
     assert "/api/worlds/{world_id}/geology" in world_patterns
     history = [(route.method, route.pattern) for route in HISTORY_ROUTES]
     # 6 before the editor could show the plates a run would seed.
-    assert len(history) == len(set(history)) == 7
+    assert len(history) == len(set(history)) == 9
     inventory = {(row["method"], row["pattern"]) for row in route_inventory()}
     assert {("POST", p) for p in patterns + world_patterns} <= inventory
     assert set(history) <= inventory

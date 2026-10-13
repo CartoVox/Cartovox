@@ -199,6 +199,13 @@ This note grows as the work lands.
 
 ## Generation
 
+- **Deep Time runs in the background.** A cycle reports queued/running progress
+  and reconnects after a page reload. **Cancel cycle** stops at a safe unit,
+  removes incomplete outputs and keeps completed histories. Run settings stay
+  visible and protected while active. Only a fully saved history becomes a
+  foundation; interrupted or unavailable runs explain how to start again.
+  Timeline selection, painted plates and lookahead retain their existing
+  behavior, with unchanged simulation output in six fixed comparison cases.
 - **Less repeated work in generation.** Noise sampling gathers gradient
   components more efficiently, and climate samples share terrain, land and
   wind-forcing terms within each run. Nine paired benchmark cases keep exact
@@ -276,3 +283,8 @@ Tabletop language passed 89 source checks and six language/fallback browser
 cases. Three existing English journeys passed after a test-only map-fit
 readiness correction; the same assertions also pass on unchanged baseline
 assets. Human translation and native-window qualification remain open.
+Deep Time jobs passed 105 focused checks and three actual completion/reload/
+cancellation browser journeys. Six procedural/painted fixed-seed pairs retain
+exact manifests, numeric fields, foundations and frame bytes against the prior
+code. The central API/control-preservation gate passed 107 checks; these scopes
+overlap and do not establish full release qualification.

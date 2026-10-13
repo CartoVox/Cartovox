@@ -163,6 +163,7 @@
       "ui-action:clear-comparison": "NESTED:btn-open-compare"
     },
     "deep-time": {
+      "btn-cancel-history": "PERSISTENT",
       "btn-close-history-editor": "MODE:mask",
       "btn-edit-history-foundation": "MODE:playback",
       "btn-open-history-editor": "PERSISTENT",

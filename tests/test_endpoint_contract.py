@@ -186,6 +186,12 @@ def test_side_effect_classes_distinguish_reads_previews_jobs_and_writes():
     assert rows["POST /api/worlds/{world_id}/render-studio/preview"]["side_effect"] == "read-only-computation"
     assert rows["POST /api/generate"]["side_effect"] == \
         "background-job-and-world-write"
+    assert rows["POST /api/geologic-history/run"]["side_effect"] == \
+        "background-job-and-world-write"
+    assert rows["GET /api/geologic-history/{history_id}/job"]["side_effect"] == \
+        "read-with-job-recovery"
+    assert rows["POST /api/geologic-history/{history_id}/cancel"]["side_effect"] == \
+        "job-control"
     assert rows[
         "POST /api/worlds/{world_id}/resimulate"
     ]["side_effect"] == "background-job-and-world-write"

@@ -68,7 +68,8 @@ def test_saved_history_fullscreen_keeps_caption_and_map_clear(atlas_page, tmp_pa
         worlds_root=str(atlas_page.server.data_root / 'worlds'),
         body={'seed': 17, 'height': 48, 'duration_myr': 100, 'step_myr': 10,
               'snapshot_interval_myr': 50, 'n_plates': 5})
-    assert response.status == 201
+    from tests.test_geologic_history_jobs import wait_for_history
+    wait_for_history(atlas_page.server.data_root / 'worlds', response)
     page = atlas_page.page
     atlas_page.reload()
     atlas_page.set_theme(theme)
