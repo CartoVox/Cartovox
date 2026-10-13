@@ -85,6 +85,12 @@ This note grows as the work lands.
 
 ## Authoring
 
+- **Edit curve handles by number or link their future moves.** Curve and
+  point editing shows incoming/outgoing coordinates in the drawing's local
+  frame. Link an anchor to rotate its opposite tangent while keeping that
+  handle's local length; enabling the link alone leaves the curve unchanged.
+  Incompatible bounds are refused. Undo, autosave and reload keep the choice,
+  while existing curves start independent. Boolean shapes remain open.
 - **Books check mentions of places released by a rebuild.** Checks quotes an
   exact plain-prose mention and asks whether you mean the former place or a
   replacement. Accept it or settle it in the Continuity Log. Current names,
@@ -291,6 +297,11 @@ literal-name exclusions and explicit unavailable evidence. A saved-reference
 replay used the actual release writer and retained every saved file's hash.
 This covers recorded authored/reference-keyed releases, not every generated
 place's disappearance or a full packaged release.
+Curve handles passed 143 focused checks and nine new/existing actual browser
+journeys. Three overlapping final browser cases directly verified autosave
+before explicit Save. Independent review passed 129 adjacent checks, including
+portable objects, geometry and document history. Optional link metadata is
+omitted for independent curves; older strict readers may reject linked objects.
 
 The 13 October implementation batch passed 567 focused regression checks,
 plus three real-browser sailing-chart journeys at desktop, laptop and phone

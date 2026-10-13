@@ -74,7 +74,7 @@
         return same;
       }
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)
-          || Object.keys(raw).some(k => k !== 'id' && !Object.hasOwn(catalog.object_defaults, k))) {
+          || Object.keys(raw).some(k => !['id', 'linked_handles'].includes(k) && !Object.hasOwn(catalog.object_defaults, k))) {
         throw new Error('Unknown map object option.');
       }
       const item = {...catalog.object_defaults, ...raw};
@@ -128,6 +128,9 @@
         throw Error('The drawing needs more points.');
       }
       item.handles = curves.validate(item.handles, item.kind, item.points);
+      const links = curves.validateLinks(Object.hasOwn(item, 'linked_handles') ? item.linked_handles : [], item.handles, item.points);
+      if (links.length) item.linked_handles = links;
+      else delete item.linked_handles;
       if (assets) {
         if ((item.kind === 'art' && !known.has(item.asset)) || (item.texture && !known.has(item.texture))) {
           throw Error('Drawing references missing custom artwork.');
@@ -406,9 +409,10 @@
           if (x === y || (x?.length === 0 && y?.length === 0 && Array.isArray(x) && Array.isArray(y))) continue;
           if (typeof x !== 'object' || typeof y !== 'object' || !same(x, y)) return false;
         }
+        if (!same(a.linked_handles, b.linked_handles)) return false;
         let count = 0;
         for (const key in a) count += 1;
-        return count === keys.length;
+        return count === keys.length + (Object.hasOwn(a, 'linked_handles') ? 1 : 0);
       };
       // An edit that says which objects it touches leaves the rest as they
       // were without their being compared.
@@ -651,6 +655,43 @@
         node('render-curve-status').textContent = kept
           ? 'Anchor moved as far as the drawing’s own frame allows. Resize the drawing to reach farther.'
           : `Anchor ${index + 1} moved. Undo puts it back.`;
+      }
+    }
+
+    function initCurveHandleFields() {
+      const anchor = node('render-curve-anchor'), host = anchor?.closest('label');
+      if (!host || node('render-curve-handle-fields')) return;
+      const panel = doc.createElement('fieldset');
+      panel.id = 'render-curve-handle-fields';
+      panel.className = 'render-curve-handle-fields';
+      panel.innerHTML = `<legend>Cubic handles · local coordinates</legend>
+        <div class="render-curve-handle-pair">
+          <label>Incoming X <input id="render-handle-in-x" aria-label="Incoming handle X" type="number" min="-1" max="1" step="any"></label>
+          <label>Incoming Y <input id="render-handle-in-y" aria-label="Incoming handle Y" type="number" min="-1" max="1" step="any"></label>
+          <button id="btn-handle-in-apply" type="button" class="btn btn-ghost btn-sm">Apply incoming</button>
+        </div>
+        <div class="render-curve-handle-pair">
+          <label>Outgoing X <input id="render-handle-out-x" aria-label="Outgoing handle X" type="number" min="-1" max="1" step="any"></label>
+          <label>Outgoing Y <input id="render-handle-out-y" aria-label="Outgoing handle Y" type="number" min="-1" max="1" step="any"></label>
+          <button id="btn-handle-out-apply" type="button" class="btn btn-ghost btn-sm">Apply outgoing</button>
+        </div>
+        <label class="render-curve-link"><input id="render-handle-link" type="checkbox">Link future handle moves</label>
+        <small>Coordinates −1 to 1 in this drawing’s own frame. Linking keeps the opposite handle’s length. Zero-length moves leave the opposite handle unchanged. Open paths do not use their first incoming or last outgoing handle.</small>`;
+      host.insertAdjacentElement('afterend', panel);
+    }
+
+    function moveHandleTo(side) {
+      const item = current(), prefix = side === 0 ? 'in' : 'out';
+      if (!item || locked(item) || !item.handles?.length) return;
+      const target = [node(`render-handle-${prefix}-x`).value, node(`render-handle-${prefix}-y`).value];
+      // Validate on a detached copy first, so an invalid numeric entry leaves
+      // geometry, history and the author's typed correction untouched.
+      const edited = clone(item);
+      try { curves.setHandle(edited, activeVertex, side, target); }
+      catch (error) { node('render-curve-status').textContent = error.message; return; }
+      if (change(() => { item.handles[activeVertex] = edited.handles[activeVertex]; }, 'move cubic handle')) {
+        fields(); draw();
+        node('render-curve-status').textContent = `${side === 0 ? 'Incoming' : 'Outgoing'} handle moved. Undo puts it back.`;
       }
     }
 
@@ -1466,6 +1507,18 @@
         input.disabled = !isDrawing || locked(item);
       }
       if (node('btn-anchor-move')) node('btn-anchor-move').disabled = !isDrawing || locked(item);
+      const handleFields = node('render-curve-handle-fields');
+      if (handleFields) {
+        const editable = isDrawing && !!item.handles.length && !locked(item);
+        handleFields.disabled = !editable;
+        const pair = isDrawing && item.handles.length ? item.handles[activeVertex] : null;
+        for (const [side, prefix] of [[0, 'in'], [1, 'out']]) {
+          for (const [coordinate, suffix] of [[0, 'x'], [1, 'y']]) {
+            node(`render-handle-${prefix}-${suffix}`).value = pair ? String(pair[side][coordinate]) : '';
+          }
+        }
+        node('render-handle-link').checked = !!item?.linked_handles?.[activeVertex];
+      }
       node('btn-curve-smooth').disabled = !isDrawing || locked(item) || item.points.length > 64;
       node('btn-curve-straight').disabled = !isDrawing || locked(item) || !item.handles.length;
       node('btn-curve-split').disabled = !isDrawing || locked(item) || item.points.length >= (item.handles.length ? 64 : 256)
@@ -3048,7 +3101,9 @@
         }
         const target = transforms.toLocal(item, at, canvasHeight()).map(clampUnit);
         if (drag.handle !== null) {
-          item.handles[drag.vertex][drag.handle] = target;
+          const edited = {...item, handles: drag.before.objects.find(o => o.id === item.id).handles.map(pair => pair.map(p => [...p]))};
+          try { curves.setHandle(edited, drag.vertex, drag.handle, target); item.handles[drag.vertex] = edited.handles[drag.vertex]; }
+          catch (error) { node('render-curve-status').textContent = error.message; return; }
         } else {
           const original = drag.before.objects.find(o => o.id === item.id);
           const delta = target.map((v, k) => v - original.points[drag.vertex][k]);
@@ -3543,6 +3598,7 @@
     }
 
     function init() {
+      initCurveHandleFields();
       const libraryTools = isNode ? require('./render-structure-library.js') : globalThis.AtlasStructureLibrary;
       structureLibrary = libraryTools.create({document: doc, request, URL: urls, catalog: () => studio.catalog,
         capture: () => structureTools.capture(node('render-structure-name').value, ordered().filter(item => selection.has(item.id)), assets(), canvasHeight(), studio.catalog),
@@ -3708,6 +3764,24 @@
       listen('render-object-viewport', 'scroll', viewMoved);
       listen('render-object-mode', 'change', () => { cancelStylePreview(); cancelReferenceAlignment(); finishTransform(true); cancelDrawing(); structureStatus(); sightModeChanged(); draw(); });
       listen('btn-anchor-move', 'click', moveAnchorTo);
+      listen('btn-handle-in-apply', 'click', () => moveHandleTo(0));
+      listen('btn-handle-out-apply', 'click', () => moveHandleTo(1));
+      listen('render-handle-link', 'change', event => {
+        const item = current();
+        if (!item || locked(item) || !item.handles?.length) return;
+        const linked = event.target.checked;
+        if (change(() => {
+          const flags = item.linked_handles ? [...item.linked_handles] : item.points.map(() => false);
+          flags[activeVertex] = linked;
+          if (flags.some(Boolean)) item.linked_handles = flags;
+          else delete item.linked_handles;
+        }, linked ? 'link future tangent moves' : 'unlink tangent moves')) {
+          fields(); draw();
+          node('render-curve-status').textContent = linked
+            ? 'Future moves link these tangents. Existing handles stay where they are.'
+            : 'Handles move independently. Existing handles stay where they are.';
+        }
+      });
       listen('render-curve-anchor', 'change', event => {
         activeVertex = Number(event.target.value);
         fields();
@@ -3719,7 +3793,7 @@
           if (!item || locked(item) || !DRAWING_KINDS.includes(item.kind) || !item.points.length) return;
           change(() => {
             if (action === 'smooth') item.handles = curves.smooth(item);
-            else if (action === 'straight') item.handles = [];
+            else if (action === 'straight') { item.handles = []; delete item.linked_handles; }
             else curves[action](item, activeVertex);
           });
           node('render-object-mode').value = 'vertices';

@@ -2,6 +2,14 @@
 import numpy as np
 
 
+def clean_linked_handles(value, handles, points):
+    """Optional author editing policy; it never retunes saved geometry."""
+    if (not isinstance(value, list) or any(type(flag) is not bool for flag in value)
+            or (value and (not handles or len(value) != len(points)))):
+        raise ValueError('linked tangents need one true/false flag per curved anchor')
+    return list(value) if any(value) else []
+
+
 def clean_handles(value, kind, points):
     from .cartography import _number
     if not isinstance(value, list):

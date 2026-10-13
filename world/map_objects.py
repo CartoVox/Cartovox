@@ -140,8 +140,8 @@ def _clean_points(points):
 def clean_object(entry, seen, assets):
     from .map_paint import clean_masks, BLENDS
     from .cartography import _number
-    from .map_curves import clean_handles
-    if not isinstance(entry, dict) or set(entry) - (set(DEFAULT) | {"id"}):
+    from .map_curves import clean_handles, clean_linked_handles
+    if not isinstance(entry, dict) or set(entry) - (set(DEFAULT) | {"id", "linked_handles"}):
         raise ValueError("unknown map object option")
     item = {**DEFAULT, **entry}
     identifier = item.get("id")
@@ -197,6 +197,11 @@ def clean_object(entry, seen, assets):
     if item["kind"] in ("path", "polygon") and item["points"] and len(item["points"]) < minimum:
         raise ValueError("a drawing needs at least two points (three for polygons)")
     item["handles"] = clean_handles(item["handles"], item["kind"], item["points"])
+    links = clean_linked_handles(item.get('linked_handles', []), item['handles'], item['points'])
+    if links:
+        item['linked_handles'] = links
+    else:
+        item.pop('linked_handles', None)
     if assets is not None:
         ids = {asset["id"] for asset in assets}
         if (item["kind"] == "art" and item["asset"] not in ids) or (item["texture"] and item["texture"] not in ids):

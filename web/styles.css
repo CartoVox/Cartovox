@@ -10965,6 +10965,14 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 
 #render-object-canvas { display: block; width: 100%; aspect-ratio: 2; border: 1px solid var(--line); border-radius: 0; touch-action: none; user-select: none; }
 #render-object-fields { border: 0; padding: 10px 0; margin: 0; min-width: 0; }
+.render-curve-handle-fields { min-width: 0; border: 0; margin: 8px 0; padding: 0; }
+.render-curve-handle-fields legend { font-size: var(--text-sm); margin-bottom: 6px; }
+.render-curve-handle-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; margin-bottom: 8px; }
+.render-curve-handle-pair label { display: flex; flex-direction: column; min-width: 0; }
+.render-curve-handle-pair input { width: 100%; min-width: 0; }
+.render-curve-handle-pair button { grid-column: 1 / -1; justify-self: start; }
+.render-curve-handle-fields .render-curve-link { display: flex; align-items: center; gap: 6px; }
+.render-curve-handle-fields small { display: block; font-size: var(--text-xs); color: var(--ink-2); margin-top: 6px; }
 /* File controls and reusable structures stay inside narrow editor panels. */
 .render-drawing-layers .btn-row, .render-structures .btn-row, .render-selection-actions { flex-wrap: wrap; }
 .render-structures label { min-width: 0; max-width: 100%; }
