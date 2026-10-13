@@ -27,6 +27,7 @@
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
+        if (ownedListeners.some(listener => listener.target === target && listener.type === type)) return;
         target.addEventListener(type, handler, options);
         ownedListeners.push({ target, type, handler, options });
       }
@@ -59,6 +60,9 @@
 
       function renderDesktopInfo(info) {
         state.desktopInfo = info;
+        // The lazy host retains a snapshot for consumers mounted after bridge ready.
+        const settingsHost = doc.getElementById?.('app-settings-host');
+        if (settingsHost) settingsHost.settingsDesktopInfo = Object.assign({}, info);
         // App settings consumes the same event without either domain gaining a
         // mutable global reference to the other.
         if (typeof win.dispatchEvent === 'function'
@@ -122,6 +126,35 @@
         });
         if (desktopBridge()) initializeDesktopIntegration();
 
+        refreshSettingsElements();
+        bindSettingsControls();
+        listen(win, 'atlas:settings-mounted', () => {
+          refreshSettingsElements();
+          bindSettingsControls();
+          if (state.desktopInfo) renderDesktopInfo(state.desktopInfo);
+        });
+      }
+
+      function refreshSettingsElements() {
+        const ids = {
+          desktopSupport: 'desktop-support', desktopBuildSummary: 'desktop-build-summary',
+          desktopWorldCount: 'desktop-world-count', desktopWorldsPath: 'desktop-worlds-path',
+          desktopDataLocationActions: 'settings-data-location-actions',
+          desktopDataLocationStatus: 'settings-data-location-status',
+          btnDesktopChangeDataFolder: 'btn-desktop-change-data-folder',
+          desktopBetaRow: 'desktop-beta-row', desktopBetaId: 'desktop-beta-id',
+          desktopSupportStatus: 'desktop-support-status',
+          btnDesktopDiagnostics: 'btn-desktop-diagnostics', btnDesktopFeedback: 'btn-desktop-feedback',
+          desktopUpdateSummary: 'desktop-update-summary',
+          btnDesktopUpdatesDiscord: 'btn-desktop-updates-discord',
+        };
+        Object.entries(ids).forEach(([key, id]) => {
+          const node = doc.getElementById?.(id);
+          if (node) elements[key] = node;
+        });
+      }
+
+      function bindSettingsControls() {
         doc.querySelectorAll?.('[data-desktop-open]').forEach(control => {
           listen(control, 'click', async () => {
             setDesktopSupportStatus('Opening folder…');

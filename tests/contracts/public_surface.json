@@ -341,6 +341,7 @@
     "id:btn-atlas-pdf-refresh": "button",
     "id:btn-atlas-pdf-review": "button",
     "id:btn-atlas-pdf-stop": "button",
+    "id:btn-boolean-shapes": "button",
     "id:btn-brief-example": "button",
     "id:btn-brief-go-land": "button",
     "id:btn-brief-go-planet": "button",
@@ -1351,6 +1352,7 @@
     "id:render-art-upload": "input",
     "id:render-art-usage": "select",
     "id:render-base": "select",
+    "id:render-boolean-op": "select",
     "id:render-brush-blur": "input",
     "id:render-brush-color": "input",
     "id:render-brush-opacity": "input",
@@ -2043,6 +2045,7 @@
     "fantasymap.activeWorldId",
     "fantasymap.candidateWorkspace",
     "fantasymap.pendingEdits.*",
+    "fantasymap.planetProfile",
     "fantasymap.worldBrief",
     "fantasymap.worldBriefTouched"
   ]

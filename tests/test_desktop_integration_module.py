@@ -49,10 +49,10 @@ def test_desktop_lifecycle_owns_each_support_listener_once():
       const control = id => ({id, dataset:{desktopOpen:'worlds'},
         classList:{add(){}, toggle(){}},
         addEventListener(type, handler, options) {
-          changes.push(['add', id, type]); this.handler = handler;
+          changes.push(['add', id, type]); (this.handlers ||= {})[type] = handler;
         },
         removeEventListener(type, handler, options) {
-          changes.push(['remove', id, type, this.handler === handler]);
+          changes.push(['remove', id, type, this.handlers[type] === handler]);
         }});
       const folders = [control('folder')];
       const document = {querySelectorAll(selector) {
@@ -79,6 +79,7 @@ def test_desktop_lifecycle_owns_each_support_listener_once():
         ["add", "diagnostics", "click"],
         ["add", "feedback", "click"],
         ["add", "discord", "click"],
+        ["add", "window", "atlas:settings-mounted"],
     ]
     assert result["removed"] == [
         ["remove", row[1], row[2], True]
@@ -156,3 +157,39 @@ def test_app_commands_use_injected_controllers():
         ('renderDesktopInfo', 'render', ['sample-info']),
         ('setDesktopUpdateSummary', 'setUpdateSummary', ['sample-message', 'sample-isError']),
     ])
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_late_settings_controls_rebind_once_and_replay_native_snapshot():
+    result = _run("""
+      const listeners={}, nodes={}, calls=[], registrations=[];
+      const make = id => ({id,dataset:{desktopOpen:'worlds'},textContent:'',
+        classList:{remove(){},toggle(){}},
+        addEventListener(type,handler){registrations.push(id);this.handler=handler;},
+        removeEventListener(){}});
+      nodes['app-settings-host']=make('host');
+      let folders=[];
+      const win={addEventListener(type,handler){listeners[type]=handler;},removeEventListener(){},
+        pywebview:{api:{async open_folder(kind){calls.push(kind);return {ok:true};}}}};
+      const doc={getElementById:id=>nodes[id],querySelectorAll:()=>folders};
+      const controller=desktop.create({window:win,document:doc,state:{}});
+      controller.init();
+      controller.render({version:'1.2.3',packaged:true,world_count:7,worlds_path:'/native/worlds'});
+      const snapshot=nodes['app-settings-host'].settingsDesktopInfo;
+      for(const id of ['desktop-support','desktop-build-summary','desktop-world-count',
+        'desktop-worlds-path','desktop-support-status'])nodes[id]=make(id);
+      folders=[make('worlds')];
+      listeners['atlas:settings-mounted']();listeners['atlas:settings-mounted']();
+      return folders[0].handler().then(()=>({snapshot,calls,registrations,
+        summary:nodes['desktop-build-summary'].textContent,
+        count:nodes['desktop-world-count'].textContent,
+        path:nodes['desktop-worlds-path'].textContent,
+        status:nodes['desktop-support-status'].textContent}));
+    """)
+    assert result['snapshot']['version'] == '1.2.3'
+    assert result['registrations'] == ['worlds']
+    assert result['calls'] == ['worlds']
+    assert 'installed build' in result['summary']
+    assert result['count'] == '7 worlds'
+    assert result['path'] == '/native/worlds'
+    assert result['status'] == 'Folder opened.'

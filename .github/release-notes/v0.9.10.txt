@@ -388,6 +388,13 @@ This note grows as the work lands.
 
 ## Getting started
 
+- **App Settings loads when you open it.** Theme, accessibility and layout
+  preferences still apply at startup. The settings dialog loads once on demand,
+  reducing initial HTML and DOM work. Failed loads offer retry; closing while
+  loading cancels the opening. Keyboard focus, shortcuts, help and release notes
+  retain their behavior. Installed desktop support controls and cached build/
+  tester details are restored when the dialog mounts. First open has a small
+  loading cost; later opens reuse it. Font subsetting remains future work.
 - **Large measurements are easier to read.** Shared measurements and selected
   population/count readers group digits with narrow no-break spaces, preserving
   precision, decimal marks and unit conversions. Seeds, identifiers, numeric
@@ -432,6 +439,18 @@ This note grows as the work lands.
   Implementing this workflow does not waive any Delta V9 gate.
 
 ## Development validation
+
+The twelfth batch passed focused dependency/build, Create, import and Settings
+gates: 159, 196, 130 and 250 checks respectively, with overlapping adjacent
+coverage. Twenty-one browser cases cover imports, planet choices, Settings,
+simulated native support, startup budgets and reference measurements across
+three layouts. Final photo cases passed again after stale-response fixes.
+Contract/option/endpoint checks passed 47 tests and protected asset/server
+checks passed eight; additive feature-preservation checks passed eleven.
+A clean CPython 3.12 macOS dependency install verifies
+34 hash-checked archives; every reviewed universal version remains unchanged.
+These are local development checks, not full-suite/native release qualification.
+See docs/DELTA-V9-TWELFTH-BATCH-2026-10-13.md for receipts and tradeoffs.
 
 The eleventh batch passed 237 combined focused checks, including production
 lake Apply/revision rebuilds and currency save recovery. Six final feature

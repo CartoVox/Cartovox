@@ -13,6 +13,8 @@ from __future__ import annotations
 from html.parser import HTMLParser
 from pathlib import Path
 
+from scripts.runtime_markup import workspace_markup
+
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = ROOT / "web" / "index.html"
 
@@ -65,7 +67,7 @@ class _Labels(HTMLParser):
 
 def test_no_label_in_the_page_ends_in_an_ellipsis():
     parser = _Labels()
-    parser.feed(INDEX.read_text(encoding="utf-8"))
+    parser.feed(workspace_markup(ROOT))
     assert not parser.found, (
         "A trailing ellipsis reads as cut-off text. Say the label without "
         "it:\n" + "\n".join(f"  line {line}: <{tag}> {text!r}"

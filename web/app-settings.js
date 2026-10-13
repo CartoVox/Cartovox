@@ -672,10 +672,98 @@
      Kept here rather than in dashboard-shell.js: this dialog is the only
      consumer of the preference controller, and the shell already carries the
      layout drawer. */
-  function mountSurface(context, controller) {
+  // Preferences are installed during startup; only the sizeable dialog waits.
+  // The host owns one request and one surface, including after a failed fetch.
+  function mountLazySurface(context, controller) {
+    const doc = context.document;
+    const host = doc.getElementById('app-settings-host');
+    if (!host) return null;
+    if (host.settingsSurface) return host.settingsSurface;
+    let surface = null, pending = null, intent = 0;
+    const launchers = () => Array.from(doc.querySelectorAll('[data-app-settings-launcher]'));
+    const report = message => {
+      host.setAttribute('role', 'status');
+      host.setAttribute('aria-live', 'polite');
+      host.textContent = message;
+    };
+    function ensure() {
+      if (surface) return Promise.resolve(surface);
+      if (pending) return pending;
+      host.setAttribute('aria-busy', 'true');
+      pending = Promise.resolve().then(() => context.fetch(host.dataset.settingsFragment,
+        { credentials: 'same-origin' })).then(response => {
+        if (!response.ok) throw new Error('Settings fragment unavailable');
+        return response.text();
+      }).then(markup => {
+        const template = doc.createElement('template');
+        template.innerHTML = markup;
+        if (!template.content.querySelector('#app-settings') ||
+            !template.content.querySelector('#app-settings-backdrop')) {
+          throw new Error('Settings fragment incomplete');
+        }
+        host.replaceChildren(template.content);
+        // Native support owns these buttons and may already have bridge details.
+        if (context.CustomEvent) context.dispatchEvent?.(new context.CustomEvent('atlas:settings-mounted'));
+        host.removeAttribute('role');
+        host.removeAttribute('aria-live');
+        surface = mountSurface(context, controller, true);
+        if (!surface) throw new Error('Settings could not initialize');
+        return surface;
+      }).catch(error => {
+        if (!surface) report('App settings could not load. Open settings again to retry.');
+        return null;
+      }).finally(() => {
+        pending = null;
+        host.removeAttribute('aria-busy');
+      });
+      return pending;
+    }
+    const proxy = {
+      open(section, source) {
+        if (doc.body.classList.contains('campaign-player-presenting')) return Promise.resolve(null);
+        const request = ++intent;
+        const launcher = source || doc.activeElement;
+        return ensure().then(ready => {
+          if (ready && request === intent && !doc.body.classList.contains('campaign-player-presenting')) {
+            ready.open(section, launcher);
+          }
+          return ready;
+        });
+      },
+      close() { ++intent; surface?.close(); },
+      isOpen() { return surface?.isOpen() || false; },
+      showSection(section) { return surface ? surface.showSection(section) : proxy.open(section); },
+      refreshAppInfo() { return surface?.refreshAppInfo(); },
+    };
+    host.settingsSurface = proxy;
+    launchers().forEach(launcher => launcher.addEventListener('click', () => {
+      if (proxy.isOpen()) proxy.close(); else proxy.open(null, launcher);
+    }));
+    doc.addEventListener('keydown', event => {
+      if ((event.metaKey || event.ctrlKey) && event.key === ',') {
+        event.preventDefault();
+        if (proxy.isOpen() || pending) proxy.close(); else proxy.open();
+      } else if (event.key === 'Escape' && pending) {
+        event.preventDefault(); proxy.close();
+      }
+    });
+    doc.addEventListener('click', event => {
+      const jump = event.target.closest('[data-open-app-settings-section]');
+      if (!jump) return;
+      event.preventDefault(); proxy.open(jump.dataset.openAppSettingsSection, jump);
+    });
+    return proxy;
+  }
+
+  function mountSurface(context, controller, lazyManaged = false) {
     const doc = context && context.document;
     const dialog = doc && doc.getElementById('app-settings');
-    if (!doc || !dialog || !controller) return null;
+    if (!doc || !controller) return null;
+    if (!lazyManaged && doc.getElementById('app-settings-host')?.settingsSurface) {
+      return doc.getElementById('app-settings-host').settingsSurface;
+    }
+    if (dialog?.settingsSurface) return dialog.settingsSurface;
+    if (!dialog) return mountLazySurface(context, controller);
     const backdrop = doc.getElementById('app-settings-backdrop');
     const status = doc.getElementById('app-settings-status');
     // `install()` has its own handle; this one is the surface's, resolved the
@@ -766,7 +854,7 @@
     /* The installed shell announces its own details once the native bridge has
        answered; until then, and always in a browser, the version comes from
        the server route. */
-    let nativeInfo = null;
+    let nativeInfo = doc.getElementById('app-settings-host')?.settingsDesktopInfo || null;
     context.addEventListener?.('atlas:desktop-info', event => {
       nativeInfo = event.detail || null;
       loadAppInfo();
@@ -781,9 +869,11 @@
         try {
           const response = await context.fetch('/api/app-info');
           const data = await response.json();
+          if (nativeInfo?.version) return loadAppInfo();
           appInfo = { name: data.name, version: data.version, release: data.release,
             mode: 'Browser' };
         } catch (_error) {
+          if (nativeInfo?.version) return loadAppInfo();
           appInfo = { name: 'CartoVox', version: 'unknown', mode: 'Browser' };
         }
       }
@@ -1333,7 +1423,7 @@
       if (target && typeof target.focus === 'function') target.focus();
     }
 
-    launchers().forEach(launcher => launcher.addEventListener('click', () => {
+    if (!lazyManaged) launchers().forEach(launcher => launcher.addEventListener('click', () => {
       if (isOpen()) close(); else open(null, launcher);
     }));
     backdrop?.addEventListener('click', close);
@@ -1654,7 +1744,7 @@
     });
 
     doc.addEventListener('keydown', event => {
-      if ((event.metaKey || event.ctrlKey) && event.key === ',') {
+      if (!lazyManaged && (event.metaKey || event.ctrlKey) && event.key === ',') {
         event.preventDefault();
         if (isOpen()) close(); else open();
         return;
@@ -1687,13 +1777,15 @@
     // Anything in the page may ask for a specific section — the Manual's
     // support cross-link is the first caller.
     doc.addEventListener('click', event => {
+      if (lazyManaged) return;
       const jump = event.target.closest('[data-open-app-settings-section]');
       if (!jump) return;
       event.preventDefault();
       open(jump.dataset.openAppSettingsSection, jump);
     });
 
-    return { open, close, isOpen, showSection, refreshAppInfo: loadAppInfo };
+    dialog.settingsSurface = { open, close, isOpen, showSection, refreshAppInfo: loadAppInfo };
+    return dialog.settingsSurface;
   }
 
   return {

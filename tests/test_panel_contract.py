@@ -37,7 +37,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
-INDEX = (WEB / "index.html").read_text(encoding="utf-8")
+from scripts.runtime_markup import workspace_markup
+INDEX = workspace_markup(WEB.parent)
 SHELL = (WEB / "dashboard-shell.js").read_text(encoding="utf-8")
 MODAL_FOCUS = (WEB / "modal-focus.js").read_text(encoding="utf-8")
 

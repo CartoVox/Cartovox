@@ -122,11 +122,14 @@ import subprocess
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
+
 from typing import Any, Iterable
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+from scripts.runtime_markup import workspace_markup
 
 CONTRACTS = ROOT / "tests" / "contracts"
 DECISIONS_PATH = CONTRACTS / "decisions.py"
@@ -308,7 +311,7 @@ def _undecided(identity: str, where: str, table: str) -> str:
 # ---------------------------------------------------------------------------
 
 def _index() -> str:
-    return (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    return workspace_markup(ROOT)
 
 
 def world_markup(index: str | None = None) -> str:

@@ -23,6 +23,7 @@ from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
+
 import re
 import subprocess
 import sys
@@ -115,6 +116,8 @@ RETIRED_SINCE_BASELINE: dict[str, dict[str, str]] = {
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from scripts.runtime_markup import workspace_markup
+
 
 CONTROL_TAGS = {"a", "button", "input", "select", "summary", "textarea"}
 VOID_TAGS = {"input"}
@@ -194,7 +197,7 @@ def _control_base(record: dict[str, Any]) -> str:
 
 
 def _html_surface() -> dict[str, Any]:
-    source = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    source = workspace_markup(ROOT)
     parser = _ControlParser()
     parser.feed(source)
     for record in parser.controls:

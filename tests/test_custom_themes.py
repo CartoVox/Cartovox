@@ -263,7 +263,7 @@ class ColourPickerTests(unittest.TestCase):
         self.assertIn("[data-theme-picker-system]", clicks)
 
     def test_the_picker_markup_names_every_control_the_module_reaches_for(self):
-        index = (WEB / "index.html").read_text(encoding="utf-8")
+        index = (WEB / "app-settings.html").read_text(encoding="utf-8")
         for node_id in ("custom-theme-picker", "custom-theme-picker-token", "custom-theme-picker-preview",
                         "custom-theme-picker-hue", "custom-theme-picker-saturation",
                         "custom-theme-picker-lightness", "custom-theme-picker-presets",

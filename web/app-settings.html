@@ -1,0 +1,679 @@
+    <div id="app-settings-backdrop" class="app-settings-backdrop" hidden></div>
+    <aside id="app-settings" class="app-settings" role="dialog" aria-modal="true"
+           aria-labelledby="app-settings-title" hidden>
+      <header class="app-settings-head">
+        <div>
+          <span class="eyebrow" data-i18n="This installation">This installation</span>
+          <h2 id="app-settings-title" data-i18n="App settings">App settings</h2>
+        </div>
+        <button type="button" class="icon-btn" data-app-settings-close data-panel-close
+                aria-label="Close app settings" data-i18n-attrs="aria-label">&times;</button>
+      </header>
+
+      <div class="app-settings-body">
+        <nav class="app-settings-rail" aria-label="Settings sections">
+          <button type="button" class="app-settings-tab is-current"
+                  data-settings-section="appearance"
+                  aria-controls="settings-panel-appearance" aria-current="page" data-i18n="Appearance">
+            Appearance
+          </button>
+          <button type="button" class="app-settings-tab"
+                  data-settings-section="accessibility"
+                  aria-controls="settings-panel-accessibility" data-i18n="Accessibility">
+            Accessibility
+          </button>
+          <button type="button" class="app-settings-tab"
+                  data-settings-section="workspace"
+                  aria-controls="settings-panel-workspace" data-i18n="Workspace &amp; layout">
+            Workspace &amp; layout
+          </button>
+          <button type="button" class="app-settings-tab"
+                  data-settings-section="creation"
+                  aria-controls="settings-panel-creation" data-i18n="Creation defaults">
+            Creation defaults
+          </button>
+          <button type="button" class="app-settings-tab"
+                  data-settings-section="data"
+                  aria-controls="settings-panel-data" data-i18n="Data &amp; privacy">
+            Data &amp; privacy
+          </button>
+          <button type="button" class="app-settings-tab"
+                  data-settings-section="updates"
+                  aria-controls="settings-panel-updates" data-i18n="Updates &amp; support">
+            Updates &amp; support
+          </button>
+          <button type="button" class="app-settings-tab"
+                  data-settings-section="releases"
+                  aria-controls="settings-panel-releases" data-i18n="Release notes">
+            Release notes
+          </button>
+        </nav>
+
+        <div class="app-settings-panels">
+          <section id="settings-panel-appearance" class="app-settings-panel"
+                   data-settings-panel="appearance"
+                   aria-labelledby="settings-heading-appearance">
+            <h3 id="settings-heading-appearance" data-i18n="Appearance">Appearance</h3>
+
+            <div class="settings-field">
+              <label for="interface-language" data-i18n="Interface language">Interface language</label>
+              <select id="interface-language" name="interface-language" aria-describedby="interface-language-status">
+                <option value="en" lang="en">English</option>
+                <option value="de" lang="de">Deutsch</option>
+                <option value="fr" lang="fr">Français</option>
+                <option value="es" lang="es">Español</option>
+                <option value="pt" lang="pt">Português</option>
+                <option value="pl" lang="pl">Polski</option>
+              </select>
+              <p id="interface-language-status" class="settings-hint" role="status" data-i18n="Some specialist explanations remain in English. Your authored text stays unchanged.">Some specialist explanations remain in English. Your authored text stays unchanged.</p>
+            </div>
+
+            <fieldset class="settings-field">
+              <legend data-i18n="Theme">Theme</legend>
+              <p class="settings-hint" data-i18n="Maps and exports keep their own colours.">Maps and exports keep their own colours.</p>
+              <div class="theme-choices">
+                <label class="theme-choice" data-theme-preview="cartovox-dark">
+                  <input type="radio" name="app-theme" value="cartovox-dark">
+                  <span class="theme-swatch" aria-hidden="true"></span>
+                  <span class="theme-choice-copy">
+                    <strong data-i18n="CartoVox Dark">CartoVox Dark</strong>
+                  </span>
+                </label>
+                <label class="theme-choice" data-theme-preview="parchment-light">
+                  <input type="radio" name="app-theme" value="parchment-light">
+                  <span class="theme-swatch" aria-hidden="true"></span>
+                  <span class="theme-choice-copy">
+                    <strong data-i18n="Parchment Light">Parchment Light</strong>
+                  </span>
+                </label>
+                <label class="theme-choice" data-theme-preview="system">
+                  <input type="radio" name="app-theme" value="system">
+                  <span class="theme-swatch" aria-hidden="true"></span>
+                  <span class="theme-choice-copy">
+                    <strong data-i18n="Follow system">Follow system</strong>
+                    <small id="app-theme-system-note"></small>
+                  </span>
+                </label>
+                <label class="theme-choice" data-theme-preview="abyssal-cartographer">
+                  <input type="radio" name="app-theme" value="abyssal-cartographer">
+                  <span class="theme-swatch" aria-hidden="true"></span>
+                  <span class="theme-choice-copy">
+                    <strong data-i18n="Abyssal Cartographer">Abyssal Cartographer</strong>
+                    <small data-i18n="Deep ocean · cyan · gold">Deep ocean · cyan · gold</small>
+                  </span>
+                </label>
+                <label class="theme-choice" data-theme-preview="ember-forge">
+                  <input type="radio" name="app-theme" value="ember-forge">
+                  <span class="theme-swatch" aria-hidden="true"></span>
+                  <span class="theme-choice-copy">
+                    <strong data-i18n="Ember Forge">Ember Forge</strong>
+                    <small data-i18n="Charcoal · ember · gold">Charcoal · ember · gold</small>
+                  </span>
+                </label>
+                <label class="theme-choice" data-theme-preview="sage-observatory">
+                  <input type="radio" name="app-theme" value="sage-observatory">
+                  <span class="theme-swatch" aria-hidden="true"></span>
+                  <span class="theme-choice-copy">
+                    <strong data-i18n="Sage Observatory">Sage Observatory</strong>
+                    <small data-i18n="Parchment · moss · bronze">Parchment · moss · bronze</small>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="settings-field">
+              <legend data-i18n="Interface density">Interface density</legend>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="ui-density" value="comfortable">
+                  <span data-i18n="Comfortable">Comfortable</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="ui-density" value="compact">
+                  <span data-i18n="Compact">Compact</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="settings-field">
+              <legend data-i18n="Display units">Display units</legend>
+              <p class="settings-hint" data-keep-note data-i18n="Exports, map artwork and saved data stay metric.">Exports, map artwork and saved data stay metric.</p>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="unit-system" value="metric">
+                  <span data-i18n="Metric · km, m, °C">Metric · km, m, °C</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="unit-system" value="imperial">
+                  <span data-i18n="Imperial · mi, ft, °F">Imperial · mi, ft, °F</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="settings-field">
+              <legend data-i18n="Explanations">Explanations</legend>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="explanations" value="folded">
+                  <span data-i18n="On hover">On hover</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="explanations" value="always">
+                  <span data-i18n="Always show">Always show</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="settings-field">
+              <legend data-i18n="Custom themes">Custom themes</legend>
+              <p class="settings-hint">Colours only, saved as JSON. Contrast is
+                checked before a theme can be saved.</p>
+              <div id="custom-theme-list" class="custom-theme-list"></div>
+              <div class="settings-options">
+                <button type="button" class="btn btn-ghost btn-sm"
+                        data-theme-action="create" data-i18n="New theme">New theme</button>
+                <button type="button" class="btn btn-ghost btn-sm"
+                        data-theme-action="import" data-i18n="Import">Import</button>
+                <input type="file" id="custom-theme-file" accept="application/json,.json"
+                       aria-label="Choose a theme file to import" hidden>
+              </div>
+              <p id="custom-theme-report" class="settings-hint custom-theme-report"
+                 role="status" aria-live="polite"></p>
+            </fieldset>
+
+            <div id="custom-theme-editor" class="custom-theme-editor" hidden>
+              <div class="custom-theme-editor-head">
+                <span id="custom-theme-draft-preview" class="theme-swatch" aria-hidden="true"></span>
+                <label class="settings-field">
+                  <span class="custom-theme-name-label" data-i18n="Theme name">Theme name</span>
+                  <input type="text" id="custom-theme-name" maxlength="48"
+                         class="custom-theme-name">
+                </label>
+              </div>
+              <div id="custom-theme-fields" class="custom-theme-fields"></div>
+              <div id="custom-theme-picker" class="custom-theme-picker" role="dialog"
+                   aria-label="Choose a colour" hidden>
+                <div class="custom-theme-picker-head">
+                  <span id="custom-theme-picker-preview" class="custom-theme-picker-preview" aria-hidden="true"></span>
+                  <span class="custom-theme-picker-title">Colour for <b id="custom-theme-picker-token"></b></span>
+                  <button type="button" class="close-modal custom-theme-picker-close"
+                          data-theme-picker-close data-panel-close aria-label="Close colour picker">&times;</button>
+                </div>
+                <label class="custom-theme-picker-row">
+                  <span data-i18n="Hue">Hue</span>
+                  <input type="range" id="custom-theme-picker-hue" class="custom-theme-picker-hue"
+                         data-theme-picker-slider min="0" max="360" step="1" value="0">
+                </label>
+                <label class="custom-theme-picker-row">
+                  <span data-i18n="Saturation">Saturation</span>
+                  <input type="range" id="custom-theme-picker-saturation"
+                         data-theme-picker-slider min="0" max="100" step="1" value="0">
+                </label>
+                <label class="custom-theme-picker-row">
+                  <span data-i18n="Lightness">Lightness</span>
+                  <input type="range" id="custom-theme-picker-lightness"
+                         data-theme-picker-slider min="0" max="100" step="1" value="0">
+                </label>
+                <div id="custom-theme-picker-presets" class="custom-theme-picker-presets"
+                     role="group" aria-label="Preset colours"></div>
+                <div class="custom-theme-picker-foot">
+                  <input type="text" id="custom-theme-picker-hex" class="custom-theme-hex"
+                         maxlength="7" spellcheck="false" placeholder="#rrggbb" aria-label="Hex value">
+                  <button type="button" class="btn btn-ghost btn-sm" data-theme-picker-system
+                          title="Your system's colour dialog" data-i18n="System picker">System picker</button>
+                </div>
+              </div>
+              <div class="settings-options">
+                <button type="button" class="btn btn-primary btn-sm"
+                        data-theme-action="apply" data-i18n="Apply theme">Apply theme</button>
+                <button type="button" class="btn btn-ghost btn-sm"
+                        data-theme-action="cancel" data-i18n="Cancel preview">Cancel preview</button>
+                <button type="button" class="btn btn-ghost btn-sm"
+                        data-theme-action="reset-draft" data-i18n="Reset draft">Reset draft</button>
+                <button type="button" class="btn btn-ghost btn-sm"
+                        data-theme-action="export" data-i18n="Export">Export</button>
+              </div>
+            </div>
+
+            <button type="button" class="btn btn-ghost btn-sm"
+                    data-settings-reset-section="appearance" data-i18n="Restore appearance defaults">
+              Restore appearance defaults
+            </button>
+          </section>
+
+          <section id="settings-panel-accessibility" class="app-settings-panel"
+                   data-settings-panel="accessibility"
+                   aria-labelledby="settings-heading-accessibility" hidden>
+            <h3 id="settings-heading-accessibility" data-i18n="Accessibility">Accessibility</h3>
+
+            <fieldset class="settings-field">
+              <legend data-i18n="Text size">Text size</legend>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="text-scale" value="1"><span>100%</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="text-scale" value="1.1"><span>110%</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="text-scale" value="1.25"><span>125%</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="settings-field">
+              <legend data-i18n="Motion">Motion</legend>
+              <p class="settings-hint" data-i18n="Your system&#x27;s reduced-motion setting always wins.">Your system's reduced-motion setting always wins.</p>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="ui-motion" value="system">
+                  <span data-i18n="Follow system">Follow system</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="ui-motion" value="reduced">
+                  <span data-i18n="Reduced">Reduced</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <button type="button" class="btn btn-ghost btn-sm"
+                    data-settings-reset-section="accessibility" data-i18n="Restore accessibility defaults">
+              Restore accessibility defaults
+            </button>
+          </section>
+
+          <section id="settings-panel-workspace" class="app-settings-panel"
+                   data-settings-panel="workspace"
+                   aria-labelledby="settings-heading-workspace" hidden>
+            <h3 id="settings-heading-workspace" data-i18n="Workspace &amp; layout">Workspace &amp; layout</h3>
+
+            <fieldset class="settings-field">
+              <legend data-i18n="Startup destination">Startup destination</legend>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="startup" value="library"><span data-i18n="Library">Library</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="startup" value="create"><span data-i18n="Create">Create</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="startup" value="resume"><span data-i18n="Resume last">Resume last</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="settings-field">
+              <legend data-i18n="Tools shown">Tools shown</legend>
+              <p class="settings-hint">Essentials tucks the specialist labs and
+                analytical maps behind <em>More</em>. Every map is still made.</p>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="surface" value="essentials"><span data-i18n="Essentials">Essentials</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="surface" value="everything"><span data-i18n="Everything">Everything</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="settings-field">
+              <legend data-i18n="Remember the section in each destination">Remember the section in each destination</legend>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="remember-tabs" value="on"><span data-i18n="On">On</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="remember-tabs" value="off"><span data-i18n="Off">Off</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="settings-field">
+              <legend data-i18n="Panel arrangement">Panel arrangement</legend>
+              <p class="settings-hint" id="settings-layout-summary" data-keep-note></p>
+              <div class="settings-options">
+                <button type="button" class="btn btn-ghost btn-sm"
+                        data-settings-layout="open" data-i18n="Open Layout">Open Layout</button>
+                <button type="button" class="btn btn-ghost btn-sm"
+                        data-settings-layout="show-everything" data-i18n="Show all panels">Show all panels</button>
+                <button type="button" class="btn btn-ghost btn-sm"
+                        data-settings-layout="expand-panels" data-i18n="Expand default panels">Expand default panels</button>
+              </div>
+            </fieldset>
+
+            <button type="button" class="btn btn-ghost btn-sm"
+                    data-settings-reset-section="workspace" data-i18n="Restore workspace defaults">
+              Restore workspace defaults
+            </button>
+          </section>
+
+          <section id="settings-panel-creation" class="app-settings-panel"
+                   data-settings-panel="creation"
+                   aria-labelledby="settings-heading-creation" hidden>
+            <h3 id="settings-heading-creation" data-i18n="Creation defaults">Creation defaults</h3>
+            <!-- These are the controls Create already owns, shown here rather
+                 than copied. Editing either surface moves the same record. -->
+            <p class="settings-hint app-settings-callout" data-keep-note>
+              Defaults for new generation runs; built worlds are never changed.
+            </p>
+
+            <fieldset class="settings-field">
+              <legend>First build</legend>
+              <p class="settings-hint">A coarser world can be rebuilt finer later.</p>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <span data-i18n="Simulation detail">Simulation detail</span>
+                  <select name="gen-tier">
+                    <option value="sketch" data-i18n="Sketch — quarter resolution">Sketch — quarter resolution</option>
+                    <option value="quick" data-i18n="Quick — half resolution">Quick — half resolution</option>
+                    <option value="full" selected data-i18n="Full — production grid">Full — production grid</option>
+                  </select>
+                </label>
+                <label class="settings-option">
+                  <input type="checkbox" name="gen-atlas"><span>Illustrated atlas</span>
+                </label>
+              </div>
+              <p class="settings-hint" id="settings-generation-cost" data-keep-note></p>
+            </fieldset>
+
+            <fieldset class="settings-field">
+              <legend data-i18n="Atlas plates">Atlas plates</legend>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="checkbox" name="gen-atlas-world"><span>World plate</span>
+                </label>
+                <label class="settings-option">
+                  <input type="checkbox" name="gen-atlas-continents"><span>Continents</span>
+                </label>
+                <label class="settings-option">
+                  <input type="checkbox" name="gen-atlas-regions"><span data-i18n="Regions">Regions</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="settings-field">
+              <legend data-i18n="Atlas lettering">Atlas lettering</legend>
+              <select name="gen-atlas-label-output" aria-label="Atlas lettering" data-i18n-attrs="aria-label">
+                <option value="named" data-i18n="Labeled only">Labeled only</option>
+                <option value="unlabelled" data-i18n="No labels">No labels</option>
+                <option value="both" data-i18n="Both versions · recommended">Both versions · recommended</option>
+              </select>
+            </fieldset>
+            <fieldset class="settings-field">
+              <legend>World atlas formats</legend>
+              <select name="gen-atlas-world-format" aria-label="World atlas formats">
+                <option value="projected">Current map projection</option>
+                <option value="rectangular">Stretched rectangle</option>
+                <option value="both">Both world formats</option>
+              </select>
+            </fieldset>
+
+            <fieldset class="settings-field" id="settings-gpu">
+              <legend data-i18n="GPU acceleration">GPU acceleration</legend>
+              <select id="settings-gpu-backend" aria-label="GPU acceleration" data-i18n-attrs="aria-label" aria-describedby="settings-gpu-note" disabled>
+                <option value="cpu" data-i18n="CPU · reproducible default">CPU · reproducible default</option>
+                <option value="metal" data-i18n="Metal · experimental">Metal · experimental</option>
+              </select>
+              <p class="settings-hint" id="settings-gpu-note" data-keep-note>CPU is the default. Checking this computer's acceleration…</p>
+            </fieldset>
+
+            <fieldset class="settings-field" id="settings-memory">
+              <legend data-i18n="Memory for atlas plates">Memory for atlas plates</legend>
+              <label class="settings-option">
+                <span data-i18n="Allowance">Allowance</span>
+                <select id="settings-memory-allowance"
+                        aria-describedby="settings-memory-note"></select>
+              </label>
+              <p class="settings-hint" id="settings-memory-note" data-keep-note></p>
+            </fieldset>
+
+          </section>
+
+          <section id="settings-panel-data" class="app-settings-panel"
+                   data-settings-panel="data"
+                   aria-labelledby="settings-heading-data" hidden>
+            <h3 id="settings-heading-data" data-i18n="Data &amp; privacy">Data &amp; privacy</h3>
+            <p class="settings-hint app-settings-callout" data-keep-note>
+              <strong>Your work stays on this computer.</strong> Worlds, maps,
+              lore and manuscripts never leave it. As part of the Delta programme
+              the installed app sends a usage report tied to your access code:
+              sessions, the tools and exports you use, errors, and how long work
+              takes (section 6 of the licence lists all of it). Apart from that
+              report it makes no network request of its own: nothing else is
+              checked, fetched or sent.
+            </p>
+            <div id="settings-data-paths" class="settings-paths"></div>
+            <div id="settings-data-location-actions" class="settings-options hidden">
+              <button type="button" class="btn btn-primary btn-sm"
+                      id="btn-desktop-change-data-folder" data-i18n="Change save folder">
+                Change save folder
+              </button>
+            </div>
+            <p id="settings-data-location-status" class="settings-hint"
+               role="status" aria-live="polite"></p>
+            <p class="settings-hint">Changing folders copies your worlds; the old
+              folder is kept.</p>
+            <p class="settings-hint" id="settings-data-browser-note" hidden>
+              Folder locations are shown in the installed app.
+            </p>
+
+            <details id="storage-disclosure" class="settings-field storage-disclosure">
+              <summary data-i18n="Storage and display cache">Storage and display cache</summary>
+              <p class="settings-hint" data-keep-note>Only the rebuildable display cache can be removed.</p>
+              <p id="storage-library-total" class="settings-hint" data-keep-note></p>
+              <div id="storage-breakdown" class="settings-paths"></div>
+              <p id="storage-cache-note" class="settings-hint" data-keep-note></p>
+              <div class="settings-options">
+                <button type="button" class="btn btn-ghost btn-sm"
+                        id="btn-storage-refresh" data-i18n="Measure again">Measure again</button>
+                <button type="button" class="btn btn-primary btn-sm"
+                        id="btn-storage-preview" data-i18n="Preview cache cleanup">Preview cache cleanup</button>
+                <button type="button" class="btn btn-ghost btn-sm"
+                        id="btn-storage-cleanup" disabled data-i18n="Remove display cache">Remove display cache</button>
+              </div>
+              <div id="storage-preview"></div>
+              <div class="settings-options storage-policy">
+                <label class="settings-option">
+                  <span data-i18n="Keep at most">Keep at most</span>
+                  <input type="number" id="storage-cache-max-mb" min="64"
+                         max="65536" step="64" inputmode="numeric"> <span>MB of display cache</span>
+                </label>
+                <label class="settings-option">
+                  <span data-i18n="Discard cache older than">Discard cache older than</span>
+                  <input type="number" id="storage-cache-max-age" min="1"
+                         max="3650" inputmode="numeric"> <span>days</span>
+                </label>
+                <label class="settings-option">
+                  <input type="checkbox" id="storage-auto-evict" checked>
+                  <span data-i18n="Trim automatically when the limit is passed">Trim automatically when the limit is passed</span>
+                </label>
+                <label class="settings-option">
+                  <input type="checkbox" id="storage-backups-include-cache">
+                  <span data-i18n="Include display cache in project backups">Include display cache in project backups</span>
+                </label>
+                <button type="button" class="btn btn-ghost btn-sm"
+                        id="btn-storage-save-policy" data-i18n="Save retention preference">Save retention preference</button>
+              </div>
+              <p id="storage-status" class="settings-hint" role="status"
+                 aria-live="polite"></p>
+            </details>
+
+            <fieldset class="settings-field">
+              <legend data-i18n="Undo history between sessions">Undo history between sessions</legend>
+              <p class="settings-hint">Kept in this browser profile, so Undo
+                survives a restart.</p>
+              <p id="undo-history-usage" class="settings-hint" role="status"
+                 aria-live="polite"></p>
+              <div class="settings-options">
+                <button type="button" class="btn btn-ghost btn-sm"
+                        id="btn-clear-undo-history" data-i18n="Clear undo history">Clear undo history</button>
+              </div>
+            </fieldset>
+
+            <fieldset class="settings-field">
+              <legend data-i18n="Optional local diagnostics">Optional local diagnostics</legend>
+              <p class="settings-hint"><strong>Off by default.</strong> Up to 500
+                events for 14 days in this browser: control IDs, timings, job
+                states and error types. Never names, seeds, prose or paths.
+                Nothing is sent anywhere automatically.</p>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="local-diagnostics" value="off">
+                  <span data-i18n="Off">Off</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="local-diagnostics" value="on">
+                  <span data-i18n="On">On</span>
+                </label>
+              </div>
+              <div class="settings-options">
+                <button type="button" class="btn btn-primary btn-sm"
+                        data-diagnostics-action="export" data-i18n="Export local support bundle">
+                  Export local support bundle
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm"
+                        data-diagnostics-action="delete" data-i18n="Delete recorded diagnostics">
+                  Delete recorded diagnostics
+                </button>
+              </div>
+              <p id="settings-diagnostics-summary" class="settings-hint"
+                 role="status" aria-live="polite"></p>
+            </fieldset>
+          </section>
+
+          <section id="settings-panel-updates" class="app-settings-panel"
+                   data-settings-panel="updates"
+                   aria-labelledby="settings-heading-updates" hidden>
+            <h3 id="settings-heading-updates" data-i18n="Updates &amp; support">Updates &amp; support</h3>
+
+        <section id="desktop-support" class="manual-limits desktop-support hidden">
+          <div class="desktop-support-head">
+            <div>
+              <h3 data-i18n="Installed app &amp; support">Installed app &amp; support</h3>
+              <p id="desktop-build-summary">CartoVox desktop</p>
+            </div>
+            <span id="desktop-world-count" class="support-count"></span>
+          </div>
+          <div class="desktop-path-row">
+            <span data-i18n="Your worlds">Your worlds</span>
+            <code id="desktop-worlds-path"></code>
+          </div>
+          <div id="desktop-beta-row" class="desktop-path-row hidden">
+            <span>Delta tester</span>
+            <code id="desktop-beta-id"></code>
+          </div>
+          <!-- CartoVox does not poll for updates. New builds are announced and
+               shared on the Discord server, which is also where bugs are
+               handled, so the app needs no release feed of its own. -->
+          <div class="desktop-update-row">
+            <div>
+              <span class="eyebrow" data-i18n="Application updates">Application updates</span>
+              <p id="desktop-update-summary">New builds are announced on Discord.</p>
+            </div>
+            <div class="desktop-update-actions">
+              <button type="button" id="btn-desktop-updates-discord" class="btn btn-ghost btn-sm" data-i18n="Open Discord">Open Discord</button>
+            </div>
+          </div>
+          <div class="desktop-support-actions">
+            <button type="button" class="btn btn-ghost btn-sm" data-desktop-open="worlds" data-i18n="Open worlds folder">Open worlds folder</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-desktop-open="logs" data-i18n="Open logs">Open logs</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-desktop-open="data" data-i18n="Open app data">Open app data</button>
+            <button type="button" id="btn-desktop-diagnostics" class="btn btn-primary btn-sm" data-i18n="Create diagnostics">Create diagnostics</button>
+            <button type="button" id="btn-desktop-feedback" class="btn btn-ghost btn-sm" data-i18n="Report a bug on Discord">Report a bug on Discord</button>
+          </div>
+          <p class="desktop-privacy">Diagnostics hold build details and redacted
+            logs, never your worlds or writing.</p>
+          <p id="desktop-support-status" class="desktop-support-status" role="status" aria-live="polite"></p>
+        </section>
+
+            <p class="settings-hint" id="settings-updates-browser-note" hidden>
+              Folder shortcuts and app logs are in the installed app.
+            </p>
+
+            <fieldset class="settings-field">
+              <legend data-i18n="About">About</legend>
+              <dl class="settings-about" id="settings-about"></dl>
+              <button type="button" class="btn btn-ghost btn-sm"
+                      data-open-app-settings-section="releases" data-i18n="Read release notes">Read release notes</button>
+              <button type="button" class="btn btn-ghost btn-sm"
+                      data-settings-copy-app-info data-i18n="Copy app info">Copy app info</button>
+              <p class="settings-hint">Version and platform only, for a bug report.</p>
+            </fieldset>
+
+            <!-- The terms a tester accepted before the app would start. An
+                 agreement nobody can re-read is not much of an agreement, so
+                 both documents stay one click away, served from the build's
+                 own files by GET /api/legal. -->
+            <fieldset class="settings-field">
+              <legend data-i18n="Licence">Licence</legend>
+              <p class="settings-hint" id="legal-summary">
+                Loading the licence terms for this build…</p>
+              <div class="settings-options">
+                <button type="button" id="btn-view-eula"
+                        class="btn btn-ghost btn-sm" data-i18n="Read the licence">Read the licence</button>
+                <button type="button" id="btn-view-third-party"
+                        class="btn btn-ghost btn-sm" data-i18n="Third-party notices">Third-party notices</button>
+              </div>
+              <p class="settings-hint">CartoVox is proprietary software.
+                You may publish and sell the worlds, maps, and writing you
+                create with it; you may not copy, share, resell, or
+                redistribute the application itself.</p>
+            </fieldset>
+          </section>
+
+          <section class="app-settings-panel"
+                   data-settings-panel="legal"
+                   aria-labelledby="settings-heading-legal" hidden>
+            <div class="legal-head">
+              <h3 id="settings-heading-legal" data-i18n="Licence">Licence</h3>
+              <div class="settings-options">
+                <button type="button" id="legal-switch-eula"
+                        class="btn btn-ghost btn-sm" data-i18n="Licence">Licence</button>
+                <button type="button" id="legal-switch-third-party"
+                        class="btn btn-ghost btn-sm" data-i18n="Third-party notices">Third-party notices</button>
+                <button type="button" id="legal-close"
+                        class="btn btn-ghost btn-sm" data-i18n="Back to Updates &amp; support">Back to Updates &amp; support</button>
+              </div>
+            </div>
+            <p class="settings-hint" id="legal-document-meta"
+               role="status" aria-live="polite"></p>
+            <pre id="legal-document-text" class="legal-text" tabindex="0"
+                 aria-labelledby="settings-heading-legal">Loading…</pre>
+          </section>
+
+          <section id="settings-panel-releases" class="app-settings-panel"
+                   data-settings-panel="releases"
+                   aria-labelledby="settings-heading-releases" hidden>
+            <h3 id="settings-heading-releases" data-i18n="Release notes">Release notes</h3>
+            <div class="release-notes-toolbar">
+              <label for="release-notes-version" data-i18n="Version">Version</label>
+              <select id="release-notes-version" disabled>
+                <option>Loading versions…</option>
+              </select>
+              <div class="settings-options">
+                <button type="button" id="release-notes-newer"
+                        class="btn btn-ghost btn-sm" disabled data-i18n="Newer">Newer</button>
+                <button type="button" id="release-notes-older"
+                        class="btn btn-ghost btn-sm" disabled data-i18n="Older">Older</button>
+              </div>
+            </div>
+            <p id="release-notes-status" class="settings-hint"
+               role="status" aria-live="polite"></p>
+            <article id="release-notes-article" class="release-notes-article"
+                     aria-labelledby="release-notes-title" hidden>
+              <p id="release-notes-meta" class="release-notes-meta"></p>
+              <h4 id="release-notes-title"></h4>
+              <div id="release-notes-body" class="release-notes-body"></div>
+            </article>
+          </section>
+        </div>
+      </div>
+
+      <footer class="app-settings-foot">
+        <span id="app-settings-status" class="app-settings-status"
+              role="status" aria-live="polite" data-panel-status data-i18n="Saved automatically">Saved automatically</span>
+        <button type="button" class="btn btn-ghost btn-sm" data-settings-reset-all data-i18n="Reset all app settings">
+          Reset all app settings
+        </button>
+      </footer>
+    </aside>
