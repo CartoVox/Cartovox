@@ -11,7 +11,7 @@ pytestmark=pytest.mark.e2e
 
 
 def start(atlas_page,tmp_path,locked=False):
-    values=[item(id='source',name='Source style',kind='rectangle',x=20,y=20,size=8,fill='#aa3311',stroke='#223344',width=3,dash='dashed',opacity=.4,shadow=.7,shadow_blur=1,shadow_x=1,shadow_y=2,shadow_color='#123456',blend='erase'),item(id='a',name='Target one',kind='rectangle',x=40,y=45,size=8,group='room',group_names=['Dining room'],texture='art-1',masks=[dict(mode='erase',points=[[0,0]],width=.2,feather=0,opacity=.5)]),item(id='b',name='Target two',kind='art',asset='art-1',x=60,y=50,size=6,group='room',group_names=['Dining room'],locked=locked)]
+    values=[item(id='source',name='Source style',kind='rectangle',x=20,y=20,size=8,fill='#aa3311',stroke='#223344',width=3,dash='dashed',cap='square',join='bevel',opacity=.4,shadow=.7,shadow_blur=1,shadow_x=1,shadow_y=2,shadow_color='#123456',blend='erase'),item(id='a',name='Target one',kind='rectangle',x=40,y=45,size=8,group='room',group_names=['Dining room'],texture='art-1',masks=[dict(mode='erase',points=[[0,0]],width=.2,feather=0,opacity=.5)]),item(id='b',name='Target two',kind='art',asset='art-1',x=60,y=50,size=6,group='room',group_names=['Dining room'],locked=locked)]
     page,_=setup(atlas_page,tmp_path,values,'square')
     (reveal(page,'#btn-style-copy') or page.get_by_role('button',name='Copy active object style',exact=True).click())
     reveal(page,'#render-object-list')
@@ -35,7 +35,7 @@ def test_preview_apply_undo_save_backup_reload(atlas_page,tmp_path):
     assert read_recipe(page,tmp_path,'preview.json')['objects']==original
     apply(page);status(page,'Style applied to 2 objects')
     applied=read_recipe(page,tmp_path,'applied.json')
-    fields=['fill','stroke','width','dash','opacity','blur','shadow','shadow_blur','shadow_x','shadow_y','shadow_color']
+    fields=['fill','stroke','width','dash','cap','join','opacity','blur','shadow','shadow_blur','shadow_x','shadow_y','shadow_color']
     assert applied['objects'][0]==original[0]
     for before,after in zip(original[1:],applied['objects'][1:]):
         assert after=={**before,**{key:original[0][key] for key in fields}}
@@ -148,7 +148,7 @@ def test_a_saved_style_survives_a_reload_and_restyles_through_the_same_preview(a
     expect(page.locator('#render-style-preview-status')).to_contain_text('2 of 2')
     apply(page);status(page,'Style applied to 2 objects')
     applied=read_recipe(page,tmp_path,'applied-saved.json')
-    fields=['fill','stroke','width','dash','opacity','blur','shadow','shadow_blur','shadow_x','shadow_y','shadow_color']
+    fields=['fill','stroke','width','dash','cap','join','opacity','blur','shadow','shadow_blur','shadow_x','shadow_y','shadow_color']
     for before,after in zip(original[1:],applied['objects'][1:]):
         assert after=={**before,**{key:original[0][key] for key in fields}}
     # One Undo, like any other paste.

@@ -17,7 +17,8 @@ NODE = shutil.which("node")
 def values(**changes):
     base = {'stroke': '#2F4858', 'fill': 'none', 'width': 2.5, 'dash': 'dashed',
             'opacity': 0.8, 'blur': 0, 'shadow': 0.3, 'shadow_blur': 4,
-            'shadow_x': 2, 'shadow_y': 3, 'shadow_color': '#101010', 'blend': 'multiply'}
+            'shadow_x': 2, 'shadow_y': 3, 'shadow_color': '#101010', 'blend': 'multiply',
+            'cap': 'square', 'join': 'bevel'}
     base.update(changes)
     return base
 
@@ -62,6 +63,7 @@ def test_save_list_rename_trash_restore_and_remove(library):
 @pytest.mark.parametrize('bad', [
     {'stroke': 'red'}, {'width': 0}, {'width': 41}, {'opacity': True}, {'dash': 'wavy'},
     {'blend': 'overlay'}, {'shadow_x': 31}, {'fill': '#12345'},
+    {'cap': 'triangle'}, {'join': 'sharp'},
 ])
 def test_a_value_a_map_would_refuse_is_refused_here(library, bad):
     with pytest.raises(ValueError):
@@ -70,12 +72,50 @@ def test_a_value_a_map_would_refuse_is_refused_here(library, bad):
 
 
 def test_a_style_carries_appearance_only(library):
-    with pytest.raises(ValueError, match='twelve'):
+    with pytest.raises(ValueError, match='exactly'):
         lib.create('Placed', {**values(), 'x': 10})
-    with pytest.raises(ValueError, match='twelve'):
+    with pytest.raises(ValueError, match='exactly'):
         lib.create('Partial', {k: v for k, v in values().items() if k != 'blend'})
     with pytest.raises(ValueError, match='Style name'):
         lib.create('  ', values())
+
+
+def test_line_geometry_roundtrips_and_old_library_files_remain_readable(library):
+    saved = lib.create('Square and bevel', values())
+    assert saved['version'] == 2
+    assert lib.listing()['entries'][0]['values']['cap'] == 'square'
+    exported = lib.export_document()
+    assert exported['version'] == 2
+    added = lib.import_document(exported)[0]
+    assert added['values'] == saved['values']
+
+    path = library / f"{saved['id']}.json"
+    legacy = {**saved, 'version': 1,
+              'values': {key: saved['values'][key] for key in lib.LEGACY_STYLE_FIELDS}}
+    path.write_text(json.dumps(legacy), encoding='utf-8')
+    original = path.read_bytes()
+    restored = next(row for row in lib.listing()['entries'] if row['id'] == saved['id'])
+    assert (restored['values']['cap'], restored['values']['join']) == ('auto', 'round')
+    assert path.read_bytes() == original, 'listing must not rewrite old library files'
+    old_export = {'format': lib.EXPORT_FORMAT, 'version': 1,
+                  'styles': [{'name': 'Legacy', 'tags': '', 'values': legacy['values']}]}
+    old_import = lib.import_document(old_export)[0]
+    assert (old_import['values']['cap'], old_import['values']['join']) == ('auto', 'round')
+    updated = lib.update({'id': saved['id'], 'revision': 1, 'action': 'metadata',
+                          'name': 'Legacy renamed'})['entry']
+    assert updated['version'] == 2
+    assert next(row for row in lib.listing()['entries'] if row['id'] == saved['id']) == updated
+
+
+def test_current_styles_cannot_silently_drop_line_geometry(library):
+    saved = lib.create('Current', values())
+    path = library / f"{saved['id']}.json"
+    saved['values'].pop('cap')
+    path.write_text(json.dumps(saved), encoding='utf-8')
+    assert lib.listing()['damaged'] == [saved['id']]
+    with pytest.raises(ValueError, match='exactly'):
+        lib.import_document({'format': lib.EXPORT_FORMAT, 'version': 2,
+                             'styles': [{'name': 'Incomplete', 'tags': '', 'values': saved['values']}]})
 
 
 def test_stale_edits_conflict_and_unknown_ids_are_refused(library):

@@ -26,9 +26,11 @@ from .paths import data_root
 
 #: The appearance values a style carries, and nothing about identity,
 #: position, grouping or artwork. `web/render-object-style.js` FIELDS names
-#: the same twelve, and a test keeps the two lists equal.
-STYLE_FIELDS = ('stroke', 'fill', 'width', 'dash', 'opacity', 'blur', 'shadow',
+#: the same fields, and a test keeps the two lists equal.
+LEGACY_STYLE_FIELDS = ('stroke', 'fill', 'width', 'dash', 'opacity', 'blur', 'shadow',
                 'shadow_blur', 'shadow_x', 'shadow_y', 'shadow_color', 'blend')
+STYLE_FIELDS = (*LEGACY_STYLE_FIELDS, 'cap', 'join')
+VERSION = 2
 FORMAT = 'cartovox-style-preset'
 EXPORT_FORMAT = 'cartovox-style-presets'
 MAX_ENTRIES = 500
@@ -51,10 +53,12 @@ def text(value, limit, label, empty=False):
     return value.strip()
 
 
-def clean_values(raw):
-    """Twelve appearance values, checked by the map-object rules themselves."""
-    if not isinstance(raw, dict) or set(raw) != set(STYLE_FIELDS):
-        raise ValueError('A saved style needs exactly the twelve artwork style values')
+def clean_values(raw, *, version=VERSION):
+    """Appearance values checked by map-object rules; old styles use old defaults."""
+    fields = LEGACY_STYLE_FIELDS if version == 1 else STYLE_FIELDS
+    if not isinstance(raw, dict) or set(raw) != set(fields):
+        raise ValueError('A saved style needs exactly the artwork style values '
+                         '(including Line ends and Corners in version 2)')
     item = clean_object({'id': 'style_probe', **raw}, set(), None)
     return {key: item[key] for key in STYLE_FIELDS}
 
@@ -84,7 +88,7 @@ def _entry(path):
     value = json.loads(path.read_text(encoding='utf-8'))
     if (not isinstance(value, dict) or set(value) != ENTRY_KEYS
             or value['format'] != FORMAT or type(value['version']) is not int
-            or value['version'] != 1 or value['id'] != path.stem):
+            or value['version'] not in (1, VERSION) or value['id'] != path.stem):
         raise ValueError('Damaged saved style')
     text(value['name'], 80, 'Name')
     text(value['tags'], 160, 'Tags', True)
@@ -92,7 +96,10 @@ def _entry(path):
             or type(value['trashed']) is not bool
             or type(value['created_at']) is not int or value['created_at'] < 0):
         raise ValueError('Damaged saved style revision')
-    value['values'] = clean_values(value['values'])
+    value['values'] = clean_values(value['values'], version=value['version'])
+    # Reading a legacy style changes no file. A subsequent metadata edit or
+    # export writes the complete current schema, retaining its former defaults.
+    value['version'] = VERSION
     return value
 
 
@@ -122,7 +129,7 @@ def listing():
 
 
 def _new_entry(name, values, tags):
-    return {'format': FORMAT, 'version': 1, 'id': 'style_' + uuid.uuid4().hex,
+    return {'format': FORMAT, 'version': VERSION, 'id': 'style_' + uuid.uuid4().hex,
             'revision': 1, 'name': text(name, 80, 'Style name'),
             'tags': text(tags, 160, 'Tags', True), 'created_at': int(time.time()),
             'trashed': False, 'values': clean_values(values)}
@@ -148,7 +155,7 @@ def export_document():
     """Every saved style not in the trash, as one portable file."""
     styles = [{'name': row['name'], 'tags': row['tags'], 'values': row['values']}
               for row in listing()['entries'] if not row['trashed']]
-    return {'format': EXPORT_FORMAT, 'version': 1, 'styles': styles}
+    return {'format': EXPORT_FORMAT, 'version': VERSION, 'styles': styles}
 
 
 def import_document(raw):
@@ -160,8 +167,8 @@ def import_document(raw):
     """
     if (not isinstance(raw, dict) or set(raw) != {'format', 'version', 'styles'}
             or raw['format'] != EXPORT_FORMAT or type(raw['version']) is not int
-            or raw['version'] != 1 or not isinstance(raw['styles'], list)):
-        raise ValueError('Choose a CartoVox saved styles file (version 1)')
+            or raw['version'] not in (1, VERSION) or not isinstance(raw['styles'], list)):
+        raise ValueError('Choose a CartoVox saved styles file (version 1 or 2)')
     if not raw['styles']:
         raise ValueError('That file holds no saved styles')
     if len(json.dumps(raw)) > IMPORT_BYTES:
@@ -171,7 +178,8 @@ def import_document(raw):
         if not isinstance(style, dict) or set(style) != {'name', 'tags', 'values'}:
             raise ValueError(f'Style {index} in that file is not a saved style')
         try:
-            entries.append(_new_entry(style['name'], style['values'], style['tags']))
+            cleaned = clean_values(style['values'], version=raw['version'])
+            entries.append(_new_entry(style['name'], cleaned, style['tags']))
         except ValueError as error:
             raise ValueError(f'Style {index} in that file: {error}') from None
     return _write(entries)

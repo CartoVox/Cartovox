@@ -85,6 +85,10 @@ This note grows as the work lands.
 
 ## Authoring
 
+- **Saved artwork styles keep Line ends and Corners.** Copy and save the
+  complete line settings, then preview and apply them to other artwork.
+  Reload, undo and portable export/import retain the choices. Older style
+  files keep their Automatic ends and Round corners; new exports use version 2.
 - **Numeric imports keep the coastline you confirmed.** NPY, CSV and ASC
   heightfields and numeric height guides now carry their reviewed land/water
   mask into generation and archived rebuilds. Crop, rotation, flip and seam

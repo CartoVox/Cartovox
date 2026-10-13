@@ -22,7 +22,8 @@
       const fill=values.fill==='none'?'no fill':`fill ${values.fill}`;
       const shadow=values.shadow>0?`, shadow ${Math.round(values.shadow*100)}%`:'';
       const blend=values.blend==='normal'?'':`, ${values.blend} blend`;
-      return `Ink ${values.stroke}, ${fill}, ${values.width} px ${line}, ${Math.round(values.opacity*100)}% opacity${shadow}${blend}.`;
+      const ends=values.cap==='auto'?'automatic line ends':`${values.cap} line ends`;
+      return `Ink ${values.stroke}, ${fill}, ${values.width} px ${line}, ${Math.round(values.opacity*100)}% opacity${shadow}${blend}; ${ends}, ${values.join} corners.`;
     }
     function sync(){
       if(!node('style-library-panel'))return;
