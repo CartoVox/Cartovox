@@ -4,12 +4,22 @@ Delta V6 is the sixth Delta release, shared with invited testers on 6
 October 2026. Your Delta access code carries over. The licence is now
 version 2.3: its one addition (section 7.6) lets you share the new free
 offline reader with anyone. Everything below is new or fixed since Delta V5.
-Installers are available for Apple Silicon Macs, Windows x64 and Linux x64.
+The version-specific Delta V6 distribution policy includes Apple Silicon Macs
+and Linux x64; Windows is excluded for 0.9.7 because exact-candidate native
+qualification was unavailable. This historical exclusion does not carry to V9.
 Worlds made with Delta V5 open as they are, and Library's Update to this
 version rebuilds one with this build when you choose to, keeping the old
 copy beside it.
 
 ## Highlights
+- **Reuse lore templates.** Compendium's new-entry composer offers Character,
+  Place, Faction, Event and Magic or law prompts. Preview and explicitly append
+  a template; save custom prompts in the world's vault for reuse. Existing
+  prose, scope and entry identity remain under your control.
+- **Review wiki links before applying them.** Find matching names in a draft,
+  preview suggested links, then apply or undo the insertions before saving.
+  Ambiguous names and existing Markdown/code links stay untouched. These V6
+  features were omitted from the original notes and documented on 13 October.
 - **Choose while candidates arrive.** Passing worlds appear during seed search. Choose, compare or annotate an early match; it remains available when final ranking finishes. Reload keeps the partial shortlist and its status.
 - **Choose your interface language.** Common navigation, settings and authoring actions offer German, French, Spanish, Portuguese and Polish; authored text stays unchanged and specialist prose can remain English.
 - **Explore offline starters.** Library offers seven saved genre worlds with editable copies and no build. Each uses Sketch detail (360 × 180); reopening

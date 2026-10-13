@@ -445,6 +445,13 @@ This note grows as the work lands.
 
 ## Release tooling
 
+- **Documentation reflects the current V9 source work.** Readiness separates
+  local implementation evidence from pending release/native gates. Performance
+  retains dated measurements and points to bounded V9 results; import guidance
+  describes CRS metadata and supported authored features. The issue review and
+  reference version stamps are refreshed. Historical V6 notes now include its
+  lore templates, reviewed wiki links and version-specific platform exclusion.
+
 - **Release dependencies verify their archive hashes.** The universal Python
   3.12 lock now includes SHA-256 hashes and the release install entrypoint
   requires them. All reviewed versions and platform markers stay unchanged.
@@ -469,6 +476,12 @@ This note grows as the work lands.
   Implementing this workflow does not waive any Delta V9 gate.
 
 ## Development validation
+
+The fourteenth batch's documentation/reference gates passed 119 and 155 focused
+checks. Existing issue statuses, shipped identities and historical measurements
+are preserved; the V6 feature notes and platform policy are checked against its
+tag. See docs/DELTA-V9-FOURTEENTH-BATCH-2026-10-13.md. No current full release,
+native-device timing or installer qualification is inferred from these checks.
 
 The thirteenth batch's shared contract/settings/security gate passed 193 checks.
 Thirty-six browser cases cover divisions, provinces, projections, caching and
