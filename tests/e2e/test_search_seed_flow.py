@@ -1,0 +1,49 @@
+"""Recorded search seeds remain readable when choosing and restoring worlds."""
+import json
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.e2e
+
+
+def test_recorded_search_seed_survives_choice_repeat_history_and_reload(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_workspace('create', 'explorer')
+    if page.get_by_role('button', name='Generate a new world').is_visible():
+        page.get_by_role('button', name='Generate a new world').click()
+        page.get_by_role('button', name='Writing and world building').click()
+    page.locator('#brief-thesis').fill('Rival kingdoms and coast roads.')
+    page.locator('#create-step-candidates').click()
+    page.locator('#candidate-search-depth').select_option('24')
+    note = page.locator('#candidate-search-seed')
+    for index in range(2):
+        page.locator('#btn-roll-batch').click()
+        page.wait_for_function("""() => state.searchResult?.status === 'completed'
+          && !state.isScanning""", timeout=180_000)
+        recorded = page.evaluate('state.searchResult.search_seed')
+        assert note.inner_text() == f'Search seed: {recorded}'
+        if index == 0:
+            original = recorded
+            first = page.locator('#seed-grid .candidate-pick').first
+            chosen = first.get_attribute('data-seed')
+            first.click()
+            assert page.locator('#header-seed-input').input_value() == chosen
+            assert note.inner_text() == f'Search seed: {original}'
+        else:
+            assert recorded != original
+    page.locator('#candidate-history-panel').evaluate('(node) => node.open = true')
+    page.locator('#btn-candidate-search-previous').click()
+    assert note.inner_text() == f'Search seed: {original}'
+    atlas_page.reload()
+    atlas_page.open_workspace('create', 'explorer')
+    page.locator('#create-step-candidates').click()
+    assert note.inner_text() == f'Search seed: {original}'
+    output = Path('/tmp/cartovox-v9-tenth-search')
+    output.mkdir(exist_ok=True)
+    name = atlas_page.viewport['name']
+    page.screenshot(path=str(output / f'{name}.png'), full_page=True)
+    (output / f'{name}.json').write_text(json.dumps({
+        'viewport': name, 'initial_search_seed': original,
+        'repeat_search_seed': recorded, 'chosen_world_seed': chosen,
+        'restored_label': note.inner_text()}, indent=2))

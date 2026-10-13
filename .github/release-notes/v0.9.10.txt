@@ -304,6 +304,12 @@ This note grows as the work lands.
 
 ## Generation
 
+- **See the seed that found your shortlist.** Candidates shows the recorded
+  search seed, including fresh repeat searches and sets restored from Recent
+  searches or after reload. Choosing a world keeps its own Build seed separate.
+  Nearby variations show their parent world seed; old sets without a record
+  say so. Repeating a search also requires the same world settings, depth and
+  taste preferences.
 - **Deep Time runs in the background.** A cycle reports queued/running progress
   and reconnects after a page reload. **Cancel cycle** stops at a safe unit,
   removes incomplete outputs and keeps completed histories. Run settings stay
@@ -369,6 +375,10 @@ Omnibus exports passed 112 focused manuscript checks and three real downloads
 after typing at desktop/laptop/compact widths. Source/metadata/figure snapshot
 refusals, book order and all four format contents are covered. Native readers,
 PDF/Scrivener omnibus and a round-trip import contract remain unqualified.
+Search-seed visibility passed 28 focused controller checks and three final real
+browser journeys, covering choice, repeat search, history and reload. Empty
+variations retain the original displayed shortlist's seed; missing/invalid
+records are unavailable, and zero remains a valid recorded seed.
 
 The map-key feedback's class-filter fix passed 50 existing legend/catalog
 checks and a real Chromium pointer regression. The original redraw between

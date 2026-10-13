@@ -33,7 +33,7 @@ def _run(script):
             querySelector(){{return this.first||null;}},
           }};
         }}
-        const ids=['brief-budget','candidate-search-summary','brief-messages',
+        const ids=['brief-budget','candidate-search-summary','candidate-search-seed','brief-messages',
           'compare-grid','candidate-filter'];
         const controls=Object.fromEntries(ids.map(id=>[id,node(id)]));
         controls['brief-budget'].value='24';
@@ -625,6 +625,51 @@ def test_search_again_is_a_new_search_and_a_chosen_card_does_not_steer_the_next(
     assert result['kept'] == [[60613, 60613, 60613], [900001, 900001, 60613],
                               [900002, 900002, 60613], [60613, 60613, 60613],
                               [777, 777, 777], [900003, 900003, 777]]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_shortlist_seed_follows_recorded_results_history_and_variation_kind():
+    workspace_module = (WEB / 'candidate-workspace.js').as_posix()
+    result = _run(f"""
+      const workspace=require({json.dumps(workspace_module)});
+      const state={{candidateWorlds:[],candidateCuration:{{}},compareSeeds:new Set()}};
+      const controller=candidateResults.create({{document,state,elements,escapeHtml}});
+      const history=workspace.create({{document,state,renderCandidates:()=>controller.render()}});
+      controller.init();const note=controls['candidate-search-seed'];
+      const initial={{hidden:note.hidden,text:note.textContent}};
+      state.candidateWorlds=[{{seed:99}}];state.searchResult={{search_seed:0,field_seed:777}};
+      controller.render();history.checkpoint();const zero=note.textContent;
+      history.beginSearch({{kind:'matches'}});
+      state.searchResult={{search_seed:1234,field_seed:777}};
+      state.candidateSelected=99;elements.headerSeedInput.value='99';
+      controller.render();history.checkpoint();const chosen=note.textContent;
+      history.restoreSearch('1');const restored=note.textContent;
+      state.candidateView='variations';state.candidateVariations=[{{seed:99,choice_id:101}}];
+      state.variationResult={{variation_kind:'neighbour',parent_seed:99,search_seed:99}};
+      controller.render();const parent={{text:note.textContent,title:note.title}};
+      state.candidateVariations=[];controller.render();const emptyVariations=note.textContent;
+      state.candidateVariations=[{{seed:99,choice_id:101}}];
+      state.variationResult={{search_seed:'42'}};controller.render();const legacyMore=note.textContent;
+      state.candidateView='matches';const invalid=[];
+      for(const seed of [undefined,null,'',true,[],1.2,'<script>bad()</script>',Infinity]) {{
+        state.searchResult={{search_seed:seed,field_seed:123}};controller.render();invalid.push(note.textContent);
+      }}
+      state.searchResult=null;controller.render();const legacyNoMetadata=note.textContent;
+      state.candidateWorlds=[];controller.render();
+      process.stdout.write(JSON.stringify({{initial,zero,chosen,restored,parent,emptyVariations,
+        legacyNoMetadata,legacyMore,invalid,
+        cleared:{{hidden:note.hidden,text:note.textContent}}}}));
+    """)
+    assert result['initial'] == result['cleared'] == {'hidden': True, 'text': ''}
+    assert result['zero'] == result['restored'] == 'Search seed: 0'
+    assert result['chosen'] == 'Search seed: 1234'
+    assert result['parent'] == {
+        'text': 'Parent world seed: 99',
+        'title': 'Nearby variations keep this world seed and use their own recorded settings.'}
+    assert result['legacyMore'] == 'Search seed: 42'
+    assert result['emptyVariations'] == 'Search seed: 0'
+    assert result['legacyNoMetadata'] == 'Search seed not recorded for this shortlist.'
+    assert result['invalid'] == ['Search seed not recorded for this shortlist.'] * 8
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
