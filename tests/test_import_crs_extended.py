@@ -141,3 +141,29 @@ def test_mercator_geotiff_refuses_unimplemented_standard_parallel_or_origin(para
 def test_mercator_wkt_refuses_unimplemented_standard_parallel_or_origin(wkt):
     with pytest.raises(crs.CRSError, match='standard-parallel|origin'):
         crs.from_wkt(wkt)
+
+
+@pytest.mark.parametrize("method_code", [9801,9803,1051,9826])
+def test_named_lcc2sp_cannot_override_explicit_unsupported_method(method_code):
+    # An ordinary name must not erase Belgian/Michigan/1SP/west-oriented math.
+    wkt=GDAL_LAMBERT_93.rsplit(',AUTHORITY["EPSG","2154"]',1)[0]+']'
+    wkt=wkt.replace('PROJECTION["Lambert_Conformal_Conic_2SP"]',
+                    f'PROJECTION["Lambert_Conformal_Conic_2SP",AUTHORITY["EPSG","{method_code}"]]')
+    with pytest.raises(crs.CRSError,match='EPSG:9802'):
+        crs.from_wkt(wkt)
+
+
+@pytest.mark.parametrize("parameter", ['scale_factor','Scale factor at natural origin','Ellipsoid scaling factor'])
+def test_lcc2sp_refuses_additional_unimplemented_scale_parameter(parameter):
+    wkt=GDAL_LAMBERT_93.rsplit(',AUTHORITY["EPSG","2154"]',1)[0]+']'
+    wkt=wkt.replace('PARAMETER["standard_parallel_1",49]',
+                    f'PARAMETER["standard_parallel_1",49],PARAMETER["{parameter}",1.2]')
+    with pytest.raises(crs.CRSError,match='scale parameters'):
+        crs.from_wkt(wkt)
+
+
+@pytest.mark.parametrize("scale_key",[3092,3093])
+def test_geotiff_lcc2sp_refuses_unimplemented_scale_parameters(scale_key):
+    params={3084:3,3085:46.5,3078:49,3079:44,3086:700000,3087:6600000,scale_key:1.2}
+    with pytest.raises(crs.CRSError,match='scale parameters'):
+        crs.from_geokeys(_user_tags(params,8))

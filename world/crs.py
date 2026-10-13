@@ -930,6 +930,10 @@ def _projected_from_wkt(node: _Node, label: str) -> CRS:
                    false_northing=_parameter(parameters, "false_northing", 0.0), **common)
     if method in ("lambertconformalconic2sp", "lambertconicconformal2sp", "lambertconformalconic") or method_id == ("EPSG", "9802"):
         base_crs = need_ellipsoid()
+        if method_id is not None and method_id != ("EPSG", "9802"):
+            raise CRSError(label, "declares a Lambert method other than supported EPSG:9802")
+        if any("scale" in name or "scaling" in name for name in parameters):
+            raise CRSError(label, "uses Lambert scale parameters that are not supported yet")
         required = {key: _parameter(parameters, key) for key in ("lon0", "lat0", "lat1", "lat2")}
         if any(value is None for value in required.values()):
             raise CRSError(label, "does not say both standard parallels and its origin")
@@ -1173,6 +1177,8 @@ def _user_projected(keys: Mapping[int, Any], citation: str) -> CRS:
                        false_easting=float(keys.get(3082, 0)) * linear,
                        false_northing=float(keys.get(3083, 0)) * linear,
                        unit=linear, unit_name=unit_name, **common)
+        if 3092 in keys or 3093 in keys:
+            raise CRSError(label, "uses Lambert scale parameters that are not supported yet")
         result = CRS(name=label, kind=LAMBERT_CONFORMAL_CONIC,
                      lon0=required(3084), lat0=required(3085),
                      lat1=required(3078), lat2=required(3079),

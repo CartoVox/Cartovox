@@ -17,7 +17,8 @@ This note grows as the work lands.
   legacy CRS, shapefile PRJ and GeoTIFF metadata can name EPSG:2154 or EPSG:3395.
   Explicit Lambert 2SP and Mercator A parameters also work, including declared
   units. Unsupported Mercator variants explain the limit instead of ignoring
-  parameters. Datum-shift warnings and the existing unsupported-GeoTIFF fallback
+  parameters. Lambert method/scale declarations are also checked rather than
+  silently treated as ordinary 2SP. Datum-shift warnings and the existing unsupported-GeoTIFF fallback
   remain; no extra runtime library is required.
 
 - **Style individual landmarks in Render Studio.** Choose a saved wonder,
@@ -497,6 +498,11 @@ This note grows as the work lands.
   Implementing this workflow does not waive any Delta V9 gate.
 
 ## Development validation
+
+Final fourteenth-batch import checks pass 124 tests after nine Lambert metadata
+refusal regressions. Shared source/option/endpoint/feature/documentation checks
+pass 69 tests, and generated contracts remain current. Evidence groups overlap;
+full-suite and native release qualification remain pending.
 
 The fourteenth batch's regional-art gate passed 41 focused tests, including
 polar/seam branch identity, reread pixel equality and stale-cache view/export
