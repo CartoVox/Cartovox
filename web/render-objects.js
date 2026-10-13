@@ -3801,6 +3801,24 @@
           draw();
         });
       }
+      listen('btn-boolean-shapes', 'click', () => {
+        const values=chosen();
+        try {
+          if(values.some(item=>locked(item)||!visible(item)))throw Error('Choose visible, unlocked polygons.');
+          const ids=new Set(values.map(item=>item.id));
+          if((studio.appearance.structure_links||[]).some(link=>link.members.some(member=>ids.has(member.id))))throw Error('Unlink these polygons from their structure before combining them.');
+          const operation=node('render-boolean-op').value,result=curves.booleanObjects(values,operation,canvasHeight());
+          if(objects().length-values.length+result.length>MAX_OBJECTS)throw Error('Boolean result exceeds the object limit.');
+          const at=objects().findIndex(item=>ids.has(item.id));
+          result.forEach(item=>{item.id=crypto.randomUUID();});
+          if(change(()=>{
+            const remaining=objects().filter(item=>!ids.has(item.id));remaining.splice(at,0,...result);studio.appearance.objects=remaining;
+            selection.clear();result.forEach(item=>selection.add(item.id));selected=result[0]?.id||'';
+          },'Boolean '+operation)){
+            fields();draw();node('render-curve-status').textContent=`${operation}: ${result.length} polygon part(s). Undo restores the originals.`;
+          }
+        }catch(error){node('render-curve-status').textContent=error.message;}
+      });
       listen('btn-mask-clear', 'click', () => {
         const item = current();
         if (!item || locked(item) || !item.masks.length) return;

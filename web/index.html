@@ -3668,6 +3668,11 @@
                       <button id="btn-curve-split" type="button" class="btn btn-ghost btn-sm">Split after anchor</button>
                       <button id="btn-curve-remove" type="button" class="text-btn">Remove anchor</button>
                     </div>
+                    <div class="render-row">
+                      <label>Boolean shape <select id="render-boolean-op"><option value="union">Union</option><option value="intersection">Intersection</option><option value="subtract">Subtract second from first</option></select></label>
+                      <button id="btn-boolean-shapes" type="button" class="btn btn-ghost btn-sm">Replace two polygons</button>
+                    </div>
+                    <p class="side-note">Select two polygon drawings. First = lower in the object list; its style is kept. Curves become straight edges (up to 128 samples). Separate parts remain separate drawings. Holes and ambiguous touching boundaries are refused.</p>
                     <p id="render-curve-status" class="side-note" role="status"></p>
                   </details>
                   <div class="btn-row">

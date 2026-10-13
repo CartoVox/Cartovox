@@ -100,6 +100,14 @@ This note grows as the work lands.
 
 ## Authoring
 
+- **Combine polygon drawings.** Select two ordinary polygons in Render Studio
+  and use **Union**, **Intersection** or **Subtract second from first**.
+  The lower drawing in the object list is first and supplies the style;
+  disconnected parts become separate drawings. Undo restores the originals,
+  and recipes, saved documents and exports keep the result. Curves become a
+  straight-edge approximation with up to 128 sampled points. Holes, unresolved
+  thin/touching boundaries, linked objects, unsupported effects and excessive
+  geometry are refused before changing your drawings.
 - **Keep a lake's basin through rebuilds.** Select a lake in the Sculptor
   and choose **Keep its basin**. Its saved footprint and immediate land rim
   retain their heights when you Apply or reopen a revision. Water supply and
@@ -172,7 +180,8 @@ This note grows as the work lands.
   frame. Link an anchor to rotate its opposite tangent while keeping that
   handle's local length; enabling the link alone leaves the curve unchanged.
   Incompatible bounds are refused. Undo, autosave and reload keep the choice,
-  while existing curves start independent. Boolean shapes remain open.
+  while existing curves start independent. Compound/hole-bearing Boolean
+  results remain open.
 - **Books check mentions of places released by a rebuild.** Checks quotes an
   exact plain-prose mention and asks whether you mean the former place or a
   replacement. Accept it or settle it in the Continuity Log. Current names,
@@ -401,6 +410,15 @@ This note grows as the work lands.
   Implementing this workflow does not waive any Delta V9 gate.
 
 ## Development validation
+
+The eleventh batch passed 237 combined focused checks, including production
+lake Apply/revision rebuilds and currency save recovery. Six final feature
+browser journeys cover lake Keep and corrected Boolean operations at desktop,
+laptop and compact widths; four Create layout checks and its shape asset check
+also passed. An independent 480-case analytical rectangle cohort confirms
+supported Boolean areas and explicit hole refusals. Adjacent upgrade/inspector/
+terrain/server checks passed 85 tests. Groups overlap and do not qualify the
+full suite or native installers. See docs/DELTA-V9-ELEVENTH-BATCH-2026-10-13.md.
 
 The supplied tester backup now reproduces the upgrade failure on the actual
 1440×720 world: two road labels and destinations disagreed with the unchanged
