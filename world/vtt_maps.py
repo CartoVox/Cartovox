@@ -82,8 +82,18 @@ def _hexes(root, size_km, bounds, options, kind):
                                minimum=50 if kind in ('foundry', 'atlas') else hex_map.MIN_HEX_PX)
     if not shape['ok'] or shape['pixels'] > MAX_PIXELS:
         raise ValueError(shape['reason'] or 'VTT maps support at most 32 million pixels; choose a smaller picture')
-    reading = hex_map.Reading(str(root), size_km, bounds, project_id=options.get('project_id', ''))
+    reading = hex_map.Reading(str(root), size_km, bounds, project_id=options.get('project_id', ''),
+                              players=bool(options.get('players')))
     image, meta = hex_map.render(str(root), size_km, bounds, reading=reading, **options)
+    # Each hex's notes name the pins the picture marks in it: on a players'
+    # copy only the ones players may see.
+    pinned = {}
+    for pin in meta.get('pins') or []:
+        if pin['name']:
+            pinned.setdefault(pin['hex'], []).append(pin['name'])
+    for cell in reading.sheet['hexes']:
+        if cell['hex'] in pinned:
+            cell['pins'] = pinned[cell['hex']]
     # Remove the renderer's paper margin so its first hex centre coincides
     # with native grid (0,0). No background shifts or guessed offsets.
     margin = shape['margin']
@@ -97,6 +107,8 @@ def _hexes(root, size_km, bounds, options, kind):
             key = 'hex:' + cell['hex']
             facts = {name: cell.get(name) for name in ('terrain', 'land_share', 'elevation_m', 'highest_m',
                      'river', 'lake', 'coast', 'realm', 'settlements', 'latitude', 'longitude')}
+            if cell.get('pins'):
+                facts['pins'] = cell['pins']
             body = '<dl>' + ''.join('<dt>' + _text(name.replace('_', ' ')) + '</dt><dd>' + _text(
                 ', '.join(value) if isinstance(value, list) else value) + '</dd>' for name, value in facts.items()) + '</dl>'
             journals.append(_journal(key, cell['hex'] + ' · ' + cell['terrain'], body))
@@ -166,7 +178,8 @@ def build(world_dir, kind, size_km=100, bounds=None, *, project_id='', reference
             def handle_endtag(self, tag):
                 if tag in ('p', 'dd', 'dt', 'li', 'h1', 'h2', 'h3'):
                     self.parts.append('\n')
-        notes = [dict(key='map', name=name, text=meta['scale_note'] + '\n\n' + meta['wall_note'])]
+        notes = [dict(key='map', name=name, text=meta['scale_note'] + '\n\n' + meta['wall_note']
+                      + ('\n\n' + meta['players_copy'] if meta.get('players_copy') else ''))]
         for journal in journals:
             parser = PlainNote(); parser.feed(journal['pages'][0]['text']['content'])
             notes.append(dict(key=journal['key'], name=journal['name'], text=''.join(parser.parts)))
@@ -199,7 +212,8 @@ def build(world_dir, kind, size_km=100, bounds=None, *, project_id='', reference
             background={'src':f'modules/{module_id}/map.png'}, grid=grid, active=False, navigation=False,
             tokenVision=False, fog={'exploration':False}, ownership={'default':0}, walls=[], lights=[],
             notes=[{**pin, 'texture':{'src':'icons/svg/book.svg'}, 'iconSize':24} for pin in pins])
-        journals.insert(0, _journal('map', name, '<p>' + _text(meta['scale_note']) + '</p><p>' + _text(meta['wall_note']) + '</p>'))
+        journals.insert(0, _journal('map', name, '<p>' + _text(meta['scale_note']) + '</p><p>' + _text(meta['wall_note']) + '</p>'
+            + ('<p>' + _text(meta['players_copy']) + '</p>' if meta.get('players_copy') else '')))
         for journal in journals:
             journal['sceneLinks'] = ['map']
         content = dict(schema=1, module=module_id, name=name, journals=journals,
@@ -216,7 +230,9 @@ def build(world_dir, kind, size_km=100, bounds=None, *, project_id='', reference
             'Retries preserve Foundry edits and add missing documents/pins. Native Foundry qualification is pending. ')
     files['README.txt'] = (name + '\n\n' + instructions + '\n\nAll map material and notes are GM-facing; '
         'review before sharing. Manuscripts and imported attachments are excluded. ' + meta['scale_note'] + ' ' +
-        meta['wall_note'] + '\nSaved arrays were read; no simulation ran.\n').encode('utf-8')
+        meta['wall_note'] + ('\n' + meta['players_copy'] + ' The hex notes leave them out too.'
+                             if meta.get('players_copy') else '') +
+        '\nSaved arrays were read; no simulation ran.\n').encode('utf-8')
     if sum(map(len, files.values())) > MAX_BYTES:
         raise ValueError('VTT bundle exceeds 64 MiB; choose a smaller picture or region')
     stream = io.BytesIO()

@@ -48,4 +48,13 @@ This note grows as the work lands.
   the hex map setup to leave them out, or **Pin names** to keep the pins
   without their names. The picture's grid information lists each pin with
   its hex number, and the hex maps in Universal VTT, Foundry and Atlas VTT
-  bundles show the pins too.
+  bundles show the pins too. Their hex notes name the pins in each hex.
+- **New: a players' copy of the hex map.** Tick **Players' copy** in the hex
+  map setup for a hex map to hand to your players. It leaves out what player
+  handouts keep from players: hotspots, the story pins and places of power
+  your active campaign has not revealed, and child-map pins you keep GM only,
+  with their names, and the hex notes of VTT bundles leave them out too. The
+  setup says what it leaves out while it is ticked. Unticked, as it starts,
+  the hex map is your own copy with every pin. Each pin in a child map's list
+  now has a **Players** box, ticked unless you untick it to keep that pin GM
+  only; a child map opened from it keeps the choice.

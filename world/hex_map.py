@@ -101,6 +101,10 @@ PIN_CATEGORIES = {"story_pins": "pin", "imported_notes": "pin", "hotspots": "hot
                   "active_volcanoes": "landmark", "hot_springs": "landmark"}
 PIN_COLOURS = {"pin": "#ef886f", "hotspot": "#f2c14e"}
 PIN_INK = (24, 20, 16)
+#: What a players' copy leaves out, as its picture's metadata and a VTT
+#: bundle's note say.
+PLAYERS_COPY = ("Players' copy: pins marked GM only, hotspots, and story pins and places of power "
+                "the active campaign has not revealed are left out.")
 
 #: Ink is drawn twice the size and reduced, in tiles this many pixels a side,
 #: so no mask the size of a 16K picture is ever held.
@@ -337,11 +341,17 @@ def _reach_range(elevation: np.ndarray, reach: int, sea_level: float = 0.0) -> n
 class Reading:
     """The hexcrawl sheet with what painting needs on top of it."""
 
-    def __init__(self, world_dir: str, size_km: float, bounds: Any = None, project_id: str = ""):
+    def __init__(self, world_dir: str, size_km: float, bounds: Any = None, project_id: str = "",
+                 players: bool = False):
         from .biomes import BIOMES
         from .manifest import read_json
 
         self.world_dir = world_dir
+        # A players' copy leaves out what player mode keeps from players:
+        # pins marked GM only, hotspots, and the story pins and places of
+        # power the active campaign has not revealed.
+        self.players = bool(players)
+        self.revealed = revealed_to_players(world_dir) if self.players else (frozenset(), frozenset())
         # A child map's hex map reads what its map draws: its own pins, and
         # when it has a fresh refinement, that refinement's ground, lakes,
         # rivers and town sites rather than the world's coarse cells.
@@ -494,9 +504,15 @@ class Reading:
             lat, lon = hexcrawl.refined_site(entry, self.sites)
             rows.append((rank, entry["name"], lat, lon, ("capital", "city", "town")[min(max(rank, 0), 2)]))
         # A place of power on land stands as a tower: the fantasy map's way of
-        # marking somewhere that is not a town but must not be missed.
-        for power in self.summary.get("places_of_power") or []:
+        # marking somewhere that is not a town but must not be missed. On a
+        # players' copy only once a campaign has revealed it, numbered as the
+        # lore layer numbers it.
+        powers = [row for row in self.summary.get("places_of_power") or [] if isinstance(row, Mapping)]
+        for index, power in enumerate(powers, 1):
             if power.get("lat") is None or not power.get("name"):
+                continue
+            if self.players and not shown_to_players("wonders", power.get("id") or f"power_{index}",
+                                                     power["lat"], power.get("lon"), self.revealed):
                 continue
             rows.append((3, str(power["name"]), float(power["lat"]), float(power["lon"]), "tower"))
         for rank, name, lat, lon, kind in sorted(rows, key=lambda row: (row[0], row[1])):
@@ -838,12 +854,20 @@ class Reading:
         of the child maps it was opened from, and its own hotspots. Each is
         ``{"name", "lat", "lon", "kind", "colour", "column", "row"}``, north
         to south.
+
+        A players' copy has only the pins players may see: none of the
+        hotspots, story pins only once a campaign reveals them, and a child
+        map's pins unless marked GM only (``player_visible``, which they keep
+        when inherited).
         """
-        rows = map_pins(self.world_dir, self.project["id"] if self.project is not None else None)
+        rows = map_pins(self.world_dir, self.project["id"] if self.project is not None else None,
+                        players=self.players, revealed=self.revealed)
         if self.project is not None:
             from .regional_inheritance import inherited_annotations
             inherited = inherited_annotations(self.project, self.projects)["parent_pins"]
             for pin in list(inherited) + list(self.project.get("pins") or []):
+                if self.players and not pin.get("player_visible", True):
+                    continue
                 rows.append((pin.get("title"), pin.get("lat"), pin.get("lon"), "pin",
                              pin.get("colour") or PIN_COLOURS["pin"]))
         out, seen = [], set()
@@ -866,22 +890,92 @@ class Reading:
         return out
 
 
-def map_pins(world_dir: str, map_id: Optional[str] = None) -> List[Tuple[Any, Any, Any, str, Any]]:
+def _spot(lat: Any, lon: Any) -> Tuple[float, float]:
+    return round(float(lat), 3), round((float(lon) + 180.0) % 360.0 - 180.0, 3)
+
+
+def revealed_to_players(world_dir: str) -> Tuple[frozenset, frozenset]:
+    """What the world's active campaign has revealed to its players: the ids
+    the map's lore layer gives them (``lore_map``), and where the revealed
+    points of the world's features file stand. Until then player mode keeps
+    story pins and places of power secret.
+
+    The lore layer has a place of power twice, as the summary names it
+    (``power_1``) and as the features file does (``P1``), at one spot; a
+    campaign may reveal either, so a revealed spot counts as well.
+    """
+    from .campaign import load_campaigns
+    from .manifest import read_json
+    from .transport_facts import is_transport_feature
+
+    try:
+        data = load_campaigns(world_dir)
+    except (OSError, ValueError, TypeError):
+        return frozenset(), frozenset()
+    active = next((row for row in data.get("campaigns") or [] if row.get("id") == data.get("active_id")), None)
+    ids = frozenset(str(value) for value in (active or {}).get("revealed_feature_ids") or [])
+    spots = set()
+    if ids:
+        geojson = read_json(os.path.join(world_dir, "world_features.geojson"), {}) or {}
+        mapped = [item for item in (geojson.get("features") or [] if isinstance(geojson, Mapping) else [])
+                  if isinstance(item, Mapping) and not is_transport_feature(item)]
+        # Numbered as the lore layer numbers them.
+        for index, item in enumerate(mapped, 1):
+            geometry, properties = item.get("geometry") or {}, item.get("properties") or {}
+            point = geometry.get("coordinates") or []
+            if geometry.get("type") == "Point" and len(point) >= 2 \
+                    and str(properties.get("id") or f"geo_{index}") in ids:
+                try:
+                    spots.add(_spot(point[1], point[0]))
+                except (TypeError, ValueError):
+                    continue
+    return ids, frozenset(spots)
+
+
+def shown_to_players(category: str, feature_id: str, lat: Any, lon: Any,
+                     revealed: Tuple[Iterable[str], Iterable[Tuple[float, float]]]) -> bool:
+    """Player mode's rule for a place on the map (``player_handout.visible``),
+    without a campaign's choice of layers: hotspots never show; story pins
+    and places of power show once a campaign has revealed them (``revealed``
+    is ``revealed_to_players``)."""
+    from .player_handout import EXCLUDED_CATEGORIES, SECRET_CATEGORIES
+
+    if category in EXCLUDED_CATEGORIES:
+        return False
+    if category not in SECRET_CATEGORIES:
+        return True
+    ids, spots = revealed
+    if str(feature_id) in ids:
+        return True
+    try:
+        return _spot(lat, lon) in spots
+    except (TypeError, ValueError):
+        return False
+
+
+def map_pins(world_dir: str, map_id: Optional[str] = None, *, players: bool = False,
+             revealed: Tuple[Iterable[str], Iterable[Tuple[float, float]]] = ((), ())
+             ) -> List[Tuple[Any, Any, Any, str, Any]]:
     """The world's pins in ``PIN_CATEGORIES``, as (name, lat, lon, kind, colour).
 
     Read from the same saved files the map's lore layer reads them from
     (``lore_map.build_lore_overlay``), but without that layer's upkeep of the
     saved political maps: an export only reads. Hotspots are the world map's,
     or with ``map_id`` that child map's and the world map's, as each map shows.
+    With ``players`` only what players may see (``shown_to_players``, with
+    the ids in ``revealed``).
     """
     from . import annotations as anno
     from .lore_map import CATEGORIES
     from .manifest import read_json
 
     colours = {row["id"]: row["colour"] for row in CATEGORIES}
+    revealed = (frozenset(revealed[0]), frozenset(revealed[1]))
     rows = []
 
-    def add(name, lat, lon, category):
+    def add(name, lat, lon, category, feature_id=""):
+        if players and not shown_to_players(category, feature_id, lat, lon, revealed):
+            return
         try:
             lat, lon = anno.latitude(lat), anno.longitude(lon)
         except (TypeError, ValueError):
@@ -891,7 +985,9 @@ def map_pins(world_dir: str, map_id: Optional[str] = None) -> List[Tuple[Any, An
     overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
     for index, item in enumerate(overrides.get("custom_pois") or [] if isinstance(overrides, Mapping) else [], 1):
         if isinstance(item, Mapping):
-            add(item.get("name") or f"Story pin {index}", item.get("lat"), item.get("lon"), "story_pins")
+            # Numbered as the lore layer numbers them, which campaigns reveal.
+            add(item.get("name") or f"Story pin {index}", item.get("lat"), item.get("lon"), "story_pins",
+                item.get("id") or f"author_pin_{index}")
     try:
         from .geosites import world_geosites
         sites = world_geosites(world_dir, write_cache=False).get("sites") or []
@@ -1441,14 +1537,16 @@ def _spots(count: int, radius: float, rng: np.random.Generator, avoid: Sequence[
 def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int = DEFAULT_LONG_SIDE,
            stamp_style: str = "drawn", names: bool = True, borders: bool = False, numbers: bool = True,
            compass: bool = True, pins: bool = False, pin_names: bool = True, project_id: str = "",
-           map_style: Optional[str] = None, preview: bool = False,
+           players: bool = False, map_style: Optional[str] = None, preview: bool = False,
            reading: Optional[Reading] = None) -> Tuple[Image.Image, Dict[str, Any]]:
     """Paint the hex map; returns the picture and what a VTT needs to know.
 
-    ``project_id`` reads the region as that child map (its refined rivers and
-    its pins); ``pins`` marks the map's pins, named when ``pin_names``.
+    ``project_id`` reads the region as that child map (its refined ground,
+    lakes and rivers, and its pins); ``pins`` marks the map's pins, named
+    when ``pin_names``; ``players`` paints a players' copy (``Reading``). A
+    ``reading`` passed in brings its own child map and players' copy.
     """
-    read = reading or Reading(world_dir, size_km, bounds, project_id=project_id)
+    read = reading or Reading(world_dir, size_km, bounds, project_id=project_id, players=players)
     shape = pixel_plan(read.columns, read.rows, PREVIEW_LONG_SIDE if preview else long_side,
                        minimum=2 if preview else MIN_HEX_PX)
     if not shape["ok"]:
@@ -1740,6 +1838,8 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
         digits = len(cells[0]["hex"]) // 2 if cells else 2
         meta["pins"] = [{"name": pin["name"], "kind": pin["kind"],
                          "hex": f"{pin['column'] + 1:0{digits}d}{pin['row'] + 1:0{digits}d}"} for pin in marked]
+    if read.players:
+        meta["players_copy"] = PLAYERS_COPY
     return image, meta
 
 

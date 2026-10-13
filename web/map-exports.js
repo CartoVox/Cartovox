@@ -270,7 +270,7 @@
         listen(node('btn-dl-hexcrawl'), 'click', showHexSetup);
         for (const id of ['hexcrawl-size', 'hexcrawl-region', 'hexcrawl-format', 'hexcrawl-pixels',
           'hexcrawl-stamps', 'hexcrawl-names', 'hexcrawl-numbers', 'hexcrawl-borders', 'hexcrawl-compass',
-          'hexcrawl-pins', 'hexcrawl-pin-names', 'hexcrawl-vtt-map']) {
+          'hexcrawl-pins', 'hexcrawl-pin-names', 'hexcrawl-players', 'hexcrawl-vtt-map']) {
           listen(node(id), 'input', renderHexPlan);
           listen(node(id), 'change', renderHexPlan);
         }
@@ -1100,6 +1100,8 @@
               : ` ${picture.reason}`;
           }
           if (['foundry', 'atlas'].includes(node('hexcrawl-format')?.value) && plan.hexes > 3000 && !reference) text += ' Native VTT collections support at most 3,000 hex notes; use larger hexes or a smaller region.';
+          // Say what a players' copy leaves out while it is chosen.
+          if (illustrated && node('hexcrawl-players')?.checked) text += " Players' copy: pins marked GM only, hotspots, and story pins and places of power your active campaign has not revealed are left out.";
           if (reference) text = child && region ? 'Saved child map reference: gridless, with geographic positions. No metric distances, walls or lights are assigned.' : 'Choose a saved child map under Region for its reference export.';
           summary.textContent = text;
           summary.classList?.toggle('is-error', !ok);
@@ -1124,7 +1126,8 @@
             + `&stamps=${encodeURIComponent(node('hexcrawl-stamps')?.value || 'drawn')}`
             + `&names=${flag('hexcrawl-names')}&numbers=${flag('hexcrawl-numbers')}`
             + `&borders=${flag('hexcrawl-borders')}&compass=${flag('hexcrawl-compass')}`
-            + `&pins=${flag('hexcrawl-pins')}&pin_names=${flag('hexcrawl-pin-names')}`;
+            + `&pins=${flag('hexcrawl-pins')}&pin_names=${flag('hexcrawl-pin-names')}`
+            + `&players=${flag('hexcrawl-players')}`;
         }
         const choice = node('hexcrawl-region')?.value || '';
         if (hexReference() && !preview) query += `&format=${node('hexcrawl-format').value}&reference=1&project=${encodeURIComponent(choice.slice(6))}`;

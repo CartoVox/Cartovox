@@ -42,6 +42,11 @@ from __future__ import annotations
 # hexcrawl setup, so they take that dialog's home. The existing
 # /export/hexcrawl and /export/vtt-map routes gain optional pins, pin_names and
 # (for a child map's hexes) project query values; nothing is renamed or removed.
+# The players' copy: #hexcrawl-players joins the same toggles, and the same
+# two routes gain an optional players query value (default off, so every
+# existing request paints what it painted). A child map's pin rows gain a
+# Players checkbox (data-regional-pin-visible) saving the pin's existing
+# player_visible through the existing save_pin action; nothing is renamed.
 
 # Delta V8 placed climates: the two existing search buttons (Describe's Search
 # candidates and the Candidates step's search) ask about the reading's

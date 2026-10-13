@@ -961,6 +961,7 @@
     "id:hexcrawl-pin-names": "input",
     "id:hexcrawl-pins": "input",
     "id:hexcrawl-pixels": "select",
+    "id:hexcrawl-players": "input",
     "id:hexcrawl-region": "select",
     "id:hexcrawl-size": "input",
     "id:hexcrawl-stamps": "select",

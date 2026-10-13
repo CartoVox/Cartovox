@@ -738,3 +738,142 @@ def test_the_route_reads_a_child_map_and_its_pin_toggles(world, monkeypatch):
     _child(monkeypatch, project, _refinement())
     meta = stored({"project": ["north"]})
     assert meta["child_map"] == "North shore" and meta["rivers_from"] == "refined child map"
+
+
+# ---------------------------------------------------------------------------
+# A players' copy (Delta V9: pins respect player visibility)
+# ---------------------------------------------------------------------------
+
+def _secrets(world, monkeypatch):
+    """Pins of every kind, some for players and some not, and a place of
+    power: the GM's copy shows them all."""
+    _pinned(world)
+    summary = json.loads((world / "world_summary.json").read_text())
+    summary["places_of_power"] = [{"name": "Weeping Spire", "lat": 25.0, "lon": 15.0, "kind": "ley well"}]
+    (world / "world_summary.json").write_text(json.dumps(summary))
+    # The features file has the same place under its own name and id, as a
+    # generated world's does; the lore layer (and a campaign) has both.
+    (world / "world_features.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": {"type": "Point", "coordinates": [15.0, 25.0]},
+         "properties": {"id": "P1", "name": "The Shade of Eldra", "type": "place of power"}}]}))
+    parent = {"id": "east", "title": "East", "pins": [
+        {"id": "a", "title": "Dragon lair", "lat": 5.0, "lon": 35.0, "player_visible": False}]}
+    child = {"id": "north", "title": "North shore", "parent_project_id": "east", "pins": [
+        {"id": "b", "title": "Ford", "lat": 15.0, "lon": 25.0, "player_visible": True},
+        {"id": "c", "title": "Smugglers' den", "lat": 12.0, "lon": 45.0, "player_visible": False},
+        {"id": "d", "title": "Old pin", "lat": 18.0, "lon": 35.0}]}
+    _child(monkeypatch, child, None, others=(parent,))
+
+
+def _reveal(world, *ids):
+    from world.campaign import save_campaigns
+    save_campaigns(str(world), {"active_id": "c1", "campaigns": [
+        {"id": "c1", "name": "The long road", "revealed_feature_ids": list(ids)}]})
+
+
+def _named(reading):
+    return {pin["name"] for pin in reading.pins() if pin["kind"] != "landmark"}
+
+
+def test_a_players_copy_leaves_out_what_player_mode_keeps_from_players(world, monkeypatch):
+    _secrets(world, monkeypatch)
+    gm = hex_map.Reading(str(world), 300, REGION, project_id="north")
+    assert _named(gm) == {"Old Watchtower", "Ferry", "Hidden cove", "Dragon lair", "Ford", "Smugglers' den",
+                          "Old pin"}
+    assert any(place["kind"] == "tower" for place in gm.places.values())
+    # No campaign has revealed anything: hotspots never show, story pins
+    # and places of power wait for a campaign, child-map pins marked GM only
+    # (here or on the child map it was opened from) stay with the GM. Pins
+    # that say nothing are for players, as a child map's pins always were.
+    players = hex_map.Reading(str(world), 300, REGION, project_id="north", players=True)
+    assert _named(players) == {"Ford", "Old pin"}
+    assert not any(place["kind"] == "tower" for place in players.places.values())
+    # The springs and volcanoes the map shows everyone stay.
+    landmarks = {pin["name"] for pin in gm.pins() if pin["kind"] == "landmark"}
+    assert landmarks and landmarks == {pin["name"] for pin in players.pins() if pin["kind"] == "landmark"}
+    # The active campaign reveals the story pin and the place of power, by
+    # the ids its reveal list gives them.
+    _reveal(world, "p1", "power_1")
+    revealed = hex_map.Reading(str(world), 300, REGION, project_id="north", players=True)
+    assert _named(revealed) == {"Ford", "Old pin", "Old Watchtower"}
+    assert any(place["name"] == "Weeping Spire" for place in revealed.places.values())
+    # Revealed under the features file's id, the place of power shows too.
+    _reveal(world, "P1")
+    revealed = hex_map.Reading(str(world), 300, REGION, project_id="north", players=True)
+    assert any(place["name"] == "Weeping Spire" for place in revealed.places.values())
+    assert _named(revealed) == {"Ford", "Old pin"}
+    from world.lore_map import build_lore_overlay
+    ids = {feature["id"] for feature in build_lore_overlay(str(world))["features"]
+           if feature.get("category") in ("wonders", "story_pins")}
+    assert {"P1", "power_1", "p1"} <= ids
+
+
+def test_a_players_copy_picture_says_so_and_the_gms_is_unchanged(world, monkeypatch):
+    _secrets(world, monkeypatch)
+    before, _ = hex_map.png(str(world), 300, REGION, long_side=2048, pins=True, project_id="north")
+    gm, meta = hex_map.png(str(world), 300, REGION, long_side=2048, pins=True, project_id="north", players=False)
+    assert gm == before and "players_copy" not in meta
+    copy, meta = hex_map.png(str(world), 300, REGION, long_side=2048, pins=True, project_id="north", players=True)
+    assert copy != gm and meta["players_copy"] == hex_map.PLAYERS_COPY
+    assert {pin["name"] for pin in meta["pins"] if pin["kind"] != "landmark"} == {"Ford", "Old pin"}
+    stored = json.loads(Image.open(io.BytesIO(copy)).text["cartovox:hexmap"])
+    assert stored["players_copy"] and "Smugglers' den" not in json.dumps(stored)
+
+
+def test_a_players_copy_vtt_bundle_leaves_gm_pins_out_of_its_hex_notes(world, monkeypatch):
+    import zipfile
+    from world import vtt_maps
+    _secrets(world, monkeypatch)
+    (world / "world.json").write_text(json.dumps({"id": "testland", "name": "Testland", "created_at": 1,
+                                                  "active_revision": "r1", "project_status": "completed"}))
+
+    def notes(players):
+        data, meta = vtt_maps.build(str(world), "foundry", 300, REGION, project_id="north",
+                                    options=dict(long_side=4096, compass=False, pins=True, players=players))
+        with zipfile.ZipFile(io.BytesIO(data)) as bundle:
+            prefix = next(name for name in bundle.namelist() if name.endswith("/content.json"))
+            content = json.loads(bundle.read(prefix))
+            readme = bundle.read(prefix.replace("content.json", "README.txt")).decode()
+        text = {journal["key"]: journal["pages"][0]["text"]["content"] for journal in content["journals"]}
+        return text, readme, meta
+
+    text, readme, meta = notes(False)
+    # The GM's copy: each pin is in the notes of the hex it is marked in.
+    hexes = {pin["name"]: pin["hex"] for pin in meta["pins"]}
+    assert "Smugglers&#x27; den" in text["hex:" + hexes["Smugglers' den"]]
+    assert "Ferry" in text["hex:" + hexes["Ferry"]] and "Players' copy" not in readme
+    text, readme, meta = notes(True)
+    everything = json.dumps(text)
+    for secret in ("Smugglers", "Dragon lair", "Ferry", "Hidden cove", "Old Watchtower", "Weeping Spire"):
+        assert secret not in everything
+    assert "Ford" in text["hex:" + hexes["Ford"]]
+    assert "Players' copy" in readme and "Players&#x27; copy" in text["map"]
+    # Universal VTT's hex table carries the same pins.
+    data, _meta = vtt_maps.build(str(world), "dd2vtt", 300, REGION, project_id="north",
+                                 options=dict(long_side=4096, compass=False, pins=True, players=True))
+    with zipfile.ZipFile(io.BytesIO(data)) as bundle:
+        hexes_json = bundle.read("hexes.json").decode()
+    assert "Ford" in hexes_json and "Smugglers" not in hexes_json
+
+
+def test_the_routes_pass_the_players_copy_through(world, monkeypatch):
+    from studio_routes.parsers import FileResponse
+    from studio_routes.world_exports import dispatch_world_export_route
+    folder = world / "world_players"
+    folder.mkdir()
+    for name in ("world_data.npz", "world_config.json", "world_summary.json", "hydrology_graph.json"):
+        (folder / name).write_bytes((world / name).read_bytes())
+    _pinned(folder)
+    query = {"size_km": ["300"], "format": ["png"], "px": ["2048"],
+             **{key: [str(value)] for key, value in REGION.items()}}
+
+    def stored(extra):
+        answer = dispatch_world_export_route("/api/worlds/world_players/export/hexcrawl",
+                                             query={**query, **extra}, worlds_root=str(world))
+        assert isinstance(answer, FileResponse), getattr(answer, "body", answer)
+        with Image.open(answer.path) as image:
+            return json.loads(image.text["cartovox:hexmap"])
+
+    assert "players_copy" not in stored({})
+    meta = stored({"players": ["1"]})
+    assert meta["players_copy"] and not {pin["name"] for pin in meta["pins"]} & {"Old Watchtower", "Ferry"}

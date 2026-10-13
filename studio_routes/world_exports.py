@@ -648,7 +648,7 @@ def get_vtt_map(world_id: str, world_dir: str, query: Query,
             stamp_style=_query_value(query, 'stamps', 'drawn'), names=query_flag(query, 'names', True),
             borders=query_flag(query, 'borders', False), numbers=query_flag(query, 'numbers', True),
             compass=query_flag(query, 'compass', True), pins=query_flag(query, 'pins', True),
-            pin_names=query_flag(query, 'pin_names', True))
+            pin_names=query_flag(query, 'pin_names', True), players=query_flag(query, 'players', False))
         path, _meta = vtt_maps.export(world_dir, kind, float(_query_value(query, 'size_km', '100')), bounds,
             project_id=_query_value(query, 'project', ''), reference=query_flag(query, 'reference', False), options=options)
         return FileResponse(path, download_name=f'{world_id}.atlas-collection.zip' if kind == 'atlas' else f'{world_id}_{kind}_map.zip', content_type='application/zip')
@@ -716,6 +716,8 @@ def _hex_map(world_id: str, world_dir: str, query: Query, size: float,
         "pins": query_flag(query, "pins", True),
         "pin_names": query_flag(query, "pin_names", True),
         "project_id": _query_value(query, "project", ""),
+        # A players' copy leaves out what player mode keeps from players.
+        "players": query_flag(query, "players", False),
     }
     too_big = ("This hex map needs more memory than this computer has free. "
                "Choose a smaller size in pixels, or larger hexes.")

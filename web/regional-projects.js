@@ -786,7 +786,9 @@ ${changes.lines.map(line => `<p>${escapeHtml(line)}</p>`).join('')}
 <button type="button" class="btn btn-ghost btn-sm" data-regional-dismiss-changes>Dismiss</button></div>`);
   }
   el.pins.innerHTML = project.pins?.length
-    ? project.pins.map(pin => `<div><button type="button" data-regional-edit-pin="${escapeHtml(pin.id)}"><strong>${escapeHtml(pin.title)}</strong><span>${escapeHtml(pin.summary || 'Local author pin')}</span></button><button type="button" class="icon-btn" data-regional-delete-pin="${escapeHtml(pin.id)}" aria-label="Delete ${escapeHtml(pin.title)}">×</button></div>`).join('')
+    // A pin is for players unless marked GM only: a players' copy of the
+    // hex map leaves GM-only pins out.
+    ? project.pins.map(pin => `<div><button type="button" data-regional-edit-pin="${escapeHtml(pin.id)}"><strong>${escapeHtml(pin.title)}</strong><span>${escapeHtml(pin.summary || 'Local author pin')}</span></button><label data-tip="Visible to players. Untick to keep this pin GM only: a players' copy of the hex map leaves it out."><input type="checkbox" data-regional-pin-visible="${escapeHtml(pin.id)}" ${pin.player_visible !== false ? 'checked' : ''}> Players</label><button type="button" class="icon-btn" data-regional-delete-pin="${escapeHtml(pin.id)}" aria-label="Delete ${escapeHtml(pin.title)}">×</button></div>`).join('')
     : '<p class="side-note">Choose Add pin, then click the map.</p>';
   el.routes.innerHTML = project.routes?.length
     ? project.routes.map(route => `<div><button type="button" data-regional-edit-route="${escapeHtml(route.id)}"><strong>${escapeHtml(route.title)}</strong><span>${route.coordinates.length} control points · ${formatKm(annotations.lengthKm(route.coordinates, planetRadiusKm()))}</span></button><label><input type="checkbox" data-regional-route-visible="${escapeHtml(route.id)}" ${route.player_visible ? 'checked' : ''}> Players</label><button type="button" class="icon-btn" data-regional-delete-route="${escapeHtml(route.id)}" aria-label="Delete ${escapeHtml(route.title)}">×</button></div>`).join('')
@@ -1502,6 +1504,14 @@ function setupRegionalProjects() {
       await regionalProjectCommand({ action: 'delete_route', project_id: project.id, route_id: remove.dataset.regionalDeleteRoute },
         { busy: { control: remove } });
     }
+  });
+  listen(el.pins, 'change', async event => {
+    const project = activeRegionalProject();
+    const toggle = event.target.closest('[data-regional-pin-visible]');
+    const pin = project?.pins?.find(row => row.id === toggle?.dataset.regionalPinVisible);
+    if (pin) await regionalProjectCommand({ action: 'save_pin', project_id: project.id,
+      pin: { ...pin, player_visible: toggle.checked } },
+    { busy: { region: toggle.closest('div'), notice: false } });
   });
   listen(el.routes, 'change', async event => {
     const project = activeRegionalProject();
