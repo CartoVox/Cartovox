@@ -1093,9 +1093,9 @@ class MapEditor {
     if (hint) {
       const narration = this.gestureNarration();
       const shaped = this.isBrushTool() ? ({
-        line: 'Drag a straight line · Shift snaps the angle · Space-drag pans',
+        line: 'Drag a straight line · Shift snaps bearing to 15° · Space-drag pans',
         polygon: 'Click each corner · click the first or press Enter to fill it · '
-          + 'Shift squares an edge · Backspace takes one back',
+          + 'Shift snaps bearing to 15° · Backspace takes one back',
         sided: 'Drag out from the centre · release to fill it · '
           + (this.polygonEquilateral() ? 'Shift snaps the angle' : 'Shift keeps it in proportion'),
       })[this.brushShape()] : '';
@@ -1637,21 +1637,36 @@ class MapEditor {
       img, editorAppBridge().currentGeoFrame?.() || null);
   }
 
-  /** `point` turned about `anchor` on screen to the nearest 15 degrees. */
+  /** Snap the endpoint's initial ground bearing to the nearest 15 degrees.
+      The stroke still follows a straight line on the displayed sheet. */
   snapAngle(anchor, point) {
-    const rect = this.sheetRect();
     const geometry = window.AtlasMapGeometry;
-    const a = rect && geometry.latLonToPoint(rect, anchor.lat, anchor.lon);
-    const b = rect && geometry.latLonToPoint(rect, point.lat, point.lon);
-    if (!a || !b) return point;
-    const length = Math.hypot(b.x - a.x, b.y - a.y);
-    if (!(length > 0)) return point;
-    const step = Math.PI / 12;
-    const angle = Math.round(Math.atan2(b.y - a.y, b.x - a.x) / step) * step;
-    const snapped = geometry.pointToLatLon(rect, a.x + length * Math.cos(angle),
-      a.y + length * Math.sin(angle), { clamp: true });
-    return snapped ? { lat: Number(snapped.lat.toFixed(4)), lon: Number(snapped.lon.toFixed(4)) }
-      : point;
+    const rect = this.sheetRect();
+    if (!rect || !geometry || Math.abs(anchor.lat) >= 90) return point;
+    const distance = geometry.centralAngleRadians(anchor, point);
+    const bearing = geometry.initialBearingDegrees(anchor, point);
+    // Coincident and antipodal endpoints have no unique initial bearing.
+    if (!(distance > 1e-10) || Math.PI - distance < 1e-10 || bearing == null) return point;
+    const snappedBearing = Math.round(bearing / 15) * 15;
+    const at = length => geometry.destinationPoint(anchor, snappedBearing,
+      length * 180 / Math.PI);
+    const visible = candidate => {
+      const projected = geometry.latLonToPoint(rect, candidate.lat, candidate.lon);
+      const back = projected && geometry.pointToLatLon(rect, projected.x, projected.y);
+      return back && geometry.centralAngleRadians(candidate, back) < 1e-7;
+    };
+    let snapped = at(distance);
+    // A capped projection can hide the requested endpoint. Shorten along
+    // the same bearing instead of clamping its latitude and changing the turn.
+    if (!visible(snapped)) {
+      let low = 0, high = distance;
+      for (let k = 0; k < 40; k += 1) {
+        const mid = (low + high) / 2;
+        if (visible(at(mid))) low = mid; else high = mid;
+      }
+      snapped = at(low);
+    }
+    return snapped;
   }
 
   /** Points from `a` to `b`, straight on the sheet as drawn, no further
@@ -2732,7 +2747,7 @@ class MapEditor {
       return `${brush ? `${preview.toolProfile(gesture.tool).name} polygon · ` : gesture.tool === 'realm' ? 'Realm border · ' : ''}`
         + `${count} corner${count === 1 ? '' : 's'} — `
         + (count >= 3 ? `click the first corner or press Enter to ${brush ? 'fill' : 'close'} the shape`
-          : 'click the next corner') + (brush ? '; Shift squares the edge' : '');
+          : 'click the next corner') + (brush ? '; Shift snaps bearing to 15°' : '');
     }
     if (gesture.phase === 'shape') {
       const brush = gesture.tool !== 'region';
@@ -2753,7 +2768,7 @@ class MapEditor {
         ? window.AtlasMapGeometry.pathDistanceKm?.(nodes, planet) || 0 : 0;
       return `${preview.toolProfile(gesture.tool).name} · straight line`
         + `${length >= 1 ? ` · ${editorDisplayUnit('distance-km', length, 0)}` : ''}`
-        + ' — release to paint it, Shift snaps the angle, Esc cancels';
+        + ' — release to paint it, Shift snaps bearing to 15°, Esc cancels';
     }
     if (gesture.phase === 'region') {
       const region = this.regionFromGesture(gesture);

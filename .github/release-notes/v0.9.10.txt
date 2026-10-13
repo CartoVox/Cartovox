@@ -116,6 +116,13 @@ This note grows as the work lands.
 
 ## Authoring
 
+- **Shift snapping follows geographic bearings.** New Sculptor straight-line
+  and free polygon endpoints snap to the nearest 15° initial bearing regardless
+  of projection. Distance is preserved where the sheet can display the endpoint;
+  a projection cutoff shortens it along the same bearing. Existing saved paths
+  and straight-on-sheet strokes retain their meaning; undefined bearing cases
+  keep the original endpoint. The tool hint explains the new snapping.
+
 - **Combine polygon drawings.** Select two ordinary polygons in Render Studio
   and use **Union**, **Intersection** or **Subtract second from first**.
   The lower drawing in the object list is first and supplies the style;
@@ -483,6 +490,12 @@ This note grows as the work lands.
   Implementing this workflow does not waive any Delta V9 gate.
 
 ## Development validation
+
+The fourteenth batch's sculpt gates passed 37 geometry and 136 lifecycle/parity
+checks, with an additional eight nearest-bearing/cutoff checks after review.
+Nine browser journeys cover new Shift behavior and existing line/polygon tools;
+the final three projected-bearing cases pass again at all layouts. These local
+checks preserve stored geometry and do not qualify constant-bearing navigation.
 
 The fourteenth batch's CRS/import gate passed 115 focused checks; an independent
 2,000-point comparison with installed PROJ matches the added projection math.
