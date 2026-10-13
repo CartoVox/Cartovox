@@ -680,7 +680,7 @@
             ...(!isWater ? [['Canopy', cellValue(e.canopy_fraction == null ? null : e.canopy_fraction * 100, '%', 0)]] : []),
             ...(!isWater && c.ground ? groundRows(c.ground) : []),
             ...(!isWater && c.ground_status?.status === 'unavailable' ? [['Ground underfoot', cellValue(c.ground_status.note)]] : []),
-          ])}${isWater ? '<p class="cell-grid-note">This is a water surface. Land climate classes and forest canopy do not apply.</p>' : ''}${!isWater && c.ground?.note ? `<p class="cell-grid-note">${escapeHtml(c.ground.note)}</p>` : ''}${!isWater && e.wetland?.why ? `<p class="cell-grid-note" data-cell-wetland="${escapeHtml(e.wetland.kind)}">${escapeHtml(e.wetland.why)}</p>` : ''}</section>
+          ])}${isWater ? '<p class="cell-grid-note">This is a water surface. Land climate classes and forest canopy do not apply.</p>' : ''}${!isWater && c.ground?.note ? `<p class="cell-grid-note">${escapeHtml(c.ground.note)}</p>` : ''}${!isWater && e.grassland?.why ? `<p class="cell-grid-note" data-cell-grassland="${escapeHtml(e.grassland.kind)}">${escapeHtml(e.grassland.why)}</p>` : ''}${!isWater && e.wetland?.why ? `<p class="cell-grid-note" data-cell-wetland="${escapeHtml(e.wetland.kind)}">${escapeHtml(e.wetland.why)}</p>` : ''}</section>
           ${hazards.length ? `<section id="cell-section-hazards" tabindex="-1"><h4>Hazards &amp; weather</h4>${cellRows(hazards)}</section>` : ''}
           <section id="cell-section-soil" tabindex="-1"><h4>${isWater ? 'Underlying geology' : 'Soil &amp; substrate'}</h4>${cellRows([
             ...(!isWater ? [['Soil', cellValue(sg.soil)]] : []),

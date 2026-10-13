@@ -83,11 +83,11 @@ class ModelVersionTests(unittest.TestCase):
         # Before 1.0 it is not kept: a world saved under it loads on the
         # current version, 3 since the wetlands split into four kinds.
         from world.config import load_saved_config
-        self.assertEqual(CONFIG.biome_model_version, 3)
-        self.assertEqual(LIMITS["biome_model_version"], (3, 3))
+        self.assertEqual(CONFIG.biome_model_version, 4)
+        self.assertEqual(LIMITS["biome_model_version"], (4, 4))
         for old in (1, 2):
             saved, report = load_saved_config({"biome_model_version": old, "seed": 1})
-            self.assertEqual(saved.biome_model_version, 3)
+            self.assertEqual(saved.biome_model_version, 4)
             self.assertIn("biome_model_version", report["clamped"])
         source = open("world/biomes.py", encoding="utf-8").read()
         self.assertNotIn("biome_model_version", source)
@@ -102,7 +102,7 @@ class ModelVersionTests(unittest.TestCase):
         # classifier that produced a world is recorded with it.
         saved = {field.name: getattr(CONFIG, field.name)
                  for field in dataclasses.fields(CONFIG)}
-        self.assertEqual(saved["biome_model_version"], 3)
+        self.assertEqual(saved["biome_model_version"], 4)
 
     def test_a_climate_without_the_half_year_split_falls_back_to_even(self):
         # A saved or hand-built climate from before this change must not crash

@@ -66,13 +66,13 @@ def test_new_classes_are_appended_and_old_ids_keep_their_places():
     # The one wetland class is the marsh it mostly was, at its old id.
     assert keys[21] == "marsh" and keys[22] == "mangrove"
     assert keys[23:26] == ["swamp", "bog", "salt_marsh"]
-    assert keys[26:] == ["sand_dunes"]
+    assert keys[26] == "sand_dunes"
     assert "wetland" not in BIOME_INDEX
     assert set(biomes.WETLAND_CLASSES) <= set(keys)
 
 
 def test_the_model_version_and_the_lever_are_recorded():
-    assert CONFIG.biome_model_version == 3
+    assert CONFIG.biome_model_version == 4
     assert CONFIG.wetland_cover == 1.0
     assert LIMITS["wetland_cover"] == (0.25, 3.0)
     assert CONFIG_SCHEMA_VERSION >= 23
@@ -135,7 +135,7 @@ def test_a_wide_flat_floodplain_is_swamp_under_hot_forest_and_marsh_elsewhere():
     savanna, _c, _a = _classify(_world(**TROPICAL, precip=1000.0, dry_share=0.02, **kwargs))
     assert _share(swamp, "swamp") == 1.0
     assert _share(cool, "marsh") == 1.0
-    assert _share(savanna, "marsh") == 1.0
+    assert _share(savanna, "flooded_grassland") == 1.0
 
 
 def test_no_river_wetland_on_a_slope_or_a_narrow_floodplain():
@@ -207,7 +207,7 @@ def test_forest_paint_turns_a_hot_marsh_to_swamp_and_a_clearing_turns_it_back():
     marsh, _c, _a = classify(grid, cfg, elev, land, climate, hydro)
     painted, _c, _a = classify(grid, cfg, elev, land, climate, hydro,
                                woodland=np.full((H, W), 3.0))
-    assert _share(marsh, "marsh") == 1.0
+    assert _share(marsh, "flooded_grassland") == 1.0
     assert _share(painted, "swamp") == 1.0
 
 

@@ -219,3 +219,6 @@ services/delta-service/node_modules/
 
 # Disposable world-trust hierarchy cohorts retained across goal continuations.
 .tmp-world-trust-hierarchy-20261009/
+!docs/scientific-evidence/grassland-biomes-2026-10-13/*.md
+!docs/scientific-evidence/grassland-biomes-2026-10-13/*.png
+!docs/scientific-evidence/grassland-biomes-2026-10-13/*.log

@@ -101,10 +101,25 @@ This note grows as the work lands.
   that calculation; pending Compendium publication finishes before the
   overlay is returned. The division calculation itself is still expensive.
 
+## Ecology
+
+- **Grasslands have more depth.** New builds distinguish tall-grass prairie,
+  short-grass prairie, montane grassland and flooded grassland alongside
+  mixed temperate grass, cold steppe and savanna. Maps, cell readings,
+  Compendium, hex exports and terrain traits recognize them. Prairie names
+  describe vegetation potential; fire, grazing and grass height are not
+  simulated. Flooded grassland means seasonal inundation potential on broad
+  river or delta plains, rather than measured flood duration. Permanent
+  standing-water marshes and authored wetland choices retain their meaning.
+  Existing worlds keep their saved biomes until rebuilt. Biome model 4 and
+  generator epoch 13 disclose the possible ecology and settlement changes.
+
 ## Development validation
 
 The 13 October implementation batch passed 567 focused regression checks,
 plus three real-browser sailing-chart journeys at desktop, laptop and phone
 widths, including PNG downloads and unchanged saved-input checks. Map/control
-contracts and diff checks passed. This is local development validation;
+contracts and diff checks passed. The grassland addition passed 595 focused
+checks and six fixed structural-calibration seeds with zero metric drift,
+plus three copied Full-grid classifier replays. This is local development validation;
 full release gates, installers and native platform qualification remain open.

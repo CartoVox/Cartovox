@@ -89,6 +89,8 @@ _PAINT = {
     "marsh": (106, 148, 106), "mangrove": (90, 136, 98),
     "swamp": (76, 124, 88), "bog": (146, 134, 118), "salt_marsh": (132, 164, 142),
     "sand_dunes": (224, 193, 123),
+    "tall_grass_prairie": (136, 176, 76), "short_grass_prairie": (182, 182, 112),
+    "flooded_grassland": (114, 160, 128), "montane_grassland": (144, 166, 118),
 }
 PAINT_COLORS = np.array([_PAINT[key] for key, _, _ in BIOMES], dtype=np.float64)
 
@@ -101,6 +103,8 @@ _SNOWLINE = {
     "mediterranean": 2800.0, "hot_desert": 3600.0, "semi_arid": 3300.0, "savanna": 3800.0,
     "monsoon_forest": 3800.0, "tropical_rain": 4000.0, "marsh": 2600.0, "mangrove": 4000.0,
     "swamp": 3400.0, "bog": 1500.0, "salt_marsh": 2400.0,
+    "tall_grass_prairie": 2500.0, "short_grass_prairie": 2500.0,
+    "flooded_grassland": 2600.0, "montane_grassland": 2600.0,
 }
 SNOWLINE_M = np.array([_SNOWLINE.get(key, 2600.0) for key, _, _ in BIOMES], dtype=np.float64)
 
@@ -108,6 +112,8 @@ _TREE_KIND = {
     "taiga": 0, "alpine": 0, "tundra": 0, "polar_desert": 0, "cold_desert": 0, "cold_steppe": 0,
     "temperate_forest": 1, "temperate_grass": 1, "mediterranean": 1, "marsh": 1, "semi_arid": 1,
     "swamp": 1, "bog": 0, "salt_marsh": 1,
+    "tall_grass_prairie": 1, "short_grass_prairie": 1,
+    "flooded_grassland": 1, "montane_grassland": 0,
     "temperate_rain": 1, "lake": 1, "salt_pan": 1,
     "tropical_rain": 2, "monsoon_forest": 2, "mangrove": 2, "savanna": 2, "hot_desert": 2,
 }
@@ -134,7 +140,8 @@ def _biome_set(*keys):
 _DRY = _biome_set("hot_desert", "cold_desert", "semi_arid", "cold_steppe", "tundra", "polar_desert", "salt_pan", "sand_dunes")
 _DUNES = _biome_set("hot_desert", "cold_desert", "sand_dunes")
 _SCRUB = _biome_set("semi_arid")
-_GRASS = _biome_set("temperate_grass", "savanna", "cold_steppe", "tundra", "semi_arid")
+_GRASS = _biome_set("temperate_grass", "savanna", "cold_steppe", "tundra", "semi_arid",
+                    "tall_grass_prairie", "short_grass_prairie", "flooded_grassland", "montane_grassland")
 _MARSH = _biome_set("marsh", "mangrove", "swamp", "bog", "salt_marsh")
 _SWAMPY = _biome_set("swamp", "mangrove")
 _REEF = BIOME_INDEX["reef"]

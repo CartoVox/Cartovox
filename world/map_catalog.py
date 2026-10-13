@@ -285,6 +285,7 @@ EVIDENCE_CLASS_LIMITATIONS = {
 }
 
 MAP_SPECIFIC_LIMITATIONS = {
+    "biomes": "Ecological interpretations of modeled climate and terrain, not observed vegetation. Prairie classes refine already open hosts; fire, grazing and grass height are not simulated. Flooded grassland indicates seasonal inundation potential, not measured flood duration. Saved older biome classes remain unchanged until a rebuild.",
     "sailing_chart": (
         "Four saved seasonal wind samples at their saved (possibly coarser) grid; "
         "currents are annual relative vectors, not knots. Sea lanes are mapped "
@@ -640,7 +641,7 @@ STATIC_MAP_VIEWS = (
     {
         "id": "biomes", "group": "life_society", "title": "Biomes",
         "filename": "02_biomes.png", "inspectable": True,
-        "description": "Köppen-derived biomes, vegetation density, rivers, lakes, and ice.",
+        "description": "Climate and terrain-derived biomes, including tall and short prairie, montane grassland and seasonal flooded-grassland potential; vegetation density, rivers, lakes and ice. Fire, grazing and flood duration are not simulated.",
     },
     {
         "id": "realms", "group": "life_society", "title": "Realm territories",

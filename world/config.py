@@ -492,8 +492,9 @@ class PlanetConfig:
     # threshold; 3 splits the one wetland class into bog and fen, marsh,
     # swamp forest and salt marsh, each from its own water source. It records
     # which classifier built a world; before 1.0 there is only the current
-    # one, and a world saved under an older version loads as 3.
-    biome_model_version: int = 3
+    # one, and a world saved under an older version loads as 4. Model 4
+    # refines open grass hosts; it does not simulate fire or grazing.
+    biome_model_version: int = 4
     biome_smoothing_passes: int = 1            # 0 raw; 1-3 remove isolated map-cell speckle
     desert_min_area_km2: float = 40000.0       # smaller deserts fold into the steppe around them
     treeline_base_m: float = 4300.0            # tree line at the equator
@@ -959,7 +960,7 @@ LIMITS = {
     "erosion_passes": (0, 10),
     "fluvial_erosion_scale": (0.0, 4.0),
     "hillslope_diffusion_scale": (0.0, 4.0),
-    "biome_model_version": (3, 3),
+    "biome_model_version": (4, 4),
     "biome_smoothing_passes": (0, 3),
     "desert_min_area_km2": (0.0, 2.0e6),
     "river_convergence_min": (0.0, 50.0),

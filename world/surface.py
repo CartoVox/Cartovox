@@ -325,6 +325,8 @@ class SurfaceGeology:
         grass = np.isin(self.biome_id, (
             BIOME_INDEX["temperate_grass"], BIOME_INDEX["cold_steppe"],
             BIOME_INDEX["savanna"],
+            BIOME_INDEX["tall_grass_prairie"], BIOME_INDEX["short_grass_prairie"],
+            BIOME_INDEX["flooded_grassland"], BIOME_INDEX["montane_grassland"],
         ))
         forest = np.isin(self.biome_id, (
             BIOME_INDEX["temperate_forest"], BIOME_INDEX["temperate_rain"],

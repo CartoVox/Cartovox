@@ -5,12 +5,13 @@ broadleaf evergreen, mixed -- and grasslands with more depth than "temperate
 grassland" and "cold steppe": tall-grass prairie, short-grass steppe, humid
 pampas, tree and grass savanna, shrub steppe.
 
-The 26 biome classes the simulation uses (world/biomes.py) are not touched.
-This is a reading over them, the way an atlas's vegetation map reads a
+This remains a reading over the saved biome vocabulary, the way an atlas's vegetation map reads a
 climate map: each biome is split by the saved climate of its own cell --
 coldest and warmest month, annual rain, how even the rain is through the
 year -- and by the saved canopy and height. It is computed on request from
-world_data.npz, so every saved world has it without a rebuild.
+world_data.npz, so every saved world has it without a rebuild. Model 4's
+explicit prairie, montane and flooded-grassland classes retain their saved
+meaning rather than being split again by this older overlay.
 
 The rules, with the places on Earth they follow:
 
@@ -72,6 +73,8 @@ VEGETATION_CLASSES = (
     ("mangrove", "Mangrove", (72, 120, 96), 21),
     ("ice", "Ice and polar desert", (236, 241, 246), 22),
     ("salt_pan", "Salt pan", (214, 208, 194), 23),
+    ("flooded_grassland", "Seasonally flooded grassland potential", (112, 160, 128), 24),
+    ("montane_grassland", "Montane grassland", (144, 166, 118), 25),
 )
 VEGETATION_BY_KEY = {row[0]: row for row in VEGETATION_CLASSES}
 VEGETATION_BY_VALUE = {row[3]: row for row in VEGETATION_CLASSES}
@@ -80,7 +83,8 @@ FOREST_KEYS = ("needleleaf_evergreen", "needleleaf_deciduous", "mixed", "broadle
                "broadleaf_evergreen_temperate", "broadleaf_evergreen_tropical",
                "tropical_seasonal", "sclerophyll", "swamp_forest", "mangrove")
 GRASSLAND_KEYS = ("tree_savanna", "grass_savanna", "tall_grass", "humid_grassland",
-                  "short_grass", "shrub_steppe", "thorn_scrub")
+                  "short_grass", "shrub_steppe", "thorn_scrub",
+                  "flooded_grassland", "montane_grassland")
 
 REQUIRED_FIELDS = frozenset({"land", "elevation", "biome_id", "temp_coldest", "temp_warmest",
                              "precip_annual"})
@@ -139,6 +143,10 @@ def classify_arrays(*, land, elevation, biome_id, temp_coldest, temp_warmest, pr
         return np.isin(biome, [BIOME_INDEX[key] for key in keys])
 
     # Ice, bare ground and the wetlands keep their biome's own reading.
+    put(biome_is("tall_grass_prairie"), "tall_grass")
+    put(biome_is("short_grass_prairie"), "short_grass")
+    put(biome_is("flooded_grassland"), "flooded_grassland")
+    put(biome_is("montane_grassland"), "montane_grassland")
     put(biome_is("ice_cap", "polar_desert"), "ice")
     put(biome_is("salt_pan"), "salt_pan")
     put(biome_is("hot_desert", "cold_desert", "sand_dunes"), "desert")

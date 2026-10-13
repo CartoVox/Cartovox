@@ -126,6 +126,8 @@ def _local_season(season: str, lat: Any) -> str:
 #: groves and gallery woods, never a closed canopy.
 _OPEN_COUNTRY = {
     "Tropical savanna": "savanna", "Temperate grassland": "grassland",
+    "Tall-grass prairie": "prairie", "Short-grass prairie": "prairie",
+    "Flooded grassland": "floodplain", "Montane grassland": "upland grassland",
     "Cold steppe": "steppe", "Semi-arid scrub": "scrub", "Tundra": "tundra",
 }
 
@@ -180,6 +182,10 @@ BIOME_SENSES: Dict[str, Dict[str, str]] = {
 }
 
 BIOME_LIVING: Dict[str, str] = {
+    "Tall-grass prairie": "grazing herds and grassland birds; cereal potential where soil and water allow",
+    "Short-grass prairie": "drought-tolerant grasses, grazing herds and burrowing animals",
+    "Flooded grassland": "seasonal pasture and waterbirds; flood timing needs local evidence",
+    "Montane grassland": "upland herbs, cool-season grasses and mountain grazing animals",
     "Tundra": "reindeer or their like, migrating birds, foxes; berries and lichen for those who know them",
     "Boreal forest": "moose-scale browsers, wolves, fur-bearers; fish in the lakes",
     "Cold steppe": "herds of grazers and the riders who follow them; hardy grain where it is farmed",
@@ -3658,6 +3664,10 @@ def _biome_dossier(world: _World, fid: str) -> Dict[str, Any]:
     planet = world.summary.get("planet") or {}
     land_area = _num(planet.get("land_area_km2"))
     facts = []
+    from .biomes import explain_grassland
+    grassland_reading = explain_grassland(key)
+    if grassland_reading:
+        facts.append(_fact("Classification", grassland_reading, DERIVED))
     if area is not None:
         facts.append(_fact("Extent", f"{_km2(area)}" + (f", {_pct(area / land_area)} of the land" if land_area and key and not TERRAN_TRAITS.get(key, {}).get('aquatic') else "")))
     traits = [t for t, v in (TERRAN_TRAITS.get(key or "", {}) or {}).items() if v >= 0.5]

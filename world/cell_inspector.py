@@ -163,6 +163,15 @@ def _wetland_reading(data: Any, row: int, col: int, shape: tuple[int, int],
     return {"kind": key, "why": why}
 
 
+def _grassland_reading(biome_id):
+    from .biomes import BIOMES, explain_grassland
+    if not 0 <= biome_id < len(BIOMES):
+        return None
+    key = BIOMES[biome_id][0]
+    why = explain_grassland(key)
+    return {"kind": key, "why": why} if why else None
+
+
 def _delta_reading(summary: Mapping[str, Any], row: int, col: int,
                    width: int) -> Optional[dict[str, Any]]:
     """Whose delta plain this cell is on, from the build's record of deltas."""
@@ -1146,6 +1155,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "biome": biome_name,
                 "canopy_fraction": _round(_cell(data, "canopy", row, col, shape), 3),
                 "aridity_index": _round(_cell(data, "aridity", row, col, shape), 3),
+                "grassland": _grassland_reading(biome_id),
                 "wetland": _wetland_reading(
                     data, row, col, shape, biome_id, land_field,
                     hollow=row * width + col in _saved_water_facts(world_dir)["hollows"]),

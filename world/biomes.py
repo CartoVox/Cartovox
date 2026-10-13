@@ -45,14 +45,71 @@ BIOMES = [
     ("salt_marsh",         "Salt marsh",              (122, 152, 140)),
     # Append only: older worlds persist every earlier biome's numeric id.
     ("sand_dunes",         "Sand dune desert",         (224, 193, 123)),
+    ("tall_grass_prairie",  "Tall-grass prairie",       (130, 170, 76)),
+    ("short_grass_prairie", "Short-grass prairie",      (182, 178, 114)),
+    ("flooded_grassland",   "Flooded grassland",        (112, 160, 128)),
+    ("montane_grassland",   "Montane grassland",        (144, 166, 118)),
 ]
 
 BIOME_INDEX = {b[0]: i for i, b in enumerate(BIOMES)}
 BIOME_COLORS = np.array([b[2] for b in BIOMES], dtype=np.uint8)
 BIOME_NAMES = [b[1] for b in BIOMES]
 
-#: The waterlogged classes, for readers that ask "is this a wetland" rather
-#: than which kind.
+# Open vegetation interpretations, not a fire, grazing or plant-height solve.
+GRASSLAND_CLASSES = ("cold_steppe", "temperate_grass", "savanna",
+                     "tall_grass_prairie", "short_grass_prairie",
+                     "flooded_grassland", "montane_grassland")
+PRAIRIE_SHORT_MAX_MM = 350.0
+PRAIRIE_TALL_MIN_MM = 500.0
+PRAIRIE_WARM_RAIN_MIN_SHARE = 0.5
+MONTANE_MIN_ELEVATION_M = 1000.0
+MONTANE_TREE_MARGIN_M = 700.0
+MONTANE_MAX_WARMEST_C = 22.0
+MONTANE_MAX_SLOPE = 0.12
+FLOODED_GRASS_DRY_WET_MAX_RATIO = 0.4
+
+
+def refine_grasslands(out, *, elev, treeline_m, slope, climate, aridity,
+                      seasonal_flood=None):
+    """Refine open hosts; retain mixed grass, cold steppe and dry savanna.
+
+    Rain thresholds are authoring approximations within already open,
+    nonpolar hosts, not a global replacement for fire/grazing ecology. The
+    middle rainfall band stays temperate grassland. Upland grass requires a
+    growing summer and gentler terrain near the local treeline. Flooded grass
+    uses a broad river/delta footprint plus a wet/dry climate contrast; it is
+    seasonal inundation *potential*, not observed flood duration.
+    """
+    idx = BIOME_INDEX
+    out = np.asarray(out, dtype=np.int16).copy()
+    temperate = out == idx["temperate_grass"]
+    rain = np.asarray(climate.precip_annual)
+    warm_rain = np.asarray(climate.precip_warm_season)
+    cold_rain = np.asarray(climate.precip_cold_season)
+    share = getattr(climate, "precip_warm_half_share", None)
+    if share is None:
+        share = warm_rain / np.maximum(warm_rain + cold_rain, 1e-9)
+    out[temperate & (rain <= PRAIRIE_SHORT_MAX_MM)] = idx["short_grass_prairie"]
+    out[temperate & (rain >= PRAIRIE_TALL_MIN_MM)
+        & (share >= PRAIRIE_WARM_RAIN_MIN_SHARE)] = idx["tall_grass_prairie"]
+    open_host = np.isin(out, [idx[key] for key in GRASSLAND_CLASSES
+                            if key != "flooded_grassland"])
+    upland_host = open_host | (out == idx["alpine"])
+    montane = (upland_host & (elev >= MONTANE_MIN_ELEVATION_M)
+               & (treeline_m > 300.0)
+               & (elev >= treeline_m - MONTANE_TREE_MARGIN_M)
+               & (elev <= treeline_m + MONTANE_TREE_MARGIN_M)
+               & (climate.temp_warmest >= POLAR_WARMEST_C)
+               & (climate.temp_warmest < MONTANE_MAX_WARMEST_C)
+               & (slope < MONTANE_MAX_SLOPE) & (aridity >= 0.5))
+    out[montane] = idx["montane_grassland"]
+    if seasonal_flood is not None:
+        out[(out == idx["marsh"]) & seasonal_flood] = idx["flooded_grassland"]
+    return out
+
+#: Standing-water, peat and tidal wetland classes. Seasonal flooded-grassland
+#: potential remains an open grass interpretation; its partial waterlogging
+#: is declared separately in biome_traits, not evidence of permanent marsh.
 WETLAND_CLASSES = ("marsh", "swamp", "bog", "salt_marsh", "mangrove")
 
 #: Köppen's polar line: where no month reaches this (°C) the classification
@@ -737,6 +794,8 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     # temperate tidal coast (see `wetland_classes`).
     slope = hydro.max_slope
     moisture = moisture_index(climate)
+    grass_before_wetland = np.isin(out, [BIOME_INDEX[key] for key in
+                                        ("temperate_grass", "cold_steppe", "savanna")])
     out, _drivers = wetland_classes(grid, out, L, elev=elev, climate=climate,
                                     hydro=hydro, aridity=aridity,
                                     moisture=moisture,
@@ -782,6 +841,20 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
                                   aridity=aridity, t_hot=t_hot,
                                   moisture=moisture)
 
+    seasonal_flood = (grass_before_wetland & (_drivers["flood"] | _drivers["delta"])
+                      & ~_drivers["standing"] & ~_drivers["tidal"]
+                      & (p_wet > 0.0)
+                      & (p_dry < FLOODED_GRASS_DRY_WET_MAX_RATIO * p_wet))
+    if wetland_wish is not None:
+        seasonal_flood &= np.asarray(wetland_wish) == 0
+    if painted is not None:
+        for code, key in enumerate(painted["class_ids"]):
+            if key == "wetland":
+                seasonal_flood &= np.asarray(painted["classes"]) != code
+    out = refine_grasslands(out, elev=elev, treeline_m=treeline_m, slope=slope,
+                           climate=climate, aridity=aridity,
+                           seasonal_flood=seasonal_flood)
+
     # Standing water last, so it wins over whatever it sits in.
     out = np.where(hydro.lake, BIOME_INDEX["lake"], out)
     out = np.where(hydro.salt_pan, BIOME_INDEX["salt_pan"], out)
@@ -800,6 +873,7 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     # the smoothing, so a reed bed does not bleed into the wood beside it.
     for key, factor in WETLAND_CANOPY.items():
         canopy = np.where(out == BIOME_INDEX[key], canopy * factor, canopy)
+    canopy = np.where(out == BIOME_INDEX["flooded_grassland"], canopy * 0.15, canopy)
 
     return out.astype(np.int16), canopy, aridity
 
@@ -850,3 +924,13 @@ def explain_wetland(key, *, warmest_c, coldest_c, annual_c, precip_mm,
                 f"highest tides and cut by creeks, on a coast {why}.")
     return ("Mangrove coast: trees rooted in the tidal mud of a coast warm all "
             "year.")
+
+
+def explain_grassland(key):
+    """The saved classification's interpretation, without inventing local drivers."""
+    return {
+        "tall_grass_prairie": "Tall-grass prairie: an already open temperate host with at least 500 mm annual rain and at least half its rain in the warm half-year. A vegetation potential, not measured grass height; fire and grazing are not simulated.",
+        "short_grass_prairie": "Short-grass prairie: an already open temperate host with at most 350 mm annual rain. A dry prairie interpretation, not measured grass height; fire and grazing are not simulated.",
+        "montane_grassland": "Montane grassland: open, gentler upland near the local tree line, at least 1,000 m high, with a growing summer below 22 °C. This does not identify actual plant species or meadow soils.",
+        "flooded_grassland": "Flooded grassland: open grassland on a broad river or delta plain with a strong wet/dry seasonal contrast. Seasonal inundation potential is inferred; flood duration is not measured, and permanent standing-water wetlands retain their own classes.",
+    }.get(key)

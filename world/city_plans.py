@@ -305,7 +305,7 @@ def terrain_context(site: dict, fields: Dict[str, np.ndarray]) -> dict:
     forest = float(np.clip(_window(np.asarray(canopy, float), row, col, reach).mean(), 0, 1)) \
         if canopy is not None else 0.0
     biome = str(site.get("biome") or "").lower()
-    arid = any(word in biome for word in ("desert", "steppe", "scrub", "savanna", "salt"))
+    arid = any(word in biome for word in ("desert", "steppe", "scrub", "savanna", "salt", "short-grass prairie"))
     cold = any(word in biome for word in ("tundra", "ice", "boreal", "polar", "alpine"))
     # Ground with no trees to speak of: the polar classes and the bare
     # country above the tree line.

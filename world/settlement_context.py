@@ -711,7 +711,7 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     crop_names = {str(c.get('id')):str(c.get('name') or c.get('id')) for c in crops.get('crops',[]) if isinstance(c,dict)}
     evidence['regional_crop_tradition'] = [crop_names.get(str(c),str(c)) for c in (centre or {}).get('founder_crops',[])][:64]
     biome = str(evidence.get('biome') or '').lower()
-    landscape = 'tundra' if any(k in biome for k in ('tundra','boreal','polar','ice','alpine')) else 'desert' if 'desert' in biome else 'tropical' if any(k in biome for k in ('tropical','rainforest','mangrove')) else 'steppe' if any(k in biome for k in ('steppe','savanna','grassland')) else 'temperate'
+    landscape = 'tundra' if any(k in biome for k in ('tundra','boreal','polar','ice','alpine')) else 'desert' if 'desert' in biome else 'tropical' if any(k in biome for k in ('tropical','rainforest','mangrove')) else 'steppe' if any(k in biome for k in ('steppe','savanna','grassland','prairie')) else 'temperate'
     annual = evidence['temp_annual']
     temp = evidence['season_temperature_c'] if evidence['season_temperature_c'] is not None else annual
     # How well its fields grow, which sizes them: the Agricultural calendar's best

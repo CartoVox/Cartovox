@@ -47,7 +47,7 @@ class TerranTests(unittest.TestCase):
     def test_the_traits_reproduce_the_sets_they_replaced(self):
         # Each of these was a hardcoded membership test in a caller.
         cases = {
-            "waterlogged": {"marsh", "mangrove", "swamp", "bog", "salt_marsh"},
+            "waterlogged": {"marsh", "mangrove", "swamp", "bog", "salt_marsh", "flooded_grassland"},
             "fevered": {"marsh", "swamp"},
             "impassable_cold": {"alpine", "ice_cap"},
             "forested": {"temperate_forest", "temperate_rain", "taiga", "swamp"},

@@ -23,8 +23,9 @@ from __future__ import annotations
 import os
 from typing import Any, Dict, Mapping, Optional
 
-#: The generation of the terrain and climate generator. Bump it whenever the
-#: same seed and settings stop producing the same ground or climate -- a
+#: The generation of the physical and ecological generator. Bump it whenever
+#: the same seed and settings stop producing the same ground, climate or
+#: ecological interpretation -- a
 #: change to plates, erosion, ice, climate or water that moves land, coast,
 #: height, rain or temperature for an unchanged world. Changes that only
 #: touch names, lore, settlements, drawing or exports do not bump it.
@@ -60,7 +61,10 @@ from typing import Any, Dict, Mapping, Optional
 #:       line where they lie and are pulled toward it in ratio, so a desert
 #:       on a cool or wet continent is a desert; a placed desert never adds
 #:       rain. Worlds without one are unchanged.
-GENERATOR_EPOCH = 12
+#: 13 -- Delta V9: open grassland climates distinguish prairie and montane
+#:       hosts, and broad seasonal river/delta plains distinguish flooded
+#:       grassland potential. Ecology and settlement suitability may change.
+GENERATOR_EPOCH = 13
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -105,6 +109,8 @@ GENERATOR_CHANGES = (
      "Moisture transport conserves column amounts locally; rebuilding may change rainfall, lakes, rivers, biomes and settlement placement."),
     (12, "Delta V8",
      "Placed deserts and dry country come out drier on cool continents; rebuilding may change rainfall, rivers and biomes there."),
+    (13, "Delta V9",
+     "Open grasslands distinguish tall and short prairie, montane grassland and seasonal flooded-grassland potential; rebuilding may change ecology and settlement suitability."),
 )
 
 

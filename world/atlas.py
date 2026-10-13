@@ -68,6 +68,10 @@ INK = (58, 46, 34)
 
 _PARCHMENT_PAINT = {
     "Temperate grassland":        (178, 188, 122),
+    "Tall-grass prairie":         (158, 182, 116),
+    "Short-grass prairie":        (198, 192, 144),
+    "Flooded grassland":          (142, 174, 152),
+    "Montane grassland":          (166, 182, 148),
     "Temperate broadleaf forest": (140, 164, 104),
     "Temperate rainforest":       (104, 140, 100),
     "Boreal forest":              (120, 146, 118),
@@ -100,6 +104,10 @@ _ATLAS_PAINT = {
     "Semi-arid scrub":            (228, 190, 130),   # 194, orange
     "Cold steppe":                (196, 198, 166),   # 194, grey-green
     "Temperate grassland":        (186, 196, 124),   # 185, ochre-green
+    "Tall-grass prairie":         (158, 186, 108),
+    "Short-grass prairie":        (206, 198, 142),
+    "Flooded grassland":          (132, 174, 148),
+    "Montane grassland":          (164, 182, 140),
     "Tropical savanna":           (212, 174,  92),   # 176, gold
     # cold ground
     "Ice cap":                    (246, 249, 252),

@@ -103,6 +103,24 @@ def _cell(region_name="Second Vale"):
     }
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_grassland_interpretation_is_visible_and_kept_distinct_from_wetlands():
+    from world.biomes import explain_grassland
+    cell = _cell()
+    cell['ecology'] = {'biome': 'Flooded grassland', 'biome_id': 29,
+        'grassland': {'kind': 'flooded_grassland',
+                      'why': explain_grassland('flooded_grassland')}}
+    result = _run(f"""
+      const controller=cellInspector.create({{...baseContext,
+        fetch:async()=>({{ok:true,json:async()=>({json.dumps(cell)})}})}});
+      await controller.inspect(0,0);
+      process.stdout.write(JSON.stringify({{body:body.innerHTML}}));
+    """)
+    assert 'data-cell-grassland="flooded_grassland"' in result['body']
+    assert 'flood duration is not measured' in result['body']
+    assert 'data-cell-wetland=' not in result['body']
+
+
 def _why_here():
     return {
         "schema_version": 1,

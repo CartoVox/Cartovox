@@ -469,7 +469,41 @@ def separated_harbour_basins(width: int = 65, height: int = 33) -> ReferenceWorl
         tolerances={'cell_adjacency': 0.})
 
 
+def grassland_transect(width: int = 64, height: int = 32) -> ReferenceWorld:
+    """Open dry, mixed, wetter, upland and seasonally flooded hosts at 45°.
+
+    A classification reference, not a solved Earth vegetation observation.
+    Rain and temperatures intentionally isolate the decision thresholds.
+    """
+    if width < 8 or height < 2:
+        raise ValueError('Grassland transect needs at least 8 by 2 cells')
+    band = np.minimum(np.arange(width) * 8 // width, 7)
+    field = lambda values: np.broadcast_to(np.asarray(values)[band], (height, width)).copy()
+    return _world('grassland-transect',
+        'Eight controlled climate/terrain bands: short, mixed and tall prairie, cold steppe, savanna, seasonal floodplain, montane grass and forest.',
+        {'elevation': field([200., 200., 200., 200., 200., 200., 2200., 200.]),
+         'land': np.ones((height, width), bool),
+         'latitude_deg': np.full((height, width), 45.),
+         'temp_annual': field([15., 15., 20., 3., 25., 25., 10., 12.]),
+         'temp_warmest': field([28., 28., 30., 16., 30., 30., 18., 24.]),
+         'temp_coldest': field([2., 2., 5., -15., 20., 20., -3., 2.]),
+         'precip_annual': field([300., 400., 550., 120., 1000., 1000., 600., 1000.]),
+         'precip_driest': field([60., 60., 80., 20., 20., 20., 90., 250.]),
+         'precip_wettest': field([600., 600., 650., 200., 1800., 1800., 700., 1000.]),
+         'warm_half_share': field([.75, .75, .75, .5, .75, .75, .5, .5]),
+         'max_slope': np.full((height, width), .0001),
+         'river': field([False, False, False, False, False, True, False, False]),
+         'expected_biome_id': field([28, 14, 27, 10, 18, 29, 30, 12]).astype(np.int16)},
+        exact=('all eight bands use their documented biome ids',
+               'terrain and climate fields are never mutated',
+               'existing ids 0 through 26 retain their meaning'),
+        qualitative=('warm-half rain distinguishes the wetter prairie host',
+                     'seasonal flood potential never claims observed flood duration'),
+        tolerances={'biome_id': 0.})
+
+
 BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
+    "grassland-transect": grassland_transect,
     "tilted-plane": tilted_plane,
     "cone": cone,
     "two-sided-ridge": two_sided_ridge,

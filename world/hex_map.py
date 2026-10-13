@@ -135,6 +135,8 @@ BIOME_TERRAIN = {
     "monsoon_forest": "jungle", "tropical_rain": "jungle", "marsh": "marsh", "mangrove": "swamp",
     "swamp": "swamp", "bog": "marsh", "salt_marsh": "marsh",
     "sand_dunes": "desert",
+    "tall_grass_prairie": "grassland", "short_grass_prairie": "steppe",
+    "montane_grassland": "grassland", "flooded_grassland": "marsh",
 }
 #: Dry country that turns to badlands, not green hills, where it is rough.
 DRY_BIOMES = frozenset(("hot_desert", "cold_desert", "semi_arid", "salt_pan", "sand_dunes"))

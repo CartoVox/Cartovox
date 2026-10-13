@@ -94,6 +94,10 @@ TERRAN_TRAITS: Dict[str, Dict[str, float]] = {
     # upper turf to graze.
     "salt_marsh":       {"waterlogged": 0.7},
     "sand_dunes":       {"parched": 1.0},
+    "tall_grass_prairie": {},
+    "short_grass_prairie": {},
+    "montane_grassland": {},
+    "flooded_grassland": {"waterlogged": 0.6, "fevered": 0.3},
 }
 
 #: What a road out of each biome carries to market. Prose rather than physics,
@@ -104,6 +108,10 @@ TERRAN_TRAITS: Dict[str, Dict[str, float]] = {
 TERRAN_TRADE_GOODS: Dict[str, str] = {
     "temperate_forest": "timber and woodland herbs",
     "temperate_grass": "grain, wool and livestock",
+    "tall_grass_prairie": "grain, fodder and livestock",
+    "short_grass_prairie": "wool, hides and livestock",
+    "montane_grassland": "wool, mountain herbs and livestock",
+    "flooded_grassland": "seasonal pasture, fish and reeds",
     "mediterranean": "wine, oil and dried fruit",
     "savanna": "hides, livestock and hardy grains",
     "tropical_rain": "hardwoods, dyes and spices",
