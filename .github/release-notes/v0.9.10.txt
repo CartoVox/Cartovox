@@ -254,6 +254,13 @@ This note grows as the work lands.
 
 ## Reliability
 
+- **World renames keep distinct town names in route descriptions.** Renaming
+  a world no longer changes a town merely because its name contains the former
+  world name. Generated routes resolve their endpoints by stable town identity,
+  and their labels use the exact current town names. Literal drawn-route names
+  and authored route lists retain their choices. Text/vector updates keep
+  unchanged town labels, including loose and bundled GeoJSON. This fixes a
+  confirmed older-world update failure at the final geographic evidence check.
 - **Cropped relief maps keep pale highlands.** The single-file importer checks
   the background before treating a bright rectangle as photographed paper.
   Terrain surrounded by sea and relief keeps its complete frame. Photographed
@@ -373,6 +380,16 @@ This note grows as the work lands.
   Implementing this workflow does not waive any Delta V9 gate.
 
 ## Development validation
+
+The supplied tester backup now reproduces the upgrade failure on the actual
+1440×720 world: two road labels and destinations disagreed with the unchanged
+town registry after a world rename. The patched production update completed
+and passed the unchanged publication guard with zero geographic mismatches.
+All 179 saved numerical fields match the unpatched replay exactly; the original
+418 extracted project files remain unchanged. The final focused gate passed
+155 checks. A separate verified V9 test backup is kept locally; no updated
+installer or native Windows qualification is claimed. See
+docs/DELTA-V9-TESTER-WORLD-UPGRADE-2026-10-13.md for the source-run boundaries.
 
 The tenth batch's single-photo fix passed 24 focused source/import checks and
 nine real browser journeys across desktop, laptop and compact layouts. The

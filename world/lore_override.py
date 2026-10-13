@@ -700,6 +700,7 @@ def _rewrite_derived_exports(world_dir: str, subs: Dict[str, str],
     # Validate and calculate every native label before touching ANY export.
     # Corrupt source evidence is a refusal, not permission to rewrite prose.
     native_names, literal_names = {}, []
+    canonical_city_labels = []
     transport_path = os.path.join(world_dir, "transport_source.json")
     source = None
     if os.path.isfile(transport_path):
@@ -707,6 +708,12 @@ def _rewrite_derived_exports(world_dir: str, subs: Dict[str, str],
         source = read_json(transport_path)
         validate_transport_source(source)
         if names is not None and isinstance(names.get("cities"), dict):
+            # An unrelated world/realm rename must not rename a city merely
+            # because its literal label contains the former world/realm name.
+            canonical_city_labels = [label for key, label in names["cities"].items()
+                                     if label == source["names"]["cities"].get(key)
+                                     and _replace_text(label, subs) != label
+                                     and not any(label in old for old in subs)]
             source["names"] = {"cities": copy.deepcopy(names["cities"])}
             validate_transport_source(source)
         grid = source["grid"]
@@ -720,11 +727,16 @@ def _rewrite_derived_exports(world_dir: str, subs: Dict[str, str],
     if os.path.isfile(geojson_path):
         geojson = read_json(geojson_path, {}) or {}
         rewritten = _rewrite_value(geojson, subs)
+        city_names = (names or {}).get("cities") or {}
         for original, updated in zip(geojson.get("features") or [], rewritten.get("features") or []):
             properties = original.get("properties") or {}
             for key in ("id", "edit_id", "type", "source", "source_fingerprint", "provenance"):
                 if key in properties:
                     updated["properties"][key] = copy.deepcopy(properties[key])
+            # Settlement labels share the route endpoints' canonical registry.
+            if (properties.get("id") in city_names
+                    and (original.get("geometry") or {}).get("type") == "Point"):
+                updated["properties"]["name"] = city_names[properties["id"]]
             if not is_transport_feature(original):
                 continue
             properties = original.get("properties") or {}
@@ -746,7 +758,8 @@ def _rewrite_derived_exports(world_dir: str, subs: Dict[str, str],
     if os.path.isfile(book_path):
         with open(book_path, "r", encoding="utf-8") as handle:
             book = handle.read()
-        _atomic_write_text(book_path, _rewrite_literal_route_text(book, subs, literal_names))
+        _atomic_write_text(book_path, _rewrite_literal_route_text(
+            book, subs, literal_names + canonical_city_labels))
     if source is not None:
         atomic_write_json(transport_path, source)
     if rewritten is not None:
@@ -758,7 +771,8 @@ def _rewrite_derived_exports(world_dir: str, subs: Dict[str, str],
             source = handle.read()
         escaped = {old: html.escape(new) for old, new in subs.items()}
         _atomic_write_text(svg_path, _rewrite_literal_route_text(
-            source, escaped, [html.escape(label) for label in literal_names if label]))
+            source, escaped, [html.escape(label) for label in
+                              literal_names + canonical_city_labels if label]))
 
     # The downloadable bundle must reflect the updated loose exports too.
     bundle_path = os.path.join(world_dir, "vectors_bundle.zip")
@@ -1048,6 +1062,24 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
         out["trade"]["routes"][index].update(fields)
     for index, name in literal_route_names.items():
         out["trade"]["routes"][index]["name"] = name
+    # Measured endpoint labels follow stable city identities, not arbitrary
+    # prose substitutions. In particular, renaming Sacria must not rename a
+    # distinct city called Sacria's Watch. Legacy descriptions and whole
+    # author-owned route lists keep their established text-edit behavior.
+    trade = out.get("trade") or {}
+    cities = (names or {}).get("cities") or {}
+    if trade.get("transport_evidence_version") == 1 and field_status(trade, "routes") != "author":
+        for route in trade.get("routes") or []:
+            pair = route.get("endpoint_ids") or []
+            kind = route.get("kind")
+            if (len(pair) != 2 or not all(key in cities for key in pair)
+                    or kind not in ("road", "sea_lane", "railway")
+                    or (route.get("evidence") or {}).get("version") != 1):
+                continue
+            route["origin"], route["destination"] = (cities[key] for key in pair)
+            if field_status(route, "name") != "author":
+                noun = {"road": "road", "sea_lane": "passage", "railway": "railway"}[kind]
+                route["name"] = f"{route['origin']}–{route['destination']} {noun}"
     for index, fields in realm_fields.items():
         out["realms"][index].update(fields)
         for border, saved in zip(out["realms"][index].get("border_evidence") or [], border_fields[index]):

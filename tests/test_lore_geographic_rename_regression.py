@@ -248,3 +248,95 @@ def test_actual_small_resimulation_publishes_legacy_realm_field_name(tmp_path, m
     assert check_saved_lore(root).status == 'pass', check_saved_lore(root)
     assert verify(root)['verified']
     assert any(('verifying the saved world' in row for row in log))
+
+@pytest.mark.parametrize('city_name', ["Sacria's Watch", 'Old Sacria Crossing', 'Sacria'])
+@pytest.mark.parametrize('literal', [False, True])
+def test_world_rename_keeps_route_canonical_city_identity(geographic_world, city_name, literal):
+    root, forge, lore, summary = geographic_world
+    lore['world_name'] = summary['names']['world'] = 'Sacria'
+    summary['names']['cities']['C1'] = city_name
+    if not literal:
+        forge.settle.road_drawn = []
+        forge.settle.road_names = []
+    lore['trade'] = forge._generate_trade_and_resources(lore['realms'])
+    _publish(root, forge, lore, summary)
+    assert check_saved_lore(root).status == 'pass'
+    before = copy.deepcopy(lore['trade']['routes'][0])
+    applied = apply_lore_overrides(lore, {'renames': {'world': 'Valestria'}}, names=summary['names'])
+    route = applied['trade']['routes'][0]
+    assert route['origin'] == city_name
+    assert route['name'] == before['name']
+    assert route['evidence'] == before['evidence']
+    assert route['endpoint_ids'] == before['endpoint_ids']
+    assert route['length_km'] == before['length_km']
+    _publish(root, forge, applied, summary)
+    assert check_saved_lore(root).status == 'pass'
+
+
+def test_world_rename_and_explicit_city_rename_use_final_endpoint_names(geographic_world):
+    root, forge, lore, summary = geographic_world
+    lore['world_name'] = summary['names']['world'] = 'Sacria'
+    summary['names']['cities']['C1'] = "Sacria's Watch"
+    forge.settle.road_drawn = []
+    forge.settle.road_names = []
+    lore['trade'] = forge._generate_trade_and_resources(lore['realms'])
+    applied = apply_lore_overrides(lore, {'renames': {'world': 'Valestria', 'cities': {'C1': "Sacria's New Watch"}}}, names=summary['names'])
+    route = applied['trade']['routes'][0]
+    assert route['origin'] == "Sacria's New Watch"
+    assert route['name'] == "Sacria's New Watch–Birch road"
+    _publish(root, forge, applied, summary)
+    assert check_saved_lore(root).status == 'pass'
+
+
+def test_world_rename_fast_reapply_keeps_city_route_and_exports(geographic_world, monkeypatch):
+    root, forge, lore, summary = geographic_world
+    _quiet_products(monkeypatch)
+    lore['world_name'] = summary['names']['world'] = 'Sacria'
+    summary['names']['cities']['C1'] = "Sacria's Watch"
+    forge.settle.road_drawn = []
+    forge.settle.road_names = []
+    lore['trade'] = forge._generate_trade_and_resources(lore['realms'])
+    _publish(root, forge, lore, summary)
+    save_generated_lore(str(root), lore)
+    save_lore_overrides(str(root), {'renames': {'world': 'Valestria'}})
+    book = root / 'WORLDBOOK.md'
+    book.write_text("Sacria: Sacria's Watch–Birch road links Sacria's Watch with Birch.")
+    vector = root / 'vectors'
+    vector.mkdir()
+    svg = vector / 'world_map.svg'
+    svg.write_text("<svg><text>Sacria</text><text>Sacria&#x27;s Watch</text></svg>")
+    native = json.loads((root / 'transport_source.json').read_text())
+    initial_geo = json.loads((root / 'world_features.geojson').read_text())
+    initial_city = next(row for row in initial_geo['features'] if row['properties'].get('id') == 'C1')
+    first = reapply_to_world(str(root))
+    assert check_saved_lore(root).status == 'pass'
+    first_book, first_svg = book.read_bytes(), svg.read_bytes()
+    second = reapply_to_world(str(root))
+    assert first == second and check_saved_lore(root).status == 'pass'
+    assert book.read_bytes() == first_book == b"Valestria: Sacria's Watch\xe2\x80\x93Birch road links Sacria's Watch with Birch."
+    assert svg.read_bytes() == first_svg == b"<svg><text>Valestria</text><text>Sacria&#x27;s Watch</text></svg>"
+    after = json.loads((root / 'transport_source.json').read_text())
+    assert after == native
+    loose_geo = json.loads((root / 'world_features.geojson').read_text())
+    city = next(row for row in loose_geo['features'] if row['properties'].get('id') == 'C1')
+    assert city == initial_city and city['properties']['name'] == "Sacria's Watch"
+    import zipfile
+    with zipfile.ZipFile(root / 'vectors_bundle.zip') as archive:
+        bundled_geo = json.loads(archive.read('world_features.geojson'))
+    assert bundled_geo == loose_geo
+
+
+def test_world_rename_does_not_rebuild_author_owned_route_list(geographic_world):
+    _, _, lore, summary = geographic_world
+    lore['world_name'] = summary['names']['world'] = 'Sacria'
+    summary['names']['cities']['C1'] = "Sacria's Watch"
+    authored = [{'name': 'Sacria author road', 'origin': 'Sacria author quay',
+                 'destination': 'Birch', 'endpoint_ids': ['C1', 'C2'], 'kind': 'road',
+                 'evidence': {'version': 1}}]
+    applied = apply_lore_overrides(lore, {'renames': {'world': 'Valestria'},
+                                         'trade': {'routes': authored}}, names=summary['names'])
+    assert applied['trade']['field_status']['routes'] == 'author'
+    route = applied['trade']['routes'][0]
+    assert route['name'] == 'Valestria author road'
+    assert route['origin'] == 'Valestria author quay'
+    assert authored[0]['origin'] == 'Sacria author quay'
