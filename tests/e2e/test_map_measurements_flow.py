@@ -129,11 +129,11 @@ def test_two_measurements_stay_drawn_and_survive_a_reload(atlas_page):
     expect(tags).to_have_count(2)
     expect(tag_one).not_to_have_attribute("transform", flat)
     choose_lens("equirectangular", "")
-    page.wait_for_function("""() => {
-      const key = Object.keys(localStorage).find(
-        k => k.startsWith('cartovox.mapMeasurements.v1.'));
-      const route = JSON.parse(localStorage.getItem(key)).items
+    page.wait_for_function("""async world => {
+      const saved = await (await fetch(`/api/worlds/${world}/map-measurements`)).json();
+      const route = saved.items
         .find(item => item.id === 'm1');
+      if (!route) return false;
       const end = route.points[route.points.length - 1];
       const svg = document.getElementById('measure-map-overlay');
       const [, , width, height] = svg.getAttribute('viewBox').split(' ').map(Number);
@@ -141,7 +141,7 @@ def test_two_measurements_stay_drawn_and_survive_a_reload(atlas_page):
       const [x, y] = tag.getAttribute('transform').match(/[-\\d.]+/g).map(Number);
       return Math.abs(x - (end.lon + 180) / 360 * width) < 0.01
         && Math.abs(y - ((90 - end.lat) / 180 * height - 9)) < 0.01;
-    }""", timeout=10_000)
+    }""", arg=atlas_page.server.world_dir.name, timeout=10_000)
 
     # Select the first by its label (on a phone the planet card can lie over
     # it, so there by its row), then Delete removes just that one.
@@ -178,6 +178,11 @@ def test_two_measurements_stay_drawn_and_survive_a_reload(atlas_page):
     dialog.locator("#text-input-submit").click()
     expect(rows).to_have_count(0)
     expect(page.locator("#map-measure-saved")).to_be_hidden()
+    page.wait_for_function("""async world => {
+      const saved = await (await fetch(`/api/worlds/${world}/map-measurements`)).json();
+      return saved.exists && saved.items.length === 0
+        && !Object.keys(localStorage).some(key => key.startsWith('cartovox.mapMeasurements.v1.'));
+    }""", arg=atlas_page.server.world_dir.name)
     assert page.evaluate(
         "Object.keys(localStorage).filter(k => k.startsWith('cartovox.mapMeasurements.v1.'))"
     ) == []

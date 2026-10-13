@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import re
 
 from studio_routes.map_views import get_map_views
+from studio_routes.map_measurements import get_map_measurements
 from studio_routes.place_finder import get_place_finder, get_place_shortlists
 from studio_routes.sync_safety import get_sync_safety
 from studio_routes.parsers import JsonResponse, RouteResponse
@@ -131,6 +132,7 @@ def _world_route(pattern: str, suffix: str,
 
 
 WORLD_READ_ROUTES = (
+    _world_route('/api/worlds/{world_id}/map-measurements', 'map-measurements', get_map_measurements),
     _world_route('/api/worlds/{world_id}/place-finder', 'place-finder', get_place_finder),
     _world_route('/api/worlds/{world_id}/place-shortlists', 'place-shortlists', get_place_shortlists),
     _world_route("/api/worlds/{world_id}/map-views", "map-views", get_map_views),

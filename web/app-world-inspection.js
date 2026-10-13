@@ -33,7 +33,8 @@
           setClimateExplainArmed: actions.setClimateExplainArmed,
           selectMapView: actions.selectMapView,
           mapEditor: () => window.mapEditor,
-          // Finished measurements are kept per world (cartovox.mapMeasurements.v1.*).
+          // World-owned records; browser storage retains migration/recovery copies.
+          fetch: (...args) => window.fetch(...args),
           storage: localStorage,
           requestConfirmation: actions.requestConfirmation,
           requestTextInput: actions.requestTextInput,

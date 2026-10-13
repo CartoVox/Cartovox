@@ -4667,6 +4667,11 @@
                   <ol id="map-measure-list" class="map-measure-list"
                       aria-label="Measurements on this map"></ol>
                 </div>
+                <div id="map-measure-recovery" class="map-measure-actions" hidden>
+                  <button id="btn-measure-retry" type="button" class="btn btn-ghost btn-sm">Retry save</button>
+                  <button id="btn-measure-reload" type="button" class="btn btn-ghost btn-sm">Reload world list</button>
+                  <button id="btn-measure-recover" type="button" class="btn btn-ghost btn-sm" hidden>Use browser copy</button>
+                </div>
               </section>
               <div id="map-editor-feedback" class="map-editor-feedback"
                    role="status" aria-live="polite" hidden>
@@ -8634,6 +8639,7 @@
   <script src="map-density.js" defer></script>
   <script src="map-workspace.js" defer></script>
   <script src="map-wrap.js" defer></script>
+  <script src="map-measurement-store.js" defer></script>
   <script src="map-measurement.js" defer></script>
   <script src="cave-scenes.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="rock-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

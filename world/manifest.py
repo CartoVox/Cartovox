@@ -57,6 +57,7 @@ AUTHORITATIVE_FILES = (
     "campaigns.json",
     "roll_tables.json",
     "world_hotspots.json",
+    "map_measurements.json",
     "regional_projects.json",
     "historical_map.json",
     # The author's Living History pins (world/history_pins.py); the run itself

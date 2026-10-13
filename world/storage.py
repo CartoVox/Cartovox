@@ -68,6 +68,7 @@ AUTHORED_FILES = frozenset({
     "naming_overrides.json", "nation_brief.json", "climate_review.json",
     "custom_pois.json", "historical_maps.json", "notes.md", "world_hotspots.json",
     "lexicon.json", "history_pins.json", "historical_map.json",
+    "map_measurements.json",
 })
 AUTHORED_DIRS = frozenset({"tester_reports", "writing", "map_documents", "history_states", ".sync-preserved"})
 AUTHORED_PREFIXES = ("codex/",)

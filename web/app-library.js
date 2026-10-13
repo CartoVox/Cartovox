@@ -162,6 +162,7 @@
             actions.refreshNationBriefVocabulary(world.id);
             if (changedWorld) actions.setMapMeasureEnabled(false);
             else actions.refreshMapMeasurementVisibility();
+            await services.mapMeasurementDomain?.reload?.();
             state.previewReturnWorldId = null;
             localStorage.setItem('fantasymap.activeWorldId', world.id);
             window.mapEditor?.activateWorld(world.id);

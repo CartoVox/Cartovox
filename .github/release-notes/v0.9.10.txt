@@ -92,6 +92,13 @@ This note grows as the work lands.
 
 ## Authoring
 
+- **Measurements travel with your world.** Finished routes and shapes save
+  in the world folder and project backups, including their names, colours,
+  hidden state and geographic points. Existing browser measurements import
+  when the world has no saved list; a deliberately cleared list stays cleared.
+  Competing saves keep your local copy and offer Reload and Use browser copy.
+  Save status explains failures. If browser storage is unavailable, a failed
+  save's recovery copy lasts only while that tab stays open.
 - **Kept streets shape a new town plan.** Re-plan uses locked street
   centrelines and widths before placing blocks, lots and buildings. The saved
   street features stay exact and new streets connect to them. Incompatible
@@ -342,6 +349,15 @@ checks found zero footprint collisions and nine emitted endpoint joins per
 layout. Three no-lock baseline pairs remain byte-identical. Peer review caught
 reserved-ID fallback collisions; both planner and landmark merge now allocate
 unique identities, with strict regressions and rejected-request preservation.
+World-owned measurements passed 78 focused checks and six actual browser
+journeys across desktop/laptop/compact layouts: browser migration, cache removal,
+HTTP revision conflict/recovery and existing projection/clear/reload behavior.
+Exact coordinates, raw/config/summary hashes, backup/import bytes and later
+author saves during cancelled rebuilds remain intact. Delayed-world/reload,
+latest failed edits and storage-quota recovery have executable regressions.
+Shared contracts, endpoint/feature preservation, themes, settings and mutation
+routes passed 365 checks. Generated contracts are current. These focused checks
+do not replace the full native/package release gates.
 
 The eighth batch's recorded removed-place advisory passed 98 focused checks
 and three actual browser layouts, including Accept/Restore, canon disposition,

@@ -6,7 +6,7 @@
    with its own colour and a label of its total, and the next click starts a
    new draft. Saved measurements are stored in latitude and longitude, so
    they follow every pan, zoom, projection and turn of the globe, and they
-   are kept per world in the author's browser storage, at most
+   are kept in the world folder, with browser migration/recovery copies, at most
    MAX_MEASUREMENTS of them. */
 (function attachAtlasMapMeasurement(root, factory) {
   'use strict';
@@ -19,6 +19,8 @@
 
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+    const Stores = typeof module !== 'undefined' && module.exports
+      ? require('./map-measurement-store.js') : globalThis.AtlasMapMeasurementStore;
 
     const STORAGE_PREFIX = 'cartovox.mapMeasurements.v1.';
     const MAX_MEASUREMENTS = 50;
@@ -49,7 +51,7 @@
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
       if (Math.abs(lat) > 90 || Math.abs(lon) > 540) return null;
       const wrapped = Math.abs(lon) > 180 ? ((lon + 180) % 360 + 360) % 360 - 180 : lon;
-      return { lat: Number(lat.toFixed(5)), lon: Number(wrapped.toFixed(5)) };
+      return { lat, lon: wrapped };
     }
 
     /* A saved record read back from storage, or null when it is not one. A
@@ -68,7 +70,7 @@
       const number = Number.isInteger(raw.number) && raw.number > 0
         ? raw.number : 1;
       const name = typeof raw.name === 'string' && raw.name.trim()
-        ? raw.name.trim().slice(0, 60) : '';
+        ? Array.from(raw.name.trim()).slice(0, 60).join('') : '';
       return { id, number, name, colour, closed, hidden: raw.hidden === true, points };
     }
 
@@ -116,6 +118,16 @@
       let savedLayers = null;
       let listMarkup = null;
       let listNode = null;
+      const projectStore = context.fetch ? Stores.create({
+        request: context.fetch, storage, key: storageKey, clean: cleanSaved,
+        snapshot: () => ({ sequence: state.mapMeasureSequence || 0, items: state.mapMeasurements }),
+        apply: saved => {
+          state.mapMeasurements = saved.items;
+          state.mapMeasureSequence = saved.sequence;
+          savedLayers = null; listMarkup = null;
+        },
+        changed: () => render(),
+      }) : null;
 
       if (!Array.isArray(state.mapMeasurements)) state.mapMeasurements = [];
       if (state.mapMeasureSelectedId === undefined) state.mapMeasureSelectedId = null;
@@ -153,6 +165,7 @@
             entry.type, entry.handler, entry.options);
         }
         if (state.mapMeasureEnabled) setEnabled(false);
+        projectStore?.dispose();
       }
 
       // --- saved measurements ---------------------------------------------
@@ -175,10 +188,12 @@
         }
         state.mapMeasurements = saved.items;
         state.mapMeasureSequence = saved.sequence;
+        projectStore?.ensure(worldId);
       }
 
       function persist() {
         const worldId = state.mapMeasurementsWorldId;
+        if (projectStore) { projectStore.save(worldId); return; }
         if (!worldId || !storage) return;
         try {
           if (!state.mapMeasurements.length) {
@@ -205,6 +220,11 @@
         return measurements().find(item => item.id === id) || null;
       }
 
+      function editable() {
+        ensureWorld();
+        return !projectStore || Boolean(projectStore.status()?.ready);
+      }
+
       function selectedMeasurement() {
         return state.mapMeasureSelectedId
           ? findMeasurement(state.mapMeasureSelectedId) : null;
@@ -223,6 +243,7 @@
       /* Move the draft into the saved list and start an empty one. */
       function commitDraft(closed) {
         const list = measurements();
+        if (projectStore && !projectStore.status()?.ready) return null;
         const points = (state.mapMeasurePoints || []).map(cleanPoint).filter(Boolean);
         const meta = state.mapMeasureDraftMeta;
         let number = meta?.number;
@@ -254,12 +275,13 @@
       function selectMeasurement(id) {
         const item = id ? findMeasurement(id) : null;
         state.mapMeasureSelectedId = item ? item.id : null;
-        if (item?.hidden) { item.hidden = false; persist(); }
+        if (item?.hidden && editable()) { item.hidden = false; persist(); }
         render();
         return Boolean(item);
       }
 
       function deleteMeasurement(id) {
+        if (!editable()) return false;
         const list = measurements();
         const index = list.findIndex(item => item.id === id);
         if (index < 0) return false;
@@ -273,6 +295,7 @@
       }
 
       function setMeasurementHidden(id, hidden) {
+        if (!editable()) return false;
         const item = findMeasurement(id);
         if (!item) return false;
         item.hidden = Boolean(hidden);
@@ -285,9 +308,10 @@
       }
 
       function renameMeasurement(id, name) {
+        if (!editable()) return false;
         const item = findMeasurement(id);
         if (!item || typeof name !== 'string') return false;
-        item.name = name.trim().slice(0, 60);
+        item.name = Array.from(name.trim()).slice(0, 60).join('');
         persist();
         render();
         return true;
@@ -310,6 +334,7 @@
       }
 
       function clearAll() {
+        if (!editable()) return;
         const list = measurements();
         list.splice(0);
         state.mapMeasureSelectedId = null;
@@ -329,8 +354,7 @@
           title: count === 1
             ? 'Clear the measurement on this map?'
             : `Clear all ${count} measurements on this map?`,
-          description: 'They are removed from this world in this browser. '
-            + 'The world itself is not changed.',
+          description: 'They are removed from the measurements saved with this world.',
           confirmLabel: 'Clear all',
         }, clearAll);
       }
@@ -602,7 +626,11 @@
 
       function setCopy(total, detail) {
         if (elements.mapMeasureTotal) elements.mapMeasureTotal.textContent = total;
-        if (elements.mapMeasureDetail) elements.mapMeasureDetail.textContent = detail;
+        const status = projectStore?.status();
+        const saved = status ? status.error ? `Not saved: ${status.error}${status.durable ? '' : ' · Copy kept in this tab only; keep it open.'}`
+          : !status.ready ? 'Loading world measurements…' : status.saving || status.pending
+            ? 'Saving to world…' : status.exists ? 'Saved in world folder' : 'World measurements ready' : '';
+        if (elements.mapMeasureDetail) elements.mapMeasureDetail.textContent = detail + (saved ? ` · ${saved}` : '');
       }
 
       /* The selected saved measurement, read the way a finished path or a
@@ -680,16 +708,21 @@
         const finish = elements.btnMeasureFinish
           || doc.getElementById?.('btn-measure-finish');
         if (finish) {
-          finish.disabled = points.length < 2;
+          finish.disabled = points.length < 2 || Boolean(projectStore && !projectStore.status()?.ready);
           finish.textContent = 'Finish path';
         }
         const close = elements.btnMeasureClose
           || doc.getElementById?.('btn-measure-close');
         if (close) {
-          close.disabled = points.length < 3;
+          close.disabled = points.length < 3 || Boolean(projectStore && !projectStore.status()?.ready);
           close.textContent = 'Close shape';
         }
         renderList(radius);
+        const status = projectStore?.status();
+        const recovery = doc.getElementById?.('map-measure-recovery');
+        if (recovery) recovery.hidden = !status || (!status.error && !status.recovery);
+        const restore = doc.getElementById?.('btn-measure-recover');
+        if (restore) restore.hidden = !status?.recovery || !status?.ready;
       }
 
       function renderList(radius) {
@@ -701,7 +734,7 @@
           || doc.getElementById?.('btn-measure-clear-all');
         const saved = measurements();
         if (box) box.hidden = !saved.length;
-        if (clear) clear.disabled = !saved.length;
+        if (clear) clear.disabled = !saved.length || !editable();
         const count = elements.mapMeasureSavedCount
           || doc.getElementById?.('map-measure-saved-count');
         if (count) {
@@ -840,7 +873,7 @@
          its area, and start a new draft. */
       function closeShape() {
         if (!state.mapMeasureEnabled || (state.mapMeasurePoints || []).length < 3) return false;
-        commitDraft(true);
+        if (!commitDraft(true)) return false;
         elements.cellInspector?.classList?.add('hidden');
         render();
         return true;
@@ -851,7 +884,7 @@
       function finishPath() {
         if (!state.mapMeasureEnabled
             || (state.mapMeasurePoints || []).length < 2) return false;
-        commitDraft(false);
+        if (!commitDraft(false)) return false;
         render();
         return true;
       }
@@ -888,6 +921,17 @@
         else if (button.id === 'btn-measure-close') closeShape();
         else if (button.id === 'btn-measure-finish') finishPath();
         else if (button.id === 'btn-measure-clear-all') requestClearAll();
+        else if (button.id === 'btn-measure-retry') projectStore?.retry();
+        else if (button.id === 'btn-measure-reload') Helpers.confirmThen(context.requestConfirmation, {
+          eyebrow: 'Measure', title: 'Reload the world measurements?',
+          description: 'Your unconfirmed browser copy is retained. Reload before resolving a save conflict.',
+          confirmLabel: 'Reload',
+        }, () => projectStore?.reload(state.activeWorldId));
+        else if (button.id === 'btn-measure-recover') Helpers.confirmThen(context.requestConfirmation, {
+          eyebrow: 'Measure', title: 'Use the browser measurement copy?',
+          description: 'Replace this world’s measurement list with the recoverable copy kept in this browser.',
+          confirmLabel: 'Use browser copy',
+        }, () => projectStore?.recover());
         // The measure panel's own way off the map. The Tools button that
         // opened it is the same switch, but nothing on the panel said so.
         else if (button.id === 'btn-measure-done') setEnabled(false);
@@ -935,6 +979,7 @@
         if (points.length) {
           points.pop();
         } else {
+          if (!editable()) return;
           const item = state.mapMeasureReopenable
             && findMeasurement(state.mapMeasureReopenable);
           if (!item) return;
@@ -988,6 +1033,8 @@
       const controller = Object.freeze({
         init,
         dispose,
+        flush: () => projectStore?.flush() || Promise.resolve(),
+        reload: () => projectStore?.reload(state.activeWorldId) || Promise.resolve(),
         currentMapCanMeasure,
         activePlanetRadiusKm,
         formatMapDistance,
