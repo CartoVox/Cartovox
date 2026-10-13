@@ -518,6 +518,7 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
         return None
     scenario_source = None
     environment_parameters = None
+    maritime_origins = None
     try:
         with np.load(data_path, allow_pickle=False) as data:
             if not _REQUIRED_FIELDS[view_id].issubset(data.files):
@@ -528,6 +529,9 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
             if view_id in {"languages", "faiths", "states", "counties"} and not categories:
                 return None
             fields = set(data.files)
+            if view_id == "maritime_accessibility":
+                from .decision_maps import reachable_maritime_ports
+                maritime_origins = reachable_maritime_ports(world_dir, data)
             from .atlas_scenarios import SCENARIO_VIEWS, parameters as scenario_parameters
             if view_id in SCENARIO_VIEWS:
                 environment_parameters = scenario_parameters(world_dir, view_id, data)
@@ -622,14 +626,14 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
                 result["reading_note"] = (
                     "Equivalent sailing days compare wind, current, ice and depth costs; "
                     "they are not Travel's itinerary time. Ground approaches to the quay "
-                    "are excluded. Unreachable water and lakes have no sailing estimate.")
+                    "are excluded. Only ports with a reachable marine quay are offered. "
+                    "Unreachable water and lakes have no sailing estimate.")
             if view_id in {"border_trade", "maritime_accessibility"} and "lake" not in fields:
                 result["reading_note"] += (
                     " This older archive has no lake mask, so inland water cannot be distinguished.")
             if view_id == "maritime_accessibility":
-                from .decision_maps import maritime_ports
                 from world.travel_settings import SEASONS
-                ports = maritime_ports(world_dir)
+                ports = maritime_origins
                 if not ports:
                     return None
                 result["parameters"] = [

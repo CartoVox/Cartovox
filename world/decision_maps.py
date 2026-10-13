@@ -1137,7 +1137,7 @@ def floodplain_exposure_fields(
 
 
 def maritime_ports(world_dir: str | None) -> list[dict]:
-    """Return named settlements that can anchor Travel's sailing mode."""
+    """Return saved sailing candidates; coast metadata is not shore access."""
     if not world_dir:
         return []
     try:
@@ -1147,6 +1147,32 @@ def maritime_ports(world_dir: str | None) -> list[dict]:
         return []
     return [dict(place) for place in places
             if "ship" in (place.get("modes") or [])]
+
+
+def reachable_maritime_ports(world_dir: str, fields=None) -> list[dict]:
+    """Offer only ports with a quay reachable on the saved native ground.
+
+    Older summaries mark ports by geometric coast distance, which can be
+    shorter than a passable ground approach. Keep their authored records,
+    but do not offer those candidates as origins for a marine catchment.
+    Passing the already-open archive avoids another terrain read in controls.
+    """
+    if fields is None:
+        with np.load(os.path.join(world_dir, "world_data.npz"),
+                     allow_pickle=False) as archive:
+            return reachable_maritime_ports(world_dir, archive)
+    ports = maritime_ports(world_dir)
+    if not ports:
+        return []
+    land = np.asarray(fields["land"], dtype=bool)
+    lake = np.asarray(fields.get("lake", np.zeros_like(land)), dtype=bool)
+    if land.ndim != 2 or lake.shape != land.shape:
+        raise ValueError("Lake and land masks must share their native grid")
+    config = _read_json(os.path.join(world_dir, "world_config.json"), {})
+    accesses = marine_access(
+        land, lake, ports, float(config.get("radius_km") or 6371.0),
+        float(config.get("port_max_coast_km", 160.0)))
+    return [port for port in ports if accesses[str(port["id"])]]
 
 
 def _shift_neighbour(values: np.ndarray, dy: int, dx: int,

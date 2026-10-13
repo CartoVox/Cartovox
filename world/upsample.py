@@ -584,7 +584,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "season_autumn_wind_u", "season_autumn_wind_v"),
         "primary_field": "maritime_catchment_index",
         "dynamic_filter": True, "dynamic_mode": "variants",
-        "computed": "maritime_accessibility", "recipe_version": 2,
+        "computed": "maritime_accessibility", "recipe_version": 3,
         "optional_fields": ("lake",),
         "required_files": ("world_summary.json",),
         "cache_dependencies": ("world_summary.json", "world_features.geojson", "transport_source.json"),

@@ -249,6 +249,10 @@ def render_dynamic_map(world_dir: str, view_id: str,
         raise FileNotFoundError("This world has no saved dynamic map data")
     spec = dynamic_map_spec(world_dir, view_id)
     if not spec:
+        if view_id == "maritime_accessibility" and not seasonal_source_issue(world_dir, view_id):
+            from .decision_maps import maritime_ports, reachable_maritime_ports
+            if maritime_ports(world_dir) and not reachable_maritime_ports(world_dir):
+                raise ValueError("No marine shore is reachable from any saved port")
         raise ValueError(seasonal_source_issue(world_dir, view_id)
                          or f"{view_id} is unavailable for this saved world")
     variant_key = str(validate_view_variant(view_id, variant) or "")
@@ -268,6 +272,10 @@ def render_dynamic_map(world_dir: str, view_id: str,
         chosen = str(chosen if chosen not in (None, "")
                      else parameter.get("default") or "")
         if chosen not in options:
+            if view_id == "maritime_accessibility" and key == "origin":
+                from .decision_maps import maritime_ports
+                if any(str(port["id"]) == chosen for port in maritime_ports(world_dir)):
+                    raise ValueError("No marine shore is reachable from the selected port")
             raise ValueError(
                 f"{key} must be one of " + ", ".join(sorted(options)))
         parameter_values[key] = chosen

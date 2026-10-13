@@ -527,8 +527,8 @@ def _draw_groundwater_labels(image: Image.Image, aquifer_ids: np.ndarray,
 def _draw_maritime_ports(image: Image.Image, world_dir: str,
                          origin_key: str, scale: int) -> None:
     """Mark every sailing endpoint and name the selected catchment origin."""
-    from .decision_maps import maritime_ports
-    ports = maritime_ports(world_dir)
+    from .decision_maps import reachable_maritime_ports
+    ports = reachable_maritime_ports(world_dir)
     if not ports:
         return
     draw = ImageDraw.Draw(image)

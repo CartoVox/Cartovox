@@ -6,6 +6,12 @@ This note grows as the work lands.
 
 ## Maps
 
+- **Fixed: Maritime accessibility opens from a reachable port.** The port
+  picker now checks the saved ground approach to a marine quay, rather than
+  relying on straight-line coast proximity. Older and current worlds no
+  longer default to a port the catchment cannot reach. Map markers agree
+  with the picker, and saved map caches refresh for this change. Lakes,
+  blocked approaches and genuine no-route errors keep their usual meaning.
 - **Fixed: a child map's hex map now has the rivers its map shows.** An
   illustrated hex map of a refined child map read only the world's own,
   coarser rivers, so a region whose rivers come from its refinement could
