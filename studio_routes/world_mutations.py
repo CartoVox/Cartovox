@@ -78,12 +78,15 @@ def patch_roll_tables(_world_id: str, world_dir: str, body: Body,
 
 def patch_campaigns(_world_id: str, world_dir: str, body: Body,
                     _params: Mapping[str, str]) -> JsonResponse:
+    from world.document_lock import DocumentBusy
     try:
         from world.campaign import update_campaigns
         from world.manager import invalidate_search_index
         result = update_campaigns(world_dir, body)
         invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
         return JsonResponse(result)
+    except DocumentBusy as exc:
+        return JsonResponse({"error": str(exc)}, 409)
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, TypeError, ValueError) as exc:

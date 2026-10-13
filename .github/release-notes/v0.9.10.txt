@@ -85,6 +85,14 @@ This note grows as the work lands.
 
 ## Authoring
 
+- **Bring saved regiments and fleets onto the campaign map.** In **Tokens**,
+  expand **Saved regiments & fleets** and place a private copy at its saved
+  station or choose a position on the map. Rename, move, reload and templates
+  keep its captured source details, with notices for changed or missing sources.
+  **Undo last recorded move** restores the previous daily trail point while
+  retaining explored fog. Campaign movement leaves world military records
+  unchanged; sharing exposes your token label while player exports omit private
+  source details.
 - **Polygon sculpting uses Hardness.** New filled polygons soften inward:
   **Size** sets the maximum transition and **Hardness** narrows it. Cells
   outside the outline stay untouched. At 100% hardness a thin 5% inner rim
@@ -315,3 +323,10 @@ field agreement within 1e-6 m. Physical generation defaults are unchanged.
 Number formatting passed 75 focused checks, three measurement/unit/language
 browser journeys and three existing settlement-reader journeys. Numeric source
 archives, configuration, summaries and canonical population values were retained.
+Saved military campaign tokens passed 81 focused checks and three real browser
+layouts, including private copies, source changes, movement/recorded undo and
+actual player exports. Independent review verified provenance-edit rejection
+and delayed/disposed request guards. The shared API/theme/control checks passed
+152 tests; after final fixes, 54 theme/controller checks passed and generated
+contracts remained current. These scopes overlap; full release and native
+installer qualification remain open.

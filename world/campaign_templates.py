@@ -60,7 +60,8 @@ def setup_of(campaign: Mapping[str, Any]) -> Dict[str, Any]:
         "visible_lore_categories": list(campaign.get("visible_lore_categories") or []),
         "fog_enabled": bool((campaign.get("fog") or {}).get("enabled")),
         "start_day_of_year": (campaign.get("clock") or {}).get("start_day_of_year", 0.0),
-        "tokens": [{key: token.get(key) for key in ("name", "kind", "colour", "player_visible", "notes", "reveal_km")}
+        "tokens": [{key: token.get(key) for key in ("name", "kind", "colour", "player_visible", "notes", "reveal_km")
+                    if key in token} | {key: copy.deepcopy(token[key]) for key in ("military_source", "military_source_error") if key in token}
                    for token in campaign.get("tokens") or []],
         "quests": [{key: quest.get(key) for key in ("title", "notes", "player_text", "player_visible")}
                    for quest in campaign.get("quests") or []],

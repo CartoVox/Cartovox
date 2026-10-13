@@ -41,7 +41,7 @@
 
   function create({document: doc, state, annotations, campaign, escapeHtml, requestConfirmation, fetch: request}) {
     const node = id => doc.getElementById(id);
-    let tool = null, draft = [], drag = null, mounted = false;
+    let tool = null, draft = [], drag = null, mounted = false, militaryPick = null;
     const rolls = globalThis.AtlasRollTables?.create({document:doc, state, fetch:request, escapeHtml, requestConfirmation});
 
     function status(text) { const line = node('campaign-table-status'); if (line) line.textContent = text; }
@@ -87,6 +87,14 @@
         <details class="campaign-disclosure" open><summary>Tokens</summary>
           <button type="button" id="campaign-token-add" class="btn btn-ghost btn-sm" aria-pressed="false"
                   data-tip="Drag it on the map; each day's move is kept as a trail">Place a token</button>
+          <details id="campaign-military-controls" class="campaign-disclosure"><summary>Saved regiments & fleets</summary>
+            <label>Saved force<select id="campaign-military-source" aria-label="Saved regiment or fleet"></select></label>
+            <p id="campaign-military-summary" class="campaign-source-note" role="status"></p>
+            <div class="btn-row"><button type="button" id="campaign-military-station" class="btn btn-ghost btn-sm">Place at saved station</button>
+              <button type="button" id="campaign-military-map" class="btn btn-ghost btn-sm" aria-pressed="false">Choose position on map</button>
+              <button type="button" id="campaign-military-reload" class="btn btn-ghost btn-sm">Reload saved sources</button></div>
+            <p class="campaign-source-note">Copies a saved force into this campaign, private until you share it. Moving or editing the token changes the campaign copy. The world's military records stay as saved.</p>
+          </details>
           <div id="campaign-tokens" class="campaign-table-list"></div></details>
         <details class="campaign-disclosure"><summary>Quests</summary>
           <div class="campaign-snapshot-capture">
@@ -142,6 +150,49 @@
       overlay.after(layer);
       wire(panel, layer);
       render();
+    }
+
+    const militarySources = () => state.campaignData?.worldId === state.activeWorldId ? (state.campaignData.military_sources || []).filter(row => row.source.world_id === state.activeWorldId) : [];
+    const selectedMilitary = () => militarySources().find(row => row.id === node('campaign-military-source')?.value);
+    const militaryNumbers = snapshot => Object.entries(snapshot?.units || {}).map(([key, count]) =>
+      `${globalThis.AtlasFormatting?.number(count) || count} ${key.replaceAll('_', ' ')}`).join(' · ') || 'No recorded unit counts';
+    function militaryBody(row) {
+      return {action: 'place_military_token', source_id: row.id, source_hash: row.source.source_hash,
+        source_world_id: row.source.world_id, source_world_created_at: row.source.world_created_at};
+    }
+    function renderMilitary() {
+      const select = node('campaign-military-source');
+      if (!select) return;
+      const chosen = select.value, rows = militarySources();
+      select.innerHTML = '<option value="">Choose a saved regiment or fleet</option>' + rows.map(row =>
+        `<option value="${escapeHtml(row.id)}">${escapeHtml(row.name)} · ${row.kind === 'fleet' ? 'fleet' : 'regiment'}${row.realm_name ? ' · ' + escapeHtml(row.realm_name) : ''}</option>`).join('');
+      if (rows.some(row => row.id === chosen)) select.value = chosen;
+      node('campaign-military-controls').hidden = playerMode();
+      syncMilitary();
+    }
+    function syncMilitary() {
+      const row = selectedMilitary();
+      const disabled = !active() || playerMode() || !row;
+      node('campaign-military-station').disabled = disabled || !row?.position;
+      node('campaign-military-map').disabled = disabled;
+      node('campaign-military-reload').disabled = playerMode() || !state.activeWorldId;
+      node('campaign-military-map').setAttribute('aria-pressed', String(tool === 'military'));
+      node('campaign-military-summary').textContent = row
+        ? `${row.station_name ? 'Saved station: ' + row.station_name + '. ' : ''}${militaryNumbers(row.source.snapshot)}. ${row.position ? 'Station coordinates are saved.' : 'No station coordinates; choose a position on the map.'}`
+        : state.campaignData?.military_sources_notice || 'No saved military sources are available.';
+    }
+    function militaryMarkup(token) {
+      if (token.military_source_error) return `<p class="cell-error">${escapeHtml(token.military_source_error)} The campaign token is kept.</p>`;
+      const source = token.military_source;
+      if (!source) return '';
+      const row = source.snapshot;
+      return `<details class="campaign-token-source"><summary>Copied saved force · GM only</summary>
+        <p>${escapeHtml(row.name)}${row.realm_name ? ' · ' + escapeHtml(row.realm_name) : ''}${row.station_name ? ' · ' + escapeHtml(row.station_name) : ''}</p>
+        <p>${escapeHtml(militaryNumbers(row))}</p>
+        <p>${escapeHtml(token.military_source_status?.detail || 'Saved campaign copy; source availability has not been checked.')}</p>
+        <small>Source ${escapeHtml(source.source_id)} · ${escapeHtml(source.world_id)} · ${escapeHtml(source.captured_revision || 'no revision recorded')}</small>
+        ${row.notes ? `<p>Source notes · GM only: ${escapeHtml(row.notes)}</p>` : ''}
+      </details>`;
     }
 
     function tokenMarkup(token, author) {
@@ -257,6 +308,8 @@
             <label><input type="checkbox" data-token-field="player_visible"${token.player_visible ? ' checked' : ''}> Players see it</label>
           </div>
           <span class="side-note">${token.trail.length > 1 ? `${token.trail.length - 1} move${token.trail.length === 2 ? '' : 's'} since day ${token.trail[0].day + 1}` : `placed on day ${token.trail[0]?.day + 1 || 1}`}</span>
+          ${militaryMarkup(token)}
+          <button type="button" class="btn btn-ghost btn-sm" data-token-undo="${escapeHtml(token.id)}" ${token.trail.length > 1 ? '' : 'disabled'}>Undo last recorded move</button>
           <button type="button" class="btn btn-ghost btn-sm" data-token-delete="${escapeHtml(token.id)}">Remove ${escapeHtml(token.name)}</button>
         </div>`).join('');
       node('campaign-quests').innerHTML = (current?.quests || []).map(quest => `
@@ -323,6 +376,15 @@
       for (const control of node('campaign-table-panel').querySelectorAll('button, input, select, textarea'))
         control.disabled = !current;
       node('campaign-fog-undo').disabled = !current || !fogHistory.length;
+      renderMilitary();
+      syncMoveUndo(current);
+    }
+
+    function syncMoveUndo(current) {
+      node('campaign-tokens')?.querySelectorAll('[data-token-undo]').forEach(button => {
+        const token = current?.tokens?.find(row => row.id === button.dataset.tokenUndo);
+        button.disabled = !token || token.trail.length < 2;
+      });
     }
 
     function render() {
@@ -330,7 +392,12 @@
       if (!mounted) return;
       rolls?.render();
       const current = active();
+      if (militaryPick && (militaryPick.world !== state.activeWorldId || militaryPick.campaign !== current?.id)) {
+        militaryPick = null; if (tool === 'military') tool = null;
+        status('Saved-force placement cancelled because the world or campaign changed. Choose a source again.');
+      }
       renderLayer(current);
+      syncMoveUndo(current);
       // A campaign render while notes are being typed would wipe them; the
       // lists catch up when the field is left (its change saves it).
       const editing = doc.activeElement?.closest?.('#campaign-table-panel')
@@ -431,7 +498,25 @@
         const session = current?.sessions?.[current.sessions.length - 1];
         if (session) status(`Session ${session.number} begins on ${current.clock_label}.${session.number > 1 ? ` Session ${session.number - 1} was kept as a snapshot.` : ''}`);
       });
-      node('campaign-token-add').addEventListener('click', () => arm('token'));
+      node('campaign-token-add').addEventListener('click', () => {militaryPick = null; arm('token');});
+      node('campaign-military-source').addEventListener('change', () => {militaryPick = null; if (tool === 'military') tool = null; syncMilitary(); renderLayer(active());});
+      node('campaign-military-reload').addEventListener('click', async () => {
+        militaryPick = null; if (tool === 'military') tool = null;
+        try {await campaign.load({force: true}); status(state.campaignData?.worldId === state.activeWorldId ? 'Saved military sources reloaded. Campaign snapshots stay as placed.' : 'Campaign sources could not be read. Reload to retry.');}
+        catch (error) {status(error.message);}
+        render();
+      });
+      node('campaign-military-station').addEventListener('click', async () => {
+        const row = selectedMilitary(); if (!row || playerMode() || !row.position) return;
+        await command(militaryBody(row), 'Saved force placed privately at its station. Rename or share the campaign copy in Tokens.',
+          {control: node('campaign-military-station'), working: 'Placing…'});
+      });
+      node('campaign-military-map').addEventListener('click', () => {
+        const row = selectedMilitary(); if (!row || playerMode()) return;
+        tool = tool === 'military' ? null : 'military'; draft = [];
+        militaryPick = tool ? {body: militaryBody(row), world: state.activeWorldId, campaign: active()?.id} : null;
+        status(tool ? 'Click the campaign map to place a private copy of this saved force.' : 'Placement cancelled.'); render();
+      });
       node('campaign-territory-draw').addEventListener('click', () => arm('territory'));
       node('campaign-fog-reveal').addEventListener('click', () => arm('fog-reveal'));
       node('campaign-fog-cover').addEventListener('click', () => arm('fog-cover'));
@@ -491,6 +576,8 @@
       });
       panel.addEventListener('click', async event => {
         const current = active();
+        const undo = event.target.closest('[data-token-undo]');
+        if (undo && current && !playerMode()) {await command({action: 'undo_token_move', token_id: undo.dataset.tokenUndo}, 'Last recorded token move undone.'); return;}
         const ending = event.target.closest('[data-territory-end]');
         if (ending && current) {
           const change = current.territory.find(row => row.id === ending.dataset.territoryEnd);
@@ -562,6 +649,11 @@
         event.preventDefault();
         if (tool === 'fog-reveal' || tool === 'fog-cover') return;
         const [lon, lat] = pointer(event, layer);
+        if (tool === 'military') {
+          const pending = militaryPick; militaryPick = null; tool = null;
+          if (!pending || pending.world !== state.activeWorldId || pending.campaign !== active()?.id) {status('Choose a saved force again for this world and campaign.'); render(); return;}
+          await command({...pending.body, lat, lon}, 'Saved force placed privately on the campaign map.'); render(); return;
+        }
         if (tool === 'token') {
           tool = null;
           const count = (active()?.tokens || []).length;

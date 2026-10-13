@@ -395,7 +395,7 @@ def _normalise_token(value: Mapping[str, Any]) -> Dict[str, Any]:
                               "lon": anno.longitude(row.get("lon"))})
             except ValueError:
                 continue
-    return {
+    result = {
         "id": _text(value.get("id"), 80) or _identifier("token"),
         "name": _text(value.get("name"), 80) or "The party",
         "kind": kind if kind in TOKEN_KINDS else "party",
@@ -409,6 +409,18 @@ def _normalise_token(value: Mapping[str, Any]) -> Dict[str, Any]:
         "reveal_km": round(_number(value.get("reveal_km"), 0, 2000), 1),
         "trail": trail,
     }
+
+    from .campaign_military import clean_source
+    try:
+        source = clean_source(value.get('military_source'))
+    except ValueError as exc:
+        result['military_source_error'] = str(exc)
+    else:
+        if source is not None:
+            result['military_source'] = source
+        elif value.get('military_source_error'):
+            result['military_source_error'] = _text(value['military_source_error'], 400)
+    return result
 
 
 def _normalise_quest(value: Mapping[str, Any]) -> Dict[str, Any]:
@@ -531,6 +543,14 @@ def _with_clock_labels(world_dir: str, result: Dict[str, Any]) -> Dict[str, Any]
                                 for row in list_characters(world_dir)]
     except (OSError, ValueError, KeyError):
         result["characters"] = []
+    from .campaign_military import catalog, source_status
+    military = catalog(world_dir)
+    result['military_sources'] = military['sources']
+    result['military_sources_notice'] = military['notice']
+    for campaign in result.get('campaigns') or []:
+        for token in campaign.get('tokens') or []:
+            if token.get('military_source'):
+                token['military_source_status'] = source_status(token['military_source'], military)
     return result
 
 
@@ -549,6 +569,12 @@ def _normalise_all(rows: Any) -> tuple[list[Dict[str, Any]], int]:
 
 
 def load_campaigns(world_dir: str, create_default: bool = False) -> Dict[str, Any]:
+    from .document_lock import document_lock
+    with document_lock(world_dir, timeout=None):
+        return _load_campaigns(world_dir, create_default)
+
+
+def _load_campaigns(world_dir: str, create_default: bool = False) -> Dict[str, Any]:
     path = os.path.join(world_dir, CAMPAIGN_FILE)
     raw = read_json(path, {}) or {}
     campaigns, skipped = _normalise_all(raw.get("campaigns"))
@@ -567,6 +593,12 @@ def load_campaigns(world_dir: str, create_default: bool = False) -> Dict[str, An
 
 
 def save_campaigns(world_dir: str, data: Mapping[str, Any]) -> Dict[str, Any]:
+    from .document_lock import document_lock
+    with document_lock(world_dir):
+        return _save_campaigns(world_dir, data)
+
+
+def _save_campaigns(world_dir: str, data: Mapping[str, Any]) -> Dict[str, Any]:
     campaigns, skipped = _normalise_all(data.get("campaigns"))
     campaigns = campaigns[:24]
     active = anno.resolve_active(campaigns, data.get("active_id"))
@@ -587,6 +619,24 @@ def _find(data: Dict[str, Any], campaign_id: str) -> Dict[str, Any]:
 
 
 def update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, Any]:
+    from .document_lock import document_lock
+    with document_lock(world_dir):
+        return _update_campaigns(world_dir, command)
+
+
+def _edited_token(value: Mapping[str, Any], existing: Mapping[str, Any] | None) -> Dict[str, Any]:
+    """Generic edits cannot create, replace or remove a verified source copy."""
+    token = _normalise_token(value)
+    for key in ('military_source', 'military_source_error'):
+        previous = (existing or {}).get(key)
+        if key in value and value[key] != previous:
+            raise ValueError('Military source metadata is immutable; place a saved force through the campaign source picker.')
+        if previous is not None:
+            token[key] = copy.deepcopy(previous)
+    return token
+
+
+def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, Any]:
     data = load_campaigns(world_dir, create_default=False)
     action = str(command.get("action") or "update")
     report = None
@@ -624,7 +674,12 @@ def update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, An
             from .campaign_templates import save as save_template
             report = {"template": save_template(campaign, command.get("title") or campaign.get("name"))}
         elif action == "update":
-            updates = command.get("updates") or {}
+            updates = copy.deepcopy(dict(command.get("updates") or {}))
+            if 'tokens' in updates:
+                old_tokens = {row['id']: row for row in campaign['tokens']}
+                rows = updates['tokens'] if isinstance(updates['tokens'], list) else []
+                updates['tokens'] = [_edited_token(row, old_tokens.get(_text(row.get('id'), 80)))
+                                     for row in rows if isinstance(row, Mapping)]
             merged = {**campaign, **copy.deepcopy(dict(updates))}
             campaign.update(_normalise_campaign(merged))
         elif action == "reveal_feature":
@@ -684,9 +739,18 @@ def update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, An
         elif action == "delete_session":
             session_id = str(command.get("session_id") or "")
             campaign["sessions"] = [row for row in campaign["sessions"] if row["id"] != session_id]
+        elif action == "place_military_token":
+            from .campaign_military import place
+            if len(campaign['tokens']) >= MAX_TOKENS:
+                raise ValueError(f'Keep at most {MAX_TOKENS} campaign tokens; remove one before placing a force.')
+            token = _normalise_token(place(world_dir, command))
+            token['trail'] = [{'day': campaign['clock']['day'], 'lat': token['lat'], 'lon': token['lon']}]
+            campaign['tokens'].append(token)
         elif action == "save_token":
-            token = _normalise_token(command.get("token") or {})
+            value = command.get("token") or {}
+            token = _normalise_token(value)
             old = next((row for row in campaign["tokens"] if row["id"] == token["id"]), None)
+            token = _edited_token(value, old)
             if old is None:
                 token["trail"] = [{"day": campaign["clock"]["day"], "lat": token["lat"], "lon": token["lon"]}]
                 campaign["tokens"] = (campaign["tokens"] + [token])[-MAX_TOKENS:]
@@ -714,6 +778,15 @@ def update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, An
             else:
                 token["trail"].append(step)
             token["trail"] = token["trail"][-MAX_TRAIL:]
+        elif action == "undo_token_move":
+            token = next((row for row in campaign['tokens'] if row['id'] == command.get('token_id')), None)
+            if token is None:
+                raise KeyError('Token not found')
+            if len(token['trail']) < 2:
+                raise ValueError('This token has no recorded move to undo.')
+            token['trail'].pop()
+            last = token['trail'][-1]
+            token['lat'], token['lon'] = last['lat'], last['lon']
         elif action == "delete_token":
             token_id = str(command.get("token_id") or "")
             campaign["tokens"] = [row for row in campaign["tokens"] if row["id"] != token_id]

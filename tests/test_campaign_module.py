@@ -14,6 +14,83 @@ WEB = ROOT / "web"
 NODE = shutil.which("node")
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_campaign_responses_are_bound_to_requested_world_and_latest_request():
+    result = _run_campaign("""
+        return (async () => {
+          const state = {activeWorldId: 'world_a'};
+          const pending = [];
+          const controller = campaign.create({state, document: {}, fetch: (url, options) =>
+            new Promise(resolve => pending.push({url, options, resolve}))});
+          const answer = value => ({ok: true, json: async () => value});
+          const first = controller.command({action: 'place_military_token'}, {render: false}).catch(e => e.message);
+          state.activeWorldId = 'world_b';
+          const second = controller.command({action: 'create'}, {render: false});
+          pending[1].resolve(answer({active_id: 'b', campaigns: []}));
+          await second;
+          pending[0].resolve(answer({active_id: 'a', campaigns: []}));
+          const oldError = await first;
+          const afterWorldSwitch = {...state.campaignData};
+          const third = controller.command({action: 'update'}, {render: false}).catch(e => e.message);
+          const fourth = controller.command({action: 'update'}, {render: false});
+          pending[3].resolve(answer({active_id: 'newer', campaigns: []})); await fourth;
+          pending[2].resolve(answer({active_id: 'older', campaigns: []}));
+          return {urls: pending.map(row => row.url), oldError, afterWorldSwitch,
+                  overlapError: await third, final: state.campaignData};
+        })();
+    """)
+    assert result['urls'][:2] == ['/api/worlds/world_a/campaigns', '/api/worlds/world_b/campaigns']
+    assert 'earlier view' in result['oldError'] and 'earlier view' in result['overlapError']
+    assert result['afterWorldSwitch']['worldId'] == 'world_b' and result['afterWorldSwitch']['active_id'] == 'b'
+    assert result['final']['active_id'] == 'newer' and result['final']['worldId'] == 'world_b'
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize('failed', [False, True])
+def test_stale_campaign_load_does_not_clear_or_publish_over_newer_command(failed):
+    result = _run_campaign("""
+        return (async () => {
+          const status = {textContent: '', classList: {toggle() {}}};
+          const document = {getElementById: id => id === 'tab-campaign' ? {} : id === 'campaign-status' ? status : null};
+          const state = {activeWorldId: 'world_a'};
+          const pending = [];
+          const controller = campaign.create({state, document, fetch: url =>
+            new Promise(resolve => pending.push({url, resolve}))});
+          const old = controller.load({force: true});
+          const fresh = controller.command({action: 'create'}, {render: false});
+          pending[1].resolve({ok: true, json: async () => ({active_id: 'fresh', campaigns: []})});
+          await fresh;
+          pending[0].resolve({ok: FAILED ? false : true, json: async () => ({error: 'old failure', active_id: 'old', campaigns: []})});
+          await old;
+          return {data: state.campaignData, status: status.textContent};
+        })();
+    """.replace('FAILED', 'true' if failed else 'false'))
+    assert result['data']['active_id'] == 'fresh' and result['data']['worldId'] == 'world_a'
+    assert result['status'] != 'old failure'
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize('operation', ['command', 'load'])
+def test_disposed_campaign_controller_cannot_publish_pending_response(operation):
+    result = _run_campaign("""
+        return (async () => {
+          const document = {getElementById: id => id === 'tab-campaign' ? {} : null};
+          const original = {worldId: 'world_a', active_id: 'original', campaigns: []};
+          const state = {activeWorldId: 'world_a', campaignData: original};
+          let resolve;
+          const controller = campaign.create({state, document, fetch: () => new Promise(r => resolve = r)});
+          const pending = OPERATION === 'command'
+            ? controller.command({action: 'update'}, {render: false}).catch(e => e.message)
+            : controller.load({force: true});
+          controller.dispose();
+          resolve({ok: true, json: async () => ({active_id: 'late', campaigns: []})});
+          await pending;
+          return {unchanged: state.campaignData === original, data: state.campaignData};
+        })();
+    """.replace('OPERATION', json.dumps(operation)))
+    assert result['unchanged'] and result['data']['active_id'] == 'original'
+
+
 def _run_campaign(script):
     module = (WEB / "campaign.js").as_posix()
     source = textwrap.dedent(f"""

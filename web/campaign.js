@@ -173,6 +173,7 @@
     // Follows a background job in the build window and the dock.
     const startJob = context.startJob || (() => false);
     let initialized = false;
+    let campaignRequestVersion = 0;
     const ownedListeners = [];
 
     function listen(target, type, handler, options) {
@@ -434,8 +435,10 @@ function setCampaignStatus(message, isError = false) {
 // it shows the work until the answer is back (interaction-state.js track).
 async function campaignCommand(command, options = {}) {
   if (!state.activeWorldId) throw new Error('Open a generated world first');
+  const worldId = state.activeWorldId;
+  const requestVersion = ++campaignRequestVersion;
   const send = async () => {
-    const answer = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/campaigns`, {
+    const answer = await request(`/api/worlds/${encodeURIComponent(worldId)}/campaigns`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(command),
@@ -444,7 +447,10 @@ async function campaignCommand(command, options = {}) {
   };
   const { response, result } = options.busy ? await trackWork(send, options.busy) : await send();
   if (!response.ok) throw new Error(result.error || 'Could not update the campaign');
-  result.worldId = state.activeWorldId;
+  result.worldId = worldId;
+  if (state.activeWorldId !== worldId || requestVersion !== campaignRequestVersion) {
+    throw new Error('The campaign change was saved in an earlier view. Reload that campaign to see it.');
+  }
   state.campaignData = result;
   if (options.render !== false) renderCampaignStudio();
   return result;
@@ -453,25 +459,31 @@ async function campaignCommand(command, options = {}) {
 async function loadCampaigns(options = {}) {
   if (!document.getElementById('tab-campaign')) return;
   if (!state.activeWorldId) {
+    ++campaignRequestVersion;
     state.campaignData = null;
     renderCampaignStudio();
     return;
   }
+  const worldId = state.activeWorldId;
   if (state.campaignData?.worldId === state.activeWorldId && !options.force) {
     renderCampaignStudio();
     restorePlayerMode();
     return;
   }
   setCampaignStatus('Reading campaign profiles…');
+  const requestVersion = ++campaignRequestVersion;
+  const ownsView = () => state.activeWorldId === worldId && requestVersion === campaignRequestVersion;
   try {
-    const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/campaigns`);
+    const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/campaigns`);
     const result = await response.json();
+    if (!ownsView()) return;
     if (!response.ok) throw new Error(result.error || 'Could not load campaigns');
-    result.worldId = state.activeWorldId;
+    result.worldId = worldId;
     state.campaignData = result;
     renderCampaignStudio();
     restorePlayerMode();
   } catch (error) {
+    if (!ownsView()) return;
     state.campaignData = null;
     renderCampaignStudio();
     setCampaignStatus(error.message, true);
@@ -1490,6 +1502,7 @@ function setupCampaignStudio() {
 // ==========================================================================
 
     function dispose() {
+      ++campaignRequestVersion;
       while (ownedListeners.length) {
         const listener = ownedListeners.pop();
         listener.target.removeEventListener?.(
