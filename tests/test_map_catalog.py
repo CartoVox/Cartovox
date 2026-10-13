@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image
 
 from world.map_catalog import build_map_catalog
+from tests.test_scaled_map_api import _handler
 
 
 def _png(path):
@@ -189,8 +190,7 @@ class MapCatalogTests(unittest.TestCase):
             os.makedirs(world_dir)
             _png(os.path.join(world_dir, "01_relief.png"))
             with patch("world.paths.worlds_root", lambda: Path(root)):
-                handler = studio.StudioHandler.__new__(studio.StudioHandler)
-                handler.path = "/api/worlds/world_test/maps"
+                handler = _handler("/api/worlds/world_test/maps")
                 captured = {}
                 handler._send_json = lambda data, status=200: captured.update(
                     data=data, status=status)
@@ -200,7 +200,7 @@ class MapCatalogTests(unittest.TestCase):
                     handler.do_GET()
 
             self.assertEqual(captured["status"], 200)
-            self.assertEqual(captured["data"]["schema_version"], 36)
+            self.assertEqual(captured["data"]["schema_version"], 37)
             self.assertEqual(
                 captured["data"]["resolution_contract"]["supported_scales"],
                 [1, 2, 3, 4])
@@ -218,8 +218,7 @@ class MapCatalogTests(unittest.TestCase):
             _png(os.path.join(
                 world_dir, "plates", "01-testland-unlabelled.png"))
             with patch("world.paths.worlds_root", lambda: Path(root)):
-                handler = studio.StudioHandler.__new__(studio.StudioHandler)
-                handler.path = "/api/worlds/world_test/plates"
+                handler = _handler("/api/worlds/world_test/plates")
                 captured = {}
                 handler._send_json = lambda data, status=200, **options: captured.update(
                     data=data, status=status, options=options)
@@ -250,8 +249,7 @@ class MapCatalogTests(unittest.TestCase):
                 "world.map_catalog.build_map_catalog",
                 side_effect=EOFError("archive incomplete")
             ):
-                handler = studio.StudioHandler.__new__(studio.StudioHandler)
-                handler.path = "/api/worlds/world_test/maps"
+                handler = _handler("/api/worlds/world_test/maps")
                 captured = {}
                 handler._send_json = lambda data, status=200: captured.update(
                     data=data, status=status)
@@ -604,7 +602,7 @@ class MapCatalogTests(unittest.TestCase):
             relief = views["relief"]["resolution"]
             biomes = views["biomes"]["resolution"]
 
-            self.assertEqual(catalog["schema_version"], 36)
+            self.assertEqual(catalog["schema_version"], 37)
             self.assertEqual(relief["mode"], "saved_field_rerender")
             self.assertTrue(relief["selector"])
             self.assertEqual(relief["supported_scales"], [1, 2, 3, 4])

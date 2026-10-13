@@ -11,7 +11,7 @@
     "simulated_field": "Simulation output"
   },
   "schema_versions": {
-    "catalog": 36,
+    "catalog": 37,
     "contract": 2
   },
   "static_views": {
@@ -73,6 +73,7 @@
     "rock_families": {"evidence": "heuristic", "group": "terrain"},
     "rock_types": {"evidence": "heuristic", "group": "terrain"},
     "rugosity": {"evidence": "deterministic_derivative", "group": "terrain"},
+    "sailing_chart": {"evidence": "render_only_detail", "group": "water_air"},
     "sea_ice": {"evidence": "deterministic_derivative", "group": "climate"},
     "sea_level_scenario": {"evidence": "scenario", "group": "water_air"},
     "seafloor": {"evidence": "heuristic", "group": "water_air"},

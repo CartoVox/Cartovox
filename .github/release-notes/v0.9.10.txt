@@ -6,6 +6,15 @@ This note grows as the work lands.
 
 ## Maps
 
+- **Sailing directions together.** One chart in **Water & atmosphere**
+  compares all four saved seasonal winds with annual relative currents,
+  saved sea lanes and named straits. Open or download **Original**, or
+  choose **2×–4×** drawing density. The chart keeps its reading key and
+  limits: currents are not knots, mapped lanes are not verified safe
+  passages, and local shoals, tides, storms and seasonal ice need other
+  evidence. It is drawn from saved records when you open it; no world
+  rebuild is needed. Missing seasonal evidence is reported rather than
+  replaced with annual wind.
 - **Fixed: Maritime accessibility opens from a reachable port.** The port
   picker now checks the saved ground approach to a marine quay, rather than
   relying on straight-line coast proximity. Older and current worlds no

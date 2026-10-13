@@ -38,6 +38,7 @@ from types import SimpleNamespace
 
 import numpy as np
 from PIL import Image, PngImagePlugin
+from .sailing_chart import REQUIRED_FIELDS as SAILING_FIELDS
 
 
 #: A tier is this many times the saved sheet's width and height. 1 is the
@@ -59,6 +60,12 @@ SHEET_NOTICE = (
 # What each sheet is drawn from. `fields` must be in world_data.npz and
 # `files` beside it, or the sheet stays at its original size and says so.
 SHEET_REGISTRY = {
+    "sailing_chart": {
+        "kind": "sailing_chart", "file": "__sailing_chart.png",
+        "fields": SAILING_FIELDS,
+        "dependencies": ("world_summary.json", "transport_source.json", "atlas_source.json"),
+        "note": "Four seasonal wind samples share one scale; annual currents use a separate relative scale. Lanes and strait names read the saved authoring records.",
+    },
     "globes": {
         "kind": "globes", "file": "03_globes.png",
         "fields": ("elevation",),
@@ -182,6 +189,9 @@ def basis_dimensions(world_dir: str, view_id: str,
                      simulation: dict | None) -> dict | None:
     """The saved sheet's own size, which every tier is a multiple of."""
     spec = _spec(view_id)
+    if spec["kind"] == "sailing_chart":
+        from .sailing_chart import WIDTH, HEIGHT
+        return {"width": WIDTH, "height": HEIGHT}
     try:
         with Image.open(original_path(world_dir, view_id)) as image:
             width, height = image.size
@@ -242,7 +252,7 @@ def output_path(world_dir: str, view_id: str, scale: int) -> str:
 def is_cache_filename(filename: str) -> bool:
     """Whether a file in ``projection_sources/`` is one of these drawings."""
     for view_id in SHEET_REGISTRY:
-        for scale in SHEET_SCALES[1:]:
+        for scale in (SHEET_SCALES if view_id == "sailing_chart" else SHEET_SCALES[1:]):
             name = _output_name(view_id, scale)
             if filename in {name, name + ".cache.json"}:
                 return True
@@ -253,7 +263,7 @@ def cache_records(world_dir: str) -> list[dict]:
     """The drawings on disk, in world.upsample's cache-record shape."""
     records = []
     for view_id in SHEET_REGISTRY:
-        for scale in SHEET_SCALES[1:]:
+        for scale in (SHEET_SCALES if view_id == "sailing_chart" else SHEET_SCALES[1:]):
             output = output_path(world_dir, view_id, scale)
             metadata = output + ".cache.json"
             files = [path for path in (output, metadata) if os.path.isfile(path)]
@@ -277,8 +287,12 @@ def cache_records(world_dir: str) -> list[dict]:
 
 def _dependency_records(world_dir: str, view_id: str) -> list[dict]:
     spec = _spec(view_id)
-    names = ["world_data.npz", "world_config.json", spec["file"],
+    originals = [] if spec["kind"] == "sailing_chart" else [spec["file"]]
+    names = ["world_data.npz", "world_config.json", *originals,
              *(spec.get("files") or ()), *(spec.get("dependencies") or ())]
+    if spec["kind"] == "sailing_chart":
+        from .freshness import source_record
+        return [source_record(world_dir, name) for name in dict.fromkeys(names)]
     records = []
     for name in dict.fromkeys(names):
         try:
@@ -398,7 +412,10 @@ def draw(world_dir: str, view_id: str, scale: int, path: str) -> None:
     spec = _spec(view_id)
     scale = validate_scale(scale)
     kind = spec["kind"]
-    if kind == "figure":
+    if kind == "sailing_chart":
+        from .sailing_chart import draw as draw_sailing_chart
+        draw_sailing_chart(world_dir, scale, path)
+    elif kind == "figure":
         with render.figure_density(scale):
             _draw_figure(world_dir, view_id, path)
     elif kind == "style":
@@ -464,7 +481,7 @@ def render_sheet(world_dir: str, view_id: str, scale: int) -> str:
         raise FileNotFoundError(
             "This world did not save what the sheet is drawn from: "
             + ", ".join(missing))
-    if scale == 1:
+    if scale == 1 and _spec(view_id)["kind"] != "sailing_chart":
         spec = _spec(view_id)
         if spec["kind"] == "style":
             # The same refresh the style route makes, so Original here is

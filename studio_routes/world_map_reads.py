@@ -327,10 +327,14 @@ def _scaled_sheet(world_id: str, world_dir: str, query: Query,
             "error": "The denser sheet is temporarily unavailable.",
             "detail": str(exc),
         }, 503)
-    return _projected(FileResponse(
+    response = FileResponse(
         target, content_type="image/png",
-        cache_control="private, no-cache, must-revalidate", etag=etag),
-        world_dir, query)
+        cache_control="private, no-cache, must-revalidate", etag=etag)
+    # This page contains four distinct map panels and its own directions.
+    # A whole-world projection would warp the page furniture as geography.
+    if view == "sailing_chart":
+        return response
+    return _projected(response, world_dir, query)
 
 
 def get_scaled_map(world_id: str, world_dir: str, query: Query,

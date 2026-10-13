@@ -31,6 +31,7 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 
 
 # Schema 36 adds discoverable saved state and county territory maps.
+# Schema 37 adds the combined seasonal sailing directions sheet.
 # Schema 28 adds saved map palettes and coordinated legend colors.
 # Schema 27 adds inspectable coordinate targets for numbered map markers.
 # Schema 26 identifies the projection/frame of every map view. Schema 25 adds a reversible sea-level scenario view and its governed
@@ -65,7 +66,7 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # Schema 33 adds environmental readings and named landmark candidates.
 # Schema 34 adds evaporation diagnostics, scenario controls and migration views.
 # Schema 35 exposes first-use style rendering and cached/deferred state.
-MAP_CATALOG_SCHEMA_VERSION = 36
+MAP_CATALOG_SCHEMA_VERSION = 37
 MAP_CONTRACT_SCHEMA_VERSION = 2
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
@@ -231,6 +232,7 @@ MAP_EVIDENCE_CLASS_BY_ID = {
     "river_regimes": "deterministic_derivative",
     "lake_regimes": "deterministic_derivative",
     "currents": "simulated_field",
+    "sailing_chart": "render_only_detail",
     "tides": "simulated_field",
     "maritime_accessibility": "proxy",
     "wind_midwinter": "simulated_field",
@@ -283,6 +285,11 @@ EVIDENCE_CLASS_LIMITATIONS = {
 }
 
 MAP_SPECIFIC_LIMITATIONS = {
+    "sailing_chart": (
+        "Four saved seasonal wind samples at their saved (possibly coarser) grid; "
+        "currents are annual relative vectors, not knots. Sea lanes are mapped "
+        "connections, not verified navigation or travel times. Tides, local "
+        "shoals, storms and seasonal ice are not resolved on this chart."),
     "rock_types": "Named rock candidates refine broad provinces using a seeded field; no surveyed formations, stratigraphy or metamorphic grade. Materials are possibilities, not reserves.",
     "rock_families": "Modelled bedrock families and author choices; sediment and present-ice overlays are independent of bedrock. Roughness is a separate terrain measurement.",
     "geological_survey": (
@@ -726,6 +733,9 @@ STATIC_MAP_VIEWS = (
     },
 )
 STATIC_MAP_VIEWS += ENVIRONMENT_VIEWS + (
+    {"id": "sailing_chart", "group": "water_air", "title": "Sailing directions",
+     "filename": "__sailing_chart.png", "layout": "seasonal-panel",
+     "description": "One sailing chart combines the four saved seasonal winds, annual relative currents, saved sea lanes and named straits. Read arrows in your direction of travel; this is a worldbuilding guide, not verified navigation."},
     {"id": "landmark_sites", "title": "Peaks, waterfalls & oases", "group": "terrain",
      "filename": "__dynamic_landmark_sites.png", "inspectable": True,
      "description": "Named prominent peaks, steep river reaches that may contain waterfalls, and dry ground over shallow groundwater."},
@@ -765,6 +775,7 @@ STYLE_DESCRIPTIONS = {
 # availability checks, and public contract on the same dependency graph.
 
 STATIC_VIEW_SOURCE_FIELDS = {
+    "sailing_chart": sheet_density.SAILING_FIELDS,
     "globes": ("elevation", "land", "is_river", "lake"),
     "tectonics": (
         "plate_id", "boundary_type", "boundary_intensity",
@@ -951,6 +962,7 @@ for _season in ("midwinter", "spring", "midsummer", "autumn"):
 
 
 VIEW_INVALIDATION_STAGES = {
+    "sailing_chart": ("climate", "settlement", "lore", "render"),
     "relief": ("hydrology", "render"),
     "sea_level_scenario": ("tectonics", "render"),
     "globes": ("hydrology", "render"),
@@ -1494,6 +1506,18 @@ def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
     # The file the dashboard will actually display, which is what its
     # geographic frame has to be measured from.
     served_file = filename
+    if definition["id"] == "sailing_chart":
+        from .sailing_chart import source_issue
+        issue = source_issue(world_dir)
+        available = issue is None
+        served_file = None
+        if available:
+            row["url"] = f"/api/worlds/{quote(world_id, safe='')}/scaled-map?view=sailing_chart&scale=1"
+            row["download_name"] = "sailing_directions.png"
+            row["original_url"] = row["url"]
+            row["original_download_name"] = row["download_name"]
+        else:
+            row["source_issue"] = issue
 
     # The banded annual-rainfall product can be rebuilt from a saved numeric
     # world, so it is available even when an older world lacks the new PNG.
@@ -1504,13 +1528,13 @@ def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
         row["download_name"] = PRECIPITATION_BANDS_FILE
         if os.path.isfile(os.path.join(world_dir, PRECIPITATION_BANDS_FILE)):
             served_file = PRECIPITATION_BANDS_FILE
-    elif filename:
+    elif filename and definition["id"] != "sailing_chart":
         row["url"] = _file_url(world_id, filename)
         row["download_name"] = os.path.basename(filename)
 
     # Dynamic filtering can replace the dashboard source below, but Original
     # must continue to mean the durable product generated with the world.
-    if filename:
+    if filename and definition["id"] != "sailing_chart":
         row["original_url"] = _file_url(world_id, filename)
         row["original_download_name"] = os.path.basename(filename)
 
@@ -1740,7 +1764,7 @@ def _availability_routes(view: dict) -> list[dict]:
     routes: list[dict] = []
     definition = next(
         (row for row in STATIC_MAP_VIEWS if row["id"] == view_id), None)
-    if definition:
+    if definition and view_id != "sailing_chart":
         candidates = definition.get("filenames") or (
             definition.get("filename"),)
         routes.append({
@@ -1759,6 +1783,10 @@ def _availability_routes(view: dict) -> list[dict]:
             ],
             "all_fields": sorted(scaled_view_required_fields(view_id)),
         })
+    elif view_id == "sailing_chart":
+        routes.append({"id": "saved_field_render", "any_files": [],
+                       "all_files": ["world_data.npz"],
+                       "all_fields": list(sheet_density.SAILING_FIELDS)})
     elif view_id.startswith("style_"):
         style = view_id.removeprefix("style_")
         routes.append({
@@ -1839,6 +1867,7 @@ def _visual_contract(view: dict) -> dict:
     mode = str(dynamic.get("mode") or "")
     value_scale = view.get("value_scale") or dynamic.get("value_scale")
     embedded_legend = view_id in {
+        "sailing_chart",
         "tectonics", "glacial", "currents", "tides", "wind_midwinter",
         "wind_spring", "wind_midsummer", "wind_autumn", "biome_key",
         "civilization", "seasonal_temperature", "seasonal_precipitation",
@@ -1913,7 +1942,13 @@ def _invalidation_stages(view: dict) -> tuple[str, ...]:
 def _cache_contract(view: dict, stages: tuple[str, ...]) -> dict:
     view_id = str(view.get("id") or "")
     dynamic = bool(view.get("dynamic"))
-    if view_id in SCALED_VIEW_REGISTRY:
+    if view_id == "sailing_chart":
+        mode = "content-addressed+parameterized"
+        key = {"algorithm": "sha256", "function": "world.sheet_density.cache_key",
+               "inputs": ["world_data.npz", "world_config.json", "world_summary.json",
+                          "transport_source.json", "atlas_source.json", "view_id", "scale",
+                          f"sheet_render_version:{sheet_density.SHEET_RENDER_VERSION}"]}
+    elif view_id in SCALED_VIEW_REGISTRY:
         spec = SCALED_VIEW_REGISTRY[view_id]
         inputs = [
             *SCALED_SOURCE_DEPENDENCIES,
@@ -1974,6 +2009,8 @@ def _evidence_classes_for_view(view: dict) -> tuple[str, ...]:
     if primary is None:
         raise KeyError(f"map has no evidence classification: {view_id}")
     classes = [primary]
+    if view_id == "sailing_chart":
+        classes.extend(("simulated_field", "authored_override"))
     if (view_id in {"realms", "states", "counties", "civilization", "landmarks_routes"}
             or view_id == "style_realms"
             or (view_id.startswith("atlas_")
@@ -2077,7 +2114,8 @@ def _map_contract(view: dict) -> dict:
                 for route in routes
                 for filename in [
                     *route.get("any_files", []), *route.get("all_files", [])]
-            }),
+            } | (set(sheet_density.SHEET_REGISTRY["sailing_chart"]["dependencies"])
+                 if view.get("id") == "sailing_chart" else set())),
             "field_provenance": (
                 "saved_numeric_fields" if field_names
                 else "durable_rendered_artifact"
