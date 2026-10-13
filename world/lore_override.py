@@ -135,8 +135,10 @@ def save_lore_overrides(world_dir: str, data: Dict[str, Any]):
     data = copy.deepcopy(data or {})
     path = os.path.join(world_dir, "lore_overrides.json")
     preserve_unreadable_json(path)
-    from .markets import clean_town_specialties
+    from .markets import clean_currency, clean_town_specialties
     market_edits = data.get("markets")
+    if isinstance(market_edits, dict) and "currency" in market_edits:
+        market_edits["currency"] = clean_currency(market_edits["currency"])
     if isinstance(market_edits, dict) and "town_specialties" in market_edits:
         specialties = clean_town_specialties(market_edits["town_specialties"])
         summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}

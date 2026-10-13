@@ -8,6 +8,7 @@ notes and a world does not keep a second copy of its vault on disk.
 """
 
 import json
+import html
 import hashlib
 import os
 import re
@@ -851,7 +852,7 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | N
     # Every market's goods (world/markets.py): reckoned from what the land
     # around it makes and how far the rest must come.
     if markets:
-        from .markets import catch_note, goods_line, supplier
+        from .markets import catch_note, goods_line, supplier, price_line, CURRENCY_LIMITS
         lines.extend(["", "## Markets", "",
                       "> Potential goods (what each market is famous for, then what fewest markets hold, "
                       "with the staples most markets share summarised), suggested specialties and possible outside suppliers. "
@@ -872,6 +873,12 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | N
             lines.append(f"- **[[{market.get('name')}]]** ({market.get('tier')}) — potential goods: {sells}"
                          + (f"; possible outside suppliers: {buys}" if buys else "")
                          + (f". {'Author specialty' if (market.get('field_status') or {}).get('famous_for') == 'author' else 'Suggested specialty'}: {market['famous_for']}." if market.get("famous_for") else "."))
+            def literal_price(good, price):
+                text = html.escape(price_line(good, price), quote=False)
+                return re.sub(r"([\\`*_{}\[\]()#+.!|>~-])", r"\\\1", text)
+            lines.append("  - " + ("Suggested prices: " if market.get("currency") else "Relative price indices: ")
+                         + "; ".join(literal_price(good, price) for good, price in (market.get("prices") or {}).items()))
+            lines.append(f"  - {CURRENCY_LIMITS}")
             basis = market.get("provenance") or {}
             if basis:
                 lines.append(f"  - Basis: {basis.get('method', 'not recorded').replace('_', ' ')}; {basis.get('limits', '')}")

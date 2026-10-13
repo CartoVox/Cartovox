@@ -1666,6 +1666,56 @@ def clean_town_specialties(value: Any) -> Dict[str, Dict[str, str]]:
         out[key] = {"name": name.strip(), "description": description.strip()}
     return out
 
+CURRENCY_LIMITS = "Author-calibrated suggestions from relative route estimates; not measured monetary prices, production or demand."
+REFERENCE_BASIS = "1 reference lot (quantity unspecified)"
+
+
+def clean_currency(value: Any) -> Dict[str, Any]:
+    """A presentation scale, independent of currency narrative and physical evidence."""
+    if value is None or value == {}:
+        return {}
+    if not isinstance(value, Mapping) or set(value) - {"name", "per_index", "bases"}:
+        raise ValueError("Currency must contain name, per_index and optional goods bases")
+    def text(item: Any, limit: int) -> str:
+        if not isinstance(item, str) or not item.strip() or len(item) > limit or any(ord(c) < 32 for c in item):
+            raise ValueError(f"Currency text must contain 1 to {limit} characters without controls")
+        return item.strip()
+    name = text(value.get("name"), 60)
+    scale = value.get("per_index")
+    if isinstance(scale, bool) or not isinstance(scale, (float, int)) or not math.isfinite(scale) or not 0.0001 <= scale <= 1000000:
+        raise ValueError("Currency units per index must be finite and between 0.0001 and 1000000")
+    bases = value.get("bases", {})
+    if not isinstance(bases, Mapping) or set(bases) - set(GOODS):
+        raise ValueError("Currency bases must target known goods")
+    return {"name": name, "per_index": float(scale),
+            "bases": {good: text(basis, 100) for good, basis in bases.items()}}
+
+
+def present_prices(rows: List[Dict[str, Any]], currency: Any) -> None:
+    currency = clean_currency(currency)
+    for row in rows:
+        row.pop("currency", None)
+        if currency:
+            row["currency"] = copy.deepcopy(currency)
+        for good, price in (row.get("prices") or {}).items():
+            price.pop("suggested_currency", None)
+            if currency:
+                price["suggested_currency"] = {
+                    "amount": round(price["price"] * currency["per_index"], 6) if price.get("price") is not None and good in currency["bases"] else None,
+                    "name": currency["name"], "basis": currency["bases"].get(good, REFERENCE_BASIS),
+                    "status": "author_calibrated_suggestion", "limits": CURRENCY_LIMITS}
+
+
+def price_line(good: str, price: Mapping[str, Any]) -> str:
+    suggestion = price.get("suggested_currency") or {}
+    if suggestion:
+        amount = suggestion.get("amount")
+        quote = f"{amount:g} {suggestion['name']}" if amount is not None else ("unpriced (no recorded route)" if price.get("price") is None else "unpriced (author must define a lot)")
+        return f"{label(good)}: {quote} per {suggestion['basis']}"
+    amount = price.get("price")
+    return f"{label(good)}: {amount:g} relative index ({price.get('word', 'unknown')})" if amount is not None else f"{label(good)}: unpriced (no recorded route)"
+
+
 def clean_overrides(value: Any) -> Dict[str, Any]:
     value = value if isinstance(value, Mapping) else {}
     edits: Dict[str, Dict[str, Any]] = {}
@@ -1682,6 +1732,8 @@ def clean_overrides(value: Any) -> Dict[str, Any]:
         if row:
             edits[str(key)] = row
     out = {"edits": edits}
+    if "currency" in value:
+        out["currency"] = clean_currency(value["currency"])
     if "town_specialties" in value:
         out["town_specialties"] = clean_town_specialties(value["town_specialties"])
     return out
@@ -1757,6 +1809,7 @@ def apply(lore: Dict[str, Any], overrides: Any, names: Optional[Mapping[str, Any
     reckon(rows, radius_km)
     for row in rows:
         row["famous_for"] = row.pop("_famous") or row.get("generated_famous_for") or ""
+    present_prices(rows, cleaned.get("currency"))
     lore["markets"] = rows
     from .economic_facts import sync
     sync(lore)

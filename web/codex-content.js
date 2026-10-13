@@ -759,6 +759,12 @@ ${currency
     ? kv([['Currency', currency]])
     : authorPrompt("What medium of exchange fits this world's connections and goods?")}
 
+${(lore.markets || []).length ? `## Suggested market prices
+
+Author calibration of relative route estimates; monetary prices, output and demand are not measured. A lot must be authored before a currency amount is available.
+
+${(lore.markets || []).map(market => `<h3>${escapeHtml(market.name)}</h3>${Object.entries(market.prices || {}).map(([good, price]) => { const quote = price.suggested_currency; const text = quote ? `${quote.amount == null ? (price.price == null ? 'unpriced (no recorded route)' : 'unpriced (author must define a lot)') : `${quote.amount} ${quote.name}`} per ${quote.basis}` : `${price.price == null ? 'unpriced (no recorded route)' : `${price.price} relative index (${price.word})`}`; return `<p>${escapeHtml(good)}: ${escapeHtml(text)}</p>`; }).join('')}`).join('')}` : ''}
+
 ${resources.length ? `## ${tradeSection(t, 'resources')[0]}
 
 ${tradeSection(t, 'resources')[1]}

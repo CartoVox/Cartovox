@@ -169,6 +169,12 @@
     return landing && caught ? `landed at ${landing.name}` : '';
   }
 
+  function priceText(good, price) {
+    const quote = price?.suggested_currency;
+    if (quote) return `${LABEL.get(good) || good}: ${quote.amount == null ? (price.price == null ? 'unpriced (no recorded route)' : 'unpriced (author must define a lot)') : `${quote.amount} ${quote.name}`} per ${quote.basis}`;
+    return `${LABEL.get(good) || good}: ${price?.price == null ? 'unpriced (no recorded route)' : `${price.price} relative index (${price.word})`}`;
+  }
+
   function create({document: doc, state, escapeHtml, save, changed: onChanged = () => {}}) {
     const node = id => doc.getElementById(id);
     let mounted = false;
@@ -187,6 +193,13 @@
       group.innerHTML = `
         <label>Markets of the chosen realm</label>
         <p class="side-note">Relative price estimates follow available routes. Production and demand are not measured.</p>
+        <details class="le-market"><summary>World currency for suggested prices</summary>
+          <p class="side-note">Author calibration of relative route estimates, not a monetary economy. Your currency lore stays separate. Define a lot for each good before its suggested amount is available.</p>
+          <label>Currency unit name<input id="le-currency-name" maxlength="60" placeholder="e.g. silver crowns"></label>
+          <label>Currency units per relative index<input id="le-currency-scale" type="number" min="0.0001" max="1000000" step="any" value="1"></label>
+          <p class="side-note">Leave the currency name blank to return to relative indices. Changing a lot label does not model quantity conversion.</p>
+          <details><summary>Per-good price lots</summary><div id="le-currency-bases"></div></details>
+        </details>
         <div id="le-markets-rows" class="le-markets-rows"></div>
         <details open class="le-market" id="le-town-specialties">
           <summary>Town specialties</summary>
@@ -293,6 +306,10 @@
     function render() {
       if (!mount()) return;
       const realm = chosen(), rows = node('le-markets-rows');
+      const currency = state.loreOverrides?.markets?.currency || {};
+      node('le-currency-name').value = currency.name || '';
+      node('le-currency-scale').value = currency.per_index || 1;
+      node('le-currency-bases').innerHTML = GOODS.map(([good, label]) => `<label>${escapeHtml(label)} · price per<input data-currency-basis="${good}" maxlength="100" aria-label="Price basis for ${escapeHtml(label)}" value="${escapeHtml(currency.bases?.[good] || '')}" placeholder="e.g. 1 kg, 1 animal, 1 roll of 10 m"></label>`).join('');
       townDrafts = JSON.parse(JSON.stringify(state.loreOverrides?.markets?.town_specialties || {}));
       const names = state.activeWorldData?.summary?.names?.cities || {};
       const ids = [...new Set([...Object.keys(names), ...(lore()?.markets || []).flatMap(row => [row.settlement, ...(row.towns || [])]), ...Object.keys(townDrafts)])].filter(Boolean);
@@ -327,6 +344,10 @@
             ${known(row)}
             <label>Add a good<select data-market-add aria-label="Add a good to ${escapeHtml(row.name)}"><option value="">Add a good</option>${picker(goods)}</select></label>
           </fieldset>
+          <details class="le-market-meta"><summary>${row.currency ? 'Suggested prices in your currency' : 'Relative price indices'}</summary>
+            <p>Author calibration of route estimates; output, demand and monetary prices are not measured.</p>
+            ${(Object.entries(row.prices || {})).map(([good, price]) => `<p>${escapeHtml(priceText(good, price))}</p>`).join('')}
+          </details>
           <details class="le-market-meta"><summary>Evidence and assumptions</summary>
             <p>Goods come from local habitats, worked deposits and settlement descriptions where available. Craft knowledge is assumed; output, labour, demand and shipments are not measured.</p>
             ${row.provenance?.ground_evidence?.sampling_version >= 2 ? `<p>Habitat readings use cell centres within ${escapeHtml(String(row.provenance.ground_evidence.land_radius_km))} km on land, or ${escapeHtml(String(row.provenance.ground_evidence.sea_radius_km))} km at sea for ports. Small habitats between samples and travel access are not resolved.</p>` : ''}
@@ -353,8 +374,13 @@
         notes: item.querySelector('[data-market-notes]').value,
       }));
       state.loreOverrides = state.loreOverrides || {};
+      const currencyName = node('le-currency-name').value.trim();
+      const scale = Number(node('le-currency-scale').value);
+      if (currencyName && (!Number.isFinite(scale) || scale < 0.0001 || scale > 1000000)) { status('Currency units per index must be between 0.0001 and 1000000.'); return; }
+      const currency = currencyName ? {name: currencyName, per_index: scale, bases: Object.fromEntries([...node('le-currency-bases').querySelectorAll('[data-currency-basis]')].filter(input => input.value.trim()).map(input => [input.dataset.currencyBasis, input.value.trim()]))} : {};
       const previous = state.loreOverrides.markets;
       state.loreOverrides.markets = nextOverrides(state.loreOverrides.markets, rows);
+      state.loreOverrides.markets.currency = currency;
       if (Object.keys(townDrafts).length) state.loreOverrides.markets.town_specialties = JSON.parse(JSON.stringify(townDrafts));
       else delete state.loreOverrides.markets.town_specialties;
       saving = true;
@@ -408,5 +434,5 @@
     return Object.freeze({mount, render});
   }
 
-  return {create, nextOverrides, withoutMarkets, catchNote, NOT_TRADED, GOODS, CATEGORIES};
+  return {create, nextOverrides, withoutMarkets, catchNote, priceText, NOT_TRADED, GOODS, CATEGORIES};
 }));

@@ -100,6 +100,14 @@ This note grows as the work lands.
 
 ## Authoring
 
+- **Suggested market prices in your world's currency.** In **Lore editor →
+  Markets**, define the currency unit, its scale against the relative price
+  index and a reference quantity for each good. Markets, dossiers, Compendium
+  and the vault show amounts with those quantities. Goods without an authored
+  quantity or a recorded route remain unpriced. Clear the currency name to
+  return to relative indices. Currency lore stays separate; changing a quantity
+  label does not calculate conversions. Prices remain author-calibrated
+  suggestions from route estimates, not measured prices, output or demand.
 - **Clearer Create starting values.** Advanced compares your overrides with
   the composed starting values from the land shape, planet and description.
   Its preview, reset and status labels now say so. Copy summary, Map example

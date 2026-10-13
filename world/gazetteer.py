@@ -2667,7 +2667,7 @@ def _supplier(world: _World, item: Mapping[str, Any]) -> str:
 def _market_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
     """The market a settlement is, or trades at (world/markets.py)."""
     from .markets import (NOT_TRADED, REACH_KM, carried_inland, catch_note, goods_line, label, landing_of,
-                          market_of, specialty_line, unlanded_catch)
+                          market_of, price_line, CURRENCY_LIMITS, specialty_line, unlanded_catch)
     market = market_of(world.lore, fid)
     authored = (world.lore.get("town_specialties") or {}).get(fid)
     author_facts = ([_fact("Author specialty", str(authored.get("name") or "")
@@ -2775,6 +2775,9 @@ def _market_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
                    "landed and carried inland"
                    if market.get("market_connections") is not None else
                    "legacy straight-line access estimates; mapped connectivity is unverified")]
+    facts.append(_fact("Suggested prices" if market.get("currency") else "Relative price indices",
+                       "; ".join(price_line(good, price) for good, price in (market.get("prices") or {}).items()),
+                       SUGGESTION, CURRENCY_LIMITS))
     if market.get("added"):
         facts.append(_fact("Author-added goods", ", ".join(label(good) for good in market["added"]), AUTHORED))
     if market.get("removed"):
