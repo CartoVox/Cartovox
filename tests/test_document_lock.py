@@ -82,3 +82,46 @@ def test_legacy_scene_transaction_cannot_invert_project_mutex(tmp_path):
     for worker in workers:worker.start()
     for worker in workers:worker.join(2);assert not worker.is_alive()
     assert not errors and inside.is_set()
+
+
+def test_waiting_read_is_reentrant_and_releases_after_failure(tmp_path):
+    with pytest.raises(RuntimeError, match='reading failed'):
+        with document_lock(tmp_path, timeout=None):
+            with document_lock(tmp_path, timeout=0):
+                raise RuntimeError('reading failed')
+    with document_lock(tmp_path, timeout=0):
+        pass
+
+
+def test_waiting_read_acquires_after_other_process_dies(tmp_path):
+    import threading
+    context = multiprocessing.get_context('spawn')
+    entered, release = context.Event(), context.Event()
+    child = context.Process(target=worker, args=(str(tmp_path), entered, release))
+    child.start()
+    acquired, errors = threading.Event(), []
+
+    def read():
+        try:
+            with document_lock(tmp_path, timeout=None):
+                acquired.set()
+        except BaseException as error:
+            errors.append(error)
+
+    reader = threading.Thread(target=read)
+    try:
+        assert entered.wait(5)
+        inode = lock_path(tmp_path).stat().st_ino
+        reader.start()
+        assert not acquired.wait(.1)
+        child.terminate()
+        child.join(5)
+        reader.join(5)
+        assert acquired.is_set() and not reader.is_alive() and not errors
+        assert lock_path(tmp_path).stat().st_ino == inode
+    finally:
+        if child.is_alive():
+            child.terminate()
+        child.join(5)
+        if reader.ident is not None:
+            reader.join(5)

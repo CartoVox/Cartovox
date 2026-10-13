@@ -155,9 +155,17 @@ def get_physiography_detail(_world_id: str, world_dir: str, _query: Query,
 def get_lore_map(_world_id: str, world_dir: str, _query: Query,
                  _params: Mapping[str, str]) -> JsonResponse:
     from world.lore_map import build_lore_overlay
+    from world.political_maps import ensure_saved
+    from world.document_lock import document_lock
 
     try:
-        return JsonResponse(build_lore_overlay(world_dir))
+        # First-open division is slow. Prepare before the document snapshot
+        # so another project can still save while geometry is calculated.
+        ensure_saved(world_dir)
+        with document_lock(world_dir, timeout=None):
+            # A save may have deferred preparation's document publication;
+            # complete it against the latest documents under this same lock.
+            return JsonResponse(build_lore_overlay(world_dir, prepare=False))
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError) as exc:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from functools import wraps
 import math
 import os
 
@@ -15,6 +16,20 @@ Query = Mapping[str, Sequence[str]]
 
 RouteAdapter = Callable[
     [str, str, Query, Mapping[str, str]], RouteResponse]
+
+
+def document_snapshot_read(adapter: RouteAdapter) -> RouteAdapter:
+    """Wait for a save, then read its documents as one local snapshot.
+
+    Use the same lock order as saves, including nested manuscript reads and
+    first-open political document completion. No edit-session claim is made.
+    """
+    @wraps(adapter)
+    def read(world_id, world_dir, query, params):
+        from world.document_lock import document_lock
+        with document_lock(world_dir, timeout=None):
+            return adapter(world_id, world_dir, query, params)
+    return read
 
 
 def _saved_report(world_dir: str, filename: str,

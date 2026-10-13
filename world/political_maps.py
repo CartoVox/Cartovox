@@ -23,7 +23,7 @@ _WATCHED = ("world_data.npz", "world_summary.json", "world_lore.json", "lore_ove
             provinces.FILE, provinces.RASTER, divisions.FILE, divisions.RASTER)
 
 
-def ensure_saved(world_dir: str) -> None:
+def ensure_saved(world_dir: str, *, prepare: bool = True) -> None:
     """Fill missing political data once; reuse existing generated divisions.
 
     Initial worlds and legacy worlds without a chosen depth get two levels.
@@ -36,12 +36,16 @@ def ensure_saved(world_dir: str) -> None:
     they are read again and extended under it: an edit saved while the world
     was being divided is what gains the divisions, never overwritten by the
     copy read before dividing.
+
+    A snapshot reader prepares before taking its document lock, then calls
+    with ``prepare=False`` to finish any pending document publication without
+    starting a slow geometry calculation while that lock is held.
     """
     root = os.path.realpath(world_dir)
     with _LOCKS_GUARD:
         lock = _LOCKS.setdefault(root, threading.RLock())
     with lock:
-        if root not in _PENDING:
+        if prepare and root not in _PENDING:
             _divide_missing(root)
         if root not in _PENDING:
             return

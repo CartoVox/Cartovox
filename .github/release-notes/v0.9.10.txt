@@ -74,3 +74,14 @@ This note grows as the work lands.
   competing terrain changes, the reading now says that only the first
   shapes the region, rather than promising both. Polygon regions restored
   from a draft keep their corners and identity in the live terrain preview.
+
+## Reliability
+
+- **The gazetteer and Landmarks wait for a save.** Opening the gazetteer, a
+  place's dossier or the Landmarks overlay during a document save now waits
+  for the completed documents and reads them together. A slow rename no
+  longer makes these readers fail after five seconds. Writes keep their
+  usual conflict protection. First-open division work runs before taking
+  the document snapshot lock, so it does not block document saves during
+  that calculation; pending Compendium publication finishes before the
+  overlay is returned. The division calculation itself is still expensive.

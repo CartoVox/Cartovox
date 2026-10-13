@@ -13,6 +13,7 @@ from studio_routes.parsers import (
 )
 from studio_routes.world_read_common import (
     Query,
+    document_snapshot_read,
 )
 
 
@@ -74,6 +75,7 @@ def get_manuscript_search(_world_id: str, world_dir: str, query: Query,
         return _manuscript_error(exc)
 
 
+@document_snapshot_read
 def get_gazetteer(_world_id: str, world_dir: str, query: Query,
                   _params: Mapping[str, str]) -> JsonResponse:
     """Every named thing in the world, searchable; or the id a bare name means."""
@@ -103,6 +105,7 @@ def get_gazetteer(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+@document_snapshot_read
 def get_gazetteer_entry(_world_id: str, world_dir: str, query: Query,
                         _params: Mapping[str, str]) -> JsonResponse:
     """The writer's dossier for one gazetteer id."""
