@@ -85,6 +85,11 @@ This note grows as the work lands.
 
 ## Authoring
 
+- **Polygon sculpting uses Hardness.** New filled polygons soften inward:
+  **Size** sets the maximum transition and **Hardness** narrows it. Cells
+  outside the outline stay untouched. At 100% hardness a thin 5% inner rim
+  remains, matching the ordinary brush. Undo, reload and rebuild keep the
+  versioned choice; older polygons retain their existing hard edge.
 - **Tabletop follows your interface language.** GM and player windows use
   the saved English, German, French, Spanish, Portuguese or Polish preference,
   including controls, live statuses and accessible names. Language changes
@@ -298,3 +303,7 @@ The seventh batch's coverage workflow passed 15 existing source checks and
 three plumbing probes: parent/child measurement, expected test-failure reporting,
 and ordinary pytest without instrumentation. No whole-suite coverage percentage
 or additional release qualification is claimed.
+Polygon hardness passed 180 focused checks, an analytical tilted-plane
+reference and three real browser layouts. Nine fixed legacy pairs remain
+byte-identical; 27 new variants retain exact exterior cells and browser/server
+field agreement within 1e-6 m. Physical generation defaults are unchanged.

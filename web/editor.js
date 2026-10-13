@@ -1046,7 +1046,13 @@ class MapEditor {
       // The gesture line under the tool's name already says how each
       // stroke shape is drawn.
       const hint = document.getElementById('editor-stroke-shape-hint');
-      if (hint) hint.textContent = '';
+      const polygon = ['polygon', 'sided'].includes(this.brushShape());
+      if (hint) hint.textContent = polygon
+        ? 'New polygons feather inward. Size sets the maximum transition; Hardness narrows it. Saved older polygons keep their hard edge.' : '';
+      const hardnessLabel = document.getElementById('editor-hardness-slider')?.closest('label')?.querySelector('span');
+      if (hardnessLabel) hardnessLabel.title = polygon
+        ? 'Softens only inside new polygons: 0% uses the full Size; 100% keeps a thin 5% inner rim. Saved older polygons keep their hard edge.'
+        : '0% fades from the centre; 100% is a flat disc with a thin soft rim';
     }
     document.querySelectorAll('#sculpt-control-grid [data-sculpt-control]')
       .forEach(control => {
@@ -1617,7 +1623,8 @@ class MapEditor {
      evenly along a line straight on the sheet the author is drawing on
      (whatever its projection), so the brush sweeps it exactly as a steady
      hand would. A polygon is a stroke that fills the shape its corners
-     outline (fill: "polygon", world/sculpt_stroke.py), hard-edged, with the
+     outline (fill: "polygon", world/sculpt_stroke.py), feathered inward using
+     radius and hardness for new edits, with the
      same brush: Raise lifts it, Flatten levels it, Forest plants it. */
 
   /** The map sheet on screen, for turning points into places and back. */
@@ -1713,7 +1720,7 @@ class MapEditor {
     const template = this.brushStrokeTemplate(gesture.tool, corners[0]);
     if (!template) return;
     delete template.pressure;
-    const record = { ...template, fill: 'polygon', path: corners };
+    const record = { ...template, fill: 'polygon', polygon_falloff: 'inward-v1', path: corners };
     this.recordOperation('elevation_nudges', record);
     const profile = window.AtlasSculptPreview.toolProfile(gesture.tool);
     this.flashFeedback(`${profile.name} · filled polygon, ${corners.length} corners`);
@@ -4969,7 +4976,7 @@ class MapEditor {
           : woodland > 0 ? ` · ${editorDisplayUnit('area-km2', woodland, 0)} of land`
             : ' · over the sea, changes nothing';
         button.textContent = `${index + 1} · ${toolName} · `
-          + (filled ? `filled polygon, ${operation.path?.length || 0} corners`
+          + (filled ? `filled polygon, ${operation.path?.length || 0} corners${operation.polygon_falloff === 'inward-v1' ? ' · inward feather' : ' · hard edge'}`
             : (length >= 1 ? `${editorDisplayUnit('distance-km', length, 0)} stroke`
               : 'one dab')
               + ` · ${editorDisplayUnit('distance-km', operation.radius_km || 0, 0)} brush`)

@@ -455,6 +455,10 @@
   }
 
   function strokeParams(op) {
+    const polygonFalloff = op.polygon_falloff || 'hard';
+    if (!['hard', 'inward-v1'].includes(polygonFalloff)) {
+      throw new Error('Polygon falloff must be hard or inward-v1');
+    }
     const nodes = (op.path || []).slice(0, MAX_STROKE_NODES).map(node => {
       const raw = node.p === undefined || node.p === null ? 1 : Number(node.p);
       return [Number(node.lat), Number(node.lon),
@@ -475,6 +479,7 @@
       pressure: ['none', 'strength', 'size', 'both'].includes(op.pressure)
         ? op.pressure : 'none',
       side: op.side === 'right' ? 'right' : 'left',
+      polygonFalloff,
       // A filled polygon's corners (world/sculpt_stroke.py: fill "polygon").
       polygon: op.fill === 'polygon' && op.tool !== 'cliff'
         ? nodes.map(node => ({ lat: node[0], lon: node[1] })) : null,
@@ -526,7 +531,7 @@
       touch. `segmentRange` limits evaluation to segments [from, to) so a
       live stroke can add one segment at a time. */
   function strokeWeights(grid, params, weights, segmentFrom = 0, side = null) {
-    if (params.polygon) return polygonWeights(grid, params.polygon, weights);
+    if (params.polygon) return polygonWeights(grid, params.polygon, weights, params);
     const { nodes, radiusKm, hardness, pressure } = params;
     const sizeByPressure = pressure === 'size' || pressure === 'both';
     const strengthByPressure = pressure === 'strength' || pressure === 'both';
@@ -596,13 +601,33 @@
     return Number.isFinite(r0) ? [r0, r1] : null;
   }
 
-  /** A filled polygon: weight 1 in every cell inside it (polygon_weights). */
-  function polygonWeights(grid, corners, weights) {
+  /** A filled polygon: legacy hard fill or explicitly versioned inward falloff. */
+  function polygonWeights(grid, corners, weights, params = {}) {
+    const unwrapped = params.polygonFalloff === 'inward-v1' ? polygonCorners(corners) : null;
+    const kmPerDegree = Math.PI * grid.radiusKm / 180;
     let r0 = Infinity;
     let r1 = -Infinity;
     for (const index of polygonCells(grid, corners)) {
-      weights[index] = 1;
       const row = Math.floor(index / grid.w);
+      let weight = 1;
+      if (unwrapped) {
+        const lat = grid.latDeg[row], lon = grid.lonDeg[index % grid.w];
+        const scale = Math.cos(lat * Math.PI / 180);
+        let distance = params.radiusKm;
+        for (let edge = 0; edge < unwrapped.length; edge += 1) {
+          const [ay, ax] = unwrapped[edge];
+          const [by, bx] = unwrapped[(edge + 1) % unwrapped.length];
+          const dx = (bx - ax) * scale, dy = by - ay;
+          const lengthSq = dx * dx + dy * dy;
+          for (const turn of [-360, 0, 360]) {
+            const sx = (ax - lon - turn) * scale, sy = ay - lat;
+            const along = lengthSq > 0 ? clip(-(sx * dx + sy * dy) / lengthSq, 0, 1) : 0;
+            distance = Math.min(distance, Math.hypot(sx + along * dx, sy + along * dy) * kmPerDegree);
+          }
+        }
+        weight = falloff(Math.max(0, 1 - distance / params.radiusKm), params.hardness);
+      }
+      weights[index] = weight;
       if (row < r0) r0 = row;
       if (row > r1) r1 = row;
     }

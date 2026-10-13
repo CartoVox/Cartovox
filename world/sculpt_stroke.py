@@ -60,6 +60,7 @@ CLIFF_SIDES = ("left", "right")
 #: How a stroke's points are read: a line swept by the brush, or the corners
 #: of a shape it fills.
 FILLS = ("line", "polygon")
+POLYGON_FALLOFFS = ("hard", "inward-v1")
 #: A cliff's face is one grid cell wide, or this share of the brush when
 #: that is wider, so a big brush still reads as a scarp and not a slope.
 CLIFF_FACE_SHARE = 0.05
@@ -271,6 +272,9 @@ def validate_stroke(operation: Mapping[str, Any]) -> Dict[str, Any]:
     fill = str(operation.get("fill") or "line")
     if fill not in FILLS:
         raise ValueError("A painted stroke is a line or a filled polygon")
+    polygon_falloff = str(operation.get("polygon_falloff") or "hard")
+    if polygon_falloff not in POLYGON_FALLOFFS:
+        raise ValueError("Polygon falloff must be hard or inward-v1")
     polygon = None
     if fill == "polygon":
         if tool == "cliff":
@@ -300,6 +304,7 @@ def validate_stroke(operation: Mapping[str, Any]) -> Dict[str, Any]:
         "side": side,
         "fill": fill,
         "polygon": polygon,
+        "polygon_falloff": polygon_falloff,
         "seed": detail_seed(operation),
     }
     return params
@@ -418,7 +423,9 @@ def stroke_weights(grid, params: Mapping[str, Any]
     spill the cliff round every corner.
     """
     if params.get("polygon"):
-        return polygon_weights(grid, params["polygon"])
+        return polygon_weights(grid, params["polygon"],
+            radius_km=params["radius_km"], hardness=params["hardness"],
+            feather=params.get("polygon_falloff") == "inward-v1")
     nodes = params["nodes"]
     radius_km = float(params["radius_km"])
     hardness = float(params["hardness"])
@@ -502,15 +509,42 @@ def stroke_weights(grid, params: Mapping[str, Any]
     return weights, first, last
 
 
-def polygon_weights(grid, corners) -> Tuple[np.ndarray, int, int]:
-    """A filled polygon's weights: 1 in every cell inside it, 0 elsewhere."""
+def polygon_weights(grid, corners, *, radius_km=100.0, hardness=0.35,
+                    feather=False) -> Tuple[np.ndarray, int, int]:
+    """Legacy hard fill, or opt-in cosine falloff inward from straight edges.
+
+    Edge distance uses a cell-local equirectangular metric: longitude scales
+    by cos(cell latitude), latitude by one, both by planet km per degree.
+    This is an explicit local-distance approximation for the polygon's
+    lat/lon-straight edges, not the great-circle line brush. All three world
+    turns used by polygon_mask are considered; no outside cell gains weight.
+    """
     from .terrain_protection import polygon_mask
     mask = polygon_mask(grid, corners)
     rows = np.nonzero(mask.any(axis=1))[0]
     if not rows.size:
         return np.zeros((1, grid.w), dtype=np.float64), 0, 0
     first, last = int(rows[0]), int(rows[-1])
-    return mask[first:last + 1].astype(np.float64), first, last
+    weights = mask[first:last + 1].astype(np.float64)
+    if not feather:
+        return weights, first, last
+    rr, cc = np.nonzero(weights)
+    lat = np.asarray(grid.lat_deg)[rr + first]
+    lon = np.asarray(grid.lon_deg)[cc]
+    scale = np.cos(np.radians(lat))
+    km_per_degree = math.pi * float(grid.radius_km) / 180.0
+    distance = np.full(lat.shape, float(radius_km), dtype=np.float64)
+    for (ay, ax), (by, bx) in zip(corners, corners[1:] + corners[:1]):
+        dx, dy = (bx - ax) * scale, by - ay
+        length_sq = dx * dx + dy * dy
+        for turn in (-360.0, 0.0, 360.0):
+            sx, sy = (ax - lon - turn) * scale, ay - lat
+            along = np.clip(np.divide(-(sx * dx + sy * dy), length_sq,
+                out=np.zeros_like(lat), where=length_sq > 0.0), 0.0, 1.0)
+            edge_km = np.hypot(sx + along * dx, sy + along * dy) * km_per_degree
+            distance = np.minimum(distance, edge_km)
+    weights[rr, cc] = falloff(np.maximum(0.0, 1.0 - distance / radius_km), hardness)
+    return weights, first, last
 
 
 def stroke_mask(grid, operation: Mapping[str, Any]) -> np.ndarray:
@@ -669,8 +703,11 @@ def describe_stroke(operation: Mapping[str, Any], planet_radius_km: float) -> st
     params = validate_stroke(operation)
     nodes = params["nodes"]
     if params["fill"] == "polygon":
-        return (f"{params['tool']} · polygon, {len(nodes)} corners"
+        line = (f"{params['tool']} · polygon, {len(nodes)} corners"
                 f" · {round(params['radius_km']):,} km brush")
+        if params["polygon_falloff"] == "inward-v1":
+            line += f" · inward feather, {round(params['hardness'] * 100)}% hardness"
+        return line
     length = 0.0
     for index in range(1, len(nodes)):
         a = _unit(nodes[index - 1][0], nodes[index - 1][1])
