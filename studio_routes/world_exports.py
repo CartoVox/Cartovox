@@ -209,6 +209,14 @@ def get_svg(world_id: str, world_dir: str, _query: Query,
                           f"saved fields: {failure}"),
             }, 404 if isinstance(failure, FileNotFoundError) else 500)
         return JsonResponse({"error": "SVG map not found"}, 404)
+    from studio_routes.parsers import query_flag, BinaryResponse
+    if query_flag(_query, "key", False):
+        from world.map_key import append_svg_key, catalog_key
+        with open(svg_path, "rb") as source:
+            body = source.read()
+        key = catalog_key(world_dir, "vector_sheet")
+        if key is not None:
+            return BinaryResponse(append_svg_key(body, key), "image/svg+xml", body_etag=True)
     return FileResponse(
         svg_path, download_name=f"{world_id}_world_map.svg",
         content_type="image/svg+xml")

@@ -1243,7 +1243,7 @@
     function gridFitsView() {
       const s = appState();
       const view = (s.mapCatalog || []).find(row => row.id === s.activeLayer) || null;
-      return !view || view.inspectable !== false;
+      return !view || (view.inspectable !== false && !globalThis.AtlasMapKeyView?.enabled(s, view));
     }
 
     function renderGrid() {

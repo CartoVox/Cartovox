@@ -24,6 +24,8 @@
     // the world with a full page load; without this the world reopened on
     // Physical relief whatever map they had left it showing.
     const MAP_VIEW_SESSION_KEY = 'cartovox.mapView';
+    const KeyView = typeof module !== 'undefined' && module.exports
+      ? require('./map-key-view.js') : globalThis.AtlasMapKeyView;
 
     /* Pictures already shown, held decoded so a return to a view is instant.
 
@@ -252,6 +254,7 @@
         initialized = true;
         discovery?.init();
         elements.layerBar?.addEventListener?.('click', handleLayerClick);
+        node('map-key-toggle')?.addEventListener?.('click', handleKeyViewClick);
         elements.mapCategoryBar?.addEventListener?.('click', handleCategoryClick);
         elements.mapEvidenceFilter?.addEventListener?.(
           'change', handleEvidenceFilterChange);
@@ -294,6 +297,7 @@
         node('map-shallows-select')?.removeEventListener?.('change', handleShallowsChange);
         win.removeEventListener?.('atlas:map-readout-resized', revealActiveLayerButton);
         elements.layerBar?.removeEventListener?.('click', handleLayerClick);
+        node('map-key-toggle')?.removeEventListener?.('click', handleKeyViewClick);
         elements.mapCategoryBar?.removeEventListener?.(
           'click', handleCategoryClick);
         elements.mapEvidenceFilter?.removeEventListener?.(
@@ -321,6 +325,11 @@
       }
 
       function handleLayerClick(event) {
+        const keyButton = event.target?.closest?.('[data-map-key]');
+        if (keyButton) {
+          if (!keyButton.disabled) toggleMapKey(keyButton.dataset.mapKey);
+          return;
+        }
         let button = event.target?.closest?.(
           '[data-map-atlas-variant], .layer-btn');
         // An atlas card is one target: a click on its blank ground, beside
@@ -337,6 +346,28 @@
           return;
         }
         selectMapView(button.dataset.layer);
+      }
+
+      function handleKeyViewClick() { toggleMapKey(state.activeLayer); }
+
+      function toggleMapKey(viewId) {
+        const view = state.mapCatalog.find(row => row.id === viewId);
+        if (!view?.available || !view.url) return false;
+        KeyView.set(state, view, !KeyView.enabled(state, view));
+        if (KeyView.enabled(state, view)) win.mapEditor?.cancelGesture?.('Changed to Key sheet');
+        const stage = node('map-container');
+        if (stage) stage.scrollTop = 0;
+        selectMapView(viewId);
+        syncProjectionControl();
+        return true;
+      }
+
+      function keyViewButton(view) {
+        const keyed = KeyView.enabled(state, view);
+        return `<button type="button" class="map-key-toggle" data-map-key="${escapeHtml(view.id)}"
+          aria-pressed="${keyed}" ${view.available && view.url ? '' : 'disabled'}
+          aria-label="${escapeHtml(view.title)} key view"
+          title="${keyed ? 'Return to the normal map' : 'Show the key inside the map'}">Key</button>`;
       }
 
       function handleCategoryClick(event) {
@@ -508,6 +539,11 @@
       }
 
       function clearMapCatalog(label = 'No world open', options = {}) {
+        node('map-viewport')?.classList?.remove('is-key-view');
+        const stage = node('map-container');
+        if (stage) stage.scrollTop = 0;
+        const keyButton = node('map-key-toggle');
+        if (keyButton) { keyButton.disabled = true; keyButton.setAttribute('aria-pressed', 'false'); }
         state.mapPresentation = null;
         syncProjectionControl();
         context.cancelMapDetailRequest?.();
@@ -711,7 +747,7 @@
             || view.description || (view.available
               ? view.title
               : `${view.title} is not present in this saved world. Re-simulate it with the current version to create this view.`);
-          return `<button type="button" class="layer-btn ${view.id === state.activeLayer ? 'active' : ''} ${canCreate ? 'can-create' : ''}"
+          return `<div class="map-layer-entry"><div class="map-layer-name-row"><button type="button" class="layer-btn ${view.id === state.activeLayer ? 'active' : ''} ${canCreate ? 'can-create' : ''}"
                           data-layer="${escapeHtml(view.id)}" role="tab"
                           ${canCreate ? `data-create-map-view="${escapeHtml(view.id)}"` : ''}
                           aria-selected="${view.id === state.activeLayer}"
@@ -722,7 +758,7 @@
                     ${escapeHtml(view.title)}${canCreate
                       ? `<span class="view-kind">${escapeHtml(view.create_action.label || 'create')}</span>`
                       : (kind ? `<span class="view-kind">${escapeHtml(kind)}</span>` : '')}
-                  </button>`;
+                  </button>${keyViewButton(view)}</div></div>`;
         }
 
         const activeView = entry.views.find(
@@ -761,7 +797,7 @@
         }).join('');
         return `<div class="map-layer-entry atlas-map-entry ${active ? 'active' : ''}"
                      data-map-entry="${escapeHtml(entry.id)}">
-                  <button type="button" class="layer-btn ${active ? 'active' : ''} ${canCreatePrimary ? 'can-create' : ''}"
+                  <div class="map-layer-name-row"><button type="button" class="layer-btn ${active ? 'active' : ''} ${canCreatePrimary ? 'can-create' : ''}"
                           data-layer="${escapeHtml(primary.id)}" role="tab"
                           ${canCreatePrimary ? `data-create-map-view="${escapeHtml(primary.id)}"` : ''}
                           aria-selected="${active}"
@@ -771,7 +807,7 @@
                           title="${escapeHtml(title)}">
                     ${escapeHtml(entry.title)}${kind
                       ? `<span class="view-kind">${escapeHtml(kind)}</span>` : ''}
-                  </button>
+                  </button>${keyViewButton(primary)}</div>
                   <div class="map-atlas-variants" role="group"
                        aria-label="${escapeHtml(entry.title)} lettering">
                     ${variants}
@@ -1022,8 +1058,9 @@
         }
       }
 
-      function mapViewUrl(view) {
-        if (!view?.dynamic?.endpoint) return view?.url || null;
+      function mapViewUrl(view, options = {}) {
+        const keyed = options.key ?? KeyView.enabled(state, view);
+        if (!view?.dynamic?.endpoint) return KeyView.url(view?.url || null, context.origin, keyed);
         const filter = dynamicMapFilter(view);
         const url = new context.URL(view.dynamic.endpoint, context.origin);
         if (state.mapPresentation?.map_style) url.searchParams.set('appearance', state.mapPresentation.map_style);
@@ -1040,14 +1077,25 @@
           url.searchParams.set(
             overlay.key, filter.overlays[overlay.key] ? '1' : '0');
         }
-        return `${url.pathname}${url.search}`;
+        return KeyView.url(`${url.pathname}${url.search}`, context.origin, keyed);
       }
 
       function updateMapViewDetails(view, activeUrl = mapViewUrl(view)) {
+        view = KeyView.display(state, view?.source_view || view);
         if (elements.activeMapViewTitle) {
           elements.activeMapViewTitle.textContent = view.title;
         }
+        const keyButton = node('map-key-toggle');
+        if (keyButton) {
+          keyButton.disabled = !view?.available;
+          keyButton.setAttribute('aria-pressed', String(Boolean(view?.key_mode)));
+          keyButton.setAttribute('aria-label', `${view.title} key view`);
+          keyButton.title = view.key_mode ? 'Return to the normal map' : 'Show the key inside the map';
+        }
+        const viewName = node('map-view-name');
+        if (viewName) viewName.textContent = view.title || view.id;
         node('map-viewport')?.setAttribute?.('aria-label', `${view.title} map`);
+        node('map-viewport')?.classList?.toggle('is-key-view', Boolean(view.key_mode));
         if (elements.activeMapViewDescription) {
           elements.activeMapViewDescription.textContent = view.description || '';
         }
@@ -1083,6 +1131,7 @@
 
       function displayMapView(view) {
         if (!state.activeWorldId || !view?.available || !view.url) return;
+        view = KeyView.display(state, view?.source_view || view);
         context.cancelMapDetailRequest?.();
         const worldId = state.activeWorldId;
         const activeUrl = mapViewUrl(view);
@@ -1179,11 +1228,12 @@
         context.requestMapDetail?.(view);
         context.refreshLoreOverlayVisibility?.();
         context.refreshMapMeasurementVisibility?.();
+        syncProjectionControl();
       }
 
       function refreshActiveDynamicMap() {
-        const view = state.mapCatalog.find(
-          item => item.id === state.activeLayer);
+        const view = KeyView.display(state, state.mapCatalog.find(
+          item => item.id === state.activeLayer));
         if (!view?.dynamic) return;
         context.cancelMapDetailRequest?.();
         const worldId = state.activeWorldId;
@@ -1332,7 +1382,9 @@
 
       function syncProjectionControl() {
         const presentation = state.mapPresentation;
-        const disabled = presentationSaving || !presentation || !state.activeWorldId;
+        const current = state.mapCatalog?.find(view => view.id === state.activeLayer);
+        const disabled = presentationSaving || !presentation || !state.activeWorldId
+          || KeyView.enabled(state, current);
         const select = elements.mapProjectionSelect;
         if (select) {
           select.disabled = disabled;
@@ -1662,6 +1714,7 @@
         dynamicMapFilter,
         mapClassesAreCollapsed,
         setMapClassesCollapsed,
+        toggleMapKey,
         mapViewUrl,
         updateMapViewDetails,
         displayMapView,

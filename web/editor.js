@@ -1156,6 +1156,7 @@ class MapEditor {
   }
 
   mapCoordinate(event, clamp) {
+    if (document.getElementById('map-viewport')?.classList?.contains('is-key-view')) return null;
     const img = document.getElementById('active-map-img');
     if (!img || !window.AtlasMapGeometry) return null;
     const frame = editorAppBridge().currentGeoFrame?.() || null;
@@ -1996,6 +1997,7 @@ class MapEditor {
   }
 
   handleMapPointerDown(event) {
+    if (document.getElementById('map-viewport')?.classList?.contains('is-key-view')) return;
     this.syncAltFromPointer(event);
     if (event.pointerType === 'pen') this.notePen();
     // Middle and right drags pan the map; Space turns the left button into a

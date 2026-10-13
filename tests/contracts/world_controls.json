@@ -361,6 +361,7 @@
     "map-download-key": "MODE:export",
     "map-download-menu": "MODE:library",
     "map-evidence-filter": "MODE:library",
+    "map-key-toggle": "MODE:library",
     "map-layer-search": "MODE:library",
     "map-list-all": "MODE:library",
     "map-list-favourites": "MODE:library",

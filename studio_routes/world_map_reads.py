@@ -177,19 +177,39 @@ def _keyed(response: RouteResponse, world_dir: str, view: str, control_spec: Map
     it (world/map_key.py); otherwise it is returned as it came."""
     if not query_flag(query, "key", False):
         return response
-    if not isinstance(response, BinaryResponse) or response.content_type != "image/png":
+    if view in {"biome_key", "05_biome_key.png"}:
+        from world.map_key import refreshed_biome_key
+        body = refreshed_biome_key(world_dir)
+        if body is not None:
+            return BinaryResponse(body, "image/png", body_etag=True,
+                                  cache_control="private, no-cache, must-revalidate")
+        # An unreconstructible historical sheet keeps its own embedded key.
         return response
-    from world.dynamic_map_controls import drawn_spec
-    from world.map_catalog import STATIC_MAP_VIEWS
-    from world.map_key import append_key, describe
-    control_spec = drawn_spec(world_dir, view, dict(control_spec))
-    title = next((row["title"] for row in STATIC_MAP_VIEWS if row["id"] == view), view)
-    key = describe(control_spec, title, variant=options.get("variant"),
-                   parameters={name: options.get(name) for name in
-                               ("origin", "season", "direction", "sea_level_delta", "species")
-                               if options.get(name) is not None},
-                   selected=options.get("selected_keys"))
-    return BinaryResponse(append_key(response.body, key), "image/png",
+    if isinstance(response, FileResponse):
+        if not response.path.lower().endswith(".png") or not os.path.isfile(response.path):
+            return response
+        with open(response.path, "rb") as source:
+            body = source.read()
+    elif isinstance(response, BinaryResponse) and response.content_type == "image/png":
+        body = response.body
+    else:
+        return response
+    from world.map_key import append_key, describe, catalog_key
+    if control_spec:
+        from world.dynamic_map_controls import drawn_spec
+        from world.map_catalog import STATIC_MAP_VIEWS
+        control_spec = drawn_spec(world_dir, view, dict(control_spec))
+        title = next((row["title"] for row in STATIC_MAP_VIEWS if row["id"] == view), view)
+        key = describe(control_spec, title, variant=options.get("variant"),
+                       parameters={name: options.get(name) for name in
+                                   ("origin", "season", "direction", "sea_level_delta", "species")
+                                   if options.get(name) is not None},
+                       selected=options.get("selected_keys"))
+    else:
+        key = catalog_key(world_dir, view, options)
+    if key is None:
+        return response
+    return BinaryResponse(append_key(body, key), "image/png",
                           cache_control=response.cache_control, body_etag=True)
 
 
@@ -310,6 +330,12 @@ def _scaled_sheet(world_id: str, world_dir: str, query: Query,
             query_value(query, "scale", "") or "")
     except ValueError as exc:
         return JsonResponse({"error": str(exc)}, 400)
+    if view == "biome_key" and query_flag(query, "key", False):
+        from world.map_key import refreshed_biome_key
+        body = refreshed_biome_key(world_dir)
+        if body is not None:
+            return BinaryResponse(body, "image/png", body_etag=True,
+                                  cache_control="private, no-cache, must-revalidate")
     try:
         target = sheet_density.render_sheet(world_dir, view, scale)
         etag = sheet_density.etag(world_dir, view, scale)
@@ -334,7 +360,7 @@ def _scaled_sheet(world_id: str, world_dir: str, query: Query,
     # A whole-world projection would warp the page furniture as geography.
     if view == "sailing_chart":
         return response
-    return _projected(response, world_dir, query)
+    return _keyed(_projected(response, world_dir, query), world_dir, view, {}, {}, query)
 
 
 def get_scaled_map(world_id: str, world_dir: str, query: Query,
@@ -395,10 +421,10 @@ def get_scaled_map(world_id: str, world_dir: str, query: Query,
             else:
                 target = render_scaled_source(world_dir, view, scale, variant=variant)
                 etag = scaled_source_etag(world_dir, view, scale, variant=variant)
-            return _projected(FileResponse(
+            return _keyed(_projected(FileResponse(
                 target, content_type="image/png",
                 cache_control="private, no-cache, must-revalidate", etag=etag),
-                world_dir, query)
+                world_dir, query), world_dir, view, {}, {"variant": variant}, query)
 
         return _kept_picture(world_dir, query, view, ("scaled", scale, variant), draw_sheet)
     except FileNotFoundError as exc:
@@ -574,6 +600,8 @@ def get_world_file(_world_id: str, world_dir: str, query: Query,
     file_path = os.path.realpath(os.path.join(world_dir, relative))
     if not file_path.startswith(world_dir + os.sep):
         return JsonResponse({"error": "Invalid path"}, 400)
+    if relative == "05_biome_key.png" and query_flag(query, "key", False):
+        return _keyed(FileResponse(file_path), world_dir, relative, {}, {}, query)
     # Presentation requests use the current saved-field drawing, including
     # library cards and globe textures. Raw durable downloads stay archival.
     hero = {"01_relief.png": "relief", "02_biomes.png": "biomes"}.get(relative)
@@ -585,9 +613,10 @@ def get_world_file(_world_id: str, world_dir: str, query: Query,
                 can_redraw = set(scaled_view_required_fields(hero)).issubset(data.files)
             if can_redraw:
                 def draw() -> RouteResponse:
-                    return _projected(FileResponse(
+                    return _keyed(_projected(FileResponse(
                         render_scaled_source(world_dir, hero, 1),
-                        cache_control="private, no-cache", sandboxed=True), world_dir, query)
+                        cache_control="private, no-cache", sandboxed=True), world_dir, query),
+                        world_dir, hero, {}, {}, query)
 
                 # The same picture the scaled route serves at 1x, kept once.
                 return _kept_picture(world_dir, query, hero, ("scaled", 1, None), draw)
@@ -604,9 +633,10 @@ def get_world_file(_world_id: str, world_dir: str, query: Query,
     revision = query_value(query, "rev")
     control = (render_cache.cache_control(revision, render_cache.file_revision(file_path))
                if revision and not page else "private, no-cache")
-    return _projected(FileResponse(
+    return _keyed(_projected(FileResponse(
         file_path, cache_control=control, sandboxed=True,
-        download_name=os.path.basename(file_path) if page else None), world_dir, query)
+        download_name=os.path.basename(file_path) if page else None), world_dir, query),
+        world_dir, relative, {}, {}, query)
 
 
 PREVIEW_DIR = "previews"
@@ -854,7 +884,8 @@ def get_style(_world_id: str, world_dir: str, query: Query,
         except (OSError, KeyError, ValueError) as exc:
             return JsonResponse({"error": str(exc)}, 409)
     if os.path.exists(style_path):
-        return _projected(FileResponse(style_path), world_dir, query)
+        return _keyed(_projected(FileResponse(style_path), world_dir, query),
+                      world_dir, f"style_{style_key}", {}, {}, query)
     return JsonResponse({"error": "Style map not found"}, 404)
 
 

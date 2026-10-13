@@ -8,7 +8,7 @@ def test_class_labels_survive_redraw_during_click_and_rapid_filters(playwright_b
     page = playwright_browser.new_page()
     try:
         page.set_content('<div id="legend"></div><img id="map">')
-        for name in ('map-legend.js', 'map-catalog.js'):
+        for name in ('map-key-view.js', 'map-legend.js', 'map-catalog.js'):
             page.add_script_tag(path=str(ROOT / 'web' / name))
         page.evaluate("""() => {
           const view={id:'biomes',title:'Biomes',dynamic:{mode:'categories',

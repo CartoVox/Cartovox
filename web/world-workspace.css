@@ -85,6 +85,31 @@ body.world-workspace-ready {
   aspect-ratio: auto;
 }
 
+/* A Key is a whole printed sheet: reserve the desktop instruments' clearance. */
+@media (min-width: 900px) {
+  :where(body.world-workspace-ready) #tab-studio #map-viewport.is-key-view > #map-container {
+    inset: 64px 0 72px;
+  }
+}
+@media (max-width: 899px) {
+  :where(body.world-workspace-ready) #tab-studio #map-viewport.is-key-view > #map-container {
+    display: block;
+    position: absolute;
+    inset: 88px 0 88px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+  }
+  :where(body.world-workspace-ready) #tab-studio #map-viewport.is-key-view #active-map-img {
+    width: 100%;
+    height: auto;
+    max-height: none;
+  }
+  :where(body.world-workspace-ready) #tab-studio:has(#map-viewport.is-key-view) :is(#world-planet, .map-dock-resolution) {
+    display: none;
+  }
+}
+
 /* With no committed or previewed world, the empty-state decision is the
    workspace. Showing a rail and a globe beside it implies tools that cannot
    do anything and steals the space needed by the two useful next actions. */

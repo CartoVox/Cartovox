@@ -104,6 +104,7 @@
       const layer = st.activeLayer;
       if (!layer || !LAYERS[layer]) return null;
       const view = Array.isArray(st.mapCatalog) ? st.mapCatalog.find(row => row.id === layer) : null;
+      if (globalThis.AtlasMapKeyView?.enabled(st, view)) return null;
       if (view && view.layout && view.layout !== 'world-map') return null;
       return LAYERS[layer];
     }

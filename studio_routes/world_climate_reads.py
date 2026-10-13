@@ -14,6 +14,7 @@ from studio_routes.parsers import (
 )
 from studio_routes.world_map_reads import (
     _projected,
+    _keyed,
 )
 from studio_routes.world_read_common import (
     Query,
@@ -30,7 +31,8 @@ def get_rainfall_bands(_world_id: str, world_dir: str, query: Query,
         if not os.path.isfile(rainfall_path):
             from world.projection import render_saved_precipitation
             rainfall_path = render_saved_precipitation(world_dir)
-        return _projected(FileResponse(rainfall_path), world_dir, query)
+        return _keyed(_projected(FileResponse(rainfall_path), world_dir, query),
+                      world_dir, "precipitation", {}, {}, query)
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, KeyError, ValueError) as exc:

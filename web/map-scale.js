@@ -125,6 +125,7 @@
       const radius = planetRadiusKm();
       if (!geometry || !image?.naturalWidth || !viewport || !radius || !appState().activeWorldId) return null;
       const view = currentView();
+      if (win.AtlasMapKeyView?.enabled(appState(), view)) return null;
       if (view && view.layout && view.layout !== 'world-map') return null;
       const rect = geometry.geoRectForImage(image, view?.geo_frame || null);
       if (!rect || !(rect.width > 0)) return null;

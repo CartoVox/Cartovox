@@ -116,7 +116,7 @@
       }
 
       function detailKey(view) {
-        return `${state.activeWorldId || 'preview'}:${view?.id || 'none'}`;
+        return `${state.activeWorldId || 'preview'}:${view?.id || 'none'}${view?.key_mode ? ':key' : ''}`;
       }
 
       function bestPreferenceKey(worldId = state.activeWorldId) {
@@ -428,17 +428,25 @@
       function request(view = context.currentMapView?.(), options = {}) {
         if (drawingPauses) return;
         if (!view || state.activeLayer !== view.id || !state.activeWorldId) return;
+        const currentView = context.currentMapView?.();
+        if (currentView && Boolean(currentView.key_mode) !== Boolean(view.key_mode)) return;
         updateControl(view);
         if (!options.skipTiles && tiles?.eligible(view)) {
           if (state.mapDetailPendingUrl) cancel(false);
+          const ownerWorld = state.activeWorldId;
+          const ownerToken = state.mapDetailRequestToken;
+          const stillCurrent = () => state.activeWorldId === ownerWorld
+            && state.activeLayer === view.id && state.mapDetailRequestToken === ownerToken
+            && Boolean(context.currentMapView?.()?.key_mode) === Boolean(view.key_mode);
           tiles.render(view).then(handled => {
+            if (!stillCurrent()) return;
             // Opened while the page was still laying the map out, the tiles
             // found no map to cover and the unsharpened map stayed until the
             // author zoomed or panned. Wait for the layout (up to 5 s) first.
             if (handled === 'unplaced' && state.activeLayer === view.id) {
               const since = options.unplacedSince ?? Date.now();
               if (Date.now() - since < 5000) {
-                setTimeoutFn(() => request(view, { ...options, unplacedSince: since }), 50);
+                setTimeoutFn(() => { if (stillCurrent()) request(view, { ...options, unplacedSince: since }); }, 50);
                 return;
               }
             }
@@ -446,7 +454,7 @@
               if (state.activeLayer === view.id) request(view, { ...options, skipTiles: true });
             }
           }).catch(() => {
-            if (state.activeLayer === view.id) request(view, { ...options, skipTiles: true });
+            if (stillCurrent()) request(view, { ...options, skipTiles: true });
           });
           return;
         }
@@ -515,7 +523,7 @@
           viewId: view?.id,
           capability: mapCapability?.mode === 'saved_field_rerender'
             ? mapCapability : null,
-          originalUrl: context.mapViewUrl?.(view),
+          originalUrl: context.mapViewUrl?.(view, { key: false }),
           variant: context.dynamicMapFilter?.(view)?.variant || null,
         });
       }
@@ -537,7 +545,7 @@
           || view.download_name || `${view.id}.png`;
         const choices = choiceSuffix(view);
         if (choices) original = original.replace(/(_filtered)?\.png$/i, `_${choices}.png`);
-        if (keyed) original = original.replace(/\.png$/i, '_key.png');
+        if (keyed) original = original.replace(/\.(png|svg)$/i, '_key.$1');
         if (!Number.isInteger(Number(scale)) || Number(scale) <= 1) {
           return original;
         }
@@ -559,16 +567,16 @@
         if (!view || !drawingTarget?.url) return;
         lastDrawing = { view, target: drawingTarget };
         const original = drawingTarget.original !== false;
-        const href = original
+        const href = view.key_mode ? drawingTarget.url : original
           ? (view.original_url || drawingTarget.url) : drawingTarget.url;
         const scale = Number(drawingTarget.scale) || originalScale(view);
-        const keyable = Boolean(view.dynamic) && !(original && view.original_url);
+        const keyable = !view.key_mode && Boolean(view.dynamic) && !(original && view.original_url);
         node('map-download-key-field')?.classList?.toggle?.('hidden', !keyable);
         const keyed = keyable && Boolean(node('map-download-key')?.checked);
         const downloadHref = keyed ? `${href}${href.includes('?') ? '&' : '?'}key=1` : href;
         context.setMapActionLink?.(elements.btnOpenCurrentMap, href);
         context.setMapActionLink?.(
-          elements.btnDownloadCurrentMap, downloadHref, downloadName(view, scale, keyed));
+          elements.btnDownloadCurrentMap, downloadHref, downloadName(view, scale, keyed || view.key_mode));
         const openCopy = elements.btnOpenCurrentMap?.querySelector?.('span');
         const downloadCopy = elements.btnDownloadCurrentMap
           ?.querySelector?.('span');

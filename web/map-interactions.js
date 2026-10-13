@@ -8,6 +8,9 @@
   function mapInteractionsModule() {
     'use strict';
 
+    const KeyView = typeof module !== 'undefined' && module.exports
+      ? require('./map-key-view.js') : globalThis.AtlasMapKeyView;
+
     const MAP_INTERFACE_SELECTOR = [
       '.map-fullscreen-toggle',
       '.cell-inspector',
@@ -127,14 +130,20 @@
       }
 
       function currentMapView() {
-        return state.mapCatalog?.find(
-          view => view.id === state.activeLayer) || null;
+        const view = state.mapCatalog?.find(
+          row => row.id === state.activeLayer) || null;
+        return KeyView?.display(state, view) || view;
       }
 
       function currentMapIsInspectable() {
         const view = currentMapView();
         return Boolean(
           state.activeWorldId && view && view.inspectable !== false);
+      }
+
+      function compactKeySheet() {
+        return Boolean(currentMapView()?.key_mode
+          && win.matchMedia?.('(max-width: 899px)')?.matches);
       }
 
       function currentGeoFrame() {
@@ -315,6 +324,7 @@
       }
 
       function handleMouseDown(event) {
+        if (event.button === 0 && compactKeySheet()) return;
         // Left, middle and right all pan: a brush owns the left button while
         // it is up, and a hand has to be one press away whatever is chosen.
         if (![0, 1, 2].includes(event.button) || mapEventTargetsInterface(event)) return;
@@ -544,6 +554,7 @@
       }
 
       function handleWheel(event) {
+        if (compactKeySheet() && !event.ctrlKey) return;
         if (mapEventTargetsInterface(event)) return;
         event.preventDefault();
         // Only while the Turn world tool is on. Otherwise every scroll

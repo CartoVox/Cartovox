@@ -118,9 +118,9 @@ def test_a_downloaded_map_can_carry_its_key(tmp_path):
     assert key["scale"]["gradient"]
     plain = Image.open(io.BytesIO(body))
     keyed = Image.open(io.BytesIO(append_key(body, key)))
-    assert keyed.width == plain.width and keyed.height > plain.height
-    # The map itself is untouched above the band.
-    assert np.array_equal(np.asarray(keyed.convert("RGB"))[:plain.height],
+    assert keyed.width == max(360, plain.width) and keyed.height > plain.height
+    # Readable paper may widen a tiny raster; all geographic pixels stay exact.
+    assert np.array_equal(np.asarray(keyed.convert("RGB"))[:plain.height, :plain.width],
                           np.asarray(plain.convert("RGB")))
     classes = describe({"mode": "categories", "categories": [
         {"key": "a", "label": "Forest", "color": "#226633"},

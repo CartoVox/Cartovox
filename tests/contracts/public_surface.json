@@ -1248,6 +1248,7 @@
     "id:map-document-select": "select",
     "id:map-download-key": "input",
     "id:map-evidence-filter": "select",
+    "id:map-key-toggle": "button",
     "id:map-layer-search": "input",
     "id:map-list-all": "button",
     "id:map-list-favourites": "button",

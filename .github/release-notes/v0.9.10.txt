@@ -92,6 +92,16 @@ This note grows as the work lands.
 
 ## Authoring
 
+- **Switch any map to its Key view.** A **Key** toggle beside each map name
+  and the active title puts its legend inside the picture and hides the outside
+  class controls. Normal remains the default; switching back retains your class
+  selections. Categorical keys use the shown classes and palette; continuous
+  keys include their units and scale. Existing embedded keys are reused, and
+  illustrations without classified colours include their descriptive reading.
+  Downloads follow the selected version. Compact Key sheets scroll at readable
+  text size. Key sheets are for viewing; geographic reading and terrain editing
+  resume in Normal. A saved Biome Key can redraw from its saved classifications
+  with the grouped colours, preserving its original PNG and world fields.
 - **Biome classes are grouped by similar colours.** Blues, greens, ochres
   and other colour families sit together, from darker to lighter within each
   family. The class list and newly drawn biome keys use the selected palette's
@@ -345,6 +355,15 @@ rapid distinct exclusions, None, restoration and the current selection count.
 Shared biome ordering preserves original numeric IDs, colours and source grids.
 Tests cover contiguous colour families, lightness ordering and palette changes
 after grading. Previously saved PNGs retain their historic layout in Normal.
+The final map-key feedback checks passed 309 focused tests and four real browser
+journeys, including Normal/Key at desktop/laptop/compact widths, class exclusions,
+the exact source RGB pixels, unchanged raw/config/summary hashes, editor guards
+and readable compact scrolling. Peer review fixed stale tile retries across mode/
+world switches and realm-style legend colours. Source-driven keys avoid unrelated
+catalogue derivation, identify logarithmic scales and retain actual SVG symbols.
+Generated controls are current. Full native/package release gates remain separate.
+The final shared contract/endpoint/feature/theme/settings/mutation/cache gate
+passed 397 checks. Focused and browser sets overlap and are not a full-suite total.
 
 The ninth batch's town specialties passed 156 focused/source/browser checks,
 including three actual app HTTP save/reload/restore journeys, rebuild identity

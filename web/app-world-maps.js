@@ -647,6 +647,10 @@
       }
 
       function renderMapLayerLegend(view) {
+        if (window.AtlasMapKeyView?.enabled(state, view)) {
+          services.mapLegendDomain.render(null);
+          return;
+        }
         return services.mapLegendDomain.render(view);
       }
 
