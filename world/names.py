@@ -1448,6 +1448,14 @@ lun|drowned water|water,dark
     },
 }
 
+# Preserve the historical implicit pool and its RNG order. New inspirations
+# are offered in the catalogue but are opt-in for generated worlds.
+LEGACY_FAMILY_ORDER = tuple(FAMILIES)
+from .naming_styles import STYLES as _NAMING_STYLES
+for _key, _raw_spec in _NAMING_STYLES.items():
+    FAMILIES[_key] = {**_raw_spec, **{
+        bank: [{**row, "meaning_scope": "invented"} for row in _parse_lex(_raw_spec[bank])]
+        for bank in ("prefixes", "stems", "suffixes")}}
 FAMILY_ORDER = list(FAMILIES)
 
 # Tongues an author defined for one world are installed for the duration of
@@ -1466,7 +1474,7 @@ def installed_specs():
 
 
 def family_specs():
-    """Every family the current work may name in: the six, plus any tongues."""
+    """Every selectable built-in family, plus this world's authored tongues."""
     merged = dict(FAMILIES)
     merged.update(installed_specs())
     merged.update(_LEXICON_SPECS.get() or {})
@@ -1475,6 +1483,11 @@ def family_specs():
 
 def family_order():
     return list(FAMILIES) + list(installed_specs())
+
+
+def default_family_order():
+    """Legacy six and authored tongues; new built-ins require explicit intent."""
+    return list(LEGACY_FAMILY_ORDER) + list(installed_specs())
 
 
 def install_tongues(specs):
@@ -1525,6 +1538,8 @@ def family_catalog():
     specs = family_specs()
     return [{"id": key, "label": family_label(key),
              "description": specs[key]["blurb"],
+             **({"optional": True, "meaning_scope": "invented", "sound_description": specs[key]["sound_description"]}
+                if specs[key].get("meaning_scope") == "invented" else {}),
              "custom": key not in FAMILIES}
             for key in family_order()]
 
@@ -1743,6 +1758,8 @@ class Language:
             "ipa": ipa,
             "exonym": exonym(stem),
             "review_warnings": _famous_name_warnings(stem, parts),
+            **({"meaning_scope": "invented"} if self.spec.get("meaning_scope") == "invented"
+               or any(p.get("meaning_scope") == "invented" for p in parts) else {}),
         }
 
     def _decorate(self, rng, stem, gloss, kind):
@@ -2014,28 +2031,21 @@ class NameForge:
         allowed = family_values(getattr(cfg, "name_allowed_families", ()))
         forbidden = set(family_values(
             getattr(cfg, "name_forbidden_families", ())))
-        available = [key for key in (allowed or family_order())
+        available = [key for key in (allowed or default_family_order())
                      if key not in forbidden]
         intent_warnings = []
         if not available:
-            available = list(family_order())
+            available = default_family_order()
             intent_warnings.append({
                 "code": "empty_family_pool",
                 "message": ("Every language family was excluded; CartoVox used "
-                            "the complete catalogue so naming could continue."),
+                            "the default naming pool so naming could continue."),
                 "resolution": "review_world_brief",
             })
 
         requested_lo = max(1, int(getattr(cfg, "name_family_min", 2)))
         requested_hi = max(requested_lo, int(getattr(
             cfg, "name_family_max", 4)))
-        lo, hi = requested_lo, requested_hi
-        lo, hi = min(lo, len(available)), min(hi, len(available))
-        if hearths:
-            lo, hi = min(lo, len(hearths)), min(hi, len(hearths))
-        if relation == "one_family":
-            lo = hi = 1
-
         locked = []
         preferred = []
         for realm in realm_constraints:
@@ -2045,6 +2055,8 @@ class NameForge:
             mode = str(realm.get("language_family_mode") or "prefer").lower()
             if family not in family_order():
                 continue
+            if mode in ("prefer", "lock") and not allowed and family not in forbidden and family not in available:
+                available.append(family)
             if mode == "lock":
                 if family not in locked:
                     locked.append(family)
@@ -2057,9 +2069,18 @@ class NameForge:
                                     "the World Brief; the explicit realm lock won."),
                         "resolution": "review_language_intent",
                     })
-            elif mode == "prefer" and family in available and family not in preferred:
-                preferred.append(family)
+            elif mode == "prefer":
+                if family in available and family not in preferred:
+                    preferred.append(family)
 
+        # Realm requests can explicitly add an optional family to the pool;
+        # bound the range against that completed pool rather than the six.
+        lo, hi = requested_lo, requested_hi
+        lo, hi = min(lo, len(available)), min(hi, len(available))
+        if hearths:
+            lo, hi = min(lo, len(hearths)), min(hi, len(hearths))
+        if relation == "one_family":
+            lo = hi = 1
         shuffled = list(available)
         rng.shuffle(shuffled)
         if relation == "varied_world":
@@ -2564,6 +2585,8 @@ class NameForge:
                 "blurb": specs[k]["blurb"],
                 "stress": specs[k].get("stress", "penultimate"),
                 "custom": k not in FAMILIES,
+                **({"meaning_scope": "invented", "sound_description": specs[k]["sound_description"]}
+                   if specs[k].get("meaning_scope") == "invented" else {}),
                 **({"sounds": _describe_sounds(specs[k]["sounds"])}
                    if specs[k].get("sounds") else {}),
                 # IDs remain useful provenance, but prose consumes the

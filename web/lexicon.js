@@ -317,7 +317,8 @@
       if (!slot || !FamilyRules || !ui.data?.rules) return;
       rulesControl = FamilyRules.create({
         host: slot, name: 'lexicon',
-        read: () => ({ families: ui.data.rules.catalog.map(row => ({ id: row.id, label: row.label, custom: row.custom })),
+        read: () => ({ families: ui.data.rules.catalog.map(row => ({ id: row.id, label: row.label, custom: row.custom,
+                         ...(row.optional ? { optional: true } : {}) })),
                        allowed: ui.rules.allowed, forbidden: ui.rules.forbidden }),
         write: (next) => { ui.rules = next; ui.rulesOpen = true; refreshRulesPrice(); render(); },
       });

@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from .config import PlanetConfig, apply_dict_overrides
 from .presets import PRESETS, get_preset_config
+from .names import FAMILY_ORDER, LEGACY_FAMILY_ORDER
 
 
 #: 3: the graded controls gained their neutral middle ("auto": as the land
@@ -22,9 +23,7 @@ BRIEF_SCHEMA_VERSION = 3
 #: whatever the land shape and the planet type make it. See GRADED_STEPS.
 AUTO = "auto"
 
-LANGUAGE_FAMILIES = (
-    "vahlen", "aeloria", "qadir", "shen", "motu", "khorash",
-)
+LANGUAGE_FAMILIES = tuple(FAMILY_ORDER)
 LANGUAGE_RELATIONS = ("one_family", "related_cluster", "varied_world")
 
 ARCHETYPE_NAMES = {
@@ -1668,6 +1667,12 @@ def _family_keys(out: Dict[str, Any]) -> Tuple[str, ...]:
                                             for tongue in tongues)
 
 
+def _default_family_keys(out: Dict[str, Any]) -> Tuple[str, ...]:
+    """Optional built-ins are known choices, not part of the implicit pool."""
+    return tuple(LEGACY_FAMILY_ORDER) + tuple(
+        key for key in _family_keys(out) if key.startswith("tongue:"))
+
+
 def _read_rules(field: BriefField, value: Any,
                 notes: List[Dict[str, str]]) -> List[Any]:
     """Rules as text, or as objects carrying their words or a metric.
@@ -1846,7 +1851,8 @@ def _normalise(raw: Any) -> Tuple[Dict[str, Any], List[Dict[str, str]]]:
 
     # How many families a world names in, bounded by how many it has.
     naming = out["naming"]
-    families = len(_family_keys(out))
+    families = min(len(LANGUAGE_FAMILIES), len(
+        _family_keys(out) if naming["allowed_families"] else _default_family_keys(out)))
     lo, hi = naming["family_count"]
     lo = max(1, min(families, lo))
     hi = max(lo, min(families, hi))
@@ -2005,7 +2011,7 @@ def validate_brief(raw: Any) -> List[Dict[str, str]]:
                               "rival sea powers."))
     messages.extend(_contradictions(brief))
     naming = brief["naming"]
-    installed = _family_keys(brief)
+    installed = _default_family_keys(brief)
     available = (set(naming["allowed_families"] or installed)
                  - set(naming["forbidden_families"]))
     if not available:

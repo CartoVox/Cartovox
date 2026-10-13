@@ -180,7 +180,7 @@
       }).join('');
       const preview = previews.get(tongue.id) || {};
       const names = (preview.names || []).map(row => `
-        <li title="${escapeHtml(row.gloss || '')}${row.say ? ` · say ${escapeHtml(row.say)}` : ''}">
+        <li title="${row.meaning_scope === 'invented' ? 'Invented meaning: ' : ''}${escapeHtml(row.gloss || '')}${row.say ? ` · say ${escapeHtml(row.say)}` : ''}">
           <strong>${escapeHtml(row.name || '')}</strong><small>${escapeHtml(row.kind || '')}</small></li>`).join('');
       const warnings = (preview.warnings || []).map(row => `<em>${escapeHtml(row)}</em>`).join('');
       const sounds = tongue.sounds || {};
@@ -314,7 +314,7 @@
       const list = host.querySelector('.tongue-names');
       if (list) {
         list.innerHTML = (entry.names || []).map(row => `
-          <li title="${escapeHtml(row.gloss || '')}${row.say ? ` · say ${escapeHtml(row.say)}` : ''}">
+          <li title="${row.meaning_scope === 'invented' ? 'Invented meaning: ' : ''}${escapeHtml(row.gloss || '')}${row.say ? ` · say ${escapeHtml(row.say)}` : ''}">
             <strong>${escapeHtml(row.name || '')}</strong><small>${escapeHtml(row.kind || '')}</small></li>`).join('')
           || '<li class="side-note">Names appear here as you choose flavours.</li>';
       }

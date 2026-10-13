@@ -23,6 +23,8 @@
     const DEFAULT_LANGUAGE_FAMILIES = Object.freeze([
       ['vahlen', 'Vahlen'], ['aeloria', 'Aeloria'], ['qadir', 'Qadir'],
       ['shen', 'Shen'], ['motu', 'Motu'], ['khorash', 'Khorash'],
+      ['malay', 'Malay-inspired'], ['tagalog', 'Filipino / Tagalog-inspired'],
+      ['thai', 'Thai-inspired'], ['playful', 'Playful invented'], ['eldritch', 'Eldritch invented'],
     ].map(([id, label]) => ({ id, label })));
 
     const AREAS = [[120, 'Nearby'], [600, 'Surrounding region'], [1500, 'Wide region']];

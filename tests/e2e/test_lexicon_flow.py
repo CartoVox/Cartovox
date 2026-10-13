@@ -31,7 +31,7 @@ def test_the_family_rows_write_the_brief_and_say_what_the_world_will_do(atlas_pa
     }""")
     rows = page.locator("#brief-family-rules")
     rows.scroll_into_view_if_needed()
-    expect(rows.locator(".family-rules-summary")).to_contain_text("Any family.")
+    expect(rows.locator(".family-rules-summary")).to_contain_text("Classic families (automatic).")
     # The old boxes are the brief's fields still, and nobody's to click.
     expect(page.locator("#brief-family-allowed")).to_be_hidden()
     rows.get_by_role("button", name="Motu: Allowed").click()

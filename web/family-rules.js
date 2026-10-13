@@ -8,7 +8,7 @@
    work. Here every family says its own state in words -- Allowed, Any,
    Never -- and the sentence underneath says what the world will do.
 
-   The data shape is the brief's: ``allowed`` (empty means any family) and
+   The data shape is the brief's: ``allowed`` (empty means the automatic pool) and
    ``forbidden`` lists of family ids. Create keeps writing it through its two
    select elements (hidden now, still the brief's fields); a saved world's
    Lexicon sends it to POST naming-families. */
@@ -59,16 +59,24 @@
     const label = id => rows.find(row => row.id === id)?.label || id;
     const allow = (allowed || []).filter(id => !(forbidden || []).includes(id));
     const forbid = forbidden || [];
-    const pool = rows.map(row => row.id)
-      .filter(id => (allow.length ? allow.includes(id) : true) && !forbid.includes(id));
+    const explicit = (allowed || []).length > 0;
+    const hasOptional = rows.some(row => row.optional);
+    const pool = rows.filter(row => (explicit ? (allowed || []).includes(row.id) : !row.optional)
+      && !forbid.includes(row.id)).map(row => row.id);
     if (!pool.length) {
       return { text: 'Every family is ruled out: allow one, or take one off Never.', ok: false, pool };
     }
     let text;
-    if (allow.length) {
+    if (explicit) {
       text = `Names only in ${list(allow.map(label))}.`;
       const idle = rows.filter(row => stateOf(row.id, allow, forbid) === 'any').map(row => row.label);
       if (idle.length) text += ` While any family is Allowed, the ones left on Any are not used.`;
+    } else if (hasOptional) {
+      text = rows.some(row => row.custom)
+        ? 'Classic families and your tongues (automatic).'
+        : 'Classic families (automatic).';
+      if (forbid.length) text += ` Never: ${list(forbid.map(label))}.`;
+      text += ' Optional styles need Allowed or a realm request.';
     } else if (forbid.length) {
       text = `Any family except ${list(forbid.map(label))}.`;
     } else {
@@ -85,7 +93,8 @@
       return `<div class="family-rule is-${state}" role="group"
                    aria-label="${escape(row.label)}" data-family-row="${escape(row.id)}">
           <span class="family-rule-name">${escape(row.label)}${row.custom
-            ? '<span class="family-rule-note">your tongue</span>' : ''}</span>
+            ? '<span class="family-rule-note">your tongue</span>' : row.optional
+              ? '<span class="family-rule-note">choose Allowed to use</span>' : ''}</span>
           <span class="family-rule-states">${STATES.map(each => `
             <button type="button" class="family-rule-state is-${each}"
                     data-family-rule="${escape(row.id)}" data-rule="${each}"
@@ -154,6 +163,7 @@
             id: option.value,
             label: String(option.textContent || option.value).replace(/\s*\(your tongue\)$/, ''),
             custom: Boolean(option.dataset?.tongue),
+            ...(option.dataset?.optional === 'true' ? { optional: true } : {}),
           }));
         return { families, allowed: picked(node(allowedId)), forbidden: picked(node(forbiddenId)) };
       },

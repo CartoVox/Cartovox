@@ -1,0 +1,109 @@
+{
+  "baseline": "6b91db87",
+  "cases": [
+    {
+      "seed": 7,
+      "custom": false,
+      "sha256": "dba1e008e9b6e0ba3fa15b585e8bd11b1b1cead6315ef88cbed126eea7c2c110",
+      "families": [
+        "shen",
+        "vahlen",
+        "shen",
+        "vahlen",
+        "shen",
+        "vahlen"
+      ]
+    },
+    {
+      "seed": 7,
+      "custom": true,
+      "sha256": "3675cfb1e0b3d41475eade3770bf45756c2f137d0a73f8f508564fd0415b7ce4",
+      "families": [
+        "vahlen",
+        "tongue:legacy-custom",
+        "shen",
+        "vahlen",
+        "tongue:legacy-custom",
+        "shen"
+      ]
+    },
+    {
+      "seed": 13,
+      "custom": false,
+      "sha256": "53aa4ebdab6ad2354252d5bd652332f80d04fdb850489800671acf957db84c28",
+      "families": [
+        "qadir",
+        "khorash",
+        "shen",
+        "qadir",
+        "khorash",
+        "shen"
+      ]
+    },
+    {
+      "seed": 13,
+      "custom": true,
+      "sha256": "b25943e91eaa8a2e6b311f9eb033562838ea2b2da5b4dd58541f259fc2224ee4",
+      "families": [
+        "tongue:legacy-custom",
+        "qadir",
+        "tongue:legacy-custom",
+        "qadir",
+        "tongue:legacy-custom",
+        "qadir"
+      ]
+    },
+    {
+      "seed": 1741,
+      "custom": false,
+      "sha256": "bccad64e7f105cf1232fd1202cebff67fb41331577b6698c34c039f43916c912",
+      "families": [
+        "motu",
+        "qadir",
+        "vahlen",
+        "motu",
+        "qadir",
+        "vahlen"
+      ]
+    },
+    {
+      "seed": 1741,
+      "custom": true,
+      "sha256": "15692ed7925aec0d3be6a741bd894c72b52d4aabffd82f4ae2e8f3e832631088",
+      "families": [
+        "motu",
+        "qadir",
+        "vahlen",
+        "motu",
+        "qadir",
+        "vahlen"
+      ]
+    },
+    {
+      "seed": 60613,
+      "custom": false,
+      "sha256": "e0fd1bfbd1646a8c0ba463b3e07acb7eef2ad2515ec95ac7cf871c177705b105",
+      "families": [
+        "vahlen",
+        "khorash",
+        "shen",
+        "aeloria",
+        "vahlen",
+        "khorash"
+      ]
+    },
+    {
+      "seed": 60613,
+      "custom": true,
+      "sha256": "744c63621e609485e7661bc11eca5250d1624584e80d8d6ba9f153a79a3c94b9",
+      "families": [
+        "vahlen",
+        "khorash",
+        "tongue:legacy-custom",
+        "shen",
+        "vahlen",
+        "khorash"
+      ]
+    }
+  ]
+}

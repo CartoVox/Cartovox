@@ -191,7 +191,7 @@ class UserInterfaceContractTests(unittest.TestCase):
                          "brief-family-forbidden", "brief-apostrophes"):
             self.assertIn(f'id="{identity}"', self.markup)
             self.assertIn(f"'{identity}'", self.world_source)
-        self.assertIn("Any installed family", self.markup)
+        self.assertIn("Classic families (automatic)", self.markup)
         self.assertIn("No forbidden families", self.markup)
 
     def test_nation_brief_sends_prefer_or_lock_fields(self):

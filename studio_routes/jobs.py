@@ -1489,8 +1489,8 @@ def post_naming_families(world_id: str, world_dir: str, body: Body,
                          context: Context) -> JsonResponse:
     """Choose which language families a saved world names in, and rename it.
 
-    ``allowed`` (empty: any family the world has) and ``forbidden`` are
-    family ids, the six and the world's own tongues (``tongue:<id>``), as
+    ``allowed`` (empty: classic families and authored tongues) and ``forbidden`` are
+    family ids, including optional inspirations and ``tongue:<id>``, as
     Create's brief holds them. Both are saved in the world's settings and its
     brief, so every later rebuild keeps to them. Only the names read them
     (world/stage_checkpoint.PUBLISH_ONLY_FIELDS), so the rebuild starts at
@@ -1508,6 +1508,7 @@ def post_naming_families(world_id: str, world_dir: str, body: Body,
             {"error": "This world has no saved configuration to rebuild from"}, 400)
     rules = naming_rules(world_dir)
     known = [row["id"] for row in rules["catalog"]]
+    automatic = [row["id"] for row in rules["catalog"] if not row.get("optional")]
 
     def families(name: str) -> list[str]:
         value = body.get(name, rules[name])
@@ -1524,7 +1525,7 @@ def post_naming_families(world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": str(exc)}, 400)
     if set(allowed) & set(forbidden):
         return JsonResponse({"error": "A family cannot be both allowed and forbidden"}, 400)
-    if not [key for key in (allowed or known) if key not in forbidden]:
+    if not [key for key in (allowed or automatic) if key not in forbidden]:
         return JsonResponse({"error": "At least one language family must remain available"}, 400)
     settings = {"name_allowed_families": tuple(allowed),
                 "name_forbidden_families": tuple(forbidden)}

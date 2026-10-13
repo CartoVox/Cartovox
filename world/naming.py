@@ -323,6 +323,7 @@ def _alternative_records(entity_id: str, etymology: Dict[str, Any], seed: int,
             "gloss": " + ".join(root.get("meaning", "")
                                 for root in candidate.get("roots", []) if root.get("meaning")),
             "pronunciation": candidate.get("pronunciation") or candidate.get("ipa"),
+            **({"meaning_scope": "invented"} if candidate.get("meaning_scope") == "invented" else {}),
         })
         if len(output) >= count:
             break
@@ -358,6 +359,7 @@ def _culture_alternative_records(entity_id: str, language: str, seed: int,
                                 for root in city.get("roots", [])
                                 if root.get("meaning")),
             "pronunciation": city.get("pronunciation") or city.get("ipa"),
+            **({"meaning_scope": "invented"} if city.get("meaning_scope") == "invented" else {}),
         })
         if len(output) >= count:
             break
@@ -400,6 +402,7 @@ def build_name_registry(named: Dict[str, Any], seed: int,
                 # "author", "suggested", "generated", or "unrecorded" for a
                 # chosen name nobody has said the meaning of yet.
                 "meaning_source": meaning_source,
+                **({"meaning_scope": "invented"} if etymology.get("meaning_scope") == "invented" else {}),
                 "generated_gloss": root_gloss,
                 "pronunciation": etymology.get("pronunciation") or etymology.get("ipa"),
                 "phonetic_key": phonetic_key(canonical),

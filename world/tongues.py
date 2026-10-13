@@ -1,6 +1,6 @@
 """Tongues: language families an author defines, not just picks.
 
-CartoVox names places in one of six invented families. An author with an
+CartoVox defaults to six families, with additional explicit inspirations. An author with an
 empire in mind usually has real sounds in mind -- "French, Russian and a
 little Latin", "Old English with Spanish and Cherokee" -- and until now had
 nowhere to say so. A tongue is that request made concrete: a blend of
@@ -11,10 +11,10 @@ the naming engine already reads, so a tongue names rivers, cities and
 realms with the same care as the built-in six, appears in the Compendium's
 Tongues page, and can be locked to a realm on the realm roster.
 
-The flavours are inspirations, not dictionaries of real places: their
-morphemes are common nouns and adjectives in the spirit of each language,
-glossed honestly, and the engine's usual gates (sayability, type fit, no
-famous names) apply to everything they build.
+The flavours are inspirations, not dictionaries of real places. Legacy flavours
+include borrowed common words; new styles use original roots with explicitly
+fictional glosses. The engine's usual sayability, type-fit and famous-name
+review gates apply to everything they build.
 """
 from __future__ import annotations
 
@@ -662,6 +662,8 @@ zaki|headland|land
 """,
     },
 }
+from .naming_styles import MEANING_NOTE, STYLES as _NAMING_STYLES
+FLAVOURS.update(_NAMING_STYLES)
 FLAVOUR_IDS = tuple(FLAVOURS)
 
 #: Words an author may type in a theme sentence and mean a flavour by.
@@ -678,13 +680,19 @@ FLAVOUR_ALIASES = {
     "norwegian": "norse", "scandinavian": "norse",
     "arabic": "arabic", "arab": "arabic", "moorish": "arabic",
     "japanese": "japanese", "japan": "japanese", "nihon": "japanese",
+    "malay": "malay", "malay-inspired": "malay",
+    "filipino": "tagalog", "tagalog": "tagalog", "tagalog-inspired": "tagalog",
+    "thai": "thai", "thai-inspired": "thai",
+    "playful": "playful", "simlish": "playful", "simlish-like": "playful",
+    "eldritch": "eldritch", "cthulhu": "eldritch", "cthulhu-like": "eldritch",
 }
 
 _VOWEL = "aeiouy"
 
 
 def flavour_catalog() -> List[Dict[str, str]]:
-    return [{"id": key, "label": spec["label"], "blurb": spec["blurb"]}
+    return [{"id": key, "label": spec["label"], "blurb": spec["blurb"],
+             **({"meaning_scope": "invented"} if spec.get("meaning_scope") == "invented" else {})}
             for key, spec in FLAVOURS.items()]
 
 
@@ -792,7 +800,10 @@ def normalise_tongues(raw: Any) -> List[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 def _lex(flavour: str, bank: str) -> List[Dict[str, Any]]:
-    return _parse_lex(FLAVOURS[flavour][bank])
+    rows = _parse_lex(FLAVOURS[flavour][bank])
+    if FLAVOURS[flavour].get("meaning_scope") == "invented":
+        return [{**row, "meaning_scope": "invented"} for row in rows]
+    return rows
 
 
 def _sample_morphemes(samples: Sequence[str]) -> Dict[str, List[Dict[str, Any]]]:
@@ -898,6 +909,9 @@ def build_family(tongue: Mapping[str, Any]) -> Dict[str, Any]:
     }
     if all(FLAVOURS[f].get("open_syllable") for f, _w in ordered):
         spec["open_syllable"] = True
+    if any(FLAVOURS[f].get("meaning_scope") == "invented" for f, _w in ordered):
+        spec["meaning_scope"] = "invented"
+        spec["sound_description"] = FLAVOURS[dominant]["blurb"]
     if "article" in FLAVOURS[dominant]:
         spec["article"] = FLAVOURS[dominant]["article"]
         spec["article_chance"] = FLAVOURS[dominant]["article_chance"]
@@ -989,6 +1003,8 @@ def preview(tongue: Mapping[str, Any], seed: int = 0, count: int = 12) -> Dict[s
     raw_sounds = tongue.get("sounds") if isinstance(tongue, Mapping) else None
     warnings.extend(normalise_sounds(raw_sounds)[1])
     warnings.extend(readiness_notes(normalised.get("sounds")))
+    if spec.get("meaning_scope") == "invented":
+        warnings.append(MEANING_NOTE)
     if not normalised["flavours"]:
         warnings.append("No flavour chosen; Latin supplies the meanings until one is."
                         if sounds_ready(normalised.get("sounds"))
@@ -1012,6 +1028,7 @@ def preview(tongue: Mapping[str, Any], seed: int = 0, count: int = 12) -> Dict[s
                 "kind": kind,
                 "gloss": made.get("gloss"),
                 "say": made.get("say"),
+                **({"meaning_scope": "invented"} if spec.get("meaning_scope") == "invented" else {}),
             })
     return {
         "names": names,

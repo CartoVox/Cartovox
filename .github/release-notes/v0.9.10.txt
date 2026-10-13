@@ -85,6 +85,14 @@ This note grows as the work lands.
 
 ## Authoring
 
+- **More naming inspirations in Tongues and Create.** Choose
+  **Malay-inspired**, **Filipino / Tagalog-inspired**, **Thai-inspired**,
+  **Playful invented** or **Eldritch invented** styles. Blend them into your
+  own tongues, allow them for a world, or prefer/lock one for a realm.
+  Names use original roots with clearly labelled fictional meanings.
+  Explicit choices can span eleven installed families; automatic worlds
+  keep the classic six-family pool and existing saved names.
+
 - **Import a separate tectonic map beside your coastline.** Add a
   **Tectonic plate map** under Guide layers, choose closed **Boundary lines**
   or flat **Plate colours**, and review the interpreted regions before Build.

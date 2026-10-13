@@ -651,7 +651,7 @@ class PlanetConfig:
     name_family_min: int = 2
     name_family_max: int = 4
     name_family_relation: str = "related_cluster"  # one_family, related_cluster, varied_world
-    name_allowed_families: tuple = ()           # empty means any installed family
+    name_allowed_families: tuple = ()           # empty means classic families plus authored tongues
     name_forbidden_families: tuple = ()         # removed after the allow-list is applied
 
     # ================================================================
@@ -1018,8 +1018,8 @@ LIMITS = {
     "w_resources": (0.0, 0.5),
     "port_share": (0.0, 1.0),
     "name_max_syllables": (2, 8),
-    "name_family_min": (1, 6),
-    "name_family_max": (1, 6),
+    "name_family_min": (1, 11),
+    "name_family_max": (1, 11),
 
     # output -- these two cost memory quadratically; see atlas_supersample
     "atlas_supersample": (1, 4),
