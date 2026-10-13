@@ -24,16 +24,10 @@
    zigzag inside a rectangle, on a first run whose whole job is to show what
    the product makes.
 
-   Four panels now carry real renders instead. The staleness argument only
-   ever applied to pictures of the interface — a redesigned dashboard does not
-   age a world plate — so these are maps, and there is still not one
-   screenshot of the app in here. 208 KB for the four.
-
-   Two panels keep their drawings on purpose. The brief panel is about writing
-   a sentence, and the tier panel claims that Sketch, Quick and Full differ in
-   grid resolution: two real reliefs of the same ground, shrunk to 380px, look
-   identical, so a photograph there would quietly contradict the sentence
-   beside it. The drawn grids say it honestly.
+   Four panels carry real world renders and two show actual interface controls.
+   Delta V9 recaptures Describe and the build choices from stepped Create.
+   tools/build_tour_art.py frames their complete control captures without the
+   old fixed crop coordinates. World plates keep their saved geography.
 
    The last panel used to offer exactly one way forward: build the example
    world. A tester who wanted to close the tour, or to start their own world,
@@ -98,7 +92,7 @@
         text: 'Say what the story needs. CartoVox steers the simulation '
           + 'toward worlds that could carry it.',
         art: plate('brief',
-          'The brief: a world thesis and the cues CartoVox read from it'),
+          'Describe your world: Story and the other sections beside the reading of your idea'),
       },
       {
         id: 'seeds',
@@ -114,7 +108,7 @@
         text: 'Sketch takes about half a minute, Quick a minute and a half, '
           + 'Full is the production grid. Rebuild finer later.',
         art: plate('build',
-          'Simulation detail: Sketch, Quick and Full, each the same simulation'),
+          'What to make: Sketch world, Quick world, Full world or a publication atlas'),
       },
       {
         id: 'draw',

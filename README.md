@@ -88,11 +88,12 @@ than its number.
 | Debian / Ubuntu x64 | `Cartovox-Delta-V9-Linux-x64.deb` (upcoming) |
 | Other glibc 2.28 x86-64 | `Cartovox-Delta-V9-Linux-x64-glibc2.28-portable.tar.gz` (upcoming) |
 
-For scale, the 0.9.1 installers measured: the macOS disk image 101 MB (the
-app takes 198 MB once copied to Applications), the Windows setup 68 MB, the
-Debian package 256 MB (854 MB installed) and the portable Linux archive
-331 MB (861 MB unpacked). The Linux builds are larger because they carry
-their own Qt web engine.
+For scale, the retained **Delta V8 (0.9.9)** installers measure: macOS disk
+image **104.6 MB**, Windows setup **75.9 MB**, Debian package **257.8 MB** and
+portable Linux archive **332.5 MB** (decimal MB). Their hashes match the local
+release's checksum file. These are download sizes; installed size and world
+storage are additional. Delta V9 installers have not been measured yet. The
+Linux builds carry their own Qt web engine.
 
 Intel (`x64`) macOS is not a supported target. Installers are currently unsigned,
 so macOS Gatekeeper and Windows SmartScreen will warn you. Each release

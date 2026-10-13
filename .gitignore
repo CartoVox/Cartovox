@@ -238,3 +238,7 @@ services/delta-service/node_modules/
 !docs/scientific-evidence/numeric-import-coastline-2026-10-13/*.png
 # Local guide-video captures are not release source inputs.
 /tools/guide-videos/
+!docs/delta-v9-onboarding-2026-10-13/*.md
+!docs/delta-v9-onboarding-2026-10-13/*.png
+!docs/delta-v9-onboarding-2026-10-13/*.webp
+!docs/DELTA-V9-THIRD-BATCH-2026-10-13.md

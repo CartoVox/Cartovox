@@ -158,6 +158,16 @@ This note grows as the work lands.
   memory in the bounded native-grid case. Complete Full-build performance
   remains under investigation.
 
+## Getting started
+
+- **The welcome pictures match stepped Create.** Describe and all four
+  build choices are recaptured from the current interface. The two source
+  captures can be regenerated without redrawing saved-world map plates;
+  complete control frames replace fixed crop coordinates, and alt text agrees.
+- **Current installer size examples.** The README now uses hash-checked local
+  Delta V8 artifact sizes and distinguishes download size from installed and
+  world storage. Delta V9 installer sizes remain unmeasured.
+
 ## Release tooling
 
 - **Skipped source gates have explicit owner provenance.** Starting with
@@ -188,3 +198,9 @@ desktop/laptop/compact candidate journeys passed, including six actual Sketch
 builds and three Quick builds, with saved-settings and promise checks. This is
 local development validation;
 full release gates, installers and native platform qualification remain open.
+
+The third batch passed 440 central integration checks and six welcome/manual
+browser journeys. Saved-worker, numeric-import and release-tooling evidence is
+recorded separately. Numeric import qualification retains one unchanged
+hydrology failure reproduced on the baseline; it does not claim a full-suite
+pass. No actual source-gate waiver or release qualification was performed.
