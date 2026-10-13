@@ -109,8 +109,8 @@ class DestructiveSettingsActionTests(unittest.TestCase):
           return {prompts,canceled,accepted,empty:calls,values:state.settingsValues};
         """)
         self.assertEqual(result['canceled'], [])
-        self.assertEqual(result['accepted'], ['returning to the preset', 'clear', 'render', 'Back to the preset defaults.'])
-        self.assertEqual(result['empty'], ['returning to the preset', 'clear', 'render', ''])
+        self.assertEqual(result['accepted'], ['returning to the starting values', 'clear', 'render', 'Back to the starting values.'])
+        self.assertEqual(result['empty'], ['returning to the starting values', 'clear', 'render', ''])
         self.assertEqual(result['values'], {'a': 1, 'b': 1})
         self.assertEqual(len(result['prompts']), 2)
         for prompt in result['prompts']:

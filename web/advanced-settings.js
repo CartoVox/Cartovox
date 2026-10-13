@@ -550,7 +550,7 @@
       function revertSetting(name) {
         if (state.settingsBaseline[name] === undefined) return false;
         if (String(state.settingsValues[name]) === String(state.settingsBaseline[name])) return false;
-        noteChange(`returning ${settingLabel(name)} to the preset`);
+        noteChange(`returning ${settingLabel(name)} to its starting value`);
         state.settingsValues[name] = state.settingsBaseline[name];
         if (doc.getElementById?.('settings-body')?.children?.length) renderSettings();
         else updateOverrideCount();
@@ -922,13 +922,13 @@
           return `You changed this to <strong>${
             escapeHtml(String(live))}</strong>. `
             + (provenance.from_preset
-              ? `The preset asked for ${
+              ? `The starting value was ${
                 escapeHtml(String(provenance.preset))}.`
               : `The default is ${
                 escapeHtml(String(provenance.default))}.`);
         }
         if (provenance.from_preset) {
-          return `The preset set this to <strong>${
+          return `Starts at <strong>${
             escapeHtml(String(provenance.preset))}</strong>; `
             + `the built-in default is ${
               escapeHtml(String(provenance.default))}.`;
@@ -1121,12 +1121,12 @@
               count === 1 ? '' : 's'}` : ''} will apply to the next generate.`
             : count
               ? `${count} override${count === 1 ? '' : 's'} will apply to the next generate.`
-              : 'No overrides — using preset defaults.';
+              : 'No overrides — using starting values.';
         }
         // The index entry's word: the preset's, or how many differ from it.
         const badge = doc.getElementById?.('advanced-settings-count');
         if (badge) {
-          const text = count ? `${count} changed` : 'preset';
+          const text = count ? `${count} changed` : 'starting';
           if (badge.textContent !== text) badge.textContent = text;
         }
         (state.settingsSchema || []).forEach(group => {

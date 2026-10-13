@@ -1,4 +1,4 @@
-/* CartoVox authored tectonic brief, map editor, preflight and audit controller. */
+/* CartoVox authored tectonic plan, map editor, preflight and audit controller. */
 (function attachAtlasTectonicDirector(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -222,8 +222,8 @@
         const status = doc.getElementById?.('director-apply-state');
         if (status) {
           status.textContent = message || (dirty
-            ? 'Unapplied draft — generation still uses the last applied tectonic brief.'
-            : 'Draft matches the applied tectonic brief.');
+            ? 'Unapplied draft — generation still uses the last applied tectonic plan.'
+            : 'Draft matches the applied tectonic plan.');
         }
       }
 
@@ -267,7 +267,7 @@
         director.marginStart = null;
         saveDraft();
         render();
-        updateDraftUI('Draft reset to the last applied tectonic brief.');
+        updateDraftUI('Draft reset to the last applied tectonic plan.');
       }
 
       function clearDraft() {
@@ -276,7 +276,7 @@
         director.selected = null;
         director.marginStart = null;
         commit(before, {
-          message: 'Cleared the draft; the last applied brief still controls generation.',
+          message: 'Cleared the draft; the last applied plan still controls generation.',
         });
         const problems = doc.getElementById?.('director-problems');
         if (problems) problems.innerHTML = '';
@@ -292,7 +292,7 @@
         saveApplied();
         render();
         updateDraftUI(
-          'Tectonic draft and applied brief returned to generated defaults.');
+          'Tectonic draft and applied plan returned to generated defaults.');
         return true;
       }
 
@@ -1013,8 +1013,8 @@
         render();
         const problemCount = data.problems.length;
         updateDraftUI(problemCount
-          ? `Applied to the generation brief with ${problemCount} checked conflict${problemCount === 1 ? '' : 's'} highlighted.`
-          : 'Applied to the generation brief.');
+          ? `Applied to the generation plan with ${problemCount} checked conflict${problemCount === 1 ? '' : 's'} highlighted.`
+          : 'Applied to the generation plan.');
         return data;
       }
 
@@ -1065,8 +1065,8 @@
         if (initialized) {
           render();
           updateDraftUI(source
-            ? 'Loaded from a world recipe and applied to the generation brief.'
-            : 'Draft matches the applied brief.');
+            ? 'Loaded from a world recipe and applied to the generation plan.'
+            : 'Draft matches the applied plan.');
         }
         return payload();
       }
@@ -1201,7 +1201,7 @@
             if (documentsMatch()) return;
             confirmThen({
               eyebrow: 'Tectonic Director',
-              title: 'Reset the draft to the last applied brief?',
+              title: 'Reset the draft to the last applied plan?',
               description: 'Every change since it was applied goes. Undo brings the draft back.',
               confirmLabel: 'Reset draft',
             }, resetDraft);
@@ -1209,7 +1209,7 @@
           listen(doc.getElementById?.('btn-director-clear'), 'click', () => confirmThen({
             eyebrow: 'Tectonic Director',
             title: 'Clear the tectonic draft?',
-            description: 'Every plate and margin in the draft goes; the last applied brief still controls generation. Undo brings the draft back.',
+            description: 'Every plate and margin in the draft goes; the last applied plan still controls generation. Undo brings the draft back.',
             confirmLabel: 'Clear draft',
           }, clearDraft));
           listen(doc.getElementById?.('btn-director-apply'), 'click', apply);

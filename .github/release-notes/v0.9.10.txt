@@ -100,6 +100,12 @@ This note grows as the work lands.
 
 ## Authoring
 
+- **Clearer Create starting values.** Advanced compares your overrides with
+  the composed starting values from the land shape, planet and description.
+  Its preview, reset and status labels now say so. Copy summary, Map example
+  and tectonic plan labels clarify their purpose. The Drowned land-shape
+  example is refreshed from the current simulation preview; search and build
+  settings retain their existing behavior.
 - **Collect books in one omnibus.** Choose **Omnibus** in the book export
   menu, select books in your preferred order and give the collection a title.
   Word, Markdown, standalone HTML and EPUB keep book boundaries, chapter

@@ -1326,7 +1326,7 @@
               <button type="button" role="tab" id="brief-tab-advanced" class="brief-index-tab brief-index-advanced"
                       data-brief-section="advanced" aria-controls="brief-section-advanced"
                       aria-selected="false" tabindex="-1"><svg class="icon brief-index-icon" aria-hidden="true" focusable="false"><use href="#i-brief-advanced"/></svg><span class="brief-index-name" data-i18n="Advanced">Advanced</span><span
-                      id="advanced-settings-count" class="brief-index-state">preset</span></button>
+                      id="advanced-settings-count" class="brief-index-state">starting</span></button>
             </div>
           </nav>
           <div class="brief-panel create-frame-pane">
@@ -1712,7 +1712,7 @@
                        back; and what the preset set against what you did. -->
                   <section id="settings-recipes" class="advanced-recipes" aria-labelledby="settings-recipes-title" hidden>
                     <h3 id="settings-recipes-title">Recipes</h3>
-                    <div id="settings-override-count" class="advanced-override-count" role="status">No overrides — using preset defaults.</div>
+                    <div id="settings-override-count" class="advanced-override-count" role="status">No overrides — using starting values.</div>
                     <div id="settings-resolved" class="settings-resolved"></div>
                     <!-- "Load from preset" used to stand among these. It loaded
                          nothing: it discarded every override and re-read the
@@ -1765,7 +1765,7 @@
                       data-brief-go="planet" aria-label="Planet type"><img
                       id="brief-reading-planet-img" alt="" width="160" height="160" decoding="async"></button>
             </div>
-            <p class="side-note brief-reading-preview-note" data-keep-note>Preset illustrations. Search finds worlds for your settings.</p>
+            <p class="side-note brief-reading-preview-note" data-keep-note>Land shape and planet examples. Search finds worlds for your settings.</p>
             <p class="brief-reading-shape">
               <button type="button" id="header-preset-open"
                       class="composer-button" data-i18n="Loading…">Loading…</button>
@@ -1793,7 +1793,7 @@
                 <figcaption class="advanced-preview-bar">
                   <span class="advanced-preview-toggle" role="radiogroup" aria-label="Map drawn with">
                     <button type="button" role="radio" id="btn-advanced-preview-preset"
-                            data-advanced-preview="preset" aria-checked="false" tabindex="-1">Preset</button>
+                            data-advanced-preview="preset" aria-checked="false" tabindex="-1">Starting values</button>
                     <button type="button" role="radio" id="btn-advanced-preview-yours"
                             data-advanced-preview="yours" aria-checked="true">Yours</button>
                   </span>
@@ -1805,7 +1805,7 @@
               </figure>
               <div class="advanced-changes">
                 <span class="eyebrow">Changed <span id="advanced-changes-count" class="advanced-changes-count"></span></span>
-                <ul id="advanced-changes" class="advanced-changes-list create-frame-pane" tabindex="0" aria-label="Changed from the preset"></ul>
+                <ul id="advanced-changes" class="advanced-changes-list create-frame-pane" tabindex="0" aria-label="Changed from the starting values"></ul>
               </div>
             </section>
           </aside>
@@ -3398,7 +3398,7 @@
                     </section>
                     <p class="side-note">Three previews from the same content, one per direction.</p>
                     <div class="render-row">
-                      <label>Map brief <select id="render-showcase-brief"></select></label>
+                      <label>Map example <select id="render-showcase-brief"></select></label>
                       <label>Direction to keep <select id="render-showcase-direction"></select></label>
                     </div>
                     <strong id="render-showcase-goal"></strong>
@@ -6419,8 +6419,8 @@
                       <p class="manuscript-side-subtitle hidden" id="manuscript-side-subtitle"></p>
                       <div class="manuscript-side-page-actions">
                         <button type="button" id="manuscript-side-insert" class="btn btn-primary btn-sm" >Insert link</button>
-                        <button type="button" id="manuscript-side-pin" class="btn btn-ghost btn-sm" title="Adds this brief to the chapter's private notes">Pin to notes</button>
-                        <button type="button" id="manuscript-side-brief" class="btn btn-ghost btn-sm" title="As Markdown">Copy brief</button>
+                        <button type="button" id="manuscript-side-pin" class="btn btn-ghost btn-sm" title="Adds this summary to the chapter's private notes">Pin to notes</button>
+                        <button type="button" id="manuscript-side-brief" class="btn btn-ghost btn-sm" title="Copy the summary as Markdown">Copy summary</button>
                         <button type="button" id="manuscript-side-map" class="btn btn-ghost btn-sm" >Show on map</button>
                         <button type="button" id="manuscript-side-open" class="btn btn-ghost btn-sm">Open in Compendium</button>
                       </div>

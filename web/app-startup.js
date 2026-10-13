@@ -154,17 +154,17 @@
             if (count && !await actions.requestConfirmation({
               eyebrow: 'Advanced settings',
               title: `Discard ${count} changed setting${count === 1 ? '' : 's'}?`,
-              description: 'Everything returns to what the selected preset asks for. '
+              description: 'Everything returns to the starting values from your land shape, planet and description choices. '
                 + 'Save these as a recipe first if you want them back later.',
               confirmLabel: 'Discard changes',
             })) return;
             // Undo can bring the values back; an imported map it cannot, so a
             // reset that drops one starts the sheet's history afresh instead.
-            if (!state.terrainImportUpload) services.advancedSettingsDomain.noteChange('returning to the preset');
+            if (!state.terrainImportUpload) services.advancedSettingsDomain.noteChange('returning to the starting values');
             state.settingsValues = Object.assign({}, state.settingsBaseline);
             actions.clearTerrainImport();
             actions.renderSettings();
-            actions.setRecipeStatus(count ? 'Back to the preset defaults.' : '');
+            actions.setRecipeStatus(count ? 'Back to the starting values.' : '');
           });
         }
         if (btnSaveRecipe) {

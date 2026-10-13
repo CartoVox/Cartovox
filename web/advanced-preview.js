@@ -155,7 +155,7 @@
           if (image.getAttribute('src') !== data.thumbnail) image.setAttribute('src', data.thumbnail);
           image.hidden = false;
           const { seed } = subject();
-          image.alt = `Seed ${seed}, drawn with ${mode === 'yours' ? 'your settings' : 'the preset'}`;
+          image.alt = `Seed ${seed}, drawn with ${mode === 'yours' ? 'your settings' : 'the starting values'}`;
         }
         shownKey = key;
         setState('');
@@ -294,10 +294,10 @@
               class="advanced-change-yours">${escapeHtml(valueText(change, change.value))}</span></span>
             <button type="button" class="icon-btn advanced-change-revert"
                     data-revert-setting="${escapeHtml(change.name)}"
-                    aria-label="Return ${escapeHtml(change.label)} to the preset"
-                    data-tip="Back to the preset">↺</button>
+                    aria-label="Return ${escapeHtml(change.label)} to its starting value"
+                    data-tip="Back to the starting value">↺</button>
           </li>`).join('')
-          : '<li class="advanced-changes-none">Nothing changed from the preset</li>';
+          : '<li class="advanced-changes-none">Nothing changed from the starting values</li>';
         return changed;
       }
 
