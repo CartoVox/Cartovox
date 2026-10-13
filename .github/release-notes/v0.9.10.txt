@@ -225,6 +225,9 @@ This note grows as the work lands.
 
 ## Reliability
 
+- **Class filters respond to the first click.** Redrawing a categorical map
+  updates its existing checkboxes and selection count instead of replacing the
+  controls during a click. Quick changes to several classes keep every choice.
 - **Scene-library changes coordinate across local app processes.** Creation,
   restore, imports, backups and recovery share one library claim, so another
   process cannot take the last slot or recover an import still being published.
@@ -330,6 +333,11 @@ This note grows as the work lands.
   Implementing this workflow does not waive any Delta V9 gate.
 
 ## Development validation
+
+The map-key feedback's class-filter fix passed 50 existing legend/catalog
+checks and a real Chromium pointer regression. The original redraw between
+mouse press and release lost the click; the fixed renderer retains the target,
+rapid distinct exclusions, None, restoration and the current selection count.
 
 The ninth batch's town specialties passed 156 focused/source/browser checks,
 including three actual app HTTP save/reload/restore journeys, rebuild identity

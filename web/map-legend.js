@@ -76,6 +76,7 @@
     function create(context = {}) {
       const target = context.element || null;
       const units = context.units || {};
+      let categoryStructure = null;
       const escape = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
 
       function scaleDisplay(scale) {
@@ -331,6 +332,26 @@
       }
 
       function render(view) {
+        if (view?.dynamic && !['scalar', 'variants'].includes(view.dynamic.mode)) {
+          const filter = context.dynamicMapFilter?.(view);
+          const structure = JSON.stringify([view.id, view.title, view.dynamic,
+            Boolean(filter?.expanded), Boolean(context.mapClassesAreCollapsed?.())]);
+          // A redraw can arrive while a label is being pressed. Keep its
+          // input alive so the browser can finish that click's activation.
+          if (filter && categoryStructure === structure
+              && target?.querySelector?.('.map-filter-options')) {
+            for (const input of target.querySelectorAll('[data-map-class]')) {
+              input.checked = filter.selected.has(input.dataset.mapClass);
+            }
+            for (const input of target.querySelectorAll('[data-map-overlay]')) {
+              input.checked = Boolean(filter.overlays[input.dataset.mapOverlay]);
+            }
+            const count = target.querySelector('[data-map-class-count]');
+            if (count) count.textContent = `${filter.selected.size} of ${(view.dynamic.categories || []).length} selected`;
+            return;
+          }
+          categoryStructure = structure;
+        } else categoryStructure = null;
         const mark = focusMark();
         paint(view);
         restoreFocus(mark);
@@ -496,7 +517,7 @@
             <div class="map-filter-head">
               <div>
                 <strong>Visible classes</strong>
-                <span>${filter.selected.size} of ${categories.length} selected</span>
+                <span data-map-class-count>${filter.selected.size} of ${categories.length} selected</span>
               </div>
               <div class="map-filter-actions">
                 ${classesCollapsed ? '' : `
