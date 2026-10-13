@@ -83,7 +83,8 @@ def test_companion_shares_the_expensive_base_and_sheet_dimensions(tmp_path):
     assert atlas.PLATE_AUDITS[str(named)]["label_mode"] == "full"
     companion_audit = {
         key: value for key, value in atlas.PLATE_AUDITS[str(unlabelled)].items()
-        if key not in ("stages", "stage_total_seconds")}
+        if key not in ("stages", "stage_total_seconds", "render_plan")}
+    assert atlas.PLATE_AUDITS[str(unlabelled)]["render_plan"]["width_px"] == returned.width
     assert companion_audit == {
         "schema_version": 1,
         "profile": "balanced",
@@ -176,7 +177,7 @@ def test_saved_world_can_add_missing_continent_companion_with_current_title(tmp_
     plates = tmp_path / "plates"
     plates.mkdir()
     named = plates / "01-old-name.png"
-    Image.new("RGB", (8, 4)).save(named)
+    Image.new("RGB", (420, 210)).save(named)
     summary = {
         "names": {"world": "Current World", "continents": {"L1": "New Name"}},
         "atlas_plates": [{
@@ -226,6 +227,7 @@ def test_saved_world_can_add_missing_continent_companion_with_current_title(tmp_
         "names": inputs["names"], "region": (-20, 20, 10, 50),
         "width_px": 420, "title": "New Name", "mode": "continent",
         "seed": CONFIG.seed, "label_mode": "none", "companion_path": None,
+        "source_grid_limit": False,
         # A continent sheet has no subject region to outline.
         "subject": None,
     }]

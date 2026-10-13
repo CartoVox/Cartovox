@@ -6,6 +6,15 @@ This note grows as the work lands.
 
 ## Maps
 
+- **Sketch and Quick atlases follow their source.** New and deferred sheets
+  use smaller mapped surfaces suited to the saved grid. Publication and
+  Draft retain their requested sampling finish; the memory guard can reduce
+  it further when needed. Requested and effective dimensions are recorded.
+  Full sources keep their sizing behavior, and existing PNG dimensions
+  guide companions, lettering refreshes and player copies. Extreme narrow
+  crops defer before allocation. On two saved Sketch frames, bounded renders
+  used about 58–60% less measured peak memory, with exact pixels at the
+  effective size. This does not qualify every laptop or platform.
 - **Sailing directions together.** One chart in **Water & atmosphere**
   compares all four saved seasonal winds with annual relative currents,
   saved sea lanes and named straits. Open or download **Original**, or
@@ -121,5 +130,7 @@ plus three real-browser sailing-chart journeys at desktop, laptop and phone
 widths, including PNG downloads and unchanged saved-input checks. Map/control
 contracts and diff checks passed. The grassland addition passed 595 focused
 checks and six fixed structural-calibration seeds with zero metric drift,
-plus three copied Full-grid classifier replays. This is local development validation;
+plus three copied Full-grid classifier replays. Atlas sizing passed 157
+focused checks and 76 adjacent export/command checks, with real saved-world
+render measurements and effective-size pixel parity. This is local development validation;
 full release gates, installers and native platform qualification remain open.

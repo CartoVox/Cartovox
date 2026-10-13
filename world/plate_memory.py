@@ -65,6 +65,46 @@ FLOOR_PLATE_WIDTH = 200
 WIDTH_STEP = 100
 
 
+def source_grid_limit(source_shape: tuple[int, int] | None) -> int:
+    """A coarse world's automatic mapped long edge, independent of host RAM.
+
+    Full's 1440 x 720 source retains publication dimensions. Sketch and
+    Quick use 1200 and 2400 px respectively: the same three-sample finish,
+    with a smaller mapped surface appropriate to the saved source. Its paper
+    caption is added afterwards and reported separately. This is
+    a drawing limit, never a claim of finer simulation cells.
+    """
+    if source_shape is None:
+        return 0
+    rows, cols = map(int, source_shape)
+    if min(rows, cols) < 1:
+        raise ValueError("A plate needs a positive source grid")
+    ratio = min(rows / 720., cols / 1440.)
+    if ratio >= 1:
+        return 0
+    return max(MIN_PLATE_WIDTH, int(4800 * ratio) // WIDTH_STEP * WIDTH_STEP)
+
+
+def saved_plate_width(world_dir: str, plate: dict) -> int | None:
+    """Read an existing edition's delivered width, including legacy records.
+
+    Older summaries kept the requested width even after a memory reduction.
+    Its PNG is the authoritative size when making its companion or updating
+    lettering; a new coarse-grid policy must not quietly shrink that edition.
+    """
+    from PIL import Image
+    stem = os.path.basename(str(plate.get("file") or ""))
+    candidates = [os.path.join(world_dir, "plates", stem + ".png"),
+                  os.path.join(world_dir, "plates", stem + "-unlabelled.png")]
+    for path in candidates:
+        try:
+            with Image.open(path) as image:
+                return int(image.width)
+        except (OSError, ValueError):
+            continue
+    return None
+
+
 # The fields that describe a plate well enough to render it later. Kept here
 # because both the pause path and the out-of-memory path record the same shape.
 PLATE_RECORD_KEYS = ("kind", "file", "title", "mode", "region", "width_px",
@@ -226,6 +266,9 @@ class PlatePlan:
     requested_peak_bytes: int
     budget_bytes: int
     reasons: tuple[str, ...] = ()
+    requested_height_px: int = 0
+    source_grid: tuple[int, int] | None = None
+    source_max_dimension: int = 0
 
     @property
     def reduced(self) -> bool:
@@ -239,12 +282,16 @@ class PlatePlan:
             "estimated_peak_bytes": self.peak_bytes,
             "estimated_peak_gb": round(self.peak_bytes / 1e9, 2),
             "requested_width_px": self.requested_width_px,
+            "requested_height_px": self.requested_height_px,
             "requested_supersample": self.requested_supersample,
             "requested_peak_gb": round(self.requested_peak_bytes / 1e9, 2),
             "budget_bytes": self.budget_bytes,
             "budget_gb": round(self.budget_bytes / 1e9, 2) if self.budget_bytes else None,
             "reduced": self.reduced,
             "reasons": list(self.reasons),
+            **({"source_grid": {"width": self.source_grid[1], "height": self.source_grid[0]},
+                "source_max_dimension": self.source_max_dimension}
+               if self.source_grid else {}),
         }
 
     def describe(self) -> str:
@@ -260,7 +307,8 @@ class PlatePlan:
 
 def plan_plate(width_px: int, rows: int, cols: int, supersample: int,
                budget_bytes: int = 0, max_dimension: int = 12000,
-               min_width: int = MIN_PLATE_WIDTH) -> PlatePlan:
+               min_width: int = MIN_PLATE_WIDTH, *,
+               source_shape: tuple[int, int] | None = None) -> PlatePlan:
     """Choose a plate size that will fit, and say what was given up.
 
     Deterministic in its arguments: the same request against the same budget
@@ -277,6 +325,9 @@ def plan_plate(width_px: int, rows: int, cols: int, supersample: int,
 
     width, ss = requested_width, requested_ss
     requested_peak = estimate_peak_bytes(requested_width, rows, cols, requested_ss)
+    source_limit = source_grid_limit(source_shape)
+    metadata = {"requested_height_px": plate_height(requested_width, rows, cols),
+                "source_grid": source_shape, "source_max_dimension": source_limit}
 
     # 1. Bound the delivered sheet. A tall crop turns a nominal 4,200 px width
     #    into a taller sheet than that, and nothing in the pipeline capped it.
@@ -284,6 +335,9 @@ def plan_plate(width_px: int, rows: int, cols: int, supersample: int,
     #    it only draws it smaller. Cropping it or squashing it would be the two
     #    ways of getting this wrong.
     max_dimension = max(FLOOR_PLATE_WIDTH, int(max_dimension))
+    source_bounded = bool(source_limit and source_limit < max_dimension)
+    if source_bounded:
+        max_dimension = source_limit
     height = plate_height(width, rows, cols)
     if max(width, height) > max_dimension:
         scale = max_dimension / float(max(width, height))
@@ -291,7 +345,9 @@ def plan_plate(width_px: int, rows: int, cols: int, supersample: int,
                      int(width * scale) // WIDTH_STEP * WIDTH_STEP)
         if capped < width:
             reasons.append(
-                f"delivered size bounded to {max_dimension} px on the long edge "
+                (f"source grid {source_shape[1]}x{source_shape[0]} bounds "
+                 if source_bounded else "")
+                + f"mapped size to {max_dimension} px on the long edge "
                 f"(width {width} -> {capped})")
             width = capped
         if max(width, plate_height(width, rows, cols)) > max_dimension:
@@ -311,7 +367,7 @@ def plan_plate(width_px: int, rows: int, cols: int, supersample: int,
         return PlatePlan(width, ss, height,
                          estimate_peak_bytes(width, rows, cols, ss),
                          requested_width, requested_ss, requested_peak,
-                         budget, tuple(reasons))
+                         budget, tuple(reasons), **metadata)
 
     # 2. Supersampling costs quadratically and only affects edge cleanliness,
     #    so it is the first thing to give up.
@@ -344,4 +400,4 @@ def plan_plate(width_px: int, rows: int, cols: int, supersample: int,
         reasons.append(
             f"still needs {peak / 1e9:.1f} GB at the smallest usable size")
     return PlatePlan(width, ss, height, peak, requested_width, requested_ss,
-                     requested_peak, budget, tuple(reasons))
+                     requested_peak, budget, tuple(reasons), **metadata)

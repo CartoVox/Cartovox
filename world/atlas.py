@@ -1022,7 +1022,8 @@ def plan_plates(grid, cfg, plates, budget_bytes=None):
         r0, r1, c0, c1 = plate_window(grid, plate.get("region"))
         planned.append((plate, _preflight(cfg, plate.get("width_px") or 2600,
                                           r1 - r0, c1 - c0, report=lambda _p: None,
-                                          budget_bytes=budget_bytes)))
+                                          budget_bytes=budget_bytes,
+                                          source_shape=(grid.h, grid.w))))
     return planned
 
 
@@ -1088,7 +1089,8 @@ def atlas_memory_report(grid, cfg, plates, budget_bytes=None):
     }
 
 
-def _preflight(cfg, width_px, nrow, ncol, report=None, budget_bytes=None):
+def _preflight(cfg, width_px, nrow, ncol, report=None, budget_bytes=None,
+               source_shape=None):
     """Decide what this plate will actually be, before anything is allocated.
 
     The old guard only *warned*, only knew how to read Unix memory, and warned
@@ -1105,7 +1107,8 @@ def _preflight(cfg, width_px, nrow, ncol, report=None, budget_bytes=None):
         peak = estimate_peak_bytes(width_px, nrow, ncol, supersample)
         return PlatePlan(int(width_px), supersample,
                          plate_height(width_px, nrow, ncol), peak,
-                         int(width_px), supersample, peak, 0, ())
+                         int(width_px), supersample, peak, 0, (),
+                         requested_height_px=plate_height(width_px, nrow, ncol))
 
     plan = plan_plate(
         width_px, nrow, ncol, supersample,
@@ -1114,6 +1117,7 @@ def _preflight(cfg, width_px, nrow, ncol, report=None, budget_bytes=None):
         budget_bytes=(int(budget_bytes) if budget_bytes else memory_budget_bytes(
             float(getattr(cfg, "atlas_memory_headroom", 0.70)))),
         max_dimension=int(getattr(cfg, "plate_max_dimension", 12000)),
+        source_shape=source_shape,
     )
     if report is not None:
         report(plan)
@@ -1127,7 +1131,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                  region=None, width_px=2600, title=None, seed=0, mode=None,
                  memory_report=None, label_mode="full", companion_path=None,
                  progress=None, budget_bytes=None, veil=None, projection=None,
-                 subject=None):
+                 subject=None, source_grid_limit=True):
     """
     region: (lat_min, lat_max, lon_min, lon_max), or None for the whole world.
 
@@ -1138,6 +1142,11 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     memory_report: called with the PlatePlan once the preflight has run, before
     any supersampled plane is allocated. Returns that plan, so a caller can
     record what was actually drawn.
+
+    source_grid_limit: automatic coarse-source pages use a smaller delivered
+    long edge, with the requested finish still recorded. False preserves an
+    existing edition's dimensions for companions, lettering or explicit
+    denser artwork; the machine memory guard continues to apply.
 
     label_mode: ``full`` draws the normal names, named legend, and cartouche;
     ``none`` omits every name-bearing overlay while retaining the thin frame
@@ -1198,7 +1207,15 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         # Everything below allocates against W, H and SS, so the preflight has
         # to come first and its answer has to be the one that is used.
         plan = _preflight(cfg, width_px, nrow, ncol, report=memory_report,
-                          budget_bytes=budget_bytes)
+                          budget_bytes=budget_bytes,
+                          source_shape=(grid.h, grid.w) if source_grid_limit else None)
+        if (plan.source_max_dimension
+                and max(plan.width_px, plan.height_px) > plan.source_max_dimension):
+            # An extreme narrow frame cannot fit at the renderer's usable
+            # width floor. Defer it before any working planes are allocated.
+            raise MemoryError(
+                "This crop cannot fit the coarse source-grid atlas limit at "
+                "the smallest usable width; choose a wider frame or a finer source grid")
         W = plan.width_px
         H = plan.height_px
         SS = plan.supersample
@@ -1443,10 +1460,14 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     with timer.stage("finalize"):
         result = finalize(label_mode, out_path)
     PLATE_AUDITS[str(out_path)].update(timer.report())
+    PLATE_AUDITS[str(out_path)]["render_plan"] = {
+        **plan.as_dict(), "delivered_height_px": result.height}
     if companion_path is not None:
         with timer.stage("finalize"):
-            finalize("none", companion_path)
+            companion = finalize("none", companion_path)
         PLATE_AUDITS[str(companion_path)].update(timer.report())
+        PLATE_AUDITS[str(companion_path)]["render_plan"] = {
+            **plan.as_dict(), "delivered_height_px": companion.height}
     return result
 
 

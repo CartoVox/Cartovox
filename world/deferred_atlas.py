@@ -13,7 +13,7 @@ from . import atlas
 from .atlas_stages import stage_summary
 from .config import CONFIG, apply_dict_overrides
 from .manifest import atomic_write_json, read_json
-from .plate_memory import deferred_plate, out_of_memory_note
+from .plate_memory import deferred_plate, out_of_memory_note, saved_plate_width
 from .allocator import trim as allocator_trim, allocation_scope
 from .plates import (WORLD_UNLABELLED_FILENAME, choose_plates,
                      normalise_label_output, plate_output_paths,
@@ -687,6 +687,13 @@ def render_saved_atlas_variants(
             log_callback(
                 f"redrawing {plate.get('file')} from saved atlas fields "
                 f"({plate.get('label_output')})")
+        previous_width = saved_plate_width(world_dir, plate) if atlas_options is None else None
+        width = previous_width or int(plate.get("width_px") or inputs["cfg"].plate_width_region)
+        if str(quality).lower() == "draft":
+            cap = {"world": inputs["cfg"].plate_width_world,
+                   "continent": inputs["cfg"].plate_width_continent,
+                   "region": inputs["cfg"].plate_width_region}.get(str(plate.get("kind")))
+            width = min(width, int(cap)) if cap else width
         _render_published(
             inputs["grid"], inputs["cfg"], inputs["elevation"],
             inputs["land"], inputs["hydrology"], inputs["biome_id"],
@@ -694,11 +701,12 @@ def render_saved_atlas_variants(
             fantasy=inputs["fantasy"], settle=inputs["settlement"],
             tec=inputs["tectonics"], names=inputs["names"],
             region=tuple(plate.get("region") or (-90, 90, -180, 180)),
-            width_px=int(plate.get("width_px") or inputs["cfg"].plate_width_region),
+            width_px=width,
             title=plate.get("title"), mode=plate.get("mode"),
             seed=inputs["cfg"].seed,
             label_mode="full" if paths["named"] else "none",
             companion_path=companion_path,
+            source_grid_limit=previous_width is None,
             **({"projection": plate["projection"]} if plate.get("projection") else {}),
             progress=plate_progress,
             subject=subject_mask(plate, inputs["grid"], inputs["land"],
@@ -835,6 +843,8 @@ def render_unlabelled_world_plate(
 
     cfg = inputs["cfg"]
     width = int(plate.get("width_px") or cfg.plate_width_world)
+    previous_width = saved_plate_width(world_dir, plate)
+    width = previous_width or width
     if str(quality).lower() == "draft":
         width = min(width, int(cfg.plate_width_world))
     plate["width_px"] = width
@@ -860,6 +870,7 @@ def render_unlabelled_world_plate(
         region=tuple(plate.get("region") or (-90, 90, -180, 180)),
         width_px=width, title=plate.get("title"), mode="world", seed=cfg.seed,
         label_mode="none", progress=plate_progress,
+        source_grid_limit=previous_width is None,
         **({"projection": plate["projection"]} if plate.get("projection") else {}),
         expected=source_before, world_dir=world_dir,
     )

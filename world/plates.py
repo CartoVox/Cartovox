@@ -179,6 +179,10 @@ def plate_variant_records(plate, world_dir, named_path=None, audits=None,
         audit = audits.get(str(named_path))
         if isinstance(audit, dict):
             named["label_audit"] = audit
+            if isinstance(audit.get("render_plan"), dict):
+                named["render_plan"] = dict(audit["render_plan"])
+                named["width_px"] = int(audit["render_plan"]["width_px"])
+                named["requested_width_px"] = int(audit["render_plan"]["requested_width_px"])
         records.append(named)
 
     if (unlabelled_path is None and named_path
@@ -199,6 +203,10 @@ def plate_variant_records(plate, world_dir, named_path=None, audits=None,
         audit = audits.get(str(unlabelled_path))
         if isinstance(audit, dict):
             companion["label_audit"] = audit
+            if isinstance(audit.get("render_plan"), dict):
+                companion["render_plan"] = dict(audit["render_plan"])
+                companion["width_px"] = int(audit["render_plan"]["width_px"])
+                companion["requested_width_px"] = int(audit["render_plan"]["requested_width_px"])
         records.append(companion)
     return records
 

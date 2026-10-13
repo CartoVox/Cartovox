@@ -222,3 +222,6 @@ services/delta-service/node_modules/
 !docs/scientific-evidence/grassland-biomes-2026-10-13/*.md
 !docs/scientific-evidence/grassland-biomes-2026-10-13/*.png
 !docs/scientific-evidence/grassland-biomes-2026-10-13/*.log
+!docs/scientific-evidence/delta-v9-atlas-memory/*.md
+!docs/scientific-evidence/delta-v9-atlas-memory/*.png
+!docs/scientific-evidence/delta-v9-atlas-memory/*.log

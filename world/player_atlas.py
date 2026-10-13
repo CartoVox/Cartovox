@@ -472,6 +472,12 @@ def render_plates(world_dir: str, campaign_id: Optional[str] = None, *,
         if progress:
             progress(index / total, heading)
         path = os.path.join(plates_dir, filename)
+        width = (deferred_atlas.saved_plate_width(world_dir, plate)
+                 or int(plate.get("width_px") or cfg.plate_width_region))
+        if retry_small:
+            cap = {"world": cfg.plate_width_world, "continent": cfg.plate_width_continent,
+                   "region": cfg.plate_width_region}.get(str(plate.get("kind")))
+            width = min(width, int(cap)) if cap else width
         try:
             atlas.render_atlas(
                 filtered["grid"], cfg, filtered["elevation"], filtered["land"],
@@ -479,8 +485,9 @@ def render_plates(world_dir: str, campaign_id: Optional[str] = None, *,
                 civ=filtered["civilization"], fantasy=filtered["fantasy"],
                 settle=filtered["settlement"], tec=filtered["tectonics"], names=filtered["names"],
                 region=tuple(plate.get("region") or (-90, 90, -180, 180)),
-                width_px=int(plate.get("width_px") or cfg.plate_width_region),
+                width_px=width,
                 title=title, mode=plate.get("mode"), seed=cfg.seed, label_mode="full",
+                source_grid_limit=False,
                 veil=veil, progress=plate_progress, budget_bytes=budget)
         except MemoryError as exc:
             # One plate, not the rest: it is left out of the book this time

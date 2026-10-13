@@ -1693,7 +1693,7 @@ def plate_plan(plate: Mapping[str, Any], grid: Any, cfg: Any) -> List[int]:
     from . import atlas
     r0, r1, c0, c1 = atlas.plate_window(grid, plate.get("region"))
     plan = atlas._preflight(cfg, int(plate["width_px"]), r1 - r0, c1 - c0,
-                            report=lambda _plan: None)
+                            report=lambda _plan: None, source_shape=(grid.h, grid.w))
     return plan_row(plan)
 
 
