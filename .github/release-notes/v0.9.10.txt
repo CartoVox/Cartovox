@@ -58,3 +58,19 @@ This note grows as the work lands.
   the hex map is your own copy with every pin. Each pin in a child map's list
   now has a **Players** box, ticked unless you untick it to keep that pin GM
   only; a child map opened from it keeps the choice.
+
+## Authoring
+
+- **Describe hills, lakes, inland seas and deltas.** Draw a region in the
+  Sculptor and describe **hills** to add modest relief, **a lake** or **a
+  great inland sea** to dig an inland basin, or **a deep lake** to cut it
+  further. These edits keep the coast and existing sea. Basin water still
+  depends on rain, inflow and evaporation. **Delta** makes low ground and
+  asks for marsh where the climate permits it; it does not create river
+  branches or grow the coast. The reading explains each effect before you
+  accept it, and the ground edits preview and rebuild through the usual
+  sculpt tools. Concave polygon regions follow their own corners.
+- **Clearer readings and restored region previews.** If a description names
+  competing terrain changes, the reading now says that only the first
+  shapes the region, rather than promising both. Polygon regions restored
+  from a draft keep their corners and identity in the live terrain preview.

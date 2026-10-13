@@ -170,6 +170,25 @@ VOCABULARY: Tuple[Dict[str, Any], ...] = (
            "highlands"),
           kind="Highland", terrain="raise",
           says="high ground"),
+    _term(("rolling hills", "hill country", "hills", "hill", "hilly"),
+          kind="Hills", terrain="hills",
+          says="modest hills added to the existing ground, keeping the coast"),
+    _term(("deep lake", "deep lakes"),
+          kind="Lake", terrain="deep_lake",
+          says="a deeper inland basin; its water still depends on rain, "
+               "inflow and evaporation"),
+    _term(("great inland sea", "large inland sea", "inland sea", "inland seas"),
+          kind="Inland sea", terrain="lake",
+          says="an inland basin across the drawn shape, keeping the coast; "
+               "its water still depends on rain, inflow and evaporation"),
+    _term(("lake", "lakes", "lake basin"),
+          kind="Lake", terrain="lake",
+          says="an inland basin, keeping the coast; its water still depends "
+               "on rain, inflow and evaporation"),
+    _term(("river delta", "river deltas", "delta", "deltas"),
+          kind="Delta", terrain="lowland", wetland="marsh",
+          says="low, marshy delta ground wherever the climate allows it; "
+               "river branches and new coastline are not created"),
     # Wetlands are what the ground is, not how high it stands: a moor is a
     # blanket bog on high ground, and lowering it would drown it.
     _term(("bog", "bogs", "peat bog", "peat bogs", "raised bog", "blanket bog",
@@ -458,7 +477,7 @@ def read_description(text: Any) -> Dict[str, Any]:
         kind = WETLAND_KIND[wetland]
     return {
         "text": str(text or "").strip(),
-        "understood": [_understood(row, surface) for row in matched],
+        "understood": [_understood(row, surface, terrain) for row in matched],
         "unread": unread,
         "kind": kind,
         "fantasy": next((row["term"]["fantasy"] for row in matched
@@ -481,12 +500,20 @@ def read_description(text: Any) -> Dict[str, Any]:
     }
 
 
-def _understood(row: Mapping[str, Any], surface: str) -> Dict[str, Any]:
+def _understood(row: Mapping[str, Any], surface: str, terrain: str) -> Dict[str, Any]:
     term = row["term"]
     out = {"word": row["word"], "kind": term["kind"],
            "fantasy": term["fantasy"], "terrain": term["terrain"],
            "climate": term["climate"], "hydrology": term["hydrology"],
            "vegetation": term["vegetation"], "says": term["says"]}
+    if term["terrain"] and term["terrain"] != terrain:
+        # One shape receives one terrain instruction, the first named. Do
+        # not promise a lake beside hills when only the hills will be shaped.
+        out["says"] = (f"{term['kind'] or row['word']} also named, but only the "
+                       "first terrain instruction shapes this region; draw "
+                       "another region for this ground change")
+        if term["wetland"]:
+            out["says"] += "; the wetland request still applies where the climate permits"
     if term["wetland"]:
         # Only a wetland word carries the key, so every other region reads
         # (and is saved) exactly as it did.
@@ -698,7 +725,7 @@ def terrain_operations(regions: Iterable[Mapping[str, Any]]) -> List[Dict[str, A
 #: the length of the rectangle instead of a round hole in its middle. Kept
 #: ground is a row of terrain-scope protections covering the shape: what is
 #: there now is restored after every edit and through glaciation and rivers.
-_SHAPED = frozenset({"strait", "lowland", "protect"})
+_SHAPED = frozenset({"strait", "lowland", "protect", "hills", "lake", "deep_lake"})
 #: Ground distance per degree of latitude, as the rest of this module reads
 #: a rectangle drawn in degrees.
 KM_PER_DEGREE = 111.0
@@ -707,6 +734,13 @@ KM_PER_DEGREE = 111.0
 STRAIT_FLOOR_M = -200.0
 #: A lowland is brought down toward this height and never below sea level.
 LOWLAND_M = 80.0
+#: Authoring amounts, in metres, using the existing sculpt tools. They are
+#: changes to the ground, not promises of absolute relief or lake depth.
+#: A basin stays above sea level, so inland water is settled by hydrology
+#: instead of being misclassified as a new ocean.
+HILL_RELIEF_M = 250.0
+LAKE_CUT_M = 400.0
+DEEP_LAKE_CUT_M = 1200.0
 #: Protection discs are 10-800 km across (``terrain_protection``); a long
 #: thin coast is covered by a row of them, at most this many.
 MAX_PROTECTION_DISCS = 24
@@ -815,9 +849,24 @@ def _shaped_operations(region: Mapping[str, Any],
     stroke["footprint_radius_km"] = reach + radius
     if strait:
         stroke.update(tool="sea", target_m=STRAIT_FLOOR_M, affect="all")
+    elif terrain == "hills":
+        stroke.update(tool="mountains", delta_m=HILL_RELIEF_M, affect="land",
+                      keep_coast=True)
+    elif terrain in {"lake", "deep_lake"}:
+        stroke.update(tool="canyon", delta_m=(DEEP_LAKE_CUT_M
+                      if terrain == "deep_lake" else LAKE_CUT_M),
+                      affect="land", keep_coast=True)
     else:
         stroke.update(tool="flatten", target_m=LOWLAND_M, affect="land",
                       keep_coast=True, strength=0.95)
+    first_terrain = next((row for row in reading.get("understood", [])
+                          if row.get("terrain")), {})
+    if (region.get("shape") == "polygon"
+            and (terrain in {"hills", "lake", "deep_lake"}
+                 or first_terrain.get("kind") == "Delta")):
+        # New landform descriptions use the same exact filled shape as a
+        # polygon brush, including concave corners and date-line wrapping.
+        stroke.update(fill="polygon", path=[dict(p) for p in region["points"]])
     return [stroke]
 
 

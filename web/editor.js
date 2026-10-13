@@ -6313,7 +6313,9 @@ class MapEditor {
         description: `${shapeText}, centred at ${lat}°, ${lon}°. Say what is here in `
           + 'plain words: "a walled stone city" is built ground no river runs over, '
           + '"a desert" dries it, "white gypsum sand" or "black volcanic sand" says what '
-          + 'its ground is made of, "mountains" raise it, "do not change this" keeps it.',
+          + 'its ground is made of, "hills" add modest relief, "a deep lake" digs '
+          + 'a basin whose water the climate settles, "delta" makes low marshy ground, '
+          + '"mountains" raise it, "do not change this" keeps it.',
         initial: '',
         confirmLabel: 'Read it',
         multiline: true,
@@ -6405,7 +6407,9 @@ class MapEditor {
       if (!described?.id || this.regionTerrain.has(described.id)) continue;
       this.regionTerrain.set(described.id, []);
       const reading = await this.readRegionDescription(described.text || '', {
+        id: described.id,
         shape: described.shape, lat: described.lat, lon: described.lon,
+        points: described.points,
         radius_km: described.radius_km, lat_span_deg: described.lat_span_deg,
         lon_span_deg: described.lon_span_deg,
       });
