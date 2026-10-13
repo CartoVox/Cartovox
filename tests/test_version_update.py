@@ -391,7 +391,8 @@ def test_an_update_says_how_much_memory_its_simulation_needs(library):
     assert memory_budget(declared)["note"].startswith("needs about")
 
 
-def test_failure_after_writing_keeps_the_published_previous_world(library, monkeypatch):
+@pytest.mark.parametrize("failure_kind", ["disk", "geographic_validation"])
+def test_failure_after_writing_keeps_the_published_previous_world(library, monkeypatch, failure_kind):
     from world import override
     from world.world_update_job_runners import run_version_update
     from world.manifest import load_manifest
@@ -399,9 +400,21 @@ def test_failure_after_writing_keeps_the_published_previous_world(library, monke
     world = library["fresh"]()
     spec = _spec(world, library["worlds"])
     original = _sha(world / "world_data.npz")
+    lore_before = (world / "world_lore.json").read_bytes()
+    overrides_before = (world / "lore_overrides.json").read_bytes()
 
     def partial_write(*_args, commit_callback, **_kwargs):
+        if failure_kind == "geographic_validation":
+            from world import publication
+            publication.begin(world)
+            publication.writing(world)
         commit_callback()
+        if failure_kind == "geographic_validation":
+            lore = _read(world / "world_lore.json")
+            assert lore["trade"]["routes"]
+            lore["trade"]["routes"][0]["length_km"] = -1
+            (world / "world_lore.json").write_text(json.dumps(lore))
+            return publication.finish(world)
         (world / "world_data.npz").write_bytes(b"partial write")
         raise OSError("The disk stopped while saving")
 
@@ -414,6 +427,15 @@ def test_failure_after_writing_keeps_the_published_previous_world(library, monke
     assert _sha(kept / "world_data.npz") == original
     assert load_manifest(str(kept))["project_status"] == "completed"
     assert "previous version is in the Library" in handle.result[2]
+    assert (kept / "world_lore.json").read_bytes() == lore_before
+    assert (kept / "lore_overrides.json").read_bytes() == overrides_before
+    assert (world / "lore_overrides.json").read_bytes() == overrides_before
+    if failure_kind == "geographic_validation":
+        diagnostic = _read(world / "publication_state.json")
+        assert diagnostic["phase"] == "writing"
+        checks = diagnostic["validation_failure"]["failed_checks"]
+        assert any(row["id"] == "lore.geographic_evidence" for row in checks)
+        assert "length_km" in handle.result[1]
     # The recovery action must work after the failed worker has finished;
     # an incomplete original is the reason to use the kept version.
     from studio_routes.jobs import post_version_update
@@ -422,6 +444,8 @@ def test_failure_after_writing_keeps_the_published_previous_world(library, monke
         {"worlds_root": lambda: str(library["worlds"])})
     assert response.status == 200, response
     assert _sha(world / "world_data.npz") == original
+    assert (world / "world_lore.json").read_bytes() == lore_before
+    assert (world / "lore_overrides.json").read_bytes() == overrides_before
     assert load_manifest(str(world))["project_status"] == "completed"
     assert not kept.exists()
 

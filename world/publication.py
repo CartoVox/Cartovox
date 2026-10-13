@@ -205,6 +205,37 @@ def retire_disabled_outputs(world_dir: str | Path, *, numerical: bool, summary: 
         atomic_write_json(str(root / FILENAME), record)
 
 
+def _validation_failure_message(checks: list[dict]) -> str:
+    """Give job logs actionable detail without dumping an entire report."""
+    def brief(value, limit=180):
+        text = " ".join(str(value).split())
+        if len(text) <= limit:
+            return text
+        # File errors often end with the useful filename after a long user
+        # directory. Retain both ends rather than cutting away that filename.
+        head = (limit - 1) * 2 // 3
+        return text[:head] + "…" + text[-(limit - head - 1):]
+
+    ids = [brief(row["id"], 100) for row in checks]
+    message = f"World publication validation failed: {', '.join(ids[:10])}"
+    if len(ids) > 10:
+        message += f" (+{len(ids) - 10} more checks)"
+    details = []
+    for row in checks[:3]:
+        evidence = row.get("evidence") or {}
+        issues = evidence.get("issues")
+        reasons = ([brief(issue) for issue in issues[:3]]
+                   if isinstance(issues, list) and issues else
+                   [brief(evidence["reason"])] if evidence.get("reason") else [])
+        detail = brief(row.get("message") or row["id"])
+        if reasons:
+            detail += ": " + "; ".join(reasons)
+        details.append(f"{brief(row['id'], 100)}: {detail}")
+    if details:
+        message += "; " + " | ".join(details)
+    return message[:2400]
+
+
 def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = True) -> dict:
     """Validate and seal final outputs before the job can report completion."""
     from .folder_access import moving
@@ -241,8 +272,24 @@ def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = Tru
             if datum_migration is not None and datum_migration.status == 'error':
                 raise ValueError(f'World publication validation failed: terrain.datum_migration; {datum_migration.message}')
         if validation and not validation.get("integrity_passed", validation["passed"]):
-            failed = [row["id"] for row in validation["checks"] if row["status"] == "error"]
-            raise ValueError(f"World publication validation failed: {', '.join(failed)}")
+            failed = [row for row in validation["checks"] if row["status"] == "error"]
+            # A long upgrade must retain the evidence behind its failure, not
+            # merely the invariant ID. This is diagnostic metadata on the
+            # existing unfinished journal, never a completion seal or repair.
+            record["validation_failure"] = {
+                "checked_at": time.time(), "schema_version": validation["schema_version"],
+                "counts": validation["counts"], "passed": validation["passed"],
+                "integrity_passed": validation.get("integrity_passed", validation["passed"]),
+                "failed_checks": failed,
+            }
+            message = _validation_failure_message(failed)
+            try:
+                atomic_write_json(str(root / FILENAME), record)
+            except (OSError, ValueError) as error:
+                # A full disk must not replace the original validation failure
+                # with an unrelated exception while attempting to explain it.
+                message += f"; Could not save failure details: {type(error).__name__}"
+            raise ValueError(message)
         files = {name: _fingerprint(_safe_path(root, name)) for name in _inventory(root)}
         completed = {
             "schema_version": SCHEMA_VERSION, "phase": "complete",

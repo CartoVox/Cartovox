@@ -250,6 +250,81 @@ def test_invalid_archive_cannot_seal_the_publication(tmp_path):
     assert json.loads((world / publication.FILENAME).read_text())["phase"] == "writing"
 
 
+def test_failed_geographic_check_retains_its_evidence_without_sealing_or_repairing(tmp_path):
+    from world.lore_evidence import check_saved_lore
+    world = saved_world(tmp_path)
+    previous = seal(world)
+    begun = publication.begin(world)
+    publication.writing(world)
+    # Real checker failure: evidence-bearing lore cannot be verified against a
+    # missing saved route source. The old completed snapshot must stay separate.
+    (world / "world_lore.json").write_text(
+        '{"world_name":"Updated world","geographic_evidence_version":1}')
+    writing = world / "codex/novels/my-book/manuscript.json"
+    writing.parent.mkdir(parents=True)
+    writing.write_text('{"text":"Keep this new sentence"}')
+    before = {path.relative_to(world): path.read_bytes() for path in world.rglob("*")
+              if path.is_file() and path.name not in (publication.FILENAME, "world.json")}
+    expected = check_saved_lore(world).to_dict()
+    assert expected["status"] == "error"
+    with pytest.raises(ValueError, match="lore.geographic_evidence") as failure:
+        publication.finish(world)
+    assert "transport_source.json" in str(failure.value)
+    journal = json.loads((world / publication.FILENAME).read_text())
+    assert journal["phase"] == "writing" and journal["build_id"] == begun["build_id"]
+    assert journal["previous"] == previous and "files" not in journal
+    diagnostic = journal["validation_failure"]
+    assert diagnostic["checked_at"] >= begun["started_at"]
+    assert not diagnostic["passed"] and not diagnostic["integrity_passed"]
+    assert diagnostic["failed_checks"] == [expected]
+    assert diagnostic["counts"]["error"] == 1
+    assert {path: (world / path).read_bytes() for path in before} == before
+    assert not publication.recover(world)["verified"]
+    assert json.loads((world / publication.FILENAME).read_text())["validation_failure"] == diagnostic
+    publication.abandon(world, begun, committed=True)
+    assert load_manifest(str(world))["project_status"] == "incomplete"
+    assert writing.read_text() == '{"text":"Keep this new sentence"}'
+
+
+def test_failure_log_is_bounded_but_journal_keeps_all_checker_issues(tmp_path, monkeypatch):
+    world = saved_world(tmp_path)
+    publication.begin(world)
+    publication.writing(world)
+    issues = [f"Mismatch {index}\nwith " + "x" * 400 for index in range(30)]
+    check = {"id": "lore.geographic_evidence", "status": "error",
+             "message": "Generated lore disagrees with saved map evidence",
+             "evidence": {"issues": issues, "issue_count": len(issues)}, "location": None}
+    monkeypatch.setattr("world.scientific_validation.validate_saved_world", lambda _world: {
+        "schema_version": 1, "counts": {"pass": 0, "warning": 0, "error": 1},
+        "passed": False, "integrity_passed": False, "checks": [check]})
+    with pytest.raises(ValueError) as failure:
+        publication.finish(world)
+    text = str(failure.value)
+    assert len(text) <= 2400 and "\n" not in text
+    assert "Mismatch 0" in text and "Mismatch 29" not in text
+    journal = json.loads((world / publication.FILENAME).read_text())
+    assert journal["validation_failure"]["failed_checks"] == [check]
+    assert journal["phase"] == "writing" and not publication.verify(world)["verified"]
+
+
+def test_unwritable_diagnostic_does_not_mask_the_original_validation_error(tmp_path, monkeypatch):
+    world = saved_world(tmp_path)
+    publication.begin(world)
+    publication.writing(world)
+    (world / "world_data.npz").write_bytes(b"broken")
+    before = (world / publication.FILENAME).read_bytes()
+
+    def full_disk(*_args, **_kwargs):
+        raise OSError("disk is full")
+
+    monkeypatch.setattr(publication, "atomic_write_json", full_disk)
+    with pytest.raises(ValueError, match="World publication validation failed") as failure:
+        publication.finish(world)
+    assert "Could not save failure details: OSError" in str(failure.value)
+    assert (world / publication.FILENAME).read_bytes() == before
+    assert not publication.recover(world)["verified"]
+
+
 def test_author_files_and_retired_outputs_do_not_change_completion(tmp_path):
     world = saved_world(tmp_path)
     seal(world)

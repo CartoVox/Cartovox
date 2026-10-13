@@ -181,6 +181,11 @@ This note grows as the work lands.
 
 ## Reliability
 
+- **Failed world saves explain the failed check.** Build, rebuild and version
+  update logs now include a bounded explanation of final consistency failures.
+  The unfinished build record retains the check's evidence for diagnosis,
+  including the full issues returned by the checker. Failed worlds stay
+  incomplete, and version updates keep their previous-world recovery copy.
 - **Low memory stays serial on rebuild.** Saved Low memory worlds solve one
   climate season at a time during rebuilds, recovery, restores, updates,
   isolated drafts and saved-world climate/sculpt comparisons. The preference
@@ -330,3 +335,8 @@ and delayed/disposed request guards. The shared API/theme/control checks passed
 152 tests; after final fixes, 54 theme/controller checks passed and generated
 contracts remained current. These scopes overlap; full release and native
 installer qualification remain open.
+
+The reported V6-to-V8 upgrade failure prompted 39 publication/recovery checks,
+including a real geographic-evidence failure through the update runner and
+put-back recovery, plus bounded logs and failure-detail write errors. The
+tester supplied logs only, so their exact geographic mismatch is unconfirmed.
