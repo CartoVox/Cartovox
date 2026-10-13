@@ -4,6 +4,12 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **More browser checks wait for real map readiness.** Five sleeps in map-aid
+  and fresh-world-opening journeys now observe completed images, detail and
+  geometry. Library reopening also checks its actual response and home map,
+  replacing an always-passing predicate. Eighteen browser journeys pass;
+  the remaining fixed-wait migration stays open.
+
 - **Place key features from your description.** Requests such as “mountains
   in the northwest, a desert to the east, forests in the south” offer editable
   areas under Story. Review their map positions and sizes, then **Apply area**.

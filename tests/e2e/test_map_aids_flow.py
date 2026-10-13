@@ -6,6 +6,20 @@ import pytest
 
 pytestmark = pytest.mark.e2e
 
+GRID_FIT = """() => {
+  const img = document.getElementById('active-map-img');
+  const gridNode = document.querySelector('#map-container .map-grid-overlay');
+  if (!img?.complete || !img.naturalWidth || !gridNode?.getClientRects().length) return null;
+  const grid = gridNode.getBoundingClientRect(), box = img.getBoundingClientRect();
+  const ratio = img.naturalWidth / img.naturalHeight;
+  let width = box.width, height = width / ratio;
+  if (height > box.height) { height = box.height; width = height * ratio; }
+  const plate = {left: box.left + (box.width - width) / 2,
+    top: box.top + (box.height - height) / 2, width, height};
+  return {dx: Math.abs(grid.left - plate.left), dy: Math.abs(grid.top - plate.top),
+    dw: Math.abs(grid.width - plate.width), dh: Math.abs(grid.height - plate.height)};
+}"""
+
 
 def _boxes(page, selectors):
     return page.evaluate("""(selectors) => Object.fromEntries(selectors.map(sel => {
@@ -28,7 +42,17 @@ def test_the_time_strip_is_not_covered_by_the_dock_or_the_readings(atlas_page):
     page.locator('#btn-map-timeline').click()
     page.locator('#map-view-menu > summary').click()
     page.locator("#map-viewport .map-timeline").wait_for(state="visible")
-    page.wait_for_timeout(400)
+    page.wait_for_function("""() => {
+      const strip = document.querySelector('#map-viewport .map-timeline');
+      if (!strip?.getClientRects().length) return false;
+      const a = strip.getBoundingClientRect();
+      return ['.map-dock', '.map-dock-readout', '#map-mouse-coords'].every(selector => {
+        const node = document.querySelector(selector);
+        if (!node?.getClientRects().length) return true;
+        const b = node.getBoundingClientRect();
+        return a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+      });
+    }""")
     boxes = _boxes(page, [".map-timeline", ".map-dock", ".map-dock-readout",
                           "#map-mouse-coords"])
     strip = boxes[".map-timeline"]
@@ -47,19 +71,9 @@ def test_the_grid_covers_exactly_the_map_picture(atlas_page):
     atlas_page.open_fixture_world()
     page.evaluate("document.getElementById('btn-map-grid').click()")
     page.locator("#map-container .map-grid-overlay").wait_for(state="visible")
-    page.wait_for_function("() => document.getElementById('active-map-img')?.naturalWidth > 0")
-    page.wait_for_timeout(300)
-    fit = page.evaluate("""() => {
-      const img = document.getElementById('active-map-img');
-      const grid = document.querySelector('#map-container .map-grid-overlay').getBoundingClientRect();
-      const box = img.getBoundingClientRect();
-      const ratio = img.naturalWidth / img.naturalHeight;
-      let width = box.width, height = width / ratio;
-      if (height > box.height) { height = box.height; width = height * ratio; }
-      const plate = {left: box.left + (box.width - width) / 2, top: box.top + (box.height - height) / 2, width, height};
-      return {dx: Math.abs(grid.left - plate.left), dy: Math.abs(grid.top - plate.top),
-              dw: Math.abs(grid.width - plate.width), dh: Math.abs(grid.height - plate.height)};
-    }""")
+    atlas_page.wait_for_map_ready()
+    page.wait_for_function(f"() => {{ const fit = ({GRID_FIT})(); return fit && Math.max(...Object.values(fit)) <= 1.5; }}")
+    fit = page.evaluate(GRID_FIT)
     assert max(fit.values()) <= 1.5, fit
 
 
@@ -134,7 +148,12 @@ def test_the_grid_curves_with_the_two_hemispheres(atlas_page, tmp_path):
     page.wait_for_function("""() => window.AtlasMapProjection.activeId() === 'gott'
         && document.querySelector('#active-map-img').getAttribute('src')?.includes('projection=gott')
         && document.querySelector('#active-map-img').complete""")
-    page.wait_for_timeout(400)
+    atlas_page.wait_for_map_ready()
+    page.wait_for_function("""() => {
+      const svg = document.querySelector('#map-container .map-grid-overlay');
+      return svg?.querySelector('.map-grid-lines')?.getAttribute('d')?.length > 1000
+        && !svg.querySelector('pattern');
+    }""")
     grid = page.evaluate(GRID_STATE)
     assert grid["curved"] and not grid["pattern"] and grid["d"] > 1000, grid
     page.locator("#map-container").screenshot(path=str(tmp_path / "gott-grid.png"))
