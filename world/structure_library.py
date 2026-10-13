@@ -18,7 +18,7 @@ from PIL import Image
 from .paths import data_root
 from .manifest import atomic_write_json
 from .map_art import (clean_assets, ORIGINAL_NAME, ORIGINAL_STORED_BYTES, gather_originals,
-                      adopt_originals as adopt, encode_originals, decode_originals)
+                      adopt_originals as adopt, decode_originals, _verified_original)
 from .map_objects import clean_objects, render_objects
 
 MAX_ENTRIES = 100
@@ -273,6 +273,9 @@ def import_entries(items):
                 raise ValueError('Invalid structure source')
             source = {'kind': source['kind'], 'name': text(source['name'], 120, 'Source')}
             originals = decode_originals(item.get('originals', {}))
+            if set(originals) != set(item.get('originals', {})):
+                raise ValueError('Artwork original is corrupt or unreadable; nothing was imported')
+            _check_originals(spec, originals)
         except ValueError as error:
             raise ValueError(f'Archive entry {number}: {error}') from error
         data = json.dumps(spec, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()
@@ -285,6 +288,13 @@ def import_entries(items):
         for spec, tags, source, size, originals in planned:
             key = identity(spec, tags)
             if key in known:
+                if known[key] is not None:
+                    # A matching entry is only a successful transfer if its
+                    # saved sources still exist; do not silently skip damage.
+                    try:
+                        read_portable(known[key]['id'])
+                    except (OSError, ValueError) as error:
+                        raise ValueError(f"Existing library structure {spec['name']}: {error}. Nothing was imported.") from error
                 skipped.append(spec['name'])
                 continue
             known[key] = None
@@ -368,14 +378,66 @@ def adopt_originals(identifier, project):
     """
     with LOCK:
         source = folder(identifier)
-        payload = {child.name: read_bytes(child, ORIGINAL_STORED_BYTES) for child in sorted(source.iterdir())
-                   if ORIGINAL_NAME.fullmatch(child.name)}
+        result = read(identifier)
+        payload = _read_required_originals(result['structure'], source)
+        destination = Path(project) / 'map_documents'
+        existing = {name: read_bytes(destination / name, ORIGINAL_STORED_BYTES)
+                    if (destination / name).exists() else data for name, data in payload.items()}
+        _check_originals(result['structure'], existing)
     return {'copied': adopt(payload, project)}
 
 
 def originals_of(identifier):
     """A library structure's originals as data URLs, for a portable archive."""
+    return read_portable(identifier)['originals']
+
+
+def _check_originals(spec, payload):
+    """Every referenced source must arrive intact, at its declared resolution."""
+    references = {}
+    for asset in spec['assets']:
+        reference = asset.get('original')
+        if reference:
+            name, side = reference['file'], reference['side']
+            if name in references and references[name] != side:
+                raise ValueError('Artwork original resolution references disagree')
+            references[name] = side
+    if set(references) != set(payload):
+        raise ValueError('Artwork original is missing or unreferenced; portable structures must carry every original')
+    for name, side in references.items():
+        data = _verified_original(payload[name], name)
+        try:
+            if data is None:
+                raise ValueError('Artwork original checksum or PNG is corrupt')
+            with Image.open(io.BytesIO(data)) as image:
+                if getattr(image, 'n_frames', 1) != 1:
+                    raise ValueError('Artwork original must be a single PNG image')
+                if image.size != (side, side):
+                    raise ValueError('Artwork original resolution does not match its reference')
+                image.load()
+        except (OSError, SyntaxError, Image.DecompressionBombError) as error:
+            raise ValueError('Artwork original PNG is corrupt or unreadable') from error
+
+
+def read_portable(identifier):
+    """One locked snapshot of the structure and its exact original bytes."""
+    import base64
     with LOCK:
+        result = read(identifier)
         source = folder(identifier)
-        return encode_originals(source, [child.name for child in sorted(source.iterdir())
-                                         if ORIGINAL_NAME.fullmatch(child.name)])
+        payload = _read_required_originals(result['structure'], source)
+        result['originals'] = {name: 'data:image/png;base64,' + base64.b64encode(data).decode('ascii')
+                               for name, data in sorted(payload.items())}
+        return result
+
+
+def _read_required_originals(spec, source):
+    payload = {}
+    expected = {asset['original']['file'] for asset in spec['assets'] if asset.get('original')}
+    for name in expected:
+        try:
+            payload[name] = read_bytes(source / name, ORIGINAL_STORED_BYTES)
+        except (OSError, ValueError) as error:
+            raise ValueError('Artwork original is missing or unreadable; its source cannot be preserved') from error
+    _check_originals(spec, payload)
+    return payload

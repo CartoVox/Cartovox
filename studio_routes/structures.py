@@ -21,7 +21,7 @@ def get_structures(query: QueryParams) -> RouteResponse:
     identifier = (query.get('id') or [''])[0]
     if identifier and (query.get('originals') or [''])[0] == '1':
         # For a portable archive: the entry with its artwork's originals.
-        return response(lambda: JsonResponse({**library.read(identifier), 'originals': library.originals_of(identifier)}))
+        return response(lambda: JsonResponse(library.read_portable(identifier)))
     return response(lambda: JsonResponse(library.read(identifier) if identifier else library.listing()))
 
 

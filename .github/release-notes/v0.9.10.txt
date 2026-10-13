@@ -85,6 +85,12 @@ This note grows as the work lands.
 
 ## Authoring
 
+- **Single structure files carry original artwork.** Export a saved structure
+  and its stored high-resolution images travel with it. Load that file directly
+  into another map, or import it into the structure library. Transfers verify
+  original bytes and refuse missing or corrupt sources before placement.
+  Structures without originals keep their existing file format; transfer-size
+  limits still apply.
 - **More naming inspirations in Tongues and Create.** Choose
   **Malay-inspired**, **Filipino / Tagalog-inspired**, **Thai-inspired**,
   **Playful invented** or **Eldritch invented** styles. Blend them into your
@@ -259,3 +265,5 @@ local authoring checks; full release and native installer gates remain open.
 
 The sixth batch's theme previews passed 132 source checks and three real
 browser layouts, including system/custom palettes and unchanged saved maps.
+Portable structures passed 119 source checks and 15 browser journeys across
+three layouts, including exact stored-original transfers and explicit refusals.

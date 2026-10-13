@@ -3455,10 +3455,22 @@
       const owns = () => alive && ticket === structureLoad && owner === state.activeWorldId && appearance === studio.appearance;
       try {
         structureStatus('Reading structure…');
-        if (file.size > structureTools.FILE_BYTES) throw Error('Choose a structure file smaller than 16 MiB.');
-        const value = structureTools.validate(JSON.parse(await file.text()), studio.catalog);
+        if (file.size > structureTools.PORTABLE_FILE_BYTES) throw Error('This structure file exceeds the portable artwork budget.');
+        const portable = structureTools.decodePortable(JSON.parse(await file.text()), studio.catalog);
+        const value = portable.structure;
         await artTools.verifyImages(value.assets);
+        await structureTools.verifyPortableOriginals(portable);
         if (!owns()) return;
+        if (Object.keys(portable.originals).length) {
+          const retained = await artTools.keepOriginals(request, owner, value.assets, portable.originals);
+          if (retained.dropped) throw Error('Artwork originals could not be kept in this map. The structure was not loaded.');
+          if (!owns()) return;
+          const savedOriginals = await artTools.readOriginals(request, owner, value.assets);
+          if (Object.entries(portable.originals).some(([name,data]) => savedOriginals[name] !== data)) {
+            throw Error('Artwork originals were not preserved intact in this map. The structure was not loaded.');
+          }
+          if (!owns()) return;
+        }
         structure = value; structureSource = null;
         structureStatus();
       } catch (error) {

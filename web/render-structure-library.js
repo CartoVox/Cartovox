@@ -188,7 +188,21 @@
         onLoad(value,entry);status(`Loaded ${value.name}. Place on canvas or Place at center above; copies stay linked to this saved structure while Keep copies linked is ticked.`);
       },node('btn-library-load')));
       listen('btn-library-export-all','click',exportAll);listen('structure-library-import','change',importFile);
-      listen('btn-library-export','click',()=>run(async()=>{const entry=current();if(!entry)return;const value=await read(entry);if(alive){download(value);status(`Exported ${value.name} as a portable structure file.`);}},node('btn-library-export')));
+      listen('btn-library-export','click',()=>run(async()=>{
+        const entry=current();if(!entry)return;
+        const result=await json(`/api/structure-library?id=${encodeURIComponent(entry.id)}&originals=1`);
+        if(!alive)return;
+        if(Object.keys(result.originals||{}).length){
+          const archived={structure:result.structure,tags:result.entry.tags,source:result.entry.source,originals:result.originals};
+          const portable={format:ARCHIVE,version:1,entries:[archived]};
+          tools().decodePortable(portable,catalog());
+          saveFile(`${result.structure.name.replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,60)||'atlas'}.structure-library.json`,portable);
+          status(`Exported ${result.structure.name} with its artwork originals. Load this file above or import it into another structure library.`);
+        }else{
+          const value=tools().validate(result.structure,catalog());await images().verifyImages(value.assets);
+          if(alive){download(value);status(`Exported ${value.name} as a portable structure file.`);}
+        }
+      },node('btn-library-export')));
       for(const action of ['metadata','trash','restore','delete'])listen('btn-library-'+action,'click',()=>mutate(action));
       listen('btn-library-replace','click',replace);
       listen('btn-library-update-copies','click',()=>{const entry=current();if(entry)onReplaced(entry);});
