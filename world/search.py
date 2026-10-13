@@ -293,6 +293,8 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
               "planet_profile": planet_profile, "tectonic_intent": tectonic_intent}
     brief = normalize_brief(raw_brief)
     archetype, compiled = compiled_overrides(inputs)
+    from .composition import compose
+    effective_cfg = compose(brief, planet_profile, expert_overrides)["config"]
     intent = intent_as_built(tectonic_intent)
     stamp = inputs_hash(inputs)
     # The climates the author placed are applied to every card, as the build
@@ -306,7 +308,7 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
     rng = np.random.default_rng(int(search_seed))
     seeds = [int(value) for value in rng.integers(1, 2_147_483_647, size=budget)]
     taste = normalize_taste_profile(taste_profile)
-    plan = describe_brief_contract(brief, planet_profile)
+    plan = describe_brief_contract(brief, planet_profile, effective_config=effective_cfg)
     # The reading the author sees on Describe: the same brief, Advanced
     # settings and planet, so a cue the author applied is not counted again.
     reading = read_thesis(brief.get("thesis"), raw_brief,
@@ -341,7 +343,7 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
         candidate["search_seed"] = int(search_seed)
         candidate["inputs_hash"] = stamp
         candidate["contract"] = evaluate_brief_contract(brief, candidate["metrics"],
-                                                        planet_profile)
+                                                        planet_profile, effective_config=effective_cfg)
         candidate["contract"]["unapplied_cue_count"] = reading["conflict_count"]
         candidate["story_affordances"] = story_affordances(
             candidate["metrics"], archetype, brief.get("avoid"))
@@ -421,7 +423,7 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
     zones = zone_plan(brief)
     intent = intent_as_built(tectonic_intent)
     taste = normalize_taste_profile(taste_profile)
-    plan = describe_brief_contract(brief, planet_profile)
+    plan = describe_brief_contract(brief, planet_profile, effective_config=cfg)
     reading = read_thesis(brief.get("thesis"), raw_brief,
                           settings=inputs["overrides"], planet_profile=planet_profile)
     plan["unapplied_cue_count"] = reading["conflict_count"]
@@ -479,7 +481,8 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
                          variation_kind="neighbour", variation_overrides=changes,
                          search_seed=parent_seed, inputs_hash=stamp,
                          parent_distance=shape_distance(parent, candidate))
-        candidate["contract"] = evaluate_brief_contract(brief, candidate["metrics"], planet_profile)
+        candidate["contract"] = evaluate_brief_contract(brief, candidate["metrics"], planet_profile,
+                                                        effective_config=cfg)
         candidate["contract"]["unapplied_cue_count"] = reading["conflict_count"]
         candidate["story_affordances"] = story_affordances(candidate["metrics"], archetype, brief.get("avoid"))
         candidate["taste"] = assess_candidate_taste(candidate, taste)

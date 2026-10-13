@@ -167,14 +167,20 @@ def saved_metrics(world_dir: str) -> Optional[Dict[str, Any]]:
             _METRICS_CACHE.move_to_end(key)
             return dict(cached)
     saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    if not isinstance(saved, Mapping):
+        return None
     try:
         radius_km = float(saved.get("radius_km") or CONFIG.radius_km)
         with np.load(archive, allow_pickle=False) as fields:
             elevation = np.asarray(fields["elevation"], dtype=np.float64)
-            land = np.asarray(fields["land"], dtype=bool)
+            raw_land = fields["land"]
+            if not np.isin(raw_land, (0, 1)).all():
+                return None
+            land = np.asarray(raw_land, dtype=bool)
     except (OSError, KeyError, ValueError, TypeError):
         return None
-    if elevation.ndim != 2 or elevation.shape != land.shape or not radius_km > 0:
+    if (elevation.ndim != 2 or elevation.shape != land.shape or min(elevation.shape) < 1
+            or not math.isfinite(radius_km) or not radius_km > 0):
         return None
     height, width = elevation.shape
     metrics = structural_metrics(Grid(int(width), int(height), radius_km), land, elevation)
@@ -188,6 +194,8 @@ def saved_metrics(world_dir: str) -> Optional[Dict[str, Any]]:
 
 def _actual(check: Mapping[str, Any]) -> str:
     """What a check measured, in the words the World panel prints."""
+    if check.get("not_applicable"):
+        return "not applicable"
     value = check.get("value")
     if not isinstance(value, (int, float)) or isinstance(value, bool):
         return "not measured"
@@ -207,6 +215,8 @@ def _shaped_by_the_brief(world_dir: str) -> bool:
     """
     from .manifest import read_json
     saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    if not isinstance(saved, Mapping):
+        return False
     return not (saved.get("terrain_heightmap_path")
                 or saved.get("geologic_foundation_path"))
 
@@ -220,7 +230,8 @@ def saved_checks(world_dir: str, brief: Optional[Mapping[str, Any]],
     or more, the count the World panel shows, so the two never disagree.
     """
     from .brief import normalize_brief
-    from .metrics import evaluate_brief_contract
+    from .metrics import (evaluate_brief_contract, observed_no_ocean_band,
+                          topology_check_specs, LEFT_OUT_WITHOUT_OCEAN, LEFT_OUT_REASONS)
     if not isinstance(brief, Mapping) or not brief or not _shaped_by_the_brief(world_dir):
         return None
     metrics = saved_metrics(world_dir)
@@ -229,6 +240,8 @@ def saved_checks(world_dir: str, brief: Optional[Mapping[str, Any]],
     if continent_count is not None:
         metrics["major_continent_count"] = int(continent_count)
     normalised = normalize_brief(dict(brief))
+    from .manifest import read_json
+    saved_config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     # Each placed climate's share of its zone, on the saved world's own
     # climate, as its card measured it on the card's.
     from .climate_zones import saved_zone_metrics
@@ -237,10 +250,35 @@ def saved_checks(world_dir: str, brief: Optional[Mapping[str, Any]],
     # asked of the saved world too.
     card = ((read(world_dir) or {}).get("contract") or {})
     profile = card.get("planet_profile")
+    profile = profile if isinstance(profile, str) else None
     contract = evaluate_brief_contract(normalised, metrics,
-                                       profile if isinstance(profile, str) else None)
-    return [{**check, "actual": _actual(check), "basis": "saved_simulation"}
-            for check in contract["checks"] if check.get("scored", True)]
+                                       profile if isinstance(profile, str) else None,
+                                       effective_config=saved_config,
+                                       measured_applicability=True)
+    checks = [{**check, "actual": _actual(check), "basis": "saved_simulation"}
+              for check in contract["checks"] if check.get("scored", True)]
+    band = observed_no_ocean_band(metrics, saved_config)
+    if band:
+        # Old cards promised rows that today's no-ocean contract omits. Only
+        # recognized topology rows earn N/A, from actual saved land evidence;
+        # author rules and unknown/missing measurements keep their meaning.
+        archetype = normalised["topology"]["archetype"]
+        specs = {row["id"]: row for row in topology_check_specs(archetype, profile)}
+        # A retained planet row with a missing observation is still retained,
+        # even when its scoring is unavailable. It cannot become a dropped
+        # land-shape row just because both rows measure the same metric.
+        kept = {check["id"] for check in contract["checks"]}
+        for card_check in card.get("checks") or []:
+            if not isinstance(card_check, Mapping):
+                continue
+            spec = specs.get(card_check.get("id"))
+            if (spec and spec["id"] not in kept
+                    and spec["metric"] in LEFT_OUT_WITHOUT_OCEAN[band]):
+                checks.append({**spec, "actual": "not applicable", "passed": None,
+                               "scored": False, "not_applicable": True,
+                               "reason": LEFT_OUT_REASONS[band], "basis": "saved_simulation"})
+                kept.add(spec["id"])
+    return checks
 
 
 def promise_report(record: Optional[Mapping[str, Any]],
@@ -259,6 +297,7 @@ def promise_report(record: Optional[Mapping[str, Any]],
         if card.get("scored") is False:
             continue
         answer = by_id.get(card.get("id"))
+        not_applicable = bool(answer and answer.get("not_applicable"))
         rows.append({
             "id": card.get("id"),
             "label": card.get("label"),
@@ -267,8 +306,9 @@ def promise_report(record: Optional[Mapping[str, Any]],
             "card_passed": card.get("passed"),
             "saved": _actual(answer) if answer else None,
             "saved_passed": answer.get("passed") if answer else None,
-            "held": bool(answer and card.get("passed") and answer.get("passed")),
-            "changed": bool(answer) and bool(card.get("passed")) != bool(answer.get("passed")),
+            "not_applicable": not_applicable,
+            "held": bool(not not_applicable and answer and card.get("passed") and answer.get("passed")),
+            "changed": bool(not not_applicable and answer) and bool(card.get("passed")) != bool(answer.get("passed")),
         })
     return {
         "seed": record.get("seed"),
@@ -278,6 +318,7 @@ def promise_report(record: Optional[Mapping[str, Any]],
         "inputs_match": bool(record.get("inputs_match")),
         "checks": rows,
         "held": sum(1 for row in rows if row["held"]),
-        "promised": sum(1 for row in rows if row["card_passed"]),
+        "promised": sum(1 for row in rows if row["card_passed"] and not row["not_applicable"]),
+        "not_applicable": sum(1 for row in rows if row["not_applicable"]),
         "changed": sum(1 for row in rows if row["changed"]),
     }

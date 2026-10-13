@@ -174,6 +174,7 @@ def post_preview(body: Body, _params: Mapping[str, str],
     brief = inputs["brief"]
     if brief:
         from world.climate_zones import zone_plan
+        from world.composition import compose
         preset, overrides = compiled_overrides(inputs)
         normalised = normalize_brief(brief)
         # Placed climates are applied and measured here as on the cards.
@@ -184,7 +185,8 @@ def post_preview(body: Body, _params: Mapping[str, str],
                                    climate_zones=zones["applied"],
                                    measured_zones=zones["measured"])
         preview["contract"] = evaluate_brief_contract(
-            normalised, preview["metrics"], inputs["planet_profile"])
+            normalised, preview["metrics"], inputs["planet_profile"],
+            effective_config=compose(normalised, inputs["planet_profile"], inputs["overrides"])["config"])
         preview["story_affordances"] = story_affordances(
             preview["metrics"], preset, normalised.get("avoid"))
         preview["brief_messages"] = validate_brief(brief)

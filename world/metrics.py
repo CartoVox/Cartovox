@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Mapping, Tuple
 
 import numpy as np
 from PIL import Image
@@ -522,12 +522,48 @@ NO_OCEAN_WORLD = {
 }
 
 
-def no_ocean_band(brief: Any) -> str | None:
+def _land_target(config: Any) -> float | None:
+    value = (config.get("target_land_fraction") if isinstance(config, Mapping)
+             else getattr(config, "target_land_fraction", None))
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if math.isfinite(value) and 0 <= value <= 1 else None
+
+
+def no_ocean_band(brief: Any, effective_config: Any = None) -> str | None:
     """The brief's Land coverage band when it leaves no world ocean, else None."""
     from .brief import _land_band
+    if effective_config is not None:
+        from .tectonics import DRY_WORLD_LAND_FRACTION
+        value = _land_target(effective_config)
+        if value is None:
+            return None
+        return "dry" if value >= DRY_WORLD_LAND_FRACTION else "inland" if value >= .86 else None
     topology = (brief or {}).get("topology") if isinstance(brief, dict) else None
     band = _land_band((topology or {}).get("land_fraction"))
     return band if band in NO_OCEAN_BANDS else None
+
+
+def observed_no_ocean_band(metrics: Mapping[str, Any], effective_config: Any = None) -> str | None:
+    """Use saved land evidence, never the requested land share, for applicability.
+
+    All saved land proves no sea. Inland applicability requires the generated
+    world's recorded inland target plus compatible actual observations. High
+    land coverage alone is not a hydrological classification of its water.
+    """
+    fraction = metrics.get("land_fraction")
+    if (isinstance(fraction, bool) or not isinstance(fraction, (int, float))
+            or not math.isfinite(fraction) or not 0 <= fraction <= 1. + 1e-12):
+        return None
+    if fraction >= 1.0 - 1e-12:
+        return "dry"
+    largest = metrics.get("largest_land_share")
+    if (no_ocean_band({}, effective_config) == "inland"
+            and fraction >= .86 and metrics.get("major_continent_count") == 1
+            and not isinstance(largest, bool) and isinstance(largest, (int, float))
+            and math.isfinite(largest) and .98 <= largest <= 1. + 1e-12):
+        return "inland"
+    return None
 
 
 def ruled_out_without_ocean(rule: Any, mode: str, band: str | None) -> bool:
@@ -995,7 +1031,8 @@ def _left_out(archetype: str, no_ocean: str | None,
 
 
 def describe_brief_contract(brief: Dict[str, Any],
-                            planet_profile: str | None = None) -> Dict[str, Any]:
+                            planet_profile: str | None = None, *,
+                            effective_config: Any = None) -> Dict[str, Any]:
     """The checks a search will make, before any world is measured.
 
     ``planet_profile`` is the planet the author chose; its own checks join
@@ -1004,7 +1041,7 @@ def describe_brief_contract(brief: Dict[str, Any],
     and ``left_out`` says which and why.
     """
     archetype = (brief.get("topology") or {}).get("archetype", "balanced")
-    no_ocean = no_ocean_band(brief)
+    no_ocean = no_ocean_band(brief, effective_config)
     authored_count = _authored_continent_count(brief)
     topology = _topology_checks(archetype, authored_count=authored_count,
                                 planet_profile=_profile(planet_profile),
@@ -1049,7 +1086,9 @@ def saved_continent_checks(brief: Dict[str, Any], count: int) -> List[Dict[str, 
 
 
 def evaluate_brief_contract(brief: Dict[str, Any], metrics: Dict[str, Any],
-                            planet_profile: str | None = None) -> Dict[str, Any]:
+                            planet_profile: str | None = None, *,
+                            effective_config: Any = None,
+                            measured_applicability: bool = False) -> Dict[str, Any]:
     """Combine the archetype promise with measurable author constraints.
 
     ``planet_profile`` is the planet the author chose. The search, the
@@ -1058,7 +1097,8 @@ def evaluate_brief_contract(brief: Dict[str, Any], metrics: Dict[str, Any],
     """
     archetype = (brief.get("topology") or {}).get("archetype", "balanced")
     profile = _profile(planet_profile)
-    no_ocean = no_ocean_band(brief)
+    no_ocean = (observed_no_ocean_band(metrics, effective_config) if measured_applicability
+                else no_ocean_band(brief, effective_config))
     authored_count = _authored_continent_count(brief)
     checks = _topology_checks(archetype, metrics, authored_count=authored_count,
                               planet_profile=profile, no_ocean=no_ocean)

@@ -85,6 +85,11 @@ This note grows as the work lands.
 
 ## Authoring
 
+- **No-ocean checks follow Advanced land coverage.** With Land set to
+  **From the world**, dry and inland targets now get the appropriate checks
+  throughout Describe, Choose and preview. Older dropped card checks show
+  **Not applicable** when saved evidence supports it. Your explicit rules
+  and applicable planet checks remain; missing evidence stays unmeasured.
 - **Saved artwork styles keep Line ends and Corners.** Copy and save the
   complete line settings, then preview and apply them to other artwork.
   Reload, undo and portable export/import retain the choices. Older style

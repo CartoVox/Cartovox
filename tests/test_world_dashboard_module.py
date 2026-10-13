@@ -90,6 +90,23 @@ def test_saved_story_mismatch_is_visible_beside_the_thesis():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_legacy_no_ocean_row_is_na_without_becoming_a_pass_or_mismatch():
+    result = _run("""
+      const controller=worldDashboard.create({document,state:{activeWorldId:'old'},escapeHtml});
+      controller.init();controller.render({name:'Dry world',manifest:{},summary:{},preview:{},stats:{},
+        story_checks:[{id:'old',label:'Major continent variety',passed:null,not_applicable:true,
+          actual:'not applicable',reason:'No world ocean: actual saved land.',target:'3 to 7'}],
+        candidate_promise:{inputs_match:true,checks:[{id:'old',card_passed:true,
+          saved_passed:null,not_applicable:true,held:false,changed:false}]}});
+      process.stdout.write(JSON.stringify({html:dashboard.innerHTML}));
+    """)
+    html = result['html']
+    assert 'Not applicable:' in html and 'actual saved land' in html
+    assert 'Saved-world mismatch' not in html and 'Saved-world check' not in html
+    assert 'Chosen card:' not in html and 'not measured' not in html
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_a_world_built_from_a_card_says_which_of_its_promises_held():
     result = _run("""
       const controller=worldDashboard.create({document,state:{activeWorldId:'world_1'},escapeHtml});

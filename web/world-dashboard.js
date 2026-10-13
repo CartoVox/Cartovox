@@ -395,6 +395,10 @@
             const measured = check.actual || savedCount(check);
             const label = check.label && !String(measured).includes(check.label)
               ? `${escapeHtml(check.label)} — ` : '';
+            if (check.not_applicable) {
+              return `<li class="not-applicable"><strong>Not applicable:</strong>
+                ${label}${escapeHtml(check.reason || measured)}</li>`;
+            }
             return `<li class="${check.passed ? 'pass' : 'miss'}"><strong>${check.passed ? 'Saved-world check' : 'Saved-world mismatch'}:</strong>
               ${label}${escapeHtml(measured)}; wanted ${escapeHtml(check.target)}.${
               card?.changed ? ` On the card: ${escapeHtml(card.on_card)}.` : ''}</li>`;
