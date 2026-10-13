@@ -3,3 +3,31 @@ CartoVox Delta V9 — in development
 Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
+
+## Maps
+
+- **Fixed: a child map's hex map now has the rivers its map shows.** An
+  illustrated hex map of a refined child map read only the world's own,
+  coarser rivers, so a region whose rivers come from its refinement could
+  come out with none at all. Choose the child map under Region and its hex
+  map now draws the child map's own rivers, running where they run on that
+  map, widening downstream and ending at the sea or a lake. A hex cannot show
+  a brook that starts and ends inside it, so the largest channels are kept,
+  about a fifth of the land's hexes at most. A child map that is not refined
+  draws the world's rivers, as its map does.
+- **Fixed: every continent and island keeps its rivers on a hex map of the
+  whole world.** The hex map keeps a share of the land for rivers, and the
+  world's largest rivers used to take all of it, so a smaller continent whose
+  rivers the map draws could have none on its hexes. Each landmass now has
+  its own share and keeps its largest rivers. A hex map of a region with one
+  landmass is unchanged.
+- **Towns on a refined child map's hex map stand where that map puts them**,
+  on the refined ground, rather than in the middle of the world's cell.
+- **New: Pins on the illustrated hex map.** Your landmarks, hotspots and the
+  pins you placed on a child map (and on the child maps it was opened from),
+  with the active volcanoes and hot springs the map shows, are marked on the
+  hex map where they stand, each named above its pin. Turn off **Pins** in
+  the hex map setup to leave them out, or **Pin names** to keep the pins
+  without their names. The picture's grid information lists each pin with
+  its hex number, and the hex maps in Universal VTT, Foundry and Atlas VTT
+  bundles show the pins too.

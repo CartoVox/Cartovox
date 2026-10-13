@@ -14,8 +14,15 @@ hexcrawl's own reading (its commonest biome, whether it is mostly land),
 folded onto a short list of hex terrains, with relief deciding hills and
 mountains. Rivers are the world's own river graph (``hydrology_graph.json``)
 laid onto the hex grid, so a river on the hex map runs where it runs on every
-other map. Textures and stamp positions are seeded per hex from the world's
-seed, so the same world, region and size always paint the same picture.
+other map. A child map refined on its own ground (world/regional_refinement.py)
+draws its own, finer rivers, so its hex map takes them from the refinement
+instead, as its map does. Textures and stamp positions are seeded per hex from
+the world's seed, so the same world, region and size always paint the same
+picture.
+
+With ``pins`` the places the author sees as pins on that map are marked too:
+their own landmarks and hotspots, the pins of a child map and of the child
+maps it was opened from, and the volcanoes and springs the map shows.
 
 Colours are painted for the Illustrated look and carried to the world's own
 map look (``map_illustration.look_mover``), the sea taken straight from the
@@ -34,7 +41,7 @@ import json
 import math
 import os
 from collections import deque
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -79,8 +86,21 @@ FARM_POTENTIAL = 0.02
 #: kept, by discharge, until they reach it; every kept river keeps its whole
 #: course to the sea.
 RIVER_SHARE = 0.09
+#: A refined child map's network is far denser than the world's graph (a
+#: channel every few kilometres), so on it the largest channels are kept, by
+#: the catchment through each hex, until they cover this share of its land.
+FINE_RIVER_SHARE = 0.2
 #: Rivers at least this many hexes long are drawn.
 MIN_RIVER_HEXES = 2
+
+#: The map's point features drawn as pins, as the map's own layers draw them:
+#: the author's landmarks and imported notes, hotspots, and the landmarks the
+#: map shows from the start. Settlements and places of power are already the
+#: hex map's own icons.
+PIN_CATEGORIES = {"story_pins": "pin", "imported_notes": "pin", "hotspots": "hotspot",
+                  "active_volcanoes": "landmark", "hot_springs": "landmark"}
+PIN_COLOURS = {"pin": "#ef886f", "hotspot": "#f2c14e"}
+PIN_INK = (24, 20, 16)
 
 #: Ink is drawn twice the size and reduced, in tiles this many pixels a side,
 #: so no mask the size of a 16K picture is ever held.
@@ -278,11 +298,15 @@ def _local_range(elevation: np.ndarray) -> np.ndarray:
 class Reading:
     """The hexcrawl sheet with what painting needs on top of it."""
 
-    def __init__(self, world_dir: str, size_km: float, bounds: Any = None):
+    def __init__(self, world_dir: str, size_km: float, bounds: Any = None, project_id: str = ""):
         from .biomes import BIOMES
         from .manifest import read_json
 
         self.world_dir = world_dir
+        # A child map's hex map reads what its map draws: its own pins, and
+        # the rivers of its refinement when it has a fresh one.
+        self.project, self.projects, self.refined = child_map(world_dir, project_id) \
+            if project_id else (None, {}, None)
         self.sheet = hexcrawl.build(world_dir, size_km, bounds)
         sheet = self.sheet
         self.size_km = float(size_km)
@@ -376,12 +400,18 @@ class Reading:
 
         found: Dict[Tuple[int, int], Dict[str, Any]] = {}
         rows = []
+        # On a refined child map a town stands where the refined ground put
+        # it, inside its own world cell, as the child map draws it.
+        sites = ((self.project.get("refinement") or {}).get("settlements") or {}) \
+            if self.refined is not None else {}
         for entry in build_gazetteer_index(self.world_dir)["entries"]:
             if entry.get("kind") != "cities" or entry.get("lat") is None:
                 continue
             rank = int(entry.get("rank", 2))
-            rows.append((rank, entry["name"], float(entry["lat"]), float(entry["lon"]),
-                         ("capital", "city", "town")[min(max(rank, 0), 2)]))
+            site = sites.get(str(entry.get("id", "")).split(":", 1)[-1])
+            lat, lon = ((float(site["lat"]), float(site["lon"])) if isinstance(site, Mapping)
+                        and site.get("lat") is not None else (float(entry["lat"]), float(entry["lon"])))
+            rows.append((rank, entry["name"], lat, lon, ("capital", "city", "town")[min(max(rank, 0), 2)]))
         # A place of power on land stands as a tower: the fantasy map's way of
         # marking somewhere that is not a town but must not be missed.
         for power in self.summary.get("places_of_power") or []:
@@ -447,7 +477,15 @@ class Reading:
         Each is ``{"hexes": [(column, row), ...], "flow": [...]}`` running
         downstream, every hex next to the one before. Where a tributary joins,
         its path ends in the hex of the river it joins, so the two meet.
+
+        A refined child map's rivers are its refinement's own channels, as
+        its map draws them; anywhere else they are the world's river graph.
         """
+        segments = self._refined_segments() if self.refined is not None else self._graph_segments()
+        return self._courses(segments) if segments else []
+
+    def _graph_segments(self) -> List[Tuple[List[Optional[Tuple[int, int]]], float]]:
+        """The world's chosen reaches as hex paths, each with its discharge."""
         from .manifest import read_json
 
         graph = read_json(os.path.join(self.world_dir, "hydrology_graph.json"), {}) or {}
@@ -476,28 +514,48 @@ class Reading:
         paths = {}
         for rid, reach in by_id.items():
             paths[rid] = path_of(reach)
-        land_hexes = int((self.land & self.present).sum())
-        budget = max(4, int(land_hexes * RIVER_SHARE))
-        chosen, covered = set(), set()
+        # Each landmass has its own share, so a world's largest rivers do not
+        # use up the share of every other continent and island: a landmass
+        # whose rivers the map draws keeps its largest on the hex map too.
+        # With one landmass this is the one share of the whole sheet.
+        landmass, sizes = self._landmasses()
+        main = max(sizes, key=lambda key: (sizes[key], -key)) if sizes else -1
+        budgets = {key: max(4, int(size * RIVER_SHARE)) for key, size in sizes.items()} or {-1: 4}
+        covered: Dict[int, set] = {key: set() for key in budgets}
+
+        def home(rid):
+            """The landmass a reach drains, by its first hex on land (or on
+            its way down to the sea)."""
+            seen, walk = set(), rid
+            while walk is not None and walk in by_id and walk not in seen:
+                seen.add(walk)
+                for key in paths[walk]:
+                    if key is not None and key in landmass:
+                        return landmass[key]
+                nxt = int(by_id[walk].get("downstream_reach", -1))
+                walk = nxt if nxt >= 0 else None
+            return main
+
+        chosen = set()
         for rid in sorted(by_id, key=lambda i: (-float(by_id[i].get("mean_discharge_m3s") or 0.0), i)):
-            if len(covered) >= budget:
-                break
             hexes = {key for key in paths[rid] if key is not None}
             if not hexes:
+                continue
+            group = home(rid)
+            if len(covered[group]) >= budgets[group]:
                 continue
             # A river keeps its whole course to the sea: its downstream reaches
             # come with it.
             walk = rid
             while walk is not None and walk not in chosen and walk in by_id:
                 chosen.add(walk)
-                covered.update(key for key in paths[walk] if key is not None)
+                for key in paths[walk]:
+                    if key is not None:
+                        covered[landmass.get(key, group)].add(key)
                 nxt = int(by_id[walk].get("downstream_reach", -1))
                 walk = nxt if nxt >= 0 else None
 
-        # Hex-level flow: each hex drains to one neighbour, the one its
-        # biggest river leaves by.
-        down: Dict[Tuple[int, int], Tuple[Tuple[int, int], float]] = {}
-        flow: Dict[Tuple[int, int], float] = {}
+        segments = []
         for rid in chosen:
             q = float(by_id[rid].get("mean_discharge_m3s") or 0.0)
             path = paths[rid]
@@ -505,6 +563,91 @@ class Reading:
             nxt = int(by_id[rid].get("downstream_reach", -1))
             if nxt in chosen and paths.get(nxt):
                 path = path + [paths[nxt][0]]
+            segments.append((path, q))
+        return segments
+
+    def _landmasses(self) -> Tuple[Dict[Tuple[int, int], int], Dict[int, int]]:
+        """Each land hex's landmass (hexes joined edge to edge), and each
+        landmass's size in hexes."""
+        landmass: Dict[Tuple[int, int], int] = {}
+        sizes: Dict[int, int] = {}
+        for row, column in zip(*np.nonzero(self.land & self.present)):
+            start = (int(column), int(row))
+            if start in landmass:
+                continue
+            label = len(sizes)
+            landmass[start] = label
+            sizes[label] = 1
+            queue = deque([start])
+            while queue:
+                column, row = queue.popleft()
+                for _d, nc, nr in neighbours(column, row):
+                    if (nc, nr) not in landmass and self.inside(nc, nr) and self.land[nr, nc]:
+                        landmass[(nc, nr)] = label
+                        sizes[label] += 1
+                        queue.append((nc, nr))
+        return landmass, sizes
+
+    def _refined_segments(self) -> List[Tuple[List[Optional[Tuple[int, int]]], float]]:
+        """A refined child map's channels as hex steps, each with its discharge.
+
+        Its map draws every channel of the refinement (``river_drawn``, or
+        ``is_river`` in an older archive), routed cell to cell by its own
+        receivers. A hex drains where the channel with the largest catchment
+        in it goes next: catchment only grows downstream, so that cell is the
+        last the river has in the hex and the hexes make a tree, however the
+        channel wanders along a hex edge. The largest channels are kept, by
+        that catchment, until they cover ``FINE_RIVER_SHARE`` of the land
+        hexes: a hex board cannot show the brooks inside one hex.
+        """
+        data = self.refined
+        drawn = data.get("river_drawn")
+        rivers = np.asarray(data["is_river"] if drawn is None else drawn, dtype=bool)
+        if "receiver" not in data or not rivers.any():
+            return []
+        rivers = rivers & np.asarray(data.get("land", rivers), dtype=bool)
+        height, width = rivers.shape
+        receiver = np.asarray(data["receiver"], dtype=np.int64).ravel()
+        drainage = np.asarray(data["drainage_km2"], dtype=float).ravel()
+        discharge = np.asarray(data.get("discharge_m3s", data["drainage_km2"]), dtype=float).ravel()
+        window, factor = data["window"], int(data["factor"])
+
+        def keys_of(flat):
+            rr, cc = flat // width, flat % width
+            lat = 90.0 - (window["row0"] + (rr + 0.5) / factor) * window["dlat"]
+            lon = -180.0 + (window["col0"] + (cc + 0.5) / factor) * window["dlon"]
+            inside = (lat <= self.north) & (lat >= self.south) & ((lon - self.west) % 360 <= self.east - self.west)
+            columns, rows = self.hex_of(lat, lon)
+            return [(int(c), int(r)) if ok and self.inside(int(c), int(r)) else None
+                    for ok, c, r in zip(inside, columns, rows)]
+
+        cells = np.flatnonzero(rivers.ravel())
+        # The last cell of the channel in each hex: its largest catchment.
+        last: Dict[Tuple[int, int], int] = {}
+        for key, cell in zip(keys_of(cells), cells.tolist()):
+            if key is not None and (key not in last or drainage[cell] > drainage[last[key]]):
+                last[key] = cell
+        if not last:
+            return []
+        land_hexes = int((self.land & self.present).sum())
+        budget = max(4, int(land_hexes * FINE_RIVER_SHARE))
+        # Largest first; a hex's onward hex holds more catchment, so it is
+        # always kept before the hex that drains into it.
+        ranked = sorted(last.items(), key=lambda item: (-drainage[item[1]], item[0]))
+        kept = sorted(ranked[:budget])
+        targets = np.array([receiver[cell] for _key, cell in kept], dtype=np.int64)
+        valid = (targets >= 0) & (targets < height * width)
+        onward = keys_of(np.where(valid, targets, 0))
+        return [([key, onward[i] if valid[i] else None], float(discharge[cell]))
+                for i, (key, cell) in enumerate(kept)]
+
+    def _courses(self, segments) -> List[Dict[str, Any]]:
+        """Hex paths with their flow, joined into rivers running downstream."""
+        # Hex-level flow: each hex drains to one neighbour, the one its
+        # biggest river leaves by.
+        down: Dict[Tuple[int, int], Tuple[Tuple[int, int], float]] = {}
+        flow: Dict[Tuple[int, int], float] = {}
+        for path, q in segments:
             previous = None
             for key in path:
                 if key is None:
@@ -598,6 +741,130 @@ class Reading:
                     river["hexes"].insert(0, best)
                     river["flow"].insert(0, best_flow)
         return out
+
+    # -- pins -------------------------------------------------------------
+
+    def pins(self) -> List[Dict[str, Any]]:
+        """The places the author sees as pins on this map, inside its hexes.
+
+        On a world map: the author's landmarks and imported notes, its
+        hotspots, and the volcanoes and springs the map shows from the start
+        (``PIN_CATEGORIES``). On a child map, as well: its own pins, the pins
+        of the child maps it was opened from, and its own hotspots. Each is
+        ``{"name", "lat", "lon", "kind", "colour", "column", "row"}``, north
+        to south.
+        """
+        rows = map_pins(self.world_dir, self.project["id"] if self.project is not None else None)
+        if self.project is not None:
+            from .regional_inheritance import inherited_annotations
+            inherited = inherited_annotations(self.project, self.projects)["parent_pins"]
+            for pin in list(inherited) + list(self.project.get("pins") or []):
+                rows.append((pin.get("title"), pin.get("lat"), pin.get("lon"), "pin",
+                             pin.get("colour") or PIN_COLOURS["pin"]))
+        out, seen = [], set()
+        for name, lat, lon, kind, colour in rows:
+            try:
+                lat, lon = float(lat), float(lon)
+            except (TypeError, ValueError):
+                continue
+            if not (self.south <= lat <= self.north and (lon - self.west) % 360 <= self.east - self.west):
+                continue
+            column, row = (int(v) for v in self.hex_of(lat, lon))
+            name = str(name or "").strip()
+            key = (name.lower(), round(lat, 3), round(lon, 3))
+            if not self.inside(column, row) or key in seen:
+                continue
+            seen.add(key)
+            out.append({"name": name, "lat": lat, "lon": lon, "kind": kind, "colour": _rgb(colour),
+                        "column": column, "row": row})
+        out.sort(key=lambda pin: (-pin["lat"], pin["lon"], pin["name"]))
+        return out
+
+
+def map_pins(world_dir: str, map_id: Optional[str] = None) -> List[Tuple[Any, Any, Any, str, Any]]:
+    """The world's pins in ``PIN_CATEGORIES``, as (name, lat, lon, kind, colour).
+
+    Read from the same saved files the map's lore layer reads them from
+    (``lore_map.build_lore_overlay``), but without that layer's upkeep of the
+    saved political maps: an export only reads. Hotspots are the world map's,
+    or with ``map_id`` that child map's and the world map's, as each map shows.
+    """
+    from . import annotations as anno
+    from .lore_map import CATEGORIES
+    from .manifest import read_json
+
+    colours = {row["id"]: row["colour"] for row in CATEGORIES}
+    rows = []
+
+    def add(name, lat, lon, category):
+        try:
+            lat, lon = anno.latitude(lat), anno.longitude(lon)
+        except (TypeError, ValueError):
+            return
+        rows.append((name, lat, lon, PIN_CATEGORIES[category], colours.get(category) or PIN_COLOURS["pin"]))
+
+    overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
+    for index, item in enumerate(overrides.get("custom_pois") or [] if isinstance(overrides, Mapping) else [], 1):
+        if isinstance(item, Mapping):
+            add(item.get("name") or f"Story pin {index}", item.get("lat"), item.get("lon"), "story_pins")
+    try:
+        from .geosites import world_geosites
+        sites = world_geosites(world_dir, write_cache=False).get("sites") or []
+    except (OSError, ValueError, KeyError, TypeError):
+        sites = []
+    for site in sites:
+        if not site.get("name"):
+            continue
+        if site.get("kind") == "geyser" or site.get("family") == "spring":
+            add(site["name"], site.get("lat"), site.get("lon"), "hot_springs")
+        elif site.get("family") == "volcano" and site.get("status") == "active":
+            add(site["name"], site.get("lat"), site.get("lon"), "active_volcanoes")
+    try:
+        from .lore_import import mapped_pages
+        for note in mapped_pages(world_dir)[0]:
+            add(note.get("name"), note.get("lat"), note.get("lon"), "imported_notes")
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    try:
+        from .world_hotspots import read_file
+        hotspots = read_file(world_dir).get("pins") or []
+    except (OSError, ValueError, KeyError):
+        hotspots = []
+    for pin in hotspots:
+        if not pin.get("map") or pin.get("map") == map_id:
+            add(pin.get("label"), pin.get("lat"), pin.get("lon"), "hotspots")
+    return rows
+
+
+def child_map(world_dir: str, project_id: str):
+    """A saved child map, every child map by id, and its refinement's arrays.
+
+    The arrays are None unless the child map has a fresh refinement; they are
+    simulated again (identically) when the cache was cleared, as opening the
+    child map does.
+    """
+    from .regional_projects import load_regional_projects
+    from .regional_refinement import _cached_arrays, is_fresh
+
+    data = load_regional_projects(world_dir, decorate=False)
+    projects = {row["id"]: row for row in data.get("projects") or []}
+    project = projects.get(str(project_id))
+    if project is None:
+        raise ValueError("That child map is no longer in this world; choose another region.")
+    arrays = None
+    if project.get("refinement") and is_fresh(world_dir, project, _projects=projects):
+        arrays = _cached_arrays(world_dir, project)
+    return project, projects, arrays
+
+
+def _rgb(colour: Any) -> Tuple[int, int, int]:
+    text = str(colour or "").strip().lstrip("#")
+    if len(text) == 3:
+        text = "".join(ch * 2 for ch in text)
+    try:
+        return tuple(int(text[i:i + 2], 16) for i in (0, 2, 4))
+    except ValueError:
+        return _rgb(PIN_COLOURS["pin"])
 
 
 # ---------------------------------------------------------------------------
@@ -1088,10 +1355,15 @@ def _spots(count: int, radius: float, rng: np.random.Generator, avoid: Sequence[
 
 def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int = DEFAULT_LONG_SIDE,
            stamp_style: str = "drawn", names: bool = True, borders: bool = False, numbers: bool = True,
-           compass: bool = True, map_style: Optional[str] = None, preview: bool = False,
+           compass: bool = True, pins: bool = False, pin_names: bool = True, project_id: str = "",
+           map_style: Optional[str] = None, preview: bool = False,
            reading: Optional[Reading] = None) -> Tuple[Image.Image, Dict[str, Any]]:
-    """Paint the hex map; returns the picture and what a VTT needs to know."""
-    read = reading or Reading(world_dir, size_km, bounds)
+    """Paint the hex map; returns the picture and what a VTT needs to know.
+
+    ``project_id`` reads the region as that child map (its refined rivers and
+    its pins); ``pins`` marks the map's pins, named when ``pin_names``.
+    """
+    read = reading or Reading(world_dir, size_km, bounds, project_id=project_id)
     shape = pixel_plan(read.columns, read.rows, PREVIEW_LONG_SIDE if preview else long_side,
                        minimum=2 if preview else MIN_HEX_PX)
     if not shape["ok"]:
@@ -1312,6 +1584,23 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
             if names:
                 label_rows.append((place, cx, cy + radius * 0.34))
 
+    # -- pins ---------------------------------------------------------------
+    # Each at its own place in its hex, as the map puts it, over the stamps.
+    marked = read.pins() if pins else []
+    pin_size = max(6 if preview else 12, int(round(hex_w * 0.42)))
+    markers: Dict[Tuple[int, int, int], Tuple[Image.Image, int, int]] = {}
+    pin_rows = []
+    for pin in marked:
+        x = margin + hex_w / 2.0 + ((pin["lon"] - read.west) % 360) * read.km_per_degree * read.squeeze \
+            / read.size_km * hex_w
+        y = margin + radius + (read.north - pin["lat"]) * read.km_per_degree / read.size_km * hex_w
+        if pin["colour"] not in markers:
+            markers[pin["colour"]] = _pin_marker(pin_size, pin["colour"])
+        sprite, ax, ay = markers[pin["colour"]]
+        _paste(image, sprite, round(x) - ax, round(y) - ay)
+        if pin_names and pin["name"]:
+            pin_rows.append((pin["name"], x, y))
+
     # -- lettering ----------------------------------------------------------
     draw = ImageDraw.Draw(image)
     if names and label_rows and radius >= 10:
@@ -1321,6 +1610,20 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
                          bold=place["kind"] == "capital")
             draw.text((x, y + 1), place["name"], font=font, fill=(34, 30, 24), anchor="ma",
                       stroke_width=max(1, int(hex_w * 0.02)), stroke_fill=(246, 240, 224))
+    if pin_rows and radius >= 10:
+        # Above the pin's head, or under its point at the top of the sheet,
+        # and moved in from the frame so no name is cut off.
+        font = _font(max(11.0, hex_w * 0.17))
+        stroke = max(1, int(hex_w * 0.02))
+        inner = margin * 0.45 + max(1, int(margin * 0.08)) + stroke + 2
+        for name, x, y in pin_rows:
+            above = y - pin_size - 2
+            box = draw.textbbox((0, 0), name, font=font, anchor="ls", stroke_width=stroke)
+            text_w, text_h = box[2] - box[0], box[3] - box[1]
+            ty = above if above - text_h >= inner else y + text_h + 3
+            tx = min(max(x, inner + text_w / 2.0), image.width - inner - text_w / 2.0)
+            draw.text((tx, ty), name, font=font, fill=PIN_INK, anchor="ms",
+                      stroke_width=stroke, stroke_fill=(246, 240, 224))
     if numbers and hex_w >= 44:
         font = _font(hex_w * 0.13)
         for cell in cells:
@@ -1344,7 +1647,46 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
                   stroke_fill=(246, 240, 224))
 
     meta = metadata(read, shape, plan)
+    # Written only when asked for, so a picture without them is the same bytes.
+    if read.project is not None:
+        meta["child_map"] = read.project.get("title") or ""
+        meta["rivers_from"] = "refined child map" if read.refined is not None else "world river graph"
+    if pins:
+        digits = len(cells[0]["hex"]) // 2 if cells else 2
+        meta["pins"] = [{"name": pin["name"], "kind": pin["kind"],
+                         "hex": f"{pin['column'] + 1:0{digits}d}{pin['row'] + 1:0{digits}d}"} for pin in marked]
     return image, meta
+
+
+def _pin_marker(size: int, colour: Tuple[int, int, int]) -> Tuple[Image.Image, int, int]:
+    """A map pin ``size`` tall in ``colour``, with its point as the anchor."""
+    ss = 4
+    head = size * ss * 0.34
+    pad = ss * 2
+    width = int(math.ceil(head * 2 + pad * 2))
+    height = int(math.ceil(size * ss + pad * 2))
+    image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    cx, cy, tip = width / 2.0, pad + head, pad + size * ss
+    edge = max(ss, head * 0.16)
+
+    def shape(inset, fill):
+        r = head - inset
+        # The sides leave the head where a line from the point touches it.
+        reach = tip - inset * 1.6 - cy
+        angle = math.asin(min(1.0, r / max(reach, 1e-6)))
+        side = (math.cos(angle) * r, math.sin(angle) * r)
+        draw.polygon([(cx - side[0], cy + side[1]), (cx + side[0], cy + side[1]), (cx, tip - inset * 1.6)],
+                     fill=fill)
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=fill)
+
+    shape(0.0, (24, 20, 16, 235))
+    shape(edge, (250, 246, 236, 255))
+    shape(edge * 2.0, tuple(colour) + (255,))
+    dot = head * 0.3
+    draw.ellipse([cx - dot, cy - dot, cx + dot, cy + dot], fill=(250, 246, 236, 255))
+    sprite = image.resize((max(1, width // ss), max(1, height // ss)), Image.Resampling.LANCZOS)
+    return sprite, int(round(cx / ss)), int(round(tip / ss))
 
 
 def _compass(size: int) -> Image.Image:

@@ -82,7 +82,7 @@ def _hexes(root, size_km, bounds, options, kind):
                                minimum=50 if kind in ('foundry', 'atlas') else hex_map.MIN_HEX_PX)
     if not shape['ok'] or shape['pixels'] > MAX_PIXELS:
         raise ValueError(shape['reason'] or 'VTT maps support at most 32 million pixels; choose a smaller picture')
-    reading = hex_map.Reading(str(root), size_km, bounds)
+    reading = hex_map.Reading(str(root), size_km, bounds, project_id=options.get('project_id', ''))
     image, meta = hex_map.render(str(root), size_km, bounds, reading=reading, **options)
     # Remove the renderer's paper margin so its first hex centre coincides
     # with native grid (0,0). No background shifts or guessed offsets.
@@ -135,8 +135,10 @@ def build(world_dir, kind, size_km=100, bounds=None, *, project_id='', reference
             raise NotReady('The saved child map changed while preparing its source. Retry the latest saved view.')
     manifest = _json(root, 'world.json', {})
     _ready(root, manifest)
+    # A child map's hexes read as its own map: its refined rivers and its pins.
+    hex_options = {**dict(options or {}), **({'project_id': project_id} if project_id and not reference else {})}
     image, meta, journals, pins, sheet = (_reference(root, project) if reference else
-        _hexes(root, size_km, bounds, dict(options or {}), kind))
+        _hexes(root, size_km, bounds, hex_options, kind))
     if len(journals) > MAX_NOTES:
         raise ValueError('Foundry map bundles support at most 3,000 journals/pins; choose a smaller region')
     if meta['width_px'] * meta['height_px'] > MAX_PIXELS or len(image) > MAX_BYTES:

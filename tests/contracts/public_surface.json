@@ -958,6 +958,8 @@
     "id:hexcrawl-format": "select",
     "id:hexcrawl-names": "input",
     "id:hexcrawl-numbers": "input",
+    "id:hexcrawl-pin-names": "input",
+    "id:hexcrawl-pins": "input",
     "id:hexcrawl-pixels": "select",
     "id:hexcrawl-region": "select",
     "id:hexcrawl-size": "input",

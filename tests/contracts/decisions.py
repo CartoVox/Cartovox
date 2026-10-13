@@ -37,6 +37,12 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# Delta V9 hex map pins: #hexcrawl-pins and #hexcrawl-pin-names join the
+# existing illustrated-hex-map toggles inside #hexcrawl-illustrated in the
+# hexcrawl setup, so they take that dialog's home. The existing
+# /export/hexcrawl and /export/vtt-map routes gain optional pins, pin_names and
+# (for a child map's hexes) project query values; nothing is renamed or removed.
+
 # Delta V8 placed climates: the two existing search buttons (Describe's Search
 # candidates and the Candidates step's search) ask about the reading's
 # suggestions not yet applied in #search-suggestions-modal

@@ -111,6 +111,46 @@ def test_rivers_run_hex_to_hex_without_a_gap(world):
         assert trunk["flow"][-2] >= trunk["flow"][0]
 
 
+def test_every_landmass_keeps_its_largest_river(world):
+    """A world's largest rivers once used up the share of every other
+    landmass, so an island whose river the map draws had none on the hex map."""
+    height, width = 90, 180
+    with np.load(world / "world_data.npz") as saved:
+        data = {key: np.asarray(saved[key]) for key in saved.files}
+    lat = 90.0 - (np.arange(height) + 0.5) * 2.0
+    lon = -180.0 + (np.arange(width) + 0.5) * 2.0
+    lon2, lat2 = np.meshgrid(lon, lat)
+    island = (lon2 > 66) & (lon2 < 78) & (lat2 > 16) & (lat2 < 32)
+    data["land"] = data["land"] | island
+    data["elevation"] = np.where(island, 200.0, data["elevation"])
+    data["biome_id"] = np.where(island, 12, data["biome_id"])
+    np.savez(world / "world_data.npz", **data)
+    graph = json.loads((world / "hydrology_graph.json").read_text())
+    reaches = graph["river_reaches"]
+    # Five large rivers across the continent, west to the sea ...
+    for index, row in enumerate((27, 32, 42, 45, 48)):
+        cells = (row * width + np.arange(114, 88, -1)).tolist()
+        reaches.append({"id": 10 + index, "cells": cells, "downstream_reach": -1,
+                        "mean_discharge_m3s": 500.0 + 50 * index})
+    # ... and a small one across the island, west to the sea.
+    reaches.append({"id": 20, "cells": (33 * width + np.arange(128, 121, -1)).tolist(),
+                    "downstream_reach": -1, "mean_discharge_m3s": 5.0})
+    (world / "hydrology_graph.json").write_text(json.dumps(graph))
+    read = hex_map.Reading(str(world), 400, REGION)
+    landmass, sizes = read._landmasses()
+    assert len(sizes) == 2
+    small = min(sizes, key=sizes.get)
+    rivers = read.rivers()
+    assert any(landmass.get(key) == small for river in rivers for key in river["hexes"])
+    # The continent still has its share, not more.
+    large = max(sizes, key=sizes.get)
+    on_large = {key for river in rivers for key in river["hexes"] if landmass.get(key) == large}
+    assert len(on_large) <= int(sizes[large] * hex_map.RIVER_SHARE) + 30
+    # One share for the whole sheet, as before, left the island dry.
+    read._landmasses = lambda: ({key: 0 for key in landmass}, {0: sum(sizes.values())})
+    assert not any(landmass.get(key) == small for river in read.rivers() for key in river["hexes"])
+
+
 def test_hex_lines_step_between_neighbours():
     for a, b in (((0, 0), (5, 3)), ((4, 7), (1, 1)), ((3, 3), (3, 3)), ((2, 1), (9, 1))):
         line = hex_map.hex_line(a, b)
@@ -270,3 +310,227 @@ def test_the_texture_cover_repeats_only_when_it_must():
     assert np.array_equal(ground[:64, :64], np.asarray(tile))
     # Mirrored, so the repeat has no seam: the row past the edge repeats it.
     assert np.array_equal(ground[64], ground[63])
+
+
+# ---------------------------------------------------------------------------
+# Child maps, refined rivers and pins (Delta V9 tester round)
+# ---------------------------------------------------------------------------
+
+FACTOR = 4
+#: The refinement's window over REGION: world rows 25-55 and columns 80-130
+#: of the fixture's 2-degree grid, refined four times.
+WINDOW = {"row0": 25, "row1": 55, "col0": 80, "col1": 130, "factor": FACTOR, "dlat": 2.0, "dlon": 2.0}
+
+
+def _fine_lat_lon(rows, cols):
+    return (90.0 - (WINDOW["row0"] + (np.asarray(rows) + 0.5) / FACTOR) * WINDOW["dlat"],
+            -180.0 + (WINDOW["col0"] + (np.asarray(cols) + 0.5) / FACTOR) * WINDOW["dlon"])
+
+
+def _refinement(brooks=False):
+    """A refined child map's arrays: a trunk river west along 25° N (the
+    world's own river is at 11° N), a tributary from the north, and, with
+    ``brooks``, a brook in every second fine cell of the land."""
+    height, width = (WINDOW["row1"] - WINDOW["row0"]) * FACTOR, (WINDOW["col1"] - WINDOW["col0"]) * FACTOR
+    rows, cols = np.mgrid[0:height, 0:width]
+    lat, lon = _fine_lat_lon(rows, cols)
+    land = (lon > 0) & (lon < 60) & (lat > -20) & (lat < 40)
+    river = np.zeros((height, width), bool)
+    receiver = np.full((height, width), -1, np.int64)
+    drainage = np.full((height, width), 5.0)
+    trunk_row = 29                                              # 25.25° N
+    for col in range(150, 0, -1):                               # 55° E down to the sea west of 0°
+        river[trunk_row, col] = land[trunk_row, col]
+        receiver[trunk_row, col] = trunk_row * width + col - 1
+        drainage[trunk_row, col] = 2000.0 + (150 - col) * 400.0
+    for row in range(4, trunk_row):                             # a tributary down 40° E
+        river[row, 120] = True
+        receiver[row, 120] = (row + 1) * width + 120
+        drainage[row, 120] = 100.0 + row * 50.0
+    drainage[trunk_row, :121] += drainage[trunk_row - 1, 120]
+    if brooks:
+        # A brook in every second fine cell of the land, each three cells
+        # long, as a refinement's dense network has them.
+        for row in range(0, height - 3, 2):
+            for col in range(0, width, 2):
+                if land[row:row + 3, col].all() and not river[row:row + 3, col].any() \
+                        and not river[row + 3, col]:
+                    for step in range(3):
+                        river[row + step, col] = True
+                        receiver[row + step, col] = (row + step + 1) * width + col
+                        drainage[row + step, col] = 20.0 + step + (row * width + col) % 7 * 0.1
+    return {"window": dict(WINDOW), "factor": FACTOR, "land": land, "river_drawn": river,
+            "is_river": river, "receiver": receiver.astype(np.int64), "drainage_km2": drainage,
+            "discharge_m3s": (drainage * 0.01).astype(np.float32)}
+
+
+def _child(monkeypatch, project, arrays=None, others=()):
+    projects = {row["id"]: row for row in (project, *others)}
+    monkeypatch.setattr(hex_map, "child_map", lambda _world, project_id: (projects[project_id], projects, arrays))
+
+
+def test_a_refined_child_map_draws_its_own_rivers_not_the_worlds(world, monkeypatch):
+    project = {"id": "north", "title": "North shore", "pins": [], "refinement": {"settlements": {}}}
+    _child(monkeypatch, project, _refinement())
+    for size in (150, 300):
+        world_read = hex_map.Reading(str(world), size, REGION)
+        read = hex_map.Reading(str(world), size, REGION, project_id="north")
+        assert read.refined is not None
+        rivers = read.rivers()
+        assert rivers and len(rivers) <= 2
+        for river in rivers:
+            for a, b in zip(river["hexes"], river["hexes"][1:]):
+                assert hex_map.hex_distance(a, b) == 1, (size, a, b)
+            # It runs where the refinement's channels run: along 25° N, or
+            # down 40° E to join it.
+            for key in river["hexes"]:
+                cell = read.sheet["hexes"][read.index[key]]
+                assert abs(cell["latitude"] - 25.25) <= size / 111.2 or abs(cell["longitude"] - 40.25) <= size / 111.2
+        trunk = rivers[0]
+        # The first drawn runs on down to the sea in the west, widening.
+        assert not read.land[trunk["hexes"][-1][1], trunk["hexes"][-1][0]]
+        assert read.sheet["hexes"][read.index[trunk["hexes"][-1]]]["longitude"] < 2
+        assert trunk["flow"][-2] >= trunk["flow"][0]
+        # The world's own river at 11° N is not this map's.
+        world_rows = {key[1] for river in world_read.rivers() for key in river["hexes"]}
+        assert world_rows and not world_rows & {key[1] for river in rivers for key in river["hexes"]}
+    # Painted and labelled as the child map's.
+    image, meta = hex_map.render(str(world), 300, REGION, long_side=2048, project_id="north")
+    assert meta["child_map"] == "North shore" and meta["rivers_from"] == "refined child map"
+
+
+def test_a_dense_refined_network_keeps_its_largest_channels(world, monkeypatch):
+    project = {"id": "north", "title": "North shore", "pins": [], "refinement": {"settlements": {}}}
+    _child(monkeypatch, project, _refinement(brooks=True))
+    read = hex_map.Reading(str(world), 150, REGION, project_id="north")
+    land = int((read.land & read.present).sum())
+    segments = read._refined_segments()
+    kept = {path[0] for path, _q in segments}
+    assert len(kept) == max(4, int(land * hex_map.FINE_RIVER_SHARE))
+    # The trunk and its tributary are kept whole; brooks are what gave way.
+    arrays = read.refined
+    rows, cols = np.nonzero(arrays["river_drawn"] & (arrays["drainage_km2"] >= 100.0))
+    lat, lon = _fine_lat_lon(rows, cols)
+    trunk_hexes = {key for key in zip(*(v.tolist() for v in read.hex_of(lat, lon))) if read.inside(*key)}
+    assert trunk_hexes and trunk_hexes <= kept
+    rivers = read.rivers()
+    drawn = sum(len(river["hexes"]) for river in rivers)
+    assert drawn < land * 0.5
+    # A child map without a fresh refinement reads the world's rivers, as its map does.
+    _child(monkeypatch, project, None)
+    plain = hex_map.Reading(str(world), 150, REGION, project_id="north")
+    assert plain.rivers() == hex_map.Reading(str(world), 150, REGION).rivers()
+    _image, meta = hex_map.render(str(world), 300, REGION, long_side=2048, project_id="north")
+    assert meta["rivers_from"] == "world river graph"
+
+
+def test_a_town_on_a_refined_child_map_stands_where_the_refinement_put_it(world, monkeypatch):
+    from world.gazetteer import build_gazetteer_index
+    capital = next(entry for entry in build_gazetteer_index(str(world))["entries"] if entry.get("kind") == "cities")
+    key = capital["id"].split(":", 1)[-1]
+    before = hex_map.Reading(str(world), 150, REGION)
+    old = next(hex_key for hex_key, place in before.places.items() if place["name"] == capital["name"])
+    project = {"id": "north", "title": "North shore", "pins": [],
+               "refinement": {"settlements": {key: {"lat": capital["lat"] + 6.0, "lon": capital["lon"] + 6.0}}}}
+    _child(monkeypatch, project, _refinement())
+    read = hex_map.Reading(str(world), 150, REGION, project_id="north")
+    new = next(hex_key for hex_key, place in read.places.items() if place["name"] == capital["name"])
+    assert new != old and new == tuple(int(v) for v in read.hex_of(capital["lat"] + 6.0, capital["lon"] + 6.0))
+
+
+def _pinned(world):
+    """The world map's pins: an author landmark and a hotspot, and a hotspot
+    drawn on a child map only."""
+    (world / "overrides.json").write_text(json.dumps({"custom_pois": [
+        {"id": "p1", "name": "Old Watchtower", "lat": 20.0, "lon": 40.0}]}))
+    target = {"kind": "article", "title": "Hightown", "path": "codex/_generated/cities/Hightown.md"}
+    (world / "world_hotspots.json").write_text(json.dumps({"version": 1, "revision": 1, "pins": [
+        {"id": "h1", "label": "Ferry", "lat": 0.0, "lon": 10.0, "target": target},
+        {"id": "h2", "label": "Hidden cove", "lat": -10.0, "lon": 30.0, "target": target, "map": "north"}]}))
+
+
+def test_pins_off_leave_the_picture_as_it_was(world):
+    before, _ = hex_map.png(str(world), 300, REGION, long_side=2048)
+    _pinned(world)
+    unchanged, meta = hex_map.png(str(world), 300, REGION, long_side=2048, pins=False)
+    assert hashlib.sha256(unchanged).hexdigest() == hashlib.sha256(before).hexdigest()
+    assert "pins" not in meta and "child_map" not in meta
+    pinned, meta = hex_map.png(str(world), 300, REGION, long_side=2048, pins=True)
+    assert pinned != before
+    assert {(pin["name"], pin["kind"]) for pin in meta["pins"] if pin["kind"] != "landmark"} == \
+        {("Old Watchtower", "pin"), ("Ferry", "hotspot")}
+    # The springs the map shows by Hightown are landmarks there too.
+    assert any(pin["kind"] == "landmark" and "Hightown" in pin["name"] for pin in meta["pins"])
+    stored = json.loads(Image.open(io.BytesIO(pinned)).text["cartovox:hexmap"])
+    assert stored["pins"] == meta["pins"]
+
+
+def test_pins_are_marked_in_their_own_hexes_and_named_on_request(world):
+    _pinned(world)
+    read = hex_map.Reading(str(world), 300, REGION)
+    pins = read.pins()
+    tower = next(pin for pin in pins if pin["name"] == "Old Watchtower")
+    assert (tower["column"], tower["row"]) == tuple(int(v) for v in read.hex_of(20.0, 40.0))
+    named, meta = hex_map.render(str(world), 300, REGION, long_side=2048, pins=True, reading=read)
+    plain, _ = hex_map.render(str(world), 300, REGION, long_side=2048, pins=True, pin_names=False, reading=read)
+    off, _ = hex_map.render(str(world), 300, REGION, long_side=2048, reading=read)
+    named, plain, off = (np.asarray(image).astype(int) for image in (named, plain, off))
+    # The marker sits on the pin's own place: the point of the pin is there.
+    hex_w = meta["hex_width_px"]
+    x0, y0 = meta["first_hex_centre_px"]
+    x = x0 + (40.0 - read.west) * read.km_per_degree * read.squeeze / read.size_km * hex_w
+    y = y0 + (read.north - 20.0) * read.km_per_degree / read.size_km * hex_w
+    marker = np.abs(plain - off).sum(axis=2) > 30
+    near = marker[int(y) - hex_w // 2:int(y) + 2, int(x) - hex_w // 4:int(x) + hex_w // 4]
+    assert near.mean() > 0.05
+    assert marker.sum() < near.size * 4
+    # Its name is written above it, and inside the frame.
+    lettering = np.abs(named - plain).sum(axis=2) > 30
+    assert lettering[:int(y), :].sum() > 30
+    preview, _ = hex_map.png(str(world), 300, REGION, preview=True, pins=True)
+    assert max(Image.open(io.BytesIO(preview)).size) <= hex_map.PREVIEW_LONG_SIDE
+
+
+def test_a_child_maps_pins_include_its_own_its_parents_and_its_hotspots(world, monkeypatch):
+    _pinned(world)
+    parent = {"id": "east", "title": "East", "pins": [
+        {"id": "a", "title": "Narzenhaun", "lat": 5.0, "lon": 35.0, "colour": "#ffffff"}]}
+    child = {"id": "north", "title": "North shore", "parent_project_id": "east", "pins": [
+        {"id": "b", "title": "Ford", "lat": 15.0, "lon": 25.0, "colour": "#3366cc"},
+        {"id": "c", "title": "Far away", "lat": 70.0, "lon": 150.0, "colour": "#3366cc"}]}
+    _child(monkeypatch, child, None, others=(parent,))
+    read = hex_map.Reading(str(world), 300, REGION, project_id="north")
+    pins = {pin["name"]: pin for pin in read.pins() if pin["kind"] != "landmark"}
+    assert set(pins) == {"Old Watchtower", "Ferry", "Hidden cove", "Narzenhaun", "Ford"}
+    assert pins["Ford"]["colour"] == (0x33, 0x66, 0xcc) and pins["Hidden cove"]["kind"] == "hotspot"
+    # The world map does not show a child map's own hotspot.
+    assert "Hidden cove" not in {pin["name"] for pin in hex_map.Reading(str(world), 300, REGION).pins()}
+
+
+def test_the_route_reads_a_child_map_and_its_pin_toggles(world, monkeypatch):
+    from studio_routes.parsers import FileResponse, JsonResponse
+    from studio_routes.world_exports import dispatch_world_export_route
+    folder = world / "world_pins"
+    folder.mkdir()
+    for name in ("world_data.npz", "world_config.json", "world_summary.json", "hydrology_graph.json"):
+        (folder / name).write_bytes((world / name).read_bytes())
+    _pinned(folder)
+    bounds = {key: [str(value)] for key, value in REGION.items()}
+    query = {"size_km": ["300"], "format": ["png"], "px": ["2048"], **bounds}
+
+    def stored(extra):
+        answer = dispatch_world_export_route("/api/worlds/world_pins/export/hexcrawl",
+                                             query={**query, **extra}, worlds_root=str(world))
+        assert isinstance(answer, FileResponse), getattr(answer, "body", answer)
+        with Image.open(answer.path) as image:
+            return json.loads(image.text["cartovox:hexmap"])
+
+    assert {pin["name"] for pin in stored({})["pins"] if pin["kind"] != "landmark"} == {"Old Watchtower", "Ferry"}
+    assert "pins" not in stored({"pins": ["0"]})
+    gone = dispatch_world_export_route("/api/worlds/world_pins/export/hexcrawl",
+                                       query={**query, "project": ["gone"]}, worlds_root=str(world))
+    assert isinstance(gone, JsonResponse) and gone.status == 400 and "child map" in gone.body["error"]
+    project = {"id": "north", "title": "North shore", "pins": [], "refinement": {"settlements": {}}}
+    _child(monkeypatch, project, _refinement())
+    meta = stored({"project": ["north"]})
+    assert meta["child_map"] == "North shore" and meta["rivers_from"] == "refined child map"

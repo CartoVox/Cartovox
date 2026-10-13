@@ -269,7 +269,8 @@
         listen(node('btn-dl-print-stl'), 'click', showPrintSetup);
         listen(node('btn-dl-hexcrawl'), 'click', showHexSetup);
         for (const id of ['hexcrawl-size', 'hexcrawl-region', 'hexcrawl-format', 'hexcrawl-pixels',
-          'hexcrawl-stamps', 'hexcrawl-names', 'hexcrawl-numbers', 'hexcrawl-borders', 'hexcrawl-compass', 'hexcrawl-vtt-map']) {
+          'hexcrawl-stamps', 'hexcrawl-names', 'hexcrawl-numbers', 'hexcrawl-borders', 'hexcrawl-compass',
+          'hexcrawl-pins', 'hexcrawl-pin-names', 'hexcrawl-vtt-map']) {
           listen(node(id), 'input', renderHexPlan);
           listen(node(id), 'change', renderHexPlan);
         }
@@ -1081,6 +1082,8 @@
           && !(['foundry', 'atlas'].includes(node('hexcrawl-format')?.value) && plan.hexes > 3000);
         const options = node('hexcrawl-illustrated');
         if (options) options.hidden = !illustrated;
+        // Pin names follow the pins: without pins there is nothing to name.
+        if (node('hexcrawl-pin-names')) node('hexcrawl-pin-names').disabled = !node('hexcrawl-pins')?.checked;
         if (node('hexcrawl-vtt-source')) node('hexcrawl-vtt-source').hidden = !hexVtt();
         if (summary) {
           const regionText = region
@@ -1120,7 +1123,11 @@
           query += `&format=${preview ? 'png' : node('hexcrawl-format')?.value || 'png'}&px=${encodeURIComponent(node('hexcrawl-pixels')?.value || '4096')}`
             + `&stamps=${encodeURIComponent(node('hexcrawl-stamps')?.value || 'drawn')}`
             + `&names=${flag('hexcrawl-names')}&numbers=${flag('hexcrawl-numbers')}`
-            + `&borders=${flag('hexcrawl-borders')}&compass=${flag('hexcrawl-compass')}`;
+            + `&borders=${flag('hexcrawl-borders')}&compass=${flag('hexcrawl-compass')}`
+            + `&pins=${flag('hexcrawl-pins')}&pin_names=${flag('hexcrawl-pin-names')}`;
+          // A child map is painted as its own map: its refined rivers and its pins.
+          const choice = node('hexcrawl-region')?.value || '';
+          if (choice.startsWith('child:')) query += `&project=${encodeURIComponent(choice.slice(6))}`;
         }
         if (hexReference() && !preview) query += `&format=${node('hexcrawl-format').value}&reference=1&project=${encodeURIComponent(node('hexcrawl-region').value.slice(6))}`;
         return query;
