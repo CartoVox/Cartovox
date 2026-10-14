@@ -149,6 +149,7 @@ def test_every_landmass_keeps_its_largest_river(world):
     assert len(on_large) <= int(sizes[large] * hex_map.RIVER_SHARE) + 30
     # One share for the whole sheet, as before, left the island dry.
     read._landmasses = lambda: ({key: 0 for key in landmass}, {0: sum(sizes.values())})
+    read._rivers = None  # Recompute after replacing the selection's landmass input.
     assert not any(landmass.get(key) == small for river in read.rivers() for key in river["hexes"])
 
 

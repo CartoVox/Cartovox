@@ -428,16 +428,14 @@ class Reading:
         for i, cell in enumerate(cells):
             self.terrain[cell["row"] - 1, cell["column"] - 1] = cell["kind"]
         self.sea_ring = self._sea_rings()
-        if self.refined is not None:
-            # A hex of the sheet has a river exactly where the picture draws
-            # one, so the hexcrawl table and a VTT bundle's hex notes agree
-            # with the map: the refinement's brooks too small for a hex board
-            # are in none of them. (The world's sheet keeps flagging every
-            # river cell, as it always has.)
-            self._rivers = self.rivers()
-            drawn = {key for river in self._rivers for key in river["hexes"]}
-            for cell in cells:
-                cell["river"] = (cell["column"] - 1, cell["row"] - 1) in drawn
+        # The sheet and VTT notes describe the selected paths the picture
+        # draws, including on world, regional and unrefined child maps.
+        # Raw river cells can include channels omitted by the hex map's
+        # existing selection policy. Without graph paths, invent none.
+        self._rivers = self.rivers()
+        drawn = {key for river in self._rivers for key in river["hexes"]}
+        for cell in cells:
+            cell["river"] = (cell["column"] - 1, cell["row"] - 1) in drawn
 
     # -- positions --------------------------------------------------------
 
@@ -579,8 +577,8 @@ class Reading:
 
         A refined child map's rivers are its refinement's own channels, as
         its map draws them; anywhere else they are the world's river graph.
-        A refined child map's are read once: its sheet's river flags and its
-        picture use the same.
+        Paths are read once: the sheet's river flags and its picture use
+        the same selection.
         """
         if self._rivers is not None:
             return self._rivers

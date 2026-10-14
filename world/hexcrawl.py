@@ -294,8 +294,8 @@ COLUMNS = ("hex", "column", "row", "latitude", "longitude", "terrain", "land_sha
            "highest_m", "river", "lake", "coast", "realm", "settlements")
 
 
-def child_sheet(world_dir: str, size_km: float, bounds: Any, project_id: str) -> Dict[str, Any]:
-    """A child map's sheet, read as its illustrated hex map reads it.
+def child_sheet(world_dir: str, size_km: float, bounds: Any, project_id: str = "") -> Dict[str, Any]:
+    """An export sheet, read as its illustrated hex map reads it.
 
     A refined child map's hexes are its refinement's ground, lakes and town
     sites, and a hex has a river exactly where its hex map draws one; an
@@ -304,9 +304,11 @@ def child_sheet(world_dir: str, size_km: float, bounds: Any, project_id: str) ->
     from .hex_map import Reading
 
     reading = Reading(world_dir, size_km, bounds, project_id=project_id)
-    return {**reading.sheet, "hexes": [{key: cell[key] for key in COLUMNS} for cell in reading.sheet["hexes"]],
-            "child_map": str(reading.project.get("title") or ""),
-            "read_from": "refined child map" if reading.refined is not None else "world"}
+    sheet = {**reading.sheet, "hexes": [{key: cell[key] for key in COLUMNS} for cell in reading.sheet["hexes"]]}
+    if project_id:
+        sheet.update(child_map=str(reading.project.get("title") or ""),
+                     read_from="refined child map" if reading.refined is not None else "world")
+    return sheet
 
 
 def archive(world_dir: str, size_km: float, bounds: Any = None,
@@ -316,7 +318,7 @@ def archive(world_dir: str, size_km: float, bounds: Any = None,
     With ``project_id`` the region is read as that child map
     (``child_sheet``), so the sheet agrees with its illustrated hex map.
     """
-    sheet = child_sheet(world_dir, size_km, bounds, project_id) if project_id else build(world_dir, size_km, bounds)
+    sheet = child_sheet(world_dir, size_km, bounds, project_id)
     table = io.StringIO()
     writer = csv.writer(table, lineterminator="\r\n")
     header = list(COLUMNS)
@@ -340,8 +342,10 @@ def archive(world_dir: str, size_km: float, bounds: Any = None,
         if "child_map" in sheet:
             note += (f"Child map: {sheet['child_map'] or 'untitled'}. It is not refined, so its hexes are read "
                      "from the world's cells, as its map draws them.\n")
-        note += ("Terrain is each hex's commonest biome; land share, heights, rivers, lakes, coast, realm and "
-                 "settlements are read from the saved world. Nothing was simulated.\n")
+        note += ("Terrain is each hex's commonest biome; land share, heights, lakes, coast, realm and "
+                 "settlements are read from the saved world. River flags mark the selected world river graph "
+                 "paths drawn by the illustrated hex map, rather than every raw river cell. Without usable "
+                 "graph paths, no rivers are drawn or flagged. Nothing was simulated.\n")
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as bundle:
         bundle.writestr("hexes.csv", table.getvalue())

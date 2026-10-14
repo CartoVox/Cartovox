@@ -4,6 +4,12 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Hex river notes match the picture.** World, regional and unrefined
+  child-map sheets and VTT notes now mark the selected river paths shown by
+  the illustrated map, including intermediate hexes. Refined maps retain their
+  channel policy. Pictures and selected paths are unchanged; unusable graph
+  data invents no rivers. This does not change the water simulation.
+
 - **See when a chosen card's measured numbers move.** Choose and World now
   show card/preview/saved values even when both still satisfy the requested
   bound, with measurement definitions and preview-grid caveats. A reproduced
