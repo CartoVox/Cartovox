@@ -118,6 +118,11 @@ __pycache__/
 *.pyo
 *.so
 native/atlas_metal/*.dylib
+# The transport kernel is compiled by desktop/build/build.py for the build
+# host; only its C source and README are source. Its absence is not an error,
+# so a checkout without it runs the unchanged NumPy path.
+native/atlas_transport/*.dylib
+native/atlas_transport/*.dll
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/

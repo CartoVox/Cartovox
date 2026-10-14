@@ -27,6 +27,7 @@ seasonal cycle rather than an annual average.
 import numpy as np
 
 from .moisture_transport import projected_sampler, exchange_mix, eddy_offsets
+from .progress import checkpoint
 from .config import rotation_sign
 from .orbit import (annual_mean_stellar_flux, daily_mean_insolation,
                     fixed_stellar_insolation,
@@ -47,6 +48,38 @@ CURRENT_RELAXATION = 0.80  # Damped Jacobi solver constant, independent of the p
 #: mean) and is half-way at -2 °C, the warmest season the biome classifier
 #: already calls an ice cap.
 LAND_ICE_WARM_SEASON_C = (2.0, -6.0)
+
+
+def _cancelled_class():
+    """The run's cancellation, so it is never mistaken for a display failure."""
+    try:
+        from .jobs import GenerationCancelled
+    except Exception:  # noqa: BLE001 - jobs is not importable in every context
+        return type("_NeverCancelled", (BaseException,), {})
+    return GenerationCancelled
+
+
+_CANCELLED = _cancelled_class()
+
+
+def _guarded_pace(pace):
+    """Let an author's cancellation through, swallow only display failures.
+
+    Reporting a build's progress must never be able to stop it, and stopping a
+    build must never be mistaken for a reporting failure.
+    """
+    if pace is None:
+        return None
+
+    def report(fraction):
+        try:
+            pace(fraction)
+        except _CANCELLED:
+            raise
+        except Exception:  # noqa: BLE001 - display must never fail a run
+            pass
+
+    return report
 
 
 def magnus_qsat(t_c):
@@ -667,9 +700,9 @@ class Climate:
             out = result
         return out
 
-    def _moisture_advection_sampler(self, u, v, dt):
+    def _moisture_advection_sampler(self, u, v, dt, pace=None):
         """One fixed-column projected carrier shared by humidity and tracers."""
-        return projected_sampler(self.g, u, v, dt)
+        return projected_sampler(self.g, u, v, dt, pace=pace)
 
     def _advection_sampler(self, u, v, dt):
         """Prepare interpolation for fields sharing this flow and time step.
@@ -760,12 +793,18 @@ class Climate:
 
         return wander
 
-    def precipitation(self, u, v, temp, sst, *, _wander=None, _terrain_gradient=None):
+    def precipitation(self, u, v, temp, sst, *, _wander=None, _terrain_gradient=None,
+                      _pace=None, _cancel=None):
         """
         Moisture is picked up over warm water, carried by the wind, and
         dropped where the air is forced to rise: over mountains (orographic),
         into convergence zones (the ITCZ and storm tracks), and by convection
         where it is hot and humid.
+
+        ``_pace(fraction)`` is called as the transport steps land, and
+        ``_cancel()`` is probed between them, so a build of this phase can say
+        it is working and can be stopped. Both are optional and only ever cost
+        speed: a caller that omits them gets the silence it always got.
         """
         g, cfg = self.g, self.cfg
         q = np.zeros(self.elev.shape)
@@ -866,11 +905,29 @@ class Climate:
 
         dt = 3.0e4
         prepared_flows = {}  # At most the six seeded wander states per call.
+        report_step = _guarded_pace(_pace)
+        stop_check = _cancel
+        iterations = max(1, int(cfg.moisture_iterations))
+
+        def pace_transport(fraction):
+            """Report this iteration's transport and stay stoppable inside it."""
+            if stop_check is not None:
+                stop_check()
+            if report_step is not None:
+                report_step((it + fraction) / iterations)
+
+        # `pace` reaches the sampler only when a caller asked for reporting, so
+        # the carrier is built exactly as it always was when nothing is
+        # watching, and this callback stays off the hot path when unwatched.
+        carrier_kwargs = ({} if report_step is None
+                          else {'pace': pace_transport})
+
         for it in range(cfg.moisture_iterations):
             state = it % len(wander) if wander else 0
             if state not in prepared_flows:
                 du, dv = wander[state] if wander else (0.0, 0.0)
-                prepared_flows[state] = self._moisture_advection_sampler(u+du, v+dv, dt)
+                prepared_flows[state] = self._moisture_advection_sampler(
+                    u+du, v+dv, dt, **carrier_kwargs)
             transport(prepared_flows[state], "advection")
 
             # Evaporation from the sea surface
@@ -951,11 +1008,16 @@ class Climate:
     # Driver
     # ------------------------------------------------------------------
 
-    def run(self, progress=None):
+    def run(self, progress=None, pace=None):
         """
         `progress(f)`, if given, is called with a 0..1 fraction as the run
         proceeds. Moisture transport is minutes of work on a full-resolution
         grid, and it is the caller's only chance to say so.
+
+        `pace(f)` is the same idea one level down: it is handed to each season
+        so the fraction keeps moving *inside* a season, which is where the
+        minutes actually go. Omit it and the run reports exactly what it
+        always did.
         """
         cfg, g = self.cfg, self.g
 
@@ -1035,6 +1097,53 @@ class Climate:
         from .generation_performance import workers_for
         workers = workers_for(cfg, backend=getattr(g, 'gpu_backend', 'cpu'))
         self.execution_workers = workers
+        # Say this before the solve, not after it: the season loop is minutes
+        # of silence, and a build that reports only once it is finished reads
+        # as a build that has stopped.
+        print(f"  climate seasons: {workers} worker"
+              f"{'s' if workers != 1 else ''} at once; simulation detail "
+              f"unchanged", flush=True)
+
+        # The season loop below is the longest silence in a build: four solves
+        # of minutes each, with the bar, the log and Cancel all sitting still
+        # until one whole season lands. These two closures are what the workers
+        # call from inside it. Progress is published per season and averaged in
+        # the parent, so the fraction a run reports depends only on how far the
+        # seasons are -- never on which worker happened to get there first.
+        season_progress = [0.0] * len(cfg.seasons)
+        # The transport reports every substep, which is thousands of times a
+        # season. The fraction is kept current on every one of them; the report
+        # itself is clock-throttled, like `progress.checkpoint` is, so a build
+        # cannot spend its time telling a browser where it is.
+        pace_interval = 0.1
+        pace_clock = [0.0]
+
+        def season_pace(index):
+            """One season's share of this phase, averaged over all seasons.
+
+            The average only ever rises, so a build's reported fraction cannot
+            depend on the order the seasons finish in or on which worker got
+            there first.
+            """
+
+            def report(fraction):
+                share = max(0.0, min(1.0, float(fraction)))
+                if share <= season_progress[index]:
+                    return
+                season_progress[index] = share
+                if progress is None:
+                    return
+                now = time.monotonic()
+                if share < 1.0 and now - pace_clock[0] < pace_interval:
+                    return
+                pace_clock[0] = now
+                progress(0.5 + 0.5 * sum(season_progress) / len(season_progress))
+
+            # Always returned: `_guarded_pace` inside `precipitation` is what
+            # decides whether anything is actually reported.
+            return report
+
+        probe_cancel = checkpoint
 
         def solve_season(si):
             # Annual terrain, currents and seeded perturbations are read-only.
@@ -1064,7 +1173,8 @@ class Climate:
                 # evaporation term for every cell the wind touches.
                 sst = np.where(self.ocean, t, 0.0)
                 pr = worker.precipitation(uu, vv, t, sst, _wander=wander,
-                                          _terrain_gradient=terrain_gradient)
+                                          _terrain_gradient=terrain_gradient,
+                                          _pace=season_pace(si), _cancel=probe_cancel)
                 rainfall = (pr * weights[offset] if rainfall is None
                             else rainfall + pr * weights[offset])
                 diagnostic = worker._last_moisture_diagnostic

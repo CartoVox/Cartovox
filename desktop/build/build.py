@@ -68,6 +68,38 @@ def run(command: list[str]) -> None:
     subprocess.run(command, cwd=ROOT, check=True, env=environment)
 
 
+def build_transport_kernel() -> Path | None:
+    """Compile the optional moisture transport kernel for this build host.
+
+    It is loaded by path at run time and is optional at every step: a host with
+    no compiler keeps the unchanged NumPy path, and the frozen application only
+    carries the library when this produced one. Contraction is disabled because
+    the kernel must reproduce the reference rounding exactly
+    (native/atlas_transport/README.md).
+    """
+    source = ROOT / "native" / "atlas_transport" / "atlas_transport.c"
+    if sys.platform == "darwin":
+        library = source.with_name("libcartovox_transport.dylib")
+        command = ["cc", "-O3", "-fPIC", "-dynamiclib", "-ffp-contract=off",
+                   "-o", str(library), str(source)]
+    elif sys.platform.startswith("win"):
+        library = source.with_name("cartovox_transport.dll")
+        command = ["cl", "/nologo", "/O2", "/LD", "/fp:precise",
+                   str(source), f"/Fe:{library}"]
+    else:
+        library = source.with_name("libcartovox_transport.so")
+        command = ["cc", "-O3", "-fPIC", "-shared", "-ffp-contract=off",
+                   "-o", str(library), str(source)]
+    compiler = shutil.which(command[0])
+    if compiler is None:
+        print(f"No {command[0]} on this host: shipping without the transport "
+              "kernel, which only costs speed. The simulation falls back to "
+              "its NumPy path.", flush=True)
+        return None
+    run(command)
+    return library
+
+
 def validate_release_tag(tag: str) -> None:
     """Prevent a GitHub tag from publishing installers with another version."""
     expected = f"v{APP_VERSION}"
@@ -624,6 +656,7 @@ def prepare_protected_inputs() -> dict:
 def freeze() -> Path:
     """Create the platform-native one-folder application bundle."""
     prepare_windows_build_output()
+    build_transport_kernel()
     if sys.platform.startswith("win"):
         # Local builds must include the same accelerator as CI builds.
         run([sys.executable, "-m", "pip", "install", "--no-deps",

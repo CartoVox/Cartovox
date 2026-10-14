@@ -39,9 +39,20 @@ MACOS_CODESIGN_IDENTITY = os.environ.get("ATLAS_MACOS_CODESIGN_IDENTITY") or Non
 PLATFORM_IMPORTS = ["webview.platforms.qt"] if IS_LINUX else []
 PLATFORM_DATA = copy_metadata("uharfbuzz") + copy_metadata("python-bidi")
 PLATFORM_DATA.append((str(DESKTOP / "legal" / "contextual" / "*.txt"), "third-party-licenses/contextual"))
-# Optional bridge is a binary so PyInstaller signs it with the application.
+# Optional bridges are binaries so PyInstaller signs them with the application.
+# The transport kernel is loaded by path at run time (world/native_transport.py)
+# and is optional everywhere: without it the simulation takes its unchanged
+# NumPy path, so a platform that cannot build it still ships a working app.
 METAL_BRIDGE = ROOT / "native" / "atlas_metal" / "libcartovox_metal.dylib"
 PLATFORM_BINARIES = [(str(METAL_BRIDGE), "native/atlas_metal")] if IS_MAC and METAL_BRIDGE.is_file() else []
+TRANSPORT_LIBRARY = ROOT / "native" / "atlas_transport" / (
+    "libcartovox_transport.dylib" if IS_MAC else
+    "cartovox_transport.dll" if IS_WINDOWS else
+    "libcartovox_transport.so"
+)
+if TRANSPORT_LIBRARY.is_file():
+    PLATFORM_BINARIES = PLATFORM_BINARIES + [
+        (str(TRANSPORT_LIBRARY), "native/atlas_transport")]
 if IS_LINUX:
     # PyInstaller's Qt hooks collect the binding and shared libraries. Keep
     # the distribution metadata plus the reviewed full LGPL/GPL texts; every

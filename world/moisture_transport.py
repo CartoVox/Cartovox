@@ -5,6 +5,8 @@ area times concentration is the extensive quantity transferred between cells.
 """
 import numpy as np
 
+from . import native_transport
+
 
 def exchange_mix(grid, field, strength, offsets=(1,)):
     """Symmetric pair exchanges on a periodic-longitude, closed-latitude graph.
@@ -145,11 +147,15 @@ def _project_face_flow(grid, u, v, dt):
     return projected_x, projected_y, diagnostics
 
 
-def projected_sampler(grid, u, v, dt):
+def projected_sampler(grid, u, v, dt, pace=None):
     """Positive fixed-column transport; one scatter per directed donor edge.
 
     The full uncapped CFL timestep and reduced-grid geometry are unchanged.
     Signed faces are oriented once, avoiding two mostly-zero scatters.
+
+    ``pace``, if given, is called with a 0..1 fraction after each substep. The
+    climate stage is one long solve with nothing to report in between, so this
+    is how a build says it is still working instead of looking hung.
     """
     if dt < 0:
         raise ValueError("moisture timestep must be nonnegative")
@@ -177,15 +183,35 @@ def projected_sampler(grid, u, v, dt):
         'positive_oriented_edge_count': len(volume),
     })
 
+    # The compiled kernel needs the carrier's incoming edges in one contiguous
+    # run per cell; it is built here, once per projected flow, rather than on
+    # every one of the substeps (world/native_transport.py). Without the
+    # library the reference loop below runs unchanged.
+    grouped = None
+    if native_transport.usable(len(area)):
+        starts, donor_grouped, volume_grouped = native_transport.receiver_groups(
+            receiver, donor, volume, len(area))
+        grouped = (starts, donor_grouped, volume_grouped)
+
     def apply(field):
         if not np.any(field):
             return np.zeros_like(field, dtype=float)
         q = np.bincount(cells.ravel(),
                         weights=(np.asarray(field, dtype=float)*grid.cell_area_km2).ravel(),
                         minlength=len(area))/area
-        for _ in range(substeps):
+        if grouped is not None:
+            advanced = native_transport.run_substeps(
+                grouped[1], grouped[2], keep, area, grouped[0], q, substeps,
+                pace=pace)
+            if advanced is not None:
+                # The kernel reproduces this loop exactly; the fallback below
+                # is kept for every machine the library was not built for.
+                return advanced[cells]
+        for step in range(substeps):
             mass = np.bincount(receiver, weights=volume*q[donor], minlength=len(area))
             q = keep*q+mass/area
+            if pace is not None:
+                pace((step+1)/substeps)
         return q[cells]
     apply.diagnostics = diagnostics
     return apply
