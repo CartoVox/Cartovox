@@ -3,9 +3,11 @@
 Testers asked for "a landmass made of stone or manmade designation so it
 doesn't put rivers on my manmade city and walls". A described region read as
 built ground already let no river rise there; a river rising outside still
-ran across the streets. Now its water passes on in culverts: routing and
-discharge are untouched, no channel is drawn or graphed across the built
-ground, and the channel below it is the same river.
+ran across the streets. Now its water passes on in culverts: native routing
+is retained, no channel is drawn or graphed across the built
+ground, and the channel below it is the same river. Sealed runoff model 1
+now adds the built area's liquid to those routes instead of discarding it;
+native routing stays the same while downstream discharge can increase.
 """
 import dataclasses
 
@@ -65,11 +67,11 @@ def test_a_river_through_built_ground_runs_under_it_and_stays_one_river(world):
     assert after.is_river.reshape(-1)[above]
     assert below and after.is_river.reshape(-1)[below[0]]
     # The water passed through: nothing above the town changed, and all of
-    # it comes out below (less only the town's own rain, which drains away).
+    # it comes out below, together with the town's newly accounted drain rain.
     q_above = before.discharge_m3yr.reshape(-1)[above]
     assert after.discharge_m3yr.reshape(-1)[above] == pytest.approx(q_above)
     assert after.discharge_m3yr.reshape(-1)[below[0]] >= q_above * 0.999
-    assert after.discharge_m3yr.reshape(-1)[below[0]] <= before.discharge_m3yr.reshape(-1)[below[0]]
+    assert after.discharge_m3yr.reshape(-1)[below[0]] > before.discharge_m3yr.reshape(-1)[below[0]]
     # One river, one mouth.
     assert any(int(r["mouth"]) == int(river["mouth"]) for r in after.rivers)
     assert len(after.rivers) == len(before.rivers)

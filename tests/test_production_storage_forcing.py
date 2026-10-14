@@ -108,12 +108,17 @@ def test_unmarked_in_place_rounding_cannot_be_mistaken_for_exact_live_sources():
         prepare_hydrology_storage_cycle(geometry, hyd)
 
 
-def test_sealed_source_exclusion_does_not_invent_water_or_change_direct_input():
+def test_new_sealed_drains_and_legacy_exclusion_share_the_same_direct_input():
     _, hyd, geometry = production(sealed=True)
     assert hyd.runoff_seasonal_mm.any()
     cycle = prepare_hydrology_storage_cycle(geometry, hyd)
-    assert not cycle.steps[0]['runoff_m3'].any()
+    np.testing.assert_allclose(cycle.steps[0]['runoff_m3'],
+                               hyd.runoff_seasonal_mm[0] * geometry.areas.reshape(hyd.land.shape) / 1000.)
     np.testing.assert_allclose(cycle.steps[0]['rain_m'][hyd.land], 1.)
+    del hyd.sealed_runoff_schema
+    legacy = prepare_hydrology_storage_cycle(geometry, hyd)
+    assert not legacy.steps[0]['runoff_m3'].any()
+    np.testing.assert_array_equal(legacy.steps[0]['rain_m'], cycle.steps[0]['rain_m'])
 
 
 @pytest.mark.parametrize('mode', ['ground', 'land', 'area', 'legacy', 'snow', 'names',

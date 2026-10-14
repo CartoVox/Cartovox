@@ -244,16 +244,14 @@ class Hydrology:
                  climate=None, glaciation=None, tectonics=None, terrain_protection=None,
                  sealed=None):
         self.terrain_protection = terrain_protection
-        # Built-over ground (a described region: "a manmade city"). Rain on
-        # it goes to drains, not downhill, so no river rises there and no
-        # lake fills there. A river that rises outside and reaches it runs
-        # under the streets in culverts: its water passes on (routing,
-        # discharge and everything downstream are untouched) but no channel
-        # is drawn or graphed across the built ground, and the channel below
-        # it is the same river, sharing its mouth.
+        # Built-over ground sends liquid into drains with no infiltration or
+        # vegetation losses. Drains use the existing routing graph; incoming
+        # rivers pass in culverts, with no drawn/graphed channel on the streets.
+        # This is an annual water accounting model, not designed sewer capacity.
         self.sealed = (None if sealed is None
                        else np.asarray(sealed, dtype=bool) & np.asarray(land, dtype=bool))
         if self.sealed is not None and self.sealed.any():
+            self.sealed_runoff_schema = 1
             self.channel_exclusion_mask = self.sealed.copy()
         self.g = grid
         self.cfg = cfg
@@ -357,6 +355,8 @@ class Hydrology:
         # Water runs off steep ground before it can enter even permeable rock.
         permeability *= 1.0 - 0.62 * np.clip(slope / 0.08, 0.0, 1.0)
         permeability = np.where(L, np.clip(permeability, 0.03, 0.82), 0.0)
+        if getattr(self, 'sealed_runoff_schema', None) == 1:
+            permeability = np.where(self.sealed, 0., permeability)
         self.substrate_permeability = permeability
         return permeability
 
@@ -391,6 +391,8 @@ class Hydrology:
         potential_vegetation = humid * warm
         self.vegetation_interception = (
             float(cfg.vegetation_interception_max) * potential_vegetation)
+        if getattr(self, 'sealed_runoff_schema', None) == 1:
+            self.vegetation_interception = np.where(self.sealed, 0., self.vegetation_interception)
 
         glacial_intensity = np.asarray(
             getattr(self.glaciation, "intensity", np.zeros(self.land.shape)),
@@ -398,6 +400,8 @@ class Hydrology:
         runoff = np.zeros_like(precip, dtype=float)
         recharge_record = np.zeros_like(precip, dtype=float)
         melt_record = np.zeros_like(precip, dtype=float)
+        if getattr(self, 'sealed_runoff_schema', None) == 1:
+            self.sealed_glacier_melt_mm_yr = np.zeros(self.land.shape, dtype=float)
 
         from .snow_cycle import minimum_snow_cycle, MODEL_VERSION as SNOW_VERSION
         durations = weights[:, None, None]
@@ -447,6 +451,11 @@ class Hydrology:
                 * potential_vegetation, 0.02, 0.62)
             quickflow = np.maximum(available - infiltration, 0.0)
             seasonal = quickflow * (1.0 - et_fraction)
+            if getattr(self, 'sealed_runoff_schema', None) == 1:
+                # Every liquid source is handed to the drain, once. Snow that
+                # has not melted remains in the shared snow-cycle storage.
+                seasonal = np.where(self.sealed, liquid, seasonal)
+                self.sealed_glacier_melt_mm_yr += np.where(self.sealed, glacier_melt, 0.)
             runoff[index] = np.where(self.land, seasonal, 0.0)
             recharge_record[index] = np.where(self.land, recharge, 0.0)
             melt_record[index] = np.where(self.land, melt + glacier_melt, 0.0)
@@ -1484,12 +1493,17 @@ class Hydrology:
             "groundwater_model_version": np.asarray(
                 getattr(self, "groundwater_model_version", 1), dtype=np.int16),
             "lake_routing_schema": np.asarray(self.lake_routing["model_version"], dtype=np.int16),
-            "hydrology_runoff_source": (self.land.copy() if self.sealed is None else self.land & ~self.sealed),
+            "hydrology_runoff_source": (self.land.copy() if self.sealed is None
+                or getattr(self, 'sealed_runoff_schema', None) == 1 else self.land & ~self.sealed),
             "drainage_km2": self.drainage_km2.astype(np.float32),
             "is_river": self.is_river,
             "lake": self.lake,
             "salt_pan": self.salt_pan,
         }
+        if getattr(self, 'sealed_runoff_schema', None) == 1:
+            fields.update(sealed_runoff_schema=np.asarray(1, dtype=np.int16),
+                          sealed_runoff_mask=self.sealed.copy(),
+                          sealed_glacier_melt_mm_yr=self.sealed_glacier_melt_mm_yr.astype(np.float32))
         if getattr(self,'terrain_slope_model_version',None) == 1:
             fields.update({
                 'terrain_slope_schema': np.asarray(1,dtype=np.int16),

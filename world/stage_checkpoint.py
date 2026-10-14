@@ -166,7 +166,7 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         "permanence_index", "river_branches", "river_diagnostics",
         "river_courses", "river_geometry_diagnostics", "river_nodes", "river_reaches", "rivers",
         "routing_elevation", "runoff_annual_mm", "runoff_seasonal_mm", "salt_pan",
-        "land", "sealed", "lake_routing", "terrain_repair_delta_m", "terrain_repair_before_m", "terrain_repair_protected",
+        "land", "sealed", "sealed_runoff_schema", "sealed_glacier_melt_mm_yr", "lake_routing", "terrain_repair_delta_m", "terrain_repair_before_m", "terrain_repair_protected",
         "snowmelt_fraction", "snowpack_mm", "snowpack_initial_mm", "snow_accumulation_mm_yr",
         "snow_reflection_season_names", "snow_reflection_seasonal_fraction",
         "stream_order", "substrate_permeability", "tides",

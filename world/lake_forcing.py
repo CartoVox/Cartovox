@@ -103,9 +103,11 @@ def prepare_hydrology_storage_cycle(geometry, hydrology, *, steps_per_season=1) 
     """Bridge actual production sources to the finite storage integration.
 
     Requires the same native terrain/land/cell metric and the actual model2
-    snow/source records. Sealed land excludes terrestrial runoff exactly as
-    production accumulation does; direct liquid input is a separate water-
-    footprint source. No old lake mask, invented starting pool, interpolation
+    snow/source records. Sealed runoff schema1 supplies full prompt-drain liquid;
+    unmarked legacy objects retain sealed source exclusion. Direct liquid input
+    is a separate water-footprint source. Finite StorageGeometry does not replay
+    the annual solver's authored dry-hollow pass-through constraints. No old
+    lake mask, invented starting pool, interpolation
     or unpartitioned cold-rain fallback is used. This prepares inputs, not a
     claim that storage/spill/public-graph integration is complete.
     """
@@ -171,7 +173,14 @@ def prepare_hydrology_storage_cycle(geometry, hydrology, *, steps_per_season=1) 
         sealed = np.asarray(hydrology.sealed)
         if sealed.shape != shape or sealed.dtype.kind != 'b':
             raise ValueError('Production runoff exclusion mask is malformed')
-        source = source & ~sealed
+        # Unmarked resolved/checkpoint worlds retain their historical source
+        # exclusion. Rebuilt sealed-runoff model 1 worlds route drain water.
+        schema = getattr(hydrology, 'sealed_runoff_schema', None)
+        if schema is not None and (isinstance(schema, (bool, np.bool_))
+                or not isinstance(schema, (int, np.integer)) or int(schema) != 1):
+            raise ValueError('Unsupported sealed runoff model')
+        if schema is None:
+            source = source & ~sealed
     if runoff.shape != (len(names), *shape) or not np.isfinite(runoff).all() or (runoff < 0).any():
         raise ValueError('Production seasonal runoff is malformed')
     if np.any(runoff[:, ~geometry.land]):

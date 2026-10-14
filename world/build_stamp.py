@@ -64,7 +64,10 @@ from typing import Any, Dict, Mapping, Optional
 #: 13 -- Delta V9: open grassland climates distinguish prairie and montane
 #:       hosts, and broad seasonal river/delta plains distinguish flooded
 #:       grassland potential. Ecology and settlement suitability may change.
-GENERATOR_EPOCH = 13
+#: 14 -- Delta V9: sealed built ground supplies liquid to existing drain/culvert
+#:       routes with no infiltration; its native hollows stay dry. Rebuilding
+#:       built worlds may change downstream water, ecology and settlements.
+GENERATOR_EPOCH = 14
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -111,6 +114,10 @@ GENERATOR_CHANGES = (
      "Placed deserts and dry country come out drier on cool continents; rebuilding may change rainfall, rivers and biomes there."),
     (13, "Delta V9",
      "Open grasslands distinguish tall and short prairie, montane grassland and seasonal flooded-grassland potential; rebuilding may change ecology and settlement suitability."),
+    (14, "Delta V9",
+     "Built ground sends rain and modeled melt into drains with no infiltration; sealed hollows stay dry. "
+     "Rebuilding built worlds may change downstream rivers, lakes, ecology and settlements. "
+     "Existing saved worlds keep their resolved water until rebuilt."),
 )
 
 

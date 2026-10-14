@@ -4,6 +4,14 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Built-ground rain is accounted for instead of discarded.** Liquid rain
+  and modeled melt now enter the existing drain/culvert routes once, without
+  infiltration. Ordinary resolved sealed hollows remain dry/pass-through, with
+  unresolved water explicit where no outlet exists. Epoch 14 rebuilds may change
+  downstream water, ecology and settlements; reopening preserves saved worlds.
+  This is a prompt-drain convention, not an engineered sewer or flooding model.
+  Around-city routing and finite-experiment ground protection remain open.
+
 - **Books can flag removed generated places of power after a rebuild.**
   Complete saved model, labels and naming sites provide independent evidence.
   Nearby or ambiguous powers, renames, current-name reuse and authored pins

@@ -60,7 +60,12 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "runoff_annual_mm": {"title": "Annual surface and baseflow runoff", "units": "millimetres per year"},
     "drainage_terrain_delta_m": {"title": "Delivered terrain repair before climate reconciliation; positive fill, negative cut", "units": "m"},
     "drainage_terrain_protected": {"title": "Ground excluded from automatic drainage terrain repair", "units": "boolean"},
-    "hydrology_runoff_source": {"title": "Land contributing local runoff before lake interception", "units": "boolean, 1 contributes; authored sealed ground excluded"},
+    "hydrology_runoff_source": {"title": "Land contributing local runoff before lake interception", "units": "boolean, 1 contributes",
+                                "note": "Sealed runoff model 1 includes built-ground drains; unmarked legacy worlds exclude sealed ground."},
+    "sealed_runoff_mask": {"title": "Built land using prompt-drain runoff convention", "units": "boolean",
+                           "note": "Model 1 routes full liquid with zero infiltration and vegetation ET. Upper bound, not calibrated urban evaporation or engineered drain capacity."},
+    "sealed_glacier_melt_mm_yr": {"title": "Prescribed glacier melt entering built-ground drains", "units": "millimetres per year",
+                                  "note": "Existing degree-day glacier flux; not a finite glacier-stock depletion budget. Zero outside the sealed runoff mask."},
     "runoff_midwinter_mm": {"title": "Midwinter runoff", "units": "millimetres in season"},
     "runoff_spring_mm": {"title": "Spring runoff", "units": "millimetres in season"},
     "runoff_midsummer_mm": {"title": "Midsummer runoff", "units": "millimetres in season"},
@@ -195,7 +200,7 @@ CATEGORICAL_FIELDS = {
 }
 BOOLEAN_FIELDS = {
     "land", "continental_crust", "is_river", "lake", "salt_pan",
-    "lake_outlet", "present_ice_cover", "lithology_authored", "hydrology_runoff_source", "drainage_terrain_protected",
+    "lake_outlet", "present_ice_cover", "lithology_authored", "hydrology_runoff_source", "drainage_terrain_protected", "sealed_runoff_mask",
 }
 
 # Version 1 describes the complete generation archive, not the optional export
@@ -203,6 +208,7 @@ BOOLEAN_FIELDS = {
 # be used to downgrade a declared v1 archive to the legacy contract.
 ARCHIVE_SCHEMA_VERSION = 2
 SCALAR_FIELDS = {
+    'sealed_runoff_schema': ((), 'version', 'integer'),
     'surface_liquid_schema': ((), 'version', 'integer'),
     'erosion_flow_model_version': ((), 'version', 'integer'),
     'terrain_slope_schema': ((), 'version', 'integer'),

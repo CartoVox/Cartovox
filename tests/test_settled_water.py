@@ -99,11 +99,11 @@ def test_author_masks_keep_the_hollow_dry_and_pass_its_water_on(mode):
     assert report.status == 'pass', report
     fields = model.export_fields()
     if mode == 'sealed':
-        assert not fields['hydrology_runoff_source'][3, 5]
-        return
+        assert fields['hydrology_runoff_source'][3, 5]
     assert not model.water[3, 5] and model.lake_id[3, 5] == -1
     (hollow,) = model.lake_routing['authored_dry_hollows']
-    assert hollow['reason'] == ('lake removal' if mode == 'excluded_lake' else 'authored land')
+    assert hollow['reason'] == ('lake removal' if mode == 'excluded_lake' else
+                                'sealed ground' if mode == 'sealed' else 'authored land')
     records = model.lake_routing['terminal_hollow_records']
     assert any(r['kind'] == 'authored_dry' and r['outflow_m3yr'] > 0 for r in records)
     if mode == 'excluded_lake':

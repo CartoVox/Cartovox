@@ -24,6 +24,7 @@ SIMULATION_STATE_FILES = (
     "tectonic_provenance.json", "orbital_provenance.json",
 )
 FIELD_CONTRACTS = {
+    'sealed_runoff_schema': {'units': 'version', 'minimum': 1, 'maximum': 1},
     'surface_liquid_schema': {'units': 'version', 'minimum': 1, 'maximum': 1},
     **{f'surface_liquid_{season}_mm': {'units': 'mm/year' if season == 'annual' else 'mm in season', 'minimum': 0.0}
        for season in ('midwinter', 'spring', 'midsummer', 'autumn', 'annual')},
@@ -473,6 +474,41 @@ def validate_archive_fields(archive: Mapping[str, Any]) -> dict[str, Any]:
         else:
             results.append(InvariantResult('snow.reflection_group', 'pass',
                 'Saved snow reflection group is complete, versioned and bounded', {'model_version': 1}))
+    sealed_group = {'sealed_runoff_schema', 'sealed_runoff_mask', 'sealed_glacier_melt_mm_yr'}
+    if names & sealed_group:
+        required_sealed = sealed_group | {'land', 'hydrology_runoff_source', 'runoff_annual_mm',
+            'surface_liquid_schema', 'surface_liquid_annual_mm', 'groundwater_flux_schema',
+            'groundwater_model_version', 'snow_model_version',
+            'groundwater_recharge_mm_yr', 'groundwater_baseflow_mm_yr',
+            'substrate_permeability', 'is_river', 'lake'}
+        missing_sealed = sorted(required_sealed - valid)
+        violations = np.zeros(shape, dtype=bool)
+        if not missing_sealed:
+            mask = np.asarray(archive['sealed_runoff_mask'], dtype=bool)
+            land = np.asarray(archive['land'], dtype=bool)
+            violations |= mask & (~land | ~np.asarray(archive['hydrology_runoff_source'], dtype=bool)
+                                 | np.asarray(archive['is_river'], dtype=bool) | np.asarray(archive['lake'], dtype=bool))
+            for key in ('groundwater_recharge_mm_yr', 'groundwater_baseflow_mm_yr', 'substrate_permeability'):
+                violations |= mask & (np.asarray(archive[key]) != 0.)
+            liquid = np.asarray(archive['surface_liquid_annual_mm'], dtype=float)
+            glacier = np.asarray(archive['sealed_glacier_melt_mm_yr'], dtype=float)
+            runoff = np.asarray(archive['runoff_annual_mm'], dtype=float)
+            # These three persisted depths are independently float32-rounded.
+            tolerance = 4 * np.finfo(np.float32).eps * np.maximum(1., liquid + glacier)
+            violations |= mask & (np.abs(runoff - liquid - glacier) > tolerance)
+            violations |= (~mask & (glacier != 0.)) | (glacier < 0.)
+            active = bool(mask.any())
+        else:
+            active = False
+        wrong_companions = sorted(key for key, expected in
+            (('surface_liquid_schema', 1), ('groundwater_flux_schema', 1),
+             ('groundwater_model_version', 2), ('snow_model_version', 2))
+            if key in valid and int(archive[key]) != expected)
+        results.append(InvariantResult('sealed.runoff_group',
+            'error' if missing_sealed or wrong_companions or violations.any() or not active else 'pass',
+            'Sealed drain group must be complete, active on land, dry, non-infiltrating and source-balanced',
+            {'missing_or_invalid': missing_sealed, 'wrong_companion_models': wrong_companions, 'active_land': active,
+             'violation_count': int(violations.sum()), 'model_version': 1}, _first_location(violations)))
     return _archive_report(results, version)
 
 
