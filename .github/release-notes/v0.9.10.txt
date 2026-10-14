@@ -4,6 +4,13 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **See when a chosen card's measured numbers move.** Choose and World now
+  show card/preview/saved values even when both still satisfy the requested
+  bound, with measurement definitions and preview-grid caveats. A reproduced
+  landmass share moves 26.8% → 54.5% → 56%. The physical resolution gap remains;
+  generator values, search ranking and explicit thresholds are unchanged.
+  Missing legacy measurements acquire no invented comparison.
+
 - **Preview checks follow real saves instead of fixed pauses.** Four handle,
   pivot and style browser checks now retain a real queued document response,
   open a preview, then confirm saved state and unchanged geometry after release.

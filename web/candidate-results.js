@@ -660,7 +660,7 @@
         const saysTarget = target && target !== plainText(label);
         const mode = modeWord(check);
         return `<li class="${tone}"${check.id ? ` data-check="${escapeHtml(check.id)}"` : ''}${
-          check.unmeasured ? ` data-tip="${escapeHtml(check.unmeasured)}"` : ''}><span>${
+          check.unmeasured || check.method ? ` data-tip="${escapeHtml(check.unmeasured || check.method)}"` : ''}><span>${
           mark}</span>${mode ? `<b class="check-mode">${mode}</b> ` : ''}${escapeHtml(label)}${
           found ? ` — measured ${escapeHtml(found)}` : ''}${
           saysTarget ? ` <em>${unread ? '' : 'wanted '}${escapeHtml(check.target)}</em>` : ''}</li>`;

@@ -480,9 +480,9 @@
       }
 
       /* A chosen candidate measured at the size a Quick build simulates
-         (720 x 360), once that pass has landed: its checks are the ones the
-         Quick build will measure, so Choose shows them rather than the
-         card's 240 x 120 ones. Null before it lands. */
+         (720 x 360), once that pass has landed. It estimates the structure
+         at that grid; the finished simulation is checked again after build.
+         Null before it lands. */
       function detailFor(world) {
         if (!world) return null;
         const key = sharpKeyFor({ seed: Number(world.seed), choice_id: world.choice_id,
@@ -494,6 +494,10 @@
         if (check?.actual) return String(check.actual);
         const value = Number(check?.value);
         if (check?.value === null || check?.value === undefined || !Number.isFinite(value)) return '—';
+        if (check.unit === '%') {
+          const digits = Math.abs(value) >= 100 ? 0 : Math.abs(value) >= 10 ? 1 : 2;
+          return `${Number(value.toFixed(digits))}%`;
+        }
         const text = Math.abs(value) >= 10 || Number.isInteger(value)
           ? String(Math.round(value)) : value.toFixed(1);
         return `${text}${check.unit || ''}`;
@@ -501,17 +505,19 @@
 
       /* One plain line for each check the sharper map answers differently
          from the card: one that passed there and fails here or the other
-         way, and a continent count that moved. */
+         way, or a measured number that visibly moved. */
       function changedChecks(cardContract, detailContract) {
         const card = new Map((cardContract?.checks || [])
-          .filter(check => check?.scored !== false).map(check => [check.label, check]));
+          .filter(check => check?.scored !== false).map(check => [check.id || check.label, check]));
         return (detailContract?.checks || []).flatMap(check => {
-          const before = check?.scored === false ? null : card.get(check?.label);
+          const before = check?.scored === false ? null : card.get(check?.id || check?.label);
           if (!before) return [];
           const flipped = Boolean(before.passed) !== Boolean(check.passed);
-          const recounted = check.metric === 'major_continent_count'
-            && Number(before.value) !== Number(check.value);
-          return flipped || recounted ? [`${check.label} — on the card: ${checkText(before)}; `
+          const measured = value => typeof value === 'number' && Number.isFinite(value);
+          const moved = before.metric === check.metric && before.unit === check.unit
+            && measured(before.value) && measured(check.value)
+            && checkText(before) !== checkText(check);
+          return flipped || moved ? [`${check.label} — on the card: ${checkText(before)}; `
             + `at this detail: ${checkText(check)}`] : [];
         });
       }

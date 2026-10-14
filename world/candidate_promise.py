@@ -29,6 +29,7 @@ import os
 import threading
 from collections import OrderedDict
 from collections.abc import Mapping
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Any, Dict, List, Optional
 
 PROMISE_FILE = "candidate_promise.json"
@@ -192,17 +193,40 @@ def saved_metrics(world_dir: str) -> Optional[Dict[str, Any]]:
     return metrics
 
 
+def _finite_number(value: Any) -> bool:
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except (OverflowError, ValueError):
+        return False
+
+
 def _actual(check: Mapping[str, Any]) -> str:
     """What a check measured, in the words the World panel prints."""
     if check.get("not_applicable"):
         return "not applicable"
     value = check.get("value")
-    if not isinstance(value, (int, float)) or isinstance(value, bool):
+    if not _finite_number(value):
         return "not measured"
     if check.get("kind") == "count" and check.get("metric") == "major_continent_count":
         count = int(round(value))
         return f"{count} major continent{'' if count == 1 else 's'}"
     unit = str(check.get("unit") or "")
+    if unit == "%":
+        # toFixed uses the ordinary exponential spelling above this limit;
+        # huge but finite legacy card values must not fail Decimal's context.
+        if abs(value) >= 1e21:
+            return str(float(value)) + unit
+        digits = 0 if abs(value) >= 100 else 1 if abs(value) >= 10 else 2
+        # Match JavaScript Number.toFixed: round the exact binary float,
+        # with an exact halfway tie away from zero (0.125 -> 0.13).
+        rounded = Decimal.from_float(float(value)).quantize(
+            Decimal(1).scaleb(-digits), rounding=ROUND_HALF_UP)
+        text = str(rounded).rstrip("0").rstrip(".") if digits else str(rounded)
+        if rounded == 0:
+            text = "0"
+        return text + unit
     text = f"{value:.0f}" if abs(value) >= 10 or float(value).is_integer() else f"{value:.1f}"
     return f"{text}{unit}"
 
@@ -300,6 +324,16 @@ def promise_report(record: Optional[Mapping[str, Any]],
             continue
         answer = by_id.get(card.get("id"))
         not_applicable = bool(answer and answer.get("not_applicable"))
+        # Passing a range is different from retaining the measured value:
+        # 27% and 56% both pass <=82%. Report their movement even when the
+        # threshold held, but suppress differences below displayed precision.
+        def numeric(check):
+            value = check.get("value") if check else None
+            return _finite_number(value)
+        comparable = bool(not not_applicable and answer and numeric(card) and numeric(answer)
+                          and card.get("metric") == answer.get("metric")
+                          and card.get("unit", "") == answer.get("unit", ""))
+        moved = comparable and _actual(card) != _actual(answer)
         rows.append({
             "id": card.get("id"),
             "label": card.get("label"),
@@ -309,6 +343,12 @@ def promise_report(record: Optional[Mapping[str, Any]],
             "saved": _actual(answer) if answer else None,
             "saved_passed": answer.get("passed") if answer else None,
             "not_applicable": not_applicable,
+            "measurement_changed": moved,
+            "card_value": card.get("value") if comparable else None,
+            "saved_value": answer.get("value") if comparable else None,
+            "delta": round(answer["value"] - card["value"], 3) if comparable else None,
+            "delta_unit": "percentage points" if comparable and card.get("unit") == "%" else card.get("unit") if comparable else None,
+            "method": answer.get("method") if answer else None,
             "held": bool(not not_applicable and answer and card.get("passed") and answer.get("passed")),
             "changed": bool(not not_applicable and answer) and bool(card.get("passed")) != bool(answer.get("passed")),
         })
@@ -325,4 +365,9 @@ def promise_report(record: Optional[Mapping[str, Any]],
         "promised": sum(1 for row in rows if row["card_passed"] and not row["not_applicable"]),
         "not_applicable": sum(1 for row in rows if row["not_applicable"]),
         "changed": sum(1 for row in rows if row["changed"]),
+        "measurement_changed": sum(1 for row in rows if row["measurement_changed"]),
+        "comparison_note": ("Card values are structural preview estimates. "
+                            "Saved values measure the finished simulation; finer "
+                            "grids can join or split landmasses and move area shares. "
+                            "A held check means its requested bound still passes."),
     }

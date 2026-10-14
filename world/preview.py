@@ -290,7 +290,10 @@ def generate_preview(
             "approximate": True,
             "resolution": [int(cfg.width), int(cfg.height)],
             "note": ("Low-resolution structural preview; the production grid "
-                     "can change small islands, coast detail, and continent counts."),
+                     "can join or split landmasses and change their shares, "
+                     "small islands, coast detail, continent counts, and "
+                     "latitude-band shares. Saved-world checks measure the "
+                     "finished simulation; preview values are estimates."),
         },
     }
     

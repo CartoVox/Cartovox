@@ -399,9 +399,10 @@
               return `<li class="not-applicable"><strong>Not applicable:</strong>
                 ${label}${escapeHtml(check.reason || measured)}</li>`;
             }
-            return `<li class="${check.passed ? 'pass' : 'miss'}"><strong>${check.passed ? 'Saved-world check' : 'Saved-world mismatch'}:</strong>
+            return `<li class="${check.passed ? 'pass' : 'miss'}"${check.method ? ` data-tip="${escapeHtml(check.method)}"` : ''}><strong>${check.passed ? 'Saved-world check' : 'Saved-world mismatch'}:</strong>
               ${label}${escapeHtml(measured)}; wanted ${escapeHtml(check.target)}.${
-              card?.changed ? ` On the card: ${escapeHtml(card.on_card)}.` : ''}</li>`;
+              card?.changed || card?.measurement_changed ? ` On the card: ${escapeHtml(card.on_card)}.${
+                card.measurement_changed && !card.changed ? ` The measured value moved; this bound ${card.saved_passed ? 'still passes' : 'remains missed'}.` : ''}` : ''}</li>`;
           }).join('')}</ul>` : ''}
           ${(preview.contract?.checks || []).some(check => check.scored === false)
             ? `<ul class="preview-story-checks">${preview.contract.checks
@@ -472,8 +473,12 @@
         const review = reviews.length
           ? ` ${reviews.length} left for you to judge: ${reviews.map(row => escapeHtml(row.label)).join(', ')}.` : '';
         const tone = held !== rows.length ? 'miss' : reviews.length ? 'review' : 'pass';
+        const basis = promise.comparison_note ? ` ${escapeHtml(promise.comparison_note)}` : '';
+        const resolution = promise.resolution;
+        const cardGrid = Array.isArray(resolution) && resolution.length === 2
+          ? ` Card grid: ${Number(resolution[0])} × ${Number(resolution[1])}.` : '';
         return `<li class="${tone}"><strong>Chosen card:</strong>
-          ${measured}${inputs}${review}</li>`;
+          ${measured}${inputs}${review}${cardGrid}${basis}</li>`;
       }
 
       /* Update to this version (world/version_update.py): the offer on a

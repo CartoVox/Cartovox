@@ -132,7 +132,7 @@ def test_a_saved_world_rechecks_the_whole_contract_and_says_which_promises_held(
     assert checks["three continents"]["passed"] is False
     assert checks["No overwhelming landmass"]["passed"] is True
     # Two equal blocks at different latitudes: the nearer the equator is larger.
-    assert checks["No overwhelming landmass"]["actual"] == "51%"
+    assert checks["No overwhelming landmass"]["actual"] == "51.3%"
     promise = world["candidate_promise"]
     assert promise["search_seed"] == 60613 and promise["inputs_match"] is True
     assert (promise["promised"], promise["held"], promise["changed"]) == (2, 1, 1)

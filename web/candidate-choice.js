@@ -380,6 +380,12 @@
             + (results.leftOutRow?.(shown?.contract) || '')
             + (detail ? view?.changedChecks?.(world.contract, detail.contract) || [] : [])
               .map(line => `<li class="changed"><span>≠</span>${escapeHtml(line)}</li>`).join('');
+          if (shown?.preview?.approximate) {
+            const resolution = shown.preview.resolution || [];
+            checks.innerHTML += `<li class="preview-basis"><span>≈</span>Structural preview${
+              resolution.length === 2 ? ` at ${Number(resolution[0])} × ${Number(resolution[1])}` : ''}. ${
+              escapeHtml(shown.preview.note || 'Saved-world checks measure the finished simulation.')}</li>`;
+          }
         }
         const stories = node('create-choose-stories');
         if (stories) {

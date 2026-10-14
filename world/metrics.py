@@ -34,6 +34,21 @@ SHARE_METRICS = frozenset(key for key in SCALAR_METRICS
 #: Water shallower than this sits on continental crust: the shelf break.
 SHALLOW_SEA_M = -200.0
 
+# Definitions travel with a measured check, so preview and saved readings
+# say what their number means without changing the historical measurement.
+STRUCTURAL_METRIC_METHODS = {
+    "largest_land_share": (
+        "Area of the largest mapped landmass divided by all land area. "
+        "Landmasses use edge-connected cells, wrapping longitude; mapped "
+        f"landmasses are at least {ISLAND_MIN_AREA_KM2:,.0f} km². "
+        "Areas are weighted by latitude on the measured grid; finer grids "
+        "can join or split narrow land connections."),
+    "tropical_land_share": (
+        "Land area between 23.5° south and 23.5° north divided by all land "
+        "area, weighted by latitude on the measured grid. This is a fixed "
+        "geographic band, not warm climate or the planet's axial tilt."),
+}
+
 
 def _angular_separation(a: Dict[str, Any], b: Dict[str, Any]) -> float:
     lat1, lat2 = map(math.radians, (a.get("centroid_lat", 0), b.get("centroid_lat", 0)))
@@ -216,6 +231,8 @@ def _new_check(kind: str, mode: str, hard: bool, label: str, identity: Any, *,
     }
     if kind == "count":
         check["gap"] = None
+    if metric in STRUCTURAL_METRIC_METHODS:
+        check["method"] = STRUCTURAL_METRIC_METHODS[metric]
     check.update(extra)
     return check
 
