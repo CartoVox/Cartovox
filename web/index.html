@@ -1833,6 +1833,12 @@
                    to look at, or paint over, before drawing your own. -->
               <div id="history-plate-tools" class="history-plate-tools hidden" role="group" aria-label="Plate painting">
                 <div id="history-plate-swatches" class="history-plate-swatches" role="radiogroup" aria-label="Plate to paint"></div>
+                <label class="history-brush-control" for="history-plate-speed">
+                  <span id="history-plate-speed-label">Plate 1 · starting speed (°/Myr)</span>
+                  <input id="history-plate-speed" type="number" min="0" max="2" step="any"
+                         placeholder="Use the run's tempo" disabled aria-describedby="history-plate-speed-note">
+                </label>
+                <small id="history-plate-speed-note" class="hint">Paint a plate, then set its starting angular speed. Blank uses the run's tempo; later steering, welding and rifting can change it.</small>
                 <button id="history-plate-fill" class="editor-tool-btn" type="button" aria-pressed="false"
                         title="Gives a whole area the chosen plate.">Fill region</button>
                 <button id="history-plate-clear" class="editor-tool-btn" type="button">Clear plates</button>

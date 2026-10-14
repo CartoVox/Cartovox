@@ -61,6 +61,7 @@ EVENT_NAMES = {
 HISTORY_FRAME_RENDER_SCALE = 5
 HISTORY_FRAME_BANNER_HEIGHT = 64
 HISTORY_FRAME_RENDER_VERSION = "2"
+PAINTED_INITIAL_SPEED_MAX_DEG_MYR = 2.0
 
 
 def cycle_phase(config: "CycleConfig", age_myr: float,
@@ -267,6 +268,10 @@ class CycleConfig:
     # ``_painted_plates_now``), and a placed plate then only lends its
     # heading to the painted plate under it.
     plate_mask: str = ""
+    # Optional starting angular speeds, keyed by original painted swatch ID
+    # (not the continental-first model index). Empty preserves the existing
+    # RNG and breakup plan exactly. Later steering/welding/rifting still apply.
+    plate_initial_speeds: tuple = ()
     # How the plate mosaic is laid over the crust (Delta V2, v0.9.1 tester:
     # "the plates and landforms don't line up ... continental plates vs.
     # oceanic plates. They're just random blobs about the same sizes").
@@ -365,6 +370,28 @@ class CycleConfig:
                 raise ValueError("a placed plate is not on the planet")
             if not (heading == -1.0 or 0.0 <= heading < 360.0):
                 raise ValueError("a plate heading is a bearing from 0 to 360")
+        if (not isinstance(self.plate_initial_speeds, (tuple, list))
+                or len(self.plate_initial_speeds) > 80):
+            raise ValueError("starting plate speeds must be a list of at most 80 plates")
+        if self.plate_initial_speeds and not self.plate_mask:
+            raise ValueError("starting plate speeds need painted plates")
+        seen = set()
+        for row in self.plate_initial_speeds:
+            if not isinstance(row, (tuple, list)) or len(row) != 2:
+                raise ValueError("a starting plate speed needs a painted plate number and speed")
+            number, speed = row
+            if (isinstance(number, (bool, np.bool_))
+                    or not isinstance(number, (int, np.integer))
+                    or not 1 <= number <= 255):
+                raise ValueError("a starting speed's painted plate number must be an integer from 1 to 255")
+            if number in seen:
+                raise ValueError(f"Plate {number} has more than one starting speed")
+            seen.add(number)
+            if (isinstance(speed, (bool, np.bool_))
+                    or not isinstance(speed, (int, float, np.integer, np.floating))
+                    or not np.isfinite(speed)
+                    or not 0.0 <= speed <= PAINTED_INITIAL_SPEED_MAX_DEG_MYR):
+                raise ValueError("starting angular speed must be finite and between 0 and 2 degrees per Myr")
         if self.ice_thickness_per_degree_m < 0 or self.ice_max_thickness_m < 0:
             raise ValueError("ice thickness controls must be non-negative")
         return self
@@ -517,6 +544,7 @@ class GeologicSnapshot:
     # The age of the latest supercontinent rift at or before this era, if
     # the run has had one: the cycle's phase is timed from it.
     last_rift_myr: Optional[float] = None
+    painted_plate_motion: Optional[Dict[str, object]] = None
 
 
 @dataclass
@@ -779,6 +807,8 @@ class GeologicCycle:
         read "the first ``continental_plate_count`` plates".
         """
         if mask is None:
+            if self.cfg.plate_initial_speeds:
+                raise ValueError("starting plate speeds need the painted plate map")
             self.painted_numbers = None
             return None
         g = self.grid
@@ -786,6 +816,9 @@ class GeologicCycle:
         if painted.shape != (g.h, g.w):
             raise ValueError(f"the plate map must be {g.h}x{g.w}")
         numbers = [int(number) for number in np.unique(painted) if number > 0]
+        for number, _speed in self.cfg.plate_initial_speeds:
+            if number not in numbers:
+                raise ValueError(f"Plate {number} has a starting speed but is not painted")
         if len(numbers) < 2:
             raise ValueError(
                 "Paint at least two plates, or clear the plates so the run "
@@ -1040,6 +1073,13 @@ class GeologicCycle:
             elif seed.dot(self.supercontinent_centre) < -0.15:
                 pole = _unit(0.35 * pole + 0.65 * random_pole)
             poles.append(pole)
+        # Consume all original draws and compute the same default motion
+        # first. Explicit values replace only their named plate's starting
+        # speed, after the radial breakup scaling, without changing headings.
+        if self.cfg.plate_initial_speeds:
+            indices = {number: index for index, number in enumerate(self.painted_numbers)}
+            for number, speed in self.cfg.plate_initial_speeds:
+                speeds[indices[number]] = float(speed)
         return np.asarray(poles), speeds.astype(np.float64)
 
     def _aloof_plates(self) -> np.ndarray:
@@ -2432,7 +2472,14 @@ class GeologicCycle:
             plate_euler_xyz=self.plate_euler_xyz.copy(),
             plate_speed_deg_myr=self.plate_speed_deg_myr.copy(),
             plate_group_id=self.plate_group_id.copy(),
-            last_rift_myr=self._last_rift_myr)
+            last_rift_myr=self._last_rift_myr,
+            painted_plate_motion=({
+                "method": "painted-starting-angular-speeds-v1",
+                "model_to_painted_plate": list(self.painted_numbers),
+                "requested": [{"plate": int(number), "speed_deg_myr": float(speed)}
+                              for number, speed in self.cfg.plate_initial_speeds],
+                "scope": "Starting angular speed; later steering, welding and rifting can change motion.",
+            } if self.cfg.plate_initial_speeds else None))
 
     def run(self, *, progress_callback=None, cancel_callback=None) -> GeologicHistory:
         if self.cfg.illumination_mode != "rotating":
@@ -2934,8 +2981,13 @@ def ensure_saved_history_frame(history_dir: str, filename: str) -> str:
 
 
 def _config_dict(config: CycleConfig) -> Dict[str, object]:
-    return {field.name: getattr(config, field.name)
-            for field in dataclasses.fields(config)}
+    result = {field.name: getattr(config, field.name)
+              for field in dataclasses.fields(config)
+              if field.name != "plate_initial_speeds" or config.plate_initial_speeds}
+    if config.plate_initial_speeds:
+        result["plate_initial_speeds"] = tuple(
+            (int(number), float(speed)) for number, speed in config.plate_initial_speeds)
+    return result
 
 
 def save_foundation(snapshot: GeologicSnapshot, config: CycleConfig,
@@ -2984,6 +3036,8 @@ def save_foundation(snapshot: GeologicSnapshot, config: CycleConfig,
         # Only a painted run says so: an unpainted foundation reads as before.
         **({"painted_plates": True, "plate_mask": config.plate_mask}
            if config.plate_mask else {}),
+        **({"painted_plate_motion": snapshot.painted_plate_motion}
+           if snapshot.painted_plate_motion else {}),
     }
     atomic_write_json(os.path.join(output_dir, "selected_foundation.json"), manifest)
     return manifest
@@ -3090,6 +3144,8 @@ def save_history(history: GeologicHistory, output_dir: str,
                             "fixed_illumination_supported": False,
                             "scope": "Rotating terrestrial thermal-history proxy; not qualification of fixed-illumination climate history."},
         "config": _config_dict(history.config),
+        **({"painted_plate_motion": history.snapshots[0].painted_plate_motion}
+           if history.snapshots[0].painted_plate_motion else {}),
         "snapshots": rows,
         "event_ledger": history.event_ledger,
         "history_data_file": "history_data.npz",
@@ -3165,6 +3221,8 @@ def select_saved_foundation(history_dir: str,
         "events_since_previous_snapshot": (
             row.get("events_since_previous_snapshot") or {}),
         "data_file": os.path.basename(foundation_path),
+        **({"painted_plate_motion": manifest["painted_plate_motion"]}
+           if manifest.get("painted_plate_motion") else {}),
     }
     atomic_write_json(
         os.path.join(history_dir, "selected_foundation.json"), foundation)

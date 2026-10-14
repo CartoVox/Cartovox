@@ -365,6 +365,8 @@
         const plateCanvas = doc.getElementById('history-plate-canvas');
         const plateTools = doc.getElementById('history-plate-tools');
         const plateSwatches = doc.getElementById('history-plate-swatches');
+        const plateSpeed = doc.getElementById('history-plate-speed');
+        const plateSpeedLabel = doc.getElementById('history-plate-speed-label');
         const plateFillButton = doc.getElementById('history-plate-fill');
         const plateClearButton = doc.getElementById('history-plate-clear');
         const showPlatesButton = doc.getElementById('history-show-plates');
@@ -441,6 +443,8 @@
           }
           const orbit = doc.getElementById('history-milankovitch');
           if (orbit) orbit.checked = Boolean(cfg.milankovitch_enabled);
+          plateSpeeds = Object.fromEntries(cfg.plate_initial_speeds || []);
+          renderPlateSpeed();
           doc.querySelectorAll?.('[data-lookahead]').forEach(button => {
             button.setAttribute('aria-checked', String(Number(button.dataset.lookahead) === Number(cfg.lookahead_myr || 0)));
           });
@@ -578,6 +582,8 @@
         let plateIds = new Uint8Array(plateWidth * plateHeight);
         let previewIds = null;
         let currentPlate = 1;
+        let plateSpeeds = {};
+        let plateSpeedInvalid = false;
         let plateFill = false;
         let plateStroke = null;
         let plateAudit = { plates: [], split: [], pieces: {}, shares: {} };
@@ -629,6 +635,7 @@
           image: drawingContext.getImageData(
             0, 0, canvas.width, canvas.height),
           plates: plateIds.slice(),
+          plateSpeeds: { ...plateSpeeds },
           dirty: state.historyMaskDirty,
           source: maskSource,
           label: elements.historyMaskState.textContent,
@@ -658,6 +665,7 @@
            default written for a different moment. */
         const runBlockedReason = () => {
           if (historyRunning) return 'Simulating the cycle now. The button returns when the run finishes.';
+          if (plateSpeedInvalid) return 'Use a starting angular speed from 0 to 2 degrees per Myr, or leave it blank.';
           if (maskSource === 'loading') return 'The starting crust is still being prepared.';
           if (!maskValid) return 'Draw starting continents before simulating a cycle.';
           return plateProblem();
@@ -692,7 +700,7 @@
             const field = doc.getElementById(id);
             if (field) field.disabled = busy;
           }
-          doc.querySelectorAll?.('[data-lookahead], .continent-sketch-tools button, .continent-sketch-tools input, #history-plate-tools button').forEach(field => {
+          doc.querySelectorAll?.('[data-lookahead], .continent-sketch-tools button, .continent-sketch-tools input, #history-plate-tools button, #history-plate-tools input').forEach(field => {
             if (busy) {
               if (!field.dataset.historyBusy) field.dataset.historyBusy = field.disabled ? 'disabled' : 'enabled';
               field.disabled = true;
@@ -702,7 +710,7 @@
             }
           });
           canvas.setAttribute('aria-disabled', String(busy));
-          if (!busy) updateUndoButtons();
+          if (!busy) { updateUndoButtons(); renderPlateSpeed(); }
           if (busy) elements.historyRunStatus.textContent = 'Submitting the geological cycle…';
         };
 
@@ -712,6 +720,48 @@
         const plateColourCss = plate => `rgb(${plateColour(plate).join(',')})`;
         const plateRadius = () => currentBrushWidth() / 2 / PLATE_SCALE;
         const paintedPlateCount = () => plateAudit.plates.length;
+        const renderPlateSpeed = () => {
+          plateSpeedInvalid = false;
+          if (plateSpeedLabel) plateSpeedLabel.textContent = currentPlate
+            ? `Plate ${currentPlate} · starting speed (°/Myr)` : 'Select a painted plate';
+          if (!plateSpeed) return;
+          plateSpeed.setCustomValidity?.('');
+          plateSpeed.value = plateSpeeds[currentPlate] === undefined
+            ? '' : String(plateSpeeds[currentPlate]);
+          plateSpeed.disabled = historyRunning || !currentPlate
+            || !plateAudit.plates.includes(currentPlate);
+        };
+        const checkPlateSpeed = () => {
+          if (!plateSpeed || !plateAudit.plates.includes(currentPlate)) return true;
+          const text = String(plateSpeed.value).trim();
+          const value = Number(text);
+          plateSpeedInvalid = Boolean(plateSpeed.validity?.badInput
+            || text && (!Number.isFinite(value) || value < 0 || value > 2));
+          plateSpeed.setCustomValidity?.(plateSpeedInvalid
+            ? 'Use a speed from 0 to 2 degrees per Myr, or leave it blank.' : '');
+          return !plateSpeedInvalid;
+        };
+        const commitPlateSpeed = () => {
+          if (!checkPlateSpeed()) {
+            plateSpeed.reportValidity?.();
+            updateRunAvailability();
+            return false;
+          }
+          if (!plateSpeed || !plateAudit.plates.includes(currentPlate)) return true;
+          const text = String(plateSpeed.value).trim();
+          const speed = text ? Number(text) : undefined;
+          if (speed !== plateSpeeds[currentPlate]) {
+            pushUndo();
+            if (speed === undefined) delete plateSpeeds[currentPlate];
+            else plateSpeeds[currentPlate] = speed;
+            keepSoon();
+          }
+          updateRunAvailability();
+          return true;
+        };
+        const plateSpeedPayload = () => plateAudit.plates
+          .filter(plate => plateSpeeds[plate] !== undefined)
+          .map(plate => ({ plate, speed_deg_myr: plateSpeeds[plate] }));
         const renderPlateLayer = () => {
           if (!plateContext) return;
           const image = plateContext.createImageData(plateWidth, plateHeight);
@@ -740,7 +790,12 @@
             doc.getElementById('history-resolution')?.value || 180);
           const sampled = editor.samplePlates(
             plateIds, plateWidth, plateHeight, height * 2, height);
+          const previous = plateAudit.plates;
           plateAudit = editor.analysePlates(sampled, height * 2, height);
+          for (const plate of previous) {
+            if (!plateAudit.plates.includes(plate)) delete plateSpeeds[plate];
+          }
+          renderPlateSpeed();
           if (platesPainted) {
             platesPainted.textContent = plateAudit.plates.length
               ? String(plateAudit.plates.length) : 'none';
@@ -789,6 +844,7 @@
           plateSwatches.innerHTML = [swatch(0, 'Unpaint', ' is-none')].concat(
             Array.from({ length: limit }, (_, index) =>
               swatch(index + 1, `Plate ${index + 1}`))).join('');
+          renderPlateSpeed();
         };
 
         const analyseDrawing = (message = '') => {
@@ -885,6 +941,10 @@
           drawingContext.putImageData(snapshot.image, 0, 0);
           if (snapshot.plates) {
             plateIds = snapshot.plates.slice();
+            plateSpeeds = { ...(snapshot.plateSpeeds || {}) };
+            // Restoring a removed plate must not prune its restored speed
+            // against the audit of the drawing that was just undone.
+            plateAudit = { plates: [], split: [], pieces: {}, shares: {} };
             renderPlateLayer();
           }
           state.historyMaskDirty = snapshot.dirty;
@@ -1156,6 +1216,15 @@
           if (!button) return;
           currentPlate = Number(button.dataset.plate) || 0;
           renderSwatches();
+          updateRunAvailability();
+        });
+        listen(plateSpeed, 'change', () => {
+          if (historyRunning || !plateAudit.plates.includes(currentPlate)) return;
+          commitPlateSpeed();
+        });
+        listen(plateSpeed, 'input', () => {
+          checkPlateSpeed();
+          updateRunAvailability();
         });
         listen(doc.getElementById('history-plates'), 'change', renderSwatches);
         listen(plateFillButton, 'click', () => {
@@ -1171,6 +1240,7 @@
         }, () => {
           pushUndo();
           plateIds.fill(0);
+          plateSpeeds = {};
           renderPlateLayer();
           analyseDrawing();
         }));
@@ -1187,7 +1257,8 @@
           plate_hints: platePayload(),
           ...(state.historyMaskDirty
             ? { initial_mask: canvas.toDataURL('image/png') } : {}),
-          ...(paintedPlateCount() ? { plate_mask: plateDataUrl() } : {}),
+          ...(paintedPlateCount() ? { plate_mask: plateDataUrl(),
+            ...(plateSpeedPayload().length ? { plate_initial_speeds: plateSpeedPayload() } : {}) } : {}),
         });
         const hidePlatePreview = () => {
           previewIds = null;
@@ -1197,6 +1268,7 @@
           renderPlateLayer();
         };
         const loadPlatePreview = async () => {
+          if (!commitPlateSpeed()) throw new Error('Correct the starting angular speed before showing plates.');
           const response = await request('/api/geologic-history/initial-plates', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(showPlateSettings()),
@@ -1241,6 +1313,7 @@
           if (!previewIds) return;
           pushUndo();
           plateIds = previewIds.slice();
+          plateSpeeds = {};
           hidePlatePreview();
           analyseDrawing();
         });
@@ -1395,6 +1468,7 @@
         });
         listen(elements.btnEditHistoryFoundation, 'click', openHistoryEditor);
         listen(elements.btnRunHistory, 'click', async () => {
+          if (!commitPlateSpeed()) return;
           if (elements.btnRunHistory.disabled) return;
           historyRunning = true;
           updateRunAvailability();
@@ -1431,6 +1505,7 @@
           }
           if (paintedPlateCount()) {
             payload.plate_mask = plateDataUrl();
+            if (plateSpeedPayload().length) payload.plate_initial_speeds = plateSpeedPayload();
           }
           try {
             const response = await request('/api/geologic-history/run', {
@@ -1510,7 +1585,7 @@
             if (!undoStack.length && !redoStack.length) return null;
             const now = captureDrawing();
             const tip = {
-              pixels: pixelsOf(now.image), plates: now.plates,
+              pixels: pixelsOf(now.image), plates: now.plates, plateSpeeds: now.plateSpeeds,
               dirty: now.dirty, source: now.source, label: now.label,
             };
             const encode = rows => {
@@ -1519,7 +1594,7 @@
               const plates = undoTools.encodeChain(
                 tip.plates, rows.map(row => row.plates || null));
               return rows.map((row, index) => ({
-                pixels: pixels[index], plates: plates[index],
+                pixels: pixels[index], plates: plates[index], plateSpeeds: row.plateSpeeds,
                 dirty: row.dirty, source: row.source, label: row.label,
               }));
             };
@@ -1543,7 +1618,7 @@
               const pixels = undoTools.decodeChain(tip.pixels, rows.map(row => row.pixels));
               const plates = undoTools.decodeChain(tip.plates, rows.map(row => row.plates));
               return rows.map((row, index) => ({
-                image: imageFrom(pixels[index]), plates: plates[index],
+                image: imageFrom(pixels[index]), plates: plates[index], plateSpeeds: row.plateSpeeds,
                 dirty: row.dirty, source: row.source, label: row.label,
               }));
             };
@@ -1552,7 +1627,7 @@
             // A generated outline still on its way must not land on top.
             generatedRequest += 1;
             restoreDrawing({
-              image: imageFrom(tip.pixels), plates: tip.plates,
+              image: imageFrom(tip.pixels), plates: tip.plates, plateSpeeds: tip.plateSpeeds,
               dirty: tip.dirty, source: tip.source, label: tip.label,
             });
             undoStack.splice(0, undoStack.length, ...undo);

@@ -4,6 +4,14 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Choose starting speeds for painted tectonic plates.** Select a painted
+  swatch in Deep Time and set its starting angular speed in degrees per million
+  years (0–2), or leave it blank to use the run's tempo. Rates follow the
+  painted identity through undo, draft reload and new-run submission; saved
+  eras retain the requested rates and their plate mapping. Later steering and
+  welding can change motion, including an initially stopped plate. Existing
+  defaults remain byte-identical in the paired production checks.
+
 - **Rebuild checks remember towns without existing notes.** Accepted comparison
   drafts now retain generated settlements that had no matching place in the
   rebuilt world, even without authored name choices or references. Manuscript

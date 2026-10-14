@@ -241,6 +241,26 @@ def _painted_config(cfg: Any, plate_mask: Any) -> Any:
         cfg, n_plates=count, plate_mask=PLATE_MASK_FILENAME).validate()
 
 
+def _plate_speed_config(cfg: Any, plate_mask: Any, body: Mapping[str, Any]) -> Any:
+    """Bounded starting speeds use the painting's original swatch numbers."""
+    raw = body.get("plate_initial_speeds", [])
+    if not isinstance(raw, list) or len(raw) > 80:
+        raise ValueError("starting plate speeds must be a list of at most 80 plates")
+    speeds = []
+    for row in raw:
+        if not isinstance(row, Mapping) or set(row) != {"plate", "speed_deg_myr"}:
+            raise ValueError("a starting plate speed needs only plate and speed_deg_myr")
+        speeds.append((row["plate"], row["speed_deg_myr"]))
+    cfg = dataclasses.replace(cfg, plate_initial_speeds=tuple(speeds)).validate()
+    if speeds:
+        import numpy as np
+        numbers = set(int(number) for number in np.unique(plate_mask) if number > 0)
+        for number, _speed in speeds:
+            if number not in numbers:
+                raise ValueError(f"Plate {number} has a starting speed but is not painted")
+    return cfg
+
+
 def post_initial_plates(_worlds_root: str, _query: Query,
                         _params: Mapping[str, str],
                         body: Mapping[str, Any]) -> JsonResponse:
@@ -275,6 +295,7 @@ def post_initial_plates(_worlds_root: str, _query: Query,
         if raw:
             plate_mask = load_plate_mask(io.BytesIO(raw), cfg.width, cfg.height)
             cfg = _painted_config(cfg, plate_mask)
+        cfg = _plate_speed_config(cfg, plate_mask, body)
         return JsonResponse(initial_plate_preview(cfg, initial_mask, plate_mask))
     except Exception as exc:
         return JsonResponse({"error": str(exc)}, 400)
@@ -341,6 +362,7 @@ def post_history_run(worlds_root: str, _query: Query,
         if plate_raw:
             plate_mask = load_plate_mask(io.BytesIO(plate_raw), cfg.width, cfg.height)
             cfg = _painted_config(cfg, plate_mask)
+        cfg = _plate_speed_config(cfg, plate_mask, body)
         requested = body.get("selected_age_myr")
         age = None if requested is None else float(requested)
         if age is not None and not math.isfinite(age):
