@@ -137,9 +137,10 @@ def app_revision() -> str:
     from .map_appearance import APPEARANCE_VERSION
     from .presentation import PRESENTATION_CACHE_VERSION
     from .upsample import SCALED_RENDER_CACHE_SCHEMA_VERSION, SCALED_RENDER_VERSION
+    from .cartography import CARTOGRAPHY_RENDER_VERSION
     return (f"{world.__version__}/{SCHEMA_VERSION}/{SCALED_RENDER_VERSION}/"
             f"{SCALED_RENDER_CACHE_SCHEMA_VERSION}/{APPEARANCE_VERSION}/"
-            f"{PRESENTATION_CACHE_VERSION}/{renderer_source_hash()}")
+            f"{PRESENTATION_CACHE_VERSION}/{CARTOGRAPHY_RENDER_VERSION}/{renderer_source_hash()}")
 
 
 def key(*parts) -> str:

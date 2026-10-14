@@ -266,6 +266,21 @@ def test_source_renderer_change_invalidates_keys_without_version_bump(tmp_path, 
             cache.cache_clear()
 
 
+def test_cartography_revision_invalidates_frozen_pictures_at_the_same_app_version(monkeypatch):
+    from world import cartography
+    monkeypatch.setattr(render_cache.sys, 'frozen', True, raising=False)
+    for cache in (render_cache.app_revision, render_cache.renderer_source_hash):
+        cache.cache_clear()
+    try:
+        before = render_cache.key('painted-ruin-picture')
+        monkeypatch.setattr(cartography, 'CARTOGRAPHY_RENDER_VERSION', cartography.CARTOGRAPHY_RENDER_VERSION + 1)
+        render_cache.app_revision.cache_clear()
+        assert render_cache.key('painted-ruin-picture') != before
+    finally:
+        for cache in (render_cache.app_revision, render_cache.renderer_source_hash):
+            cache.cache_clear()
+
+
 @pytest.mark.parametrize('view,file', [
     ('landmark_sites','lexicon.json'), ('coastal_landforms','world_brief.json'),
     ('marine_zones','world_features.geojson'), ('languages','lexicon.json'),

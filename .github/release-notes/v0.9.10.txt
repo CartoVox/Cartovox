@@ -95,6 +95,15 @@ This note grows as the work lands.
 
 ## Maps
 
+- **Painted ruins use recorded ruin landmarks.** Enable **Landmark symbols**
+  with **Painted** and default landmark styles to show the existing ruin
+  artwork at generated, authored or imported typed ruin sites. Occupied towns,
+  cities and castles keep their existing artwork. Explicit marker colours or
+  symbols retain their geometric markers; visibility and size still apply.
+  Landmarks also retain their positions in regions crossing the longitude seam.
+  Cached pictures refresh; existing static exports need an explicit re-render.
+  Broader town/castle artwork refinement remains open.
+
 - **Find saved drawings and drafts inside the app.** Open **Drawings & drafts**
   from Library or the drawing canvas, or **Resume a drawing or draft** in Create.
   Automatic disk drafts keep editable heights, cover, labels, rivers, roads,

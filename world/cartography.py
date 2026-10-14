@@ -14,6 +14,8 @@ from PIL import Image, ImageDraw, ImageColor
 FONTS = ("serif", "italic", "display")
 SYMBOLS = ("default", "circle", "square", "diamond", "triangle", "star")
 FILTERS = ("none", "grayscale", "sepia")
+# Render cache identity, including frozen builds at the same app version.
+CARTOGRAPHY_RENDER_VERSION = 2
 ART_DIRECTIONS = (
     {
         "id": "adventure", "label": "Illustrated adventure atlas",
@@ -897,12 +899,41 @@ def landmarks(window, cache):
         spec = {**base_spec, **override}
         ink = (*tuple(int(override["color"][i:i+2], 16) for i in (1, 3, 5)), 255) if "color" in override else base_ink
         marker_radius = max(3, width / 500) * spec.get("size", 1)
-        x = ((record["lon"] + 180) / 360 * window.source.columns - wx0) * fx - ox
-        y = ((90 - record["lat"]) / 180 * window.source.rows - wy0) * fy - oy
+        column = (record["lon"] + 180) / 360 * window.source.columns
+        cells = (window.plan.get("window") or {}).get("cells")
+        whole = (window.plan.get("window") or {}).get("whole_world", True)
+        if cells and not whole:
+            # A regional box may run beyond the date line. Use the equivalent
+            # saved longitude nearest its centre, without moving the record.
+            column += round(((cells[0] + cells[2]) / 2 - column) / window.source.columns) * window.source.columns
+        sheet_x = (column - wx0) * fx
+        sheet_y = ((90 - record["lat"]) / 180 * window.source.rows - wy0) * fy
+        x, y = sheet_x - ox, sheet_y - oy
         symbol = spec.get("symbol", "default")
+        shifts = (-width, 0, width) if whole else (0,)
+        kind = str(record.get("kind") or "").lower()
+        is_ruin = kind == "sunken" or re.search(r"(?:^|[^a-z])(?:ruins?|ruined)(?:$|[^a-z])", kind)
+        if (window.plan.get("appearance", {}).get("stamp_style") == "painted"
+                and symbol == "default" and "color" not in spec and is_ruin):
+            # Ruins are landmarks, not randomly abandoned occupied towns.
+            # Only structured kind data selects the established ruin artwork.
+            # Explicit colour/symbol choices keep their geometric markers.
+            from hashlib import sha256
+            from .map_illustration import _blit
+            from .map_painted_stamps import PaintedStamps, painted_colours
+            if "painted_places" not in cache:
+                cache["painted_places"] = PaintedStamps(window.source.seed, painted_colours(window.plan))
+            pick = int.from_bytes(sha256(str(record["id"]).encode("utf-8")).digest()[:2], "big")
+            sprite, ax, ay = cache["painted_places"].place(
+                "ruins", pick % 6, max(6, int(round(marker_radius * 5))), bool(pick & 64))
+            for shift in shifts:
+                left, top = round(sheet_x) + shift - ax - ox, round(sheet_y) - ay - oy
+                if left < window.size[0] and top < window.size[1] and left + sprite.width > 0 and top + sprite.height > 0:
+                    _blit(image, sprite, left, top)
+            continue
         if symbol == "default":
             symbol = {"wonders": "star", "passes": "triangle"}.get(record["category"], "diamond")
-        for shift in ((-width, 0, width) if (window.plan.get("window") or {}).get("whole_world", True) else (0,)):
+        for shift in shifts:
             draw_symbol(draw, x+shift, y, marker_radius, symbol, ink)
     return np.asarray(image)
 
