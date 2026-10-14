@@ -110,14 +110,18 @@ def test_an_export_says_it_is_working_on_the_export_button(atlas_page):
     button = page.locator("#btn-export-dropdown")
     resting = button.inner_text()
     held = []
-    page.route("**/export/vector-map/svg**", lambda route: held.append(route))
-    page.evaluate("document.getElementById('btn-dl-svg').click()")
+    def hold_export(route):
+        held.append(route)
+        page.evaluate("window.__testHeldVectorExport = true")
+    page.route("**/export/vector-map/svg**", hold_export)
+    with page.expect_request("**/export/vector-map/svg**"):
+        page.evaluate("document.getElementById('btn-dl-svg').click()")
     button.locator(".busy-spinner").wait_for(state="attached")
     assert button.get_attribute("aria-busy") == "true"
     assert "Exporting…" in button.inner_text()
     assert button.is_disabled()
-    page.wait_for_timeout(100)
-    assert held, "the export request was sent while the button showed it"
+    page.wait_for_function("window.__testHeldVectorExport === true")
+    assert len(held) == 1, "the busy export must hold exactly one request"
     with page.expect_download(timeout=120_000):
         held[0].continue_()
     page.unroute("**/export/vector-map/svg**")

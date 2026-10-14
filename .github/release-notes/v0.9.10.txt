@@ -4,6 +4,12 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **More browser checks await the operation they inspect.** Four sleeps in
+  scene-tree transfers, first-use map looks, vector exports and Create tooltips
+  now observe retained requests or visible expected text. Deferred looks
+  distinguish the selected map from globe prefetch. Thirty-six affected
+  journeys pass at three viewport sizes; 31 fixed waits remain.
+
 - **Choose starting speeds for painted tectonic plates.** Select a painted
   swatch in Deep Time and set its starting angular speed in degrees per million
   years (0–2), or leave it blank to use the run's tempo. Rates follow the

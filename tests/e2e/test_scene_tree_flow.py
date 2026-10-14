@@ -1,6 +1,5 @@
 """Tree export/import carries nested maps through the real browser workflow."""
 import pytest
-import time
 from playwright.sync_api import expect
 from test_art_capacity_flow import open_scene
 from test_scene_hierarchy_flow import child
@@ -30,16 +29,17 @@ def test_scene_tree_transfers_wait_for_scene_operations(atlas_page, operation):
         wanted = 'GET' if operation == 'navigation' else 'POST'
         if route.request.method == wanted:
             held.append(route)
+            page.evaluate("window.__testHeldSceneHierarchy = true")
         else:
             route.continue_()
 
     page.route(f'**/api/scenes/{root_id}/hierarchy', hold)
     observed = None
     try:
-        trigger.click()
-        deadline = time.monotonic() + 5
-        while not held and time.monotonic() < deadline:
-            page.wait_for_timeout(50)
+        with page.expect_request(lambda request: request.url.endswith(f'/api/scenes/{root_id}/hierarchy')
+                                 and request.method == ('GET' if operation == 'navigation' else 'POST')):
+            trigger.click()
+        page.wait_for_function("window.__testHeldSceneHierarchy === true")
         assert len(held) == 1
         observed = {
             'export': page.locator('#scene-tree-backup').is_disabled(),

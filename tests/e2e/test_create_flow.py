@@ -638,9 +638,11 @@ def test_every_world_shape_pill_explains_itself_on_hover(
                   "document.getElementById(id))", group[1:])
     pill = page.locator(f'{group} .pill-btn[{attribute}="{value}"]')
     pill.scroll_into_view_if_needed()
-    page.wait_for_timeout(250)
     pill.hover()
-    page.locator("#ui-tip.is-visible").wait_for(state="attached")
+    page.wait_for_function("""tip => {
+      const hint = document.getElementById('ui-tip');
+      return hint?.classList.contains('is-visible') && hint.textContent.includes(tip);
+    }""", arg=tips[value])
     shown = page.evaluate("""() => {
       const hint = document.getElementById('ui-tip');
       const reason = document.getElementById('disabled-action-tooltip');
