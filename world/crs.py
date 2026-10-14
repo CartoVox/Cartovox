@@ -19,7 +19,8 @@ is handed:
   and variant C (EPSG:2985, explicit WKT and registered GeoTIFF conversion);
 * Albers Equal Area (EPSG:5070 and explicit parameters);
 * Oblique Stereographic (EPSG method 9809), through explicit WKT, EPSG:28992
-  (Amersfoort / RD New), and explicit GeoTIFF CT16 parameters;
+  (Amersfoort / RD New), explicit GeoTIFF CT16 parameters, and registered
+  GeoTIFF conversion 19914 with an explicit Amersfoort base and axis units;
 * Transverse Mercator, which includes every UTM zone, by the Krüger series to
   sixth order in the third flattening (C. F. F. Karney, "Transverse Mercator
   with an accuracy of a few nanometers", J. Geodesy 85 (2011) 475-485). Its
@@ -1787,7 +1788,7 @@ def from_geokeys(tags: Mapping[int, Any]) -> Optional[CRS]:
     projected = keys.get(3072)
     geographic = keys.get(2048)
     citation = str(keys.get(3073) or keys.get(1026) or "")
-    if projected == 28992 or geographic == 4289 or keys.get(3075) == 16:
+    if projected == 28992 or geographic == 4289 or keys.get(3075) == 16 or keys.get(3074) == 19914:
         _unique_oblique_geokeys(tags)
         if geographic == 4289 and projected not in (None, USER_DEFINED, 28992):
             raise CRSError("Amersfoort", "has a base CRS inconsistent with its projected authority")
@@ -1795,9 +1796,11 @@ def from_geokeys(tags: Mapping[int, Any]) -> Optional[CRS]:
             raise CRSError("EPSG:28992", "has an incompatible GeoTIFF model")
         if keys.get(3075) == 16 and (model not in (None, 1) or projected not in (None, USER_DEFINED, 28992)):
             raise CRSError("oblique stereographic", "has an incompatible GeoTIFF model or projected authority")
+        if keys.get(3074) == 19914 and (model not in (None, 1) or projected not in (None, USER_DEFINED, 28992)):
+            raise CRSError("RD New conversion EPSG:19914", "has an incompatible GeoTIFF model or projected authority")
     if model == 3:
         raise CRSError("an Earth-centred X, Y, Z system", "is not a map projection")
-    if model == 1 or (model is None and (projected or keys.get(3075) == 16)):
+    if model == 1 or (model is None and (projected or keys.get(3075) == 16 or keys.get(3074) == 19914)):
         if projected and projected != USER_DEFINED:
             named = from_epsg(projected, name=citation)
             if named.kind == OBLIQUE_STEREOGRAPHIC:
@@ -1916,7 +1919,7 @@ def _raw_oblique_geokey_declaration(tags):
         return False  # The legacy decoder supplies the unreadable-directory error.
     raw_doubles = tags.get(GEOKEY_DOUBLES) or ()
     doubles = (raw_doubles,) if isinstance(raw_doubles, (int, float)) else tuple(raw_doubles)
-    declarations = {3072: 28992, 2048: 4289, 3075: 16}
+    declarations = {3072: 28992, 2048: 4289, 3075: 16, 3074: 19914}
     for offset in range(4, len(directory)-3, 4):
         key, location, count, value = directory[offset:offset+4]
         if location == GEOKEY_DOUBLES:
@@ -1954,17 +1957,21 @@ def _unique_oblique_geokeys(tags):
 def _oblique_geokeys(keys, citation, named=None):
     """GeoTIFF CT16 with all five GDAL-documented natural-origin keys.
 
-    Named 28992 supplies omitted metadata; every redundant declaration must
-    agree. EPSG method 9809 is not a GeoTIFF CT code. Citations are display
+    Named 28992 supplies omitted metadata. Registered conversion 19914
+    supplies only the five RD New parameters, with explicit base 4289 and
+    coordinate units required (OGC 19-008r4 26.4, GDAL CT16 parameter table,
+    PROJ EPSG conversion 19914). Every redundant declaration must agree.
+    EPSG method 9809 is not a GeoTIFF CT code. Citations are display
     strings and cannot replace explicit base/datum/ellipsoid identity.
     """
-    label = named.label if named else _pretty(citation) or "a user-defined oblique stereographic projection"
+    registered = named is None and keys.get(3074) == 19914
+    definition = named or (from_epsg(28992) if registered else None)
+    label = named.label if named else ("RD New conversion EPSG:19914" if registered else
+                                      _pretty(citation) or "a user-defined oblique stereographic projection")
     fail = lambda why: CRSError(label, why)
-    if keys.get(1024) not in (None, 1) or keys.get(3075) not in ((None, 16) if named else (16,)):
+    if keys.get(1024) not in (None, 1) or keys.get(3075) not in ((None, 16) if definition else (16,)):
         raise fail("has an incompatible oblique stereographic model or method")
-    # Conversion 19914 is verified for named RD New, but standalone registered
-    # conversions remain outside this bounded slice.
-    if keys.get(3074) not in ((None, USER_DEFINED, 19914) if named else (None, USER_DEFINED)):
+    if keys.get(3074) not in ((None, USER_DEFINED, 19914) if definition else (None, USER_DEFINED)):
         raise fail("uses a conversion outside bounded oblique stereographic support")
     if keys.get(2054) not in (None, DEGREE) or keys.get(2051) not in (None, 8901) or any(
             key in keys and not _same_geokey_number(keys[key], expected)
@@ -1973,7 +1980,7 @@ def _oblique_geokeys(keys, citation, named=None):
     if keys.get(2052) not in (None, 9001):
         raise fail("uses unsupported oblique stereographic ellipsoid units")
     geographic = keys.get(2048, 4289 if named else None)
-    if geographic is None or named and geographic != 4289:
+    if geographic is None or definition and geographic != 4289:
         raise fail("needs a consistent explicitly declared oblique stereographic base CRS")
     datum_bases = {6326: 4326, 6269: 4269, 6258: 4258, 6289: 4289}
     datum = keys.get(2050)
@@ -2026,12 +2033,17 @@ def _oblique_geokeys(keys, citation, named=None):
         raise fail("uses unsupported oblique stereographic projection parameters")
     parameters = {}
     for key, field in definitions.items():
-        value = keys.get(key, getattr(named, field) if named else None)
+        default = getattr(definition, field) if definition else None
+        # Registry offsets are metres; redundant GeoKeys use the declared
+        # coordinate units, including foot axes (OGC 19-008r4 30.3).
+        if registered and field.startswith("false_"):
+            default /= linear
+        value = keys.get(key, default)
         if not isinstance(value, (int, float)) or not math.isfinite(value):
             raise fail(f"does not say valid oblique stereographic parameter {key}")
         parameters[field] = value * linear if field.startswith("false_") else value
-        if named and not _same_geokey_number(parameters[field], getattr(named, field)):
-            raise fail("has projection parameters inconsistent with EPSG:28992")
+        if definition and not _same_geokey_number(parameters[field], getattr(definition, field)):
+            raise fail("has projection parameters inconsistent with " + ("EPSG:19914" if registered else "EPSG:28992"))
     result = CRS(name=label, kind=OBLIQUE_STEREOGRAPHIC, datum=base.datum, datum_shift=base.datum_shift,
                  a=base.a, f=base.f, unit=linear, unit_name=unit_name, **parameters)
     _oblique(result)
@@ -2068,7 +2080,7 @@ def _user_geographic(keys: Mapping[int, Any]) -> CRS:
 
 def _user_projected(keys: Mapping[int, Any], citation: str) -> CRS:
     label = _pretty(citation) or "a user-defined projection"
-    if keys.get(3075) == 16:
+    if keys.get(3075) == 16 or keys.get(3074) == 19914:
         return _oblique_geokeys(keys, citation)
     geographic = keys.get(2048)
     projection = keys.get(3074)

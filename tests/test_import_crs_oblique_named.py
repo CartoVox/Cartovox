@@ -51,7 +51,7 @@ def test_named_geotiff_redundant_conflicts_refused(key, value):
 
 
 @pytest.mark.parametrize('key,value', [(2048,3857),(2050,6326),(2056,7030),(2057,6378137.),(2059,298.2),
-        (2052,9002),(2053,.3048),(2054,9101),(2055,1.),(2051,8903),(2061,2.3),(3074,19914),
+        (2052,9002),(2053,.3048),(2054,9101),(2055,1.),(2051,8903),(2061,2.3),
         (3074,9809),(3076,32767),(3077,.3048),(3078,30.),(3084,5.),(3093,1.),(3081,90.),(3092,0.)])
 def test_explicit_geotiff_ambiguities_refused(key, value):
     with pytest.raises(crs.CRSError):

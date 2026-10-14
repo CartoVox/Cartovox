@@ -4,12 +4,18 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Read registered RD New GeoTIFF conversions.** ProjectionGeoKey19914
+  now works with explicit Amersfoort4289 and metre, foot or declared linear
+  axes. Registry parameters supply the conversion; redundant metadata must
+  agree. The no-shift warning remains visible. Other registered conversions
+  and datum transformations remain outside this bounded support.
+
 - **Read named RD New and GeoTIFF oblique maps.** Imports now recognize
   EPSG:28992, its Amersfoort base 4289, matching WKT and explicit GeoTIFF CT16
   parameters. The declared datum's no-shift warning remains visible. Conflicting
   bases, units, parameters, duplicate keys and unreadable metadata are refused;
-  old imports keep exact outputs. Other named codes, standalone registered
-  oblique conversions and datum transformations remain outside this support.
+  old imports keep exact outputs. Other named codes, other registered oblique
+  conversions and datum transformations remain outside this support.
 
 - **Lean years can create a war opening in Living History.** The strongest
   recorded annual famine or lean-year toll within the existing four-year window
