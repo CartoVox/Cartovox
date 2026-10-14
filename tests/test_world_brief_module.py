@@ -659,3 +659,119 @@ def test_recipe_and_legacy_restore_infer_choices_against_the_ready_planet():
     assert 'brief-coasts' not in result['initial']
     assert result['released']['geology']['coasts'] == 'auto'
     assert result['authored']['geology']['coasts'] == 'broken'
+
+
+LAND_RECOVERY_DOM = """
+  const landAttributes=new Map([['aria-describedby','existing-land-hint']]);
+  const landHolder={children:[],appendChild(child){this.children.push(child);controls[child.id]=child;}};
+  controls['brief-land-field']=landHolder;
+  controls['brief-land'].closest=selector=>selector==='label'?landHolder:null;
+  controls['brief-land'].getAttribute=name=>landAttributes.get(name)||null;
+  controls['brief-land'].setAttribute=(name,value)=>landAttributes.set(name,String(value));
+  controls['brief-land'].options=['auto','low','balanced','high','inland','dry']
+    .map(value=>({value,textContent:value==='auto'?'From the world':value}));
+  document.createElement=tag=>{const element=node('');element.tagName=tag.toUpperCase();
+    element.setAttribute=()=>{};return element;};
+"""
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("touched", [None, [], ["brief-land"]], ids=["legacy-unknown", "empty-record", "authored-record"])
+def test_explicit_saved_land_target_is_only_released_by_author_and_survives_starter_save_reload(touched):
+    from world.brief import list_starter_briefs, starter_brief
+    from world.composition import compose
+    saved = starter_brief()
+    saved.update(schema_version=2, thesis="Keep the named islands as authored lore.")
+    saved["topology"]["land_fraction"] = [.26, .36]
+    result = _run_verbatim(LAND_RECOVERY_DOM + """
+      let profile='thin_cold';
+      const rows={'fantasymap.worldBrief':JSON.stringify(SAVED)};
+      if(TOUCHED!==null) rows['fantasymap.worldBriefTouched']=JSON.stringify(TOUCHED);
+      const original=rows['fantasymap.worldBrief'];
+      const storage={getItem:key=>rows[key]??null,setItem:(key,value)=>rows[key]=value};
+      const state={activePreset:'balanced',activeBrief:null,briefStarters:[]};
+      const make=state=>worldBrief.create({document,state,storage,planetProfile:()=>profile,
+        fetch:async()=>({ok:true,json:async()=>({briefs:STARTERS})})});
+      const controller=make(state);controller.init();controller.init();
+      (async()=>{
+        await controller.load();
+        const restored=controller.state();
+        const untouchedAutosave=rows['fantasymap.worldBrief']===original;
+        const note=controls['brief-land-source-note'].textContent;
+        const action={hidden:controls['btn-brief-land-auto'].hidden,
+          text:controls['btn-brief-land-auto'].textContent,
+          automatic:controls['brief-land'].options[0].textContent,
+          described:controls['brief-land'].getAttribute('aria-describedby')};
+        controls['btn-brief-land-auto'].emit('click');
+        const released=controller.state();
+        const noTargetHidden=controls['btn-brief-land-auto'].hidden;
+        profile='earthlike';state.activePreset='pangaea';controller.applyStarter('pangaea',false);
+        const switched=controller.state();
+        controller.save();controller.dispose();
+        const secondState={activePreset:'pangaea',activeBrief:null};
+        const second=make(secondState);second.init();await second.load();
+        const reload=second.state();
+        const children=landHolder.children.map(child=>child.id);
+        second.dispose();
+        process.stdout.write(JSON.stringify({restored,untouchedAutosave,note,action,
+          released,noTargetHidden,switched,reload,children,added:globalThis.added,removed:globalThis.removed}));
+      })();
+    """, SAVED=saved, TOUCHED=touched, STARTERS=list_starter_briefs())
+    assert result["restored"]["activeBrief"]["topology"]["land_fraction"] == [.26, .36]
+    assert result["untouchedAutosave"] is True
+    assert "targets 31% land" in result["note"] and "overriding land shape and planet" in result["note"]
+    assert result["action"]["hidden"] is False
+    assert result["action"]["text"] == "Use land shape & planet"
+    assert result["action"]["automatic"] == "From land shape & planet"
+    assert result["action"]["described"] == "existing-land-hint brief-land-source-note"
+    assert result["noTargetHidden"] is True
+    for phase in ["released", "switched", "reload"]:
+        assert result[phase]["activeBrief"]["topology"]["land_fraction"] is None
+        assert result[phase]["activeBrief"]["thesis"] == saved["thesis"]
+        assert "brief-land" in result[phase]["touched"]
+    assert result["children"] == ["brief-land-source-note", "btn-brief-land-auto"]
+    assert result["added"] == result["removed"]
+    before = compose(result["restored"]["activeBrief"], "thin_cold", {})
+    after = compose(result["released"]["activeBrief"], "thin_cold", {})
+    assert before["config"].target_land_fraction == .31
+    assert before["sources"]["target_land_fraction"]["layer"] == "brief"
+    assert after["config"].target_land_fraction == .52
+    assert after["sources"]["target_land_fraction"]["layer"] == "planet"
+    again = compose(result["reload"]["activeBrief"], "earthlike", {})
+    assert again["sources"]["target_land_fraction"]["layer"] == "preset"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_custom_recipe_land_range_stays_exact_until_its_control_is_deliberately_changed():
+    from world.brief import list_starter_briefs, starter_brief
+    from world.composition import compose
+    recipe = starter_brief()
+    recipe["topology"]["land_fraction"] = [.285, .325]
+    recipe["thesis"] = "My custom coast and exact land target."
+    result = _run_verbatim(LAND_RECOVERY_DOM + """
+      const state={activePreset:'balanced',activeBrief:RECIPE,briefStarters:STARTERS};
+      const rows={};
+      const controller=worldBrief.create({document,state,
+        storage:{getItem:key=>rows[key]??null,setItem:(key,value)=>rows[key]=value},
+        fetch:async()=>({ok:true,json:async()=>({briefs:STARTERS})})});
+      controller.init();controller.fill(RECIPE);
+      const restored=controller.state();
+      const note=controls['brief-land-source-note'].textContent;
+      controls['brief-thesis'].value='My custom coast with another authored sentence.';
+      controls['brief-thesis'].emit('input');
+      const proseEdit=controller.state();
+      state.activePreset='pangaea';controller.applyStarter('pangaea',false);
+      const shapeChange=controller.state();
+      // Selecting this same visible band is an explicit request for its
+      // canonical range; unrelated form edits must never do that conversion.
+      controls['brief-land'].value='balanced';controls['brief-land'].emit('change');
+      const bandChoice=controller.state();
+      controller.dispose();
+      process.stdout.write(JSON.stringify({restored,note,proseEdit,shapeChange,bandChoice}));
+    """, RECIPE=recipe, STARTERS=list_starter_briefs())
+    assert "targets 30.5% land" in result["note"]
+    for phase in ["restored", "proseEdit", "shapeChange"]:
+        assert result[phase]["activeBrief"]["topology"]["land_fraction"] == [.285, .325]
+        assert compose(result[phase]["activeBrief"], "earthlike", {})["config"].target_land_fraction == pytest.approx(.305)
+    assert result["bandChoice"]["activeBrief"]["topology"]["land_fraction"] == [.26, .36]
+    assert result["bandChoice"]["activeBrief"]["thesis"] == result["proseEdit"]["activeBrief"]["thesis"]

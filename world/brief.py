@@ -123,7 +123,7 @@ FROM_PLANET = "From the planet"
 FROM_WORLD = "From the world"
 
 LAND_BAND_OPTIONS = (
-    (AUTO, FROM_WORLD),
+    (AUTO, "From land shape & planet"),
     ("low", "Oceanic"), ("balanced", "Balanced"), ("high", "Land-rich"),
     ("inland", "Inland seas only"), ("dry", "No oceans: a dry world"))
 

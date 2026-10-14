@@ -816,9 +816,12 @@
                     <label class="brief-field"><span data-i18n="Coasts">Coasts</span>
                       <select id="brief-coasts"><option value="auto" selected>From the world</option><option value="broken">Broken</option><option value="fjorded">Fjorded</option><option value="drowned">Drowned</option><option value="smooth">Broad and smooth</option></select>
                     </label>
-                    <label class="brief-field"><span>Land coverage</span>
-                      <select id="brief-land"><option value="auto" selected>From the world</option><option value="low">Oceanic</option><option value="balanced">Balanced</option><option value="high">Land-rich</option><option value="inland">Inland seas only</option><option value="dry">No oceans: a dry world</option></select>
-                    </label>
+                    <div class="brief-field" id="brief-land-field">
+                      <label for="brief-land"><span>Land coverage</span></label>
+                      <select id="brief-land" aria-describedby="brief-land-source-note"><option value="auto" selected>From land shape &amp; planet</option><option value="low">Oceanic</option><option value="balanced">Balanced</option><option value="high">Land-rich</option><option value="inland">Inland seas only</option><option value="dry">No oceans: a dry world</option></select>
+                      <small id="brief-land-source-note" role="status">Land coverage follows the land shape and planet.</small>
+                      <button type="button" id="btn-brief-land-auto" class="text-btn" hidden>Use land shape &amp; planet</button>
+                    </div>
                     <label class="brief-field"><span>Mountains</span>
                       <select id="brief-mountains"><option value="flat">None: flat land to sculpt</option><option value="subtle">Old and subtle</option><option value="auto" selected>From the world</option><option value="towering">Towering</option></select>
                     </label>

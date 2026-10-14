@@ -4,6 +4,13 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Release an old land target without resetting your brief.** Land coverage
+  now shows the explicit target and offers **Use land shape & planet**. That
+  choice survives preset changes and reloads while retaining your prose.
+  Unrelated edits also preserve exact custom recipe ranges instead of rounding
+  them to a named band. Deliberate Balanced targets stay explicit; old drafts
+  are not automatically rewritten when their original intent is unknown.
+
 - **Import explicit Polar stereographic variant C maps.** Complete WKT1/WKT2
   declarations in shapefile PRJ and legacy GeoJSON CRS files retain the
   standard parallel and false-origin offsets. Missing parameters and

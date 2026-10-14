@@ -279,7 +279,7 @@
          holds now as a value to compare and as text to show. */
       function controlLabel(id) {
         const node = doc.getElementById?.(id);
-        const holder = node?.closest?.('label');
+        const holder = node?.closest?.('label') || node?.labels?.[0];
         // The label's own words, without a hint's info button inside it.
         const own = element => Array.from(element?.childNodes || [])
           .filter(child => child.nodeType === 3)
@@ -316,6 +316,66 @@
       function clearSwitchNote() {
         lastSwitch = null;
         renderSwitchNote();
+      }
+
+      function validLandRange(range) {
+        return Array.isArray(range) && range.length === 2
+          && range.every(value => typeof value === 'number' && Number.isFinite(value))
+          && range[0] >= 0 && range[0] <= range[1] && range[1] <= 1;
+      }
+
+      /* An old explicit band cannot tell us whether it was a default or the
+         author's choice. Keep it, show what it overrides, and let the author
+         release this one target without resetting the rest of their brief. */
+      function renderLandCoverage() {
+        const control = doc.getElementById?.('brief-land');
+        if (!control) return;
+        const automatic = Array.from(control.options || []).find(option => option.value === LAND_AUTO);
+        if (automatic) automatic.textContent = 'From land shape & planet';
+        const holder = doc.getElementById?.('brief-land-field');
+        const ensure = (id, tag) => {
+          let element = doc.getElementById?.(id);
+          if (!element && doc.createElement && holder?.appendChild) {
+            element = doc.createElement(tag);
+            element.id = id;
+            holder.appendChild(element);
+          }
+          return element;
+        };
+        const note = ensure('brief-land-source-note', 'small');
+        const release = ensure('btn-brief-land-auto', 'button');
+        const range = state.activeBrief?.topology?.land_fraction;
+        const explicit = validLandRange(range);
+        if (note) {
+          const target = explicit ? Number(((range[0] + range[1]) * 50).toFixed(2)) : null;
+          note.textContent = explicit
+            ? `Your brief targets ${target}% land, overriding land shape and planet. Use the automatic choice to follow them.`
+            : 'Land coverage follows the land shape and planet.';
+          note.setAttribute?.('role', 'status');
+          const described = new Set((control.getAttribute?.('aria-describedby') || '').split(/\s+/).filter(Boolean));
+          described.add(note.id);
+          control.setAttribute?.('aria-describedby', [...described].join(' '));
+        }
+        if (release) {
+          release.type = 'button';
+          release.className = 'text-btn';
+          release.textContent = 'Use land shape & planet';
+          release.hidden = !explicit;
+          if (initialized && !listeners.some(row => row.target === release && row.type === 'click')) {
+            listen(release, 'click', releaseLandCoverage);
+          }
+        }
+      }
+
+      function releaseLandCoverage() {
+        const control = doc.getElementById?.('brief-land');
+        if (!control || !validLandRange(state.activeBrief?.topology?.land_fraction)) return false;
+        control.value = LAND_AUTO;
+        markTouched('brief-land');
+        collect('brief-land');
+        control.focus?.();
+        scheduleReading();
+        return true;
       }
 
       function save() {
@@ -633,6 +693,7 @@
         set('brief-avoid', (brief.avoid || []).map(ruleText).join(', '));
         healed.forEach(([id, value]) => (CONTROL_FIELDS[id] || [])
           .forEach(path => setPath(brief, path, value)));
+        renderLandCoverage();
         if (healed.length && brief === state.activeBrief) save();
         context.onFilled?.(brief);
         // Restoring or applying a brief changes Create's next step just as
@@ -712,7 +773,7 @@
         return state.activeBrief;
       }
 
-      function collect() {
+      function collect(changedControl) {
         syncFamilyRange();
         const val = id => doc.getElementById?.(id)?.value || '';
         const list = id => val(id).split(',')
@@ -741,6 +802,9 @@
            brief (the tongues and the placed climates). Anything else an
            older brief carried is not part of one any more. */
         const land = LAND_BANDS[val('brief-land')];
+        const previousLand = base.topology?.land_fraction;
+        const keptLand = changedControl !== 'brief-land' && validLandRange(previousLand)
+          && landBand(previousLand) === val('brief-land');
         state.activeBrief = {
           schema_version: 3,
           thesis: val('brief-thesis'),
@@ -748,7 +812,7 @@
           topology: {
             archetype: state.activePreset,
             // A band is a target; its default asks for no share at all.
-            land_fraction: land ? [...land] : null,
+            land_fraction: land ? (keptLand ? [...previousLand] : [...land]) : null,
           },
           geology: {
             age: val('brief-geology-age'),
@@ -796,6 +860,7 @@
           region_briefs: base.region_briefs || [],
         };
         save();
+        renderLandCoverage();
         renderGroupSummaries();
         renderContract();
         context.onBriefChanged?.(state.activeBrief);
@@ -1365,7 +1430,7 @@
           // Applied by the author's own hand, so it is theirs to keep.
           markTouched(cue.control);
         }
-        collect();
+        collect(cue.control);
         updateOverrideCount();
         loadCreationChecklist();
         scheduleReading();
@@ -1509,7 +1574,7 @@
         CHANGE_FIELDS.forEach(id =>
           listen(doc.getElementById?.(id), 'change', () => {
             markTouched(id);
-            collect();
+            collect(id);
           }));
         // Capture text before a silhouette click can replace focused input.
         LIVE_TEXT_FIELDS.forEach(id =>
@@ -1534,6 +1599,7 @@
           onDomesticationChange);
         listen(doc.getElementById?.('btn-generation-adjust'), 'click',
           adjustGeneratedRecipe);
+        renderLandCoverage();
         return controller;
       }
 
@@ -1568,6 +1634,7 @@
         applyStarter,
         applyPlanetStarter,
         fill,
+        releaseLandCoverage,
         syncFamilyRange,
         collect,
         save,
