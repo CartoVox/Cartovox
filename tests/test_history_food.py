@@ -568,8 +568,8 @@ def test_a_lean_year_is_told_and_named_as_the_stability_it_cost():
     hunger = model.stats['hunger_deaths']
     assert hunger['in_lean_years'] == pytest.approx(deaths.sum()) == pytest.approx(hunger['total'])
     assert hunger['under_threshold'] == 0 and hunger['in_famines'] == 0
-    # A collapse or secession names it among the realm's shocks; it opens
-    # the realm to no war, as that opening is a famine's.
+    # A collapse or secession names it among the realm's shocks. The
+    # famine-only helper stays empty; lean war openings use annual receipts.
     model.year = 1
     shocks = [cause['value'] for cause in model._unrest_causes(0, model._sums()) if cause['label'] == 'Shocks']
     assert shocks == ["Realm 1 had suffered the lean year of 0."]

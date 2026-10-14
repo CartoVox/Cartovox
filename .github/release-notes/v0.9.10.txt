@@ -4,6 +4,14 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Lean years can create a war opening in Living History.** The strongest
+  recorded annual famine or lean-year toll within the existing four-year window
+  can raise a neighbour's war chance. Toll years never stack; mortality,
+  stability shocks and the hazard cap retain their existing rules. Actual wars
+  keep the selected lean event, year, share and multiplier in their explanation.
+  Legacy labels without annual receipts supply no pressure. This remains a
+  storytelling scenario, with the assumption visible in the Food model.
+
 - **Split and remove anchors on compound drawings.** Insert a straight
   midpoint or remove an anchor from the selected outer ring, hole or island.
   Other rings, undo, autosave, recipes and exports stay intact. Crossing,

@@ -87,7 +87,7 @@ ABANDON_BASE = 0.12
 #: A year's hunger is a famine once it kills this share of one province's
 #: people, however few that is of the realm's.
 FAMINE_LOCAL_SHARE = 0.015
-#: How many years a famine or a plague leaves a realm looking weak to its
+#: How many years a famine, recorded lean year or plague leaves a realm looking weak to its
 #: neighbours.
 OPENING_YEARS = 4
 #: A famine opens a realm to its neighbours in proportion to its toll: one
@@ -111,7 +111,7 @@ FAMINE_OPENING_SHARE = 0.01
 #: (under FAMINE_LOCAL_SHARE in every province) is a lean year: it shakes
 #: the realm by its toll as a famine does, and is told and named as one is.
 FAMINE_OPENING_FLOOR = 0.001
-#: The war hazard's multiplier is 1 + this times the famine's opening.
+#: The war hazard's hunger term is 1 + this times the strongest annual hunger opening.
 FAMINE_OPENING_WEIGHT = 1.5
 #: Hunger on unclaimed ground is told by one event for each span of this many
 #: years of the run that has any: no realm records a famine there, and its
@@ -930,7 +930,8 @@ class Engine:
         is told in a famine's style -- the food the hungry provinces had, the
         deaths, the worst-hit province, the ground -- a lean year running on
         into the next is one event, and a collapse's or secession's Shocks
-        name it. It opens the realm to no war: that opening is a famine's.
+        name it. Its dated annual toll can also raise the scenario chance of
+        a neighbour's war, using the same bounded opening as a famine.
         """
         realm = self.realms[r]
         ledger = realm['food_balance']
@@ -939,6 +940,8 @@ class Engine:
         supply = float((food['opening'][region] + food['production'][region]).sum())
         need = float(food['need'][region].sum())
         worst = float(np.max(0.5 * food['unmet'][affected] / np.maximum(food['need'][affected], 1e-9)))
+        annual_toll = {"year": int(year), "deaths": float(total), "population": float(ledger["need"]),
+                       "realm_share": float(fraction), "worst_local_share": worst}
         provinces = int(np.count_nonzero(self.owner == r))
         spread = (f"all {provinces} of its provinces" if affected.size == provinces
                   else f"{affected.size} of its {provinces} provinces")
@@ -977,6 +980,7 @@ class Engine:
                 causes[2] = self._ground_cause(np.asarray(event["affected_parcels"]), "hungry farmland")
                 event["causes"] = causes
                 event["food_balance"] = dict(ledger)
+                event.setdefault("annual_tolls", []).append(annual_toll)
                 event["consequence"] = f"Stability fell to {realm['stability']:.2f}."
                 realm["lean_year"] = year
                 for note in realm["notes"]:
@@ -991,6 +995,7 @@ class Engine:
                               geometry=ev.point_geometry(self.g.lon[point], self.g.lat[point]),
                               extra={"deaths": total, "deaths_share": fraction, "deaths_share_basis": "peak annual share",
                                      "affected_parcels": affected.tolist(), "last_affected_parcels": affected.tolist(),
+                                     "annual_tolls": [annual_toll],
                                      "food_balance": dict(ledger)})
         self.events.append(event)
         realm["lean_event"] = event["id"]
@@ -1577,7 +1582,7 @@ class Engine:
                 1.0 if A["stability"] >= 0.3 else 0.3)
             ambition *= (1.0 - A["weariness"]) * (0.2 if year - A["last_war"] < 6 else 1.0)
             recent = lambda value: value is not None and year - value <= OPENING_YEARS  # noqa: E731
-            opening, _toll = self._famine_opening(b)
+            opening, _toll, _kind = self._hunger_opening(b)
             opportunity = (min(max(ratio, 0.2), 3.0) ** 1.2) * (
                 1.0 + FAMINE_OPENING_WEIGHT * opening + 1.2 * recent(B["plague_year"])
                 + 2.0 * max(0.0, 0.45 - B["stability"]))
@@ -1651,6 +1656,54 @@ class Engine:
                 f"in proportion to its toll, fully at {ev.share_text(FAMINE_OPENING_SHARE)}: this one made "
                 + ("the full opening." if opening >= 1.0 else f"{ev.pct(opening)} of a full opening."))
 
+    def _hunger_opening(self, r: int) -> Tuple[float, Optional[List[Any]], Optional[str]]:
+        """One strongest annual hunger toll, never a sum of years or event kinds.
+
+        Famine semantics are unchanged. Lean years need their actual annual
+        receipts: a legacy label or a coalesced event's all-time peak cannot
+        establish a recent toll. This is a scenario war hazard, not evidence
+        that hunger historically caused a war or a calibrated forecast.
+        """
+        opening, toll = self._famine_opening(r)
+        kind = "famine" if toll is not None else None
+        for event in self.events:
+            if (event.get("kind") != "lean_year" or not event.get("id")
+                    or event.get("realms") != [self.realms[r]["id"]]
+                    or not event.get("affected_parcels")):
+                continue
+            first = event["year"]
+            end = event.get("end_year") or first + 1
+            for row in event.get("annual_tolls") or []:
+                if not isinstance(row, Mapping):
+                    continue
+                year, share = row.get("year"), row.get("realm_share")
+                deaths, population, local = row.get("deaths"), row.get("population"), row.get("worst_local_share")
+                if (not all(isinstance(value, (int, float)) and math.isfinite(value)
+                            for value in (year, share, deaths, population, local))
+                        or year != int(year) or not first <= year < end
+                        or not 0 <= self.year - year <= OPENING_YEARS
+                        or population <= 0 or deaths <= 0
+                        or not FAMINE_OPENING_FLOOR <= share < FAMINE_LOCAL_SHARE
+                        or not 0 < local < FAMINE_LOCAL_SHARE
+                        or (share > local and not math.isclose(share, local, rel_tol=1e-9))
+                        or not math.isclose(share, deaths / population, rel_tol=1e-9)):
+                    continue
+                candidate = min(1.0, float(share) / FAMINE_OPENING_SHARE)
+                # Famine wins an equal annual share, preserving its existing cause.
+                if (toll is None or share > toll[1]
+                        or (kind == "lean_year" and share == toll[1] and year > toll[0])):
+                    opening, toll, kind = candidate, [int(year), float(share), event["id"]], "lean_year"
+        return opening, toll, kind
+
+    def _lean_war_receipt(self, r: int) -> Optional[Dict[str, Any]]:
+        opening, toll, kind = self._hunger_opening(r)
+        if kind != "lean_year":
+            return None
+        return {"event_id": toll[2], "realm": self.realms[r]["id"], "year": toll[0],
+                "annual_share": toll[1], "opening": opening,
+                "hunger_multiplier": 1.0 + FAMINE_OPENING_WEIGHT * opening,
+                "source": "lean_year annual_tolls; scenario war-opening rule"}
+
     def _war_causes(self, a: int, b: int, attack: float, defence: float, front_a: float,
                     front_b: float, sums: Mapping[str, np.ndarray]) -> List[Dict[str, str]]:
         """Why A went to war with B, strongest reason first."""
@@ -1665,9 +1718,21 @@ class Engine:
             text += (f": rain over its farmland came to {ev.pct(drought['rain'])} of normal, "
                      f"{ev.pct(drought['worst_rain'])} around {self.place_name(drought['worst'])}.")
             causes.append(ev.cause("Drought", text, "climate zone anomaly × the ground's rain variability"))
-        famine = self._recent_famine(b)
+        lean = self._lean_war_receipt(b)
+        famine = self._recent_famine(b) if lean is None else None
         if famine is not None:
             causes.append(ev.cause("Famine", famine, "realm record; famines make a realm an opening"))
+        if lean is not None:
+            causes.append(ev.cause("Lean year", f"The recorded lean year in {B['name']} in {lean['year']} "
+                                   f"killed {ev.share_text(lean['annual_share'])} of its pre-harvest population, "
+                                   "while every province lost under 1.5%. In this scenario, the strongest "
+                                   f"annual hunger toll of the last {OPENING_YEARS} years opens the realm "
+                                   "to its neighbours: 0.1% is the floor and 1.0% gives the full opening. "
+                                   f"This receipt gives {ev.pct(lean['opening'])} of a full opening, making "
+                                   f"the hunger term {lean['hunger_multiplier']:.3f}× its baseline. "
+                                   "Repeated years and famine do not add together; war remains a chance, "
+                                   "not a necessary outcome. This is a storytelling assumption, not a calibrated forecast.",
+                                   f"event {lean['event_id']}, annual_tolls year {lean['year']}; scenario war-opening rule"))
         if B["plague_year"] is not None and self.year - B["plague_year"] <= OPENING_YEARS:
             causes.append(ev.cause("Plague", f"{B['name']} was still burying the dead of the plague of "
                                              f"{B['plague_year']}.", "realm record"))
@@ -1717,6 +1782,7 @@ class Engine:
         front_a = float(np.mean(self.dcap[mine]))
         front_b = float(np.mean(self.dcap[theirs]))
         causes = self._war_causes(a, b, attack, defence, front_a, front_b, sums)
+        lean_receipt = self._lean_war_receipt(b)
         if helpers:
             names = [self.realms[c]["name"] for c in helpers]
             names = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
@@ -1847,7 +1913,8 @@ class Engine:
             consequence=consequence, geometry=geometry,
             parcels=[[int(p), L["id"], W["id"]] for p in taken], ends=ends, renames=renames,
             end_year=year + duration if duration > 1 else None, pins=pins_noted,
-            extra={"winner": W["id"], "loser": L["id"]},
+            extra={"winner": W["id"], "loser": L["id"],
+                   **({"hunger_opening": lean_receipt} if lean_receipt is not None else {})},
             # A skirmish over one stretch of country with no city in it is
             # in the log and the tracer; the Chronicle tells the wars that
             # took cities, several provinces, or a whole realm.
