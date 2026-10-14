@@ -1561,11 +1561,13 @@
       }
       node('btn-curve-smooth').disabled = !isDrawing || compound || locked(item) || item.points.length > 64;
       node('btn-curve-straight').disabled = !isDrawing || locked(item) || !item.handles.length;
-      node('btn-curve-split').disabled = !isDrawing || compound || locked(item) || item.points.length >= (item.handles.length ? 64 : 256)
+      const ringAnchors = value => (value.rings || []).reduce((n, ring) => n + ring.length, 0);
+      const ringSplitFull = compound && (anchorPoints.length >= 256 || ringAnchors(item) >= 1024 || objects().reduce((n, value) => n + ringAnchors(value), 0) >= 8192);
+      node('btn-curve-split').disabled = !isDrawing || locked(item) || (compound ? ringSplitFull : item.points.length >= (item.handles.length ? 64 : 256))
         || (item.kind === 'path' && activeVertex === item.points.length - 1);
-      node('btn-curve-remove').disabled = !isDrawing || compound || locked(item) || item.points.length <= (item.kind === 'polygon' ? 3 : 2);
+      node('btn-curve-remove').disabled = !isDrawing || locked(item) || anchorPoints.length <= (item.kind === 'polygon' ? 3 : 2);
       node('render-curve-status').textContent = item?.rings?.length
-        ? `Compound polygon · ${item.rings.length} rings · Ring ${activeRing + 1}: straight anchor moves preserve holes and islands. Split, remove and cubic handles are unsupported.` : isDrawing
+        ? `Compound polygon · ${item.rings.length} rings · Ring ${activeRing + 1}: move, split and remove straight anchors while preserving holes and islands. Cubic handles are unsupported.${ringSplitFull ? ' Split limit reached (256 per ring, 1024 per polygon, 8192 per composition).' : ''}` : isDrawing
         ? `${item.points.length} anchors · ${item.handles.length ? 'Bézier curve' : 'Straight segments'}`
         : 'Select a drawn path or polygon.';
       if (!item) return;
@@ -3855,6 +3857,24 @@
       for (const [id, action] of [['btn-curve-smooth', 'smooth'], ['btn-curve-straight', 'straight'], ['btn-curve-split', 'split'], ['btn-curve-remove', 'remove']]) {
         listen(id, 'click', () => {
           const item = current();
+          if (item?.rings?.length) {
+            if (locked(item) || !['split', 'remove'].includes(action)) return;
+            try {
+              if (action === 'split' && objects().reduce((n, value) => n + (value.rings || []).reduce((n, ring) => n + ring.length, 0), 0) >= 8192)
+                throw Error('Composition compound polygons are limited to 8192 anchors.');
+              const edited = clone(item), ring = activeRing, anchor = activeVertex;
+              if (action === 'split') curves.splitRing(edited, ring, anchor);
+              else curves.removeRingAnchor(edited, ring, anchor);
+              if (change(() => { item.rings = edited.rings; }, action === 'split' ? 'split ring segment' : 'remove ring anchor')) {
+                activeVertex = action === 'split' ? anchor + 1 : Math.min(anchor, edited.rings[ring].length - 1);
+                node('render-object-mode').value = 'vertices'; fields(); draw();
+                node('render-curve-status').textContent = action === 'split'
+                  ? `Ring ${ring + 1} segment after anchor ${anchor + 1} split at its straight midpoint. Undo restores the ring.`
+                  : `Ring ${ring + 1} anchor ${anchor + 1} removed. Undo restores the ring.`;
+              }
+            } catch (error) { node('render-curve-status').textContent = error.message; }
+            return;
+          }
           if (!item || locked(item) || !DRAWING_KINDS.includes(item.kind) || !item.points.length) return;
           change(() => {
             if (action === 'smooth') item.handles = curves.smooth(item);

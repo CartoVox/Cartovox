@@ -58,8 +58,10 @@ def test_ring_numeric_drag_atomic_refusal_cancel_document_and_recipe(atlas_page,
     assert page.locator('#render-curve-ring option').all_text_contents()==[
         'Ring 1 · Outer · 4 anchors','Ring 2 · Hole · 4 anchors','Ring 3 · Island · 4 anchors','Ring 4 · Outer · 4 anchors']
     assert canvas.locator('[data-ring="1"][data-vertex]').count()==4
-    for selector in ['#btn-curve-split','#btn-curve-remove','#btn-curve-smooth','#btn-curve-straight','#render-handle-in-x']:
+    for selector in ['#btn-curve-smooth','#btn-curve-straight','#render-handle-in-x']:
         expect(page.locator(selector)).to_be_disabled()
+    for selector in ['#btn-curve-split','#btn-curve-remove']:
+        expect(page.locator(selector)).to_be_enabled()
     page.locator('#render-anchor-x').fill('50');page.locator('#render-anchor-x').press('Backspace')
     page.locator('#render-anchor-x').press('Delete')
     assert page.locator('#render-anchor-x').input_value()=='5'

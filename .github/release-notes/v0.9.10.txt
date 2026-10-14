@@ -4,6 +4,13 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Split and remove anchors on compound drawings.** Insert a straight
+  midpoint or remove an anchor from the selected outer ring, hole or island.
+  Other rings, undo, autosave, recipes and exports stay intact. Crossing,
+  touching, changed-containment or over-budget edits are refused atomically;
+  every ring retains at least three anchors. Ordinary curves keep exact outputs.
+  Compound cubic handles and caption paths remain unsupported.
+
 - **Browser checks observe presentation handover and actual autosave.**
   Held presentation saves await their real fetched response; zoom and pan
   verify that no old-sheet drawing is queued while that save is paused.
@@ -31,7 +38,8 @@ This note grows as the work lands.
   dragging. Previews stay outside the saved document until release; undo,
   recipes, autosave and exports keep every boundary. Crossing, touching,
   collapsed or changed-containment geometry is refused without changing the
-  drawing. Compound cubic handles, split/remove and caption paths stay open.
+  drawing. Straight Split/Remove are available; compound cubic handles and caption paths
+  stay open.
 
 - **Browser checks follow saved and rendered readiness.** Reloaded dismissal
   and World checks await actual loaded state; forest samples await the settled

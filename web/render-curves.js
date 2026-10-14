@@ -34,11 +34,11 @@
   }
   // Straight compound edits keep every boundary and its containment relation.
   // Validate detached geometry before assigning anything to the author's item.
-  function setRingAnchor(item,ring,index,point){
+  function editRing(item,ring,index,edit){
     const before=validateRings(item.rings,item.kind,item.points,item.handles||[]);
     if(!Number.isInteger(ring)||ring<0||ring>=before.length||!Number.isInteger(index)||index<0||index>=before[ring].length)throw Error('Choose an existing ring anchor.');
     const candidate=before.map(r=>r.map(p=>[...p]));
-    candidate[ring][index]=point;
+    edit(candidate[ring]);
     const after=validateRings(candidate,item.kind,item.points,item.handles||[]);
     for(let i=0;i<before.length;i++){
       if(Math.sign(signedArea(before[i]))!==Math.sign(signedArea(after[i])))throw Error('Keep the ring orientation; this edit would reverse a boundary.');
@@ -46,6 +46,12 @@
     }
     item.rings=after;
   }
+  function setRingAnchor(item,ring,index,point){editRing(item,ring,index,r=>{r[index]=point;});}
+  function splitRing(item,ring,index){editRing(item,ring,index,r=>{r.splice(index+1,0,mix(r[index],r[(index+1)%r.length]));});}
+  function removeRingAnchor(item,ring,index){editRing(item,ring,index,r=>{
+    if(r.length<=3)throw Error('Keep at least three anchors in every compound ring.');
+    r.splice(index,1);
+  });}
   function validateLinks(value, handles, points){
     if(!Array.isArray(value)||value.some(flag=>typeof flag!=='boolean')
       ||(value.length&&(!handles.length||value.length!==points.length)))throw Error('Linked tangents need one true/false flag per curved anchor.');
@@ -192,5 +198,5 @@
       delete result.linked_handles;delete result.rings;if(compound)result.rings=validateRings(local,'polygon',[],[]);return result;
     });
   }
-  return {booleanRings,booleanObjects,validateRings,setRingAnchor,ringsPath,insideRing,touching,signedArea,validate,validateLinks,setHandle,path,smooth,split,remove,sample};
+  return {booleanRings,booleanObjects,validateRings,setRingAnchor,splitRing,removeRingAnchor,ringsPath,insideRing,touching,signedArea,validate,validateLinks,setHandle,path,smooth,split,remove,sample};
 }));
