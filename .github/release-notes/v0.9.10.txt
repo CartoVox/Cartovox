@@ -9,8 +9,8 @@ This note grows as the work lands.
   and the bar sat still for minutes. A compiled moisture transport kernel now
   lets the seasons share the machine's cores. A controlled 1440x720 Full build
   went from 743.9 s to 382.2 s, with identical saved worlds. The bar moves and
-  Cancel works inside every season. The kernel ships in the macOS build; a
-  Windows or Linux build without a compiler keeps the unchanged, slower path.
+  Cancel works inside every season. The kernel ships in the macOS and Linux
+  builds. A Windows build without a compiler keeps the unchanged, slower path.
 
 - **Layout and writing checks wait for the result they measure.** Six fixed
   browser waits now follow rendered controls, loaded maps and a successful saved
