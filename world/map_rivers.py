@@ -358,7 +358,8 @@ def wet_mask(land: np.ndarray, rgb: Optional[np.ndarray] = None) -> np.ndarray:
 
 def read_rivers(water: np.ndarray, *, wrap_x: bool = False,
                 max_width_cells: Optional[int] = None,
-                min_length_cells: Optional[int] = None) -> Dict[str, Any]:
+                min_length_cells: Optional[int] = None,
+                preserve_separate_banks: bool = False) -> Dict[str, Any]:
     """Split an import's water into open water and the rivers drawn on it.
 
     ``water`` is everything the map reads as water at working size -- see
@@ -403,6 +404,31 @@ def read_rivers(water: np.ndarray, *, wrap_x: bool = False,
         return empty
 
     land = ~water
+    bank_labels = None
+    if preserve_separate_banks:
+        # A categorical silhouette cannot distinguish an inter-island sea
+        # channel from a drawn loop/delta. Preserve that ambiguous water
+        # rather than merging its separate land bodies. Default river
+        # inference is unchanged; the import's bounded flat-mask reader opts in.
+        import cv2
+        count, bank_labels = cv2.connectedComponents(
+            land.astype(np.uint8), connectivity=8)
+        if wrap_x:
+            parent = np.arange(count)
+
+            def find(value):
+                while parent[value] != value:
+                    parent[value] = parent[parent[value]]
+                    value = parent[value]
+                return value
+
+            for row in range(height):
+                for other in range(max(0, row - 1), min(height, row + 2)):
+                    left, right = bank_labels[row, 0], bank_labels[other, -1]
+                    if left and right:
+                        parent[find(int(left))] = find(int(right))
+            bank_labels = np.asarray([find(i) for i in range(count)])[bank_labels]
+        empty.update(ambiguous_water_components=0, ambiguous_water_cells=0)
     rivers: List[Dict[str, Any]] = []
     kept = np.zeros(water.shape, dtype=bool)
     for rows, cols in _components(narrow, wrap_x):
@@ -418,6 +444,10 @@ def read_rivers(water: np.ndarray, *, wrap_x: bool = False,
             continue
         enclosure = float((border & land).sum()) / touched
         if enclosure < MIN_ENCLOSURE:
+            continue
+        if bank_labels is not None and len(np.unique(bank_labels[border & land])) > 1:
+            empty["ambiguous_water_components"] += 1
+            empty["ambiguous_water_cells"] += int(rows.size)
             continue
         kept |= piece
     if not kept.any():
@@ -457,6 +487,9 @@ def read_rivers(water: np.ndarray, *, wrap_x: bool = False,
         "min_length_cells": int(min_length_cells),
         "water_share_before": round(float(water.mean()), 5),
         "water_share_after": round(float((water & ~kept).mean()), 5),
+        **({key: empty[key] for key in (
+            "ambiguous_water_components", "ambiguous_water_cells")}
+           if preserve_separate_banks else {}),
     }
 
 

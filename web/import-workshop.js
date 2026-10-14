@@ -1267,6 +1267,9 @@
         cleanup.sea_level = 0.5;
         cleanup.invert = false;
         cleanup.despeckle = false;
+        // The accepted mask is coastline truth; narrow water is not a new
+        // raster river guess. Separately carried river geometry stays intact.
+        cleanup.import_rivers = 'water';
         cleanup.request_id += 1;
         const status = node('terrain-heightfield-status');
         if (status) status.textContent = `${upload.name} · reading your traced coastline…`;

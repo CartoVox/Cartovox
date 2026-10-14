@@ -1070,6 +1070,27 @@ def _colour_map_land(rgb: np.ndarray, alpha: Optional[np.ndarray] = None,
                   "ocean_sensitivity": round(float(ocean_sensitivity), 3)}
 
 
+def _categorical_blue_white(cleaned: Mapping[str, Any]) -> bool:
+    """A bounded flat-mask convention, not a general photograph classifier.
+
+    A nearly pure white/blue silhouette can contain long, thin white islands.
+    Colour-map ink removal must not erase them. Require opaque pixels and
+    both plateaus across almost the entire sheet; tinted heights, political
+    fills, alpha silhouettes and combined sheets keep their existing readers.
+    """
+    rgb = cleaned.get("rgb")
+    if rgb is None or cleaned.get("mosaic") or cleaned.get("vector"):
+        return False
+    alpha = cleaned.get("alpha")
+    if alpha is not None and not np.all(np.asarray(alpha) >= 1.0):
+        return False
+    rgb = np.asarray(rgb)
+    white = (rgb.min(axis=2) > 0.90) & (np.ptp(rgb, axis=2) < 0.05)
+    blue = (rgb[..., 0] < 0.15) & (rgb[..., 1] < 0.15) & (rgb[..., 2] > 0.70)
+    return (float(white.mean()) >= 0.02 and float(blue.mean()) >= 0.02
+            and float((white | blue).mean()) >= 0.95)
+
+
 def _land_for_kind(cleaned: Mapping[str, Any], kind: str,
                    sea_level: float, ocean_sensitivity: float,
                    operations: Sequence[Mapping[str, Any]], *, auto_mask: bool = False
@@ -1111,7 +1132,12 @@ def _land_for_kind(cleaned: Mapping[str, Any], kind: str,
             auto_mask or np.mean(np.ptp(rgb, axis=2)) > 0.06 or _drawn_sheet(rgb))):
         from .outline_detection import segment_land
         pixels = np.clip(rgb * 255, 0, 255).astype(np.uint8)
-        land, details = segment_land(pixels, options={"mode": "auto", "min_area": 1})
+        categorical = kind == "land-water" and _categorical_blue_white(cleaned)
+        land, details = segment_land(pixels, options={
+            "mode": "auto", "min_area": 1, "cleanup": not categorical})
+        if categorical and details.get("method") == "colour":
+            details["categorical_coastline"] = True
+            details["reading_label"] = "Flat blue and white coastline"
         if any((step or {}).get("op") == "invert" for step in operations or []):
             land = ~land
         return land, details
@@ -1255,7 +1281,7 @@ def river_mode(value: Any) -> str:
 
 
 def read_map_rivers(cleaned: Mapping[str, Any], land: np.ndarray,
-                    mode: Any = DEFAULT_RIVER_MODE
+                    mode: Any = DEFAULT_RIVER_MODE, *, categorical: bool = False
                     ) -> Tuple[np.ndarray, Dict[str, Any]]:
     """The rivers drawn on the sheet, and the coastline with them filled in.
 
@@ -1276,10 +1302,22 @@ def read_map_rivers(cleaned: Mapping[str, Any], land: np.ndarray,
         return np.asarray(land, dtype=bool), {
             "mode": "water", "enabled": False, "count": 0, "rivers": [],
             "reason": "A vector file's water is kept exactly as drawn."}
-    reading = map_rivers.read_from_map(land, cleaned.get("rgb"))
+    reading = map_rivers.read_from_map(
+        land, cleaned.get("rgb"), preserve_separate_banks=categorical)
     return map_rivers.repaired_land(land, reading), {
         "mode": mode, "enabled": True, "forced": mode == "author",
         **map_rivers.json_safe(reading)}
+
+
+def _river_ambiguity_note(interpretation: Dict[str, Any],
+                          reading: Mapping[str, Any]) -> None:
+    if reading.get("ambiguous_water_cells"):
+        note = ("Narrow blue water touches separate land bodies and could be "
+                "an ocean channel, river loop or delta. It was kept as water; "
+                "review the coastline or supply named river guides.")
+        if not reading.get("count"):
+            note += " No rivers were inferred from this image."
+        interpretation.setdefault("warnings", []).append(note)
 
 
 def preview(source: Mapping[str, Any],
@@ -1308,7 +1346,9 @@ def preview(source: Mapping[str, Any],
         cleaned, resolved_kind, sea_level, ocean_sensitivity, operations,
         auto_mask=kind in ("", "auto"))
     trace_land, river_reading = read_map_rivers(
-        cleaned, trace_land, import_rivers)
+        cleaned, trace_land, import_rivers,
+        categorical=bool(interpretation.get("categorical_coastline")))
+    _river_ambiguity_note(interpretation, river_reading)
     before_land, _before_diagnostics = _land_for_kind(
         source, resolved_kind, sea_level, ocean_sensitivity, (),
         auto_mask=kind in ("", "auto"))
@@ -1599,6 +1639,10 @@ def _confirmed_land(cleaned: Mapping[str, Any], resolved: str, sea_level: float,
         if str((step or {}).get("op") or "") == "despeckle" and not cleaned.get("vector"):
             land, specks_removed = _despeckle(
                 land, max(1, int(step.get("min_cells", 6))))
+            if interpretation.get("categorical_coastline"):
+                # Honor the requested size cutoff, but white island shapes
+                # on this flat silhouette are not inferred label/pen ink.
+                continue
             land, thin_removed = _remove_thin_land_artifacts(land)
             land, label_removed = _remove_label_marks(land)
             specks_removed += thin_removed + label_removed
@@ -2873,7 +2917,10 @@ def prepare_generation(data: bytes, filename: str = "",
         auto_mask=kind in ("", "auto"))
     # Exactly the repair the preview showed: the author confirmed a continent
     # with its rivers filled in, so that is the continent generation gets.
-    land, river_reading = read_map_rivers(cleaned, land, import_rivers)
+    land, river_reading = read_map_rivers(
+        cleaned, land, import_rivers,
+        categorical=bool(interpretation.get("categorical_coastline")))
+    _river_ambiguity_note(interpretation, river_reading)
 
     land_share = float(land.mean())
     if land_share < 0.005 or land_share > 0.995:

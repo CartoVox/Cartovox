@@ -4,6 +4,16 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Small islands survive flat blue/white map imports.** Resolvable white land
+  and thin islands are kept instead of removed as ink. Uncertain blue channels
+  between land bodies stay water, with a review notice; river loops/deltas may
+  also remain water rather than inferred rivers. Accepted coastline traces
+  keep their water boundaries, while separate drawing/vector river geometry
+  remains intact. The supplied welt61 map's sixteen inspected island examples
+  survive import and tracing. Explicit small-artifact thresholds still apply;
+  review white annotations and tiny features. Existing saved worlds are not
+  rebuilt automatically.
+
 - **Release an old land target without resetting your brief.** Land coverage
   now shows the explicit target and offers **Use land shape & planet**. That
   choice survives preset changes and reloads while retaining your prose.

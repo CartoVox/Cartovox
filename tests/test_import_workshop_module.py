@@ -188,11 +188,12 @@ def test_accepting_a_trace_uses_binary_midpoint_instead_of_previous_heightfield_
       const noRejectedRequests=calls.length===priorRequests;
       await controller.inspectImportSource();
       const levelAfterRejection=calls.at(-1).body.sea_level;
+      const riversAfterRejection=calls.at(-1).body.import_rivers;
       const accepted=await controller.applyTrace(trace);
       await new Promise(resolve=>setImmediate(resolve));
       const sent=calls.at(-1);
       process.stdout.write(JSON.stringify({accepted,before,sent,
-        rejectedNoLand,rejectedStale,noRejectedRequests,levelAfterRejection,
+        rejectedNoLand,rejectedStale,noRejectedRequests,levelAfterRejection,riversAfterRejection,
         original:state.terrainImportOriginal,trace:state.terrainImportTrace,
         interpreted:state.terrainImportUpload.interpretation,
         uploadName:state.terrainImportUpload.name,
@@ -206,14 +207,17 @@ def test_accepting_a_trace_uses_binary_midpoint_instead_of_previous_heightfield_
     assert result["rejectedNoLand"] is result["rejectedStale"] is False
     assert result["noRejectedRequests"] is True
     assert result["levelAfterRejection"] == previous_sea
+    assert result["before"]["import_rivers"] == result["riversAfterRejection"] == "author"
     assert result["sent"]["url"] == "/api/import-workshop/inspect"
     payload = result["sent"]["body"]
     assert payload["kind"] == "land-water"
     assert payload["sea_level"] == 0.5
+    assert payload["import_rivers"] == "water"
     assert not any(operation["op"] in ("despeckle", "invert") for operation in payload["operations"])
     assert payload["data_url"] == "data:image/png;base64,BINARYTRACE"
     assert payload["filename"] == result["uploadName"] == "painted-map-traced.png"
     assert result["interpreted"]["sea_level"] == 0.5
+    assert result["interpreted"]["import_rivers"] == "water"
     assert result["original"]["name"] == "painted-map.png"
     assert result["original"]["data_url"] == result["original"]["source_data_url"] == "data:image/png;base64,ORIGINAL"
     assert result["trace"]["polygons"] == [
@@ -222,6 +226,56 @@ def test_accepting_a_trace_uses_binary_midpoint_instead_of_previous_heightfield_
     ]
     assert (result["trace"]["width"], result["trace"]["height"]) == (300, 200)
     assert result["sourceUnchanged"] and result["proseUnchanged"] and result["resultUnchanged"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("previous_rivers", ["generated", "water"])
+@pytest.mark.parametrize("origin", ["drawing", "geojson"])
+def test_accepted_trace_changes_only_raster_river_mode_and_keeps_carried_geometry(previous_rivers, origin):
+    result = _run("""
+      const previousRivers=PREVIOUS_RIVERS;
+      const drawn={rivers:[{points:[[-20,10],[0,5],[20,0]]}],
+        rivers_mode:'generated',labels:[{text:'Silverwater',kind:'river',lat:5,lon:0}],
+        ...(ORIGIN==='geojson' ? {source:'geojson'} : {})};
+      const controller=workshopModule.create({...base,
+        fetch:async(url,options)=>{
+          const sent=JSON.parse(options.body);calls.push(sent);
+          return {ok:true,json:async()=>({using_kind:sent.kind||'heightfield',
+            sea_level:sent.sea_level,detected:{kind:sent.kind||'heightfield'},
+            after:{land_share:.3,landmasses:2},applied:sent.operations})};}});
+      controller.restoreUpload({name:'carried-map.png',data_url:'data:image/png;base64,SOURCE',
+        drawn,guides:{follow_biomes:false,height:{name:'height-guide.png',data_url:'data:image/png;base64,GUIDE'}},
+        interpretation:{kind:'heightfield',sea_level:.19,import_rivers:previousRivers,
+          map_labels:[{text:'Silverwater',kind:'river',lat:5,lon:0}]}});
+      await new Promise(resolve=>setImmediate(resolve));
+      const upload=state.terrainImportUpload;
+      const carried=JSON.stringify({drawn:upload.drawn,guides:upload.guides,names:upload.restored_names});
+      const before=calls.at(-1);const count=calls.length;
+      const trace={data_url:'data:image/png;base64,TRACE',width:300,height:200,
+        polygons:[{kind:'land',points:[[10,10],[290,10],[290,190]]}],counts:{land:1,water:0},land_share:.3};
+      const stale=await controller.applyTrace(trace,{isCurrent:()=>false});
+      const rejected=await controller.applyTrace({...trace,data_url:''});
+      const rejectedUnchanged=JSON.stringify({drawn:upload.drawn,guides:upload.guides,names:upload.restored_names})===carried
+        && calls.length===count && upload.interpretation.import_rivers===previousRivers;
+      const accepted=await controller.applyTrace(trace);
+      await new Promise(resolve=>setImmediate(resolve));
+      process.stdout.write(JSON.stringify({before,stale,rejected,rejectedUnchanged,accepted,
+        sent:calls.at(-1),interpreted:upload.interpretation,
+        kept:JSON.stringify({drawn:upload.drawn,guides:upload.guides,names:upload.restored_names})===carried,
+        drawn:upload.drawn}));
+    """.replace("PREVIOUS_RIVERS", json.dumps(previous_rivers)).replace("ORIGIN", json.dumps(origin)))
+    assert result["before"]["import_rivers"] == previous_rivers
+    assert result["stale"] is result["rejected"] is False
+    assert result["rejectedUnchanged"] is True
+    assert result["accepted"] is result["kept"] is True
+    assert result["sent"]["import_rivers"] == result["interpreted"]["import_rivers"] == "water"
+    assert result["sent"]["guides"] == result["before"]["guides"]
+    assert result["sent"]["drawn"] is True
+    assert result["drawn"]["rivers_mode"] == "generated"
+    assert result["drawn"]["rivers"] == [{"points": [[-20, 10], [0, 5], [20, 0]]}]
+    assert result["drawn"]["labels"][0]["text"] == "Silverwater"
+    if origin == "geojson":
+        assert result["drawn"]["source"] == "geojson"
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
