@@ -126,10 +126,14 @@ def test_generated_realms_are_cleared_and_a_drawn_realm_is_founded(atlas_page):
     page.route("**/civilisation", hold_preview)
     row.locator('[data-realms-field="realms"]').select_option("generated")
     assert row.locator('[data-realms-action="apply"]').is_disabled()
-    for _ in range(100):
-        if delayed_preview:
-            break
-        page.wait_for_timeout(50)
+    page.expose_function('__realmPreviewHeld', lambda: bool(delayed_preview))
+    page.evaluate("""async () => {
+      const deadline = performance.now() + 15000;
+      while (!await window.__realmPreviewHeld()) {
+        if (performance.now() >= deadline) throw Error('The real realm preview response was not retained');
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      }
+    }""")
     assert len(delayed_preview) == 1, "the real price preview must be held"
 
     # 2. Clear generated realms: every town stays, no realm is invented.

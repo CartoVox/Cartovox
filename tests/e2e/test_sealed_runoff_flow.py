@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-import time
 from types import ModuleType
 
 import numpy as np
@@ -43,7 +42,7 @@ def test_existing_built_region_reopens_unchanged_and_explicit_update_accounts_ra
     import world.lake_forcing as forcing
     from test_version_update_flow import _open, _wait_for_world_open
 
-    evidence = Path(__file__).resolve().parents[2] / 'docs/evidence/delta-v9-twenty-fifth-2026-10-14/sealed-rain/browser'
+    evidence = Path(__file__).resolve().parents[2] / 'docs/evidence/delta-v9-twenty-fifth-2026-10-14/browser-readiness/sealed-ready'
     evidence.mkdir(parents=True, exist_ok=True)
     world_id, name = 'world_sealed_rain_journey', 'Stonehaven drain journey'
     world = Path(worlds_root()) / world_id
@@ -95,11 +94,10 @@ def test_existing_built_region_reopens_unchanged_and_explicit_update_accounts_ra
     assert 'Existing saved worlds keep their resolved water until rebuilt.' in text
     page.screenshot(path=str(evidence / 'legacy-rebuild-disclosure.png'), full_page=True)
     page.locator('#text-input-modal .modal-foot').get_by_role('button', name='Update', exact=True).click()
-    # Explicit bounded polling; no async Promise wait_for_function predicate.
-    deadline = time.monotonic() + 600.
-    while page.evaluate("typeof state !== 'undefined' && state.isGenerating"):
-        assert time.monotonic() < deadline, 'built-world update did not finish'
-        page.wait_for_timeout(250)
+    # Await the completion outcome, including a build that finishes before polling.
+    page.wait_for_function("""() => typeof state !== 'undefined' && !state.isGenerating
+        && document.getElementById('generation-step-text')?.textContent.startsWith('Updated to ')
+        """, timeout=600_000)
     assert page.locator('#generation-step-text').inner_text().startswith('Updated to ')
     view = page.locator('#btn-view-generated-world')
     if view.is_visible():

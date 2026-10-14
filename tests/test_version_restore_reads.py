@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Event
+from types import SimpleNamespace
 
 import pytest
 
@@ -45,6 +46,11 @@ def test_restore_waits_for_render_and_file_transmission(tmp_path, monkeypatch, d
         assert Path(path).read_bytes() == picture
 
     handler = studio.StudioHandler.__new__(studio.StudioHandler)
+    # do_GET now checks the normal local-server/window context before taking
+    # its folder lease. Keep that real guard active in this direct-handler test.
+    handler.server = SimpleNamespace(server_address=('127.0.0.1', 0), atlas_window_key='')
+    handler.headers = {}
+    handler.command = 'GET'
     handler.path = f"/api/worlds/{drawn.name}/scaled-map?view=relief&scale=4"
     handler._trusted_host = lambda: True
     handler._cross_site_read = lambda: False

@@ -213,7 +213,13 @@ def _photograph_and_compare(atlas_page, screen, theme=None):
         # The blank canvas desk: rail, strip, an empty sheet and the foot.
         page.evaluate("document.querySelector('[data-open-draw]').click()")
         page.locator("#world-canvas-canvas").wait_for(state="visible")
-        page.wait_for_timeout(400)
+        page.wait_for_function("""() => {
+          const drawing = worldCanvasDomain.state;
+          const canvas = document.querySelector('#world-canvas-canvas');
+          return drawing.open && drawing.surface && !drawing.frame
+            && drawing.shown?.length === drawing.width * drawing.height
+            && canvas.width > 0 && canvas.height > 0;
+        }""")
     if (workspace, tab) == ("home", "archive"):
         # Both screens photographed here show the Library grid, and its card
         # count decides how the whole page lays out. Said here so that a stray
@@ -255,15 +261,25 @@ def _photograph_and_compare(atlas_page, screen, theme=None):
         page.wait_for_load_state("networkidle", timeout=2500)
     except Exception:  # pragma: no cover - a busy page is fine, we settle below
         pass
-    page.evaluate("document.fonts && document.fonts.ready")
-    page.wait_for_timeout(900)
+    page.evaluate("""async () => {
+      if (document.fonts) await document.fonts.ready;
+      const deadline = performance.now() + 15000;
+      while (document.getAnimations({subtree: true}).some(animation =>
+        animation.playState === 'running'
+          && Number.isFinite(animation.effect?.getComputedTiming().endTime))) {
+        if (performance.now() >= deadline) throw Error('Finite screen animations did not finish');
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      }
+    }""")
     page.evaluate("""() => {
       document.activeElement && document.activeElement.blur();
       window.scrollTo(0, 0);
       document.querySelectorAll('main, section, .tab-view, .workspace-body')
         .forEach(node => { if (node.scrollTop) node.scrollTop = 0; });
     }""")
-    page.wait_for_timeout(200)
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    assert page.evaluate("""() => window.scrollY === 0 && [...document.querySelectorAll(
+      'main, section, .tab-view, .workspace-body')].every(node => node.scrollTop === 0)""")
     if screen[0] in ('world-map', 'world-sculptor', 'world-render'):
         # These views now sharpen asynchronously. Compare the completed
         # viewport drawing rather than a scheduling-dependent base preview.

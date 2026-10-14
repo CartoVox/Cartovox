@@ -4,6 +4,13 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Visual and realm checks await actual readiness.** Four fixed browser
+  waits now follow the painted canvas, loaded fonts, finite transitions, settled
+  scroll and retained realm-preview response; the new sealed-update journey
+  also awaits actual completion. Fixed-wait debt is 7 calls in
+  3 files. Historical screenshot comparisons still have the same 60 failures;
+  pre-batch/current captures agree and no references were re-recorded.
+
 - **Built-ground rain is accounted for instead of discarded.** Liquid rain
   and modeled melt now enter the existing drain/culvert routes once, without
   infiltration. Ordinary resolved sealed hollows remain dry/pass-through, with
