@@ -45,17 +45,23 @@ STORAGE_WARNING_FREE_SHARE = 0.5
 # no better than one that always does.
 STORAGE_WARNING_BYTES = 500 * MIB
 
-REFERENCE_MACHINE = "fast Apple Silicon development Mac"
-# Re-measured on 22 September 2026 (0.9.2 development, seed 20260914, no
-# plates, Apple M5 Pro): Sketch 30.6 s and 0.85 GiB peak, Quick 86.5 s and
-# 1.6 GiB, Full 398 s and 3.6 GiB. Quick had been quoted at 63 seconds, a
-# figure from before the solver budgets it now runs with; the publication
-# batch figure is the earlier beta measurement and has not been repeated.
+# The machine every reference figure below was measured on. The app names it
+# beside the figures, because a time without its hardware is not a reference.
+REFERENCE_MACHINE = ("Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, "
+                     "macOS 27.0.1)")
+REFERENCE_MEASURED = "14 October 2026"
+# Measured 14 October 2026 (Delta V9 development, main at 4051ae92 with the
+# transport kernel covering every tier), one fresh process per tier through
+# scripts/benchmark_generation.py: Studio's starter brief, seed 20260914, on AC
+# power in High Power mode. Without plates: Sketch 37.4 s and 1.18 GiB peak,
+# Quick 79.2 s and 1.99 GiB, Full 385.7 s and 4.54 GiB. A Full world with every
+# publication sheet (12 plates, both lettering products, 24 PNGs) took 731 s.
+# Record: docs/PERFORMANCE.md, "Tier reference — October 14, 2026".
 REFERENCE_NOTE = (
-    "Historical September 2026 / 0.9.2 reference on a fast Apple Silicon Mac, without plates: Sketch "
-    "about 31 seconds, Quick about 1½ minutes, Full about 6½ minutes. A full "
-    "publication atlas batch measured 20–25 minutes in beta testing. These "
-    "predate the current generator and do not predict this land shape or machine."
+    f"Measured {REFERENCE_MEASURED} on an {REFERENCE_MACHINE}, from the starter "
+    "brief: without plates, Sketch about 37 seconds, Quick about 80 seconds and "
+    "Full about 6½ minutes; a Full world with every publication plate about 12 "
+    "minutes. Other machines, land shapes and settings take their own time."
 )
 
 # Broad empirical base ranges.  A full saved world occupied 187--340 MB in the
@@ -71,15 +77,20 @@ BASE_OUTPUT_BYTES = {
 }
 
 # Simulation-only wall clock, before any plate rendering is added.  Each band
-# holds the September 2026 reference build of seed 20260914 on a fast Apple
-# Silicon Mac (Sketch 30.6 s, Quick 86.5 s, Full 398 s) with room for slower
-# machines above it.  Quick's band used to stop at 90 s, which the reference
-# machine itself nearly reached, so every slower machine overran it.
+# holds the October 2026 reference build on REFERENCE_MACHINE (Sketch 37.4 s,
+# Quick 79.2 s, Full 385.7 s) from about 0.8x below it to about 1.5x above, for
+# slower machines.  Sketch's band used to stop at 35 s, under what the reference
+# machine now takes.
 BASE_DURATION_SECONDS = {
-    "sketch": (15, 35),
+    "sketch": (30, 60),
     "quick": (60, 120),
-    "full": (180, 480),
+    "full": (300, 540),
 }
+
+# A Full world with every publication sheet, plates included: 731 s on
+# REFERENCE_MACHINE.  The beta-era figure was 20-25 minutes.  Fewer sheets or a
+# Draft finish scale only the plate stage, the part above the Full band.
+PUBLICATION_REFERENCE_SECONDS = (600, 1080)
 
 
 # Peak resident memory of the simulation alone, measured with `time -l` on an
@@ -478,12 +489,13 @@ def time_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any,
     base = BASE_DURATION_SECONDS[shape["tier"]]
     if shape["atlas"]:
         work = _reference_plate_work(cfg, shape)
-        # The standard full publication reference is 20--25 minutes in total.
-        # Subtract the broad full-world base to get the plate stage, then scale
-        # only that stage by selected delivered pixels and supersampling.
+        # Subtract the full-world base from the standard publication reference
+        # to get the plate stage, then scale only that stage by selected
+        # delivered pixels and supersampling.
+        full = BASE_DURATION_SECONDS["full"]
         duration_range = _rounded_duration_range(
-            base[0] + (1200 - 180) * work,
-            base[1] + (1500 - 480) * work,
+            base[0] + (PUBLICATION_REFERENCE_SECONDS[0] - full[0]) * work,
+            base[1] + (PUBLICATION_REFERENCE_SECONDS[1] - full[1]) * work,
         )
     else:
         duration_range = _rounded_duration_range(*base)
@@ -495,11 +507,13 @@ def time_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any,
         "range_text": "Not measured",
         "reference_range_seconds": duration_range,
         "reference_range_text": text,
-        "text": f"{shape['morphology']}: no matching finished build has been timed on this machine with the current generator and settings. Older reference: {text}. {REFERENCE_NOTE}",
+        "text": f"{shape['morphology']}: no matching finished build has been timed on this machine with the current generator and settings. Reference: {text}. {REFERENCE_NOTE}",
         "note": (f"{shape['morphology']} · no matching timing for this generator and settings yet. "
                  + ("Imported, drawn or saved-world inputs are excluded from procedural timings. "
                     if not shape['workload']['eligible'] else '')
-                 + f"Older reference {text}; this is not a prediction for this recipe."),
+                 + f"Reference {text}, from builds on an {REFERENCE_MACHINE} "
+                   f"on {REFERENCE_MEASURED}; this is not a prediction for this "
+                   "recipe or machine."),
         "samples": 0,
         "reference_machine": REFERENCE_MACHINE,
         "same_sampling": False,

@@ -105,7 +105,7 @@
       {
         id: 'build',
         title: 'Build it at the size you need',
-        text: 'Sketch takes about half a minute, Quick a minute and a half, '
+        text: 'Sketch takes under a minute, Quick about 80 seconds, '
           + 'Full is the production grid. Rebuild finer later.',
         art: plate('build',
           'What to make: Sketch world, Quick world, Full world or a publication atlas'),

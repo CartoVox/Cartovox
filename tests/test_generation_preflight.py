@@ -69,8 +69,9 @@ def test_publication_preflight_resolves_every_cost_lever(tmp_path):
 
     timing = result["time"]
     assert timing['known'] is False and timing['range_text'] == 'Not measured'
-    assert timing["reference_range_seconds"] == [20 * 60, 25 * 60]
-    assert timing["reference_machine"] == "fast Apple Silicon development Mac"
+    assert timing["reference_range_seconds"] == [10 * 60, 18 * 60]
+    assert timing["reference_machine"] == (
+        "Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, macOS 27.0.1)")
     assert timing["reference_range_seconds"][1] > LONG_PUBLICATION_SECONDS
     # No storage warning: the run is large in bytes but tiny against a
     # development disk, and "large" is a question about this disk. See

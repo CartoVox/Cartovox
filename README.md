@@ -124,8 +124,9 @@ workflow.
 
 - **Operating system** — macOS 14 or later (Apple Silicon), Windows 10/11 x64, or a
   modern glibc Linux desktop.
-- **Memory** — 8 GB minimum. A full build with publication plates peaks around
-  9 GiB on macOS; keep 16 GB for comfortable work.
+- **Memory** — 8 GB minimum. Plates size themselves to the memory that is free:
+  a full build with every publication plate peaked at 14 GiB on a 48 GB Mac.
+  Keep 16 GB for comfortable work.
 - **Disk** — about 200 MB for the app on macOS and 860 MB on Linux, then
   500 MiB per finished world, more with a full plate set. The preflight tells
   you the exact estimate for your settings before it starts.
@@ -135,12 +136,14 @@ workflow.
 ## What to expect
 
 - **Fast previews, deliberate full builds.** Candidate previews are lightweight.
-  Without plates, a Sketch world took about 31 seconds, Quick about 1½ minutes
-  and Full about 6½ minutes on a fast Apple Silicon Mac in September 2026;
-  historical beta runs with every publication atlas plate took about
-  20–25 minutes on a high-end Apple Silicon Mac and 50–55 minutes on a high-end
-  Windows test machine. Hardware, settings, thermals, and the selected plate
-  count matter; these historical figures are not current-release estimates.
+  Measured on 14 October 2026 on an Apple M5 Pro MacBook Pro (18-core CPU,
+  48 GB memory, macOS 27.0.1) from the starter brief: without plates, a Sketch
+  world took about 37 seconds, Quick about 80 seconds and Full about
+  6½ minutes; a Full world with every publication plate took about 12 minutes.
+  Windows has not been re-measured; earlier beta runs of the full plate set took
+  50–55 minutes on a high-end Windows test machine against 20–25 on a Mac.
+  Hardware, settings, thermals, and the selected plate count matter; these are
+  one machine's figures, not estimates for yours.
   [Measure a fresh process and its peak memory](docs/PERFORMANCE.md) with the
   same brief and selected outputs. The progress panel reports the current phase and plate, then
   recalibrates its ETA from completed plate timings. Draft finish, selective

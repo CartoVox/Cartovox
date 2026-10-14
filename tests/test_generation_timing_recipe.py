@@ -8,7 +8,7 @@ import pytest
 from world.build_history import load, record, workload
 from world.config import CONFIG
 from world.generation_performance import worker_limit
-from world.generation_preflight import preflight
+from world.generation_preflight import REFERENCE_MACHINE, preflight
 from world.presets import get_preset_config
 
 
@@ -50,8 +50,12 @@ def test_advanced_physics_and_morphology_are_not_pooled(tmp_path, overrides):
                        overrides=overrides, storage_path=tmp_path)
     assert result['time']['known'] is False
     assert result['time']['range_text'] == 'Not measured'
-    assert result['time']['reference_range_seconds'] == [180, 480]
-    assert 'predate the current generator' in result['time']['text']
+    assert result['time']['reference_range_seconds'] == [300, 540]
+    # The reference names the machine and date it was measured on, and says
+    # it is not this recipe's time.
+    assert REFERENCE_MACHINE in result['time']['text']
+    assert 'take their own time' in result['time']['text']
+    assert REFERENCE_MACHINE in result['time']['note']
     assert result['storage']['samples'] == 1
 
 

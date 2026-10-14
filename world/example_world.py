@@ -21,8 +21,10 @@ this recipe produces **179 MB**; the macOS disk image is currently 96.9 MB in
 total, so bundling one would nearly triple every download to carry a world most
 people will replace within the hour. Downloading it on first run instead would
 mean the app reaching out to a server, which it otherwise never does.
-Generating it locally costs a measured **83.9 seconds** on a fast Apple Silicon
-Mac and keeps both properties: no installer weight, and no network.
+Generating it locally keeps both properties: no installer weight, and no
+network. It took **112.5 seconds** and saved 262 MiB when built from the Library
+on 14 October 2026, on an Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory,
+macOS 27.0.1). It had measured 83.9 seconds on an earlier generator.
 
 The cost is disclosed and the build is started by the author, never silently.
 """
@@ -62,10 +64,12 @@ RECIPE: Dict[str, Any] = {
 #: The upper bound is deliberately generous: being early is forgivable here,
 #: being late is what makes someone think the app has hung.
 COST: Dict[str, Any] = {
-    "seconds": [84, 360],
-    "bytes": [170 * 1024 * 1024, 200 * 1024 * 1024],
-    "text": "1½ to 6 minutes and about 180 MB of disk",
-    "measured_on": "macOS arm64, Apple Silicon",
+    "seconds": [112, 360],
+    "bytes": [262 * 1024 * 1024, 305 * 1024 * 1024],
+    "text": ("about 2 minutes on an M5 Pro Mac, up to 6 on slower machines, "
+             "and about 275 MB of disk"),
+    "measured_on": ("Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, "
+                    "macOS 27.0.1), 14 October 2026"),
 }
 
 #: What the fixed recipe actually names the world. Generation is deterministic,

@@ -158,8 +158,8 @@
         consequence: paper
           ? `Saved world + selected illustrated plates + bound ${paper} atlas`
           : 'Saved world + selected illustrated plates',
-        note: 'Saves the world, then draws the plates you picked: often '
-          + '20–25+ min on Apple Silicon, 50–55 min on Windows.'
+        note: 'Saves the world, then draws the plates you picked: about '
+          + '12 min for every plate on an M5 Pro Mac; slower machines take longer.'
           + (paper ? ` Then bound into ${paper === 'Letter' ? 'a' : 'an'} `
             + `${paper} book in seconds.` : ''),
       };
@@ -169,7 +169,7 @@
         id: 'sketch-world',
         label: 'Create Sketch world',
         consequence: 'Saved quarter-resolution world · add illustrated plates later',
-        note: '360 × 180 grid · 30.5 seconds in our test · rebuild finer later.',
+        note: '360 × 180 grid · about 37 seconds on an M5 Pro Mac · rebuild finer later.',
       };
     }
     if (tier === 'quick') {
@@ -177,14 +177,14 @@
         id: 'quick-world',
         label: 'Create Quick world',
         consequence: 'Saved half-resolution world · add illustrated plates later',
-        note: '720 × 360 grid or finer · about 1½ minutes · plates later.',
+        note: '720 × 360 grid or finer · about 80 seconds on an M5 Pro Mac · plates later.',
       };
     }
     return {
       id: 'full-world',
       label: 'Create full-resolution world',
       consequence: 'Saved full-resolution world · add illustrated plates later',
-      note: '1440 × 720 grid or finer · about 6½ minutes · plates later.',
+      note: '1440 × 720 grid or finer · about 6½ minutes on an M5 Pro Mac · plates later.',
     };
   }
 

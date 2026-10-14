@@ -1468,7 +1468,7 @@
                       <span class="create-make-art"><img src="assets/create/make-sketch.webp" alt="" width="400" height="200" loading="lazy"><img class="is-light" src="assets/create/make-sketch-light.webp" alt="" width="400" height="200" loading="lazy"></span>
                       <strong>Sketch world</strong>
                       <span>Quarter resolution</span>
-                      <span class="create-make-cost" data-make-cost="sketch">about 30 s</span>
+                      <span class="create-make-cost" data-make-cost="sketch">about 40 s</span>
                       <span class="create-make-memory" data-make-memory="sketch"></span>
                     </label>
                     <label class="create-make-option">
@@ -1476,7 +1476,7 @@
                       <span class="create-make-art"><img src="assets/create/make-quick.webp" alt="" width="400" height="200" loading="lazy"><img class="is-light" src="assets/create/make-quick-light.webp" alt="" width="400" height="200" loading="lazy"></span>
                       <strong>Quick world</strong>
                       <span>Half resolution</span>
-                      <span class="create-make-cost" data-make-cost="quick">about 1½ min</span>
+                      <span class="create-make-cost" data-make-cost="quick">about 80 s</span>
                       <span class="create-make-memory" data-make-memory="quick"></span>
                     </label>
                     <label class="create-make-option">
@@ -1492,7 +1492,7 @@
                       <span class="create-make-art"><img src="assets/create/make-atlas.webp" alt="" width="400" height="200" loading="lazy"></span>
                       <strong>Publication atlas</strong>
                       <span>World + illustrated plates</span>
-                      <span class="create-make-cost" data-make-cost="atlas">20–25+ min</span>
+                      <span class="create-make-cost" data-make-cost="atlas">about 12 min</span>
                       <span class="create-make-memory" data-make-memory="atlas"></span>
                     </label>
                   </fieldset>
@@ -7580,14 +7580,18 @@
                  <strong>Quick</strong> for coarser testing; publication atlas plates can account
                  for much of the total runtime.</p>
               <div class="manual-callout">Full generation is deliberately heavy.
-                Measured Quick builds take roughly one and a half to two and a half
-                minutes; a Full world with its publication plates takes about seven
-                minutes on a fast Apple Silicon Mac and up to about twenty-one minutes
-                on a comparable Windows machine. The full-plate run peaks near 9&nbsp;GiB
-                of memory on macOS, so give it a machine with 16&nbsp;GB and close other
-                heavy applications. Hardware and settings can take longer, and Draft
-                finish or a single world sheet cuts the wait sharply. Keep the progress
-                window open—the elapsed clock continues during long phases.</div>
+                Measured on 14 October 2026 on an Apple M5 Pro MacBook Pro (18-core
+                CPU, 48&nbsp;GB memory, macOS 27.0.1) from the starter brief: without
+                plates, a Sketch world takes about 37 seconds, Quick about 80 seconds
+                and Full about 6½ minutes; a Full world with every publication plate
+                takes about 12 minutes. Windows has not been re-measured; in earlier
+                beta testing it took two to three times as long as a comparable Mac.
+                Plates size themselves to the memory that is free, and that run peaked
+                at 14&nbsp;GiB on the 48&nbsp;GB Mac, so give a full plate set a machine
+                with at least 16&nbsp;GB and close other heavy applications. Hardware
+                and settings can take longer, and Draft finish or a single world sheet
+                cuts the wait sharply. Keep the progress window open—the elapsed clock
+                continues during long phases.</div>
               <p>Before you select <strong>Generate this world</strong>, the preflight reports
                  time, output, and free disk for the exact grid, atlas finish, and selected
                  sheets. It learns from completed builds of the same shape on this machine.

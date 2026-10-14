@@ -8,9 +8,19 @@ This note grows as the work lands.
   twice as fast.** The two climate solves used to take most of a Full build,
   and the bar sat still for minutes. A compiled moisture transport kernel now
   lets the seasons share the machine's cores. A controlled 1440x720 Full build
-  went from 743.9 s to 382.2 s, with identical saved worlds. The bar moves and
-  Cancel works inside every season. The kernel ships in the macOS and Linux
-  builds. A Windows build without a compiler keeps the unchanged, slower path.
+  went from 743.9 s to 382.2 s, with identical saved worlds; Quick worlds use
+  it too, 100.9 s to 79.2 s. The bar moves and Cancel works inside every
+  season. The kernel ships in the macOS and Linux builds. A Windows build
+  without a compiler keeps the unchanged, slower path.
+
+- **Build times are re-measured, and say which machine they came from.**
+  Before your own builds teach it, Create quotes figures measured on
+  14 October 2026 on an Apple M5 Pro MacBook Pro (18-core CPU, 48 GB, macOS
+  27.0.1): Sketch about 37 seconds, Quick about 80 seconds, Full about
+  6½ minutes, and every publication plate about 12 minutes (it was 20–25).
+  The Build step, manual, tour and README carry the same figures. The example
+  world now quotes what it took from the Library: about 2 minutes and 275 MB
+  (it said 1½ minutes and 180 MB). Windows has not been re-measured.
 
 - **Layout and writing checks wait for the result they measure.** Six fixed
   browser waits now follow rendered controls, loaded maps and a successful saved
