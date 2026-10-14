@@ -189,14 +189,11 @@
         listen(node('world-canvas-trace-clear'), 'click', () => actions.confirmThen({
           eyebrow: 'Draw your world',
           title: 'Remove the reference picture?',
-          description: 'The picture is only a guide under the canvas; nothing drawn changes. Choose it again to bring it back.',
+          description: state.drawingBeforeTrace
+            ? 'Your traced drawing will be kept in Drawings & drafts, and your previous drawing will return.'
+            : 'The picture is only a guide under the canvas; nothing drawn changes. Choose it again to bring it back.',
           confirmLabel: 'Remove picture',
-        }, () => {
-          session.traceLoadId += 1;
-          state.trace = null; state.traceEdges = null;
-          session.coastline?.setReference(null);
-          actions.requestDraw();
-        }));
+        }, actions.removeTrace));
         // A picture dropped on the canvas becomes the reference to trace over.
         listen(node('world-canvas-stage'), 'dragover', event => {
           if ([...(event.dataTransfer?.types || [])].includes('Files')) event.preventDefault?.();
@@ -206,7 +203,6 @@
           if (!file || !String(file.type || '').startsWith('image/')) return;
           event.preventDefault?.();
           actions.openTraceFile(file);
-          actions.notice('Reference image laid over the canvas. Lower its opacity in Reference.');
         });
         listen(node('world-canvas-label-editor'), 'submit', (event) => {
           event.preventDefault?.();

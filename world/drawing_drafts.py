@@ -36,12 +36,17 @@ def _id(value):
     return value
 
 
-def validate_text(text):
+def validate_text(text, *, allow_previous=True):
     if not isinstance(text, str) or len(text.encode('utf-8')) > MAX_DRAFT_BYTES:
         raise ValueError('Drawing drafts must be smaller than 96 MB')
     raw = json.loads(text)
     if not isinstance(raw, dict) or type(raw.get('version')) is not int or raw['version'] not in (1, 2, 3, 4):
         raise ValueError('Choose a CartoVox drawing draft')
+    previous = raw.get('drawing_before_trace')
+    if previous is not None:
+        if not allow_previous:
+            raise ValueError('Drawing recovery copies cannot be nested')
+        validate_text(previous, allow_previous=False)
     width, height = raw.get('width'), raw.get('height')
     if (type(width) is not int or type(height) is not int or width < 16 or height < 8
             or width > 3072 or height > 1536 or width * height > MAX_CELLS):
@@ -85,7 +90,7 @@ def validate_text(text):
             raise ValueError('Drawing label is too long')
 
     for key, value in raw.items():
-        if key not in ('field', 'cover', 'field_float32', 'reference', 'detection'):
+        if key not in ('field', 'cover', 'field_float32', 'reference', 'detection', 'drawing_before_trace'):
             check(value)
     if raw.get('detection') is not None:
         from .tracing_drafts import _detection

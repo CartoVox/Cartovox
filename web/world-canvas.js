@@ -151,6 +151,7 @@
         islandSeed: 1,
         trace: null,          // reference image drawn over the canvas
         traceOpacity: 0.5,
+        drawingBeforeTrace: null,
         traceEdges: null,
         selected: null,       // { kind: 'river' | 'label', index }
         labelEditor: null,    // { index } for an existing label, { x, y } for a new one
@@ -227,6 +228,7 @@
         drawingResult: actions.drawingResult,
         openDrawingFile: actions.openDrawingFile,
         openTraceFile: actions.openTraceFile,
+        removeTrace: actions.removeTrace,
         applyDetectedCoastline: actions.applyDetectedCoastline,
         finishRiver: actions.finishRiver,
         cancelRiver: actions.cancelRiver,

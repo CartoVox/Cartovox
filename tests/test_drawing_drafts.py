@@ -82,6 +82,25 @@ def test_disk_error_keeps_the_previous_saved_drawing(root, monkeypatch):
     assert path.read_bytes() == before
 
 
+def test_trace_draft_keeps_a_portable_exact_original_drawing(root):
+    original = drawing()
+    traced = json.dumps(dict(json.loads(drawing()), drawing_before_trace=original))
+    assert call(action='save', id='c' * 32, text=traced).status == 200
+    restored = call(action='read', id='c' * 32).body['draft']['text']
+    assert json.loads(restored)['drawing_before_trace'] == original
+    assert drawing_drafts.validate_text(restored)['drawing_before_trace'] == original
+
+
+@pytest.mark.parametrize('previous', ['broken', 42, json.dumps(dict(json.loads(drawing()),
+                                                                 drawing_before_trace=drawing()))])
+def test_invalid_or_nested_trace_recovery_cannot_replace_a_good_drawing(root, previous):
+    call(action='save', id='c' * 32, text=drawing())
+    path = root / 'drawing-drafts' / ('c' * 32 + '.json'); before = path.read_bytes()
+    traced = json.dumps(dict(json.loads(drawing()), drawing_before_trace=previous))
+    assert call(action='save', id='c' * 32, revision=1, text=traced).status == 400
+    assert path.read_bytes() == before
+
+
 def test_drawing_and_tracing_drafts_move_with_the_save_folder(tmp_path):
     source, destination = tmp_path / 'old', tmp_path / 'new'
     for category in ('drawing-drafts', 'tracing-drafts'):

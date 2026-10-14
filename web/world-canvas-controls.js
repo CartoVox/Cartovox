@@ -187,7 +187,13 @@
           badge.hidden = count === 0;
         }
         const traceClear = node('world-canvas-trace-clear');
-        if (traceClear) traceClear.disabled = !state.trace;
+        if (traceClear) {
+          traceClear.disabled = !state.trace;
+          traceClear.title = state.drawingBeforeTrace
+            ? 'Remove the trace image and return to your previous drawing'
+            : 'Remove the reference image';
+          traceClear.setAttribute('data-tip', traceClear.title);
+        }
         const regionBadge = node('world-canvas-region-count');
         if (regionBadge) {
           regionBadge.textContent = state.regions.length ? String(state.regions.length) : '';

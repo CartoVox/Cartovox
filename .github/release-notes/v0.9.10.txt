@@ -111,6 +111,16 @@ This note grows as the work lands.
 
 ## Maps
 
+- **Trace a different map without the previous world showing through.**
+  **Trace image** starts a fresh canvas and keeps your previous drawing.
+  Replacing the reference also clears the tracing canvas, preserving the
+  preceding traced work. Use **Clear** beside Trace image to return to the
+  original drawing; the traced version stays in **Drawings & drafts**. Exact
+  heights, cover, objects and unfinished shapes survive the switch, including
+  after an app restart or portable draft recovery. Failed reads or saves leave
+  the current drawing in place. Older reference drafts without a separate
+  original retain their existing remove-picture behavior.
+
 - **Painted ruins use recorded ruin landmarks.** Enable **Landmark symbols**
   with **Painted** and default landmark styles to show the existing ruin
   artwork at generated, authored or imported typed ruin sites. Occupied towns,
@@ -643,6 +653,13 @@ This note grows as the work lands.
   Implementing this workflow does not waive any Delta V9 gate.
 
 ## Development validation
+
+Drawing/trace separation passes 150 focused persistence, canvas, tracing,
+undo, close, documentation and endpoint checks. Fifteen browser journeys confirm a
+fresh tracing canvas, exact return to the original after restart without browser
+cache, separately retained traced work and the existing export/save journeys.
+This is source/browser validation; native Windows installer testing remains
+pending.
 
 Drawing recovery passed 146 focused checks and 24 browser journeys in its
 initial batch. The OBJ and close-protection follow-up passes 147 focused

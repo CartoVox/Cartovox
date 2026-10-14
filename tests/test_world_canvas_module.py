@@ -208,6 +208,114 @@ def test_close_refuses_failed_disk_save_and_allows_retry():
     assert 'Draft not saved' in result['warning'] and result['height'] == result['expected']
 
 
+TRACE_FIXTURE = """
+  class TraceReader {readAsDataURL(file){this.result=file.data;
+    queueMicrotask(()=>file.bad ? this.onerror() : this.onload());}}
+  class TraceImage {set src(value){this.source=value;queueMicrotask(()=>this.onload());}
+    get src(){return this.source;}}
+  const records=new Map();let failing=false;let onSave=()=>{};
+  const setup={...base,Image:TraceImage,FileReader:TraceReader,durableDrafts:true,
+    window:{...base.window,crypto:require('node:crypto').webcrypto},
+    fetch:async(url,options)=>{const body=JSON.parse(options.body);
+      if(body.action==='list')return {ok:true,json:async()=>({drafts:[...records.values()].reverse()})};
+      if(body.action==='read')return {ok:true,json:async()=>({draft:records.get(body.id)})};
+      if(failing)return {ok:false,json:async()=>({error:'disk full'})};
+      const row={...body,revision:body.revision+1};records.set(body.id,row);
+      onSave(body);
+      return {ok:true,json:async()=>row};}};
+  const controller=canvasModule.create(setup);controller.open();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  const s=controller.state;s.width=64;s.height=32;s.field=new Float32Array(2048).fill(.3);
+  s.field[7]=.612345;s.strokes=2;s.starterSeed=17;s.shown=null;s.surface=null;
+  s.labels=[{x:12,y:8,text:'Old city',kind:'place'}];s.cover=new Uint8Array(2048).fill(255);s.cover[7]=0;
+  controller.setTool('outline');s.activeOutline={points:[[1,2],[3,4]]};
+  s.history=[{field:new Float32Array(2048).fill(.3),width:64,height:32,starterSeed:null}];
+  const original=controller.draftText(true);
+  const firstImage={size:3,data:'data:image/png;base64,Zmlyc3Q='};
+  const secondImage={size:3,data:'data:image/png;base64,c2Vjb25k'};
+"""
+
+
+def test_tracing_uses_fresh_terrain_and_restores_the_original_after_replacing_images():
+    result = _run(TRACE_FIXTURE + """
+      const started=await controller.openTraceFile(firstImage);
+      const fresh={land:s.field.some(value=>value>.5),labels:s.labels.length,
+        pending:s.activeOutline,cover:s.cover,undo:s.history.length};
+      s.field[9]=.75;s.labels=[{x:15,y:9,text:'Traced city',kind:'place'}];s.strokes=1;
+      const replaced=await controller.openTraceFile(secondImage);
+      const secondFresh=!s.field.some(value=>value>.5)&&!s.labels.length;
+      const sameOriginal=s.drawingBeforeTrace===original;
+      s.field[11]=.85;s.strokes=1;
+      const restored=await controller.removeTrace();await controller.flushBeforeClose();
+      const copies=[...records.values()].filter(row=>row.kind==='saved');
+      process.stdout.write(JSON.stringify({started,fresh,replaced,secondFresh,sameOriginal,restored,
+        exact:controller.draftText(true)===original,trace:s.trace,undo:s.history.length,
+        copies:copies.map(row=>({name:row.name,text:row.text}))}));
+    """)
+    assert result['started'] and result['replaced'] and result['restored']
+    assert result['fresh'] == {'land': False, 'labels': 0, 'pending': None, 'cover': None, 'undo': 0}
+    assert result['secondFresh'] and result['sameOriginal'] and result['exact']
+    assert result['trace'] is None and result['undo'] == 1
+    traces = [json.loads(row['text']) for row in result['copies'] if row['name'] == 'Traced drawing']
+    assert any(trace['labels'] and trace['labels'][0]['text'] == 'Traced city' for trace in traces)
+
+
+def test_trace_original_survives_disk_recovery_without_browser_cache():
+    result = _run(TRACE_FIXTURE + """
+      await controller.openTraceFile(firstImage);s.field[9]=.75;s.strokes=1;
+      await controller.flushBeforeClose();stored.clear();
+      const reopened=canvasModule.create(setup);reopened.open();
+      await reopened.flushDraft();
+      const hadReference=Boolean(reopened.state.trace);
+      const heldOriginal=reopened.state.drawingBeforeTrace===original;
+      const ok=await reopened.removeTrace();
+      process.stdout.write(JSON.stringify({hadReference,heldOriginal,ok,
+        exact:reopened.draftText(true)===original}));
+    """)
+    assert result == {'hadReference': True, 'heldOriginal': True, 'ok': True, 'exact': True}
+
+
+def test_trace_switch_captures_edits_made_while_the_original_save_finishes():
+    result = _run(TRACE_FIXTURE + """
+      let draftSaves=0;
+      onSave=body=>{
+        if(body.kind==='saved')s.field[5]=.72;
+        if(body.kind==='draft'&&++draftSaves===2)queueMicrotask(()=>{
+          s.field[6]=.82;controller.saveDraft();});
+      };
+      const ok=await controller.openTraceFile(firstImage);onSave=()=>{};
+      const returned=canvasModule.deserializeDraft(s.drawingBeforeTrace);
+      await controller.removeTrace();
+      process.stdout.write(JSON.stringify({ok,first:returned.field[5],last:returned.field[6],
+        expectedFirst:Math.fround(.72),expectedLast:Math.fround(.82),restored:s.field[6]}));
+    """)
+    assert result['ok'] and result['first'] == result['expectedFirst']
+    assert result['last'] == result['expectedLast'] == result['restored']
+
+
+@pytest.mark.parametrize('failure', ['image', 'save', 'name'])
+def test_a_failed_trace_switch_keeps_the_original_drawing(failure):
+    result = _run(TRACE_FIXTURE + """
+      if(FAILURE==='save')failing=true;
+      if(FAILURE==='name'){controller.openLabelEditor({x:10,y:10});node('world-canvas-label-text').value='Pending name';}
+      const ok=await controller.openTraceFile({...firstImage,bad:FAILURE==='image'});
+      process.stdout.write(JSON.stringify({ok,exact:controller.draftText(true)===original,
+        trace:s.trace,background:s.drawingBeforeTrace}));
+    """.replace('FAILURE', json.dumps(failure)))
+    assert result == {'ok': False, 'exact': True, 'trace': None, 'background': None}
+
+
+def test_failed_save_when_removing_trace_keeps_both_drawings_available():
+    result = _run(TRACE_FIXTURE + """
+      await controller.openTraceFile(firstImage);s.field[9]=.75;s.strokes=1;
+      const traced=controller.draftText(true);failing=true;
+      const refused=await controller.removeTrace();const kept=controller.draftText(true)===traced;
+      failing=false;const restored=await controller.removeTrace();
+      process.stdout.write(JSON.stringify({refused,kept,restored,exact:controller.draftText(true)===original}));
+    """)
+    assert result == {'refused': False, 'kept': True, 'restored': True, 'exact': True}
+
+
 @pytest.mark.parametrize('edit_during_restore', [False, True])
 def test_a_stale_browser_cache_cannot_replace_newer_disk_progress(edit_during_restore):
     result = _run("""

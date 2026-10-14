@@ -68,11 +68,12 @@
         reference: extra.lossless ? extra.reference || null : null,
         trace_opacity: extra.traceOpacity ?? 0.5,
         detection: extra.lossless ? extra.detection || null : null,
+        ...(extra.drawingBeforeTrace ? {drawing_before_trace: extra.drawingBeforeTrace} : {}),
       });
     }
 
 
-    function deserializeDraft(text) {
+    function deserializeDraft(text, allowPrevious = true) {
       let draft = null;
       try {
         draft = JSON.parse(text);
@@ -82,6 +83,9 @@
       // Version 1 drafts carried the surface alone; they still open, with
       // no rivers or labels.
       if (!draft || ![1, 2, 3, DRAFT_VERSION].includes(draft.version)) return null;
+      const previous = draft.drawing_before_trace;
+      if (previous != null && (!allowPrevious || typeof previous !== 'string'
+          || !deserializeDraft(previous, false))) return null;
       const width = Number(draft.width);
       const height = Number(draft.height);
       if (!Number.isInteger(width) || !Number.isInteger(height)
@@ -135,6 +139,7 @@
         pending,
         tool: TOOL_IDS.includes(draft.tool) || draft.tool === 'pan' ? draft.tool : 'land',
         reference: typeof draft.reference === 'string' ? draft.reference : null,
+        drawingBeforeTrace: previous || null,
         traceOpacity: Number.isFinite(draft.trace_opacity) ? clampOpacity(draft.trace_opacity) : 0.5,
       };
     }

@@ -260,6 +260,7 @@
               reference: state.trace?.src || null,
               traceOpacity: state.traceOpacity,
               detection: session.coastline?.snapshot?.() || null,
+              drawingBeforeTrace: state.drawingBeforeTrace,
               tool: state.tool,
               pending: Object.fromEntries(['activeRiver', 'activeOutline', 'activeRealm',
                 'activeRoad', 'activeRange', 'activeRegion'].map(key => [key, whole[key] || null])),
@@ -331,6 +332,8 @@
         state.traceOpacity = draft.traceOpacity;
         state.trace = null;
         state.traceEdges = null;
+        state.drawingBeforeTrace = draft.drawingBeforeTrace;
+        state.coverShown = null;
         state.coverSurface = null;
         state.surface = null;
         state.surfaceImage = null;
@@ -360,6 +363,7 @@
         if (state.hd) { state.width = state.hd.parent.width; state.height = state.hd.parent.height; state.hd = null; }
         state.selected = null;
         state.activeRiver = null;
+        state.drawingBeforeTrace = null;
         state.draftLoaded = false;
         keptHistory?.remove?.(KEPT_HISTORY_KEY);
         try {

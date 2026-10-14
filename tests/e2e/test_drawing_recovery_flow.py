@@ -5,6 +5,7 @@ import pytest
 
 from tests.e2e.test_v082_flow import open_create
 from desktop.launcher import _AUTHOR_DOCUMENT_FLUSH
+from tests.map_fixtures import framed_painted_map, _png
 
 pytestmark = pytest.mark.e2e
 
@@ -125,3 +126,47 @@ def test_close_check_keeps_failed_saves_and_unsubmitted_names_open(atlas_page):
     page.locator('#world-canvas-label-save').click()
     assert page.evaluate(_AUTHOR_DOCUMENT_FLUSH)
     assert page.evaluate('worldCanvasDomain.state.labels[0].text') == 'Unfinished town'
+
+
+def test_trace_image_is_separate_and_original_returns_after_restart(atlas_page, tmp_path):
+    page = open_canvas(atlas_page)
+    page.evaluate("""() => {
+      const s = worldCanvasDomain.state;
+      s.width = 64; s.height = 32; s.field = new Float32Array(2048).fill(.65);
+      s.field[7] = .612345; s.strokes = 2; s.shown = null; s.surface = null;
+      s.labels = [{x: 12, y: 8, text: 'Original city', kind: 'place'}];
+      worldCanvasDomain.setTool('outline');
+      s.activeOutline = {points: [[1, 2], [3, 4]]};
+      worldCanvasDomain.fit();
+    }""")
+    expected = page.evaluate('worldCanvasDomain.draftText(true)')
+    reference = {'name': 'different-map.png', 'mimeType': 'image/png',
+                 'buffer': _png(framed_painted_map()[0])}
+    page.locator('#world-canvas-trace-file').set_input_files(reference)
+    page.wait_for_function('Boolean(worldCanvasDomain.state.trace && worldCanvasDomain.state.drawingBeforeTrace)')
+    assert page.evaluate('worldCanvasDomain.flushBeforeClose()')
+    assert page.evaluate('worldCanvasDomain.state.field.every(value => value < .5)')
+    assert page.evaluate('worldCanvasDomain.state.labels.length') == 0
+    assert page.evaluate('worldCanvasDomain.state.activeOutline') is None
+    assert page.evaluate('worldCanvasDomain.state.drawingBeforeTrace') == expected
+    page.wait_for_function("document.querySelector('#coast-detect-panel').getAttribute('aria-busy') === 'false'")
+    page.screenshot(path=str(tmp_path / 'fresh-tracing-canvas.png'))
+    # Progress made over this reference must be saved separately before return.
+    page.evaluate('worldCanvasDomain.state.field[9] = .75; worldCanvasDomain.state.strokes = 1')
+    assert page.evaluate('worldCanvasDomain.flushBeforeClose()')
+    page.evaluate("localStorage.removeItem('cartovox.worldCanvasDraft'); localStorage.removeItem('cartovox.worldCanvasDraft.identity')")
+    atlas_page.reload()
+    page = open_canvas(atlas_page)
+    assert page.evaluate('worldCanvasDomain.flushBeforeClose()')
+    assert page.evaluate('Boolean(worldCanvasDomain.state.trace)')
+    assert page.evaluate('worldCanvasDomain.state.drawingBeforeTrace') == expected
+    page.locator('#world-canvas-rail-reference').click()
+    page.locator('#world-canvas-trace-clear').click()
+    page.locator('#text-input-submit').click()
+    page.wait_for_function('worldCanvasDomain.state.trace === null && worldCanvasDomain.state.drawingBeforeTrace === null')
+    assert page.evaluate('worldCanvasDomain.flushBeforeClose()')
+    assert page.evaluate('worldCanvasDomain.draftText(true)') == expected
+    page.screenshot(path=str(tmp_path / 'original-drawing-restored.png'))
+    page.locator('#world-canvas-open').click()
+    page.locator('#drawing-drafts-list button').filter(has_text='Traced drawing').first.wait_for()
+    page.locator('#drawing-drafts-list button').filter(has_text='Drawing before tracing').first.wait_for()

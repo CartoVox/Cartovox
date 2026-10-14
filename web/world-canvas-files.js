@@ -16,7 +16,7 @@
       ? require('./world-canvas-paint.js') : globalThis.AtlasWorldCanvasPaint;
     const { canvasToGeo } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-math.js') : globalThis.AtlasWorldCanvasMath;
-    const {fromBase64} = typeof module !== 'undefined' && module.exports
+    const {fromBase64, deserializeDraft} = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-draft-codec.js') : globalThis.AtlasWorldCanvasDraftCodec;
     function create(environment) {
       const {
@@ -24,8 +24,20 @@
         state, trackWork, win,
       } = environment;
       let activeExport = null;
+      let activeTrace = null;
+      let returnHistory = null;
 
       function exportPending() { return activeExport !== null; }
+      function tracePending() { return activeTrace !== null; }
+
+      function changeTrace(action) {
+        const task = (activeTrace || Promise.resolve()).then(action).catch(error => {
+          actions.notice(`Could not change the tracing image: ${error.message}. Your drawing was kept.`);
+          return false;
+        });
+        activeTrace = task;
+        return task.finally(() => { if (activeTrace === task) activeTrace = null; });
+      }
 
       function download() {
         if (activeExport) return activeExport;
@@ -34,6 +46,7 @@
       }
 
       async function flushBeforeClose() {
+        const traced = activeTrace ? await activeTrace : true;
         const exported = activeExport ? await activeExport : true;
         const saved = await actions.flushDraft();
         if (actions.hasPendingLabelEdits()) {
@@ -42,32 +55,97 @@
           context.notifySaveFailure?.(text);
           return false;
         }
-        return exported && saved;
+        return traced && exported && saved;
       }
 
 
       function openTraceFile(file) {
-        if (!file || typeof win?.FileReader !== 'function') return;
-        if (file.size > 32 * 1024 * 1024) { actions.notice('Choose a reference image smaller than 32 MB.'); return; }
+        const Reader = FileReaderClass || win?.FileReader;
+        const Picture = ImageClass || win?.Image;
+        if (!file || !Reader || !Picture) return Promise.resolve(false);
+        if (file.size > 32 * 1024 * 1024) { actions.notice('Choose a reference image smaller than 32 MB.'); return Promise.resolve(false); }
         const loadId = ++session.traceLoadId;
-        const reader = new win.FileReader();
-        reader.onerror = () => actions.notice('That reference image could not be read.');
-        reader.onload = () => {
-          const image = new win.Image();
-          image.onerror = () => actions.notice('That reference image could not be decoded.');
-          image.onload = () => {
-            if (loadId !== session.traceLoadId) return;
+        return changeTrace(async () => {
+          if (loadId !== session.traceLoadId) return false;
+          // Decode before changing anything: a bad image must keep the drawing.
+          const image = await new Promise((resolve, reject) => {
+            const reader = new Reader();
+            reader.onerror = () => reject(new Error('The reference image could not be read'));
+            reader.onload = () => {
+              const picture = new Picture();
+              picture.onerror = () => reject(new Error('The reference image could not be decoded'));
+              picture.onload = () => resolve(picture);
+              picture.src = String(reader.result || '');
+            };
+            reader.readAsDataURL(file);
+          });
+          if (loadId !== session.traceLoadId || !await keepBeforeTraceChange()) return false;
+          if (loadId !== session.traceLoadId) return false;
+          let previous, history;
+          if (!await newTraceCanvas(() => {
             if (state.hd) actions.leaveHd();
-            state.trace = image;
-            state.traceEdges = context.tracing?.imageEdges(image, createCanvas);
-            actions.setGroup('reference');
-            session.coastline?.setReference(String(reader.result || ''));
-            actions.requestDraw();
-            actions.scheduleDraft();
-          };
-          image.src = String(reader.result || '');
-        };
-        reader.readAsDataURL(file);
+            previous = state.drawingBeforeTrace || JSON.stringify({
+              ...JSON.parse(actions.draftText(true)), reference: null, detection: null,
+            });
+            history = state.drawingBeforeTrace ? returnHistory
+              : {text: previous, history: state.history, future: state.future};
+          })) return false;
+          returnHistory = history;
+          state.drawingBeforeTrace = previous;
+          state.trace = image;
+          state.traceEdges = context.tracing?.imageEdges(image, createCanvas);
+          actions.setGroup('reference');
+          await session.coastline?.setReference(image.src);
+          actions.rebuildSurface(); actions.requestDraw(); actions.syncControls();
+          actions.saveDraft();
+          actions.notice('Fresh trace. Clear returns to your drawing.');
+          return true;
+        });
+      }
+
+      async function keepBeforeTraceChange() {
+        if (actions.hasPendingLabelEdits()) {
+          actions.notice('Save or cancel the open name before changing the tracing image.');
+          return false;
+        }
+        if (!await actions.flushDraft()) return false;
+        const label = state.trace ? 'Traced drawing' : 'Drawing before tracing';
+        return actions.saveDrawingCopy ? actions.saveDrawingCopy(label) : true;
+      }
+
+      async function newTraceCanvas(beforeClear) {
+        if (actions.resetDrawingDraft) {
+          if (!await actions.resetDrawingDraft(beforeClear)) return false;
+        } else { beforeClear?.(); actions.clearDraft(); }
+        actions.closeLabelEditor();
+        session.coastline?.setReference(null);
+        state.draftLoaded = true;
+        return true;
+      }
+
+      function removeTrace() {
+        session.traceLoadId += 1;
+        return changeTrace(async () => {
+          const previous = state.drawingBeforeTrace;
+          if (!previous) {
+            state.trace = null; state.traceEdges = null;
+            await session.coastline?.setReference(null);
+            actions.requestDraw(); actions.saveDraft();
+            return true;
+          }
+          if (!deserializeDraft(previous, false) || !await keepBeforeTraceChange()) return false;
+          if (!await newTraceCanvas()) return false;
+          actions.restoreDraft(previous);
+          if (returnHistory?.text === previous) {
+            state.history = returnHistory.history; state.future = returnHistory.future;
+          }
+          returnHistory = null;
+          actions.setTool(state.tool);
+          actions.rebuildSurface(); actions.requestDraw(); actions.syncControls();
+          actions.saveDraft();
+          actions.notice('Drawing restored. Trace kept in Drawings & drafts.');
+          return true;
+        });
       }
 
 
@@ -271,7 +349,7 @@
       }
       return {
         openTraceFile, applyDetectedCoastline, coverForExport, drawingResult, apply, download,
-        loadImage, openDrawingFile, flushBeforeClose, exportPending,
+        loadImage, openDrawingFile, flushBeforeClose, exportPending, removeTrace, tracePending,
       };
     }
     return { create };

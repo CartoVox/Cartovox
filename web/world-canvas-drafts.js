@@ -244,8 +244,9 @@
       } catch (error) { status(`Could not list drawings: ${error.message}. You can download or open a draft backup below.`); }
       node('drawing-drafts-close')?.focus();
     }
-    async function resetDrawingDraft() {
+    async function resetDrawingDraft(beforeClear) {
       if (!await flushDraft()) return false;
+      if (typeof beforeClear === 'function') beforeClear();
       id = uuid(); revision = 0; name = 'Untitled drawing'; desired = savedText = null; remember();
       node('drawing-draft-name').value = name;
       return actions.clearDraft();
@@ -276,7 +277,7 @@
       node('drawing-draft-name')?.addEventListener('change', event => { name = event.target.value.trim() || 'Untitled drawing'; savedText = null; void flushDraft(); });
       win.addEventListener?.('beforeunload', event => {
         if (state.field) actions.saveDraft();
-        if (dirty() || actions.hasPendingLabelEdits() || actions.exportPending()) {
+        if (dirty() || actions.hasPendingLabelEdits() || actions.exportPending() || actions.tracePending()) {
           void flush(); event.preventDefault(); event.returnValue = '';
         }
       });
