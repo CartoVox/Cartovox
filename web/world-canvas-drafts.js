@@ -83,11 +83,11 @@
       return task;
     }
     function durableChanged(text) {
-      if (!text || recovering) return;
+      if (!text) return;
       desired = text;
       // Autosaves serialize at the canvas's existing debounce; flush errors
       // are visible and never become an unhandled promise rejection.
-      void flush();
+      if (!recovering) void flush();
     }
     async function flushDraft() {
       if (ready) await ready;
@@ -102,9 +102,14 @@
       status('Latest edits are still saving. Keep the canvas open and retry Save draft.');
       return false;
     }
-    async function restore(row) {
+    async function restore(row, recoverHistory = false) {
       const text = row.text;
       if (!actions.restoreDraft(text)) throw Error('The saved drawing is unreadable. Your open drawing was kept.');
+      const loadId = ++environment.session.traceLoadId;
+      const draftLoadId = environment.session.draftLoadId;
+      const currentRestore = () => loadId === environment.session.traceLoadId
+        && draftLoadId === environment.session.draftLoadId;
+      const restored = actions.draftText();
       id = row.kind === 'saved' ? uuid() : row.id;
       revision = row.kind === 'saved' ? 0 : row.revision;
       name = row.name || 'Untitled drawing'; savedText = text; desired = text; conflict = false;
@@ -114,11 +119,20 @@
       if (parsed.reference && environment.ImageClass) {
         const image = new environment.ImageClass();
         await new Promise(resolve => {
-          image.onload = () => { state.trace = image; resolve(); };
+          image.onload = () => {
+            if (currentRestore()) state.trace = image;
+            resolve();
+          };
           image.onerror = () => { status('Drawing restored; its reference image could not be opened.'); resolve(); };
           image.src = parsed.reference;
         });
-        if (state.trace) await environment.session.coastline?.setReference(parsed.reference, parsed.detection);
+        if (currentRestore() && state.trace) {
+          await environment.session.coastline?.setReference(parsed.reference, parsed.detection);
+        }
+      }
+      if (!currentRestore()) return;
+      if (recoverHistory && restored === actions.draftText()) {
+        await actions.restoreKeptHistory(actions.draftText(), {exactField: typeof parsed.field_float32 === 'string'});
       }
       actions.rebuildSurface(); actions.requestDraw(); actions.syncControls();
       node('drawing-drafts-modal')?.classList.add('hidden');
@@ -128,6 +142,10 @@
     function recoverDrawing(hadLocal) {
       if (ready) return ready;
       const initial = actions.draftText(true);
+      let recoveryLoadId = environment.session.traceLoadId;
+      let recoveryDraftId = environment.session.draftLoadId || 0;
+      const currentRecovery = () => recoveryLoadId === environment.session.traceLoadId
+        && recoveryDraftId === (environment.session.draftLoadId || 0);
       ready = (async () => {
         try {
           if (hadLocal) {
@@ -140,6 +158,7 @@
               const recent = (await api({action: 'list'})).drafts.find(item => item.kind === 'draft');
               if (recent) row = (await api({action: 'read', id: recent.id})).draft;
             }
+            if (!currentRecovery()) return;
             if (row) {
               if (initial !== actions.draftText(true)) { forkOpenDrawing(); return; }
               const comparable = text => {
@@ -154,28 +173,39 @@
                 await api({action: 'save', id: uuid(), revision: 0, kind: 'saved',
                   name: 'Recovered browser draft', text: initial});
               }
+              if (!currentRecovery()) return;
               if (initial !== actions.draftText(true)) { forkOpenDrawing(); return; }
+              recoveryLoadId += 1;
+              recoveryDraftId += 1;
               recovering = true;
-              try { await restore(row); } finally { recovering = false; }
+              try { await restore(row, true); } finally { recovering = false; }
             }
+            else if (initial === actions.draftText(true)) await actions.restoreKeptHistory(actions.draftText());
             status('Previous drawing restored; saving its draft on disk…'); return;
           }
           const data = await api({action: 'list'});
+          if (!currentRecovery()) return;
           const recent = data.drafts.find(row => row.kind === 'draft');
           // Never replace drawing strokes made while the disk read was pending.
           if (recent && initial === actions.draftText(true)) {
             const row = (await api({action: 'read', id: recent.id})).draft;
-            if (initial !== actions.draftText(true)) return;
+            if (!currentRecovery() || initial !== actions.draftText(true)) return;
+            recoveryLoadId += 1;
+            recoveryDraftId += 1;
             recovering = true;
-            try { await restore(row); } finally { recovering = false; }
+            try { await restore(row, true); } finally { recovering = false; }
           }
         } catch (error) {
+          if (!currentRecovery()) return;
           if (hadLocal && revision > 0) conflict = true;
           status(`Could not check saved drawings: ${error.message}. Open Drawings & drafts to retry.`);
         }
       })();
       // Migrate a recoverable browser draft even if its cache has no identity.
-      void ready.then(() => { if (hadLocal) { desired = actions.draftText(true); return flush(); } });
+      void ready.then(() => {
+        if (!currentRecovery()) return;
+        if (hadLocal || desired !== null) { desired = actions.draftText(true); return flush(); }
+      });
       return ready;
     }
     async function saveDrawingCopy(label, supplied) {

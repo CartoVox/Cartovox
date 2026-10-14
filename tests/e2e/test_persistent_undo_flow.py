@@ -15,18 +15,20 @@ def _saved(page):
         "document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
 
 
-def _kept(page, prefix, steps=None):
-    """Wait until the undo store holds a record whose key starts with `prefix`.
-
-    Polled from here: a predicate that answers a promise reads as true at once.
-    """
-    for _ in range(150):
-        rows = page.evaluate("""async prefix => (await AtlasPersistentUndo.store().list())
-          .filter(row => row.key.startsWith(prefix)).map(row => row.undo + row.redo)""", prefix)
-        if rows and (steps is None or steps in rows):
-            return
-        page.wait_for_timeout(100)
-    raise AssertionError(f"no undo history was kept under {prefix}")
+def _kept(page, prefix, steps=None, *, undo=None, redo=None, base=None):
+    """Await actual IndexedDB metadata, including the saved revision when needed."""
+    return page.evaluate("""async ({prefix, steps, undo, redo, base}) => {
+      const deadline = performance.now() + 15000;
+      while (true) {
+        const rows = (await AtlasPersistentUndo.store().list()).filter(row => row.key.startsWith(prefix));
+        const found = rows.find(row => (steps === null || row.undo + row.redo === steps)
+          && (undo === null || row.undo === undo) && (redo === null || row.redo === redo)
+          && (base === null || row.base === base));
+        if (found) return found;
+        if (performance.now() >= deadline) throw Error('No matching undo metadata was kept under ' + prefix);
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      }
+    }""", {'prefix': prefix, 'steps': steps, 'undo': undo, 'redo': redo, 'base': base})
 
 
 def _object_count(page):
@@ -133,12 +135,15 @@ def test_world_canvas_undo_survives_reload_and_a_changed_draft_sets_it_aside(atl
         _paint(page, x, y)
     painted = [_cell(page, x, y) for x, y in spots]
     assert all(after > was for after, was in zip(painted, before))
+    assert page.evaluate("async () => await worldCanvasDomain.flushDraft()")
     _kept(page, "world-canvas:", steps=3)
 
     atlas_page.reload()
     page = _open_draw(atlas_page)
     page.wait_for_function("!document.getElementById('world-canvas-undo').disabled", timeout=15_000)
-    assert [_cell(page, x, y) for x, y in spots] == pytest.approx(painted, abs=1 / 255)
+    recovered = [_cell(page, x, y) for x, y in spots]
+    assert recovered == painted
+    assert page.evaluate("worldCanvasDomain.state.history.length") == 3
     for index in (2, 1, 0):
         page.locator("#world-canvas-undo").click()
         x, y = spots[index]
@@ -146,20 +151,37 @@ def test_world_canvas_undo_survives_reload_and_a_changed_draft_sets_it_aside(atl
     assert page.locator("#world-canvas-undo").is_disabled()
     page.locator("#world-canvas-redo").click()
     assert _cell(page, *spots[0]) == pytest.approx(painted[0], abs=1e-6)
-    _kept(page, "world-canvas:", steps=3)
+    assert page.evaluate("async () => await worldCanvasDomain.flushDraft()")
+    _kept(page, "world-canvas:", steps=3, undo=1, redo=2)
 
-    # Another window writes a different draft: the kept steps no longer lead to it.
-    page.evaluate("""() => {
-      const draft = JSON.parse(localStorage.getItem('cartovox.worldCanvasDraft'));
+    # Another window saves a different disk draft after this page's edits settle.
+    # The browser cache is only a recovery aid; disk is the current authority.
+    result = page.evaluate("""async () => {
+      const {id} = JSON.parse(localStorage.getItem('cartovox.worldCanvasDraft.identity'));
+      const read = await fetch('/api/drawing-drafts', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action: 'read', id}),
+      }).then(response => response.json());
+      const row = read.draft, draft = JSON.parse(row.text);
       draft.strokes = (draft.strokes || 0) + 7;
-      localStorage.setItem('cartovox.worldCanvasDraft', JSON.stringify(draft));
+      const response = await fetch('/api/drawing-drafts', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action: 'save', id, revision: row.revision,
+          name: row.name, kind: 'draft', text: JSON.stringify(draft)}),
+      });
+      return {status: response.status, strokes: draft.strokes};
     }""")
+    assert result['status'] == 200
     atlas_page.reload()
     page = _open_draw(atlas_page)
     page.wait_for_function(
         "String(worldCanvasDomain.state.notice?.text || '').includes('set aside')", timeout=15_000)
     assert page.locator("#world-canvas-undo").is_disabled()
     assert page.locator("#world-canvas-redo").is_disabled()
+    assert page.evaluate("worldCanvasDomain.state.strokes") == result['strokes']
+    print('drawing durable recovery:', {'painted': painted, 'recovered': recovered,
+          'external_save_status': result['status'], 'external_strokes': result['strokes'],
+          'notice': page.evaluate("worldCanvasDomain.state.notice.text")})
 
 
 

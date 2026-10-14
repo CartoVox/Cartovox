@@ -289,6 +289,7 @@
 
 
       function dispose() {
+        actions.cancelHistoryRestore?.();
         session.traceLoadId += 1;
         session.coastline?.dispose();
         removeListeners.splice(0).forEach(remove => remove());

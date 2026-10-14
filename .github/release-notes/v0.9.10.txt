@@ -4,6 +4,12 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Drawing undo survives recovery from disk.** Reopening a matching draft
+  restores its exact heights and undo/redo stacks. A draft changed elsewhere
+  sets stale history aside with a notice, including changes smaller than the
+  browser cache's precision. Pending recovery respects new edits, replacement,
+  Clear and disposal. Explicit drawing imports still start fresh history.
+
 - **Extreme planets credit the temperature and relief they already supply.**
   Towering on Young and violent keeps its ×1.9 relief; Cold on Ice age resolves
   equatorial/polar seas to 22/−18 °C. Same-direction grades complete their

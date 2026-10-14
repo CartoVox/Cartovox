@@ -166,10 +166,14 @@
         : (undoTools?.store?.() || null);
 
       const KEPT_HISTORY_KEY = 'world-canvas:draft';
+      let restoreGeneration = 0;
+
+      function cancelHistoryRestore() { restoreGeneration += 1; }
 
       function listenForHistoryClears() {
         return keptHistory?.onCleared?.(detail => {
           if (detail?.world) return; // This canvas is an app draft, not a world.
+          cancelHistoryRestore();
           state.history = [];
           state.future = [];
           if (state.hd) {
@@ -215,12 +219,23 @@
       }
 
 
-      async function restoreKeptHistory(text) {
+      async function restoreKeptHistory(text, {exactField = false} = {}) {
         if (!keptHistory || !undoTools) return;
+        const generation = restoreGeneration;
+        const current = draftText(true);
         const kept = await keptHistory.take(KEPT_HISTORY_KEY, undoTools.hashText(text));
         // Only onto the draft as it was read, with nothing drawn since.
-        if (state.history.length || state.future.length || state.hd || !state.field) return;
-        if (kept.status === 'stale') {
+        if (generation !== restoreGeneration || current !== draftText(true)
+            || state.history.length || state.future.length || state.hd || !state.field) return;
+        const sameCells = (left, right) => left == null && right == null
+          || left != null && right != null && left.length === right.length
+            && typeof left.every === 'function' && left.every((value, index) => value === right[index]);
+        const paintedCover = cover => cover?.some(value => value !== 255) ? cover : null;
+        // The browser base is quantized. A disk edit smaller than one byte
+        // still changes the drawing, so its exact surface must match too.
+        if (kept.status === 'stale' || (kept.status === 'ok' && exactField
+            && (!sameCells(kept.extra?.field, state.field)
+              || !sameCells(paintedCover(kept.extra?.cover), paintedCover(state.cover))))) {
           actions.notice('Undo steps from an earlier session were set aside: this drawing was changed elsewhere since they were kept.');
           return;
         }
@@ -307,8 +322,9 @@
           draft = null;
         }
         if (!draft) return false;
+        cancelHistoryRestore();
+        session.draftLoadId = (session.draftLoadId || 0) + 1;
         if (explicit) { state.history = []; state.future = []; }
-        else restoreKeptHistory(text);
         state.width = draft.width;
         state.height = draft.height;
         state.field = draft.field;
@@ -340,11 +356,16 @@
         state.shown = null;
         actions.rebuildRangeLayer();
         actions.rebuildRegionMask();
+        // Disk recovery chooses the authority before reading kept undo.
+        // Otherwise a stale browser cache could consume the disk's history.
+        if (!explicit && !context.durableDrafts) void restoreKeptHistory(text);
         return true;
       }
 
 
       function clearDraft() {
+        cancelHistoryRestore();
+        session.draftLoadId = (session.draftLoadId || 0) + 1;
         if (state.draftTimer) cancel(state.draftTimer);
         state.draftTimer = null;
         state.field = null;
@@ -389,7 +410,7 @@
       }
       return {
         cloneVectors, snapshot, restore, pushHistory, undo, redo, clear, scatterContinents,
-        encodeKeptSteps, decodeKeptSteps, keepHistory, restoreKeptHistory, saveDraft,
+        encodeKeptSteps, decodeKeptSteps, keepHistory, restoreKeptHistory, cancelHistoryRestore, saveDraft,
         draftText, scheduleDraft, restoreDraft, clearDraft, hasDraft, listenForHistoryClears,
       };
     }
