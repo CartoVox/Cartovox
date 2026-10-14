@@ -2219,6 +2219,9 @@ COAST_OVERRIDES: Dict[str, Dict[str, Any]] = {
 # value it gave, and on every other world it moves the planet's own value the
 # way its word says. Temperatures, tilt, shares, counts and chances step by a
 # difference; amounts (rain, relief, distances, thresholds) by a ratio.
+# Temperature and relief credit a same-direction grade already supplied by
+# the planet, completing only the remaining balanced grade. Advanced numbers
+# still win last; other graded controls retain their relative steps.
 
 #: Fields a step moves by adding; every other stepped field is scaled.
 _ADDITIVE = frozenset({
@@ -2263,10 +2266,23 @@ GRADED_STEPS: Dict[str, Dict[str, Dict[str, Tuple[str, float]]]] = {
 }
 
 
-def _stepped(baseline: Any, name: str, how: str, amount: float) -> Any:
+def _stepped(baseline: Any, name: str, how: str, amount: float,
+             *, credit: bool = False) -> Any:
     """One field of the baseline, moved one step."""
     current = getattr(baseline, name)
     value = current + amount if how == "add" else current * amount
+    if credit:
+        # A temperature or relief grade can already be supplied by the
+        # selected planet. Complete its familiar balanced-world grade rather
+        # than applying that grade twice. Opposite-direction baselines keep
+        # their relative step. The original baseline, before age/mountains,
+        # decides this; Earth keeps every legacy age/mountain combination.
+        from .config import CONFIG
+        default = getattr(CONFIG, name)
+        endpoint = default + amount if how == "add" else default * amount
+        direction = endpoint - default
+        if direction * (current - default) > 0:
+            value = max(current, endpoint) if direction > 0 else min(current, endpoint)
     low, high = _STEP_BOUNDS.get(name, (None, None))
     if low is not None:
         value = max(low, value)
@@ -2438,7 +2454,8 @@ def compile_choices(brief: Dict[str, Any], baseline: Any
 
     def step(path: str, choice: Any) -> None:
         for name, (how, amount) in GRADED_STEPS[path].get(str(choice), {}).items():
-            put(path, {name: _stepped(baseline, name, how, amount)})
+            put(path, {name: _stepped(baseline, name, how, amount,
+                                    credit=path == "climate.temperature")})
 
     # The story frame goes down first, so an explicit Civilisation or
     # Maritime choice below always has the last word over it.
@@ -2480,7 +2497,8 @@ def compile_choices(brief: Dict[str, Any], baseline: Any
     factor = relief_factor(age, mountains)
     if factor != 1.0:
         put("geology.mountains" if mountains in MOUNTAIN_RELIEF else "geology.age",
-            {"relief_scale": _stepped(baseline, "relief_scale", "scale", factor)})
+            {"relief_scale": _stepped(baseline, "relief_scale", "scale", factor,
+                                      credit=True)})
     step("geology.coasts", geology.get("coasts"))
 
     climate = brief.get("climate", {})

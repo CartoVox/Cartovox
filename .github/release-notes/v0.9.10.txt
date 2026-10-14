@@ -4,6 +4,14 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Extreme planets credit the temperature and relief they already supply.**
+  Towering on Young and violent keeps its ×1.9 relief; Cold on Ice age resolves
+  equatorial/polar seas to 22/−18 °C. Same-direction grades complete their
+  balanced-world endpoint without weakening a stronger planet baseline.
+  Earth combinations, opposite-direction steps and Advanced numbers retain
+  their behavior. Existing world numbers are unchanged; reusing a saved brief
+  recompiles its grades. Other graded fields and physical calibration remain open.
+
 - **Undo controls work on the first Settings opening.** Data & privacy now
   binds undo-history usage and Clear after the lazy Settings surface loads.
   Repeated mounting keeps one handler; replaced controls release their old

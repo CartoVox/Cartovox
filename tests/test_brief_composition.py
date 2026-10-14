@@ -111,18 +111,19 @@ def test_every_word_moves_the_planet_the_way_it_says(planet, archetype):
     lush = _cfg(_brief(archetype, climate__wetness="lush"), planet)
     arid = _cfg(_brief(archetype, climate__wetness="arid"), planet)
     for name in ("equator_sst_c", "polar_sst_c"):
-        assert getattr(warm, name) > getattr(base, name) > getattr(cold, name), name
+        assert getattr(warm, name) >= getattr(base, name) >= getattr(cold, name), name
     assert lush.global_mean_precip_mm > base.global_mean_precip_mm > arid.global_mean_precip_mm
     assert lush.subsidence_suppression < base.subsidence_suppression < arid.subsidence_suppression
 
 
 def test_the_three_cases_that_ran_backwards_now_run_forwards():
     tropics = _cfg(_brief("tropical", climate__temperature="warm"))
-    assert tropics.polar_sst_c > PRESETS["tropical"]["config"]["polar_sst_c"]   # was -3 < 4
+    assert tropics.polar_sst_c == PRESETS["tropical"]["config"]["polar_sst_c"]
     rain = _cfg(_brief("tropical", climate__wetness="lush"))
     assert rain.global_mean_precip_mm > 1600.0                                  # was 1500
     ice = _cfg(_brief("ice_age", climate__temperature="cold"))
-    assert ice.equator_sst_c < PRESETS["ice_age"]["config"]["equator_sst_c"]    # was 23 > 22
+    assert ice.equator_sst_c == PRESETS["ice_age"]["config"]["equator_sst_c"]
+    assert ice.polar_sst_c == -18.0  # completes Cold without a second equatorial step
     lush = _cfg(_brief(climate__wetness="lush"), "thin_cold")
     assert lush.global_mean_precip_mm > 340.0                                   # was 340
 
@@ -179,7 +180,7 @@ def test_the_reading_says_which_layer_set_each_graded_value():
     tropics = {row["field"]: row for row in describe(
         compose(_brief("tropical", climate__temperature="warm")))}
     assert tropics["climate.temperature"]["source"] == \
-        "Warm, on top of the Lush Tropical World preset"
+        "Warm, already supplied by the Lush Tropical World preset"
 
 
 def test_the_advanced_sheet_starts_from_the_composed_values():

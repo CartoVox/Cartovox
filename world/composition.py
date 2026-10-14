@@ -113,7 +113,7 @@ def compose(raw_brief: Any = None, planet_profile: Optional[str] = None,
     ``sources``     per config field, the layer that set it last:
                     ``{"layer", "by", "control", "choice", "over"}``.
     """
-    from .brief import compile_choices, normalize_brief
+    from .brief import GRADED_STEPS, _stepped, compile_choices, normalize_brief, relief_factor
     brief = normalize_brief(raw_brief) if raw_brief is not None else None
     if brief is not None:
         archetype = brief["topology"]["archetype"]
@@ -139,7 +139,18 @@ def compose(raw_brief: Any = None, planet_profile: Optional[str] = None,
         compiled, origin = compile_choices(brief, baseline)
         for name in compiled:
             path = origin.get(name, "")
-            mark(name, "brief", control=path, choice=_choice(brief, path))
+            effect = None
+            choice = _choice(brief, path)
+            step = GRADED_STEPS.get(path, {}).get(str(choice), {}).get(name)
+            if name == "relief_scale":
+                step = ("scale", relief_factor(brief["geology"].get("age"),
+                                                brief["geology"].get("mountains")))
+            if name in {"relief_scale", "equator_sst_c", "polar_sst_c"} and step:
+                if compiled[name] != _stepped(baseline, name, *step):
+                    effect = ("supplied" if compiled[name] == getattr(baseline, name)
+                              else "completed")
+            mark(name, "brief", control=path, choice=choice,
+                 **({"grade_effect": effect} if effect else {}))
         overrides.update(compiled)
 
     for name, value in (advanced or {}).items():
@@ -215,6 +226,10 @@ def source_text(record: Optional[Mapping[str, Any]], *, named: bool = False) -> 
              if field.kind in ("enum", "land_range") and choice is not None
              else "")
     lead = f"{field.label}: {words}" if named and words else (words or field.label)
+    if record.get("grade_effect") == "supplied":
+        return f"{lead}, already supplied by {_origin_text(record.get('over'))}"
+    if record.get("grade_effect") == "completed":
+        return f"{lead}, completes the grade from {_origin_text(record.get('over'))}"
     if field.graded and field.path != "topology.land_fraction":
         return f"{lead}, on top of {_origin_text(record.get('over'))}"
     return f"{lead}, set in your brief"
@@ -284,7 +299,9 @@ def describe(composed: Mapping[str, Any]) -> List[Dict[str, Any]]:
         if path == "geology.mountains" and "land_relief" in sources:
             records.append(sources["land_relief"])
         # The latest layer that touched any of them speaks for the row.
-        record = max(records, key=lambda row: _RANK[row["layer"]] if row else 0)
+        record = max(records, key=lambda row: (
+            _RANK[row["layer"]] if row else 0,
+            bool(row and row.get("grade_effect") == "completed")))
         layer = record["layer"] if record else "default"
         if layer == "advanced":
             # What the Advanced change replaced still matters to the author.
