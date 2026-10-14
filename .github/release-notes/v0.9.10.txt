@@ -4,6 +4,14 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Low memory reports the state of its reference evidence.** Fresh Delta V9
+  source measurements retain four cold builds and a real browser build/open.
+  The latter reached a conservative 4.19 GB, above the unchanged 4 GB target.
+  Later source edits make that receipt stale. Create explains stale, incomplete
+  or over-budget evidence and withholds an unqualified figure. Measurements
+  bind executed sources and runtime; they are not native laptop guarantees.
+  Profile bounds and serial worker policy are unchanged.
+
 - **Read named Polar C maps and registered GeoTIFF conversions.** Imports now
   recognize EPSG:2985 and GeoTIFF conversion 19983 on an explicitly declared
   supported geographic base, including foot-axis units. The Petrels datum's

@@ -34,8 +34,14 @@ def test_profile_offer_selection_recovery_and_other_output_choices(atlas_page, m
         expect(page.locator('#create-generation-preflight')).to_contain_text('Reference build and opened map:')
     else:
         expect(page.locator('#create-generation-preflight')).not_to_contain_text('Reference build and opened map:')
+        from world.low_memory import measured_status
+        expect(page.locator('#create-generation-preflight')).to_contain_text(measured_status()['text'])
     assert page.evaluate("JSON.parse(localStorage.getItem('cartovox.generationOptions')).memoryProfile") == 'low_memory'
     path = Path(os.environ.get('ATLAS_E2E_ARTIFACTS', '/tmp/cartovox-low-memory-artifacts'))
+    path.mkdir(parents=True, exist_ok=True)
+    page.locator('#create-generation-preflight').screenshot(
+        path=str(path / f'profile-{theme}-{atlas_page.viewport["name"]}-preflight.png'))
+    page.screenshot(path=str(path / f'profile-{theme}-{atlas_page.viewport["name"]}.png'))
     audit(page, path / f'profile-{theme}-{atlas_page.viewport["name"]}' / 'axe.json')
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
     page.locator('label.create-make-option:has(#create-make-full)').click()

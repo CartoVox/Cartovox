@@ -118,30 +118,62 @@ def test_packaged_measurement_is_valid_and_stale_or_failed_evidence_is_hidden(tm
     import json
     from pathlib import Path
     from world import low_memory
-    source = Path(__file__).resolve().parents[1] / 'assets/low-memory/measurement.json'
-    data = json.loads(source.read_text())
     from world.build_stamp import current_stamp
-    reference = low_memory.measured_reference()
-    if data['made_with'] == current_stamp():
-        assert reference and reference['peak_bytes'] < 4_000_000_000
-    else:
-        assert reference is None  # source changes invalidate the old measurement
+    source = Path(__file__).resolve().parents[1] / 'assets/low-memory/measurement.json'
+    assert low_memory.measured_status()['status'] in {'qualified', 'stale', 'over_budget', 'partial'}
+    hashes = {'generate.py': 'test-source-hash'}
+    monkeypatch.setattr(low_memory, 'source_identity', lambda: hashes)
+    runtime = low_memory.runtime_identity()
+    binding = low_memory.identity_sha256(hashes)
+    complete = {'status': 'complete', 'source_unchanged': True, 'source_identity_sha256': binding,
+                'profile': low_memory.PROFILE, 'bounds': dict(low_memory.BOUNDS), 'runtime': runtime}
+    data = {'schema_version': 2, 'profile': low_memory.PROFILE, 'bounds': dict(low_memory.BOUNDS),
+            'target_bytes': low_memory.LIMIT_BYTES, 'made_with': current_stamp(),
+            'runtime': runtime,
+            'source_hashes': hashes, 'source_identity_sha256': binding,
+            'cold_process_runs': [dict(complete, preset=preset, seed=seed, peak_rss_bytes=2_000_000_000,
+                                      grid=[720, 360], exit_code=0, missing_styles=[])
+                                  for preset, seed in low_memory.REFERENCE_CASES],
+            'integrated_run': dict(complete, server_high_water_plus_children_sampled_peak_bytes=3_400_000_000,
+                                   scope='Source server and browser; no native hardware qualification.',
+                                   sample_count=150, sample_access_errors=[])}
     local = tmp_path / 'measurement.json'
     monkeypatch.setattr('world.paths.resource_path', lambda *_a: local)
-    data['made_with'] = current_stamp()
-    local.write_text(json.dumps(data))
-    assert low_memory.measured_reference()['peak_bytes'] < 4_000_000_000
+    def publish():
+        local.write_text(json.dumps(data))
+        return low_memory.measured_status()
+    assert publish()['reference']['peak_bytes'] == 3_400_000_000
+    runtime['platform'] = 'Windows-11-AMD64'
+    runtime['architecture'] = 'AMD64'
+    monkeypatch.setattr(low_memory, 'runtime_identity', lambda: runtime)
+    assert 'Windows AMD64' in publish()['reference']['text']
+    assert 'Apple Silicon' not in publish()['reference']['text']
     data['made_with'] = {'stale': True}
-    local.write_text(json.dumps(data))
-    assert low_memory.measured_reference() is None
+    assert publish()['status'] == 'stale'
     data['made_with'] = current_stamp()
     data['integrated_run']['status'] = 'partial'
-    local.write_text(json.dumps(data))
-    assert low_memory.measured_reference() is None
+    assert publish()['status'] == 'partial'
     data['integrated_run']['status'] = 'complete'
-    data['bounds']['width'] = 1440
-    local.write_text(json.dumps(data))
-    assert low_memory.measured_reference() is None
+    data['cold_process_runs'][0]['source_unchanged'] = False
+    assert publish()['reference'] is None
+    data['cold_process_runs'][0]['source_unchanged'] = True
+    data['cold_process_runs'][0]['peak_rss_bytes'] = low_memory.LIMIT_BYTES
+    assert publish()['status'] == 'over_budget'
+    data['cold_process_runs'][0]['peak_rss_bytes'] = 2_000_000_000
+    data['source_hashes'] = {'generate.py': 'changed'}
+    assert publish()['status'] == 'stale'
+    data['source_hashes'] = hashes
+    data['runtime'] = {'different': 'runtime'}
+    assert publish()['status'] == 'stale'
+    data['runtime'] = runtime
+    monkeypatch.setattr(low_memory.sys, 'frozen', True, raising=False)
+    assert publish()['status'] == 'stale'
+    monkeypatch.setattr(low_memory.sys, 'frozen', False)
+    data['integrated_run']['sample_access_errors'] = ['denied']
+    assert publish()['status'] == 'partial'
+    data['integrated_run']['sample_access_errors'] = []
+    data['cold_process_runs'].pop()
+    assert publish()['status'] == 'partial'
     spec = (source.parents[2] / 'desktop/build/cartovox.spec').read_text()
     assert '(str(ROOT / "assets" / "low-memory"), "assets/low-memory")' in spec
 

@@ -430,7 +430,7 @@
             <span class="preflight-shape"><em>Run</em><strong>${escapeHtml(
               shape.grid?.text || '')} · ${escapeHtml(atlasDetail)} · ${
               escapeHtml(shape.bundle_text || '')}</strong></span>
-          </div>${timing.note ? `<p data-keep-note class="side-note" data-timing-note>${escapeHtml(timing.note)}</p>` : ''}${preflight.low_memory_profile?.active ? `<p data-keep-note class="side-note">${escapeHtml(preflight.low_memory_profile.text)} ${escapeHtml(preflight.low_memory_profile.reference?.text || '')} ${escapeHtml(preflight.low_memory_profile.scope)}</p>` : ''}`;
+          </div>${timing.note ? `<p data-keep-note class="side-note" data-timing-note>${escapeHtml(timing.note)}</p>` : ''}${preflight.low_memory_profile?.active ? `<p data-keep-note class="side-note">${escapeHtml(preflight.low_memory_profile.text)} ${escapeHtml(preflight.low_memory_profile.reference?.text || preflight.low_memory_profile.measurement?.text || '')} ${escapeHtml(preflight.low_memory_profile.reference?.scope || '')} ${escapeHtml(preflight.low_memory_profile.scope)}</p>` : ''}`;
         host.classList.remove('hidden');
         // The build step names these facts on its sheet; it reads them from
         // here rather than asking the server a second time, and the cost of
