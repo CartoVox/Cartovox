@@ -4,6 +4,13 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Import explicit Polar stereographic variant C maps.** Complete WKT1/WKT2
+  declarations in shapefile PRJ and legacy GeoJSON CRS files retain the
+  standard parallel and false-origin offsets. Missing parameters and
+  conflicting units or authorities are refused. A published coordinate example
+  and 1,000 finite projection points are checked independently. A code alone
+  such as EPSG:2985, variant C GeoTIFF keys and datum shifts remain unsupported.
+
 - **Library and build-recovery checks wait for actual reads.** Five more
   browser sleeps are replaced with request/held-route readiness. Artwork and
   structure tests still exercise late responses after changing selections,
