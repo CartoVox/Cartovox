@@ -72,9 +72,9 @@ def test_compound_hole_transform_cancel_reload_and_exports(atlas_page,tmp_path):
     assert page.locator('#btn-curve-split').is_disabled()
     assert 'ring-anchor editing is unsupported' in page.locator('#render-curve-status').inner_text()
     reach(page,'#btn-clip-save').click()
-    assert 'Compound clipping masks are unsupported' in page.locator('#render-clip-status').inner_text()
+    assert 'saved from' in page.locator('#render-clip-status').inner_text()
     after_clip=export('clip-refused.json')[1]['settings']['appearance']
-    assert after_clip['objects']==[final] and not after_clip.get('clip_masks')
+    assert after_clip['objects']==[final] and len(after_clip['clip_masks'][0]['rings'])==2
     open_section(page,'Titles and captions');reach(page,'#btn-render-add-caption').click()
     reach(page,page.get_by_label('Caption 1 path and fine tuning',exact=True)).click()
     reach(page,page.get_by_label('Caption 1 drawing path',exact=True)).select_option(final['id'])

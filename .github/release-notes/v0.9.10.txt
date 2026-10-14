@@ -4,6 +4,12 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Use compound drawings as clipping windows.** Save a Boolean drawing as a
+  clipping mask and apply it to an object or group. Holes and nested islands
+  stay intact in the editor, undo/redo, recipes, saved documents and native
+  SVG/raster exports. Existing simple masks retain exact outputs. Ambiguous or
+  over-budget geometry is refused before replacing your composition.
+
 - **Browser checks follow more actual drawing and job states.** Atlas actions
   wait for their real queued control state, mosaic captures observe decoded
   pictures and painted canvas frames, painted looks await changed pixels, and
@@ -15,7 +21,7 @@ This note grows as the work lands.
   polygon now creates one compound drawing with a transparent hole. Selection,
   transforms, undo, saved recipes/documents and SVG/raster exports keep every
   ring. Artwork below a hole remains visible. Hole-free legacy outputs are exact.
-  Ring-anchor editing, compound clipping masks and copied caption paths remain
+  Ring-anchor editing and copied caption paths remain
   unsupported, with clear notices; existing geometry and work limits still apply.
 
 - **Create distinguishes measured fit from features left for you to judge.**

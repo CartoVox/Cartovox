@@ -3638,7 +3638,7 @@
       styleLibrary?.init();
       clipPanel = clipTools.panel({document: doc, appearance: () => studio.appearance, objects, chosen, current, blocked, draw,
         selectedGroupId, change, uuid: () => crypto.randomUUID(),
-        outline: item => clipTools.outlineOf(item, value => paths(value, studio.catalog), transforms.toSheet, canvasHeight(), curves.sample)});
+        geometry: item => clipTools.geometryOf(item, value => paths(value, studio.catalog), transforms.toSheet, canvasHeight(), curves.sample)});
       clipPanel.init();
       layerTree = treeTools.panel({document: doc, appearance: () => studio.appearance, objects, layers: drawingLayers, visible, locked,
         symbol: item => studio.catalog.object_symbols[item.kind]?.label || item.kind, selection: () => [...selection],

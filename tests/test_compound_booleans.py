@@ -143,7 +143,7 @@ def test_single_outline_consumers_refuse_compound_without_mutation():
     assert 'cannot be flattened' in js('sample',shape)['error']
     script="const c=require('./web/render-clips.js'),t=require('./web/render-transforms.js');const x=JSON.parse(process.argv[1]);try{c.outlineOf(x,()=>[],t.toSheet,500);console.log('{}')}catch(e){console.log(JSON.stringify({error:e.message}))}"
     checked=json.loads(subprocess.run(['node','-e',script,json.dumps(shape)],cwd=ROOT,capture_output=True,text=True,check=True).stdout)
-    assert 'unsupported' in checked['error']
+    assert 'need rings' in checked['error']
     assert shape==before
 
 

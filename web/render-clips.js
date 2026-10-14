@@ -4,17 +4,33 @@
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasRenderClips=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
-  const MAX_MASKS=32,MAX_POINTS=256,LOW=-100,HIGH=200;
-  const IDENTIFIER=/^[a-zA-Z0-9_-]{1,80}$/;
+  const MAX_MASKS=32,MAX_POINTS=256,MAX_RINGS=32,MAX_VERTICES=1024,MAX_COMPOUND_VERTICES=8192,LOW=-100,HIGH=200;
+  const curves=typeof module!=='undefined'&&module.exports?require('./render-curves.js'):globalThis.AtlasRenderCurves;
+  const IDENTIFIER=/^[a-zA-Z0-9_-]{1,80}$(?![\s\S])/;
+  const compoundName=name=>name.replace(/^[\x09-\x0d\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\x09-\x0d\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$/g,'');
   const isNumber=v=>['number','string'].includes(typeof v)&&String(v).trim()!==''&&Number.isFinite(Number(v));
+  function validateRings(value){
+    if(!Array.isArray(value)||value.length<1||value.length>MAX_RINGS)throw Error('Compound clipping masks need 1–32 rings.');
+    if(value.some(r=>!Array.isArray(r)||r.length<3||r.length>MAX_POINTS))throw Error('Compound clipping rings need 3–256 points each.');
+    if(value.reduce((n,r)=>n+r.length,0)>MAX_VERTICES)throw Error('Compound clipping masks are limited to 1024 points.');
+    const rings=value.map(r=>r.map(p=>{
+      if(!Array.isArray(p)||p.length!==2||p.some(v=>!['number','string'].includes(typeof v)||typeof v==='string'&&!/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(v.replace(/^[ \t\n\r\f\v]+|[ \t\n\r\f\v]+$/g,''))||!Number.isFinite(Number(v))||Number(v)<LOW||Number(v)>HIGH))throw Error('Compound clipping points must be finite decimal numbers within one sheet of the canvas.');
+      return p.map(Number);
+    }));
+    curves.validateRings(rings.map(r=>r.map(p=>p.map(v=>(v-50)/150))),'polygon',[],[]);
+    return rings;
+  }
   function validate(value=[]){
     if(value===null)return [];
     if(!Array.isArray(value)||value.length>MAX_MASKS)throw Error(`Use at most ${MAX_MASKS} clipping masks.`);
+    if(value.reduce((n,m)=>n+(Array.isArray(m?.rings)?m.rings.reduce((n,r)=>n+(Array.isArray(r)?r.length:0),0):0),0)>MAX_COMPOUND_VERTICES)throw Error('Composition compound clipping masks are limited to 8192 points.');
     const ids=new Set();
     return value.map(raw=>{
-      if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).sort().join(',')!=='id,name,points')throw Error('Invalid clipping mask.');
+      if(!raw||typeof raw!=='object'||Array.isArray(raw)||!['id,name,points','id,name,rings'].includes(Object.keys(raw).sort().join(',')))throw Error('Invalid clipping mask.');
       if(typeof raw.id!=='string'||!IDENTIFIER.test(raw.id)||ids.has(raw.id))throw Error('Invalid or duplicate clipping mask ID.');
-      if(typeof raw.name!=='string'||!raw.name.trim()||raw.name.length>80||/[\x00-\x1f]/.test(raw.name))throw Error('Clipping masks need a printable name of 1–80 characters.');
+      const compound='rings' in raw,name=typeof raw.name==='string'?(compound?compoundName(raw.name):raw.name.trim()):'';
+      if(typeof raw.name!=='string'||!name||(compound?Array.from(raw.name).length:raw.name.length)>80||/[\x00-\x1f]/.test(raw.name))throw Error('Clipping masks need a printable name of 1–80 characters.');
+      if(compound){const rings=validateRings(raw.rings);ids.add(raw.id);return {id:raw.id,name,rings};}
       if(!Array.isArray(raw.points)||raw.points.length<3||raw.points.length>MAX_POINTS)throw Error(`A clipping mask is an outline of 3–${MAX_POINTS} points.`);
       const points=raw.points.map(p=>{
         if(!Array.isArray(p)||p.length!==2||p.some(v=>typeof v==='boolean'||!isNumber(v)||Number(v)<LOW||Number(v)>HIGH))throw Error('Clipping mask points must lie within one sheet of the canvas.');
@@ -35,7 +51,7 @@
      outline, else its first line closed up. `toSheet` is the object's own
      frame on the 1000-unit sheet (render-transforms.js). */
   function outlineOf(item,symbolPaths,toSheet,height,sample=null){
-    if(item?.rings?.length)throw Error('Compound clipping masks are unsupported; their rings and holes were kept unchanged.');
+    if(item?.rings?.length)throw Error('Compound outlines need rings; use geometryOf to preserve their holes.');
     if(!item||item.kind==='art')throw Error('Choose a drawn shape, not an image, to make a clipping mask.');
     let local;
     if(['path','polygon'].includes(item.kind)&&item.points?.length)local=item.handles?.length&&sample?sample(item):item.points;
@@ -45,14 +61,23 @@
     if(points.some(p=>p.some(v=>v<LOW||v>HIGH)))throw Error('This shape reaches more than one sheet beyond the canvas.');
     return points;
   }
+  function geometryOf(item,symbolPaths,toSheet,height,sample=null){
+    if(!item?.rings?.length)return {points:outlineOf(item,symbolPaths,toSheet,height,sample)};
+    // Validate the source before transforming; never truncate or flatten rings.
+    const local=curves.validateRings(item.rings,item.kind,item.points||[],item.handles||[]);
+    const rings=local.map(r=>r.map(p=>{const at=toSheet(item,p,height);return [at.x/10,at.y*100/height];}));
+    return {rings:validateRings(rings)};
+  }
   const svgPoints=(mask,height)=>mask.points.map(([x,y])=>`${x*10},${y*height/100}`).join(' ');
+  const svgPath=(mask,height)=>curves.ringsPath(mask.rings.map(r=>r.map(([x,y])=>[x*10,y*height/100])));
   function uses(items,groups){return new Set([...items.map(item=>item.clip),...Object.values(groups||{}).map(flags=>flags.clip)].filter(Boolean));}
   /* One clipPath per mask something uses, as the SVG export writes them. */
   function defs(svg,parent,masks,used,height,prefix='editor-clip-'){
     for(const mask of masks){
       if(!used.has(mask.id))continue;
       const clip=svg('clipPath',{id:prefix+mask.id,clipPathUnits:'userSpaceOnUse'},parent);
-      svg('polygon',{points:svgPoints(mask,height)},clip);
+      if(mask.rings)svg('path',{d:svgPath(mask,height),'fill-rule':'evenodd','clip-rule':'evenodd'},clip);
+      else svg('polygon',{points:svgPoints(mask,height)},clip);
     }
   }
   /* The Clipping masks panel. `ctx` is the object editor's own view of the
@@ -80,8 +105,8 @@
     function save(){
       const item=ctx.current();if(!item)return;
       try{
-        const points=ctx.outline(item),id=ctx.uuid(),name=node('render-clip-name').value.trim()||`Mask ${masks().length+1}`;
-        if(ctx.change(()=>{ctx.appearance().clip_masks=[...masks(),{id,name,points}];},'save clipping mask')){
+        const geometry=ctx.geometry(item),id=ctx.uuid(),name=node('render-clip-name').value.trim()||`Mask ${masks().length+1}`;
+        if(ctx.change(()=>{ctx.appearance().clip_masks=[...masks(),{id,name,...geometry}];},'save clipping mask')){
           chosen=id;node('render-clip-name').value='';sync();
           status(`${name} saved from ${item.name}. Clip objects or a group to it; the shape itself is unchanged and can be deleted.`);
         }
@@ -124,7 +149,7 @@
     /* An editor guide only: the chosen mask's outline, never saved or exported. */
     function overlay(svg,stage,height){
       const target=mask();if(!target||!node('render-clip-outline')?.checked)return;
-      svg('polygon',{'data-clip-outline':target.id,points:svgPoints(target,height),fill:'none',stroke:'#b33fa6','stroke-width':1.5,
+      svg(target.rings?'path':'polygon',{'data-clip-outline':target.id,...(target.rings?{d:svgPath(target,height)}:{points:svgPoints(target,height)}),fill:'none',stroke:'#b33fa6','stroke-width':1.5,
         'stroke-dasharray':'6 4','vector-effect':'non-scaling-stroke','pointer-events':'none'},stage);
     }
     function listen(id,type,fn){const el=node(id);if(!el)return;el.addEventListener(type,fn);listeners.push([el,type,fn]);}
@@ -137,5 +162,5 @@
     function dispose(){listeners.splice(0).forEach(([el,type,fn])=>el.removeEventListener(type,fn));}
     return {init,sync,overlay,dispose};
   }
-  return {MAX_MASKS,MAX_POINTS,validate,checkUses,outlineOf,uses,defs,svgPoints,panel};
+  return {MAX_MASKS,MAX_POINTS,MAX_RINGS,MAX_VERTICES,MAX_COMPOUND_VERTICES,validate,validateRings,checkUses,outlineOf,geometryOf,uses,defs,svgPoints,svgPath,panel};
 }));

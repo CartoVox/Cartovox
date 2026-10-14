@@ -24,6 +24,44 @@ COORDINATE_RANGE = (-100.0, 200.0)
 #: averaged, so a mask's edge is as smooth as the SVG clip path's.
 SUPERSAMPLE = 4
 MASK_KEYS = {"id", "name", "points"}
+COMPOUND_MASK_KEYS = {"id", "name", "rings"}
+MAX_CLIP_RINGS = 32
+MAX_CLIP_VERTICES = 1024
+MAX_COMPOUND_CLIP_VERTICES = 8192
+
+
+def clean_clip_rings(value):
+    """Strict bounded sheet rings; reuse the artwork topology oracle.
+
+    The permitted sheet interval maps to the local [-1, 1] frame solely for
+    topology validation. Keep the original canonical numbers in the document.
+    """
+    import math
+    from .map_compound import DECIMAL, clean_rings
+    if not isinstance(value, list) or not 1 <= len(value) <= MAX_CLIP_RINGS:
+        raise ValueError('compound clipping masks need 1–32 rings')
+    if any(not isinstance(ring, list) or not 3 <= len(ring) <= MAX_CLIP_POINTS for ring in value):
+        raise ValueError('compound clipping rings need 3–256 points each')
+    if sum(map(len, value)) > MAX_CLIP_VERTICES:
+        raise ValueError('compound clipping masks are limited to 1024 points')
+    result = []
+    for ring in value:
+        clean = []
+        for p in ring:
+            if not isinstance(p, list) or len(p) != 2 or any(
+                    isinstance(v, bool) or not isinstance(v, (str, int, float)) or
+                    isinstance(v, str) and not DECIMAL.fullmatch(v.strip(' \t\n\r\f\v')) for v in p):
+                raise ValueError('invalid compound clipping point')
+            try:
+                point = [float(v) for v in p]
+            except (ValueError, OverflowError) as exc:
+                raise ValueError('invalid compound clipping point') from exc
+            if any(not math.isfinite(v) or not COORDINATE_RANGE[0] <= v <= COORDINATE_RANGE[1] for v in point):
+                raise ValueError('compound clipping points must lie within one sheet of the canvas')
+            clean.append(point)
+        result.append(clean)
+    clean_rings([[[ (v - 50) / 150 for v in p] for p in r] for r in result], 'polygon', [], [])
+    return result
 
 
 def clean_clip_masks(value):
@@ -34,15 +72,24 @@ def clean_clip_masks(value):
         return []
     if not isinstance(value, list) or len(value) > MAX_CLIP_MASKS:
         raise ValueError(f"use at most {MAX_CLIP_MASKS} clipping masks")
+    if sum(sum(len(r) for r in raw.get('rings', []) if isinstance(r, list))
+           for raw in value if isinstance(raw, dict) and isinstance(raw.get('rings'), list)) > MAX_COMPOUND_CLIP_VERTICES:
+        raise ValueError('composition compound clipping masks are limited to 8192 points')
     seen, result = set(), []
     for raw in value:
-        if not isinstance(raw, dict) or set(raw) != MASK_KEYS:
+        if not isinstance(raw, dict) or set(raw) not in (MASK_KEYS, COMPOUND_MASK_KEYS):
             raise ValueError("invalid clipping mask")
-        identifier, name, points = raw["id"], raw["name"], raw["points"]
+        identifier, name = raw["id"], raw["name"]
         if not isinstance(identifier, str) or not IDENTIFIER.fullmatch(identifier) or identifier in seen:
             raise ValueError("invalid or duplicate clipping mask ID")
         if not isinstance(name, str) or not name.strip() or len(name) > 80 or any(ord(c) < 32 for c in name):
             raise ValueError("clipping masks need a printable name of 1–80 characters")
+        if 'rings' in raw:
+            rings = clean_clip_rings(raw['rings'])
+            seen.add(identifier)
+            result.append({'id': identifier, 'name': name.strip(), 'rings': rings})
+            continue
+        points = raw['points']
         if not isinstance(points, list) or not 3 <= len(points) <= MAX_CLIP_POINTS:
             raise ValueError(f"a clipping mask is an outline of 3–{MAX_CLIP_POINTS} points")
         clean = []
@@ -73,6 +120,10 @@ def outline(mask, width, height):
     return np.asarray([[x * width / 100, y * height / 100] for x, y in mask["points"]], dtype=float)
 
 
+def outlines(mask, width, height):
+    return [outline({'points': ring}, width, height) for ring in mask['rings']] if 'rings' in mask else [outline(mask, width, height)]
+
+
 def coverage(mask, origin, size, width, height):
     """How much of each pixel of a picture at `origin` lies inside the mask.
 
@@ -83,8 +134,9 @@ def coverage(mask, origin, size, width, height):
     scale = SUPERSAMPLE
     left, top = (int(v) for v in origin)
     columns = size[0] * scale
-    corners = outline(mask, width, height)
-    ends = np.roll(corners, -1, axis=0)
+    rings = outlines(mask, width, height)
+    corners = np.concatenate(rings)
+    ends = np.concatenate([np.roll(ring, -1, axis=0) for ring in rings])
     x0, y0, x1, y1 = corners[:, 0][None], corners[:, 1][None], ends[:, 0][None], ends[:, 1][None]
     result = np.zeros((size[1], size[0]), dtype=np.uint16)
     block = 64 * scale
@@ -116,7 +168,8 @@ _COVERAGES_KEPT = 4
 
 
 def _inside(mask, origin, size, width, height):
-    key = (tuple(map(tuple, mask["points"])), tuple(int(v) for v in origin), tuple(size), width, height)
+    geometry = ('rings', tuple(tuple(map(tuple, ring)) for ring in mask['rings'])) if 'rings' in mask else tuple(map(tuple, mask['points']))
+    key = (geometry, tuple(int(v) for v in origin), tuple(size), width, height)
     with _COVERAGE_LOCK:
         if key in _COVERAGES:
             _COVERAGES.move_to_end(key)
@@ -145,4 +198,9 @@ def svg_clip_paths(defs, masks, used, width, height):
             continue
         clip = ET.SubElement(defs, "clipPath", {"id": "clip-" + mask["id"], "clipPathUnits": "userSpaceOnUse",
                                                 "data-clip-name": mask["name"]})
-        ET.SubElement(clip, "polygon", {"points": " ".join(f"{x:.4f},{y:.4f}" for x, y in outline(mask, width, height))})
+        if 'rings' in mask:
+            path = ' '.join('M ' + ' L '.join(f'{x:.17g},{y:.17g}' for x, y in ring) + ' Z'
+                            for ring in outlines(mask, width, height))
+            ET.SubElement(clip, 'path', {'d': path, 'fill-rule': 'evenodd', 'clip-rule': 'evenodd'})
+        else:
+            ET.SubElement(clip, "polygon", {"points": " ".join(f"{x:.4f},{y:.4f}" for x, y in outline(mask, width, height))})
