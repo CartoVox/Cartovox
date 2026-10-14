@@ -231,9 +231,28 @@ def test_drag_a_town_on_the_sculpt_overlay_and_review_the_staged_move(atlas_page
 
 def test_markers_stay_registered_and_reachable_when_zoomed(atlas_page):
     page = open_select(atlas_page, 'mollweide')
+    from world.presentation import forward_fraction
+    original_width = page.locator('#active-map-img').bounding_box()['width']
+    sites = page.locator('#lore-map-overlay .lore-marker[data-lore-feature]').evaluate_all(
+        "nodes => nodes.map(node => ({id: node.dataset.loreFeature, lat: +node.dataset.lat, lon: +node.dataset.lon}))")
+    expected = [{'id': site['id'], 'fx': float(forward_fraction('mollweide', site['lon'], site['lat'])[0]),
+                 'fy': float(forward_fraction('mollweide', site['lon'], site['lat'])[1])}
+                for site in sites]
+    assert expected
     for _ in range(3):
         page.locator('#btn-zoom-in').click()
-    page.wait_for_timeout(250)
+    page.wait_for_function("""({sites, width}) => {
+      const image = document.getElementById('active-map-img');
+      if (!image?.complete || !image.naturalWidth || image.getBoundingClientRect().width <= width * 1.5) return false;
+      const rect = AtlasMapGeometry.geoRectForImage(image, AtlasEditorBridge.currentGeoFrame());
+      return sites.every(site => {
+        const marker = [...document.querySelectorAll('#lore-map-overlay .lore-marker')]
+          .find(node => node.dataset.loreFeature === site.id);
+        const box = marker?.querySelector('.lore-marker-ring')?.getBoundingClientRect();
+        return box && Math.abs(box.x + box.width / 2 - (rect.left + site.fx * rect.width)) < 1.5
+          && Math.abs(box.y + box.height / 2 - (rect.top + site.fy * rect.height)) < 1.5;
+      });
+    }""", arg={'sites': expected, 'width': original_width})
     assert page.evaluate('window.AtlasEditorBridge.state.mapZoom') > 1.5
     assert_markers_on_the_server_projection(page, 'mollweide')
     x, y = marker_centre(page, 's1')

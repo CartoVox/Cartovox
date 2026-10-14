@@ -4,6 +4,12 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Browser checks follow saved and rendered readiness.** Reloaded dismissal
+  and World checks await actual loaded state; forest samples await the settled
+  live canvas, and zoomed markers await independently projected positions.
+  Eleven affected browser cases pass with one existing compact skip. Fixed-wait
+  debt is now 23 calls in 12 files. This item changes test readiness only.
+
 - **Low memory reports the state of its reference evidence.** Fresh Delta V9
   source measurements retain four cold builds and a real browser build/open.
   The latter reached a conservative 4.19 GB, above the unchanged 4 GB target.

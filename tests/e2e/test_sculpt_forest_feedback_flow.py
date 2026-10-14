@@ -91,7 +91,14 @@ def test_painting_forest_hatches_the_land_and_says_where_it_will_show(atlas_page
     middle = ((run['start']['x'] + run['end']['x']) / 2,
               (run['start']['y'] + run['end']['y']) / 2)
     page.locator('#sculpt-live-canvas:not(.hidden)').wait_for(state='attached')
-    page.wait_for_timeout(100)
+    # The live source is ready above; settle its scheduled drawing rather
+    # than sampling a newly attached, still-zero-sized canvas.
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    page.wait_for_function("""() => {
+      const canvas = document.querySelector('#sculpt-live-canvas');
+      return canvas?.width > 0 && canvas.height > 0
+        && window.mapEditor.live.ready && !window.mapEditor.live.frame;
+    }""")
     before = canvas_pixels(page, [middle])[0]
 
     # While painting: the land under the brush is hatched at once, and the

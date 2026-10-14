@@ -342,7 +342,7 @@ def test_focus_is_not_remembered_and_tools_do_not_reopen(atlas_page):
     assert page.locator("#render-studio").evaluate("element => element.open")
     atlas_page.reload()
     atlas_page.open_workspace("world", "studio")
-    page.wait_for_timeout(1000)
+    atlas_page.wait_for_map_ready()
     assert not page.locator("#render-studio").evaluate("element => element.open")
     assert not page.locator("#generated-map-library").is_visible()
 

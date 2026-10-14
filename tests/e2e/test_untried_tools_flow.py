@@ -72,5 +72,5 @@ def test_dismissing_the_line_is_remembered(atlas_page):
     page.locator("#untried-tools").wait_for(state="hidden")
     atlas_page.reload()
     atlas_page.open_fixture_world()
-    page.wait_for_timeout(400)
+    page.wait_for_function("() => untriedToolsDomain.isDismissed() === true")
     assert not page.locator("#untried-tools").is_visible()
