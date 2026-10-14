@@ -16,7 +16,7 @@ is handed:
 * ellipsoidal Mercator (EPSG:3395 and explicit variant A parameters);
 * Lambert Conic Conformal 2SP (EPSG:2154 and explicit parameters);
 * Polar Stereographic variants A/B (EPSG:3413/3031 and explicit parameters),
-  and explicit variant C WKT (EPSG method 9830);
+  and variant C (EPSG:2985, explicit WKT and registered GeoTIFF conversion);
 * Albers Equal Area (EPSG:5070 and explicit parameters);
 * Transverse Mercator, which includes every UTM zone, by the Krüger series to
   sixth order in the third flattening (C. F. F. Karney, "Transverse Mercator
@@ -605,6 +605,18 @@ def from_epsg(code: Any, name: str = "", authority: str = "EPSG") -> CRS:
         raise CRSError(f"{authority}:{code}", "is not a code CartoVox can read",
                        unreadable=True) from None
     label = f"{authority.upper()}:{number}"
+    if authority.upper() == "EPSG" and number in (2985, 4636):
+        # EPSG 2985 uses conversion 19983 (method 9830), on Petrels 1972.
+        # Keep the existing explicit-WKT policy: invert on its own ellipsoid,
+        # then retain local longitude/latitude with an explicit no-shift note.
+        base = CRS(name="Petrels 1972", datum="Petrels 1972", datum_shift="unknown",
+                   code=label, a=6378388.0, f=1 / 297)
+        if number == 4636:
+            return base
+        return replace(base, name="Petrels 1972 / Terre Adelie Polar Stereographic",
+                       kind=POLAR_STEREOGRAPHIC, lat0=-90, lat_ts=-67, lon0=140,
+                       false_easting=300000, false_northing=200000,
+                       polar_false_origin=True)
     if number in (3413, 3031):
         north = number == 3413
         return CRS(name=("WGS 84 / NSIDC Sea Ice Polar Stereographic North" if north
@@ -1329,6 +1341,9 @@ def from_wkt(text: str) -> CRS:
                 fields = ("a", "f", "lon0", "lat0", "k0", "lat1", "lat2", "lat_ts",
                           "false_easting", "false_northing", "unit", "polar_false_origin")
                 matches = explicit.kind == named.kind
+                if named.polar_false_origin:
+                    matches &= (explicit.datum == named.datum and
+                                explicit.datum_shift == named.datum_shift)
                 for key in fields:
                     first, second = getattr(explicit, key), getattr(named, key)
                     matches &= (first is second if first is None or second is None else
@@ -1413,13 +1428,105 @@ def from_geokeys(tags: Mapping[int, Any]) -> Optional[CRS]:
         raise CRSError("an Earth-centred X, Y, Z system", "is not a map projection")
     if model == 1 or (model is None and projected):
         if projected and projected != USER_DEFINED:
-            return from_epsg(projected, name=citation)
+            named = from_epsg(projected, name=citation)
+            if named.polar_false_origin:
+                # A named C CRS cannot silently discard contradictory GeoKeys.
+                _validate_polar_c_geokeys(keys, named)
+                if keys.get(2048) not in (None, 4636):
+                    raise CRSError(named.label, "has a base CRS inconsistent with its authority code")
+                if keys.get(3074) not in (None, 19983):
+                    raise CRSError(named.label, "has a conversion inconsistent with its authority code")
+                if keys.get(3076) not in (None, 9001):
+                    raise CRSError(named.label, "has coordinate units inconsistent with its authority code")
+                if 3077 in keys and not _same_geokey_number(keys[3077], 1):
+                    raise CRSError(named.label, "has coordinate units inconsistent with its authority code")
+                for key, expected in ((2050, 6636), (2056, 7022), (2057, named.a),
+                                      (2058, named.a * (1 - named.f)), (2059, 1 / named.f)):
+                    if key in keys and not _same_geokey_number(keys[key], expected):
+                        raise CRSError(named.label, "has a datum or ellipsoid inconsistent with its authority code")
+            return named
         return _user_projected(keys, citation)
     if model == 2 or geographic:
         if geographic and geographic != USER_DEFINED:
             return from_epsg(geographic, name=str(keys.get(2049) or ""))
         return _user_geographic(keys)
     return None
+
+
+def _same_geokey_number(value, expected):
+    return (isinstance(value, (int, float)) and math.isfinite(value) and
+            math.isclose(value, expected, rel_tol=1e-11, abs_tol=1e-11))
+
+
+def _validate_polar_c_geokeys(keys, result):
+    """Only a registered conversion identifies C; CT15 alone does not.
+
+    OGC 19-008r4 26.4 permits EPSG conversion codes in key 3074. Key 3075
+    uses the older GeoTIFF method list, not EPSG method IDs (9830 is reserved).
+    Redundant parameter keys must agree; ambiguous A/B offsets are refused.
+    """
+    if keys.get(3075) not in (None, 15):
+        raise CRSError(result.label, "has a projection method inconsistent with its polar variant C conversion")
+    if keys.get(2054) not in (None, DEGREE) or keys.get(2051) not in (None, 8901) \
+            or (2055 in keys and not _same_geokey_number(keys[2055], math.pi / 180)) \
+            or (2061 in keys and not _same_geokey_number(keys[2061], 0)):
+        raise CRSError(result.label, "uses unsupported polar variant C angular units or prime meridian")
+    if keys.get(2052) not in (None, 9001) or (2053 in keys and not _same_geokey_number(keys[2053], 1)):
+        raise CRSError(result.label, "uses unsupported polar variant C ellipsoid units")
+    expected = {3078: result.lat_ts, 3095: result.lon0,
+                3086: result.false_easting / result.unit,
+                3087: result.false_northing / result.unit}
+    for key in range(3078, 3096):
+        if key in keys and (key not in expected or not _same_geokey_number(keys[key], expected[key])):
+            raise CRSError(result.label, f"has projection parameter {key} inconsistent with its polar variant C conversion")
+
+
+def _polar_c_geokey_base(keys, label):
+    """A declared base and consistent redundant metadata for conversion 19983.
+
+    A citation alone is not a base-CRS definition. Keep these strict checks
+    confined to the added conversion, leaving legacy GeoKey readers unchanged.
+    """
+    geographic = keys.get(2048)
+    if not isinstance(geographic, int) or geographic <= 0:
+        raise CRSError(label, "does not explicitly declare its polar variant C base CRS")
+    if geographic == USER_DEFINED:
+        if keys.get(2056) not in ELLIPSOID_CODES and not (
+                isinstance(keys.get(2057), float) and isinstance(keys.get(2059), float)):
+            raise CRSError(label, "does not explicitly declare its polar variant C base ellipsoid")
+        base = _user_geographic(keys)
+    else:
+        base = from_epsg(geographic)
+        if not base.geographic:
+            raise CRSError(label, "does not declare a geographic polar variant C base CRS")
+    ellipsoid_code = keys.get(2056)
+    if ellipsoid_code == USER_DEFINED and not (
+            isinstance(keys.get(2057), float) and isinstance(keys.get(2059), float)):
+        raise CRSError(label, "does not explicitly declare its polar variant C base ellipsoid")
+    if ellipsoid_code is not None and ellipsoid_code != USER_DEFINED:
+        ellipsoid = ELLIPSOIDS.get(ELLIPSOID_CODES.get(ellipsoid_code))
+        if ellipsoid is None or not (_same_geokey_number(base.a, ellipsoid[0]) and
+                                     _same_geokey_number(base.f, ellipsoid[1])):
+            raise CRSError(label, "has an ellipsoid inconsistent with its polar variant C base CRS")
+    for key, expected in ((2057, base.a), (2058, base.a * (1 - base.f)),
+                          (2059, 0 if base.f == 0 else 1 / base.f)):
+        if key in keys and not _same_geokey_number(keys[key], expected):
+            raise CRSError(label, "has ellipsoid parameters inconsistent with its polar variant C base CRS")
+    datum_code = keys.get(2050)
+    # These are the datum codes already understood by the user-base reader,
+    # plus the explicit donor base. Other redundant datum codes stay bounded.
+    datum_bases = {6326: 4326, 6269: 4269, 6258: 4258, 6636: 4636}
+    if datum_code not in (None, USER_DEFINED):
+        datum_base = from_epsg(datum_bases[datum_code]) if datum_code in datum_bases else None
+        if datum_base is None or datum_base.datum != base.datum or not (
+                _same_geokey_number(base.a, datum_base.a) and _same_geokey_number(base.f, datum_base.f)):
+            raise CRSError(label, "has a datum inconsistent with its polar variant C base CRS")
+    known = _datum(base.datum)
+    if known is not None:
+        a, f = ELLIPSOIDS[known[1]]
+        if not (_same_geokey_number(base.a, a) and _same_geokey_number(base.f, f)):
+            raise CRSError(label, "has an ellipsoid inconsistent with its polar variant C datum")
+    return base
 
 
 def _user_geographic(keys: Mapping[int, Any]) -> CRS:
@@ -1453,7 +1560,10 @@ def _user_geographic(keys: Mapping[int, Any]) -> CRS:
 def _user_projected(keys: Mapping[int, Any], citation: str) -> CRS:
     label = _pretty(citation) or "a user-defined projection"
     geographic = keys.get(2048)
-    if geographic and geographic != USER_DEFINED:
+    projection = keys.get(3074)
+    if projection == 19983:
+        base = _polar_c_geokey_base(keys, label)
+    elif geographic and geographic != USER_DEFINED:
         base = from_epsg(geographic)
         if not base.geographic:
             raise CRSError(label, "is not readable")
@@ -1469,7 +1579,21 @@ def _user_projected(keys: Mapping[int, Any], citation: str) -> CRS:
     else:
         raise CRSError(f"{label} (lengths in unit {unit})")
     common = dict(datum=base.datum, datum_shift=base.datum_shift, a=base.a, f=base.f)
-    projection = keys.get(3074)
+    if projection == 19983:
+        # Registered Terre Adelie conversion on the explicitly declared base.
+        # Its parameter offsets stay metres even when output axes are feet.
+        if not math.isfinite(linear) or linear <= 0:
+            raise CRSError(label, "has an invalid linear unit")
+        if 3077 in keys and not _same_geokey_number(keys[3077], linear):
+            raise CRSError(label, "has coordinate units inconsistent with its polar variant C conversion")
+        if not math.isfinite(base.a) or base.a <= 0 or not 0 <= base.f < 1:
+            raise CRSError(label, "has an invalid polar variant C ellipsoid")
+        result = CRS(name=label, kind=POLAR_STEREOGRAPHIC, lat0=-90, lat_ts=-67,
+                     lon0=140, false_easting=300000, false_northing=200000,
+                     polar_false_origin=True, unit=linear, unit_name=unit_name, **common)
+        _validate_polar_c_geokeys(keys, result)
+        _polar(result)
+        return result
     if isinstance(projection, int) and (16001 <= projection <= 16060
                                         or 16101 <= projection <= 16160):
         zone = projection % 100

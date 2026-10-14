@@ -1,4 +1,4 @@
-"""Bounded EPSG9830 WKT math; no native-GIS dependency or named EPSG extension.
+"""Bounded EPSG9830 WKT math; no native-GIS runtime dependency.
 
 Primary fixture: IOGP GN7-2 (December2024), pp86-87, EPSG2985 example.
 https://www.iogp.org/bookstore/wp-content/uploads/sites/2/woocommerce_uploads/2017/01/373-07-02.pdf
@@ -164,8 +164,7 @@ def test_variant_c_real_shapefile_and_wkt_named_geojson_imports():
         source=read_source(data,name)
         assert source['crs']['reprojected'] and source['crs']['kind']==crs.POLAR_STEREOGRAPHIC
         assert 'no shift applied' in source['crs']['note']
-    with pytest.raises(crs.CRSError):
-        crs.from_epsg(2985)  # No named-code registry expansion in this change.
+    assert crs.from_epsg(2985).polar_false_origin
 
 
 @pytest.mark.parametrize('hemisphere',[-1,1])

@@ -4,6 +4,14 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Read named Polar C maps and registered GeoTIFF conversions.** Imports now
+  recognize EPSG:2985 and GeoTIFF conversion 19983 on an explicitly declared
+  supported geographic base, including foot-axis units. The Petrels datum's
+  no-shift warning remains visible in Import report. Conflicting base, datum,
+  ellipsoid or unit metadata is refused; generic polar keys do not guess C.
+  Existing imports and projection coordinates retain exact outputs. Other
+  named codes and datum transformations remain outside this bounded support.
+
 - **Use compound drawings as clipping windows.** Save a Boolean drawing as a
   clipping mask and apply it to an object or group. Holes and nested islands
   stay intact in the editor, undo/redo, recipes, saved documents and native
