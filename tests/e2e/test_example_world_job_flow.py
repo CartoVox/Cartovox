@@ -1,7 +1,6 @@
 """The starter world uses the same durable job surface as every other build."""
 
 import pytest
-import time
 
 
 pytestmark = pytest.mark.e2e
@@ -49,6 +48,9 @@ def test_example_build_shows_progress_immediately_and_reattaches_after_reload(
         if hold_next_poll["value"]:
             hold_next_poll["value"] = False
             held_polls.append(route)
+            # Request events precede route interception. Signal the retained
+            # route itself so reload cannot race the handler's receipt.
+            page.evaluate("window.__testHeldGenerationPoll = true")
             return
         route.fulfill(json={
             "kind": "generation", "world_id": world_id,
@@ -91,10 +93,10 @@ def test_example_build_shows_progress_immediately_and_reattaches_after_reload(
     # than falling back to a disabled card with no progress surface.
     # Keep one status GET in flight so navigation cancellation is exercised
     # every time, rather than only when the full suite happens to reload mid-poll.
-    hold_next_poll["value"] = True
-    deadline = time.monotonic() + 30
-    while not held_polls and time.monotonic() < deadline:
-        page.wait_for_timeout(50)
+    with page.expect_request("**/api/generate/status?*", timeout=30_000):
+        hold_next_poll["value"] = True
+    page.wait_for_function("window.__testHeldGenerationPoll === true",
+                           timeout=30_000)
     assert len(held_polls) == 1
     atlas_page.failures.ignore_navigation_aborts = True
     try:

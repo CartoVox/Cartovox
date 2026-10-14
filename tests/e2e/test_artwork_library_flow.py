@@ -129,7 +129,11 @@ def test_late_texture_load_does_not_follow_selection(atlas_page,tmp_path):
     page.locator('#btn-object-add').click();second=page.locator('#render-object-list').input_value()
     assert first!=second
     pending=[];page.route('**/api/artwork-library?id=*',lambda route:pending.append(route))
-    page.locator('#artwork-library-texture').click();page.wait_for_timeout(100);assert pending
+    # Hold the actual read before changing selection, regardless of how quickly
+    # this browser schedules fetch. The retained route is the race's proof.
+    with page.expect_request('**/api/artwork-library?id=*'):
+        page.locator('#artwork-library-texture').click()
+    assert len(pending)==1
     reveal(page,'#render-object-list')
     page.locator('#render-object-list').select_option(first)
     pending[0].continue_();status(page,'selection changed during loading')
@@ -158,7 +162,9 @@ def test_capacity_and_locked_layer_reject_without_partial_import(atlas_page,tmp_
 def test_late_add_does_not_cross_maps_and_library_works_in_world_editor(atlas_page,tmp_path):
     page=setup(atlas_page,tmp_path)
     pending=[];page.route('**/api/artwork-library?id=*',lambda route:pending.append(route))
-    page.locator('#artwork-library-add').click();page.wait_for_timeout(100);assert pending
+    with page.expect_request('**/api/artwork-library?id=*'):
+        page.locator('#artwork-library-add').click()
+    assert len(pending)==1
     # Navigation stays available while a read is pending. Avoid waiting for library idle.
     page.locator('#scene-back').click();page.locator('#scene-name').fill('Late-load destination')
     page.get_by_role('button',name='Create scene',exact=True).click()
@@ -174,7 +180,9 @@ def test_late_add_does_not_cross_maps_and_library_works_in_world_editor(atlas_pa
     # A read that lands on the scene list, after Back and before any map opens,
     # is not added to the map just left (it was, unsaved, and reported as added).
     pending.clear();reveal(page,'#artwork-library-add')
-    page.locator('#artwork-library-add').click();page.wait_for_timeout(100);assert pending
+    with page.expect_request('**/api/artwork-library?id=*'):
+        page.locator('#artwork-library-add').click()
+    assert len(pending)==1
     page.locator('#scene-back').click()
     reopen=page.get_by_role('button',name='Open Late-load destination',exact=True);reopen.wait_for()
     pending[0].continue_()

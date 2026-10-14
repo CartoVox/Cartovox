@@ -109,9 +109,10 @@ def test_late_library_load_cannot_replace_a_newly_loaded_file(atlas_page,tmp_pat
     page.locator('#structure-library-status').get_by_text('Saved Older saved tower',exact=False).wait_for()
     pending=[]
     page.route('**/api/structure-library?id=*',lambda route:pending.append(route))
-    page.locator('#btn-library-load').click()
-    page.wait_for_timeout(100)
-    assert pending
+    # Change the loaded file only after the library read is genuinely in flight.
+    with page.expect_request('**/api/structure-library?id=*'):
+        page.locator('#btn-library-load').click()
+    assert len(pending)==1
     page.locator('#render-structure-import').set_input_files(structure_file(tmp_path))
     page.locator('#render-structure-status').get_by_text('Tower courtyard',exact=False).wait_for()
     pending[0].continue_()
