@@ -1,6 +1,5 @@
 """Presentation saves own map drawing through the real metadata handover."""
 import hashlib
-import time
 
 import pytest
 from playwright.sync_api import expect
@@ -30,21 +29,28 @@ def test_saved_presentation_keeps_old_tiles_paused_until_maps_open(atlas_page, c
             route.continue_()
 
     page.route(pattern, save_then_hold)
+    page.expose_function('__presentationResponseHeld', lambda: bool(held))
     observe = lambda request: tiles.append(request.url) if '/map-tile?' in request.url else None
     page.on('request', observe)
     try:
-        page.locator('#' + control).select_option(value)
-        deadline = time.monotonic() + 5
-        while not held and time.monotonic() < deadline:
-            page.wait_for_timeout(50)
+        with page.expect_request(lambda request: request.method == 'PATCH'
+                                 and request.url.endswith('/presentation')):
+            page.locator('#' + control).select_option(value)
+        # The dispatched request alone precedes the real fetched response.
+        # Observe that retained route/response through a test-only read bridge.
+        page.wait_for_function("async () => await window.__presentationResponseHeld()")
         assert len(held) == 1
         expect(page.locator('#' + control)).to_be_disabled()
         # The metadata has changed on disk, while the old sheet is still
         # displayed. Both zoom and pan would otherwise schedule stale tiles.
         page.evaluate('state.mapZoom = 6; updateMapTransform()')
-        page.wait_for_timeout(250)
+        page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+        # scheduleAuto sets its 180 ms debounce synchronously when unpaused.
+        # No pending timer/request proves zoom did not queue an old-sheet draw.
+        assert page.evaluate('!state.mapDetailPending && !state.mapDetailDebounceTimer')
         page.evaluate('state.mapPan.x += 100; updateMapTransform()')
-        page.wait_for_timeout(350)
+        page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+        assert page.evaluate('!state.mapDetailPending && !state.mapDetailDebounceTimer')
         observed = list(tiles)
     finally:
         for route, response in held:

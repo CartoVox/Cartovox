@@ -4,6 +4,13 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Browser checks observe presentation handover and actual autosave.**
+  Held presentation saves await their real fetched response; zoom and pan
+  verify that no old-sheet drawing is queued while that save is paused.
+  Numeric curve checks await saved state and verify exact disk contents before
+  explicit Save. All 12 affected browser cases pass at three screen sizes.
+  Fixed-wait debt is now 19 calls in 10 files; product behavior is unchanged.
+
 - **Review geography names in books after a rebuild.** Accepted rebuilds now
   retain bounded comparisons for named continents, ranges, rivers, lakes,
   seas/bays, oceans and deserts. Manuscript Insights can flag a former name

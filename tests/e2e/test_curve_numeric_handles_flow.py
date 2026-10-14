@@ -3,7 +3,6 @@ import copy
 import json
 import math
 import os
-import time
 from pathlib import Path
 
 import pytest
@@ -102,12 +101,9 @@ def test_numeric_handles_link_break_undo_and_saved_reload(atlas_page,tmp_path):
     from world.map_documents import read_document
     scene=next((atlas_page.server.data_root/'scenes').glob('scene_*'))
     document_id=page.locator('#map-document-select').input_value()
-    deadline=time.monotonic()+5
-    while True:
-        autosaved=read_document(str(scene),document_id)['settings']['appearance']['objects']
-        if autosaved==[linked]:break
-        assert time.monotonic()<deadline, autosaved
-        page.wait_for_timeout(100)
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    autosaved=read_document(str(scene),document_id)['settings']['appearance']['objects']
+    assert autosaved==[linked]
     page.locator('#btn-map-document-save').click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
