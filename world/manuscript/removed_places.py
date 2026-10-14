@@ -1,4 +1,4 @@
-"""Advisory prose mentions backed by saved releases or settlement comparisons.
+"""Advisory prose mentions backed by saved releases or accepted comparisons.
 
 A release means the rebuild could not carry that identity; it does not mean
 that the place was destroyed in the story. No capitalization-based discovery
@@ -48,10 +48,14 @@ def released_places(world_dir: str, *, include_scope: bool = False):
                 seen.add(key)
     from ..rebuild_place_history import read_history
     history = read_history(world_dir)
+    has_geography = any(evidence['status'] == 'recorded'
+                        for event in (history or {}).get('events', [])
+                        for evidence in (event.get('geography') or {}).get('buckets', {}).values())
     for event in (history or {}).get('events', []):
-        if event['status'] != 'recorded':
+        geography = (event.get('geography') or {}).get('buckets', {})
+        if event['status'] != 'recorded' and not has_geography:
             raise ValueError('Saved generated-settlement comparison coverage is unavailable')
-        for key in event['unpaired']:
+        for key in event['unpaired'] if event['status'] == 'recorded' else []:
             record = event['before'][key]
             subject = record['subject']
             name = subject['name'].strip()
@@ -64,13 +68,40 @@ def released_places(world_dir: str, *, include_scope: bool = False):
                             'kind': 'generated-settlement', 'draft_id': event['draft_id'],
                             'source_world_id': event['source_world_id'], 'source_revision': event['source_revision'],
                             'entity_id': record['source_identity']['entity_id'], 'binding': record['binding']}})
-    scope = ('Checks saved authored/reference releases and retained accepted-rebuild settlement comparisons only. '
+        for bucket, evidence in geography.items():
+            if evidence['status'] != 'recorded':
+                continue
+            for key in evidence['unpaired']:
+                record = evidence['before'][key]
+                subject = record['subject']
+                name = subject['name'].strip()
+                row_key = 'generated', record['source_identity']['entity_id'], name.casefold()
+                if len(name) < 3 or name.casefold() in GEO_TERMS or row_key in seen:
+                    continue
+                seen.add(row_key)
+                out.append(dict(bucket=bucket, feature_id=subject['id'], name=name, released_by='rebuild',
+                    provenance=dict(kind='generated-geography', draft_id=event['draft_id'],
+                        source_world_id=event['source_world_id'], source_revision=event['source_revision'],
+                        entity_id=record['source_identity']['entity_id'], binding=record['binding'])))
+    scope = ('Checks saved authored/reference releases and retained accepted-rebuild settlement comparisons, '
+             'plus covered named-site comparisons for continents, ranges, rivers, lakes, seas/bays, oceans and deserts. '
              'Other unrecorded generated geography and earlier rebuilds without comparison evidence are outside this check.')
     if history is not None:
         from ..rebuild_place_history import MAX_EVENTS, MAX_BYTES
-        scope += (f" Settlement history retains {len(history['events'])} comparison events "
+        scope += (f" Place history retains {len(history['events'])} comparison events "
                   f"(limit {MAX_EVENTS} events / {MAX_BYTES // (1024 * 1024)} MiB); "
                   f"{history['discarded_events']} older events were discarded.")
+        geography_events = sum('geography' in event for event in history['events'])
+        scope += f" Named-site evidence is present in {geography_events} of {len(history['events'])} retained events."
+        unavailable_settlements = sum(event['status'] != 'recorded' for event in history['events'])
+        if unavailable_settlements:
+            scope += (f" Settlement comparison coverage is unavailable for {unavailable_settlements} retained events; "
+                      "no settlement disappearance is inferred from those events. Independently recorded geography is still checked.")
+        unavailable = sorted({bucket for event in history['events']
+                              for bucket, evidence in (event.get('geography') or {}).get('buckets', {}).items()
+                              if evidence['status'] != 'recorded'})
+        if unavailable:
+            scope += ' Named geography coverage unavailable in retained comparisons: ' + ', '.join(unavailable) + '; no disappearance is inferred for those inventories.'
     return (out, scope) if include_scope else out
 
 
@@ -109,8 +140,11 @@ def removed_place_issues(segments: list[dict[str, Any]], scenes: list[dict[str, 
                           and not _HISTORICAL.search(excerpt(text, hit.start(), hit.end()))), None)
             if match is None:
                 continue
+            review = ('has no carried correspondence for' if any(
+                (place.get('provenance') or {}).get('kind') == 'generated-geography' for place in rows)
+                else 'released')
             row = finding(scene_id, labels.get(scene_id, ""), "removed-place",
-                f"mentions {name}; the saved rebuild review released this place. Check whether the book means the former place or a replacement.",
+                f"mentions {name}; the saved rebuild review {review} this place. Check whether the book means the former place or a replacement.",
                 quote=match.group(0), excerpt=excerpt(text, match.start(), match.end()),
                 world="The rebuild could not carry this recorded place identity. This is not a claim that it was destroyed in the story.",
                 subjects=[name], claims=("former", "history", "remember", "ruin", "survive", "still", "rebuild", "replacement", "book"))

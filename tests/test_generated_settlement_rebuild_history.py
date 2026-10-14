@@ -151,7 +151,7 @@ def test_retention_and_oversized_new_event_preserve_existing_ledger(source,monke
     assert [item['quote'] for item in removed(report)]==['Lostford']
     coverage=next(row for row in report['coverage']['checks'] if row['id']=='removed_places')
     assert coverage['status']=='checked'
-    assert 'settlement comparisons only' in coverage['reason'] and '1 older events were discarded' in coverage['reason']
+    assert 'settlement comparisons' in coverage['reason'] and '1 older events were discarded' in coverage['reason']
     saved=(target/history.FILE).read_bytes()
     monkeypatch.setattr(history,'MAX_BYTES',len(saved)+1000)
     extra=copy.deepcopy(state);extra['id']='d'*32

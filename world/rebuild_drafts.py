@@ -286,6 +286,8 @@ def compare(before, after):
     new_summary = read_json(str(Path(after) / "world_summary.json"), {}) or {}
     from .rebuild_continuity import compare as compare_continuity
     continuity = compare_continuity(before, after, old_summary, new_summary)
+    from .rebuild_geography_history import compare as compare_geography
+    geography = compare_geography(before, after)
     continuity["location_maps"] = location_maps
     records = []
     for key, label in (("cradles", "Settlement hearths"), ("secondary_centres", "Secondary settlements"),
@@ -312,7 +314,7 @@ def compare(before, after):
     references["name_evidence"] = capture_names(after)
     from .rebuild_canon import capture as capture_canon
     references["canon_evidence"] = capture_canon(before, after)
-    return {"references": references, "fields": rows, "records": records, "images": images, "change_maps": change_maps, "continuity": continuity,
+    return {"references": references, "geography": geography, "fields": rows, "records": records, "images": images, "change_maps": change_maps, "continuity": continuity,
             "notice": "Measured after the full rebuild. Numeric tolerances are shown; missing fields are unavailable. Collection flags compare whole saved records. Settlement and route correspondence is reviewed separately below. Map thumbnails are downsampled."}
 
 
@@ -398,7 +400,7 @@ def run(handle, source, identifier):
         _relocate_config(target, source, target)
         # Keep a compact comparison baseline, not a second full world copy.
         baseline = folder / "before"; baseline.mkdir()
-        for name in ("rock_overrides.json", "world_data.npz", "world_summary.json", "world_config.json", "world_features.geojson", "world.json", "entity_identities.json", "lore_overrides.json", "name_choices.json", "campaigns.json", "regional_projects.json", "world_lore.json", "01_relief.png", "02_biomes.png", "12_civilisation.png"):
+        for name in ("rock_overrides.json", "world_data.npz", "world_summary.json", "name_sites.json", "world_config.json", "world_features.geojson", "world.json", "entity_identities.json", "lore_overrides.json", "name_choices.json", "campaigns.json", "regional_projects.json", "world_lore.json", "01_relief.png", "02_biomes.png", "12_civilisation.png"):
             if (target / name).is_file(): shutil.copy2(target / name, baseline / name)
         from .override import resimulate_with_overrides
         resimulate_with_overrides(state["target_id"], state["seed"], state["preset"], state["submission"]["overrides"],

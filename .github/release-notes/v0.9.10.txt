@@ -4,6 +4,14 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Review geography names in books after a rebuild.** Accepted rebuilds now
+  retain bounded comparisons for named continents, ranges, rivers, lakes,
+  seas/bays, oceans and deserts. Manuscript Insights can flag a former name
+  with no carried correspondence, asking you to review the reference. Nearby
+  possible counterparts and reused current names stay quiet. Incomplete
+  settlement evidence no longer hides valid geography evidence; coverage and
+  retention are explained. Older rebuilds gain no invented history.
+
 - **Import explicit Oblique Stereographic maps.** GeoJSON and shapefile WKT
   can now declare EPSG method 9809 with its origin, scale, offsets, ellipsoid
   and units. Import report retains the declared donor's no-shift warning;

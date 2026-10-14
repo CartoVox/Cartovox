@@ -1,4 +1,4 @@
-"""Bounded accepted-rebuild evidence for generated settlements without notes.
+"""Bounded accepted-rebuild evidence for named generated places without notes.
 
 Comparisons supply correspondence; positional IDs never establish identity here.
 The ledger is prepared in the private target, then published with that directory.
@@ -21,6 +21,8 @@ MAX_BYTES = 8 * 1024 * 1024
 def read_history(directory):
     path = Path(directory) / FILE
     try:
+        if path.is_symlink():
+            raise ValueError('Rebuild place history must not be a symlink')
         with path.open(encoding='utf-8') as stream:
             if path.stat().st_size > MAX_BYTES:
                 raise ValueError('Rebuild settlement history exceeds its saved size bound')
@@ -46,6 +48,9 @@ def read_history(directory):
                 or event.get('evidence_digest') != digest({k: v for k, v in event.items() if k != 'evidence_digest'})):
             raise ValueError('Invalid saved rebuild settlement event')
         seen.add(event['draft_id'])
+        if 'geography' in event:
+            from .rebuild_geography_history import validate
+            validate(event['geography'])
         for side in ('before', 'after'):
             for key, row in event[side].items():
                 subject = row.get('subject') if isinstance(row, dict) else None
@@ -108,6 +113,10 @@ def capture(directory, state):
              'status': 'unavailable' if unavailable else 'recorded',
              'reason': 'Settlement comparison coverage is incomplete; no disappearance is inferred.' if unavailable else '',
              'before': before, 'after': after, 'unpaired': [] if unavailable else sorted(unpaired)}
+    from .rebuild_geography_history import final_evidence
+    geography = final_evidence(directory, state)
+    if geography is not None:
+        event['geography'] = geography
     event['evidence_digest'] = digest(event)
     data = read_history(directory) or {'schema_version': 1, 'events': [], 'discarded_events': 0}
     previous = next((row for row in data['events'] if row['draft_id'] == event['draft_id']), None)
