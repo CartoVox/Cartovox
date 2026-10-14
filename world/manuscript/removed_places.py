@@ -50,9 +50,9 @@ def released_places(world_dir: str, *, include_scope: bool = False):
     history = read_history(world_dir)
     has_geography = any(evidence['status'] == 'recorded'
                         for event in (history or {}).get('events', [])
-                        for evidence in (event.get('geography') or {}).get('buckets', {}).values())
+                        for evidence in _geography(event).values())
     for event in (history or {}).get('events', []):
-        geography = (event.get('geography') or {}).get('buckets', {})
+        geography = _geography(event)
         if event['status'] != 'recorded' and not has_geography:
             raise ValueError('Saved generated-settlement comparison coverage is unavailable')
         for key in event['unpaired'] if event['status'] == 'recorded' else []:
@@ -74,7 +74,7 @@ def released_places(world_dir: str, *, include_scope: bool = False):
             for key in evidence['unpaired']:
                 record = evidence['before'][key]
                 subject = record['subject']
-                name = subject['name'].strip()
+                name = (subject['name'] or '').strip()
                 row_key = 'generated', record['source_identity']['entity_id'], name.casefold()
                 if len(name) < 3 or name.casefold() in GEO_TERMS or row_key in seen:
                     continue
@@ -84,7 +84,8 @@ def released_places(world_dir: str, *, include_scope: bool = False):
                         source_world_id=event['source_world_id'], source_revision=event['source_revision'],
                         entity_id=record['source_identity']['entity_id'], binding=record['binding'])))
     scope = ('Checks saved authored/reference releases and retained accepted-rebuild settlement comparisons, '
-             'plus covered named-site comparisons for continents, ranges, rivers, lakes, seas/bays, oceans and deserts. '
+             'plus covered named-site comparisons for continents, ranges, rivers, lakes, seas/bays, oceans and deserts, '
+             'and independently recorded natural regions with complete same-grid footprints. '
              'Other unrecorded generated geography and earlier rebuilds without comparison evidence are outside this check.')
     if history is not None:
         from ..rebuild_place_history import MAX_EVENTS, MAX_BYTES
@@ -93,16 +94,28 @@ def released_places(world_dir: str, *, include_scope: bool = False):
                   f"{history['discarded_events']} older events were discarded.")
         geography_events = sum('geography' in event for event in history['events'])
         scope += f" Named-site evidence is present in {geography_events} of {len(history['events'])} retained events."
+        region_events = sum('natural_regions' in (event.get('geography') or {}) for event in history['events'])
+        scope += (f" Natural-region evidence is present in {region_events} of {len(history['events'])} retained events; "
+                  "earlier events have no retroactive region coverage. Different grid resolutions, missing or partial "
+                  "region/land inventories are outside this check; any sufficient overlapping candidate stays quiet.")
         unavailable_settlements = sum(event['status'] != 'recorded' for event in history['events'])
         if unavailable_settlements:
             scope += (f" Settlement comparison coverage is unavailable for {unavailable_settlements} retained events; "
                       "no settlement disappearance is inferred from those events. Independently recorded geography is still checked.")
         unavailable = sorted({bucket for event in history['events']
-                              for bucket, evidence in (event.get('geography') or {}).get('buckets', {}).items()
+                              for bucket, evidence in _geography(event).items()
                               if evidence['status'] != 'recorded'})
         if unavailable:
             scope += ' Named geography coverage unavailable in retained comparisons: ' + ', '.join(unavailable) + '; no disappearance is inferred for those inventories.'
     return (out, scope) if include_scope else out
+
+
+def _geography(event):
+    geography = event.get('geography') or {}
+    buckets = dict(geography.get('buckets', {}))
+    if 'natural_regions' in geography:
+        buckets['physiography'] = geography['natural_regions']
+    return buckets
 
 
 def removed_place_issues(segments: list[dict[str, Any]], scenes: list[dict[str, Any]],

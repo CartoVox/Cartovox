@@ -94,7 +94,9 @@ def compare(before, after):
             reason='' if available else 'Named sites, labels, radius or bounded comparison coverage are unavailable; no disappearance is inferred.',
             before=records, after={ident: dict(subject=row, binding=digest(row)) for ident, row in (b or {}).items()},
             unpaired=sorted(unpaired))
-    evidence = dict(version=1, method='no-same-kind-site-within-reach', radius_km=radius, buckets=buckets)
+    from .rebuild_region_history import compare as compare_regions
+    evidence = dict(version=1, method='no-same-kind-site-within-reach', radius_km=radius,
+                    buckets=buckets, natural_regions=compare_regions(before, after))
     evidence['evidence_digest'] = digest(evidence)
     return evidence
 
@@ -106,6 +108,9 @@ def validate(evidence):
             or set(evidence['buckets']) != set(BUCKETS)
             or evidence.get('evidence_digest') != digest({k: v for k, v in evidence.items() if k != 'evidence_digest'})):
         raise ValueError('Invalid saved named-geography comparison')
+    if 'natural_regions' in evidence:
+        from .rebuild_region_history import validate as validate_regions
+        validate_regions(evidence['natural_regions'])
     for bucket, event in evidence['buckets'].items():
         if (not isinstance(event, dict) or not isinstance(event.get('status'), str)
                 or event['status'] not in {'recorded', 'unavailable'}
@@ -148,6 +153,9 @@ def final_evidence(directory, state):
     if evidence is None:
         return None  # Old accepted comparisons cannot acquire retroactive evidence.
     validate(evidence)
+    if 'natural_regions' in evidence:
+        from .rebuild_region_history import final_evidence as final_regions
+        final_regions(directory, evidence['natural_regions'])
     current = inventory(directory)
     for bucket, event in evidence['buckets'].items():
         if event['status'] == 'recorded' and current[bucket] != {
