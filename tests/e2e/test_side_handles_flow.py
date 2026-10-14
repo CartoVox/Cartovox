@@ -3,7 +3,7 @@ import json
 import math
 import pytest
 from playwright.sync_api import expect
-from test_transform_handles_flow import setup,grip,begin,status
+from test_transform_handles_flow import setup,grip,begin,status,pending_preview_save
 from test_map_objects import item
 from test_map_structures_flow import read_recipe
 from test_standalone_scene_flow import navigating
@@ -57,10 +57,11 @@ def test_side_keyboard_opposite_edge_limits_and_cancel(atlas_page,tmp_path):
     folder=next((atlas_page.server.data_root/'scenes').glob('scene_*'))
     page.locator('#btn-map-document-save').click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
-    before=docs.read_document(folder,'composition')
-    x,y=begin(page,'s');page.mouse.move(x-15,y+25,steps=3);status(page,'Height:')
-    page.wait_for_timeout(850)
-    assert docs.read_document(folder,'composition')==before
+    with pending_preview_save(page) as finish:
+        before=docs.read_document(folder,'composition')
+        x,y=begin(page,'s');page.mouse.move(x-15,y+25,steps=3);status(page,'Height:')
+        finish()
+        assert docs.read_document(folder,'composition')==before
     page.keyboard.press('Escape');page.mouse.up();status(page,'Transform cancelled')
     assert read_recipe(page,tmp_path,'cancel.json')['objects']==original
     x,y=begin(page,'e');page.mouse.move(x+30,y+20,steps=3)

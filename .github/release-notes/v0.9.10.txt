@@ -4,6 +4,12 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Preview checks follow real saves instead of fixed pauses.** Four handle,
+  pivot and style browser checks now retain a real queued document response,
+  open a preview, then confirm saved state and unchanged geometry after release.
+  All 12 affected cases pass across three layouts. Executable fixed-wait debt
+  is now 11 calls in 5 files; product behavior is unchanged by this test cleanup.
+
 - **Books can flag names of natural regions lost from an accepted rebuild.**
   Complete same-grid footprints now supply independent comparison evidence.
   Plain-prose mentions become advisories; ambiguous overlaps, renames and current

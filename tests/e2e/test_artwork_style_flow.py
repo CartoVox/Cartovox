@@ -1,7 +1,7 @@
 """Preview, selective application and recovery through real editor workflows."""
 import pytest
 from playwright.sync_api import expect
-from test_transform_handles_flow import setup
+from test_transform_handles_flow import setup,pending_preview_save
 from test_map_objects import item
 from test_map_structures_flow import read_recipe
 from test_standalone_scene_flow import navigating
@@ -69,12 +69,13 @@ def test_property_scope_cancel_and_preview_stays_unsaved(atlas_page,tmp_path):
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     from world import map_documents as docs
     folder=next((atlas_page.server.data_root/'scenes').glob('scene_*'))
-    before=docs.read_document(folder,'composition')
     reveal(page,'#render-style-colors')
     for key in ['colors','lines','effects']:page.locator('#render-style-'+key).uncheck()
-    preview(page)
-    page.wait_for_timeout(1000)
-    assert docs.read_document(folder,'composition')==before
+    with pending_preview_save(page) as finish:
+        before=docs.read_document(folder,'composition')
+        preview(page)
+        finish()
+        assert docs.read_document(folder,'composition')==before
     page.keyboard.press('Escape');status(page,'preview cancelled')
     expect(page.locator('[data-object-id=a] > g').first).to_have_attribute('opacity','1')
     assert read_recipe(page,tmp_path,'cancel.json')['objects']==original

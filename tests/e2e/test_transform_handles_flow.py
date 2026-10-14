@@ -1,6 +1,7 @@
 """Direct resize/rotation is preview-only until committed and survives saved maps."""
 import json
 import math
+from contextlib import contextmanager
 import pytest
 from test_art_capacity_flow import open_scene
 from test_map_objects import item,png_asset
@@ -27,6 +28,56 @@ def begin(page,name):
     page.mouse.move(*point);page.mouse.down();return point
 
 def status(page,text):page.locator('#render-transform-status').get_by_text(text,exact=False).wait_for()
+
+@contextmanager
+def pending_preview_save(page):
+    """Retain a real queued save, then acknowledge it while a preview is open.
+
+    A name edit queues ordinary autosave without changing the geometry. Holding
+    its fetched response permits the preview to run while a save is in flight;
+    the final saved status also covers any subsequent edits queued by mistake.
+    """
+    held = []
+    resumed = False
+    pattern = '**/api/scenes/*/map-documents'
+    checkpoint = page.locator('#map-document-name').input_value() + ' · preview checkpoint'
+
+    def retain(route):
+        if not resumed and route.request.method == 'POST' and route.request.post_data_json.get('name') == checkpoint:
+            response = route.fetch()
+            assert response.ok
+            held.append((route, response))
+        else:
+            route.continue_()
+
+    page.route(pattern, retain)
+    page.expose_function('__previewSaveHeld', lambda: bool(held))
+
+    def finish():
+        nonlocal resumed
+        assert len(held) == 1
+        resumed = True
+        route, response = held.pop()
+        route.fulfill(response=response)
+        page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+
+    try:
+        reveal(page, '#map-document-name')
+        page.locator('#map-document-name').fill(checkpoint)
+        page.evaluate("""async () => {
+          const deadline = performance.now() + 15000;
+          while (!await window.__previewSaveHeld()) {
+            if (performance.now() >= deadline) throw Error('The queued document response was not retained');
+            await new Promise(resolve => requestAnimationFrame(resolve));
+          }
+        }""")
+        assert len(held) == 1
+        yield finish
+    finally:
+        resumed = True
+        for route, response in held:
+            route.fulfill(response=response)
+        page.unroute(pattern, retain)
 
 def test_resize_rotate_group_undo_reload_and_portable_recipe(atlas_page,tmp_path):
     page,original=setup(atlas_page,tmp_path)
@@ -111,11 +162,12 @@ def test_unreleased_preview_does_not_autosave_and_selection_change_cancels(atlas
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     from world import map_documents as docs
     folder=next((atlas_page.server.data_root/'scenes').glob('scene_*'))
-    before=docs.read_document(folder,'composition')
-    x,y=begin(page,'se');page.mouse.move(x+30,y+20,steps=3)
-    status(page,'Selection size')
-    page.wait_for_timeout(1000)
-    assert docs.read_document(folder,'composition')==before
+    with pending_preview_save(page) as finish:
+        before=docs.read_document(folder,'composition')
+        x,y=begin(page,'se');page.mouse.move(x+30,y+20,steps=3)
+        status(page,'Selection size')
+        finish()
+        assert docs.read_document(folder,'composition')==before
     page.locator('#render-object-list').select_option('two')
     page.mouse.up();status(page,'Transform cancelled')
     assert read_recipe(page,tmp_path)['objects']==original

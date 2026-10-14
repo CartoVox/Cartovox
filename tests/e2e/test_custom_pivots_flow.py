@@ -1,7 +1,7 @@
 """Custom origins integrate with map editing while staying transient guides."""
 import pytest
 from playwright.sync_api import expect
-from test_transform_handles_flow import setup,grip,begin,status
+from test_transform_handles_flow import setup,grip,begin,status,pending_preview_save
 from test_map_objects import item
 from test_map_structures_flow import read_recipe
 from test_standalone_scene_flow import navigating
@@ -106,9 +106,11 @@ def test_custom_pivot_preview_cancel_and_invalid_values(atlas_page,tmp_path):
     page.locator('#btn-map-document-save').click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     from world import map_documents as docs
-    folder=next((atlas_page.server.data_root/'scenes').glob('scene_*'));before=docs.read_document(folder,'composition')
-    x,y=begin(page,'se');page.mouse.move(x+20,y+25,steps=4);status(page,'Selection size')
-    page.wait_for_timeout(850);assert docs.read_document(folder,'composition')==before
+    folder=next((atlas_page.server.data_root/'scenes').glob('scene_*'))
+    with pending_preview_save(page) as finish:
+        before=docs.read_document(folder,'composition')
+        x,y=begin(page,'se');page.mouse.move(x+20,y+25,steps=4);status(page,'Selection size')
+        finish();assert docs.read_document(folder,'composition')==before
     page.keyboard.press('Escape');page.mouse.up();status(page,'Transform cancelled')
     assert read_recipe(page,tmp_path,'cancel.json')['objects']==original
     reveal(page,'#render-pivot-x')
