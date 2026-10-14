@@ -133,6 +133,7 @@ class CocoaLikeWindow:
         assert 'renderStudioDomain.flush()' in script
         assert 'embeddedPagesDomain.flush()' in script
         assert 'manuscriptDomain.flush()' in script
+        assert 'worldBriefDomain.save()' in script
         assert 'worldCanvasDomain.flushBeforeClose()' in script
         self.flushes += 1
         if self.saved is not None:

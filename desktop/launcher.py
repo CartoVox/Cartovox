@@ -932,6 +932,7 @@ _AUTHOR_DOCUMENT_FLUSH = (
     "typeof tracingDraftsDomain === 'undefined' ? true : tracingDraftsDomain.flush(),"
     "typeof worldCanvasDomain === 'undefined' ? true : worldCanvasDomain.flushBeforeClose(),"
     "typeof manuscriptDomain === 'undefined' ? true : manuscriptDomain.flush(),"
+    "typeof worldBriefDomain === 'undefined' ? true : worldBriefDomain.save(),"
     "typeof renderStudioDomain === 'undefined' ? true : renderStudioDomain.flush(),"
     "typeof CartoVoxTabletopSession === 'undefined' ? true : CartoVoxTabletopSession.flush(),"
     "typeof embeddedPagesDomain === 'undefined' ? true : embeddedPagesDomain.flush()"

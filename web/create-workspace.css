@@ -1047,6 +1047,21 @@ body.create-workspace-ready {
   margin: 0;
 }
 
+/* Guided Limits keep complete request text and let controls wrap on phones. */
+.brief-limits-editor { display: grid; gap: var(--space-3); min-width: 0; }
+.brief-limit-presets { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.brief-limit-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: var(--space-4); }
+.brief-limit-tool { display: grid; gap: var(--space-2); align-content: start; min-width: 0; padding: var(--space-3); border: 1px solid var(--line); }
+.brief-limit-tool h3, .brief-limits-editor > h3 { margin: 0; }
+.brief-limit-tool .btn { justify-self: start; }
+.brief-limit-bounds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.brief-limit-list { display: grid; gap: var(--space-2); padding: 0; margin: 0; list-style: none; }
+.brief-limit-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--line); min-width: 0; }
+.brief-limit-row > span { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+.brief-limit-row > span > small { display: block; }
+.brief-limit-row .btn { margin-left: auto; }
+#brief-limits-status.is-error { color: var(--danger); }
+
 /* Tongues: one full-width column keeps family and custom tongue names readable. */
 :where(body.create-workspace-ready) #tab-explorer .brief-languages-layout {
   display: grid;

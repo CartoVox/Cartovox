@@ -1015,6 +1015,41 @@
             <section id="brief-section-limits" class="brief-section" role="tabpanel"
                      data-brief-section="limits" aria-labelledby="brief-tab-limits" hidden>
               <header class="brief-section-head"><h2>Must have, prefer &amp; avoid</h2></header>
+              <p class="side-note" data-keep-note>Set the checks that matter to you. Must have and Avoid affect candidate fit; Prefer helps rank candidates.
+                Tight limits may leave no matching world. Preview measurements can change at finer detail; the finished world's checks show what held.
+                Imported or drawn maps keep your supplied geography; these checks do not reshape it.</p>
+              <section class="brief-limits-editor" aria-label="Supported generation limits">
+                <div class="brief-limit-presets" id="brief-limit-presets" aria-label="Suggested combinations"></div>
+                <div class="brief-limit-tools">
+                  <section class="brief-limit-tool" aria-labelledby="brief-limit-feature-title">
+                    <h3 id="brief-limit-feature-title">Choose a feature</h3>
+                    <label class="brief-field"><span>Feature</span><select id="brief-limit-feature"><option>Open Limits to load choices</option></select></label>
+                    <label class="brief-field"><span>How important?</span><select id="brief-limit-feature-mode">
+                      <option value="must_have">Must have</option><option value="prefer" selected>Prefer</option><option value="avoid">Avoid</option></select></label>
+                    <p class="side-note" id="brief-limit-feature-note" data-keep-note></p>
+                    <button type="button" id="brief-limit-add-feature" class="btn btn-ghost btn-sm" disabled>Add feature check</button>
+                  </section>
+                  <section class="brief-limit-tool" aria-labelledby="brief-limit-range-title">
+                    <h3 id="brief-limit-range-title">Set a measured range</h3>
+                    <label class="brief-field"><span>Measure</span><select id="brief-limit-metric"><option>Open Limits to load choices</option></select></label>
+                    <p class="side-note" id="brief-limit-metric-note" data-keep-note></p>
+                    <div class="brief-limit-bounds">
+                      <label class="brief-field"><span>Minimum</span><input type="number" id="brief-limit-min" inputmode="decimal"></label>
+                      <label class="brief-field"><span>Maximum</span><input type="number" id="brief-limit-max" inputmode="decimal"></label>
+                    </div>
+                    <label class="brief-field"><span>How important?</span><select id="brief-limit-range-mode">
+                      <option value="must_have">Must have this range</option><option value="prefer" selected>Prefer this range</option></select></label>
+                    <button type="button" id="brief-limit-add-range" class="btn btn-ghost btn-sm" disabled>Add range check</button>
+                  </section>
+                </div>
+                <p id="brief-limits-status" class="side-note" role="status" aria-live="polite" data-keep-note></p>
+                <button type="button" id="brief-limit-retry" class="text-btn" hidden>Retry choices</button>
+                <h3>Your added checks</h3>
+                <ul id="brief-limit-list" class="brief-limit-list"></ul>
+                <ul id="brief-limit-conflicts" class="brief-messages error" role="alert" hidden></ul>
+                <button type="button" id="brief-limit-refresh" class="text-btn" hidden>Retry checks</button>
+              </section>
+              <h3>Write your own requests</h3>
               <div class="brief-columns">
                 <label class="brief-field"><span>Must have</span>
                   <input id="brief-must-have" type="text" placeholder="critical land bridge, northern frontier">
@@ -7943,6 +7978,7 @@
   <script src="nation-brief.js" defer></script>
   <script src="family-rules.js" defer></script>
   <script src="tongues.js" defer></script>
+  <script src="brief-limits.js" defer></script>
   <script src="world-brief.js" defer></script>
   <script src="search-suggestions.js" defer></script>
   <script src="candidate-workspace.js" defer></script>

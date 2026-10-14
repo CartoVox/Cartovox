@@ -2461,8 +2461,13 @@ def compile_choices(brief: Dict[str, Any], baseline: Any
                                    for rule in brief.get(key) or [])
                  if band is not None and band[1] > 0]
         if bands:
+            band = bands[0]
+            if key == 'must_have' and len(bands) > 1:
+                intersection = (max(low for low, _ in bands), min(high for _, high in bands))
+                if intersection[0] <= intersection[1]:
+                    band = intersection
             put(key, {"continent_target": max(
-                1, min(MAX_CONTINENTS, band_target(bands[0])))})
+                1, min(MAX_CONTINENTS, band_target(band)))})
             break
 
     geology = brief.get("geology", {})
@@ -2725,6 +2730,7 @@ def vocabulary() -> Dict[str, Any]:
     recognised precisely so CartoVox can say it will not model them.
     """
     from .metrics import RULE_PHRASES, UNMEASURED_RULES
+    from .brief_limits import catalog as limits_catalog
 
     brief_rows = [{
         "phrases": _readable(pattern),
@@ -2788,6 +2794,7 @@ def vocabulary() -> Dict[str, Any]:
         "settings": setting_rows,
         "unsupported": unsupported_rows,
         "rules": rule_rows,
+        "limits": limits_catalog(),
         "counts": {
             "brief": len(brief_rows), "planet": len(planet_rows),
             "settings": len(setting_rows), "unsupported": len(unsupported_rows),

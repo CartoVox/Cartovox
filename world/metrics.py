@@ -28,6 +28,8 @@ SCALAR_METRICS = frozenset((
     "coastline_thousand_km coast_complexity polar_land_share "
     "high_latitude_land_share tropical_land_share highest_peak_m deepest_trench_m"
 ).split())
+SHARE_METRICS = frozenset(key for key in SCALAR_METRICS
+                         if key.endswith('_share') or key in ('land_fraction', 'twin_mass_ratio'))
 
 #: Water shallower than this sits on continental crust: the shelf break.
 SHALLOW_SEA_M = -200.0
@@ -959,7 +961,14 @@ def _author_check(rule: Any, mode: str, metrics: Any = None
                            str(rule.get("label") or metric.replace("_", " ").title()),
                            identity, metric=metric, low=low, high=high,
                            unit=str(rule.get("unit") or ""))
-        return _measure(check, metrics)
+        # Structured rules keep fractions in storage, just as older API rules
+        # did. Present shares consistently with phrase and topology checks.
+        scale = 100 if metric in SHARE_METRICS else 1
+        if scale == 100:
+            check.update(low=low * 100 if low is not None else None,
+                         high=high * 100 if high is not None else None, unit='%')
+            check['target'] = _range_target(check['low'], check['high'], '%')
+        return _measure(check, metrics, scale)
 
     found = None
     # A longer continent request is not satisfied by one smaller clause in it.
@@ -1069,10 +1078,11 @@ def describe_brief_contract(brief: Dict[str, Any],
     avoided = {(check["low"], check["high"]) for check in checks
                if check["mode"] == "avoid" and check["kind"] == "count"}
     conflicts = []
-    if len(counts) > 1:
+    if len(counts) > 1 and max(low for low, _ in counts) > min(high for _, high in counts):
         conflicts.append("Different exact continent counts cannot all be must-haves. Keep one count.")
     if counts & avoided:
         conflicts.append("The same continent count is required and avoided. Choose which rule to keep.")
+    conflicts.extend(_range_conflicts(checks, brief))
     from .climate_zones import zone_conflicts
     conflicts.extend(zone_conflicts(brief))
     promised = " and ".join(word for word, asked in (
@@ -1086,6 +1096,52 @@ def describe_brief_contract(brief: Dict[str, Any],
                       "you picked. " if promised else "")
                      + "Climate and story details it can't measure are left "
                      "for you to judge.")}
+
+
+def _range_conflicts(checks, brief):
+    """Contradictory author bounds stop search rather than wasting its budget."""
+    conflicts = []
+    for key, _mode in _BRIEF_MODES:
+        for rule in brief.get(key, []) or []:
+            if (not isinstance(rule, dict) or not isinstance(rule.get('metric'), str)
+                    or rule['metric'] not in SCALAR_METRICS):
+                continue
+            low, high = rule.get('min'), rule.get('max')
+            if ((low is None and high is None)
+                    or any(value is not None and (type(value) not in (int, float)
+                            or not math.isfinite(value)) for value in (low, high))):
+                conflicts.append(f"{rule.get('label') or rule['metric']}: enter at least one finite numeric bound.")
+            elif low is not None and high is not None and low > high:
+                conflicts.append(f"{rule.get('label') or rule['metric']}: the minimum exceeds the maximum.")
+    grouped = {}
+    for check in checks:
+        if check.get('scored') and check.get('hard') and check['kind'] in ('range', 'count'):
+            # Unit text is a presentation label; every check of a metric uses
+            # its native scale, even when an older rule spells that label differently.
+            grouped.setdefault(check['metric'], []).append(check)
+    for metric, rows in grouped.items():
+        required = [row for row in rows if not (row['kind'] == 'count' and row['mode'] == 'avoid')]
+        if not required:
+            continue
+        low = max((row['low'] for row in required if row['low'] is not None), default=-math.inf)
+        high = min((row['high'] for row in required if row['high'] is not None), default=math.inf)
+        if metric in COUNT_METRICS:
+            low, high = max(0, math.ceil(low)) if math.isfinite(low) else 0, math.floor(high) if math.isfinite(high) else math.inf
+        if low > high:
+            # The existing count diagnostic above is more specific.
+            if not all(row['kind'] == 'count' for row in required):
+                conflicts.append(f"Required limits for {metric.replace('_', ' ')} do not overlap. Change or remove a bound.")
+            continue
+        if metric == 'major_continent_count':
+            cursor = low
+            for excluded in sorted((row for row in rows if row['kind'] == 'count' and row['mode'] == 'avoid'),
+                                   key=lambda row: row['low']):
+                if excluded['low'] > cursor:
+                    break
+                cursor = max(cursor, excluded['high'] + 1)
+            if cursor > high and not any('same continent count' in text for text in conflicts):
+                conflicts.append('The required continent range is entirely ruled out by Avoid. Change one of these checks.')
+    return conflicts
 
 
 def saved_continent_checks(brief: Dict[str, Any], count: int) -> List[Dict[str, Any]]:

@@ -9,6 +9,8 @@
     'use strict';
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+    const BriefLimits = typeof module !== 'undefined' && module.exports
+      ? require('./brief-limits.js') : globalThis.AtlasBriefLimits;
 
     const WORLD_BRIEF_STORE = 'fantasymap.worldBrief';
     /* Which of the sheet's controls the author has set since it started,
@@ -194,6 +196,20 @@
       let touched = new Set();
       /* What the last change of geography did to the sheet, said beside it. */
       let lastSwitch = null;
+      const limits = BriefLimits.create({document: doc,
+        read: () => state.activeBrief || {},
+        loadCatalog: async () => (await loadVocabulary()).limits,
+        refreshReading: () => readThesis(),
+        write: next => {
+          state.activeBrief = {...(state.activeBrief || {}), ...next};
+          for (const key of ['must_have', 'prefer', 'avoid']) {
+            const input = doc.getElementById?.({must_have:'brief-must-have', prefer:'brief-prefer', avoid:'brief-avoid'}[key]);
+            if (input) input.value = (next[key] || []).map(ruleText).join(', ');
+          }
+          collect(); scheduleReading();
+          return !state.briefSaveFailed;
+        },
+      });
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
@@ -691,6 +707,7 @@
         set('brief-must-have', (brief.must_have || []).map(ruleText).join(', '));
         set('brief-prefer', (brief.prefer || []).map(ruleText).join(', '));
         set('brief-avoid', (brief.avoid || []).map(ruleText).join(', '));
+        limits.render();
         healed.forEach(([id, value]) => (CONTROL_FIELDS[id] || [])
           .forEach(path => setPath(brief, path, value)));
         renderLandCoverage();
@@ -863,6 +880,7 @@
         renderLandCoverage();
         renderGroupSummaries();
         renderContract();
+        limits.render();
         context.onBriefChanged?.(state.activeBrief);
         return state.activeBrief;
       }
@@ -1375,11 +1393,13 @@
           renderReading(host, data);
           renderPlaces();
           renderMessages(data.messages || []);
+          limits.reading(data.search_contract);
           return data;
         } catch (error) {
           if (initialized && version === readingVersion) {
             lastReading = null;
             state.briefReading = null;
+            limits.reading(null, 'Could not refresh the latest checks. Retry checks before relying on this reading.');
             paint(host, '<p class="brief-message error" role="status">Could not refresh the search checks. <button type="button" class="text-btn" data-reading-retry>Retry search checks</button> before relying on this reading.</p>');
           }
           return null;
@@ -1570,6 +1590,7 @@
         if (initialized) return controller;
         if (!doc.getElementById?.('brief-thesis')) return controller;
         initialized = true;
+        limits.init();
         // A change is the author's own choice, which a new geography keeps.
         CHANGE_FIELDS.forEach(id =>
           listen(doc.getElementById?.(id), 'change', () => {
@@ -1611,6 +1632,7 @@
         // The next controller paints into a panel it has never painted into.
         lastMarkup = null;
         initialized = false;
+        limits.dispose();
         loadVersion += 1;
         while (listeners.length) {
           const listener = listeners.pop();

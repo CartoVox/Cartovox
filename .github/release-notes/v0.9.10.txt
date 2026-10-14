@@ -640,6 +640,20 @@ This note grows as the work lands.
 
 ## Generation
 
+- **Explore more Limits before generation.** Choose from 18 supported features,
+  17 measured ranges and five suggested combinations. Set Must have, Prefer or
+  Avoid, add bounds for continent/island counts, land shares, latitude, peaks,
+  sea-floor elevation, inland water, land area or separation, and review or
+  remove each check in a readable list. Continent counts support the engine's
+  range up to 60; compatible required ranges guide their intersection.
+  Conflicting bounds stop search before spending its budget. Shares show
+  percentages while keeping their stored fraction values. Unsupported prose
+  stays marked for author review, and unavailable coastline intentions explain
+  their limit. Choices persist in the brief and world recipes, use actual
+  candidate checks and reappear in saved-world checks. Other ranges rank and
+  check seeds; they do not directly sculpt terrain. Imported/drawn geography
+  stays supplied by its author. Desktop closing now also checks the brief save.
+
 - **Planet choices bring their starter descriptions.** Choosing a planet
   updates untouched description choices alongside its Advanced starting values;
   your own choices, words, rules and tongues stay intact. Ice age brings its
@@ -729,6 +743,16 @@ This note grows as the work lands.
   Implementing this workflow does not waive any Delta V9 gate.
 
 ## Development validation
+
+The Limits workshop passes 431 focused Python/Node checks and nine browser
+journeys across desktop, laptop and compact layouts. Real candidate searches
+use the added ranges; conflicting requirements spend zero seed budget. Six
+dark/light layout inspections, including enlarged text, confirm full dropdown
+labels and no row/page overflow. One complete 180×90 world build from a selected
+96×48 preview keeps all five passing checks, and its world recipe retains the
+added requirements. This is one bounded build, with its illustrated atlas
+skipped; finer production builds can change measurements. Source/browser
+checks do not qualify a native installer.
 
 Drawing/trace separation passes 150 focused persistence, canvas, tracing,
 undo, close, documentation and endpoint checks. Fifteen browser journeys confirm a
