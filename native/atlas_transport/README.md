@@ -67,7 +67,8 @@ reproducible, which is why this kernel is exact rather than merely close.
 
 The remaining boundary: exactness holds for the edge orders `projected_sampler`
 produces and the shapes the kernel covers (`MIN_CELLS` in
-`world/transport_kernel.py`; smaller grids and previews take the NumPy path).
+`world/transport_kernel.py`: every committed tier, Sketch's 48,698 carrier cells
+and up; smaller preview grids take the NumPy path).
 It is verified by `tests/test_moisture_transport_kernel.py` and the end-to-end
 comparison in the batch record.
 

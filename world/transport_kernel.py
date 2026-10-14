@@ -34,9 +34,12 @@ import numpy as np
 ENV = "ATLAS_TRANSPORT"
 LIBRARY_ENV = "ATLAS_TRANSPORT_LIBRARY"
 
-#: Below this many carrier cells the kernel's call overhead is not worth it,
-#: so previews and small test fixtures stay on the reference path.
-MIN_CELLS = 200_000
+#: Every committed tier is covered. Measured on an Apple M5 Pro at each tier's
+#: own solver budget, one whole climate solve, bit-identical both ways: Full
+#: (779,502 carrier cells) about 1.9x, Quick (194,850) 19.9 s -> 9.9 s, Sketch
+#: (48,698) 2.2 s -> 1.7 s. Previews and test fixtures on smaller grids stay on
+#: the reference path, where the kernel has not been measured.
+MIN_CELLS = 40_000
 
 _NAMES = {"darwin": "libcartovox_transport.dylib",
           "win32": "cartovox_transport.dll"}
