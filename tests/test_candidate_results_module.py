@@ -388,9 +388,9 @@ def test_card_signatures_use_measured_geography_and_keep_unscored_checks_in_deta
     """)
     expected = ['One dominant landmass', 'Many substantial islands', 'Broken coastlines',
                 'Extensive inner seas', 'Geography not measured', 'Geography not measured']
-    for card, signature in zip(result['cards'], expected):
+    for index, (card, signature) in enumerate(zip(result['cards'], expected)):
         assert f'class="candidate-signature">{signature}</span>' in card
-        assert 'candidate-fit' not in card
+        assert ('candidate-fit' in card) is (index == 1)
         assert 'A coast' not in card  # narrative affordances stay in the detail panel
     assert '1 to judge' in result['detail']['text']
     assert 'An ancient rivalry' in result['detail']['detail']
@@ -719,3 +719,20 @@ def test_the_24_more_are_named_on_from_the_twelve_not_after_the_chosen_card():
     assert not any('World B' in label for label in result['labels'])
     assert result['status'] == 'Finding nearby coasts and relief on this world…'
     assert result['record']['search_seed'] == 5
+
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_fully_measured_rift_geometry_still_shows_the_manual_review_boundary_on_card():
+    row = _candidate(17, 100)
+    row['contract'].update(passed=True, fully_evaluated=False, review_required_count=1)
+    row['contract']['checks'].append({'scored': False, 'passed': None, 'hard': False,
+                                     'label': 'Rift valleys and flooded grabens'})
+    result = _run(f"""
+      const state={{candidateWorlds:[{json.dumps(row)}],candidateCuration:{{}},compareSeeds:new Set()}};
+      const controller=candidateResults.create({{document,state,elements,escapeHtml}});
+      process.stdout.write(JSON.stringify({{html:controller.cardMarkup(state.candidateWorlds[0])}}));
+    """)
+    assert 'contract-badge review' in result['html'] and '>Check</span>' in result['html']
+    assert '1 left for you to judge' in result['html'] and 'Rift valleys and flooded grabens' in result['html']
+    assert 'check missed' not in result['html']

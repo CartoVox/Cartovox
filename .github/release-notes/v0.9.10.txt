@@ -4,6 +4,14 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Create distinguishes measured fit from features left for you to judge.**
+  Rifted cards and sharper previews retain an explicit review for rift valleys
+  and flooded grabens, even when their numeric checks pass. Saved chosen-card
+  comparisons distinguish measured promises from that review. Choosing an
+  Ice-age planet now supplies conditional glacial story suggestions across
+  land shapes. Scores, rankings and generated geometry remain identical in
+  90 paired cases; actual rift discrimination and Twin Worlds tuning remain open.
+
 - **Compendium construction reuses natural-region details.** Each build now
   indexes saved Lands records once, retaining names, neighbours, measurements
   and authored pages. Whole Compendium construction is 5.2–37.7% faster across

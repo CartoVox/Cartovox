@@ -117,7 +117,7 @@ def test_presearch_plan_describes_exactly_the_checks_the_search_will_use(archety
         (c['id'], c['label'], c['target'], c['scored'], c['hard']) for c in measured]
     assert all(c['value'] is None and c['passed'] is None for c in declared)
     assert all(c['value'] is not None for c in measured if c['scored'])
-    assert all(c['kind'] == 'topology' for c in plan['topology_checks'])
+    assert all(c['kind'] in ('topology', 'unread') for c in plan['topology_checks'])
     # The margin the search ranks by stays off the checks themselves.
     assert not any(key.startswith('_') for c in measured for key in c)
     assert -1 <= contract['build_margin'] <= 1
@@ -134,7 +134,7 @@ def test_every_geography_has_its_own_checks_and_a_planet_brings_its_land_rows():
     assert set(GEOGRAPHY_PRESETS) == set(_TOPOLOGY_ROWS)
     labels = {shape: [c['label'] for c in topology_check_specs(shape)]
               for shape in GEOGRAPHY_PRESETS}
-    assert labels['rifted'][0] == 'The continent the rift tears through'
+    assert labels['rifted'][0] == 'Land in a dominant continent'
     assert labels['drowned'] == ["Shallow seas, against the land's area"]
     assert labels['fjordland'][0] == 'Coast complexity'
     assert labels['equatorial_belt'][0] == 'Land inside the tropics'
@@ -253,7 +253,7 @@ def test_no_world_ocean_leaves_out_the_checks_that_need_one(shape, band):
     kept = plan['topology_checks']
     assert not {c['metric'] for c in kept} & LEFT_OUT_WITHOUT_OCEAN[band]
     # What stays is the check the ocean brief has, by the same id.
-    ocean = {c['id']: c for c in topology_check_specs(shape)}
+    ocean = {c['id']: c for c in topology_check_specs(shape) if c['scored']}
     assert all(c['id'] in ocean for c in kept)
     left = plan['left_out']
     assert left['band'] == band and 'No world ocean' in left['reason']

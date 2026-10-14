@@ -349,7 +349,7 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
                                                         planet_profile, effective_config=effective_cfg)
         candidate["contract"]["unapplied_cue_count"] = reading["conflict_count"]
         candidate["story_affordances"] = story_affordances(
-            candidate["metrics"], archetype, brief.get("avoid"))
+            candidate["metrics"], archetype, brief.get("avoid"), planet_profile=planet_profile)
         candidate["taste"] = assess_candidate_taste(candidate, taste)
         candidate["quality_score"] = round(_quality(candidate), 2)
         pool.append(candidate)
@@ -489,7 +489,7 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
         candidate["contract"] = evaluate_brief_contract(brief, candidate["metrics"], planet_profile,
                                                         effective_config=cfg)
         candidate["contract"]["unapplied_cue_count"] = reading["conflict_count"]
-        candidate["story_affordances"] = story_affordances(candidate["metrics"], archetype, brief.get("avoid"))
+        candidate["story_affordances"] = story_affordances(candidate["metrics"], archetype, brief.get("avoid"), planet_profile=planet_profile)
         candidate["taste"] = assess_candidate_taste(candidate, taste)
         candidate["quality_score"] = round(_quality(candidate), 2)
         pool.append(candidate)

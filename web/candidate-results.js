@@ -803,7 +803,12 @@
       function cardWarning(contract) {
         const missed = (contract.checks || []).filter(check =>
           check.scored !== false && check.passed === false);
-        if (!missed.length && contract.passed !== false) return null;
+        if (!missed.length && contract.passed !== false) {
+          if (reviewCount(contract) || contract.fully_evaluated === false) {
+            return { text: 'Check', tone: 'review', detail: fitSummary(contract).detail };
+          }
+          return null;
+        }
         return {
           text: missed.length ? `${missed.length} check${missed.length === 1 ? '' : 's'} missed`
             : 'Requirements missed',

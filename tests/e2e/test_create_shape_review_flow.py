@@ -1,0 +1,130 @@
+"""Real card → sharper preview → retained author prose for bounded shape reports."""
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.e2e
+
+
+def test_rift_review_and_glaciated_scenario_survive_real_search_and_sharper_preview(atlas_page):
+    from playwright.sync_api import expect
+    from e2e.test_v082_flow import open_create
+
+    page = open_create(atlas_page)
+    prose = 'The Old Empire calls its drowned heart the Rift.'
+    page.locator('#brief-thesis').fill(prose)
+    page.locator('#brief-tab-land').click()
+    page.locator('#preset-pills [data-preset="rifted"]').click()
+    page.locator('#brief-tab-planet').click()
+    page.locator('#planet-pills [data-profile="glaciated"]').click()
+    expect(page.locator('#brief-thesis')).to_have_value(prose)
+    page.locator('#create-step-candidates').click()
+    page.locator('#candidate-search-depth').select_option('24')
+    page.locator('#btn-roll-batch').click()
+    atlas_page.answer_suggestions('without')
+    page.locator('#seed-grid .candidate-pick').first.wait_for(timeout=120_000)
+    page.wait_for_function("document.getElementById('seed-grid').getAttribute('aria-busy') === 'false'",
+                           timeout=240_000)
+    rows = page.evaluate('state.candidateWorlds')
+    assert rows and all(row['contract']['review_required_count'] == 1 for row in rows)
+    assert all(any('ice-age scenario' in note for note in row['story_affordances']) for row in rows)
+    seed = next(row['seed'] for row in rows if row['contract']['passed'])
+    card = page.locator(f'#seed-grid .candidate-pick[data-seed="{seed}"]')
+    expect(card.locator('.contract-badge')).to_have_text('Check')
+    assert 'left for you to judge' in card.locator('.contract-badge').get_attribute('data-tip')
+    card.click()
+    page.locator('#btn-create-to-choose').click()
+    page.locator('#create-stage-build').wait_for(state='visible')
+    page.wait_for_function("document.querySelector('#create-choose').dataset.checks === 'detail'",
+                           timeout=120_000)
+    review = page.locator('#create-choose-checks .unscored').filter(has_text='Rift valleys and flooded grabens')
+    expect(review).to_be_visible()
+    assert 'not the rift valleys' in review.get_attribute('data-tip')
+    expect(page.locator('#create-choose-stories')).to_contain_text('ice-age scenario')
+    assert 'Ice sheets divide' not in page.locator('#create-choose-stories').inner_text()
+    stored = page.evaluate("JSON.parse(localStorage.getItem('fantasymap.worldBrief'))")
+    assert stored['thesis'] == prose
+    capture = os.environ.get('CARTOVOX_CREATE_SHAPE_SHOTS')
+    if capture:
+        out = Path(capture);out.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(out / (atlas_page.viewport['name'] + '-shape-review.png')))
+        review.scroll_into_view_if_needed()
+        expect(review).to_be_in_viewport()
+        assert review.evaluate('el => el.getBoundingClientRect().right <= innerWidth')
+        page.screenshot(path=str(out / (atlas_page.viewport['name'] + '-shape-review-checks.png')))
+        stories = page.locator('#create-choose-stories')
+        stories.scroll_into_view_if_needed()
+        expect(stories.locator('li').first).to_be_in_viewport()
+        page.screenshot(path=str(out / (atlas_page.viewport['name'] + '-shape-stories.png')))
+        (out / (atlas_page.viewport['name'] + '-client.json')).write_text(json.dumps({
+            'seed': seed, 'card': next(row for row in rows if row['seed'] == seed),
+            'checks_html': page.locator('#create-choose-checks').inner_html(),
+            'stories': page.locator('#create-choose-stories').inner_text(),
+            'brief': stored}, indent=2) + '\n')
+    atlas_page.open_create_step('describe')
+    page.locator('#brief-tab-planet').click()
+    page.locator('#planet-pills [data-profile="slow_rotator"]').click()
+    page.locator('#create-step-build').click()
+    page.locator('#header-seed-input').fill(str(seed))
+    with page.expect_response('**/api/preview', timeout=120_000) as response:
+        page.get_by_role('button', name='Preview this seed', exact=True).click()
+    data = response.value.json()
+    assert not any('glacial' in note.lower() or 'ice-age' in note for note in data['story_affordances'])
+    assert data['contract']['review_required_count'] == 1
+    assert page.evaluate("JSON.parse(localStorage.getItem('fantasymap.worldBrief')).thesis") == prose
+
+
+def test_saved_card_exposes_rift_review_without_rewriting_author_files(atlas_page):
+    import hashlib
+    from playwright.sync_api import expect
+    from world.brief import starter_brief
+    from world.candidate_promise import PROMISE_FILE, promise_record, saved_metrics
+    from world.metrics import evaluate_brief_contract
+
+    folder = atlas_page.server.world_dir
+    brief = starter_brief('rifted')
+    brief['thesis'] = 'The Old Empire calls its drowned heart the Rift.'
+    measured = saved_metrics(str(folder))
+    assert measured is not None
+    contract = evaluate_brief_contract(brief, measured)
+    record = promise_record({'seed': 60613, 'contract': contract}, seed=60613,
+                            build_inputs_hash='test-browser-fixture')
+    paths = [folder / 'world_brief.json', folder / PROMISE_FILE]
+    previous = {path: path.read_bytes() if path.exists() else None for path in paths}
+    try:
+        paths[0].write_text(json.dumps(brief))
+        paths[1].write_text(json.dumps(record))
+        digests = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in paths}
+        atlas_page.open_fixture_world()
+        panel = atlas_page.open_world_panel()
+        chosen = panel.locator('.saved-story-checks li').filter(has_text='Chosen card:')
+        expect(chosen).to_contain_text('1 left for you to judge: Rift valleys and flooded grabens.')
+        expect(chosen).to_have_class('review')
+        warning = panel.evaluate('''el => {
+            const probe = document.createElement('span');
+            probe.style.color = 'var(--warning)'; el.appendChild(probe);
+            const color = getComputedStyle(probe).color; probe.remove(); return color;
+        }''')
+        expect(chosen).to_have_css('color', warning)
+        expect(panel).to_contain_text(brief['thesis'])
+        expect(panel).to_contain_text('Land in a dominant continent')
+        assert 'The continent the rift tears through' not in panel.inner_text()
+        assert {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in paths} == digests
+        capture = os.environ.get('CARTOVOX_CREATE_SHAPE_SHOTS')
+        if capture:
+            out = Path(capture);out.mkdir(parents=True, exist_ok=True)
+            page = atlas_page.page
+            page.screenshot(path=str(out / (atlas_page.viewport['name'] + '-saved-review.png')))
+            (out / (atlas_page.viewport['name'] + '-saved-client.json')).write_text(json.dumps({
+                'contract': contract, 'record': record, 'panel_text': panel.inner_text(),
+                'author_sha256_before': digests,
+                'author_sha256_after': {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in paths}},
+                indent=2) + '\n')
+    finally:
+        for path, content in previous.items():
+            if content is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.write_bytes(content)

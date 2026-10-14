@@ -389,7 +389,7 @@
           <span class="eyebrow">${world.active_revision ? `Active ${escapeHtml(world.active_revision)}` : 'Active world'}</span>
           <h2>${escapeHtml(world.name || `World #${world.seed}`)}</h2>
           <p>${escapeHtml(thesis || 'No description of this world yet. Add a few sentences in Create to guide future variations.')}</p>
-          ${(world.story_checks || []).length ? `<ul class="saved-story-checks">${renderPromise(world.candidate_promise)}${world.story_checks.map(check => {
+          ${(world.story_checks || []).length || world.candidate_promise?.review_checks?.length ? `<ul class="saved-story-checks">${renderPromise(world.candidate_promise)}${(world.story_checks || []).map(check => {
             // The card this world was chosen from, where it answered otherwise.
             const card = (world.candidate_promise?.checks || []).find(row => row.id && row.id === check.id);
             const measured = check.actual || savedCount(check);
@@ -403,6 +403,11 @@
               ${label}${escapeHtml(measured)}; wanted ${escapeHtml(check.target)}.${
               card?.changed ? ` On the card: ${escapeHtml(card.on_card)}.` : ''}</li>`;
           }).join('')}</ul>` : ''}
+          ${(preview.contract?.checks || []).some(check => check.scored === false)
+            ? `<ul class="preview-story-checks">${preview.contract.checks
+                .filter(check => check.scored === false).map(check =>
+                  `<li><strong>Left to you:</strong> ${escapeHtml(check.label)}. ${escapeHtml(check.unmeasured || check.target)}</li>`)
+                .join('')}</ul>` : ''}
           <ul class="dashboard-facts">${facts.slice(0, 3).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
           ${renderVersionUpdate(versionUpdate)}
           ${state.activeWorldId ? '<section id="world-meaning" class="world-meaning" aria-labelledby="world-meaning-title" hidden></section>' : ''}
@@ -457,12 +462,18 @@
       function renderPromise(promise) {
         const rows = (promise?.checks || []).filter(row =>
           row.card_passed && row.saved_passed !== null && row.saved_passed !== undefined);
-        if (!rows.length) return '';
+        const reviews = promise?.review_checks || [];
+        if (!rows.length && !reviews.length) return '';
         const held = rows.filter(row => row.held).length;
         const inputs = promise.inputs_match ? ''
           : ' It was built from different settings than the card.';
-        return `<li class="${held === rows.length ? 'pass' : 'miss'}"><strong>Chosen card:</strong>
-          ${held} of ${rows.length} of its promises held in the saved world.${inputs}</li>`;
+        const measured = rows.length
+          ? `${held} of ${rows.length} of its measured promises held in the saved world.` : '';
+        const review = reviews.length
+          ? ` ${reviews.length} left for you to judge: ${reviews.map(row => escapeHtml(row.label)).join(', ')}.` : '';
+        const tone = held !== rows.length ? 'miss' : reviews.length ? 'review' : 'pass';
+        return `<li class="${tone}"><strong>Chosen card:</strong>
+          ${measured}${inputs}${review}</li>`;
       }
 
       /* Update to this version (world/version_update.py): the offer on a

@@ -189,7 +189,7 @@ def post_preview(body: Body, _params: Mapping[str, str],
             normalised, preview["metrics"], inputs["planet_profile"],
             effective_config=compose(normalised, inputs["planet_profile"], inputs["overrides"])["config"])
         preview["story_affordances"] = story_affordances(
-            preview["metrics"], preset, normalised.get("avoid"))
+            preview["metrics"], preset, normalised.get("avoid"), planet_profile=inputs["planet_profile"])
         preview["brief_messages"] = validate_brief(brief)
     else:
         # No brief: the land shape, the planet, then the Advanced changes,

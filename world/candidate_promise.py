@@ -292,9 +292,11 @@ def promise_report(record: Optional[Mapping[str, Any]],
         return None
     # A card check and its saved answer share the check's stable id.
     by_id = {check.get("id"): check for check in checks or [] if check.get("id")}
-    rows = []
+    rows, review_checks = [], []
     for card in (record.get("contract") or {}).get("checks") or []:
         if card.get("scored") is False:
+            review_checks.append({key: card.get(key) for key in
+                                  ("id", "label", "target", "unmeasured")})
             continue
         answer = by_id.get(card.get("id"))
         not_applicable = bool(answer and answer.get("not_applicable"))
@@ -317,6 +319,8 @@ def promise_report(record: Optional[Mapping[str, Any]],
         "resolution": record.get("resolution"),
         "inputs_match": bool(record.get("inputs_match")),
         "checks": rows,
+        "review_checks": review_checks,
+        "review_required_count": len(review_checks),
         "held": sum(1 for row in rows if row["held"]),
         "promised": sum(1 for row in rows if row["card_passed"] and not row["not_applicable"]),
         "not_applicable": sum(1 for row in rows if row["not_applicable"]),

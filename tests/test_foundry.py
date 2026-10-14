@@ -139,7 +139,7 @@ class StudioQualityGuardTests(unittest.TestCase):
         # kept by the touched record, and the rest takes the new geography's
         # starter values. tests/test_world_brief_module.py runs it.
         self.assertIn("next.thesis = previous.thesis", switcher)
-        self.assertIn("['must_have', 'prefer', 'avoid', 'climate_zones']", switcher)
+        self.assertIn("['must_have', 'prefer', 'avoid', 'climate_zones', 'region_briefs']", switcher)
         self.assertIn("touched.forEach", switcher)
         # author_notes was never read by anything and is no longer a field.
         self.assertNotIn("author_notes", switcher)

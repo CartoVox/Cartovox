@@ -198,3 +198,69 @@ def test_a_world_with_no_ocean_keeps_its_promise_without_impossible_checks(tmp_p
     assert [(row["label"], row["held"], row["changed"]) for row in report["checks"]] == [
         ("high mountains", True, False)]
     assert (report["promised"], report["held"], report["changed"]) == (1, 1, 0)
+
+
+def test_rift_review_survives_wire_saved_record_json_and_read_only_comparison(tmp_path):
+    import hashlib
+    from world.candidate_promise import promise_report, read
+    from world.metrics import evaluate_brief_contract
+    from world.search import wire_candidate
+    from tests.test_create_shape_reports import geography
+    brief = starter_brief('rifted')
+    brief['thesis'] = 'The Old Empire calls its drowned heart the Rift.'
+    contract = evaluate_brief_contract(brief, geography(largest_land_share=.95,
+                                                       inland_sea_area_mkm2=8.))
+    wire = wire_candidate({'seed': 222, 'contract': contract})
+    record = promise_record(wire, seed=222, build_inputs_hash='h')
+    review = next(row for row in record['contract']['checks'] if not row['scored'])
+    assert review['unmeasured'] == next(row['unmeasured'] for row in contract['checks'] if not row['scored'])
+    folder = tmp_path / 'rift'
+    _saved_world(folder, promise=record)
+    (folder / 'world_brief.json').write_text(json.dumps(brief))
+    (folder / 'lore.json').write_text(json.dumps({'text': brief['thesis']}))
+    fingerprints = lambda: {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                            for p in folder.iterdir() if p.is_file()}
+    before = fingerprints()
+    loaded = read(str(folder))
+    checks = saved_checks(str(folder), brief, 2)
+    answer = promise_report(loaded, checks)
+    assert answer['review_required_count'] == 1
+    assert 'fully_evaluated' not in answer
+    assert answer['review_checks'] == [{key: review.get(key) for key in
+                                      ('id', 'label', 'target', 'unmeasured')}]
+    assert len(answer['checks']) == 2 and answer['promised'] == 2
+    assert not any(row['id'] == review['id'] for row in answer['checks'])
+    assert next(row for row in checks if row['metric'] == 'largest_land_share')['id'] == contract['checks'][0]['id']
+    assert fingerprints() == before
+    # The real portable project export carries the unchanged plain record.
+    from world.manifest import ensure_manifest, update_manifest
+    from world.project_backup import export_project_backup, import_project_backup
+    import zipfile
+    ensure_manifest(str(folder), world_id='rift', seed=222, name='Rift', project_status='completed')
+    update_manifest(str(folder), {'active_revision': 'r0001'})
+    archive_path = export_project_backup(str(folder))
+    with zipfile.ZipFile(archive_path) as archive:
+        assert archive.read('project/' + PROMISE_FILE) == (folder / PROMISE_FILE).read_bytes()
+    restored = tmp_path / 'restored'
+    restored.mkdir()
+    result = import_project_backup(archive_path, str(restored))
+    exported = read(str(restored / result['world_id']))
+    assert exported['contract']['checks'][-1]['unmeasured'] == review['unmeasured']
+
+
+def test_old_saved_cards_keep_numeric_pairing_without_a_fabricated_review_record(tmp_path):
+    from world.candidate_promise import promise_report
+    from world.metrics import evaluate_brief_contract
+    from tests.test_create_shape_reports import geography
+    brief = starter_brief('rifted')
+    contract = evaluate_brief_contract(brief, geography(largest_land_share=.95,
+                                                       inland_sea_area_mkm2=8.))
+    old = {**contract, 'checks': [row for row in contract['checks'] if row['scored']]}
+    old['checks'][0] = {**old['checks'][0], 'label': 'The continent the rift tears through'}
+    record = promise_record({'seed': 222, 'contract': old}, seed=222, build_inputs_hash='h')
+    folder = tmp_path / 'old'
+    _saved_world(folder, promise=record)
+    checks = saved_checks(str(folder), brief, 2)
+    answer = promise_report(record, checks)
+    assert answer['checks'][0]['saved'] is not None
+    assert answer['review_checks'] == []

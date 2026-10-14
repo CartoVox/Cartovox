@@ -5806,6 +5806,7 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .thesis-search-contract p { margin: var(--space-2) 0 0; }
 .saved-story-checks { padding-left: 18px; font-size: var(--text-base); }
 .saved-story-checks .miss { color: var(--danger); }
+.saved-story-checks .review { color: var(--warning); }
 .thesis-reading-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) 10px; }
 .thesis-reading-head strong { color: var(--ink); font-size: var(--text-sm); }
 .thesis-reading-head .text-btn { padding: 0; }

@@ -124,7 +124,7 @@ def test_a_world_built_from_a_card_says_which_of_its_promises_held():
       process.stdout.write(JSON.stringify({html:dashboard.innerHTML}));
     """)
     html = result['html']
-    assert 'Chosen card:' in html and '1 of 2 of its promises held' in html
+    assert 'Chosen card:' in html and '1 of 2 of its measured promises held' in html
     assert ('three continents — 2 major continents; wanted exactly 3 major continents.'
             ' On the card: 3 major continents.') in html
     assert 'No overwhelming landmass — 51%; wanted ≤ 82%.</li>' in html
@@ -339,3 +339,37 @@ def test_an_updated_world_and_its_kept_copy_point_at_each_other():
     gone = _findings_for(json.dumps({"version_update": {"last": {
         "from_label": "Delta V4", "to_label": "Delta V6", "kept_present": False}}}))
     assert "world-version-update" not in gone
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize('measured', [False, True])
+def test_rift_review_is_separate_from_measured_saved_promises(measured):
+    result = _run("""
+      const controller=worldDashboard.create({document,state:{activeWorldId:'world_1'},escapeHtml});
+      controller.init();controller.render({name:'A world',brief:{thesis:'The Old Empire calls this the Rift.'},
+        manifest:{},summary:{},preview:{},stats:{},candidate_promise:{inputs_match:true,
+          checks:MEASURED ? [{id:'m',card_passed:true,saved_passed:true,held:true}] : [],
+          review_checks:[{label:'Rift valleys and flooded grabens <author>',
+            unmeasured:'Current geometry checks do not observe rifts.'}]}});
+      process.stdout.write(JSON.stringify({html:dashboard.innerHTML}));
+    """.replace('MEASURED', json.dumps(measured)))
+    assert '1 left for you to judge: Rift valleys and flooded grabens &lt;author&gt;.' in result['html']
+    assert ('1 of 1 of its measured promises held' in result['html']) is measured
+    assert '<li class="review"><strong>Chosen card:</strong>' in result['html']
+    assert 'The Old Empire calls this the Rift.' in result['html']
+
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_sharper_preview_discloses_the_current_unmeasured_shape_boundary():
+    result = _run("""
+      const controller=worldDashboard.create({document,state:{activeWorldId:null},escapeHtml});
+      controller.init();controller.render({name:'Candidate',manifest:{},summary:{},stats:{},
+        preview:{contract:{checks:[{label:'Rift valleys and flooded grabens',scored:false,
+          unmeasured:'Current geometry checks do not observe rifts.'}]},
+          story_affordances:['In the chosen ice-age scenario, ice could divide the land.']}});
+      process.stdout.write(JSON.stringify({html:dashboard.innerHTML}));
+    """)
+    assert 'Left to you:' in result['html'] and 'Current geometry checks do not observe rifts.' in result['html']
+    assert 'chosen ice-age scenario' in result['html']
+    assert 'Saved-world mismatch' not in result['html']

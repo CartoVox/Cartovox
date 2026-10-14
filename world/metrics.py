@@ -393,7 +393,7 @@ _TOPOLOGY_ROWS = {
     # keep. What a card can promise is the one continent the preset welds for
     # the rift to open through, with seas inside it.
     "rifted": [
-        ("The continent the rift tears through", "largest_land_share", 100, 85, None, True, "%"),
+        ("Land in a dominant continent", "largest_land_share", 100, 85, None, True, "%"),
         ("Enclosed sea area", "inland_sea_area_mkm2", 1, 6, None, False, "M km²"),
     ],
     # 96%; archipelago and fjordland 21%, every other geography none. Sea
@@ -685,9 +685,21 @@ def _topology_checks(archetype: str, metrics: Any = None,
         if authored_count and label in _SILHOUETTE_COUNT_CHECKS:
             continue
         identity = f"planet {profile}: {label}" if profile else f"{archetype}: {label}"
+        if archetype == "rifted" and not profile and metric == "largest_land_share":
+            # Keep saved cards paired with this measurement under its original id.
+            identity = "rifted: The continent the rift tears through"
         check = _new_check("topology", "must" if hard else "prefer", hard, label,
                            identity, metric=metric, low=low, high=high, unit=unit)
         checks.append(_measure(check, metrics, scale))
+    if archetype == "rifted" and no_ocean is None:
+        # These two geometry proxies also pass ordinary dominant continents.
+        # They cannot establish that the requested rift landforms are present.
+        checks.append(_new_check(
+            "unread", "prefer", False, "Rift valleys and flooded grabens",
+            "rifted: observed rift landforms", unmeasured=(
+                "The preview checks landmass dominance and enclosed water area, "
+                "not the rift valleys, escarpments or grabens themselves. "
+                "Review their geometry on the sharper preview or finished world.")))
     return checks
 
 
@@ -1115,8 +1127,14 @@ def _avoid_text(avoid_rules: Any) -> str:
 
 
 def story_affordances(metrics: Dict[str, Any], archetype: str = "balanced",
-                      avoid_rules: Any = None) -> List[str]:
-    """Describe measured geography as possibilities, not generated canon."""
+                      avoid_rules: Any = None, *,
+                      planet_profile: str | None = None) -> List[str]:
+    """Geographic possibilities and conditional planet scenarios, never canon.
+
+    A modern planet choice takes precedence over a legacy Ice age land preset.
+    The default Earth-like choice retains that preset's older scenario routing.
+    Neither a structural preview nor its land shares observes ice or its history.
+    """
     m = metrics
     avoid = _avoid_text(avoid_rules)
     avoid_islands = any(term in avoid for term in (
@@ -1127,17 +1145,19 @@ def story_affordances(metrics: Dict[str, Any], archetype: str = "balanced",
         "maritime", "naval", "seafaring", "sea trade", "ocean trade",
         "harbour", "harbor", "ports", "navigation"))
     items: List[str] = []
-    if archetype == "ice_age":
+    glaciated = (planet_profile == "glaciated" or
+                 (archetype == "ice_age" and planet_profile in (None, "earthlike")))
+    if glaciated:
         if m["high_latitude_land_share"] >= 0.14:
-            items.append("Ice sheets divide the north into refuges, migration corridors, and isolated peoples.")
+            items.append("In the chosen ice-age scenario, ice sheets could divide high-latitude land into refuges and migration corridors.")
         if m["coast_complexity"] >= 24 and not avoid_maritime:
-            items.append("Glacially cut coasts can become fjords, sheltered sea roads, and difficult overland frontiers.")
+            items.append("If ice carved these coasts in the chosen ice-age scenario, fjords could shelter sea roads and complicate overland travel.")
         if m["island_count"] >= 8 and not avoid_islands and not avoid_maritime:
-            items.append("Post-glacial islands preserve relict cultures and contested stepping-stone routes.")
+            items.append("If ice retreated in the chosen ice-age scenario, post-glacial islands could preserve relict cultures and contested stepping-stone routes.")
         if len(items) < 3:
-            items.append("Advancing and retreating ice can repeatedly displace settlement between cold margins and temperate refugia.")
+            items.append("In the chosen ice-age scenario, advancing or retreating ice could displace settlement toward temperate refugia.")
         if len(items) < 3:
-            items.append("Meltwater corridors can seed young lakes, outwash plains, and routes through the former ice front.")
+            items.append("If an ice front melted in the chosen ice-age scenario, meltwater corridors could seed young lakes, outwash plains, and travel routes.")
         return items[:3]
     if m["inland_sea_area_mkm2"] >= 3.0 and not avoid_maritime:
         items.append("An enclosed sea can bind rival shores into one trade theatre.")
@@ -1150,7 +1170,7 @@ def story_affordances(metrics: Dict[str, Any], archetype: str = "balanced",
     if m["coast_complexity"] >= 35 and not avoid_broken_coasts and not avoid_maritime:
         items.append("A broken coastline provides defensible harbours and many regional identities.")
     if m["polar_land_share"] >= 0.18:
-        items.append("Extensive high-latitude land offers a glaciated or seasonally isolated frontier.")
+        items.append("Extensive polar land can create remote frontiers; its ice and seasons depend on the planet.")
     if m["tropical_land_share"] >= 0.38:
         items.append("A broad tropical belt can support ecological abundance and difficult interiors.")
     if not items:
