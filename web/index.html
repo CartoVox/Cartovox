@@ -1212,6 +1212,7 @@
                 <strong>Draw a world from scratch</strong>
                 <button type="button" class="btn btn-ghost btn-sm btn-block"
                         id="btn-draw-world">Open the blank canvas</button>
+                <button type="button" class="text-btn" data-open-drawing-drafts>Resume a drawing or draft</button>
               </div>
               <section id="import-workshop" class="import-workshop hidden" aria-label="Map interpretation" tabindex="-1"></section>
             </div>
@@ -6084,6 +6085,7 @@
               <a class="btn btn-ghost" href="/scene-studio.html"><svg class="icon" aria-hidden="true"><use href="#i-wc-territory"/></svg><span data-i18n="Scene maps and settlements">Scene maps and settlements</span></a>
               <button class="btn btn-ghost" type="button" id="library-open-tabletop" data-open-tabletop=""><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg><span>Tabletop</span></button>
               <button id="btn-open-gallery" type="button" class="btn btn-ghost"><svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg><span>Map gallery</span></button>
+              <button type="button" class="btn btn-ghost" data-open-drawing-drafts><svg class="icon" aria-hidden="true"><use href="#i-sculpt"/></svg><span>Drawings &amp; drafts</span></button>
               <button id="btn-import-project" type="button" class="btn btn-ghost"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Import project backup</span></button>
               <input id="project-backup-file" class="hidden" type="file" accept=".cartovox,.zip,application/zip">
             </div>
@@ -6958,6 +6960,29 @@
     </div>
 
     <!-- Blank canvas: an empty ocean the author raises land out of. -->
+    <div id="drawing-drafts-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="drawing-drafts-title">
+      <div class="modal-content">
+        <header class="modal-head"><h2 id="drawing-drafts-title">Drawings &amp; drafts</h2>
+          <button type="button" id="drawing-drafts-close" class="close-modal" aria-label="Close drawings and drafts">&times;</button>
+        </header>
+        <p class="side-note">Drawing drafts save automatically on this computer. Save drawing also keeps an editable copy here; downloaded files are separate.</p>
+        <p id="drawing-drafts-status" class="side-note" role="status" aria-live="polite"></p>
+        <div id="drawing-drafts-list" class="drawing-drafts-list"></div>
+        <div class="drawing-draft-actions">
+          <label>Drawing name <input id="drawing-draft-name" type="text" maxlength="200" placeholder="Untitled drawing"></label>
+          <button type="button" id="drawing-draft-save" class="btn btn-secondary btn-sm">Save a copy in app</button>
+          <button type="button" id="drawing-draft-new" class="btn btn-ghost btn-sm">New drawing</button>
+        </div>
+        <div class="drawing-draft-actions">
+          <button type="button" id="drawing-draft-backup" class="btn btn-ghost btn-sm">Download editable draft backup</button>
+          <button type="button" id="drawing-open-image" class="btn btn-ghost btn-sm">Open drawing file</button>
+          <label class="btn btn-ghost btn-sm" for="drawing-draft-file">Open draft backup
+            <input type="file" id="drawing-draft-file" accept=".cartovox-drawing.json,application/json" hidden>
+          </label>
+          <button type="button" id="drawing-open-tracing" class="text-btn" data-open-tracing-drafts>Open tracing drafts</button>
+        </div>
+      </div>
+    </div>
     <div id="world-canvas" class="modal world-canvas hidden" role="dialog" aria-modal="true" data-modal-escape="own"
          aria-labelledby="world-canvas-title">
       <div class="modal-content world-canvas-content wc-desk">
@@ -6966,6 +6991,7 @@
             <span class="eyebrow">Blank canvas · before any simulation</span>
             <h2 id="world-canvas-title">Draw your world</h2>
           </div>
+          <button type="button" class="text-btn" data-open-drawing-drafts>Saved drawings</button>
           <button type="button" class="close-modal" id="world-canvas-close-head" data-panel-close aria-label="Close canvas">&times;</button>
         </div>
         <div class="wc-body">
@@ -7217,13 +7243,18 @@
               <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-label-cancel" data-i18n="Cancel">Cancel</button>
             </div>
           </form>
+          <div id="world-canvas-export-message" class="world-canvas-export-message" role="alert" hidden>
+            <span id="world-canvas-export-text"></span>
+            <button type="button" id="world-canvas-save-png" class="btn btn-secondary btn-sm">Save Heightmap PNG</button>
+          </div>
         </div>
         <div class="modal-foot world-canvas-foot">
           <p id="world-canvas-hint" class="side-note"></p>
           <p id="world-canvas-status" class="world-canvas-status"></p>
+          <p id="world-canvas-save-status" class="side-note" role="status" aria-live="polite"></p>
           <p id="world-canvas-readout" class="world-canvas-readout" aria-live="off"></p>
           <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-check" aria-expanded="false" aria-controls="world-canvas-checks" title="Find rivers that run uphill and other unlikely geography">Geography</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-open" title="Reopen a drawing saved from this canvas">Open drawing</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-open" title="Resume a saved drawing or draft, or open a drawing file">Drawings &amp; drafts</button>
           <input type="file" id="world-canvas-file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Choose a saved drawing">
           <select id="world-canvas-save-format" aria-label="Save drawing format">
             <option value="png">Heightmap PNG</option><option value="geojson">Outlines GeoJSON</option>
@@ -8037,6 +8068,7 @@
   <script src="world-canvas-vectors.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="world-canvas-paint.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="world-canvas-draft-codec.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas-drafts.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="world-canvas-surface.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="world-canvas-history.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="world-canvas-drawing.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>

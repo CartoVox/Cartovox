@@ -40,6 +40,8 @@
           tracing: window.AtlasImportViewer,
           AbortController: window.AbortController,
           storage: localStorage,
+          durableDrafts: true,
+          notifySaveFailure: message => actions.announceInteraction('failed', 'Drawing draft not saved', message),
           Image: window.Image,
           FileReader: window.FileReader,
           requestAnimationFrame: callback => window.requestAnimationFrame(callback),

@@ -101,6 +101,87 @@ def test_clearing_kept_history_clears_open_canvas_and_releases_its_subscription(
                       'disposed': 0, 'reopened': 1}
 
 
+def test_disk_autosave_survives_browser_quota_failure_and_keeps_exact_heights():
+    result = _run("""
+      const calls=[];const saves=new Map();
+      const controller=canvasModule.create({...base,durableDrafts:true,
+        storage:{...storage,setItem(){throw Error('quota exceeded');}},
+        window:{...base.window,crypto:require('node:crypto').webcrypto},
+        fetch:async(url,options)=>{const b=JSON.parse(options.body);calls.push(b.action);
+          if(b.action==='list')return {ok:true,json:async()=>({drafts:[]})};
+          saves.set(b.id,b);return {ok:true,json:async()=>({revision:b.revision+1})};}});
+      controller.open();await new Promise(resolve=>setTimeout(resolve,0));
+      controller.state.field[7]=0.612345;controller.state.strokes=1;
+      controller.state.activeOutline={points:[[1,2],[3,4]]};
+      const ok=await controller.flushDraft();
+      const draft=JSON.parse([...saves.values()].at(-1).text);
+      const reopened=canvasModule.deserializeDraft(JSON.stringify(draft));
+      process.stdout.write(JSON.stringify({ok,pending:reopened.pending,
+        height:reopened.field[7],expected:controller.state.field[7],calls,
+        status:node('world-canvas-save-status').textContent,local:stored.has(canvasModule.DRAFT_KEY)}));
+    """)
+    assert result['ok'] and result['height'] == result['expected']
+    assert result['pending']['activeOutline']['points'] == [[1, 2], [3, 4]]
+    assert result['calls'].count('save') == 1 and not result['local']
+    assert 'Draft saved' in result['status']
+
+
+def test_mesh_export_failure_offers_png_without_attempting_a_download():
+    result = _run("""
+      let downloads=0;
+      const controller=canvasModule.create({...base,download:()=>downloads++,
+        fetch:async()=>({ok:false,json:async()=>({error:'That mesh would exceed 2,200,000 triangles'})})});
+      controller.open();node('world-canvas-save-format').value='stl';
+      const ok=await controller.download();
+      process.stdout.write(JSON.stringify({ok,downloads,text:node('world-canvas-export-text').textContent,
+        hidden:node('world-canvas-export-message').hidden,draft:stored.has(canvasModule.DRAFT_KEY)}));
+    """)
+    assert result['ok'] is False and result['downloads'] == 0 and result['hidden'] is False
+    assert 'file was not saved' in result['text'] and 'Heightmap PNG' in result['text']
+    assert result['draft']
+
+
+@pytest.mark.parametrize('edit_during_restore', [False, True])
+def test_a_stale_browser_cache_cannot_replace_newer_disk_progress(edit_during_restore):
+    result = _run("""
+      const records=new Map();let quota=false;
+      const cache={...storage,setItem(key,text){
+        if(quota && key===canvasModule.DRAFT_KEY)throw Error('quota');storage.setItem(key,text);}};
+      const setup={...base,storage:cache,durableDrafts:true,
+        window:{...base.window,crypto:require('node:crypto').webcrypto},
+        fetch:async(url,options)=>{
+          const b=JSON.parse(options.body);let value;
+          if(b.action==='list')value={drafts:[...records.values()]};
+          if(b.action==='read')value={draft:records.get(b.id)};
+          if(b.action==='save'){
+            const held=records.get(b.id);
+            if((held?.revision||0)!==b.revision)return {ok:false,status:409,json:async()=>({error:'changed elsewhere'})};
+            const row={...b,revision:b.revision+1};records.set(b.id,row);value=row;
+          }
+          return {ok:true,json:async()=>value};}};
+      const first=canvasModule.create(setup);first.open();
+      await new Promise(resolve=>setTimeout(resolve,0));
+      first.state.field[3]=0.612345;first.state.strokes=1;await first.flushDraft();
+      const originalId=[...records.keys()][0];
+      quota=true;first.state.field[3]=0.712345;await first.flushDraft();
+      const expected=first.state.field[3];
+      const second=canvasModule.create(setup);second.open();
+      if(EDIT_DURING_RESTORE)second.state.field[3]=0.812345;
+      const foreground=second.state.field[3];await second.flushDraft();
+      const original=canvasModule.deserializeDraft(records.get(originalId).text);
+      const copies=[...records.values()].filter(row=>row.kind==='saved');
+      process.stdout.write(JSON.stringify({height:second.state.field[3],expected,foreground,
+        disk:original.field[3],copies:copies.map(row=>({name:row.name,height:canvasModule.deserializeDraft(row.text).field[3]}))}));
+    """.replace('EDIT_DURING_RESTORE', json.dumps(edit_during_restore)))
+    assert result['disk'] == result['expected']
+    if edit_during_restore:
+        assert result['height'] == result['foreground'] and result['height'] > result['disk']
+    else:
+        assert result['height'] == result['disk']
+        assert len(result['copies']) == 1 and result['copies'][0]['name'] == 'Recovered browser draft'
+        assert result['copies'][0]['height'] < result['disk']
+
+
 def test_the_land_brush_raises_ocean_to_lowland_and_wraps_across_the_seam():
     result = _run("""
       const m=canvasModule;const w=64,h=32;const field=m.createField(w,h);

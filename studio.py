@@ -877,7 +877,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         if path == "/api/project-backup/import":
             return self._receive_project_backup(content_len)
         json_limit = MAX_SETTLEMENT_JSON_BODY_BYTES if path == "/api/scenes" else MAX_JSON_BODY_BYTES
-        if path == "/api/tracing-drafts":
+        if path in {"/api/tracing-drafts", "/api/drawing-drafts"}:
             json_limit = MAX_TRACING_DRAFT_BODY_BYTES
         if path in {"/api/world-canvas/detect-outline", "/api/world-canvas/export"}:
             json_limit = MAX_OUTLINE_JSON_BODY_BYTES

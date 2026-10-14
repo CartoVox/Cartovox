@@ -298,6 +298,10 @@ def post_world_canvas_export(body: Body, _params: Mapping[str, str],
             data = mesh_bytes(elevation, kind, str(body.get("detail") or "full"))
             mime = "model/stl" if kind == "stl" else "text/plain"
     except (OSError, ValueError, binascii.Error) as exc:
+        if kind in {"stl", "obj"} and "mesh would exceed" in str(exc).lower():
+            return JsonResponse({"error": "The drawing file was not saved: " + str(exc)
+                                 + " Choose Heightmap PNG beside Save drawing to save your terrain without a 3D mesh.",
+                                 "code": "drawing_mesh_limit"}, 400)
         return JsonResponse({"error": str(exc)}, 400)
     return JsonResponse({"name": f"drawn-world.{kind}",
                          "data_url": f"data:{mime};base64," + base64.b64encode(data).decode("ascii")})
@@ -433,6 +437,20 @@ def post_tracing_drafts(body: Body, _params: Mapping[str, str], _context: Contex
         return JsonResponse({"error": str(exc)}, 400)
     except OSError:
         return JsonResponse({"error": "Could not save or read the tracing draft. Check free space and folder access; your open trace is still available to save as a file."}, 500)
+
+
+def post_drawing_drafts(body: Body, _params: Mapping[str, str], _context: Context) -> JsonResponse:
+    from world.drawing_drafts import DraftConflict, drawing_action
+    try:
+        return JsonResponse(drawing_action(body))
+    except DraftConflict as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except FileNotFoundError:
+        return JsonResponse({"error": "That drawing is no longer available"}, 404)
+    except (ValueError, KeyError, TypeError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    except OSError:
+        return JsonResponse({"error": "Drawing not saved on disk. Check free space and folder access. Keep the canvas open and save a drawing file or draft backup."}, 500)
 
 
 def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
@@ -718,6 +736,7 @@ ACTION_ROUTES = (
     _exact("/api/import-workshop/labels", post_import_workshop_labels),
     _exact("/api/import-workshop/mosaic", post_import_workshop_mosaic),
     _exact("/api/tracing-drafts", post_tracing_drafts),
+    _exact("/api/drawing-drafts", post_drawing_drafts),
     _exact("/api/world-canvas/export", post_world_canvas_export),
     _exact("/api/world-canvas/detect-outline", post_outline_detect),
     _exact("/api/vtt-export", post_vtt_export),

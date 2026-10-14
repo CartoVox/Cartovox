@@ -9838,6 +9838,12 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .wc-brush.is-paint .wc-paint-only { display: inline-flex; }
 .world-canvas-keep-coast { align-items: center; gap: var(--space-1); font-size: var(--text-xs); color: var(--ink-2); white-space: nowrap; }
 .wc-brush select { max-width: 9.5rem; }
+.drawing-drafts-list { display: grid; gap: var(--space-2); max-height: 40vh; overflow-y: auto; }
+.drawing-draft-actions { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.drawing-draft-actions > label:not(.btn) { display: grid; gap: var(--space-1); flex: 1 1 180px; }
+#drawing-drafts-modal { z-index: 410; }
+#drawing-drafts-modal .modal-content { width: min(720px, 100%); max-width: 100%; }
+#world-canvas-save-status { margin: 0; font-size: var(--text-xs); min-height: 2.6em; }
 .world-canvas-foot { min-height: 30px; padding: var(--space-1) var(--space-3); gap: var(--space-2) var(--space-4); border-top: 1px solid var(--line); background: var(--bg-panel); font-size: var(--text-xs); }
 .wc-desk .world-canvas-foot .side-note { flex: 1 1 320px; font-size: var(--text-xs); color: var(--ink-2); }
 .wc-tool-swatch { display: inline-block; width: 10px; height: 10px; margin-right: var(--space-1); border-radius: 2px; vertical-align: -1px; border: 1px solid rgba(0,0,0,.35); }

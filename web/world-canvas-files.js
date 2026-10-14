@@ -16,6 +16,8 @@
       ? require('./world-canvas-paint.js') : globalThis.AtlasWorldCanvasPaint;
     const { canvasToGeo } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-math.js') : globalThis.AtlasWorldCanvasMath;
+    const {fromBase64} = typeof module !== 'undefined' && module.exports
+      ? require('./world-canvas-draft-codec.js') : globalThis.AtlasWorldCanvasDraftCodec;
     function create(environment) {
       const {
         FileReaderClass, ImageClass, actions, context, createCanvas, doc, node, onApply, session,
@@ -40,6 +42,7 @@
             actions.setGroup('reference');
             session.coastline?.setReference(String(reader.result || ''));
             actions.requestDraw();
+            actions.scheduleDraft();
           };
           image.src = String(reader.result || '');
         };
@@ -147,9 +150,13 @@
 
       async function download() {
         if (state.hd) actions.leaveHd();
+        actions.saveDraft();
+        const editableText = actions.draftText(true);
         let result = drawingResult();
         if (!result.data_url) return false;
         const format = node('world-canvas-save-format')?.value || 'png';
+        const message = node('world-canvas-export-message');
+        if (message) message.hidden = true;
         if (format !== 'png') {
           const button = node('world-canvas-download');
           try {
@@ -165,23 +172,44 @@
             }, { control: button, working: 'Saving…',
               notice: { title: 'Still saving the drawing',
                 detail: `The ${format.toUpperCase()} is being built from the drawing on the server.` } });
-            if (!response.ok) throw new Error(data.error || 'Could not save this drawing.');
+            if (!response.ok || data.error || !data.data_url) throw new Error(data.error || 'Could not save this drawing.');
             result = data;
           } catch (error) {
-            const status = node('world-canvas-status');
-            if (status) status.textContent = error.message;
+            const limited = /mesh.*exceed|triangle.*limit/i.test(error.message);
+            const text = limited
+              ? 'The drawing file was not saved: the 3D mesh is too large. Choose Heightmap PNG beside Save drawing, then save again.'
+              : `The drawing file was not saved: ${error.message}. Choose Heightmap PNG to save a terrain copy.`;
+            const status = node('world-canvas-export-text');
+            if (status) status.textContent = text;
+            if (message) message.hidden = false;
             return false;
           }
         }
+        // The app keeps an editable copy separately from the downloaded PNG
+        // or mesh. A failed disk save still permits export as a recovery path.
+        await actions.saveDrawingCopy?.(null, editableText);
         if (typeof context.download === 'function') {
-          context.download(result.name, result.data_url);
+          await context.download(result.name, result.data_url);
           return true;
         }
         const link = doc.createElement?.('a');
         if (!link) return false;
-        link.href = result.data_url;
+        // Large STL/OBJ data URLs can fail to start a native WebView download.
+        // A Blob URL uses the same download path as the app's other exports.
+        let href = result.data_url;
+        if (win.Blob && win.URL?.createObjectURL) {
+          const [header, encoded] = result.data_url.split(',');
+          const mime = header.slice(5).split(';')[0];
+          href = win.URL.createObjectURL(new win.Blob([fromBase64(encoded)], {type: mime}));
+        }
+        link.href = href;
         link.download = result.name;
+        link.hidden = true;
+        doc.body?.appendChild(link);
         link.click?.();
+        link.remove?.();
+        if (href !== result.data_url) environment.schedule(() => win.URL.revokeObjectURL(href), 60000);
+        actions.notice(`Download started: ${result.name}`);
         return true;
       }
 

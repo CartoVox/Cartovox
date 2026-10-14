@@ -444,6 +444,9 @@ celestialSettingsDomain = window.AtlasCelestialSettings.create({
 const importViewerDomain = workspaceAssets.defer('create', () => appActions.composeImportViewerDomain());
 
 const worldCanvasDomain = workspaceAssets.defer('create', () => appActions.composeWorldCanvasDomain());
+document.querySelectorAll('[data-open-drawing-drafts]').forEach(button => {
+  button.addEventListener('click', () => worldCanvasDomain.openLibrary());
+});
 
 const importWorkshopDomain = appActions.composeImportWorkshopDomain();
 

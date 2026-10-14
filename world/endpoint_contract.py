@@ -201,6 +201,7 @@ SERVICE_OWNER_RULES = (
     ("/render-studio", "world.render_studio"),
     ("/tester-report", "world.tester_report"),
     ("/tracing-drafts", "world.tracing_drafts"),
+    ("/drawing-drafts", "world.drawing_drafts"),
     ("/import-workshop/labels", "world.map_text"),
     ("/import-workshop/mosaic", "world.import_mosaic"),
     ("/erosion-lab", "world.erosion_lab"),
@@ -464,7 +465,7 @@ def endpoint_contracts(studio_path: Path | None = None) -> list[dict[str, Any]]:
                     MAX_JSON_BODY_BYTES if accepts_body else 0)
         if method == "POST" and pattern == "/api/scenes":
             max_body = MAX_SETTLEMENT_JSON_BODY_BYTES
-        if pattern == "/api/tracing-drafts":
+        if pattern in {"/api/tracing-drafts", "/api/drawing-drafts"}:
             max_body = MAX_TRACING_DRAFT_BODY_BYTES
         if accepts_body and pattern in {"/api/world-canvas/detect-outline", "/api/world-canvas/export"}:
             max_body = MAX_OUTLINE_JSON_BODY_BYTES

@@ -19,7 +19,7 @@
     const DRAFT_KEY = 'cartovox.worldCanvasDraft';
 
     function create(environment) {
-      const { actions, cancel, context, node, schedule, state, storage } = environment;
+      const { actions, cancel, context, node, schedule, session, state, storage } = environment;
 
 
       /* A history entry is the surface plus the starter seed it was built
@@ -238,11 +238,10 @@
 
       /* ---- drafts ------------------------------------------------------ */
 
-      function saveDraft() {
-        if (!storage?.setItem || !state.field) return false;
-        try {
+      function draftText(lossless = false) {
+        if (!state.field) return null;
           const whole = state.hd ? actions.foldCurrent() : state;
-          const text = serializeDraft(
+          return serializeDraft(
             whole.field, whole.width, whole.height, {
               strokes: state.strokes,
               tools: [...state.tools],
@@ -257,9 +256,26 @@
               ranges: whole.ranges,
               regions: state.regions,
               cover: state.cover,
+              lossless,
+              reference: state.trace?.src || null,
+              traceOpacity: state.traceOpacity,
+              detection: session.coastline?.snapshot?.() || null,
+              tool: state.tool,
+              pending: Object.fromEntries(['activeRiver', 'activeOutline', 'activeRealm',
+                'activeRoad', 'activeRange', 'activeRegion'].map(key => [key, whole[key] || null])),
             });
+      }
+
+      function saveDraft() {
+        if (!state.field) return false;
+        // The disk save is independent of the small browser cache. A full
+        // drawing can exceed localStorage's quota and still be kept on disk.
+        actions.durableChanged?.(draftText(true));
+        try {
+          if (!storage?.setItem) return false;
+          const text = draftText();
           storage.setItem(DRAFT_KEY, text);
-          keepHistory(text, whole);
+          keepHistory(text, state.hd ? actions.foldCurrent() : state);
           return true;
         } catch (_error) {
           return false;
@@ -276,20 +292,22 @@
       }
 
 
-      function restoreDraft() {
-        if (state.draftLoaded) return Boolean(state.field);
+      function restoreDraft(supplied) {
+        const explicit = typeof supplied === 'string';
+        if (!explicit && state.draftLoaded) return Boolean(state.field);
         state.draftLoaded = true;
-        if (!storage?.getItem) return false;
+        if (!explicit && !storage?.getItem) return false;
         let draft = null;
         let text = '';
         try {
-          text = storage.getItem(DRAFT_KEY) || '';
+          text = explicit ? supplied : storage.getItem(DRAFT_KEY) || '';
           draft = deserializeDraft(text);
         } catch (_error) {
           draft = null;
         }
         if (!draft) return false;
-        restoreKeptHistory(text);
+        if (explicit) { state.history = []; state.future = []; }
+        else restoreKeptHistory(text);
         state.width = draft.width;
         state.height = draft.height;
         state.field = draft.field;
@@ -306,6 +324,13 @@
         state.ranges = draft.ranges || [];
         state.regions = draft.regions || [];
         state.cover = draft.cover || null;
+        for (const key of ['activeRiver', 'activeOutline', 'activeRealm', 'activeRoad', 'activeRange', 'activeRegion']) {
+          state[key] = draft.pending?.[key] || null;
+        }
+        state.tool = draft.tool;
+        state.traceOpacity = draft.traceOpacity;
+        state.trace = null;
+        state.traceEdges = null;
         state.coverSurface = null;
         state.surface = null;
         state.surfaceImage = null;
@@ -329,6 +354,10 @@
         state.starterSeed = null;
         state.rivers = [];
         state.labels = [];
+        for (const key of ['outlines', 'realms', 'cities', 'roads', 'ranges', 'regions']) state[key] = [];
+        for (const key of ['activeOutline', 'activeRealm', 'activeRoad', 'activeRange', 'activeRegion',
+          'rangeLayer', 'regionMask', 'cover', 'coverShown', 'coverSurface', 'shown', 'trace', 'traceEdges']) state[key] = null;
+        if (state.hd) { state.width = state.hd.parent.width; state.height = state.hd.parent.height; state.hd = null; }
         state.selected = null;
         state.activeRiver = null;
         state.draftLoaded = false;
@@ -357,7 +386,7 @@
       return {
         cloneVectors, snapshot, restore, pushHistory, undo, redo, clear, scatterContinents,
         encodeKeptSteps, decodeKeptSteps, keepHistory, restoreKeptHistory, saveDraft,
-        scheduleDraft, restoreDraft, clearDraft, hasDraft, listenForHistoryClears,
+        draftText, scheduleDraft, restoreDraft, clearDraft, hasDraft, listenForHistoryClears,
       };
     }
     return { create, DRAFT_KEY };

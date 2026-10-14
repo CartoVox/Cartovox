@@ -253,6 +253,7 @@
             'This resets world shape, seed, Quick/atlas output choices, World Brief,',
             'Advanced changes, imported or drawn terrain, the realm roster, and applied',
             'tectonic intent. Saved worlds and named recipes are not deleted.',
+            'Saved drawing drafts remain in Drawings & drafts.',
             (count || hasImport || nationCount || hasTectonicIntent)
               ? ` Pending work found: ${count} Advanced change${count === 1 ? '' : 's'}`
                 + `${hasImport ? ', imported terrain' : ''}`
@@ -263,6 +264,8 @@
           confirmLabel: 'Reset Create inputs',
         });
         if (!confirmed) return false;
+
+        if (!await services.worldCanvasDomain.flushDraft()) return false;
 
         // The preset's schema and the planet's composition come back from the
         // server, so the button says so rather than sitting still under the
@@ -277,7 +280,7 @@
           services.nationBriefDomain.clear();
           services.tectonicDirectorDomain.clearAll();
           actions.clearTerrainImport();
-          services.worldCanvasDomain.clearDraft();
+          await services.worldCanvasDomain.clearDraft();
           actions.clearDomesticationIntent();
           forgetSettingsDraft();
           setRecipeStatus('All pending Create inputs returned to built-in defaults.');

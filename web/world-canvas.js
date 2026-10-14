@@ -43,6 +43,8 @@
       ? require('./world-canvas-terrain.js') : globalThis.AtlasWorldCanvasTerrain;
     const { deserializeDraft, serializeDraft } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-draft-codec.js') : globalThis.AtlasWorldCanvasDraftCodec;
+    const AtlasWorldCanvasDrafts = typeof module !== 'undefined' && module.exports
+      ? require('./world-canvas-drafts.js') : globalThis.AtlasWorldCanvasDrafts;
     const {
       buildRangeLayer, carveRiver, decimatePoints, normaliseCities, normaliseLabels,
       normaliseOutlines, normaliseRanges, normaliseRealms, normaliseRegions, normaliseRivers,
@@ -192,11 +194,12 @@
       Object.assign(actions, AtlasWorldCanvasPointer.create(environment));
       Object.assign(actions, AtlasWorldCanvasCommands.create(environment));
       Object.assign(actions, AtlasWorldCanvasLifecycle.create(environment));
+      Object.assign(actions, AtlasWorldCanvasDrafts.create(environment));
       session.coastline = context.coastlineDetection?.create({
         document: doc, Image: ImageClass, createCanvas, AbortController: context.AbortController,
         fetch: (...args) => context.fetch(...args),
         getSize: () => ({ width: state.width, height: state.height }),
-        isHd: () => Boolean(state.hd), redraw: actions.requestDraw,
+        isHd: () => Boolean(state.hd), redraw: () => { actions.requestDraw(); actions.scheduleDraft(); },
         applyMask: actions.applyDetectedCoastline,
         requestConfirmation: context.requestConfirmation,
       });
@@ -211,10 +214,13 @@
         undo: actions.undo,
         redo: actions.redo,
         clear: actions.clear,
-        clearDraft: actions.clearDraft,
+        clearDraft: () => actions.resetDrawingDraft ? actions.resetDrawingDraft() : actions.clearDraft(),
         hasDraft: actions.hasDraft,
         restoreDraft: actions.restoreDraft,
         saveDraft: actions.saveDraft,
+        draftText: actions.draftText,
+        flushDraft: actions.flushDraft,
+        openLibrary: actions.openDrawingLibrary,
         scatterContinents: actions.scatterContinents,
         setTool: actions.setTool, setGroup: actions.setGroup, setRadius: actions.setRadius,
         drawingResult: actions.drawingResult,

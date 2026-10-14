@@ -23,6 +23,8 @@ def test_reset_is_visible_outside_advanced_and_covers_every_pending_input():
       }})}));
       services.nationBriefDomain={payload:()=>({realms:[{id:'r1'}]}),clear:()=>calls.push(['nations'])};
       services.tectonicDirectorDomain={payload:()=>({id:'intent'}),clearAll:()=>calls.push(['intent'])};
+      services.worldCanvasDomain={flushDraft:async()=>{calls.push(['worldCanvasDomain','flushDraft']);return true;},
+        clearDraft:async()=>calls.push(['worldCanvasDomain','clearDraft'])};
       actions.requestConfirmation=options=>{prompts.push(options);return confirmed;};actions.trackWork=work=>work();
       const declined=await section.resetAllCreateInputs();const canceled=[...calls];
       confirmed=true;const reset=await section.resetAllCreateInputs();
@@ -31,6 +33,7 @@ def test_reset_is_visible_outside_advanced_and_covers_every_pending_input():
     assert result['declined'] is False and result['reset'] is True and result['canceled'] == []
     assert result['seed'] == '60613' and result['saved'] == [{'id': 'keep'}]
     assert result['calls'] == [
+        ['worldCanvasDomain', 'flushDraft'],
         ['createGenerationControlsDomain', 'resetPreferences'], ['syncPresetUI', 'balanced'],
         ['planetClassificationDomain', 'reset'], ['applyStarterBrief', 'balanced', True],
         ['advancedSettingsDomain', 'loadSettingsSchema', {'reset': True}], ['celestialSettingsDomain', 'syncFromState'],
@@ -66,6 +69,7 @@ def test_reset_clears_old_planet_before_brief_starter_and_advanced_baseline():
       services.planetClassificationDomain={reset:async()=>{profile='earthlike';}};
       services.nationBriefDomain={payload:()=>({realms:[]}),clear:()=>{}};
       services.tectonicDirectorDomain={payload:()=>null,clearAll:()=>{}};
+      services.worldCanvasDomain={flushDraft:async()=>true,clearDraft:async()=>true};
       actions.applyStarterBrief=()=>{result.briefCoasts=profile==='glaciated'?'fjorded':'auto';};
       services.advancedSettingsDomain={loadSettingsSchema:async()=>{
         result.baselineProfile=profile;result.baselineCoasts=result.briefCoasts;}};
@@ -73,3 +77,18 @@ def test_reset_clears_old_planet_before_brief_starter_and_advanced_baseline():
     """)
     assert result == {'briefCoasts': 'auto', 'baselineProfile': 'earthlike',
                       'baselineCoasts': 'auto'}
+
+
+def test_reset_does_not_discard_create_inputs_when_a_drawing_cannot_save():
+    result = run_app_section('create-settings', """
+      const calls=[];elements.headerSeedInput={value:'7'};
+      document.getElementById=()=>null;
+      actions.requestConfirmation=async()=>true;
+      actions.trackWork=()=>calls.push('reset began');
+      services.nationBriefDomain={payload:()=>({realms:[]})};
+      services.tectonicDirectorDomain={payload:()=>null};
+      services.worldCanvasDomain={flushDraft:async()=>false};
+      const reset=await section.resetAllCreateInputs();
+      return {reset,calls,seed:elements.headerSeedInput.value};
+    """)
+    assert result == {'reset': False, 'calls': [], 'seed': '7'}

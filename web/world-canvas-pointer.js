@@ -575,6 +575,9 @@
         }
         state.drag = null;
         actions.requestDraw();
+        if (['activeRiver', 'activeOutline', 'activeRealm', 'activeRoad', 'activeRange', 'activeRegion'].some(key => state[key])) {
+          actions.scheduleDraft();
+        }
       }
 
 

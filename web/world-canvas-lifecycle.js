@@ -20,12 +20,11 @@
         const modal = node('world-canvas');
         if (!modal) return false;
         init();
-        actions.restoreDraft();
+        const hadLocal = actions.restoreDraft();
         actions.ensureField();
         modal.classList.remove('hidden');
         state.open = true;
         state.drag = null;
-        state.activeRiver = null;
         state.selected = null;
         actions.closeLabelEditor();
         actions.rebuildSurface();
@@ -40,6 +39,7 @@
         actions.syncControls();
         actions.fit();
         node('world-canvas-stage')?.focus?.();
+        actions.recoverDrawing?.(hadLocal);
         return true;
       }
 
@@ -50,9 +50,8 @@
         state.open = false;
         state.drag = null;
         state.pointer = null;
-        state.activeRiver = null;
         actions.closeLabelEditor();
-        if (state.draftTimer) {
+        if (state.field) {
           cancel(state.draftTimer);
           state.draftTimer = null;
           actions.saveDraft();
@@ -115,16 +114,24 @@
             title: 'Return the whole canvas to open ocean?',
             description: `${kept.length ? `${kept.join(', ')} go` : 'Everything drawn goes'}. Undo brings the drawing back.`,
             confirmLabel: 'Clear the canvas',
-          }, actions.clear);
+          }, async () => {
+            if (actions.saveDrawingCopy && !await actions.saveDrawingCopy('Before clearing canvas')) return;
+            actions.clear();
+          });
         });
         listen(node('world-canvas-apply'), 'click', actions.apply);
         listen(node('world-canvas-download'), 'click', actions.download);
+        listen(node('world-canvas-save-png'), 'click', () => {
+          node('world-canvas-save-format').value = 'png';
+          actions.download();
+        });
         listen(node('world-canvas-starter'), 'click', () => {
           const raw = String(node('world-canvas-seed')?.value ?? '').trim();
           actions.scatterContinents(/^-?\d+$/.test(raw) ? Number(raw) : null);
         });
         listen(node('world-canvas-open'), 'click', () => {
-          node('world-canvas-file')?.click?.();
+          if (actions.openDrawingLibrary) actions.openDrawingLibrary();
+          else node('world-canvas-file')?.click?.();
         });
         listen(node('world-canvas-check'), 'click', () => actions.toggleGeography());
         listen(node('world-canvas-checks'), 'click', event => {

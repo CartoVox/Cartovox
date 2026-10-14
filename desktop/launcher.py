@@ -930,6 +930,7 @@ CLOSE_SAVE_WAIT_SECONDS = 10.0
 _AUTHOR_DOCUMENT_FLUSH = (
     "(async () => (await Promise.all(["
     "typeof tracingDraftsDomain === 'undefined' ? true : tracingDraftsDomain.flush(),"
+    "typeof worldCanvasDomain === 'undefined' ? true : worldCanvasDomain.flushDraft(),"
     "typeof renderStudioDomain === 'undefined' ? true : renderStudioDomain.flush(),"
     "typeof CartoVoxTabletopSession === 'undefined' ? true : CartoVoxTabletopSession.flush(),"
     "typeof embeddedPagesDomain === 'undefined' ? true : embeddedPagesDomain.flush()"

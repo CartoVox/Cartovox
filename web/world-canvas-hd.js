@@ -125,7 +125,10 @@
         const ranges = actions.cloneVectors(state.ranges).map(range => ({
           ...range, points: range.points.map(unmap),
           halfWidth: Math.max(4, Math.round(range.halfWidth / hd.factor * 100) / 100) }));
-        return { field, width: parent.width, height: parent.height, ...vectors, ranges };
+        const pending = Object.fromEntries(['activeRiver', 'activeOutline', 'activeRealm',
+          'activeRoad', 'activeRange', 'activeRegion'].map(key => [key, state[key]
+          ? {...state[key], points: state[key].points.map(unmap)} : null]));
+        return { field, width: parent.width, height: parent.height, ...vectors, ranges, ...pending };
       }
 
 

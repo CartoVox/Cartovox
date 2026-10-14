@@ -61,6 +61,13 @@
         cover: extra.cover && extra.cover.length === width * height
           && coverSummary(extra.cover).painted_share > 0 ? toBase64(extra.cover) : null,
         field: toBase64(quantize(field)),
+        ...(extra.lossless ? {field_float32: toBase64(new Uint8Array(
+          field.buffer, field.byteOffset, field.byteLength))} : {}),
+        pending: extra.pending || {},
+        tool: extra.tool || 'land',
+        reference: extra.lossless ? extra.reference || null : null,
+        trace_opacity: extra.traceOpacity ?? 0.5,
+        detection: extra.lossless ? extra.detection || null : null,
       });
     }
 
@@ -78,17 +85,32 @@
       const width = Number(draft.width);
       const height = Number(draft.height);
       if (!Number.isInteger(width) || !Number.isInteger(height)
-          || width < 16 || height < 8 || typeof draft.field !== 'string') {
+          || width < 16 || height < 8 || width > 3072 || height > 1536
+          || typeof draft.field !== 'string') {
         return null;
       }
       const bytes = fromBase64(draft.field);
       if (bytes.length !== width * height) return null;
       const field = new Float32Array(bytes.length);
       for (let i = 0; i < bytes.length; i += 1) field[i] = bytes[i] / 255;
+      if (typeof draft.field_float32 === 'string') {
+        const floats = fromBase64(draft.field_float32);
+        if (floats.length !== bytes.length * 4) return null;
+        const values = new Float32Array(floats.buffer.slice(floats.byteOffset, floats.byteOffset + floats.byteLength));
+        if (values.some(value => !Number.isFinite(value) || value < 0 || value > 1)) return null;
+        field.set(values);
+      }
       let cover = null;
       if (typeof draft.cover === 'string') {
         const coverBytes = fromBase64(draft.cover);
         if (coverBytes.length === width * height) cover = Uint8Array.from(coverBytes);
+      }
+      const pending = draft.pending || {};
+      if (typeof pending !== 'object' || Array.isArray(pending)) return null;
+      for (const shape of Object.values(pending)) {
+        if (shape === null) continue;
+        if (!Array.isArray(shape?.points) || !shape.points.length || shape.points.length > 4096
+            || shape.points.some(point => !Array.isArray(point) || point.length !== 2 || point.some(value => !Number.isFinite(value)))) return null;
       }
       return {
         realms: normaliseRealms(draft.realms, width, height),
@@ -110,7 +132,12 @@
         riversMode: draft.rivers_mode === 'generated' ? 'generated' : 'author',
         labels: normaliseLabels(draft.labels, width, height),
         outlines: normaliseOutlines(draft.outlines, width, height),
+        pending,
+        tool: TOOL_IDS.includes(draft.tool) || draft.tool === 'pan' ? draft.tool : 'land',
+        reference: typeof draft.reference === 'string' ? draft.reference : null,
+        traceOpacity: Number.isFinite(draft.trace_opacity) ? clampOpacity(draft.trace_opacity) : 0.5,
       };
     }
+    function clampOpacity(value) { return Math.min(1, Math.max(0, value)); }
     return { toBase64, fromBase64, serializeDraft, deserializeDraft };
 }));

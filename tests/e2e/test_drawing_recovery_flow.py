@@ -1,0 +1,98 @@
+"""Drawings are discoverable and recoverable independently of browser storage."""
+import json
+
+import pytest
+
+from tests.e2e.test_v082_flow import open_create
+
+pytestmark = pytest.mark.e2e
+
+
+def open_canvas(atlas_page):
+    page = open_create(atlas_page)
+    page.locator('.create-route-segment[data-create-segment="own"]').click()
+    page.locator('#btn-draw-world').click()
+    page.locator('#world-canvas').wait_for(state='visible')
+    return page
+
+
+def test_drawing_export_keeps_editable_copy_and_recovers_without_browser_cache(atlas_page, tmp_path):
+    page = open_canvas(atlas_page)
+    page.locator('#world-canvas-stage').click(position={'x': 110, 'y': 120})
+    # An unfinished coast is progress too: leave it open while saving.
+    page.locator('#world-canvas-tool-outline').click()
+    stage = page.locator('#world-canvas-stage')
+    stage.click(position={'x': 170, 'y': 100})
+    stage.click(position={'x': 200, 'y': 130})
+    page.evaluate('worldCanvasDomain.state.field[7] = 0.612345')
+    expected = page.evaluate('JSON.parse(worldCanvasDomain.draftText(true))')
+    assert len(expected['pending']['activeOutline']['points']) >= 2
+    page.locator('#world-canvas-save-format').select_option('png')
+    with page.expect_download() as pending:
+        page.locator('#world-canvas-download').click()
+    assert pending.value.suggested_filename == 'drawn-world.png'
+    pending.value.save_as(tmp_path / 'drawn-world.png')
+    assert (tmp_path / 'drawn-world.png').stat().st_size > 0
+    assert page.evaluate('worldCanvasDomain.flushDraft()')
+    page.locator('#world-canvas-close').click()
+    atlas_page.open_workspace('home', 'archive')
+    page.locator('#library-actions [data-open-drawing-drafts]').click()
+    page.locator('#drawing-drafts-list button').filter(has_text='Saved drawing').first.wait_for()
+    page.locator('#drawing-drafts-list button').filter(has_text='Draft').first.wait_for()
+    page.screenshot(path=str(tmp_path / 'drawing-shelf.png'))
+    page.locator('#drawing-drafts-close').click()
+    # Simulate a new WebView origin/cache: disk recovery must not need either key.
+    page.evaluate("localStorage.removeItem('cartovox.worldCanvasDraft'); localStorage.removeItem('cartovox.worldCanvasDraft.identity')")
+    atlas_page.reload()
+    page.locator('#library-actions [data-open-drawing-drafts]').click()
+    page.locator('#drawing-drafts-list button').filter(has_text='Saved drawing').first.click()
+    page.locator('#world-canvas').wait_for(state='visible')
+    actual = page.evaluate('JSON.parse(worldCanvasDomain.draftText(true))')
+    assert actual == expected
+    # Starting a second drawing does not overwrite either saved copy or draft.
+    page.locator('#world-canvas-open').click()
+    page.locator('#drawing-draft-new').click()
+    page.locator('#drawing-drafts-modal').wait_for(state='hidden')
+    assert page.evaluate('worldCanvasDomain.state.strokes') == 0
+    page.locator('#world-canvas-stage').click(position={'x': 95, 'y': 95})
+    assert page.evaluate('worldCanvasDomain.flushDraft()')
+    page.locator('#world-canvas-open').click()
+    page.wait_for_function("document.querySelectorAll('#drawing-drafts-list button').length >= 3")
+
+
+def test_stl_download_and_triangle_failure_offer_png_recovery(atlas_page, tmp_path):
+    page = open_canvas(atlas_page)
+    # A small terrain fixture keeps this download proof quick on every viewport.
+    page.evaluate("""() => {
+      const s = worldCanvasDomain.state;
+      s.width = 64; s.height = 32; s.field = new Float32Array(64 * 32).fill(.62);
+      s.surface = null; s.surfaceImage = null; s.shown = null; s.strokes = 1;
+      worldCanvasDomain.setTool('land');
+    }""")
+    page.locator('#world-canvas-save-format').select_option('stl')
+    with page.expect_download() as pending:
+        page.locator('#world-canvas-download').click()
+    assert pending.value.suggested_filename == 'drawn-world.stl'
+    pending.value.save_as(tmp_path / 'drawn-world.stl')
+    assert (tmp_path / 'drawn-world.stl').stat().st_size > 84
+    downloads = []
+    page.on('download', lambda download: downloads.append(download))
+    # Server-side limit behavior is covered by test_drawing_drafts. Here the
+    # refusal exercises the user's error panel without making a giant mesh.
+    page.route('**/api/world-canvas/export', lambda route: route.fulfill(
+        content_type='application/json', body=json.dumps(dict(error='That mesh would exceed 2,200,000 triangles.'))))
+    page.locator('#world-canvas-download').click()
+    message = page.locator('#world-canvas-export-message')
+    message.wait_for(state='visible')
+    assert 'file was not saved' in message.inner_text()
+    assert 'Heightmap PNG' in message.inner_text()
+    assert downloads == []
+    for selector in ('#world-canvas-save-png', '#world-canvas-download', '#world-canvas-apply'):
+        box = page.locator(selector).bounding_box()
+        assert box and box['y'] >= 0 and box['y'] + box['height'] <= atlas_page.viewport['height'], selector
+    page.screenshot(path=str(tmp_path / 'mesh-save-recovery.png'))
+    with page.expect_download() as recovery:
+        page.locator('#world-canvas-save-png').click()
+    assert recovery.value.suggested_filename == 'drawn-world.png'
+    message.wait_for(state='hidden')
+    assert page.evaluate('worldCanvasDomain.flushDraft()')
