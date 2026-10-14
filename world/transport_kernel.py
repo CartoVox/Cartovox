@@ -1,0 +1,203 @@
+"""Optional compiled transport kernel, with the NumPy reference as the fallback.
+
+The Full-resolution climate stage spends most of its wall clock in one operator
+(`world/moisture_transport.py`, `projected_sampler` -> `apply`): explicit
+substeps of a conservative gather/scatter whose NumPy form holds the
+interpreter lock, so the season workers take turns. The compiled kernel below
+performs the same arithmetic with the carrier's incoming edges grouped by
+receiver, which turns each cell's bin into one sequential run. It reproduces
+the NumPy reference **bit for bit** (tests/test_moisture_native_kernel.py) and
+releases the interpreter lock, so an ordinary run keeps its numbers and gains
+the machine's cores.
+
+Absence is never an error. A source checkout without the compiled library, a
+platform the library was not built for, a grid below the covered size, or any
+failure inside it falls back to the unchanged NumPy path. The environment
+override exists for measurement and support:
+
+    ATLAS_TRANSPORT=0        force the NumPy reference path
+    ATLAS_TRANSPORT=1        use the kernel wherever it applies (default)
+    ATLAS_TRANSPORT_LIBRARY  load this library instead of the bundled one
+"""
+
+from __future__ import annotations
+
+import ctypes
+import os
+import sys
+import threading
+from pathlib import Path
+from typing import Any, Optional
+
+import numpy as np
+
+ENV = "ATLAS_TRANSPORT"
+LIBRARY_ENV = "ATLAS_TRANSPORT_LIBRARY"
+
+#: Below this many carrier cells the kernel's call overhead is not worth it,
+#: so previews and small test fixtures stay on the reference path.
+MIN_CELLS = 200_000
+
+_NAMES = {"darwin": "libcartovox_transport.dylib",
+          "win32": "cartovox_transport.dll"}
+_DEFAULT_NAME = "libcartovox_transport.so"
+
+_lock = threading.RLock()
+_library: Any = None
+_looked = False
+_reason = "not looked for yet"
+_path: Optional[str] = None
+
+
+def _cancelled_class() -> type:
+    """The run's cancellation, so it is never mistaken for a kernel failure."""
+    try:
+        from .jobs import GenerationCancelled
+    except Exception:  # noqa: BLE001 - jobs is not importable in every context
+        return type("_NeverCancelled", (BaseException,), {})
+    return GenerationCancelled
+
+
+_CANCELLED = _cancelled_class()
+
+
+def _library_name() -> str:
+    return _NAMES.get(sys.platform, _DEFAULT_NAME)
+
+
+def library_path() -> Path:
+    """Where the bundled kernel is expected, unless the override names one."""
+    override = os.environ.get(LIBRARY_ENV)
+    if override:
+        return Path(override)
+    from .paths import resource_path
+    return resource_path("native", "atlas_transport", _library_name())
+
+
+def _load() -> Any:
+    global _library, _looked, _reason, _path
+    with _lock:
+        if _looked:
+            return _library
+        _looked = True
+        path = library_path()
+        _path = str(path)
+        if not path.is_file():
+            _reason = "the compiled transport library is not present"
+            return None
+        try:
+            library = ctypes.CDLL(str(path))
+            long_p = np.ctypeslib.ndpointer(dtype=np.int64, flags="C_CONTIGUOUS")
+            double_p = np.ctypeslib.ndpointer(dtype=np.float64,
+                                              flags="C_CONTIGUOUS")
+            library.cvx_substep_by_receiver.restype = None
+            library.cvx_substep_by_receiver.argtypes = [
+                long_p, double_p, double_p, double_p, long_p,
+                double_p, double_p, ctypes.c_long,
+            ]
+            library.cvx_transport_parallel.restype = ctypes.c_int
+            library.cvx_transport_parallel.argtypes = []
+        except (OSError, AttributeError, ValueError, TypeError) as exc:
+            _reason = f"could not be loaded: {exc}"
+            return None
+        _library = library
+        _reason = "loaded"
+        return _library
+
+
+def _discard(reason: str) -> None:
+    """Stop using the kernel after a failure, without failing the run."""
+    global _library, _reason
+    with _lock:
+        _library = None
+        _reason = reason
+
+
+def enabled() -> bool:
+    """Whether this process may use the kernel at all."""
+    value = os.environ.get(ENV, "").strip().lower()
+    return value not in {"0", "false", "no", "off"}
+
+
+def available() -> bool:
+    return enabled() and _load() is not None
+
+
+def usable(cells: int) -> bool:
+    """Whether the kernel would be used for a carrier of ``cells`` cells now."""
+    return int(cells) >= MIN_CELLS and available()
+
+
+def status() -> dict[str, Any]:
+    """What the kernel is doing here, for provenance and support."""
+    if enabled():
+        _load()
+    return {"requested": enabled(), "available": _library is not None,
+            "usable": usable(MIN_CELLS) if _library is not None else False,
+            "precision": "float64, identical to the NumPy reference",
+            "minimum_cells": MIN_CELLS,
+            "environment_override": ENV in os.environ,
+            "path": _path, "reason": _reason}
+
+
+def receiver_groups(receiver: np.ndarray, donor: np.ndarray,
+                    volume: np.ndarray, cells: int
+                    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Order edges so every cell's incoming edges are one contiguous run.
+
+    ``starts[c]..starts[c+1]`` is then cell ``c``'s incoming range, which is
+    what makes the kernel's accumulation one sequential run per cell. A stable
+    sort keeps equal-receiver edges in their original relative order, so each
+    cell's sum is accumulated in exactly the order the reference's
+    ``np.bincount`` accumulates it.
+    """
+    order = np.argsort(receiver, kind="stable")
+    counts = np.bincount(receiver, minlength=int(cells))
+    starts = np.zeros(len(counts) + 1, dtype=np.int64)
+    np.cumsum(counts, out=starts[1:])
+    return (starts,
+            np.ascontiguousarray(donor[order]),
+            np.ascontiguousarray(volume[order]))
+
+
+def run_substeps(donor: np.ndarray, volume: np.ndarray, keep: np.ndarray,
+                 area: np.ndarray, starts: np.ndarray, q: np.ndarray,
+                 substeps: int, pace=None) -> Optional[np.ndarray]:
+    """Advance humidity by ``substeps`` of the conservative recurrence.
+
+    Returns the advanced humidity on the carrier grid, or ``None`` when the
+    caller must use its own NumPy path. ``q`` is never modified.
+
+    ``pace``, if given, is called with a 0..1 fraction as the substeps land.
+    Its failures are swallowed: reporting must never be able to stop a solve.
+    """
+    if substeps < 1 or not usable(q.shape[0]):
+        return None
+    library = _load()
+    if library is None:
+        return None
+    try:
+        source = np.ascontiguousarray(q, dtype=np.float64).copy()
+        target = np.empty_like(source)
+    except (ValueError, MemoryError, TypeError):
+        return None
+    cells = source.shape[0]
+    try:
+        for step in range(int(substeps)):
+            library.cvx_substep_by_receiver(donor, volume, keep, area, starts,
+                                            source, target, cells)
+            source, target = target, source
+            if pace is not None:
+                # An author's cancellation travels out through `pace` and must
+                # keep travelling; only the caller's own reporting failures are
+                # its business to swallow.
+                pace((step + 1) / substeps)
+        return source
+    except _CANCELLED as exc:
+        raise exc
+    except (OSError, RuntimeError, ValueError, MemoryError, TypeError,
+            ctypes.ArgumentError, OverflowError) as exc:
+        # A kernel failure must never fail a world: the caller's NumPy path
+        # produces exactly the numbers it always did.
+        _discard(f"a call failed, using the reference path ({exc})")
+        return None

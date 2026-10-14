@@ -5,7 +5,7 @@ area times concentration is the extensive quantity transferred between cells.
 """
 import numpy as np
 
-from . import native_transport
+from . import transport_kernel
 
 
 def exchange_mix(grid, field, strength, offsets=(1,)):
@@ -185,11 +185,11 @@ def projected_sampler(grid, u, v, dt, pace=None):
 
     # The compiled kernel needs the carrier's incoming edges in one contiguous
     # run per cell; it is built here, once per projected flow, rather than on
-    # every one of the substeps (world/native_transport.py). Without the
+    # every one of the substeps (world/transport_kernel.py). Without the
     # library the reference loop below runs unchanged.
     grouped = None
-    if native_transport.usable(len(area)):
-        starts, donor_grouped, volume_grouped = native_transport.receiver_groups(
+    if transport_kernel.usable(len(area)):
+        starts, donor_grouped, volume_grouped = transport_kernel.receiver_groups(
             receiver, donor, volume, len(area))
         grouped = (starts, donor_grouped, volume_grouped)
 
@@ -200,7 +200,7 @@ def projected_sampler(grid, u, v, dt, pace=None):
                         weights=(np.asarray(field, dtype=float)*grid.cell_area_km2).ravel(),
                         minlength=len(area))/area
         if grouped is not None:
-            advanced = native_transport.run_substeps(
+            advanced = transport_kernel.run_substeps(
                 grouped[1], grouped[2], keep, area, grouped[0], q, substeps,
                 pace=pace)
             if advanced is not None:
