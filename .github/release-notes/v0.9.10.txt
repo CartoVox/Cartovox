@@ -64,6 +64,30 @@ This note grows as the work lands.
 
 ## Maps
 
+- **Find saved drawings and drafts inside the app.** Open **Drawings & drafts**
+  from Library or the drawing canvas, or **Resume a drawing or draft** in Create.
+  Automatic disk drafts keep editable heights, cover, labels, rivers, roads,
+  realms, unfinished shapes and reference images. **Save drawing** also keeps
+  an independent editable copy alongside its downloaded export. The shelf
+  supports names, new drawings, separate copies and portable editable backups.
+  Browser-cache failures do not prevent disk saving; newer disk drafts are
+  protected from stale browser copies. Existing browser drafts migrate when
+  reopened. This cannot recover an earlier drawing whose only copy was lost.
+
+- **STL and OBJ drawing exports share a reliable download path.** Mesh exports
+  use file downloads suitable for large WebView exports. A triangle-limit
+  refusal explicitly says **the drawing file was not saved**, keeps the drawing
+  open, and offers **Save Heightmap PNG**. The warning and recovery button stay
+  reachable on compact screens. PNG avoids mesh generation; an exported drawing
+  is separate from a finished world built with **Use this drawing**.
+
+- **Unsaved work keeps CartoVox open.** Closing first saves pending drawing,
+  writing, tracing, map and tabletop edits, including separate GM desks, and
+  waits for a drawing export in progress. Failed saves, timeouts and unsubmitted
+  naming edits show a warning and prevent closing, with no discard override.
+  Save or cancel the open naming form, resolve save errors or wait for the
+  export, then try closing again. Confirmed saves allow normal closing.
+
 - **Import polar and Albers maps.** EPSG:3413 (north), EPSG:3031 (Antarctic)
   and EPSG:5070 (CONUS Albers) work through GeoJSON, shapefiles and GeoTIFF.
   Explicit Polar A/B and Albers definitions retain units and false origins;
@@ -563,6 +587,15 @@ This note grows as the work lands.
   Implementing this workflow does not waive any Delta V9 gate.
 
 ## Development validation
+
+Drawing recovery passed 146 focused checks and 24 browser journeys in its
+initial batch. The OBJ and close-protection follow-up passes 147 focused
+Python/Node checks plus 12 browser journeys across desktop, laptop and compact
+layouts. Actual STL/OBJ/PNG downloads, rejected meshes and PNG recovery, exact
+draft reopening, disk-save failures, unsubmitted names, close timeouts and
+successful close retries are covered. Generated contracts remain current.
+These groups overlap; no new Windows installer or native Windows qualification
+is included.
 
 Final fourteenth-batch import checks pass 124 tests after nine Lambert metadata
 refusal regressions. Shared source/option/endpoint/feature/documentation checks

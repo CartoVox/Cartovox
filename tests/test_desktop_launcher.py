@@ -132,6 +132,8 @@ class CocoaLikeWindow:
         assert 'tracingDraftsDomain.flush()' in script
         assert 'renderStudioDomain.flush()' in script
         assert 'embeddedPagesDomain.flush()' in script
+        assert 'manuscriptDomain.flush()' in script
+        assert 'worldCanvasDomain.flushBeforeClose()' in script
         self.flushes += 1
         if self.saved is not None:
             self._tasks.put(lambda: callback(self.saved))
@@ -187,7 +189,7 @@ def test_native_close_waits_for_tracing_save_and_keeps_window_on_failure():
     window = CocoaLikeWindow()
     assert window.close(_close_with_saved_tracing, session) is False
     assert window.destroyed.wait(3.0) and window.dialogs == []
-    # The save failed: ask, and Cancel keeps the window.
+    # The save failed: warn and keep the window.
     window = CocoaLikeWindow(saved=False, answers=[False])
     assert window.close(_close_with_saved_tracing, session) is False
     _settle(window)
@@ -195,13 +197,44 @@ def test_native_close_waits_for_tracing_save_and_keeps_window_on_failure():
     assert not window.destroyed.is_set() and not window.deadlocked
 
 
-def test_a_page_that_never_answers_the_save_still_lets_the_window_close(monkeypatch):
+def test_a_page_that_never_answers_the_save_keeps_window_open_until_retry(monkeypatch):
     import desktop.launcher as launcher
     monkeypatch.setattr(launcher, 'CLOSE_SAVE_WAIT_SECONDS', 0.2)
     window = CocoaLikeWindow(saved=None, answers=[True])
     assert window.close(launcher._close_with_saved_tracing, FakeSession([])) is False
-    assert window.destroyed.wait(3.0)
+    _settle(window)
+    assert not window.destroyed.is_set()
     assert window.dialogs[0][0] == 'Authoring changes have not been saved'
+    window.saved = True
+    assert window.close(launcher._close_with_saved_tracing, FakeSession([])) is False
+    assert window.destroyed.wait(3.0)
+
+
+def test_accepting_the_unsaved_warning_cannot_discard_work():
+    from desktop.launcher import _close_with_saved_tracing
+    window = CocoaLikeWindow(saved=False, answers=[True])
+    session = FakeSession([])
+    assert window.close(_close_with_saved_tracing, session) is False
+    _settle(window)
+    assert not window.destroyed.is_set() and not window.deadlocked
+    assert 'will stay open' in window.dialogs[0][1]
+    assert not getattr(window, '_atlas_close_ready', False)
+    window.saved = True
+    assert window.close(_close_with_saved_tracing, session) is False
+    assert window.destroyed.wait(3.0)
+
+
+def test_an_exception_checking_close_cannot_bypass_save_guard(monkeypatch):
+    import desktop.launcher as launcher
+    window = CocoaLikeWindow(answers=[True])
+    def unavailable(*args):
+        raise RuntimeError('save check unavailable')
+    monkeypatch.setattr(launcher, '_open_tables_saved', unavailable)
+    assert window.close(launcher._close_with_saved_tracing, FakeSession([])) is False
+    _settle(window)
+    assert not window.destroyed.is_set() and not window.deadlocked
+    assert window.dialogs[0][0] == 'CartoVox could not check before closing'
+    assert not getattr(window, '_atlas_close_ready', False)
 
 
 def test_closing_only_the_tabletop_does_not_interrupt_a_world_build():
@@ -217,7 +250,7 @@ def test_quitting_checks_separate_gm_forms_before_stopping_the_application(monke
     import sys
     from types import SimpleNamespace
     from desktop.launcher import _close_with_saved_tracing
-    main = CocoaLikeWindow(answers=[False])
+    main = CocoaLikeWindow(answers=[True])
     gm = CocoaLikeWindow(saved=False); gm._cartovox_tabletop = True
     player = CocoaLikeWindow(saved=False); player._cartovox_tabletop = True; player._cartovox_player = True
     monkeypatch.setitem(sys.modules, 'webview', SimpleNamespace(windows=[main, gm, player]))
@@ -226,6 +259,9 @@ def test_quitting_checks_separate_gm_forms_before_stopping_the_application(monke
     assert not main.destroyed.is_set() and not main.deadlocked
     assert gm.flushes == 1 and player.flushes == 0
     assert 'tabletop edits' in main.dialogs[0][1]
+    gm.saved = True
+    assert main.close(_close_with_saved_tracing, FakeSession([])) is False
+    assert main.destroyed.wait(3.0)
 
 
 def test_application_quit_closes_only_its_native_tabletop_displays(monkeypatch):

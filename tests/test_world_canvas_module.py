@@ -126,19 +126,86 @@ def test_disk_autosave_survives_browser_quota_failure_and_keeps_exact_heights():
     assert 'Draft saved' in result['status']
 
 
-def test_mesh_export_failure_offers_png_without_attempting_a_download():
+@pytest.mark.parametrize('kind', ['stl', 'obj'])
+def test_mesh_export_failure_offers_png_without_attempting_a_download(kind):
     result = _run("""
       let downloads=0;
       const controller=canvasModule.create({...base,download:()=>downloads++,
         fetch:async()=>({ok:false,json:async()=>({error:'That mesh would exceed 2,200,000 triangles'})})});
-      controller.open();node('world-canvas-save-format').value='stl';
+      controller.open();node('world-canvas-save-format').value=FORMAT;
       const ok=await controller.download();
       process.stdout.write(JSON.stringify({ok,downloads,text:node('world-canvas-export-text').textContent,
         hidden:node('world-canvas-export-message').hidden,draft:stored.has(canvasModule.DRAFT_KEY)}));
-    """)
+    """.replace('FORMAT', json.dumps(kind)))
     assert result['ok'] is False and result['downloads'] == 0 and result['hidden'] is False
     assert 'file was not saved' in result['text'] and 'Heightmap PNG' in result['text']
     assert result['draft']
+
+
+@pytest.mark.parametrize('kind', ['stl', 'obj'])
+@pytest.mark.parametrize('succeeds', [True, False])
+def test_close_waits_for_drawing_export_and_does_not_start_duplicate_downloads(kind, succeeds):
+    result = _run("""
+      let finish,downloads=0,requests=0;
+      const wait=new Promise(resolve=>finish=resolve);
+      const controller=canvasModule.create({...base,download:()=>downloads++,
+        fetch:async()=>{requests++;await wait;return {ok:SUCCESS,
+          json:async()=>SUCCESS ? {name:'drawn-world.'+FORMAT,data_url:'data:text/plain;base64,dmVy'}
+            : {error:'That mesh would exceed 2,200,000 triangles'}};}});
+      controller.open();node('world-canvas-save-format').value=FORMAT;
+      const exported=controller.download();const duplicate=controller.download();
+      let finished=false;
+      const closing=controller.flushBeforeClose().then(ok=>{finished=true;return ok;});
+      await new Promise(resolve=>setTimeout(resolve,0));
+      const waited=!finished;finish();
+      const closed=await closing;await exported;await duplicate;
+      const retry=await controller.flushBeforeClose();
+      process.stdout.write(JSON.stringify({waited,closed,retry,downloads,requests}));
+    """.replace('FORMAT', json.dumps(kind)).replace('SUCCESS', json.dumps(succeeds)))
+    assert result == {'waited': True, 'closed': succeeds, 'retry': True,
+                      'downloads': int(succeeds), 'requests': 1}
+
+
+def test_close_keeps_pending_names_until_saved_or_cancelled():
+    result = _run("""
+      const notices=[];
+      const controller=canvasModule.create({...base,notifySaveFailure:text=>notices.push(text)});
+      controller.open();controller.openLabelEditor({x:20,y:20});
+      const untouched=await controller.flushBeforeClose();
+      node('world-canvas-label-text').value='Unfinished town';
+      const pending=await controller.flushBeforeClose();
+      controller.saveLabel();const saved=await controller.flushBeforeClose();
+      controller.openLabelEditor({index:0});node('world-canvas-label-kind').value='water';
+      const kindPending=await controller.flushBeforeClose();
+      controller.closeLabelEditor();const cancelled=await controller.flushBeforeClose();
+      process.stdout.write(JSON.stringify({untouched,pending,saved,kindPending,cancelled,
+        text:controller.state.labels[0].text,notices}));
+    """)
+    assert result['untouched'] and result['saved'] and result['cancelled']
+    assert not result['pending'] and not result['kindPending']
+    assert result['text'] == 'Unfinished town'
+    assert len(result['notices']) == 2 and 'Save or cancel' in result['notices'][0]
+
+
+def test_close_refuses_failed_disk_save_and_allows_retry():
+    result = _run("""
+      let failing=true;const records=[];
+      const controller=canvasModule.create({...base,durableDrafts:true,
+        window:{...base.window,crypto:require('node:crypto').webcrypto},
+        fetch:async(url,options)=>{const body=JSON.parse(options.body);
+          if(body.action==='list')return {ok:true,json:async()=>({drafts:[]})};
+          if(failing)return {ok:false,json:async()=>({error:'disk full'})};
+          records.push(body);return {ok:true,json:async()=>({revision:body.revision+1})};}});
+      controller.open();await new Promise(resolve=>setTimeout(resolve,0));
+      controller.state.field[7]=0.612345;controller.state.strokes=1;
+      const refused=await controller.flushBeforeClose();const expected=controller.state.field[7];
+      const warning=node('world-canvas-save-status').textContent;
+      failing=false;const saved=await controller.flushBeforeClose();
+      const restored=canvasModule.deserializeDraft(records.at(-1).text);
+      process.stdout.write(JSON.stringify({refused,saved,warning,expected,height:restored.field[7]}));
+    """)
+    assert result['refused'] is False and result['saved'] is True
+    assert 'Draft not saved' in result['warning'] and result['height'] == result['expected']
 
 
 @pytest.mark.parametrize('edit_during_restore', [False, True])

@@ -48,7 +48,7 @@
           ...(controller ? {signal: controller.signal} : {}),
         });
         const data = await response.json();
-        if (!response.ok) {
+        if (!response.ok || data.error) {
           const error = new Error(data.error || 'Could not save the drawing');
           error.conflict = response.status === 409;
           throw error;
@@ -276,7 +276,9 @@
       node('drawing-draft-name')?.addEventListener('change', event => { name = event.target.value.trim() || 'Untitled drawing'; savedText = null; void flushDraft(); });
       win.addEventListener?.('beforeunload', event => {
         if (state.field) actions.saveDraft();
-        if (dirty()) { void flush(); event.preventDefault(); event.returnValue = ''; }
+        if (dirty() || actions.hasPendingLabelEdits() || actions.exportPending()) {
+          void flush(); event.preventDefault(); event.returnValue = '';
+        }
       });
       doc.addEventListener?.('visibilitychange', () => { if (doc.hidden) void flushDraft(); });
     }

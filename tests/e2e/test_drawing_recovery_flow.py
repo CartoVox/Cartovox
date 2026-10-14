@@ -4,6 +4,7 @@ import json
 import pytest
 
 from tests.e2e.test_v082_flow import open_create
+from desktop.launcher import _AUTHOR_DOCUMENT_FLUSH
 
 pytestmark = pytest.mark.e2e
 
@@ -60,7 +61,8 @@ def test_drawing_export_keeps_editable_copy_and_recovers_without_browser_cache(a
     page.wait_for_function("document.querySelectorAll('#drawing-drafts-list button').length >= 3")
 
 
-def test_stl_download_and_triangle_failure_offer_png_recovery(atlas_page, tmp_path):
+@pytest.mark.parametrize('kind', ['stl', 'obj'])
+def test_mesh_download_and_triangle_failure_offer_png_recovery(atlas_page, tmp_path, kind):
     page = open_canvas(atlas_page)
     # A small terrain fixture keeps this download proof quick on every viewport.
     page.evaluate("""() => {
@@ -69,12 +71,16 @@ def test_stl_download_and_triangle_failure_offer_png_recovery(atlas_page, tmp_pa
       s.surface = null; s.surfaceImage = null; s.shown = null; s.strokes = 1;
       worldCanvasDomain.setTool('land');
     }""")
-    page.locator('#world-canvas-save-format').select_option('stl')
+    page.locator('#world-canvas-save-format').select_option(kind)
     with page.expect_download() as pending:
         page.locator('#world-canvas-download').click()
-    assert pending.value.suggested_filename == 'drawn-world.stl'
-    pending.value.save_as(tmp_path / 'drawn-world.stl')
-    assert (tmp_path / 'drawn-world.stl').stat().st_size > 84
+    assert pending.value.suggested_filename == f'drawn-world.{kind}'
+    target = tmp_path / f'drawn-world.{kind}'
+    pending.value.save_as(target)
+    assert target.stat().st_size > 84
+    if kind == 'obj':
+        text = target.read_text()
+        assert '\nv ' in text and '\nf ' in text
     downloads = []
     page.on('download', lambda download: downloads.append(download))
     # Server-side limit behavior is covered by test_drawing_drafts. Here the
@@ -96,3 +102,26 @@ def test_stl_download_and_triangle_failure_offer_png_recovery(atlas_page, tmp_pa
     assert recovery.value.suggested_filename == 'drawn-world.png'
     message.wait_for(state='hidden')
     assert page.evaluate('worldCanvasDomain.flushDraft()')
+
+
+def test_close_check_keeps_failed_saves_and_unsubmitted_names_open(atlas_page):
+    page = open_canvas(atlas_page)
+    page.locator('#world-canvas-stage').click(position={'x': 110, 'y': 120})
+    assert page.evaluate(_AUTHOR_DOCUMENT_FLUSH)
+    page.route('**/api/drawing-drafts', lambda route: route.fulfill(
+        content_type='application/json', body=json.dumps(dict(error='disk full'))))
+    page.evaluate('worldCanvasDomain.state.field[7] = 0.612345; worldCanvasDomain.state.strokes += 1')
+    expected = page.evaluate('worldCanvasDomain.state.field[7]')
+    assert page.evaluate(_AUTHOR_DOCUMENT_FLUSH) is False
+    assert 'Draft not saved' in page.locator('#world-canvas-save-status').inner_text()
+    assert page.locator('#world-canvas').is_visible()
+    assert page.evaluate('worldCanvasDomain.state.field[7]') == expected
+    page.unroute('**/api/drawing-drafts')
+    assert page.evaluate(_AUTHOR_DOCUMENT_FLUSH)
+    page.evaluate('worldCanvasDomain.openLabelEditor({x: 20, y: 20})')
+    page.locator('#world-canvas-label-text').fill('Unfinished town')
+    assert page.evaluate(_AUTHOR_DOCUMENT_FLUSH) is False
+    assert page.locator('#world-canvas-label-text').input_value() == 'Unfinished town'
+    page.locator('#world-canvas-label-save').click()
+    assert page.evaluate(_AUTHOR_DOCUMENT_FLUSH)
+    assert page.evaluate('worldCanvasDomain.state.labels[0].text') == 'Unfinished town'

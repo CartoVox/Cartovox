@@ -44,6 +44,7 @@
       function placeEditor(x, y) {
         const editor = node('world-canvas-label-editor');
         if (!editor) return;
+        state.labelEditor.initialValues = namingValues();
         const [sx, sy] = canvasToScreen(state.view, x, y);
         const { width, height } = actions.stageSize();
         editor.classList.remove('hidden');
@@ -157,6 +158,7 @@
         if (text) { text.value = label?.text || ''; text.placeholder = 'Name'; }
         const kind = node('world-canvas-label-kind');
         if (kind) kind.value = label?.kind || state.lastLabelKind || 'place';
+        state.labelEditor.initialValues = namingValues();
         node('world-canvas-label-delete')?.classList?.toggle('hidden', !label);
         const [sx, sy] = canvasToScreen(state.view,
           label ? label.x : target.x, label ? label.y : target.y);
@@ -176,6 +178,18 @@
       function closeLabelEditor() {
         node('world-canvas-label-editor')?.classList?.add('hidden');
         state.labelEditor = null;
+      }
+
+      function namingValues() {
+        const fields = {
+          label: ['world-canvas-label-kind'], realm: ['world-canvas-label-colour'],
+          city: ['world-canvas-city-kind', 'world-canvas-city-realm'], road: ['world-canvas-road-class'],
+        }[state.labelEditor?.kind] || [];
+        return JSON.stringify(['world-canvas-label-text', ...fields].map(id => node(id)?.value || ''));
+      }
+
+      function hasPendingLabelEdits() {
+        return Boolean(state.labelEditor && state.labelEditor.initialValues !== namingValues());
       }
 
 
@@ -271,7 +285,7 @@
       return {
         showEditorFields, openEditor, placeEditor, openRealmEditor, openCityEditor, openRoadEditor,
         saveRoad, escapeAttribute, openLabelEditor, closeLabelEditor, saveRealm, saveCity,
-        saveLabel,
+        saveLabel, hasPendingLabelEdits,
       };
     }
     return { create };

@@ -23,6 +23,27 @@
         FileReaderClass, ImageClass, actions, context, createCanvas, doc, node, onApply, session,
         state, trackWork, win,
       } = environment;
+      let activeExport = null;
+
+      function exportPending() { return activeExport !== null; }
+
+      function download() {
+        if (activeExport) return activeExport;
+        activeExport = exportDrawing().finally(() => { activeExport = null; });
+        return activeExport;
+      }
+
+      async function flushBeforeClose() {
+        const exported = activeExport ? await activeExport : true;
+        const saved = await actions.flushDraft();
+        if (actions.hasPendingLabelEdits()) {
+          const text = 'Save or cancel the open name before closing CartoVox.';
+          actions.notice(text);
+          context.notifySaveFailure?.(text);
+          return false;
+        }
+        return exported && saved;
+      }
 
 
       function openTraceFile(file) {
@@ -148,7 +169,7 @@
       }
 
 
-      async function download() {
+      async function exportDrawing() {
         if (state.hd) actions.leaveHd();
         actions.saveDraft();
         const editableText = actions.draftText(true);
@@ -250,7 +271,7 @@
       }
       return {
         openTraceFile, applyDetectedCoastline, coverForExport, drawingResult, apply, download,
-        loadImage, openDrawingFile,
+        loadImage, openDrawingFile, flushBeforeClose, exportPending,
       };
     }
     return { create };

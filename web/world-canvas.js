@@ -220,6 +220,7 @@
         saveDraft: actions.saveDraft,
         draftText: actions.draftText,
         flushDraft: actions.flushDraft,
+        flushBeforeClose: actions.flushBeforeClose,
         openLibrary: actions.openDrawingLibrary,
         scatterContinents: actions.scatterContinents,
         setTool: actions.setTool, setGroup: actions.setGroup, setRadius: actions.setRadius,
