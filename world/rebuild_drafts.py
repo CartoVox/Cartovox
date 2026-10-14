@@ -400,7 +400,7 @@ def run(handle, source, identifier):
         _relocate_config(target, source, target)
         # Keep a compact comparison baseline, not a second full world copy.
         baseline = folder / "before"; baseline.mkdir()
-        for name in ("rock_overrides.json", "world_data.npz", "world_summary.json", "name_sites.json", "physiography.json", "world_config.json", "world_features.geojson", "world.json", "entity_identities.json", "lore_overrides.json", "name_choices.json", "campaigns.json", "regional_projects.json", "world_lore.json", "01_relief.png", "02_biomes.png", "12_civilisation.png"):
+        for name in ("rock_overrides.json", "world_data.npz", "world_summary.json", "name_sites.json", "physiography.json", "atlas_source.json", "world_config.json", "world_features.geojson", "world.json", "entity_identities.json", "lore_overrides.json", "name_choices.json", "campaigns.json", "regional_projects.json", "world_lore.json", "01_relief.png", "02_biomes.png", "12_civilisation.png"):
             if (target / name).is_file(): shutil.copy2(target / name, baseline / name)
         from .override import resimulate_with_overrides
         resimulate_with_overrides(state["target_id"], state["seed"], state["preset"], state["submission"]["overrides"],

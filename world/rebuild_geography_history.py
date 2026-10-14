@@ -95,8 +95,9 @@ def compare(before, after):
             before=records, after={ident: dict(subject=row, binding=digest(row)) for ident, row in (b or {}).items()},
             unpaired=sorted(unpaired))
     from .rebuild_region_history import compare as compare_regions
+    from .rebuild_power_history import compare as compare_powers
     evidence = dict(version=1, method='no-same-kind-site-within-reach', radius_km=radius,
-                    buckets=buckets, natural_regions=compare_regions(before, after))
+                    buckets=buckets, natural_regions=compare_regions(before, after), powers=compare_powers(before, after))
     evidence['evidence_digest'] = digest(evidence)
     return evidence
 
@@ -111,6 +112,9 @@ def validate(evidence):
     if 'natural_regions' in evidence:
         from .rebuild_region_history import validate as validate_regions
         validate_regions(evidence['natural_regions'])
+    if 'powers' in evidence:
+        from .rebuild_power_history import validate as validate_powers
+        validate_powers(evidence['powers'])
     for bucket, event in evidence['buckets'].items():
         if (not isinstance(event, dict) or not isinstance(event.get('status'), str)
                 or event['status'] not in {'recorded', 'unavailable'}
@@ -156,6 +160,9 @@ def final_evidence(directory, state):
     if 'natural_regions' in evidence:
         from .rebuild_region_history import final_evidence as final_regions
         final_regions(directory, evidence['natural_regions'])
+    if 'powers' in evidence:
+        from .rebuild_power_history import final_evidence as final_powers
+        final_powers(directory, evidence['powers'])
     current = inventory(directory)
     for bucket, event in evidence['buckets'].items():
         if event['status'] == 'recorded' and current[bucket] != {

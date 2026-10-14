@@ -85,7 +85,7 @@ def released_places(world_dir: str, *, include_scope: bool = False):
                         entity_id=record['source_identity']['entity_id'], binding=record['binding'])))
     scope = ('Checks saved authored/reference releases and retained accepted-rebuild settlement comparisons, '
              'plus covered named-site comparisons for continents, ranges, rivers, lakes, seas/bays, oceans and deserts, '
-             'and independently recorded natural regions with complete same-grid footprints. '
+             'and independently recorded natural regions with complete same-grid footprints and generated places of power with complete saved model/site coverage. '
              'Other unrecorded generated geography and earlier rebuilds without comparison evidence are outside this check.')
     if history is not None:
         from ..rebuild_place_history import MAX_EVENTS, MAX_BYTES
@@ -98,6 +98,9 @@ def released_places(world_dir: str, *, include_scope: bool = False):
         scope += (f" Natural-region evidence is present in {region_events} of {len(history['events'])} retained events; "
                   "earlier events have no retroactive region coverage. Different grid resolutions, missing or partial "
                   "region/land inventories are outside this check; any sufficient overlapping candidate stays quiet.")
+        power_events = sum('powers' in (event.get('geography') or {}) for event in history['events'])
+        scope += (f" Power evidence is present in {power_events} of {len(history['events'])} retained events; "
+                  "earlier events have no retroactive power coverage. Missing or partial model/site inventories are outside this check; any nearby candidate stays quiet.")
         unavailable_settlements = sum(event['status'] != 'recorded' for event in history['events'])
         if unavailable_settlements:
             scope += (f" Settlement comparison coverage is unavailable for {unavailable_settlements} retained events; "
@@ -115,6 +118,8 @@ def _geography(event):
     buckets = dict(geography.get('buckets', {}))
     if 'natural_regions' in geography:
         buckets['physiography'] = geography['natural_regions']
+    if 'powers' in geography:
+        buckets['powers'] = geography['powers']
     return buckets
 
 

@@ -4,6 +4,12 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Books can flag removed generated places of power after a rebuild.**
+  Complete saved model, labels and naming sites provide independent evidence.
+  Nearby or ambiguous powers, renames, current-name reuse and authored pins
+  stay quiet. Missing or older records infer no disappearance. These are
+  prose advisories; reports preserve chapters and existing coverage boundaries.
+
 - **Hex river notes match the picture.** World, regional and unrefined
   child-map sheets and VTT notes now mark the selected river paths shown by
   the illustrated map, including intermediate hexes. Refined maps retain their
