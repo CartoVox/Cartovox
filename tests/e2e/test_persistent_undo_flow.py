@@ -555,6 +555,8 @@ def test_clear_undo_history_forgets_kept_and_open_histories(atlas_page):
     assert page.evaluate("worldCanvasDomain.state.history.length") == 2
     page.keyboard.press('Escape')
     page.evaluate("document.querySelector('[data-app-settings-launcher]').click()")
+    page.locator('#app-settings').wait_for(state='visible')
+    page.wait_for_function("document.getElementById('app-settings-host').getAttribute('aria-busy') !== 'true'")
     page.locator('.app-settings-tab[data-settings-section="data"]').click()
     usage = page.locator('#undo-history-usage')
     page.wait_for_function("document.getElementById('undo-history-usage').textContent.includes('1 undo history kept')")

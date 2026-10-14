@@ -455,10 +455,17 @@
     : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
   /* Settings → Data & privacy: what is kept, and the button that clears it. */
+  const settingsBindings = new WeakMap();
   function bindSettings(doc) {
     const usageLine = doc.getElementById?.('undo-history-usage');
     const button = doc.getElementById?.('btn-clear-undo-history');
     if (!usageLine || !button) return false;
+    const previous = settingsBindings.get(doc);
+    if (previous?.usageLine === usageLine && previous?.button === button) return true;
+    if (previous) {
+      previous.button.removeEventListener('click', previous.clear);
+      doc.removeEventListener('click', previous.refresh);
+    }
     const describe = async () => {
       const { records, bytes } = await store().usage();
       usageLine.textContent = records
@@ -466,7 +473,7 @@
         : 'No undo history kept.';
       button.disabled = !records;
     };
-    button.addEventListener('click', async () => {
+    const clear = async () => {
       const ask = globalThis.requestConfirmation;
       if (typeof ask === 'function' && !await ask({
         title: 'Clear undo history?',
@@ -478,16 +485,20 @@
       usageLine.textContent = count
         ? `Cleared ${count} undo histor${count === 1 ? 'y' : 'ies'}. Undo starts again from your next edit.`
         : usageLine.textContent;
-    });
+    };
+    button.addEventListener('click', clear);
     // Measured when the Data & privacy section is shown, not on every edit.
-    doc.addEventListener('click', event => {
+    const refresh = event => {
       if (event.target?.closest?.('[data-settings-section="data"], [data-app-settings-launcher]')) describe();
-    });
+    };
+    doc.addEventListener('click', refresh);
+    settingsBindings.set(doc, {usageLine, button, clear, refresh});
     describe();
     return true;
   }
   if (typeof document !== 'undefined' && document.addEventListener) {
     const bind = () => bindSettings(document);
+    if (typeof window !== 'undefined') window.addEventListener?.('atlas:settings-mounted', bind);
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
     else bind();
   }

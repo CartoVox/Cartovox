@@ -353,3 +353,59 @@ def test_measure_a_big_chapter_history():
     """)
     assert data["same"] and data["depth"] == 100
     print("chapter of 20,000 words, 100 undo groups:", data)
+
+
+@pytest.mark.parametrize('ready_state', ['loading', 'complete'])
+def test_lazy_settings_mount_binds_once_and_replacement_releases_old_handlers(ready_state):
+    data = _run("""
+      const fs = require('fs'), vm = require('vm');
+      const target = () => {
+        const listeners = new Map();
+        return {
+          textContent: '', disabled: false,
+          addEventListener(type, fn) { const rows = listeners.get(type) || []; rows.push(fn); listeners.set(type, rows); },
+          removeEventListener(type, fn) { listeners.set(type, (listeners.get(type) || []).filter(row => row !== fn)); },
+          async emit(type, event = {}) { await Promise.all((listeners.get(type) || []).map(fn => fn(event))); },
+          count(type) { return (listeners.get(type) || []).length; },
+        };
+      };
+      let nodes = {}, confirmations = 0;
+      const doc = {...target(), readyState: READY_STATE, getElementById: id => nodes[id]};
+      const win = {...target(), document: doc};
+      const context = {document: doc, window: win, module: {exports: {}}, setTimeout, clearTimeout,
+        requestConfirmation: async () => { confirmations++; return true; }};
+      vm.runInNewContext(fs.readFileSync('./web/persistent-undo.js', 'utf8'), context);
+      const api = context.module.exports, store = api.store();
+      await store.keep('kept', {base: '1'}, {undo: [1], redo: []});
+      await doc.emit('DOMContentLoaded');
+      const before = doc.count('click');
+      const usage = target(), button = target();
+      nodes = {'undo-history-usage': usage, 'btn-clear-undo-history': button};
+      await win.emit('atlas:settings-mounted');
+      await store.usage();
+      const initial = usage.textContent;
+      await win.emit('atlas:settings-mounted');
+      await win.emit('atlas:settings-mounted');
+      const handlers = [button.count('click'), doc.count('click')];
+      await button.emit('click');
+      const cleared = usage.textContent;
+      const replacement = target(), newUsage = target();
+      nodes = {'undo-history-usage': newUsage, 'btn-clear-undo-history': replacement};
+      await win.emit('atlas:settings-mounted');
+      await store.usage();
+      await store.keep('next', {base: '2'}, {undo: [2], redo: []});
+      await doc.emit('click', {target: {closest: () => true}});
+      await store.usage();
+      await replacement.emit('click');
+      return {before, initial, handlers, cleared, confirmations,
+        replacementHandlers: [button.count('click'), replacement.count('click'), doc.count('click')],
+        replacementCleared: newUsage.textContent, remaining: (await store.list()).length};
+    """.replace('READY_STATE', json.dumps(ready_state)))
+    assert data['before'] == 0
+    assert data['initial'].startswith('1 undo history kept')
+    assert data['handlers'] == [1, 1]
+    assert data['cleared'].startswith('Cleared 1 undo history')
+    assert data['confirmations'] == 2
+    assert data['replacementHandlers'] == [0, 1, 1]
+    assert data['replacementCleared'].startswith('Cleared 1 undo history')
+    assert data['remaining'] == 0

@@ -4,6 +4,11 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Undo controls work on the first Settings opening.** Data & privacy now
+  binds undo-history usage and Clear after the lazy Settings surface loads.
+  Repeated mounting keeps one handler; replaced controls release their old
+  handlers. Clearing still updates open editors and preserves their documents.
+
 - **Put captions on a chosen compound boundary.** Select an Active ring
   under Draw and arrange, then use its named boundary in the caption control.
   The transformed closed path is copied while the complete drawing stays intact.
