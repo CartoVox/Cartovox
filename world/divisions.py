@@ -299,24 +299,31 @@ def _flood(sub: np.ndarray, seats: Sequence[Mapping[str, Any]], elevation: np.nd
     heapq.heapify(heap)
     river_step = provinces.RIVER_PENALTY * dy
     hypot = math.hypot
+    # Latitude fixes each neighbour's length for the entire row. Reuse the
+    # same scalar calculation, in the same neighbour order, instead of
+    # repeating it for every reached cell. Costs and heap ties stay exact.
+    neighbours = [
+        [(dj, (i + di) * W,
+          hypot(dj * 0.5 * (dx[i] + dx[i + di]), di * dy))
+         for di, dj in provinces._NEIGHBOURS if 0 <= i + di < H]
+        for i in range(H)
+    ]
     while heap:
         d, f, s = heapq.heappop(heap)
         if d > dist[f] or owner[f] != s:
             continue
         i, j = divmod(f, W)
         weight = weights[s]
-        for di, dj in provinces._NEIGHBOURS:
-            ni, nj = i + di, j + dj
-            if ni < 0 or ni >= H:
-                continue
+        for dj, row_start, length in neighbours[i]:
+            nj = j + dj
             if nj < 0 or nj >= W:
                 if not wraps:
                     continue
                 nj %= W
-            g = ni * W + nj
+            g = row_start + nj
             if not ok[g]:
                 continue
-            step = hypot(dj * 0.5 * (dx[i] + dx[ni]), di * dy) * mult[g] * weight
+            step = length * mult[g] * weight
             if river[g] and not river[f]:
                 step += river_step
             nd = d + step

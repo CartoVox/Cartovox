@@ -4,6 +4,12 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Faster construction of missing political divisions.** County generation
+  reuses identical row-distance calculations while retaining borders, names
+  and saved-document guards. Isolated construction is 18.8–25.5% faster in the
+  measured full-resolution world; all 1,142 generated files remain identical.
+  Compendium construction and broader first-open timing remain separate work.
+
 - **Browser checks wait for held reads and rendered terrain frames.** Five
   more sleeps in Library first paint, World opening, hotspot saving and terrain
   navigation now observe the requests or pictures they depend on. The terrain
