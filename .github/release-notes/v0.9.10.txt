@@ -4,6 +4,13 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Return to generation directly from Build.** After **Work elsewhere**, use
+  **View generation** beside the Build status to reopen the same progress
+  dialog. It works for Generate and Import/Draw, stays available for the
+  tracked job's final details, and clears when its notice is dismissed. Compact
+  screens wrap the footer so the control stays reachable. There is no need to
+  visit Library first, and returning does not start another build.
+
 - **Waste descriptions keep their qualifiers.** Create and described regions
   read ordinary wastes as dry desert, frozen wastes as cold, ashen wastes as
   ash, and blighted/cursed wastes as magical blight. Qualified wastes no longer

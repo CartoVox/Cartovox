@@ -65,6 +65,7 @@
       "btn-create-back-build": "MODE:build",
       "btn-create-back-candidates": "MODE:candidates",
       "btn-create-back-describe": "MODE:brief",
+      "btn-create-build-generation": "MODE:build",
       "btn-create-edit-brief": "MODE:build",
       "btn-create-remove-map": "MODE:build",
       "btn-create-run-details": "MODE:build",

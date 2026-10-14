@@ -65,7 +65,7 @@ def _run(script):
           'create-seed-hint','create-chosen-seed','create-world-seed',
           'header-tier-choice','create-build-run','create-run-title',
           'create-run-step','create-run-clock','create-run-bar',
-          'btn-create-run-details','btn-create-run-open','btn-dock-open',
+          'btn-create-run-details','btn-create-run-open','btn-create-build-generation','btn-dock-open',
           'candidate-preview-generate','create-foundation-map',
           'create-foundation-name','create-foundation-state',
           'btn-create-review-map','btn-create-remove-map','create-contract',
@@ -75,6 +75,7 @@ def _run(script):
           'create-seed-path-build','create-step-build','btn-create-seed-exit',
           'brief-budget','candidate-rail-cost'];
         const controls=Object.fromEntries(ids.map(id=>[id,node(id)]));
+        controls['btn-create-build-generation'].hidden=true;
         const mapOption=node('map-option');
         const candidate=node('candidate-generate');
         const document={{getElementById:id=>controls[id]||null,
@@ -856,6 +857,73 @@ def test_the_build_sheet_follows_the_job_the_dock_follows():
     assert result["done"] == {"open": False, "label": "Open generated world"}
     assert result["opened"] == 1
     assert result["hidden"] is True
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("drawn", [False, True], ids=["import", "draw"])
+@pytest.mark.parametrize("inline_host", [True, False], ids=["inline-panel", "without-inline-panel"])
+def test_build_footer_reopens_tracked_progress_without_starting_another_job(drawn, inline_host):
+    result = _run("""
+      const state={activePreset:'balanced',settingsValues:{},settingsBaseline:{},
+        terrainImportUpload:{name:'authored-map.png',drawn:DRAWN,
+          interpretation:{confirmed:true}}};
+      const calls={fetch:0,generate:0,preview:0,search:0};
+      const progress=controls['btn-create-build-generation'];
+      const initial=progress.hidden;
+      // The footer is independent of the optional inline run panel, which
+      // may be hidden by the active route or absent in a reduced surface.
+      if(!INLINE_HOST) delete controls['create-build-run'];
+      elements.generationModal.dataset.jobId='existing-map-job';
+      elements.generationModal.textContent='The existing progress report';
+      elements.generationModal.classList.add('hidden');
+      const controller=createControls.create({document,state,elements,storage,
+        workflow:createWorkflow,fetch:()=>{calls.fetch+=1;},
+        triggerFullGeneration:()=>{calls.generate+=1;},
+        previewSeed:()=>{calls.preview+=1;},rollBatch:()=>{calls.search+=1;}});
+      controller.init();controller.init();
+      const initialListeners=progress.listenerCount();
+      const views=[];
+      for(const jobState of ['loading','completed','failed','deferred']){
+        elements.generationModal.classList.add('hidden');
+        const view={state:jobState,title:'Existing job',step:'Retained progress',
+          clock:'42% · 1m',percent:42,canOpen:jobState==='completed'};
+        controller.renderRun(view);
+        const shown=!progress.hidden;
+        progress.dispatch('click');
+        views.push({state:jobState,shown,
+          reopened:!elements.generationModal.classList.contains('hidden'),
+          jobId:elements.generationModal.dataset.jobId,
+          content:elements.generationModal.textContent});
+      }
+      controller.renderRun(null);
+      const noJobHidden=progress.hidden;
+      controller.dispose();controller.dispose();
+      elements.generationModal.classList.add('hidden');
+      progress.dispatch('click');
+      const disposed={listeners:progress.listenerCount(),
+        modalHidden:elements.generationModal.classList.contains('hidden')};
+      controller.init();controller.init();
+      controller.renderRun({state:'loading',title:'Existing job',percent:42});
+      const reinitializedListeners=progress.listenerCount();
+      progress.dispatch('click');
+      const reopenedAfterReinit=!elements.generationModal.classList.contains('hidden');
+      controller.dispose();
+      process.stdout.write(JSON.stringify({initial,initialListeners,views,
+        noJobHidden,disposed,reinitializedListeners,reopenedAfterReinit,calls,
+        finalListeners:progress.listenerCount()}));
+    """.replace("DRAWN", json.dumps(drawn)).replace("INLINE_HOST", json.dumps(inline_host)))
+    assert result["initial"] is True
+    assert result["initialListeners"] == result["reinitializedListeners"] == 1
+    assert result["views"] == [
+        {"state": state, "shown": True, "reopened": True,
+         "jobId": "existing-map-job", "content": "The existing progress report"}
+        for state in ["loading", "completed", "failed", "deferred"]
+    ]
+    assert result["noJobHidden"] is True
+    assert result["disposed"] == {"listeners": 0, "modalHidden": True}
+    assert result["reopenedAfterReinit"] is True
+    assert result["finalListeners"] == 0
+    assert result["calls"] == {"fetch": 0, "generate": 0, "preview": 0, "search": 0}
 
 
 @pytest.mark.skipif(not NODE, reason='node required')

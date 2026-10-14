@@ -3187,6 +3187,11 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
 body:has(#tab-explorer.active[data-create-view="build"]) #generation-dock { display: none; }
 body.has-generation-dock:has(#tab-explorer.active[data-create-view="build"]) .main-content { padding-bottom: 0; }
 
+:where(body.create-workspace-ready) #tab-explorer #btn-create-build-generation {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 :where(body.create-workspace-ready) #tab-explorer .create-build-foot > #btn-generate-full {
   flex: 0 0 auto;
   min-width: 220px;
@@ -3214,6 +3219,14 @@ body.has-generation-dock:has(#tab-explorer.active[data-create-view="build"]) .ma
 
 @media (max-width: 760px) {
 @layer workspaces {
+
+  :where(body.create-workspace-ready) #tab-explorer .create-build-foot:has(#btn-create-build-generation:not([hidden])) {
+    flex-wrap: wrap;
+  }
+
+  :where(body.create-workspace-ready) #tab-explorer .create-build-foot:has(#btn-create-build-generation:not([hidden])) > #btn-generate-full {
+    flex-basis: 100%;
+  }
 
   :where(body.create-workspace-ready) #tab-explorer .create-build-foot > #btn-generate-full {
     flex: 1 1 auto;

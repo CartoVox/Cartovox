@@ -552,6 +552,10 @@
          publishes what it shows (generation-jobs.js); this is the same view
          in the Build step's second column, and its buttons are the dock's. */
       function renderRun(view) {
+        // Build hides the global dock. Keep its route back to the same job
+        // outside the collapsible options panel, beside the live status.
+        const generation = node('btn-create-build-generation');
+        if (generation) generation.hidden = !view;
         const host = node('create-build-run');
         if (!host) return false;
         host.hidden = !view;
@@ -1028,6 +1032,8 @@
           }));
         // The run's own buttons are the dock's.
         listen(node('btn-create-run-details'), 'click',
+               () => elements.generationModal?.classList?.remove('hidden'));
+        listen(node('btn-create-build-generation'), 'click',
                () => elements.generationModal?.classList?.remove('hidden'));
         listen(node('btn-create-run-open'), 'click',
                () => node('btn-dock-open')?.click?.());
