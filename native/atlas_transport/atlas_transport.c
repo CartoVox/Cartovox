@@ -23,8 +23,12 @@
  * scattered read-modify-write that np.bincount performs once per edge becomes
  * a forward stream. `source` and `target` are separate planes because a cell's
  * incoming donors may already have been updated earlier in the same sweep.
+ *
+ * Indices are int64_t, never `long`: NumPy hands the kernel int64 arrays, and
+ * `long` is 32 bits on Windows, where it would read every index wrongly.
  */
 #include <stddef.h>
+#include <stdint.h>
 
 /* 1 when the translation unit was built with OpenMP. */
 int cvx_transport_parallel(void) {
@@ -45,15 +49,15 @@ int cvx_transport_parallel(void) {
  * np.bincount accumulates every edge before `q` is reassigned. The caller
  * swaps the two planes between substeps.
  */
-void cvx_substep_by_receiver(const long *donor, const double *volume,
+void cvx_substep_by_receiver(const int64_t *donor, const double *volume,
                              const double *keep, const double *area,
-                             const long *starts, const double *source,
-                             double *target, long cells) {
-    for (long c = 0; c < cells; ++c) {
-        const long begin = starts[c];
-        const long end = starts[c + 1];
+                             const int64_t *starts, const double *source,
+                             double *target, int64_t cells) {
+    for (int64_t c = 0; c < cells; ++c) {
+        const int64_t begin = starts[c];
+        const int64_t end = starts[c + 1];
         double acc = 0.0;
-        for (long i = begin; i < end; ++i) {
+        for (int64_t i = begin; i < end; ++i) {
             acc += volume[i] * source[donor[i]];
         }
         target[c] = keep[c] * source[c] + acc / area[c];

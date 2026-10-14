@@ -80,7 +80,10 @@ def build_transport_kernel() -> Path | None:
     source = ROOT / "native" / "atlas_transport" / "atlas_transport.c"
     if sys.platform == "darwin":
         library = source.with_name("libcartovox_transport.dylib")
+        # Without an explicit floor the library declares the build host's own
+        # macOS, and verify_frozen_macos_floor rejects the bundle.
         command = ["cc", "-O3", "-fPIC", "-dynamiclib", "-ffp-contract=off",
+                   f"-mmacosx-version-min={MACOS_MINIMUM_VERSION}",
                    "-o", str(library), str(source)]
     elif sys.platform.startswith("win"):
         library = source.with_name("cartovox_transport.dll")

@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import shutil
 import stat
+import sys
 from types import SimpleNamespace
 from urllib.error import URLError
 from urllib.request import Request
@@ -1423,3 +1424,21 @@ def test_linux_package_counts_a_symlinked_library_once(tmp_path, monkeypatch):
     # The library once, plus the launcher, icon and licence: well short of
     # the second 4 MiB a followed link would add.
     assert library_kib <= declared < library_kib + 1024
+
+
+@pytest.mark.skipif(sys.platform != "darwin" or shutil.which("cc") is None,
+                    reason="compiles the macOS transport kernel")
+def test_the_transport_kernel_is_built_for_the_declared_macos_floor(tmp_path, monkeypatch):
+    # Without an explicit -mmacosx-version-min the library declares the build
+    # host's own macOS, and verify_frozen_macos_floor rejects the whole bundle.
+    from desktop.version import MACOS_MINIMUM_VERSION
+    native = tmp_path / "native" / "atlas_transport"
+    native.mkdir(parents=True)
+    shutil.copy2(ROOT / "native" / "atlas_transport" / "atlas_transport.c", native)
+    monkeypatch.setattr(desktop_build, "ROOT", tmp_path)
+
+    library = desktop_build.build_transport_kernel()
+
+    assert library == native / "libcartovox_transport.dylib"
+    assert desktop_build.macho_macos_minimum(library) == desktop_build._version_tuple(
+        MACOS_MINIMUM_VERSION)

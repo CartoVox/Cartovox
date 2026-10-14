@@ -6,7 +6,7 @@ substeps of a conservative gather/scatter whose NumPy form holds the
 interpreter lock, so the season workers take turns. The compiled kernel below
 performs the same arithmetic with the carrier's incoming edges grouped by
 receiver, which turns each cell's bin into one sequential run. It reproduces
-the NumPy reference **bit for bit** (tests/test_moisture_native_kernel.py) and
+the NumPy reference **bit for bit** (tests/test_moisture_transport_kernel.py) and
 releases the interpreter lock, so an ordinary run keeps its numbers and gains
 the machine's cores.
 
@@ -93,7 +93,7 @@ def _load() -> Any:
             library.cvx_substep_by_receiver.restype = None
             library.cvx_substep_by_receiver.argtypes = [
                 long_p, double_p, double_p, double_p, long_p,
-                double_p, double_p, ctypes.c_long,
+                double_p, double_p, ctypes.c_int64,
             ]
             library.cvx_transport_parallel.restype = ctypes.c_int
             library.cvx_transport_parallel.argtypes = []

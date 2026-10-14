@@ -24,10 +24,13 @@ Everything is computed at four points in the orbit so the world has a real
 seasonal cycle rather than an annual average.
 """
 
+import threading
+import time
+
 import numpy as np
 
 from .moisture_transport import projected_sampler, exchange_mix, eddy_offsets
-from .progress import checkpoint
+from .progress import active_check, cancel_scope, checkpoint
 from .config import rotation_sign
 from .orbit import (annual_mean_stellar_flux, daily_mean_insolation,
                     fixed_stellar_insolation,
@@ -916,10 +919,10 @@ class Climate:
             if report_step is not None:
                 report_step((it + fraction) / iterations)
 
-        # `pace` reaches the sampler only when a caller asked for reporting, so
-        # the carrier is built exactly as it always was when nothing is
-        # watching, and this callback stays off the hot path when unwatched.
-        carrier_kwargs = ({} if report_step is None
+        # `pace` reaches the sampler only when a caller asked for reporting or
+        # cancellation, so the carrier is built exactly as it always was when
+        # nothing is watching, and this callback stays off the hot path then.
+        carrier_kwargs = ({} if report_step is None and stop_check is None
                           else {'pace': pace_transport})
 
         for it in range(cfg.moisture_iterations):
@@ -1008,16 +1011,12 @@ class Climate:
     # Driver
     # ------------------------------------------------------------------
 
-    def run(self, progress=None, pace=None):
+    def run(self, progress=None):
         """
         `progress(f)`, if given, is called with a 0..1 fraction as the run
         proceeds. Moisture transport is minutes of work on a full-resolution
-        grid, and it is the caller's only chance to say so.
-
-        `pace(f)` is the same idea one level down: it is handed to each season
-        so the fraction keeps moving *inside* a season, which is where the
-        minutes actually go. Omit it and the run reports exactly what it
-        always did.
+        grid, and it is the caller's only chance to say so: the fraction keeps
+        moving *inside* each season, which is where the minutes actually go.
         """
         cfg, g = self.cfg, self.g
 
@@ -1114,36 +1113,66 @@ class Climate:
         # The transport reports every substep, which is thousands of times a
         # season. The fraction is kept current on every one of them; the report
         # itself is clock-throttled, like `progress.checkpoint` is, so a build
-        # cannot spend its time telling a browser where it is.
+        # cannot spend its time telling a browser where it is. The workers
+        # report from their own threads, so one lock keeps the average and the
+        # clock consistent and hands `progress` one caller at a time.
         pace_interval = 0.1
         pace_clock = [0.0]
+        pace_lock = threading.Lock()
 
-        def season_pace(index):
+        def publish(force):
+            """Report the seasons' average; the caller holds `pace_lock`.
+
+            The seasons span beats 5 to 9. Written as (5 + 4 * mean) / 10, a
+            finished season lands on exactly the fraction `beat` would give it,
+            so a serial run reports the beats it always did.
+            """
+            if progress is None:
+                return
+            now = time.monotonic()
+            if not force and now - pace_clock[0] < pace_interval:
+                return
+            pace_clock[0] = now
+            mean = sum(season_progress) / len(season_progress)
+            progress((5.0 + 4.0 * mean) / 10.0)
+
+        def season_done(index):
+            """A finished season is a whole share, reported through the same
+            average the workers use, so the bar never steps back to a beat the
+            live fraction has already passed."""
+            with pace_lock:
+                if season_progress[index] >= 1.0:
+                    return
+                season_progress[index] = 1.0
+                publish(True)
+
+        def season_pace(index, offset):
             """One season's share of this phase, averaged over all seasons.
 
-            The average only ever rises, so a build's reported fraction cannot
-            depend on the order the seasons finish in or on which worker got
-            there first.
+            A season may solve several samples around the orbit; ``offset`` is
+            this one's place among them, so the season's share keeps rising
+            through every sample instead of filling on the first. The average
+            only ever rises, so a build's reported fraction cannot depend on
+            the order the seasons finish in or on which worker got there first.
             """
 
             def report(fraction):
-                share = max(0.0, min(1.0, float(fraction)))
-                if share <= season_progress[index]:
-                    return
-                season_progress[index] = share
-                if progress is None:
-                    return
-                now = time.monotonic()
-                if share < 1.0 and now - pace_clock[0] < pace_interval:
-                    return
-                pace_clock[0] = now
-                progress(0.5 + 0.5 * sum(season_progress) / len(season_progress))
+                share = max(0.0, min(1.0, (offset + float(fraction)) / per_season))
+                with pace_lock:
+                    if share <= season_progress[index]:
+                        return
+                    season_progress[index] = share
+                    publish(share >= 1.0)
 
             # Always returned: `_guarded_pace` inside `precipitation` is what
             # decides whether anything is actually reported.
             return report
 
         probe_cancel = checkpoint
+        # `checkpoint` reaches the run's probe through a thread-local, so the
+        # season workers are handed this thread's probe; without it Cancel is
+        # silently a no-op inside every season solved on a worker thread.
+        run_check = active_check()
 
         def solve_season(si):
             # Annual terrain, currents and seeded perturbations are read-only.
@@ -1174,7 +1203,8 @@ class Climate:
                 sst = np.where(self.ocean, t, 0.0)
                 pr = worker.precipitation(uu, vv, t, sst, _wander=wander,
                                           _terrain_gradient=terrain_gradient,
-                                          _pace=season_pace(si), _cancel=probe_cancel)
+                                          _pace=season_pace(si, offset),
+                                          _cancel=probe_cancel)
                 rainfall = (pr * weights[offset] if rainfall is None
                             else rainfall + pr * weights[offset])
                 diagnostic = worker._last_moisture_diagnostic
@@ -1232,7 +1262,7 @@ class Climate:
             from concurrent.futures import ThreadPoolExecutor
             from .allocator import allocation_scope
             def scoped_season(si):
-                with allocation_scope():
+                with allocation_scope(), cancel_scope(run_check):
                     return solve_season(si)
             with ThreadPoolExecutor(max_workers=workers, thread_name_prefix='climate-season') as pool:
                 for si, (season, diagnostic) in enumerate(pool.map(scoped_season, range(len(cfg.seasons)))):
@@ -1240,13 +1270,13 @@ class Climate:
                     # weighted annual means retain exactly their arithmetic.
                     self.seasons[cfg.seasons[si]] = season
                     self._last_moisture_diagnostic = diagnostic
-                    beat(6 + si)
+                    season_done(si)
         else:
             for si, name in enumerate(cfg.seasons):
                 season, diagnostic = solve_season(si)
                 self.seasons[name] = season
                 self._last_moisture_diagnostic = diagnostic
-                beat(6 + si)
+                season_done(si)
 
         # Calibrate to a global mean rather than to a percentile: pinning the
         # planet's water budget is meaningful, pinning the 99th percentile just

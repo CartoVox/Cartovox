@@ -60,6 +60,12 @@ def cancel_scope(check: Optional[Callable[[], None]]):
         _ACTIVE.check = previous
 
 
+def active_check() -> Optional[Callable[[], None]]:
+    """This thread's probe, so a loop fanned out to worker threads can hand it
+    on with `cancel_scope` -- a thread-local does not follow a thread pool."""
+    return getattr(_ACTIVE, "check", None)
+
+
 def checkpoint() -> None:
     """Stop here if the run has been cancelled.
 

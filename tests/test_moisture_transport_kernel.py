@@ -1,7 +1,7 @@
 """The compiled transport kernel must reproduce the NumPy reference exactly.
 
 The kernel exists so a Full-resolution run keeps its numbers while its climate
-seasons actually run on the machine's cores (world/native_transport.py). These
+seasons actually run on the machine's cores (world/transport_kernel.py). These
 cases hold it to that promise: same fields, same diagnostics, every source
 tracer, and the reference path unchanged when the library is absent.
 """

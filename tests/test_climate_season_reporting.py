@@ -154,3 +154,115 @@ def test_cancel_scope_reaches_the_season_probe():
         with pytest.raises(Stop):
             for _ in range(100):
                 checkpoint()
+
+
+def _small_climate(**changes):
+    """A Climate on a grid small enough to solve in seconds."""
+    from dataclasses import replace
+
+    from world.climate import Climate
+
+    w, h = 144, 72
+    grid = Grid(w, h, CONFIG.radius_km)
+    rng = np.random.default_rng(11)
+    elevation = rng.random((h, w)) * 3000.0 - 500.0
+    cfg = replace(CONFIG, width=w, height=h, seed=60613, moisture_iterations=8,
+                  current_iterations=20, **changes)
+    return Climate(grid, cfg, elevation, elevation > 0.0)
+
+
+@pytest.fixture
+def unthrottled(monkeypatch):
+    """Every season report passes the clock throttle, so none is skipped."""
+    import types
+
+    import world.climate as climate_module
+    ticks = iter(range(10 ** 9))
+    monkeypatch.setattr(climate_module, "time",
+                        types.SimpleNamespace(monotonic=lambda: float(next(ticks))))
+
+
+@pytest.mark.parametrize("samples", [4, 8])
+def test_the_run_progress_moves_inside_the_seasons(samples, unthrottled, monkeypatch):
+    """What the bar is given moves between the season beats and never back.
+
+    The earlier case watches the fraction a season hands its reporter; this one
+    watches the run's own ``progress``, which is what a build shows. A season
+    that solves several samples keeps rising through each of them instead of
+    filling on its first and then sitting still.
+    """
+    from world.climate import Climate
+    from world.generation_performance import worker_limit
+
+    climate = _small_climate(climate_samples_per_year=samples)
+    per_season = samples // len(climate.cfg.seasons)
+    events: list = []
+    original = Climate.precipitation
+
+    def marked(self, *args, **kwargs):
+        events.append("sample")
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Climate, "precipitation", marked)
+    with worker_limit(1):
+        climate.run(progress=events.append)
+
+    fractions = [e for e in events if e != "sample"]
+    assert fractions == sorted(fractions), "the bar walked backwards"
+    beats = {round(n / 10.0, 9) for n in range(11)}
+    inside = [f for f in fractions if 0.5 < f < 0.9 and round(f, 9) not in beats]
+    assert inside, "nothing reached the bar between the season beats"
+    # The seasons span beats 5 to 9; the live fraction never runs past them.
+    assert max(f for f in fractions if f < 1.0) <= 0.9 + 1e-12
+    # Every sample of the first season moves the bar within that season's span.
+    segments: list[list[float]] = []
+    for event in events:
+        if event == "sample":
+            segments.append([])
+        elif segments:
+            segments[-1].append(event)
+    width = 0.1 / per_season
+    for offset in range(per_season):
+        low, high = 0.5 + offset * width, 0.5 + (offset + 1) * width
+        assert any(low < f <= high + 1e-12 for f in segments[offset]), (
+            f"sample {offset + 1} of the first season never moved the bar")
+
+
+def test_cancelling_reaches_seasons_solved_on_worker_threads(monkeypatch):
+    """The run's probe is a thread-local; the season workers are handed it."""
+    import world.generation_performance as performance
+
+    class Stop(BaseException):
+        pass
+
+    probed: list[str] = []
+
+    def probe():
+        import threading
+        probed.append(threading.current_thread().name)
+        raise Stop("cancelled")
+
+    monkeypatch.setattr(performance, "workers_for", lambda *_a, **_k: 2)
+    climate = _small_climate()
+    with cancel_scope(probe):
+        with pytest.raises(Stop):
+            climate.run()
+    assert any(name.startswith("climate-season") for name in probed)
+
+
+def test_seasons_solved_side_by_side_never_walk_the_bar_backwards(unthrottled, monkeypatch):
+    """A finished season reports through the same average as the live fraction.
+
+    Four workers each publish their own season's share; the parent's
+    end-of-season report must not drop back to a beat the average has passed.
+    """
+    import world.generation_performance as performance
+
+    monkeypatch.setattr(performance, "workers_for", lambda *_a, **_k: 4)
+    climate = _small_climate()
+    reported: list[float] = []
+    climate.run(progress=reported.append)
+    assert climate.execution_workers == 4
+    assert reported == sorted(reported)
+    assert any(0.5 < f < 0.9 for f in reported)
+    assert reported[-2:] == [0.9, 1.0]

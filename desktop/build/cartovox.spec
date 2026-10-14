@@ -40,7 +40,7 @@ PLATFORM_IMPORTS = ["webview.platforms.qt"] if IS_LINUX else []
 PLATFORM_DATA = copy_metadata("uharfbuzz") + copy_metadata("python-bidi")
 PLATFORM_DATA.append((str(DESKTOP / "legal" / "contextual" / "*.txt"), "third-party-licenses/contextual"))
 # Optional bridges are binaries so PyInstaller signs them with the application.
-# The transport kernel is loaded by path at run time (world/native_transport.py)
+# The transport kernel is loaded by path at run time (world/transport_kernel.py)
 # and is optional everywhere: without it the simulation takes its unchanged
 # NumPy path, so a platform that cannot build it still ships a working app.
 METAL_BRIDGE = ROOT / "native" / "atlas_metal" / "libcartovox_metal.dylib"
