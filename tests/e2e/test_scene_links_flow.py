@@ -278,14 +278,19 @@ def test_a_hotspot_on_the_world_map_opens_what_it_names(atlas_page):
     # spinner, aria-busy, and no second press.
     held = []
     def hold(route):
-        if route.request.method == 'PATCH': held.append(route)
+        if route.request.method == 'PATCH':
+            held.append(route)
+            page.evaluate("window.__testHeldHotspotSave = true")
         else: route.continue_()
     page.route('**/hotspots', hold)
     save = page.locator('#hotspot-editor button[type="submit"]')
-    save.click()
+    with page.expect_request(lambda request: request.method == 'PATCH'
+                             and request.url.endswith('/hotspots')):
+        save.click()
     page.wait_for_function('document.querySelector(\'#hotspot-editor button[type="submit"]\')?.getAttribute("aria-busy") === "true"')
     assert save.locator('.busy-spinner').count() == 1 and save.is_disabled()
-    while not held: page.wait_for_timeout(50)
+    page.wait_for_function("window.__testHeldHotspotSave === true")
+    assert len(held) == 1, "one press must hold exactly one hotspot save"
     held[0].continue_()
     page.unroute('**/hotspots', hold)
     marker = page.locator('.lore-marker[aria-label="Salt stairs"]')

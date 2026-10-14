@@ -4,6 +4,12 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Browser checks wait for held reads and rendered terrain frames.** Five
+  more sleeps in Library first paint, World opening, hotspot saving and terrain
+  navigation now observe the requests or pictures they depend on. The terrain
+  check inspects a new camera view after each orbit press. Fifty-seven browser
+  journeys pass at desktop, laptop and compact sizes; 35 fixed waits remain.
+
 - **Small islands survive flat blue/white map imports.** Resolvable white land
   and thin islands are kept instead of removed as ink. Uncertain blue channels
   between land bodies stay water, with a review notice; river loops/deltas may

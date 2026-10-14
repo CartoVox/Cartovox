@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-import time
 
 
 pytestmark = pytest.mark.e2e
@@ -168,13 +167,15 @@ def test_opening_a_world_shows_it_on_the_button_that_started_it(atlas_page):
             route.continue_()
         else:
             held.append(route)
+            page.evaluate("window.__testHeldWorldDetails = true")
 
     page.route("**/api/worlds/*", hold)
     card = page.locator("#archive-grid article.world-card").filter(
         has_text="Meridian Test World")
     # By its action, not its name: the name reads "Opening…" while it works.
     button = card.locator('.card-actions button[data-ui-action="open-world"]')
-    button.click()
+    with page.expect_request("**/api/worlds/*"):
+        button.click()
     page.wait_for_function(
         "() => document.querySelector('#archive-grid .card-actions button.is-busy') !== null")
     assert button.get_attribute("aria-busy") == "true"
@@ -184,10 +185,8 @@ def test_opening_a_world_shows_it_on_the_button_that_started_it(atlas_page):
     assert page.locator("#world-dashboard").get_attribute("aria-busy") == "true"
     # The button becomes busy before lazy World assets finish loading.
     # Wait for the held request itself before releasing that operation.
-    deadline = time.monotonic() + 10
-    while not held and time.monotonic() < deadline:
-        page.wait_for_timeout(50)
-    assert held, "opening a world must request its saved details"
+    page.wait_for_function("window.__testHeldWorldDetails === true")
+    assert len(held) == 1, "opening a world must hold its saved details"
     held[0].fulfill(response=held[0].fetch())
     page.locator("#tab-studio.active").wait_for(state="visible")
     page.wait_for_function("""() =>
