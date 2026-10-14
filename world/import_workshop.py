@@ -616,6 +616,28 @@ def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
             "transparent_share": round(transparent_share, 4),
         }
     saturation = float(np.mean(rgb.max(axis=2) - rgb.min(axis=2)))
+    # Mean saturation misses muted maps and coloured land on a neutral sea:
+    # paper/sea texture then looks like continuous height even though the
+    # shared Auto coastline reader recognises substantial colour regions.
+    # Match that reader's 18/255 chroma evidence, requiring it across at
+    # least a fifth of the sheet; isolated labels/compression tints cannot
+    # change a grayscale heightmap into a colour-map interpretation. Also
+    # require both additive and intensity-normalised chroma variation, so
+    # continuous height with a uniform additive or scaled tint stays height.
+    chromatic_share = float(np.mean(np.ptp(rgb, axis=2) > 18 / 255))
+    chroma_spread = 0.0
+    relative_chroma_spread = 0.0
+    if saturation <= 0.12 and chromatic_share > 0.20:
+        sample = rgb[::max(1, rgb.shape[0] // 256), ::max(1, rgb.shape[1] // 512)]
+        intensity = sample.mean(axis=2, keepdims=True)
+        chroma = sample - intensity
+        low, high = np.percentile(chroma.reshape(-1, 3), [10, 90], axis=0)
+        chroma_spread = float(np.linalg.norm(high - low))
+        relative = chroma / np.maximum(intensity, 1 / 255)
+        low, high = np.percentile(relative.reshape(-1, 3), [10, 90], axis=0)
+        relative_chroma_spread = float(np.linalg.norm(high - low))
+    muted_colour = (chromatic_share > 0.20 and chroma_spread > 12 / 255
+                    and relative_chroma_spread > 12 / 255)
     blue_water = float(np.mean(((rgb[..., 2] - rgb[..., 0]) > 0.12)
                                & ((rgb[..., 2] - rgb[..., 1]) > 0.02)))
     whiteness = float(np.mean(
@@ -689,15 +711,21 @@ def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
             "colour_entropy": round(colour_entropy, 3),
             "significant_colours": significant_colours,
         }
-    if saturation > 0.12:
+    if saturation > 0.12 or muted_colour:
         return {
             "kind": "colour-map",
             "confidence": 0.55,
             "reason": (
-                f"A complex illustrated map with {significant_colours} major "
-                "colour families, but no strong blue-water convention. CartoVox "
-                "will start from the dominant edge colour; check the preview."),
+                (f"A complex illustrated map with {significant_colours} major "
+                 "colour families, but no strong blue-water convention. "
+                 if saturation > 0.12 else
+                 f"Muted colour regions cover {chromatic_share:.0%} of the sheet; "
+                 "their shading is read as map colour rather than terrain height. ")
+                + "CartoVox will start from the dominant edge colour; check the preview."),
             "saturation": round(saturation, 3),
+            "chromatic_share": round(chromatic_share, 4),
+            "chroma_spread": round(chroma_spread, 4),
+            "relative_chroma_spread": round(relative_chroma_spread, 4),
             "blue_water_share": round(blue_water, 4),
             "colour_entropy": round(colour_entropy, 3),
             "significant_colours": significant_colours,

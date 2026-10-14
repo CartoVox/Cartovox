@@ -1262,6 +1262,9 @@
         // Names were placed on the picture before it became a traced mask.
         upload.map_text = null;
         cleanup.kind = 'land-water';
+        // A trace is now white land / black water, independent of the
+        // source's elevations. Read its resized edges at the midpoint.
+        cleanup.sea_level = 0.5;
         cleanup.invert = false;
         cleanup.despeckle = false;
         cleanup.request_id += 1;

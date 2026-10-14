@@ -4,6 +4,16 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Better first-pass coastlines on muted colour maps.** Auto-detect recognises
+  distinct muted colour regions and uses the coastline colour reader instead
+  of treating their shading as elevation. Grayscale, uniformly tinted heights
+  and explicit heightmap choices retain their existing readings. Accepted
+  traced masks also use their binary midpoint, preventing a resized black/white
+  mask from inheriting an unrelated heightmap water line. Review and confirm
+  the preview as usual; subtle or ambiguous palettes still need author choices.
+  Existing saved worlds are unchanged. These corrections apply to new imports
+  and newly accepted traces in Delta V9.
+
 - **Return to generation directly from Build.** After **Work elsewhere**, use
   **View generation** beside the Build status to reopen the same progress
   dialog. It works for Generate and Import/Draw, stays available for the

@@ -150,6 +150,123 @@ def test_an_untouched_sea_level_asks_the_reader_and_the_answer_comes_back():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("previous_sea", [None, 0.01, 0.99], ids=["automatic", "low-height-cut", "high-height-cut"])
+def test_accepting_a_trace_uses_binary_midpoint_instead_of_previous_heightfield_cut(previous_sea):
+    result = _run("""
+      const previousSea=PREVIOUS_SEA;
+      state.settingsValues={terrain_sea_level_fraction:0.5};
+      state.settingsBaseline={terrain_sea_level_fraction:0.5};
+      state.activeBrief={thesis:'Keep the painted island names as authored lore.'};
+      const prose=JSON.stringify(state.activeBrief);
+      const source='data:image/png;base64,ORIGINAL';
+      const controller=workshopModule.create({...base,
+        fetch:async(url,options)=>{
+          const sent=JSON.parse(options.body);calls.push({url,body:sent});
+          return {ok:true,json:async()=>({using_kind:sent.kind||'heightfield',
+            sea_level:sent.sea_level===null ? .0059 : sent.sea_level,
+            source_data_url:sent.data_url,detected:{kind:sent.kind||'heightfield'},
+            after:{land_share:.3,landmasses:2},applied:sent.operations})};}});
+      if(previousSea===null){
+        state.terrainImportUpload={name:'painted-map.png',size:1024,
+          data_url:source,source_data_url:source,interpretation:null};
+        await controller.inspectImportSource();
+      }else{
+        controller.restoreUpload({name:'painted-map.png',size:1024,data_url:source,
+          interpretation:{kind:'heightfield',sea_level:previousSea,
+            operations:[{op:'despeckle',min_cells:8}]}});
+        await new Promise(resolve=>setImmediate(resolve));
+      }
+      const before=calls.at(-1).body;
+      const polygons=[{kind:'land',points:[[10,10],[290,10],[290,190],[10,190]]},
+        {kind:'water',points:[[50,50],[70,50],[70,70],[50,70]]}];
+      const trace={data_url:'data:image/png;base64,BINARYTRACE',width:300,height:200,
+        polygons,counts:{land:1,water:1},land_share:.3};
+      const traceBefore=JSON.stringify(trace);
+      const priorRequests=calls.length;
+      const rejectedNoLand=await controller.applyTrace({...trace,counts:{land:0,water:1}});
+      const rejectedStale=await controller.applyTrace(trace,{isCurrent:()=>false});
+      const noRejectedRequests=calls.length===priorRequests;
+      await controller.inspectImportSource();
+      const levelAfterRejection=calls.at(-1).body.sea_level;
+      const accepted=await controller.applyTrace(trace);
+      await new Promise(resolve=>setImmediate(resolve));
+      const sent=calls.at(-1);
+      process.stdout.write(JSON.stringify({accepted,before,sent,
+        rejectedNoLand,rejectedStale,noRejectedRequests,levelAfterRejection,
+        original:state.terrainImportOriginal,trace:state.terrainImportTrace,
+        interpreted:state.terrainImportUpload.interpretation,
+        uploadName:state.terrainImportUpload.name,
+        sourceUnchanged:state.terrainImportOriginal.data_url===source,
+        proseUnchanged:JSON.stringify(state.activeBrief)===prose,
+        resultUnchanged:JSON.stringify(trace)===traceBefore}));
+    """.replace("PREVIOUS_SEA", json.dumps(previous_sea)))
+    assert result["before"]["sea_level"] == previous_sea
+    assert result["before"]["kind"] == ("" if previous_sea is None else "heightfield")
+    assert result["accepted"] is True
+    assert result["rejectedNoLand"] is result["rejectedStale"] is False
+    assert result["noRejectedRequests"] is True
+    assert result["levelAfterRejection"] == previous_sea
+    assert result["sent"]["url"] == "/api/import-workshop/inspect"
+    payload = result["sent"]["body"]
+    assert payload["kind"] == "land-water"
+    assert payload["sea_level"] == 0.5
+    assert not any(operation["op"] in ("despeckle", "invert") for operation in payload["operations"])
+    assert payload["data_url"] == "data:image/png;base64,BINARYTRACE"
+    assert payload["filename"] == result["uploadName"] == "painted-map-traced.png"
+    assert result["interpreted"]["sea_level"] == 0.5
+    assert result["original"]["name"] == "painted-map.png"
+    assert result["original"]["data_url"] == result["original"]["source_data_url"] == "data:image/png;base64,ORIGINAL"
+    assert result["trace"]["polygons"] == [
+        {"kind": "land", "points": [[10, 10], [290, 10], [290, 190], [10, 190]]},
+        {"kind": "water", "points": [[50, 50], [70, 50], [70, 70], [50, 70]]},
+    ]
+    assert (result["trace"]["width"], result["trace"]["height"]) == (300, 200)
+    assert result["sourceUnchanged"] and result["proseUnchanged"] and result["resultUnchanged"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_trace_midpoint_does_not_override_restored_heightfield_or_later_author_choices():
+    result = _run("""
+      const controller=workshopModule.create({...base,
+        fetch:async(url,options)=>{
+          if(url.endsWith('/limits')) return {ok:true,json:async()=>({})};
+          const sent=JSON.parse(options.body);calls.push(sent);
+          return {ok:true,json:async()=>({using_kind:sent.kind||'heightfield',
+            sea_level:sent.sea_level,detected:{kind:sent.kind||'heightfield'},
+            after:{land_share:.3,landmasses:1},applied:sent.operations})};}});
+      controller.init();
+      controller.restoreUpload({name:'heights.png',data_url:'data:image/png;base64,HEIGHTS',
+        interpretation:{kind:'heightfield',sea_level:.19}});
+      await new Promise(resolve=>setImmediate(resolve));
+      const restored={kind:calls.at(-1).kind,sea:calls.at(-1).sea_level};
+      const panel=nodes['import-workshop'];
+      panel.listeners.input({target:{dataset:{importSea:''},value:'0.77'}});
+      await controller.inspectImportSource();
+      const heightChoice={kind:calls.at(-1).kind,sea:calls.at(-1).sea_level};
+      panel.listeners.change({target:{dataset:{importRelief:''},value:'land-water'}});
+      await new Promise(resolve=>setImmediate(resolve));
+      const reliefChoice={kind:calls.at(-1).kind,sea:calls.at(-1).sea_level};
+      const drawingAccepted=controller.applyDrawing({name:'drawn-heights.png',
+        data_url:'data:image/png;base64,DRAWING',land_share:.3,width:300,height:200,
+        highest:.8,tools:['raise'],strokes:2});
+      await new Promise(resolve=>setImmediate(resolve));
+      const drawing={kind:calls.at(-1).kind,sea:calls.at(-1).sea_level};
+      panel.listeners.input({target:{dataset:{importSea:''},value:'0.63'}});
+      await controller.inspectImportSource();
+      const drawingChoice={kind:calls.at(-1).kind,sea:calls.at(-1).sea_level};
+      controller.dispose();
+      process.stdout.write(JSON.stringify({restored,heightChoice,reliefChoice,
+        drawingAccepted,drawing,drawingChoice}));
+    """)
+    assert result["restored"] == {"kind": "heightfield", "sea": 0.19}
+    assert result["heightChoice"] == {"kind": "heightfield", "sea": 0.77}
+    assert result["reliefChoice"] == {"kind": "land-water", "sea": 0.77}
+    assert result["drawingAccepted"] is True
+    assert result["drawing"] == {"kind": "heightfield", "sea": 0.5}
+    assert result["drawingChoice"] == {"kind": "heightfield", "sea": 0.63}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_an_attached_map_can_be_dropped_from_the_panel_it_blocks_generation_in():
     """A map that outlived the world it was imported for has a way out.
 
