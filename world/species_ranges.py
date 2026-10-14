@@ -15,6 +15,8 @@ line. Some need more than climate:
   (beavers, crocodiles, the date palm); ``"oasis"``: rain *or* a river will
   do (paddy rice, sugarcane, cotton along a desert river); ``"likes"``: better
   beside water, possible without it (elephants, ducks).
+  ``"irrigated"``: dry-ground cereal availability follows the Agricultural
+  calendar's full reliable-water reach; excess rain still limits habitat.
 * ``fertility`` -- how much good soil matters (0 for wild plants that make do,
   near 1 for a cereal crop).
 * ``coast`` -- only on the shore (mangroves).
@@ -48,12 +50,14 @@ import numpy as np
 
 #: Bumped when the catalogue or the picker's output changes shape (2: the
 #: sea, bees and silkworms, uses, needs and the key; river reach in km).
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 #: 2: configured sphere, periodic slope, exact water distance. 3: beside
 #: water is beside the calendar's reliable water (decision_maps.
 #: reliable_water: a perennial river still carrying 10 m3/s in its driest
 #: season, or a fresh lake), not a 50,000 km2 catchment or any lake.
-HABITAT_VERSION = 3
+HABITAT_VERSION = 4
+#: 4: wheat and barley may use the calendar's modeled irrigation availability
+#: within its full 35 km reach, retaining the envelope's excess-rain limit.
 DEFAULT_RADIUS_KM = 6100.0
 
 
@@ -93,15 +97,17 @@ SEA_GROUPS = frozenset({"sea"})
 SPECIES: tuple = (
     # ---------------------------------------------------------------- crops
     {"id": "wheat", "name": "Wheat", "group": "crops",
-     "note": "Cool-season cereal of mild, moderately dry plains; hates waterlogged tropics.",
+     "note": "Cool-season cereal of mild plains, rain-fed or with reliable irrigation; hates waterlogged tropics.",
      "uses": ("grain", "bread", "beer"),
      "temp_annual": (4, 20), "temp_warmest": (14, 31), "temp_coldest": (-25, 16),
-     "precip": (250, 1100), "elevation": (None, 3200), "slope_max": 0.12, "fertility": 0.8},
+     "precip": (250, 1100), "elevation": (None, 3200), "slope_max": 0.12, "fertility": 0.8,
+     "water": "irrigated"},
     {"id": "barley", "name": "Barley", "group": "crops",
-     "note": "Hardiest cereal: short cool summers, thin soils and high valleys; the brewer's grain.",
+     "note": "Hardiest cereal: short cool summers, thin soils and high valleys, rain-fed or reliably irrigated; the brewer's grain.",
      "uses": ("grain", "beer", "spirits", "fodder"),
      "temp_annual": (2, 20), "temp_warmest": (12, 30), "temp_coldest": (-30, 14),
-     "precip": (200, 1000), "elevation": (None, 4500), "slope_max": 0.15, "fertility": 0.6},
+     "precip": (200, 1000), "elevation": (None, 4500), "slope_max": 0.15, "fertility": 0.6,
+     "water": "irrigated"},
     {"id": "rye", "name": "Rye", "group": "crops",
      "note": "Cold-hardy cereal of poor, sandy northern ground where wheat fails.",
      "uses": ("grain", "bread", "spirits"),
@@ -652,8 +658,17 @@ class Habitat:
             if key in s:
                 value *= _band(getattr(self, key),
                                *_bounds(s, key), _SOFT[key])
-        rain = _rain_band(self.precip, *_bounds(s, "precip")) if "precip" in s else None
         water = s.get("water")
+        precipitation = self.precip
+        if water == "irrigated":
+            from .decision_maps import IRRIGATION_AVAILABILITY_MM_YEAR
+            # The calendar waters fields only within the full reliable-water
+            # reach. The marginal habitat fringe is not irrigation access.
+            # This is potential availability; it creates no rainfall, river
+            # flow, withdrawal or crop yield, and does not erase excess rain.
+            precipitation = np.where(self.water == 1.0,
+                np.maximum(self.precip, IRRIGATION_AVAILABILITY_MM_YEAR), self.precip)
+        rain = _rain_band(precipitation, *_bounds(s, "precip")) if "precip" in s else None
         if water == "needs":
             value *= self.water
             if rain is not None:
@@ -792,6 +807,9 @@ def habits(row: Mapping[str, Any]) -> List[str]:
         words.append("Beside a reliable river or fresh lake")
     elif water == "oasis":
         words.append("Rain, or a reliable river or fresh lake to draw on")
+    elif water == "irrigated":
+        words.append("Rain, or modeled irrigation within 35 km of a reliable river or fresh lake")
+        words.append("Irrigation supports dry ground; excess rain still limits suitability")
     elif water == "likes":
         words.append("Best near rivers and lakes")
     if row.get("coast"):

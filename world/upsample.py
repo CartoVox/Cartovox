@@ -424,7 +424,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         # 3: configured planet radius and spherical water proximity.
         # 4: beside the calendar's reliable water (a perennial river still
         #    carrying 10 m3/s in its driest season, or a fresh lake).
-        "recipe_version": 5,
+        # 6: wheat/barley share the calendar's bounded irrigation availability.
+        "recipe_version": 6,
         "variants": (
             {
                 "key": "suitability", "label": "Habitat suitability",

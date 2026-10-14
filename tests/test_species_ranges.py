@@ -222,7 +222,7 @@ def test_every_envelope_is_sane():
             if key in row:
                 assert 0 < row[key] < 1
         assert 0 <= row.get("fertility", 0) <= 1
-        assert row.get("water") in (None, "needs", "oasis", "likes")
+        assert row.get("water") in (None, "needs", "oasis", "likes", "irrigated")
         if "requires" in row:
             assert row["requires"] in sr.SPECIES_BY_ID
         if "ice_max" in row:

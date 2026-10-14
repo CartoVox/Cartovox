@@ -660,7 +660,7 @@ def growing_season_scores(
     cold_support = np.where(warm_enough & ~too_cold, 1.0, 0.0)
     heat_support = np.clip((42.0 - temperatures) / 12.0, 0.0, 1.0)
     temperature_support = np.minimum(cold_support, heat_support)
-    rain_supply = np.clip(precipitation / 600.0, 0.0, 1.0)
+    rain_supply = np.clip(precipitation / IRRIGATION_AVAILABILITY_MM_YEAR, 0.0, 1.0)
     if irrigated is not None:
         rain_supply = np.where(np.asarray(irrigated, dtype=bool)[None, ...], 1.0, rain_supply)
     excess_rain = np.clip((precipitation - 3000.0) / 2500.0, 0.0, 1.0)
@@ -736,6 +736,10 @@ PERENNIAL_CHANNEL = 1
 #: hydrology's own perennial floor (river_perennial_min_discharge_m3s, 2 m3/s)
 #: waters a village's.
 RELIABLE_RIVER_MIN_M3S = 10.0
+
+#: Existing calendar availability assumption, not rainfall or withdrawn volume.
+#: Also used by the irrigated cereal habitat envelopes; excess rain is retained.
+IRRIGATION_AVAILABILITY_MM_YEAR = 600.0
 
 #: The saved fields ``reliable_water`` reads, when the world saved them.
 RELIABLE_WATER_FIELDS = ("discharge_min_m3s", "channel_regime_id", "lake_regime_id")

@@ -4,6 +4,14 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Wheat and barley can grow beside reliable water in the habitat readings.**
+  Their maps and goods suggestions now use the Agricultural calendar's existing
+  modeled irrigation reach: within 35 km of a perennial river with at least
+  10 m³/s in its driest season, or a fresh lake. Excess rain still limits them.
+  Saved ground and the calendar are unchanged; saved goods update through the
+  existing rebuild/lore-apply workflow. These are habitat possibilities, not
+  measured yields or allocated irrigation water.
+
 - **Visual and realm checks await actual readiness.** Four fixed browser
   waits now follow the painted canvas, loaded fonts, finite transitions, settled
   scroll and retained realm-preview response; the new sealed-update journey
