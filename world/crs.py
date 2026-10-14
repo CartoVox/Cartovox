@@ -18,7 +18,8 @@ is handed:
 * Polar Stereographic variants A/B (EPSG:3413/3031 and explicit parameters),
   and variant C (EPSG:2985, explicit WKT and registered GeoTIFF conversion);
 * Albers Equal Area (EPSG:5070 and explicit parameters);
-* Oblique Stereographic (EPSG method 9809), through explicit WKT only;
+* Oblique Stereographic (EPSG method 9809), through explicit WKT, EPSG:28992
+  (Amersfoort / RD New), and explicit GeoTIFF CT16 parameters;
 * Transverse Mercator, which includes every UTM zone, by the Krüger series to
   sixth order in the third flattening (C. F. F. Karney, "Transverse Mercator
   with an accuracy of a few nanometers", J. Geodesy 85 (2011) 475-485). Its
@@ -659,7 +660,7 @@ KNOWN_UNSUPPORTED = {
     27700: "OSGB 1936 / British National Grid",
     3035: "ETRS89-extended / LAEA Europe", 3034: "ETRS89-extended / LCC Europe",
     2056: "CH1903+ / LV95", 31370: "Belge 1972 / Belgian Lambert 72",
-    28992: "Amersfoort / RD New", 3577: "GDA94 / Australian Albers",
+    3577: "GDA94 / Australian Albers",
     2193: "NZGD2000 / New Zealand Transverse Mercator 2000",
     3006: "SWEREF99 TM", 32662: "WGS 84 / Plate Carree",
     4087: "WGS 84 / World Equidistant Cylindrical", 54030: "World Robinson",
@@ -690,6 +691,17 @@ def from_epsg(code: Any, name: str = "", authority: str = "EPSG") -> CRS:
         raise CRSError(f"{authority}:{code}", "is not a code CartoVox can read",
                        unreadable=True) from None
     label = f"{authority.upper()}:{number}"
+    if authority.upper() == "EPSG" and number in (28992, 4289):
+        # EPSG base 4289 / datum 6289 / Bessel 1841. This is projection
+        # conversion only: no grid, Helmert or other datum shift is applied.
+        a, f = ELLIPSOIDS["Bessel 1841"]
+        base = CRS(name="Amersfoort", datum="Amersfoort", datum_shift="unknown",
+                   code=label, a=a, f=f)
+        if number == 4289:
+            return base
+        return replace(base, name="Amersfoort / RD New", kind=OBLIQUE_STEREOGRAPHIC,
+                       lat0=52.1561605555556, lon0=5.38763888888889, k0=.9999079,
+                       false_easting=155000, false_northing=463000)
     if authority.upper() == "EPSG" and number in (2985, 4636):
         # EPSG 2985 uses conversion 19983 (method 9830), on Petrels 1972.
         # Keep the existing explicit-WKT policy: invert on its own ellipsoid,
@@ -1171,7 +1183,7 @@ def _declares_oblique(node):
 
 
 def _oblique_from_wkt(node, label):
-    """Only unambiguous explicit 9809 WKT; no named-CRS or datum guessing."""
+    """Unambiguous explicit 9809 WKT, with bounded RD New authority checks."""
     fail = lambda why: CRSError(label, why)
     def validate_tree(item):
         for child in item.nodes():
@@ -1209,10 +1221,10 @@ def _oblique_from_wkt(node, label):
         raise fail("has an oblique stereographic method name inconsistent with EPSG:9809")
     if _authority(methods[0]) not in (None, ("EPSG", "9809")):
         raise fail("declares an oblique stereographic method other than EPSG:9809")
-    # Outer authorities are deliberately outside this explicit-only slice.
-    # A supported unrelated code must never erase the explicit 9809 method.
-    if node.nodes("ID", "AUTHORITY"):
-        raise fail("uses a named authority outside explicit oblique stereographic support")
+    # A named code cannot erase contradictory explicit metadata.
+    outer = _authority(node)
+    if len(node.nodes("ID", "AUTHORITY")) > 1 or outer not in (None, ("EPSG", "28992")):
+        raise fail("uses a named authority outside bounded oblique stereographic support")
     for item in (base, conversion, methods[0], *base.nodes("DATUM", "ENSEMBLE")):
         if len(item.nodes("ID", "AUTHORITY")) > 1:
             raise fail("has multiple authorities in its oblique stereographic definition")
@@ -1240,6 +1252,8 @@ def _oblique_from_wkt(node, label):
     # "WGS 84" must not overwrite an unknown donor's identity or warning.
     explicit_base = _Node(base.key, [_datum_name(base), *base.args[1:]])
     geographic = _geographic_from_wkt(explicit_base, label)
+    if _squash(_datum_name(base)) in ("amersfoort", "damersfoort"):
+        geographic = replace(geographic, datum="Amersfoort", datum_shift="unknown")
     _check_added_projection(geographic)
     prime = base.node("PRIMEM", "PRIMEMERIDIAN")
     if prime.number(0) != 0 or len(prime.nodes("ID", "AUTHORITY")) > 1 or _authority(prime) not in (None, ("EPSG", "8901")):
@@ -1253,10 +1267,12 @@ def _oblique_from_wkt(node, label):
             raise fail("has an ellipsoid authority inconsistent with its explicit ellipsoid")
     datum_authority = _authority(base.node("DATUM", "ENSEMBLE"))
     if datum_authority is not None:
-        datum_codes = {"6326": "WGS 84", "6269": "NAD83", "6258": "ETRS89"}
+        datum_codes = {"6326": "WGS 84", "6269": "NAD83", "6258": "ETRS89", "6289": "Amersfoort"}
         if datum_authority[0] != "EPSG" or datum_codes.get(datum_authority[1]) != geographic.datum:
             raise fail("has a datum authority outside bounded oblique stereographic support")
     known = _datum(_datum_name(base))
+    if geographic.datum == "Amersfoort" and (outer is not None or datum_authority == ("EPSG", "6289") or _authority(base) == ("EPSG", "4289")):
+        known = ("Amersfoort", "Bessel 1841", "unknown")
     if known is not None:
         a, f = ELLIPSOIDS[known[1]]
         if not (math.isclose(geographic.a, a, rel_tol=1e-11) and math.isclose(geographic.f, f, rel_tol=1e-11, abs_tol=1e-15)):
@@ -1333,6 +1349,15 @@ def _oblique_from_wkt(node, label):
                  datum_shift=geographic.datum_shift, a=geographic.a, f=geographic.f,
                  unit=linear, unit_name=unit_name, **out)
     _oblique(result)
+    if outer is not None:
+        if conversions and _authority(conversion) not in (None, ("EPSG", "19914")):
+            raise fail("has a conversion inconsistent with EPSG:28992")
+        named = from_epsg(28992)
+        fields = ("a", "f", "lat0", "lon0", "k0", "false_easting", "false_northing", "unit")
+        if result.datum != named.datum or any(not math.isclose(getattr(result, key), getattr(named, key),
+                rel_tol=1e-11, abs_tol=1e-11) for key in fields):
+            raise fail("has a base, units or parameters inconsistent with EPSG:28992")
+        return named
     return result
 
 
@@ -1558,6 +1583,58 @@ def _projected_from_wkt(node: _Node, label: str) -> CRS:
     raise CRSError(label, "does not say which projection it uses")
 
 
+def _amersfoort_wkt(node):
+    """Validate redundant EPSG:4289 metadata before using the named base."""
+    fail = lambda why: CRSError("EPSG:4289", why)
+    if node.key not in GEOGRAPHIC_KEYS or len(node.nodes("ID", "AUTHORITY")) != 1:
+        raise fail("does not unambiguously declare a geographic Amersfoort base")
+    named = from_epsg(4289)
+    def walk(item):
+        for child in item.nodes():
+            if child.key in ("TOWGS84", "EXTENSION", "PARAMETERFILE", "CONVERSION", "DERIVINGCONVERSION"):
+                raise fail("uses unsupported Amersfoort transformation metadata")
+            if child.key in ("ID", "AUTHORITY") and (len(child.args) < 2 or
+                    isinstance(child.args[1], float) and not child.args[1].is_integer()):
+                raise fail("has an invalid Amersfoort authority identifier")
+            walk(child)
+    walk(node)
+    datums = node.nodes("DATUM", "ENSEMBLE")
+    if len(datums) != 1 or _squash(datums[0].name) not in ("amersfoort", "damersfoort") or _authority(datums[0]) not in (None, ("EPSG", "6289")) or len(datums[0].nodes("ID", "AUTHORITY")) > 1:
+        raise fail("has a datum inconsistent with its Amersfoort authority")
+    ellipsoids = datums[0].nodes("ELLIPSOID", "SPHEROID")
+    if len(ellipsoids) != 1 or _authority(ellipsoids[0]) not in (None, ("EPSG", "7004")) or len(ellipsoids[0].nodes("ID", "AUTHORITY")) > 1:
+        raise fail("needs one consistent Bessel 1841 ellipsoid")
+    dimensions = _ellipsoid(node)
+    if dimensions is None or not (_same_geokey_number(dimensions[0], named.a) and _same_geokey_number(dimensions[1], named.f)):
+        raise fail("has ellipsoid dimensions inconsistent with Amersfoort")
+    prime = node.nodes("PRIMEM", "PRIMEMERIDIAN")
+    if len(prime) != 1 or prime[0].number(0) != 0 or _authority(prime[0]) not in (None, ("EPSG", "8901")) or len(prime[0].nodes("ID", "AUTHORITY")) > 1:
+        raise fail("needs an unambiguous Greenwich prime meridian")
+    for item, dimension, factor, authorities in ((node, "ANGLEUNIT", math.pi/180, ("9102", "9122")),
+            (prime[0], "ANGLEUNIT", math.pi/180, ("9102", "9122")),
+            (ellipsoids[0], "LENGTHUNIT", 1, ("9001",))):
+        units = item.nodes("UNIT", "ANGLEUNIT", "LENGTHUNIT", "SCALEUNIT")
+        if len(units) > 1 or any(unit.key not in ("UNIT", dimension) or not _same_geokey_number(unit.number(0), factor) or
+                len(unit.nodes("ID", "AUTHORITY")) > 1 or _authority(unit) not in (None, *[("EPSG", code) for code in authorities]) for unit in units):
+            raise fail("has units inconsistent with its Amersfoort authority")
+    cs = node.nodes("CS")
+    if len(cs) > 1 or cs and (not cs[0].args or _squash(cs[0].args[0]) != "ellipsoidal" or cs[0].number(0) != 2):
+        raise fail("needs a two dimensional ellipsoidal Amersfoort base")
+    axes = node.nodes("AXIS")
+    if axes and (len(axes) != 2 or any(len(axis.args) < 2 for axis in axes) or
+                 sorted(str(axis.args[1]).lower() for axis in axes) != ["east", "north"]):
+        raise fail("has incompatible Amersfoort geographic axes")
+    for index, axis in enumerate(axes, 1):
+        orders = axis.nodes("ORDER")
+        units = axis.nodes("UNIT", "ANGLEUNIT", "LENGTHUNIT", "SCALEUNIT")
+        if axis.nodes("MERIDIAN", "BEARING") or len(orders) > 1 or orders and orders[0].number(0) != index or len(units) > 1 or any(
+                unit.key not in ("UNIT", "ANGLEUNIT") or not _same_geokey_number(unit.number(0), math.pi/180) or
+                len(unit.nodes("ID", "AUTHORITY")) > 1 or _authority(unit) not in (None, ("EPSG", "9102"), ("EPSG", "9122")) for unit in units):
+            raise fail("has ambiguous Amersfoort axis order or units")
+    _geographic_from_wkt(node, "EPSG:4289")
+    return named
+
+
 def from_wkt(text: str) -> CRS:
     """A supported system from WKT (a ``.prj``), or CRSError.
 
@@ -1566,6 +1643,18 @@ def from_wkt(text: str) -> CRS:
     every parameter (a UTM zone, Web Mercator).
     """
     node = _parse_wkt(text)
+    if node.key in ("BOUNDCRS", "COMPD_CS", "COMPOUNDCRS"):
+        def added_authority(item):
+            return _authority(item) in (("EPSG", "28992"), ("EPSG", "4289")) or any(added_authority(child) for child in item.nodes())
+        if added_authority(node):
+            raise CRSError("Amersfoort / RD New", "requires an unbound horizontal WKT definition")
+    if _authority(node) == ("EPSG", "4289"):
+        return _amersfoort_wkt(node)
+    if _authority(node) == ("EPSG", "28992"):
+        if node.key not in PROJECTED_KEYS:
+            raise CRSError("EPSG:28992", "requires an unbound projected WKT definition")
+        # Full explicit metadata must be checked even if its method is wrong.
+        return _oblique_from_wkt(node, "EPSG:28992")
     if _declares_oblique(node):
         if node.key not in PROJECTED_KEYS:
             raise CRSError(_pretty(node.name) or "oblique stereographic", "requires an explicit unbound projected WKT definition")
@@ -1657,7 +1746,9 @@ def geokeys(tags: Mapping[int, Any]) -> Optional[Dict[int, Any]]:
                        unreadable=True) from None
     if len(values) < 4:
         return None
-    doubles = tuple(tags.get(GEOKEY_DOUBLES) or ())
+    raw_doubles = tags.get(GEOKEY_DOUBLES) or ()
+    doubles = ((raw_doubles,) if isinstance(raw_doubles, (int, float)) and _raw_oblique_geokey_declaration(tags)
+               else tuple(raw_doubles))
     ascii_params = tags.get(GEOKEY_ASCII) or ""
     if isinstance(ascii_params, bytes):
         ascii_params = ascii_params.decode("latin-1")
@@ -1683,6 +1774,12 @@ def from_geokeys(tags: Mapping[int, Any]) -> Optional[CRS]:
     (3072), and user-defined systems when they are simple: a UTM zone by
     ProjectionGeoKey (3074), or a Transverse Mercator by its parameters.
     """
+    if tags and tags.get(GEOKEY_DIRECTORY) and _raw_oblique_geokey_declaration(tags):
+        # PIL exposes a single DOUBLE tag as a scalar. Normalize only this
+        # added slice, keeping every unrelated legacy decoding path intact.
+        if isinstance(tags.get(GEOKEY_DOUBLES), (int, float)):
+            tags = {**tags, GEOKEY_DOUBLES: (tags[GEOKEY_DOUBLES],)}
+        _unique_oblique_geokeys(tags)
     keys = geokeys(tags)
     if not keys:
         return None
@@ -1690,11 +1787,21 @@ def from_geokeys(tags: Mapping[int, Any]) -> Optional[CRS]:
     projected = keys.get(3072)
     geographic = keys.get(2048)
     citation = str(keys.get(3073) or keys.get(1026) or "")
+    if projected == 28992 or geographic == 4289 or keys.get(3075) == 16:
+        _unique_oblique_geokeys(tags)
+        if geographic == 4289 and projected not in (None, USER_DEFINED, 28992):
+            raise CRSError("Amersfoort", "has a base CRS inconsistent with its projected authority")
+        if projected == 28992 and model not in (None, 1):
+            raise CRSError("EPSG:28992", "has an incompatible GeoTIFF model")
+        if keys.get(3075) == 16 and (model not in (None, 1) or projected not in (None, USER_DEFINED, 28992)):
+            raise CRSError("oblique stereographic", "has an incompatible GeoTIFF model or projected authority")
     if model == 3:
         raise CRSError("an Earth-centred X, Y, Z system", "is not a map projection")
-    if model == 1 or (model is None and projected):
+    if model == 1 or (model is None and (projected or keys.get(3075) == 16)):
         if projected and projected != USER_DEFINED:
             named = from_epsg(projected, name=citation)
+            if named.kind == OBLIQUE_STEREOGRAPHIC:
+                return _oblique_geokeys(keys, citation, named)
             if named.polar_false_origin:
                 # A named C CRS cannot silently discard contradictory GeoKeys.
                 _validate_polar_c_geokeys(keys, named)
@@ -1714,6 +1821,12 @@ def from_geokeys(tags: Mapping[int, Any]) -> Optional[CRS]:
         return _user_projected(keys, citation)
     if model == 2 or geographic:
         if geographic and geographic != USER_DEFINED:
+            if geographic == 4289:
+                # Reuse the bounded base validator with a named synthetic
+                # projection; original projection metadata cannot be hidden.
+                if any(key in keys for key in range(3072, 3096)):
+                    raise CRSError("EPSG:4289", "has incompatible projected metadata")
+                _oblique_geokeys({**keys, 1024: 1}, "", from_epsg(28992))
             return from_epsg(geographic, name=str(keys.get(2049) or ""))
         return _user_geographic(keys)
     return None
@@ -1795,6 +1908,136 @@ def _polar_c_geokey_base(keys, label):
     return base
 
 
+def _raw_oblique_geokey_declaration(tags):
+    """Find added-slice declarations before duplicate keys can overwrite them."""
+    try:
+        directory = [int(value) for value in tags[GEOKEY_DIRECTORY]]
+    except (TypeError, ValueError, OverflowError):
+        return False  # The legacy decoder supplies the unreadable-directory error.
+    raw_doubles = tags.get(GEOKEY_DOUBLES) or ()
+    doubles = (raw_doubles,) if isinstance(raw_doubles, (int, float)) else tuple(raw_doubles)
+    declarations = {3072: 28992, 2048: 4289, 3075: 16}
+    for offset in range(4, len(directory)-3, 4):
+        key, location, count, value = directory[offset:offset+4]
+        if location == GEOKEY_DOUBLES:
+            value = doubles[value] if count == 1 and value < len(doubles) else None
+        elif location != 0:
+            value = None
+        if key in declarations and value == declarations[key]:
+            return True
+    return False
+
+
+def _unique_oblique_geokeys(tags):
+    """Do not let duplicate or multi-valued added-slice keys hide metadata."""
+    directory = list(tags[GEOKEY_DIRECTORY])
+    if any(not isinstance(value, (int, float)) or not math.isfinite(value) or int(value) != value for value in directory):
+        raise CRSError("oblique stereographic", "has noninteger GeoTIFF key identifiers")
+    if len(directory) != 4 + 4 * directory[3]:
+        raise CRSError("oblique stereographic", "has an incomplete GeoTIFF key directory")
+    seen = set()
+    doubles = tuple(tags.get(GEOKEY_DOUBLES) or ())
+    ascii_values = tags.get(GEOKEY_ASCII) or ""
+    if isinstance(ascii_values, (tuple, list)):
+        ascii_values = "".join(str(part) for part in ascii_values)
+    for offset in range(4, len(directory), 4):
+        key, location, count, value = directory[offset:offset+4]
+        if key in seen or (key not in (1026, 2049, 3073) and count != 1):
+            raise CRSError("oblique stereographic", "has duplicate or ambiguous GeoTIFF keys")
+        if count <= 0 or value < 0 or location not in (0, GEOKEY_DOUBLES, GEOKEY_ASCII) or (
+                location == 0 and count != 1) or (location == GEOKEY_DOUBLES and value + count > len(doubles)) or (
+                location == GEOKEY_ASCII and (key not in (1026, 2049, 3073) or value + count > len(ascii_values))):
+            raise CRSError("oblique stereographic", "has unreadable GeoTIFF key locations or offsets")
+        seen.add(key)
+
+
+def _oblique_geokeys(keys, citation, named=None):
+    """GeoTIFF CT16 with all five GDAL-documented natural-origin keys.
+
+    Named 28992 supplies omitted metadata; every redundant declaration must
+    agree. EPSG method 9809 is not a GeoTIFF CT code. Citations are display
+    strings and cannot replace explicit base/datum/ellipsoid identity.
+    """
+    label = named.label if named else _pretty(citation) or "a user-defined oblique stereographic projection"
+    fail = lambda why: CRSError(label, why)
+    if keys.get(1024) not in (None, 1) or keys.get(3075) not in ((None, 16) if named else (16,)):
+        raise fail("has an incompatible oblique stereographic model or method")
+    # Conversion 19914 is verified for named RD New, but standalone registered
+    # conversions remain outside this bounded slice.
+    if keys.get(3074) not in ((None, USER_DEFINED, 19914) if named else (None, USER_DEFINED)):
+        raise fail("uses a conversion outside bounded oblique stereographic support")
+    if keys.get(2054) not in (None, DEGREE) or keys.get(2051) not in (None, 8901) or any(
+            key in keys and not _same_geokey_number(keys[key], expected)
+            for key, expected in ((2055, math.pi/180), (2061, 0), (2053, 1))):
+        raise fail("uses unsupported oblique stereographic angular units or prime meridian")
+    if keys.get(2052) not in (None, 9001):
+        raise fail("uses unsupported oblique stereographic ellipsoid units")
+    geographic = keys.get(2048, 4289 if named else None)
+    if geographic is None or named and geographic != 4289:
+        raise fail("needs a consistent explicitly declared oblique stereographic base CRS")
+    datum_bases = {6326: 4326, 6269: 4269, 6258: 4258, 6289: 4289}
+    datum = keys.get(2050)
+    if geographic == USER_DEFINED:
+        ellipsoid = ELLIPSOIDS.get(ELLIPSOID_CODES.get(keys.get(2056)))
+        if ellipsoid is None:
+            a, inverse = keys.get(2057), keys.get(2059)
+            if not isinstance(a, (int, float)) or not isinstance(inverse, (int, float)) or not math.isfinite(a) or not math.isfinite(inverse) or a <= 0 or inverse < 0:
+                raise fail("needs an explicit oblique stereographic base ellipsoid")
+            ellipsoid = (a, 0 if inverse == 0 else 1/inverse)
+        if datum in datum_bases:
+            base = replace(from_epsg(datum_bases[datum]), a=ellipsoid[0], f=ellipsoid[1])
+        elif datum in (None, USER_DEFINED):
+            base = CRS(name=_pretty(keys.get(2049)) or "an unnamed datum", datum=_pretty(keys.get(2049)) or "an unnamed datum",
+                       datum_shift="unknown", a=ellipsoid[0], f=ellipsoid[1])
+        else:
+            raise fail("declares a datum outside bounded oblique stereographic support")
+    else:
+        base = from_epsg(geographic)
+        if not base.geographic:
+            raise fail("does not declare a geographic oblique stereographic base CRS")
+    _check_added_projection(base)
+    if datum not in (None, USER_DEFINED):
+        declared = from_epsg(datum_bases[datum]) if datum in datum_bases else None
+        if declared is None or declared.datum != base.datum or not (_same_geokey_number(base.a, declared.a) and _same_geokey_number(base.f, declared.f)):
+            raise fail("has a datum inconsistent with its oblique stereographic base CRS")
+    ellipsoid_code = keys.get(2056)
+    if ellipsoid_code not in (None, USER_DEFINED):
+        ellipsoid = ELLIPSOIDS.get(ELLIPSOID_CODES.get(ellipsoid_code))
+        if ellipsoid is None or not (_same_geokey_number(base.a, ellipsoid[0]) and _same_geokey_number(base.f, ellipsoid[1])):
+            raise fail("has an ellipsoid inconsistent with its oblique stereographic base CRS")
+    if ellipsoid_code == USER_DEFINED and not all(key in keys for key in (2057, 2059)):
+        raise fail("needs explicit user-defined oblique stereographic ellipsoid dimensions")
+    for key, expected in ((2057, base.a), (2058, base.a*(1-base.f)), (2059, 0 if base.f == 0 else 1/base.f)):
+        if key in keys and not _same_geokey_number(keys[key], expected):
+            raise fail("has ellipsoid dimensions inconsistent with its oblique stereographic base CRS")
+    unit = keys.get(3076, 9001 if named else None)
+    linear_unit = LINEAR_UNITS.get(unit)
+    if unit == USER_DEFINED and isinstance(keys.get(3077), (int, float)):
+        linear_unit = (keys[3077], "a linear unit")
+    if linear_unit is None or not math.isfinite(linear_unit[0]) or linear_unit[0] <= 0:
+        raise fail("needs valid explicit oblique stereographic coordinate units")
+    linear, unit_name = linear_unit
+    if 3077 in keys and not _same_geokey_number(keys[3077], linear):
+        raise fail("has inconsistent oblique stereographic coordinate unit declarations")
+    if named and linear != 1:
+        raise fail("has coordinate units inconsistent with EPSG:28992")
+    definitions = {3080: "lon0", 3081: "lat0", 3092: "k0", 3082: "false_easting", 3083: "false_northing"}
+    if any(key in keys for key in range(3078, 3096) if key not in definitions):
+        raise fail("uses unsupported oblique stereographic projection parameters")
+    parameters = {}
+    for key, field in definitions.items():
+        value = keys.get(key, getattr(named, field) if named else None)
+        if not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise fail(f"does not say valid oblique stereographic parameter {key}")
+        parameters[field] = value * linear if field.startswith("false_") else value
+        if named and not _same_geokey_number(parameters[field], getattr(named, field)):
+            raise fail("has projection parameters inconsistent with EPSG:28992")
+    result = CRS(name=label, kind=OBLIQUE_STEREOGRAPHIC, datum=base.datum, datum_shift=base.datum_shift,
+                 a=base.a, f=base.f, unit=linear, unit_name=unit_name, **parameters)
+    _oblique(result)
+    return named or result
+
+
 def _user_geographic(keys: Mapping[int, Any]) -> CRS:
     citation = str(keys.get(2049) or "")
     angular = keys.get(2054)
@@ -1825,6 +2068,8 @@ def _user_geographic(keys: Mapping[int, Any]) -> CRS:
 
 def _user_projected(keys: Mapping[int, Any], citation: str) -> CRS:
     label = _pretty(citation) or "a user-defined projection"
+    if keys.get(3075) == 16:
+        return _oblique_geokeys(keys, citation)
     geographic = keys.get(2048)
     projection = keys.get(3074)
     if projection == 19983:

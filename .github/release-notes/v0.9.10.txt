@@ -4,6 +4,13 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Read named RD New and GeoTIFF oblique maps.** Imports now recognize
+  EPSG:28992, its Amersfoort base 4289, matching WKT and explicit GeoTIFF CT16
+  parameters. The declared datum's no-shift warning remains visible. Conflicting
+  bases, units, parameters, duplicate keys and unreadable metadata are refused;
+  old imports keep exact outputs. Other named codes, standalone registered
+  oblique conversions and datum transformations remain outside this support.
+
 - **Lean years can create a war opening in Living History.** The strongest
   recorded annual famine or lean-year toll within the existing four-year window
   can raise a neighbour's war chance. Toll years never stack; mortality,
@@ -38,8 +45,8 @@ This note grows as the work lands.
   can now declare EPSG method 9809 with its origin, scale, offsets, ellipsoid
   and units. Import report retains the declared donor's no-shift warning;
   display names cannot hide it. Conflicting metadata and unresolved inverses
-  are refused. Existing imports retain exact outputs. Named oblique CRS codes,
-  GeoTIFF encodings and datum transformations remain outside this support.
+  are refused. Existing imports retain exact outputs. Other named oblique CRS codes, other GeoTIFF encodings and datum
+  transformations remain outside this support.
 
 - **Edit anchors on compound drawings.** Render Studio lets you choose an
   outer ring, hole or island, then move its straight anchors numerically or by

@@ -1,7 +1,7 @@
 """Explicit EPSG9809 imports; primary IOGP GN7-2 Dec2024 pp79-81.
 
 Independent finite PROJ sterea oracle is recorded in the evidence directory.
-Named EPSG28992 and GeoTIFF encodings deliberately remain unsupported.
+Named RD New and GeoTIFF CT16 encodings are covered by test_import_crs_oblique_named.
 """
 import base64
 import math
@@ -104,15 +104,10 @@ def test_no_extra_parameter_is_discarded(extra):
         crs.from_wkt(wkt().replace('METHOD[',f'PARAMETER["{extra}",1],METHOD['))
 
 
-@pytest.mark.parametrize('code',[28992,3413,4326,3857,9999])
+@pytest.mark.parametrize('code',[3413,4326,3857,9999])
 def test_outer_authority_and_unimplemented_geotiff_remain_refused(code):
     with pytest.raises(crs.CRSError):
         crs.from_wkt(wkt()[:-1]+f',ID["EPSG",{code}]]')
-    if code==28992:
-        with pytest.raises(crs.CRSError):
-            crs.from_epsg(code)
-        with pytest.raises(crs.CRSError):
-            crs.from_geokeys({34735:_keys((1024,1),(3072,code))})
 
 
 def test_bound_compound_missing_units_domain_and_antipode_refused():
@@ -136,7 +131,7 @@ def test_conformal_longitude_branch_is_refused_and_nearby_interior_roundtrips():
     np.testing.assert_allclose(p.to_lonlat(*p.from_lonlat(longitude,20)),[longitude,20],atol=1e-10,rtol=0)
 
 
-@pytest.mark.parametrize('method',[16,9809])
+@pytest.mark.parametrize('method',[14,9809])
 def test_oblique_geotiff_remains_truthful_unsupported_raster_fallback(method):
     keys={1024:1,3072:32767,2048:4326,3075:method,3076:9001,
           3080:5.0,3081:52.0,3092:1.0,3082:155000.0,3083:463000.0}
