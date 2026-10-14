@@ -38,7 +38,13 @@ def test_saved_presentation_keeps_old_tiles_paused_until_maps_open(atlas_page, c
             page.locator('#' + control).select_option(value)
         # The dispatched request alone precedes the real fetched response.
         # Observe that retained route/response through a test-only read bridge.
-        page.wait_for_function("async () => await window.__presentationResponseHeld()")
+        page.evaluate("""async () => {
+          const deadline = performance.now() + 5000;
+          while (!await window.__presentationResponseHeld()) {
+            if (performance.now() >= deadline) throw Error('The fetched presentation response was not retained');
+            await new Promise(resolve => requestAnimationFrame(resolve));
+          }
+        }""")
         assert len(held) == 1
         expect(page.locator('#' + control)).to_be_disabled()
         # The metadata has changed on disk, while the old sheet is still

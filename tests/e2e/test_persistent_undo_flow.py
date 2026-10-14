@@ -69,9 +69,9 @@ def test_render_studio_undo_survives_reload_and_stale_history_is_set_aside(atlas
     _saved(page)
     # Let the kept history catch up with the redo, then change the document
     # behind the page's back: another window, or the server.
-    page.wait_for_timeout(1500)
     manifest = atlas_page.server.world_dir / 'map_documents/map-composition.json'
     revision = json.loads(manifest.read_text())['revision']
+    _kept(page, 'render-studio:world:', steps=3, undo=1, redo=2, base=str(revision))
     result = page.evaluate("""async revision => {
       const world = new URLSearchParams(location.search).get('world') || state?.activeWorldId;
       const id = 'composition';
@@ -365,7 +365,15 @@ def test_manuscript_chapter_undo_survives_reload_and_a_server_edit_sets_it_aside
     for word in (' one', ' two', ' three'):
         page.keyboard.type(word)
         texts.append(prose())
-        page.wait_for_timeout(700)
+        # Preserve real ProseMirror grouping: wait for this plugin's configured
+        # group deadline, rather than assuming a fixed author pause duration.
+        page.wait_for_function("""() => {
+          const surface = manuscriptDomain.surface();
+          const state = surface?.view?.state;
+          const plugin = state?.plugins.find(plugin => plugin.key.startsWith('history$'));
+          const history = plugin?.getState(state);
+          return history && Date.now() > history.prevTime + plugin.spec.config.newGroupDelay;
+        }""")
     assert texts[-1] == 'Opening line. one two three'
     page.wait_for_function("document.getElementById('manuscript-main-status').dataset.state === 'saved'", timeout=15_000)
     _kept(page, 'manuscript:world_professionalization:', steps=3)
@@ -376,7 +384,10 @@ def test_manuscript_chapter_undo_survives_reload_and_a_server_edit_sets_it_aside
     editor.click()
     # The history comes back a moment after the chapter opens; the undo it
     # replays is the author's first keystroke's worth of patience.
-    page.wait_for_timeout(800)
+    page.wait_for_function("""() => {
+      const surface = manuscriptDomain.surface();
+      return surface?.kind === 'prosemirror' && AtlasEditorKit.undoDepth(surface.view.state) === 3;
+    }""", timeout=15_000)
     for index in (2, 1, 0):
         page.keyboard.press('ControlOrMeta+z')
         page.wait_for_function("text => document.querySelector('#manuscript-editor-pane .manuscript-prose').innerText.trim() === text",

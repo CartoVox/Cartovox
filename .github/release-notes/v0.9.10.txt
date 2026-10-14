@@ -4,6 +4,13 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **More reliable undo and presentation browser checks.** Four fixed waits
+  now observe saved undo metadata/revisions and the editor's actual history.
+  Presentation checks await the real retained response. The final shared gate
+  passes 16 cases with 20 existing skips; executable fixed-wait debt is now
+  15 calls in 9 files. Settings and drawing defects exposed by the first gate
+  are repaired in separate items below.
+
 - **Drawing undo survives recovery from disk.** Reopening a matching draft
   restores its exact heights and undo/redo stacks. A draft changed elsewhere
   sets stale history aside with a notice, including changes smaller than the
