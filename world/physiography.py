@@ -637,6 +637,17 @@ def _category_index(value: Any, size: int) -> Optional[int]:
     return index if 0 <= index < size else None
 
 
+def _region_sources(report: Mapping[str, Any]) -> dict:
+    """Index saved records once, retaining the last record of each ID."""
+    if not isinstance(report, Mapping):
+        return {}
+    regions = [
+        row for row in (report.get("regions") or [])
+        if isinstance(row, Mapping) and row.get("id") is not None
+    ]
+    return {str(row.get("id")): row for row in regions}
+
+
 def region_detail(report: Mapping[str, Any], region_id: str) -> Optional[dict]:
     """Expand one saved physiographic record for an author-facing page.
 
@@ -648,14 +659,25 @@ def region_detail(report: Mapping[str, Any], region_id: str) -> Optional[dict]:
     """
     if not isinstance(report, Mapping):
         return None
-    regions = [
-        row for row in (report.get("regions") or [])
-        if isinstance(row, Mapping) and row.get("id") is not None
-    ]
-    by_id = {str(row.get("id")): row for row in regions}
+    by_id = _region_sources(report)
     source = by_id.get(str(region_id))
     if source is None:
         return None
+    return _expand_region_detail(source, by_id)
+
+
+def region_details(report: Mapping[str, Any]) -> dict:
+    """Expand a collection for one build without repeated full-index scans.
+
+    The lookup is local to this call. A later build reads its current records
+    again, including renamed neighbours and changed saved measurements.
+    """
+    by_id = _region_sources(report)
+    return {identity: _expand_region_detail(source, by_id)
+            for identity, source in by_id.items()}
+
+
+def _expand_region_detail(source: Mapping[str, Any], by_id: Mapping[str, Any]) -> dict:
 
     # Shallow copying is sufficient: nested saved measurements are returned
     # unchanged, while every structure this adapter alters is newly created.

@@ -119,10 +119,17 @@ def test_region_page_labels_every_planned_measurement_and_its_unit():
     assert "did not create features below one saved cell" in block
 
 
+@pytest.mark.skipif(NODE is None, reason="node is required for Lands formatting")
 def test_missing_land_measurements_are_not_rendered_as_zero():
-    block = _between(
-        LANDS, "function formatLandNumber", "function formatLandCoordinate")
-    assert "value === null || value === undefined || value === ''" in block
+    result = _run_grouping("""
+        const format = lands.create().formatNumber;
+        process.stdout.write(JSON.stringify({
+          missing: [null, undefined, '', ' ', NaN, Infinity, 'unknown', true, false]
+            .map(value => format(value)),
+          zero: [format(0), format('0')],
+        }));
+    """)
+    assert result == {'missing': [None] * 9, 'zero': ['0', '0']}
 
 
 def test_lands_is_available_without_lore_and_resets_on_world_switch():

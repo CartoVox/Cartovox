@@ -4,6 +4,12 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Compendium construction reuses natural-region details.** Each build now
+  indexes saved Lands records once, retaining names, neighbours, measurements
+  and authored pages. Whole Compendium construction is 5.2–37.7% faster across
+  the two measured worlds and repeated runs; every generated file remains
+  byte-identical. This does not establish a general first-open speed guarantee.
+
 - **More browser checks await the operation they inspect.** Four sleeps in
   scene-tree transfers, first-use map looks, vector exports and Create tooltips
   now observe retained requests or visible expected text. Deferred looks

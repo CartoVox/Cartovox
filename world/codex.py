@@ -23,7 +23,7 @@ from .lore import to_the_sea
 from .lore_status import ensure_lore_field_status, lore_value, field_status, trade_section
 from .names import resolve_hearth_display_names
 from .government_reading import markdown_lines as government_markdown_lines
-from .physiography import region_detail
+from .physiography import region_details
 from .political_presentation import NO_REALMS_YET, resolve_political_presentation
 
 
@@ -1676,7 +1676,7 @@ def _realm_link_for_land(realm: dict, detailed_ids: set[str]) -> str:
 def _write_land_files(lands_dir: str, regions: list,
                       land_pages: Dict[str, dict], lore: dict, stats: dict,
                       presentation: dict, region_links: dict) -> None:
-    report = {"regions": regions}
+    details = region_details({"regions": regions})
     detailed_ids = {
         str(realm.get("id") or "")
         for realm in presentation.get("detailed_realms") or []
@@ -1696,7 +1696,7 @@ def _write_land_files(lands_dir: str, regions: list,
         target = land_pages.get(identity)
         if not target:
             continue
-        detail = region_detail(report, identity) or dict(source)
+        detail = details.get(identity) or dict(source)
         lines = [f"# {target['name']}", ""]
         label = str(detail.get("label") or "natural region")
         lines.extend([
