@@ -93,7 +93,13 @@ def test_themes_greyscale_heightmap_and_layer_tints(atlas_page):
               "realms": ("realm-fills", "Realm fills")}
     view = next((name for name in themes if page.evaluate(f"selectMapView('{name}')")), None)
     assert view, page.evaluate("(state.mapCatalog || []).filter(v => v.available).map(v => v.id).join(' ')")
-    page.wait_for_timeout(1500)
+    page.wait_for_function("""id => {
+      const image = document.querySelector('#active-map-img');
+      const expected = state.mapDetailActiveUrl;
+      return state.activeLayer === id && image?.complete && image.naturalWidth > 0
+        && expected && new URL(image.getAttribute('src'), location.href).href
+          === new URL(expected, location.href).href;
+    }""", arg=view)
 
     # The picture row offers the vector file for a view that has a layer.
     page.locator("#btn-export-dropdown").click()

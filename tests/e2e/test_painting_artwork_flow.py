@@ -61,7 +61,13 @@ def test_scatter_own_artwork_follow_the_look_and_export_paint_as_svg(atlas_page,
         page.locator('#render-palette').select_option('ember')
     page.get_by_role('tab', name='Artwork', exact=True).click()
     page.wait_for_function("document.querySelector('[data-paint-canvas=\"base\"]')?.dataset.complete === 'true'")
-    page.wait_for_timeout(200)
+    # A completed old canvas alone cannot establish that Ember's decoded stamp
+    # sheet has repainted it. Wait for the actual opaque-pixel colour change.
+    page.wait_for_function(f"""before => {{
+      const [count, sum] = ({EDITOR_COLOURS})();
+      return count > 50 && Math.abs(sum / count - before[1] / before[0])
+        > Math.abs(before[1] / before[0]) * .02;
+    }}""", arg=looks[0])
     looks.append(page.evaluate(EDITOR_COLOURS))
     assert looks[0][0] > 50 and looks[1][0] > 50
     assert looks[0][1] / looks[0][0] != pytest.approx(looks[1][1] / looks[1][0], rel=.02), looks

@@ -4,6 +4,13 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Browser checks follow more actual drawing and job states.** Atlas actions
+  wait for their real queued control state, mosaic captures observe decoded
+  pictures and painted canvas frames, painted looks await changed pixels, and
+  vector-map setup awaits the selected image. Sixteen affected journeys pass
+  at three viewport sizes with two existing desktop-build skips; 27 fixed waits
+  remain. Product generation and rendering behavior is unchanged by this item.
+
 - **Boolean drawings preserve holes and nested parts.** Subtracting an inner
   polygon now creates one compound drawing with a transparent hole. Selection,
   transforms, undo, saved recipes/documents and SVG/raster exports keep every

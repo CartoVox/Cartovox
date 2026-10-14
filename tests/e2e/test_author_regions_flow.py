@@ -144,8 +144,14 @@ def test_drawn_regions_keep_their_borders_names_capitals_and_plates(atlas_page):
     # app is busy until then) waits for it instead of doing nothing at all.
     page.evaluate("state.isGenerating = true")
     with page.expect_request("**/atlas/render-deferred", timeout=60_000):
-        page.locator("#btn-render-deferred-atlas-draft").click()
-        page.wait_for_timeout(800)
+        draft = page.locator("#btn-render-deferred-atlas-draft")
+        draft.click()
+        # Release the simulated busy world only after the actual queued action
+        # has entered its visible waiting state.
+        from playwright.sync_api import expect
+        expect(draft).to_contain_text("Waiting")
+        expect(draft).to_be_disabled()
+        assert page.evaluate("state.isGenerating")
         page.evaluate("state.isGenerating = false")
     page.locator('.atlas-thumb[data-kind="region"]').first.wait_for(
         state="attached", timeout=300_000)

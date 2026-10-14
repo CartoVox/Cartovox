@@ -55,7 +55,20 @@ def test_two_overlapping_files_become_one_map(atlas_page, tmp_path, viewport):
     expect(pair).to_contain_text("matched")
     expect(window.locator("[data-mosaic-status]")).to_contain_text("sections were placed from where they overlap")
     expect(window.locator('[data-mosaic-method="matched"], [data-mosaic-method="anchor"]')).to_have_count(2)
-    page.wait_for_timeout(150)
+    # applyMatch schedules the arrangement drawing on a browser frame. Observe
+    # that frame and the decoded section pictures before capturing the canvas.
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    page.wait_for_function("""() => {
+      const sections = importMosaicDomain.sections;
+      const canvas = document.querySelector('[data-mosaic-canvas]');
+      if (sections.length !== 2 || sections.some(section =>
+          !section.image?.complete || !section.image.naturalWidth)) return false;
+      if (!canvas?.width || !canvas.height) return false;
+      const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+      let opaque = 0;
+      for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 200) opaque++;
+      return opaque > canvas.width * canvas.height * .1;
+    }""")
     page.screenshot(path=str(SHOTS / f"arrangement-{viewport['name']}.png"))
 
     # A nudge by hand, and back: the fine controls move the selected file.
