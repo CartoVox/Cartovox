@@ -4,6 +4,15 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Rebuild checks remember towns without existing notes.** Accepted comparison
+  drafts now retain generated settlements that had no matching place in the
+  rebuilt world, even without authored name choices or references. Manuscript
+  checks can flag their plain-text mentions using that saved evidence. Matched,
+  renamed and manually paired places are excluded; dated/history passages and
+  author prose retain their existing behavior. Reports disclose retained-history
+  limits and unavailable evidence. Earlier rebuilds and other unrecorded kinds
+  of geography remain outside this new settlement-only capture.
+
 - **Faster construction of missing political divisions.** County generation
   reuses identical row-distance calculations while retaining borders, names
   and saved-document guards. Isolated construction is 18.8–25.5% faster in the

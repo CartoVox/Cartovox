@@ -555,6 +555,8 @@ def act(source, identifier, action, payload=None, *, _accept_job=False, progress
             else:
                 manifest.update(id=state["target_id"], name=state["name"], project_status="completed")
             atomic_write_json(str(target / "world.json"), manifest)
+            from .rebuild_place_history import capture as capture_place_history
+            capture_place_history(target, state)
             record_revision(str(target), kind="sculpt_draft",
                             label="Replaced by its rebuilt draft" if in_place else "Accepted comparison draft",
                             resolved_config=read_json(str(target / "world_config.json")),

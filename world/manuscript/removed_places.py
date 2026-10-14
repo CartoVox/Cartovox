@@ -1,4 +1,4 @@
-"""Advisory prose mentions backed by the saved rebuild-release review.
+"""Advisory prose mentions backed by saved releases or settlement comparisons.
 
 A release means the rebuild could not carry that identity; it does not mean
 that the place was destroyed in the story. No capitalization-based discovery
@@ -23,12 +23,10 @@ _CODE = re.compile(r"^\s*(`{3,}|~{3,})[^\n]*\n.*?^\s*\1[^\n]*(?:\n|$)|`[^`\n]*`"
 _MARKDOWN_LINK = re.compile(r"!?\[[^\]\n]*\]\([^\)\n]*\)")
 
 
-def released_places(world_dir: str) -> list[dict[str, str]]:
+def released_places(world_dir: str, *, include_scope: bool = False):
     """Strictly read recorded, typed rebuild releases; absent legacy data is empty."""
     data = read_json_input(world_dir, "world_name_reconciliation.json", optional=True)
-    if not data:
-        return []
-    if type(data.get("version")) is not int or data["version"] != 1:
+    if data and (type(data.get("version")) is not int or data["version"] != 1):
         raise ValueError("Unsupported rebuild-release review version")
     out, seen = [], set()
     for field in ("released_names", "released_entries"):
@@ -48,7 +46,32 @@ def released_places(world_dir: str) -> list[dict[str, str]]:
             if key not in seen:
                 out.append({"bucket": bucket, "feature_id": ident, "name": name, "released_by": "rebuild"})
                 seen.add(key)
-    return out
+    from ..rebuild_place_history import read_history
+    history = read_history(world_dir)
+    for event in (history or {}).get('events', []):
+        if event['status'] != 'recorded':
+            raise ValueError('Saved generated-settlement comparison coverage is unavailable')
+        for key in event['unpaired']:
+            record = event['before'][key]
+            subject = record['subject']
+            name = subject['name'].strip()
+            row_key = 'generated', record['source_identity']['entity_id'], name.casefold()
+            if len(name) < 3 or name.casefold() in GEO_TERMS or row_key in seen:
+                continue
+            seen.add(row_key)
+            out.append({'bucket': 'cities', 'feature_id': subject['id'], 'name': name,
+                        'released_by': 'rebuild', 'provenance': {
+                            'kind': 'generated-settlement', 'draft_id': event['draft_id'],
+                            'source_world_id': event['source_world_id'], 'source_revision': event['source_revision'],
+                            'entity_id': record['source_identity']['entity_id'], 'binding': record['binding']}})
+    scope = ('Checks saved authored/reference releases and retained accepted-rebuild settlement comparisons only. '
+             'Other unrecorded generated geography and earlier rebuilds without comparison evidence are outside this check.')
+    if history is not None:
+        from ..rebuild_place_history import MAX_EVENTS, MAX_BYTES
+        scope += (f" Settlement history retains {len(history['events'])} comparison events "
+                  f"(limit {MAX_EVENTS} events / {MAX_BYTES // (1024 * 1024)} MiB); "
+                  f"{history['discarded_events']} older events were discarded.")
+    return (out, scope) if include_scope else out
 
 
 def removed_place_issues(segments: list[dict[str, Any]], scenes: list[dict[str, Any]],

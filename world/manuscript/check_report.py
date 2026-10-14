@@ -98,7 +98,8 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
 
     pairs, pairs_error = _read(rename_input, [])
     people, people_error = _read(lambda: links._characters_by_name(world_dir), {})
-    released, released_error = _read(lambda: released_places(world_dir), [])
+    released_input, released_error = _read(lambda: released_places(world_dir, include_scope=True), ([], ''))
+    released, removed_scope = released_input
     live_place_names = {str(name) for entry in entries
                         for name in [entry.get("name"), *(entry.get("aliases") or [])] if name}
 
@@ -266,9 +267,8 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
             lambda: removed_place_issues(segments, scenes, labels, released, live_place_names, book_people),
             blocked=text_error or released_error or index_error or people_error or saved_summary_error
                     or shared_error or targets_error, default=[])
-        if not released and not released_error:
-            coverage.rows[-1]["reason"] = ("No recorded rebuild releases to examine. This check cannot infer "
-                                           "unrecorded disappearances or earlier rebuilds without release evidence.")
+        if not released_error:
+            coverage.rows[-1]["reason"] = (coverage.rows[-1]["reason"] + ' ' + removed_scope).strip()
         coverage.run("canon", 1, lambda: canon, blocked=canon_error)
         coverage.run("accepted", 1, lambda: accepted, blocked=accepted_error)
         journey_context = []

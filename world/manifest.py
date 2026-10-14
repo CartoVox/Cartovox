@@ -40,6 +40,7 @@ AUTHORITATIVE_FILES = (
     "name_sites.json",
     "world_naming_baseline.json",
     "world_name_reconciliation.json",
+    "rebuild_place_history.json",
     "world_canon_reconciliation.json",
     "world_lore.json",
     "lore_overrides.json",

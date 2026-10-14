@@ -37,6 +37,7 @@ INPUT_FILES = (
     "tongues.json", "physiography.json", "world_features.geojson",
     "history_run.json", "history_eras.json", "history_parcels.npz", "history_pins.json",
     "history_chronicle_ids.json", "world_name_reconciliation.json",
+    "rebuild_place_history.json",
 )
 
 
