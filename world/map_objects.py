@@ -141,7 +141,7 @@ def clean_object(entry, seen, assets):
     from .map_paint import clean_masks, BLENDS
     from .cartography import _number
     from .map_curves import clean_handles, clean_linked_handles
-    if not isinstance(entry, dict) or set(entry) - (set(DEFAULT) | {"id", "linked_handles"}):
+    if not isinstance(entry, dict) or set(entry) - (set(DEFAULT) | {"id", "linked_handles", "rings"}):
         raise ValueError("unknown map object option")
     item = {**DEFAULT, **entry}
     identifier = item.get("id")
@@ -197,6 +197,12 @@ def clean_object(entry, seen, assets):
     if item["kind"] in ("path", "polygon") and item["points"] and len(item["points"]) < minimum:
         raise ValueError("a drawing needs at least two points (three for polygons)")
     item["handles"] = clean_handles(item["handles"], item["kind"], item["points"])
+    if 'rings' in item:
+        from .map_compound import clean_rings
+        if isinstance(item['rings'], list) and not item['rings']:
+            item.pop('rings')
+        else:
+            item['rings'] = clean_rings(item['rings'], item['kind'], item['points'], item['handles'])
     links = clean_linked_handles(item.get('linked_handles', []), item['handles'], item['points'])
     if links:
         item['linked_handles'] = links
@@ -216,6 +222,10 @@ def clean_objects(value, assets=None):
     from .map_paint import MAX_MASK_POINTS
     if not isinstance(value, list) or len(value) > MAX_OBJECTS:
         raise ValueError(f"use at most {MAX_OBJECTS} map objects")
+    if sum(len(ring) for entry in value if isinstance(entry, dict)
+           and isinstance(entry.get('rings'), list)
+           for ring in entry['rings'] if isinstance(ring, list)) > 8192:
+        raise ValueError('composition compound polygons are limited to 8192 anchors')
     seen = set()
     result = [clean_object(entry, seen, assets) for entry in value]
     parents = {}
@@ -433,6 +443,8 @@ def layered_objects(appearance):
 
 
 def object_paths(item):
+    if item.get('rings'):
+        return [path(ring, True, True) for ring in item['rings']]
     if item["kind"] in ("path", "polygon") and item.get("points"):
         return [path(item["points"], item["kind"] == "polygon", item["kind"] == "polygon")]
     return SYMBOLS[item["kind"]]["paths"]
@@ -591,10 +603,18 @@ def _draw_vectors(sprite, item, paths, offset, weight):
     # Round corners with round or flat ends are how every object drew before
     # ends and corners were a choice; they keep drawing exactly that way.
     classic = join == "round" and cap in ("round", "butt")
+    if item.get('rings') and fill:
+        mask = Image.new('1', sprite.size)
+        for points, _spec in paths:
+            part = Image.new('1', sprite.size)
+            ImageDraw.Draw(part).polygon(
+                [tuple(p) for p in np.rint(points).astype(int) - offset], fill=1)
+            mask = ImageChops.logical_xor(mask, part)
+        sprite.paste(fill, mask=mask)
     for points, spec in paths:
         local = [tuple(p) for p in np.rint(points).astype(int) - offset]
         if spec["closed"]:
-            if spec["fill"] and fill:
+            if spec["fill"] and fill and not item.get('rings'):
                 draw.polygon(local, fill=fill)
             local.append(local[0])
         absolute = list(points) + ([points[0]] if spec["closed"] else [])
@@ -918,7 +938,8 @@ def svg_document(appearance, width, height, folder=None, layer_ids=()):
                 ET.SubElement(drawing, 'use', {'href': '#asset-' + item['asset'], 'transform': transform})
             else:
                 weight = max(1, round(width / 1000 * item["width"]))
-                for points, spec in geometry(item, width, height):
+                vector_paths = geometry(item, width, height)
+                for index, (points, spec) in enumerate(vector_paths):
                     filled = spec["fill"] and item["fill"] != "none"
                     path_attrs = {"points": " ".join(f"{x:.4f},{y:.4f}" for x, y in points), "stroke": ink,
                              "fill": (ink if texture else style.get("color", item["fill"])) if filled else "none",
@@ -928,7 +949,16 @@ def svg_document(appearance, width, height, folder=None, layer_ids=()):
                         path_attrs["stroke-miterlimit"] = f"{MITER_LIMIT:g}"
                     if item["dash"] != "solid":
                         path_attrs["stroke-dasharray"] = f"{weight * 5} {weight * 3}" if item["dash"] == "dashed" else f"{weight} {weight * 2}"
-                    if item.get("handles"):
+                    if item.get('rings'):
+                        if index:
+                            continue
+                        path_attrs.pop('points')
+                        path_attrs['d'] = ' '.join(
+                            'M ' + ' L '.join(f'{x:.17g},{y:.17g}' for x, y in ring) + ' Z'
+                            for ring, _spec in vector_paths)
+                        path_attrs['fill-rule'] = 'evenodd'
+                        ET.SubElement(drawing, 'path', path_attrs)
+                    elif item.get("handles"):
                         from .map_curves import svg_path
                         path_attrs.pop("points")
                         path_attrs["d"] = svg_path(transform_points(item, item["points"], width, height),

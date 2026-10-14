@@ -49,6 +49,7 @@
   const isNumeric = value => ['number', 'string'].includes(typeof value) && String(value).trim() !== '' && Number.isFinite(Number(value));
 
   function paths(item, catalog) {
+    if(item.rings?.length)return item.rings.map(points=>({points,closed:true,fill:true}));
     if (DRAWING_KINDS.includes(item.kind) && item.points.length) {
       return [{points: item.points, closed: item.kind === 'polygon', fill: item.kind === 'polygon'}];
     }
@@ -60,6 +61,7 @@
      checked only against the rest of the sheet, so it keeps its identity. */
   function validate(value, catalog, assets, kept = null) {
     if (!Array.isArray(value) || value.length > MAX_OBJECTS) throw new Error(`Use at most ${MAX_OBJECTS} map objects.`);
+    if(value.reduce((n,item)=>n+(Array.isArray(item?.rings)?item.rings.reduce((n,r)=>n+(Array.isArray(r)?r.length:0),0):0),0)>8192)throw Error('Composition compound polygons are limited to 8192 anchors.');
     const ids = new Set(), known = assets ? new Set(assets.map(a => a.id)) : null;
     const reused = new Set();
     const result = value.map(raw => {
@@ -74,7 +76,7 @@
         return same;
       }
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)
-          || Object.keys(raw).some(k => !['id', 'linked_handles'].includes(k) && !Object.hasOwn(catalog.object_defaults, k))) {
+          || Object.keys(raw).some(k => !['id', 'linked_handles', 'rings'].includes(k) && !Object.hasOwn(catalog.object_defaults, k))) {
         throw new Error('Unknown map object option.');
       }
       const item = {...catalog.object_defaults, ...raw};
@@ -128,6 +130,10 @@
         throw Error('The drawing needs more points.');
       }
       item.handles = curves.validate(item.handles, item.kind, item.points);
+      if(Object.hasOwn(item,'rings')){
+        if(Array.isArray(item.rings)&&!item.rings.length)delete item.rings;
+        else item.rings=curves.validateRings(item.rings,item.kind,item.points,item.handles);
+      }
       const links = curves.validateLinks(Object.hasOwn(item, 'linked_handles') ? item.linked_handles : [], item.handles, item.points);
       if (links.length) item.linked_handles = links;
       else delete item.linked_handles;
@@ -410,9 +416,10 @@
           if (typeof x !== 'object' || typeof y !== 'object' || !same(x, y)) return false;
         }
         if (!same(a.linked_handles, b.linked_handles)) return false;
+        if (!same(a.rings, b.rings)) return false;
         let count = 0;
         for (const key in a) count += 1;
-        return count === keys.length + (Object.hasOwn(a, 'linked_handles') ? 1 : 0);
+        return count === keys.length + (Object.hasOwn(a, 'linked_handles') ? 1 : 0) + (Object.hasOwn(a, 'rings') ? 1 : 0);
       };
       // An edit that says which objects it touches leaves the rest as they
       // were without their being compared.
@@ -588,10 +595,10 @@
       if (item.kind === 'art' && asset) {
         svg('use', {href: '#editor-art-' + asset.id}, g);
       } else {
-        for (const path of paths(item, studio.catalog)) {
-          const geometry = item.handles.length ? {d: curves.path(item)} : {points: path.points.map(p => p.join(',')).join(' ')};
+        for (const path of (item.rings?.length?[{closed:true,fill:true}]:paths(item, studio.catalog))) {
+          const geometry = item.rings?.length ? {d:curves.ringsPath(item.rings),'fill-rule':'evenodd'} : item.handles.length ? {d: curves.path(item)} : {points: path.points.map(p => p.join(',')).join(' ')};
           const dash = item.dash === 'solid' ? 'none' : item.dash === 'dashed' ? `${strokeWidth * 5} ${strokeWidth * 3}` : `${strokeWidth} ${strokeWidth * 2}`;
-          svg(item.handles.length ? 'path' : path.closed ? 'polygon' : 'polyline', {
+          svg(item.rings?.length || item.handles.length ? 'path' : path.closed ? 'polygon' : 'polyline', {
             ...geometry,
             fill: path.fill && item.fill !== 'none' ? fill : 'none', stroke: ink, 'stroke-dasharray': dash,
             // Ends and corners as world/map_objects.py draws them; "auto" is
@@ -610,7 +617,9 @@
       }
       const hit = svg('g', {transform}, outer);
       // An invisible hit target makes thin lines and small stamps selectable.
-      svg('rect', {x: -1.1, y: -1.1, width: 2.2, height: 2.2, fill: 'transparent',
+      if(item.rings?.length)svg('path',{d:curves.ringsPath(item.rings),'fill-rule':'evenodd',fill:'transparent',stroke:'transparent','stroke-width':1.5,'vector-effect':'non-scaling-stroke'},hit);
+      svg('rect', {x: -1.1, y: -1.1, width: 2.2, height: 2.2, fill: item.rings?.length ? 'none' : 'transparent',
+        ...(item.rings?.length ? {'pointer-events':'none'}:{}),
         stroke: selection.has(item.id) ? '#2879cd' : 'none', 'stroke-width': 1.5, 'stroke-dasharray': '4 3',
         'vector-effect': 'non-scaling-stroke'}, hit);
       if (item.id !== selected || locked(item) || mode() !== 'vertices') return;
@@ -1524,7 +1533,8 @@
       node('btn-curve-split').disabled = !isDrawing || locked(item) || item.points.length >= (item.handles.length ? 64 : 256)
         || (item.kind === 'path' && activeVertex === item.points.length - 1);
       node('btn-curve-remove').disabled = !isDrawing || locked(item) || item.points.length <= (item.kind === 'polygon' ? 3 : 2);
-      node('render-curve-status').textContent = isDrawing
+      node('render-curve-status').textContent = item?.rings?.length
+        ? `Compound polygon · ${item.rings.length} rings. Transform as one drawing; ring-anchor editing is unsupported.` : isDrawing
         ? `${item.points.length} anchors · ${item.handles.length ? 'Bézier curve' : 'Straight segments'}`
         : 'Select a drawn path or polygon.';
       if (!item) return;
@@ -3460,8 +3470,8 @@
           'aria-hidden':'true',focusable:'false'},button);
         for (const item of entry.structure.objects) {
           const group=svg('g',{transform:`translate(${item.x*10} ${item.y*10}) rotate(${item.angle}) scale(${item.size*5*item.aspect} ${item.size*5})`},preview);
-          for (const path of paths(item,studio.catalog)) svg(path.closed?'polygon':'polyline',{
-            points:path.points.map(point=>point.join(',')).join(' '),fill:path.fill?item.fill:'none',stroke:item.stroke,
+          for (const path of (item.rings?.length?[{closed:true,fill:true}]:paths(item,studio.catalog))) svg(item.rings?.length?'path':path.closed?'polygon':'polyline',{
+            ...(item.rings?.length?{d:curves.ringsPath(item.rings),'fill-rule':'evenodd'}:{points:path.points.map(point=>point.join(',')).join(' ')}),fill:path.fill?item.fill:'none',stroke:item.stroke,
             'stroke-width':item.width/(item.size*5),'stroke-linejoin':'round'},group);
         }
         const title=doc.createElement('strong');title.textContent=entry.name;button.append(title);
@@ -3815,7 +3825,9 @@
             const remaining=objects().filter(item=>!ids.has(item.id));remaining.splice(at,0,...result);studio.appearance.objects=remaining;
             selection.clear();result.forEach(item=>selection.add(item.id));selected=result[0]?.id||'';
           },'Boolean '+operation)){
-            fields();draw();node('render-curve-status').textContent=`${operation}: ${result.length} polygon part(s). Undo restores the originals.`;
+            fields();draw();node('render-curve-status').textContent=result.some(item=>item.rings?.length)
+              ? `${operation}: one compound polygon with ${result[0].rings.length} rings; holes stay transparent. Undo restores the originals.`
+              : `${operation}: ${result.length} polygon part(s). Undo restores the originals.`;
           }
         }catch(error){node('render-curve-status').textContent=error.message;}
       });

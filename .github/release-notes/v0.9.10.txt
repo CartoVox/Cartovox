@@ -4,6 +4,13 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Boolean drawings preserve holes and nested parts.** Subtracting an inner
+  polygon now creates one compound drawing with a transparent hole. Selection,
+  transforms, undo, saved recipes/documents and SVG/raster exports keep every
+  ring. Artwork below a hole remains visible. Hole-free legacy outputs are exact.
+  Ring-anchor editing, compound clipping masks and copied caption paths remain
+  unsupported, with clear notices; existing geometry and work limits still apply.
+
 - **Create distinguishes measured fit from features left for you to judge.**
   Rifted cards and sharper previews retain an explicit review for rift valleys
   and flooded grabens, even when their numeric checks pass. Saved chosen-card
@@ -332,9 +339,10 @@ This note grows as the work lands.
 - **Combine polygon drawings.** Select two ordinary polygons in Render Studio
   and use **Union**, **Intersection** or **Subtract second from first**.
   The lower drawing in the object list is first and supplies the style;
-  disconnected parts become separate drawings. Undo restores the originals,
+  disconnected hole-free parts become separate drawings. Undo restores the originals,
   and recipes, saved documents and exports keep the result. Curves become a
-  straight-edge approximation with up to 128 sampled points. Holes, unresolved
+  straight-edge approximation with up to 128 sampled points. Hole-bearing results
+  now use the compound drawing described above. Unresolved
   thin/touching boundaries, linked objects, unsupported effects and excessive
   geometry are refused before changing your drawings.
 - **Keep a lake's basin through rebuilds.** Select a lake in the Sculptor
@@ -409,8 +417,8 @@ This note grows as the work lands.
   frame. Link an anchor to rotate its opposite tangent while keeping that
   handle's local length; enabling the link alone leaves the curve unchanged.
   Incompatible bounds are refused. Undo, autosave and reload keep the choice,
-  while existing curves start independent. Compound/hole-bearing Boolean
-  results remain open.
+  while existing curves start independent. Compound rings can be transformed
+  together; editing their individual anchors remains unsupported.
 - **Books check mentions of places released by a rebuild.** Checks quotes an
   exact plain-prose mention and asks whether you mean the former place or a
   replacement. Accept it or settle it in the Continuity Log. Current names,
@@ -789,7 +797,8 @@ lake Apply/revision rebuilds and currency save recovery. Six final feature
 browser journeys cover lake Keep and corrected Boolean operations at desktop,
 laptop and compact widths; four Create layout checks and its shape asset check
 also passed. An independent 480-case analytical rectangle cohort confirms
-supported Boolean areas and explicit hole refusals. Adjacent upgrade/inspector/
+supported Boolean areas and the then-explicit hole refusals, superseded by the
+nineteenth batch's bounded compound support. Adjacent upgrade/inspector/
 terrain/server checks passed 85 tests. Groups overlap and do not qualify the
 full suite or native installers. See docs/DELTA-V9-ELEVENTH-BATCH-2026-10-13.md.
 

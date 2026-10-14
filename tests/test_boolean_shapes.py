@@ -1,4 +1,4 @@
-"""Bounded Boolean author drawings keep separate parts and refuse lost holes."""
+"""Bounded Boolean author drawings keep separate parts and preserve holes."""
 import json
 import subprocess
 from pathlib import Path
@@ -41,7 +41,9 @@ def test_separate_parts_empty_identical_and_holes():
     assert js('booleanRings',a,b,'intersection')['result']==[]
     assert js('booleanRings',a,a,'subtract')['result']==[]
     assert area(js('booleanRings',a,a,'union')['result'])==100
-    assert 'hole' in js('booleanRings',a,rect(2,2,3,3),'subtract')['error']
+    hole=js('booleanRings',a,rect(2,2,3,3),'subtract')['result']
+    assert len(hole)==2
+    assert sum(sum(p[0]*q[1]-p[1]*q[0] for p,q in zip(r,r[1:]+r[:1]))/2 for r in hole)==91
     # A crossing strip splits subtraction into two separately saved shapes.
     result=js('booleanRings',a,rect(4,-2,2,14),'subtract')['result']
     assert len(result)==2 and area(result)==80
@@ -109,7 +111,8 @@ def test_geometry_limits_and_refusal_leave_operands_unchanged():
     a=item(kind='polygon',points=rect(-1,-1,2,2),size=40)
     b={**a,'id':'second','size':10}
     original=json.loads(json.dumps([a,b]))
-    assert 'hole' in js('booleanObjects',[a,b],'subtract',500)['error']
+    compound=js('booleanObjects',[a,b],'subtract',500)['result']
+    assert len(compound)==1 and len(compound[0]['rings'])==2 and compound[0]['points']==[]
     assert [a,b]==original
     assert 'error' in js('booleanRings',[[0,0]]*257,rect(0,0,10,10),'union')
     assert 'error' in js('booleanRings',rect(1e9,0,10,10),rect(0,0,10,10),'union')

@@ -74,6 +74,7 @@ def mask_geometry(item, stroke, width, height):
     """A stroke's sheet-pixel polyline, brush width and feather distance."""
     from .map_objects import geometry
     probe = {**item, 'kind': 'path', 'points': stroke['points'], 'handles': []}
+    probe.pop('rings', None)  # The temporary path is the brush, not the artwork.
     points = geometry(probe, width, height)[0][0]
     scale = width * item['size'] / 200
     return points, max(1, stroke['width'] * scale), stroke['feather'] * scale

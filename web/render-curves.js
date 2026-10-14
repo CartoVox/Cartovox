@@ -2,6 +2,31 @@
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasRenderCurves=api;}(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
   const mix=(a,b,t=.5)=>a.map((v,i)=>v+(b[i]-v)*t),clamp=v=>Math.max(-1,Math.min(1,v));
+  const signedArea=r=>r.reduce((s,p,i)=>s+p[0]*r[(i+1)%r.length][1]-p[1]*r[(i+1)%r.length][0],0)/2;
+  function insideRing(p,r){let yes=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const u=r[i],v=r[j];if((u[1]>p[1])!==(v[1]>p[1])&&p[0]<(v[0]-u[0])*(p[1]-u[1])/(v[1]-u[1])+u[0])yes=!yes;}return yes;}
+  const ringsPath=rings=>rings.map(r=>`M ${r.map(p=>p.join(',')).join(' L ')} Z`).join(' ');
+  function touching(a,b,c,d,eps=1e-10){
+    if(Math.max(a[0],b[0])<Math.min(c[0],d[0])-eps||Math.max(c[0],d[0])<Math.min(a[0],b[0])-eps||Math.max(a[1],b[1])<Math.min(c[1],d[1])-eps||Math.max(c[1],d[1])<Math.min(a[1],b[1])-eps)return false;
+    const orient=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
+    const on=(p,q,r)=>Math.abs(orient(p,q,r))<=eps&&Math.min(p[0],q[0])-eps<=r[0]&&r[0]<=Math.max(p[0],q[0])+eps&&Math.min(p[1],q[1])-eps<=r[1]&&r[1]<=Math.max(p[1],q[1])+eps;
+    const x=orient(a,b,c),y=orient(a,b,d),z=orient(c,d,a),w=orient(c,d,b);
+    return ((x>eps&&y<-eps||x<-eps&&y>eps)&&(z>eps&&w<-eps||z<-eps&&w>eps))||on(a,b,c)||on(a,b,d)||on(c,d,a)||on(c,d,b);
+  }
+  function validateRings(value,kind,points,handles){
+    if(!Array.isArray(value)||value.length<1||value.length>32)throw Error('Compound polygons need 1–32 rings.');
+    if(kind!=='polygon'||points.length||handles.length)throw Error('Compound polygons use rings, without single-ring points or cubic handles.');
+    if(value.some(r=>!Array.isArray(r)||r.length<3||r.length>256))throw Error('Compound rings need 3–256 anchors each.');
+    if(value.reduce((n,r)=>n+r.length,0)>1024)throw Error('Compound polygons are limited to 1024 anchors.');
+    const result=[];
+    for(const raw of value){
+      const r=raw.map(p=>{if(!Array.isArray(p)||p.length!==2||p.some(v=>!['number','string'].includes(typeof v)||typeof v==='string'&&!/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(v.replace(/^[ \t\n\r\f\v]+|[ \t\n\r\f\v]+$/g,''))||!Number.isFinite(Number(v))||Math.abs(Number(v))>1))throw Error('Compound coordinates must be finite decimal numbers within the local frame.');return p.map(Number);});
+      if(Math.abs(signedArea(r))<=1e-10)throw Error('Compound ring has no safely resolved filled area.');
+      for(let i=0;i<r.length;i++){const a=r[i],b=r[(i+1)%r.length];if(Math.hypot(a[0]-b[0],a[1]-b[1])<=1e-10)throw Error('Compound ring has coincident anchors.');
+        for(let j=i+1;j<r.length;j++)if(j!==i+1&&!(i===0&&j===r.length-1)&&touching(a,b,r[j],r[(j+1)%r.length]))throw Error('Compound rings must be simple, non-touching boundaries.');
+        for(const other of result)for(let j=0;j<other.length;j++)if(touching(a,b,other[j],other[(j+1)%other.length]))throw Error('Compound rings cannot cross or touch each other.');
+      }result.push(r);
+    }return result;
+  }
   function validate(value,kind,points){
     if(!Array.isArray(value))throw Error('Curve handles must be a list.');if(!value.length)return [];
     if(!['path','polygon'].includes(kind)||points.length<(kind==='polygon'?3:2)||points.length>64||value.length!==points.length)throw Error('Curves need matching handles for 2–64 anchors (3 for polygons).');
@@ -49,12 +74,13 @@
   }
   function remove(item,index){if(item.points.length<=(item.kind==='polygon'?3:2))throw Error('Keep at least two anchors, or three for a polygon.');item.points.splice(index,1);if(item.handles.length)item.handles.splice(index,1);if(item.linked_handles?.length){item.linked_handles.splice(index,1);if(!item.linked_handles.some(Boolean))delete item.linked_handles;}}
   function sample(item,limit=256){
+    if(item.rings?.length)throw Error('Compound rings cannot be flattened to a single copied path.');
     if(!item.handles?.length)return item.points.map(p=>[...p]);
     const curves=segments(item),steps=Math.max(1,Math.floor((limit-1)/curves.length)),points=[[...item.points[0]]];
     for(const [p,a,b,q] of curves)for(let i=1;i<=steps;i++){const t=i/steps,u=1-t;points.push(p.map((v,k)=>u*u*u*v+3*u*u*t*a[k]+3*u*t*t*b[k]+t*t*t*q[k]));}
     return points;
   }
-  // Planar boundary arrangement. Work is bounded to two simple rings; every
+  // Planar boundary arrangement. Work is bounded to two ring collections; every
   // source edge is split at crossings, then retained only where result fill
   // differs across it. Coincident pieces collapse before rings are stitched.
   function booleanRings(first,second,operation){
@@ -77,9 +103,15 @@
       }
       return r;
     }
-    const a=ring(first),b=ring(second),inside=(p,r)=>{let yes=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const u=r[i],v=r[j];if((u[1]>p[1])!==(v[1]>p[1])&&p[0]<(v[0]-u[0])*(p[1]-u[1])/(v[1]-u[1])+u[0])yes=!yes;}return yes;};
+    const rawOperands=[first,second].map(raw=>Array.isArray(raw?.[0]?.[0])?raw:[raw]);
+    if(rawOperands.flat().reduce((n,r)=>n+(Array.isArray(r)?r.length:0),0)>512)throw Error('Boolean geometry exceeds the original 512 input-edge budget. Simplify the originals first.');
+    function operand(rr){if(rr.length>32)throw Error('Boolean operands exceed 32 rings.');const rings=rr.map(ring);
+      for(let i=0;i<rings.length;i++)for(let j=i+1;j<rings.length;j++)for(let a=0;a<rings[i].length;a++)for(let b=0;b<rings[j].length;b++)if(touching(rings[i][a],rings[i][(a+1)%rings[i].length],rings[j][b],rings[j][(b+1)%rings[j].length],eps))throw Error('Operand rings cross or touch; the originals were kept.');return rings;}
+    const a=operand(rawOperands[0]),b=operand(rawOperands[1]);
+    if([...a,...b].reduce((n,r)=>n+r.length,0)>512)throw Error('Boolean geometry exceeds the original 512 input-edge budget. Simplify the originals first.');
+    const inside=(p,rr)=>rr.reduce((yes,r)=>yes!==insideRing(p,r),false);
     const fill=p=>{const x=inside(p,a),y=inside(p,b);return operation==='union'?x||y:operation==='intersection'?x&&y:x&&!y;};
-    const edges=r=>r.map((p,i)=>({p,q:r[(i+1)%r.length],cuts:[0,1]})),aa=edges(a),bb=edges(b);
+    const edges=rr=>rr.flatMap(r=>r.map((p,i)=>({p,q:r[(i+1)%r.length],cuts:[0,1]}))),aa=edges(a),bb=edges(b);
     let crossings=0;
     const countCrossing=()=>{if(++crossings>MAX_CROSSINGS)throw Error('Boolean geometry is too complex (over 1024 crossings). Simplify the originals first.');};
     for(const e of aa)for(const f of bb){
@@ -118,8 +150,7 @@
     const result=[];while(pieces.size){const start=pieces.values().next().value[0],r=[];let at=start;do{const next=outgoing.get(at);if(!next||!pieces.has(next.key))throw Error('Boolean boundary could not be resolved safely.');r.push(vertices[at]);pieces.delete(next.key);at=next.t;}while(at!==start);
       // Simplify collinear splits without changing the boundary.
       let changed=true;while(changed&&r.length>3){changed=false;for(let i=0;i<r.length;i++){const p=r[(i+r.length-1)%r.length],q=r[i],s=r[(i+1)%r.length];if(Math.abs(cross(sub(q,p),sub(s,q)))<eps){r.splice(i,1);changed=true;break;}}}
-      if(area(r)<0)throw Error('This result contains a hole. Hole-bearing Boolean shapes are unsupported; the originals were kept.');
-      if(r.length>256||result.length>=32)throw Error('Boolean result exceeds 32 parts or 256 anchors per part.');result.push(r);
+      if(r.length>256||result.length>=32)throw Error('Boolean result exceeds 32 rings or 256 anchors per ring.');result.push(r);
     }
     return result;
   }
@@ -129,20 +160,23 @@
     const transforms=typeof module!=='undefined'&&module.exports?require('./render-transforms.js'):globalThis.AtlasRenderTransforms;
     for(const item of items){
       if(item.origin)throw Error('Convert terrain-linked polygons to ordinary author drawings before combining them.');
-      if(item.kind!=='polygon'||!item.points?.length)throw Error('Select two freeform polygon drawings.');
+      if(item.kind!=='polygon'||(!item.points?.length&&!item.rings?.length))throw Error('Select two freeform polygon drawings.');
       if(item.masks?.length||item.texture||item.asset||item.clip||item.blend!=='normal')throw Error('Use ordinary polygons without textures, masks, clips or blend effects.');
       if(item.layer!==items[0].layer||JSON.stringify(item.group_path)!==JSON.stringify(items[0].group_path)||item.group!==items[0].group)throw Error('Choose polygons on the same layer and in the same group.');
       validate(item.handles||[],item.kind,item.points);
+      if(item.rings?.length)validateRings(item.rings,item.kind,item.points,item.handles||[]);
     }
-    const input=items.map(item=>sample(item,129).map(p=>{const q=transforms.toSheet(item,p,height);return [q.x,q.y];}));
+    const input=items.map(item=>(item.rings?.length?item.rings:[sample(item,129)]).map(r=>r.map(p=>{const q=transforms.toSheet(item,p,height);return [q.x,q.y];})));
     const rings=booleanRings(...input,operation);
-    return rings.map((ring,i)=>{
-      const xs=ring.map(p=>p[0]),ys=ring.map(p=>p[1]),left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys),cx=(left+right)/2,cy=(top+bottom)/2;
+    const compound=rings.some(r=>signedArea(r)<0);
+    return (compound?[rings]:rings.map(r=>[r])).map((parts,i)=>{
+      const all=parts.flat(),xs=all.map(p=>p[0]),ys=all.map(p=>p[1]),left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys),cx=(left+right)/2,cy=(top+bottom)/2;
       const scale=Math.max((bottom-top)/2,.25*5),aspect=Math.max(.25,(right-left)/(2*scale));
       if(scale>500||aspect>4||cx<0||cx>1000||cy<0||cy>height)throw Error('Boolean result exceeds the drawing frame limits. Move or resize the originals first.');
-      const result={...items[0],name:`${operation} ${i+1}`,x:cx/10,y:cy*100/height,size:scale/5,aspect,angle:0,flip:false,shear_x:0,shear_y:0,handles:[],points:ring.map(p=>[clamp((p[0]-cx)/(scale*aspect)),clamp((p[1]-cy)/scale)])};
-      delete result.linked_handles;return result;
+      const local=parts.map(r=>r.map(p=>[clamp((p[0]-cx)/(scale*aspect)),clamp((p[1]-cy)/scale)]));
+      const result={...items[0],name:`${operation} ${i+1}`,x:cx/10,y:cy*100/height,size:scale/5,aspect,angle:0,flip:false,shear_x:0,shear_y:0,handles:[],points:compound?[]:local[0]};
+      delete result.linked_handles;delete result.rings;if(compound)result.rings=validateRings(local,'polygon',[],[]);return result;
     });
   }
-  return {booleanRings,booleanObjects,validate,validateLinks,setHandle,path,smooth,split,remove,sample};
+  return {booleanRings,booleanObjects,validateRings,ringsPath,insideRing,touching,signedArea,validate,validateLinks,setHandle,path,smooth,split,remove,sample};
 }));

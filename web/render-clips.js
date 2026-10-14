@@ -35,6 +35,7 @@
      outline, else its first line closed up. `toSheet` is the object's own
      frame on the 1000-unit sheet (render-transforms.js). */
   function outlineOf(item,symbolPaths,toSheet,height,sample=null){
+    if(item?.rings?.length)throw Error('Compound clipping masks are unsupported; their rings and holes were kept unchanged.');
     if(!item||item.kind==='art')throw Error('Choose a drawn shape, not an image, to make a clipping mask.');
     let local;
     if(['path','polygon'].includes(item.kind)&&item.points?.length)local=item.handles?.length&&sample?sample(item):item.points;

@@ -40,6 +40,7 @@
       curve:item.path?.length?0:role.curve,path_shift:item.path?.length?role.path_shift:0,upright:true}])[0];
   }
   function copyPath(object,catalog){
+    if(object?.rings?.length)throw Error('A compound polygon cannot be flattened into a caption path; its rings and holes were kept unchanged.');
     if(!object||!['path','polygon','line','ellipse'].includes(object.kind))throw Error('Choose a drawn path, polygon, line or ellipse.');
     const closed=['polygon','ellipse'].includes(object.kind);
     const points=(object.handles?.length?curves.sample(object):object.points?.length?object.points:catalog.object_symbols[object.kind].paths[0].points).map(p=>[...p]);

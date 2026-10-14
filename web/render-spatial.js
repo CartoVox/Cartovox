@@ -6,6 +6,7 @@
   'use strict';
   const isNode=typeof module!=='undefined'&&module.exports;
   const transforms=isNode?require('./render-transforms.js'):globalThis.AtlasRenderTransforms;
+  const curves=isNode?require('./render-curves.js'):globalThis.AtlasRenderCurves;
   /* The editor's pick target is a square two and a fifth units across in the
      object's own frame (render-objects.js drawObject); symbols reach 1.2. */
   const HIT=1.1,REACH=1.25;
@@ -36,6 +37,7 @@
   /* Whether a sheet point falls on the object's pick target. */
   function hits(item,x,y,height){
     const [u,v]=transforms.toLocal(item,{x,y},height);
+    if(item.rings?.length)return item.rings.reduce((filled,r)=>filled!==curves.insideRing([u,v],r),false);
     return Math.abs(u)<=HIT+1e-9&&Math.abs(v)<=HIT+1e-9;
   }
   /* Whether the object's pick target meets an axis-aligned box: the
@@ -44,6 +46,13 @@
     const quad=corners(item,height),own=boxOf(quad);
     if(own.right<box.left||own.left>box.right||own.bottom<box.top||own.top>box.bottom)return false;
     const rect=[[box.left,box.top],[box.right,box.top],[box.right,box.bottom],[box.left,box.bottom]];
+    if(item.rings?.length){
+      if(rect.some(([x,y])=>hits(item,x,y,height)))return true;
+      for(const r of item.rings){const ring=r.map(p=>{const q=transforms.toSheet(item,p,height);return [q.x,q.y];});
+        if(ring.some(([x,y])=>x>=box.left&&x<=box.right&&y>=box.top&&y<=box.bottom))return true;
+        for(let i=0;i<ring.length;i++)for(let j=0;j<4;j++)if(curves.touching(ring[i],ring[(i+1)%ring.length],rect[j],rect[(j+1)%4]))return true;
+      }return false;
+    }
     for(let i=0;i<4;i++){
       const [ax,ay]=quad[i],[bx,by]=quad[(i+1)%4],nx=ay-by,ny=bx-ax;
       if(!nx&&!ny)continue;
