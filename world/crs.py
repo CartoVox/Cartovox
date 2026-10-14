@@ -5,7 +5,7 @@ Everything after the import reads longitude and latitude in degrees, so a
 file in metres is turned back into degrees first -- and one this module
 cannot turn back is refused by name rather than read as if it were degrees.
 
-Seven families are supported, which between them cover most files an author
+Eight families are supported, which between them cover most files an author
 is handed:
 
 * geographic longitude/latitude: EPSG:4326 and its relatives (NAD83, ETRS89,
@@ -18,6 +18,7 @@ is handed:
 * Polar Stereographic variants A/B (EPSG:3413/3031 and explicit parameters),
   and variant C (EPSG:2985, explicit WKT and registered GeoTIFF conversion);
 * Albers Equal Area (EPSG:5070 and explicit parameters);
+* Oblique Stereographic (EPSG method 9809), through explicit WKT only;
 * Transverse Mercator, which includes every UTM zone, by the Krüger series to
   sixth order in the third flattening (C. F. F. Karney, "Transverse Mercator
   with an accuracy of a few nanometers", J. Geodesy 85 (2011) 475-485). Its
@@ -26,7 +27,7 @@ is handed:
 
 pyproj and GDAL would read every CRS there is. They are not used because the
 installers carry one locked set of dependencies on three platforms
-(desktop/build/requirements.txt), and these seven families fit in one module.
+(desktop/build/requirements.txt), and these eight families fit in one module.
 
 Detection reads what a file says and nothing else: a shapefile's ``.prj``
 (WKT 1, ESRI's dialect of it, or WKT 2), a GeoTIFF's GeoKey directory, and a
@@ -49,6 +50,7 @@ MERCATOR = "mercator"
 LAMBERT_CONFORMAL_CONIC = "lambert-conformal-conic"
 POLAR_STEREOGRAPHIC = "polar-stereographic"
 ALBERS_EQUAL_AREA = "albers-equal-area"
+OBLIQUE_STEREOGRAPHIC = "oblique-stereographic"
 
 WGS84_A, WGS84_F = 6378137.0, 1 / 298.257223563
 GRS80_A, GRS80_F = 6378137.0, 1 / 298.257222101
@@ -275,6 +277,22 @@ class CRS:
             q = (C - (rho * n / self.a)**2) / n
             lat = np.degrees(_inverse_authalic(q, self.f))
             lon = self.lon0 + np.degrees(np.arctan2(east * np.sign(n), dy * np.sign(n)) / n)
+        elif self.kind == OBLIQUE_STEREOGRAPHIC:
+            n, log_c, chi0, radius = _oblique(self)
+            rho = np.hypot(east, north)
+            angle = 2 * np.arctan2(rho, 2 * radius * self.k0)
+            sine, cosine = np.sin(angle), np.cos(angle)
+            ratio = np.divide(north, rho, out=np.zeros_like(rho), where=rho != 0)
+            chi = np.arcsin(np.clip(cosine * math.sin(chi0) + ratio * sine * math.cos(chi0), -1, 1))
+            delta = np.arctan2(east * sine, rho * math.cos(chi0) * cosine - north * math.sin(chi0) * sine)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                psi = (np.arctanh(np.sin(chi)) - log_c) / n
+            lon = self.lon0 + np.degrees(delta / n)
+            lat = np.degrees(_inverse_oblique_isometric(psi, self.f))
+            lon, lat = np.where(rho == 0, self.lon0, lon), np.where(rho == 0, self.lat0, lat)
+            valid = (np.isfinite(x) & np.isfinite(y) & np.isfinite(rho) & (np.abs(lat) < 90) &
+                     (np.abs(delta) < math.pi) & (1 + cosine > 1e-14))
+            lon, lat = np.where(valid, lon, np.nan), np.where(valid, lat, np.nan)
         else:
             tm = _tm(self.a, self.f)
             lam, phi = tm.inverse(east / self.k0,
@@ -341,6 +359,18 @@ class CRS:
                 east = rho * np.sin(n * lam)
                 north = rho0 - rho * np.cos(n * lam)
             east, north = np.where(valid, east, np.nan), np.where(valid, north, np.nan)
+        elif self.kind == OBLIQUE_STEREOGRAPHIC:
+            n, log_c, chi0, radius = _oblique(self)
+            valid = np.isfinite(lon) & np.isfinite(lat) & (np.abs(lat) < 90) & (np.abs(n * lam) < math.pi)
+            phi = np.radians(np.where(valid, lat, 0.0))
+            delta = np.where(valid, n * lam, 0.0)
+            chi = np.arcsin(np.tanh(n * _isometric(phi, self.f) + log_c))
+            denominator = 1 + math.sin(chi0) * np.sin(chi) + math.cos(chi0) * np.cos(chi) * np.cos(delta)
+            valid &= denominator > 1e-14
+            scale = 2 * radius * self.k0 / np.where(valid, denominator, 1.0)
+            east = scale * np.cos(chi) * np.sin(delta)
+            north = scale * (math.cos(chi0) * np.sin(chi) - math.sin(chi0) * np.cos(chi) * np.cos(delta))
+            east, north = np.where(valid, east, np.nan), np.where(valid, north, np.nan)
         else:
             tm = _tm(self.a, self.f)
             east, north = tm.forward(lam, phi)
@@ -356,6 +386,27 @@ def _isometric(phi, f):
     return np.arcsinh(np.tan(phi)) - e * np.arctanh(e * np.sin(phi))
 
 
+def _oblique(crs):
+    """EPSG9809 double stereographic: ellipsoid -> conformal sphere -> plane.
+
+    IOGP GN7-2 (Dec 2024), section 3.6.1.1, pp79-81. The spherical
+    longitude branch is bounded to (-pi, pi); poles and antipode are refused.
+    This is not the different nonpolar EPSG stereographic variant A math.
+    """
+    _check_added_projection(crs)
+    if not math.isfinite(crs.lat0) or abs(crs.lat0) >= 90 or not math.isfinite(crs.k0) or crs.k0 <= 0:
+        raise CRSError(crs.label, "has invalid oblique stereographic origin or scale")
+    phi0 = math.radians(crs.lat0)
+    e2 = crs.f * (2 - crs.f)
+    if e2 >= 1:
+        raise CRSError(crs.label, "has a degenerate oblique stereographic ellipsoid")
+    n = math.sqrt(1 + e2 * math.cos(phi0)**4 / (1 - e2))
+    chi0 = math.asin(math.sin(phi0) / n)
+    log_c = math.atanh(math.sin(chi0)) - n * float(_isometric(phi0, crs.f))
+    radius = crs.a * math.sqrt(1 - e2) / (1 - e2 * math.sin(phi0)**2)
+    return n, log_c, chi0, radius
+
+
 def _inverse_isometric(psi, f):
     e = math.sqrt(f * (2 - f))
     # Fixed point inversion of t(phi), avoiding sinh overflow near the poles.
@@ -364,6 +415,40 @@ def _inverse_isometric(psi, f):
         for _ in range(12):
             phi = 2 * np.arctan(np.exp(psi + e * np.arctanh(e * np.sin(phi)))) - math.pi / 2
     return phi
+
+
+def _inverse_oblique_isometric(psi, f):
+    """Bounded safeguarded Newton inverse for explicit oblique ellipsoids.
+
+    Unlike the legacy fixed-point inverse, this path checks convergence even
+    for highly flattened declared ellipsoids. An unresolved inverse is NaN.
+    The derivative follows directly from the ellipsoidal isometric latitude.
+    """
+    psi = np.asarray(psi, dtype=np.float64)
+    phi = _inverse_isometric(psi, f)
+    valid = np.isfinite(psi) & np.isfinite(phi) & (np.abs(phi) < math.pi / 2)
+    lower, upper = np.full_like(phi, -math.pi / 2), np.full_like(phi, math.pi / 2)
+    target = np.where(valid, psi, 0.0)
+    phi = np.where(valid, phi, 0.0)
+    tolerance = 1e-14 * np.maximum(1.0, np.abs(target))
+    e2 = f * (2 - f)
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        for _ in range(64):
+            residual = _isometric(phi, f) - target
+            derivative = (1 - e2) / (np.cos(phi) * (1 - e2 * np.sin(phi)**2))
+            converged = valid & (np.abs(residual) <= tolerance) & (np.abs(residual / derivative) <= 1e-13)
+            if np.all(converged | ~valid):
+                break
+            lower = np.where(residual < 0, phi, lower)
+            upper = np.where(residual > 0, phi, upper)
+            candidate = phi - residual / derivative
+            inside = np.isfinite(candidate) & (candidate > lower) & (candidate < upper)
+            candidate = np.where(inside, candidate, lower + (upper - lower) / 2)
+            phi = np.where(converged | ~valid, phi, candidate)
+        residual = _isometric(phi, f) - target
+        derivative = (1 - e2) / (np.cos(phi) * (1 - e2 * np.sin(phi)**2))
+        converged = valid & (np.abs(residual) <= tolerance) & (np.abs(residual / derivative) <= 1e-13)
+    return np.where(converged, phi, np.nan)
 
 
 def _lcc(crs):
@@ -1076,6 +1161,181 @@ def _polar_c_parameters(node, conversion, parameters, linear, method_node, base)
     return out
 
 
+_OBLIQUE_NAMES = ("obliquestereographic", "doublestereographic")
+
+
+def _declares_oblique(node):
+    return any((child.key in ("METHOD", "PROJECTION") and (
+        _squash(child.name) in _OBLIQUE_NAMES or _authority(child) == ("EPSG", "9809"))) or
+        _declares_oblique(child) for child in node.nodes())
+
+
+def _oblique_from_wkt(node, label):
+    """Only unambiguous explicit 9809 WKT; no named-CRS or datum guessing."""
+    fail = lambda why: CRSError(label, why)
+    def validate_tree(item):
+        for child in item.nodes():
+            if child.key in ("ID", "AUTHORITY") and (len(child.args) < 2 or
+                    isinstance(child.args[1], float) and (not math.isfinite(child.args[1]) or not child.args[1].is_integer())):
+                raise fail("has an invalid oblique stereographic authority identifier")
+            if child.key in ("TOWGS84", "EXTENSION", "PARAMETERFILE"):
+                raise fail("uses unsupported oblique stereographic transformation metadata")
+            if child.key in ("UNIT", "ANGLEUNIT", "LENGTHUNIT", "SCALEUNIT"):
+                authorities = child.nodes("ID", "AUTHORITY")
+                authority = _authority(child)
+                if len(authorities) > 1:
+                    raise fail("has multiple oblique stereographic unit authorities")
+                if authority is not None:
+                    unit_factors = {"9001": ("LENGTHUNIT", 1.0), "9002": ("LENGTHUNIT", .3048),
+                                    "9003": ("LENGTHUNIT", 1200/3937), "9101": ("ANGLEUNIT", 1.0),
+                                    "9102": ("ANGLEUNIT", math.pi/180), "9122": ("ANGLEUNIT", math.pi/180),
+                                    "9201": ("SCALEUNIT", 1.0)}
+                    expected = unit_factors.get(authority[1]) if authority[0] == "EPSG" else None
+                    dimension = child.key
+                    if dimension == "UNIT":
+                        dimension = "LENGTHUNIT" if item.key in (*PROJECTED_KEYS, "ELLIPSOID", "SPHEROID") else "ANGLEUNIT"
+                    if expected is None or dimension != expected[0] or child.number(0) is None or not math.isclose(child.number(0), expected[1], rel_tol=1e-12):
+                        raise fail("has a unit authority inconsistent with its explicit conversion factor")
+            validate_tree(child)
+    validate_tree(node)
+    base_nodes = node.nodes("GEOGCS", "BASEGEOGCRS", "BASEGEODCRS", "GEODCRS", "GEOGCRS")
+    conversions = node.nodes("CONVERSION")
+    if len(base_nodes) != 1 or len(conversions) > 1 or node.nodes("DERIVINGCONVERSION"):
+        raise fail("needs one explicit geographic base and conversion for oblique stereographic")
+    base = base_nodes[0]
+    conversion = conversions[0] if conversions else node
+    methods = conversion.nodes("METHOD", "PROJECTION")
+    if len(methods) != 1 or _squash(methods[0].name) not in _OBLIQUE_NAMES:
+        raise fail("has an oblique stereographic method name inconsistent with EPSG:9809")
+    if _authority(methods[0]) not in (None, ("EPSG", "9809")):
+        raise fail("declares an oblique stereographic method other than EPSG:9809")
+    # Outer authorities are deliberately outside this explicit-only slice.
+    # A supported unrelated code must never erase the explicit 9809 method.
+    if node.nodes("ID", "AUTHORITY"):
+        raise fail("uses a named authority outside explicit oblique stereographic support")
+    for item in (base, conversion, methods[0], *base.nodes("DATUM", "ENSEMBLE")):
+        if len(item.nodes("ID", "AUTHORITY")) > 1:
+            raise fail("has multiple authorities in its oblique stereographic definition")
+    if conversions and node.nodes("PARAMETER", "METHOD", "PROJECTION"):
+        raise fail("has ambiguous projection parameters or methods outside its conversion")
+    ellipsoids = []
+    for datum in base.nodes("DATUM", "ENSEMBLE"):
+        ellipsoids += datum.nodes("SPHEROID", "ELLIPSOID")
+    if len(base.nodes("DATUM", "ENSEMBLE")) != 1 or len(ellipsoids) != 1:
+        raise fail("needs one explicit datum and ellipsoid for oblique stereographic")
+    ellipsoid = ellipsoids[0]
+    if len(ellipsoid.nodes("ID", "AUTHORITY")) > 1:
+        raise fail("has multiple oblique stereographic ellipsoid authorities")
+    for item in (base, ellipsoid, *base.nodes("PRIMEM", "PRIMEMERIDIAN")):
+        units = item.nodes("UNIT", "ANGLEUNIT", "LENGTHUNIT", "SCALEUNIT")
+        expected = ("UNIT", "LENGTHUNIT") if item is ellipsoid else ("UNIT", "ANGLEUNIT")
+        if len(units) > 1 or any(unit.key not in expected or unit.number(0) is None or
+                                  not math.isfinite(unit.number(0)) or unit.number(0) <= 0 for unit in units):
+            raise fail("has invalid oblique stereographic base or ellipsoid units")
+    if len(base.nodes("PRIMEM", "PRIMEMERIDIAN")) != 1 or _ellipsoid(base) is None:
+        raise fail("needs a valid explicit ellipsoid and Greenwich meridian")
+    if node.key == "PROJCS" and not base.nodes("UNIT", "ANGLEUNIT"):
+        raise fail("needs an explicit WKT1 geographic angular unit")
+    # The explicit DATUM is authoritative here. A display name such as
+    # "WGS 84" must not overwrite an unknown donor's identity or warning.
+    explicit_base = _Node(base.key, [_datum_name(base), *base.args[1:]])
+    geographic = _geographic_from_wkt(explicit_base, label)
+    _check_added_projection(geographic)
+    prime = base.node("PRIMEM", "PRIMEMERIDIAN")
+    if prime.number(0) != 0 or len(prime.nodes("ID", "AUTHORITY")) > 1 or _authority(prime) not in (None, ("EPSG", "8901")):
+        raise fail("requires an unambiguous Greenwich prime meridian")
+    ellipsoid_authority = _authority(ellipsoid)
+    if ellipsoid_authority is not None:
+        ellipsoid_name = ELLIPSOID_CODES.get(int(ellipsoid_authority[1])) if ellipsoid_authority[0] == "EPSG" and ellipsoid_authority[1].isdigit() else None
+        expected = ELLIPSOIDS.get(ellipsoid_name)
+        if expected is None or not (math.isclose(geographic.a, expected[0], rel_tol=1e-11) and
+                                   math.isclose(geographic.f, expected[1], rel_tol=1e-11, abs_tol=1e-15)):
+            raise fail("has an ellipsoid authority inconsistent with its explicit ellipsoid")
+    datum_authority = _authority(base.node("DATUM", "ENSEMBLE"))
+    if datum_authority is not None:
+        datum_codes = {"6326": "WGS 84", "6269": "NAD83", "6258": "ETRS89"}
+        if datum_authority[0] != "EPSG" or datum_codes.get(datum_authority[1]) != geographic.datum:
+            raise fail("has a datum authority outside bounded oblique stereographic support")
+    known = _datum(_datum_name(base))
+    if known is not None:
+        a, f = ELLIPSOIDS[known[1]]
+        if not (math.isclose(geographic.a, a, rel_tol=1e-11) and math.isclose(geographic.f, f, rel_tol=1e-11, abs_tol=1e-15)):
+            raise fail("has an ellipsoid inconsistent with its oblique stereographic datum")
+    base_authority = _authority(base)
+    if base_authority is not None:
+        declared = from_epsg(base_authority[1], authority=base_authority[0])
+        if not declared.geographic or declared.datum != geographic.datum or not (
+                math.isclose(declared.a, geographic.a, rel_tol=1e-11) and
+                math.isclose(declared.f, geographic.f, rel_tol=1e-11, abs_tol=1e-15)):
+            raise fail("has a base CRS authority inconsistent with its explicit datum or ellipsoid")
+    cs = node.node("CS")
+    if cs is not None and (not cs.args or _squash(cs.args[0]) != "cartesian" or cs.number(0) != 2):
+        raise fail("requires a two dimensional Cartesian coordinate system")
+    axes = node.nodes("AXIS")
+    if len(node.nodes("CS")) > 1 or axes and (len(axes) != 2 or any(len(axis.args) < 2 for axis in axes) or
+                                             str(axes[0].args[1]).lower() != "east" or str(axes[1].args[1]).lower() != "north"):
+        raise fail("requires easting then northing coordinate axes")
+    for index, axis in enumerate(axes, 1):
+        orders = axis.nodes("ORDER")
+        if axis.nodes("MERIDIAN", "BEARING") or len(orders) > 1 or orders and orders[0].number(0) != index or len(axis.nodes("UNIT", "LENGTHUNIT", "ANGLEUNIT", "SCALEUNIT")) > 1:
+            raise fail("has ambiguous oblique stereographic axis order or units")
+    base_cs = base.nodes("CS")
+    if len(base_cs) > 1 or base_cs and (not base_cs[0].args or _squash(base_cs[0].args[0]) != "ellipsoidal" or base_cs[0].number(0) != 2):
+        raise fail("needs a two dimensional ellipsoidal geographic base")
+    base_axes = base.nodes("AXIS")
+    if base_axes and (len(base_axes) != 2 or any(len(axis.args) < 2 for axis in base_axes) or
+                      sorted(str(axis.args[1]).lower() for axis in base_axes) != ["east", "north"]):
+        raise fail("has incompatible oblique stereographic geographic base axes")
+    for index, axis in enumerate(base_axes, 1):
+        units = axis.nodes("UNIT", "LENGTHUNIT", "ANGLEUNIT", "SCALEUNIT")
+        orders = axis.nodes("ORDER")
+        if axis.nodes("MERIDIAN", "BEARING") or len(orders) > 1 or orders and orders[0].number(0) != index or len(units) > 1 or any(
+                unit.key not in ("UNIT", "ANGLEUNIT") or unit.number(0) is None or
+                not math.isclose(unit.number(0), math.pi/180, rel_tol=1e-12) for unit in units):
+            raise fail("has ambiguous geographic base axes or angular units")
+    linear, unit_name = _linear_unit(node)
+    coordinate_units = node.nodes("UNIT", "LENGTHUNIT", "ANGLEUNIT", "SCALEUNIT")
+    coordinate_units += [unit for axis in axes for unit in axis.nodes("UNIT", "LENGTHUNIT", "ANGLEUNIT", "SCALEUNIT")]
+    if not coordinate_units or len(node.nodes("UNIT", "LENGTHUNIT", "ANGLEUNIT", "SCALEUNIT")) > 1 or any(
+            unit.key not in ("UNIT", "LENGTHUNIT") or unit.number(0) is None or not math.isfinite(unit.number(0)) or
+            unit.number(0) <= 0 or not math.isclose(unit.number(0), linear, rel_tol=1e-12) for unit in coordinate_units):
+        raise fail("has missing or incompatible oblique stereographic coordinate units")
+    definitions = {name: (key, code, dimension) for key, code, dimension, names in (
+        ("lat0", "8801", "ANGLEUNIT", ("latitudeofnaturalorigin", "latitudeoforigin")),
+        ("lon0", "8802", "ANGLEUNIT", ("longitudeofnaturalorigin", "centralmeridian")),
+        ("k0", "8805", "SCALEUNIT", ("scalefactoratnaturalorigin", "scalefactor")),
+        ("false_easting", "8806", "LENGTHUNIT", ("falseeasting",)),
+        ("false_northing", "8807", "LENGTHUNIT", ("falsenorthing",))) for name in names}
+    angular = math.pi / 180
+    out = {}
+    for parameter in conversion.nodes("PARAMETER"):
+        definition = definitions.get(_squash(parameter.name))
+        if definition is None:
+            raise fail("uses unsupported oblique stereographic parameters")
+        key, code, dimension = definition
+        units = parameter.nodes("UNIT", "ANGLEUNIT", "LENGTHUNIT", "SCALEUNIT")
+        value = parameter.number(0)
+        if key in out or value is None or not math.isfinite(value) or len(units) > 1 or len(parameter.nodes("ID", "AUTHORITY")) > 1:
+            raise fail("has duplicate or invalid oblique stereographic parameters")
+        if _authority(parameter) not in (None, ("EPSG", code)):
+            raise fail("has an oblique stereographic parameter authority inconsistent with its name")
+        if conversions and not units:
+            raise fail("needs explicit WKT2 oblique stereographic parameter units")
+        factor = angular if dimension == "ANGLEUNIT" else linear if dimension == "LENGTHUNIT" else 1.0
+        if units:
+            if units[0].key != dimension or units[0].number(0) is None or not math.isfinite(units[0].number(0)) or units[0].number(0) <= 0:
+                raise fail("has incompatible oblique stereographic parameter units")
+            factor = units[0].number(0)
+        out[key] = _to_degrees(value, factor) if dimension == "ANGLEUNIT" else value * factor
+    if len(out) != 5:
+        raise fail("does not say all five oblique stereographic parameters")
+    result = CRS(name=_pretty(node.name), kind=OBLIQUE_STEREOGRAPHIC, datum=geographic.datum,
+                 datum_shift=geographic.datum_shift, a=geographic.a, f=geographic.f,
+                 unit=linear, unit_name=unit_name, **out)
+    _oblique(result)
+    return result
+
+
 _UTM_NAME = re.compile(r"(?i)utm[\s_]*zone[\s_]*(\d{1,2})\s*([ns])?(?![a-z])")
 _UTM_HEMISPHERE = re.compile(r"(?i)utm[\s_]*zone[\s_]*\d{1,2}[\s_,]*(north|south)")
 _MGA_NAME = re.compile(r"(?i)mga[\s_]*zone[\s_]*(\d{1,2})")
@@ -1085,6 +1345,8 @@ _WEB_MERCATOR_NAME = re.compile(
 
 
 def _projected_from_wkt(node: _Node, label: str) -> CRS:
+    if _declares_oblique(node):
+        return _oblique_from_wkt(node, label)
     name = node.name
     base = node.node("GEOGCS", "BASEGEOGCRS", "BASEGEODCRS", "GEODCRS", "GEOGCRS")
     geographic = _geographic_from_wkt(base, label) if base is not None else None
@@ -1304,6 +1566,10 @@ def from_wkt(text: str) -> CRS:
     every parameter (a UTM zone, Web Mercator).
     """
     node = _parse_wkt(text)
+    if _declares_oblique(node):
+        if node.key not in PROJECTED_KEYS:
+            raise CRSError(_pretty(node.name) or "oblique stereographic", "requires an explicit unbound projected WKT definition")
+        return _oblique_from_wkt(node, _pretty(node.name) or "oblique stereographic")
     if node.key in ("COMPD_CS", "COMPOUNDCRS"):
         horizontal = node.nodes(*PROJECTED_KEYS, *GEOGRAPHIC_KEYS)
         if not horizontal:
