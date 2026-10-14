@@ -62,6 +62,7 @@
     return points;
   }
   function geometryOf(item,symbolPaths,toSheet,height,sample=null){
+    if(item?.ring_handles?.some(h=>h.length))throw Error('Make compound rings straight before copying a clipping outline.');
     if(!item?.rings?.length)return {points:outlineOf(item,symbolPaths,toSheet,height,sample)};
     // Validate the source before transforming; never truncate or flatten rings.
     const local=curves.validateRings(item.rings,item.kind,item.points||[],item.handles||[]);

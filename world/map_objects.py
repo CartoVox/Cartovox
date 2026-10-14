@@ -141,7 +141,7 @@ def clean_object(entry, seen, assets):
     from .map_paint import clean_masks, BLENDS
     from .cartography import _number
     from .map_curves import clean_handles, clean_linked_handles
-    if not isinstance(entry, dict) or set(entry) - (set(DEFAULT) | {"id", "linked_handles", "rings"}):
+    if not isinstance(entry, dict) or set(entry) - (set(DEFAULT) | {"id", "linked_handles", "rings", "ring_handles", "ring_linked_handles"}):
         raise ValueError("unknown map object option")
     item = {**DEFAULT, **entry}
     identifier = item.get("id")
@@ -203,6 +203,14 @@ def clean_object(entry, seen, assets):
             item.pop('rings')
         else:
             item['rings'] = clean_rings(item['rings'], item['kind'], item['points'], item['handles'])
+    from .map_compound import clean_ring_handles, clean_ring_links
+    ring_handles = clean_ring_handles(item.get('ring_handles', []), item.get('rings', []))
+    ring_links = clean_ring_links(item.get('ring_linked_handles', []), ring_handles, item.get('rings', []))
+    for key, value in [('ring_handles', ring_handles), ('ring_linked_handles', ring_links)]:
+        if value:
+            item[key] = value
+        else:
+            item.pop(key, None)
     links = clean_linked_handles(item.get('linked_handles', []), item['handles'], item['points'])
     if links:
         item['linked_handles'] = links
@@ -520,6 +528,11 @@ def transform_points(item, points, width, height):
 
 def geometry(item, width, height):
     """Absolute sheet polylines with their path specs, curves already flattened."""
+    if item.get('ring_handles'):
+        from .map_curves import flatten
+        return [(flatten(transform_points(item, ring, width, height), transform_points(item, handles, width, height), True)
+                 if handles else transform_points(item, ring, width, height), path([], True, True))
+                for ring, handles in zip(item['rings'], item['ring_handles'])]
     if item.get("handles"):
         from .map_curves import flatten
         points = transform_points(item, item["points"], width, height)
@@ -956,6 +969,12 @@ def svg_document(appearance, width, height, folder=None, layer_ids=()):
                         path_attrs['d'] = ' '.join(
                             'M ' + ' L '.join(f'{x:.17g},{y:.17g}' for x, y in ring) + ' Z'
                             for ring, _spec in vector_paths)
+                        if item.get('ring_handles'):
+                            from .map_curves import svg_path
+                            path_attrs['d'] = ' '.join(
+                                svg_path(transform_points(item, ring, width, height), transform_points(item, handles, width, height), True)
+                                if handles else 'M '+' L '.join(f'{x:.17g},{y:.17g}' for x, y in transform_points(item, ring, width, height))+' Z'
+                                for ring, handles in zip(item['rings'], item['ring_handles']))
                         path_attrs['fill-rule'] = 'evenodd'
                         ET.SubElement(drawing, 'path', path_attrs)
                     elif item.get("handles"):

@@ -37,7 +37,7 @@
   /* Whether a sheet point falls on the object's pick target. */
   function hits(item,x,y,height){
     const [u,v]=transforms.toLocal(item,{x,y},height);
-    if(item.rings?.length)return item.rings.reduce((filled,r)=>filled!==curves.insideRing([u,v],r),false);
+    if(item.rings?.length)return curves.ringSamples(item).reduce((filled,r)=>filled!==curves.insideRing([u,v],r),false);
     return Math.abs(u)<=HIT+1e-9&&Math.abs(v)<=HIT+1e-9;
   }
   /* Whether the object's pick target meets an axis-aligned box: the
@@ -48,7 +48,7 @@
     const rect=[[box.left,box.top],[box.right,box.top],[box.right,box.bottom],[box.left,box.bottom]];
     if(item.rings?.length){
       if(rect.some(([x,y])=>hits(item,x,y,height)))return true;
-      for(const r of item.rings){const ring=r.map(p=>{const q=transforms.toSheet(item,p,height);return [q.x,q.y];});
+      for(const r of curves.ringSamples(item)){const ring=r.map(p=>{const q=transforms.toSheet(item,p,height);return [q.x,q.y];});
         if(ring.some(([x,y])=>x>=box.left&&x<=box.right&&y>=box.top&&y<=box.bottom))return true;
         for(let i=0;i<ring.length;i++)for(let j=0;j<4;j++)if(curves.touching(ring[i],ring[(i+1)%ring.length],rect[j],rect[(j+1)%4]))return true;
       }return false;

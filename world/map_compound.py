@@ -80,3 +80,95 @@ def clean_rings(value, kind, points, handles):
                 raise ValueError('compound rings cannot cross or touch each other')
         result.append(ring)
     return result
+
+
+
+def _hull(points):
+    points = sorted(set(tuple(p) for p in points))
+    def cross(a, b, c):
+        return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+    def half(values):
+        result = []
+        for point in values:
+            while len(result) > 1 and cross(result[-2], result[-1], point) <= 0:
+                result.pop()
+            result.append(point)
+        return result
+    return half(points)[:-1] + half(points[::-1])[:-1]
+
+
+def _separated(a, b, adjacent):
+    for polygon in (a, b):
+        for p, q in zip(polygon, polygon[1:] + polygon[:1]):
+            dx, dy = q[0]-p[0], q[1]-p[1]
+            length = math.hypot(dx, dy)
+            if not length:
+                continue
+            for nx, ny in ((dx/length, dy/length), (-dy/length, dx/length)):
+                x = [p[0]*nx+p[1]*ny for p in a]
+                y = [p[0]*nx+p[1]*ny for p in b]
+                gap = max(min(y)-max(x), min(x)-max(y))
+                if not adjacent and gap > EPS:
+                    return True
+                if adjacent and gap >= -1e-12:
+                    forward = min(y)-max(x) >= min(x)-max(y)
+                    edge_a, edge_b = (max(x), min(y)) if forward else (min(x), max(y))
+                    aa = [-p[0]*ny+p[1]*nx for p, at in zip(a, x) if abs(at-edge_a)<=EPS]
+                    bb = [-p[0]*ny+p[1]*nx for p, at in zip(b, y) if abs(at-edge_b)<=EPS]
+                    if min(max(aa), max(bb))-max(min(aa), min(bb)) <= EPS:
+                        return True
+    return False
+
+
+def clean_ring_handles(value, rings):
+    """Certify disjoint cubic control hulls, with monotonic chord progress.
+
+    The complete Bezier segment stays in its hull. Separating all hulls
+    certifies the continuous boundaries, rather than relying on samples to
+    miss a short crossing. Conservative refusals are intentional.
+    """
+    from .map_curves import clean_handles
+    if not isinstance(value, list) or value and len(value) != len(rings):
+        raise ValueError('compound handles need one list per ring')
+    if not value:
+        return []
+    for h in value:
+        if isinstance(h, list):
+            for pair in h:
+                if isinstance(pair, list):
+                    for point in pair:
+                        if isinstance(point, list) and any(isinstance(v, str) and not DECIMAL.fullmatch(v.strip(' \t\n\r\f\v')) for v in point):
+                            raise ValueError('compound handle coordinates must be finite decimal numbers')
+    handles = [clean_handles(h, 'polygon', ring) for h, ring in zip(value, rings)]
+    if sum(map(len, handles)) > 256:
+        raise ValueError('compound curves are limited to 256 curved anchors (64 per ring)')
+    if not any(handles):
+        return []
+    edges = []
+    for k, ring in enumerate(rings):
+        for i, p in enumerate(ring):
+            q = ring[(i+1) % len(ring)]
+            quad = [p, handles[k][i][1], handles[k][(i+1) % len(ring)][0], q] if handles[k] else [p, q]
+            if handles[k]:
+                dx, dy = q[0]-p[0], q[1]-p[1]
+                length2 = dx*dx+dy*dy
+                t = [((v[0]-p[0])*dx+(v[1]-p[1])*dy)/length2 for v in quad[1:3]]
+                if t[0]<0 or t[1]>1 or t[0]>t[1]:
+                    raise ValueError('compound cubic handles must progress along their segment; loops and backtracking are unsupported')
+            edges.append((k, i, _hull(quad)))
+    for i, (k, index, a) in enumerate(edges):
+        for l, other, b in edges[i+1:]:
+            adjacent = k == l and (other == index+1 or index == 0 and other == len(rings[k])-1)
+            if not _separated(a, b, adjacent):
+                raise ValueError('compound cubic control hulls cross, touch or cannot be separated safely; shorten the handles')
+    return handles
+
+
+def clean_ring_links(value, handles, rings):
+    from .map_curves import clean_linked_handles
+    if (not isinstance(value, list) or value and (not handles or len(value) != len(rings))):
+        raise ValueError('compound linked tangents need one list per ring')
+    if not value:
+        return []
+    links = [clean_linked_handles(v, h, ring) for v, h, ring in zip(value, handles, rings)]
+    return links if any(links) else []

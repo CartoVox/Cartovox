@@ -44,8 +44,9 @@
     if(compound&&(!Number.isInteger(ringIndex)||ringIndex<0||ringIndex>=object.rings.length))throw Error('A compound polygon cannot be flattened into a caption path. Select its Active ring to copy one boundary; its rings and holes stay unchanged.');
     if(!object||!['path','polygon','line','ellipse'].includes(object.kind))throw Error('Choose a drawn path, polygon, line or ellipse.');
     const rings=compound?curves.validateRings(object.rings,object.kind,object.points,object.handles||[]):null;
+    if(compound)curves.validateRingHandles(object.ring_handles||[],rings);
     const closed=['polygon','ellipse'].includes(object.kind);
-    const points=(compound?rings[ringIndex]:object.handles?.length?curves.sample(object):object.points?.length?object.points:catalog.object_symbols[object.kind].paths[0].points).map(p=>[...p]);
+    const points=(compound?(object.ring_handles?.[ringIndex]?.length?curves.sample(curves.ringView(object,ringIndex),256):rings[ringIndex]):object.handles?.length?curves.sample(object):object.points?.length?object.points:catalog.object_symbols[object.kind].paths[0].points).map(p=>[...p]);
     if(closed&&points[0].some((v,i)=>v!==points.at(-1)[i]))points.push([...points[0]]);
     const angle=object.angle*Math.PI/180,scale=object.size/2;
     const tx=Math.tan((object.shear_x||0)*Math.PI/180),ty=Math.tan((object.shear_y||0)*Math.PI/180);

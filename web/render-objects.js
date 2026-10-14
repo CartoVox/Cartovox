@@ -49,7 +49,7 @@
   const isNumeric = value => ['number', 'string'].includes(typeof value) && String(value).trim() !== '' && Number.isFinite(Number(value));
 
   function paths(item, catalog) {
-    if(item.rings?.length)return item.rings.map(points=>({points,closed:true,fill:true}));
+    if(item.rings?.length)return curves.ringSamples(item).map(points=>({points,closed:true,fill:true}));
     if (DRAWING_KINDS.includes(item.kind) && item.points.length) {
       return [{points: item.points, closed: item.kind === 'polygon', fill: item.kind === 'polygon'}];
     }
@@ -76,7 +76,7 @@
         return same;
       }
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)
-          || Object.keys(raw).some(k => !['id', 'linked_handles', 'rings'].includes(k) && !Object.hasOwn(catalog.object_defaults, k))) {
+          || Object.keys(raw).some(k => !['id', 'linked_handles', 'rings', 'ring_handles', 'ring_linked_handles'].includes(k) && !Object.hasOwn(catalog.object_defaults, k))) {
         throw new Error('Unknown map object option.');
       }
       const item = {...catalog.object_defaults, ...raw};
@@ -134,6 +134,9 @@
         if(Array.isArray(item.rings)&&!item.rings.length)delete item.rings;
         else item.rings=curves.validateRings(item.rings,item.kind,item.points,item.handles);
       }
+      const ringHandles = curves.validateRingHandles(Object.hasOwn(item,'ring_handles')?item.ring_handles:[],item.rings||[]);
+      const ringLinks = curves.validateRingLinks(Object.hasOwn(item,'ring_linked_handles')?item.ring_linked_handles:[],ringHandles,item.rings||[]);
+      for(const [key,value] of [['ring_handles',ringHandles],['ring_linked_handles',ringLinks]])if(value.length)item[key]=value;else delete item[key];
       const links = curves.validateLinks(Object.hasOwn(item, 'linked_handles') ? item.linked_handles : [], item.handles, item.points);
       if (links.length) item.linked_handles = links;
       else delete item.linked_handles;
@@ -416,10 +419,10 @@
           if (typeof x !== 'object' || typeof y !== 'object' || !same(x, y)) return false;
         }
         if (!same(a.linked_handles, b.linked_handles)) return false;
-        if (!same(a.rings, b.rings)) return false;
+        if (!same(a.rings, b.rings) || !same(a.ring_handles,b.ring_handles) || !same(a.ring_linked_handles,b.ring_linked_handles)) return false;
         let count = 0;
         for (const key in a) count += 1;
-        return count === keys.length + (Object.hasOwn(a, 'linked_handles') ? 1 : 0) + (Object.hasOwn(a, 'rings') ? 1 : 0);
+        return count === keys.length + (Object.hasOwn(a, 'linked_handles') ? 1 : 0) + (Object.hasOwn(a, 'rings') ? 1 : 0) + (Object.hasOwn(a,'ring_handles') ? 1 : 0) + (Object.hasOwn(a,'ring_linked_handles') ? 1 : 0);
       };
       // An edit that says which objects it touches leaves the rest as they
       // were without their being compared.
@@ -596,7 +599,7 @@
         svg('use', {href: '#editor-art-' + asset.id}, g);
       } else {
         for (const path of (item.rings?.length?[{closed:true,fill:true}]:paths(item, studio.catalog))) {
-          const geometry = item.rings?.length ? {d:curves.ringsPath(item.rings),'fill-rule':'evenodd'} : item.handles.length ? {d: curves.path(item)} : {points: path.points.map(p => p.join(',')).join(' ')};
+          const geometry = item.rings?.length ? {d:curves.ringsPath(item.rings,item.ring_handles),'fill-rule':'evenodd'} : item.handles.length ? {d: curves.path(item)} : {points: path.points.map(p => p.join(',')).join(' ')};
           const dash = item.dash === 'solid' ? 'none' : item.dash === 'dashed' ? `${strokeWidth * 5} ${strokeWidth * 3}` : `${strokeWidth} ${strokeWidth * 2}`;
           svg(item.rings?.length || item.handles.length ? 'path' : path.closed ? 'polygon' : 'polyline', {
             ...geometry,
@@ -617,18 +620,19 @@
       }
       const hit = svg('g', {transform}, outer);
       // An invisible hit target makes thin lines and small stamps selectable.
-      if(item.rings?.length)svg('path',{d:curves.ringsPath(item.rings),'fill-rule':'evenodd',fill:'transparent',stroke:'transparent','stroke-width':1.5,'vector-effect':'non-scaling-stroke'},hit);
+      if(item.rings?.length)svg('path',{d:curves.ringsPath(item.rings,item.ring_handles),'fill-rule':'evenodd',fill:'transparent',stroke:'transparent','stroke-width':1.5,'vector-effect':'non-scaling-stroke'},hit);
       svg('rect', {x: -1.1, y: -1.1, width: 2.2, height: 2.2, fill: item.rings?.length ? 'none' : 'transparent',
         ...(item.rings?.length ? {'pointer-events':'none'}:{}),
         stroke: selection.has(item.id) ? '#2879cd' : 'none', 'stroke-width': 1.5, 'stroke-dasharray': '4 3',
         'vector-effect': 'non-scaling-stroke'}, hit);
       if (item.id !== selected || locked(item) || mode() !== 'vertices') return;
-      item.handles.forEach((pair, index) => pair.forEach((point, handle) => {
+      const ringDrawing = item.rings?.length ? curves.ringView(item,activeRing) : item;
+      ringDrawing.handles.forEach((pair, index) => pair.forEach((point, handle) => {
         const openEnd = item.kind === 'path' && ((index === 0 && handle === 0) || (index === item.points.length - 1 && handle === 1));
         if (openEnd) return;
-        svg('line', {x1: item.points[index][0], y1: item.points[index][1], x2: point[0], y2: point[1], stroke: '#a846ae',
+        svg('line', {x1: ringDrawing.points[index][0], y1: ringDrawing.points[index][1], x2: point[0], y2: point[1], stroke: '#a846ae',
           'stroke-width': 1, 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none'}, hit);
-        svg('circle', {'data-curve-anchor': index, 'data-curve-handle': handle, cx: point[0], cy: point[1],
+        svg('circle', {'data-curve-anchor': index, 'data-curve-handle': handle, ...(item.rings?.length ? {'data-ring':activeRing} : {}), cx: point[0], cy: point[1],
           r: 4 / (scale * pixelScale), fill: '#f7cbfa', stroke: '#862a90', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke'}, hit);
       }));
       const anchorPoints = item.rings?.length ? item.rings[activeRing] || item.rings[0] : item.points;
@@ -657,7 +661,7 @@
         const edited = clone(item);
         try { curves.setRingAnchor(edited, activeRing, activeVertex, anchorFromSheet(item, x, y)); }
         catch (error) { node('render-curve-status').textContent = error.message; return; }
-        if (change(() => { item.rings = edited.rings; }, 'move ring anchor')) {
+        if (change(() => { curves.commitRings(item,edited); }, 'move ring anchor')) {
           fields(); draw(); node('render-curve-status').textContent = `Ring ${activeRing + 1} anchor ${activeVertex + 1} moved. Undo puts it back.`;
         }
         return;
@@ -709,14 +713,14 @@
 
     function moveHandleTo(side) {
       const item = current(), prefix = side === 0 ? 'in' : 'out';
-      if (!item || locked(item) || !item.handles?.length) return;
+      if (!item || locked(item) || !(item.rings?.length ? item.ring_handles?.[activeRing]?.length : item.handles?.length)) return;
       const target = [node(`render-handle-${prefix}-x`).value, node(`render-handle-${prefix}-y`).value];
       // Validate on a detached copy first, so an invalid numeric entry leaves
       // geometry, history and the author's typed correction untouched.
       const edited = clone(item);
-      try { curves.setHandle(edited, activeVertex, side, target); }
+      try { if(item.rings?.length)curves.setRingHandle(edited,activeRing,activeVertex,side,target);else curves.setHandle(edited, activeVertex, side, target); }
       catch (error) { node('render-curve-status').textContent = error.message; return; }
-      if (change(() => { item.handles[activeVertex] = edited.handles[activeVertex]; }, 'move cubic handle')) {
+      if (change(() => { if(item.rings?.length)curves.commitRings(item,edited);else item.handles[activeVertex] = edited.handles[activeVertex]; }, 'move cubic handle')) {
         fields(); draw();
         node('render-curve-status').textContent = `${side === 0 ? 'Incoming' : 'Outgoing'} handle moved. Undo puts it back.`;
       }
@@ -1547,27 +1551,29 @@
         input.disabled = !isDrawing || locked(item);
       }
       if (node('btn-anchor-move')) node('btn-anchor-move').disabled = !isDrawing || locked(item);
+      const activeDrawing = compound ? curves.ringView(item,activeRing) : item;
+      const curvedCompound = compound && !!item.ring_handles?.some(h=>h.length);
       const handleFields = node('render-curve-handle-fields');
       if (handleFields) {
-        const editable = isDrawing && !!item.handles.length && !locked(item);
+        const editable = isDrawing && !!activeDrawing.handles.length && !locked(item);
         handleFields.disabled = !editable;
-        const pair = isDrawing && item.handles.length ? item.handles[activeVertex] : null;
+        const pair = isDrawing && activeDrawing.handles.length ? activeDrawing.handles[activeVertex] : null;
         for (const [side, prefix] of [[0, 'in'], [1, 'out']]) {
           for (const [coordinate, suffix] of [[0, 'x'], [1, 'y']]) {
             node(`render-handle-${prefix}-${suffix}`).value = pair ? String(pair[side][coordinate]) : '';
           }
         }
-        node('render-handle-link').checked = !!item?.linked_handles?.[activeVertex];
+        node('render-handle-link').checked = !!activeDrawing?.linked_handles?.[activeVertex];
       }
-      node('btn-curve-smooth').disabled = !isDrawing || compound || locked(item) || item.points.length > 64;
-      node('btn-curve-straight').disabled = !isDrawing || locked(item) || !item.handles.length;
+      node('btn-curve-smooth').disabled = !isDrawing || locked(item) || anchorPoints.length > 64;
+      node('btn-curve-straight').disabled = !isDrawing || locked(item) || !activeDrawing.handles.length;
       const ringAnchors = value => (value.rings || []).reduce((n, ring) => n + ring.length, 0);
       const ringSplitFull = compound && (anchorPoints.length >= 256 || ringAnchors(item) >= 1024 || objects().reduce((n, value) => n + ringAnchors(value), 0) >= 8192);
-      node('btn-curve-split').disabled = !isDrawing || locked(item) || (compound ? ringSplitFull : item.points.length >= (item.handles.length ? 64 : 256))
+      node('btn-curve-split').disabled = !isDrawing || locked(item) || curvedCompound || (compound ? ringSplitFull : item.points.length >= (item.handles.length ? 64 : 256))
         || (item.kind === 'path' && activeVertex === item.points.length - 1);
-      node('btn-curve-remove').disabled = !isDrawing || locked(item) || anchorPoints.length <= (item.kind === 'polygon' ? 3 : 2);
+      node('btn-curve-remove').disabled = !isDrawing || locked(item) || curvedCompound || anchorPoints.length <= (item.kind === 'polygon' ? 3 : 2);
       node('render-curve-status').textContent = item?.rings?.length
-        ? `Compound polygon · ${item.rings.length} rings · Ring ${activeRing + 1}: move, split and remove straight anchors while preserving holes and islands. Cubic handles are unsupported.${ringSplitFull ? ' Split limit reached (256 per ring, 1024 per polygon, 8192 per composition).' : ''}` : isDrawing
+        ? `Compound polygon · ${item.rings.length} rings · Ring ${activeRing + 1}: ${activeDrawing.handles.length ? 'bounded Bézier handles' : 'straight anchors'}. Smooth applies to the active ring. Curves preserve holes and islands; make all rings straight before Split, Remove, Boolean or clipping.${ringSplitFull ? ' Split limit reached (256 per ring, 1024 per polygon, 8192 per composition).' : ''}` : isDrawing
         ? `${item.points.length} anchors · ${item.handles.length ? 'Bézier curve' : 'Straight segments'}`
         : 'Select a drawn path or polygon.';
       selectionChanged?.();
@@ -3148,9 +3154,9 @@
         const target = wanted.map(clampUnit);
         if (drag.ring !== null) {
           const edited = clone(drag.before.objects.find(o => o.id === item.id));
-          try { curves.setRingAnchor(edited, drag.ring, drag.vertex, wanted); drag.ringPreview.set(item.id, edited); drag.ringError = ''; }
+          try { if(drag.handle!==null)curves.setRingHandle(edited,drag.ring,drag.vertex,drag.handle,wanted);else curves.setRingAnchor(edited, drag.ring, drag.vertex, wanted); drag.ringPreview.set(item.id, edited); drag.ringError = ''; }
           catch (error) { drag.ringPreview.clear(); drag.ringError = error.message; }
-          node('render-curve-status').textContent = drag.ringError || 'Ring anchor preview. Release to apply; Escape cancels.';
+          node('render-curve-status').textContent = drag.ringError || 'Ring curve preview. Release to apply; Escape cancels.';
           scheduleDraw(); return;
         }
         if (drag.handle !== null) {
@@ -3219,7 +3225,7 @@
         const edited = pending.ringPreview.get(selected), item = current();
         if (!edited || !item || item.id !== edited.id || locked(item)) { fields(); draw(); return; }
         try {
-          curves.setRingAnchor(item, pending.ring, pending.vertex, edited.rings[pending.ring][pending.vertex]);
+          curves.commitRings(item,edited);
           studio.appearance.objects = validate(objects(), studio.catalog, assets());
         } catch (error) { restore(before); signature = fingerprint(); render(); node('render-curve-status').textContent = error.message; return; }
       }
@@ -3525,7 +3531,7 @@
         for (const item of entry.structure.objects) {
           const group=svg('g',{transform:`translate(${item.x*10} ${item.y*10}) rotate(${item.angle}) scale(${item.size*5*item.aspect} ${item.size*5})`},preview);
           for (const path of (item.rings?.length?[{closed:true,fill:true}]:paths(item,studio.catalog))) svg(item.rings?.length?'path':path.closed?'polygon':'polyline',{
-            ...(item.rings?.length?{d:curves.ringsPath(item.rings),'fill-rule':'evenodd'}:{points:path.points.map(point=>point.join(',')).join(' ')}),fill:path.fill?item.fill:'none',stroke:item.stroke,
+            ...(item.rings?.length?{d:curves.ringsPath(item.rings,item.ring_handles),'fill-rule':'evenodd'}:{points:path.points.map(point=>point.join(',')).join(' ')}),fill:path.fill?item.fill:'none',stroke:item.stroke,
             'stroke-width':item.width/(item.size*5),'stroke-linejoin':'round'},group);
         }
         const title=doc.createElement('strong');title.textContent=entry.name;button.append(title);
@@ -3832,9 +3838,17 @@
       listen('btn-handle-out-apply', 'click', () => moveHandleTo(1));
       listen('render-handle-link', 'change', event => {
         const item = current();
-        if (!item || locked(item) || !item.handles?.length) return;
+        if (!item || locked(item) || !(item.rings?.length ? item.ring_handles?.[activeRing]?.length : item.handles?.length)) return;
         const linked = event.target.checked;
         if (change(() => {
+          if(item.rings?.length){
+            const flags=item.ring_linked_handles ? clone(item.ring_linked_handles) : item.rings.map(()=>[]);
+            flags[activeRing]=flags[activeRing].length ? flags[activeRing] : item.rings[activeRing].map(()=>false);
+            flags[activeRing][activeVertex]=linked;
+            const clean=curves.validateRingLinks(flags,item.ring_handles,item.rings);
+            if(clean.length)item.ring_linked_handles=clean;else delete item.ring_linked_handles;
+            return;
+          }
           const flags = item.linked_handles ? [...item.linked_handles] : item.points.map(() => false);
           flags[activeVertex] = linked;
           if (flags.some(Boolean)) item.linked_handles = flags;
@@ -3859,17 +3873,19 @@
         listen(id, 'click', () => {
           const item = current();
           if (item?.rings?.length) {
-            if (locked(item) || !['split', 'remove'].includes(action)) return;
+            if (locked(item)) return;
             try {
               if (action === 'split' && objects().reduce((n, value) => n + (value.rings || []).reduce((n, ring) => n + ring.length, 0), 0) >= 8192)
                 throw Error('Composition compound polygons are limited to 8192 anchors.');
               const edited = clone(item), ring = activeRing, anchor = activeVertex;
-              if (action === 'split') curves.splitRing(edited, ring, anchor);
+              if(action==='smooth'||action==='straight')curves.curveRing(edited,ring,action==='straight');
+              else if (action === 'split') curves.splitRing(edited, ring, anchor);
               else curves.removeRingAnchor(edited, ring, anchor);
-              if (change(() => { item.rings = edited.rings; }, action === 'split' ? 'split ring segment' : 'remove ring anchor')) {
+              if (change(() => { curves.commitRings(item,edited); }, action + ' ring geometry')) {
                 activeVertex = action === 'split' ? anchor + 1 : Math.min(anchor, edited.rings[ring].length - 1);
                 node('render-object-mode').value = 'vertices'; fields(); draw();
-                node('render-curve-status').textContent = action === 'split'
+                node('render-curve-status').textContent = action === 'smooth' || action === 'straight'
+                  ? `Ring ${ring + 1} ${action==='smooth'?'bounded cubic handles enabled':'made straight'}. Undo restores the ring.` : action === 'split'
                   ? `Ring ${ring + 1} segment after anchor ${anchor + 1} split at its straight midpoint. Undo restores the ring.`
                   : `Ring ${ring + 1} anchor ${anchor + 1} removed. Undo restores the ring.`;
               }

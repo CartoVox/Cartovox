@@ -4,6 +4,13 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Smooth and edit one boundary of a shape with holes.** Choose an Active
+  ring in Draw to add cubic handles, drag them, enter exact coordinates or link
+  tangents. Moving an anchor carries its handles; Straight and Undo preserve
+  the other boundaries. Saved shapes, exports, caption copies and sight previews
+  follow the curves. Unsafe edits keep the original; curved Split/Remove,
+  Boolean and clipping copies require making the rings straight first.
+
 - **Wheat and barley can grow beside reliable water in the habitat readings.**
   Their maps and goods suggestions now use the Agricultural calendar's existing
   modeled irrigation reach: within 35 km of a perennial river with at least

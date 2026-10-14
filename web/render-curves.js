@@ -4,7 +4,7 @@
   const mix=(a,b,t=.5)=>a.map((v,i)=>v+(b[i]-v)*t),clamp=v=>Math.max(-1,Math.min(1,v));
   const signedArea=r=>r.reduce((s,p,i)=>s+p[0]*r[(i+1)%r.length][1]-p[1]*r[(i+1)%r.length][0],0)/2;
   function insideRing(p,r){let yes=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const u=r[i],v=r[j];if((u[1]>p[1])!==(v[1]>p[1])&&p[0]<(v[0]-u[0])*(p[1]-u[1])/(v[1]-u[1])+u[0])yes=!yes;}return yes;}
-  const ringsPath=rings=>rings.map(r=>`M ${r.map(p=>p.join(',')).join(' L ')} Z`).join(' ');
+  const ringsPath=(rings,handles=[])=>rings.map((r,i)=>handles[i]?.length?path({kind:'polygon',points:r,handles:handles[i]}):`M ${r.map(p=>p.join(',')).join(' L ')} Z`).join(' ');
   function touching(a,b,c,d,eps=1e-10){
     if(Math.max(a[0],b[0])<Math.min(c[0],d[0])-eps||Math.max(c[0],d[0])<Math.min(a[0],b[0])-eps||Math.max(a[1],b[1])<Math.min(c[1],d[1])-eps||Math.max(c[1],d[1])<Math.min(a[1],b[1])-eps)return false;
     const orient=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
@@ -32,10 +32,96 @@
     if(!['path','polygon'].includes(kind)||points.length<(kind==='polygon'?3:2)||points.length>64||value.length!==points.length)throw Error('Curves need matching handles for 2–64 anchors (3 for polygons).');
     return value.map(pair=>{if(!Array.isArray(pair)||pair.length!==2)throw Error('Each anchor needs incoming and outgoing handles.');return pair.map(p=>{if(!Array.isArray(p)||p.length!==2||p.some(v=>!['number','string'].includes(typeof v)||String(v).trim()===''||!Number.isFinite(Number(v))||Math.abs(Number(v))>1))throw Error('Invalid curve handle.');return p.map(Number);});});
   }
+  // Conservative cubic contract: each segment progresses along its chord,
+  // and its entire control hull is separated from every other segment hull
+  // (neighbours may share only their anchor). This certifies simple curves
+  // without a sampled intersection solver or unbounded subdivision.
+  function hull(points){
+    const p=[...new Map(points.map(q=>[q.join(','),q])).values()].sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+    const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+    const half=values=>{const out=[];for(const q of values){while(out.length>1&&cross(out.at(-2),out.at(-1),q)<=0)out.pop();out.push(q);}return out;};
+    return [...half(p).slice(0,-1),...half([...p].reverse()).slice(0,-1)];
+  }
+  function separated(a,b,adjacent){
+    // Include chord directions as well as normals: collinear line hulls
+    // otherwise have no axis that separates their endpoints.
+    for(const p of [a,b])for(let i=0;i<p.length;i++){
+      const q=p[(i+1)%p.length],d=[q[0]-p[i][0],q[1]-p[i][1]],length=Math.hypot(...d);
+      if(!length)continue;
+      for(const axis of [[d[0]/length,d[1]/length],[-d[1]/length,d[0]/length]]){
+        const x=a.map(v=>v[0]*axis[0]+v[1]*axis[1]),y=b.map(v=>v[0]*axis[0]+v[1]*axis[1]);
+        const gap=Math.max(Math.min(...y)-Math.max(...x),Math.min(...x)-Math.max(...y));
+        if(!adjacent&&gap>1e-10)return true;
+        if(adjacent&&gap>=-1e-12){
+          const forward=Math.min(...y)-Math.max(...x)>=Math.min(...x)-Math.max(...y);
+          const edgeA=forward?Math.max(...x):Math.min(...x),edgeB=forward?Math.min(...y):Math.max(...y);
+          const tangent=v=>-v[0]*axis[1]+v[1]*axis[0];
+          const aa=a.filter((v,k)=>Math.abs(x[k]-edgeA)<=1e-10).map(tangent),bb=b.filter((v,k)=>Math.abs(y[k]-edgeB)<=1e-10).map(tangent);
+          if(Math.min(Math.max(...aa),Math.max(...bb))-Math.max(Math.min(...aa),Math.min(...bb))<=1e-10)return true;
+        }
+      }
+    }return false;
+  }
+  function validateRingHandles(value,rings){
+    if(!Array.isArray(value)||value.length&&value.length!==rings.length)throw Error('Compound handles need one list per ring.');
+    if(!value.length)return [];
+    for(const h of value)if(Array.isArray(h))for(const pair of h)if(Array.isArray(pair))for(const p of pair)if(Array.isArray(p)&&p.some(v=>typeof v==='string'&&!/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(v.replace(/^[ \t\n\r\f\v]+|[ \t\n\r\f\v]+$/g,''))))throw Error('Compound handle coordinates must be finite decimal numbers.');
+    const handles=value.map((h,i)=>validate(h,'polygon',rings[i]));
+    if(handles.reduce((n,h)=>n+h.length,0)>256)throw Error('Compound curves are limited to 256 curved anchors (64 per ring).');
+    if(!handles.some(h=>h.length))return [];
+    const edges=[];
+    rings.forEach((r,ring)=>r.forEach((p,i)=>{
+      const q=r[(i+1)%r.length],pair=handles[ring],quad=pair.length?[p,pair[i][1],pair[(i+1)%r.length][0],q]:[p,q];
+      if(pair.length){
+        const d=q.map((v,k)=>v-p[k]),length2=d[0]*d[0]+d[1]*d[1],t=quad.slice(1,3).map(v=>((v[0]-p[0])*d[0]+(v[1]-p[1])*d[1])/length2);
+        if(t[0]<0||t[1]>1||t[0]>t[1])throw Error('Compound cubic handles must progress along their segment; loops and backtracking are unsupported.');
+      }
+      edges.push({ring,index:i,hull:hull(quad)});
+    }));
+    for(let i=0;i<edges.length;i++)for(let j=i+1;j<edges.length;j++){
+      const a=edges[i],b=edges[j],adjacent=a.ring===b.ring&&(b.index===a.index+1||a.index===0&&b.index===rings[a.ring].length-1);
+      if(!separated(a.hull,b.hull,adjacent))throw Error('Compound cubic control hulls cross, touch or cannot be separated safely. Shorten the handles.');
+    }
+    return handles;
+  }
+  function validateRingLinks(value,handles,rings){
+    if(!Array.isArray(value)||value.length&&(!handles.length||value.length!==rings.length))throw Error('Compound linked tangents need one list per ring.');
+    if(!value.length)return [];
+    const links=value.map((v,i)=>validateLinks(v,handles[i],rings[i]));
+    return links.some(v=>v.length)?links:[];
+  }
+  function ringView(item,ring){return {kind:'polygon',points:item.rings[ring],handles:item.ring_handles?.[ring]||[],linked_handles:item.ring_linked_handles?.[ring]||[]};}
+  function ringSamples(item){return item.rings.map((r,i)=>item.ring_handles?.[i]?.length?sample(ringView(item,i),Math.min(2049,r.length*32+1)).slice(0,-1):r);}
+  function commitRings(item,edited){
+    item.rings=edited.rings;
+    for(const key of ['ring_handles','ring_linked_handles'])if(edited[key]?.some(v=>v.length))item[key]=edited[key];else delete item[key];
+  }
+  function editRingGeometry(item,ring,index,edit){
+    const before=validateRings(item.rings,item.kind,item.points,item.handles||[]);
+    const existingHandles=validateRingHandles(Object.hasOwn(item,'ring_handles')?item.ring_handles:[],before);
+    if(!Number.isInteger(ring)||ring<0||ring>=before.length||!Number.isInteger(index)||index<0||index>=before[ring].length)throw Error('Choose an existing ring anchor.');
+    const handles=existingHandles,links=validateRingLinks(Object.hasOwn(item,'ring_linked_handles')?item.ring_linked_handles:[],handles,before);
+    const candidate={...item,rings:before.map(r=>r.map(p=>[...p])),ring_handles:handles.length?structuredClone(handles):before.map(()=>[]),ring_linked_handles:links.length?structuredClone(links):before.map(()=>[])};
+    edit(candidate,ringView(candidate,ring));
+    validateRings(candidate.rings,item.kind,item.points,item.handles||[]);
+    candidate.ring_handles=validateRingHandles(candidate.ring_handles,candidate.rings);
+    candidate.ring_linked_handles=validateRingLinks(candidate.ring_handles.length?candidate.ring_linked_handles:[],candidate.ring_handles,candidate.rings);
+    for(let i=0;i<before.length;i++){
+      if(Math.sign(signedArea(before[i]))!==Math.sign(signedArea(candidate.rings[i])))throw Error('Keep the ring orientation; this edit would reverse a boundary.');
+      for(let j=0;j<before.length;j++)if(i!==j&&insideRing(before[i][0],before[j])!==insideRing(candidate.rings[i][0],candidate.rings[j]))throw Error('Keep holes and islands inside their existing boundaries.');
+    }
+    commitRings(item,candidate);
+  }
+  function setRingHandle(item,ring,index,side,point){if(Array.isArray(point)&&point.some(v=>typeof v==='string'&&!/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(v.replace(/^[ \t\n\r\f\v]+|[ \t\n\r\f\v]+$/g,''))))throw Error('Compound handle coordinates must be finite decimal numbers.');editRingGeometry(item,ring,index,(_,view)=>setHandle(view,index,side,point));}
+  function curveRing(item,ring,straight=false){editRingGeometry(item,ring,0,(candidate,view)=>{
+    candidate.ring_handles[ring]=straight?[]:smooth(view);candidate.ring_linked_handles[ring]=[];
+  });}
   // Straight compound edits keep every boundary and its containment relation.
   // Validate detached geometry before assigning anything to the author's item.
   function editRing(item,ring,index,edit){
     const before=validateRings(item.rings,item.kind,item.points,item.handles||[]);
+    const existingHandles=validateRingHandles(Object.hasOwn(item,'ring_handles')?item.ring_handles:[],before);
+    validateRingLinks(Object.hasOwn(item,'ring_linked_handles')?item.ring_linked_handles:[],existingHandles,before);
     if(!Number.isInteger(ring)||ring<0||ring>=before.length||!Number.isInteger(index)||index<0||index>=before[ring].length)throw Error('Choose an existing ring anchor.');
     const candidate=before.map(r=>r.map(p=>[...p]));
     edit(candidate[ring]);
@@ -46,9 +132,16 @@
     }
     item.rings=after;
   }
-  function setRingAnchor(item,ring,index,point){editRing(item,ring,index,r=>{r[index]=point;});}
-  function splitRing(item,ring,index){editRing(item,ring,index,r=>{r.splice(index+1,0,mix(r[index],r[(index+1)%r.length]));});}
+  function setRingAnchor(item,ring,index,point){
+    if(item.ring_handles?.some(h=>h.length))return editRingGeometry(item,ring,index,(_,view)=>{
+      const delta=point.map((v,k)=>v-view.points[index][k]);view.points[index]=point;
+      if(view.handles.length)view.handles[index]=view.handles[index].map(p=>p.map((v,k)=>v+delta[k]));
+    });
+    editRing(item,ring,index,r=>{r[index]=point;});
+  }
+  function splitRing(item,ring,index){if(item.ring_handles?.some(h=>h.length))throw Error('Make all rings straight before Split or Remove.');editRing(item,ring,index,r=>{r.splice(index+1,0,mix(r[index],r[(index+1)%r.length]));});}
   function removeRingAnchor(item,ring,index){editRing(item,ring,index,r=>{
+    if(item.ring_handles?.some(h=>h.length))throw Error('Make all rings straight before Split or Remove.');
     if(r.length<=3)throw Error('Keep at least three anchors in every compound ring.');
     r.splice(index,1);
   });}
@@ -179,6 +272,7 @@
     if(!Number.isFinite(height)||height<=0)throw Error('Invalid sheet height.');
     const transforms=typeof module!=='undefined'&&module.exports?require('./render-transforms.js'):globalThis.AtlasRenderTransforms;
     for(const item of items){
+      if(item.ring_handles?.some(h=>h.length))throw Error('Make compound rings straight before Boolean operations.');
       if(item.origin)throw Error('Convert terrain-linked polygons to ordinary author drawings before combining them.');
       if(item.kind!=='polygon'||(!item.points?.length&&!item.rings?.length))throw Error('Select two freeform polygon drawings.');
       if(item.masks?.length||item.texture||item.asset||item.clip||item.blend!=='normal')throw Error('Use ordinary polygons without textures, masks, clips or blend effects.');
@@ -198,5 +292,5 @@
       delete result.linked_handles;delete result.rings;if(compound)result.rings=validateRings(local,'polygon',[],[]);return result;
     });
   }
-  return {booleanRings,booleanObjects,validateRings,setRingAnchor,splitRing,removeRingAnchor,ringsPath,insideRing,touching,signedArea,validate,validateLinks,setHandle,path,smooth,split,remove,sample};
+  return {booleanRings,booleanObjects,validateRings,validateRingHandles,validateRingLinks,ringView,ringSamples,commitRings,setRingHandle,curveRing,setRingAnchor,splitRing,removeRingAnchor,ringsPath,insideRing,touching,signedArea,validate,validateLinks,setHandle,path,smooth,split,remove,sample};
 }));
