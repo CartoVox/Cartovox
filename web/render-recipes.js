@@ -250,7 +250,7 @@
       changed: update, message, renderLayers, requestConfirmation, history, settings});
     const objectEditor = objectTools.create({document: doc, studio, state,
       changed: update, message, renderLayers, request, requestConfirmation,
-      settings, history, URL: urls});
+      settings, history, selectionChanged: refreshCaptionPaths, URL: urls});
     const directionEditor = directionTools.create({document: doc, studio, settings,
       apply: applyDirectionSettings,
       preview: value => {
@@ -558,7 +558,16 @@
       const paths=pathChoices(),aligned=alignChoices();
       host.querySelectorAll('[data-caption-path]').forEach(select=>{
         offerChoices(select,paths,'Choose a drawing');
-        const button=host.querySelector(`[data-caption-path-index="${select.dataset.captionPath}"][data-caption-path-action="attach"]`);if(button)button.disabled=!paths.length;
+        const index=select.dataset.captionPath,object=select.value?studio.appearance.objects?.find(item=>item.id===select.value):null;
+        const compound=!!object?.rings?.length,ring=compound?objectEditor.captionRing(object.id):null;
+        const button=host.querySelector(`[data-caption-path-index="${index}"][data-caption-path-action="attach"]`);
+        if(button){
+          const label=ring?`Use Ring ${ring.index+1} boundary`:compound?'Select Active ring in Draw':'Use drawing path';
+          button.textContent=label;button.setAttribute('aria-label',`Caption ${Number(index)+1} ${label.toLowerCase()}`);
+          button.disabled=!paths.length||(compound&&!ring);
+        }
+        const note=host.querySelector(`[data-caption-path-source="${index}"]`);
+        if(note){note.hidden=!compound;note.textContent=!compound?'':ring?`Copy Ring ${ring.index+1} of ${ring.count} from ${object.name}: ${ring.anchors} anchors and its closing segment. Change Active ring under Draw and arrange to choose another boundary.`:`Select ${object.name} under Draw and arrange, then choose its Active ring. Only that boundary will be copied.`;}
       });
       host.querySelectorAll('[data-caption-align-object]').forEach(select=>{
         offerChoices(select,aligned,'Choose artwork');
@@ -637,6 +646,7 @@
         const path=doc.createElement('select');path.dataset.captionPath=index;path.setAttribute('aria-label',`Caption ${index+1} drawing path`);
         offerChoices(path,paths,'Choose a drawing');
         pathLabel.append(path);advanced.append(pathLabel);
+        const sourceNote=doc.createElement('p');sourceNote.className='side-note render-caption-path';sourceNote.dataset.captionPathSource=index;sourceNote.hidden=true;advanced.append(sourceNote);
         const actions=doc.createElement('div');actions.className='btn-row render-caption-path';
         for(const [action,label]of [['attach','Use drawing path'],['reverse','Reverse path'],['clear','Detach path']]){
           const button=doc.createElement('button');button.type='button';button.className='btn btn-ghost btn-sm';button.dataset.captionPathAction=action;button.dataset.captionPathIndex=index;button.textContent=label;
@@ -661,6 +671,7 @@
         node('render-captions').lastElementChild.querySelector('input').focus();
       });
       listen(node('render-captions'), 'change', e => {
+        if(e.target.matches('[data-caption-path]')){refreshCaptionPaths();return;}
         const input = e.target.closest('[data-caption-index]'); if (!input) return;
         if (!input.checkValidity() || (input.dataset.captionKey === 'text' && !input.value.trim())) { input.reportValidity(); message('Enter non-empty caption text and positions from 0 to 100%.'); return; }
         const caption = studio.appearance.page_labels[Number(input.dataset.captionIndex)];
@@ -705,12 +716,13 @@
         if(pathAction){
           const index=Number(pathAction.dataset.captionPathIndex),caption=studio.appearance.page_labels[index];if(!caption)return;
           try{
-            const value={...lettering.DEFAULT,...caption};
+            const value={...lettering.DEFAULT,...caption};let copiedRing=null,copiedName='';
             if(pathAction.dataset.captionPathAction==='attach'){
               const id=node('render-captions').querySelector(`[data-caption-path="${index}"]`).value;
-              const object=studio.appearance.objects.find(item=>item.id===id);value.path=lettering.copyPath(object,studio.catalog);value.source='';value.x=object.x;value.y=object.y;value.angle=0;value.curve=0;value.path_offset=50;
+              const object=studio.appearance.objects.find(item=>item.id===id);copiedRing=object?.rings?.length?objectEditor.captionRing(id):null;copiedName=object?.name||'';
+              value.path=lettering.copyPath(object,studio.catalog,copiedRing?.index);value.source='';value.x=object.x;value.y=object.y;value.angle=0;value.curve=0;value.path_offset=50;
             }else if(pathAction.dataset.captionPathAction==='reverse')value.path=[...value.path].reverse();else value.path=[];
-            const clean=lettering.validate([value])[0];rememberCaptions();Object.assign(caption,clean);captionsChanged('edit caption path');renderCaptions();update();message('Caption path updated. Preview composition to see the lettering.');
+            const clean=lettering.validate([value])[0];rememberCaptions();Object.assign(caption,clean);captionsChanged('edit caption path');renderCaptions();update();message(copiedRing?`Caption copied Ring ${copiedRing.index+1} boundary from ${copiedName}, including its closing segment. The drawing stays unchanged. Preview composition to see the lettering.`:'Caption path updated. Preview composition to see the lettering.');
           }catch(error){message(error.message);}return;
         }
         const button = e.target.closest('[data-remove-caption]'); if (!button) return;

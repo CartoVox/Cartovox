@@ -4,6 +4,12 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Put captions on a chosen compound boundary.** Select an Active ring
+  under Draw and arrange, then use its named boundary in the caption control.
+  The transformed closed path is copied while the complete drawing stays intact.
+  Undo, autosave, recipes and exports retain it. Oversized or out-of-sheet
+  copies are refused; compound cubic handles remain unsupported.
+
 - **Read registered RD New GeoTIFF conversions.** ProjectionGeoKey19914
   now works with explicit Amersfoort4289 and metre, foot or declared linear
   axes. Registry parameters supply the conversion; redundant metadata must
@@ -30,7 +36,8 @@ This note grows as the work lands.
   Other rings, undo, autosave, recipes and exports stay intact. Crossing,
   touching, changed-containment or over-budget edits are refused atomically;
   every ring retains at least three anchors. Ordinary curves keep exact outputs.
-  Compound cubic handles and caption paths remain unsupported.
+  Compound cubic handles remain unsupported; a selected ring can be copied
+  into a caption path within the existing limits.
 
 - **Browser checks observe presentation handover and actual autosave.**
   Held presentation saves await their real fetched response; zoom and pan

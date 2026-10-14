@@ -252,7 +252,7 @@
   }
 
   function create({document: doc, studio, state, changed, renderLayers, message,
-                   request, requestConfirmation, settings, history, URL: urls}) {
+                   request, requestConfirmation, settings, history, selectionChanged, URL: urls}) {
     const structureTools = isNode ? require('./render-structures.js') : globalThis.AtlasRenderStructures;
     const node = id => doc.getElementById(id);
     const listeners = [], undo = [], redo = [];
@@ -1570,6 +1570,7 @@
         ? `Compound polygon · ${item.rings.length} rings · Ring ${activeRing + 1}: move, split and remove straight anchors while preserving holes and islands. Cubic handles are unsupported.${ringSplitFull ? ' Split limit reached (256 per ring, 1024 per polygon, 8192 per composition).' : ''}` : isDrawing
         ? `${item.points.length} anchors · ${item.handles.length ? 'Bézier curve' : 'Straight segments'}`
         : 'Select a drawn path or polygon.';
+      selectionChanged?.();
       if (!item) return;
       for (const key of numericKeys) node(`render-object-${key}`).value = item[key];
       for (const key of ['dash', 'cap', 'join', 'door_state', 'texture', 'blend']) node(`render-object-${key}`).value = item[key];
@@ -4072,6 +4073,11 @@
     }
 
     return {init, objectCopies, keeper, render: () => render(), refresh: () => { if (!committing) render(); }, retainHistoryContext, frameOf,
+      // Captions copy one explicitly selected ring, never a compound walk.
+      captionRing(id) {
+        const item=current();
+        return item?.id===id && item.rings?.[activeRing] ? {index:activeRing,count:item.rings.length,anchors:item.rings[activeRing].length} : null;
+      },
       // Another view of the sheet (the isometric picture) picks an object.
       selectObject(id) { if (!objects().some(o => o.id === id)) return false; select(id); fields(); draw(); return true; },
       // ... or drags it (sheet percent): the plan's own move, with its
