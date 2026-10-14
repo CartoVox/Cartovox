@@ -271,7 +271,7 @@
     const collapsedGroups = new Set();
     let groupMoveDrag=null, groupParentSource='';
     let customPivot = null, pickingPivot = false, pivotScope = '', pivotOwner = null;
-    let maskDrag = null, layerMaskDrag = null, lightDrag = null, resizeObserver = null, activeVertex = 0, draftCurve = false;
+    let maskDrag = null, layerMaskDrag = null, lightDrag = null, resizeObserver = null, activeVertex = 0, activeRing = 0, draftCurve = false;
     // Where the line-of-sight check looks from, in canvas units, while that tool is chosen.
     let sightOrigin = null;
     let selected = '', world = null, signature = '', background = null, backgroundSettings = '';
@@ -631,7 +631,8 @@
         svg('circle', {'data-curve-anchor': index, 'data-curve-handle': handle, cx: point[0], cy: point[1],
           r: 4 / (scale * pixelScale), fill: '#f7cbfa', stroke: '#862a90', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke'}, hit);
       }));
-      item.points.forEach((point, index) => svg('circle', {'data-vertex': index, cx: point[0], cy: point[1],
+      const anchorPoints = item.rings?.length ? item.rings[activeRing] || item.rings[0] : item.points;
+      anchorPoints.forEach((point, index) => svg('circle', {'data-vertex': index, ...(item.rings?.length ? {'data-ring':activeRing} : {}), cx: point[0], cy: point[1],
         r: 5 / (scale * pixelScale), fill: index === activeVertex ? '#80baff' : '#ffffff', stroke: '#2879cd',
         'stroke-width': 1, 'vector-effect': 'non-scaling-stroke'}, hit));
     }
@@ -647,7 +648,20 @@
     }
     function moveAnchorTo() {
       const item = current(), x = Number(node('render-anchor-x').value), y = Number(node('render-anchor-y').value);
-      if (!item || locked(item) || !DRAWING_KINDS.includes(item.kind) || !item.points[activeVertex]) return;
+      if (!item || locked(item) || !DRAWING_KINDS.includes(item.kind) || !(item.rings?.length ? item.rings[activeRing]?.[activeVertex] : item.points[activeVertex])) return;
+      if (item.rings?.length) {
+        const raw = [node('render-anchor-x').value, node('render-anchor-y').value];
+        if (raw.some(v => !/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(v.trim())) || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 100 || y < 0 || y > 100) {
+          node('render-curve-status').textContent = 'Give the ring anchor finite decimal coordinates from 0 to 100% across and down the sheet.'; return;
+        }
+        const edited = clone(item);
+        try { curves.setRingAnchor(edited, activeRing, activeVertex, anchorFromSheet(item, x, y)); }
+        catch (error) { node('render-curve-status').textContent = error.message; return; }
+        if (change(() => { item.rings = edited.rings; }, 'move ring anchor')) {
+          fields(); draw(); node('render-curve-status').textContent = `Ring ${activeRing + 1} anchor ${activeVertex + 1} moved. Undo puts it back.`;
+        }
+        return;
+      }
       if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 100 || y < 0 || y > 100) {
         node('render-curve-status').textContent = 'Give the anchor a place from 0 to 100% across and down the sheet.';
         return;
@@ -670,6 +684,10 @@
     function initCurveHandleFields() {
       const anchor = node('render-curve-anchor'), host = anchor?.closest('label');
       if (!host || node('render-curve-handle-fields')) return;
+      const ringLabel = doc.createElement('label');
+      ringLabel.id = 'render-curve-ring-label'; ringLabel.hidden = true;
+      ringLabel.innerHTML = 'Active ring <select id="render-curve-ring" aria-label="Active ring"></select>';
+      host.insertAdjacentElement('beforebegin', ringLabel);
       const panel = doc.createElement('fieldset');
       panel.id = 'render-curve-handle-fields';
       panel.className = 'render-curve-handle-fields';
@@ -888,12 +906,12 @@
       // string between redraws so comparing it is comparing a reference.
       const context = `${pixelScale}|${height}|${spec.color || ''}|${assets().map(asset => asset.id).join(',')}`;
       if (context !== drawContext) drawContext = context;
-      const shownOf = item => stylePreview?.items.get(item.id) || transformDrag?.preview.get(item.id) || (drag?.vertex===null?drag.items.get(item.id):null) || item;
+      const shownOf = item => drag?.ringPreview?.get(item.id) || stylePreview?.items.get(item.id) || transformDrag?.preview.get(item.id) || (drag?.vertex===null?drag.items.get(item.id):null) || item;
       const place = (space, item) => {
         const shown = shownOf(item), id = `${space}:${item.id}`, volatile = fresh.has(item.id);
         // Its points can be edited only when it is the chosen, unlocked
         // shape in the points tool; that draws handles, so it is part of the key.
-        const vertex = item.id === selected && tool === 'vertices' && !heldItem(item) ? activeVertex : -1;
+        const vertex = item.id === selected && tool === 'vertices' && !heldItem(item) ? (item.rings?.length ? `${activeRing}:${activeVertex}` : activeVertex) : -1;
         // The same object, looking the same way, as last time: its elements stand.
         let entry = volatile ? null : placed.get(shown);
         if (entry && !(entry.space === space && entry.vertex === vertex
@@ -995,7 +1013,7 @@
         const memo = layerMemos.get(name);
         if (!memo || memo.context !== drawContext || memo.tool !== tool || memo.cull !== cull || memo.flags !== textOf(flags)
             || memo.layers !== textOf(drawingLayers()) || memo.extra.some((value, i) => value !== extra[i]) || memo.items.length !== items.length
-            || (tool === 'vertices' && (memo.selected !== selected || memo.vertex !== activeVertex))) return null;
+            || (tool === 'vertices' && (memo.selected !== selected || memo.vertex !== activeVertex || memo.ring !== activeRing))) return null;
         if (near && flipped.some(id => !near.has(id))) return null;
         const changed = [];
         for (let i = 0; i < items.length; i++) {
@@ -1028,7 +1046,7 @@
         noted = {ids: [], runs: [], drawn: new Map(), outers: new Map()};
         run();
         layerMemos.set(name, {...noted, items: [...items], context: drawContext, tool, cull, flags: textOf(flags), extra,
-          layers: textOf(drawingLayers()), selected, vertex: activeVertex});
+          layers: textOf(drawingLayers()), selected, vertex: activeVertex, ring:activeRing});
         noted = null;
       };
       // An eraser cuts what lies under it in its own group, so a layer that
@@ -1494,12 +1512,25 @@
       for (const id of ['btn-object-delete', 'btn-object-copy', 'btn-object-up', 'btn-object-down']) node(id).disabled = !item || blocked();
       node('render-mask-status').textContent = item ? `${item.masks.length} / 32 mask strokes on ${item.name}` : 'Select an object to paint its mask.';
       node('btn-mask-clear').disabled = !item || locked(item) || !item.masks.length;
-      const isDrawing = item && DRAWING_KINDS.includes(item.kind) && item.points.length >= 2;
-      activeVertex = Math.min(activeVertex, Math.max(0, (item?.points.length || 1) - 1));
+      const compound = !!item?.rings?.length;
+      activeRing = Math.min(activeRing, Math.max(0, (item?.rings?.length || 1) - 1));
+      const anchorPoints = compound ? item.rings[activeRing] : item?.points || [];
+      const isDrawing = item && DRAWING_KINDS.includes(item.kind) && anchorPoints.length >= 2;
+      activeVertex = Math.min(activeVertex, Math.max(0, anchorPoints.length - 1));
+      const rings = node('render-curve-ring');
+      if (rings) {
+        node('render-curve-ring-label').hidden = !compound; rings.replaceChildren();
+        if (compound) item.rings.forEach((ring, i) => {
+          const option = doc.createElement('option'); option.value = i;
+          const depth = item.rings.filter((other, j) => i !== j && curves.insideRing(ring[0], other)).length;
+          option.textContent = `Ring ${i + 1} · ${depth % 2 ? 'Hole' : depth ? 'Island' : 'Outer'} · ${ring.length} anchors`; rings.append(option);
+        });
+        rings.value = activeRing; rings.disabled = !compound || locked(item);
+      }
       const anchors = node('render-curve-anchor');
       anchors.replaceChildren();
       if (isDrawing) {
-        item.points.forEach((_, i) => {
+        anchorPoints.forEach((_, i) => {
           const option = doc.createElement('option');
           option.value = i;
           option.textContent = `Anchor ${i + 1}`;
@@ -1509,10 +1540,10 @@
       anchors.value = activeVertex;
       anchors.disabled = !isDrawing || locked(item);
       // The active anchor's place on the sheet, exactly.
-      const at = isDrawing ? anchorOnSheet(item, item.points[activeVertex]) : null;
+      const at = isDrawing ? anchorOnSheet(item, anchorPoints[activeVertex]) : null;
       for (const [id, value] of [['render-anchor-x', at?.x], ['render-anchor-y', at?.y]]) {
         const input = node(id); if (!input) continue;
-        input.value = Number.isFinite(value) ? String(Math.round(value * 100) / 100) : '';
+        input.value = Number.isFinite(value) ? compound ? String(value) : String(Math.round(value * 100) / 100) : '';
         input.disabled = !isDrawing || locked(item);
       }
       if (node('btn-anchor-move')) node('btn-anchor-move').disabled = !isDrawing || locked(item);
@@ -1528,13 +1559,13 @@
         }
         node('render-handle-link').checked = !!item?.linked_handles?.[activeVertex];
       }
-      node('btn-curve-smooth').disabled = !isDrawing || locked(item) || item.points.length > 64;
+      node('btn-curve-smooth').disabled = !isDrawing || compound || locked(item) || item.points.length > 64;
       node('btn-curve-straight').disabled = !isDrawing || locked(item) || !item.handles.length;
-      node('btn-curve-split').disabled = !isDrawing || locked(item) || item.points.length >= (item.handles.length ? 64 : 256)
+      node('btn-curve-split').disabled = !isDrawing || compound || locked(item) || item.points.length >= (item.handles.length ? 64 : 256)
         || (item.kind === 'path' && activeVertex === item.points.length - 1);
-      node('btn-curve-remove').disabled = !isDrawing || locked(item) || item.points.length <= (item.kind === 'polygon' ? 3 : 2);
+      node('btn-curve-remove').disabled = !isDrawing || compound || locked(item) || item.points.length <= (item.kind === 'polygon' ? 3 : 2);
       node('render-curve-status').textContent = item?.rings?.length
-        ? `Compound polygon · ${item.rings.length} rings. Transform as one drawing; ring-anchor editing is unsupported.` : isDrawing
+        ? `Compound polygon · ${item.rings.length} rings · Ring ${activeRing + 1}: straight anchor moves preserve holes and islands. Split, remove and cubic handles are unsupported.` : isDrawing
         ? `${item.points.length} anchors · ${item.handles.length ? 'Bézier curve' : 'Straight segments'}`
         : 'Select a drawn path or polygon.';
       if (!item) return;
@@ -2102,7 +2133,7 @@
       const members = groupTools.members(objects(),item,groupScope);
       if (extend && selection.has(id)) members.forEach(o => selection.delete(o.id));
       else members.forEach(o => selection.add(o.id));
-      activeVertex = 0;
+      activeVertex = 0; activeRing = 0;
       selected = selection.has(id) ? id : [...selection].at(-1) || '';
       renderDrawingLayers();
       revealSelected();
@@ -2454,7 +2485,7 @@
       if (!value.extend) selection.clear();
       ids.forEach(id => selection.add(id));
       selected = hits.length ? hits.at(-1).id : [...selection].at(-1) || '';
-      activeVertex = 0;
+      activeVertex = 0; activeRing = 0;
       renderDrawingLayers();
       revealSelected();
       fields();
@@ -3041,7 +3072,7 @@
       if (!selection.has(id) || extend || !completeGroups()) select(id, extend);
       else { selected = id; revealSelected(); }
       const onVertex = tool === 'vertices' && (vertex !== null || anchor !== null);
-      if (onVertex) activeVertex = Number(vertex ?? anchor);
+      if (onVertex) { activeVertex = Number(vertex ?? anchor); if (event.target.hasAttribute('data-ring')) activeRing = Number(event.target.getAttribute('data-ring')); }
       fields();
       draw();
       const item = current();
@@ -3050,10 +3081,11 @@
       // to, what it may snap to) is gathered when it first moves: a click
       // that only selects costs nothing more on a crowded sheet.
       drag = {before: null, start: p, x: item.x, y: item.y, id: event.pointerId,
+        ring: onVertex && item.rings?.length ? activeRing : null, ringPreview: new Map(), ringError: '',
         vertex: onVertex ? Number(vertex ?? anchor) : null, handle: tool === 'vertices' && handle !== null ? Number(handle) : null,
         items: new Map(chosen().map(o => [o.id, onVertex?o:{...o}])),
         guides: [], targets: null, source: chosen().map(o=>({...o})),
-        snapVertex: onVertex && handle === null ? [item, Number(vertex ?? anchor)] : null, vertexTargets: null,
+        snapVertex: onVertex && handle === null && !item.rings?.length ? [item, Number(vertex ?? anchor)] : null, vertexTargets: null,
         originals: objects().filter(o => selection.has(o.id)).map(o => ({id: o.id, x: o.x, y: o.y})),
         // A clipped object moves under a mask that stays put, so it is redrawn too.
         translateOnly: !onVertex && chosen().every(o => !o.masks.length && o.blend !== 'erase' && !o.clip)};
@@ -3109,7 +3141,15 @@
           at = traced.point; drag.guides = traced.guides;
           node('render-art-snap-status').textContent = 'On a line of the reference map. Release to apply; hold Alt to place freely.';
         }
-        const target = transforms.toLocal(item, at, canvasHeight()).map(clampUnit);
+        const wanted = transforms.toLocal(item, at, canvasHeight());
+        const target = wanted.map(clampUnit);
+        if (drag.ring !== null) {
+          const edited = clone(drag.before.objects.find(o => o.id === item.id));
+          try { curves.setRingAnchor(edited, drag.ring, drag.vertex, wanted); drag.ringPreview.set(item.id, edited); drag.ringError = ''; }
+          catch (error) { drag.ringPreview.clear(); drag.ringError = error.message; }
+          node('render-curve-status').textContent = drag.ringError || 'Ring anchor preview. Release to apply; Escape cancels.';
+          scheduleDraw(); return;
+        }
         if (drag.handle !== null) {
           const edited = {...item, handles: drag.before.objects.find(o => o.id === item.id).handles.map(pair => pair.map(p => [...p]))};
           try { curves.setHandle(edited, drag.vertex, drag.handle, target); item.handles[drag.vertex] = edited.handles[drag.vertex]; }
@@ -3168,6 +3208,17 @@
         signature = fingerprint();
         render();
         return;
+      }
+      if (pending.ring !== null) {
+        if (pending.ringError) {
+          fields(); draw(); node('render-curve-status').textContent = pending.ringError || 'Ring anchor move cancelled.'; return;
+        }
+        const edited = pending.ringPreview.get(selected), item = current();
+        if (!edited || !item || item.id !== edited.id || locked(item)) { fields(); draw(); return; }
+        try {
+          curves.setRingAnchor(item, pending.ring, pending.vertex, edited.rings[pending.ring][pending.vertex]);
+          studio.appearance.objects = validate(objects(), studio.catalog, assets());
+        } catch (error) { restore(before); signature = fingerprint(); render(); node('render-curve-status').textContent = error.message; return; }
       }
       if(pending.vertex===null){
         try{studio.appearance.objects=validate(objects().map(item=>pending.items.get(item.id)||item),studio.catalog,assets(),raw=>!pending.items.has(raw.id)&&raw);}
@@ -3772,7 +3823,7 @@
       if (zoom) syncZoomButtons();
       listen('render-object-snap', 'change', draw);
       listen('render-object-viewport', 'scroll', viewMoved);
-      listen('render-object-mode', 'change', () => { cancelStylePreview(); cancelReferenceAlignment(); finishTransform(true); cancelDrawing(); structureStatus(); sightModeChanged(); draw(); });
+      listen('render-object-mode', 'change', () => { cancelStylePreview(); cancelReferenceAlignment(); finishTransform(true); if (drag && drag.ring !== null) endDrag({pointerId:drag.id,stopPropagation(){}},true); cancelDrawing(); structureStatus(); sightModeChanged(); draw(); });
       listen('btn-anchor-move', 'click', moveAnchorTo);
       listen('btn-handle-in-apply', 'click', () => moveHandleTo(0));
       listen('btn-handle-out-apply', 'click', () => moveHandleTo(1));
@@ -3791,6 +3842,10 @@
             ? 'Future moves link these tangents. Existing handles stay where they are.'
             : 'Handles move independently. Existing handles stay where they are.';
         }
+      });
+      listen('render-curve-ring', 'change', event => {
+        if (drag) endDrag({pointerId:drag.id,stopPropagation(){}},true);
+        activeRing = Number(event.target.value); activeVertex = 0; fields(); draw();
       });
       listen('render-curve-anchor', 'change', event => {
         activeVertex = Number(event.target.value);

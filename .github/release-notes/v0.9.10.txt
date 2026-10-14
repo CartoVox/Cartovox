@@ -4,6 +4,13 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Edit anchors on compound drawings.** Render Studio lets you choose an
+  outer ring, hole or island, then move its straight anchors numerically or by
+  dragging. Previews stay outside the saved document until release; undo,
+  recipes, autosave and exports keep every boundary. Crossing, touching,
+  collapsed or changed-containment geometry is refused without changing the
+  drawing. Compound cubic handles, split/remove and caption paths stay open.
+
 - **Browser checks follow saved and rendered readiness.** Reloaded dismissal
   and World checks await actual loaded state; forest samples await the settled
   live canvas, and zoomed markers await independently projected positions.
@@ -43,8 +50,8 @@ This note grows as the work lands.
   polygon now creates one compound drawing with a transparent hole. Selection,
   transforms, undo, saved recipes/documents and SVG/raster exports keep every
   ring. Artwork below a hole remains visible. Hole-free legacy outputs are exact.
-  Ring-anchor editing and copied caption paths remain
-  unsupported, with clear notices; existing geometry and work limits still apply.
+  Straight ring-anchor moves are available; copied caption paths and cubic
+  compound editing remain unsupported. Existing geometry and work limits apply.
 
 - **Create distinguishes measured fit from features left for you to judge.**
   Rifted cards and sharper previews retain an explicit review for rift valleys

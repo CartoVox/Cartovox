@@ -70,7 +70,7 @@ def test_compound_hole_transform_cancel_reload_and_exports(atlas_page,tmp_path):
     assert final['rings']==compound['rings'] and final['angle']==37 and final['size']==36
     open_object_panel(page)
     assert page.locator('#btn-curve-split').is_disabled()
-    assert 'ring-anchor editing is unsupported' in page.locator('#render-curve-status').inner_text()
+    assert 'straight anchor moves preserve holes and islands' in page.locator('#render-curve-status').inner_text()
     reach(page,'#btn-clip-save').click()
     assert 'saved from' in page.locator('#render-clip-status').inner_text()
     after_clip=export('clip-refused.json')[1]['settings']['appearance']

@@ -32,6 +32,20 @@
     if(!['path','polygon'].includes(kind)||points.length<(kind==='polygon'?3:2)||points.length>64||value.length!==points.length)throw Error('Curves need matching handles for 2–64 anchors (3 for polygons).');
     return value.map(pair=>{if(!Array.isArray(pair)||pair.length!==2)throw Error('Each anchor needs incoming and outgoing handles.');return pair.map(p=>{if(!Array.isArray(p)||p.length!==2||p.some(v=>!['number','string'].includes(typeof v)||String(v).trim()===''||!Number.isFinite(Number(v))||Math.abs(Number(v))>1))throw Error('Invalid curve handle.');return p.map(Number);});});
   }
+  // Straight compound edits keep every boundary and its containment relation.
+  // Validate detached geometry before assigning anything to the author's item.
+  function setRingAnchor(item,ring,index,point){
+    const before=validateRings(item.rings,item.kind,item.points,item.handles||[]);
+    if(!Number.isInteger(ring)||ring<0||ring>=before.length||!Number.isInteger(index)||index<0||index>=before[ring].length)throw Error('Choose an existing ring anchor.');
+    const candidate=before.map(r=>r.map(p=>[...p]));
+    candidate[ring][index]=point;
+    const after=validateRings(candidate,item.kind,item.points,item.handles||[]);
+    for(let i=0;i<before.length;i++){
+      if(Math.sign(signedArea(before[i]))!==Math.sign(signedArea(after[i])))throw Error('Keep the ring orientation; this edit would reverse a boundary.');
+      for(let j=0;j<before.length;j++)if(i!==j&&insideRing(before[i][0],before[j])!==insideRing(after[i][0],after[j]))throw Error('Keep holes and islands inside their existing boundaries.');
+    }
+    item.rings=after;
+  }
   function validateLinks(value, handles, points){
     if(!Array.isArray(value)||value.some(flag=>typeof flag!=='boolean')
       ||(value.length&&(!handles.length||value.length!==points.length)))throw Error('Linked tangents need one true/false flag per curved anchor.');
@@ -178,5 +192,5 @@
       delete result.linked_handles;delete result.rings;if(compound)result.rings=validateRings(local,'polygon',[],[]);return result;
     });
   }
-  return {booleanRings,booleanObjects,validateRings,ringsPath,insideRing,touching,signedArea,validate,validateLinks,setHandle,path,smooth,split,remove,sample};
+  return {booleanRings,booleanObjects,validateRings,setRingAnchor,ringsPath,insideRing,touching,signedArea,validate,validateLinks,setHandle,path,smooth,split,remove,sample};
 }));
