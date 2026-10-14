@@ -4821,17 +4821,20 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
 #app .family-rules-field { grid-column: 1 / -1; }
 #app .family-rules { display: flex; flex-direction: column; gap: var(--space-2); }
 #app .family-rules-rows {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  display: grid; grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1) var(--space-3);
 }
 #app .family-rule {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
-  min-height: var(--control-h-sm); padding: 0 0 0 var(--space-2);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2);
+  min-height: var(--control-h-sm); padding: var(--space-1) 0 var(--space-1) var(--space-2);
   border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunken);
 }
-#app .family-rule-name { color: var(--ink); font-size: var(--text-base); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#app .family-rule-name {
+  flex: 1 1 16rem; min-width: 0; color: var(--ink); font-size: var(--text-base);
+  white-space: normal; overflow-wrap: anywhere;
+}
 #app .family-rule-note { margin-left: 6px; color: var(--ink-3); font-size: var(--text-xs); }
-#app .family-rule-states { display: inline-flex; flex-shrink: 0; }
+#app .family-rule-states { display: inline-flex; flex-shrink: 0; margin-left: auto; }
 #app .family-rule-state {
   height: calc(var(--control-h-sm) - 2px); padding: 0 var(--space-2); border: 0;
   border-left: 1px solid var(--line); background: transparent;

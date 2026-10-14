@@ -1047,11 +1047,10 @@ body.create-workspace-ready {
   margin: 0;
 }
 
-/* Tongues: the family settings down the left, the per-family rows and
-   the author's own tongues on the right. */
+/* Tongues: one full-width column keeps family and custom tongue names readable. */
 :where(body.create-workspace-ready) #tab-explorer .brief-languages-layout {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: var(--space-3) var(--create-gutter);
 }

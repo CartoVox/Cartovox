@@ -448,6 +448,10 @@ This note grows as the work lands.
   Names use original roots with clearly labelled fictional meanings.
   Explicit choices can span eleven installed families; automatic worlds
   keep the classic six-family pool and existing saved names.
+- **Tongue family names stay fully readable.** Languages & tongues uses one
+  column for its settings and family choices. Long family names, custom tongue
+  names and optional-style notes wrap instead of being cut off. On narrow
+  screens, Allowed / Any / Never move below the name so both remain readable.
 - **Design a realm's government before generation.** In **Describe → Peoples**,
   expand a realm's **Government** and choose its origin, values, societal
   pillars and authority, with an optional founding story. A live preview
