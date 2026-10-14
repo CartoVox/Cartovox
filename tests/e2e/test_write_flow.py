@@ -373,8 +373,17 @@ def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
         # words on a line stay the words on a line and the window is used.
         assert zoomed_measure > base_measure, (base_measure, zoomed_measure)
         # And the column's own width still saves with the book.
-        page.locator("#manuscript-side-style [data-style-key='measure']").select_option("wide")
-        page.wait_for_timeout(600)
+        with page.expect_response(lambda response:
+                response.request.method == "PATCH"
+                and response.url.endswith("/manuscript")
+                and response.request.post_data_json.get("action") == "set_style"
+                and response.request.post_data_json.get("style", {}).get("measure") == "wide") as saved_style:
+            page.locator("#manuscript-side-style [data-style-key='measure']").select_option("wide")
+        assert saved_style.value.ok, saved_style.value.text()
+        page.wait_for_function("""before => {
+          const editor = document.querySelector('#manuscript-editor-pane .manuscript-prose');
+          return editor && parseFloat(getComputedStyle(editor).maxWidth) > before;
+        }""", arg=zoomed_measure)
         widened = editor.evaluate("node => parseFloat(getComputedStyle(node).maxWidth)")
         assert widened > zoomed_measure, (zoomed_measure, widened)
         page.locator('[data-style-key="page_size"]').select_option("trade")

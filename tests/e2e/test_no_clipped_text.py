@@ -22,13 +22,43 @@ from typing import Callable
 
 import pytest
 
-from clipped_text import USER_TEXT, format_rows, scan
+from clipped_text import CANDIDATES, USER_TEXT, format_rows, scan
 
 
 pytestmark = pytest.mark.e2e
 
 THEME_KEY = "cartovox.appPreferences.v1"
 SIZES = {"desktop": (1440, 900), "laptop": (1280, 720), "compact": (390, 844)}
+
+
+def _wait_for_rendered_controls(page) -> None:
+    """Measure finished typography and reveals, never a timed guess at them."""
+    page.wait_for_function("() => !document.fonts || document.fonts.status === 'loaded'",
+                           timeout=15_000)
+    page.evaluate("""async candidates => {
+      const deadline = performance.now() + 15000;
+      if (document.fonts) await document.fonts.ready;
+      const visible = node => node.getClientRects().length
+        && getComputedStyle(node).visibility !== 'hidden';
+      let previous = null, stable = 0;
+      while (stable < 2) {
+        if (performance.now() >= deadline)
+          throw Error('Controls did not finish rendering before the clipping scan');
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        const busy = [...document.querySelectorAll('[aria-busy="true"]')].some(visible);
+        const animating = document.getAnimations({subtree: true}).some(animation =>
+          animation.playState === 'running'
+            && Number.isFinite(animation.effect?.getComputedTiming().endTime));
+        const measured = JSON.stringify([...document.querySelectorAll(candidates)]
+          .filter(visible).map(node => {
+            const box = node.getBoundingClientRect(), style = getComputedStyle(node);
+            return [node.textContent, node.value, box.x, box.y, box.width, box.height,
+              style.fontFamily, style.fontSize, style.lineHeight];
+          }));
+        stable = !busy && !animating && measured === previous ? stable + 1 : 0;
+        previous = measured;
+      }
+    }""", CANDIDATES)
 
 
 def _wait_for_saved_world(atlas_page) -> None:
@@ -59,7 +89,7 @@ class Sweep:
         self.unreached: list[str] = []
 
     def scan(self, surface: str) -> None:
-        self.page.wait_for_timeout(250)
+        _wait_for_rendered_controls(self.page)
         for row in scan(self.page):
             row.update(viewport=self.atlas.viewport["name"], theme=self.theme,
                        surface=surface)
@@ -82,11 +112,12 @@ class Sweep:
     # -- helpers ---------------------------------------------------------
     def click(self, selector: str) -> None:
         self.page.locator(selector).first.click()
-        self.page.wait_for_timeout(250)
+        _wait_for_rendered_controls(self.page)
 
     def world(self) -> None:
         self.atlas.open_fixture_world()
-        self.page.wait_for_timeout(600)
+        _wait_for_saved_world(self.atlas)
+        self.atlas.wait_for_map_ready()
 
     def create(self) -> None:
         page = self.page
@@ -213,7 +244,6 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
                 sweep.home()
                 sweep.world()
                 atlas_page.open_world_tool(f"#{control}")
-            page.wait_for_timeout(300)
             sweep.scan(f"tool-{control}")
             page.keyboard.press("Escape")
 
@@ -248,7 +278,6 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         def steps():
             sweep.world()
             atlas_page.open_workspace(workspace, tab_id)
-            page.wait_for_timeout(500)
             sweep.scan(tab_id)
             for index, context in enumerate(
                     page.locator(f"#tab-{tab_id} [role=tab]").all()[:8]):

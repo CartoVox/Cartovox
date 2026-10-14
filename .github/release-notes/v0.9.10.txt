@@ -4,6 +4,12 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Layout and writing checks wait for the result they measure.** Six fixed
+  browser waits now follow rendered controls, loaded maps and a successful saved
+  writing-style response. The 54-case gate passes 52 checks with two existing
+  skips across three sizes. One fixed Playwright wait remains in the opt-in
+  memory measurement; that qualification is separate.
+
 - **Smooth and edit one boundary of a shape with holes.** Choose an Active
   ring in Draw to add cubic handles, drag them, enter exact coordinates or link
   tangents. Moving an anchor carries its handles; Straight and Undo preserve
