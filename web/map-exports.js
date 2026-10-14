@@ -1094,6 +1094,7 @@
           && !(['foundry', 'atlas'].includes(node('hexcrawl-format')?.value) && plan.hexes > 3000);
         const options = node('hexcrawl-illustrated');
         if (options) options.hidden = !illustrated;
+        if (node('hexcrawl-player-option')) node('hexcrawl-player-option').hidden = !(illustrated || reference);
         // Pin names follow the pins: without pins there is nothing to name.
         if (node('hexcrawl-pin-names')) node('hexcrawl-pin-names').disabled = !node('hexcrawl-pins')?.checked;
         if (node('hexcrawl-vtt-source')) node('hexcrawl-vtt-source').hidden = !hexVtt();
@@ -1113,8 +1114,8 @@
           }
           if (['foundry', 'atlas'].includes(node('hexcrawl-format')?.value) && plan.hexes > 3000 && !reference) text += ' Native VTT collections support at most 3,000 hex notes; use larger hexes or a smaller region.';
           // Say what a players' copy leaves out while it is chosen.
-          if (illustrated && node('hexcrawl-players')?.checked) text += " Players' copy: pins marked GM only, hotspots, and story pins and places of power your active campaign has not revealed are left out.";
           if (reference) text = child && region ? 'Saved child map reference: gridless, with geographic positions. No metric distances, walls or lights are assigned.' : 'Choose a saved child map under Region for its reference export.';
+          if ((illustrated || reference) && node('hexcrawl-players')?.checked) text += " Players' copy: pins marked GM only, hotspots, and story pins and places of power your active campaign has not revealed are left out.";
           summary.textContent = text;
           summary.classList?.toggle('is-error', !ok);
         }
@@ -1142,7 +1143,7 @@
             + `&players=${flag('hexcrawl-players')}`;
         }
         const choice = node('hexcrawl-region')?.value || '';
-        if (hexReference() && !preview) query += `&format=${node('hexcrawl-format').value}&reference=1&project=${encodeURIComponent(choice.slice(6))}`;
+        if (hexReference() && !preview) query += `&format=${node('hexcrawl-format').value}&reference=1&project=${encodeURIComponent(choice.slice(6))}&players=${node('hexcrawl-players')?.checked ? '1' : '0'}`;
         // A child map is read as its own map in every format: its refined
         // ground, lakes and rivers, and its pins.
         else if (choice.startsWith('child:')) query += `&project=${encodeURIComponent(choice.slice(6))}`;

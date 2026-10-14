@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import csv
+from copy import copy
 import hashlib
 import io
 import json
@@ -32,24 +33,55 @@ def uvtt(image, width, height, density, metadata):
         cartovox=metadata)
 
 
-def _reference(root, project):
+def _reference(root, project, *, players=False):
     from .gazetteer import build_gazetteer_index, build_gazetteer_entry, bulk_world
     from .world_hotspots import read_file
+    from .hex_map import PLAYERS_COPY, revealed_to_players, shown_to_players
+    revealed = revealed_to_players(str(root)) if players else ((), ())
+    powers = _json(root, 'world_summary.json', {}).get('places_of_power') or []
     data = region_image(root, project)
     with Image.open(io.BytesIO(data)) as image:
         width, height = image.size
     journals, pins = [], []
     entries = build_gazetteer_index(str(root)).get('entries', [])
+    power_positions = {row['id']: row for row in entries if row.get('kind') == 'powers'}
+
+    def power_visible(index, power):
+        fid = f'P{index + 1}'
+        position = power_positions.get('powers:' + fid, power)
+        return (shown_to_players('wonders', fid, position.get('lat'), position.get('lon'), revealed)
+                or shown_to_players('wonders', power.get('id') or f'power_{index + 1}',
+                                    position.get('lat'), position.get('lon'), revealed))
+
     with bulk_world(str(root)) as world:
+        sea_world = world
+        if players:
+            # Sea facts can refer to nearby powers. Filter their structured
+            # source, not rendered prose, and keep original P indices elsewhere.
+            sea_world = copy(world)
+            sea_world.summary = {**world.summary, 'places_of_power': [power
+                for index, power in enumerate(powers)
+                if isinstance(power, dict) and power_visible(index, power)]}
         for row in entries:
             if row.get('lat') is None or row.get('lon') is None:
                 continue
+            if players and row.get('kind') == 'powers':
+                # Gazetteer ids are powers:P1; campaigns also reveal the
+                # summary's power_1 (or its saved id), and GeoJSON positions.
+                fid = row['id'].split(':', 1)[-1]
+                index = int(fid[1:]) - 1
+                power = powers[index] if 0 <= index < len(powers) else {}
+                if not power_visible(index, power):
+                    continue
             pixel = point(row['lat'], row['lon'], project['bounds'], width, height)
             if pixel:
                 journals.append(_journal(row['id'], row['name'], _dossier_html(
-                    build_gazetteer_entry(str(root), row['id'], world=world))))
+                    build_gazetteer_entry(str(root), row['id'],
+                        world=sea_world if row.get('kind') in ('waters', 'oceans') else world))))
                 pins.append(dict(key=row['id'], journal=row['id'], text=row['name'], x=pixel[0], y=pixel[1]))
     for row in read_file(str(root))['pins']:
+        if players:
+            continue  # Hotspots open author material, even when revealed.
         if row.get('map') and row['map'] != project['id']:
             continue
         pixel = point(row['lat'], row['lon'], project['bounds'], width, height)
@@ -60,13 +92,18 @@ def _reference(root, project):
         journals.append(_journal(key, row['label'], body))
         pins.append(dict(key=key, journal=key, text=row['label'], x=pixel[0], y=pixel[1]))
     for row in project.get('pins', []):
+        if players and not row.get('player_visible', True):
+            continue
         pixel = point(row['lat'], row['lon'], project['bounds'], width, height)
         if pixel:
             key = 'region-pin:' + row['id']
             journals.append(_journal(key, row['title'], '<p>' + _text(row.get('summary')) + '</p>'))
             pins.append(dict(key=key, journal=key, text=row['title'], x=pixel[0], y=pixel[1]))
-    return data, dict(source='saved regional reference', view=project['view'], bounds=project['bounds'],
-        width_px=width, height_px=height, reference_units='degrees', project_id=project['id']), journals, pins, None
+    meta = dict(source='saved regional reference', view=project['view'], bounds=project['bounds'],
+        width_px=width, height_px=height, reference_units='degrees', project_id=project['id'])
+    if players:
+        meta['players_copy'] = PLAYERS_COPY
+    return data, meta, journals, pins, None
 
 
 def _hexes(root, size_km, bounds, options, kind):
@@ -149,7 +186,7 @@ def build(world_dir, kind, size_km=100, bounds=None, *, project_id='', reference
     _ready(root, manifest)
     # A child map's hexes read as its own map: its refined rivers and its pins.
     hex_options = {**dict(options or {}), **({'project_id': project_id} if project_id and not reference else {})}
-    image, meta, journals, pins, sheet = (_reference(root, project) if reference else
+    image, meta, journals, pins, sheet = (_reference(root, project, players=bool(hex_options.get('players'))) if reference else
         _hexes(root, size_km, bounds, hex_options, kind))
     if len(journals) > MAX_NOTES:
         raise ValueError('Foundry map bundles support at most 3,000 journals/pins; choose a smaller region')
@@ -230,7 +267,8 @@ def build(world_dir, kind, size_km=100, bounds=None, *, project_id='', reference
             'Retries preserve Foundry edits and add missing documents/pins. Native Foundry qualification is pending. ')
     files['README.txt'] = (name + '\n\n' + instructions + '\n\nAll map material and notes are GM-facing; '
         'review before sharing. Manuscripts and imported attachments are excluded. ' + meta['scale_note'] + ' ' +
-        meta['wall_note'] + ('\n' + meta['players_copy'] + ' The hex notes leave them out too.'
+        meta['wall_note'] + ('\n' + meta['players_copy'] + (' The reference pins and their notes leave them out too.'
+                             if reference else ' The hex notes leave them out too.')
                              if meta.get('players_copy') else '') +
         '\nSaved arrays were read; no simulation ran.\n').encode('utf-8')
     if sum(map(len, files.values())) > MAX_BYTES:

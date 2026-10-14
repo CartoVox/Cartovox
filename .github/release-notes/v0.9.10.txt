@@ -4,6 +4,13 @@ Delta V9 is the ninth Delta release. Everything below is new or fixed
 since Delta V8, which was shared with invited testers on 12 October 2026.
 This note grows as the work lands.
 
+- **Players' copies work for gridless child-map VTT references.** The option
+  is visible for saved regional references and reaches Universal VTT, Foundry
+  and Atlas exports. Hidden regional pins, author hotspots and unrevealed
+  generated powers omit their own markers and notes. GM exports and terrain
+  images retain exact behavior. Visible dossiers remain GM-facing and need
+  review before sharing; native journal ownership is unchanged.
+
 - **More reliable undo and presentation browser checks.** Four fixed waits
   now observe saved undo metadata/revisions and the editor's actual history.
   Presentation checks await the real retained response. The final shared gate
