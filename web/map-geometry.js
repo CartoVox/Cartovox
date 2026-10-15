@@ -259,6 +259,42 @@
     };
   }
 
+  /* A rhumb line holds one compass bearing all the way, so due east follows
+     its parallel. `stretch` is the Mercator latitude that makes it straight. */
+  const stretch = phi => Math.log(Math.tan(Math.PI / 4 + phi / 2));
+
+  /** Constant compass bearing and angular length (radians) from one place to another. */
+  function rhumbLine(from, to) {
+    const lat1 = Number(from && from.lat), lon1 = Number(from && from.lon);
+    const lat2 = Number(to && to.lat), lon2 = Number(to && to.lon);
+    if (![lat1, lon1, lat2, lon2].every(Number.isFinite)
+        || Math.abs(lat1) >= 90 || Math.abs(lat2) >= 90) return null;
+    const radians = Math.PI / 180.0;
+    const phi1 = lat1 * radians, phi2 = lat2 * radians;
+    const dPhi = phi2 - phi1, dLambda = normaliseLongitude(lon2 - lon1) * radians;
+    const dPsi = stretch(phi2) - stretch(phi1);
+    const q = Math.abs(dPsi) > 1e-12 ? dPhi / dPsi : Math.cos(phi1);
+    return {
+      bearing: (Math.atan2(dLambda, dPsi) * 180.0 / Math.PI + 360.0) % 360.0,
+      distance: Math.hypot(dPhi, q * dLambda),
+    };
+  }
+
+  /** End point after an angular distance (radians) along a constant bearing. */
+  function rhumbDestination(from, bearingDegrees, distanceRadians) {
+    const lat = Number(from && from.lat), lon = Number(from && from.lon);
+    const theta = Number(bearingDegrees) * Math.PI / 180.0, distance = Number(distanceRadians);
+    if (![lat, lon, theta, distance].every(Number.isFinite) || Math.abs(lat) >= 90) return null;
+    const radians = Math.PI / 180.0, phi1 = lat * radians;
+    const limit = Math.PI / 2 - 1e-9;
+    const phi2 = Math.max(-limit, Math.min(limit, phi1 + distance * Math.cos(theta)));
+    const dPsi = stretch(phi2) - stretch(phi1);
+    const q = Math.abs(dPsi) > 1e-12 ? (phi2 - phi1) / dPsi : Math.cos(phi1);
+    const east = distance * Math.sin(theta);
+    const dLambda = Math.abs(east) < 1e-15 ? 0 : east / q;
+    return { lat: phi2 / radians, lon: normaliseLongitude(lon + dLambda / radians) };
+  }
+
   function pathDistanceKm(points, radiusKm) {
     if (!Array.isArray(points) || points.length < 2) return 0;
     let total = 0;
@@ -427,6 +463,8 @@
     greatCircleDistanceKm,
     initialBearingDegrees,
     destinationPoint,
+    rhumbLine,
+    rhumbDestination,
     pathDistanceKm,
     sphericalPolygonAreaKm2,
     sampleGreatCircle,

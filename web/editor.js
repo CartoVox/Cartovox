@@ -1637,19 +1637,23 @@ class MapEditor {
       img, editorAppBridge().currentGeoFrame?.() || null);
   }
 
-  /** Snap the endpoint's initial ground bearing to the nearest 15 degrees.
+  /** Snap the endpoint's compass bearing to the nearest 15 degrees and hold
+      it: due east and west stay on the anchor's parallel, due north and
+      south on its meridian, on any projection. The bearing is the rhumb
+      line's, the one a drag along a parallel actually has; a great circle's
+      starting bearing turned a line at 45 deg N into one ending at 46.5 deg N.
       The stroke still follows a straight line on the displayed sheet. */
   snapAngle(anchor, point) {
     const geometry = window.AtlasMapGeometry;
     const rect = this.sheetRect();
     if (!rect || !geometry || Math.abs(anchor.lat) >= 90) return point;
-    const distance = geometry.centralAngleRadians(anchor, point);
-    const bearing = geometry.initialBearingDegrees(anchor, point);
-    // Coincident and antipodal endpoints have no unique initial bearing.
-    if (!(distance > 1e-10) || Math.PI - distance < 1e-10 || bearing == null) return point;
-    const snappedBearing = Math.round(bearing / 15) * 15;
-    const at = length => geometry.destinationPoint(anchor, snappedBearing,
-      length * 180 / Math.PI);
+    const separation = geometry.centralAngleRadians(anchor, point);
+    const line = geometry.rhumbLine(anchor, point);
+    // Coincident and antipodal endpoints have no unique bearing.
+    if (!(separation > 1e-10) || Math.PI - separation < 1e-10 || !line) return point;
+    const snappedBearing = Math.round(line.bearing / 15) * 15;
+    const distance = line.distance;
+    const at = length => geometry.rhumbDestination(anchor, snappedBearing, length);
     const visible = candidate => {
       const projected = geometry.latLonToPoint(rect, candidate.lat, candidate.lon);
       const back = projected && geometry.pointToLatLon(rect, projected.x, projected.y);
