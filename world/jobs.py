@@ -799,6 +799,20 @@ class JobRegistry:
             job = self.jobs.get(self._key(world_id))
             return bool(job and job.get("status") == "running")
 
+    def live_world_ids(self) -> set[str]:
+        """Every world a running or queued job owns, by the key it runs under
+        and by where its world now is. A new world's folder takes its name
+        before its build finishes (world/world_move.py); in that window the
+        world is still generating under the new id, and nothing may take it
+        for an interrupted run.  Callers hold ``lock``."""
+        live: set[str] = set()
+        for key, job in self.jobs.items():
+            if job.get("status") in ("running", "queued"):
+                live.add(key)
+                if job.get("world_id"):
+                    live.add(str(job["world_id"]))
+        return live
+
     # -- reporters --------------------------------------------------------
 
     def reporters(self, world_id: str) -> tuple[

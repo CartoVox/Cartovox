@@ -141,10 +141,9 @@ def _reconcile_interrupted_generations(world_id=None):
     """
     root = os.path.realpath(worlds_dir())
     with JOBS_LOCK:
-        live_world_ids = {
-            key for key, job in JOBS.items()
-            if job.get("status") in ("running", "queued")
-        }
+        # By key and by where the job's world now is: a new world's folder
+        # takes its name before its build finishes (world/world_move.py).
+        live_world_ids = REGISTRY.live_world_ids()
         from world.version_update import recover_staged_copies
         recovered_copies = recover_staged_copies(
             root, live_world_ids=live_world_ids, world_id=world_id)
@@ -174,7 +173,7 @@ def _reconcile_interrupted_generations(world_id=None):
         # registry through verification and the status write so it cannot begin
         # replacing files between our evidence check and promotion.
         with JOBS_LOCK:
-            if JOBS.get(candidate_id, {}).get("status") in {"running", "queued"}:
+            if candidate_id in REGISTRY.live_world_ids():
                 continue
             manifest = load_manifest(candidate_dir) or {}
             status = manifest.get("project_status")

@@ -312,3 +312,34 @@ def test_renaming_through_the_route_moves_the_folder_and_says_so(library):
     assert response.headers[KEPT_HEADER] == "1"
     assert "a job is running" in response.body["folder"]["folder_kept"]
     assert (library / "ember-coast-1a2b3c4d").is_dir()
+
+
+def test_a_moved_world_still_building_is_never_taken_for_an_interrupted_run(library):
+    """The Library's listing reconciles 'generating' worlds that no job
+    owns. A new world's folder takes its name before its build finishes, so
+    the job must own the world under its new id too, or the listing marks
+    the build interrupted while it is still saving (a page that refreshed
+    the Library then could not open the world)."""
+    import studio
+    folder = make_world(library, "world-1a2b3c4d")
+    manifest = _read(folder / "world.json")
+    manifest["project_status"] = "generating"
+    _write(folder / "world.json", manifest)
+    with REGISTRY.lock:
+        REGISTRY.jobs["world-1a2b3c4d"] = new_job("world-1a2b3c4d", 11, "balanced", "", "")
+
+    class Handle:
+        world_id = "world-1a2b3c4d"
+        registry = REGISTRY
+        log = staticmethod(lambda line: None)
+
+    try:
+        named = wm.name_new_world(Handle, str(library), "world-1a2b3c4d", "Dhurrond")
+        assert named[0] == "dhurrond-1a2b3c4d"
+        studio._reconcile_interrupted_generations()
+        studio._reconcile_interrupted_generations("dhurrond-1a2b3c4d")
+        assert _read(library / "dhurrond-1a2b3c4d" / "world.json")["project_status"] == "generating"
+    finally:
+        with REGISTRY.lock:
+            REGISTRY.jobs.pop("world-1a2b3c4d", None)
+            REGISTRY.aliases.pop("dhurrond-1a2b3c4d", None)
