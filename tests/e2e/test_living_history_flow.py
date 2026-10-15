@@ -110,6 +110,7 @@ def test_saved_growing_evidence_is_visible_in_history_conditions(history_page, t
     expect(conditions).to_contain_text('Local agrarian food ceiling')
     expect(conditions).to_contain_text('Residents may still use reachable imported food')
     expect(conditions).to_contain_text('foraging, fisheries, livestock, technology')
+    expect(conditions).to_contain_text('History adds food beyond the fields. Fisheries: water within 60 km')
     paragraph = conditions.get_by_text('Local agrarian food ceiling is cell area', exact=False)
     paragraph.scroll_into_view_if_needed()
     expect(paragraph).to_be_visible()
@@ -138,9 +139,12 @@ def test_saved_growing_evidence_is_visible_in_history_conditions(history_page, t
     conditions.get_by_text('Food and granaries', exact=True).click()
     expect(conditions).to_contain_text('local agrarian food ceiling')
     expect(conditions).to_contain_text('Every province starts with a quarter-year food stock once, claimed or not')
+    expect(conditions).to_contain_text("go to the parcel's fisheries, herds and wild food")
+    expect(conditions.locator('.history-food-ledger')).to_contain_text('Of the harvest: fields')
     run = json.loads((world/'history_run.json').read_text())
     assert run['model']['ground']['food_capacity']['method'] == 'shared_growing_window_ceiling'
-    assert run['model']['food']['version'] == 3
+    assert run['model']['food']['version'] == 4
+    assert run['model']['ground']['wild_food']['version'] == 1
     assert run['model']['population']['version'] == 1
     assert run['model']['reach']['version'] == 1
 

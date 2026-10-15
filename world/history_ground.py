@@ -33,7 +33,8 @@ import numpy as np
 from .manifest import read_json
 
 GROUND_SCHEMA_VERSION = 4
-FINGERPRINT_VERSION = 4
+#: 5: the fields of the food beyond the fields (history_wild.WILD_FIELDS).
+FINGERPRINT_VERSION = 5
 # Every numerical field consumed by build_ground, including seasonal rain.
 GROUND_FIELDS = (
     "land", "elevation", "suitability", "realm", "precip_annual", "drainage_km2",
@@ -41,6 +42,11 @@ GROUND_FIELDS = (
 ) + tuple(f"season_{name}_precip_raw" for name in ("midwinter", "spring", "midsummer", "autumn"))
 from .history_capacity import FOOD_FIELDS, FOOD_OPTIONAL_FIELDS
 GROUND_FIELDS = tuple(dict.fromkeys((*GROUND_FIELDS, *FOOD_FIELDS, *FOOD_OPTIONAL_FIELDS)))
+from .history_wild import WILD_FIELDS
+#: Everything a history run reads from the saved arrays: the ground's own
+#: fields (which the shared population reference also reads) and those of
+#: its fisheries, herds and wild food, which only a run reads.
+HISTORY_FIELDS = tuple(dict.fromkeys((*GROUND_FIELDS, *WILD_FIELDS)))
 HISTORY_INPUT_FILES = (
     "world_data.npz", "world_summary.json", "world_lore.json", "world_features.geojson",
     "world.json", "world_config.json", "world_brief.json", "lexicon.json", "transport_source.json",
@@ -155,7 +161,7 @@ def read_world(world_dir: str, *, fingerprint_only=False) -> Dict[str, Any]:
     arrays: Dict[str, np.ndarray] = {}
     with np.load(path, allow_pickle=False) as data:
         files = set(data.files)
-        for key in GROUND_FIELDS:
+        for key in HISTORY_FIELDS:
             if key in files:
                 arrays[key] = np.asarray(data[key])
     if "land" not in arrays or "realm" not in arrays:
@@ -325,7 +331,9 @@ def fingerprint(world: Mapping[str, Any]) -> str:
     digest.update(f"history-inputs-v{FINGERPRINT_VERSION}".encode())
     from .history_capacity import VERSION as food_version
     digest.update(f"food-capacity-v{food_version}".encode())
-    for key in GROUND_FIELDS:
+    from .history_wild import VERSION as wild_version
+    digest.update(f"wild-food-v{wild_version}".encode())
+    for key in HISTORY_FIELDS:
         digest.update(key.encode())
         if key in arrays:
             value = np.ascontiguousarray(arrays[key])
@@ -607,7 +615,7 @@ def build_ground(world: Mapping[str, Any], seed: int) -> Ground:
         lon=cx, lat=cy, seed_lonlat=(p_lon, p_lat), zone=zone, initial_owner=initial, seat=seat,
         towns=parcel_towns, neighbours=neighbours, edge_cells=pairs,
         settlements=towns, realms=realms, fingerprint=fingerprint(world),
-        land_km2=land_km2, target_km2=target)
+        land_km2=land_km2, target_km2=target, crop_density=crop_density)
     from .history_transport import project_routes
     ground.recorded_routes, ground.transport_evidence = project_routes(ground, world.get("routes") or [])
     sea_links = [set() for _ in range(P)]

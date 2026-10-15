@@ -9,7 +9,7 @@ import pytest
 from tests import living_history_world as fixture
 from world import living_history as lh
 from world.history_engine import Stopped
-from world.history_ground import (FINGERPRINT_VERSION, GROUND_FIELDS, build_ground, fingerprint,
+from world.history_ground import (FINGERPRINT_VERSION, HISTORY_FIELDS, build_ground, fingerprint,
                                   read_world, saved_fingerprint)
 
 
@@ -18,7 +18,7 @@ def world(tmp_path):
     return fixture.build(tmp_path / "world")
 
 
-@pytest.mark.parametrize("field", GROUND_FIELDS)
+@pytest.mark.parametrize("field", HISTORY_FIELDS)
 def test_every_ground_input_changes_the_history_identity(world, field):
     state = read_world(str(world))
     baseline = fingerprint(state)

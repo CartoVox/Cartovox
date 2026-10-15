@@ -323,11 +323,13 @@
           + (model.reach ? `<details><summary>Political reach</summary><p>${escapeHtml(model.reach.basis)}</p><p>${escapeHtml(model.reach.isolation)}</p><p>${escapeHtml(model.reach.limits)}</p></details>` : '')
           + (model.ground ? `<details><summary>Ground and capacity</summary><p>${escapeHtml(model.ground.limits)}</p><p>${escapeHtml(model.ground.capacity_basis)}</p><p>${escapeHtml(model.ground.variability_basis)}</p>`
             + (model.ground.food_capacity ? `<p>${escapeHtml(model.ground.food_capacity.basis)}</p>` : '')
+            + (model.ground.wild_food ? `<p>History adds food beyond the fields. ${escapeHtml(model.ground.wild_food.basis)}</p>` : '')
             + (model.ground.suitability_basis ? `<p>${escapeHtml(model.ground.suitability_basis)}</p>` : '')
             + (model.ground.fallback_fields?.length ? `<p>Default assumptions used for missing information: ${escapeHtml(model.ground.fallback_fields.map(groundField).join(', '))}.</p>` : '') + '</details>' : '')
           + (model.food ? `<details><summary>Food and granaries</summary>${['production', 'storage', 'access', 'mortality', 'migration'].map(key => `<p>${escapeHtml(model.food[key])}</p>`).join('')}`
             + (food ? `<div class="history-food-ledger"><strong>Latest annual food balance · year ${escapeHtml(food.year)}</strong><p>Amounts in ${escapeHtml(model.food.units)}.</p>`
               + `<p>Opening stock ${foodAmount(food.opening)} + harvest ${foodAmount(food.production)} = consumed ${foodAmount(food.consumed)} + stored ${foodAmount(food.closing)} + discarded ${foodAmount(food.discarded)}.</p>`
+              + (food.sources ? `<p>Of the harvest: fields ${foodAmount(food.sources.farms)}, fisheries ${foodAmount(food.sources.fisheries)}, herds ${foodAmount(food.sources.herds)}, wild food ${foodAmount(food.sources.foraging)}.</p>` : '')
               + `<p>Unmet need: ${foodAmount(food.unmet)} across ${foodAmount(food.hungry_regions)} of ${foodAmount(food.regions)} connected regions. Displayed totals are rounded.</p></div>` : '') + '</details>' : '')
           + `<p>${escapeHtml(transport.represented_routes ?? 0)} of ${escapeHtml(transport.source_routes ?? 0)} recorded paths connect history parcels. ${escapeHtml(transport.limits)}</p>`
           + `<details><summary>Route coverage</summary>${(transport.routes || []).map(row => `<p><strong>${escapeHtml(row.name || row.id)}</strong> · ${escapeHtml(row.kind)} · ${escapeHtml(row.omitted_reason || 'Represented in the history network.')}</p>`).join('')}</details>`

@@ -33,7 +33,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 import numpy as np
 
 from . import history_events as ev
-from .history_engine import (ENGINE_VERSION, LAND_BASIS, SPAN_MAX, SPAN_MIN, TEMPO_LABELS, TEMPOS, Engine,
+from .history_engine import (ENGINE_VERSION, ERA_YEARS as ENGINE_ERA_YEARS, LAND_BASIS, SPAN_MAX, SPAN_MIN, TEMPO_LABELS, TEMPOS, Engine,
                              RunParams)
 from .history_eras import build_timeline, owners_at, realm_colour, realms_at, towns_at, trace_border
 from .history_ground import FINGERPRINT_VERSION, build_ground, geometry, read_world, saved_fingerprint
@@ -46,8 +46,9 @@ ERAS_FILE = "history_eras.json"
 PARCELS_FILE = "history_parcels.npz"
 CHECKPOINT_FILE = os.path.join(".atlas-jobs", "history_checkpoint.json")
 SCHEMA_VERSION = 1
-#: Chronicle eras a run writes are this many years long.
-ERA_YEARS = 100
+#: Chronicle eras a run writes are this many years long: the engine's own
+#: eras of technology and livelihood.
+ERA_YEARS = ENGINE_ERA_YEARS
 LIVING_ERA_PREFIX = "era_living_"
 LIVING_STATUS = "living_history"
 #: Kinds kept in the Chronicle (the rest are causes, told inside other events).
@@ -93,6 +94,8 @@ def run_history(world_dir: str, body: Mapping[str, Any], *,
     seed = int(seed)
     tell(0.03, "Dividing the land into provinces…")
     ground = build_ground(world, seed)
+    from .history_wild import measure
+    measure(world, ground)
     say(f"{ground.count} provinces on a {ground.shape[1]}×{ground.shape[0]} history grid")
     pins = load_pins(world_dir)["pins"]
     key = run_key(ground.fingerprint, pins_digest(pins), params)
@@ -153,6 +156,9 @@ def _parcel_table(ground) -> List[Dict[str, Any]]:
                     "precip_mm": round(float(ground.precip[p])), "rain_cv": round(float(ground.rain_cv[p]), 3),
                     "elevation": round(float(ground.elevation[p])), "rough": round(float(ground.rough[p]), 3),
                     "river": bool(ground.river[p]), "port": bool(ground.port[p]),
+                    "fisheries": round(float(getattr(ground, "fish", np.zeros(ground.count))[p])),
+                    "herds": round(float(getattr(ground, "herds", np.zeros(ground.count))[p])),
+                    "foraging": round(float(getattr(ground, "forage", np.zeros(ground.count))[p])),
                     "suitability": None})
     return out
 

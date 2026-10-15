@@ -95,8 +95,8 @@ def test_fingerprint_reads_only_required_arrays_and_reuses_unchanged_inputs(worl
     monkeypatch.setattr(archive_type, '__getitem__', read)
     with np.load(world / 'world_data.npz') as archive:
         present = set(archive.files)
-    # The proof reads every ground field the history engine consumes, once.
-    required = [key for key in history_ground.GROUND_FIELDS if key in present]
+    # The proof reads every field a history run consumes, food beyond the fields included, once.
+    required = [key for key in history_ground.HISTORY_FIELDS if key in present]
     assert {'land', 'realm', 'suitability'} <= set(required)
     history_ground._saved_fingerprint.cache_clear()
     assert history_ground.saved_fingerprint(str(world)) == expected

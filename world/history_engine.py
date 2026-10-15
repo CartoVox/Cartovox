@@ -8,10 +8,13 @@ river is re-simulated -- but the people on it do. A tick:
    so droughts run in spells; each parcel adds its own. The swing is scaled
    by the parcel's inferred rain variability (``history_ground``: drier and
    more seasonal ground swings harder), and the harvest follows it.
-2. **Food.** A parcel feeds its people from what its ground grows that year.
-   Connected regions of one realm pool harvest and absolute parcel stocks;
-   unmet need causes scenario famine deaths. Food never crosses an unrecorded
-   sea gap or a foreign-controlled corridor just because two parcels share a flag.
+2. **Food.** A parcel feeds its people from what its ground grows that year,
+   and from its fisheries, herds and the wild (``history_wild``) with the
+   hands the fields do not employ -- more of them in a bad year, so a fishing
+   or herding country weathers a failed harvest better. Connected regions of
+   one realm pool harvest and absolute parcel stocks; unmet need causes
+   scenario famine deaths. Food never crosses an unrecorded sea gap or a
+   foreign-controlled corridor just because two parcels share a flag.
 3. **Treasury.** Revenue is people times trade (harbours, rivers, markets,
    the resources the ground holds, roads); upkeep takes most of it, war takes
    more. The treasury is counted in years of revenue.
@@ -30,6 +33,10 @@ river is re-simulated -- but the people on it do. A tick:
    divided; settlers taking unclaimed ground when the farmland is full;
    roads built by rich, settled realms; towns growing, and towns abandoned
    when the country around them empties.
+7. **Eras.** Every hundred years -- a Chronicle era -- a realm at peace, in
+   order and trading takes a step of technology, or learns one from a
+   neighbour ahead of it, which raises its yields; and a town whose country
+   lived by its fisheries, herds or the wild that era is told so.
 
 The author's pins (``history_pins``) are hard constraints applied where the
 outcome is decided; every time one changes what would have happened, the
@@ -55,7 +62,9 @@ from .measurements import LAND_BASIS as MEASURED_LAND_BASIS
 from .population import LABOUR_YIELD, reference_population
 from .history_reach import ROAD_DISCOUNT, graph as reach_graph, shortest_paths, distance_text as reach_text
 
-ENGINE_VERSION = 14
+#: 15: fisheries, herds and foraging feed people beyond the fields, and
+#: realms gain technology era by era (world/history_wild.py).
+ENGINE_VERSION = 15
 TEMPOS = {"calm": 0.6, "steady": 1.0, "turbulent": 1.6}
 TEMPO_LABELS = {"calm": "Calm", "steady": "Steady", "turbulent": "Turbulent"}
 SPAN_MIN, SPAN_MAX = 100, 600
@@ -124,6 +133,51 @@ UNCLAIMED_HUNGER_YEARS = 10
 #: unclaimed ground, and none, for a realm's year of hunger under both.
 HUNGER_LEDGER = {"total": 0.0, "in_famines": 0.0, "in_lean_years": 0.0, "unclaimed": 0.0,
                  "under_threshold": 0.0}
+#: Food beyond the fields (world/history_wild.py): what one pair of hands
+#: the fields do not employ gets a year from the water, the herds and the
+#: wild, in person-years, up to the parcel's ceiling for each. Hands go to
+#: the best-paid first; in a bad year the hands of the failed fields join them.
+FISH_YIELD = 1.3
+HERD_YIELD = 1.2
+FORAGE_YIELD = 1.0
+#: In a year the harvest fails, the failed fields' hands can take from the
+#: water and the herds up to this share of their ceiling, for a harvest lost
+#: entirely (in proportion for less): boats borrowed, herds eaten into.
+HARD_YEAR_REACH = 0.5
+#: How much a year's catch varies about normal, zone by zone, on its own
+#: random stream: the sea does not fail with the rain.
+FISH_CV = 0.12
+#: A year's herds and wild food follow its rain more gently than its crops.
+HERD_RAIN_POWER, HERD_RANGE = 0.5, (0.5, 1.15)
+FORAGE_RAIN_POWER, FORAGE_RANGE = 0.4, (0.6, 1.1)
+#: A run is judged in eras of this many years -- the Chronicle's eras
+#: (living_history.ERA_YEARS) -- for each realm's technology and each town's
+#: livelihood.
+ERA_YEARS = 100
+#: A town lives by its fisheries, herds or the wild once its country drew
+#: this share of its food from one of them over an era.
+LIVELIHOOD_SHARE = 0.25
+#: Each step of a realm's technology raises its fields' ceiling by this share,
+#: and its fisheries' and herds' by the second; there are at most TECH_MAX.
+TECH_FIELD_GAIN = 0.08
+TECH_WILD_GAIN = 0.05
+TECH_MAX = 5
+#: An era's score (peace, order and trade) at which a realm makes a step of
+#: its own, and at which it learns one from a neighbour already ahead: about
+#: the 75th and 25th percentiles of realms' eras on a 720x360 test world, so
+#: a few lead and most follow a step behind.
+TECH_SCORE = 0.66
+TECH_LEARN_SCORE = 0.56
+#: What each step is, by what the realm lives by.
+TECH_STEPS = {
+    "farms": ("heavier ploughs", "a rotation of its fields", "water mills", "manured and drained fields",
+              "new crops brought from abroad"),
+    "fisheries": ("larger boats", "better nets and weirs", "salting and drying the catch",
+                  "fishing fleets that stay out for weeks", "the deep-water banks"),
+    "herds": ("better breeds", "winter fodder", "the seasonal round of the pastures", "wells along the grazing",
+              "cheese and salted meat that keep through the year"),
+}
+SOURCE_NAMES = ("farms", "fisheries", "herds", "foraging")
 #: Ground and shares of it are the history parcels', which leave lakes out,
 #: as the lore's realm territory shares do (measurements.LAND_BASIS).
 LAND_BASIS = MEASURED_LAND_BASIS
@@ -159,9 +213,15 @@ class RunParams:
         return {"start_year": self.start_year, "span": self.span, "tempo": self.tempo, "variant": self.variant}
 
 
-def year_rng(seed: int, variant: int, year: int) -> np.random.Generator:
+def year_rng(seed: int, variant: int, year: int, stream: str = "") -> np.random.Generator:
     from .names import _stable_hash
-    return np.random.default_rng(_stable_hash((int(seed), f"living-history/{variant}/{year}")) % (2 ** 31))
+    label = f"living-history/{variant}/{year}" + (f"/{stream}" if stream else "")
+    return np.random.default_rng(_stable_hash((int(seed), label)) % (2 ** 31))
+
+
+def _era_marks() -> Dict[str, float]:
+    """What an era of a realm's years adds up to, for its technology."""
+    return {"years": 0, "stability": 0.0, "war_years": 0, "openness": 0.0}
 
 
 class Stopped(RuntimeError):
@@ -230,6 +290,15 @@ class Engine:
         # anything the model says about unclaimed ground, which stores food
         # like any other once the run is under way.
         self.food_store = START_STORE_YEARS * self.pop
+        # Food beyond the fields, a normal year's ceiling per parcel; none on
+        # a ground nobody measured (history_wild.measure).
+        self.fish, self.herds, self.forage = (
+            np.asarray(getattr(g, name, np.zeros(P)), np.float64) for name in ("fish", "herds", "forage"))
+        self.fish_year = np.ones(P)
+        self.last_extra = np.zeros((len(SOURCE_NAMES) - 1, P))
+        self.last_normal = np.zeros(P)
+        # Each source's food per parcel over the era so far (SOURCE_NAMES).
+        self.era_food = np.zeros((len(SOURCE_NAMES), P))
         self.peak = self.pop.copy()
         self.initial_pop = self.pop.copy()
         self.heritage = self.owner.copy()
@@ -254,7 +323,7 @@ class Engine:
                 "political_sources": dict(row.get("political_sources") or {}),
                 "food": [], "notes": [], "famine_year": None, "famine_tolls": [], "lean_year": None,
                 "plague_year": None, "lost_war_year": None, "crisis_year": None,
-                "too_small": not parcels.size,
+                "too_small": not parcels.size, "technology": 0, "era": _era_marks(),
             })
             # Rivals and allies in the lore are names or ids; keep ids.
         self.capitals: List[List[int]] = [[self.params.start_year, i, int(row["capital"])]
@@ -636,6 +705,8 @@ class Engine:
         self._roads(year, rng, sums)
         self._towns(year, rng)
         self._record(year)
+        if (year - self.params.start_year + 1) % ERA_YEARS == 0:
+            self._era_end(year)
 
     # 1. Weather ---------------------------------------------------------
 
@@ -648,17 +719,73 @@ class Engine:
         # coefficient of variation: it can halve in a bad year, never go below nothing.
         sigma = np.sqrt(np.log1p(self.g.rain_cv ** 2))
         self.rain = np.exp(sigma * z - 0.5 * sigma ** 2)
+        # The catch varies zone by zone on its own stream, so the sea does
+        # not fail with the rain, and the political draws are not moved.
+        catch = year_rng(self.seed, self.params.variant, self.year, "sea").standard_normal(len(self.zones))
+        s = math.sqrt(math.log1p(FISH_CV ** 2))
+        self.fish_year = np.exp(s * catch - 0.5 * s * s)[self.zone_index]
         # Deliberate scenario response, not a fitted crop-yield elasticity.
         return np.clip(self.rain ** 1.3, 0.15, 1.35)
 
     # 2. Food ------------------------------------------------------------
 
+    def _levels(self, owners: np.ndarray) -> np.ndarray:
+        """Each parcel's technology: its realm's, none on unclaimed ground."""
+        levels = np.asarray([float(row.get("technology", 0)) for row in self.realms] + [0.0])
+        return levels[np.where(owners >= 0, owners, -1)]
+
+    def _supply(self, parcels, pop: np.ndarray, owners: np.ndarray, harvest=1.0,
+                years: Sequence[Any] = (1.0, 1.0, 1.0)) -> Tuple[np.ndarray, ...]:
+        """A year's food of these parcels: (their fields in a normal year,
+        fisheries, herds, foraging), in person-years.
+
+        The fields take the hands they can employ (as many as their ceiling,
+        over LABOUR_YIELD), and give their normal crop times the year's
+        harvest. The hands they cannot employ fish, herd and forage, best
+        paid first, each up to the parcel's ceiling for it that year. In a bad
+        year the hands of the failed share of the fields turn to them too: to
+        the water and the herds only as far as HARD_YEAR_REACH of their
+        ceiling for a harvest lost entirely (boats borrowed, herds eaten into;
+        a fleet or a herd is not made in a hungry year), and to the wild as
+        far as it gives.
+        """
+        level = self._levels(owners)
+        fields = self.g.food_capacity[parcels] * (1.0 + TECH_FIELD_GAIN * level)
+        farm_hands = np.minimum(pop, fields / LABOUR_YIELD)
+        lost = np.clip(1.0 - np.asarray(harvest, np.float64), 0.0, 1.0)
+        hands = pop - farm_hands
+        idle = farm_hands * lost
+        wild = 1.0 + TECH_WILD_GAIN * level
+        out = [np.minimum(pop * LABOUR_YIELD, fields)]
+        for ceiling, gain, rate, year in ((self.fish, wild, FISH_YIELD, years[0]),
+                                          (self.herds, wild, HERD_YIELD, years[1])):
+            room = ceiling[parcels] * gain * year
+            take = np.minimum(hands * rate, room)
+            hands = np.maximum(hands - take / rate, 0.0)
+            more = np.minimum(np.minimum(idle * rate, room - take), HARD_YEAR_REACH * lost * room)
+            idle = np.maximum(idle - more / rate, 0.0)
+            out.append(take + more)
+        out.append(np.minimum((hands + idle) * FORAGE_YIELD, self.forage[parcels] * years[2]))
+        return tuple(out)
+
     def _food(self, year: int, harvest: np.ndarray) -> None:
         from .history_food import balance, regions, summary
         cap = self.g.capacity
-        food_cap = self.g.food_capacity
-        production = np.minimum(self.pop * LABOUR_YIELD, food_cap) * harvest
-        normal = np.minimum(self.pop * LABOUR_YIELD, food_cap)
+        rain = getattr(self, "rain", np.ones(self.P))
+        years = (self.fish_year,
+                 np.clip(rain ** HERD_RAIN_POWER, *HERD_RANGE), np.clip(rain ** FORAGE_RAIN_POWER, *FORAGE_RANGE))
+        normal, fish, herds, forage = self._supply(slice(None), self.pop, self.owner, harvest, years)
+        farms = normal * harvest
+        wild = fish + herds + forage
+        production = farms + wild
+        sources = np.stack([farms, fish, herds, forage])
+        self.era_food += sources
+        self.last_sources = sources
+        self.last_normal = normal
+        # What the hard year added beyond the fields: herds eaten into, boats
+        # out more, the failed fields' hands foraging.
+        steady = np.stack(self._supply(slice(None), self.pop, self.owner, 1.0, years)[1:])
+        self.last_extra = np.maximum(sources[1:] - steady, 0.0)
         need = self.pop
         surplus = production - need
         R = len(self.realms)
@@ -666,17 +793,29 @@ class Engine:
         o = self.owner[owned]
         realm_surplus = np.bincount(o, weights=surplus[owned], minlength=R)
         realm_need = np.bincount(o, weights=need[owned], minlength=R)
-        realm_prod = np.bincount(o, weights=production[owned], minlength=R)
+        # The harvest the realm's rows and droughts speak of is its fields'.
+        realm_prod = np.bincount(o, weights=farms[owned], minlength=R)
         realm_normal = np.bincount(o, weights=normal[owned], minlength=R)
         farmed = np.maximum(normal, 1e-9)
         realm_rain = np.bincount(o, weights=(self.rain * farmed)[owned], minlength=R) / np.maximum(
             np.bincount(o, weights=farmed[owned], minlength=R), 1e-9)
         edges = sorted(set(self.g.edge_cells) | set(self.road_edges))
         groups = regions(self.owner, edges)
-        ledger = balance(need, production, self.food_store, groups, GRANARY_YEARS * cap)
+        opening = self.food_store
+        ledger = balance(need, production, opening, groups, GRANARY_YEARS * cap)
         self.food_store = ledger['closing'].copy()
         self.last_food = ledger
-        self.stats['food_budget'].append(summary(ledger, year=year))
+        budget = summary(ledger, year=year)
+        budget["sources"] = {name: float(row.sum()) for name, row in zip(SOURCE_NAMES, sources)}
+        self.stats['food_budget'].append(budget)
+        # The hunger the year would have left, region by region, had the
+        # water, the herds and the wild given no more than in a normal year:
+        # what the hard year's turn to them spared each realm.
+        size = int(groups.max()) + 1
+        extra = self.last_extra.sum(axis=0)
+        short = np.maximum(np.bincount(groups, weights=need, minlength=size)
+                           - np.bincount(groups, weights=opening + production - extra, minlength=size), 0.0)
+        spared = np.minimum(short, np.bincount(groups, weights=extra, minlength=size))
         self.food_links = [set() for _ in range(self.P)]
         for a, b in edges:
             self.food_links[a].add(b)
@@ -737,12 +876,109 @@ class Engine:
                 hunger["under_threshold"] += total
             if local_fraction >= 0.05:
                 flights.append((r, fraction))
+            if not shaken and local_fraction < FAMINE_LOCAL_SHARE:
+                self._hunger_averted(year, r, groups, short, spared)
         self._unclaimed_hunger(year, deaths)
         growth = GROWTH_RATE * self.pop * (1.0 - self.pop / np.maximum(cap, 1e-9))
         self.pop = np.maximum(self.pop + growth - deaths, 0.0)
         self.peak = np.maximum(self.peak, self.pop)
         for r, fraction in flights:
             self._migration(year, r, fraction)
+
+    def _hunger_averted(self, year: int, r: int, groups: np.ndarray, short: np.ndarray,
+                        spared: np.ndarray) -> None:
+        """Tell a year a farming country's harvest failed and its water, herds or the wild fed it.
+
+        It is told where the year, had the fisheries, herds and wild food
+        given only what they give in a normal year, would have left hunger
+        that killed :data:`FAMINE_OPENING_FLOOR` of the realm's people or
+        more, or :data:`FAMINE_LOCAL_SHARE` of a region's, by the scenario's
+        rule (half the unmet need) -- a lean year or a famine -- and the year
+        had neither; and where that hungry ground is farming country (its
+        fields feed a quarter of its people in a normal year or more) whose
+        harvest failed (under 92% of normal, as ``_drought_cause`` reads a
+        bad one). Named for the source whose hard year gave most there; a
+        run of such years is one.
+        """
+        realm = self.realms[r]
+        mine = np.flatnonzero(self.owner == r)
+        need = float(self.pop[mine].sum())
+        hungry = np.unique(groups[mine])
+        hungry = hungry[short[hungry] > 1e-8]
+        if need <= 0 or not hungry.size:
+            return
+        lacking = 0.5 * float(short[hungry].sum())
+        region_need = np.bincount(groups[mine], weights=self.pop[mine], minlength=short.size)[hungry]
+        local = float(np.max(0.5 * short[hungry] / np.maximum(region_need, 1e-9)))
+        if lacking < FAMINE_OPENING_FLOOR * need and local < FAMINE_LOCAL_SHARE:
+            return
+        parcels = mine[np.isin(groups[mine], hungry)]
+        normal = float(self.last_normal[parcels].sum())
+        harvest = float(self.last_sources[0, parcels].sum()) / max(normal, 1e-9)
+        if normal < 0.25 * float(self.pop[parcels].sum()) or harvest >= 0.92:
+            return
+        given = self.last_extra[:, parcels].sum(axis=1)
+        source = SOURCE_NAMES[1 + int(np.argmax(given))]
+        saved = 0.5 * float(spared[hungry].sum())
+        word = {"fisheries": "The fisheries feed", "herds": "Herds carry", "foraging": "Wild food carries"}[source]
+        causes = [ev.cause("Harvest", f"In {year} the fields of {realm['name']}'s hungry regions gave "
+                                      f"{ev.pct(harvest)} of a normal harvest. With their stores and a normal year's "
+                                      f"fish, herds and wild food they would have fallen {2 * lacking:,.0f} "
+                                      f"person-years short of their need, enough by the scenario's rule to kill "
+                                      f"{ev.share_text(lacking / need)} of the realm's people and "
+                                      f"{ev.share_text(local)} of the worst-hit region's.",
+                           "regional food ledger without the hard year's turn to the wild"),
+                  self._wild_cause(parcels, f"sparing about {ev.people(saved)} deaths", hard_year=True),
+                  self._ground_cause(parcels, "hungry ground")]
+        causes = [row for row in causes if row is not None]
+        last = realm.get("averted_event")
+        if last is not None and realm.get("averted_year") == year - 1:
+            event = next((row for row in reversed(self.events) if row["id"] == last), None)
+            if event is not None:
+                first = int(event["year"])
+                event["end_year"] = year + 1
+                event["title"] = f"{word} {realm['name']} through the failed harvests of {first}–{year}"
+                event["spared_deaths"] += saved
+                event["would_be_share"] = max(event["would_be_share"], lacking / need)
+                event["would_be_local_share"] = max(event["would_be_local_share"], local)
+                event["affected_parcels"] = sorted(set(event["affected_parcels"]) | set(parcels.tolist()))
+                event["causes"] = causes
+                if (event["would_be_local_share"] >= FAMINE_LOCAL_SHARE
+                        and event["would_be_share"] >= FAMINE_OPENING_FLOOR):
+                    event["prominence"] = max(event["prominence"], 2)
+                realm["averted_year"] = year
+                return
+        point = int(parcels[np.argmax(self.last_extra[:, parcels].sum(axis=0))])
+        event = ev.make_event(
+            year=year, kind="hunger_averted", title=f"{word} {realm['name']} through the failed harvest of {year}",
+            subject=realm["id"], participants=[realm["name"]], realms=[realm["id"]], causes=causes,
+            # One that kept off a famine that would have shaken the realm is
+            # told in the Chronicle.
+            prominence=2 if local >= FAMINE_LOCAL_SHARE and lacking >= FAMINE_OPENING_FLOOR * need else 1,
+            consequence="No famine or lean year was recorded.",
+            geometry=ev.point_geometry(self.g.lon[point], self.g.lat[point]),
+            extra={"spared_deaths": saved, "would_be_share": lacking / need, "would_be_local_share": local,
+                   "source": source,
+                   "affected_parcels": parcels.tolist(), "food_unit": "person_year"})
+        self.events.append(event)
+        realm["averted_event"] = event["id"]
+        realm["averted_year"] = year
+
+    def _wild_cause(self, parcels: np.ndarray, sparing: str = "", *,
+                    hard_year: bool = False) -> Optional[Dict[str, str]]:
+        """What the water, the herds and the wild gave these parcels this year,
+        or with ``hard_year`` what they gave beyond a normal year, if anything."""
+        table = self.last_extra if hard_year else self.last_sources[1:]
+        fish, herds, forage = (float(v) for v in table[:, parcels].sum(axis=1))
+        if fish + herds + forage < 0.5:
+            return None
+        parts = [f"{label} {value:,.0f}" for label, value in
+                 (("fisheries", fish), ("herds", herds), ("wild food", forage)) if value >= 0.5]
+        text = (("in the hard year, beyond a normal year's, " if hard_year else "beyond the fields, ")
+                + ", ".join(parts[:-1]) + (" and " if len(parts) > 1 else "") + parts[-1]
+                + " person-years of food" + (f", {sparing}" if sparing else "") + ".")
+        return ev.cause("Food beyond the fields", text[0].upper() + text[1:],
+                        "fisheries, herds and wild food of the parcels' own ground and waters")
 
     def _migration(self, year: int, r: int, fraction: float) -> None:
         """Move people out of one hungry region to a linked, fed receiving region."""
@@ -859,6 +1095,9 @@ class Engine:
                            f"feed provinces without a usable connection. {threshold}",
                            "conserved food balance; scenario mortality rule"),
                   self._ground_cause(affected, "affected farmland")]
+        wild = self._wild_cause(np.flatnonzero(region))
+        if wild is not None:
+            causes.append(wild)
         last = realm.get("famine_event")
         if last is not None and realm["famine_year"] == year - 1:
             # The same hunger running on: one famine, longer and deadlier.
@@ -960,6 +1199,9 @@ class Engine:
                            f"spread thinly over {spread}.{rest} {rule}",
                            "conserved food balance; scenario mortality rule"),
                   self._ground_cause(affected, "hungry farmland")]
+        wild = self._wild_cause(np.flatnonzero(region))
+        if wild is not None:
+            causes.append(wild)
         last = realm.get("lean_event")
         if last is not None and realm.get("lean_year") == year - 1:
             event = self._running_on(last, affected)
@@ -1423,6 +1665,10 @@ class Engine:
             "political_sources": {key: "scenario" for key in ("rivals", "allies", "disputes")},
             "food": [], "notes": [], "famine_year": None, "famine_tolls": [], "lean_year": None,
             "plague_year": None, "lost_war_year": None, "crisis_year": None, "too_small": False,
+            # A people keeps what it knew under its old crown.
+            "technology": int(self.realms[parent].get("technology", 0) if parent >= 0 else
+                              self.realms[heritage].get("technology", 0) if heritage >= 0 else 0),
+            "era": _era_marks(),
         })
         self.capitals.append([year, index, int(seat)])
         self.transfer(parcels, index, year)
@@ -1983,9 +2229,12 @@ class Engine:
         need = float(self.pop[members].sum())
 
         def harvest(moved):
+            # A normal year's food, fields and beyond, as the realm would hold the ground.
             left = self.pop[source] * (1. - moved/total)
-            return float(np.minimum(LABOUR_YIELD * left, self.g.food_capacity[source]).sum()
-                         + min(LABOUR_YIELD * (self.pop[target]+moved), self.g.food_capacity[target]))
+            there = np.asarray([target])
+            return float(sum(part.sum() for part in self._supply(source, left, self.owner[source]))
+                         + sum(part.sum() for part in self._supply(
+                             there, self.pop[there] + moved, np.asarray([realm]))))
 
         if harvest(requested) >= need:
             return source, requested
@@ -2398,6 +2647,139 @@ class Engine:
         self.stats["max_share"].append(round(float(areas.max() / self.land_km2) if areas.size else 0.0, 5))
         self.stats["population"].append(round(float(self.pop.sum()), 1))
         self.stats["transfers"].append(int(self.transfers_this_year))
+        sums = self._sums()
+        for r in alive:
+            realm = self.realms[r]
+            marks = realm.setdefault("era", _era_marks())
+            marks["years"] += 1
+            marks["stability"] += float(realm["stability"])
+            marks["war_years"] += int(realm["last_war"] == year)
+            if sums["pop"][r] > 0:
+                marks["openness"] += float(sums["revenue"][r] / sums["pop"][r])
+
+    # The end of an era ------------------------------------------------------
+
+    def _era_end(self, year: int) -> None:
+        """Judge the era just ended: each realm's technology, each town's livelihood.
+
+        A realm's era scores its mean stability, times one less half its
+        share of years at war, times 0.75 plus a quarter of its trade per
+        head (0 inland, 1 at the busiest harbour, river and market country).
+        From :data:`TECH_SCORE` it takes a step of its own; from
+        :data:`TECH_LEARN_SCORE` it learns one from a neighbour already
+        ahead of it. The best-scoring realm to go beyond every other is
+        the era's pioneer, the one step the Chronicle tells.
+        """
+        first = year - ERA_YEARS + 1
+        food = self.era_food
+        before = [int(row.get("technology", 0)) for row in self.realms]
+        top = max(before, default=0)
+        contacts = self._contacts()
+        steps = []
+        for r, realm in enumerate(self.realms):
+            marks = realm.get("era") or _era_marks()
+            realm["era"] = _era_marks()
+            if not self.alive(r) or not marks["years"] or before[r] >= TECH_MAX:
+                continue
+            mine = self.parcels_of(r)
+            if not mine.size:
+                continue
+            years = marks["years"]
+            stability = marks["stability"] / years
+            war = marks["war_years"] / years
+            # Trade per head over the inland base of 1: roads, harbours, markets.
+            openness = float(np.clip((marks["openness"] / years - 1.0) / 0.8, 0.0, 1.0))
+            score = stability * (1.0 - 0.5 * war) * (0.75 + 0.25 * openness)
+            ahead = sorted({s for (x, s) in contacts if x == r and self.alive(s) and before[s] > before[r]},
+                           key=lambda s: (-before[s], s))
+            own = score >= TECH_SCORE
+            if own or (ahead and score >= TECH_LEARN_SCORE):
+                steps.append((r, mine, marks, stability, openness, score, None if own else ahead[0]))
+        leaders = [row for row in steps if row[6] is None and before[row[0]] == top]
+        pioneer = max(leaders, key=lambda row: (row[5], -row[0]))[0] if leaders else None
+        for r, mine, marks, stability, openness, score, teacher_index in steps:
+            realm = self.realms[r]
+            level = before[r] + 1
+            realm["technology"] = level
+            lives = SOURCE_NAMES[int(np.argmax(food[:3, mine].sum(axis=1)))]
+            step = TECH_STEPS[lives][level - 1]
+            teacher = None if teacher_index is None else self.realms[teacher_index]
+            war_years, years = marks["war_years"], marks["years"]
+            causes = [ev.cause("Peace and order",
+                               f"Over {first}–{year} {realm['name']}'s stability averaged {stability:.2f}"
+                               + (f", and it was at war in {war_years} of its {years} years" if war_years else
+                                  ", and it fought no war") + ".", "realm stability and wars over the era"),
+                      ev.cause("Trade", f"Its trade per head stood {ev.pct(openness)} of the way from an inland "
+                                        "province's to the busiest harbour, river and market country's.",
+                               "realm revenue per head over the era")]
+            if teacher is not None:
+                causes.append(ev.cause("Neighbours", f"{teacher['name']}, beside it, already knew more.",
+                                       "realm contacts and technology"))
+            causes.append(ev.cause(
+                "Score", f"An era scores stability times (1 - half its years at war) times (0.75 + a quarter of "
+                         f"its trade); this one scored {score:.2f}. A realm makes a step of its own from "
+                         f"{TECH_SCORE:.2f}, and learns one from a neighbour ahead of it from {TECH_LEARN_SCORE:.2f}.",
+                "scenario technology rule"))
+            self.events.append(ev.make_event(
+                year=year, kind="advance",
+                title=(f"{realm['name']} learns {step} from {teacher['name']}" if teacher is not None
+                       else f"{realm['name']} takes up {step}"),
+                subject=realm["id"], participants=[realm["name"]] + ([teacher["name"]] if teacher else []),
+                realms=[realm["id"]] + ([teacher["id"]] if teacher else []), causes=causes,
+                prominence=2 if r == pioneer else 1,
+                consequence=(f"Its fields' ceiling stands {ev.pct(TECH_FIELD_GAIN * level)} and its fisheries' and "
+                             f"herds' {ev.pct(TECH_WILD_GAIN * level)} above the run's start"
+                             + (", ahead of every other realm of the world." if r == pioneer else ".")),
+                geometry=ev.point_geometry(self.g.lon[realm["capital"]], self.g.lat[realm["capital"]])
+                if realm["capital"] >= 0 else None,
+                extra={"technology": level, "score": round(score, 4), "lives_by": lives,
+                       "learned_from": teacher["id"] if teacher else None}))
+        self.stats.setdefault("technology", []).append(
+            [year, [int(row.get("technology", 0)) if self.alive(r) else None for r, row in enumerate(self.realms)]])
+        self._livelihoods(year, first)
+        self.era_food[:] = 0.0
+
+    def _livelihoods(self, year: int, first: int) -> None:
+        """Tell each town whose country drew a share of its food from the water, herds or the wild.
+
+        A town's country is its parcel; the leading town there is told,
+        once for each livelihood it takes up, in the year its era ends.
+        """
+        food = self.era_food
+        total = food.sum(axis=0)
+        told = set()
+        for town in self.towns:
+            p = town["parcel"]
+            if not town["alive"] or p < 0 or p in told or total[p] <= 0 or self.seat_town(p) is not town:
+                continue
+            told.add(p)
+            shares = food[1:, p] / total[p]
+            k = int(np.argmax(shares))
+            if shares[k] < LIVELIHOOD_SHARE:
+                continue
+            source = SOURCE_NAMES[1 + k]
+            if any(kind == "livelihood" and text == source for _when, kind, text in town["history"]):
+                continue
+            town["history"].append([year, "livelihood", source])
+            owner = int(self.owner[p])
+            realm = self.realms[owner] if owner >= 0 else None
+            what = {"fisheries": "its fisheries", "herds": "its herds", "foraging": "what the wild gives"}[source]
+            parts = [f"{ev.pct(share)} from {label}" for label, share in
+                     zip(("its fisheries", "its herds", "wild food", "its fields"), food[[1, 2, 3, 0], p] / total[p])
+                     if share >= 0.005]
+            causes = [ev.cause("Livelihood", f"Over {first}–{year} the country around {town['name']} drew its food "
+                                             + (", ".join(parts[:-1]) + " and " if len(parts) > 1 else "")
+                                             + f"{parts[-1]}.", "parcel food by source over the era"),
+                      self._ground_cause(np.asarray([p]))]
+            self.events.append(ev.make_event(
+                year=year, kind="livelihood", title=f"{town['name']} lives by {what}", subject=town["id"],
+                participants=([realm["name"]] if realm else []) + [town["name"]],
+                realms=[realm["id"]] if realm else [], causes=causes,
+                prominence=2 if town["tier"] < 2 or shares[k] >= 0.5 else 1,
+                consequence=f"{ev.pct(shares[k])} of the food of {town['name']}'s country came from {what}.",
+                geometry=ev.point_geometry(town["lon"], town["lat"]), settlements=[town["id"]],
+                extra={"lives_by": source, "shares": {name: round(float(value), 4) for name, value in
+                                                      zip(SOURCE_NAMES, food[:, p] / total[p])}}))
 
     def finish_pins(self) -> List[Dict[str, Any]]:
         """Each pin's outcome once the run is over."""
@@ -2434,7 +2816,7 @@ class Engine:
         return {
             "engine_version": ENGINE_VERSION, "year": self.year,
             "owner": self.owner.tolist(), "pop": self.pop.tolist(), "peak": self.peak.tolist(),
-            "food_store": self.food_store.tolist(),
+            "food_store": self.food_store.tolist(), "era_food": self.era_food.tolist(),
             "last_food": {key: value.tolist() if isinstance(value, np.ndarray) else value
                           for key, value in getattr(self, 'last_food', {}).items()},
             "heritage": self.heritage.tolist(), "held_since": self.held_since.tolist(),
@@ -2460,6 +2842,9 @@ class Engine:
         if self.year >= self.params.start_year:
             from .history_food import restored_ledger
             self.last_food = restored_ledger(state['last_food'], self.food_store)
+        self.era_food = np.asarray(state["era_food"], np.float64)
+        if self.era_food.shape != (len(SOURCE_NAMES), self.P) or not np.isfinite(self.era_food).all():
+            raise ValueError("The checkpoint's food by source is invalid")
         self.peak = np.asarray(state["peak"], np.float64)
         self.heritage = np.asarray(state["heritage"], np.int32)
         self.held_since = np.asarray(state["held_since"], np.int32)

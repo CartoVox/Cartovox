@@ -28,6 +28,8 @@ def controlled_food_war_run(self, *, progress=None, stop=None, checkpoint=None):
     self.pop[self.owner == a] *= 8
     self.peak[:] = self.pop
     self.food_store[:] = 0.
+    # Fields only: the fixture's coasts would otherwise fish away the lean year.
+    self.fish[:] = self.herds[:] = self.forage[:] = 0.
     self.rain = np.ones(self.P)
     self.dcap[:] = 0.
     for realm in self.realms:
