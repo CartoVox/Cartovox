@@ -258,8 +258,8 @@ def test_a_geojson_crs_member_says_which_system_it_is(member, code):
 
 def test_unknown_systems_are_refused_by_what_the_file_said():
     with pytest.raises(crs.CRSError) as caught:
-        crs.from_name("EPSG:3035")
-    assert str(caught.value) == f"EPSG:3035 (ETRS89-extended / LAEA Europe) is not supported yet; {ADVICE}"
+        crs.from_name("EPSG:31370")
+    assert str(caught.value) == f"EPSG:31370 (Belge 1972 / Belgian Lambert 72) is not supported yet; {ADVICE}"
     with pytest.raises(crs.CRSError) as caught:
         crs.from_name("urn:ogc:def:crs:EPSG::99999")
     assert str(caught.value) == f"EPSG:99999 is not supported yet; {ADVICE}"
@@ -349,8 +349,8 @@ def test_a_shapefile_in_an_unsupported_system_is_refused_by_its_name():
                                               (700000, 6700000), (700000, 6600000),
                                               (600000, 6600000)]])])
     with pytest.raises(ValueError) as caught:
-        read_source(zipped({"fr.shp": lambert, "fr.prj": GDAL_LAMBERT_93.replace("2154", "3035").replace("Lambert_Conformal_Conic_2SP", "Lambert_Azimuthal_Equal_Area")}), "fr.zip")
-    assert str(caught.value) == ("That shapefile is in EPSG:3035 (RGF93 v1 / Lambert-93), "
+        read_source(zipped({"fr.shp": lambert, "fr.prj": GDAL_LAMBERT_93.replace("2154", "31370").replace("Lambert_Conformal_Conic_2SP", "Lambert_Conformal_Conic_2SP_Belgium")}), "fr.zip")
+    assert str(caught.value) == ("That shapefile is in EPSG:31370 (RGF93 v1 / Lambert-93), "
                                  f"which is not supported yet; {ADVICE}")
 
 
@@ -407,12 +407,12 @@ def test_a_geojson_in_metres_that_names_no_system_is_told_to_name_it():
 def test_a_geojson_in_an_unsupported_system_is_refused_by_name():
     lambert = _geojson([[600000, 6600000], [600000, 6700000], [700000, 6700000],
                         [700000, 6600000], [600000, 6600000]],
-                       {"type": "name", "properties": {"name": "urn:ogc:def:crs:EPSG::3035"}})
+                       {"type": "name", "properties": {"name": "urn:ogc:def:crs:EPSG::31370"}})
     for name in ("fr.geojson", "fr.json"):
         with pytest.raises(ValueError) as caught:
             read_source(lambert, name)
         assert str(caught.value) == (
-            f"EPSG:3035 (ETRS89-extended / LAEA Europe) is not supported yet; {ADVICE}")
+            f"EPSG:31370 (Belge 1972 / Belgian Lambert 72) is not supported yet; {ADVICE}")
 
 
 # ---------------------------------------------------------------------------
@@ -529,19 +529,19 @@ def test_a_web_mercator_geotiff_is_resampled_onto_longitude_and_latitude():
 
 
 def test_a_geotiff_in_an_unsupported_system_is_read_as_before_and_says_why():
-    """Unsupported LAEA still imports in its own grid with a warning.
+    """An unsupported system still imports in its own grid with a warning.
 
     The owner decision about stricter refusal remains open.
     """
     values = (np.indices((40, 50))[0] * 3.0).astype(np.float32)
-    payload = _geotiff(values, 30.0, (700000.0, 6600000.0), _keys((1024, 1), (3072, 3035)))
+    payload = _geotiff(values, 30.0, (700000.0, 6600000.0), _keys((1024, 1), (3072, 31370)))
     source = read_source(payload, "france.tif")
     assert source["kind"] == "elevation-metres"
     assert source["field"].shape == (40, 50)
     assert source["geotiff"]["degrees"] is False
-    assert "EPSG:3035 (ETRS89-extended / LAEA Europe), which is not supported yet" in source["crs"]["refused"]
+    assert "EPSG:31370 (Belge 1972 / Belgian Lambert 72), which is not supported yet" in source["crs"]["refused"]
     assert "read in its own grid" in source["units"]
     report = inspect(payload, "france.tif")["report"]
     rows = {row["what"]: row["detail"] for row in report["uncertain"]}
-    assert rows["Coordinate system"].startswith("That GeoTIFF is in EPSG:3035 (ETRS89-extended / LAEA Europe)")
+    assert rows["Coordinate system"].startswith("That GeoTIFF is in EPSG:31370 (Belge 1972 / Belgian Lambert 72)")
     assert "no place on the globe" in rows["Coordinate system"]
