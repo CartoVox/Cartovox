@@ -55,7 +55,10 @@ def test_link_is_validated_before_an_import_becomes_visible(tmp_path, monkeypatc
 def test_invalid_image_cannot_create_a_scene(tmp_path, monkeypatch, data):
     monkeypatch.setattr(scenes, 'data_root', lambda: str(tmp_path))
     assert dispatch_scene_route('POST', '/api/scenes', body={'name': 'Broken', 'image': data}).status == 400
-    assert not scenes.root().exists()
+    # The library lock initialises the empty namespace before the transaction;
+    # a refused image leaves nothing in it: no scene, staging folder or trash.
+    library = scenes.root()
+    assert not library.exists() or not any(library.iterdir())
 
 
 def test_pixel_bound_is_checked_before_decode():
