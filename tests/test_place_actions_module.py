@@ -155,6 +155,8 @@ def test_every_tool_says_what_it_operates_on():
     kinds = result["kinds"]
     assert kinds.pop("editor-toolbar") == "world"
     assert kinds.pop("render-studio") == "drawing"
+    # The Nations panel's waiting edits are the Sculptor's pending list.
+    assert kinds.pop("nations-panel") == "world"
     assert set(kinds.values()) == {"view"}
     # A view says nothing: that it changes nothing is plain (cut pass).
     assert result["names"] == {"world": "Edits the world",
@@ -174,5 +176,6 @@ def test_every_tool_says_what_it_operates_on():
     ]
     assert result["unknown"] is None
     # Every tool the dock adopts sits in exactly one task group.
-    assert result["grouped"] == result["tools"] == 15  # Includes saved child maps.
-    assert result["groups"] == ["Inspect", "Geography", "Simulation", "Artwork"]
+    # Includes saved child maps, the Nations panel and World facts.
+    assert result["grouped"] == result["tools"] == 17
+    assert result["groups"] == ["Inspect", "Geography", "Peoples", "Simulation", "Artwork"]

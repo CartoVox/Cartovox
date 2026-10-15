@@ -78,6 +78,7 @@
     'btn-erosion-lab': 'erosion-lab-panel',
     'btn-planet-advisor': 'planet-advisor-panel',
     'btn-nations': 'nations-panel',
+    'btn-world-facts': 'world-facts-panel',
   });
   let fallbackSurface = null;
   let fullscreenRequestToken = 0;

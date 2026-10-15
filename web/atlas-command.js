@@ -76,6 +76,10 @@
     ['btn-planet-advisor', 'Planet Advisor', 'a'],
     ['btn-nations', 'Nations: rename, recolour, add or reshape', null,
       'realms kingdoms countries states empires borders territory paint colour color add a nation merge'],
+    ['btn-world-facts', 'World facts: records and statistics', null,
+      'statistics stats records tallest highest prominent peaks mountains longest rivers discharge flow basins '
+      + 'watersheds lakes deepest biomes climate koppen hottest coldest wettest driest windiest population '
+      + 'density residents provinces markets goods trade routes faiths table csv'],
     ['btn-zoom-in', 'Zoom in', '='],
     ['btn-zoom-out', 'Zoom out', '-'],
     ['btn-zoom-reset', 'Fit and recentre the world', '0', 'actual size reset zoom'],

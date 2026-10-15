@@ -1,0 +1,531 @@
+/* CartoVox World facts: a world's records and statistics, in tables.
+
+   One panel on the World map reads GET /api/worlds/{id}/facts (world/
+   world_facts.py) and shows it a section at a time -- Land, Water, Climate,
+   Peoples, Economy -- each with its headline figures and its tables. Every
+   table sorts by any column, every row with a place has Show on map, every
+   table downloads as CSV and the whole read as JSON.
+
+   The server sends canonical metric values and a unit kind per column; the
+   panel converts them to the author's units (units.js) on screen and in the
+   CSV, and re-draws when the units preference changes. The JSON download is
+   the read itself, metric, as the server sent it. */
+(function (root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasWorldFacts = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+  const isNode = typeof module !== 'undefined' && module.exports;
+  const Helpers = isNode ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+  const units = () => (isNode ? require('./units.js') : globalThis.AtlasUnits);
+
+  // formatting.js loads after this module, so it is looked up when used.
+  function escapeHtml(value) {
+    return (isNode ? require('./formatting.js') : globalThis.AtlasFormatting).escapeHtml(value);
+  }
+
+  /* Rows shown before "Show all": long lists (every settlement, every
+     route) stay a click away rather than a scroll of hundreds. */
+  const PAGE_ROWS = 25;
+  const PLAIN_KINDS = new Set(['text', 'count', 'number', 'percent', 'residents',
+    'density-per-km2', 'years', 'measure']);
+  // A square mile is 2.589988 km²: a density per km² is that much per sq mi.
+  const SQUARE_MILE_KM2 = 2.589988110336;
+
+  function finite(value) {
+    return typeof value === 'number' && Number.isFinite(value);
+  }
+
+  /* Grouped as the rest of the app groups figures (formatting.js: a
+     no-break space between thousands). */
+  function grouped(value, digits = 0) {
+    return (isNode ? require('./formatting.js') : globalThis.AtlasFormatting).number(Number(value), {
+      minimumFractionDigits: 0, maximumFractionDigits: digits }, 'en-US');
+  }
+
+  /* An estimate to three figures: 4,809,479 residents reads 4,810,000. */
+  function threeFigures(value) {
+    if (!finite(value) || value === 0) return value;
+    const scale = 10 ** Math.max(0, Math.floor(Math.log10(Math.abs(value))) - 2);
+    return Math.round(value / scale) * scale;
+  }
+
+  function unitDigits(kind, value) {
+    if (kind === 'temperature-c' || kind === 'temperature-delta-c') return 1;
+    if (kind === 'volume-km3') return Math.abs(value) >= 100 ? 0 : 2;
+    return Math.abs(value) >= 100 ? 0 : 1;
+  }
+
+  function kindOf(column, row) {
+    return column.kind === 'measure' ? String(row?.value_kind || 'number') : String(column.kind || 'text');
+  }
+
+  /* The figure a cell shows, in the author's units. A table writes its
+     unit once, in the column heading, and its cells `bare`; a headline
+     figure or a record carries its own. */
+  function formatValue(kind, value, system, options = {}) {
+    if (value === null || value === undefined || value === '') return '';
+    if (kind === 'text') return String(value);
+    if (!finite(Number(value))) return '';
+    const amount = Number(value);
+    const bare = options.bare === true;
+    if (kind === 'count') return grouped(amount);
+    if (kind === 'number') return grouped(amount, 1);
+    if (kind === 'percent') return `${grouped(amount, amount < 1 ? 2 : 1)}${bare ? '' : '%'}`;
+    if (kind === 'residents') return grouped(threeFigures(amount));
+    if (kind === 'years') {
+      const shown = grouped(amount, amount < 100 ? 1 : 0);
+      return bare ? shown : `${shown} ${amount === 1 ? 'year' : 'years'}`;
+    }
+    if (kind === 'density-per-km2') {
+      const shown = grouped(system === 'imperial' ? amount * SQUARE_MILE_KM2 : amount, 1);
+      return bare ? shown : `${shown} / ${system === 'imperial' ? 'sq mi' : 'km²'}`;
+    }
+    const Units = units();
+    if (Units?.DEFINITIONS?.[kind]) {
+      const digits = unitDigits(kind, amount);
+      return bare ? Units.number(kind, amount, { system, digits })
+        : Units.format(kind, amount, { system, digits });
+    }
+    return grouped(amount, 1);
+  }
+
+  /* A note's measures are written by the server as {{length-m:300}}, so a
+     threshold in a sentence reads in the author's units too. */
+  function prose(text, system) {
+    return String(text || '').replace(/\{\{([a-z0-9-]+):(-?[\d.]+)\}\}/g,
+      (_match, kind, value) => formatValue(kind, Number(value), system) || value);
+  }
+
+  /* The number a CSV cell carries, converted like the screen. */
+  function csvNumber(kind, value, system) {
+    if (value === null || value === undefined || value === '' || !finite(Number(value))) return '';
+    const amount = Number(value);
+    if (kind === 'density-per-km2') {
+      return Number((system === 'imperial' ? amount * SQUARE_MILE_KM2 : amount).toFixed(2));
+    }
+    const Units = units();
+    if (Units?.DEFINITIONS?.[kind]) {
+      const converted = Units.convert(kind, amount, system);
+      return Number(converted.toFixed(unitDigits(kind, converted) + 1));
+    }
+    return amount;
+  }
+
+  function unitLabel(kind, system) {
+    if (kind === 'density-per-km2') return system === 'imperial' ? 'per sq mi' : 'per km²';
+    if (kind === 'percent') return '%';
+    if (kind === 'years') return 'years';
+    const Units = units();
+    return Units?.DEFINITIONS?.[kind] ? Units.unit(kind, system) : '';
+  }
+
+  /* Rows ordered by one column; a blank always sorts last. */
+  function sortRows(rows, column, descending) {
+    const key = column?.key;
+    if (!key) return rows.slice();
+    const text = column.kind === 'text';
+    return rows.map((row, index) => ({ row, index })).sort((a, b) => {
+      const left = a.row[key];
+      const right = b.row[key];
+      const leftBlank = left === null || left === undefined || left === '';
+      const rightBlank = right === null || right === undefined || right === '';
+      if (leftBlank || rightBlank) return leftBlank === rightBlank ? a.index - b.index : (leftBlank ? 1 : -1);
+      let order;
+      if (text) order = String(left).localeCompare(String(right), undefined, { numeric: true, sensitivity: 'base' });
+      else order = Number(left) - Number(right);
+      if (order === 0) return a.index - b.index;
+      return descending ? -order : order;
+    }).map(item => item.row);
+  }
+
+  function csvCell(value) {
+    const text = value === null || value === undefined ? '' : String(value);
+    return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  }
+
+  /* A table as CSV in the author's units, with each place's coordinates. */
+  function tableCsv(table, system) {
+    const columns = (table?.columns || []).filter(column => column.kind !== 'measure');
+    const measured = (table?.columns || []).some(column => column.kind === 'measure');
+    const withPlace = (table?.rows || []).some(row => finite(row.lat));
+    const header = columns.map(column => {
+      const unit = unitLabel(column.kind, system);
+      return unit ? `${column.label} (${unit})` : column.label;
+    });
+    if (measured) header.splice(1, 0, 'Value', 'Unit');
+    if (withPlace) header.push('Latitude', 'Longitude');
+    const lines = [header.map(csvCell).join(',')];
+    for (const row of table?.rows || []) {
+      const cells = columns.map(column => {
+        const value = row[column.key];
+        if (column.kind === 'text') return value ?? '';
+        if (column.kind === 'residents') return finite(value) ? threeFigures(value) : '';
+        return csvNumber(column.kind, value, system);
+      });
+      if (measured) {
+        const measure = (table.columns || []).find(column => column.kind === 'measure');
+        const kind = kindOf(measure, row);
+        cells.splice(1, 0, csvNumber(kind, row[measure.key], system), unitLabel(kind, system));
+      }
+      if (withPlace) cells.push(finite(row.lat) ? row.lat : '', finite(row.lon) ? row.lon : '');
+      lines.push(cells.map(csvCell).join(','));
+    }
+    return `${lines.join('\r\n')}\r\n`;
+  }
+
+  function createApi(doc, win) {
+    let initialized = false;
+    let version = 0;
+    let facts = null;
+    let factsWorld = null;
+    let section = 'land';
+    let system = null;
+    const sorts = new Map();
+    const expanded = new Set();
+    const appState = () => Helpers.appState();
+    const g = name => (typeof win[name] === 'function' ? win[name] : null);
+    const el = id => doc.getElementById(id);
+    const panel = () => el('world-facts-panel');
+    const button = () => el('btn-world-facts');
+
+    function unitSystem() {
+      return system || units()?.current?.() || 'metric';
+    }
+
+    function setStatus(text) {
+      const status = el('world-facts-status');
+      if (status) status.textContent = text || '';
+    }
+
+    function sectionData() {
+      const sections = facts?.sections || [];
+      return sections.find(item => item.key === section) || sections[0] || null;
+    }
+
+    function sortFor(table) {
+      const held = sorts.get(table.key);
+      if (held) return held;
+      return table.sort ? { key: table.sort.key, descending: table.sort.descending !== false } : null;
+    }
+
+    function highlightHtml(item) {
+      const value = formatValue(item.kind, item.value, unitSystem());
+      if (!value) return '';
+      const located = finite(item.lat) && finite(item.lon);
+      const inner = `<span class="world-facts-figure">${escapeHtml(value)}</span>
+        <span class="world-facts-figure-label">${escapeHtml(item.label)}</span>
+        ${item.name ? `<small>${escapeHtml(item.name)}</small>` : ''}`;
+      return located
+        ? `<li><button type="button" class="world-facts-highlight" data-facts="focus"
+             data-latitude="${item.lat}" data-longitude="${item.lon}"
+             data-label="${escapeHtml(item.focus || item.name || item.label)}"
+             aria-label="${escapeHtml(`${item.label}: ${value}${item.name ? `, ${item.name}` : ''}. Show on map`)}">${inner}</button></li>`
+        : `<li><div class="world-facts-highlight">${inner}</div></li>`;
+    }
+
+    function tableHtml(table) {
+      const columns = table.columns || [];
+      const sort = sortFor(table);
+      const sortColumn = columns.find(column => column.key === sort?.key) || null;
+      const rows = sortColumn ? sortRows(table.rows || [], sortColumn, sort.descending) : (table.rows || []).slice();
+      const total = rows.length;
+      const shown = expanded.has(table.key) ? rows : rows.slice(0, PAGE_ROWS);
+      const located = rows.some(row => finite(row.lat) && finite(row.lon));
+      const head = columns.map(column => {
+        const active = sortColumn && column.key === sortColumn.key;
+        const state = active ? (sort.descending ? 'descending' : 'ascending') : 'none';
+        const numeric = !['text'].includes(column.kind);
+        const unit = column.kind === 'measure' ? '' : unitLabel(column.kind, unitSystem());
+        return `<th scope="col" aria-sort="${state}" class="${numeric ? 'is-number' : ''}">
+          <button type="button" data-facts="sort" data-table="${escapeHtml(table.key)}" data-key="${escapeHtml(column.key)}"
+            aria-label="${escapeHtml(`Sort by ${column.label}${unit ? ` (${unit})` : ''}`)}">${escapeHtml(column.label)}${
+              unit ? ` <span class="world-facts-unit">${escapeHtml(unit)}</span>` : ''}<span class="world-facts-sort" aria-hidden="true">${active ? (sort.descending ? '▼' : '▲') : ''}</span></button></th>`;
+      }).join('');
+      const labels = columns.map(column => {
+        const unit = column.kind === 'measure' ? '' : unitLabel(column.kind, unitSystem());
+        return unit ? `${column.label} (${unit})` : column.label;
+      });
+      const body = shown.map(row => {
+        const index = (table.rows || []).indexOf(row);
+        const cells = columns.map((column, at) => {
+          const kind = kindOf(column, row);
+          const value = formatValue(kind, row[column.key], unitSystem(), { bare: column.kind !== 'measure' });
+          // A narrow drawer lays each row out as a card; the cell's label
+          // stands in for its column heading there.
+          return `<td class="${kind === 'text' ? '' : 'is-number'}" data-label="${escapeHtml(labels[at])}">${value ? escapeHtml(value) : '<span class="world-facts-blank" aria-label="none">—</span>'}</td>`;
+        }).join('');
+        const place = finite(row.lat) && finite(row.lon)
+          ? `<button type="button" class="world-facts-locate" data-facts="focus" data-latitude="${row.lat}" data-longitude="${row.lon}"
+               data-label="${escapeHtml(row.focus || row[columns[0]?.key] || '')}" data-row="${index}"
+               aria-label="${escapeHtml(`Show ${row.focus || row[columns[0]?.key] || 'this place'} on the map`)}">Show on map</button>`
+          : '';
+        return `<tr>${cells}${located ? `<td class="world-facts-place">${place}</td>` : ''}</tr>`;
+      }).join('');
+      const more = total > PAGE_ROWS
+        ? `<button type="button" class="world-facts-more" data-facts="more" data-table="${escapeHtml(table.key)}">${
+          expanded.has(table.key) ? `Show the first ${PAGE_ROWS}` : `Show all ${grouped(total)} rows`}</button>`
+        : '';
+      const empty = !total ? `<p class="world-facts-empty">${escapeHtml(prose(table.empty || 'Nothing to list.', unitSystem()))}</p>` : '';
+      /* The headings sort a table; laid out as cards it has none, so the
+         same choice is offered as a picker (shown only then). */
+      const choices = columns.filter(column => column.kind !== 'measure').flatMap(column => {
+        const text = column.kind === 'text';
+        return [[false, text ? 'A to Z' : 'least first'], [true, text ? 'Z to A' : 'most first']]
+          .map(([descending, words]) => {
+            const value = `${column.key}:${descending ? 'down' : 'up'}`;
+            const chosen = sortColumn?.key === column.key && Boolean(sort.descending) === descending;
+            return `<option value="${escapeHtml(value)}"${chosen ? ' selected' : ''}>${escapeHtml(`${labels[columns.indexOf(column)]}, ${words}`)}</option>`;
+          });
+      }).join('');
+      return `<section class="world-facts-table" data-facts-table="${escapeHtml(table.key)}">
+        <header>
+          <h4>${escapeHtml(table.title)}<span class="world-facts-count">${total ? grouped(total) : ''}</span></h4>
+          ${total ? `<select class="world-facts-sort-picker" data-facts-sort-picker data-table="${escapeHtml(table.key)}"
+            aria-label="${escapeHtml(`Sort ${table.title}`)}">${sortColumn ? '' : '<option value="" selected>As listed</option>'}${choices}</select>` : ''}
+          ${total ? `<button type="button" class="world-facts-download" data-facts="csv" data-table="${escapeHtml(table.key)}"
+            aria-label="${escapeHtml(`Download ${table.title} as CSV`)}">CSV</button>` : ''}
+        </header>
+        ${table.note ? `<p class="world-facts-note">${escapeHtml(prose(table.note, unitSystem()))}</p>` : ''}
+        ${empty || `<div class="world-facts-scroll" tabindex="0" role="region" aria-label="${escapeHtml(table.title)}">
+          <table><thead><tr>${head}${located ? '<th scope="col" class="world-facts-place"><span class="sr-only">Map</span></th>' : ''}</tr></thead>
+          <tbody>${body}</tbody></table></div>${more}`}
+      </section>`;
+    }
+
+    function render() {
+      const host = el('world-facts-body');
+      if (!host) return;
+      if (!facts) { host.innerHTML = ''; return; }
+      const current = sectionData();
+      if (current && current.key !== section) section = current.key;
+      const tabs = (facts.sections || []).map(item => `<button type="button" role="tab"
+          id="world-facts-tab-${escapeHtml(item.key)}" aria-controls="world-facts-section"
+          aria-selected="${item.key === section ? 'true' : 'false'}" tabindex="${item.key === section ? '0' : '-1'}"
+          data-facts="section" data-section="${escapeHtml(item.key)}">${escapeHtml(item.label)}</button>`).join('');
+      const highlights = (current?.highlights || []).map(highlightHtml).join('');
+      const notes = (current?.notes || []).map(note => `<p class="world-facts-note">${escapeHtml(prose(note, unitSystem()))}</p>`).join('');
+      host.innerHTML = `
+        <div class="world-facts-bar">
+          <div class="world-facts-tabs" role="tablist" aria-label="World facts sections">${tabs}</div>
+          <button type="button" class="world-facts-download" data-facts="json"
+            aria-label="Download every World facts table as JSON">All as JSON</button>
+        </div>
+        <div id="world-facts-section" class="world-facts-section" role="tabpanel"
+             aria-labelledby="world-facts-tab-${escapeHtml(section)}">
+          ${highlights ? `<ul class="world-facts-highlights">${highlights}</ul>` : ''}
+          ${notes ? `<div class="world-facts-notes">${notes}</div>` : ''}
+          ${(current?.tables || []).map(tableHtml).join('')}
+        </div>`;
+      fitTables();
+    }
+
+    /* A table wider than the drawer is laid out as cards, a row each, never
+       scrolled sideways: a strip that scrolls sideways shows no sign that it
+       does, and its headings read as cut off. Measured as tables first, all
+       at once, then the ones that do not fit change. */
+    function fitTables() {
+      const sections = [...(el('world-facts-body')?.querySelectorAll('.world-facts-table') || [])];
+      sections.forEach(item => item.classList.remove('is-stacked'));
+      const wide = sections.filter(item => {
+        const scroll = item.querySelector('.world-facts-scroll');
+        return scroll && scroll.clientWidth > 0 && scroll.scrollWidth > scroll.clientWidth + 1;
+      });
+      wide.forEach(item => item.classList.add('is-stacked'));
+    }
+
+    async function load() {
+      const id = appState().activeWorldId;
+      if (!id) {
+        facts = null;
+        factsWorld = null;
+        render();
+        setStatus('Open a saved world to read its facts.');
+        return;
+      }
+      /* Asked again on every open: the server keeps its reading until a
+         saved file changes, so a rebuilt world is measured afresh and an
+         unchanged one answers at once. What was shown stays meanwhile. */
+      const mine = ++version;
+      if (factsWorld !== id) {
+        facts = null;
+        sorts.clear();
+        expanded.clear();
+        render();
+      }
+      setStatus(facts ? '' : 'Measuring this world. A large world takes a second or two.');
+      try {
+        const response = await win.fetch(`/api/worlds/${encodeURIComponent(id)}/facts`);
+        const body = await response.json();
+        if (mine !== version || appState().activeWorldId !== id) return;
+        if (!response.ok) {
+          setStatus(body?.error ? `The facts could not be read: ${body.error}` : 'The facts could not be read.');
+          return;
+        }
+        facts = body;
+        factsWorld = id;
+        render();
+        setStatus('');
+      } catch (_error) {
+        if (mine === version) setStatus('The facts could not be read. Try again in a moment.');
+      }
+    }
+
+    function open() {
+      const host = panel();
+      if (!host) return;
+      host.classList.remove('hidden');
+      button()?.setAttribute('aria-pressed', 'true');
+      load();
+    }
+
+    function close() {
+      panel()?.classList.add('hidden');
+      button()?.setAttribute('aria-pressed', 'false');
+    }
+
+    function toggle() {
+      const host = panel();
+      if (!host) return;
+      if (host.classList.contains('hidden')) open(); else close();
+    }
+
+    /* From the Planet card, the Compendium or the command palette: the
+       World map first, out of Fullscreen, then the panel. */
+    async function openOnMap() {
+      if (!appState().activeWorldId) return;
+      await g('switchTab')?.('studio');
+      const focus = el('btn-focus-map');
+      if (focus?.getAttribute('aria-pressed') === 'true') focus.click();
+      if (panel()?.classList.contains('hidden')) button()?.click();
+      else load();
+    }
+
+    function tableByKey(key) {
+      for (const item of facts?.sections || []) {
+        const found = (item.tables || []).find(table => table.key === key);
+        if (found) return found;
+      }
+      return null;
+    }
+
+    function fileStem() {
+      const name = facts?.world || appState().activeWorldData?.name || 'World';
+      return Helpers.safeFilename(`${name} facts`);
+    }
+
+    function download(kind, key) {
+      if (!facts) return;
+      if (kind === 'json') {
+        Helpers.saveBlob(new win.Blob([JSON.stringify(facts, null, 2)], { type: 'application/json' }),
+          `${fileStem()}.json`, { document: doc, URL: win.URL });
+        return;
+      }
+      const table = tableByKey(key);
+      if (!table) return;
+      Helpers.saveBlob(new win.Blob([tableCsv(table, unitSystem())], { type: 'text/csv' }),
+        `${fileStem()} - ${Helpers.safeFilename(table.title)}.csv`, { document: doc, URL: win.URL });
+    }
+
+    function onAction(event) {
+      const control = event.target.closest?.('[data-facts]');
+      if (!control || !panel()?.contains(control)) return;
+      const kind = control.getAttribute('data-facts');
+      if (kind === 'section') {
+        section = control.dataset.section || section;
+        render();
+        el(`world-facts-tab-${section}`)?.focus();
+      } else if (kind === 'sort') {
+        const table = tableByKey(control.dataset.table);
+        const column = table?.columns?.find(item => item.key === control.dataset.key);
+        if (!table || !column) return;
+        const current = sortFor(table);
+        const descending = current?.key === column.key ? !current.descending : column.kind !== 'text';
+        sorts.set(table.key, { key: column.key, descending });
+        render();
+        panel()?.querySelector(`[data-facts="sort"][data-table="${table.key}"][data-key="${column.key}"]`)?.focus();
+      } else if (kind === 'more') {
+        const key = control.dataset.table;
+        if (expanded.has(key)) expanded.delete(key); else expanded.add(key);
+        render();
+      } else if (kind === 'csv' || kind === 'json') {
+        download(kind, control.dataset.table);
+      } else if (kind === 'focus') {
+        const latitude = Number(control.dataset.latitude);
+        const longitude = Number(control.dataset.longitude);
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+        g('focusWorldMapCoordinate')?.(latitude, longitude, appState().activeLayer || 'relief', false,
+          { label: control.dataset.label || 'World facts', glyph: '◆' });
+      }
+    }
+
+    function onKey(event) {
+      const tab = event.target.closest?.('[role="tab"][data-facts="section"]');
+      if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      const keys = (facts?.sections || []).map(item => item.key);
+      const at = keys.indexOf(section);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? keys.length - 1
+        : (at + (event.key === 'ArrowRight' ? 1 : -1) + keys.length) % keys.length;
+      event.preventDefault();
+      section = keys[next];
+      render();
+      el(`world-facts-tab-${section}`)?.focus();
+    }
+
+    function init() {
+      if (initialized) return;
+      const host = panel();
+      const toggleButton = button();
+      if (!host || !toggleButton) return;
+      initialized = true;
+      toggleButton.addEventListener('click', toggle);
+      el('btn-close-world-facts')?.addEventListener('click', close);
+      host.addEventListener('click', onAction);
+      host.addEventListener('keydown', onKey);
+      host.addEventListener('change', event => {
+        const picker = event.target.closest?.('[data-facts-sort-picker]');
+        if (!picker || !picker.value) return;
+        const [key, way] = picker.value.split(':');
+        sorts.set(picker.dataset.table, { key, descending: way === 'down' });
+        render();
+        panel()?.querySelector(`[data-facts-sort-picker][data-table="${picker.dataset.table}"]`)?.focus();
+      });
+      /* The drawer's width changes with the window and the layout: refit. */
+      if (typeof win.ResizeObserver === 'function') {
+        let frame = 0;
+        new win.ResizeObserver(() => {
+          if (frame) return;
+          frame = win.requestAnimationFrame(() => { frame = 0; if (!host.classList.contains('hidden')) fitTables(); });
+        }).observe(host);
+      }
+      doc.addEventListener('click', event => {
+        if (event.target.closest?.('[data-open-world-facts]')) openOnMap();
+      });
+      win.addEventListener?.('atlas:preferences-changed', event => {
+        const next = event.detail?.preferences?.appearance?.units;
+        system = units()?.normalizeSystem?.(next) || null;
+        if (!host.classList.contains('hidden')) render();
+      });
+      /* The map swallows pointer events for panning; keep the panel's own. */
+      ['pointerdown', 'mousedown', 'wheel', 'dblclick'].forEach(type => {
+        host.addEventListener(type, event => event.stopPropagation());
+      });
+    }
+
+    return Object.freeze({ init, open, close, toggle, load, render, openOnMap });
+  }
+
+  const api = { create: createApi, formatValue, prose, sortRows, tableCsv, threeFigures, PAGE_ROWS, PLAIN_KINDS };
+  if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+    const instance = createApi(document, window);
+    api.instance = instance;
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => instance.init(), { once: true });
+    } else {
+      instance.init();
+    }
+  }
+  return Object.freeze(api);
+}));

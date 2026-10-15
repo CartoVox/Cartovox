@@ -224,7 +224,16 @@
              <span class="figure-label">${chip.label}</span>
              <span class="figure-value">${chip.val}</span>
            </div>`
-        ).join('');
+        ).join('')
+          /* Every other record -- the most prominent peaks, the longest
+             rivers, the hottest places, each realm's ground and residents --
+             is in the World facts panel (world-facts.js opens it). */
+          + `<button type="button" class="stat-cell stat-cell-locate" data-open-world-facts
+                     title="Every record and statistic of this world, in tables">
+               <span class="figure-label">More records</span>
+               <span class="figure-value">World facts</span>
+               <span class="figure-action">Open the tables</span>
+             </button>`;
       }
 
       /* A saved world re-counts its continents (world/metrics.py

@@ -1,0 +1,186 @@
+/* World facts (world-facts.js): a world's records and statistics in
+   sortable tables, a section at a time. The drawer is positioned with the
+   other map tools (world-workspace.css); this is its width -- tables want
+   more room than a workbench column -- and its inside. Quiet and
+   frameless: hairline rules between rows, figures in the mono face, the
+   accent kept for the section and the sort a column is read by. */
+@layer workspaces {
+
+#app {
+  --icn-facts: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M4 20h16'/><path d='M7 16V9'/><path d='M12 16V5'/><path d='M17 16v-4'/></svg>");
+}
+#app #btn-world-facts { --icn: var(--icn-facts); }
+
+/* Wider than a workbench column on a wide screen; below 900px it is a
+   bottom sheet like every other tool. */
+@media (min-width: 900px) {
+  :where(body.world-workspace-ready) #tab-studio #map-viewport > #world-facts-panel {
+    width: min(52rem, calc(100% - var(--world-workspace-inset) * 2));
+  }
+}
+
+#app .world-facts-body {
+  display: grid; gap: var(--space-3);
+  padding: 0 var(--space-3) var(--space-3);
+  color: var(--dock-ink);
+  font-size: var(--text-sm);
+}
+
+#app .world-facts-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  background: var(--dock-surface);
+  border-bottom: 1px solid var(--dock-line);
+}
+#app .world-facts-tabs { display: flex; flex-wrap: wrap; gap: 2px; }
+#app .world-facts-tabs [role="tab"] {
+  padding: var(--space-1) 10px;
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+  background: none; color: var(--dock-ink-2);
+  font: 500 var(--text-sm)/1.3 var(--sans);
+  white-space: nowrap; cursor: pointer;
+}
+#app .world-facts-tabs [role="tab"]:hover { color: var(--dock-ink); }
+#app .world-facts-tabs [role="tab"][aria-selected="true"] {
+  color: var(--dock-ink); border-bottom-color: var(--dock-accent-hi);
+}
+
+#app .world-facts-download,
+#app .world-facts-more,
+#app .world-facts-locate {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--dock-line); border-radius: 0;
+  background: none; color: var(--dock-ink-2);
+  font: 500 var(--text-xs)/1.4 var(--sans);
+  white-space: nowrap; cursor: pointer;
+}
+#app .world-facts-download:hover,
+#app .world-facts-more:hover,
+#app .world-facts-locate:hover {
+  color: var(--dock-ink); border-color: var(--dock-line-strong); background: var(--dock-bg-hover);
+}
+
+#app .world-facts-section { display: grid; gap: var(--space-4); }
+
+#app .world-facts-highlights {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: var(--space-2); margin: 0; padding: 0; list-style: none;
+}
+#app .world-facts-highlight {
+  display: grid; gap: 2px; width: 100%; height: 100%;
+  padding: var(--space-2) 10px;
+  border: 1px solid var(--dock-line); border-radius: 0;
+  background: var(--dock-bg-sunken); color: var(--dock-ink);
+  text-align: left; font: inherit;
+}
+#app button.world-facts-highlight { cursor: pointer; }
+#app button.world-facts-highlight:hover { border-color: var(--dock-accent-line); }
+#app .world-facts-figure { font: 600 var(--text-lg)/1.2 var(--mono); }
+#app .world-facts-figure-label { color: var(--dock-ink-2); font-size: var(--text-xs); }
+#app .world-facts-highlight small { color: var(--dock-ink-3); font-size: var(--text-xs); overflow-wrap: anywhere; }
+
+#app .world-facts-notes { display: grid; gap: var(--space-1); }
+#app .world-facts-note {
+  margin: 0; color: var(--dock-ink-3);
+  font: 400 var(--text-xs)/1.45 var(--sans);
+}
+
+#app .world-facts-table { display: grid; gap: 6px; }
+#app .world-facts-table header {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: var(--space-2);
+}
+#app .world-facts-table h4 {
+  margin: 0; color: var(--dock-ink);
+  font: 600 var(--text-base)/1.3 var(--sans);
+}
+#app .world-facts-count {
+  margin-left: var(--space-2); color: var(--dock-ink-3);
+  font: 500 var(--text-xs)/1 var(--mono);
+}
+#app .world-facts-empty { margin: 0; color: var(--dock-ink-3); font-size: var(--text-xs); }
+
+#app .world-facts-scroll {
+  overflow-x: auto; max-width: 100%;
+  border-top: 1px solid var(--dock-line-strong);
+}
+#app .world-facts-scroll:focus-visible { outline: 1px solid var(--dock-accent-hi); outline-offset: 2px; }
+#app .world-facts-scroll table {
+  width: 100%; border-collapse: collapse;
+  font: 400 var(--text-xs)/1.4 var(--sans);
+}
+#app .world-facts-scroll th {
+  position: sticky; top: 0;
+  padding: 0; text-align: left; vertical-align: bottom;
+  background: var(--dock-surface);
+  border-bottom: 1px solid var(--dock-line);
+}
+#app .world-facts-scroll th button {
+  display: block;
+  width: 100%; padding: 6px;
+  border: 0; background: none; color: var(--dock-ink-3);
+  font: 600 var(--text-2xs)/1.3 var(--sans);
+  letter-spacing: .04em; text-transform: uppercase; text-align: inherit;
+  /* A long heading wraps between words rather than widen its column. */
+  white-space: normal; cursor: pointer;
+}
+#app .world-facts-scroll th.is-number { text-align: right; }
+#app .world-facts-scroll th button:hover,
+#app .world-facts-scroll th[aria-sort="ascending"] button,
+#app .world-facts-scroll th[aria-sort="descending"] button { color: var(--dock-ink); }
+/* The column's unit, once, in the heading: its cells are bare figures. */
+#app .world-facts-unit {
+  color: var(--dock-ink-3); font-weight: 400;
+  letter-spacing: 0; text-transform: none; white-space: nowrap;
+}
+#app .world-facts-sort { margin-left: 2px; color: var(--dock-accent-hi); font-size: var(--text-2xs); }
+#app .world-facts-scroll td {
+  padding: 6px;
+  border-bottom: 1px solid var(--dock-line);
+  color: var(--dock-ink); vertical-align: top;
+}
+#app .world-facts-scroll td.is-number {
+  text-align: right; white-space: nowrap;
+  font-family: var(--mono); font-variant-numeric: tabular-nums;
+}
+#app .world-facts-scroll td:first-child { font-weight: 500; min-width: 8rem; }
+#app .world-facts-scroll tbody tr:hover td { background: var(--dock-bg-hover); }
+#app .world-facts-blank { color: var(--dock-ink-3); }
+#app .world-facts-scroll .world-facts-place { width: 1%; text-align: right; white-space: nowrap; }
+#app .world-facts-more { justify-self: start; }
+
+/* Too wide for the drawer (world-facts.js fitTables): each row a card, its
+   cells labelled, sorted from a picker instead of the hidden headings. */
+#app .world-facts-sort-picker { display: none; }
+#app .world-facts-table.is-stacked .world-facts-sort-picker {
+  display: inline-block; margin-left: auto; max-width: 100%;
+  font-size: var(--text-xs);
+}
+#app .world-facts-table.is-stacked .world-facts-scroll { overflow: visible; }
+#app .world-facts-table.is-stacked :is(table, tbody) { display: block; width: 100%; }
+#app .world-facts-table.is-stacked thead { display: none; }
+#app .world-facts-table.is-stacked tbody tr {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--dock-line);
+}
+#app .world-facts-table.is-stacked tbody tr:hover td { background: none; }
+#app .world-facts-table.is-stacked td {
+  display: block; min-width: 0; padding: 0; border: 0;
+  text-align: left; white-space: normal; overflow-wrap: anywhere;
+}
+#app .world-facts-table.is-stacked td::before {
+  content: attr(data-label); display: block;
+  color: var(--dock-ink-3); font: 600 var(--text-2xs)/1.3 var(--sans);
+  letter-spacing: .04em; text-transform: uppercase;
+}
+#app .world-facts-table.is-stacked td:first-child {
+  grid-column: 1 / -1; min-width: 0; font-size: var(--text-sm);
+}
+#app .world-facts-table.is-stacked td:first-child::before,
+#app .world-facts-table.is-stacked td.world-facts-place::before { content: none; }
+#app .world-facts-table.is-stacked td.world-facts-place { grid-column: 1 / -1; width: auto; }
+
+}

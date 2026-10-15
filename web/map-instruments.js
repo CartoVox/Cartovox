@@ -35,6 +35,7 @@
     { id: 'erosion-lab-panel', label: 'Erosion Lab', control: 'btn-erosion-lab' },
     { id: 'planet-advisor-panel', label: 'Advisor', control: 'btn-planet-advisor' },
     { id: 'nations-panel', label: 'Nations', control: 'btn-nations' },
+    { id: 'world-facts-panel', label: 'World facts', control: 'btn-world-facts' },
   ]);
 
   function isOpen(doc, tool) {

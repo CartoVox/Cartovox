@@ -657,7 +657,8 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
   #director-audit-panel,
   #erosion-lab-panel,
   #planet-advisor-panel,
-  #nations-panel
+  #nations-panel,
+  #world-facts-panel
 ) {
   position: absolute;
   z-index: 17;
@@ -722,7 +723,8 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
   #director-audit-panel,
   #erosion-lab-panel,
   #planet-advisor-panel,
-  #nations-panel
+  #nations-panel,
+  #world-facts-panel
 ).hidden { display: none; }
 
 :where(body.world-workspace-ready) #tab-studio #generated-map-library.is-panel-collapsed,
@@ -1494,7 +1496,8 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
     #director-audit-panel,
     #erosion-lab-panel,
     #planet-advisor-panel,
-    #nations-panel
+    #nations-panel,
+    #world-facts-panel
   ) {
     top: auto;
     right: 8px;
@@ -1938,7 +1941,8 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
       #director-audit-panel,
       #erosion-lab-panel,
       #planet-advisor-panel,
-      #nations-panel
+      #nations-panel,
+      #world-facts-panel
     ):not(.is-world-pinned) {
     left: calc(var(--world-workspace-inset) * 2 + var(--world-workbench-width));
   }

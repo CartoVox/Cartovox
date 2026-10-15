@@ -250,6 +250,7 @@
        it can re-home those controls without changing their controllers. -->
   <link rel="stylesheet" href="/world-workspace.css">
   <link rel="stylesheet" href="/nations.css">
+  <link rel="stylesheet" href="/world-facts.css">
   <link rel="stylesheet" href="/sculpt-workspace.css">
   <link rel="stylesheet" href="/map-discovery.css">
   <link rel="stylesheet" href="/map-saved-views.css">
@@ -2047,7 +2048,7 @@
                 <button id="btn-focus-map"
                         class="btn btn-ghost btn-sm hud-action map-focus-action map-focus-header"
                         type="button" aria-pressed="false"
-                        aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-lab-panel weather-year-panel director-audit-panel erosion-lab-panel planet-advisor-panel nations-panel map-measure-panel"
+                        aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-lab-panel weather-year-panel director-audit-panel erosion-lab-panel planet-advisor-panel nations-panel world-facts-panel map-measure-panel"
                         title="Temporarily put panels away without losing their state">
                   Fullscreen
                 </button>
@@ -4103,6 +4104,19 @@
                    (nations.js): renames and colours at once, new nations,
                    painted ground, removals and merges by one rebuild of the
                    peoples. -->
+              <!-- A world's records and statistics, a section at a time
+                   (world-facts.js): sortable tables, Show on map, CSV. -->
+              <aside id="world-facts-panel" data-panel="floating" class="world-facts-panel hidden world-tool-drawer"
+                     aria-label="World facts">
+                <div class="explorer-panel-head">
+                  <div><span class="eyebrow">Records and statistics</span><strong id="world-facts-title">World facts</strong></div>
+                  <button id="btn-close-world-facts" class="icon-btn" type="button" data-panel-close
+                          aria-label="Close World facts">×</button>
+                </div>
+                <div id="world-facts-body" class="world-facts-body world-drawer-body"></div>
+                <p id="world-facts-status" class="side-note world-facts-status" role="status"
+                   aria-live="polite" data-panel-status></p>
+              </aside>
               <aside id="nations-panel" data-panel="floating" class="nations-panel hidden world-tool-drawer"
                      aria-label="Nations">
                 <div class="explorer-panel-head">
@@ -4488,6 +4502,9 @@
                   <button id="btn-planet-advisor" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="planet-advisor-panel"
                           title="Could this world exist? Plates, rivers and climate cross-checked">Advisor</button>
+                  <button id="btn-world-facts" class="hud-action" type="button"
+                          aria-pressed="false" aria-controls="world-facts-panel"
+                          title="Records and statistics: peaks, rivers, climates, realms, trade">World facts</button>
                   <button id="btn-nations" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="nations-panel"
                           title="Every nation on this world: rename, recolour, add, paint its ground">Nations</button>
@@ -5356,6 +5373,7 @@
                   <li><a href="#" class="codex-nav-link" data-view="realms">Realms &amp; geopolitics</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="cultures" data-i18n="Cultures">Cultures</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="charts">World charts</a></li>
+                  <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-world-facts" data-open-world-facts>World facts</button></li>
                   <li><a href="#" class="codex-nav-link" data-view="timeline" data-i18n="History">History</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="religions">Faith questions</a></li>
                   <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-lineages">Religion &amp; language trees</button></li>
@@ -8058,6 +8076,7 @@
   <script src="climate-lab.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="weather-year.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="planet-advisor.js" defer></script>
+  <script src="world-facts.js" defer></script>
   <script src="erosion-lab.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="persistent-undo.js" defer></script>
   <script src="render-command-history.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>

@@ -80,13 +80,15 @@ STATUS = {
     "erosion-lab-panel": "erosion-status",
     # What a rename, a colour or a staged nation edit did (nations.js).
     "nations-panel": "nations-status",
+    # Measuring, or why the facts could not be read (world-facts.js).
+    "world-facts-panel": "world-facts-status",
 }
 
 FLOATING = {
     "cell-inspector", "erosion-lab-panel", "director-audit-panel",
     "climate-lab-panel", "weather-year-panel", "lore-overlay-panel",
     "lore-feature-card", "deposits-panel", "region-explorer",
-    "planet-advisor-panel", "nations-panel",
+    "planet-advisor-panel", "nations-panel", "world-facts-panel",
 }
 
 #: Dialogs outside the contract, and why.

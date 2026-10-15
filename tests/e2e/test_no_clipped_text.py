@@ -273,6 +273,17 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         page.fill("#nations-new-name", "The Long Shattered Highlands of the Western Reach")
         sweep.scan("nations-add")
 
+    def world_facts():
+        # World facts (world-facts.js): every section's tabs, headline
+        # figures, table headers and Show on map / CSV buttons.
+        sweep.world()
+        atlas_page.open_world_tool("#btn-world-facts")
+        page.locator('#world-facts-body [role="tab"]').first.wait_for(state="visible")
+        for index, section in enumerate(page.locator('#world-facts-body [role="tab"]').all()):
+            if index:
+                section.click()
+            sweep.scan(f"world-facts-{index}")
+
     def inspector():
         # The cell inspector names the place beside its actions (Pin, Report
         # this place, ×); "Freshwater lake · la…" was cut there at every size.
@@ -376,6 +387,7 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         surfaces += [
             ("palette", palette), ("deep-time", deep_time),
             ("exports", exports), ("tools", tools), ("nations", nations),
+            ("world-facts", world_facts),
             ("inspector", inspector),
             ("sculptor", sculptor),
             ("render-studio", render),

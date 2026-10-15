@@ -453,6 +453,7 @@ def test_every_tool_panel_stops_above_the_dock_and_timeline(page):
         'cell-inspector', 'lore-overlay-panel', 'lore-feature-card',
         'region-explorer', 'climate-lab-panel', 'weather-year-panel',
         'director-audit-panel', 'erosion-lab-panel', 'planet-advisor-panel',
+        'world-facts-panel',
     ]
 
     def open_tall_panel(panel_id):

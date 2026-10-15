@@ -94,6 +94,7 @@
     "GET /api/worlds/{world_id}/export/vector_zip",
     "GET /api/worlds/{world_id}/export/vtt-map",
     "GET /api/worlds/{world_id}/export/{path}",
+    "GET /api/worlds/{world_id}/facts",
     "GET /api/worlds/{world_id}/feature-selection",
     "GET /api/worlds/{world_id}/file/02_biomes.png",
     "GET /api/worlds/{world_id}/file/WORLDBOOK.md",

@@ -32,7 +32,7 @@
     // position, so each control is written once.
     const ACTIONS = Object.freeze({
       tools: Object.freeze([
-        'btn-map-measure', 'btn-lore-overlay', 'btn-climate-explain',
+        'btn-map-measure', 'btn-lore-overlay', 'btn-climate-explain', 'btn-world-facts',
         'btn-region-lens', 'btn-saved-child-maps', 'btn-turn-world', 'btn-open-voxels',
         'btn-report-map',
         'btn-director-audit', 'btn-erosion-lab',
@@ -50,9 +50,11 @@
        Each group is a column of the popover, so no group leaves a ragged
        half-row. What a tool changes is said in the line under its header.
        Peoples is the nations on the ground: every one listed, renamed,
-       recoloured, added and reshaped in one panel (nations.js). */
+       recoloured, added and reshaped in one panel (nations.js). World facts
+       reads the whole map at once, its records and statistics in tables
+       (world-facts.js), so it sits with the other readings in Inspect. */
     const TOOL_GROUPS = Object.freeze([
-      Object.freeze({ title: 'Inspect', count: 8 }),
+      Object.freeze({ title: 'Inspect', count: 9 }),
       Object.freeze({ title: 'Geography', count: 2 }),
       Object.freeze({ title: 'Peoples', count: 1 }),
       Object.freeze({ title: 'Simulation', count: 3 }),
@@ -83,6 +85,7 @@
       'erosion-lab-panel': 'tools',
       'planet-advisor-panel': 'tools',
       'nations-panel': 'tools',
+      'world-facts-panel': 'tools',
     });
     const PRIMARY_PANELS = Object.freeze(Object.keys(PANEL_TASK).filter(
       id => !['world-context-panel', 'map-measure-panel'].includes(id)));
@@ -113,6 +116,7 @@
       'planet-advisor-panel': Object.freeze({ kind: 'view' }),
       // Its waiting edits are the Sculptor's pending list.
       'nations-panel': Object.freeze({ kind: 'world' }),
+      'world-facts-panel': Object.freeze({ kind: 'view' }),
       'map-measure-panel': Object.freeze({ kind: 'view' }),
     });
     // Where each changing tool already shows its own state.

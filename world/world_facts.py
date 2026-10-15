@@ -114,6 +114,12 @@ def _round(value: Any, digits: int = 1) -> Optional[float]:
     return round(number, digits)
 
 
+def measure_token(kind: str, value: float) -> str:
+    """A measure inside a note, which the panel writes in the author's
+    units: ``{{length-m:300}}`` reads "300 m" or "984 ft"."""
+    return "{{%s:%s}}" % (kind, f"{float(value):g}")
+
+
 def _inner(name: str) -> str:
     """A name as it reads inside a phrase: "Basin of the Motuwaka"."""
     return "the " + name[4:] if name.startswith("The ") else name
@@ -368,28 +374,26 @@ def _land_section(world: _World, timing: Dict[str, float]) -> Dict[str, Any]:
                 summit_of.add(peak.cell)
             peak_counts[owner[0]] = peak_counts.get(owner[0], 0) + 1
 
+    def name_of(cell: int) -> str:
+        owner = range_of(cell)
+        if cell == highest_cell:
+            return "Highest point of the world"
+        if cell in summit_of and owner:
+            return f"Summit of {_inner(owner[1])}"
+        if owner:
+            return f"Peak of {_inner(owner[1])}"
+        return "Unnamed summit"
+
     def peak_row(peak) -> Dict[str, Any]:
         row, col = divmod(peak.cell, grid.w)
         lat, lon = grid.latlon(row, col)
         owner = range_of(peak.cell)
-        if peak.cell == highest_cell:
-            name = "Highest point of the world"
-        elif peak.cell in summit_of and owner:
-            name = f"Summit of {_inner(owner[1])}"
-        elif owner:
-            name = f"Peak of {_inner(owner[1])}"
-        else:
-            name = "Unnamed summit"
-        parent = ""
-        if peak.parent_cell is not None:
-            prow, pcol = divmod(peak.parent_cell, grid.w)
-            parent_owner = range_of(peak.parent_cell)
-            parent = (f"{_round(elevation[prow, pcol], 0):,.0f} m summit"
-                      + (f" of {parent_owner[1]}" if parent_owner else ""))
+        name = name_of(peak.cell)
         return {"name": name, "height_m": _round(peak.height_m, 0),
                 "prominence_m": _round(peak.prominence_m, 0),
                 "col_m": _round(peak.col_m, 0) if peak.col_m is not None else None,
-                "parent": parent or "None: the highest ground of its landmass",
+                "parent": (name_of(peak.parent_cell) if peak.parent_cell is not None
+                           else "None: highest of its landmass"),
                 "range": owner[1] if owner else "",
                 "realm": world.realm_at(row, col),
                 **_place(lat, lon, name)}
@@ -399,14 +403,14 @@ def _land_section(world: _World, timing: Dict[str, float]) -> Dict[str, Any]:
         column("prominence_m", "Prominence", "length-m"),
         column("col_m", "Key col", "length-m"),
         column("range", "Range"), column("realm", "Realm"),
-        column("parent", "Higher ground across the col"),
+        column("parent", "Parent summit"),
     ]
     tallest = [peak_row(peak) for peak in distinct[:PEAK_ROWS]]
     prominent = [peak_row(peak) for peak in sorted(
         distinct, key=lambda item: (-item.prominence_m, item.cell))[:PEAK_ROWS]]
     cell_km = 2.0 * math.pi * grid.radius / grid.w
-    peak_note = (f"Summits rising at least {DISTINCT_PEAK_PROMINENCE_M:,.0f} m above their key col, "
-                 f"read from the saved elevation at about {cell_km:,.0f} km a cell at the equator. "
+    peak_note = (f"Summits rising at least {measure_token('length-m', DISTINCT_PEAK_PROMINENCE_M)} above their key col, "
+                 f"read from the saved elevation at about {measure_token('distance-km', round(cell_km))} a cell at the equator. "
                  "Prominence is the summit's height above the highest col linking it to higher ground; "
                  "a landmass's highest summit is prominent by its whole height above the sea.")
 
@@ -460,10 +464,10 @@ def _land_section(world: _World, timing: Dict[str, float]) -> Dict[str, Any]:
         "key": "land", "label": "Land", "highlights": highlights,
         "tables": [
             table("tallest_peaks", "Tallest summits", peak_columns, tallest, sort="height_m",
-                  note=peak_note, empty="No summit rises 300 m above its surroundings."),
+                  note=peak_note, empty=f"No summit rises {measure_token('length-m', DISTINCT_PEAK_PROMINENCE_M)} above its surroundings."),
             table("prominent_peaks", "Most prominent summits", peak_columns, prominent,
                   sort="prominence_m", note=peak_note,
-                  empty="No summit rises 300 m above its surroundings."),
+                  empty=f"No summit rises {measure_token('length-m', DISTINCT_PEAK_PROMINENCE_M)} above its surroundings."),
             table("ranges", "Mountain ranges", [
                 column("name", "Range"), column("length_km", "Length", "distance-km"),
                 column("area_km2", "Area", "area-km2"),
@@ -472,9 +476,9 @@ def _land_section(world: _World, timing: Dict[str, float]) -> Dict[str, Any]:
                 column("peaks", "Distinct summits", "count"),
                 column("origin", "How it formed"),
             ], ranges, sort="length_km",
-                note="A range is contiguous land above 1,800 m; its length is the greatest "
+                note=f"A range is contiguous land above {measure_token('length-m', 1800)}; its length is the greatest "
                      "distance across it. Show on map goes to its highest point.",
-                empty="No land stands above 1,800 m over a wide enough area to count as a range."),
+                empty=f"No land stands above {measure_token('length-m', 1800)} over a wide enough area to count as a range."),
             table("landmasses", "Landmasses", [
                 column("name", "Landmass"), column("area_km2", "Area", "area-km2"),
                 column("share", "Share of land", "percent"),
@@ -529,8 +533,14 @@ def _lake_names(world: _World) -> Dict[int, str]:
 
 
 def _near_max(field: Optional[np.ndarray], row: int, col: int) -> Optional[float]:
+    """The field at a cell, or, where the cell itself holds none (a mouth
+    recorded on the sea cell beside the channel), the most of its eight
+    neighbours."""
     if field is None:
         return None
+    here = float(field[row, col])
+    if math.isfinite(here) and here > 0:
+        return here
     height, width = field.shape
     rows = slice(max(0, row - 1), min(height, row + 2))
     window = np.take(field[rows], [(col + d) % width for d in (-1, 0, 1)], axis=1)
@@ -631,16 +641,6 @@ def _water_section(world: _World) -> Dict[str, Any]:
     basin_rows = sorted((row for row in world.graph.get("drainage_basins") or []
                          if isinstance(row, Mapping) and isinstance(row.get("id"), int)),
                         key=lambda row: -float(row.get("area_km2") or 0.0))[:BASIN_ROWS]
-    outflow = {}
-    if basin_rows and basin_grid is not None and mean_q is not None:
-        ids = np.asarray([row["id"] for row in basin_rows], dtype=np.int64)
-        lookup = np.full(int(max(int(basin_grid.max()), int(ids.max()))) + 1, -1, dtype=np.int64)
-        lookup[ids] = np.arange(ids.size)
-        slots = lookup[np.clip(basin_grid, 0, lookup.size - 1)]
-        held = (slots >= 0) & world.land
-        top = np.zeros(ids.size)
-        np.maximum.at(top, slots[held], np.nan_to_num(mean_q[held]))
-        outflow = {int(ids[index]): float(top[index]) for index in range(ids.size)}
     for rank, row in enumerate(basin_rows, 1):
         basin_id = int(row["id"])
         terminal = row.get("terminal_kind")
@@ -653,13 +653,20 @@ def _water_section(world: _World) -> Dict[str, Any]:
         else:
             name = f"Basin {rank}"
         lat = lon = None
+        outflow = None
         if isinstance(row.get("terminal_cell"), int) and row["terminal_cell"] >= 0:
             lat, lon = grid.cell_latlon(row["terminal_cell"])
+            # The water that leaves by the outlet: the discharge where the
+            # basin ends, not its largest anywhere -- a dry lowland or a lake
+            # loses water, so a river can carry more upstream than at its mouth.
+            if mean_q is not None:
+                out_row, out_col = divmod(int(row["terminal_cell"]), grid.w)
+                outflow = _near_max(mean_q, out_row, out_col)
         basins.append({"name": name, "area_km2": _round(row.get("area_km2"), 0),
                        "share": _round(100.0 * float(row.get("area_km2") or 0.0) / world.land_km2, 2),
                        "outlet": {"ocean": "The sea", "closed_lake": f"Closed lake: {lake_label(lake_id)}",
                                   "closed_sink": "A closed hollow"}.get(str(terminal), str(terminal or "")),
-                       "outflow_m3s": _round(outflow.get(basin_id), 1),
+                       "outflow_m3s": _round(outflow, 1),
                        "river": river["name"] if river else "",
                        **_place(lat, lon, name)})
 
@@ -705,7 +712,7 @@ def _water_section(world: _World) -> Dict[str, Any]:
                 column("basin_km2", "Basin", "area-km2"),
                 column("mean_m3s", "Mean flow at mouth", "flow-m3s"),
                 column("peak_m3s", "Peak seasonal flow", "flow-m3s"),
-                column("ends", "Ends in"), column("source", "Rises at"),
+                column("ends", "Ends in"),
             ], rivers, sort="length_km",
                 note="Each river is measured from its farthest source to where it ends, through any "
                      "lake it crosses. Flows are the saved discharge at the mouth: the yearly mean, "
@@ -714,7 +721,7 @@ def _water_section(world: _World) -> Dict[str, Any]:
             table("basins", "Drainage basins", [
                 column("name", "Basin"), column("area_km2", "Area", "area-km2"),
                 column("share", "Share of land", "percent"),
-                column("outflow_m3s", "Mean flow out", "flow-m3s"),
+                column("outflow_m3s", "Mean flow at outlet", "flow-m3s"),
                 column("outlet", "Drains to"),
             ], basins, sort="area_km2",
                 note="All the land whose water leaves by one outlet. Show on map goes to the outlet.",
@@ -863,9 +870,14 @@ def _climate_section(world: _World, timing: Dict[str, float]) -> Dict[str, Any]:
     for cell, why in places.items():
         row, col = divmod(cell, grid.w)
         lat, lon = grid.latlon(row, col)
-        where = world.realm_at(row, col) or "Unclaimed land"
+        realm = world.realm_at(row, col)
+        biome = world.biome_at(row, col) or "Land"
+        # Named by its ground and its realm: most extremes are unclaimed, and
+        # "Unclaimed land" alone told one place from another by nothing.
+        where = f"{biome} in {realm}" if realm else f"{biome}, unclaimed"
         near, near_km = world.nearest_settlement(lat, lon)
-        extreme_rows.append({"where": where, "near": near, "near_km": _round(near_km, 0),
+        extreme_rows.append({"where": where, "realm": realm, "near": near,
+                             "near_km": _round(near_km, 0),
                              "why": ", ".join(sorted(why)),
                              "annual_c": at(t_ann, row, col), "warmest_c": at(t_hot, row, col),
                              "coldest_c": at(t_cold, row, col), "rain_mm": at(rain, row, col, 0),
@@ -883,16 +895,16 @@ def _climate_section(world: _World, timing: Dict[str, float]) -> Dict[str, Any]:
         "a quarter of the year. Wind is " + (wind_basis or "not saved for this world") + "."),
         empty="This world saved no climate."))
     tables.insert(1, table("extreme_places", "Extreme places", [
-        column("where", "Where"), *near_columns,
+        column("where", "Place"), near_columns[0],
         column("annual_c", "Year-round", "temperature-c"),
         column("warmest_c", "Warmest season", "temperature-c"),
         column("coldest_c", "Coldest season", "temperature-c"),
         column("rain_mm", "Rain and snow", "precipitation-mm-year"),
-        column("wind_ms", "Wind", "wind-ms"), column("biome", "Biome"),
+        column("wind_ms", "Wind", "wind-ms"),
         column("elevation_m", "Height", "length-m"), column("why", "Among the"),
     ], extreme_rows, sort="annual_c",
         note=(f"The {EXTREME_ROWS} most extreme places for each record, at least "
-              f"{EXTREME_SPACING_KM:,.0f} km apart. Sort any column to read the hottest, coldest, "
+              f"{measure_token('distance-km', EXTREME_SPACING_KM)} apart. Sort any column to read the hottest, coldest, "
               "wettest, driest or windiest first."),
         empty="This world saved no climate."))
     highlights = [
@@ -1118,8 +1130,7 @@ def _peoples_section(world: _World) -> Dict[str, Any]:
                 column("area_km2", "Area", "area-km2"), column("share", "Share of land", "percent"),
                 residents_col, density_col,
                 column("settlements", "Settlements", "count"),
-                column("provinces", "Provinces", "count"),
-                column("culture", "Culture"), column("government", "Government"),
+                column("culture", "Culture"),
             ], realms, sort="area_km2", empty="This world has no realms."),
             table("provinces", "Provinces", [
                 column("name", "Province"), column("realm", "Realm"), column("seat", "Seat"),

@@ -36,6 +36,7 @@
         'erosion-lab-panel',
         'planet-advisor-panel',
         'nations-panel',
+        'world-facts-panel',
       ]),
       bottom: Object.freeze(['map-measure-panel']),
     });
@@ -48,6 +49,7 @@
       'erosion-lab-panel': 'btn-erosion-lab',
       'planet-advisor-panel': 'btn-planet-advisor',
       'nations-panel': 'btn-nations',
+      'world-facts-panel': 'btn-world-facts',
     });
     const RESTORABLE_RIGHT_PANELS = new Set([
       MAP_LIBRARY_ID, 'editor-toolbar', 'render-studio',

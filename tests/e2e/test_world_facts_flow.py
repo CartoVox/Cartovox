@@ -1,0 +1,140 @@
+"""World facts: a world's records and statistics, read on its map.
+
+An author opens the panel from the dock's Tools, the Planet card and the
+Compendium; reads a section at a time; sorts a table by any column; sends a
+row to the map; takes a table away as CSV in their own units and the whole
+read as JSON. Nothing the panel does writes to the world.
+"""
+import hashlib
+import json
+
+import pytest
+from playwright.sync_api import expect
+
+pytestmark = pytest.mark.e2e
+
+
+def _digest(folder):
+    return {name: hashlib.sha256((folder / name).read_bytes()).hexdigest()
+            for name in ('world_data.npz', 'world_summary.json', 'world_lore.json')}
+
+
+def _settled(page, folder):
+    """The saved files once nothing has changed them for two seconds."""
+    seen = _digest(folder)
+    for _ in range(20):
+        page.wait_for_timeout(2000)
+        now = _digest(folder)
+        if now == seen:
+            return now
+        seen = now
+    return seen
+
+
+def _sorted_by(table):
+    """The table's sort, as its picker states it (`key:up` or `key:down`)."""
+    return table.locator('[data-facts-sort-picker]')
+
+
+def _sort(table, heading, choice):
+    """Sort the way an author can at this width: by the column heading, or,
+    where a narrow drawer lays the rows out as cards, by the picker."""
+    if 'is-stacked' in (table.get_attribute('class') or ''):
+        table.locator('[data-facts-sort-picker]').select_option(choice)
+        return
+    header = table.locator('th', has_text=heading)
+    header.locator('button').click()
+    expect(header).to_have_attribute(
+        'aria-sort', 'descending' if choice.endswith(':down') else 'ascending')
+
+
+def _section(page, label):
+    page.locator('#world-facts-body [role="tab"]', has_text=label).click()
+    expect(page.locator('#world-facts-body [role="tab"][aria-selected="true"]')).to_have_text(label)
+
+
+def test_world_facts_read_sort_locate_and_download(atlas_page):
+    page = atlas_page.page
+    folder = atlas_page.server.world_dir
+    atlas_page.open_fixture_world()
+    # The first open completes the world's political documents; what the
+    # panel does after that must write nothing.
+    before = _settled(page, folder)
+    atlas_page.open_world_tool('#btn-world-facts')
+    panel = page.locator('#world-facts-panel')
+    expect(panel).to_be_visible()
+    expect(page.locator('#btn-world-facts')).to_have_attribute('aria-pressed', 'true')
+    tabs = page.locator('#world-facts-body [role="tab"]')
+    expect(tabs).to_have_count(5, timeout=30000)
+    assert tabs.all_inner_texts() == ['Land', 'Water', 'Climate', 'Peoples', 'Economy']
+
+    # Land: the fixture's ridge is its one summit, prominent by its height.
+    tallest = page.locator('[data-facts-table="tallest_peaks"]')
+    expect(tallest.locator('tbody tr')).to_have_count(1)
+    expect(tallest.locator('tbody tr').first).to_contain_text('1')
+    expect(_sorted_by(tallest)).to_have_value('height_m:down')
+
+    # Peoples: both realms, sortable by name, each one a click from the map.
+    _section(page, 'Peoples')
+    realms = page.locator('[data-facts-table="realms"]')
+    expect(realms.locator('tbody tr')).to_have_count(2)
+    expect(realms.locator('tbody tr').first.locator('td').first).to_have_text('Westreach')
+    _sort(realms, 'Realm', 'name:up')
+    expect(_sorted_by(realms)).to_have_value('name:up')
+    expect(realms.locator('tbody tr').first.locator('td').first).to_have_text('Eastmark')
+    _sort(realms, 'Realm', 'name:down')
+    expect(realms.locator('tbody tr').first.locator('td').first).to_have_text('Westreach')
+    # What the model does not compute is said, not shown as a number.
+    expect(page.locator('#world-facts-section')).to_contain_text('Settlement populations are not modelled')
+    realms.get_by_role('button', name='Show Westreach on the map').click()
+    expect(page.locator('.map-focus-marker')).to_have_count(1)
+    expect(panel).to_be_visible()
+
+    # A table as CSV, in the author's units; the read as JSON, metric.
+    with page.expect_download() as event:
+        realms.get_by_role('button', name='Download Realms as CSV').click()
+    download = event.value
+    assert download.suggested_filename.endswith('Realms.csv')
+    lines = open(download.path(), encoding='utf-8').read().splitlines()
+    assert lines[0].startswith('Realm,Capital,Area (km²),Share of land (%)')
+    assert lines[0].endswith('Latitude,Longitude')
+    assert len(lines) == 3
+    with page.expect_download() as event:
+        page.get_by_role('button', name='Download every World facts table as JSON').click()
+    payload = json.loads(open(event.value.path(), encoding='utf-8').read())
+    assert [section['key'] for section in payload['sections']] == [
+        'land', 'water', 'climate', 'peoples', 'economy']
+
+    # Imperial units redraw the tables and the CSV in feet and square miles.
+    page.evaluate("""() => {
+      document.documentElement.setAttribute('data-unit-system', 'imperial');
+      window.dispatchEvent(new CustomEvent('atlas:preferences-changed',
+        { detail: { preferences: { appearance: { units: 'imperial' } } } }));
+    }""")
+    _section(page, 'Land')
+    # A table names its unit once, in the heading; its cells are figures.
+    expect(tallest.locator('th', has_text='Height')).to_contain_text('ft')
+    expect(tallest.locator('tbody tr').first.locator('td').nth(1)).to_have_text('5 741')
+    with page.expect_download() as event:
+        tallest.get_by_role('button', name='Download Tallest summits as CSV').click()
+    header_line = open(event.value.path(), encoding='utf-8').read().splitlines()[0]
+    assert 'Height (ft)' in header_line
+
+    page.locator('#btn-close-world-facts').click()
+    expect(panel).to_be_hidden()
+    expect(page.locator('#btn-world-facts')).to_have_attribute('aria-pressed', 'false')
+    assert _digest(folder) == before
+
+
+def test_world_facts_open_from_the_compendium(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'dossier')
+    door = page.locator('#btn-open-world-facts')
+    group = door.locator('xpath=ancestor::details[1]')
+    if group.count() and group.get_attribute('open') is None:
+        group.locator(':scope > summary').click()
+    door.click()
+    expect(page.locator('#world-facts-panel')).to_be_visible(timeout=30000)
+    expect(page.locator('#world-facts-body [role="tab"]')).to_have_count(5, timeout=30000)
+    expect(page.locator('#tab-studio')).to_be_visible()
