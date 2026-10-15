@@ -460,6 +460,7 @@
           if (!currentWorld(version, planVersion, worldId)) return;
           recipes?.setLabelCatalog?.(plan.label_editor);
           recipes?.setLandmarkCatalog?.(plan.landmark_editor);
+          recipes?.setDivisionCatalog?.(plan.division_editor);
           recipes?.setCaptionExtents?.(plan.caption_extents);
           if (honesty) honesty.textContent = plan.honesty.statement;
           if (estimate) {

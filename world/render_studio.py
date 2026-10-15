@@ -892,6 +892,15 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         "appearance": appearance,
         "label_editor": label_editor,
         "landmark_editor": [] if local_only else [{"id": str(r["id"]), "name": r.get("name", r["id"]), "category": r["category"]} for r in cartography.lore_records(source, "landmarks")],
+        # The saved described regions and political divisions an author can
+        # tint one at a time, from the same list the fill renderer draws from
+        # (`cartography.division_entries`). Without a world there is nothing
+        # saved to choose, so the picker is empty rather than wrong.
+        "division_editor": [] if (local_only or source is None) else [
+            {"id": region["id"], "name": region["name"], "level": region.get("level")}
+            for region in cartography.described_region_entries(
+                getattr(source, "world_dir", None) or "")
+            + cartography.division_entries(getattr(source, "world_dir", None) or "")],
         "caption_notes": map_lettering.notes(appearance,width,height) if "captions" in chosen else [],
         "caption_extents": map_lettering.extents(appearance, width, height),
         "resolution": {"width": width, "height": height},
