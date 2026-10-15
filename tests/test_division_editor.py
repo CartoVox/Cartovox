@@ -136,3 +136,23 @@ def test_the_ids_the_picker_offers_survive_the_real_browser_validator(tmp_path):
         capture_output=True, text=True)
     assert out.returncode == 0, f"the browser refused an offered id: {out.stderr}"
     assert json.loads(out.stdout) == len(ids)
+
+
+def test_listing_stale_divisions_does_not_hide_them_from_later_readers(tmp_path):
+    """An unsolved listing that finds the saved divisions stale is not
+    remembered as the answer: the next ordinary reader still divides."""
+    import numpy as np
+    from world import divisions
+
+    path = _divided_world(tmp_path)
+    assert divisions.named_rows(str(path)), "the fixture was not divided deeper"
+    # The ground moves (a sculpt or Edit map save rewrites the archive), so the
+    # saved counties are stale until something solves them again.
+    archive = path / "world_data.npz"
+    with np.load(archive, allow_pickle=False) as data:
+        arrays = {key: np.asarray(data[key]) for key in data.files}
+    arrays["elevation"] = arrays["elevation"] + np.float32(1.0)
+    np.savez_compressed(archive, **arrays)
+    listed = cartography.division_entries(str(path))
+    assert {entry["level"] for entry in listed} == {1}, "a stale county was offered"
+    assert divisions.named_rows(str(path)), "the listing hid the counties from the next reader"

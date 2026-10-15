@@ -776,7 +776,10 @@ def current(world_dir: str, *, solve: bool = True) -> Optional[Dict[str, Any]]:
         result = {"depth": geometry.get("depth"), "size": geometry.get("size"),
                   "shape": geometry.get("shape"), "levels": levels,
                   "by_id": {row_id: row for row_id, row in named.items()}}
-    _CURRENT[root] = (input_stamp(root, watched), result)
+    # An unsolved read that found nothing current is not the answer for these
+    # files: remembered, it would be every later reader's, solving or not.
+    if solve or result is not None:
+        _CURRENT[root] = (input_stamp(root, watched), result)
     return result
 
 
