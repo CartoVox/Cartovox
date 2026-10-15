@@ -352,3 +352,18 @@ def test_scientific_change_protocol_requires_every_evidence_decision():
         "model-version decision", "rollback plan",
     ):
         assert requirement in protocol
+
+
+def test_fixed_light_fields_have_a_contract_and_bounds(tmp_path):
+    fields = _valid_legacy_fields()
+    fields.update(illumination_model_version=np.array([1], dtype=np.int16),
+                  illumination_fixed=np.array([1], dtype=np.uint8),
+                  substellar_lat_deg=np.array([12.5], dtype=np.float32),
+                  substellar_lon_deg=np.array([-40.0], dtype=np.float32))
+    np.savez(tmp_path / "world_data.npz", **fields)
+    report = validate_saved_archive(tmp_path / "world_data.npz")
+    unknown = [row for row in report["checks"] if row["id"] == "archive.unknown_fields"]
+    assert report["passed"] and not unknown, unknown
+    fields["substellar_lat_deg"] = np.array([95.0], dtype=np.float32)
+    np.savez(tmp_path / "world_data.npz", **fields)
+    assert not validate_saved_archive(tmp_path / "world_data.npz")["passed"]

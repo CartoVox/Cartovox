@@ -225,6 +225,11 @@ SCALAR_FIELDS = {
     "snow_model_version": ((), "version", "integer"),
     "moisture_provenance_schema": ((1,), "version", "integer"),
     "ridge_skeleton_schema": ((1,), "version", "integer"),
+    # Saved only by a fixed-light build (orbit.saved_illumination reads them).
+    "illumination_model_version": ((1,), "version", "integer"),
+    "illumination_fixed": ((1,), "flag", "integer"),
+    "substellar_lat_deg": ((1,), "degrees", "real"),
+    "substellar_lon_deg": ((1,), "degrees", "real"),
     "orbital_obliquity_deg": ((1,), "degrees", "real"),
     "orbital_eccentricity": ((1,), "fraction", "real"),
     "orbital_precession_deg": ((1,), "degrees", "real"),

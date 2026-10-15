@@ -418,6 +418,12 @@ def validate_archive_fields(archive: Mapping[str, Any]) -> dict[str, Any]:
                             2 if name == "moisture_provenance_schema" else 1)
         elif name == "seasonal_frame_version":
             contract.update(minimum=1, maximum=2)
+        elif name in ("illumination_model_version", "illumination_fixed"):
+            contract.update(minimum=1, maximum=1)
+        elif name == "substellar_lat_deg":
+            contract.update(minimum=-90.0, maximum=90.0)
+        elif name == "substellar_lon_deg":
+            contract.update(minimum=-180.0, maximum=180.0)
         elif name in bounds:
             contract["minimum"], contract["maximum"] = bounds[name]
         elif contract["units"] in ("fraction", "0 to 1"):
