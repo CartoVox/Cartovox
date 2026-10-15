@@ -28,7 +28,10 @@
       ? '—' : `${measurement}${suffix}`;
   }
 
-  const GROUP_SEPARATOR = '\u202f';
+  // A no-break space, not U+202F: none of the bundled interface faces draw
+  // U+202F, so it came from a fallback font and DM Mono columns lost their
+  // fixed width. Every bundled face has U+00A0; DM Mono draws it a digit wide.
+  const GROUP_SEPARATOR = '\u00a0';
 
   // Presentation only: replace Intl's grouping parts, never decimal marks,
   // signs, unit text or scientific exponents. Raw value() stays suitable for

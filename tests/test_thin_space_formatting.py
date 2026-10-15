@@ -17,6 +17,22 @@ def _run(script):
     return json.loads(result.stdout)
 
 
+def test_the_group_separator_is_drawn_by_every_bundled_interface_face():
+    # A separator missing from a face comes from a fallback font, and in a
+    # DM Mono column that breaks the fixed width the figures line up on.
+    from fontTools.ttLib import TTFont
+    separator = _run("console.log(JSON.stringify(f.number(1234,{},'en-US')))")[1]
+    fonts = sorted((ROOT / 'web/vendor/fonts').glob('*.ttf'))
+    faces = [path for path in fonts if path.name.split('-')[0] in ('Archivo', 'DMMono', 'Newsreader')]
+    assert len(faces) >= 5
+    for path in faces:
+        font = TTFont(str(path))
+        assert ord(separator) in font.getBestCmap(), path.name
+        if path.name.startswith('DMMono'):
+            widths, cmap = font['hmtx'].metrics, font.getBestCmap()
+            assert widths[cmap[ord(separator)]][0] == widths[cmap[ord('0')]][0]
+
+
 def test_display_groups_only_numbers_without_touching_identity_strings_or_precision():
     result = _run("""
       const data={seed:123456789,population:1234567,area:12345.6789,elevation:-12345.625};
@@ -33,9 +49,9 @@ def test_display_groups_only_numbers_without_touching_identity_strings_or_precis
       }));
     """)
     assert result == {
-        'population':'1\u202f234\u202f567', 'area':'12\u202f345.679 km²',
-        'negative':'-12\u202f345.63 m', 'four':'1\u202f000', 'small':'999',
-        'zero':'12\u202f345.00', 'trimmed':'12\u202f345', 'signedZero':'-0.00',
+        'population':'1\u00a0234\u00a0567', 'area':'12\u00a0345.679 km²',
+        'negative':'-12\u00a0345.63 m', 'four':'1\u00a0000', 'small':'999',
+        'zero':'12\u00a0345.00', 'trimmed':'12\u00a0345', 'signedZero':'-0.00',
         'scientific':'1e+21', 'raw':['123456789','r00012345','12345 prose','1.2e+24'],
         'missing':['—']*9, 'unchanged':True,
     }
@@ -53,8 +69,8 @@ def test_locale_decimal_marks_and_signs_are_not_misread_as_grouping():
         tiny:f.number(.000125,{maximumFractionDigits:6},'en-US'),
       }));
     """)
-    assert result == {'en':'-12\u202f345.50','de':'-12\u202f345,50','fr':'-12\u202f345,50',
-        'pl':'-12\u202f345,50','polishFour':'1\u202f000','ungrouped':'12345,50','exponent':'1,23E6','tiny':'0.000125'}
+    assert result == {'en':'-12\u00a0345.50','de':'-12\u00a0345,50','fr':'-12\u00a0345,50',
+        'pl':'-12\u00a0345,50','polishFour':'1\u00a0000','ungrouped':'12345,50','exponent':'1,23E6','tiny':'0.000125'}
 
 
 def test_unit_conversion_ranges_and_missing_data_keep_numeric_contract():
@@ -68,11 +84,11 @@ def test_unit_conversion_ranges_and_missing_data_keep_numeric_contract():
         missing:u.range('length-m',[null,12345]),converted:u.convert('length-m',12345.625,'imperial'),
         unchanged:JSON.stringify(inputs)===before}));
     """)
-    assert result['metric'] == '12\u202f345.63–-12\u202f345.63 m'
-    assert result['imperial'] == '40\u202f504.02 ft'
-    assert result['localized'] == '12\u202f345,63 km²'
+    assert result['metric'] == '12\u00a0345.63–-12\u00a0345.63 m'
+    assert result['imperial'] == '40\u00a0504.02 ft'
+    assert result['localized'] == '12\u00a0345,63 km²'
     assert result['plain'] == '12345.63'
-    assert result['signed'] == '+12\u202f345.63 m'
+    assert result['signed'] == '+12\u00a0345.63 m'
     assert result['missing'] == '—'
     assert result['converted'] == pytest.approx(40504.019028871385)
     assert result['unchanged']
@@ -86,8 +102,8 @@ def test_application_unknown_metric_unit_uses_same_policy_and_missing_semantics(
         missing:app.displayMetricUnit(null,'hPa'),rawSeed:app.num(123456789),
         rounded:app.rounded(12345.6,1),unit:app.displayUnit('length-m',-12345.625,2)}));
     """)
-    assert result == {'unknown':'+12\u202f345,63 hPa','missing':'—','rawSeed':'123456789',
-        'rounded':'12\u202f345.6','unit':'-12\u202f345.63 m'}
+    assert result == {'unknown':'+12\u00a0345,63 hPa','missing':'—','rawSeed':'123456789',
+        'rounded':'12\u00a0345.6','unit':'-12\u00a0345.63 m'}
 
 
 def test_units_browser_loading_before_formatting_resolves_at_call_boundary():
@@ -97,7 +113,7 @@ def test_units_browser_loading_before_formatting_resolves_at_call_boundary():
       vm.runInContext(fs.readFileSync('./web/formatting.js','utf8'),context);
       console.log(JSON.stringify(context.AtlasUnits.format('length-m',12345,{digits:0})));
     """)
-    assert result == '12\u202f345 m'
+    assert result == '12\u00a0345 m'
 
 
 def test_lands_measurements_keep_missing_distinct_and_units_do_not_format_bad_types():
@@ -109,5 +125,5 @@ def test_lands_measurements_keep_missing_distinct_and_units_do_not_format_bad_ty
         fixed:[null,'',true,{},'   ','unknown'].map(v=>f.fixed(v,2)),
         rounded:[null,'',true,{},'   ','unknown'].map(v=>f.rounded(v,2))}));
     """)
-    assert result == {'lands':'12\u202f345.63','missing':[None]*6,'units':['—']*4,
+    assert result == {'lands':'12\u00a0345.63','missing':[None]*6,'units':['—']*4,
         'fixed':['—']*6,'rounded':['—']*6}

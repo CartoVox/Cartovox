@@ -297,7 +297,7 @@ def test_released_names_offer_one_click_targets_and_confirm_a_replacement():
     markdown = result["markdown"]
     assert "1 of your names has no place" in markdown
     assert "Give back to Millbrook" in markdown
-    assert "Give to Ashford" in markdown and "1\u202f234 km away" in markdown
+    assert "Give to Ashford" in markdown and "1\u00a0234 km away" in markdown
     assert "Given back: Ashford carries this name now." in markdown
     assert {"uiAction": "restore-name", "entityId": "cities:t4",
             "nameSuggestion": "Eldmere"} in result["actions"]
