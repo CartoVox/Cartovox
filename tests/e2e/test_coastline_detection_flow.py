@@ -35,8 +35,11 @@ def test_detected_drawing_can_generate_directly_from_visible_review_actions(atla
     }""")
     build = page.locator("#create-step-own-build")
     assert build.get_attribute("aria-disabled") == "true"
-    # Confirming is the review's answer: Build, where Generate is.
+    # Confirming is the coastline's answer: the next page, On the planet;
+    # Build, where Generate is, is one click on from any page after it.
     page.locator("[data-confirm-import]").click()
+    page.locator('#create-steps [data-create-step="placement"][data-step-state="current"]').wait_for()
+    page.locator("[data-import-continue]").click()
     page.locator("#create-stage-build").wait_for(state="visible")
     assert page.locator("#btn-generate-full").is_enabled()
     atlas_page.open_create_step("review")
@@ -50,6 +53,8 @@ def test_detected_drawing_can_generate_directly_from_visible_review_actions(atla
     with page.expect_response("**/api/import-workshop/inspect"):
         page.locator("[data-import-relief]").select_option("land-water")
     page.wait_for_function("state.terrainImportUpload.interpretation?.kind === 'land-water'")
+    # Where the map sits on the planet is its own page.
+    atlas_page.open_create_step("placement")
     with page.expect_response("**/api/import-workshop/inspect"):
         page.locator("[data-import-fill]").select_option("ocean")
     page.wait_for_function("state.terrainImportUpload.interpretation?.completion_fill === 'ocean'")
@@ -61,7 +66,12 @@ def test_detected_drawing_can_generate_directly_from_visible_review_actions(atla
     assert scaled.value.json()["placement"]["imported_land_fraction"] < 0.01
     page.wait_for_function("state.terrainImportUpload.interpretation?.coverage_fraction === 0.15")
     assert "% of the planet" in page.locator("[data-import-world-share]").inner_text()
+    # Placing it left the coastline alone, but the relief changed it, so it
+    # waits for a fresh confirmation -- on its own page.
+    assert build.get_attribute("aria-disabled") == "true"
+    atlas_page.open_create_step("review")
     page.locator("[data-confirm-import]").click()
+    page.locator("[data-import-continue]").click()
     page.locator("#create-stage-build").wait_for(state="visible")
     atlas_page.open_create_step("review")
     original = page.evaluate("state.terrainImportUpload.data_url")

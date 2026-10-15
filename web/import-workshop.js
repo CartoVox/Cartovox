@@ -1476,6 +1476,10 @@
                 ? 'Your map within the world · purple: land CartoVox will generate around it'
                 : 'Your map within the world · ocean all around it')
               : 'Your map as the whole planet · left and right edges meet, top and bottom are the poles'}</figcaption></figure>
+          </div>
+          <div class="import-controls" role="region" aria-label="Placement options" tabindex="0">
+          <!-- Where the map stands now, before what changes it. -->
+          <div class="import-placement-facts">
             ${data.placement ? `<p class="import-placement-summary" data-import-world-share>
               Imported land: <strong>${(data.placement.imported_land_fraction * 100).toFixed(2)}% of the planet</strong>.
               ${cleanup.complete_world && cleanup.completion_fill === 'generated'
@@ -1484,8 +1488,9 @@
                 ? `${Math.round(data.placement.ocean_trim.water_removed * 100)}% of your sheet's water was trimmed.`
                 : ''}
             </p>` : ''}
+            ${Number(data.world_extent?.aspect?.ratio) > 0 ? `<p class="import-placement-summary">Your sheet is ${
+              Number(data.world_extent.aspect.ratio).toFixed(2)} : 1; a whole planet is drawn 2 : 1.</p>` : ''}
           </div>
-          <div class="import-controls" role="region" aria-label="Placement options" tabindex="0">
           <fieldset class="import-world-extent" data-import-extent-field>
             <legend>What does this map show?</legend>
             <label class="import-extent-choice ${cleanup.complete_world ? 'is-selected' : ''}">

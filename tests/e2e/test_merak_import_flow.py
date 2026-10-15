@@ -30,6 +30,8 @@ def test_merak_review_build_and_saved_source_keep_named_geometry(atlas_page):
     field.locator('.import-outcome-choice',has_text='Keep my land and heights as they are').click()
     page.wait_for_function("state.terrainImportUpload.interpretation.outcome === 'as_supplied'")
     page.locator('[data-confirm-import]').click()
+    # Confirming opens On the planet; Build is one click on from there.
+    page.locator('[data-import-continue]').click()
     page.locator('#create-stage-build').wait_for(state='visible')
     # Use a real Sketch world, through the ordinary generation action.
     page.evaluate("""() => {

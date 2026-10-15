@@ -24,6 +24,8 @@ def test_boundary_or_colour_guide_is_previewed_errors_block_confirmation_and_for
         page.locator('#terrain-heightfield-file').set_input_files({
             'name': 'coast.png', 'mimeType': 'image/png', 'buffer': coast()[1]})
     page.wait_for_function("document.querySelector('#import-workshop')?.getAttribute('aria-busy') !== 'true'")
+    # Guide layers have a page of their own.
+    page.locator('#create-step-guides').click()
     with page.expect_file_chooser() as chooser:
         page.locator('[data-import-guide-choose="height"]').click()
     with page.expect_response('**/api/import-workshop/inspect', timeout=90000):
@@ -59,7 +61,9 @@ def test_boundary_or_colour_guide_is_previewed_errors_block_confirmation_and_for
     assert 'height' in report['guides']['layers']
     assert report['guides']['layers']['tectonic']['format'] == 'plate-colors'
     assert page.locator('[data-confirm-import]').is_enabled()
+    page.locator('#create-step-review').click()
     page.locator('[data-confirm-import]').click()
+    page.locator('[data-import-continue]').click()
     page.locator('#create-stage-build').wait_for(state='visible')
     assert page.evaluate('state.terrainImportUpload.interpretation.confirmed')
     assert page.evaluate('state.terrainImportUpload.guides.tectonic.format') == 'plate-colors'

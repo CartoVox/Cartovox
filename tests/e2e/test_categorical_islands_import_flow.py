@@ -51,6 +51,8 @@ def test_categorical_islands_are_reviewed_confirmed_and_prepared(atlas_page, tmp
     page.screenshot(path=str(shots / f"categorical-review-{atlas_page.viewport['name']}.png"))
 
     page.locator("[data-confirm-import]").click()
+    # Confirming opens On the planet; Build is one click on from there.
+    page.locator("[data-import-continue]").click()
     expect(page.locator("#create-stage-build")).to_be_visible()
     page.route("**/api/generate", lambda route: route.fulfill(
         json={"world_id": "categorical-islands-browser"}))

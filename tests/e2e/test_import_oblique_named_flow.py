@@ -41,6 +41,8 @@ def test_named_oblique_review_and_confirm(atlas_page,viewport,filename):
                       review_text=panel.inner_text())
         page.screenshot(path=str(directory/f'{filename}-{viewport["name"]}.png'))
     confirm.click()
+    # Confirming opens On the planet; Build is one click on from there.
+    page.locator('[data-import-continue]').click()
     expect(page.locator('#create-stage-build')).to_be_visible()
     assert page.evaluate('state.terrainImportUpload.interpretation.confirmed') is True
     if evidence_root:

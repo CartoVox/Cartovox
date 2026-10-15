@@ -85,6 +85,8 @@ def test_pencil_notebook_photo_reads_swaps_an_island_and_continues(atlas_page, t
     # Tracing by hand is still there for anything a swap cannot fix.
     assert page.locator('[data-import-trace]').first.is_visible()
     page.locator('[data-confirm-import]').click()
+    # Confirming opens On the planet; Build is one click on from there.
+    page.locator('[data-import-continue]').click()
     # The confirmed coastline opens Build, where the world is generated.
     page.locator('#create-stage-build').wait_for(state='visible')
     assert page.locator('#btn-generate-full').is_enabled()

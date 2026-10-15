@@ -261,14 +261,18 @@ class AtlasBrowserPage:
         self.page.locator(f"#tab-{tab_id}.active").wait_for(state="visible")
 
     #: Create shows one step's stage at a time (Delta V5): the stage each
-    #: step bar button opens. Import/Draw's first two steps share a stage:
-    #: step 1 shows the two doors, step 2 the map review.
+    #: step bar button opens. Import/Draw's steps before Build share a stage:
+    #: step 1 shows the two doors, steps 2-5 the map review's pages (its
+    #: coastline, the planet, guide layers, details).
     CREATE_STAGES = {
         "describe": "#create-stage-describe",
         "candidates": "#tab-explorer .candidate-stage",
         "build": "#create-stage-build",
         "map": "#create-doors .create-doors-cards",
-        "review": "#create-doors > #import-workshop",
+        "review": '#import-workshop .import-page[data-import-page="review"]',
+        "placement": '#import-workshop .import-page[data-import-page="placement"]',
+        "guides": '#import-workshop .import-page[data-import-page="guides"]',
+        "details": '#import-workshop .import-page[data-import-page="details"]',
         "own-build": "#create-stage-build",
     }
 

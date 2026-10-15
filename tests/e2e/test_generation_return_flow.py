@@ -22,6 +22,8 @@ def test_build_footer_returns_to_the_same_generation_without_library(
         atlas_page.open_workspace("create", "explorer")
         _attach_relief(page)
         page.locator("[data-confirm-import]").click()
+        # Confirming opens On the planet; Build is one click on from there.
+        page.locator("[data-import-continue]").click()
     else:
         _describe(atlas_page)
         page.locator("#create-step-build").click()

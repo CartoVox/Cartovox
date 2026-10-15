@@ -93,6 +93,8 @@ def test_drawn_regions_keep_their_borders_names_capitals_and_plates(atlas_page):
     page.locator("#world-canvas-apply").click()
     page.locator("[data-confirm-import]").wait_for()
     page.locator("[data-confirm-import]").click()
+    # Confirming opens On the planet; Build is one click on from there.
+    page.locator("[data-import-continue]").click()
 
     # Sketch, the atlas left for later, and plates that follow my regions.
     # Confirming opens Build: what to make, then Generate.

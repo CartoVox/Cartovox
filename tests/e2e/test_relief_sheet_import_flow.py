@@ -32,5 +32,7 @@ def test_cropped_relief_is_not_offered_as_a_sheet_of_paper(atlas_page, tmp_path)
     shots.mkdir(parents=True, exist_ok=True)
     page.screenshot(path=str(shots / "cropped-relief-workshop.png"))
     page.locator("[data-confirm-import]").click()
+    # Confirming opens On the planet; Build is one click on from there.
+    page.locator("[data-import-continue]").click()
     page.locator("#create-stage-build").wait_for(state="visible")
     assert page.locator("#btn-generate-full").is_enabled()

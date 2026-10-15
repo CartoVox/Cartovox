@@ -52,6 +52,9 @@ def test_names_are_read_reviewed_and_handed_to_generation(atlas_page, tmp_path):
         page.locator('#terrain-heightfield-file').set_input_files({
             'name': 'aldmere.png', 'mimeType': 'image/png', 'buffer': _png(image)})
     offered = pending.value.json()['label_reading']
+    # The names written on the map are one of its details: their own page.
+    page.wait_for_function("document.querySelector('#import-workshop')?.getAttribute('aria-busy') !== 'true'")
+    atlas_page.open_create_step("details")
     section = page.locator('[data-import-names]')
     if not offered['available']:
         assert 'not available on this computer' in section.inner_text()

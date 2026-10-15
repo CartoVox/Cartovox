@@ -33,6 +33,8 @@ def test_the_author_chooses_to_keep_their_heights_and_the_choice_travels(atlas_p
     page.locator("#terrain-heightfield-file").set_input_files(_heightmap(tmp_path / "heights.png"))
     page.locator("[data-confirm-import]").wait_for(timeout=30_000)
 
+    # What the author wants from the map is asked on its Details page.
+    atlas_page.open_create_step("details")
     field = page.locator("[data-import-outcome-field]")
     field.scroll_into_view_if_needed()
     assert field.locator("legend").inner_text() == "What do you want from this map?"
@@ -44,10 +46,13 @@ def test_the_author_chooses_to_keep_their_heights_and_the_choice_travels(atlas_p
     assert "project file" in field.locator(".import-outcome-choice.is-unavailable").inner_text()
     assert page.evaluate("state.terrainImportUpload.interpretation.outcome") == "reconstruct"
 
-    page.locator("[data-confirm-import]").click()
-    # Confirming opens Build; the review and its answers are a step back.
-    page.locator("#create-stage-build").wait_for(state="visible")
     atlas_page.open_create_step("review")
+    page.locator("[data-confirm-import]").click()
+    # Confirming opens the next page and Build is one click on; the details
+    # and their answers are a step back.
+    page.locator("[data-import-continue]").click()
+    page.locator("#create-stage-build").wait_for(state="visible")
+    atlas_page.open_create_step("details")
     field.locator(".import-outcome-choice", has_text="Keep my land and heights as they are").click()
     page.wait_for_function(
         "() => state.terrainImportUpload.interpretation.outcome === 'as_supplied'")

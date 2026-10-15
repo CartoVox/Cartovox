@@ -126,6 +126,8 @@ def test_import_review_can_replace_map_and_reselect_same_file(atlas_page):
     page.locator('#import-viewer-close').click()
     page.wait_for_function('state.terrainImportUpload.interpretation !== null')
     page.locator('[data-confirm-import]').click()
+    # Confirming opens On the planet; Build is one click on from there.
+    page.locator('[data-import-continue]').click()
     # A confirmed coastline opens Build; Build is how "ready" reads now.
     build = page.locator('#create-step-own-build')
     page.locator('#create-stage-build').wait_for(state='visible')
@@ -148,6 +150,8 @@ def test_import_review_can_replace_map_and_reselect_same_file(atlas_page):
     assert build.get_attribute('aria-disabled') == 'true'
     assert page.evaluate('state.terrainImportTrace === null && state.terrainImportOriginal === null')
     page.locator('[data-confirm-import]').click()
+    # Confirming opens On the planet; Build is one click on from there.
+    page.locator('[data-import-continue]').click()
     page.locator('#create-stage-build').wait_for(state='visible')
     atlas_page.open_create_step('review')
 

@@ -70,6 +70,8 @@ def test_a_road_drawn_on_the_canvas_is_a_road_of_the_world(atlas_page):
     page.locator("#world-canvas-apply").click()
     page.locator("[data-confirm-import]").wait_for()
     page.locator("[data-confirm-import]").click()
+    # Confirming opens On the planet; Build is one click on from there.
+    page.locator("[data-import-continue]").click()
     # Confirming opens Build: what to make, then Generate.
     page.locator("#create-stage-build").wait_for(state="visible")
     page.locator(".create-make-option:has(#create-make-sketch)").click()

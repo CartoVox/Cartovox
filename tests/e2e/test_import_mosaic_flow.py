@@ -239,4 +239,6 @@ def test_photographed_paper_sheets_are_read_sheet_by_sheet_and_can_be_traced(
         "document.querySelector('#import-workshop')?.getAttribute('aria-busy') !== 'true'")
     expect(panel).to_contain_text("Hand-traced coastline in use")
     panel.locator("[data-confirm-import]").click()
+    # Confirming opens On the planet; Build is one click on from there.
+    page.locator("[data-import-continue]").click()
     page.locator("#create-stage-build").wait_for(state="visible")

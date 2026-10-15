@@ -3726,26 +3726,34 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 /* Page 2: the placement takes the whole main area, as large as the column
    allows with its caption and the share of the planet still in view. */
 :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-placement-visuals {
-  display: flex;
-  flex-direction: column;
+  container-type: size;
 }
 
 :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-placement-figure {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
   margin: 0;
 }
 
+/* As wide as the column, or as tall as it with the caption beneath. */
 :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-placement-figure img {
-  flex: 1 1 auto;
   display: block;
-  width: 100%;
-  min-height: 160px;
+  width: min(100cqw, calc((100cqh - 40px) * 2));
+  height: auto;
+  aspect-ratio: 2 / 1;
   object-fit: contain;
-  object-position: left top;
+  background: var(--bg-sunken);
   cursor: zoom-in;
+}
+
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-placement-facts {
+  display: grid;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+}
+
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-placement-facts .import-placement-summary {
+  margin: 0;
+  color: var(--ink-2);
+  font: 400 var(--text-sm)/1.45 var(--sans);
 }
 
 :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-placement-figure figcaption {
@@ -3754,11 +3762,6 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   font: 400 var(--text-xs)/1.4 var(--sans);
 }
 
-:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-placement-visuals .import-placement-summary {
-  margin: 10px 0 0;
-  color: var(--ink-2);
-  font: 400 var(--text-sm)/1.45 var(--sans);
-}
 
 /* Page 3: a card per guide. The picture of how it was read on the left,
    what it changes, what was read and how it is read on the right. */
@@ -4185,14 +4188,27 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* An empty frame says nothing a phone has room for. */
+  :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-guide-picture.is-empty {
+    display: none;
+  }
+
+  :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-placement-visuals {
+    container-type: normal;
+  }
+
   :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-placement-figure img {
-    flex: none;
-    height: auto;
-    aspect-ratio: 2 / 1;
+    width: 100%;
   }
 
   :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-generation-buttons {
     flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop > .import-generation-actions > .create-stage-back {
+    flex: 0 0 auto;
+    white-space: nowrap;
   }
 
   :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop > .import-reconfirm:not([hidden]) {

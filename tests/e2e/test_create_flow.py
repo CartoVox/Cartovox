@@ -461,8 +461,9 @@ def test_a_tongue_spelled_in_its_own_sounds_previews_names_in_them(atlas_page):
 
 
 def _own_step(page):
-    return page.locator(
-        '#create-steps [aria-current="step"] .create-step-name').inner_text()
+    # An optional step says so under its name; read it as one line.
+    return " ".join(page.locator(
+        '#create-steps [aria-current="step"] .create-step-name').inner_text().split())
 
 
 def _attach_relief(page):
@@ -490,7 +491,7 @@ def test_an_attached_map_is_named_in_create_and_leaves_from_there(atlas_page):
     atlas_page.open_workspace('create', 'explorer')
     _attach_relief(page)
     # Attaching a map is step 2: its coastline. Build waits for it.
-    assert _own_step(page) == 'Confirm coastline'
+    assert _own_step(page) == 'Coastline'
     build = page.locator('#create-step-own-build')
     assert build.get_attribute('aria-disabled') == 'true'
     # The review carries its own way out, and nothing that generates.
@@ -506,8 +507,12 @@ def test_an_attached_map_is_named_in_create_and_leaves_from_there(atlas_page):
     atlas_page.open_create_step('review')
     page.locator('[data-confirm-import]').wait_for(state='visible')
 
-    # Confirming is the step's answer: Build opens and names the map.
+    # Confirming is the step's answer: the next page opens, and from there
+    # (or any page after it) Build, which names the map.
     page.locator('[data-confirm-import]').click()
+    page.locator('#create-steps [data-create-step="placement"][data-step-state="current"]').wait_for()
+    assert _own_step(page) == 'On the planet'
+    page.locator('[data-import-continue]').click()
     page.locator('#create-stage-build').wait_for(state='visible')
     assert _own_step(page) == 'Build'
     row = page.locator('#create-foundation-map')
@@ -517,11 +522,13 @@ def test_an_attached_map_is_named_in_create_and_leaves_from_there(atlas_page):
     assert page.locator('#create-foundation-state').inner_text() == 'coastline confirmed'
     assert not page.locator('#create-world-seed').is_visible()
     assert 'world-relief' not in page.locator('#create-contract-inputs').inner_text()
-    assert page.locator('#btn-create-back-build').inner_text() == '← Confirm coastline'
+    assert page.locator('#btn-create-back-build').inner_text() == "← Your map's details"
 
-    # Back at the confirmed coastline, the way on is beside it.
+    # Back on the map's last page, the way on is Build itself.
     page.locator('#btn-create-back-build').click()
     page.locator('[data-import-continue]').wait_for(state='visible')
+    assert _own_step(page) == "Details optional"
+    atlas_page.open_create_step('review')
     assert page.locator('[data-confirm-import]').is_disabled()
     page.locator('[data-import-continue]').click()
     page.locator('#create-stage-build').wait_for(state='visible')
@@ -549,10 +556,11 @@ def test_confirmed_import_returns_to_the_generation_controls(atlas_page):
     source = Path(__file__).resolve().parents[2] / 'docs' / 'screenshots' / 'world-relief.png'
     page.locator('#terrain-heightfield-file').set_input_files(source)
     page.locator('[data-confirm-import]').wait_for(state='visible', timeout=30_000)
-    assert _own_step(page) == 'Confirm coastline'
+    assert _own_step(page) == 'Coastline'
     page.locator('[data-confirm-import]').click()
     page.locator('#tab-explorer.active').wait_for(state='visible')
-    # The review's answer is Import/Draw's Build step.
+    # The coastline's answer opens the next page; Build is one click on.
+    page.locator('[data-import-continue]').click()
     page.locator('#create-stage-build').wait_for(state='visible')
     generate = page.get_by_role('button', name='Create Quick world', exact=True)
     assert generate.is_enabled()
