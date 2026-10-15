@@ -3,12 +3,12 @@ CartoVox Delta V9 — in development
 Delta V9 is the ninth Delta release and is still being built, so this note
 grows as the work lands. Everything below is new or changed since Delta V8,
 which was shared with invited testers on 12 October 2026. Worlds made with
-Delta V8 open as they are. The generator changed three times in this build,
-for open grasslands, for rain on built-up ground and for language families,
-so Library offers Update to this version for Delta V8 worlds. Updating or
-rebuilding may change ecology, settlements and languages anywhere, and
-rivers and lakes near built-up ground you described, such as a city and its
-walls.
+Delta V8 open as they are. The generator changed four times in this build,
+for open grasslands, for rain on built-up ground, for language families and
+for where inland seas sit, so Library offers Update to this version for
+Delta V8 worlds. Updating or rebuilding may change ecology, settlements and
+languages anywhere, gulfs and inland seas, and rivers and lakes near
+built-up ground you described, such as a city and its walls.
 
 ## Highlights
 
@@ -138,6 +138,15 @@ walls.
   Time and set its starting speed in degrees per million years (0–2), or
   leave it blank to use the run's tempo. Collisions and welding can still
   change it later.
+
+- **A card's continents match the world built from it more often.** Inland
+  seas and deep gulfs now sit in the same places on the card and at every
+  build detail, so a card showing one great continent is less likely to
+  build as two, and Sketch, Quick and Full builds of one seed agree more
+  closely. Rebuilding an existing world may move its gulfs and inland seas.
+- **A placed cold country reads on its card as the built world has it.** The
+  card treated its coasts as far inland, so its winters ran a few degrees
+  colder and a cold zone looked frostier on the card than it came out.
 
 ## Imported and drawn worlds
 
@@ -292,6 +301,14 @@ walls.
   described as kept, the upgrade simulated for a while and then failed. It
   now refuses at once and names the edits to switch off before upgrading.
 
+- **Draw rivers with the River line tool,** beside the Road tool in the
+  Sculptor. Click or drag a course, drag a point to move it, and save it as
+  an edit every rebuild keeps. Before saving it tells you plainly when the
+  line crosses from one river system into another, where water can't flow
+  uphill. After the rebuild each line is listed as a river all along it
+  (with the flow at its mouth), partly dry (the dry stretches marked on the
+  map) or dry. Tick Keep its valley so later sculpting can't dam it.
+
 ## Render Studio
 
 - **Combine shapes.** Select two polygons and use Union, Intersection or
@@ -403,6 +420,9 @@ walls.
   splits, matching the river the region inherits, near the poles and the
   date line too.
 
+- **The Watersheds map draws the divides** between the watersheds it shows,
+  so you can see where one river system's ground ends and the next begins.
+
 ## Writing, lore and history
 
 - **Collect books in one omnibus.** Choose Omnibus in the book export menu,
@@ -443,6 +463,12 @@ walls.
 - **Fixed: abandoned towns cite the right war.** A town's abandonment now
   names the war fought in its own province, not a defeat elsewhere in its
   realm. Start a fresh Living History run to see it.
+
+- **A lore editor left open elsewhere no longer saves over newer lore.** This
+  covers the Lore editor, the Nations panel and the describe sheet in
+  another window. An edit to something else is saved alongside the other
+  window's change; an edit to the same entry is not saved, and the editor
+  says so and offers to load the latest lore, keeping what you typed.
 
 ## Campaigns and the tabletop
 
