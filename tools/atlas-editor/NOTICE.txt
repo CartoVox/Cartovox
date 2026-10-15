@@ -1,7 +1,12 @@
 web/vendor/atlas-editor.min.js is built from entry.js in this folder with
 `npm install && npm run build` (esbuild). It bundles MIT-licensed packages:
 ProseMirror (prosemirror-model, -state, -view, -markdown, -keymap, -commands,
--history, -inputrules, -schema-list, -dropcursor, -gapcursor) copyright
-Marijn Haverbeke and others, and markdown-it copyright Vitaly Puzrin and Alex
-Kocharin. Their license texts ship in node_modules after an install and at
-https://github.com/ProseMirror and https://github.com/markdown-it/markdown-it.
+-history, -inputrules, -schema-list, -dropcursor, -gapcursor, -transform) with
+orderedmap, rope-sequence and w3c-keyname, copyright Marijn Haverbeke and
+others; markdown-it and mdurl, copyright Vitaly Puzrin and Alex Kocharin;
+linkify-it, copyright Vitaly Puzrin; uc.micro and punycode.js, copyright
+Mathias Bynens. It also bundles markdown-it's entity decoder, entities,
+copyright Felix Böhm, under the BSD-2-Clause licence (text in
+THIRD-PARTY-NOTICES.md). Their license texts ship in node_modules after an
+install and at https://github.com/ProseMirror and
+https://github.com/markdown-it/markdown-it.

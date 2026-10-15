@@ -161,11 +161,16 @@ claim that an unverified installer passed those platform checks.
 |---|---|---|---|
 | three.js | r128 (2021) | MIT | `web/vendor/three.min.js` |
 | marked | 15.0.12 | MIT | `web/vendor/marked.min.js` |
-| ProseMirror (model, state, view, markdown, keymap, commands, history, inputrules, schema-list, dropcursor, gapcursor) | bundled | MIT | `web/vendor/atlas-editor.min.js` |
-| markdown-it | bundled | MIT | `web/vendor/atlas-editor.min.js` |
+| ProseMirror (model, state, view, markdown, keymap, commands, history, inputrules, schema-list, dropcursor, gapcursor, transform) with orderedmap, rope-sequence and w3c-keyname | bundled | MIT | `web/vendor/atlas-editor.min.js` |
+| markdown-it | 15.0.2 | MIT | `web/vendor/atlas-editor.min.js` |
+| linkify-it, mdurl | bundled with markdown-it | MIT | `web/vendor/atlas-editor.min.js` |
+| uc.micro, punycode.js | bundled with markdown-it | MIT | `web/vendor/atlas-editor.min.js` |
+| entities | bundled with markdown-it | BSD-2-Clause | `web/vendor/atlas-editor.min.js` |
 
 `web/vendor/atlas-editor.min.js` is built from `tools/atlas-editor/entry.js` with
-esbuild. `tools/atlas-editor/NOTICE.txt` records the same attribution.
+esbuild; `tools/atlas-editor/package-lock.json` pins every bundled version, and the
+bundle's first line names the main ones. `tools/atlas-editor/NOTICE.txt` records the
+same attribution.
 
 ---
 
@@ -269,8 +274,9 @@ THE SOFTWARE.
 ```
 
 Copyright notices: three.js © 2010–2021 Three.js Authors · marked © 2011–2025
-Christopher Jeffrey · ProseMirror © Marijn Haverbeke and others · markdown-it © Vitaly
-Puzrin and Alex Kocharin.
+Christopher Jeffrey · ProseMirror, orderedmap, rope-sequence and w3c-keyname © Marijn
+Haverbeke and others · markdown-it and mdurl © Vitaly Puzrin and Alex Kocharin ·
+linkify-it © Vitaly Puzrin · uc.micro and punycode.js © Mathias Bynens.
 
 ---
 
@@ -305,6 +311,37 @@ INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
 CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
+```
+
+### entities (BSD-2-Clause)
+
+markdown-it decodes HTML entities with the entities package, bundled in
+`web/vendor/atlas-editor.min.js` under this licence:
+
+```
+Copyright (c) Felix Böhm
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+Redistributions of source code must retain the above copyright notice, this list
+of conditions and the following disclaimer.
+
+Redistributions in binary form must reproduce the above copyright notice, this
+list of conditions and the following disclaimer in the documentation and/or other
+materials provided with the distribution.
+
+THIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS
+OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT
+SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS, EVEN IF ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGE.
 ```
 
 ---
