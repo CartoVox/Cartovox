@@ -127,6 +127,12 @@ PRESETS = {
             "lone_craton_chance": 0.15,
             "craton_radius_km": 1700.0,
             "craton_warp": 0.12,
+            # Shorter arms (default 1.25): long ones welded the two masses
+            # into one or sprawled them into five to eight continents on about
+            # one twin seed in eight. 1.0 lifts the twin checks from 83% to
+            # 92% of its own worlds while keeping coasts less round than 0.8
+            # (docs/scientific-evidence/shape-checks-2026-10-15).
+            "craton_lobe_reach": 1.0,
             "continental_crust_fraction": 0.36,
             "target_land_fraction": 0.31,
             "n_microcontinents": 5,

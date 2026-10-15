@@ -156,6 +156,14 @@ walls.
   the card shows it as the built world has it. Placed on ground that was
   already colder, it no longer warms it, and its check now asks for the
   same 60% as a placed desert.
+- **Rifted and Twin Hemispheres candidates are checked for what makes them
+  that shape.** A Rifted Continent is checked for its rift valleys
+  themselves, how far the rift floors sink below the land beside them, so a
+  plain supercontinent with inland seas no longer passes as rifted. Twin
+  Hemispheres is checked for two great lands on opposite sides of the globe,
+  each gathered round its own centre, and its continents' arms are shorter
+  so the two lands no longer weld into one or sprawl into many: far more of
+  its own worlds pass, and fewer worlds of other shapes do.
 ## Imported and drawn worlds
 
 - **Bringing in your own map now takes one page per decision.** The single
