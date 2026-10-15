@@ -3073,7 +3073,7 @@ def prepare_generation(data: bytes, filename: str = "",
         tectonic_land = guide_land
         if complete_world and completion:
             top, left, bottom, right = completion["placed_bounds_pixels"]
-            placed_ids = resize_plates(_crop_to_box(ids, trim), right-left, bottom-top)
+            placed_ids = resize_plates(_crop_to_box(ids, trim), right-left, bottom-top, whole_plates=True)
             placed_land = resize_plates(_crop_to_box(guide_land, trim), right-left, bottom-top) != 0
             ids = np.full(completion["canvas_shape"], -1, np.int16)
             tectonic_land = np.zeros(ids.shape, bool)

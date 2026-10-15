@@ -200,7 +200,9 @@ def test_checkpoint_reference_digest_changes_when_guide_is_added_changed_or_dele
     assert _referenced_files(cfg) == missing
 
 
-def test_final_sampling_refuses_a_plate_split_by_loss_of_a_narrow_connection(tmp_path):
+def test_final_sampling_keeps_a_plate_joined_by_a_narrow_connection(tmp_path):
+    """A neck narrower than a simulation cell used to pass review and then
+    fail the build with "Each plate must be one connected region"."""
     ids = np.zeros((48, 96), np.int16)
     ids[8:20, 10:30] = ids[28:40, 50:70] = 1
     ids[19:30, 29] = 1; ids[29, 29:51] = 1
@@ -208,8 +210,49 @@ def test_final_sampling_refuses_a_plate_split_by_loss_of_a_narrow_connection(tmp
     source = tmp_path / 'source.png'; source.write_bytes(coast()[1])
     guide = {'plate_id': ids, 'authored_land': coast()[0], 'report': {'schema_version': 1}}
     tg.write_sidecar(tg.sidecar_path(source), guide)
-    with pytest.raises(ValueError, match='connected'):
-        tg.load_sidecar(source, 24, 12)
+    loaded = tg.load_sidecar(source, 24, 12)['plate_id']
+    assert tg.validate_regions(loaded) == 2
+    assert loaded[3, 5] == loaded[8, 15] == 1, 'both ends of the plate are kept'
+    # Plain nearest sampling still cuts it, which is what the build used.
+    assert tg.components(tg.resize(ids, 24, 12) == 1)[1] > 1
+
+
+@pytest.mark.parametrize('size', [(1440, 720), (720, 360), (360, 180)])
+def test_a_one_pixel_neck_survives_every_simulation_grid(size):
+    ids = np.zeros((512, 1024), np.int16)
+    ids[:, 512:] = 1
+    ids[50:150, 50:200] = ids[50:150, 300:450] = 2
+    ids[100, 200:300] = 2  # a neck one guide pixel wide
+    assert tg.validate_regions(ids) == 3
+    resized = tg.resize(ids, *size, whole_plates=True)
+    assert tg.validate_regions(resized) == 3
+    unchanged = tg.resize(ids, *size)
+    assert (resized != unchanged).sum() <= 2 * size[0] / 1024 * 100 + 4, 'only the neck is touched'
+
+
+@pytest.mark.parametrize('width', [1, 2, 3, 5, 12, 'antialiased'])
+def test_boundary_lines_of_any_pen_width_may_run_to_the_polar_edges(width):
+    """Thinning a line two or more pixels wide shortened its end back from
+    the top and bottom edges, which then read as an open end."""
+    image = Image.new('L', (1600, 800), 255)
+    draw = ImageDraw.Draw(image)
+    pen = 3 if width == 'antialiased' else width
+    for x in (400, 800, 1200):
+        draw.line([(x, 0), (x, 800)], fill=0, width=pen)
+    draw.line([(0, 400), (1600, 400)], fill=0, width=pen)
+    if width == 'antialiased':
+        image = image.resize((3200, 1600)).resize((1600, 800), Image.Resampling.LANCZOS)
+    result = tg.read(png(np.asarray(image)), 'lines.png', {'field': np.zeros((400, 800))})
+    assert result['report']['plate_count'] == 6
+
+
+def test_a_line_that_stops_short_of_the_polar_edge_is_still_an_open_end():
+    image = Image.new('L', (800, 400), 255)
+    draw = ImageDraw.Draw(image)
+    draw.line([(0, 200), (800, 200)], fill=0, width=3)
+    draw.line([(400, 12), (400, 400)], fill=0, width=3)
+    with pytest.raises(ValueError, match='open ends'):
+        tg.read(png(np.asarray(image)), 'lines.png', {'field': np.zeros((400, 800))})
 
 
 @pytest.mark.parametrize('broken', ['missing', 'corrupt'])

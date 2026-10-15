@@ -59,7 +59,9 @@ def skeleton(mask):
     for _ in range(64):
         changed = False
         for second in (False, True):
-            padded = np.pad(work, ((1, 1), (0, 0)))
+            # A line that reaches a polar edge carries on past it, so thinning
+            # does not wear its end back from the edge into an open end.
+            padded = np.pad(work, ((1, 1), (0, 0)), mode='edge')
             p2, p6 = padded[:-2], padded[2:]
             p4, p8 = np.roll(work, -1, 1), np.roll(work, 1, 1)
             ring = [p2, np.roll(p2, -1, 1), p4, np.roll(p6, -1, 1),
@@ -152,7 +154,7 @@ def read(data, filename, main_source, operations=(), *, format='boundary-lines',
     count = validate_regions(ids)
     original_shape = list(ids.shape)
     main_shape = np.shape(main_source['field'])
-    ids = resize(ids, main_shape[1], main_shape[0])
+    ids = resize(ids, main_shape[1], main_shape[0], whole_plates=True)
     from .import_guides import GEOMETRIC_OPERATIONS
     from .import_workshop import apply_operations
     moved = [step for step in operations if (step or {}).get('op') in GEOMETRIC_OPERATIONS]
@@ -169,9 +171,60 @@ def read(data, filename, main_source, operations=(), *, format='boundary-lines',
     }}
 
 
-def resize(ids, width, height):
-    return np.asarray(Image.fromarray(np.asarray(ids, np.int32), mode='I').resize(
+def resize(ids, width, height, *, whole_plates=False):
+    """Nearest-neighbour ids on another grid.
+
+    With ``whole_plates`` every plate stays in one piece. A plate joined by a
+    neck narrower than one new cell is cut in two by nearest sampling -- it
+    passed review on the guide's grid, then failed the build on the
+    simulation's. Such a plate is given back the new cells its own pixels
+    fall in, along the shortest way between its pieces.
+    """
+    ids = np.asarray(ids)
+    out = np.asarray(Image.fromarray(np.asarray(ids, np.int32), mode='I').resize(
         (width, height), Image.Resampling.NEAREST), dtype=np.int16)
+    if not whole_plates or out.shape == ids.shape:
+        return out
+    rows = np.minimum(((np.arange(ids.shape[0]) + .5) * height / ids.shape[0]).astype(int), height - 1)
+    columns = np.minimum(((np.arange(ids.shape[1]) + .5) * width / ids.shape[1]).astype(int), width - 1)
+    for _ in range(3):
+        split = [value for value in np.unique(out[out >= 0]) if components(out == value)[1] > 1]
+        if not split:
+            break
+        for value in split:
+            source_rows, source_columns = np.nonzero(ids == value)
+            footprint = out == value
+            footprint[rows[source_rows], columns[source_columns]] = True
+            _join_pieces(out, value, footprint)
+    return out
+
+
+def _join_pieces(out, value, footprint):
+    """Join a plate's pieces through its footprint, shortest path first."""
+    while True:
+        labels, count = components(out == value)
+        if count <= 1:
+            return
+        sizes = np.bincount(labels.ravel(), minlength=count + 1)[1:]
+        main = labels == 1 + int(np.argmax(sizes))
+        others = (labels > 0) & ~main
+        distance = np.where(main, 0, -1)
+        frontier, step = main, 0
+        while frontier.any() and not (frontier & others).any():
+            step += 1
+            frontier = np.logical_or.reduce(neighbours(frontier)) & footprint & (distance < 0)
+            distance[frontier] = step
+        if not frontier.any():
+            return  # Unreachable through its own pixels; validation says so.
+        row, column = (int(v) for v in np.argwhere(frontier & others)[0])
+        height, width = out.shape
+        while distance[row, column] > 0:
+            out[row, column] = value
+            for dy, dx in ((-1, 0), (0, 1), (1, 0), (0, -1)):
+                r, c = row + dy, (column + dx) % width
+                if 0 <= r < height and distance[r, c] == distance[row, column] - 1:
+                    row, column = r, c
+                    break
 
 
 def preview(ids, land):
@@ -217,7 +270,7 @@ def load_sidecar(source, width=None, height=None):
                 raise ValueError('Invalid tectonic guide plate ids')
             validate_regions(ids, partial=True)
             if width is not None:
-                ids = resize(ids, width, height)
+                ids = resize(ids, width, height, whole_plates=True)
                 land = resize(land, width, height) != 0
                 if not np.array_equal(np.unique(ids[ids >= 0]), values):
                     raise ValueError('A tectonic guide plate disappears at this simulation resolution; use a larger grid or broader regions.')
