@@ -188,6 +188,16 @@ def test_guided_tone_stays_in_the_pictures_units():
     assert set(report) == {"strength", "land"}
 
 
+def test_a_new_strength_rebuilds_the_ground():
+    """The terrain checkpoint is keyed on it, so a resumed rebuild cannot keep old ground."""
+    from world.stage_checkpoint import (CIVILISATION_FIELDS, PUBLISH_ONLY_FIELDS,
+                                        _terrain_config)
+    assert "terrain_guide_strength" not in CIVILISATION_FIELDS | PUBLISH_ONLY_FIELDS
+    one = _terrain_config(replace(CONFIG, terrain_guide_strength=0.2))
+    two = _terrain_config(replace(CONFIG, terrain_guide_strength=0.8))
+    assert one != two
+
+
 def test_the_setting_and_its_choices_are_declared():
     assert ("guide", "The picture as a guide") in SETTING_CHOICES["terrain_land_heights"]
     assert ("guide", "The picture as a guide") in SETTING_CHOICES["terrain_sea_floor"]

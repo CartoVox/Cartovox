@@ -69,7 +69,7 @@ CREST_ROUNDING = 1.5
 CREST_MIN_KM = 400.0
 #: Fine texture everywhere on land, as a share of the drawn relief: more on
 #: high ground, never none.
-FINE_SHARE = 0.025
+FINE_SHARE = 0.01
 #: How far along-strike variation may raise or lower a stretch of a drawn
 #: range, loosely followed (half as far closely).
 FABRIC_SHARE = 0.35
@@ -84,6 +84,13 @@ SEED_CROSSOVER = 2.0
 SEED_BROAD_KEEP = 0.4
 #: The dissection's first octave, as a share of the generator's frequency.
 DISSECTION_OCTAVE = 0.45
+#: The range comb at half the generator's depth, and never closer than this
+#: many cells. A drawn range is a large share of the land it stands on, and
+#: the generator's own comb across it, four cells apart, banded the alpine
+#: and montane belts into one-cell biome speckle (measured: twice the
+#: isolated elevation-band cells of a generated world on a drawn island).
+COMB_SHARE = 0.5
+COMB_CELLS = 7.0
 #: How far inland a shore ramps up from sea level, as a share of the grid
 #: width, and how much of the guided height the shore itself keeps.
 SHORE_WIDTH_SHARE = 1.0 / 360.0
@@ -241,12 +248,12 @@ def guided_land(cfg, grid, relief: np.ndarray, land: np.ndarray,
     # range brushed up to the top of the canvas's scale has a flat top, which
     # bends nowhere, and is still a range.
     cell_km = np.pi * float(grid.radius_km) / max(int(grid.h), 1)
-    spacing = max(float(cfg.range_spacing_km), CELLS_PER_LANDFORM * cell_km)
+    spacing = max(float(cfg.range_spacing_km), COMB_CELLS * cell_km)
     crest_km = max(CREST_ROUNDING * km, spacing, CREST_MIN_KM)
     rounded = _low_pass(grid, shape, land, crest_km)
     crest = _crests(grid, rounded, land & (lifted >= CREST_FLOOR),
                     span / (CREST_WIDTH * crest_km) ** 2)
-    share = float(np.clip(cfg.range_relief_share, 0.0, 0.9))
+    share = float(np.clip(cfg.range_relief_share, 0.0, 0.9)) * COMB_SHARE
     if crest.any():
         distance, nearest = jump_flood_distance(grid, crest)
         comb = _comb(grid, noise, distance, nearest, spacing, share)
@@ -276,7 +283,7 @@ def guided_land(cfg, grid, relief: np.ndarray, land: np.ndarray,
     carve = np.where(carve > 0.0, carve * 0.45, carve * 1.55)
     cut = (float(cfg.dissection_m) / max(float(cfg.max_orogeny_m), 1.0)
            * float(cfg.relief_scale))
-    height = height - upland * cut * excess * carve * 2.0
+    height = height - upland * cut * excess * carve
 
     # The seed's own relief, as an anomaly: its hills, valleys and, loosely
     # followed, its ranges, standing on the drawing rather than replacing it.
