@@ -441,8 +441,10 @@ class PlanetConfig:
     hillslope_diffusion_scale: float = 1.0     # slope creep and infill only
 
     # A delta is drawn only where the simulation says one is owed: a big river
-    # arriving with no gradient left, onto a shelf shallow enough to build on.
-    delta_min_drainage_km2: float = 450000.0
+    # arriving with no gradient left, with the load to build on a shelf shallow
+    # enough (world/delta_building.py). The Rhône's basin is ~98,000 km², the
+    # Po's ~74,000; the load decides which of the rivers past this build.
+    delta_min_drainage_km2: float = 80000.0
     delta_max_slope: float = 0.0013            # m/m over the last stretch
     delta_max_depth_m: float = -260.0          # sea floor at the mouth
     delta_reach_km: float = 190.0              # fan length for the largest rivers

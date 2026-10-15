@@ -160,6 +160,15 @@ def build_hydrology_graph(hydrology: Any) -> dict:
         if "culvert_inflow_reaches" in reach:
             record["culvert_inflow_reaches"] = sorted(
                 int(value) for value in reach["culvert_inflow_reaches"])
+        if "distributary_of" in reach:
+            # A delta's arm: the trunk reach it leaves at its first cell, and
+            # its share of the river's water at the delta's apex.
+            record["distributary_of"] = int(reach["distributary_of"])
+            record["delta_index"] = int(reach["delta_index"])
+            record["discharge_share"] = round(float(reach["discharge_share"]), 6)
+        if "distributary_reaches" in reach:
+            record["distributary_reaches"] = [
+                int(value) for value in reach["distributary_reaches"]]
         if "course" in reach:
             # The named river this reach's water runs in (its river_courses
             # rank); 0 for a channel too short to be one.

@@ -844,7 +844,7 @@ THESIS_SETTING_CUES = (
       "bank_cohesion_scale": 1.2},
      "meandering rivers and wide floodplains"),
     (r"\b(deltas?|river mouths?|distributar\w*|the fan of the river)\b",
-     {"delta_min_drainage_km2": 260000.0, "delta_reach_km": 240.0},
+     {"delta_min_drainage_km2": 40000.0, "delta_reach_km": 240.0},
      "more, longer deltas"),
     (r"\b(marsh(es|land)?|marshy|swamps?|swampy|swamplands?|bayous?|"
      r"wetlands?|fens?|fenlands?|bogs?|boggy|peat ?lands?|peat ?bogs?|"

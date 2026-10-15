@@ -28,7 +28,8 @@ def test_landform_words_are_read_and_explain_their_actual_effect(words, kind, te
     if kind in {"Lake", "Inland sea"}:
         assert "water still depends" in explain(reading)
     if kind == "Delta":
-        assert "river branches and new coastline are not created" in explain(reading)
+        assert "delta built out into the sea" in explain(reading)
+        assert "distributaries" in explain(reading) and reading["delta"]
 
 
 @pytest.mark.parametrize("text", ["hills", "lake", "deep lake", "great inland sea", "delta"])

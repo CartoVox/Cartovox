@@ -1165,6 +1165,9 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
                      f"into {forced['cells']} channel cells, "
                      f"mean {forced['mean_cut_m']:.0f} m deep")
     feature_removals = overrides_data.get("feature_removals", [])
+    from .region_briefs import delta_requests as _region_deltas
+    delta_requests = _region_deltas(grid, region_briefs)
+    built_deltas = []
 
     def make_hydrology(height, climate):
         water = Hydrology(
@@ -1173,6 +1176,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
             terrain_protection=wear_protection)
         if terrain_import is not None:
             water.authored_land_mask = terrain_import.authored_land
+        water.delta_requests = delta_requests
+        water.built_deltas = built_deltas
         configure_hydrology_feature_removals(grid, water, feature_removals)
         return water
 
@@ -1191,6 +1196,43 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     elev, repair_delta, terrain_repair = repair_drainage_terrain(
         grid, cfg, hyd.elev, land, protected=repair_protected)
     hyd.elev = elev
+    # Big rivers build their deltas out into the sea: new low ground at the
+    # mouths the hydrology finds, sized by each river's load and its shelf
+    # (world/delta_building.py). The mouths are read on the repaired ground,
+    # where the rivers the repair let through reach the sea; when the repair
+    # changed anything, that takes one more routing on it. The final climate
+    # and water then see the new coast, and wetlands, soils and towns follow
+    # it. The repair's own record is unchanged: the fans are saved as their
+    # own ground (``delta_built_ground``). An imported map keeps the coast it
+    # was drawn with; kept areas and built ground are never filled.
+    delta_building = None
+    request_outcomes = {}
+    if terrain_import is None:
+        from .delta_building import build_deltas
+        mouths = (hyd if not np.any(repair_delta)
+                  else make_hydrology(elev, clim).run(erosion_passes=0))
+        request_outcomes = dict(getattr(mouths, "delta_request_outcomes", None) or {})
+        if getattr(mouths, "deltas", None):
+            delta_building = build_deltas(grid, mouths, elev, land,
+                                          blocked=repair_protected)
+            if delta_building["fans"]:
+                elev = delta_building["elevation"]
+                land = delta_building["land"]
+                hyd.elev = elev
+                built_deltas.extend(delta_building["fans"])
+                report = delta_building["report"]
+                step(f"  deltas: {report['fans']} built out into the sea "
+                     f"({report['area_km2']:,.0f} km², {report['land_share_added']:.2%} of land)")
+        mouths = None
+    delta_report = (delta_building["report"] if delta_building is not None else None)
+    if delta_requests:
+        outcomes = dict((delta_report or {}).get("requests") or request_outcomes)
+        for request in delta_requests:
+            outcomes.setdefault(request["id"], {
+                "built": False, "reason": ("an imported map keeps the coast it was drawn with"
+                                           if terrain_import is not None else
+                                           "no river reaches the sea inside this region")})
+        delta_report = dict(delta_report or {"fans": 0, "area_km2": 0.0}, requests=outcomes)
     from .climate_coupling import terrain_change, report as coupling_report
     coupling_change = terrain_change(grid, clim.elev, elev, land, cfg.lapse_rate_c_per_km)
     recalculate_climate = not np.array_equal(clim.elev, elev)
@@ -1378,6 +1420,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     }
     if coastal_erosion_report:
         published["coastal_erosion"] = coastal_erosion_report
+    if delta_report:
+        published["delta_building"] = delta_report
     if ground_surface is not None:
         published["desert_ground"] = {
             "air": sand_air_report,
@@ -1701,6 +1745,13 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     # had to learn what a described region is.
     from . import region_briefs as _region_briefs
     region_report = _region_briefs.report(region_briefs)
+    # Whether each region that asked for a delta got one.
+    delta_outcomes = (published.get("delta_building") or {}).get("requests") or {}
+    for row in region_report["regions"]:
+        outcome = delta_outcomes.get(row["id"])
+        if outcome is not None:
+            row["delta"] = dict(outcome)
+            row["reading"] += _region_briefs.delta_sentence(outcome)
     if region_briefs:
         if fant is not None:
             described = _region_briefs.describe_regions(grid, region_briefs)
@@ -1913,6 +1964,8 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         stats["desert_ground"] = published["desert_ground"]
     if published.get("coastal_erosion"):
         stats["coastal_erosion"] = published["coastal_erosion"]
+    if published.get("delta_building"):
+        stats["delta_building"] = published["delta_building"]
     stats["ridge_skeleton"] = published["ridge_skeleton"]
     stats["frame"] = frame_record
     stats["names"] = named

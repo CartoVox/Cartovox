@@ -781,7 +781,8 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
     # there, which is what a delta looks like on a plate and costs the map no
     # invented geography.
     for dl in getattr(hydro, "deltas", []) or []:
-        if not window.contains(dl["row"], dl["col"]):
+        # A built delta's arms are routed river reaches, drawn above.
+        if dl.get("built") or not window.contains(dl["row"], dl["col"]):
             continue
         x0 = (window.col(dl["col"]) - c0 + 0.5) * px_per_cell
         y0 = (dl["row"] - r0 + 0.5) * px_per_cell

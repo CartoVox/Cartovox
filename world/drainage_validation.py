@@ -76,6 +76,21 @@ def saved_checks(root, archive):
                 or not np.isfinite(before).all()
                 or not np.isfinite(delta).all() or not np.isfinite(z).all()):
             raise ValueError('Visible drainage repair fields have invalid shapes, types or values')
+        delivered = z
+        if 'delta_built_ground' in names:
+            # A delta built out into the sea after the repair is its own ground:
+            # sea before it (its heights are the repair's, untouched at sea),
+            # low land after. The repair is measured on the ground it made.
+            fan = np.asarray(archive['delta_built_ground'])
+            if fan.shape != z.shape or fan.dtype.kind != 'b':
+                raise ValueError('Delta-built ground has an invalid shape or type')
+            if fan.any():
+                if (np.any(before[fan] > 0) or not land[fan].all() or np.any(z[fan] <= 0)
+                        or np.any(protected[fan]) or np.any(delta[fan] != 0)):
+                    raise ValueError('Delta-built ground was not open sea before the delta, '
+                                     'or is not low land after it')
+                z = np.where(fan, before.astype(float), z)
+                land = land & ~fan
         # Two rounded float32 heights may differ by many orders of magnitude.
         # Subtracting their delta can lose a tiny original height even in
         # float64. Keep both surfaces instead of weakening fingerprint checks.
@@ -154,7 +169,7 @@ def saved_checks(root, archive):
             if not matches:
                 raise ValueError(f'Visible drainage repair {field} differs from saved heights')
         graph = load_json(root / 'hydrology_graph.json')
-        geometry = reach_elevation_report(z, graph['river_reaches'], path_key='cells')
+        geometry = reach_elevation_report(delivered, graph['river_reaches'], path_key='cells')
         for field, value in geometry.items():
             if report[field] != value:
                 raise ValueError(f'Visible drainage repair {field} differs from saved river geometry')

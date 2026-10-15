@@ -62,6 +62,7 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "runoff_annual_mm": {"title": "Annual surface and baseflow runoff", "units": "millimetres per year"},
     "drainage_terrain_delta_m": {"title": "Delivered terrain repair before climate reconciliation; positive fill, negative cut", "units": "m"},
     "drainage_terrain_protected": {"title": "Ground excluded from automatic drainage terrain repair", "units": "boolean"},
+    "delta_built_ground": {"title": "Ground a river delta built out into the sea after drainage repair", "units": "boolean"},
     "hydrology_runoff_source": {"title": "Land contributing local runoff before lake interception", "units": "boolean, 1 contributes",
                                 "note": "Sealed runoff model 1 includes built-ground drains; unmarked legacy worlds exclude sealed ground."},
     "sealed_runoff_mask": {"title": "Built land using prompt-drain runoff convention", "units": "boolean",
@@ -205,6 +206,7 @@ CATEGORICAL_FIELDS = {
 BOOLEAN_FIELDS = {
     "land", "continental_crust", "is_river", "lake", "salt_pan",
     "lake_outlet", "present_ice_cover", "lithology_authored", "hydrology_runoff_source", "drainage_terrain_protected", "sealed_runoff_mask",
+    "delta_built_ground",
 }
 
 # Version 1 describes the complete generation archive, not the optional export
@@ -266,7 +268,7 @@ GEOLOGIC_FIELDS = frozenset({
     "geologic_terrane_id", "geologic_crust_age_myr",
     "geologic_crust_thickness_km", "geologic_foundation_age_myr",
 })
-OPTIONAL_FIELDS = GEOLOGIC_FIELDS | {"ground_surface", "lithology_authored"}
+OPTIONAL_FIELDS = GEOLOGIC_FIELDS | {"ground_surface", "lithology_authored", "delta_built_ground"}
 # Frozen for v1. Adding a new optional export must not invalidate older v1
 # worlds. A changed required set needs a new archive version and reader branch.
 REQUIRED_V1_FIELDS = frozenset("""

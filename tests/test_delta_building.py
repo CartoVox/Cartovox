@@ -1,0 +1,210 @@
+"""Deltas that build land: fans sized by the river's load and its shelf, a
+sane coast, and distributaries that share all of the river's water."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from world import delta_building as db
+from world.analysis import label_components
+from world.config import CONFIG
+from world.hydrology import Hydrology
+from world.sphere import Grid
+
+W, H = 360, 180
+APEX = (89, 180)
+MOUTH = (90, 180)
+ISLAND = (91, 184)
+
+
+def _coast(depth_m):
+    """Land north of the equator rising inland, a sea of one depth south of it,
+    and a one-cell island off the coast just east of the mouth."""
+    grid = Grid(W, H, 6371.0)
+    rows = np.arange(H)[:, None] + np.zeros((1, W), dtype=int)
+    land = rows < 90
+    elev = np.where(land, 50.0 + (89 - rows) * 10.0, -float(depth_m))
+    land[ISLAND] = True
+    elev[ISLAND] = 30.0
+    return grid, elev, land
+
+
+def _flat(cell):
+    return cell[0] * W + cell[1]
+
+
+def _components(grid, mask):
+    return len(label_components(grid, mask)[1])
+
+
+def test_the_load_follows_bqart_and_builds_rhone_and_mississippi_sized_fans():
+    # Mississippi: 490 km³/yr, 3.2M km², 3.7 km of relief, 12 °C.
+    mississippi = db.sediment_load_mt_yr(490, 3.2e6, 3.7, 12.0)
+    rhone = db.sediment_load_mt_yr(54, 98000, 4.8, 10.0)
+    assert 250 < mississippi < 450 and 20 < rhone < 60
+    # Spread at the depth of their shelves they cover their real deltas' scale.
+    assert 15000 < db.potential_area_km2(db.fan_volume_m3(mississippi), 25.0) < 40000
+    assert 1000 < db.potential_area_km2(db.fan_volume_m3(rhone), 25.0) < 4000
+    # A cold basin still yields (BQART's 2w branch below 2 °C).
+    assert db.sediment_load_mt_yr(100, 1e6, 2.0, -5.0) > 0
+
+
+def test_a_fan_grows_on_a_shallow_shelf_lobate_low_and_attached():
+    grid, elev, land = _coast(20.0)
+    volume = 12 * grid.cell_area_km2[90, 180] * 1e6 * (20.0 + db.TOP_M)
+    grown = db.grow_fan(grid, elev, land, _flat(APEX), _flat(MOUTH), volume)
+    cells = np.asarray(grown["cells"])
+    assert len(cells) >= 8
+    assert cells[0] == _flat(MOUTH)
+    assert not land.reshape(-1)[cells].any()                 # all of it was sea
+    assert grown["volume_m3"] <= volume * (1 + 1e-9)
+    rows, cols = np.divmod(cells, W)
+    assert rows.mean() > MOUTH[0]                              # it faces the sea
+    heights = db.fan_heights(grid, elev, land, cells)
+    assert (heights > 0).all() and (heights <= db.TOP_M).all()
+    # Below every old shore cell it touches, so no old coast loses its descent.
+    assert heights.max() < 0.8 * 50.0 + 1e-9
+
+    after = land.copy()
+    after.reshape(-1)[cells] = True
+    # The coast stays one coast: no fan joins the island, no bay is closed off.
+    assert _components(grid, after) == _components(grid, land) == 2
+    assert _components(grid, ~after) == _components(grid, ~land) == 1
+    island_ring = set(np.ravel(grid.neighbors8(np.arange(W * H).reshape(H, W))[:, ISLAND[0], ISLAND[1]]))
+    assert not island_ring & set(cells.tolist())
+
+
+def test_no_fan_off_a_steep_margin():
+    grid, elev, land = _coast(2000.0)
+    volume = 12 * grid.cell_area_km2[90, 180] * 1e6 * 24.0
+    assert db.grow_fan(grid, elev, land, _flat(APEX), _flat(MOUTH), volume)["cells"] == []
+    hydro = SimpleNamespace(deltas=[{"row": MOUTH[0], "col": MOUTH[1], "apex": _flat(APEX),
+                                     "volume_m3": volume, "drainage_km2": 1e6,
+                                     "reach_km": 190.0, "sediment_mt_yr": 100.0}])
+    built = db.build_deltas(grid, hydro, elev, land)
+    assert built["fans"] == [] and (built["elevation"] == elev).all()
+
+
+def test_a_small_load_builds_nothing_unless_an_author_asked():
+    grid, elev, land = _coast(20.0)
+    tiny = 0.2 * grid.cell_area_km2[90, 180] * 1e6 * 24.0
+    assert db.grow_fan(grid, elev, land, _flat(APEX), _flat(MOUTH), tiny)["cells"] == []
+    asked = db.grow_fan(grid, elev, land, _flat(APEX), _flat(MOUTH), tiny, at_least_one=True)
+    assert asked["cells"] == [_flat(MOUTH)]
+
+
+def _built_world():
+    grid, elev, land = _coast(20.0)
+    volume = 14 * grid.cell_area_km2[90, 180] * 1e6 * 24.0
+    hydro = SimpleNamespace(deltas=[{"row": MOUTH[0], "col": MOUTH[1], "apex": _flat(APEX),
+                                     "volume_m3": volume, "drainage_km2": 2e6,
+                                     "reach_km": 190.0, "sediment_mt_yr": 500.0}])
+    built = db.build_deltas(grid, hydro, elev, land)
+    assert len(built["fans"]) == 1
+    return grid, built
+
+
+def test_distributaries_conserve_the_river_and_run_downhill_to_the_sea():
+    from world.surface_flow import split_drainage
+    grid, built = _built_world()
+    elev, land = built["elevation"], built["land"]
+    plan = db.plan_distributaries(grid, elev, land, built["fans"])
+    arms = plan["arms"]
+    assert len(arms) >= 2 and arms[0]["trunk"]
+    assert sum(arm["share"] for arm in arms) == pytest.approx(1.0, abs=1e-12)
+    assert arms[0]["share"] > max(arm["share"] for arm in arms[1:])
+    ends = [arm["cells"][-1] for arm in arms]
+    assert len(set(ends)) == len(ends) and not land.reshape(-1)[ends].any()
+
+    flow = split_drainage(grid, elev, land, bifurcations=plan)
+    source = np.zeros((1, H, W))
+    source[0][APEX] = 1.0
+    arrived = flow.accumulate(source).reshape(-1)
+    # Everything that reaches the apex leaves through the arms, in their shares.
+    assert sum(arrived[end] for end in ends) == pytest.approx(1.0, abs=1e-12)
+    for arm in arms:
+        assert arrived[arm["cells"][-1]] == pytest.approx(arm["share"], abs=1e-12)
+
+    hydro = SimpleNamespace(g=grid, land=land, elev=elev,
+                            flow_receiver_b=flow.receiver_b, flow_fraction_b=flow.fraction_b,
+                            discharge_m3yr=arrived.reshape(H, W))
+    found = db.check_distributaries(hydro, plan)
+    assert found["problems"] == [] and found["arms"] == len(arms)
+
+
+def test_the_check_catches_a_split_that_loses_water():
+    from world.surface_flow import split_drainage
+    grid, built = _built_world()
+    elev, land = built["elevation"], built["land"]
+    plan = db.plan_distributaries(grid, elev, land, built["fans"])
+    flow = split_drainage(grid, elev, land, bifurcations=plan)
+    broken = dict(plan, arms=[dict(arm, share=arm["share"] * 0.5) for arm in plan["arms"]])
+    hydro = SimpleNamespace(g=grid, land=land, elev=elev,
+                            flow_receiver_b=flow.receiver_b, flow_fraction_b=flow.fraction_b,
+                            discharge_m3yr=np.ones((H, W)))
+    assert db.check_distributaries(hydro, broken)["problems"]
+    with pytest.raises(ValueError, match="share all of its water"):
+        split_drainage(grid, elev, land, bifurcations=dict(plan, fraction_a=plan["fraction_a"] * 0.5))
+
+
+def _hydrology(depth_m, requests=()):
+    """A bare hydrology with one small river (20,000 km², under the threshold)."""
+    grid, elev, land = _coast(depth_m)
+    path = np.array([r * W + 180 for r in range(80, 91)], dtype=np.int64)
+    hydro = Hydrology.__new__(Hydrology)
+    hydro.g, hydro.cfg = grid, CONFIG
+    hydro.land, hydro.elev = land, elev
+    hydro.routing_land = land
+    hydro.temp = np.full((H, W), 15.0)
+    hydro.channel_step_km = np.full((H, W), float(grid.dlat_km))
+    hydro.drainage_basin_id = np.where(land, 1, 0)
+    hydro.delta_requests = list(requests)
+    rivers = [{"path": path, "drainage_km2": 20000.0, "discharge_m3yr": 4e10,
+               "terminal_kind": "ocean"}]
+    return grid, hydro, rivers
+
+
+def test_a_described_delta_relaxes_the_threshold_at_the_main_mouth():
+    grid, hydro, rivers = _hydrology(20.0)
+    assert hydro.find_deltas(rivers) == []
+    mask = np.zeros((H, W), dtype=bool)
+    mask[85:95, 175:186] = True
+    grid, hydro, rivers = _hydrology(20.0, [{"id": "r1", "mask": mask}])
+    found = hydro.find_deltas(rivers)
+    assert len(found) == 1 and found[0]["requested"] == "r1"
+    assert found[0]["apex"] == _flat(APEX) and not found[0]["built"]
+    # The build gives it at least a cell, and says so.
+    built = db.build_deltas(grid, SimpleNamespace(deltas=found, delta_request_outcomes={}),
+                            hydro.elev, hydro.land)
+    assert built["requests"]["r1"]["built"] and len(built["fans"]) == 1
+
+
+def test_a_described_delta_over_deep_water_is_reported_unbuilt():
+    mask = np.zeros((H, W), dtype=bool)
+    mask[85:95, 175:186] = True
+    grid, hydro, rivers = _hydrology(3000.0, [{"id": "r1", "mask": mask}])
+    assert hydro.find_deltas(rivers) == []
+    assert hydro.delta_request_outcomes["r1"]["built"] is False
+    elsewhere = np.zeros((H, W), dtype=bool)
+    elsewhere[10:20, 10:20] = True
+    grid, hydro, rivers = _hydrology(20.0, [{"id": "r2", "mask": elsewhere}])
+    hydro.find_deltas(rivers)
+    assert "no river reaches the sea" in hydro.delta_request_outcomes["r2"]["reason"]
+
+
+def test_region_words_ask_for_a_delta_and_the_reading_says_what_came_of_it():
+    from world.region_briefs import delta_requests, delta_sentence, read_description
+    reading = read_description("a great delta of reed beds")
+    assert reading["delta"] and reading["kind"] == "Delta" and "great" not in reading["unread"]
+    assert not read_description("rolling hills")["delta"]
+    grid = Grid(W, H, 6371.0)
+    region = {"id": "d1", "shape": "circle", "lat": 0.0, "lon": 0.0, "radius_km": 300.0,
+              "text": "a river delta"}
+    requests = delta_requests(grid, [region])
+    assert [row["id"] for row in requests] == ["d1"] and requests[0]["mask"].any()
+    assert "was built" in delta_sentence({"built": True, "area_km2": 12000.0})
+    assert "No delta was built: too deep" in delta_sentence({"built": False, "reason": "too deep"})
+    assert delta_sentence(None) == ""

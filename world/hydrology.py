@@ -507,6 +507,12 @@ class Hydrology:
         or marked a salt pan whole: depth is asked of its deepest point and
         size of its footprint, as before.
         """
+        built = getattr(self, "built_deltas", None)
+        if built:
+            # The distributaries of every fan the build made, split before
+            # the water is routed so lakes, discharge and channels agree.
+            from .delta_building import plan_distributaries
+            self.delta_routing = plan_distributaries(self.g, self.elev, self.land, built)
         from .settled_water import settle
         return settle(self)
 
@@ -581,6 +587,13 @@ class Hydrology:
             base_channel = base_channel | (
                 self.land & ~water & ~shoreline & ~excluded
                 & np.asarray(included, dtype=bool))
+        arm_cells, arm_heads = self._distributary_cells()
+        if arm_cells is not None:
+            # A delta's arms carry their share of the river (the routing split
+            # it at each branch), though the channel tree, which follows one
+            # receiver per cell, gathers no catchment along them.
+            base_channel = base_channel | (
+                self.land & ~water & ~shoreline & ~excluded & arm_cells)
         if hasattr(self, "discharge_mean_m3s"):
             perennial = (
                 (self.discharge_min_m3s >= float(
@@ -626,7 +639,9 @@ class Hydrology:
             destination = int(down[idx])
             if destination >= 0 and river_flat[destination]:
                 inflow[destination] += 1
-        heads = [i for i in idxs if inflow[i] == 0]
+        # An arm's first cell starts a channel but not a river: its water is
+        # the trunk's, and the river it belongs to is named and measured there.
+        heads = [i for i in idxs if inflow[i] == 0 and int(i) not in arm_heads]
         # Length of the step each cell actually takes, not a blanket diagonal:
         # using the diagonal everywhere inflates every river by up to 41%.
         seg_len = np.asarray(self.channel_step_km, dtype=float).reshape(-1)
@@ -939,6 +954,57 @@ class Hydrology:
             })
         self.drainage_basins = summaries
 
+    def _distributary_cells(self):
+        """Cells of the delta arms leaving a trunk, and each arm's first cell."""
+        routing = getattr(self, "delta_routing", None) or {}
+        cells, heads = [], set()
+        for arm in routing.get("arms") or []:
+            if arm.get("trunk"):
+                continue
+            land_cells = [int(c) for c in arm["cells"][1:] if self.land.reshape(-1)[int(c)]]
+            cells.extend(land_cells)
+            if land_cells:
+                heads.add(land_cells[0])
+        if not cells:
+            return None, heads
+        mask = np.zeros(self.land.size, dtype=bool)
+        mask[cells] = True
+        return mask.reshape(self.land.shape), heads
+
+    def _mark_distributaries(self, reaches):
+        """Join each delta arm's reach to the trunk it leaves.
+
+        An arm's reach starts at the arm's first cell, as a headwater would;
+        it is given the branch cell it leaves from, so it is drawn and
+        measured from there, and marked ``distributary_of`` the trunk reach
+        that holds the branch, with its share of the water at the apex. The
+        trunk reach lists its arms in ``distributary_reaches``. Each reach
+        still has one downstream reach: arms run to the sea on their own.
+        """
+        routing = getattr(self, "delta_routing", None) or {}
+        arms = [arm for arm in routing.get("arms") or [] if not arm.get("trunk")]
+        if not arms:
+            return
+        by_start = {int(reach["start"]): reach for reach in reaches}
+        for arm in arms:
+            branch, head = int(arm["cells"][0]), int(arm["cells"][1])
+            reach = by_start.get(head)
+            if reach is None:
+                continue
+            parent = next((other for other in reaches if other is not reach
+                           and branch in set(int(c) for c in other["path"][:-1])), None)
+            if parent is None:
+                parent = next((other for other in reaches if other is not reach
+                               and int(other["end"]) == branch), None)
+            if parent is None:
+                continue
+            reach["path"] = np.concatenate(([branch], np.asarray(reach["path"], dtype=np.int64)))
+            reach["start"] = branch
+            reach["distributary_of"] = int(parent["id"])
+            reach["delta_index"] = int(arm["delta"])
+            reach["discharge_share"] = float(arm["share"])
+            parent.setdefault("distributary_reaches", []).append(int(reach["id"]))
+
     def _build_channel_graph(self, is_river, downstream, inflow):
         """Split the canonical channel forest into source/confluence reaches.
 
@@ -954,6 +1020,7 @@ class Hydrology:
         inflow = np.asarray(inflow, dtype=np.int32).reshape(-1)
         river = np.asarray(is_river, dtype=bool).reshape(-1)
         reaches, links = self._segment_channels(is_river, downstream, inflow)
+        self._mark_distributaries(reaches)
         self.river_reaches = reaches
         self.lake_reach_links = links
         if getattr(self, 'sealed_runoff_schema', None) == 1:
@@ -1250,7 +1317,10 @@ class Hydrology:
         max_glacial = max(float(getattr(cfg, "glacial_max_erosion_m", 185.0)), 1.0)
 
         for reach in reaches:
-            path = np.asarray(reach["path"], dtype=np.int64)
+            path = full_path = np.asarray(reach["path"], dtype=np.int64)
+            if reach.get("distributary_of") is not None:
+                # Measured on its own cells, not on the trunk's branch cell.
+                path = path[1:]
             land_path = path[self.land.reshape(-1)[path]]
             sample = land_path if land_path.size else path[:1]
             mean_q = float(np.nanmax(q_mean[sample]))
@@ -1305,7 +1375,8 @@ class Hydrology:
                 width_m / 1000.0 * (8.0 + 34.0 * (1.0 - confinement))
                 * float(cfg.floodplain_development), 0.0, 95.0))
             step_km = np.asarray(self.channel_step_km, dtype=float).reshape(-1)
-            length_km = float(np.sum(step_km[path[:-1]])) if path.size > 1 else 0.0
+            length_km = (float(np.sum(step_km[full_path[:-1]]))
+                         if full_path.size > 1 else 0.0)
 
             # The reach's own envelope (largest mean, lowest low, highest peak
             # anywhere along it) sizes the channel; where it ends -- a river
@@ -1427,37 +1498,47 @@ class Hydrology:
         A delta forms where a big river arrives with almost no gradient left and
         drops its load onto a shelf shallow enough to build on. All three of
         those are already fields here, so the renderer never has to guess: it
-        asks, and draws a fan only where one is owed.
+        asks, and draws a fan only where one is owed. The load is measured
+        (world/delta_building.py, BQART), and a mouth whose load could not
+        build even a small delta on its own shelf is an estuary, not a delta.
 
-        Returns the mouth cell, the outward bearing of the channel, and how far
-        the fan reaches, which scales with the load the river is carrying.
+        A mouth the build has already built a fan at (``built_deltas``) is a
+        delta by definition, whatever its new mouth looks like. A described
+        region that asks for a delta (``delta_requests``) relaxes the size
+        and gradient tests for the largest river reaching the sea inside it;
+        a mouth over deep water still builds nothing.
+
+        Returns the mouth cell, the outward bearing of the channel, how far the
+        fan reaches, the river's last land cell (``apex``) and its load.
         """
+        from .delta_building import (MIN_AREA_KM2, potential_area_km2,
+                                     reach_km as fan_reach, river_load)
         g, cfg = self.g, self.cfg
         h, w = g.h, g.w
+        routing_land = np.asarray(getattr(self, "routing_land", self.land), dtype=bool)
+        land_flat = np.asarray(self.land, dtype=bool).reshape(-1)
+        # A river crossing a built fan, at its apex or anywhere on it, ends
+        # in that delta; the largest such river (listed first) keeps it.
+        built = {}
+        for index, fan in enumerate(getattr(self, "built_deltas", None) or []):
+            for cell in [fan["apex"], *fan["cells"]]:
+                built[int(cell)] = (index, fan)
+        recorded = set()
+        arms = {}
+        for arm in (getattr(self, "delta_routing", None) or {}).get("arms") or []:
+            arms[arm["delta"]] = arms.get(arm["delta"], 0) + 1
+        requested = self._requested_delta_rivers(rivers)
+        outcomes = {}
         out = []
-        for r in rivers:
+        for index, r in enumerate(rivers):
             path = r["path"]
-            if len(path) < 6 or r["drainage_km2"] < cfg.delta_min_drainage_km2:
-                continue
+            region = requested.get(index)
             mouth = int(path[-1])
             my, mx = divmod(mouth, w)
-            if np.asarray(getattr(self, "routing_land", self.land))[my, mx]:
+            if routing_land[my, mx]:
                 continue                    # ends in a sink, not at the sea
-            # Slope over the last stretch of channel, in m per m.
-            a = int(path[max(0, len(path) - 6)])
-            ay, ax = divmod(a, w)
             b = int(path[-2])
             by, bx = divmod(b, w)
-            drop = float(self.elev[ay, ax] - self.elev[by, bx])
-            run_km = 0.0
-            step_km = np.asarray(self.channel_step_km, dtype=float).reshape(-1)
-            for k in range(max(0, len(path) - 6), len(path) - 2):
-                run_km += float(step_km[int(path[k])])
-            slope = drop / max(run_km * 1000.0, 1.0)
-            if slope > cfg.delta_max_slope:
-                continue
-            if self.elev[my, mx] < cfg.delta_max_depth_m:
-                continue                    # drops straight into deep water
             # Outward bearing, from the last land cell to the mouth.
             dy, dx = my - by, mx - bx
             if dx > w // 2:
@@ -1466,12 +1547,89 @@ class Hydrology:
                 dx += w
             if dy == 0 and dx == 0:
                 continue
-            grade = (np.log10(max(r["drainage_km2"], 1.0))
-                     - np.log10(max(cfg.delta_min_drainage_km2, 1.0)))
-            reach = float(np.clip(0.42 + grade * 0.65, 0.42, 1.0)) * cfg.delta_reach_km
+            fan = next((built[int(c)] for c in path if int(c) in built), None)
+            if fan is not None:
+                fan_index, record = fan
+                if fan_index in recorded:
+                    continue
+                recorded.add(fan_index)
+                out.append({"row": my, "col": mx, "dy": float(dy), "dx": float(dx),
+                            "drainage_km2": r["drainage_km2"],
+                            "reach_km": float(record["reach_km"]),
+                            "apex": int(record["apex"]), "built": True,
+                            "fan_index": fan_index,
+                            "fan_area_km2": float(record["area_km2"]),
+                            "fan_cells": list(record["cells"]),
+                            "sediment_mt_yr": float(record["sediment_mt_yr"]),
+                            "distributaries": int(arms.get(fan_index, 1)),
+                            "requested": record.get("requested")})
+                continue
+            if region is None and r["drainage_km2"] < cfg.delta_min_drainage_km2:
+                continue
+            if self.elev[my, mx] < cfg.delta_max_depth_m:
+                if region is not None:
+                    outcomes[region] = {
+                        "built": False, "river_drainage_km2": round(float(r["drainage_km2"]), 1),
+                        "reason": "the main river here drops straight into deep water"}
+                continue                    # drops straight into deep water
+            # Slope over the last stretch of channel, in m per m.
+            a = int(path[max(0, len(path) - 6)])
+            ay, ax = divmod(a, w)
+            drop = float(self.elev[ay, ax] - self.elev[by, bx])
+            run_km = 0.0
+            step_km = np.asarray(self.channel_step_km, dtype=float).reshape(-1)
+            for k in range(max(0, len(path) - 6), len(path) - 2):
+                run_km += float(step_km[int(path[k])])
+            slope = drop / max(run_km * 1000.0, 1.0)
+            if region is None and slope > cfg.delta_max_slope:
+                continue
+            last_land = b if land_flat[b] else int(path[-3])
+            load = river_load(self, r, last_land)
+            area = potential_area_km2(load["volume_m3"], -float(self.elev[my, mx]))
+            if region is None and area < MIN_AREA_KM2:
+                continue
+            reach = float(np.clip(1.25 * fan_reach(max(area, MIN_AREA_KM2)),
+                                  0.25 * cfg.delta_reach_km, cfg.delta_reach_km))
             out.append({"row": my, "col": mx, "dy": float(dy), "dx": float(dx),
-                        "drainage_km2": r["drainage_km2"], "reach_km": reach})
+                        "drainage_km2": r["drainage_km2"], "reach_km": reach,
+                        "apex": int(last_land), "built": False,
+                        "approach": [int(c) for c in path[:list(path).index(last_land)][-4:]],
+                        "sediment_mt_yr": load["sediment_mt_yr"],
+                        "volume_m3": load["volume_m3"],
+                        "potential_area_km2": area, "requested": region})
+        for row in getattr(self, "delta_requests", None) or []:
+            if row["id"] not in set(requested.values()):
+                outcomes.setdefault(row["id"], {
+                    "built": False, "reason": "no river reaches the sea inside this region"})
+        self.delta_request_outcomes = outcomes
         return out
+
+    def _requested_delta_rivers(self, rivers):
+        """River index -> the described region asking for a delta at its mouth.
+
+        Each region asks for one: the largest river reaching the sea whose
+        mouth, or the last land cell before it, lies inside the drawn shape.
+        """
+        requests = getattr(self, "delta_requests", None) or []
+        if not requests:
+            return {}
+        w = self.g.w
+        found = {}
+        for request in requests:
+            mask = np.asarray(request["mask"], dtype=bool).reshape(-1)
+            best = None
+            for index, r in enumerate(rivers):
+                path = r["path"]
+                if (r.get("terminal_kind", "ocean") != "ocean" or len(path) < 2
+                        or not (mask[int(path[-1])] or mask[int(path[-2])])):
+                    continue
+                if index in found:
+                    continue
+                if best is None or r["drainage_km2"] > rivers[best]["drainage_km2"]:
+                    best = index
+            if best is not None:
+                found[best] = request["id"]
+        return found
 
     # ------------------------------------------------------------------
 
@@ -1606,6 +1764,12 @@ class Hydrology:
                 "drainage_terrain_before_m": np.asarray(self.terrain_repair_before_m, dtype=np.float32),
                 "drainage_terrain_protected": np.asarray(self.terrain_repair_protected, dtype=bool),
             })
+            # Fans the build laid out into the sea after the repair: their own
+            # ground, so the repair's record still describes the repair.
+            built = np.zeros(self.land.size, dtype=bool)
+            for fan in getattr(self, "built_deltas", None) or []:
+                built[np.asarray(fan["cells"], dtype=np.int64)] = True
+            fields["delta_built_ground"] = built.reshape(self.land.shape)
         season_keys = ("midwinter", "spring", "midsummer", "autumn")
         for index, key in enumerate(season_keys):
             if index < self.runoff_seasonal_mm.shape[0]:

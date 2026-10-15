@@ -1,9 +1,11 @@
 """River deltas as the maps, the summary and the dossier read them.
 
 The hydrology decides which mouths build a delta (``Hydrology.find_deltas``:
-a big river, almost no gradient left, a shelf shallow enough to build on).
-This module never re-decides that. It reads those records and gives every
-reader the same three things:
+a big river, almost no gradient left, a load that can build on a shelf
+shallow enough), and the build lays the largest out into the sea as new
+ground with routed distributaries (world/delta_building.py). This module
+never re-decides that. It reads those records and gives every reader the
+same three things:
 
 * the **record** saved in ``world_summary.json`` (``deltas``): where the mouth
   is, which river, how far the fan reaches, which way it faces, and the delta
@@ -13,10 +15,12 @@ reader the same three things:
   standing-water fields, so a fresh build, a story-only rebuild that resumes
   from the checkpoint and the dashboard's redraw from the archive all find the
   same cells;
-* the **distributaries** the everyday sheets draw: channels that leave the
-  river at an apex upstream and fan out over the plain to the coast, bowed
-  outward as the illustrated atlas bows them. They are drawn on land only and
-  stop at the first water, so no ground is invented.
+* the **distributaries** the everyday sheets sketch where a delta was not
+  built out (its fan is smaller than a cell): channels that leave the river
+  at an apex upstream and fan out over the plain to the coast, bowed outward
+  as the illustrated atlas bows them. They are drawn on land only and stop
+  at the first water, so no ground is invented. A built delta's arms are
+  river reaches and are drawn as rivers.
 
 Nothing here writes a simulated field; the archive is untouched.
 """
@@ -121,7 +125,10 @@ def sites(grid: Any, hydro: Any) -> List[Dict[str, Any]]:
         row, col = int(delta["row"]), int(delta["col"])
         found = by_mouth.get(row * grid.w + col)
         rank, river = found if found is not None else (None, None)
-        if river is not None:
+        if delta.get("built") and delta.get("apex") is not None:
+            # A built delta's apex is the old shore its fan grew from.
+            apex = divmod(int(delta["apex"]), grid.w)
+        elif river is not None:
             apex = apex_cell(grid, river["path"], float(delta["reach_km"]))
         else:
             # A mouth with no traced river: step inland against the bearing.
@@ -137,6 +144,10 @@ def sites(grid: Any, hydro: Any) -> List[Dict[str, Any]]:
             "reach_km": float(delta["reach_km"]),
             "apex_row": int(apex[0]), "apex_col": int(apex[1]),
             "river_rank": rank,
+            "built": bool(delta.get("built")),
+            "fan_area_km2": float(delta.get("fan_area_km2") or 0.0),
+            "sediment_mt_yr": float(delta.get("sediment_mt_yr") or 0.0),
+            "distributaries": int(delta.get("distributaries") or 0),
         })
     return out
 
@@ -275,6 +286,12 @@ def records(grid: Any, hydro: Any, elev: np.ndarray, land: np.ndarray, *,
             "apex_row": site["apex_row"], "apex_col": site["apex_col"],
             "plain_area_km2": round(float(area.reshape(-1)[cells].sum()), 1),
             "plain_cells": [int(c) for c in cells],
+            # Built: the river laid new ground out into the sea (the fan's
+            # area), split into distributary channels the rivers carry.
+            "built": site["built"],
+            "fan_area_km2": round(site["fan_area_km2"], 1),
+            "sediment_mt_yr": round(site["sediment_mt_yr"], 2),
+            "distributaries": site["distributaries"],
         })
     return out
 
@@ -329,6 +346,7 @@ def scaled_sites(summary: Mapping[str, Any], scale: int, shape: Tuple[int, int]
             "drainage_km2": float(record.get("drainage_km2") or 0.0),
             "reach_km": float(record.get("reach_km") or 0.0),
             "detail": int(scale),
+            "built": bool(record.get("built")),
         })
     return out, plain
 
@@ -349,7 +367,12 @@ def distributaries(grid: Any, land: np.ndarray, site: Mapping[str, Any], *,
     never paints over the sea and never wanders off to a neighbouring pond.
     A coast with no such shore at an angle gets no arm there. Coordinates are
     ``(x, y)`` with cell centres at ``+0.5``, as the river overlay draws them.
+
+    A delta the simulation built has real distributaries, routed and drawn
+    as river reaches, so none are sketched for it here.
     """
+    if site.get("built"):
+        return []
     land = np.asarray(land, dtype=bool)
     h, w = land.shape
     row, col = float(site["row"]), float(site["col"])

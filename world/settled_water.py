@@ -256,7 +256,8 @@ def settle(hydrology):
     inclusion = getattr(hydrology, "channel_inclusion_mask", None)
     geometry = StorageGeometry(
         g, ground, water_land,
-        channel_inclusion=None if inclusion is None else np.asarray(inclusion, dtype=bool) & water_land)
+        channel_inclusion=None if inclusion is None else np.asarray(inclusion, dtype=bool) & water_land,
+        distributaries=getattr(hydrology, "delta_routing", None))
     sources = (hydrology if not (flooded.any() or raised.any())
                else _RoutingSources(hydrology, water_land, ground))
     cycle = prepare_hydrology_storage_cycle(geometry, sources, steps_per_season=1)

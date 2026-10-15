@@ -1037,6 +1037,25 @@ def _hydrology_checks(report: _Report, grid: Grid,
             suggested_action="Rebuild channel segmentation from the canonical receiver field.",
         )
 
+    routing = getattr(hydrology, "delta_routing", None) or {}
+    if routing.get("arms"):
+        from .delta_building import check_distributaries
+        found = check_distributaries(hydrology, routing, grid=grid,
+                                     elevation=arrays.get("elevation"),
+                                     land=arrays.get("land"))
+        report.add(
+            "hydrology.distributaries", "Hydrology",
+            "error" if found["problems"] else "pass",
+            "Delta distributaries leave their trunk, run downhill to the sea and share all its water",
+            (f"{len(found['problems'])} distributary problem(s): "
+             + "; ".join(found["problems"][:3])
+             if found["problems"] else
+             f"{found['arms']} channels over {found['deltas']} built deltas; each "
+             "delta's shares sum to one and its arms carry all the water at its apex."),
+            evidence=found,
+            suggested_action="Rebuild the world so the deltas are planned on its final ground.",
+        )
+
     basin_ids = getattr(hydrology, "drainage_basin_id", None)
     if basin_ids is not None:
         basin_ids = np.asarray(basin_ids)

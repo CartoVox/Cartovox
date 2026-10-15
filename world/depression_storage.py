@@ -54,7 +54,8 @@ class StorageGeometry:
     Caller arrays are copied; changing a world requires constructing another
     geometry. Only terrain-derived spill destinations are memoized, never water.
     """
-    def __init__(self, grid, elevation, land, *, ocean_level_m=0., channel_inclusion=None):
+    def __init__(self, grid, elevation, land, *, ocean_level_m=0., channel_inclusion=None,
+                 distributaries=None):
         from .finite_water_inputs import snapshot_grid
         self.grid_inputs = snapshot_grid(grid)
         self.elevation = np.array(elevation, dtype=float, copy=True)
@@ -74,9 +75,22 @@ class StorageGeometry:
                 grid, self.surface_heads, self.land, self.flow, channel_inclusion)
             redirect = self.channel_inclusion.redirect
         from .surface_flow import split_drainage
+        # A built delta's distributaries split the river's water over its fan
+        # in exact shares (world/delta_building.py). The native forest has one
+        # receiver per cell, so it follows each channel and, at a branch, the
+        # trunk: a lake's overflow, which leaves along native paths, then runs
+        # down the river to its delta rather than straight to the nearest
+        # shore. Every such edge descends, so the native order still holds.
+        if distributaries is not None and len(distributaries["cells"]):
+            routed = np.array(self.flow.receiver, copy=True).ravel()
+            routed[np.asarray(distributaries["cells"], dtype=np.int64)] = \
+                distributaries["receiver_a"]
+            routed = routed.reshape(np.shape(self.flow.receiver))
+            routed.setflags(write=False)
+            self.flow = replace(self.flow, receiver=routed)
         self.split_flow = split_drainage(grid, self.elevation, self.land,
                                         ocean_level_m=ocean_level_m, native=self.flow,
-                                        redirect=redirect)
+                                        redirect=redirect, bifurcations=distributaries)
         self.areas = np.array(grid.cell_area_km2, dtype=float, copy=True).ravel()*1e6
         self.adjacent = neighbours(grid)
         self.terminal = np.arange(self.elevation.size)

@@ -163,6 +163,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "lake_forcing": "hydrology",
     # Bounded drainage cuts on the finished terrain, inside the water stage.
     "drainage_terrain": "hydrology",
+    "delta_building": "hydrology",
     # Developer finite-water sessions: the hydrology's own elapsed clock.
     "finite_water_state": "hydrology",
     # A river course's mean flow at its end is its yearly volume over the world's year.
@@ -1261,8 +1262,10 @@ DEFINITIONS: Dict[str, str] = {
     "erosion_strength": "An overall multiplier on erosion. The separate "
                         "fluvial and hillslope scales sit underneath this.",
     "delta_min_drainage_km2": "How much catchment a river must carry before a "
-                              "delta is drawn at its mouth. A delta is only "
-                              "drawn where the simulation says one is owed.",
+                              "delta can form at its mouth. Past it, the river's "
+                              "load decides: a big load on a shallow shelf builds "
+                              "new land out into the sea, split into "
+                              "distributaries.",
     "lake_min_area_km2": "Area needed for the substantial-lake class. Smaller "
                          "freshwater lakes still hold and route water; use Lake "
                          "display profile to hide minor lakes on general maps.",

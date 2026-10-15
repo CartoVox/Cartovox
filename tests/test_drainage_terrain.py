@@ -191,6 +191,27 @@ def test_saved_proof_recomputes_heights_volumes_and_every_channel_edge(tmp_path)
     assert profile['maximum_channel_edge_rise_m'] == 10
 
 
+def test_delta_built_after_the_repair_is_its_own_ground(tmp_path):
+    arrays = evidence(tmp_path)
+    fan = np.zeros(arrays['land'].shape, bool)
+    fan[16, 50] = True                      # open sea beside the island's shore
+    arrays['delta_built_ground'] = np.zeros_like(fan)
+    assert saved_checks(tmp_path, arrays)[0].status == 'pass'
+    built = dict(arrays, delta_built_ground=fan, elevation=np.where(fan, 2.0, arrays['elevation']).astype('f4'),
+                 land=arrays['land'] | fan)
+    assert saved_checks(tmp_path, built)[0].status == 'pass'
+    # Without its record the same ground is an unexplained change of the repair.
+    unrecorded = {key: value for key, value in built.items() if key != 'delta_built_ground'}
+    assert saved_checks(tmp_path, unrecorded)[0].status == 'error'
+    # A fan is never laid on land the repair saw, nor left under water.
+    on_land = np.zeros_like(fan)
+    on_land[16, 40] = True
+    assert saved_checks(tmp_path, dict(built, delta_built_ground=on_land))[0].status == 'error'
+    drowned = dict(built, elevation=np.where(fan, -1.0, arrays['elevation']).astype('f4'))
+    failed = saved_checks(tmp_path, drowned)[0]
+    assert failed.status == 'error' and 'Delta-built ground' in failed.message
+
+
 def saved_escape(tmp_path, monkeypatch):
     g, cfg, z, land, mask, _ = escape(monkeypatch)
     result, delta, report = repair(g, cfg, z, land, protected=mask)

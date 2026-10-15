@@ -70,13 +70,19 @@ class SplitDrainage:
 
 
 def split_drainage(grid, elevation, land, *, ocean_level_m=0., native=None,
-                   redirect=None):
+                   redirect=None, bifurcations=None):
     """Build immutable actual-ground routing; native may reuse this grid's forest.
 
     ``redirect`` is ``(cells, receivers)``: cells on a line the author says
     carries a river send all their water to the next cell of the line
     (world/river_inclusion.py). Those edges are checked below like every
     other, so a redirect can never climb or run against a flat's order.
+
+    ``bifurcations`` is a delta's distributary plan (``cells``,
+    ``receiver_a``/``fraction_a``, ``receiver_b``/``fraction_b``, from
+    world/delta_building.py): those cells send their water down the stated
+    branches in the stated shares, which sum to one. They are checked below
+    like every other edge.
     """
     heads = surface_heads(grid, elevation, land, ocean_level_m)
     native = native if native is not None else native_drainage(
@@ -106,6 +112,15 @@ def split_drainage(grid, elevation, land, *, ocean_level_m=0., native=None,
         receivers[0, lines] = targets
         weights[0, lines] = 1.
         weights[1, lines] = 0.
+    if bifurcations is not None and len(bifurcations["cells"]):
+        split = np.asarray(bifurcations["cells"], dtype=np.int64)
+        shares = np.vstack((bifurcations["fraction_a"], bifurcations["fraction_b"]))
+        if (not np.isfinite(shares).all() or (shares < 0).any()
+                or not np.allclose(shares.sum(axis=0), 1.0, rtol=0., atol=1e-12)):
+            raise ValueError('A distributary split must share all of its water')
+        receivers[0, split] = bifurcations["receiver_a"]
+        receivers[1, split] = bifurcations["receiver_b"]
+        weights[:, split] = shares
     receivers[weights <= 0] = -1
     # The reported direction follows the retained branches, not an invalid
     # gradient direction that was discarded at a rim or replaced on a flat.

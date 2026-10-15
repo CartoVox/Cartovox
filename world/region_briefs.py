@@ -196,10 +196,14 @@ VOCABULARY: Tuple[Dict[str, Any], ...] = (
           kind="Lake", terrain="lake",
           says="an inland basin, keeping the coast; its water still depends "
                "on rain, inflow and evaporation"),
-    _term(("river delta", "river deltas", "delta", "deltas"),
-          kind="Delta", terrain="lowland", wetland="marsh",
-          says="low, marshy delta ground wherever the climate allows it; "
-               "river branches and new coastline are not created"),
+    dict(_term(("great delta", "great deltas", "river delta", "river deltas",
+                "delta", "deltas"),
+               kind="Delta", terrain="lowland", wetland="marsh",
+               says="low, marshy delta ground wherever the climate allows it, "
+                    "and a delta built out into the sea at the mouth of the "
+                    "largest river reaching the sea here, split into "
+                    "distributaries, where its shelf is shallow enough"),
+         delta=True),
     # Wetlands are what the ground is, not how high it stands: a moor is a
     # blanket bog on high ground, and lowering it would drown it.
     _term(("bog", "bogs", "peat bog", "peat bogs", "raised bog", "blanket bog",
@@ -533,6 +537,8 @@ def read_description(text: Any) -> Dict[str, Any]:
         "surface": surface,
         # The wetland the ground becomes (`world.biomes.WETLAND_WISHES`), or "".
         "wetland": wetland,
+        # Whether the words ask for a delta at the main river's mouth.
+        "delta": any(row["term"].get("delta") for row in matched),
     }
 
 
@@ -976,6 +982,28 @@ def sealed_mask(grid, regions: Iterable[Mapping[str, Any]]) -> Optional[np.ndarr
         mask = region_mask(grid, region)
         sealed = mask if sealed is None else (sealed | mask)
     return sealed
+
+
+def delta_requests(grid, regions: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+    """Drawn shapes whose words ask for a delta: their id and cells.
+
+    The hydrology builds one at the mouth of the largest river reaching the
+    sea inside each (``Hydrology.find_deltas``), with the size threshold
+    relaxed there, and the build reports whether it could.
+    """
+    return [{"id": region["id"], "mask": region_mask(grid, region)}
+            for region, reading in _enabled(regions) if reading.get("delta")]
+
+
+def delta_sentence(outcome: Optional[Mapping[str, Any]]) -> str:
+    """What became of a region's delta, for its reading."""
+    if not outcome:
+        return ""
+    if outcome.get("built"):
+        return (" A delta was built at the mouth of the main river here: about "
+                f"{float(outcome.get('area_km2') or 0.0):,.0f} km² of new low ground.")
+    return (" No delta was built: "
+            f"{outcome.get('reason') or 'nothing here could build one'}.")
 
 
 def woodland_field(grid, regions: Iterable[Mapping[str, Any]]) -> Optional[np.ndarray]:
