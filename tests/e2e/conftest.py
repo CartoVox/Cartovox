@@ -542,6 +542,9 @@ def atlas_page(
     # server thread. Reset the saved world after those publications finish.
     with atlas_server.request_lifecycle.quiesce():
         _fixture_world(atlas_server.data_root)
+        # Drawings live beside the worlds, not in the browser: one journey's
+        # drafts would otherwise reopen as the next journey's canvas.
+        shutil.rmtree(atlas_server.data_root / "drawing-drafts", ignore_errors=True)
     context = browser_engine.new_context(
         viewport={"width": viewport["width"], "height": viewport["height"]},
         device_scale_factor=getattr(request.node, "callspec", None).params.get("pixel_ratio", 1)
