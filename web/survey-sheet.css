@@ -2992,6 +2992,14 @@ body.cmdk-open .ui-tip { display: none; }
 .world-canvas-export-message:not([hidden]) { position: absolute; z-index: 3; left: 12px; right: 12px; bottom: 12px; max-height: calc(100% - 24px); overflow: auto; display: flex; gap: var(--space-2); align-items: center; padding: var(--space-2); border: 1px solid var(--danger); border-radius: var(--r-sm); background: var(--bg-panel); }
 .world-canvas-export-message span { flex: 1; min-width: 0; }
 @media (max-width: 760px) { .world-canvas-export-message:not([hidden]) { flex-direction: column; align-items: start; } }
+/* Below 900 px the foot wraps inside its 26dvh, and the draft's save note
+   kept an empty two-line row there, which pushed Save drawing and Use this
+   drawing past the foot's edge. It takes room only when it says something,
+   and then sits beside the status when it fits. */
+@media (max-width: 899px) {
+  #app .wc-desk #world-canvas-save-status { flex: 0 1 auto; min-height: 0; }
+  #app .wc-desk #world-canvas-save-status:empty { display: none; }
+}
 }
 
 @media (min-width: 900px) {

@@ -439,3 +439,24 @@ def test_the_options_bar_offers_what_the_tool_in_hand_needs(atlas_page):
         page.locator("#world-canvas-tool-raise").click()
         _settled(page)
         assert abs(bar.bounding_box()["height"] - pen_height) < 0.5
+
+
+FOOT_ACTIONS = """() => {
+  const foot = document.querySelector('#world-canvas .world-canvas-foot').getBoundingClientRect();
+  return ['world-canvas-download', 'world-canvas-apply'].map(id => {
+    const box = document.getElementById(id).getBoundingClientRect();
+    return {id, past: Math.round(box.bottom - foot.bottom)};
+  }).filter(row => row.past > 0);
+}"""
+
+
+def test_save_and_use_this_drawing_show_without_scrolling_the_foot(atlas_page):
+    """The draft's save note kept an empty two-line row in a phone's wrapping
+    foot, which put Save drawing and Use this drawing 17 px past the edge of
+    the foot's 26dvh scroll. It takes room only when it has something to say,
+    and "Draft saved" sits beside the status, so neither moves them."""
+    page = _open_canvas(atlas_page)
+    assert page.evaluate(FOOT_ACTIONS) == []
+    page.evaluate("document.getElementById('world-canvas-save-status').textContent = 'Draft saved'")
+    _settled(page)
+    assert page.evaluate(FOOT_ACTIONS) == []
