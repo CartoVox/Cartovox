@@ -58,7 +58,8 @@ def test_ground_readers_do_not_invent_daily_cycle_for_saved_fixed_world(tmp_path
     from world.cell_inspector import inspect_world_cell
     from world.ground_forcing import ground_status
     fields=build_world(tmp_path)
-    fields['illumination_fixed']=np.array([1],dtype=np.uint8)
+    fields.update(illumination_fixed=np.array([1],dtype=np.uint8),
+                  substellar_lat_deg=np.array([0.],dtype=np.float32),substellar_lon_deg=np.array([0.],dtype=np.float32))
     np.savez_compressed(tmp_path/'world_data.npz',**fields)
     climate=inspect_world_cell(str(tmp_path),11.25,11.25)['climate']
     assert climate['ground'] is None

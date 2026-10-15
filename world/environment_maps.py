@@ -375,17 +375,16 @@ def calculate(view_id, fields, world_dir=None, radius_km=6371., *, origin=None, 
     if view_id == "annual_insolation":
         from .config import load_saved_config
         from .orbit import (fixed_orbital_state, annual_insolation_by_latitude,
-                            fixed_stellar_insolation, annual_mean_stellar_flux)
+                            fixed_stellar_insolation, annual_mean_stellar_flux,
+                            saved_illumination)
         with open(os.path.join(world_dir, "world_config.json"), encoding="utf-8") as handle:
             cfg, _ = load_saved_config(json.load(handle))
         orbit = fixed_orbital_state(cfg, saved_orbit(fields))
         lat = np.deg2rad(90 - (np.arange(land.shape[0]) + .5) * 180 / land.shape[0])
-        fixed_light = (bool(np.asarray(fields["illumination_fixed"]).item())
-                       if "illumination_fixed" in fields else cfg.illumination_mode == "fixed")
-        if fixed_light:
+        light = saved_illumination(fields)
+        if light["illumination_mode"] == "fixed":
             longitude = np.deg2rad(-180 + (np.arange(land.shape[1]) + .5) * 360 / land.shape[1])
-            slat = float(np.asarray(fields["substellar_lat_deg"]).item()) if "substellar_lat_deg" in fields else cfg.substellar_lat_deg
-            slon = float(np.asarray(fields["substellar_lon_deg"]).item()) if "substellar_lon_deg" in fields else cfg.substellar_lon_deg
+            slat, slon = light["substellar_lat_deg"], light["substellar_lon_deg"]
             return {"annual_insolation_wm2": fixed_stellar_insolation(
                 lat[:, None], longitude[None, :], slat, slon,
                 annual_mean_stellar_flux(orbit))}

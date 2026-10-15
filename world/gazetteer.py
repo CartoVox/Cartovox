@@ -1447,12 +1447,21 @@ def _seasons(world: _World, lat: Any, lon: Any, cell: Optional[dict]) -> List[di
     hydrology = (cell or {}).get("hydrology") or {}
     discharge = hydrology.get("seasonal_discharge_m3s") or {}
     runoff = hydrology.get("seasonal_runoff_mm") or {}
+    # Fixed light has no axial light seasons: the same stellar height all year
+    # wherever the place stands, and calendar phases named as the calendar does.
+    from .manuscript.scene_context import fixed_daylight, illumination_for_world
+    if getattr(world, "_illumination", None) is None:
+        world._illumination = illumination_for_world(world)
+    lo = _num(lon)
+    fixed = (fixed_daylight(world._illumination, la, lo, day_hours)
+             if lo is not None else None)
     rows = []
     for season in SEASONS:
         values = seasonal.get(season) or {}
         temp = values.get("temperature_c")
         share = values.get("rain_share")
-        daylight = _daylight_hours(la, SEASON_DECLINATION[season] * tilt, day_hours)
+        daylight = (fixed["hours"] if fixed is not None
+                    else _daylight_hours(la, SEASON_DECLINATION[season] * tilt, day_hours))
         wind_from = _compass_from(values.get("wind_u"), values.get("wind_v"))
         speed = None
         if values.get("wind_u") is not None and values.get("wind_v") is not None:
@@ -1460,11 +1469,12 @@ def _seasons(world: _World, lat: Any, lon: Any, cell: Optional[dict]) -> List[di
         row = {
             "id": season,
             "label": SEASON_LABELS[season],
-            "local_label": SOUTHERN_LABELS[season] if la < 0 else SEASON_LABELS[season].lower(),
+            "local_label": (SOUTHERN_LABELS[season] if la < 0 and fixed is None
+                            else SEASON_LABELS[season].lower()),
             "temperature_c": round(temp, 1) if temp is not None else None,
             "rain_share": round(share, 3) if share is not None else None,
             "rain_mm": round(rain_total * share) if (rain_total is not None and share is not None) else None,
-            "daylight_hours": round(daylight, 1),
+            "daylight_hours": round(daylight, 1) if daylight is not None else None,
             "wind_from": wind_from,
             "wind_speed": round(speed, 1) if speed is not None else None,
             "river_m3s": _num(discharge.get(season)),
@@ -1483,7 +1493,9 @@ def _seasons(world: _World, lat: Any, lon: Any, cell: Optional[dict]) -> List[di
                 notes.append("the rainy season")
             elif share <= 0.1:
                 notes.append("the dry season")
-        if daylight >= day_hours - 0.5:
+        if fixed is not None:
+            notes.append(fixed["note"])
+        elif daylight >= day_hours - 0.5:
             notes.append("the sun does not set")
         elif daylight <= 0.5:
             notes.append("the sun does not rise")

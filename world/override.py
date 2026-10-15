@@ -2896,10 +2896,13 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
             intertidal_fraction=hyd.tides.intertidal_fraction,
             orbital_obliquity_deg=np.array(
                 [clim.orbital_state["obliquity_deg"]], dtype=np.float32),
-            illumination_model_version=np.array([1], dtype=np.int16),
-            illumination_fixed=np.array([cfg.illumination_mode == "fixed"], dtype=np.uint8),
-            substellar_lat_deg=np.array([cfg.substellar_lat_deg], dtype=np.float32),
-            substellar_lon_deg=np.array([cfg.substellar_lon_deg], dtype=np.float32),
+            # Only fixed light saves its geometry; a rotating world's archive
+            # stays as it was before fixed light existed (orbit.saved_illumination).
+            **(dict(illumination_model_version=np.array([1], dtype=np.int16),
+                    illumination_fixed=np.array([1], dtype=np.uint8),
+                    substellar_lat_deg=np.array([cfg.substellar_lat_deg], dtype=np.float32),
+                    substellar_lon_deg=np.array([cfg.substellar_lon_deg], dtype=np.float32))
+               if cfg.illumination_mode == "fixed" else {}),
             orbital_eccentricity=np.array(
                 [clim.orbital_state["eccentricity"]], dtype=np.float32),
             orbital_precession_deg=np.array(

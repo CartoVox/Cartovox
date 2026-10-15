@@ -436,9 +436,8 @@ def _ground_heat(data: Any, read: Any, world_dir: str, row: int, col: int,
              or {})
     try:
         config, _ = load_saved_config(read(os.path.join(world_dir, "world_config.json")))
-        fixed_light = (bool(np.asarray(data["illumination_fixed"]).reshape(-1)[0])
-                       if "illumination_fixed" in data.files else config.illumination_mode == "fixed")
-        if fixed_light:
+        from .orbit import saved_illumination
+        if saved_illumination(data)["illumination_mode"] == "fixed":
             return None, ground_status('fixed_illumination')
         forcing = saved_ground_forcing(config, data, orbit)
         ground = cell_ground(

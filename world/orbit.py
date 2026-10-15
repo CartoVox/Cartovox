@@ -179,6 +179,24 @@ def orbital_time_weights(state: OrbitalState, phases) -> np.ndarray:
     return weights / np.maximum(np.sum(weights), 1e-12)
 
 
+def saved_illumination(fields) -> Dict[str, object]:
+    """The light a saved world was built under, from its saved fields.
+
+    Only a fixed-light build saves the illumination fields, so a world
+    without them was built rotating, whatever its settings say now.
+    ``fields`` is an open world_data.npz or a mapping of its arrays.
+    """
+    def scalar(name):
+        return float(np.asarray(fields[name]).reshape(-1)[0])
+    if ("illumination_fixed" in getattr(fields, "files", fields)
+            and bool(np.asarray(fields["illumination_fixed"]).reshape(-1)[0])):
+        return {"illumination_mode": "fixed",
+                "substellar_lat_deg": scalar("substellar_lat_deg"),
+                "substellar_lon_deg": scalar("substellar_lon_deg")}
+    return {"illumination_mode": "rotating", "substellar_lat_deg": 0.0,
+            "substellar_lon_deg": 0.0}
+
+
 def fixed_stellar_insolation(lat_rad, lon_rad, substellar_lat_deg,
                              substellar_lon_deg, stellar_flux):
     """Stationary TOA flux in W/m²; projected beam area S max(n·s, 0).

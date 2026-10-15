@@ -296,14 +296,8 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         available = set(data.files)
         from .environment_maps import saved_orbit
         climate_orbit = saved_orbit(data)
-        illumination = {
-            "illumination_mode": ("fixed" if bool(np.asarray(data["illumination_fixed"]).reshape(-1)[0]) else "rotating")
-                if "illumination_fixed" in available else cfg.illumination_mode,
-            "substellar_lat_deg": float(np.asarray(data["substellar_lat_deg"]).reshape(-1)[0])
-                if "substellar_lat_deg" in available else cfg.substellar_lat_deg,
-            "substellar_lon_deg": float(np.asarray(data["substellar_lon_deg"]).reshape(-1)[0])
-                if "substellar_lon_deg" in available else cfg.substellar_lon_deg,
-        }
+        from .orbit import saved_illumination
+        illumination = saved_illumination(data)
         for name in season_names:
             keys = {field: f"season_{name}_{field}" for field in SEASON_FIELDS}
             if not all(key in available for key in keys.values()):

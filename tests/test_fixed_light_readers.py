@@ -125,3 +125,92 @@ def test_fixed_climate_checks_keep_saved_numbers_without_farm_season_inference(t
     assert any('monsoon' in issue['message'].lower() for issue in climate)
     assert all('saved climate phase' in issue['message'] for issue in climate)
     assert all(' in summer' not in issue['message'] and ' in winter' not in issue['message'] for issue in climate)
+
+
+def _saved_fixed_light(world, lat=0.0, lon=0.0):
+    """Give a fixture world the group a fixed-light build saves."""
+    path = world / 'world_data.npz'
+    with np.load(path, allow_pickle=False) as data:
+        fields = {name: data[name] for name in data.files}
+    fields.update(illumination_model_version=np.array([1], dtype=np.int16),
+                  illumination_fixed=np.array([1], dtype=np.uint8),
+                  substellar_lat_deg=np.array([lat], dtype=np.float32),
+                  substellar_lon_deg=np.array([lon], dtype=np.float32))
+    np.savez_compressed(path, **fields)
+
+
+@pytest.mark.parametrize('lon,hours,note', [(10, 24.0, 'permanent daylight'),
+                                            (190, 0.0, 'permanent darkness')])
+def test_dossier_seasons_follow_fixed_light_not_axial_tilt(tmp_path, lon, hours, note):
+    from world import gazetteer as gz
+    world = build_world(tmp_path)
+    _saved_fixed_light(world)
+    path = world / 'world_config.json'
+    config = json.loads(path.read_text())
+    config['axial_tilt_deg'] = 40
+    path.write_text(json.dumps(config))
+    w = gz._World(str(world))
+    for lat in (70, -70):
+        rows = gz._seasons(w, lat, lon, None)
+        assert rows and {row['daylight_hours'] for row in rows} == {hours}
+        for row in rows:
+            assert note in row['notes']
+            assert not any('the sun does not' in n or 'long light evenings' in n
+                           or 'short days' in n for n in row['notes'])
+            # Calendar phases, not hemisphere-flipped physical seasons.
+            assert row['local_label'] == row['label'].lower()
+
+
+def test_dossier_seasons_of_a_rotating_world_keep_axial_daylight(tmp_path):
+    from world import gazetteer as gz
+    world = build_world(tmp_path)
+    rows = gz._seasons(gz._World(str(world)), 70, 10, None)
+    hours = {row['id']: row['daylight_hours'] for row in rows}
+    assert hours['midsummer'] > 20 and hours['midwinter'] < 4
+    assert rows[0]['local_label'] == rows[0]['label'].lower()
+    assert gz._seasons(gz._World(str(world)), -70, 10, None)[0]['local_label'] != 'midwinter'
+
+
+def test_uv_follows_the_fixed_star_and_the_dark_side_gets_none():
+    from world.uv_exposure import uv_index_arrays
+    rows, cols = 36, 72
+    land = np.ones((rows, cols), dtype=bool)
+    common = dict(land=land, elevation=np.zeros((rows, cols)), precip_annual=np.full((rows, cols), 500.))
+    rotating = uv_index_arrays(**common)['uv_index_open']
+    fixed = uv_index_arrays(**common, substellar=(0.0, 0.0))['uv_index_open']
+    lon = -180 + (np.arange(cols) + .5) * 360 / cols
+    near_star = np.abs(lon) < 30
+    night = np.abs(lon) > 100
+    assert np.all(fixed[:, night] == 0)
+    assert fixed[rows // 2, near_star].min() > 5
+    # Rotating UV is the same at every longitude; fixed UV is not.
+    assert np.ptp(rotating, axis=1).max() == 0 and np.ptp(fixed, axis=1).max() > 5
+
+
+def test_uv_reads_fixed_light_from_the_saved_world(tmp_path):
+    from world.uv_exposure import _load
+    world = build_world(tmp_path)
+    assert 'substellar' not in _load(str(world))
+    _saved_fixed_light(world, lat=5.0, lon=120.0)
+    assert _load(str(world))['substellar'] == (5.0, 120.0)
+
+
+def test_a_world_without_saved_fixed_light_is_read_as_rotating(tmp_path):
+    """Only fixed-light builds save the group; today's settings do not decide."""
+    from world.orbit import saved_illumination
+    assert saved_illumination({})['illumination_mode'] == 'rotating'
+    assert saved_illumination({'illumination_fixed': np.array([1], np.uint8),
+                               'substellar_lat_deg': np.array([3.], np.float32),
+                               'substellar_lon_deg': np.array([45.], np.float32)}) == {
+        'illumination_mode': 'fixed', 'substellar_lat_deg': 3.0, 'substellar_lon_deg': 45.0}
+    from test_ground_forcing import build_world as ground_world
+    from world.cell_inspector import inspect_world_cell
+    from world.ground_forcing import ground_status
+    fields = ground_world(tmp_path)
+    np.savez_compressed(tmp_path / 'world_data.npz', **fields)
+    path = tmp_path / 'world_config.json'
+    config = json.loads(path.read_text()) if path.exists() else {}
+    config['illumination_mode'] = 'fixed'
+    path.write_text(json.dumps(config))
+    climate = inspect_world_cell(str(tmp_path), 11.25, 11.25)['climate']
+    assert climate.get('ground_status') != ground_status('fixed_illumination')

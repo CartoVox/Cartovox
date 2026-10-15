@@ -8,7 +8,8 @@ and -- in the second reading -- the forest canopy that shades the ground.
 
 It is computed on request from world_data.npz (every saved world has it) and
 is a rule over saved fields, not a radiative-transfer model: clear-sky UV
-follows the noon sun's height as 12.5 * cos(zenith) ** 2.42 (Madronich's fit
+follows the noon sun's height (on a fixed-light world, the star's fixed
+height there) as 12.5 * cos(zenith) ** 2.42 (Madronich's fit
 for an Earth-like ozone column), scaled by the star's flux against the Sun's.
 The app models a star's brightness, not its colour, so a red dwarf's weaker
 ultraviolet is not represented.
@@ -72,12 +73,22 @@ def cloud_cover(seasonal_mm: np.ndarray) -> np.ndarray:
 def uv_index_arrays(*, land, elevation, precip_annual, obliquity_deg=23.44, eccentricity=0.0,
                     precession_deg=0.0, mean_flux_wm2=REFERENCE_FLUX_WM2,
                     seasonal_precip=None, ice_fraction=None, snowpack_mm=None,
-                    canopy=None, seasonal_snow_reflection=None) -> dict:
+                    canopy=None, seasonal_snow_reflection=None, substellar=None) -> dict:
     """``{"uv_index_open", "uv_index_canopy"}``: year-round mean of the noon
-    UV index on open ground and under the canopy."""
+    UV index on open ground and under the canopy.
+
+    ``substellar`` (latitude, longitude in degrees) is a fixed-light world's
+    star position: the star then stands at one height over each place all
+    year, and the dark side gets none.
+    """
     land = np.asarray(land, dtype=bool)
     rows, cols = land.shape
     lat = np.deg2rad(90.0 - (np.arange(rows) + 0.5) * 180.0 / rows)[:, None]
+    fixed_mu = None
+    if substellar is not None:
+        from .orbit import fixed_stellar_insolation
+        lon = np.deg2rad(-180.0 + (np.arange(cols) + 0.5) * 360.0 / cols)[None, :]
+        fixed_mu = np.clip(fixed_stellar_insolation(lat, lon, *substellar, 1.0), 0.0, 1.0)
     tilt = np.deg2rad(float(np.clip(obliquity_deg, 0.0, 90.0)))
     ecc = float(np.clip(eccentricity, 0.0, 0.9))
     rain = np.maximum(np.asarray(precip_annual, dtype=float), 0.0)
@@ -117,8 +128,11 @@ def uv_index_arrays(*, land, elevation, precip_annual, obliquity_deg=23.44, ecce
     total = np.zeros(land.shape)
     reflected = np.zeros(land.shape)
     for k, phase in enumerate(phases):
-        declination = np.arcsin(np.sin(tilt) * np.sin(2.0 * np.pi * phase - np.pi / 2.0))
-        mu = np.clip(np.cos(lat - declination), 0.0, 1.0)
+        if fixed_mu is not None:
+            mu = fixed_mu
+        else:
+            declination = np.arcsin(np.sin(tilt) * np.sin(2.0 * np.pi * phase - np.pi / 2.0))
+            mu = np.clip(np.cos(lat - declination), 0.0, 1.0)
         clear = UVI_OVERHEAD * mu ** UVI_EXPONENT * (flux[k] / REFERENCE_FLUX_WM2)
         # The cloud of the two saved seasons either side of this phase.
         position = phase * len(SEASONS)
@@ -181,6 +195,10 @@ def _load(world_dir: str) -> dict:
         }
         from .snow_reflection import saved_reflection
         fields['seasonal_snow_reflection'] = saved_reflection(data, shape)
+        from .orbit import saved_illumination
+        light = saved_illumination(data)
+        if light["illumination_mode"] == "fixed":
+            fields["substellar"] = (light["substellar_lat_deg"], light["substellar_lon_deg"])
     # Worlds that did not save their orbit read it from their config.
     if not all(np.isfinite(value) for value in orbit.values()):
         from .orbit import annual_mean_stellar_flux, fixed_orbital_state
