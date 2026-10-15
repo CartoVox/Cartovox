@@ -306,13 +306,15 @@ def catalog_key(world_dir: str, identity: str, options: Mapping[str, Any] | None
     if row.get("id") == "style_realms":
         from .dynamic_map_controls import _base_dynamic_map_spec
         spec = _base_dynamic_map_spec(world_dir, "realms") or spec
-        from .styles import REALM_PALETTE
+        from .nations import author_colours
+        from .styles import realm_colour
+        author = author_colours(world_dir)
         paper = (241, 238, 226)
         for category in spec.get("categories") or []:
             value = int(category.get("value", -1))
             color = paper
             if value >= 0:
-                pigment = REALM_PALETTE[value % len(REALM_PALETTE)]
+                pigment = tuple(realm_colour(value, author))
                 # Pillow alpha_composite, the same operation _Sheet.tint
                 # performs over the realm style's opaque land paper.
                 base = Image.new("RGBA", (1, 1), (*paper, 255))

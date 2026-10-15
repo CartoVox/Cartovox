@@ -120,6 +120,17 @@ def test_realm_style_file_identity_and_actual_composited_palette():
     assert key['swatches'] == [('Wild', '#f1eee2'), ('Realm 1', '#%02x%02x%02x' % land_pixel)]
 
 
+def test_realm_style_key_uses_the_colour_the_author_chose():
+    from world.map_key import _key_view
+    categories = [{'key': 'realm_0', 'label': 'Realm 1', 'value': 0, 'color': '#abcdef'}]
+    with patch('world.dynamic_map_controls._base_dynamic_map_spec', return_value={'mode': 'categories', 'categories': categories}), \
+            patch('world.nations.author_colours', return_value={0: '#123456'}):
+        key = catalog_key('/tmp/world', 'styles/style_realms.png')
+    land_pixel = Image.alpha_composite(Image.new('RGBA', (1, 1), (241, 238, 226, 255)),
+                 Image.new('RGBA', (1, 1), (0x12, 0x34, 0x56, 122))).getpixel((0, 0))[:3]
+    assert key['swatches'] == [('Realm 1', '#%02x%02x%02x' % land_pixel)]
+
+
 def test_style_key_does_not_read_unrelated_catalog_sources():
     with patch('world.map_catalog.build_map_catalog', side_effect=AssertionError('unrelated read')):
         key = catalog_key('/tmp/world', 'style_ink')
