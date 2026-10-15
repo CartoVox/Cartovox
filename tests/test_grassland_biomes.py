@@ -182,3 +182,36 @@ def test_serialized_new_and_legacy_ids_keep_their_saved_cell_and_vegetation_read
         assert (reading is None) == (key == 'temperate_grass')
         if reading:
             assert reading['kind'] == key and reading['why'] == biomes.explain_grassland(key)
+
+
+def test_prairies_and_upland_grass_carry_no_tree_symbols():
+    """Open grassland has no trees: neither the plates nor their key stamp any."""
+    import inspect
+    from world import atlas_legend, atlas_stages
+    stages = inspect.getsource(atlas_stages)
+    for name in ('Tall-grass prairie', 'Short-grass prairie', 'Montane grassland',
+                 'Temperate grassland'):
+        assert name not in atlas_legend._TREES
+        assert f'"{name}": (' not in stages
+    # Savanna keeps its scattered trees and flooded grass its reeds.
+    assert atlas_legend._TREES['Tropical savanna'][0] == 'broad'
+    assert atlas_legend._TREES['Flooded grassland'][0] == 'marsh'
+
+
+def test_pampas_is_the_mild_winter_tall_grass_prairie():
+    from world import vegetation_types as vt
+    land = np.ones((1, 3), dtype=bool)
+    fields = dict(land=land, elevation=np.full((1, 3), 100.),
+                  biome_id=np.array([[I['tall_grass_prairie']] * 2 + [I['temperate_grass']]]),
+                  temp_coldest=np.array([[6., -8., 6.]]), temp_warmest=np.array([[24.] * 3]),
+                  precip_annual=np.array([[700., 700., 420.]]))
+    got = [vt.class_row(v)[0] for v in vt.classify_arrays(**fields)[0]]
+    assert got == ['humid_grassland', 'tall_grass', 'short_grass']
+
+
+def test_every_grassland_class_has_senses_and_living_text():
+    from world.gazetteer import BIOME_LIVING, BIOME_SENSES
+    for key in ('tall_grass_prairie', 'short_grass_prairie', 'flooded_grassland', 'montane_grassland'):
+        name = biomes.BIOMES[I[key]][1]
+        assert set(BIOME_SENSES[name]) == {'sight', 'sound', 'smell', 'touch'}
+        assert all(BIOME_SENSES[name].values()) and BIOME_LIVING[name]

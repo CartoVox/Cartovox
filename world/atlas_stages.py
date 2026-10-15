@@ -1102,7 +1102,8 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
         add(_poisson(rng, vmask, ones * 0.30, unit * 6.0), "volcano", (),
             lambda y, x: unit * 2.6)
 
-        # --- trees: edge row always, interior only at regional scale
+        # --- trees: edge row always, interior only at regional scale. Open
+        # grassland (temperate, prairie, montane) has no trees to stamp.
         kinds = {
             "Boreal forest": ("conifer", (84, 114, 96), 1.0),
             "Temperate rainforest": ("conifer", (70, 114, 92), 1.0),
@@ -1112,9 +1113,6 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
             "Mangrove coast": ("palm", (90, 126, 88), 0.8),
             "Mediterranean woodland": ("broad", (138, 148, 82), 0.5),
             "Tropical savanna": ("broad", (148, 154, 76), 0.22),
-            "Tall-grass prairie": ("broad", (136, 176, 76), 0.12),
-            "Short-grass prairie": ("broad", (182, 182, 112), 0.08),
-            "Montane grassland": ("conifer", (144, 166, 118), 0.08),
             "Flooded grassland": ("marsh", (114, 160, 128), 0.35),
             "Marsh": ("marsh", (120, 144, 102), 0.8),
             "Swamp forest": ("broad", (84, 122, 92), 0.9),

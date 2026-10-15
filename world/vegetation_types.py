@@ -142,8 +142,12 @@ def classify_arrays(*, land, elevation, biome_id, temp_coldest, temp_warmest, pr
     def biome_is(*keys):
         return np.isin(biome, [BIOME_INDEX[key] for key in keys])
 
-    # Ice, bare ground and the wetlands keep their biome's own reading.
-    put(biome_is("tall_grass_prairie"), "tall_grass")
+    # Ice, bare ground and the wetlands keep their biome's own reading. A
+    # tall-grass prairie (500 mm and more, summer rain) with mild winters is
+    # the pampas: since the prairie classes, that is where humid grassland is.
+    prairie = biome_is("tall_grass_prairie")
+    put(prairie & (cold >= PAMPAS_COLDEST_C) & (rain >= PAMPAS_RAIN_MM), "humid_grassland")
+    put(prairie, "tall_grass")
     put(biome_is("short_grass_prairie"), "short_grass")
     put(biome_is("flooded_grassland"), "flooded_grassland")
     put(biome_is("montane_grassland"), "montane_grassland")
