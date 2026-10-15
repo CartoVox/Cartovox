@@ -228,9 +228,12 @@ def shapefile_field(data: bytes, filename: str = '', width=1024, height=512):
 
 
 def _ring_to_lonlat(ring, found):
-    """One ring of projected coordinates as longitude/latitude, still closed."""
+    """One ring of projected coordinates as longitude/latitude, still closed
+    -- through the pole when it was drawn round one (crs.ring_to_lonlat)."""
+    from .crs import ring_to_lonlat
+
     points = np.asarray(ring, dtype=np.float64)
-    lon, lat = found.to_lonlat(points[:, 0], points[:, 1])
+    lon, lat, _index = ring_to_lonlat(found, points[:, 0], points[:, 1])
     out = [[float(x), float(y)] for x, y in zip(lon, lat)]
     if len(out) > 1 and ring[0] == ring[-1]:
         out[-1] = list(out[0])
@@ -712,23 +715,46 @@ def geojson_land(data: bytes, width=1024, height=512):
                                 raise ValueError('GeoJSON needs closed longitude/latitude rings in degrees')
                             x, y = coords[int(np.argmax(outside)), :2]
                             raise crs_module.not_degrees(found, float(x), float(y))
-                        # RFC 7946 polygons that cross the seam should be split there.
-                        xy = np.column_stack(((coords[:, 0] + 180) / 360 * width - .5,
-                                              (90 - coords[:, 1]) / 180 * height - .5))
+                        # A ring that crosses the antimeridian is read unwrapped
+                        # and folded back onto the sheet below, so an island on
+                        # 180 degrees is not a band round the world. One that
+                        # goes once round the globe without saying how it closes
+                        # is closed through the pole on its side of the equator.
+                        lon, lat = crs_module.unwrap_longitudes(coords[:, 0]), coords[:, 1]
+                        if abs(crs_module.turns_round_pole(lon)) == 1:
+                            lon, lat, _index = crs_module.close_round_pole(
+                                lon, lat, 90.0 if float(np.mean(lat)) >= 0 else -90.0)
+                        xy = np.column_stack(((lon + 180) / 360 * width - .5,
+                                              (90 - lat) / 180 * height - .5))
                         if index == 0:
-                            x0, y0 = np.maximum(0, np.ceil(xy.min(axis=0)).astype(int))
-                            x1, y1 = np.minimum([width-1, height-1], np.floor(xy.max(axis=0)).astype(int))
+                            x0, y0 = np.ceil(xy.min(axis=0)).astype(int)
+                            x1, y1 = np.floor(xy.max(axis=0)).astype(int)
+                            y0, y1 = max(0, y0), min(height - 1, y1)
                             bounds = (x0, y0, x1, y1)
                             y, x = np.mgrid[y0:y1+1, x0:x1+1]
                             samples = np.column_stack((x.ravel(), y.ravel()))
                             polygon_mask = np.ones(x.shape, dtype=bool)
-                        work += len(samples) * len(coords)
-                        if work > 100_000_000:
-                            raise ValueError('GeoJSON is too complex; simplify the land outlines first')
-                        inside = PolygonPath(xy).contains_points(samples).reshape(polygon_mask.shape)
+                            shifts = (0,)
+                        else:
+                            # A hole may be unwrapped onto the other side of the
+                            # antimeridian from its outline.
+                            shifts = [shift for shift in (-width, 0, width)
+                                      if xy[:, 0].min() + shift <= bounds[2]
+                                      and xy[:, 0].max() + shift >= bounds[0]]
+                        inside = np.zeros(polygon_mask.shape, dtype=bool)
+                        for shift in shifts:
+                            work += len(samples) * len(coords)
+                            if work > 100_000_000:
+                                raise ValueError('GeoJSON is too complex; simplify the land outlines first')
+                            inside |= PolygonPath(xy + (shift, 0)).contains_points(
+                                samples).reshape(polygon_mask.shape)
                         polygon_mask &= ~inside if index else inside
                     x0, y0, x1, y1 = bounds
-                    mask[y0:y1+1, x0:x1+1] |= polygon_mask
+                    rows = mask[y0:y1+1]
+                    columns = np.arange(x0, x1 + 1) % width
+                    for start in range(0, len(columns), width):
+                        part = columns[start:start + width]
+                        rows[:, part] |= polygon_mask[:, start:start + width]
                     count += 1
             elif kind not in {'Point', 'MultiPoint', 'LineString', 'MultiLineString'}:
                 raise ValueError('Unsupported GeoJSON geometry')

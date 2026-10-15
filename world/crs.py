@@ -833,17 +833,103 @@ def from_geojson(document: Any) -> Optional[CRS]:
                    "is not one CartoVox can read", unreadable=True)
 
 
+def unwrap_longitudes(lon) -> np.ndarray:
+    """A ring's longitudes made continuous across the antimeridian.
+
+    A step of more than 180 degrees is taken the short way, across the
+    antimeridian, unless both of its ends lie on it: a polygon split at the
+    antimeridian runs along that edge, and Natural Earth's Antarctica closes
+    from 180 to -180 along the pole that way.
+    """
+    lon = np.asarray(lon, dtype=np.float64)
+    if len(lon) < 2:
+        return lon.copy()
+    step = np.diff(lon)
+    along_seam = (np.abs(lon[:-1]) == 180.0) & (np.abs(lon[1:]) == 180.0)
+    step = np.where((np.abs(step) > 180.0) & ~along_seam, step - 360.0 * np.sign(step), step)
+    return np.concatenate([lon[:1], lon[0] + np.cumsum(step)])
+
+
+def turns_round_pole(lon) -> int:
+    """How many times a closed ring's continuous longitudes go round the globe."""
+    lon = np.asarray(lon, dtype=np.float64)
+    return int(round((lon[-1] - lon[0]) / 360.0)) if len(lon) > 1 else 0
+
+
+def close_round_pole(lon, lat, pole: float):
+    """A closed ring that runs once round the globe, closed through ``pole``.
+
+    ``lon`` is continuous (unwrap_longitudes) and ends one turn from where it
+    began; ``pole`` is 90 or -90. The ring is turned to begin where it crosses
+    the antimeridian and is closed back along it through the pole, the way an
+    RFC 7946 file draws Antarctica, so it encloses the polar cap it went round
+    rather than a line along one latitude. Returns ``(lon, lat, index)``:
+    ``index`` names the input vertex each output vertex came from.
+    """
+    lon = np.asarray(lon, dtype=np.float64)
+    lat = np.asarray(lat, dtype=np.float64)
+    last = len(lon) - 1
+    turns = turns_round_pole(lon)
+    copies = np.floor((lon + 180.0) / 360.0)
+    i = int(np.flatnonzero(copies[1:] != copies[:-1])[0])
+    seam = 360.0 * max(copies[i], copies[i + 1]) - 180.0
+    crossing = lat[i] + (seam - lon[i]) / (lon[i + 1] - lon[i]) * (lat[i + 1] - lat[i])
+    index = np.concatenate([np.arange(i + 1, last + 1), np.arange(1, i + 1)])
+    coast = np.concatenate([lon[i + 1:], lon[1:i + 1] + 360.0 * turns])
+    start = -180.0 if turns > 0 else 180.0
+    end = start + 360.0 * turns
+    return (np.concatenate([[start], coast + (start - seam), [end, end, start, start]]),
+            np.concatenate([[crossing], lat[index], [crossing, pole, pole, crossing]]),
+            np.concatenate([[i], index, [i, i, i, i]]))
+
+
+def ring_to_lonlat(crs: CRS, x, y):
+    """One closed ring of ``crs`` coordinates as longitude/latitude.
+
+    A ring drawn round a pole -- Antarctica in EPSG:3031 -- comes back with
+    longitudes that run once round the globe; it is closed through that pole
+    (close_round_pole). A polar stereographic ring can only enclose the
+    projection's own pole, its antipode being at infinity; in any other system
+    it is the pole on the ring's side of the equator. Every other ring keeps
+    its vertices, one for one, in [-180, 180]. Returns ``(lon, lat, index)``
+    as close_round_pole does.
+    """
+    lon, lat = crs.to_lonlat(x, y)
+    index = np.arange(len(lon))
+    if len(lon) < 4 or not (np.isfinite(lon).all() and np.isfinite(lat).all()):
+        return lon, lat, index
+    continuous = unwrap_longitudes(lon)
+    if abs(turns_round_pole(continuous)) != 1:
+        return lon, lat, index
+    if crs.kind == POLAR_STEREOGRAPHIC:
+        pole = math.copysign(90.0, crs.lat0)
+    else:
+        pole = 90.0 if float(np.mean(lat)) >= 0 else -90.0
+    lon, lat, index = close_round_pole(continuous, lat, pole)
+    # A coast that wanders back over the antimeridian keeps each vertex on the
+    # map; readers unwrap it again (unwrap_longitudes).
+    lon = np.where(np.abs(lon) <= 180.0, lon, (lon + 180.0) % 360.0 - 180.0)
+    return lon, lat, index
+
+
 def reproject_geojson(document: Any, crs: CRS) -> Any:
     """A copy of ``document`` with every position in longitude/latitude.
 
     The ``crs`` member goes (the copy is RFC 7946 GeoJSON now) and so does
     every ``bbox``, which was in the old units. Positions keep any third
-    value; a closed ring stays exactly closed.
+    value; a closed ring stays exactly closed, and a polygon ring drawn round
+    a pole is closed through it (ring_to_lonlat).
     """
     if crs.geographic:
         return document
 
-    def positions(value):
+    def ring(value, array):
+        lon, lat, index = ring_to_lonlat(crs, array[:, 0], array[:, 1])
+        out = [[float(lo), float(la), *value[i][2:]] for lo, la, i in zip(lon, lat, index)]
+        out[-1][:2] = out[0][:2]
+        return out
+
+    def positions(value, rings=False):
         if not isinstance(value, list) or not value:
             return value
         if isinstance(value[0], (int, float)) and not isinstance(value[0], bool):
@@ -856,12 +942,14 @@ def reproject_geojson(document: Any, crs: CRS) -> Any:
                 return value
             if array.ndim != 2 or array.shape[1] < 2:
                 return value
+            if rings and len(value) >= 4 and value[0][:2] == value[-1][:2]:
+                return ring(value, array)
             lon, lat = crs.to_lonlat(array[:, 0], array[:, 1])
             out = [[float(lo), float(la), *row[2:]] for lo, la, row in zip(lon, lat, value)]
             if len(out) > 1 and value[0][:2] == value[-1][:2]:
                 out[-1][:2] = out[0][:2]
             return out
-        return [positions(item) for item in value]
+        return [positions(item, rings) for item in value]
 
     def walk(item, depth=0):
         if depth > 64:
@@ -875,7 +963,7 @@ def reproject_geojson(document: Any, crs: CRS) -> Any:
             if key in ("crs", "bbox"):
                 continue
             if key == "coordinates":
-                out[key] = positions(value)
+                out[key] = positions(value, item.get("type") in ("Polygon", "MultiPolygon"))
             elif key in ("features", "geometries", "geometry"):
                 out[key] = walk(value, depth + 1)
             else:
