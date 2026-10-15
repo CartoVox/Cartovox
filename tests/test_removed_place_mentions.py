@@ -46,6 +46,24 @@ def test_exact_plain_prose_has_quote_scene_and_recorded_identity():
     assert _issues("They arrived at Elsewhere.") == []
 
 
+def test_a_leading_article_matches_in_either_case_and_the_name_exactly():
+    varn = [_release("The Varn", "rivers", "R1")]
+    assert _issues("They forded the Varn at dawn.", varn)[0]["quote"] == "the Varn"
+    assert _issues("The Varn ran high.", varn)[0]["quote"] == "The Varn"
+    assert _issues("They forded the varn.", varn) == [] and _issues("Thevarn.", varn) == []
+    assert _issues("Lostford, then lostford.")[0]["excerpt"] == "Lostford, then lostford."
+    assert _issues("A rose by the lostford.") == []
+
+
+def test_a_thousand_released_names_are_found_in_one_pass_over_a_chapter():
+    import time
+    releases = [_release(f"Place{index:04d}", ident=f"t{index}") for index in range(1000)]
+    text = ("The road wound through quiet hills and over old bridges. " * 500) + "They reached Place0999."
+    started = time.perf_counter()
+    issue, = _issues(text, releases)
+    assert issue["quote"] == "Place0999" and time.perf_counter() - started < .2
+
+
 @pytest.mark.parametrize("text", ["They remembered Lostford.", "The ruins of Lostford stood.",
     "Lostford had once been their home.", "Years ago Lostford stood here.",
     "Lostford no longer stood.", "Former Lostford was a memory.",

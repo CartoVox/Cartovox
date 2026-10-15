@@ -149,13 +149,14 @@ def removed_place_issues(segments: list[dict[str, Any]], scenes: list[dict[str, 
         protected = [(match.start(), match.end()) for match in known.finditer(text)] if known else []
         passages.append((segment["id"], text, protected))
     issues = []
-    for rows in by_name.values():
+    names = {folded: rows[0]["name"] for folded, rows in by_name.items()}
+    found = [(scene_id, text, protected, _mentions(names, text)) for scene_id, text, protected in passages]
+    for folded, rows in by_name.items():
         name = rows[0]["name"]
-        pattern = re.compile(rf"(?<!\w){re.escape(name)}(?!\w)")
-        for scene_id, text, protected in passages:
-            match = next((hit for hit in pattern.finditer(text)
-                          if not any(start < hit.end() and end > hit.start() for start, end in protected)
-                          and not _HISTORICAL.search(excerpt(text, hit.start(), hit.end()))), None)
+        for scene_id, text, protected, hits in found:
+            match = next(((first, last) for first, last in hits.get(folded, ())
+                          if not any(start < last and end > first for start, end in protected)
+                          and not _HISTORICAL.search(excerpt(text, first, last))), None)
             if match is None:
                 continue
             review = ('has no carried correspondence for' if any(
@@ -163,10 +164,47 @@ def removed_place_issues(segments: list[dict[str, Any]], scenes: list[dict[str, 
                 else 'released')
             row = finding(scene_id, labels.get(scene_id, ""), "removed-place",
                 f"mentions {name}; the saved rebuild review {review} this place. Check whether the book means the former place or a replacement.",
-                quote=match.group(0), excerpt=excerpt(text, match.start(), match.end()),
+                quote=text[match[0]:match[1]], excerpt=excerpt(text, *match),
                 world="The rebuild could not carry this recorded place identity. This is not a claim that it was destroyed in the story.",
                 subjects=[name], claims=("former", "history", "remember", "ruin", "survive", "still", "rebuild", "replacement", "book"))
             row["released_places"] = rows
             issues.append(row)
             break
     return issues
+
+
+_WORD = re.compile(r"\w+")
+_WORD_CHARACTER = re.compile(r"\w")
+_ARTICLES = frozenset(("the", "a", "an"))
+
+
+def _mentions(names: Mapping[str, str], text: str) -> dict[str, list[tuple[int, int]]]:
+    """Every plain mention of each name (key -> name) in ``text``, in order.
+
+    One pass over the words finds them all, rather than a scan per released
+    name. A name matches whole, between non-word characters, exactly as
+    written except a leading article, which matches in either case:
+    "forded the Varn" mentions The Varn as "The Varn ran high" does.
+    """
+    by_first: dict[str, list[tuple[str, str, int]]] = {}
+    hits: dict[str, list[tuple[int, int]]] = {}
+    for key, name in names.items():
+        head = _WORD.match(name)
+        if head is None:  # a name that opens with punctuation is found the plain way
+            hits[key] = [match.span() for match in re.finditer(rf"(?<!\w){re.escape(name)}(?!\w)", text)]
+            continue
+        by_first.setdefault(head.group().casefold(), []).append((key, name, head.end()))
+    for word in _WORD.finditer(text):
+        start = word.start()
+        for key, name, head in by_first.get(word.group().casefold(), ()):
+            end = start + len(name)
+            lead, written = text[start:start + head], name[:head]
+            if (end > len(text) or _WORD_CHARACTER.match(text, end)
+                    or text[start + head:end] != name[head:]
+                    or lead != written and not (written.casefold() in _ARTICLES
+                                                and lead.casefold() == written.casefold())):
+                continue
+            hits.setdefault(key, []).append((start, end))
+    for spans in hits.values():
+        spans.sort()
+    return hits
