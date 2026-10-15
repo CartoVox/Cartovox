@@ -131,6 +131,35 @@ def test_preparation_creates_a_separate_project_and_copies_author_state(
     assert prepared["target"]["width"] == 1440
 
 
+@pytest.mark.parametrize('feature', ['lake', 'river', 'brief'])
+def test_preserved_terrain_is_refused_before_the_upgrade_starts(tmp_path, feature):
+    """Kept basins, valleys and areas hold heights saved on this grid; a
+    finer rebuild cannot read them, so the plan refuses rather than letting
+    the rebuild stop part-way (and switched-off edits do not count)."""
+    import numpy as np
+    from world.terrain_footprint import encode_mask
+    source = tmp_path / "world_quick"
+    _quick_world(source)
+    basin = np.zeros((360, 720), dtype=bool); basin[100:104, 200:205] = True
+    keep = {"id": "keep_1", "domain": "hydrology", "action": "keep", "mode": "protect",
+            "protection_scope": "terrain", "lat": 30.0, "lon": -70.0, "radius_km": 50.0,
+            "source_feature_id": f"{feature}:1", "feature_type": feature, "source_radius_km": CONFIG.radius_km,
+            "footprint": encode_mask(basin)}
+    overrides = ({"region_briefs": [{"id": "r1", "text": "Keep this coastline exactly as it is.",
+                                     "lat": 10.0, "lon": 20.0, "radius_km": 200.0}]}
+                 if feature == 'brief' else {"elevation_nudges": [keep]})
+    (source / "overrides.json").write_text(json.dumps(overrides), encoding="utf-8")
+    with pytest.raises(ValueError, match="keeps the saved heights of 1 area"):
+        resolution_upgrade_plan(str(source))
+    with pytest.raises(ValueError, match="Switch those edits off"):
+        prepare_resolution_upgrade(str(source), str(tmp_path / "copy"), "copy")
+    assert not (tmp_path / "copy").exists()
+    if feature != 'brief':
+        (source / "overrides.json").write_text(json.dumps({"elevation_nudges": [{**keep, "enabled": False}]}),
+                                               encoding="utf-8")
+        assert resolution_upgrade_plan(str(source))["target"]["width"] == 1440
+
+
 def test_dashboard_distinguishes_drawing_quality_from_simulation_upgrade():
     dashboard = WORLD_DASHBOARD[
         WORLD_DASHBOARD.index("function render(world"):

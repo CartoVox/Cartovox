@@ -33,6 +33,26 @@ SOURCE_FIELDS = (
 )
 
 
+def _preserved_terrain(world_dir: str) -> int:
+    """How many edits hold saved heights: kept rivers and lake basins,
+    Preserve brush areas and described regions that keep their ground.
+
+    Those heights were saved on this world's grid. A finer rebuild cannot
+    read them (and a kept lake basin refuses any other grid), so it would
+    stop part-way; the plan refuses before it starts instead."""
+    from .edit_schema import enabled_operations
+    from .region_briefs import terrain_operations
+    overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
+    if not isinstance(overrides, dict):
+        return 0
+    nudges = overrides.get("elevation_nudges")
+    operations = enabled_operations(nudges if isinstance(nudges, list) else [])
+    briefs = overrides.get("region_briefs")
+    operations += terrain_operations(briefs if isinstance(briefs, list) else [])
+    return sum(1 for operation in operations
+               if operation.get("mode") == "protect" and operation.get("protection_scope") == "terrain")
+
+
 def resolution_upgrade_plan(world_dir: str,
                             target_tier: str = "full") -> Dict[str, Any]:
     """Describe the finer-simulation rebuild available for ``world_dir``.
@@ -62,6 +82,13 @@ def resolution_upgrade_plan(world_dir: str,
     if source == target:
         raise ValueError(
             f"This world already uses the {target_tier} simulation tier.")
+    kept = _preserved_terrain(world_dir)
+    if kept:
+        raise ValueError(
+            f"This world keeps the saved heights of {kept} area{'s' if kept != 1 else ''} (kept rivers or "
+            "lake basins, Preserve brush areas or regions described as kept). Those heights belong to "
+            "this world's grid and a finer simulation cannot carry them, so the upgrade would stop "
+            "part-way. Switch those edits off in Edits, upgrade, then keep them again in the finer world.")
     return {
         "source": source,
         "target": target,
