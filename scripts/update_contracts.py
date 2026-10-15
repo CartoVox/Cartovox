@@ -384,7 +384,7 @@ CREATE_IDENTITY = (
 
 #: Valueless dispatch attributes: flags, not values.
 CREATE_IDENTITY_FLAGS = ("data-open-manual", "data-open-tracing-drafts",
-                         "data-settings-reset-all")
+                         "data-open-drawing-drafts", "data-settings-reset-all")
 
 #: Canvases are here because two of Create's surfaces are drawn on rather
 #: than clicked through -- the Deep Time mask and the director map.

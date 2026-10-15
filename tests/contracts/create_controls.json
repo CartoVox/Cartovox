@@ -164,6 +164,7 @@
       "header-tier-quick": "MODE:build",
       "header-tier-sketch": "MODE:build",
       "nation-brief-panel": "NESTED:brief-tab-peoples",
+      "open-drawing-drafts": "MODE:own",
       "open-manual": "NESTED:brief-tab-story",
       "open-tracing-drafts": "MODE:own",
       "permanent-light-lat": "NESTED:brief-tab-planet",
