@@ -299,8 +299,8 @@ READING_STEPS = (
     "so a painted texture counts as one colour.",
     "Each group is given the class its hue, saturation and lightness match, judged "
     "against how light the rest of your land is.",
-    "Where one colour could be two things -- the dark ink of hatching and of tree "
-    "stamps -- the colours around it decide.",
+    "Where one colour could be two things (the dark ink of hatching and of tree "
+    "stamps), the colours around it decide.",
     "Classes are then smoothed by majority at the size of a stamp, so a forest of "
     "drawn trees reads as one forest.",
 )

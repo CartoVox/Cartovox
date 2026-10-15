@@ -26,9 +26,12 @@ def test_merak_review_build_and_saved_source_keep_named_geometry(atlas_page):
     page.locator('[data-confirm-import]').wait_for(timeout=30000)
     report=page.locator('#import-workshop')
     expect(report).to_contain_text('Merak')
+    # What the author wants from the map is one of its details.
+    atlas_page.open_create_step('details')
     field=page.locator('[data-import-outcome-field]')
     field.locator('.import-outcome-choice',has_text='Keep my land and heights as they are').click()
     page.wait_for_function("state.terrainImportUpload.interpretation.outcome === 'as_supplied'")
+    atlas_page.open_create_step('review')
     page.locator('[data-confirm-import]').click()
     # Confirming opens On the planet; Build is one click on from there.
     page.locator('[data-import-continue]').click()

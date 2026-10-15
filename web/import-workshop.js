@@ -896,10 +896,10 @@
             </div>`).join('')}</div>` : '<p class="side-note" data-keep-note>The colour table is loading.</p>';
           return `<ul class="import-guide-rule-list">
             <li><strong>Matched, not guessed:</strong> every pixel is matched to the nearest colour of the standard Köppen–Geiger palette (Beck et al. 2018, the colours most published Köppen maps use). Within ${escapeHtml(String(tolerance))} of that colour (straight-line RGB distance, about ${Math.round(tolerance / Math.sqrt(3))} per channel) it counts as that zone.</li>
-            <li><strong>Not recognised:</strong> thin seams between two zones and thin lettering take their neighbours' zone first. Any other colour -- borders, labels, a legend box, a colour outside the palette -- is left to the simulation, and its share is reported. If most of your land matches no zone, the map is refused.</li>
-            <li><strong>What a zone does:</strong> its cover (the table) becomes the biome while "Follow" is on, the kind chosen by the simulated climate; and the yearly warmth and rainfall are pulled part of the way toward the zone's typical values (rainfall up to 60% of the way, warmth by at most 10 °C).</li>
+            <li><strong>Not recognised:</strong> thin seams between two zones and thin lettering take their neighbours' zone first. Any other colour (borders, labels, a legend box, a colour outside the palette) is left to the simulation, and its share is reported. If most of your land matches no zone, the map is refused.</li>
+            <li><strong>What a zone does:</strong> its cover (the table) becomes the biome while "Follow" is on, the kind chosen by the simulated climate; and the yearly warmth and rainfall are pulled part of the way toward the zone's typical values: by default rainfall 60% of the way and warmth half of it, never more than 10 °C. "How closely should the climate follow your colours?" on Details sets how far.</li>
             <li><strong>What it does not do:</strong> it does not set monthly temperatures or the season the rain falls in, so the world's own Köppen map, read from its simulated climate, can differ in places.</li>
-            <li>Same size and area as your main map is best. ${escapeHtml(cardFor('koppen').formats)}</li>
+            <li>Best drawn at the same size and over the same area as your main map.</li>
           </ul>
           ${table}
           <div class="import-guide-keys">

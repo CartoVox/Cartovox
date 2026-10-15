@@ -38,6 +38,8 @@ def test_categorical_islands_are_reviewed_confirmed_and_prepared(atlas_page, tmp
         has_text="No rivers were inferred")
     expect(warning).to_be_visible()
 
+    # Whole planet or a region is decided on its own page.
+    atlas_page.open_create_step("placement")
     if not page.locator('[data-import-extent][value="planet"]').is_checked():
         with page.expect_response("**/api/import-workshop/inspect") as whole:
             page.locator('[data-import-extent][value="planet"]').check()
@@ -50,6 +52,7 @@ def test_categorical_islands_are_reviewed_confirmed_and_prepared(atlas_page, tmp
     assert not land[100:102, 320:322].any(), "the explicit small-artifact cutoff was ignored"
     page.screenshot(path=str(shots / f"categorical-review-{atlas_page.viewport['name']}.png"))
 
+    atlas_page.open_create_step("review")
     page.locator("[data-confirm-import]").click()
     # Confirming opens On the planet; Build is one click on from there.
     page.locator("[data-import-continue]").click()
