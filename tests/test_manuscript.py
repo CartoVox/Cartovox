@@ -867,6 +867,24 @@ def test_book_text_lists_every_chapter_with_its_version(tmp_path):
     assert [row["file"] for row in response.body["chapters"]] == ["One", "Two"]
 
 
+def test_a_missing_chapter_file_is_skipped_and_named_not_fatal(tmp_path):
+    """One lost chapter file leaves Insights, dossier appearances and rename
+    reviews reading the rest of the book; Insights names what it skipped."""
+    from world.manuscript import impact, list_book_text
+    from world.manuscript.appearances import appearances, books_text
+    world = str(_world(tmp_path))
+    create_book(world, "Book")
+    create_chapter(world, "Book", "One", markdown="Mara reached Aldmoor.\n")
+    create_chapter(world, "Book", "Two", markdown="Mara slept in Aldmoor.\n")
+    os.remove(os.path.join(world, "codex", "novels", "Book", "Two.md"))
+    listing = list_book_text(world, "Book")
+    assert [row["file"] for row in listing["chapters"]] == ["One"]
+    assert listing["skipped"] == [{"file": "Two", "title": "Two"}]
+    assert [row["file"] for row in books_text(world)[0]["chapters"]] == ["One"]
+    assert appearances(world, "city:aldmoor", "Aldmoor")["mentions"] == 1
+    assert impact.review(world)["found"] == []
+
+
 def test_report_bundle_is_written_beside_exports_and_nothing_else_moves(tmp_path):
     from world.manuscript import update_manuscript
     world = _world(tmp_path)

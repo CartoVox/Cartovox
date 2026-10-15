@@ -787,13 +787,16 @@ def list_book_text(world_dir: str, book: Any) -> dict[str, Any]:
     """
     book_dir = _book_dir(world_dir, book)
     manifest = _load_manifest(book_dir, include_missing=True)
-    chapters = []
+    chapters, skipped = [], []
     for row in manifest["chapters"]:
         path = os.path.join(book_dir, row["file"] + ".md")
         try:
             text = _read_text(path)
-        except OSError as exc:
-            raise ManuscriptError(f"Chapter {row['title']} could not be read for Insights") from exc
+        except OSError:
+            # A chapter whose file is missing or unreadable is left out of
+            # the measure and named, so Insights can say what it skipped.
+            skipped.append({"file": row["file"], "title": row["title"]})
+            continue
         # Only a scene's id and point of view: enough for Insights to measure
         # the book per viewpoint, without sending every scene's notes along.
         scenes = [{"id": scene["id"], "pov": scene["pov"]} for scene in (row.get("scenes") or [])
@@ -804,7 +807,7 @@ def list_book_text(world_dir: str, book: Any) -> dict[str, Any]:
                 "chapters": [{key: chapter[key] for key in ("file", "title", "status", "scenes")}
                              for chapter in chapters]}
     return {"schema_version": SCHEMA_VERSION, "book": os.path.basename(book_dir),
-            "title": manifest["title"], "chapters": chapters,
+            "title": manifest["title"], "chapters": chapters, "skipped": skipped,
             "metadata_version": _version(json.dumps(metadata, ensure_ascii=False, sort_keys=True))}
 
 

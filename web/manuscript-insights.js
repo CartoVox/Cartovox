@@ -452,6 +452,8 @@
         })).filter(entry => entry.result),
       }));
       measuredRows.metadataVersion = listing.body.metadata_version;
+      // A chapter whose file could not be read is named, not measured as empty.
+      measuredRows.skipped = (listing.body.skipped || []).map(row => ({ title: row.title, bookTitle: book.title }));
       return measuredRows;
     }
 
@@ -483,9 +485,11 @@
         const options = analysisOptions();
         const columns = [];
         const chapters = [];
+        const skipped = [];
         for (const book of books) {
           const rows = await bookResults(book, options);
           if (sequence !== scopeSequence) return null;
+          skipped.push(...rows.skipped);
           const result = Prose.merge(rows.map(row => row.result));
           columns.push({ id: book.id, title: book.title, result, metadataVersion: rows.metadataVersion,
             summary: Prose.summarize(result, summaryOptions()) });
@@ -498,6 +502,7 @@
           columns: scope === 'series' ? columns : [], chapters,
           viewpoints: viewpointRows(chapters),
           bookVersions: columns.map(column => ({ book: column.id, version: column.metadataVersion })),
+          skipped,
         };
       } catch (error) {
         if (sequence !== scopeSequence) return null;
@@ -775,6 +780,12 @@
       return '';
     }
 
+    function skippedHtml(data) {
+      if (!data.skipped?.length) return '';
+      const names = data.skipped.map(row => data.scope === 'series' ? `“${row.title}” (${row.bookTitle})` : `“${row.title}”`);
+      return `<p class="ms-insights-note is-error">Not measured: ${escapeHtml(names.join(', '))}. ${data.skipped.length === 1 ? 'Its chapter file is' : 'Their chapter files are'} missing or unreadable.</p>`;
+    }
+
     /* The side tab: headline numbers and the short tables. */
     function renderInsights() {
       const scopeBox = el(ids.insightsScope);
@@ -791,7 +802,7 @@
         if (!view.insightsBusy && !view.insightsError) measureScope(view.insightsScope);
         return;
       }
-      setHtml(body, statusHtml() + [
+      setHtml(body, statusHtml() + skippedHtml(data) + [
         `<section class="ms-insights-section"><h4>${escapeHtml(data.title)}</h4>${overviewHtml(data, true)}</section>`,
         `<section class="ms-insights-section"><h4>Sentence length</h4>${sentencesHtml(data, true)}</section>`,
         `<section class="ms-insights-section"><h4>Most reused words</h4>${wordsHtml(data, true)}</section>`,
@@ -837,7 +848,7 @@
         if (!view.insightsBusy && !view.insightsError) measureScope(view.insightsScope);
         return;
       }
-      setHtml(body, [
+      setHtml(body, skippedHtml(data) + [
         `<section class="ms-insights-section"><h3>Overview</h3>${overviewHtml(data, false)}</section>`,
         `<section class="ms-insights-section"><h3>Readability &amp; voice</h3>${readabilityHtml(data, false)}</section>`,
         `<section class="ms-insights-section"><h3>Sentence length</h3>${sentencesHtml(data, false)}</section>`,

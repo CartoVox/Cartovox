@@ -135,8 +135,10 @@ def test_metadata_only_changes_and_missing_chapter_sources_refuse_stale_snapshot
     with pytest.raises(ManuscriptError, match="metadata changed"):
         save_report(str(world), "Book", bundle)
     (world / "codex/novels/Book/One.md").unlink()
-    with pytest.raises(ManuscriptError, match="could not be read for Insights"):
-        list_book_text(str(world), "Book")
+    listing = list_book_text(str(world), "Book")
+    assert listing["chapters"] == [] and listing["skipped"] == [{"file": "One", "title": "One"}]
+    with pytest.raises(ManuscriptError, match="prose changed"):
+        save_report(str(world), "Book", bundle)
 
 
 def test_sheet_names_unicode_columns_and_xml_controls_survive_package_readback():
