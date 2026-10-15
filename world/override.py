@@ -41,7 +41,7 @@ from .fantasy import Fantasy
 from .analysis import landmass_counts
 from .names import NameForge
 from .plate_memory import deferred_plate, out_of_memory_note
-from .allocator import trim as allocator_trim, allocation_scope
+from .allocator import trim as allocator_trim, allocation_scope, release_freed_blocks
 from .lore import LoreForge
 from .codex import build_codex_vault
 from .export import export_vector_bundle
@@ -2270,6 +2270,9 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     # written once they are drawn. Written before them, a new world's Compendium
     # had no maps and a rebuild's showed the maps of the world it replaced.
     step("writing the Compendium vault and novel handbooks", phase="handbooks")
+    # The data maps' planes are freed; on macOS they stay resident, counted
+    # against the build, until released (world/allocator.py).
+    release_freed_blocks()
     # Every realm's arms, drawn from the finished lore (an author's own
     # design included) before the Compendium that shows them.
     provinces.write(out_dir, province_geometry, province_raster)

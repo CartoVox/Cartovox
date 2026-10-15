@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import re
 
+from world.allocator import release_freed_blocks
 from studio_routes.map_views import get_map_views
 from studio_routes.map_measurements import get_map_measurements
 from studio_routes.place_finder import get_place_finder, get_place_shortlists
@@ -315,5 +316,12 @@ def dispatch_world_read_route(
         if error:
             return JsonResponse(error.body, error.status)
         assert world_dir is not None
-        return route.adapter(world_id, world_dir, query or {}, params)
+        try:
+            return route.adapter(world_id, world_dir, query or {}, params)
+        finally:
+            # A map read decodes saved files and paints planes of sizes the
+            # next read seldom asks for; macOS keeps them resident until they
+            # are released (world/allocator.py). Under a millisecond when
+            # there is nothing to release.
+            release_freed_blocks()
     return None

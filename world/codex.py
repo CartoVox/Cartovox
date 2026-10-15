@@ -17,6 +17,7 @@ import zipfile
 from typing import Dict, Any
 from urllib.parse import quote
 
+from .allocator import release_freed_blocks
 from .analysis import (CONTINENT_MIN_AREA_KM2, ISLAND_MIN_AREA_KM2,
                        landmass_counts)
 from .lore import to_the_sea
@@ -195,6 +196,9 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
     if os.path.isfile(legacy_zip):
         os.remove(legacy_zip)
 
+    # The pages and the lore file were built as large strings, freed now; on
+    # macOS they stay resident until released (world/allocator.py).
+    release_freed_blocks()
     return codex_dir
 
 

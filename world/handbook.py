@@ -18,6 +18,7 @@ from typing import Any, Dict, List
 
 import numpy as np
 
+from .allocator import release_freed_blocks
 from .biomes import BIOME_NAMES, BIOME_INDEX
 from .lore import to_the_sea
 from .government_reading import reading_rows as government_reading_rows
@@ -630,4 +631,6 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
             for file in files:
                 full = os.path.join(root, file)
                 zipf.write(full, os.path.relpath(full, out_dir))
+    # As after the Compendium (world/codex.py): hand back what was freed.
+    release_freed_blocks()
     return zip_path

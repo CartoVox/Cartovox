@@ -222,3 +222,44 @@ def test_every_plate_stage_ends_by_releasing_what_it_freed(monkeypatch):
         with timer.stage("base_paint"):
             raise RuntimeError("cancelled")
     assert len(calls) == 2
+
+
+def test_every_world_map_read_ends_by_releasing_what_it_freed(monkeypatch, tmp_path):
+    """Opening a map is a burst of reads that each decode files and paint
+    planes of their own sizes; each hands back what it freed, failed or not."""
+    from studio_routes import world_read
+    calls = []
+    monkeypatch.setattr(world_read, "release_freed_blocks", lambda: calls.append(1))
+    (tmp_path / "w").mkdir()
+
+    def unreadable(*_args):
+        raise ValueError("unreadable")
+
+    monkeypatch.setattr(world_read, "WORLD_READ_ROUTES", (
+        world_read._world_route("/api/worlds/{world_id}/ok", "ok", lambda *_args: "read"),
+        world_read._world_route("/api/worlds/{world_id}/bad", "bad", unreadable)))
+    read = world_read.dispatch_world_read_route
+    assert read("/api/worlds/w/ok", query={}, worlds_root=str(tmp_path)) == "read"
+    with pytest.raises(ValueError):
+        read("/api/worlds/w/bad", query={}, worlds_root=str(tmp_path))
+    assert read("/api/worlds/w/elsewhere", query={}, worlds_root=str(tmp_path)) is None
+    assert len(calls) == 2
+
+
+def test_the_map_catalogue_releases_after_every_view(monkeypatch, tmp_path):
+    from world import map_catalog
+    calls = []
+    monkeypatch.setattr(map_catalog, "release_freed_blocks", lambda: calls.append(1))
+    map_catalog.build_map_catalog("w", str(tmp_path))
+    assert len(calls) == len(map_catalog.STATIC_MAP_VIEWS)
+
+
+def test_the_compendium_and_the_handbooks_each_release_when_written(monkeypatch, tmp_path):
+    from tests.test_continuity_log import _lore, _stats
+    from world import codex, handbook
+    calls = []
+    monkeypatch.setattr(codex, "release_freed_blocks", lambda: calls.append("codex"))
+    monkeypatch.setattr(handbook, "release_freed_blocks", lambda: calls.append("handbooks"))
+    codex.build_codex_vault(str(tmp_path), _lore(), _stats())
+    handbook.build_handbooks(str(tmp_path), _lore(), _stats())
+    assert calls == ["codex", "handbooks"]

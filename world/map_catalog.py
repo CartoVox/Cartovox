@@ -19,6 +19,7 @@ from PIL import Image
 
 from . import sheet_density
 from world.dynamic_map_controls import dynamic_map_spec
+from .allocator import release_freed_blocks
 from .manifest import read_json
 from .map_frame import plate_frame
 from .plates import WORLD_PLATE_FILENAME, WORLD_UNLABELLED_FILENAME
@@ -2231,7 +2232,12 @@ def map_contract_report(views_or_catalog) -> dict:
 def build_map_catalog(world_id: str, world_dir: str) -> dict:
     """Return the complete ordered dashboard catalogue for one saved world."""
     resolution_context = _saved_grid_context(world_dir)
-    views = [_view_row(world_id, world_dir, item) for item in STATIC_MAP_VIEWS]
+    views = []
+    for item in STATIC_MAP_VIEWS:
+        views.append(_view_row(world_id, world_dir, item))
+        # Each view reads its own saved fields; what it freed seldom fits the
+        # next view's arrays and stays resident on macOS until released.
+        release_freed_blocks()
     has_numeric_world = os.path.isfile(os.path.join(world_dir, "world_data.npz"))
 
     from .styles import saved_derived_style_needs_refresh
