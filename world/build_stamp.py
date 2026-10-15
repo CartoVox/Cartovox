@@ -115,7 +115,8 @@ GENERATOR_CHANGES = (
     (13, "Delta V9",
      "Open grasslands distinguish tall and short prairie, montane grassland and seasonal flooded-grassland potential; rebuilding may change ecology and settlement suitability."),
     (14, "Delta V9",
-     "Rain and snowmelt on built-up ground now drain downstream instead of vanishing; rebuilding may change rivers, lakes, ecology and settlements."),
+     "Built ground drains its rain and melt; hollows mostly under it stay dry. "
+     "Rebuilding may change rivers and lakes downstream."),
 )
 
 
