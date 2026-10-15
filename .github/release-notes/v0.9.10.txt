@@ -341,6 +341,9 @@ built-up ground you described, such as a city and its walls.
 
 ## Maps and exports
 
+- **Fixed: a stray arrow sat behind the map library's Download icon.**
+  The fold arrow every collapsible section draws was drawn under that
+  button's own icon; buttons that carry an icon no longer get one.
 - **Save exactly the map you are looking at.** Save this view is the first
   item in the Export menu and also sits in Map appearance. Its label says
   what it will save, such as "Biomes · Stretched · 10° grid", and the file

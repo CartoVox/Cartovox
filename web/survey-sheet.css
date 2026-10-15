@@ -444,6 +444,10 @@ body {
   font: 500 var(--text-2xs)/1.4 var(--sans); color: var(--accent);
 }
 #app .health-check-why > summary::before { display: none; }
+/* A button-styled summary that carries its own icon (the map library's
+   Download) is the control itself; the disclosure chevron would sit under
+   that icon. */
+#app details > summary.btn:has(> svg.icon)::before { display: none; }
 #app .health-check-why > summary:hover { background: transparent; color: var(--accent-hi); }
 #app details > summary:hover { background: var(--bg-hover); }
 #app details > summary > strong { font-weight: 550; }
