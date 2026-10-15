@@ -1,1219 +1,447 @@
 CartoVox Delta V9 — in development
 
-Delta V9 is the ninth Delta release. Everything below is new or fixed
-since Delta V8, which was shared with invited testers on 12 October 2026.
-This note grows as the work lands.
+Delta V9 is the ninth Delta release and is still being built, so this note
+grows as the work lands. Everything below is new or changed since Delta V8,
+which was shared with invited testers on 12 October 2026. Worlds made with
+Delta V8 open as they are. The generator changed twice in this build, for
+open grasslands and for rain on built-up ground, so Library offers Update to
+this version for Delta V8 worlds. Updating or rebuilding may change ecology
+and settlements anywhere, and rivers and lakes near built-up ground you
+described, such as a city and its walls.
+
+## Highlights
+
+- **Full builds take about half as long, and the bar no longer sits at
+  17%.** A faster, compiled climate step does the heaviest work while the
+  seasons share your computer's cores, and every saved number comes out the
+  same. The progress bar moves and Cancel works inside every season.
+- **Place mountains, deserts and forests where you say.** "Mountains in the
+  northwest, a desert to the east" becomes areas you can adjust on a small
+  map, and every candidate card draws the areas you apply.
+- **Set measured limits before you search,** from continent counts to the
+  highest peak, and **find 24 close variations** of the world you chose.
+- **Worlds with permanent day and night:** one side always faces the star,
+  and temperature, winds, rain and water-shaped ground follow.
+- **Hex maps of child maps show that map's own rivers, ground and towns,**
+  with your pins, and a players' copy leaves out what players should not
+  see.
+- **Drawings and drafts are kept on disk,** tracing a new picture no longer
+  paints over your drawing, and CartoVox saves your work before it closes.
+- **Render Studio combines shapes, keeps their holes, and styles a single
+  landmark, region or division.**
+- **Polar, Albers, Lambert-93, World Mercator and Dutch RD New maps
+  import,** and a separate tectonic plate map can guide an imported world's
+  mountains.
+- **Collect books into one omnibus,** download Insights as a spreadsheet,
+  and let book checks point out places a rebuild removed.
+
+## Create
+
+- **Place key features from your description.** Write "mountains in the
+  northwest, a desert to the east, forests in the south" and Place your key
+  features offers each as an area on a small world map; adjust it and press
+  Apply area. Up to eight areas guide terrain, climate and forests.
+  "Northern mountains" means mountains in the north, two features in one
+  sentence are both offered, and compass directions mean the whole map.
+  Every candidate card and variation is drawn and checked with your areas,
+  so the card you choose is the world you build.
+- **Set limits before searching.** Create's Limits offers 18 features, such
+  as many islands or land near the poles, 17 measured ranges, from continent
+  and island counts to the highest peak and the deepest sea floor, and five
+  suggested combinations. Put each under Must have, Prefer or Avoid and
+  review every check in one list; a range under Avoid passes only outside
+  its bounds. Limits that cannot all be met stop the search before it
+  starts. Limits choose among worlds; they do not sculpt terrain.
+- **Find 24 variations** replaces Find 24 more worlds. It keeps the chosen
+  world's seed and plate layout, tries small changes to its coasts and
+  relief, and shows the closest matches first. Each variation keeps its own
+  settings through choosing, favourites, reload and building. Candidates
+  also shows the search seed that found your shortlist.
+- **Choose shows when a measured number moves** between the card, its
+  sharper preview and the built world. Choose and the World panel show each
+  value; a number that moved but still meets your check has its own arrow,
+  and only a check that now fails is marked as changed.
+- **Permanent day and night.** In Planet & climate, switch on Permanent
+  day/night and click the map or type the star-facing point. Temperature,
+  winds, rainfall and water-shaped terrain follow the fixed light, and so do
+  the weather year, scene cards, dossiers and the UV map: no sunrise or
+  sunset, and no UV on the dark side. Axial seasons stop, though an
+  eccentric orbit still changes the heat.
+- **Planet choices bring their starting description.** Choosing a planet
+  fills in the description choices you have not touched; your own choices,
+  words, rules and tongues stay. Reset all starts again from Earth-like and
+  Balanced. Advanced now says it compares your overrides with these starting
+  values.
+- **A grade your planet already gives is not applied twice.** Towering
+  mountains on a Young and violent planet keep the planet's relief instead
+  of multiplying it again, and Cold on an Ice age planet no longer cools its
+  seas further. The World panel says when the planet already supplied a
+  grade.
+- **Release an old land target without resetting your brief:** Land coverage
+  shows a fixed target and offers Use land shape & planet. Other edits keep
+  your exact custom ranges.
+- **"No oceans" checks follow Advanced land coverage.** If Advanced asks for
+  a dry or inland-sea world while Land is left at From land shape & planet,
+  the checks that need a world ocean are left out, as they are when you pick
+  No oceans.
+- **Wastes keep their meaning.** In Create and in described regions,
+  "wastes" alone reads as dry desert, "frozen wastes" as cold, "ashen
+  wastes" as ash, and "blighted" or "cursed" wastes as magical blight. A
+  saved region described only as "wastes" asks for desert when it is next
+  rebuilt; call it a "blighted waste" to keep magical blight.
+- **Rift valleys stay yours to judge.** Rifted cards ask you to look at the
+  rift valleys yourself, even when every number passes. An Ice age planet
+  offers glacial story suggestions with any land shape, and the Drowned land
+  shape has a new example picture.
+- **Return to a build from the Build step.** After Work elsewhere, View
+  generation beside the Build status reopens the same progress window, for
+  generated, imported and drawn worlds, without starting another build.
+- **Deep Time runs in the background.** A cycle shows its progress,
+  reconnects after a page reload and runs beside a world build. Cancel cycle
+  stops it at a safe point and keeps the histories already finished. A cycle
+  cut short by CartoVox closing is reported as interrupted, and its leftover
+  files are cleared.
+- **Give painted plates a starting speed.** Select a painted plate in Deep
+  Time and set its starting speed in degrees per million years (0–2), or
+  leave it blank to use the run's tempo. Collisions and welding can still
+  change it later.
+
+## Imported and drawn worlds
+
+- **More map projections import.** Shapefiles, GeoJSON and GeoTIFFs in these
+  systems are turned back into longitude and latitude and land where they
+  belong:
+  - polar stereographic maps of the Arctic and Antarctic (EPSG:3413, 3031,
+    3976, 3995, 3032 and the UPS zones), and the variant used for Antarctic
+    charts (EPSG:2985);
+  - Albers Equal Area, such as CONUS Albers (EPSG:5070);
+  - Lambert Conformal Conic, such as Lambert-93 (EPSG:2154), and US
+    state-plane zones written out in full, in metres or US survey feet;
+  - World Mercator (EPSG:3395) and other Mercator maps, including the form
+    ArcGIS writes with a standard parallel;
+  - Oblique Stereographic, such as the Dutch RD New (EPSG:28992).
+- **A continent round a pole covers its polar cap,** so Antarctica on an
+  Antarctic map arrives as land. A file may name one of the codes above or
+  spell its projection out in the forms ArcGIS, QGIS and GDAL write; one
+  with contradictory details is refused with the reason. Datum shifts are
+  still not applied, and the import report says so.
+- **Fixed: an island across the 180° meridian keeps its shape.** In a
+  GeoJSON or shapefile, an outline drawn across the date line rather than
+  split there became a strip of land round the whole planet.
+- **Fixed: small islands survive flat blue-and-white maps.** White land and
+  thin islands were cleaned away as pen marks; they are now kept. Channels
+  CartoVox cannot be sure of stay water, with a note in the review, and an
+  accepted trace keeps its water boundaries.
+- **Better first coastlines on muted colour maps.** Auto-detect recognises
+  maps shaded in soft, distinct colours and reads their coast by colour
+  instead of treating the shading as height. Greyscale heightmaps and your
+  explicit choices read as before.
+- **Fixed: a cropped relief map keeps its pale highlands.** A bright
+  highland on a single picture could be taken for photographed paper and cut
+  away. The importer now checks the background first; photos of paper on a
+  plain table still straighten as before.
+- **Combined paper photos.** The combine window shows each sheet as
+  prepared, without the table round it, and removes a patterned tablecloth
+  only when the sheet's edges and drawn lines are clear. Your choice for the
+  gaps between sheets (Generated with the world around it, or Sea) now
+  carries through tracing into the build, and a failed trace can be retried.
+- **Numeric heightmaps keep the coastline you confirmed.** NPY, CSV and
+  ASCII grids carry the land and water you reviewed into the build and later
+  rebuilds, through crops, rotation and flips. The ground beside the coast
+  keeps its real heights; only spots where you redrew the coast are set just
+  above or below sea level. A source sea level you set moves the coast with
+  it.
+- **Fixed: a river you drew cuts its bed instead of raising the ground.**
+  Rivers carried into an import cut down by up to 400 m and no longer lift
+  low ground on their way. Where a ridge is higher than that, the import
+  says the river cannot descend there.
+- **Import a tectonic plate map beside your coastline.** Under Guide layers,
+  add a Tectonic plate map drawn as Boundary lines or Plate colours (an
+  opaque PNG up to 4 megapixels, 2–16 plates, each at least 1% of the sheet)
+  and review the plates before Build. Mountains and rifts follow your
+  plates; your coastline and heights keep priority, and plate motion is
+  still simulated. Lines of any pen width may run to the polar edges. The
+  import workshop offers example files.
+
+- **Drawings & drafts.** Open it from Library or the drawing canvas, or
+  choose Resume a drawing or draft in Create. Drafts are saved on disk with
+  everything on the canvas, reference pictures and undo history included, so
+  a cleared browser cache no longer loses them, and after a crash the newest
+  version comes back. Name drafts, copy them, keep portable backups, and
+  delete any drawing except the open one; only the five newest automatic
+  copies are kept. Delta V8 drafts in browser storage move in when you open
+  them.
+- **Trace a new picture without losing your drawing.** Trace image starts a
+  fresh canvas; Clear beside it returns to the original drawing, and the
+  traced version stays in Drawings & drafts. On the largest canvases the
+  tracing picture is limited (about 15 MB at 3072 × 1536) so autosave keeps
+  working.
+- **STL and OBJ exports download reliably,** even for large drawings. A mesh
+  too large to make says the file was not saved, keeps the drawing open and
+  offers Save Heightmap PNG.
+
+## Editing a built world
 
-- **Full builds no longer look stuck at 17%, and their climate is about
-  twice as fast.** The two climate solves used to take most of a Full build,
-  and the bar sat still for minutes. A compiled moisture transport kernel now
-  lets the seasons share the machine's cores. A controlled 1440x720 Full build
-  went from 743.9 s to 382.2 s, with identical saved worlds; Quick worlds use
-  it too, 100.9 s to 79.2 s. The bar moves and Cancel works inside every
-  season. The kernel ships in the macOS and Linux builds. A Windows build
-  without a compiler keeps the unchanged, slower path.
-
-- **Build times are re-measured, and say which machine they came from.**
-  Before your own builds teach it, Create quotes figures measured on
-  14 October 2026 on an Apple M5 Pro MacBook Pro (18-core CPU, 48 GB, macOS
-  27.0.1): Sketch about 37 seconds, Quick about 80 seconds, Full about
-  6½ minutes, and every publication plate about 12 minutes (it was 20–25).
-  The Build step, manual, tour and README carry the same figures. The example
-  world now quotes what it took from the Library: about 2 minutes and 275 MB
-  (it said 1½ minutes and 180 MB). Windows has not been re-measured.
-
-- **Layout and writing checks wait for the result they measure.** Six fixed
-  browser waits now follow rendered controls, loaded maps and a successful saved
-  writing-style response. The 54-case gate passes 52 checks with two existing
-  skips across three sizes. One fixed Playwright wait remains in the opt-in
-  memory measurement; that qualification is separate.
-
-- **Smooth and edit one boundary of a shape with holes.** Choose an Active
-  ring in Draw to add cubic handles, drag them, enter exact coordinates or link
-  tangents. Moving an anchor carries its handles; Straight and Undo preserve
-  the other boundaries. Saved shapes, exports, caption copies and sight previews
-  follow the curves. Unsafe edits keep the original; curved Split/Remove,
-  Boolean and clipping copies require making the rings straight first.
-
-- **Wheat and barley can grow beside reliable water in the habitat readings.**
-  Their maps and goods suggestions now use the Agricultural calendar's existing
-  modeled irrigation reach: within 35 km of a perennial river with at least
-  10 m³/s in its driest season, or a fresh lake. Excess rain still limits them.
-  Saved ground and the calendar are unchanged; saved goods update through the
-  existing rebuild/lore-apply workflow. These are habitat possibilities, not
-  measured yields or allocated irrigation water.
-
-- **Visual and realm checks await actual readiness.** Four fixed browser
-  waits now follow the painted canvas, loaded fonts, finite transitions, settled
-  scroll and retained realm-preview response; the new sealed-update journey
-  also awaits actual completion. Fixed-wait debt is 7 calls in
-  3 files. Historical screenshot comparisons still have the same 60 failures;
-  pre-batch/current captures agree and no references were re-recorded.
-
-- **Built-ground rain is accounted for instead of discarded.** Liquid rain
-  and modeled melt now enter the existing drain/culvert routes once, without
-  infiltration. Ordinary resolved sealed hollows remain dry/pass-through, with
-  unresolved water explicit where no outlet exists. Epoch 14 rebuilds may change
-  downstream water, ecology and settlements; reopening preserves saved worlds.
-  This is a prompt-drain convention, not an engineered sewer or flooding model.
-  Around-city routing and finite-experiment ground protection remain open.
-
-- **Books can flag removed generated places of power after a rebuild.**
-  Complete saved model, labels and naming sites provide independent evidence.
-  Nearby or ambiguous powers, renames, current-name reuse and authored pins
-  stay quiet. Missing or older records infer no disappearance. These are
-  prose advisories; reports preserve chapters and existing coverage boundaries.
-
-- **Hex river notes match the picture.** World, regional and unrefined
-  child-map sheets and VTT notes now mark the selected river paths shown by
-  the illustrated map, including intermediate hexes. Refined maps retain their
-  channel policy. Pictures and selected paths are unchanged; unusable graph
-  data invents no rivers. This does not change the water simulation.
-
-- **See when a chosen card's measured numbers move.** Choose and World now
-  show card/preview/saved values even when both still satisfy the requested
-  bound, with measurement definitions and preview-grid caveats. A reproduced
-  landmass share moves 26.8% → 54.5% → 56%. The physical resolution gap remains;
-  generator values, search ranking and explicit thresholds are unchanged.
-  Missing legacy measurements acquire no invented comparison.
-
-- **Preview checks follow real saves instead of fixed pauses.** Four handle,
-  pivot and style browser checks now retain a real queued document response,
-  open a preview, then confirm saved state and unchanged geometry after release.
-  All 12 affected cases pass across three layouts. Executable fixed-wait debt
-  is now 11 calls in 5 files; product behavior is unchanged by this test cleanup.
-
-- **Books can flag names of natural regions lost from an accepted rebuild.**
-  Complete same-grid footprints now supply independent comparison evidence.
-  Plain-prose mentions become advisories; ambiguous overlaps, renames and current
-  name reuse stay quiet. Partial data, different resolutions and older unrecorded
-  comparisons acquire no inferred coverage. Reports preserve chapters and world
-  fields and disclose their coverage and retained history.
-
-- **Players' copies work for gridless child-map VTT references.** The option
-  is visible for saved regional references and reaches Universal VTT, Foundry
-  and Atlas exports. Hidden regional pins, author hotspots and unrevealed
-  generated powers omit their own markers and notes. GM exports and terrain
-  images retain exact behavior. Visible dossiers remain GM-facing and need
-  review before sharing; native journal ownership is unchanged.
-
-- **More reliable undo and presentation browser checks.** Four fixed waits
-  now observe saved undo metadata/revisions and the editor's actual history.
-  Presentation checks await the real retained response. The final shared gate
-  passes 16 cases with 20 existing skips; executable fixed-wait debt is now
-  15 calls in 9 files. Settings and drawing defects exposed by the first gate
-  are repaired in separate items below.
-
-- **Drawing undo survives recovery from disk.** Reopening a matching draft
-  restores its exact heights and undo/redo stacks. A draft changed elsewhere
-  sets stale history aside with a notice, including changes smaller than the
-  browser cache's precision. Pending recovery respects new edits, replacement,
-  Clear and disposal. Explicit drawing imports still start fresh history.
-
-- **Extreme planets credit the temperature and relief they already supply.**
-  Towering on Young and violent keeps its ×1.9 relief; Cold on Ice age resolves
-  equatorial/polar seas to 22/−18 °C. Same-direction grades complete their
-  balanced-world endpoint without weakening a stronger planet baseline.
-  Earth combinations, opposite-direction steps and Advanced numbers retain
-  their behavior. Existing world numbers are unchanged; reusing a saved brief
-  recompiles its grades. Other graded fields and physical calibration remain open.
-
-- **Undo controls work on the first Settings opening.** Data & privacy now
-  binds undo-history usage and Clear after the lazy Settings surface loads.
-  Repeated mounting keeps one handler; replaced controls release their old
-  handlers. Clearing still updates open editors and preserves their documents.
-
-- **Put captions on a chosen compound boundary.** Select an Active ring
-  under Draw and arrange, then use its named boundary in the caption control.
-  The transformed closed path is copied while the complete drawing stays intact.
-  Undo, autosave, recipes and exports retain it. Oversized or out-of-sheet
-  copies are refused; compound cubic handles remain unsupported.
-
-- **Read registered RD New GeoTIFF conversions.** ProjectionGeoKey19914
-  now works with explicit Amersfoort4289 and metre, foot or declared linear
-  axes. Registry parameters supply the conversion; redundant metadata must
-  agree. The no-shift warning remains visible. Other registered conversions
-  and datum transformations remain outside this bounded support.
-
-- **Read named RD New and GeoTIFF oblique maps.** Imports now recognize
-  EPSG:28992, its Amersfoort base 4289, matching WKT and explicit GeoTIFF CT16
-  parameters. The declared datum's no-shift warning remains visible. Conflicting
-  bases, units, parameters, duplicate keys and unreadable metadata are refused;
-  old imports keep exact outputs. Other named codes, other registered oblique
-  conversions and datum transformations remain outside this support.
-
-- **Lean years can create a war opening in Living History.** The strongest
-  recorded annual famine or lean-year toll within the existing four-year window
-  can raise a neighbour's war chance. Toll years never stack; mortality,
-  stability shocks and the hazard cap retain their existing rules. Actual wars
-  keep the selected lean event, year, share and multiplier in their explanation.
-  Legacy labels without annual receipts supply no pressure. This remains a
-  storytelling scenario, with the assumption visible in the Food model.
-
-- **Split and remove anchors on compound drawings.** Insert a straight
-  midpoint or remove an anchor from the selected outer ring, hole or island.
-  Other rings, undo, autosave, recipes and exports stay intact. Crossing,
-  touching, changed-containment or over-budget edits are refused atomically;
-  every ring retains at least three anchors. Ordinary curves keep exact outputs.
-  Compound cubic handles remain unsupported; a selected ring can be copied
-  into a caption path within the existing limits.
-
-- **Browser checks observe presentation handover and actual autosave.**
-  Held presentation saves await their real fetched response; zoom and pan
-  verify that no old-sheet drawing is queued while that save is paused.
-  Numeric curve checks await saved state and verify exact disk contents before
-  explicit Save. All 12 affected browser cases pass at three screen sizes.
-  Fixed-wait debt is now 19 calls in 10 files; product behavior is unchanged.
-
-- **Review geography names in books after a rebuild.** Accepted rebuilds now
-  retain bounded comparisons for named continents, ranges, rivers, lakes,
-  seas/bays, oceans and deserts. Manuscript Insights can flag a former name
-  with no carried correspondence, asking you to review the reference. Nearby
-  possible counterparts and reused current names stay quiet. Incomplete
-  settlement evidence no longer hides valid geography evidence; coverage and
-  retention are explained. Older rebuilds gain no invented history.
-
-- **Import explicit Oblique Stereographic maps.** GeoJSON and shapefile WKT
-  can now declare EPSG method 9809 with its origin, scale, offsets, ellipsoid
-  and units. Import report retains the declared donor's no-shift warning;
-  display names cannot hide it. Conflicting metadata and unresolved inverses
-  are refused. Existing imports retain exact outputs. Other named oblique CRS codes, other GeoTIFF encodings and datum
-  transformations remain outside this support.
-
-- **Edit anchors on compound drawings.** Render Studio lets you choose an
-  outer ring, hole or island, then move its straight anchors numerically or by
-  dragging. Previews stay outside the saved document until release; undo,
-  recipes, autosave and exports keep every boundary. Crossing, touching,
-  collapsed or changed-containment geometry is refused without changing the
-  drawing. Straight Split/Remove are available; compound cubic handles and caption paths
-  stay open.
-
-- **Browser checks follow saved and rendered readiness.** Reloaded dismissal
-  and World checks await actual loaded state; forest samples await the settled
-  live canvas, and zoomed markers await independently projected positions.
-  Eleven affected browser cases pass with one existing compact skip. Fixed-wait
-  debt is now 23 calls in 12 files. This item changes test readiness only.
-
-- **Low memory reports the state of its reference evidence.** Fresh Delta V9
-  source measurements retain four cold builds and a real browser build/open.
-  The latter reached a conservative 4.19 GB, above the unchanged 4 GB target.
-  Later source edits make that receipt stale. Create explains stale, incomplete
-  or over-budget evidence and withholds an unqualified figure. Measurements
-  bind executed sources and runtime; they are not native laptop guarantees.
-  Profile bounds and serial worker policy are unchanged.
-
-- **Read named Polar C maps and registered GeoTIFF conversions.** Imports now
-  recognize EPSG:2985 and GeoTIFF conversion 19983 on an explicitly declared
-  supported geographic base, including foot-axis units. The Petrels datum's
-  no-shift warning remains visible in Import report. Conflicting base, datum,
-  ellipsoid or unit metadata is refused; generic polar keys do not guess C.
-  Existing imports and projection coordinates retain exact outputs. Other
-  named codes and datum transformations remain outside this bounded support.
-
-- **Use compound drawings as clipping windows.** Save a Boolean drawing as a
-  clipping mask and apply it to an object or group. Holes and nested islands
-  stay intact in the editor, undo/redo, recipes, saved documents and native
-  SVG/raster exports. Existing simple masks retain exact outputs. Ambiguous or
-  over-budget geometry is refused before replacing your composition.
-
-- **Browser checks follow more actual drawing and job states.** Atlas actions
-  wait for their real queued control state, mosaic captures observe decoded
-  pictures and painted canvas frames, painted looks await changed pixels, and
-  vector-map setup awaits the selected image. Sixteen affected journeys pass
-  at three viewport sizes with two existing desktop-build skips; 27 fixed waits
-  remain. Product generation and rendering behavior is unchanged by this item.
-
-- **Boolean drawings preserve holes and nested parts.** Subtracting an inner
-  polygon now creates one compound drawing with a transparent hole. Selection,
-  transforms, undo, saved recipes/documents and SVG/raster exports keep every
-  ring. Artwork below a hole remains visible. Hole-free legacy outputs are exact.
-  Straight ring-anchor moves are available; copied caption paths and cubic
-  compound editing remain unsupported. Existing geometry and work limits apply.
-
-- **Create distinguishes measured fit from features left for you to judge.**
-  Rifted cards and sharper previews retain an explicit review for rift valleys
-  and flooded grabens, even when their numeric checks pass. Saved chosen-card
-  comparisons distinguish measured promises from that review. Choosing an
-  Ice-age planet now supplies conditional glacial story suggestions across
-  land shapes. Scores, rankings and generated geometry remain identical in
-  90 paired cases; actual rift discrimination and Twin Worlds tuning remain open.
-
-- **Compendium construction reuses natural-region details.** Each build now
-  indexes saved Lands records once, retaining names, neighbours, measurements
-  and authored pages. Whole Compendium construction is 5.2–37.7% faster across
-  the two measured worlds and repeated runs; every generated file remains
-  byte-identical. This does not establish a general first-open speed guarantee.
-
-- **More browser checks await the operation they inspect.** Four sleeps in
-  scene-tree transfers, first-use map looks, vector exports and Create tooltips
-  now observe retained requests or visible expected text. Deferred looks
-  distinguish the selected map from globe prefetch. Thirty-six affected
-  journeys pass at three viewport sizes; 31 fixed waits remain.
-
-- **Choose starting speeds for painted tectonic plates.** Select a painted
-  swatch in Deep Time and set its starting angular speed in degrees per million
-  years (0–2), or leave it blank to use the run's tempo. Rates follow the
-  painted identity through undo, draft reload and new-run submission; saved
-  eras retain the requested rates and their plate mapping. Later steering and
-  welding can change motion, including an initially stopped plate. Existing
-  defaults remain byte-identical in the paired production checks.
-
-- **Rebuild checks remember towns without existing notes.** Accepted comparison
-  drafts now retain generated settlements that had no matching place in the
-  rebuilt world, even without authored name choices or references. Manuscript
-  checks can flag their plain-text mentions using that saved evidence. Matched,
-  renamed and manually paired places are excluded; dated/history passages and
-  author prose retain their existing behavior. Reports disclose retained-history
-  limits and unavailable evidence. Earlier rebuilds and other unrecorded kinds
-  of geography remain outside this new settlement-only capture.
-
-- **Faster construction of missing political divisions.** County generation
-  reuses identical row-distance calculations while retaining borders, names
-  and saved-document guards. Isolated construction is 18.8–25.5% faster in the
-  measured full-resolution world; all 1,142 generated files remain identical.
-  Compendium construction and broader first-open timing remain separate work.
-
-- **Browser checks wait for held reads and rendered terrain frames.** Five
-  more sleeps in Library first paint, World opening, hotspot saving and terrain
-  navigation now observe the requests or pictures they depend on. The terrain
-  check inspects a new camera view after each orbit press. Fifty-seven browser
-  journeys pass at desktop, laptop and compact sizes; 35 fixed waits remain.
-
-- **Small islands survive flat blue/white map imports.** Resolvable white land
-  and thin islands are kept instead of removed as ink. Uncertain blue channels
-  between land bodies stay water, with a review notice; river loops/deltas may
-  also remain water rather than inferred rivers. Accepted coastline traces
-  keep their water boundaries, while separate drawing/vector river geometry
-  remains intact. The supplied welt61 map's sixteen inspected island examples
-  survive import and tracing. Explicit small-artifact thresholds still apply;
-  review white annotations and tiny features. Existing saved worlds are not
-  rebuilt automatically.
-
-- **Release an old land target without resetting your brief.** Land coverage
-  now shows the explicit target and offers **Use land shape & planet**. That
-  choice survives preset changes and reloads while retaining your prose.
-  Unrelated edits also preserve exact custom recipe ranges instead of rounding
-  them to a named band. Deliberate Balanced targets stay explicit; old drafts
-  are not automatically rewritten when their original intent is unknown.
-
-- **Import explicit Polar stereographic variant C maps.** Complete WKT1/WKT2
-  declarations in shapefile PRJ and legacy GeoJSON CRS files retain the
-  standard parallel and false-origin offsets. Missing parameters and
-  conflicting units or authorities are refused. A published coordinate example
-  and 1,000 finite projection points are checked independently. A code alone
-  such as EPSG:2985, variant C GeoTIFF keys and datum shifts remain unsupported.
-
-- **Library and build-recovery checks wait for actual reads.** Five more
-  browser sleeps are replaced with request/held-route readiness. Artwork and
-  structure tests still exercise late responses after changing selections,
-  files or maps; example-world reload checks hold a real status read before
-  navigating. Thirty-three browser journeys pass at three viewport sizes.
-  The wider fixed-wait cleanup remains open.
-
-- **Better first-pass coastlines on muted colour maps.** Auto-detect recognises
-  distinct muted colour regions and uses the coastline colour reader instead
-  of treating their shading as elevation. Grayscale, uniformly tinted heights
-  and explicit heightmap choices retain their existing readings. Accepted
-  traced masks also use their binary midpoint, preventing a resized black/white
-  mask from inheriting an unrelated heightmap water line. Review and confirm
-  the preview as usual; subtle or ambiguous palettes still need author choices.
-  Existing saved worlds are unchanged. These corrections apply to new imports
-  and newly accepted traces in Delta V9.
-
-- **Return to generation directly from Build.** After **Work elsewhere**, use
-  **View generation** beside the Build status to reopen the same progress
-  dialog. It works for Generate and Import/Draw, stays available for the
-  tracked job's final details, and clears when its notice is dismissed. Compact
-  screens wrap the footer so the control stays reachable. There is no need to
-  visit Library first, and returning does not start another build.
-
-- **Waste descriptions keep their qualifiers.** Create and described regions
-  read ordinary wastes as dry desert, frozen wastes as cold, ashen wastes as
-  ash, and blighted/cursed wastes as magical blight. Qualified wastes no longer
-  also request unrelated aridity. Explicit rejected waste phrases stay unacted
-  in region descriptions; rejected cold wastes propose neither cold nor warmth.
-  Negative ash/blight theme cues disable only their named theme. This is bounded
-  phrase handling; unsupported wording still needs review. Saved bare-waste
-  regions will request desert on their next explicit rebuild: use **blighted
-  waste** to retain deliberate magical blight. Saved maps and original prose
-  remain unchanged until rebuilt. The listed many-islands preference issue was
-  already correct; new integrated regressions verify its existing direction.
-
-- **Abandoned towns cite local war events.** New Living History runs use
-  recorded transfers in the town's own province, with exact event IDs, rather
-  than its realm's remote defeat notes. Repeated notes do not duplicate a war;
-  distinct actual wars remain distinct. Pinned political annexations are kept
-  separate from combat. Numerical state and war outcomes stay unchanged in six
-  paired production histories. Engine 14 requires a fresh run for corrected
-  explanations; old completed histories remain readable.
-
-- **More browser checks wait for real map readiness.** Five sleeps in map-aid
-  and fresh-world-opening journeys now observe completed images, detail and
-  geometry. Library reopening also checks its actual response and home map,
-  replacing an always-passing predicate. Eighteen browser journeys pass;
-  the remaining fixed-wait migration stays open.
-
-- **Place key features from your description.** Requests such as “mountains
-  in the northwest, a desert to the east, forests in the south” offer editable
-  areas under Story. Review their map positions and sizes, then **Apply area**.
-  Up to eight accepted areas guide terrain, climate and forest generation;
-  recipes retain edits and removals. Compass directions mean the whole map,
-  and an ocean-only area reports that it has no land. Forests remain dependent
-  on climate. Uncertain, negative and unsupported requests stay visible for
-  author review. Existing continent-relative climate cues retain their scope.
-
-- **Generate permanent light and dark sides.** In Planet & climate, switch on
-  **Permanent day/night** and click the map or enter the star-facing point.
-  The fixed direction changes temperature, winds, rainfall and water-shaped
-  terrain. Switching it off restores rotating sunlight. Recipes keep the mode
-  and coordinates. Saved insolation maps, Weather Year and scene cards follow
-  generated forcing; fixed worlds have no daily sunrise/sunset. This is an
-  approximate climate scenario with independently authored spin. Scene cards
-  keep calendar phases separate from physical axial seasons. Daily ground
-  cycles and Deep Time thermal history remain unavailable in this mode.
-
-- **Separate tectonic guides are easier to upload.** The import workshop places
-  tectonics beside heightmaps, explains combining a land/water map with both
-  guides, and downloads valid examples for Boundary lines or Plate colours.
-  Invalid guides still block confirmation, and explicit heights keep priority.
-  This follow-up passes 49 source checks and three browser viewport journeys.
-
-## Maps
-
-- **Trace a different map without the previous world showing through.**
-  **Trace image** starts a fresh canvas and keeps your previous drawing.
-  Replacing the reference also clears the tracing canvas, preserving the
-  preceding traced work. Use **Clear** beside Trace image to return to the
-  original drawing; the traced version stays in **Drawings & drafts**. Exact
-  heights, cover, objects and unfinished shapes survive the switch, including
-  after an app restart or portable draft recovery. Failed reads or saves leave
-  the current drawing in place. Older reference drafts without a separate
-  original retain their existing remove-picture behavior.
-
-- **Painted ruins use recorded ruin landmarks.** Enable **Landmark symbols**
-  with **Painted** and default landmark styles to show the existing ruin
-  artwork at generated, authored or imported typed ruin sites. Occupied towns,
-  cities and castles keep their existing artwork. Explicit marker colours or
-  symbols retain their geometric markers; visibility and size still apply.
-  Landmarks also retain their positions in regions crossing the longitude seam.
-  Cached pictures refresh; existing static exports need an explicit re-render.
-  Broader town/castle artwork refinement remains open.
-
-- **Find saved drawings and drafts inside the app.** Open **Drawings & drafts**
-  from Library or the drawing canvas, or **Resume a drawing or draft** in Create.
-  Automatic disk drafts keep editable heights, cover, labels, rivers, roads,
-  realms, unfinished shapes and reference images. **Save drawing** also keeps
-  an independent editable copy alongside its downloaded export. The shelf
-  supports names, new drawings, separate copies and portable editable backups.
-  Browser-cache failures do not prevent disk saving; newer disk drafts are
-  protected from stale browser copies. Existing browser drafts migrate when
-  reopened. This cannot recover an earlier drawing whose only copy was lost.
-
-- **STL and OBJ drawing exports share a reliable download path.** Mesh exports
-  use file downloads suitable for large WebView exports. A triangle-limit
-  refusal explicitly says **the drawing file was not saved**, keeps the drawing
-  open, and offers **Save Heightmap PNG**. The warning and recovery button stay
-  reachable on compact screens. PNG avoids mesh generation; an exported drawing
-  is separate from a finished world built with **Use this drawing**.
-
-- **Unsaved work keeps CartoVox open.** Closing first saves pending drawing,
-  writing, tracing, map and tabletop edits, including separate GM desks, and
-  waits for a drawing export in progress. Failed saves, timeouts and unsubmitted
-  naming edits show a warning and prevent closing, with no discard override.
-  Save or cancel the open naming form, resolve save errors or wait for the
-  export, then try closing again. Confirmed saves allow normal closing.
-
-- **Import polar and Albers maps.** EPSG:3413 (north), EPSG:3031 (Antarctic)
-  and EPSG:5070 (CONUS Albers) work through GeoJSON, shapefiles and GeoTIFF.
-  Explicit Polar A/B and Albers definitions retain units and false origins;
-  contradictory metadata is refused. Polar rasters preserve interior poles
-  and longitude-seam placement. Datum shifts remain approximate, and the
-  existing unsupported-GeoTIFF fallback remains. No runtime dependency added.
-
-- **Regional river artwork follows the saved dominant branch.** Split-flow
-  cells use the larger saved share, matching inherited river corridor selection.
-  Polar and longitude-seam geometry follows the same saved route. View and
-  Foundry/VTT export paths bypass older artwork cache keys. Numerical terrain
-  and water fields stay unchanged; physical child-map river retention remains
-  a separate open issue.
-
-- **Import Lambert-93 and World Mercator geography.** GeoJSON with an explicit
-  legacy CRS, shapefile PRJ and GeoTIFF metadata can name EPSG:2154 or EPSG:3395.
-  Explicit Lambert 2SP and Mercator A parameters also work, including declared
-  units. Unsupported Mercator variants explain the limit instead of ignoring
-  parameters. Lambert method/scale declarations are also checked rather than
-  silently treated as ordinary 2SP. Datum-shift warnings and the existing unsupported-GeoTIFF fallback
-  remain; no extra runtime library is required.
-
-- **Style individual landmarks in Render Studio.** Choose a saved wonder,
-  pass or story pin, then set its color, symbol, size or visibility. **Use layer
-  style** restores shared defaults. Map documents and exported recipes retain
-  each choice. The new **Authored regions and divisions** layer draws described
-  regions and saved political boundaries with shared ink/width/opacity controls.
-  Regional placement and seam drawing are corrected; polar and wide rectangular
-  outlines retain their intended extent. Region fills and individual division
-  styles remain outside this workflow.
-
-- **Compare two species' habitats.** In **Species & varieties**, choose
-  **Compare with** and show **Suitability difference** or **Shared suitability**.
-  Difference is the first species minus the second; shared suitability is the
-  lower of their two scores. Hover, embedded Key, downloads and provenance keep
-  the pair and property. Clear the second species to return to the usual map.
-  Land and sea habitats are incomparable; marine envelopes exclude lake surfaces
-  and missing marine inputs stay unavailable. Scores describe habitat potential,
-  not observed populations, history, area percentages or coexistence probability.
-- **KML includes mineral and fuel prospects.** The **Places, roads and
-  deposits** download groups worked sites and undiscovered prospects, retaining
-  their modelled locations and source details. The file explains that these
-  are geological potential, not measured reserves or production. Export uses
-  the current saved fields and leaves their cache unchanged. Missing archives
-  get an unavailable note; broken evidence refuses the export and retains your
-  previous download.
-- **Sketch and Quick atlases follow their source.** New and deferred sheets
-  use smaller mapped surfaces suited to the saved grid. Publication and
-  Draft retain their requested sampling finish; the memory guard can reduce
-  it further when needed. Requested and effective dimensions are recorded.
-  Full sources keep their sizing behavior, and existing PNG dimensions
-  guide companions, lettering refreshes and player copies. Extreme narrow
-  crops defer before allocation. On two saved Sketch frames, bounded renders
-  used about 58–60% less measured peak memory, with exact pixels at the
-  effective size. This does not qualify every laptop or platform.
-- **Sailing directions together.** One chart in **Water & atmosphere**
-  compares all four saved seasonal winds with annual relative currents,
-  saved sea lanes and named straits. Open or download **Original**, or
-  choose **2×–4×** drawing density. The chart keeps its reading key and
-  limits: currents are not knots, mapped lanes are not verified safe
-  passages, and local shoals, tides, storms and seasonal ice need other
-  evidence. It is drawn from saved records when you open it; no world
-  rebuild is needed. Missing seasonal evidence is reported rather than
-  replaced with annual wind.
-- **Fixed: Maritime accessibility opens from a reachable port.** The port
-  picker now checks the saved ground approach to a marine quay, rather than
-  relying on straight-line coast proximity. Older and current worlds no
-  longer default to a port the catchment cannot reach. Map markers agree
-  with the picker, and saved map caches refresh for this change. Lakes,
-  blocked approaches and genuine no-route errors keep their usual meaning.
-- **Fixed: a child map's hex map now has the rivers its map shows.** An
-  illustrated hex map of a refined child map read only the world's own,
-  coarser rivers, so a region whose rivers come from its refinement could
-  come out with none at all. Choose the child map under Region and its hex
-  map now draws the child map's own rivers, running where they run on that
-  map, widening downstream and ending at the sea or a lake. A hex cannot show
-  a brook that starts and ends inside it, so the largest channels are kept,
-  about a fifth of the land's hexes at most. A child map that is not refined
-  draws the world's rivers, as its map does.
-- **Fixed: every continent and island keeps its rivers on a hex map of the
-  whole world.** The hex map keeps a share of the land for rivers, and the
-  world's largest rivers used to take all of it, so a smaller continent whose
-  rivers the map draws could have none on its hexes. Each landmass now has
-  its own share and keeps its largest rivers. A hex map of a region with one
-  landmass is unchanged.
-- **Towns on a refined child map's hex map stand where that map puts them**,
-  on the refined ground, rather than in the middle of the world's cell.
-- **Fixed: a refined child map's hex map has that map's own ground and
-  lakes.** Its hexes were read from the world's coarse cells, so a map of
-  small hexes came out in big rectangles of one terrain, with square lakes.
-  They are now read from the child map's refinement: forest, meadow, swamp,
-  hills and coast follow the child map's biome and relief maps, and its lakes
-  and inland seas keep their shapes. Hills and mountains are judged over as
-  much ground as on the world's hex map, so they keep their meaning and about
-  the same share of the map. A child map that is not refined, and any other
-  region, is painted exactly as before.
-- **Fixed: a child map's hexcrawl sheet and VTT hex notes describe that
-  map.** They still described the world's rivers and terrain under a refined
-  child map's own hex map. Choose a child map under Region and the hexcrawl
-  sheet (its table, flat hex map and note) is now read as the illustrated hex
-  map is: terrain, lakes, heights, realms and towns from the child map's
-  refinement, and a river in a hex exactly where the picture draws one. The
-  sheet, the picture and the hex notes in Universal VTT, Foundry and Atlas
-  VTT bundles agree hex for hex, and the sheet's note names the child map it
-  was read from.
-- **New: Pins on the illustrated hex map.** Your landmarks, hotspots and the
-  pins you placed on a child map (and on the child maps it was opened from),
-  with the active volcanoes and hot springs the map shows, are marked on the
-  hex map where they stand, each named above its pin. Turn off **Pins** in
-  the hex map setup to leave them out, or **Pin names** to keep the pins
-  without their names. The picture's grid information lists each pin with
-  its hex number, and the hex maps in Universal VTT, Foundry and Atlas VTT
-  bundles show the pins too. Their hex notes name the pins in each hex.
-- **New: a players' copy of the hex map.** Tick **Players' copy** in the hex
-  map setup for a hex map to hand to your players. It leaves out what player
-  handouts keep from players: hotspots, the story pins and places of power
-  your active campaign has not revealed, and child-map pins you keep GM only,
-  with their names, and the hex notes of VTT bundles leave them out too. The
-  setup says what it leaves out while it is ticked. Unticked, as it starts,
-  the hex map is your own copy with every pin. Each pin in a child map's list
-  now has a **Players** box, ticked unless you untick it to keep that pin GM
-  only; a child map opened from it keeps the choice.
-
-## Authoring
-
-- **Shift snapping follows geographic bearings.** New Sculptor straight-line
-  and free polygon endpoints snap to the nearest 15° initial bearing regardless
-  of projection. Distance is preserved where the sheet can display the endpoint;
-  a projection cutoff shortens it along the same bearing. Existing saved paths
-  and straight-on-sheet strokes retain their meaning; undefined bearing cases
-  keep the original endpoint. The tool hint explains the new snapping.
-
-- **Combine polygon drawings.** Select two ordinary polygons in Render Studio
-  and use **Union**, **Intersection** or **Subtract second from first**.
-  The lower drawing in the object list is first and supplies the style;
-  disconnected hole-free parts become separate drawings. Undo restores the originals,
-  and recipes, saved documents and exports keep the result. Curves become a
-  straight-edge approximation with up to 128 sampled points. Hole-bearing results
-  now use the compound drawing described above. Unresolved
-  thin/touching boundaries, linked objects, unsupported effects and excessive
-  geometry are refused before changing your drawings.
 - **Keep a lake's basin through rebuilds.** Select a lake in the Sculptor
-  and choose **Keep its basin**. Its saved footprint and immediate land rim
-  retain their heights when you Apply or reopen a revision. Water supply and
-  drainage still rebuild, so its wet extent or seasonality can change and it
-  can dry out. The keep remains tied to its captured footprint if the generated
-  lake identity changes. A different grid or planet radius is refused. Keep,
-  Remove and Reshape cannot be staged together for the same feature.
-- **Suggested market prices in your world's currency.** In **Lore editor →
-  Markets**, define the currency unit, its scale against the relative price
-  index and a reference quantity for each good. Markets, dossiers, Compendium
-  and the vault show amounts with those quantities. Goods without an authored
-  quantity or a recorded route remain unpriced. Clear the currency name to
-  return to relative indices. Currency lore stays separate; changing a quantity
-  label does not calculate conversions. Prices remain author-calibrated
-  suggestions from route estimates, not measured prices, output or demand.
-- **Clearer Create starting values.** Advanced compares your overrides with
-  the composed starting values from the land shape, planet and description.
-  Its preview, reset and status labels now say so. Copy summary, Map example
-  and tectonic plan labels clarify their purpose. The Drowned land-shape
-  example is refreshed from the current simulation preview; search and build
-  settings retain their existing behavior.
-- **Collect books in one omnibus.** Choose **Omnibus** in the book export
-  menu, select books in your preferred order and give the collection a title.
-  Word, Markdown, standalone HTML and EPUB keep book boundaries, chapter
-  identities and source metadata. Export waits for pending writing; missing
-  chapters or sources changed during export stop the download. The first
-  selected book supplies typography. HTML embeds figures; Word and EPUB
-  package them. Markdown keeps world-relative image links.
-- **Switch any map to its Key view.** A **Key** toggle beside each map name
-  and the active title puts its legend inside the picture and hides the outside
-  class controls. Normal remains the default; switching back retains your class
-  selections. Categorical keys use the shown classes and palette; continuous
-  keys include their units and scale. Existing embedded keys are reused, and
-  illustrations without classified colours include their descriptive reading.
-  Downloads follow the selected version. Compact Key sheets scroll at readable
-  text size. Key sheets are for viewing; geographic reading and terrain editing
-  resume in Normal. A saved Biome Key can redraw from its saved classifications
-  with the grouped colours, preserving its original PNG and world fields.
-- **Biome classes are grouped by similar colours.** Blues, greens, ochres
-  and other colour families sit together, from darker to lighter within each
-  family. The class list and newly drawn biome keys use the selected palette's
-  colours. Saved biome IDs and map colours keep their existing meaning.
-- **Measurements travel with your world.** Finished routes and shapes save
-  in the world folder and project backups, including their names, colours,
-  hidden state and geographic points. Existing browser measurements import
-  when the world has no saved list; a deliberately cleared list stays cleared.
-  Competing saves keep your local copy and offer Reload and Use browser copy.
-  Save status explains failures. If browser storage is unavailable, a failed
-  save's recovery copy lasts only while that tab stays open.
-- **Kept streets shape a new town plan.** Re-plan uses locked street
-  centrelines and widths before placing blocks, lots and buildings. The saved
-  street features stay exact and new streets connect to them. Incompatible
-  places/frames, water-crossing locks and the classic planner refuse the change,
-  preserving the previous plan. Wide or dangling streets can leave fewer lots
-  and change the housing capacity.
-- **Download Insights as a spreadsheet.** **Export .xlsx** saves and downloads
-  the current Chapter, Book or Series report after flushing your writing.
-  Sheets keep the report's context, source versions, numeric counts and literal
-  authored text, including Unicode. Missing or changed source chapters stop
-  the export. Reports retain the analysis engine's labelled ranking/preview
-  limits; empty readability is unavailable. Existing report companions and book
-  exports stay available.
-- **Give any town its own specialty.** In **Lore editor → Markets**, choose
-  a named town and write its specialty and description, or restore its generated
-  suggestion. Authored specialties appear separately in dossiers and the vault;
-  they leave goods, catches, prices and trade evidence unchanged. Rebuilds carry
-  the prose with its place identity or release it for reviewed reassignment.
-- **Edit curve handles by number or link their future moves.** Curve and
-  point editing shows incoming/outgoing coordinates in the drawing's local
-  frame. Link an anchor to rotate its opposite tangent while keeping that
-  handle's local length; enabling the link alone leaves the curve unchanged.
-  Incompatible bounds are refused. Undo, autosave and reload keep the choice,
-  while existing curves start independent. Compound rings can be transformed
-  together; editing their individual anchors remains unsupported.
-- **Books check mentions of places released by a rebuild.** Checks quotes an
-  exact plain-prose mention and asks whether you mean the former place or a
-  replacement. Accept it or settle it in the Continuity Log. Current names,
-  known characters and explicit historical contexts are protected. Checks
-  leave your prose unchanged and use saved release records; they cannot find
-  disappearances that were never recorded.
-- **Bring saved regiments and fleets onto the campaign map.** In **Tokens**,
-  expand **Saved regiments & fleets** and place a private copy at its saved
-  station or choose a position on the map. Rename, move, reload and templates
-  keep its captured source details, with notices for changed or missing sources.
-  **Undo last recorded move** restores the previous daily trail point while
-  retaining explored fog. Campaign movement leaves world military records
-  unchanged; sharing exposes your token label while player exports omit private
-  source details.
-- **Polygon sculpting uses Hardness.** New filled polygons soften inward:
-  **Size** sets the maximum transition and **Hardness** narrows it. Cells
-  outside the outline stay untouched. At 100% hardness a thin 5% inner rim
-  remains, matching the ordinary brush. Undo, reload and rebuild keep the
-  versioned choice; older polygons retain their existing hard edge.
-- **Tabletop follows your interface language.** GM and player windows use
-  the saved English, German, French, Spanish, Portuguese or Polish preference,
-  including controls, live statuses and accessible names. Language changes
-  preserve token edits, notes and campaign content. Offline dictionaries fall
-  back to English if unavailable. Human review of the translations is pending.
-- **Single structure files carry original artwork.** Export a saved structure
-  and its stored high-resolution images travel with it. Load that file directly
-  into another map, or import it into the structure library. Transfers verify
-  original bytes and refuse missing or corrupt sources before placement.
-  Structures without originals keep their existing file format; transfer-size
-  limits still apply.
-- **More naming inspirations in Tongues and Create.** Choose
-  **Malay-inspired**, **Filipino / Tagalog-inspired**, **Thai-inspired**,
-  **Playful invented** or **Eldritch invented** styles. Blend them into your
-  own tongues, allow them for a world, or prefer/lock one for a realm.
-  Names use original roots with clearly labelled fictional meanings.
-  Explicit choices can span eleven installed families; automatic worlds
-  keep the classic six-family pool and existing saved names.
-- **Tongue family names stay fully readable.** Languages & tongues uses one
-  column for its settings and family choices. Long family names, custom tongue
-  names and optional-style notes wrap instead of being cut off. On narrow
-  screens, Allowed / Any / Never move below the name so both remain readable.
-- **Design a realm's government before generation.** In **Describe → Peoples**,
-  expand a realm's **Government** and choose its origin, values, societal
-  pillars and authority, with an optional founding story. A live preview
-  combines them into a government and authority title. Recipes, rebuilds,
-  dossiers, the Compendium and handbooks keep these authored choices; they
-  also remain when generated lore is disabled. Empty choices keep existing
-  generation. Contradictory choices and saved errors get explicit explanations.
+  and choose Keep its basin: its bed and shore keep their heights when you
+  apply or reopen a revision. Its water still depends on rain and drainage,
+  so it can shrink or dry out.
+- **Describe hills, lakes, inland seas and deltas in a drawn region.**
+  "Hills" adds modest relief, "a lake" or "a great inland sea" digs a basin,
+  "a deep lake" digs deeper, and "delta" lowers the ground and asks for
+  marsh where the climate allows. The coast stays put, and the reading
+  explains each effect before you accept it.
+- **Polygon sculpting has Hardness.** New filled polygons soften inward:
+  Size sets the widest transition and Hardness narrows it. Ground outside
+  the outline is untouched. Older polygons keep their hard edge.
+- **Shift holds a compass bearing.** Shift snaps a straight sculpt line or
+  polygon edge to the nearest 15° compass bearing on any projection, so an
+  east–west line stays on its latitude and a north–south line on its
+  meridian. Where the sheet cannot show the end point, the line is shortened
+  along the same bearing.
+- **Kept streets shape a new town plan.** Re-plan builds blocks, lots and
+  buildings around the streets you locked, which keep their exact course and
+  width, and new streets join them. A locked street that crosses water, or
+  the classic planner, refuses the change and keeps the previous plan.
+- **Measurements travel with your world.** Finished routes and shapes are
+  saved in the world's folder and its project backups, with their names,
+  colours and hidden state. Measurements kept in browser storage by Delta V8
+  move in when the world opens. Restoring an older version of the world
+  leaves them as they are.
+- **Fixed: upgrading to a finer simulation says up front when it cannot go
+  ahead.** With a kept river valley, a Preserve brush area or a region
+  described as kept, the upgrade simulated for a while and then failed. It
+  now refuses at once and names the edits to switch off before upgrading.
 
-- **Import a separate tectonic map beside your coastline.** Add a
-  **Tectonic plate map** under Guide layers, choose closed **Boundary lines**
-  or flat **Plate colours**, and review the interpreted regions before Build.
-  Generated relief follows that geometry while retaining the confirmed coast
-  and supplied-height priority. Plate speed, direction and boundary types
-  remain simulated. Geometry and provenance survive rebuilds, reseeds and
-  project backups; recipes refuse incomplete guide sources. Use an opaque
-  PNG of up to 4 megapixels with 2–16 connected regions, each at least 1%
-  of the sheet. Invalid/open/disconnected maps block confirmation.
-- **Build estimates learn your land shape.** Matching local timings now
-  account for the chosen geography, planet, Advanced settings and selected
-  variation, alongside generator, memory policy and actual build work.
-  Shattered Archipelago no longer inherits another shape's timing. Until a
-  matching current build finishes, the menu says **Not measured** and labels
-  older references clearly. Changing inputs clears the previous quote.
-- **No-ocean checks follow Advanced land coverage.** With Land set to
-  **From the world**, dry and inland targets now get the appropriate checks
-  throughout Describe, Choose and preview. Older dropped card checks show
-  **Not applicable** when saved evidence supports it. Your explicit rules
-  and applicable planet checks remain; missing evidence stays unmeasured.
-- **Saved artwork styles keep Line ends and Corners.** Copy and save the
-  complete line settings, then preview and apply them to other artwork.
-  Reload, undo and portable export/import retain the choices. Older style
-  files keep their Automatic ends and Round corners; new exports use version 2.
-- **Numeric imports keep the coastline you confirmed.** NPY, CSV and ASC
-  heightfields and numeric height guides now carry their reviewed land/water
-  mask into generation and archived rebuilds. Crop, rotation, flip and seam
-  moves keep it aligned; explicit threshold or smoothing edits are reviewed
-  anew. Only heights conflicting with the confirmed mask receive +1 m land
-  or −1 m water corrections; consistent sub-metre heights stay intact.
-  Combined-map unknown gaps retain generated surroundings. Features smaller
-  than target cells can still disappear. Older foundations without a mask
-  retain their previous height-based reading.
-- **Find nearby variations of a chosen world.** **Find 24 variations** keeps
-  the parent's seed and plate layout, tries small coast and relief changes,
-  and puts the closest hard matches first. Same-seed cards keep separate
-  identities, pictures and settings through selection, comparison, favourites,
-  reload, sharper previews and building. A restored known-seed route uses the
-  base settings. The chosen card explains that its seed alone does not repeat
-  its variation settings. Fine coastlines and final checks can still differ
-  from the small preview. Older saved independent-search sets stay readable.
-- **Describe hills, lakes, inland seas and deltas.** Draw a region in the
-  Sculptor and describe **hills** to add modest relief, **a lake** or **a
-  great inland sea** to dig an inland basin, or **a deep lake** to cut it
-  further. These edits keep the coast and existing sea. Basin water still
-  depends on rain, inflow and evaporation. **Delta** makes low ground and
-  asks for marsh where the climate permits it; it does not create river
-  branches or grow the coast. The reading explains each effect before you
-  accept it, and the ground edits preview and rebuild through the usual
-  sculpt tools. Concave polygon regions follow their own corners.
-- **Clearer readings and restored region previews.** If a description names
-  competing terrain changes, the reading now says that only the first
-  shapes the region, rather than promising both. Polygon regions restored
-  from a draft keep their corners and identity in the live terrain preview.
+## Render Studio
 
-## Reliability
+- **Combine shapes.** Select two polygons and use Union, Intersection or
+  Subtract second from first; the lower one in the object list comes first
+  and gives the style. Subtracting an inner shape leaves a real hole that
+  shows the artwork below. Curves become straight edges. A result that would
+  leave nothing is refused and both shapes stay, and Undo restores the
+  originals.
+- **Edit shapes with holes and islands.** Choose an Active ring (the outer
+  edge, a hole or an island) to drag or type its anchors, insert or remove
+  anchors, or smooth it with curve handles; an edit that would make rings
+  cross or touch is refused. Copy a ring into a caption path, or use the
+  shape as a clipping mask that keeps its holes. Make the rings straight
+  again before Split, Remove, a Boolean or a clipping copy.
+- **Edit curve handles by number, and link them.** Curve and point editing
+  show each handle's coordinates, and linking an anchor turns its opposite
+  handle with the one you move. Undo, autosave and reload keep the choice.
+- **Style a single landmark, region or division.** Choose a saved wonder,
+  pass or story pin and set its colour, symbol, size or visibility. The new
+  Authored regions and divisions layer draws your described regions and
+  political borders; pick one region, province or county to give it a fill,
+  its own boundary colour and width, or hide it. Use layer style returns
+  either to the shared look.
+- **Fixed: copied and saved artwork styles keep their Line ends and
+  Corners,** through reload, undo and style export and import.
+- **Exported structures keep their full-size artwork.** Export structure
+  writes the originals of imported artwork into the file, so it loads into
+  another map, or imports into a structure library, still sharp. A file
+  without originals, such as an older export, loads with its working copies.
 
-- **The compact map stage stays visible before Settings opens.** The empty
-  Settings mount no longer takes the map's grid row. Browser map/projection
-  journeys wait for loaded pictures and completed detail work; political
-  hierarchy reloads settle before switching maps. This resolves the reproduced
-  hierarchy navigation abort without relaxing error checks. Three fixed waits
-  are removed; the remaining browser-wait migration stays open.
+## Maps and exports
 
-- **Smaller local UI font downloads.** Archivo, DM Mono, Newsreader and Cinzel
-  use subsets for interface text; original faces remain available for covered
-  extended text. Reading/accessibility and contextual map fonts keep their
-  existing assets. The checked Library requests 100,108 fewer font bytes
-  (14.6%). Keeping full fonts increases bundled assets; this does not claim
-  a smaller installer or measured native startup speed.
+- **Fixed: a child map's hex map shows that map.** A refined child map's
+  illustrated hex map read the world's coarse cells, so it could show no
+  rivers, blocks of one terrain, square lakes and misplaced towns. It now
+  draws the child map's own largest rivers, its forest, meadow, swamp, hills
+  and coast, its lakes in their shapes, and its towns where that map puts
+  them.
+- **Fixed: every continent and island keeps its rivers on a whole-world hex
+  map.** The world's largest rivers used to take the whole share of river
+  hexes; each landmass now has its own share.
+- **Hexcrawl sheets and VTT hex notes match the picture.** They flag a river
+  exactly where the hex map draws one, and a child map's sheet and notes
+  describe that map. Expect far fewer river hexes than in Delta V8 on a
+  whole-world sheet (407 instead of 3,948 on one 1440 × 720 world), because
+  streams the picture leaves out are no longer flagged.
+- **Pins on the hex map.** Your landmarks, hotspots, child-map pins, active
+  volcanoes and hot springs are marked where they stand, each named above
+  its pin; turn off Pins or Pin names in the hex map setup to leave them
+  out. The grid information lists each pin's hex, and the hex maps and notes
+  in Universal VTT, Foundry and Atlas VTT bundles include them.
+- **A players' copy.** Tick Players' copy in the hex map setup to leave out
+  hotspots, unrevealed story pins and places of power, and child-map pins
+  you keep GM only, with their names and hex notes; each pin in a child
+  map's list has a Players box. Regional VTT references without a grid offer
+  a players' copy too, and its realm and city pages leave out unrevealed
+  places of power.
+- **Switch any map to its Key view.** A Key toggle beside each map's name
+  puts the legend inside the picture, and downloads follow it: a transparent
+  area round an Equal Earth or Robinson sheet stays transparent, and SVG
+  maps stay intact. Switch back to Normal to read places or edit terrain.
+- **Biome classes are grouped by colour,** blues, greens, ochres and so on,
+  from dark to light, in the class list and in new biome keys. Biome IDs and
+  map colours keep their meaning.
+- **Fixed: class filters respond to the first click,** and quick changes to
+  several classes keep every choice.
+- **Compare two species.** In Species & varieties, choose Compare with to
+  see the suitability difference or the shared suitability of two species;
+  hover, the key and downloads name the pair. Land and sea species cannot be
+  compared.
+- **Sailing directions.** One chart in Water & atmosphere draws the four
+  seasonal winds with the currents, saved sea lanes and named straits; open
+  or download it at up to 4× density. It reads saved records, so no rebuild
+  is needed. A world without open sea says the chart is unavailable.
+- **KML includes mineral and fuel prospects.** The Places, roads and
+  deposits download lists worked sites and undiscovered prospects, marked as
+  geological potential, not measured reserves.
+- **Fixed: Maritime accessibility starts from a port the sea can reach.**
+  The port picker checks the approach to each quay rather than straight-line
+  distance to the coast, and the map markers agree.
+- **Ruins on painted maps.** With Landmark symbols on and the Painted style,
+  ruin sites show the ruin artwork, and towns, cities and castles keep
+  theirs. Landmarks near the date line keep their positions. Re-render a
+  static export to see the change.
+- **Fixed: rivers on regional maps follow the larger branch** where a river
+  splits, matching the river the region inherits, near the poles and the
+  date line too.
 
-- **Imported author rivers cut their beds without raising low reaches.** The
-  channel profile removes ground within its existing 400 m limit. Bridging
-  respects imported coverage and preserved terrain; coastal cuts retain the
-  sea floor. A ridge beyond the cut limit still reports unmet descent rather
-  than promising that every drawn line can carry water. Keeping supplied
-  ground continues to skip forcing.
+## Writing, lore and history
 
-- **Combined paper photos keep their map and gap choices.** The arrangement
-  shows prepared sheets instead of the surrounding table. Strongly repeating
-  cloth is removed only when clean paper geometry and drawn-map evidence agree;
-  uncertain backdrops stay intact. Originals, dimensions and placements remain
-  available. Tracing retains **Generated with the world around it** or **Sea**
-  for uncovered areas through generation. Delayed replies after edits, reset,
-  reorder or closing a window cannot overwrite the current work; failed traces
-  can be retried.
-- **World renames keep distinct town names in route descriptions.** Renaming
-  a world no longer changes a town merely because its name contains the former
-  world name. Generated routes resolve their endpoints by stable town identity,
-  and their labels use the exact current town names. Literal drawn-route names
-  and authored route lists retain their choices. Text/vector updates keep
-  unchanged town labels, including loose and bundled GeoJSON. This fixes a
-  confirmed older-world update failure at the final geographic evidence check.
-- **Cropped relief maps keep pale highlands.** The single-file importer checks
-  the background before treating a bright rectangle as photographed paper.
-  Terrain surrounded by sea and relief keeps its complete frame. Photographed
-  paper on a plain backdrop still supports skew, shadows and punched holes.
-  Combined photos on patterned tablecloths remain a separate limitation.
-- **Class filters respond to the first click.** Redrawing a categorical map
-  updates its existing checkboxes and selection count instead of replacing the
-  controls during a click. Quick changes to several classes keep every choice.
-- **Scene-library changes coordinate across local app processes.** Creation,
-  restore, imports, backups and recovery share one library claim, so another
-  process cannot take the last slot or recover an import still being published.
-  Scene saves cooperate with trash moves; stale saves refuse to recreate an
-  old folder. Changing the save folder protects both scene libraries through
-  the copy and preference update. Busy operations explain how to retry, and
-  process exit releases ownership. This coordinates apps on one machine;
-  distributed/cloud locking and native Windows qualification remain open.
-- **Fixed two name-related world save failures.** Older realm-name overrides
-  now update neighbouring realms' references and map names together. A city
-  rename keeps the literal name you gave a drawn road, while its endpoint
-  descriptions follow the city. Repeated saves retain explicit choices and
-  realm-name swaps, including text/vector exports. Route identities, evidence
-  and geometry are preserved; geographic consistency checks remain enforced.
-- **Failed world saves explain the failed check.** Build, rebuild and version
-  update logs now include a bounded explanation of final consistency failures.
-  The unfinished build record retains the check's evidence for diagnosis,
-  including the full issues returned by the checker. Failed worlds stay
-  incomplete, and version updates keep their previous-world recovery copy.
-- **Low memory stays serial on rebuild.** Saved Low memory worlds solve one
-  climate season at a time during rebuilds, recovery, restores, updates,
-  isolated drafts and saved-world climate/sculpt comparisons. The preference
-  is recorded before a first build, including an interrupted one. Finer
-  copies retain a serial worker cap under Standard without reapplying Quick
-  bounds. Normal profiles keep choosing workers from available capacity.
-  This changes execution policy, not the world's physical settings or values.
-- **The gazetteer and Landmarks wait for a save.** Opening the gazetteer, a
-  place's dossier or the Landmarks overlay during a document save now waits
-  for the completed documents and reads them together. A slow rename no
-  longer makes these readers fail after five seconds. Writes keep their
-  usual conflict protection. First-open division work runs before taking
-  the document snapshot lock, so it does not block document saves during
-  that calculation; pending Compendium publication finishes before the
-  overlay is returned. The division calculation itself is still expensive.
+- **Collect books in one omnibus.** Choose Omnibus in the book export menu,
+  pick books in order and give the collection a title. Word, Markdown,
+  standalone HTML and EPUB keep each book's chapters, and the first book
+  sets the typography. A figure whose picture was deleted is left out, as in
+  a single-book export.
+- **Download Insights as a spreadsheet.** Export .xlsx saves your writing
+  and downloads the current Chapter, Book or Series report. If a chapter's
+  file is missing, Insights measures the rest and names that chapter.
+- **Books point out places a rebuild removed.** After you accept a rebuild,
+  Checks quotes prose that still names a town, river, lake, sea, mountain
+  range, desert, natural region or place of power the rebuild did not carry
+  over, and asks what you meant. Accept it or settle it in the Continuity
+  Log; your prose is never changed. Only rebuilds accepted in Delta V9 are
+  compared, so a comparison draft made by Delta V8 asks to be built again.
+- **Design a realm's government.** In Describe › Peoples, expand a realm's
+  Government to choose its origin, values, pillars and authority, with an
+  optional founding story; a live preview names the government and its
+  ruler's title. Rebuilds, dossiers, the Compendium and handbooks keep it,
+  even with generated lore off.
+- **More naming styles.** Tongues and Create offer Malay-inspired,
+  Thai-inspired, Filipino / Tagalog-inspired, Playful invented and Eldritch
+  invented styles, to blend into your tongues, allow for a world or lock for
+  a realm. Worlds that do not choose them keep their names. Long family
+  names now show in full in Languages & tongues.
+- **Market prices in your own currency.** In Lore editor › Markets, name a
+  currency, its value against the price index and a quantity for each good.
+  Markets, dossiers, the Compendium and the vault then show suggested prices
+  such as "2,555,000 copper pennies". Goods without a quantity or a trade
+  route stay unpriced.
+- **Give any town a specialty.** In Lore editor › Markets, write a named
+  town's specialty and description, or restore its suggestion. It appears in
+  dossiers and the vault and follows the town through rebuilds.
+- **Lean years can open a war.** In Living History, the worst famine or lean
+  year of the last four years can raise a neighbour's chance of attacking,
+  and the war's explanation names that year. The Food model says so.
+- **Fixed: abandoned towns cite the right war.** A town's abandonment now
+  names the war fought in its own province, not a defeat elsewhere in its
+  realm. Start a fresh Living History run to see it.
 
-## Ecology
+## Campaigns and the tabletop
 
-- **Grasslands have more depth.** New builds distinguish tall-grass prairie,
-  short-grass prairie, montane grassland and flooded grassland alongside
-  mixed temperate grass, cold steppe and savanna. Maps, cell readings,
-  Compendium, hex exports and terrain traits recognize them. Prairie names
-  describe vegetation potential; fire, grazing and grass height are not
-  simulated. Flooded grassland means seasonal inundation potential on broad
-  river or delta plains, rather than measured flood duration. Permanent
-  standing-water marshes and authored wetland choices retain their meaning.
-  Existing worlds keep their saved biomes until rebuilt. Biome model 4 and
-  generator epoch 13 disclose the possible ecology and settlement changes.
+- **Bring regiments and fleets onto the campaign map.** In Tokens, expand
+  Saved regiments & fleets and place a private copy at its station or
+  anywhere on the map. Undo last recorded move steps back one day of its
+  trail and keeps explored fog. The world's military records are not
+  changed, and player exports leave out the private details.
+- **The tabletop speaks your language.** GM and player windows follow the
+  interface language you chose: English, German, French, Spanish, Portuguese
+  or Polish.
 
-## Generation
+## The living world
 
-- **Explore more Limits before generation.** Choose from 18 supported features,
-  17 measured ranges and five suggested combinations. Set Must have, Prefer or
-  Avoid, add bounds for continent/island counts, land shares, latitude, peaks,
-  sea-floor elevation, inland water, land area or separation, and review or
-  remove each check in a readable list. Continent counts support the engine's
-  range up to 60; compatible required ranges guide their intersection.
-  Conflicting bounds stop search before spending its budget. Shares show
-  percentages while keeping their stored fraction values. Unsupported prose
-  stays marked for author review, and unavailable coastline intentions explain
-  their limit. Choices persist in the brief and world recipes, use actual
-  candidate checks and reappear in saved-world checks. Other ranges rank and
-  check seeds; they do not directly sculpt terrain. Imported/drawn geography
-  stays supplied by its author. Desktop closing now also checks the brief save.
+- **Grasslands have more depth.** New builds tell tall-grass and short-grass
+  prairie, montane grassland and flooded grassland apart from mixed
+  temperate grass, cold steppe and savanna, in maps, the cell reader,
+  dossiers, the Compendium and hex exports. Prairies are open grass on atlas
+  plates, and a mild-winter tall-grass prairie shows as pampas on the
+  vegetation map. Fire and grazing are not simulated.
+- **Rain on built-up ground drains downstream.** On ground you described as
+  a city, walls or other built-up land, rain and snowmelt now run through
+  drains and culverts into the rivers below instead of vanishing. A hollow
+  mostly under the town stays dry, but a lake whose shore the town reaches
+  keeps its water.
+- **Wheat and barley grow beside reliable water.** Their habitat maps and
+  goods suggestions now count irrigation within 35 km of a large river that
+  runs all year, or of a fresh lake, as the Agricultural calendar already
+  did. These are places the crops could grow, not yields.
 
-- **Planet choices bring their starter descriptions.** Choosing a planet
-  updates untouched description choices alongside its Advanced starting values;
-  your own choices, words, rules and tongues stay intact. Ice age brings its
-  fjorded coasts without applying its temperature twice. Reload restores the
-  selected planet, recipes use their own planet before interpreting choices,
-  and **Reset all** starts from Earth-like and Balanced. Storage-blocked tabs
-  remain usable; saving the profile across reload requires browser storage.
-- **See the seed that found your shortlist.** Candidates shows the recorded
-  search seed, including fresh repeat searches and sets restored from Recent
-  searches or after reload. Choosing a world keeps its own Build seed separate.
-  Nearby variations show their parent world seed; old sets without a record
-  say so. Repeating a search also requires the same world settings, depth and
-  taste preferences.
-- **Deep Time runs in the background.** A cycle reports queued/running progress
-  and reconnects after a page reload. **Cancel cycle** stops at a safe unit,
-  removes incomplete outputs and keeps completed histories. Run settings stay
-  visible and protected while active. Only a fully saved history becomes a
-  foundation; interrupted or unavailable runs explain how to start again.
-  Timeline selection, painted plates and lookahead retain their existing
-  behavior, with unchanged simulation output in six fixed comparison cases.
-- **Less repeated work in generation.** Noise sampling gathers gradient
-  components more efficiently, and climate samples share terrain, land and
-  wind-forcing terms within each run. Nine paired benchmark cases keep exact
-  numeric fields, moisture diagnostics and rendered pixels. Noise measured
-  about 1.44–1.45× faster and repeated pressure forcing about 1.78× faster.
-  Whole-climate time was effectively unchanged, with about 21 MiB extra peak
-  memory in the bounded native-grid case. Complete Full-build performance
-  remains under investigation.
+## Speed and memory
 
-## Getting started
+- **A faster climate step.** On the reference Mac a Full world took about 6½
+  minutes instead of 12½, and a Quick world about 80 seconds instead of 100,
+  with every saved number the same. Installers carry it whenever the machine
+  that built them could compile it, Windows included, and each build's log
+  says whether it was used.
+- **Create quotes re-measured times and names the machine.** Until your own
+  builds teach it, Create quotes figures from an Apple M5 Pro MacBook Pro on
+  14 October 2026: Sketch about 37 seconds, Quick about 80 seconds, Full
+  about 6½ minutes, and a Full world with every publication plate about 12
+  minutes (Delta V8 said 20–25). A copy without the faster climate step
+  quotes its own, slower figures. The example world quotes about 2 minutes
+  and 275 MB.
+- **Build estimates learn your land shape.** Your own timings count only for
+  builds with the same geography, planet, Advanced settings and variation;
+  until one finishes, the menu says Not measured. Memory estimates include
+  the faster climate step, about 200 MB for each season a Full world solves
+  at once.
+- **Fixed: a Low memory world stays Low memory.** Its rebuilds, updates,
+  restores and drafts solve one climate season at a time, as its first build
+  did; a finer copy made from it uses spare memory like any other world.
+  Create no longer quotes a Low memory figure not measured for this version,
+  and says so plainly.
+- **Sketch and Quick atlas plates are drawn at a size that suits their
+  grid,** using much less memory. Full worlds are unchanged.
+- **Opening a world for the first time is quicker:** dividing it into
+  counties and building its Compendium do less repeated work. App Settings
+  loads the first time you open it, and the interface fonts are smaller.
 
-- **App Settings loads when you open it.** Theme, accessibility and layout
-  preferences still apply at startup. The settings dialog loads once on demand,
-  reducing initial HTML and DOM work. Failed loads offer retry; closing while
-  loading cancels the opening. Keyboard focus, shortcuts, help and release notes
-  retain their behavior. Installed desktop support controls and cached build/
-  tester details are restored when the dialog mounts. First open has a small
-  loading cost; later opens reuse it. Font subsetting remains future work.
-- **Large measurements are easier to read.** Shared measurements and selected
-  population/count readers group digits with narrow no-break spaces, preserving
-  precision, decimal marks and unit conversions. Seeds, identifiers, numeric
-  editor inputs and saved numbers keep their existing values. Planet cards can
-  wrap long unit labels without splitting the grouped number.
-- **Preview themes on a miniature interface.** Appearance shows the actual
-  colours of each built-in, system or saved custom theme around the same map
-  plate. Custom theme drafts update as you edit; Follow system tracks the OS
-  preference. Compact screens keep readable cards in the scrollable picker.
-  Opening previews preserves your current theme and map.
-- **The welcome pictures match stepped Create.** Describe and all four
-  build choices are recaptured from the current interface. The two source
-  captures can be regenerated without redrawing saved-world map plates;
-  complete control frames replace fixed crop coordinates, and alt text agrees.
-- **Current installer size examples.** The README now uses hash-checked local
-  Delta V8 artifact sizes and distinguishes download size from installed and
-  world storage. Delta V9 installer sizes remain unmeasured.
+## Saving, updating and the Library
 
-## Release tooling
+- **Fixed: renaming a world no longer renames towns in route descriptions**
+  whose names contain the world's old name. This also stopped some older
+  worlds from updating.
+- **Fixed: two name-related save failures.** An older realm-name override
+  now updates neighbouring realms and map names together, and a city rename
+  keeps the name you gave a drawn road while its endpoints follow the city.
+- **A failed build, rebuild or update says in its log which final check
+  failed and why,** and an update keeps your previous world to go back to.
+- **Fixed: a world in a folder CartoVox cannot write to opens.** In a
+  read-only or shared library, a world not yet divided into provinces could
+  fail to open. Its provinces and counties are now worked out on opening and
+  saved once the folder can be written.
+- **Fixed: moving your save folder keeps your Notes inbox folder choice,**
+  which used to become an empty folder. You can keep working during the
+  copy, and anything you save meanwhile goes to the new folder.
+- **Fixed: the gazetteer, dossiers and the Landmarks overlay wait for a slow
+  save,** such as a rename, instead of failing after five seconds.
 
-- **Documentation reflects the current V9 source work.** Readiness separates
-  local implementation evidence from pending release/native gates. Performance
-  retains dated measurements and points to bounded V9 results; import guidance
-  describes CRS metadata and supported authored features. The issue review and
-  reference version stamps are refreshed. Historical V6 notes now include its
-  lore templates, reviewed wiki links and version-specific platform exclusion.
+## Settings and the app
 
-- **Release dependencies verify their archive hashes.** The universal Python
-  3.12 lock now includes SHA-256 hashes and the release install entrypoint
-  requires them. All reviewed versions and platform markers stay unchanged.
-  The lock generator, provenance reader and source/test constraint companion
-  support the new format. Missing or changed archives fail installation.
-  A fresh disposable macOS environment passed; native release and source-build
-  toolchain qualification remain separate.
-- **Opt-in Python coverage reports.** Development tests can measure lines and
-  branches and write HTML, XML and JSON reports, including normally exiting
-  Python children. The guide explains focused-test denominators and limits.
-  Ordinary tests and release gate criteria stay unchanged; the tools are not
-  desktop runtime dependencies.
-- **Skipped source gates have explicit owner provenance.** Starting with
-  skipped tests requires an owner, reason and authorization reference tied
-  to the exact version, commit and tree. A waived source gate remains
-  incomplete certification and retains the observed missing or failed result.
-  Checksums become eligible only when every other required proof passes;
-  generated release notes disclose the waiver. Native installer receipts
-  require matching host, package kind and performed checks. Older status
-  labels do not substitute for evidence. Checksum/certification dry runs
-  leave release files unchanged. Local guide-video captures are ignored by Git.
-  Implementing this workflow does not waive any Delta V9 gate.
+- **CartoVox saves before it closes.** Closing the app first saves pending
+  drawing, tracing, writing, map and tabletop edits and waits for a drawing
+  export to finish. If a save fails or cannot be confirmed, a warning says
+  so: Cancel keeps CartoVox open so you can save, and OK closes without
+  those edits.
+- **Preview themes on a miniature interface.** Appearance shows each
+  built-in, system or custom theme's colours around the same map, and a
+  custom theme updates as you edit it.
+- **Large numbers are easier to read.** Measurements, populations and counts
+  group their digits (12 345 m), never split across lines, and line up in
+  columns.
+- **The welcome guide's pictures show the current Create steps.**
 
-## Development validation
+## Known limits
 
-The Limits workshop passes 431 focused Python/Node checks and nine browser
-journeys across desktop, laptop and compact layouts. Real candidate searches
-use the added ranges; conflicting requirements spend zero seed budget. Six
-dark/light layout inspections, including enlarged text, confirm full dropdown
-labels and no row/page overflow. One complete 180×90 world build from a selected
-96×48 preview keeps all five passing checks, and its world recipe retains the
-added requirements. This is one bounded build, with its illustrated atlas
-skipped; finer production builds can change measurements. Source/browser
-checks do not qualify a native installer.
-
-Drawing/trace separation passes 150 focused persistence, canvas, tracing,
-undo, close, documentation and endpoint checks. Fifteen browser journeys confirm a
-fresh tracing canvas, exact return to the original after restart without browser
-cache, separately retained traced work and the existing export/save journeys.
-This is source/browser validation; native Windows installer testing remains
-pending.
-
-Drawing recovery passed 146 focused checks and 24 browser journeys in its
-initial batch. The OBJ and close-protection follow-up passes 147 focused
-Python/Node checks plus 12 browser journeys across desktop, laptop and compact
-layouts. Actual STL/OBJ/PNG downloads, rejected meshes and PNG recovery, exact
-draft reopening, disk-save failures, unsubmitted names, close timeouts and
-successful close retries are covered. Generated contracts remain current.
-These groups overlap; no new Windows installer or native Windows qualification
-is included.
-
-Final fourteenth-batch import checks pass 124 tests after nine Lambert metadata
-refusal regressions. Shared source/option/endpoint/feature/documentation checks
-pass 69 tests, and generated contracts remain current. Evidence groups overlap;
-full-suite and native release qualification remain pending.
-
-The fourteenth batch's regional-art gate passed 41 focused tests, including
-polar/seam branch identity, reread pixel equality and stale-cache view/export
-checks. Three saved-world comparisons preserve archive hashes and correct
-river geometry. A separate polar refinement diagnostic still loses parent
-river detail; this batch does not claim that physical model issue is fixed.
-
-The fourteenth batch's sculpt gates passed 37 geometry and 136 lifecycle/parity
-checks, with an additional eight nearest-bearing/cutoff checks after review.
-Nine browser journeys cover new Shift behavior and existing line/polygon tools;
-the final three projected-bearing cases pass again at all layouts. These local
-checks preserve stored geometry and do not qualify constant-bearing navigation.
-
-The fourteenth batch's CRS/import gate passed 115 focused checks; an independent
-2,000-point comparison with installed PROJ matches the added projection math.
-Published fixtures, metadata variants, unit conversion, domain refusals, real
-GeoJSON/shapefile/GeoTIFF imports and legacy neutrality are covered. This does
-not claim datum-shift, geographic area-of-use or native release qualification.
-
-The fourteenth batch's documentation/reference gates passed 119 and 155 focused
-checks. Existing issue statuses, shipped identities and historical measurements
-are preserved; the V6 feature notes and platform policy are checked against its
-tag. See docs/DELTA-V9-FOURTEENTH-BATCH-2026-10-13.md. No current full release,
-native-device timing or installer qualification is inferred from these checks.
-
-The thirteenth batch's shared contract/settings/security gate passed 193 checks.
-Thirty-six browser cases cover divisions, provinces, projections, caching and
-Settings at three layouts; the repaired hierarchy journey passed again in all
-three. Error collectors remain active. Fixed-wait debt is measured at 50 calls
-in 32 files after three targeted replacements, rather than claiming a complete
-suite cleanup. Native and full release gates remain separate.
-
-The thirteenth batch's Render Studio gate passed 148 focused rendering,
-cartography, geometry and controller checks. Three Chromium journeys verify
-individual styles and division-layer choices through save/reload/recipe export
-at desktop/laptop/compact widths. Polar/wide-region geometry is covered by
-backend regressions; full rendering/native release qualification stays separate.
-
-The thirteenth batch's font gate passed 100 focused subset/build/security checks
-and six Chromium payload/fallback/typography cases across three layouts.
-The stale candidate-seed escaping assertion reproduced on the unchanged
-baseline is corrected to require numeric normalization while retaining the
-escaping checks. Original font hashes, glyph
-metrics, selected variable outlines and full fallback coverage are verified.
-The thirteenth batch's river gate passed 106 focused checks, including three
-small production terrain/climate/hydrology runs for fresh import, protected
-rebuild and supplied ground. Its ridge fixture goes from 24 raised cells
-(maximum +120 m) to zero, retaining the 400 m depth cap. These are local,
-bounded checks, not full-world publication or broad water-routing qualification.
-See docs/DELTA-V9-THIRTEENTH-BATCH-2026-10-13.md.
-
-The twelfth batch passed focused dependency/build, Create, import and Settings
-gates: 159, 196, 130 and 250 checks respectively, with overlapping adjacent
-coverage. Twenty-one browser cases cover imports, planet choices, Settings,
-simulated native support, startup budgets and reference measurements across
-three layouts. Final photo cases passed again after stale-response fixes.
-Contract/option/endpoint checks passed 47 tests and protected asset/server
-checks passed eight; additive feature-preservation checks passed eleven.
-A clean CPython 3.12 macOS dependency install verifies
-34 hash-checked archives; every reviewed universal version remains unchanged.
-These are local development checks, not full-suite/native release qualification.
-See docs/DELTA-V9-TWELFTH-BATCH-2026-10-13.md for receipts and tradeoffs.
-
-The eleventh batch passed 237 combined focused checks, including production
-lake Apply/revision rebuilds and currency save recovery. Six final feature
-browser journeys cover lake Keep and corrected Boolean operations at desktop,
-laptop and compact widths; four Create layout checks and its shape asset check
-also passed. An independent 480-case analytical rectangle cohort confirms
-supported Boolean areas and the then-explicit hole refusals, superseded by the
-nineteenth batch's bounded compound support. Adjacent upgrade/inspector/
-terrain/server checks passed 85 tests. Groups overlap and do not qualify the
-full suite or native installers. See docs/DELTA-V9-ELEVENTH-BATCH-2026-10-13.md.
-
-The supplied tester backup now reproduces the upgrade failure on the actual
-1440×720 world: two road labels and destinations disagreed with the unchanged
-town registry after a world rename. The patched production update completed
-and passed the unchanged publication guard with zero geographic mismatches.
-All 179 saved numerical fields match the unpatched replay exactly; the original
-418 extracted project files remain unchanged. The final focused gate passed
-155 checks. A separate verified V9 test backup is kept locally; no updated
-installer or native Windows qualification is claimed. See
-docs/DELTA-V9-TESTER-WORLD-UPGRADE-2026-10-13.md for the source-run boundaries.
-
-The tenth batch's single-photo fix passed 24 focused source/import checks and
-nine real browser journeys across desktop, laptop and compact layouts. The
-cropped relief source retains its exact pixels and dimensions through inspection;
-existing photographed-paper journeys still pass. Full release/native gates remain
-separate. See docs/DELTA-V9-TENTH-BATCH-2026-10-13.md for receipts and limits.
-Omnibus exports passed 112 focused manuscript checks and three real downloads
-after typing at desktop/laptop/compact widths. Source/metadata/figure snapshot
-refusals, book order and all four format contents are covered. Native readers,
-PDF/Scrivener omnibus and a round-trip import contract remain unqualified.
-Search-seed visibility passed 28 focused controller checks and three final real
-browser journeys, covering choice, repeat search, history and reload. Empty
-variations retain the original displayed shortlist's seed; missing/invalid
-records are unavailable, and zero remains a valid recorded seed.
-Species comparison passed 155 focused checks, 47 final followup checks, and three
-final browser journeys. Parent compatibility checks passed 198 tests for other
-dynamic maps, density, catalogues and existing Key views. The shared contract,
-endpoint, feature, theme, settings, mutation and cache checks passed 205 tests.
-These sets overlap and are not full-suite/native release qualification.
-
-The map-key feedback's class-filter fix passed 50 existing legend/catalog
-checks and a real Chromium pointer regression. The original redraw between
-mouse press and release lost the click; the fixed renderer retains the target,
-rapid distinct exclusions, None, restoration and the current selection count.
-Shared biome ordering preserves original numeric IDs, colours and source grids.
-Tests cover contiguous colour families, lightness ordering and palette changes
-after grading. Previously saved PNGs retain their historic layout in Normal.
-The final map-key feedback checks passed 309 focused tests and four real browser
-journeys, including Normal/Key at desktop/laptop/compact widths, class exclusions,
-the exact source RGB pixels, unchanged raw/config/summary hashes, editor guards
-and readable compact scrolling. Peer review fixed stale tile retries across mode/
-world switches and realm-style legend colours. Source-driven keys avoid unrelated
-catalogue derivation, identify logarithmic scales and retain actual SVG symbols.
-Generated controls are current. Full native/package release gates remain separate.
-The final shared contract/endpoint/feature/theme/settings/mutation/cache gate
-passed 397 checks. Focused and browser sets overlap and are not a full-suite total.
-
-The ninth batch's town specialties passed 156 focused/source/browser checks,
-including three actual app HTTP save/reload/restore journeys, rebuild identity
-carry/release and preservation of source hashes and generated economic rows.
-Three original market journeys fail on the exact baseline because their fixture
-has no saved markets; the same strict journey passes with that prerequisite
-prepared. Both receipts are retained. Existing whole-document save semantics
-remain; no numerical economy model changes.
-Insights XLSX passed 105 focused checks and nine real downloads across three
-viewports, with ZIP/XML/openpyxl readback and unchanged durable source hashes.
-Final parent validation passed 55 source and 51 controller checks and repeated
-all nine downloads after one consistent source snapshot guard. Native Excel/
-LibreOffice and installer qualification remain open.
-Locked-street planning passed 111 focused checks, 14 final lock/merge checks
-and three actual browser Re-plan/save/reload journeys. Independent geometry
-checks found zero footprint collisions and nine emitted endpoint joins per
-layout. Three no-lock baseline pairs remain byte-identical. Peer review caught
-reserved-ID fallback collisions; both planner and landmark merge now allocate
-unique identities, with strict regressions and rejected-request preservation.
-World-owned measurements passed 78 focused checks and six actual browser
-journeys across desktop/laptop/compact layouts: browser migration, cache removal,
-HTTP revision conflict/recovery and existing projection/clear/reload behavior.
-Exact coordinates, raw/config/summary hashes, backup/import bytes and later
-author saves during cancelled rebuilds remain intact. Delayed-world/reload,
-latest failed edits and storage-quota recovery have executable regressions.
-Shared contracts, endpoint/feature preservation, themes, settings and mutation
-routes passed 365 checks. Generated contracts are current. These focused checks
-do not replace the full native/package release gates.
-
-The eighth batch's recorded removed-place advisory passed 98 focused checks
-and three actual browser layouts, including Accept/Restore, canon disposition,
-literal-name exclusions and explicit unavailable evidence. A saved-reference
-replay used the actual release writer and retained every saved file's hash.
-This covers recorded authored/reference-keyed releases, not every generated
-place's disappearance or a full packaged release.
-Curve handles passed 143 focused checks and nine new/existing actual browser
-journeys. Three overlapping final browser cases directly verified autosave
-before explicit Save. Independent review passed 129 adjacent checks, including
-portable objects, geometry and document history. Optional link metadata is
-omitted for independent curves; older strict readers may reject linked objects.
-KML deposits passed 58 focused checks and three actual browser downloads,
-retaining saved-source hashes and the existing model's point identities,
-coordinates and metadata. Independent review corrected style ordering before
-the final gate. Actual XML download validation is not native GIS qualification.
-The central contract/API/feature/theme/settings gate passed 359 checks after
-two curve-control margins adopted the existing spacing token. Initial and
-final receipts are retained; layout dimensions and editing behavior are intact.
-Scene-library locking passed 325 focused checks; independent review passed
-20 process/lifecycle checks and verified the reproduced stale-save/root cases.
-Four overlapping final review checks verified the direct backup helper's
-namespace-before-project order and retained stale-save/root guards.
-The final frozen source passed 359 central checks and 18 actual browser
-journeys covering autosave, scene-tree transfers and linked-world backups.
-These scopes overlap; local POSIX execution does not qualify native Windows
-or distributed coordination. Full release gates and installers remain open.
-
-The 13 October implementation batch passed 567 focused regression checks,
-plus three real-browser sailing-chart journeys at desktop, laptop and phone
-widths, including PNG downloads and unchanged saved-input checks. Map/control
-contracts and diff checks passed. The grassland addition passed 595 focused
-checks and six fixed structural-calibration seeds with zero metric drift,
-plus three copied Full-grid classifier replays. Atlas sizing passed 157
-focused checks and 76 adjacent export/command checks, with real saved-world
-render measurements and effective-size pixel parity. Kernel validation passed
-104 focused checks without deselection. Neighbour variation and preserved
-Create contracts passed 296 source/controller/layout checks, plus a final
-115-check preview/workspace/generation/contract/release regression pass. Six
-desktop/laptop/compact candidate journeys passed, including six actual Sketch
-builds and three Quick builds, with saved-settings and promise checks. This is
-local development validation;
-full release gates, installers and native platform qualification remain open.
-
-The third batch passed 440 central integration checks and six welcome/manual
-browser journeys. Saved-worker, numeric-import and release-tooling evidence is
-recorded separately. Numeric import qualification retains one unchanged
-hydrology failure reproduced on the baseline; it does not claim a full-suite
-pass. No actual source-gate waiver or release qualification was performed.
-
-The fifth batch passed 104 final naming checks, a saved-family rebuild check,
-and three naming browser journeys. Government validation passed 269 broader
-source checks, 85 final canon/rename checks and nine controller checks; three
-more browser journeys imported real recipes and built Sketch worlds with the
-selected governments. A bounded 180×90 generation pair retained all 179
-simulation arrays exactly while adding authored government lore. These are
-local authoring checks; full release and native installer gates remain open.
-
-The sixth batch's theme previews passed 132 source checks and three real
-browser layouts, including system/custom palettes and unchanged saved maps.
-Portable structures passed 119 source checks and 15 browser journeys across
-three layouts, including exact stored-original transfers and explicit refusals.
-Tabletop language passed 89 source checks and six language/fallback browser
-cases. Three existing English journeys passed after a test-only map-fit
-readiness correction; the same assertions also pass on unchanged baseline
-assets. Human translation and native-window qualification remain open.
-Deep Time jobs passed 105 focused checks and three actual completion/reload/
-cancellation browser journeys. Six procedural/painted fixed-seed pairs retain
-exact manifests, numeric fields, foundations and frame bytes against the prior
-code. The central API/control-preservation gate passed 107 checks; these scopes
-overlap and do not establish full release qualification.
-
-The seventh batch's coverage workflow passed 15 existing source checks and
-three plumbing probes: parent/child measurement, expected test-failure reporting,
-and ordinary pytest without instrumentation. No whole-suite coverage percentage
-or additional release qualification is claimed.
-Polygon hardness passed 180 focused checks, an analytical tilted-plane
-reference and three real browser layouts. Nine fixed legacy pairs remain
-byte-identical; 27 new variants retain exact exterior cells and browser/server
-field agreement within 1e-6 m. Physical generation defaults are unchanged.
-Number formatting passed 75 focused checks, three measurement/unit/language
-browser journeys and three existing settlement-reader journeys. Numeric source
-archives, configuration, summaries and canonical population values were retained.
-Saved military campaign tokens passed 81 focused checks and three real browser
-layouts, including private copies, source changes, movement/recorded undo and
-actual player exports. Independent review verified provenance-edit rejection
-and delayed/disposed request guards. The shared API/theme/control checks passed
-152 tests; after final fixes, 54 theme/controller checks passed and generated
-contracts remained current. These scopes overlap; full release and native
-installer qualification remain open.
-
-The reported V6-to-V8 upgrade failure prompted 39 publication/recovery checks,
-including a real geographic-evidence failure through the update runner and
-put-back recovery, plus bounded logs and failure-detail write errors. The
-tester supplied logs only, so their exact geographic mismatch is unconfirmed.
-Two independently reproduced naming failures now pass saved-source and
-repeated-save checks. Final integration passed 146 tests, including a real
-small-world rebuild with a legacy realm-name override, unchanged geographic
-validation and upgrade/recovery behavior. No updated installer was built.
+- A copy of CartoVox without the faster climate step, such as a Windows
+  build made without a C compiler, builds at Delta V8's speed. Create then
+  quotes the slower times, and the build log says the faster step was not
+  used.
+- Deep Time cannot run on a planet with permanent day and night.
+- The tabletop's German, French, Spanish, Portuguese and Polish have not yet
+  been reviewed by native speakers.
