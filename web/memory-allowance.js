@@ -6,10 +6,14 @@
    the local server rather than with the other preferences in this browser. */
 (function () {
   const STEPS = [8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512];
+  // The Settings markup arrives on first open (app-settings.html) and may be
+  // mounted again, so each select is bound once, whenever it appears.
+  const bound = new WeakSet();
   function mount() {
     const select = document.getElementById('settings-memory-allowance');
     const note = document.getElementById('settings-memory-note');
-    if (!select || !note) return;
+    if (!select || !note || bound.has(select)) return;
+    bound.add(select);
     let saved = null;
     const gpuSelect=document.getElementById('settings-gpu-backend');
     const gpuNote=document.getElementById('settings-gpu-note');
@@ -78,6 +82,7 @@
     });
     load();
   }
+  window.addEventListener('atlas:settings-mounted', mount);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);
   else mount();
 }());

@@ -544,6 +544,8 @@ const candidatePreviewDomain = appActions.composeCandidatePreviewDomain();
 
 const storageManagerDomain = appActions.composeStorageManagerDomain();
 storageManagerDomain.init();
+// Its controls arrive with the Settings markup, on first open.
+window.addEventListener('atlas:settings-mounted', () => storageManagerDomain.init());
 surfaceDepthDomain.init();
 
 /* Nothing Essentials hides is ever simply gone: each place that holds

@@ -87,9 +87,16 @@
       // Untranslated UI/legal prose keeps English pronunciation; marked
       // messages override this. Authored content is never traversed for text.
       doc.body.setAttribute('lang','en');scan(doc);
-      const note=doc.getElementById('interface-language-status');
-      if(note) note.textContent=failed?'Language could not load. English remains available.':translated('Some specialist explanations remain in English. Your authored text stays unchanged.');
+      loadFailed=failed;describe();
       win.dispatchEvent(new win.CustomEvent('atlas:interface-language-changed',{detail:{language,failed}}));
+    }
+    // The note sits in the Settings markup, which mounts on first open; a
+    // newly mounted note is registered first so later scans keep this text.
+    let loadFailed=false;
+    function describe() {
+      const note=doc.getElementById('interface-language-status');
+      if(note) apply(note);
+      if(note) note.textContent=loadFailed?'Language could not load. English remains available.':translated('Some specialist explanations remain in English. Your authored text stays unchanged.');
     }
     const pending=new Set();let scheduled=false;
     const observer=new win.MutationObserver(changes=>{
@@ -103,6 +110,7 @@
     observer.observe(doc.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','title','placeholder','alt']});
     win.addEventListener('atlas:preferences-changed',event=>{const chosen=normalize(event.detail?.preferences?.appearance?.language);if(chosen!==desired) void set(chosen);});
     win.addEventListener('storage',event=>{if(event.key===KEY || event.key===null) void set(read());});
+    win.addEventListener('atlas:settings-mounted',describe);
     const api=Object.freeze({set,t:(key,values)=>message(messages,key,values),language:()=>language});
     win.__atlasInterfaceLanguage=api;void set(read());return api;
   }

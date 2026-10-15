@@ -440,6 +440,8 @@
       controller.reload();
       renderSurface();
     });
+    // The Settings markup mounts on first open, after this install has run.
+    context.addEventListener?.('atlas:settings-mounted', () => renderSurface());
     renderSurface();
     return Object.assign(controller, { renderSurface });
   }

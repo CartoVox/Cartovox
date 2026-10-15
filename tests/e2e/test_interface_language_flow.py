@@ -91,3 +91,15 @@ def test_delayed_catalog_switch_and_damaged_catalog_keep_english(atlas_page):
     selector.select_option('fr');expect(page.locator('#locale-working-proof')).to_have_text('Enregistrement…')
     page.evaluate("text=>document.querySelector('#locale-working-proof').textContent=text",old)
     expect(page.locator('#locale-working-proof')).to_have_text('Enregistrer')
+
+
+def test_a_catalog_that_failed_before_settings_opened_is_reported_there(atlas_page):
+    page=atlas_page.page
+    # Settings mounts on first open, after the language has already failed.
+    assert page.locator('#app-settings').count()==0
+    page.route('**/locales/fr.json',lambda route:route.fulfill(status=200,content_type='application/json',body='{"locale":"fr","messages":{"Save":"<script>bad</script>"}}'),times=1)
+    page.evaluate("window.atlasAppSettings.set({appearance:{language:'fr'}})")
+    expect(page.locator('html')).to_have_attribute('lang','fr')
+    page.locator('[data-app-settings-launcher]:visible').click()
+    expect(page.locator('#interface-language')).to_have_value('fr')
+    expect(page.locator('#interface-language-status')).to_have_text('Language could not load. English remains available.')

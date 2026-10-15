@@ -68,6 +68,9 @@
     let disposed = false;
     let plan = null;
     let listeners = [];
+    // The controls live in the Settings markup, which mounts on first open
+    // and may mount again; `init()` runs each time and binds each node once.
+    let bound = new WeakMap();
 
     // DOM-free tests have no window; the task simply runs there.
     const trackWork = (task, options) => Helpers.trackWork(task, options, doc);
@@ -76,6 +79,9 @@
 
     function listen(target, event, handler) {
       if (!target) return;
+      const events = bound.get(target) || new Set();
+      if (events.has(event)) return;
+      bound.set(target, events.add(event));
       target.addEventListener(event, handler);
       listeners.push(() => target.removeEventListener(event, handler));
     }
@@ -288,6 +294,7 @@
       disposed = true;
       listeners.forEach(remove => remove());
       listeners = [];
+      bound = new WeakMap();
     }
 
     const controller = { init, load, preview, cleanup, savePolicy, dispose,
