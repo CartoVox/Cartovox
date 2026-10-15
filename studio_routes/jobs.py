@@ -949,9 +949,12 @@ def post_generate(body: Body, context: Context,
                 {"error": "Select an era from that geological history first"},
                 400)
 
-    # A seed is a recipe input, not a project identity. Every commit gets an
-    # opaque folder, so repeating a seed/preset is always safe.
-    world_id = create_world_identity(worlds_root)
+    # A seed is a recipe input, not a project identity. Every commit gets its
+    # own folder, named for the world where its name is already known (an
+    # import's, or one the author typed) and otherwise for "world" until the
+    # first build names it (world/world_move.py), so repeating a seed/preset
+    # is always safe.
+    world_id = create_world_identity(worlds_root, world_name)
     out_dir = os.path.join(worlds_root, world_id)
 
     n_over = len(user_overrides)
@@ -1071,7 +1074,10 @@ def post_reseed(world_id: str, world_dir: str, body: Body,
     if error is not None:
         return error
 
-    new_world_id = create_world_identity(worlds_root)
+    # Named for the world it reseeds; a reseed that renames the world (a new
+    # story seed) moves to its own name when the build finishes.
+    new_world_id = create_world_identity(
+        worlds_root, str(plan["source"].get("name") or ""))
     out_dir = os.path.join(worlds_root, new_world_id)
     terrain = plan["terrain"]
     n_over = len(plan["overrides"])
@@ -1597,7 +1603,10 @@ def post_upgrade_resolution(source_world_id: str, source_dir: str, body: Body,
     # A finer grid changes simulated results, so it gets a new opaque project
     # identity.  The Quick world remains an exact, untouched fallback rather
     # than being treated as a rendering cache.
-    target_world_id = create_world_identity(worlds_root)
+    # Named as the Library will list it: "<source> - Full simulation".
+    source_name = str(source_manifest.get("name") or f"World {seed}")
+    target_world_id = create_world_identity(
+        worlds_root, f"{source_name} - {target_tier.capitalize()} simulation")
     target_dir = os.path.join(worlds_root, target_world_id)
     spec = world_update_job_runners.ResolutionUpgradeSpec(
         source_world_id, source_dir, target_world_id, target_dir, seed, preset,
@@ -1766,7 +1775,7 @@ def post_version_update(world_id: str, world_dir: str, body: Body,
                              "reason": "no_seed"}, 409)
     manifest = load_manifest(world_dir) or {}
     preset = str(manifest.get("preset") or "balanced")
-    keep_id = create_world_identity(worlds_root)
+    keep_id = create_world_identity(worlds_root, planned["keep"]["name"])
     keep_dir = os.path.join(worlds_root, keep_id)
     spec = world_update_job_runners.VersionUpdateSpec(
         world_id, world_dir, seed, preset, keep_id, keep_dir,

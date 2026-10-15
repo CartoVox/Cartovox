@@ -222,11 +222,8 @@ def _import_project_backup(archive_path: str, worlds_dir: str, *,
         if missing:
             raise ValueError("Project backup is incomplete: missing " + ", ".join(missing))
 
-        world_id = new_world_id()
-        while os.path.exists(os.path.join(worlds_dir, world_id)):
-            world_id = new_world_id()
         temporary = tempfile.mkdtemp(prefix=".import-", dir=worlds_dir)
-        destination = os.path.join(worlds_dir, world_id)
+        world_id = destination = None
         imported_scene_ids = []
         scene_root = Path(worlds_dir).resolve().parent / 'scenes'
         try:
@@ -241,8 +238,13 @@ def _import_project_backup(archive_path: str, worlds_dir: str, *,
             manifest_path = os.path.join(temporary, "world.json")
             with open(manifest_path, "r", encoding="utf-8") as handle:
                 manifest = json.load(handle)
-            manifest["id"] = world_id
             manifest["name"] = f"{manifest.get('name') or 'Imported world'} (Imported)"
+            # The folder is named for the world as the Library will list it.
+            world_id = new_world_id(manifest["name"])
+            while os.path.exists(os.path.join(worlds_dir, world_id)):
+                world_id = new_world_id(manifest["name"])
+            destination = os.path.join(worlds_dir, world_id)
+            manifest["id"] = world_id
             manifest["updated_at"] = int(time.time())
             manifest["project_status"] = "completed"
             atomic_write_json(manifest_path, manifest)

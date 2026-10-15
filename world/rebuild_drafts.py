@@ -121,10 +121,39 @@ def signature(source, version=4):
     return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
 
 
+def draft_target_id(name, identifier):
+    """The world id an accepted draft is saved under: its name and identity.
+
+    ``<the copy's name>-<first 8 hex of the draft id>`` (world/world_ids.py),
+    so the Library folder reads as the copy it is.
+    """
+    from .world_ids import world_slug
+    return f"{world_slug(name)}-{identifier[:8]}"
+
+
+def _valid_target(target, identifier):
+    """A draft's destination must be derived from its own identity.
+
+    ``world_<draft id>`` is how drafts reserved before readable ids were
+    named; it still accepts, so an unfinished draft can be finished.
+    """
+    from .world_ids import is_world_id
+    return isinstance(target, str) and is_world_id(target) and (
+        target == "world_" + identifier or target.endswith("-" + identifier[:8]))
+
+
+def _target_of(source, identifier):
+    """A draft's destination id, read from its record, for a job lookup."""
+    try:
+        return str(_read(_folder(source, identifier)).get("target_id") or "")
+    except (OSError, ValueError):
+        return "world_" + identifier
+
+
 def _own(source, identifier):
     folder = _folder(source, identifier)
     state = _read(folder)
-    if state.get("target_id") != "world_" + identifier:
+    if not _valid_target(state.get("target_id"), identifier):
         raise ValueError("Draft destination identity is invalid")
     if state["source_id"] != Path(source).name:
         raise ValueError("This draft belongs to another world")
@@ -140,7 +169,10 @@ def reserve(source, submission, identifier):
             if state["submission"] != request:
                 raise ValueError("This draft identity was already used for different edits")
             return folder, state, False
-        if (Path(source).parent / ("world_" + identifier)).exists():
+        manifest = load_manifest(str(source)) or {}
+        name = str(manifest.get("name") or "World") + " — rebuilt copy"
+        target_id = draft_target_id(name, identifier)
+        if (Path(source).parent / target_id).exists():
             raise ValueError("This draft identity already belongs to a saved world")
         existing = list_drafts(source)
         # A draft that failed or was cancelled holds no world to compare;
@@ -160,14 +192,13 @@ def reserve(source, submission, identifier):
             value = config.get(field)
             if value and not (Path(source) / value).resolve().is_relative_to(Path(source).resolve()):
                 raise ValueError("Copy imported simulation inputs into this world before building a draft")
-        manifest = load_manifest(str(source)) or {}
         source_signature = signature(source)
         folder.mkdir(parents=True)
         state = {"id": identifier, "source_id": Path(source).name,
-                 "target_id": "world_" + identifier, "status": "queued", "created_at": time.time(),
+                 "target_id": target_id, "status": "queued", "created_at": time.time(),
                  "source_signature": source_signature, "signature_version": 4, "submission": request,
                  "seed": int(config["seed"]), "preset": manifest.get("preset", "balanced"),
-                 "name": str(manifest.get("name") or "World") + " — rebuilt copy", "review": review}
+                 "name": name, "review": review}
         _write(folder, state)
         return folder, state, True
 
@@ -455,7 +486,7 @@ def _finish_accept(source, folder, state):
 def act(source, identifier, action, payload=None, *, _accept_job=False, progress=None):
     progress = progress or (lambda fraction, label: None)
     if action != 'status' and not _accept_job and isinstance(identifier, str) and ID.fullmatch(identifier):
-        job = REGISTRY.status_snapshot('world_'+identifier, '', 0)
+        job = REGISTRY.status_snapshot(_target_of(source, identifier), '', 0)
         if job.get('kind') == 'rebuild_accept' and job.get('status') in {'running', 'queued'}:
             raise RuntimeError('This rebuilt copy is being saved. Wait for name transfer to finish before changing or discarding it.')
     with LOCK:

@@ -10,6 +10,7 @@ import tempfile
 from . import scene_projects as scenes, scene_hierarchy as hierarchy, scene_hotspots
 from .manifest import atomic_write_json
 from .scene_library_lock import synchronized as library_transaction
+from .world_ids import is_world_id
 
 MARKER = '.world-import-owner'
 PREFIX = '.world-scene-import-'
@@ -52,7 +53,7 @@ def recover(folder):
                 or not isinstance(value['world_directory'],str)
                 or value['world_directory'] in ('','.','..','scenes')
                 or '/' in value['world_directory'] or '\\' in value['world_directory']
-                or not isinstance(value['world_id'],str) or not re.fullmatch(r'world_[0-9a-f]{12}',value['world_id'])
+                or not is_world_id(value['world_id'])
                 or not isinstance(value['world_stage'],str) or not re.fullmatch(r'\.import-[a-zA-Z0-9_-]+',value['world_stage'])):
             raise ValueError('Invalid world-scene recovery record')
         worlds = folder.parent/value['world_directory']

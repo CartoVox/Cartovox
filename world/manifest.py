@@ -22,7 +22,6 @@ import shutil
 import tempfile
 import threading
 import time
-import uuid
 from typing import Any, Dict, Iterable, Optional
 
 
@@ -220,9 +219,14 @@ def read_json(path: str, default: Any = None) -> Any:
         return default
 
 
-def new_world_id() -> str:
-    """Return an opaque identity that can never collide by seed or preset."""
-    return "world_" + uuid.uuid4().hex[:12]
+def new_world_id(name: str = "") -> str:
+    """A fresh identity: the world's name made safe, and a random suffix.
+
+    ``ashen-reach-1a2b3c4d`` (world/world_ids.py). Never derived from the
+    seed or preset, so repeating either can never collide.
+    """
+    from .world_ids import new_world_id as readable_id
+    return readable_id(name)
 
 
 def manifest_path(world_dir: str) -> str:

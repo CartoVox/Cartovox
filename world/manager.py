@@ -60,18 +60,22 @@ def save_index(data: Dict[str, Any]) -> None:
     atomic_write_json(index_path(), data)
 
 
-def create_world_identity(worlds_root: Optional[str] = None) -> str:
+def create_world_identity(worlds_root: Optional[str] = None,
+                          name: str = "") -> str:
     """Create an ID independent of seed/preset and verify it is unused.
 
     ``worlds_root`` is the library the world will be created in; a route
     that was handed a root checks against that library, not this module's
-    default one.
+    default one. ``name`` is the world's name where it is already known (an
+    import, a reseed, a kept copy), so its folder is named for it from the
+    start; a world named only by its first build gets ``world-<hex>`` and
+    is moved to its name when that build finishes (world/world_move.py).
     """
     root = str(worlds_root) if worlds_root else worlds_dir()
     if os.path.realpath(root) == os.path.realpath(worlds_dir()):
         _ensure_dir()
     while True:
-        world_id = new_world_id()
+        world_id = new_world_id(name)
         if not os.path.exists(os.path.join(root, world_id)):
             return world_id
 

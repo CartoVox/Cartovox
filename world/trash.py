@@ -231,9 +231,10 @@ def restore_from_trash(entry_id: str) -> Dict[str, Any]:
     # The original id is preferred, but a world generated since deletion may
     # already hold it. Never overwrite a live project to satisfy a restore.
     if os.path.exists(os.path.join(root, world_id)):
-        world_id = new_world_id()
+        name = str((load_manifest(source) or {}).get("name") or entry.get("name") or "")
+        world_id = new_world_id(name)
         while os.path.exists(os.path.join(root, world_id)):
-            world_id = new_world_id()
+            world_id = new_world_id(name)
     destination = os.path.join(root, world_id)
     shutil.move(source, destination)
 

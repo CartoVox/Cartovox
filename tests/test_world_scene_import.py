@@ -167,7 +167,8 @@ def test_mid_scene_publication_rolls_back_on_error_or_next_listing(linked_world,
 def test_world_publication_is_the_durable_commit_point(linked_world,monkeypatch,after_publish):
     setup(linked_world);archive=backup.export_project_backup(str(linked_world));replace=backup.os.replace
     def interrupt(source,destination):
-        if Path(source).name.startswith('.import-') and Path(destination).name.startswith('world_'):
+        # The staged import becomes a Library world (named for it, not world_<hex>).
+        if Path(source).name.startswith('.import-') and not Path(destination).name.startswith('.'):
             if after_publish:replace(source,destination)
             raise Crash()
         return replace(source,destination)

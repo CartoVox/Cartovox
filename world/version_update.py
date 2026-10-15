@@ -40,6 +40,7 @@ from .build_stamp import (GENERATOR_EPOCH, changes_since, current_stamp,
                           made_with_label, needs_update, read_stamp)
 from .manifest import atomic_write_json, load_manifest, read_json
 from .storage import CACHE_DIRS
+from .world_ids import is_world_id
 
 #: Manifest key on a kept previous version: which world it was kept from.
 KEPT_FIELD = "kept_version"
@@ -64,7 +65,8 @@ SPARE_BYTES = 512 * 1024 * 1024
 # Written only after the complete copy has its final absolute recipe paths.
 # Incomplete copies have no marker and are never published after a restart.
 STAGED_COPY_MARKER = ".version-update-ready.json"
-_STAGED_COPY_NAME = re.compile(r"\.(world_[A-Za-z0-9_]+)\.version-update\Z")
+# Any world id (world/world_ids.py), old ``world_<hex>`` or readable.
+_STAGED_COPY_NAME = re.compile(r"\.([A-Za-z0-9_-]{1,80})\.version-update\Z")
 
 
 def staged_copy_dir(target_dir: str) -> str:
@@ -124,7 +126,7 @@ def recover_staged_copies(worlds_root: str, *, live_world_ids=(),
                 or manifest.get("id") != keep_id
                 or manifest.get("project_status") != "completed"
                 or not isinstance(source_id, str)
-                or not re.fullmatch(r"world_[A-Za-z0-9_]+", source_id)
+                or not is_world_id(source_id)
                 or previous.get("world_id") != source_id
                 or source_id in live_world_ids
                 or (world_id is not None and source_id != world_id)):

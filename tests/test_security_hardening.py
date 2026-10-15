@@ -117,7 +117,7 @@ class EndpointGuardTests(unittest.TestCase):
         source = (REPO / "studio_routes" / "jobs.py").read_text(
             encoding="utf-8")
         block = source.split("def post_generate(")[1]
-        minted = block.index("world_id = create_world_identity(worlds_root)")
+        minted = block.index("world_id = create_world_identity(worlds_root,")
         joined = block.index("out_dir = os.path.join(worlds_root, world_id)")
         self.assertLess(
             minted, joined,

@@ -7,6 +7,8 @@ geography and canon may move.
 
 from __future__ import annotations
 
+import re
+
 import dataclasses
 import io
 import json
@@ -191,7 +193,7 @@ def test_client_confirmation_and_server_route_preserve_the_quick_project():
         SERVER.index("def post_upgrade_resolution("):
         SERVER.index("def post_resimulate(")]
     # Minted against the library the route was given, not the module default.
-    assert "target_world_id = create_world_identity(worlds_root)" in route
+    assert re.search(r"target_world_id = create_world_identity\(\s*worlds_root,", route)
     assert "source_world_id" in route
     assert 'kind="resolution_upgrade"' in route
     runner = RUNNERS[

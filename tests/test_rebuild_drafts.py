@@ -98,7 +98,9 @@ def test_interrupted_publish_recovers_same_identity(source,monkeypatch):
     with pytest.raises(OSError): drafts.act(source,state['id'],'accept')
     monkeypatch.setattr(drafts,'_write',real)
     assert drafts.act(source,state['id'],'accept')['status']=='accepted'
-    assert len(list(source.parent.glob('world_'+'a'*32)))==1
+    # Saved under the copy's name and the draft's identity (world/world_ids.py).
+    assert state['target_id'].endswith('-'+'a'*8)
+    assert len(list(source.parent.glob(state['target_id'])))==1
 
 
 def test_copy_race_and_worker_failure_preserve_original(source,monkeypatch):
