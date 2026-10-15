@@ -279,6 +279,26 @@ class DesktopApi:
             logging.getLogger(LOGGER_NAME).exception("Could not open %s folder", kind)
             return {"ok": False, "error": f"Could not open that folder: {exc}"}
 
+    def open_world_folder(self, world_id: str) -> dict:
+        """Show one saved world's folder in Finder or Explorer.
+
+        Only a world id crosses the bridge, never a path: it is resolved
+        inside this library exactly as every route resolves it.
+        """
+        from studio_routes.request import resolve_world_directory
+        from world.world_ids import is_world_id
+        if not is_world_id(world_id):
+            return {"ok": False, "error": "Choose a saved world."}
+        try:
+            folder, problem = resolve_world_directory(str(worlds_root()), str(world_id))
+            if problem or folder is None:
+                return {"ok": False, "error": "That world's folder is not in the Library."}
+            self._path_opener(Path(folder))
+            return {"ok": True, "path": str(folder)}
+        except BaseException as exc:
+            logging.getLogger(LOGGER_NAME).exception("Could not open world folder %s", world_id)
+            return {"ok": False, "error": f"Could not open that folder: {exc}"}
+
     def _server_snapshot(self) -> dict:
         result = {"reachable": False, "active_job_count": 0, "safe_to_close": None}
         try:

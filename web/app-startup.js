@@ -121,7 +121,11 @@
 
         const sceneNavigation = new URLSearchParams(location.search);
         const sceneWorld = sceneNavigation.get('scene_world');
-        const priorWorldId = sceneWorld || localStorage.getItem('fantasymap.activeWorldId');
+        // An old id of a world whose folder followed its name (a Scenes link,
+        // an earlier visit) opens the world where it is now.
+        const folders = window.AtlasWorldFolder;
+        const remembered = sceneWorld || localStorage.getItem('fantasymap.activeWorldId');
+        const priorWorldId = remembered && folders ? folders.current(remembered) : remembered;
         if (priorWorldId && state.savedWorlds.some(world =>
           world.id === priorWorldId && (world.ready || world.legacy))) {
           await actions.loadWorldIntoStudio(priorWorldId, { restoreTab: false, fresh: true });
@@ -130,7 +134,7 @@
         // Last, deliberately: opening a prior world resets the sheet, so anything
         // restored before this point would be silently thrown away again.
         await actions.restoreSettingsDraft();
-        if (sceneWorld && state.activeWorldId === sceneWorld) {
+        if (sceneWorld && state.activeWorldId === priorWorldId) {
           await actions.followSceneLink(sceneNavigation);
           for (const key of ['scene_world', 'scene_feature', 'scene_article', 'scene_page', 'scene_region', 'scene_create_region']) sceneNavigation.delete(key);
           history.replaceState(null, '', location.pathname + (sceneNavigation.size ? '?' + sceneNavigation : '') + location.hash);

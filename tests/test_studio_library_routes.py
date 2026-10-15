@@ -89,7 +89,9 @@ def test_world_listing_rebuild_trash_and_status_delegate_explicit_context(
             })
     listing.assert_called_once_with()
     assert reconciled == [()]
-    assert response.body == {"worlds": [{"id": WORLD_ID}]}
+    assert response.body["worlds"] == [{"id": WORLD_ID}]
+    # Where the worlds are on disk, for Show folder (a world's folder is its id).
+    assert response.body["folder"] and response.body["separator"]
 
     with patch("world.manager.rebuild_index", return_value={"worlds": []}):
         assert _dispatch(

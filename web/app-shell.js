@@ -403,6 +403,9 @@
             case 'delete-world':
               actions.deleteArchivedWorld(control.dataset.worldId);
               break;
+            case 'show-world-folder':
+              services.libraryDomain.showWorldFolder(control.dataset.worldId);
+              break;
             default:
               break;
           }

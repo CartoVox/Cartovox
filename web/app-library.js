@@ -271,6 +271,47 @@
         });
       }
 
+      /* A rename moved a world's folder to follow its name (web/world-folder.js
+         has already carried this browser's records across). The page goes on
+         with the world under its new id, without a reload and without
+         reopening it -- reopening would reset the panels and the canon
+         editor's undo steps the author is in the middle of. The holders of
+         the id switch at once, in the event itself, so the request that made
+         the rename reads its answer under the new id; anything that still
+         names the old one is sent to the new one by the fetch wrapper, and
+         the server answers an old id too. */
+      function followMovedWorld(event) {
+        const { from, to } = event?.detail || {};
+        if (!from || !to || from === to) return null;
+        const manuscript = services.manuscriptDomain?.view;
+        if (manuscript?.worldId === from) manuscript.worldId = to;
+        if (window.mapEditor?.currentWorldId === from) window.mapEditor.currentWorldId = to;
+        if (state.previewReturnWorldId === from) state.previewReturnWorldId = to;
+        if (state.activeWorldId === from) {
+          state.activeWorldId = to;
+          const data = state.activeWorldData;
+          if (data) {
+            const path = String(data.folder?.path || '');
+            state.activeWorldData = {
+              ...data, id: to,
+              ...(data.folder ? { folder: { name: to,
+                path: path.endsWith(from) ? path.slice(0, -from.length) + to : path } } : {}),
+            };
+          }
+        }
+        return (async () => {
+          try {
+            await globalThis.AtlasPersistentUndo?.store?.().renameWorld?.(from, to);
+          } catch (_error) {
+            // Histories that could not move stay under the old id, not lost.
+          }
+          await loadArchive();
+        })();
+      }
+      globalThis.document?.addEventListener?.('cartovox:world-moved', event => {
+        followMovedWorld(event)?.catch(error => console.error('Following a moved world failed:', error));
+      });
+
       function updateActiveWorldBadge(world) {
         services.voxelViewer.syncWorld(world);
         if (!world || !elements.activeWorldBadge) return;

@@ -80,6 +80,12 @@
       target.addEventListener(type, handler, options);
       ownedListeners.push({ target, type, handler, options });
     }
+    /* "Rename the whole world" can move the world's folder, and with it its
+       id (web/world-folder.js). It is the same world: its undo steps stay. */
+    listen(document, 'cartovox:world-moved', event => {
+      const { from, to } = event?.detail || {};
+      if (from && to && history.world === from) history.world = to;
+    });
 
 function emptyOverrides() {
   return { renames: {}, realms: {}, cultures: {}, religions: {},

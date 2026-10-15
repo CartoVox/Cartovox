@@ -5284,7 +5284,7 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .name-meaning-warn { color: var(--warning); }
 .name-meaning-card .btn { justify-self: start; margin-top: var(--space-1); }
 .text-input-body { display: grid; gap: var(--space-2); }
-#text-input-description, .sculpt-rebuild-review { white-space: pre-line; }
+#text-input-description, .sculpt-rebuild-review { white-space: pre-line; overflow-wrap: anywhere; }
 /* A dialog's description keeps the line breaks its caller wrote. The import
    preview lists chapters one per line, and collapsing them into a paragraph
    turned the one thing an author needs to scan into a wall. */

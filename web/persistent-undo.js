@@ -411,6 +411,27 @@
       return rows.length;
     }
 
+    /* A world whose folder followed its name (world/world_move.py) keeps
+       its histories: each record moves to the world's new id. */
+    async function renameWorld(from, to) {
+      if (!from || !to || from === to) return 0;
+      await Promise.all([...chains.values()]);
+      const rows = (await list()).filter(row => row.scope === 'world' && row.world === String(from));
+      for (const row of rows) {
+        const key = String(row.key).split(String(from)).join(String(to));
+        let found = null;
+        try { found = await backend.get(row.key); } catch (_error) { found = null; }
+        if (!found) continue;
+        try {
+          await serial(key, () => backend.put({ ...found.meta, key, world: String(to) }, found.data));
+          await serial(row.key, () => backend.remove([row.key]));
+        } catch (_error) {
+          // Left under the old id rather than lost.
+        }
+      }
+      return rows.length;
+    }
+
     /* Worlds that are neither in the library nor in its trash are gone for
        good; so are their histories. */
     async function keepWorlds(ids) {
@@ -430,7 +451,7 @@
       return () => listeners.delete(listener);
     }
 
-    return Object.freeze({ keep, take, remove, later, flush, clear, forgetWorld, keepWorlds, usage, list, onCleared });
+    return Object.freeze({ keep, take, remove, later, flush, clear, forgetWorld, renameWorld, keepWorlds, usage, list, onCleared });
   }
 
   let shared = null;

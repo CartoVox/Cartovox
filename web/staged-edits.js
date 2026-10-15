@@ -344,7 +344,21 @@
       return taken;
     }
 
-    const api = { read, list, count, add, remove, clear, take, bind, settle, belongsTo, unsettled,
+    /** The world `from` now lives under `to` (its folder took its name,
+        world/world_move.py): its queue, and where the edits began, follow. */
+    function rename(from, to) {
+      if (!from || !to || from === to) return false;
+      let changed = false;
+      for (const queue of queues) {
+        if (queue.owner === from) { queue.owner = to; changed = true; }
+        if (queue.origin?.world_id === from) { queue.origin = { ...queue.origin, world_id: to }; changed = true; }
+      }
+      if (current === from) { current = to; changed = true; }
+      if (changed) write();
+      return changed;
+    }
+
+    const api = { read, list, count, add, remove, clear, take, bind, settle, belongsTo, unsettled, rename,
       owner: () => current, origin: () => active()?.origin || null,
       outcome: () => active()?.outcome || null, plan: () => plan(edits()) };
     return read();

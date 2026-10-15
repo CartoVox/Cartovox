@@ -2024,7 +2024,8 @@
     "open_feedback_page",
     "open_folder",
     "open_players_view",
-    "open_tabletop"
+    "open_tabletop",
+    "open_world_folder"
   ],
   "storage_keys": [
     "cartovox.advancedGroup.v1",
@@ -2065,6 +2066,7 @@
     "cartovox.mapMinimap",
     "cartovox.mapToolbar",
     "cartovox.mapView",
+    "cartovox.movedWorlds.v1",
     "cartovox.nationBrief",
     "cartovox.playerMode",
     "cartovox.recipes.v1",

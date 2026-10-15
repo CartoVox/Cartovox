@@ -49,7 +49,35 @@ function reportIncompleteSave(response) {
   return response;
 }
 
+// A rename can move a world's folder to follow its name (world/world_move.py).
+// The response says so; the page moves with it before the caller reads the
+// answer (web/world-folder.js), and a request still naming the old id is
+// sent where the world now is. A rename that had to leave the folder says
+// why, once.
+function reportWorldFolder(response) {
+  const moved = response?.headers?.get?.('X-CartoVox-World-Moved');
+  if (moved) {
+    const [from, to] = moved.split(' ');
+    window.AtlasWorldFolder?.moved(from, to);
+  } else if (response?.ok && response.headers?.get?.('X-CartoVox-Folder-Kept')) {
+    response.clone().json().then((body) => {
+      const reason = body?.folder?.folder_kept;
+      if (!reason) return;
+      window.AtlasInteractionState?.notify(document, {
+        kind: 'unavailable',
+        title: 'Renamed; the folder keeps its old name for now',
+        detail: String(reason),
+        recovery: 'Rename it again once that is done and the folder will follow.',
+      });
+    }).catch(() => null);
+  }
+  return response;
+}
+
 window.fetch = (input, init = {}) => {
+  if (typeof input === 'string' && window.AtlasWorldFolder) {
+    input = window.AtlasWorldFolder.rewriteUrl(input);
+  }
   const requestUrl = new URL(
     typeof input === 'string' ? input : input.url,
     window.location.href,
@@ -66,10 +94,15 @@ window.fetch = (input, init = {}) => {
     );
     headers.set('X-Atlas-Session', ATLAS_SESSION_TOKEN);
     return withActivity(requestUrl, atlasNativeFetch(input, { ...init, headers })
-      .then(reportIncompleteSave));
+      .then(reportIncompleteSave).then(reportWorldFolder));
   }
   return withActivity(requestUrl, atlasNativeFetch(input, init));
 };
+
+// Anything an old id of a moved world still holds in this browser (a draft
+// saved by a request already in flight when the folder moved, or another
+// window's) is carried to where the world is now, before anything reads it.
+window.AtlasWorldFolder?.reconcile();
 
 // A Delta build counts which controls are used and reports script errors;
 // the local server keeps them only in a Delta desktop session (world/usage.py).

@@ -252,6 +252,8 @@
         const peak = unit('length-m', stats.highest_peak_m, 0);
         if (peak) rows.push(['Highest peak', peak]);
       }
+      // The folder it is saved in, named for it; Show folder opens it.
+      if (world.id) rows.push(['Folder', world.id]);
       if (finite(world.revision_count) && Number(world.revision_count) > 1) {
         rows.push(['Revisions', number(Number(world.revision_count))]);
       }
@@ -438,6 +440,11 @@
                   : `<button class="btn btn-ghost" data-ui-action="open-world" data-world-id="${worldId}" data-i18n="Open">Open</button>`}
                 ${w.legacy && !pending ? `<button class="btn btn-ghost" data-ui-action="migrate-world" data-world-id="${worldId}">Adopt safely</button>` : ''}
                 ${updateOffered ? `<button class="btn btn-ghost" data-ui-action="update-world-version" data-world-id="${worldId}"${!w.version_update.available ? ` disabled data-disabled-reason="${escapeHtml(w.version_update.reason)}"` : updates.current ? ' disabled data-disabled-reason="Another world is updating."' : ''}>Update</button>` : ''}
+                ${pending ? '' : `<button class="icon-btn" title="Show folder ${worldId}"
+                        aria-label="Show the folder of ${escapeHtml(w.name)}"
+                        data-ui-action="show-world-folder" data-world-id="${worldId}">
+                      <svg class="icon"><use href="#i-folder"/></svg>
+                    </button>`}
                 ${w.project_status === 'generating'
                   ? `<button class="icon-btn" title="Cancel generation before removing this project" aria-label="Delete unavailable while ${escapeHtml(w.name)} is generating" disabled>
                       <svg class="icon"><use href="#i-trash"/></svg>
@@ -576,6 +583,9 @@
         const response = await request('/api/worlds');
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || `the server answered ${response.status}`);
+        // Where the worlds are on disk: a world's folder is its id inside it.
+        state.libraryFolder = data.folder
+          ? { path: String(data.folder), separator: String(data.separator || '/') } : null;
         render(data.worlds || []);
         listed = true;
         worlds = data.worlds || [];
@@ -595,6 +605,8 @@
         globalThis.AtlasPersistentUndo?.store?.().keepWorlds([
           ...worlds.map(world => world.id),
           ...(trash.entries || []).map(entry => entry.world_id),
+          // A world whose folder followed its name is the same world.
+          ...(globalThis.AtlasWorldFolder?.formerIds?.() || []),
         ].filter(Boolean));
       }
     }
@@ -780,6 +792,41 @@
           'failed', 'World could not be adopted', error.message,
           'The source project remains recoverable and no committed world was replaced.');
       }
+    }
+
+    /* Show folder: the world's folder in Finder or Explorer from the
+       desktop app; in a browser, which cannot open one, its full path with
+       a button that copies it. */
+    async function showWorldFolder(worldId) {
+      const world = (state.savedWorlds || []).find(row => row.id === worldId);
+      const bridge = globalThis.pywebview?.api;
+      if (typeof bridge?.open_world_folder === 'function') {
+        try {
+          const result = await bridge.open_world_folder(worldId);
+          if (result?.ok) return true;
+          throw new Error(result?.error || 'The folder did not open.');
+        } catch (error) {
+          context.announce('failed', 'The folder did not open', error.message,
+            'Its path is shown instead.');
+        }
+      }
+      const root = state.libraryFolder;
+      const path = root ? `${root.path}${root.separator}${worldId}` : worldId;
+      const copy = await context.requestConfirmation({
+        eyebrow: 'World folder',
+        title: world?.name ? `${world.name} is saved in` : 'This world is saved in',
+        description: path,
+        confirmLabel: 'Copy path',
+      });
+      if (!copy) return false;
+      try {
+        await globalThis.navigator.clipboard.writeText(path);
+        context.announce('completed', 'Folder path copied', path);
+      } catch (_error) {
+        context.announce('unavailable', 'The path was not copied',
+          'This browser would not let CartoVox use the clipboard.', path);
+      }
+      return true;
     }
 
     async function toggleFavorite(worldId, isFavorite) {
@@ -1188,6 +1235,7 @@
       migrateLegacyWorld,
       toggleFavorite,
       deleteArchivedWorld,
+      showWorldFolder,
       updateWorldVersion,
       rebuildWorld,
       updateAllWorlds,

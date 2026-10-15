@@ -185,6 +185,11 @@ STATE_OWNERSHIP = {
         "drawing saved since in another window"),
     "fantasymap.activeWorldId": (
         "app-startup.js", RETAIN, "which world is open, not how the app looks"),
+    "cartovox.movedWorlds.v1": (
+        "world-folder.js", RETAIN,
+        "where each world whose folder followed its name went, so a draft an "
+        "old id still holds is carried to the world; clearing it could strand "
+        "unsaved work under an id no world has any more"),
     "fantasymap.candidateWorkspace": (
         "candidate-workspace.js", RETAIN,
         "an in-progress shortlist, not a preference"),

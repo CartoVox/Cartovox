@@ -57,6 +57,23 @@ def test_folder_bridge_is_allowlisted(tmp_path, monkeypatch):
     assert opened == [worlds]
 
 
+def test_show_folder_opens_one_world_folder_and_nothing_else(tmp_path, monkeypatch):
+    worlds = tmp_path / "data" / "worlds"
+    (worlds / "dhurrond-1a2b3c4d").mkdir(parents=True)
+    opened = []
+    monkeypatch.setattr("desktop.api.worlds_root", lambda: worlds)
+    api = DesktopApi(make_session(tmp_path), path_opener=opened.append)
+
+    result = api.open_world_folder("dhurrond-1a2b3c4d")
+    assert result["ok"] is True
+    assert opened == [Path(result["path"])]
+    assert opened[0].resolve() == (worlds / "dhurrond-1a2b3c4d").resolve()
+    # Only an id crosses the bridge; a path, a missing world or a parent are refused.
+    for bad in ("../outside", "/etc", "missing-00000000", ".."):
+        assert api.open_world_folder(bad)["ok"] is False
+    assert len(opened) == 1
+
+
 def test_installed_app_can_change_library_without_deleting_the_old_one(
     tmp_path, monkeypatch
 ):

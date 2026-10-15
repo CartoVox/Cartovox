@@ -776,8 +776,19 @@
       render();
     }
 
+    /* The world built here took its name as a folder when its build ended
+       (world/world_move.py): the queue staged over it goes with it. */
+    function onWorldMoved(event) {
+      const { from, to } = event?.detail || {};
+      if (!from || !to) return;
+      queue.rename?.(from, to);
+      if (state.worldId === from) state.worldId = to;
+      render();
+    }
+
     function init() {
       doc.addEventListener('cartovox:build-status', onStatus);
+      doc.addEventListener('cartovox:world-moved', onWorldMoved);
       node('btn-build-workbench')?.addEventListener('click', open);
       node('btn-close-build-workbench')?.addEventListener('click', close);
       node('btn-build-workbench-back')?.addEventListener('click', close);

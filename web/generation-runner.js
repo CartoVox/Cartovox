@@ -662,8 +662,17 @@
             if (data.current_step && elements.generationStepText) {
               elements.generationStepText.textContent = data.current_step;
             }
+            // A new world's folder takes its name when its first build ends
+            // (world/world_move.py); the job then reports the new id. What
+            // this page keeps by the build's id (edits staged while it built,
+            // the remembered job) moves with it before the world opens.
+            const reportedId = typeof data.world_id === 'string' && data.world_id
+              ? data.world_id : worldId;
+            if (reportedId !== worldId && data.status === 'completed') {
+              win.AtlasWorldFolder?.moved?.(worldId, reportedId, { firstBuild: true });
+            }
             showLivePreview(worldId, data.live_preview);
-            announceStatus(worldId, kind, data);
+            announceStatus(reportedId, kind, data);
             if (typeof data.elapsed === 'number') elapsed = data.elapsed;
             eta = typeof data.eta === 'number' ? data.eta : null;
             setClock(percent, elapsed, eta);
@@ -671,7 +680,7 @@
             context.showDock?.({
               kind,
               outputs: data.outputs,
-              world_id: worldId,
+              world_id: reportedId,
               status: data.status,
               progress: percent,
               current_step: data.current_step,
