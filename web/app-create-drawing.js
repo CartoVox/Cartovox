@@ -9,12 +9,13 @@
     function create(environment) {
       const { actions, services, state } = environment;
 
-      function openImportBench() {
+      function openImportBench(options = {}) {
         const workshop = document.getElementById('import-workshop');
         if (!workshop) return false;
         actions.switchTab('explorer');
-        // The bench is the Import/Draw path's review step; open its stage.
-        window.AtlasCreateWorkspaceController?.revealStageOf?.(workshop);
+        // The bench is the Import/Draw path's review; open its stage, on the
+        // page asked for (a new map: its coastline) or the one on screen.
+        window.AtlasCreateWorkspaceController?.revealStageOf?.(workshop, options || {});
         return true;
       }
 
@@ -58,7 +59,9 @@
           // The review step of the Import/Draw path.
           openAdvanced: () => openImportBench(),
           continueToCreate: () => actions.switchTab('explorer'),
-          showMapReview: () => openImportBench(),
+          showMapReview: options => openImportBench(options),
+          // Confirming the coastline opens the review's next page.
+          onCoastlineConfirmed: () => window.AtlasCreateWorkspaceController?.coastlineConfirmed?.(),
           document,
           state,
           fetch: (...args) => window.fetch(...args),

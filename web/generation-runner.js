@@ -344,6 +344,9 @@
           elements.generationModal?.classList?.remove('hidden');
           return false;
         }
+        // Placing the map or adding a guide reads it again without losing
+        // its confirmation; a build pressed meanwhile waits for that reading.
+        if (state.terrainImportUpload?.confirm_pending) await context.importSettled?.();
         if (state.terrainImportUpload
             && !state.terrainImportUpload.interpretation?.confirmed
             && !await resolveUncheckedImport()) {

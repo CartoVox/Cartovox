@@ -115,7 +115,9 @@
         const drawn = Boolean(upload.drawn);
         return {
           drawn,
-          confirmed: Boolean(upload.interpretation?.confirmed),
+          // A confirmation carried through a reading still on its way
+          // (placement, a guide layer) stands while it is made.
+          confirmed: Boolean(upload.interpretation?.confirmed || upload.confirm_pending),
           name: String(upload.name || (drawn ? 'Your drawing' : 'Imported map')),
           label: drawn ? 'drawn map' : 'imported map',
         };
@@ -318,13 +320,16 @@
       /* Which steps of the bar can be opened. Going back never loses
          anything, so a step stays reachable for as long as what it shows
          exists. Build also opens directly to enter a seed. Its seed field
-         stays reachable while invalid. On the Import/Draw path the coastline opens
-         once a map is attached, and Build once that coastline is confirmed. */
+         stays reachable while invalid. On the Import/Draw path the map's
+         pages -- its coastline, where it sits on the planet, its guide
+         layers and its details -- open once a map is attached, and Build
+         once that coastline is confirmed. */
+      const MAP_PAGES = Object.freeze(['review', 'placement', 'guides', 'details']);
       function reachableSteps(model = primaryActionModel()) {
         if (model.path === 'own') {
           const map = foundationMapModel();
           if (!map) return ['map'];
-          return map.confirmed ? ['map', 'review', 'build'] : ['map', 'review'];
+          return ['map', ...MAP_PAGES, ...(map.confirmed ? ['build'] : [])];
         }
         // Candidates owns depth and search, including before the first run
         // and after the current settings stop matching an earlier set.
@@ -357,6 +362,15 @@
         (host.querySelectorAll?.('[data-steps-for]') || []).forEach(list => {
           list.hidden = list.dataset.stepsFor !== family;
         });
+        // The optional Guide layers step says how many it carries.
+        const guides = node('create-step-guides')?.querySelector?.('[data-create-step-note]');
+        if (guides) {
+          const count = ['height', 'biome', 'koppen', 'tectonic'].filter(kind =>
+            state.terrainImportUpload?.guides?.[kind]?.data_url).length;
+          const text = count ? `${count} added` : 'optional';
+          if (guides.textContent !== text) guides.textContent = text;
+          guides.classList?.toggle('is-counted', Boolean(count));
+        }
         return steps;
       }
 

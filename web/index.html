@@ -561,15 +561,27 @@
                   class="create-step" data-create-go="build"><span class="create-step-num">3</span><span
                   class="create-step-name" data-i18n="Build">Build</span></button></li>
             </ol>
+            <!-- Import/Draw: the map, then one page per decision about it --
+                 its coastline (the one Build needs confirmed), where it sits
+                 on the planet, and two optional pages -- then Build. -->
             <ol class="create-steps-list" data-steps-for="own" hidden>
               <li data-create-step="map"><button type="button" id="create-step-map"
                   class="create-step" data-create-go="map"><span class="create-step-num">1</span><span
                   class="create-step-name">Import or draw</span></button></li>
               <li data-create-step="review"><button type="button" id="create-step-review"
                   class="create-step" data-create-go="review"><span class="create-step-num">2</span><span
-                  class="create-step-name">Confirm coastline</span></button></li>
+                  class="create-step-name">Coastline</span></button></li>
+              <li data-create-step="placement"><button type="button" id="create-step-placement"
+                  class="create-step" data-create-go="placement"><span class="create-step-num">3</span><span
+                  class="create-step-name">On the planet</span></button></li>
+              <li data-create-step="guides" data-step-optional><button type="button" id="create-step-guides"
+                  class="create-step" data-create-go="guides"><span class="create-step-num">4</span><span
+                  class="create-step-name">Guide layers <span class="create-step-note" data-create-step-note>optional</span></span></button></li>
+              <li data-create-step="details" data-step-optional><button type="button" id="create-step-details"
+                  class="create-step" data-create-go="details"><span class="create-step-num">5</span><span
+                  class="create-step-name">Details <span class="create-step-note">optional</span></span></button></li>
               <li data-create-step="build"><button type="button" id="create-step-own-build"
-                  class="create-step" data-create-go="build"><span class="create-step-num">3</span><span
+                  class="create-step" data-create-go="build"><span class="create-step-num">6</span><span
                   class="create-step-name" data-i18n="Build">Build</span></button></li>
             </ol>
           </nav>

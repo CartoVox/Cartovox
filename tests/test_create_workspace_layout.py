@@ -321,10 +321,12 @@ def test_revealing_a_control_opens_the_stage_that_holds_it(page):
 
 
 def test_the_brief_opened_off_import_returns_to_it(page):
-    _publish(page, "map review build", path="own", progress="review")
+    _publish(page, "map review placement guides details build", path="own", progress="review")
     assert page.locator('#create-steps [data-steps-for="own"]').is_visible()
-    names = page.locator('#create-steps [data-steps-for="own"] .create-step-name').all_inner_texts()
-    assert names == ["Import or draw", "Confirm coastline", "Build"]
+    names = [" ".join(name.split()) for name in page.locator(
+        '#create-steps [data-steps-for="own"] .create-step-name').all_inner_texts()]
+    assert names == ["Import or draw", "Coastline", "On the planet",
+                     "Guide layers optional", "Details optional", "Build"]
     page.locator("#create-step-own-build").click()
     assert _shown_stage(page) == ["build"]
     page.locator("#btn-create-edit-brief").click()
@@ -596,26 +598,47 @@ def test_build_is_one_sheet_with_generate_at_its_foot(page):
     assert _rect(page, ".create-choose-map") == before
 
 
-def test_import_or_draw_then_confirm_then_build(page):
-    """Import/Draw's three steps. A map arriving opens its review; step 1
+def test_import_or_draw_then_its_map_pages_then_build(page):
+    """Import/Draw's six steps. A map arriving opens its coastline; step 1
     shows the doors again with the map kept; confirming the coastline opens
-    Build, and Build waits for that confirmation."""
+    the next page, every page names the one after it, and Build opens from
+    any page once the coastline is confirmed -- and only then."""
     page.locator('.create-route-segment[data-create-segment="own"]').click()
     _frames(page)
     page.evaluate("""() => {
       const tab = document.getElementById('tab-explorer');
       tab.dataset.createPath = 'import';
       const workshop = document.getElementById('import-workshop');
-      workshop.innerHTML = '<button type="button" data-confirm-import>Use this coastline</button>'
-        + '<button type="button" data-import-continue hidden disabled>Continue to Build →</button>';
+      workshop.innerHTML = ['review', 'placement', 'guides', 'details'].map(name =>
+          `<div class="import-review-layout import-page" data-import-page="${name}">
+             <div class="import-visuals"><p>${name} page</p></div></div>`).join('')
+        + '<div class="import-generation-actions">'
+        + '<button type="button" class="text-btn create-stage-back" data-create-back>back</button>'
+        + '<div class="import-generation-buttons">'
+        + '<button type="button" data-confirm-import data-import-page="review">Use this coastline</button>'
+        + '<button type="button" class="text-btn" data-import-continue hidden disabled>Continue to Build →</button>'
+        + '<button type="button" class="btn btn-primary" data-import-next data-create-go="placement" hidden>Next</button>'
+        + '</div></div>';
       workshop.classList.remove('hidden');
     }""")
-    _publish(page, "map review", path="own", progress="review")
+    unconfirmed = "map review placement guides details"
+    _publish(page, unconfirmed, path="own", progress="review")
     _frames(page)
     assert _current(page) == ["review"]
-    assert page.locator("#create-step-own-build").get_attribute("aria-disabled") == "true"
-    assert page.locator("#create-step-own-build").get_attribute("data-tip") == "Confirm the coastline first"
+    names = [" ".join(name.split()) for name in page.locator(
+        '#create-steps [data-steps-for="own"] .create-step-name').all_inner_texts()]
+    assert names == ["Import or draw", "Coastline", "On the planet",
+                     "Guide layers optional", "Details optional", "Build"]
+    build = page.locator("#create-step-own-build")
+    assert build.get_attribute("aria-disabled") == "true"
+    assert build.get_attribute("data-tip") == "Confirm the coastline first"
+    # The later pages open as soon as there is a map; Build waits.
+    assert page.locator("#create-step-guides").get_attribute("aria-disabled") == "false"
+    visible = lambda: page.evaluate("""() => [...document.querySelectorAll(
+      '#import-workshop .import-page')].filter(el => el.checkVisibility()).map(el => el.dataset.importPage)""")
+    assert visible() == ["review"]
     assert page.locator("[data-confirm-import]").is_visible()
+    assert not page.locator("[data-import-next]").is_visible(), "the coastline's answer is confirming it"
     assert not page.locator("#heightfield-drop").is_visible()
     # Back to step 1: the doors, with the review and its answers kept.
     page.locator("#create-step-map").click()
@@ -623,24 +646,50 @@ def test_import_or_draw_then_confirm_then_build(page):
     assert _current(page) == ["map"]
     assert page.locator("#heightfield-drop").is_visible()
     assert not page.locator("[data-confirm-import]").is_visible()
-    assert page.locator("#import-workshop [data-confirm-import]").count() == 1
     page.locator("#create-step-review").click()
     _frames(page)
-    assert page.locator("[data-confirm-import]").is_visible()
-    # Confirming is the step's answer: Build opens.
-    _publish(page, "map review build", path="own", progress="build")
+    # Confirming opens the next page, not Build.
+    _publish(page, unconfirmed + " build", path="own", progress="build")
+    page.evaluate("AtlasCreateWorkspaceController.coastlineConfirmed()")
     _frames(page)
-    assert _current(page) == ["build"]
-    assert _shown_stage(page) == ["build"]
-    assert page.locator("#btn-create-back-build").inner_text() == "← Confirm coastline"
-    page.locator("#btn-create-back-build").click()
-    assert _current(page) == ["review"]
-    # Its way on, back at a confirmed coastline, is Build.
+    assert _current(page) == ["placement"]
+    assert visible() == ["placement"]
+    assert not page.locator("[data-confirm-import]").is_visible()
+    assert page.locator("#import-workshop [data-create-back]").inner_text() == "← Coastline"
+    following = page.locator("[data-import-next]")
+    assert following.inner_text() == "Next: Guide layers →"
     page.evaluate("""() => { const next = document.querySelector('[data-import-continue]');
       next.hidden = false; next.disabled = false; }""")
+    following.click()
+    _frames(page)
+    assert _current(page) == ["guides"] and visible() == ["guides"]
+    assert following.inner_text() == "Next: Your map's details →"
+    following.click()
+    _frames(page)
+    assert _current(page) == ["details"]
+    # The last page's way on is Build itself, in brass.
+    assert not following.is_visible()
+    assert "btn-primary" in (page.locator("[data-import-continue]").get_attribute("class") or "")
     page.locator("[data-import-continue]").click()
     _frames(page)
     assert _current(page) == ["build"]
+    assert _shown_stage(page) == ["build"]
+    assert page.locator("#btn-create-back-build").inner_text() == "← Your map's details"
+    # A confirmed coastline read again (a placement or a guide changed)
+    # leaves the author where they are.
+    page.locator("#create-step-placement").click()
+    _frames(page)
+    _publish(page, unconfirmed, path="own", progress="review")
+    _publish(page, unconfirmed + " build", path="own", progress="build")
+    assert _current(page) == ["placement"]
+    # The review asks for its own page; a new map asks for the coastline.
+    page.evaluate("AtlasCreateWorkspaceController.revealStageOf(document.getElementById('import-workshop'))")
+    _frames(page)
+    assert _current(page) == ["placement"]
+    page.evaluate("""AtlasCreateWorkspaceController.revealStageOf(
+      document.getElementById('import-workshop'), { page: 'review' })""")
+    _frames(page)
+    assert _current(page) == ["review"]
     # Removing the map returns to step 1.
     page.evaluate("document.getElementById('import-workshop').classList.add('hidden')")
     _publish(page, "map", path="own", progress="map")

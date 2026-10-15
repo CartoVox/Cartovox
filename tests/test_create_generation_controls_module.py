@@ -407,8 +407,9 @@ def test_the_step_bar_opens_a_step_once_the_work_reaches_it():
         # An invalid seed blocks the search, so its field stays reachable.
         "invalidOnSearch": "describe candidates build",
         "importing": "map",
-        "mapped": "map review",
-        "confirmed": "map review build",
+        # A map opens its pages; Build waits for its coastline.
+        "mapped": "map review placement guides details",
+        "confirmed": "map review placement guides details build",
     }
 
 

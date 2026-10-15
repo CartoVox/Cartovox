@@ -733,3 +733,150 @@ def test_the_author_chooses_what_they_want_from_the_map_and_it_travels():
     assert result["refused"] == "reconstruct"
     assert result["restored"] == "as_supplied"
     assert result["unavailable"] == "reconstruct"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_review_is_four_pages_each_saying_what_it_decides():
+    """Tester, Delta V8: too much under one unassuming "Confirm coastline"
+    header. The review is four pages now, each element marked with the page
+    it belongs to, each page with its title, its purpose and what happens
+    there and next; and the confirmation lives on the coastline's page."""
+    result = _run("""
+      state.terrainImportUpload={name:'coast.png',data_url:'data:image/png;base64,AAAA',
+        interpretation:null};
+      const response={using_kind:'land-water',after:{land_share:.3,landmasses:2},
+        detected:{kind:'land-water'},placement:{enabled:true,imported_land_fraction:.2,
+          preview_data_url:'data:image/png;base64,PPPP'},
+        world_extent:{suggested:'planet',reason:'Land runs to the edge.'}};
+      const controller=workshopModule.create({...base,
+        fetch:async()=>({ok:true,json:async()=>response})});
+      await controller.inspectImportSource();
+      process.stdout.write(JSON.stringify({html:nodes['import-workshop'].innerHTML}));
+    """)
+    html = result["html"]
+    for page, title in (("review", "Check the coastline"), ("placement", "Place it on the planet"),
+                        ("guides", "Add guide layers"), ("details", "Your map's details")):
+        assert f'<div class="import-review-layout import-page" data-import-page="{page}">' in html
+        assert f'data-import-page-title="{page}" tabindex="-1">{title}</h5>' in html
+    assert "Nothing is simulated yet." in html and "nothing is simulated until Build." in html
+    placement = html[html.index('import-page" data-import-page="placement">'):
+                     html.index('import-page" data-import-page="guides">')]
+    assert "data-import-extent-field" in placement and "data-import-world-share" in placement
+    assert 'data-confirm-import data-import-page="review"' in html
+    assert "data-import-next" in html and "data-import-continue hidden disabled" in html
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_placing_the_map_keeps_the_confirmation_and_rereading_the_coastline_says_why():
+    """A confirmed coastline is not silently lost on a later page: placing it
+    on the planet keeps the confirmation; a change that reads land and sea
+    again drops it and the review says which change did."""
+    result = _run("""
+      state.terrainImportUpload={name:'coast.png',data_url:'data:image/png;base64,AAAA',
+        interpretation:null};
+      const response={using_kind:'land-water',after:{land_share:.3,landmasses:2},
+        detected:{kind:'land-water'},placement:{enabled:true,imported_land_fraction:.2,
+          requested_longitude_fraction:.5}};
+      const confirmedCalls=[];
+      const controller=workshopModule.create({...base,
+        onCoastlineConfirmed:()=>confirmedCalls.push(1),
+        fetch:async()=>({ok:true,json:async()=>response})});
+      controller.init();
+      await controller.inspectImportSource();
+      const panel=nodes['import-workshop'];
+      const button=node('confirm');
+      panel.querySelector=selector=>selector==='[data-confirm-import]'?button:null;
+      panel.listeners.click({target:{closest:selector=>selector==='[data-confirm-import]'?button:null}});
+      const confirmed=state.terrainImportUpload.interpretation.confirmed;
+      panel.listeners.change({target:{dataset:{importCoverage:''},value:'0.5'}});
+      const pending=state.terrainImportUpload.confirm_pending;
+      await controller.whenSettled();
+      const placed=state.terrainImportUpload.interpretation.confirmed;
+      panel.listeners.change({target:{dataset:{importKind:''},value:'colour-map'}});
+      await controller.whenSettled();
+      process.stdout.write(JSON.stringify({confirmed,pending,placed,confirmedCalls,
+        after:state.terrainImportUpload.interpretation.confirmed,
+        lost:state.terrainImportUpload.confirmation_lost,
+        html:panel.innerHTML}));
+    """)
+    assert result["confirmed"] is True and result["confirmedCalls"] == [1]
+    assert result["pending"] is True, "Build stays open while the placement is read"
+    assert result["placed"] is True
+    assert result["after"] is False
+    assert result["lost"] == "how the map is read"
+    assert ("Your change to how the map is read re-read the coastline, so it needs "
+            "confirming again before Build.") in result["html"]
+    assert "data-import-reconfirm" in result["html"]
+    assert "Changed: how the map is read · confirm again" in result["html"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_each_guide_card_says_what_was_read_or_why_not():
+    """The card, not a status line on a page that is not on screen, says
+    what happened: the file, its size and pixels, what it was read as, the
+    zones it carries, a picture of the reading -- or the reason."""
+    result = _run("""
+      state.terrainImportUpload={name:'coast.png',data_url:'data:image/png;base64,AAAA',
+        interpretation:null,guides:{follow_biomes:true,
+          koppen:{name:'zones.png',size:9216,data_url:'data:image/png;base64,KKKK'},
+          height:{name:'flat.png',size:100,data_url:'data:image/png;base64,HHHH'}}};
+      const response={using_kind:'land-water',after:{land_share:.3,landmasses:2},
+        detected:{kind:'land-water'},
+        guides:{follow_biomes:true,summary:'Cover follows the Köppen zones of zones.png.',
+          layers:{koppen:{filename:'zones.png',file_bytes:9216,shape:[720,1440],
+            summary:'Read 2 Köppen zones: BWh 60%, Cfb 38%; 2% not recognised.',
+            codes:[{code:'BWh',hex:'#ff0000',share_of_land:.6},{code:'Cfb',hex:'#64ff50',share_of_land:.38}],
+            preview_data_url:'data:image/png;base64,ZZZZ',notes:[]}},
+          errors:{height:'The height guide is one flat tone over your land.'}}};
+      const controller=workshopModule.create({...base,
+        fetch:async(url,options)=>{calls.push(url);return {ok:true,json:async()=>response};}});
+      await controller.inspectImportSource();
+      process.stdout.write(JSON.stringify({html:nodes['import-workshop'].innerHTML,calls,
+        count:controller.guideCount()}));
+    """)
+    html = result["html"]
+    koppen = html[html.index('data-import-guide-row="koppen"'):html.index('data-import-guide-row="biome"')]
+    assert 'data-guide-state="read"' in koppen
+    assert "<strong>Added</strong> zones.png · 9 KB · 1,440 × 720 px" in koppen
+    assert "Read 2 Köppen zones: BWh 60%, Cfb 38%; 2% not recognised." in koppen
+    assert 'src="data:image/png;base64,ZZZZ"' in koppen
+    assert 'role="status"' in koppen
+    height = html[html.index('data-import-guide-row="height"'):html.index('data-import-guide-row="koppen"')]
+    assert 'data-guide-state="error"' in height and "one flat tone" in height
+    assert 'class="workshop-warn import-guide-status is-error" data-import-guide-status role="status"' in height
+    # How each kind is read is on the page before anything is chosen.
+    assert "How each guide is read" in html
+    assert "Matched, not guessed:" in html and "Grey tones:" in html
+    assert 'data-import-key-download="koppen" data-key-format="png"' in html
+    assert "Follow the Köppen map" in html
+    assert result["count"] == 2
+    assert "/api/import-workshop/guide-keys" in result["calls"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_guide_reads_into_its_own_card_and_one_cover_map_replaces_the_other():
+    result = _run("""
+      state.terrainImportUpload={name:'coast.png',data_url:'data:image/png;base64,AAAA',
+        interpretation:null,guides:{follow_biomes:true,
+          biome:{name:'painted.png',size:10,data_url:'data:image/png;base64,BBBB'}}};
+      const statusHtml=[];
+      const card={dataset:{},querySelector:()=>({set outerHTML(value){statusHtml.push(value);}})};
+      nodes['import-workshop'].querySelector=selector=>
+        selector==='[data-import-guide-row="koppen"]'?card:null;
+      let release;const pending=new Promise(resolve=>release=resolve);
+      const controller=workshopModule.create({...base,
+        fetch:async()=>{await pending;return {ok:true,json:async()=>({using_kind:'land-water',
+          after:{land_share:.3},detected:{}})};}});
+      const read=controller.readGuideFile('koppen',{name:'zones.png',size:2048});
+      const guides=Object.keys(state.terrainImportUpload.guides).sort();
+      const reading=statusHtml.at(-1);
+      release();await controller.whenSettled();
+      process.stdout.write(JSON.stringify({read,guides,reading,cardState:card.dataset.guideState,
+        html:nodes['import-workshop'].innerHTML}));
+    """)
+    assert result["read"] is True
+    assert result["guides"] == ["follow_biomes", "koppen"]
+    assert "Reading zones.png…" in result["reading"] and 'role="status"' in result["reading"]
+    assert result["cardState"] == "reading"
+    assert ("Removed painted.png: the Köppen map you added says what grows where now."
+            in result["html"])

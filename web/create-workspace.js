@@ -4,7 +4,8 @@
    and the route's name -- over one stage per step:
 
      search  1 Describe  2 Candidates  3 Build
-     own     1 Import or draw  2 Confirm coastline  3 Build
+     own     1 Import or draw  2 Coastline  3 On the planet
+             4 Guide layers (optional)  5 Details (optional)  6 Build
 
    create-generation-controls.js owns the model: it publishes on
    #create-steps which path the work is on, how far it has got and which
@@ -13,9 +14,11 @@
    step across a reload. Going back changes nothing; every stage keeps its
    state while another is shown.
 
-   Import/Draw's first two steps share a stage: the two doors (step 1) and
-   the map review they lead to (step 2). Attaching a map opens the review;
-   confirming its coastline opens Build.
+   Import/Draw's steps before Build share a stage: the two doors (step 1)
+   and the map review they lead to, whose four pages are steps 2 to 5
+   (#import-workshop [data-import-page]). Attaching a map opens its
+   coastline; confirming the coastline opens the next page, and Build opens
+   from any page once the coastline is confirmed.
 
    It never clones a control, so create-routing.js, creation-checklist.js,
    world-brief.js, import-workshop.js and candidate-results.js remain the
@@ -60,18 +63,23 @@
        steps: Build opens directly with the seed field. */
     const STEPS = Object.freeze({
       search: Object.freeze(['describe', 'candidates', 'build']),
-      own: Object.freeze(['map', 'review', 'build']),
+      own: Object.freeze(['map', 'review', 'placement', 'guides', 'details', 'build']),
     });
+    // The map review's pages, in order: steps of the Import/Draw path that
+    // one stage shows, a page at a time (import-workshop.js data-import-page).
+    const MAP_PAGES = Object.freeze(['review', 'placement', 'guides', 'details']);
     // Which stage shows a step. The Import/Draw path's first two steps are
     // the doors and the map review, which share the Candidates stage; the
     // tab says which of the two is shown (data-create-own-step).
     const STAGE_OF = Object.freeze({
       describe: 'describe', candidates: 'candidates',
       build: 'build', map: 'candidates', review: 'candidates',
+      placement: 'candidates', guides: 'candidates', details: 'candidates',
     });
     const STEP_NAMES = Object.freeze({
       describe: 'Describe', candidates: 'Candidates',
-      build: 'Build', map: 'Import or draw', review: 'Confirm coastline',
+      build: 'Build', map: 'Import or draw', review: 'Coastline',
+      placement: 'On the planet', guides: 'Guide layers', details: "Your map's details",
     });
     // Why a step ahead of the work cannot be opened yet, on hover.
     const NOT_YET = Object.freeze({
@@ -81,6 +89,9 @@
       }),
       own: Object.freeze({
         review: 'Bring in a map first',
+        placement: 'Bring in a map first',
+        guides: 'Bring in a map first',
+        details: 'Bring in a map first',
         build: 'Confirm the coastline first',
       }),
     });
@@ -516,10 +527,43 @@
           if (back) button.textContent = `← ${STEP_NAMES[back]}`;
         }
         for (const button of doc.querySelectorAll?.(
-          '#create-foundry .create-stage-next[data-create-go]') || []) {
+          '#create-foundry .create-stage-next[data-create-go]:not([data-import-next])') || []) {
           const target = button.dataset.createGo;
           button.hidden = detour || !STEPS[family].includes(target) || !reachable.has(target);
         }
+        labelMapPages(family, current, reachable);
+      }
+
+      /* The map review's action bar, for the page on screen: Next names the
+         page after this one, shown on the coastline once it is confirmed and
+         on every later page but the last; on the last, the way to Build is
+         the brass button. The review draws itself again after each reading,
+         so this runs after it does too. */
+      function labelMapPages(family, current, reachable) {
+        const page = family === 'own' && !detour ? current : '';
+        const index = MAP_PAGES.indexOf(page);
+        const target = index >= 0 ? MAP_PAGES[index + 1] || '' : '';
+        const confirmed = reachable.has('build');
+        for (const next of doc.querySelectorAll?.('#create-foundry [data-import-next]') || []) {
+          next.hidden = !target || (page === 'review' && !confirmed);
+          if (target) {
+            next.dataset.createGo = target;
+            const label = `Next: ${STEP_NAMES[target]} →`;
+            if (next.textContent !== label) next.textContent = label;
+          }
+        }
+        const last = page === 'details';
+        for (const button of doc.querySelectorAll?.('#create-foundry [data-import-continue]') || []) {
+          button.classList.toggle('btn', last);
+          button.classList.toggle('btn-primary', last);
+          button.classList.toggle('text-btn', !last);
+        }
+      }
+
+      function relabelMapPages() {
+        const model = readModel();
+        const current = detour ? '' : views[model.family];
+        renderStageLinks(model.family, current, model.reachable);
       }
 
       function renderSteps() {
@@ -545,14 +589,13 @@
           wanted = null;
           detour = false;
         }
-        // A map arriving opens its review, and confirming its coastline
-        // opens Build: confirming is that step's answer. A reload that finds
-        // a confirmed map stays where it was left.
-        if (family === 'own' && model.progress !== lastProgress.own) {
-          if (model.progress === 'review') views.own = 'review';
-          else if (model.progress === 'build' && lastProgress.own === 'review') {
-            views.own = 'build';
-          }
+        // A map arriving opens its coastline. Confirming it opens the next
+        // page (coastlineConfirmed), not Build: the progress can step back
+        // and forth on its own while a confirmed map is read again, and a
+        // reload that finds a confirmed map stays where it was left.
+        if (family === 'own' && model.progress !== lastProgress.own
+            && model.progress === 'review' && lastProgress.own !== 'build') {
+          views.own = 'review';
         }
         lastProgress[family] = model.progress;
         if (family !== 'own') detour = false;
@@ -611,8 +654,15 @@
       }
 
       /* Focus lands on the step's first meaningful control when the stage
-         names one (data-create-autofocus), or on its heading. */
+         names one (data-create-autofocus), or on its heading. A page of the
+         map review is focused by its own title. */
       function focusStage(name) {
+        const page = name === 'candidates' && MAP_PAGES.includes(ownStep)
+          ? node('import-workshop')?.querySelector?.(`[data-import-page-title="${ownStep}"]`) : null;
+        if (page) {
+          page.focus?.({ preventScroll: true });
+          return;
+        }
         const stage = stageNamed(name);
         const wanted = [...(stage?.querySelectorAll?.('[data-create-autofocus]') || [])]
           .find(item => !item.closest?.('[hidden]') && !item.disabled);
@@ -688,8 +738,11 @@
 
       /* The stage that holds an element, opened -- for the guide, the tour
          and anything else that reveals a control by id. A stage ahead of the
-         work opens the furthest one that can be. */
-      function revealStageOf(target) {
+         work opens the furthest one that can be. Inside the map review the
+         page that holds it is opened; the review itself keeps the page on
+         screen, unless ``options.page`` asks for one (a new map opens on its
+         coastline). */
+      function revealStageOf(target, options = {}) {
         const stage = target?.closest?.('#create-foundry .create-stage');
         if (!stage) return false;
         const name = stage.dataset.createStage;
@@ -700,7 +753,13 @@
         // The doors and the review share a stage, so the one asked for is
         // the step: the review as soon as its map is reachable.
         if (name === 'candidates' && model.family === 'own') {
-          const step = target.closest?.('#import-workshop') ? 'review' : 'map';
+          const inReview = target.closest?.('#import-workshop');
+          const holder = inReview ? target.closest?.('[data-import-page]') : null;
+          const asked = MAP_PAGES.includes(options?.page) ? options.page : null;
+          const page = String(holder?.dataset?.importPage || '').split(' ')[0];
+          const step = !inReview ? 'map'
+            : asked || (MAP_PAGES.includes(page) ? page
+              : (MAP_PAGES.includes(views.own) ? views.own : 'review'));
           if (stage.hidden || views.own !== step) want(step, 'own');
           return true;
         }
@@ -769,7 +828,8 @@
           want('candidates');
         });
         listen(node('btn-create-seed-exit'), 'click', () => want('describe'));
-        // The review's way on, back at a coastline already confirmed.
+        // The review's way on to Build, from any page once the coastline is
+        // confirmed.
         listen(node('import-workshop'), 'click', event => {
           if (event.target?.closest?.('[data-import-continue]:not([disabled])')) {
             want('build', 'own');
@@ -862,7 +922,11 @@
           });
         }
         if (workshop && win.MutationObserver) {
-          workshopObserver = new win.MutationObserver(syncDoors);
+          workshopObserver = new win.MutationObserver(() => {
+            syncDoors();
+            // Drawn again after a reading: its Back and Next say where.
+            relabelMapPages();
+          });
           workshopObserver.observe(workshop, {
             attributes: true, attributeFilter: ['class', 'aria-busy'],
           });
@@ -872,6 +936,7 @@
 
       let benchWasOpen = false;
       let benchScrollPending = false;
+      let benchPage = null;
 
       function syncDoors() {
         if (!doors) return;
@@ -903,8 +968,18 @@
           next.classList.toggle('btn-ghost', !kept);
         }
         setStepStatus('map', kept ? 'Your map and its answers are kept' : '');
-        const bench = workshopOpen() && (ownStep === null || ownStep === 'review');
+        const bench = workshopOpen() && (ownStep === null || MAP_PAGES.includes(ownStep));
         tab()?.classList.toggle('create-bench-open', bench);
+        // On a phone the page scrolls: another page of the review starts at
+        // its own top, not wherever the last one was left.
+        if (bench && ownStep && benchPage && ownStep !== benchPage) {
+          const workshop = node('import-workshop');
+          const host = tab();
+          if (workshop && host && scrollerOf(stageNamed('candidates')) === host) {
+            workshop.scrollIntoView?.({ block: 'start' });
+          }
+        }
+        benchPage = bench ? ownStep : null;
         // A map has just arrived: once the review has finished drawing, it
         // starts at the top of whatever scrolls, so its confirmation is the
         // first thing in view.
@@ -966,6 +1041,15 @@
       /* A tour task naming either door opens the pair with that card
          claimed, rather than revealing a control inside a stage that the
          route does not show. */
+      /* The coastline was just confirmed on its page: on to the next one.
+         From anywhere else (a page that gave it again) the author stays. */
+      function coastlineConfirmed() {
+        const model = readModel();
+        if (model.family !== 'own' || detour || views.own !== 'review') return false;
+        want('placement', 'own');
+        return true;
+      }
+
       function claimCapabilityTask(task) {
         const kind = DOOR_ELEMENTS[task?.element];
         if (!kind || !doors) return false;
@@ -1371,6 +1455,7 @@
         openDoor,
         claimNextAction,
         claimCapabilityTask,
+        coastlineConfirmed,
         go,
         revealStageOf,
         setStepStatus,
@@ -1387,7 +1472,7 @@
       return controller;
     }
 
-    return { create, SEGMENTS, SECTION_KEY, BRIEF_SECTIONS, STEP_KEY, STEPS, DOOR_ELEMENTS };
+    return { create, SEGMENTS, SECTION_KEY, BRIEF_SECTIONS, STEP_KEY, STEPS, MAP_PAGES, DOOR_ELEMENTS };
   }));
 
 if (typeof document !== 'undefined') {

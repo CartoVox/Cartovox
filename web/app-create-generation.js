@@ -152,6 +152,9 @@
           requestTextInput: actions.requestTextInput,
           clearTerrainImport: actions.clearTerrainImport,
           reviewImportMap: () => services.importWorkshopDomain.reviewMap(),
+          // A reading still on its way (a placement or a guide just changed)
+          // is waited for, so a build never races it.
+          importSettled: () => services.importWorkshopDomain.whenSettled?.(),
           loadArchive: actions.loadArchive,
           loadWorldIntoStudio: actions.loadWorldIntoStudio,
           prepareWorld: () => services.workspaceAssets.ensure('world'),
