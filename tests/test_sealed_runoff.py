@@ -214,3 +214,49 @@ def test_conditional_schema_and_legacy_unmarked_forcing_retain_old_exclusion():
     legacy = prepare_hydrology_storage_cycle(geometry, hyd)
     assert not legacy.steps[0]['runoff_m3'].any()
     np.testing.assert_array_equal(current.steps[0]['rain_m'], legacy.steps[0]['rain_m'])
+
+
+def lakeshore_town(town):
+    """A spilling bowl lake; ``town`` picks built cells from the plain lake."""
+    cfg = replace(CONFIG, width=24, height=12, radius_km=200., erosion_passes=0,
+                  lake_evaporation_scale=0., lake_seepage_mm_yr=0.)
+    grid = Grid(cfg.width, cfg.height, cfg.radius_km)
+    yy, xx = np.mgrid[0:12, 0:24]
+    z = np.minimum(20. + 30. * np.hypot(yy - 6, xx - 12), 200.) + xx * .5
+    z[:, 0] = -10.
+    z[6, 1:8] = 150. - (8 - np.arange(1, 8)) * 10.
+    land = z > 0
+
+    def run(mask):
+        return Hydrology(grid, cfg, z.copy(), land, np.full(z.shape, 800.),
+                         np.full(z.shape, 15.), sealed=mask).run()
+    plain = run(None)
+    return plain, run(town(plain.lake))
+
+
+def test_a_town_on_a_lakeshore_keeps_the_lake_and_the_covered_cells_are_lake():
+    from tests.test_scientific_validation import _valid_legacy_fields
+    from world.scientific_validation import validate_archive_fields
+
+    def edge(lake):
+        row, col = np.argwhere(lake)[np.argmax(np.argwhere(lake)[:, 1])]
+        mask = np.zeros(lake.shape, dtype=bool)
+        mask[row, col:col + 2] = True   # one lake cell and its dry neighbour
+        return mask
+    plain, town = lakeshore_town(edge)
+    assert plain.lake.sum() > 40
+    np.testing.assert_array_equal(town.lake, plain.lake)
+    assert town.lake_routing['authored_dry_hollows'] == []
+    assert town.sealed.sum() == 1 and not (town.sealed & town.water).any()
+    fields = town.export_fields()
+    assert fields['sealed_runoff_mask'].sum() == 1
+    archive = _valid_legacy_fields(town.land.shape) | fields | dict(land=town.land, elevation=town.elev)
+    assert validate_archive_fields(archive)['passed']
+    assert audit(town).status == 'pass'
+
+
+def test_a_town_built_over_most_of_a_hollow_keeps_it_dry():
+    plain, town = lakeshore_town(lambda lake: np.roll(lake, 1, axis=1) | lake)
+    assert plain.lake.any() and not town.water.any()
+    assert town.lake_routing['authored_dry_hollows'][0]['reason'] == 'sealed ground'
+    assert audit(town).status == 'pass'

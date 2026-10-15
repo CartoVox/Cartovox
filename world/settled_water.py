@@ -41,16 +41,31 @@ def _constraint_masks(hydrology, shape):
     return anchors.ravel(), authored.ravel(), sealed.ravel()
 
 
+def _built_hollow(pool, sealed, areas):
+    """Whether at least half of this pool's water would stand on built ground.
+
+    That is a hollow in the town, which drains. A lake the town only reaches
+    the edge of keeps its water; ``settle`` gives the built cells it covers
+    to the lake.
+    """
+    cells = np.concatenate((pool.cells, pool.shoreline_cells))
+    wet = areas[cells] * np.r_[np.ones(pool.cells.size),
+                               np.full(pool.shoreline_cells.size, pool.shoreline_fraction)]
+    total = float(wet.sum())
+    return total > 0. and 2. * float(wet[sealed[cells]].sum()) >= total
+
+
 def solve_with_author_constraints(hydrology, geometry, forcing):
     """Equilibrium where authored dry ground or removed lakes hold no water.
 
     Like the model 1 veto replay, a hollow whose standing water would cover a
-    removal anchor or authored land is kept dry and the solve repeats until no
-    new hollow is hit. Its water passes over its saddle instead.
+    removal anchor or authored land, or would stand mostly on built ground, is
+    kept dry and the solve repeats until no new hollow is hit. Its water
+    passes over its saddle instead.
     """
     from .lake_equilibrium import solve_equilibrium
     anchors, authored, sealed = _constraint_masks(hydrology, geometry.land.shape)
-    constrained = anchors | authored | sealed
+    constrained = anchors | authored
     pass_through: set[int] = set()
     counts = dict(getattr(hydrology, "lake_exclusion_counts", {}) or {})
     reasons: dict[int, str] = {}
@@ -62,8 +77,7 @@ def solve_with_author_constraints(hydrology, geometry, forcing):
             if pool.pass_through:
                 continue
             covered = pool.cells[constrained[pool.cells]]
-            sealed_shore = pool.shoreline_cells[sealed[pool.shoreline_cells]] if pool.shoreline_fraction > 0. else []
-            if not covered.size and not len(sealed_shore):
+            if not covered.size and not (sealed.any() and _built_hollow(pool, sealed, geometry.areas)):
                 continue
             hits.add(pool.node)
             removed = pool.cells[anchors[pool.cells]]
@@ -637,6 +651,13 @@ def settle(hydrology):
                    "pass water on without standing water. No lake ice, returned seepage or backwater."),
     }
     if getattr(hydrology, 'sealed_runoff_schema', None) == 1:
+        # Built cells under a lake the town only reaches the edge of are lake,
+        # not streets: they leave the drain ledger.
+        hydrology.sealed = np.asarray(hydrology.sealed, dtype=bool) & ~hydrology.water
+        hydrology.sealed_glacier_melt_mm_yr = np.where(hydrology.sealed, hydrology.sealed_glacier_melt_mm_yr, 0.)
+        if not hydrology.sealed.any():
+            hydrology.sealed_runoff_schema = None
+    if getattr(hydrology, 'sealed_runoff_schema', None) == 1:
         mask = np.asarray(hydrology.sealed, dtype=bool)
         volume = np.asarray(g.cell_area_km2, dtype=float) * 1000.
         hydrology.lake_routing['sealed_runoff'] = {
@@ -648,8 +669,9 @@ def settle(hydrology):
             'scope': ('Prompt-drain upper-bound convention, not calibrated urban evaporation: sealed land has '
                       'zero infiltration, recharge, vegetation interception and terrestrial ET; '
                       'liquid rain, shared degree-day snowmelt and existing glacier melt enter drains once. '
-                      'Drains follow existing actual-ground split routing; sealed hollows pass their water '
-                      'over native spill paths without standing water. Channels remain suppressed as culverts. '
+                      'Drains follow existing actual-ground split routing; hollows mostly under built ground pass their water '
+                      'over native spill paths without standing water; built cells under any other lake are lake and leave this ledger. '
+                      'Channels remain suppressed as culverts. '
                       'Existing glacier melt is a prescribed flux, not a finite glacier-stock balance. '
                       'No engineered sewer capacity, flooding forecast or river rerouting around built ground.'),
         }
