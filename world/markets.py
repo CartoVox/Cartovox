@@ -1706,14 +1706,20 @@ def present_prices(rows: List[Dict[str, Any]], currency: Any) -> None:
                     "status": "author_calibrated_suggestion", "limits": CURRENCY_LIMITS}
 
 
+def _amount(value: float) -> str:
+    """A price as prose writes it: grouped, never in exponent form
+    (2,555,000 copper pennies, not 2.555e+06), to the six places it is kept."""
+    return f"{value:,.6f}".rstrip("0").rstrip(".")
+
+
 def price_line(good: str, price: Mapping[str, Any]) -> str:
     suggestion = price.get("suggested_currency") or {}
     if suggestion:
         amount = suggestion.get("amount")
-        quote = f"{amount:g} {suggestion['name']}" if amount is not None else ("unpriced (no recorded route)" if price.get("price") is None else "unpriced (author must define a lot)")
+        quote = f"{_amount(amount)} {suggestion['name']}" if amount is not None else ("unpriced (no recorded route)" if price.get("price") is None else "unpriced (author must define a lot)")
         return f"{label(good)}: {quote} per {suggestion['basis']}"
     amount = price.get("price")
-    return f"{label(good)}: {amount:g} relative index ({price.get('word', 'unknown')})" if amount is not None else f"{label(good)}: unpriced (no recorded route)"
+    return f"{label(good)}: {_amount(amount)} relative index ({price.get('word', 'unknown')})" if amount is not None else f"{label(good)}: unpriced (no recorded route)"
 
 
 def clean_overrides(value: Any) -> Dict[str, Any]:

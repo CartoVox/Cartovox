@@ -131,3 +131,13 @@ def test_compendium_currency_is_safe_literal_text():
     assert '&lt;Market&gt;' in text
     assert '2 &lt;coin&gt; per &lt;1 sack&gt;' in text
     assert '<coin>' not in text
+
+
+def test_price_lines_print_plain_grouped_amounts():
+    """Large suggested prices read as numbers, not in exponent form."""
+    quote = lambda amount: {'price': 2.555, 'word': 'dear', 'suggested_currency': {
+        'amount': amount, 'name': 'copper pennies', 'basis': '1 kg'}}
+    assert markets.price_line('grain', quote(2555000.0)).endswith(': 2,555,000 copper pennies per 1 kg')
+    assert markets.price_line('grain', quote(0.125)).endswith(': 0.125 copper pennies per 1 kg')
+    assert markets.price_line('grain', quote(12345.678901)).endswith(': 12,345.678901 copper pennies per 1 kg')
+    assert ': 1,250,000 relative index (dear)' in markets.price_line('grain', {'price': 1250000.0, 'word': 'dear'})
