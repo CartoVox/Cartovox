@@ -108,6 +108,28 @@ described, such as a city and its walls.
 
 ## Imported and drawn worlds
 
+- **Bringing in your own map now takes one page per decision.** The single
+  "Confirm coastline" page is now four steps: Coastline, On the planet,
+  Guide layers and Details, each saying what it decides and what happens
+  next; nothing is simulated until Build. Confirming the coastline opens the
+  next page, and Build opens from any later page. Placing the map or adding
+  guides keeps the confirmation; a change that re-reads land and sea says
+  so and confirms again in one click. Every control from the old page is
+  still there.
+- **See that a guide layer arrived and how it was read.** Each guide has its
+  own card: "Reading…" while it loads, then the file, its size and pixels,
+  what it was read as, the classes or zones found with their shares, any
+  proportion warning and a picture of the reading, or why it cannot be used.
+  The step bar counts the guides you added. Before, the upload status was
+  written where the page could not show it.
+- **Add a Köppen climate map, and know beforehand how it will be read.**
+  Every pixel is matched to the standard Köppen–Geiger palette (Beck et al.
+  2018) instead of being guessed by hue. Each zone sets what grows there and
+  leans warmth and rainfall toward that zone; colours that match no zone are
+  reported and left to the simulation. It does not set monthly temperatures
+  or the season rain falls in. The page explains every guide's rules before
+  upload, and the Köppen and biome colour keys download as a picture or a
+  GIMP/Krita palette.
 - **More map projections import.** Shapefiles, GeoJSON and GeoTIFFs in these
   systems are turned back into longitude and latitude and land where they
   belong:
