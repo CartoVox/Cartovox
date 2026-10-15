@@ -22,6 +22,59 @@ _PENDING: dict[str, bool] = {}
 _WATCHED = ("world_data.npz", "world_summary.json", "world_lore.json", "lore_overrides.json",
             provinces.FILE, provinces.RASTER, divisions.FILE, divisions.RASTER)
 
+#: Roots whose political data has already been computed and could not be
+#: written. A read-only world is read, not retried: the second attempt would
+#: recompute exactly what the first one did.
+_UNWRITABLE: set[str] = set()
+
+
+def _writable(root: str) -> bool:
+    """Whether this world's folder currently accepts writes."""
+    return root not in _UNWRITABLE
+
+
+def _keep(root: str, write) -> bool:
+    """Persist optional data; a folder that refuses is read, not failed.
+
+    The geometry a build computes in memory is the answer a reader asked for.
+    Writing it beside the world is a cache of that answer, so a read-only
+    library, a full disk or a denied permission costs the cache and never the
+    read. Once a root refuses, the rest of its writes are skipped rather than
+    attempted one file at a time.
+    """
+    if not _writable(root):
+        return False
+    try:
+        write()
+    except OSError as exc:
+        _UNWRITABLE.add(root)
+        print(f"[divisions] {os.path.basename(root)}: computed data is in use "
+              f"but could not be saved beside the world ({exc}); this world is "
+              f"being read, not written.", flush=True)
+        return False
+    return True
+
+
+def _divide(root: str, division, *args):
+    """Divide a world whose geometry is missing, keeping what it computes.
+
+    `provinces.geometry_for` and `divisions.geometry_for` compute the geometry
+    in memory and then write it beside the world. On a folder that refuses
+    writes the write raises; the geometry the reader asked for has already been
+    computed, so it is returned anyway and the folder is remembered as
+    unwritable rather than attempted again file by file.
+    """
+    if not _writable(root):
+        return None
+    try:
+        return division(*args)
+    except OSError as exc:
+        _UNWRITABLE.add(root)
+        print(f"[divisions] {os.path.basename(root)}: divisions are in use but "
+              f"could not be saved beside the world ({exc}); this world is "
+              f"being read, not written.", flush=True)
+        return None
+
 
 def ensure_saved(world_dir: str, *, prepare: bool = True) -> None:
     """Fill missing political data once; reuse existing generated divisions.
@@ -101,12 +154,12 @@ def _divide_missing(root: str) -> None:
     except (EOFError, OSError, KeyError, TypeError, ValueError, zipfile.BadZipFile):
         return
     if not first_saved:
-        first = provinces.geometry_for(root, lore, settings)
+        first = _divide(root, provinces.geometry_for, root, lore, settings)
     if not first:
         _ATTEMPTED[root] = input_stamp(root, _WATCHED)
         return
     if not deeper_saved or not first_saved:
-        divisions.geometry_for(root, settings, first)
+        _divide(root, divisions.geometry_for, root, settings, first)
     _PENDING[root] = not first_saved
 
 
@@ -129,15 +182,17 @@ def _extend_documents(root: str, replace: bool) -> None:
         from .manifest import atomic_write_json
         lore["provinces"] = copy.deepcopy(first.get("provinces") or [])
         provinces.apply(lore, settings, summary.get("names") or {})
-        atomic_write_json(os.path.join(root, "world_lore.json"), lore)
-        if isinstance(summary.get("lore"), dict):
+        wrote_lore = _keep(root, lambda: atomic_write_json(
+            os.path.join(root, "world_lore.json"), lore))
+        if wrote_lore and isinstance(summary.get("lore"), dict):
             summary["lore"]["provinces"] = copy.deepcopy(lore["provinces"])
-            atomic_write_json(os.path.join(root, "world_summary.json"), summary)
+            _keep(root, lambda: atomic_write_json(
+                os.path.join(root, "world_summary.json"), summary))
     # Saved readers and exported political pages use these same divisions.
     from .codex import build_codex_vault
     from .handbook import build_handbooks
-    build_codex_vault(root, lore, summary)
-    build_handbooks(root, lore, summary)
+    _keep(root, lambda: build_codex_vault(root, lore, summary))
+    _keep(root, lambda: build_handbooks(root, lore, summary))
     _ATTEMPTED[root] = input_stamp(root, _WATCHED)
 
 
