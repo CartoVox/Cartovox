@@ -202,6 +202,18 @@ print(json.dumps({key: Language(key, 123).compose(np.random.default_rng(7), 'cit
     assert actual == tongues.flavours_from_text(text) == {"malay": 2, "tagalog": 1, "thai": 1, "playful": 1, "eldritch": 1}
 
 
+def test_new_style_words_in_a_saved_tongues_notes_keep_its_names():
+    """A tongue saved without flavours reads them from its notes on every
+    rebuild; the new style words must not change what it already was."""
+    for notes in ("An eldritch, guttural tongue of the drowned priests", "Thai-inspired, playful and Malay"):
+        raw = {"id": "deep", "name": "Deep Speech", "notes": notes}
+        assert tongues.normalise_tongue(raw)["flavours"] == {}
+    mixed = {"id": "mixed", "name": "Mixed", "notes": "Eldritch, Norse and Latin"}
+    assert tongues.normalise_tongue(mixed)["flavours"] == {"norse": 2.0, "latin": 1.0}
+    chosen = {"id": "chosen", "name": "Chosen", "notes": "Eldritch", "flavours": {"eldritch": 2}}
+    assert tongues.normalise_tongue(chosen)["flavours"] == {"eldritch": 2.0}
+
+
 def test_actual_tongue_controller_shows_new_choices_and_invented_preview_provenance():
     tongue = {"id": "new-style", "name": "New style", "flavours": {"malay": 2}}
     payload = {"flavours": tongues.flavour_catalog(), "aliases": tongues.FLAVOUR_ALIASES}

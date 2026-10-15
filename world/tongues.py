@@ -687,6 +687,14 @@ FLAVOUR_ALIASES = {
     "eldritch": "eldritch", "cthulhu": "eldritch", "cthulhu-like": "eldritch",
 }
 
+#: Words for the styles added in Delta V9. They name a flavour an author
+#: picks (typing them on a tongue card sets its chips), but a saved tongue
+#: without flavours never has them read out of its notes: one whose notes say
+#: "an eldritch, guttural tongue" keeps the names it already had.
+CHOSEN_ONLY_ALIASES = frozenset((
+    "malay", "malay-inspired", "filipino", "tagalog", "tagalog-inspired", "thai", "thai-inspired",
+    "playful", "simlish", "simlish-like", "eldritch", "cthulhu", "cthulhu-like"))
+
 _VOWEL = "aeiouy"
 
 
@@ -709,14 +717,17 @@ def is_tongue_key(key: Any) -> bool:
     return str(key or "").startswith(KEY_PREFIX)
 
 
-def flavours_from_text(text: Any) -> Dict[str, float]:
+def flavours_from_text(text: Any, *, saved: bool = False) -> Dict[str, float]:
     """Read a theme sentence for the flavours it names, in the order named.
 
-    "French/Russian/Latin" gives all three; the first named leads.
+    "French/Russian/Latin" gives all three; the first named leads. ``saved``
+    reads a saved tongue's notes, which leave out ``CHOSEN_ONLY_ALIASES``.
     """
     lowered = " " + re.sub(r"[^a-z\s\-]+", " ", str(text or "").lower()) + " "
     positions: Dict[str, int] = {}
     for alias, flavour in sorted(FLAVOUR_ALIASES.items(), key=lambda kv: -len(kv[0])):
+        if saved and alias in CHOSEN_ONLY_ALIASES:
+            continue
         match = re.search(r"\b" + re.escape(alias) + r"\b", lowered)
         if match and (flavour not in positions or match.start() < positions[flavour]):
             positions[flavour] = match.start()
@@ -755,7 +766,7 @@ def normalise_tongue(raw: Any) -> Optional[Dict[str, Any]]:
         if weight > 0:
             flavours[flavour] = float(min(MAX_WEIGHT, weight))
     if not flavours:
-        flavours = flavours_from_text(raw.get("notes"))
+        flavours = flavours_from_text(raw.get("notes"), saved=True)
     samples: List[str] = []
     raw_samples = raw.get("samples")
     if isinstance(raw_samples, str):
