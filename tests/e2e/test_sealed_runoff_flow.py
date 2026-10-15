@@ -11,6 +11,8 @@ from types import ModuleType
 import numpy as np
 import pytest
 
+from world.build_stamp import GENERATOR_EPOCH
+
 pytestmark = pytest.mark.e2e
 
 
@@ -106,7 +108,7 @@ def test_existing_built_region_reopens_unchanged_and_explicit_update_accounts_ra
         view.click()
     _wait_for_world_open(page)
     config_after = json.loads((world / 'world_config.json').read_text())
-    assert config_after['made_with']['generator_epoch'] == 14
+    assert config_after['made_with']['generator_epoch'] == GENERATOR_EPOCH
     with np.load(world / 'world_data.npz') as current:
         assert int(current['sealed_runoff_schema']) == 1
         mask = current['sealed_runoff_mask']

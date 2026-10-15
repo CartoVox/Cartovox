@@ -561,6 +561,11 @@ walls.
   runs all year, or of a fresh lake, as the Agricultural calendar already
   did. These are places the crops could grow, not yields.
 
+- **Rivers pass under built-up ground in culverts,** and a town's drains
+  have a capacity: a town's page says when its drains overflow and in which
+  seasons, and a river's page says where it runs under the streets. A tenth
+  of the rain on built ground is lost to evaporation and leaking pipes
+  before it reaches the drains.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½
