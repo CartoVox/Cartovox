@@ -573,6 +573,15 @@ walls.
   are drawn as land. Rebuilding may turn small enclosed seas into lakes or
   dry hollows and change nearby coasts; a narrow strait to the ocean still
   carries the ocean's tide.
+- **Fixed: small inland waters had ocean tides of several metres.** Water
+  the world ocean cannot reach, smaller than an inland sea (90,000 km²), is
+  now a lake: the lake model fills it fresh, salts it or leaves it dry from
+  its own water, and it has no tide. Ponds painted on imported or drawn
+  maps count too. Enclosed inland seas tide on their own, a few centimetres
+  to under a metre, and lake hollows below sea level keep their depth and
+  are drawn as land. Rebuilding may turn small enclosed seas into lakes or
+  dry hollows and change nearby coasts; a narrow strait to the ocean still
+  carries the ocean's tide.
 - **Tilt a planet past 90°, as far over as Uranus or Venus.** Axial tilt
   now runs from 0° to 180°. Past 90° the planet lies turned over and spins
   against its orbit: a 97° world has the seasons of an 83° tilt, with every
