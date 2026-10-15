@@ -780,9 +780,31 @@ def apply_realm_removals(
         else:
             place["no_seat"] = True
             place["realm_removed"] = True
+        # A merge (world/nations.py) carries the ground the realm held: no
+        # other place on it raises a flag in its stead, or the self-sizing
+        # flood seats the next town there and the merged realm comes back
+        # under its old name. The places stay, as towns of the realm that
+        # took the ground.
+        absorbed = 0
+        if isinstance(operation.get("footprint"), Mapping):
+            from .terrain_footprint import decode_mask
+            try:
+                held = decode_mask(operation["footprint"], (grid.h, grid.w))
+            except ValueError:
+                held = None
+            for other_group in ("secondary", "towns") if held is not None else ():
+                for other in getattr(civilization, other_group, None) or []:
+                    try:
+                        inside = bool(held[int(other["row"]), int(other["col"])])
+                    except (KeyError, TypeError, ValueError, IndexError):
+                        continue
+                    if inside and not other.get("no_seat"):
+                        other["no_seat"] = True
+                        absorbed += 1
         changed = True
         reports.append(_result(operation, "applied", 1, action="remove",
-                               stepped_down=group))
+                               stepped_down=group,
+                               **({"merged_places": absorbed} if absorbed else {})))
     if changed and hasattr(civilization, "_mark_ports"):
         civilization._mark_ports()
     return reports

@@ -196,8 +196,10 @@ def author_colours(world_dir: str, *, lore: Optional[Mapping[str, Any]] = None,
             chosen[str(key)] = colour
     if not chosen:
         return out
-    needs_names = any(not re.fullmatch(r"(realm_|C)\d+", key) for key in chosen)
-    if needs_names and lore is None:
+    # A lore id is read through its realm's provenance (an older world's ids
+    # are not all 1-based) and a name through the lore; only ``C<n>`` is plain.
+    needs_lore = any(not re.fullmatch(r"C\d+", key) for key in chosen)
+    if needs_lore and lore is None:
         lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
     for key, colour in chosen.items():
         value = realm_value_of(key, lore)
@@ -769,8 +771,12 @@ def stage_operation(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
         assign = _assign_record(listing, into, geometry,
                                 label=f"Merge {nation['name']} into {into['name']}",
                                 changed=int(held.sum()))
+        # The removal carries the same ground, so no town on it is seated as
+        # a new realm in the merged one's place (feature_edits.apply_realm_removals).
+        removed = dict(removal(nation), footprint=geometry["footprint"],
+                       merged_into=into["key"])
         return {"active_revision": revision,
-                "operations": [removal(nation), assign],
+                "operations": [removed, assign],
                 "summary": {"action": "merge", "changed_cells": int(held.sum()),
                             "statement": (
                                 f"{nation['name']} is no longer founded and {into['name']} "

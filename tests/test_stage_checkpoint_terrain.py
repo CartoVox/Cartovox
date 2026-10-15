@@ -24,6 +24,9 @@ from world.config import CONFIG, PlanetConfig
 
 from tests.test_stage_checkpoint import _differences
 
+#: Fields the ground decides; a rebuild of the peoples leaves them alone.
+GROUND = ("elevation", "temp_annual", "precip_annual", "biome_id", "land")
+
 
 # ---------------------------------------------------------------------------
 # The key: exactly the peoples are left out
@@ -282,6 +285,51 @@ def test_a_removed_realm_is_never_founded_and_matches_a_full_rebuild(library):
         realm = data["realm"]
     assert realm[seat["row"], seat["col"]] < 0 or realm[seat["row"], seat["col"]] != 1 or \
         len(after["cradles"]) < len(summary["cradles"])
+
+
+def test_painted_ground_and_a_merge_start_at_the_peoples_and_match_a_full_rebuild(library):
+    """The Nations panel's edits (world/nations.py) are the peoples' alone:
+    the rebuild keeps the ground, draws what a full one draws, and the
+    painted cells belong to the nation they were painted for."""
+    from world.nations import nation_rows, stage_operation
+    first = str(library.first)
+    rows = [row for row in nation_rows(first)["nations"]
+            if row["cells"] and row["capital"]["lat"] is not None]
+    rows.sort(key=lambda row: -row["cells"])
+    giver, taker, merged = rows[0], rows[1], rows[-1]
+    with np.load(library.first / "world_data.npz") as data:
+        realm, land = data["realm"], data["land"].astype(bool)
+        ground = {name: data[name].copy() for name in GROUND}
+    height, width = realm.shape
+    seat = (int((90 - giver["capital"]["lat"]) / 180 * height),
+            int((giver["capital"]["lon"] + 180) % 360 / 360 * width))
+    cells = np.argwhere(land & (realm == giver["value"]))
+    far = cells[np.argmax(np.abs(cells - np.array(seat)).sum(axis=1))]
+    lat = 90 - (far[0] + 0.5) * 180 / height
+    lon = -180 + (far[1] + 0.5) * 360 / width
+    painted = stage_operation(first, {"action": "assign", "target": taker["value"],
+                                      "fill": "line", "radius_km": 400,
+                                      "path": [{"lat": lat, "lon": lon}]})
+    assert painted["summary"]["changed_cells"] > 0
+    merge = stage_operation(first, {"action": "merge", "nation": merged["value"],
+                                    "into": taker["value"]})
+    edits = {"feature_removals": [dict(row, id=f"edit_nations_probe{index:02d}")
+                                  for index, row in enumerate(
+                                      painted["operations"] + merge["operations"])]}
+    resumed = _pair(library, "painted", edits=edits)
+    after = json.loads((resumed / "world_summary.json").read_text())
+    report = [row for row in after["feature_edits"]["settlement"]
+              if row.get("feature_type") == "realm"]
+    assert sorted(row["status"] for row in report) == ["applied"] * 3
+    with np.load(resumed / "world_data.npz") as data:
+        rebuilt = data["realm"]
+        for name, values in ground.items():
+            assert np.array_equal(data[name], values), name
+    # The taker is found again by its capital, whatever number it now has.
+    names = after["names"]["realms"]
+    value = next(int(key[1:]) - 1 for key, name in names.items() if name == taker["name"])
+    assert rebuilt[far[0], far[1]] == value
+    assert merged["name"] not in names.values()
 
 
 def test_a_sculpted_capital_is_the_only_hearth_when_only_my_places_are_kept(library):

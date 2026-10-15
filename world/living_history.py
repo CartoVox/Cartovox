@@ -177,8 +177,10 @@ def _write_outputs(world_dir: str, engine: Engine, ground, params: RunParams, ke
     realms = []
     # A world realm is the colour it is on every map, the author's where
     # chosen (world/nations.py); a realm the run founds takes its own number.
-    from .nations import author_colours, realm_value_of
+    from .nations import author_colours
     author = author_colours(world_dir)
+    # The engine's first realms are the world's, in the ground's order.
+    world_values = [int(row["value"]) for row in ground.realms]
     for index, realm in enumerate(engine.realms):
         first = next(((year, cap) for year, r, cap in engine.capitals if r == index), None)
         capital = first[1] if first else realm["capital"]
@@ -188,7 +190,8 @@ def _write_outputs(world_dir: str, engine: Engine, ground, params: RunParams, ke
                                          else engine.params.start_year)
         seat = (engine.seat_town_at(capital, began)
                 if capital is not None and capital >= 0 else None)
-        value = realm_value_of(realm["id"]) if realm.get("origin") == "world" else None
+        value = (world_values[index] if realm.get("origin") == "world"
+                 and index < len(world_values) else None)
         realms.append({
             "index": index, "id": realm["id"], "name": realm["name"],
             "colour": realm_colour(index if value is None else value, author),
