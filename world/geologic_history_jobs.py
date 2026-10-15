@@ -5,8 +5,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 import os
 import shutil
+import threading
 import time
 from typing import Any
+import uuid
 
 from .geologic_history import GeologicCycle, save_history
 from .jobs import GenerationCancelled, JobLaunch, LIGHT_MEMORY, REGISTRY, checkpoint_path
@@ -14,6 +16,24 @@ from .manifest import atomic_write_json, read_json
 
 KIND = "geologic_history"
 JOBS_DIRNAME = ".geologic-history-jobs"
+HEARTBEAT_FILENAME = "heartbeat"
+#: A running cycle touches its heartbeat this often, from a thread of its
+#: own, so a long silent step still beats.
+HEARTBEAT_SECONDS = 2.0
+#: A run another server owns whose heartbeat is older than this has
+#: stopped, whatever process now holds its old PID.
+STALE_AFTER_SECONDS = 20.0
+#: How long a finished run's request and checkpoint stay for a page that
+#: reconnects to hear how it ended.
+FINISHED_RETENTION_SECONDS = 24 * 3600.0
+#: This server process. A PID can be reused by any later process, and a
+#: process of another user answers PermissionError, so the PID alone never
+#: proves a run is still going.
+SERVER_TOKEN = uuid.uuid4().hex
+_UNAVAILABLE_STEP = "Saved geological job unavailable"
+#: Launching and reading an unregistered run do not interleave: a run
+#: between making its folder and joining the registry is not a dead one.
+_LOCK = threading.RLock()
 
 
 def job_dir(worlds_root: str, history_id: str) -> str:
@@ -35,11 +55,28 @@ class HistorySpec:
     tectonic_tempo: str = "measured"
 
 
+def _beat(directory: str) -> None:
+    path = os.path.join(directory, HEARTBEAT_FILENAME)
+    try:
+        with open(path, "a"):
+            pass
+        os.utime(path, None)
+    except OSError:
+        pass
+
+
+def _heartbeat(directory: str, stop: threading.Event) -> None:
+    while not stop.wait(HEARTBEAT_SECONDS):
+        _beat(directory)
+
+
 def run_history(handle, spec: HistorySpec) -> None:
     from studio_routes.geologic_history import history_dir
     directory = job_dir(spec.worlds_root, spec.history_id)
     staging = os.path.join(directory, "output")
     final = history_dir(spec.worlds_root, spec.history_id)
+    stop = threading.Event()
+    threading.Thread(target=_heartbeat, args=(directory, stop), daemon=True).start()
     try:
         handle.cancel()
         os.makedirs(staging, exist_ok=False)
@@ -82,15 +119,24 @@ def run_history(handle, spec: HistorySpec) -> None:
     except Exception as exc:
         shutil.rmtree(staging, ignore_errors=True)
         handle.fail(exc, f"Geological history failed: {exc}")
+    finally:
+        stop.set()
 
 
 def launch_history(spec: HistorySpec):
+    with _LOCK:
+        sweep_jobs(spec.worlds_root)
+        return _launch(spec)
+
+
+def _launch(spec: HistorySpec):
     directory = job_dir(spec.worlds_root, spec.history_id)
     os.makedirs(directory, exist_ok=False)
     atomic_write_json(os.path.join(directory, "request.json"), {
         "history_id": spec.history_id, "kind": KIND, "owner_pid": os.getpid(),
-        "created_at": time.time(), "config": vars(spec.cfg),
+        "owner_token": SERVER_TOKEN, "created_at": time.time(), "config": vars(spec.cfg),
         "controls": {"tectonic_tempo": spec.tectonic_tempo}})
+    _beat(directory)
     body, status = REGISTRY.launch(JobLaunch(
         world_id=spec.history_id, seed=spec.cfg.seed, preset="Deep Time",
         first_line="[deep-time] Geological cycle queued", first_step="Preparing the geological cycle",
@@ -113,13 +159,76 @@ def _registered(worlds_root, history_id):
                     and os.path.realpath(checkpoint.world_dir or "") == os.path.realpath(directory))
 
 
+def _owner_running(directory: str, request: Mapping[str, Any], pid: int) -> bool:
+    """Whether the server that started an unregistered run is still running it.
+
+    This server, by token or by PID, is not: it would have it registered.
+    Another server is while the run's heartbeat is fresh. Where the OS can
+    say safely that the PID is gone (POSIX), that settles it sooner.
+    """
+    if request.get("owner_token") == SERVER_TOKEN or pid == os.getpid():
+        return False
+    if os.name == "posix":
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except OSError:
+            pass
+    try:
+        beat = os.path.getmtime(os.path.join(directory, HEARTBEAT_FILENAME))
+    except OSError:
+        return False
+    return time.time() - beat < STALE_AFTER_SECONDS
+
+
+def sweep_jobs(worlds_root: str) -> None:
+    """Clear what interrupted and finished runs left in the jobs folder.
+
+    Reading a run settles one whose server stopped (its staging goes and it
+    reads failed). A finished run's folder goes once a day has passed.
+    Runs of a live server and runs whose evidence is unreadable are kept.
+    """
+    root = os.path.join(worlds_root, JOBS_DIRNAME)
+    try:
+        names = sorted(os.listdir(root))
+    except OSError:
+        return
+    with _LOCK:
+        for name in names:
+            try:
+                directory = job_dir(worlds_root, name)
+                if _registered(worlds_root, name):
+                    continue
+                status = history_job_status(worlds_root, name)
+            except (ValueError, OSError):
+                continue
+            if (status.get("status") not in ("completed", "failed", "cancelled")
+                    or status.get("current_step") == _UNAVAILABLE_STEP):
+                continue
+            # A stopped run's staging is never published.
+            shutil.rmtree(os.path.join(directory, "output"), ignore_errors=True)
+            try:
+                ended = max(os.path.getmtime(os.path.join(directory, entry))
+                            for entry in os.listdir(directory))
+            except (OSError, ValueError):
+                continue
+            if time.time() - ended > FINISHED_RETENTION_SECONDS:
+                shutil.rmtree(directory, ignore_errors=True)
+
+
 def history_job_status(worlds_root: str, history_id: str) -> dict:
+    with _LOCK:
+        return _job_status(worlds_root, history_id)
+
+
+def _job_status(worlds_root: str, history_id: str) -> dict:
     directory = job_dir(worlds_root, history_id)
     def unavailable(evidence):
         # Unreadable ownership or publication evidence is not permission to
         # remove files. Make reconnect terminal while preserving all outputs.
         return {"status": "failed", "progress": 0, "cancellable": False,
-                "history_id": history_id, "current_step": "Saved geological job unavailable",
+                "history_id": history_id, "current_step": _UNAVAILABLE_STEP,
                 "error": f"{evidence} is unreadable or unavailable. Outputs were preserved; start a new cycle."}
 
     if _registered(worlds_root, history_id):
@@ -165,16 +274,9 @@ def history_job_status(worlds_root: str, history_id: str) -> dict:
         pid = request.get("owner_pid")
         if type(pid) is not int or pid <= 0:
             return unavailable("Saved geological job owner")
-        if pid != os.getpid():
-            try:
-                os.kill(pid, 0)
-            except ProcessLookupError:
-                pass
-            except PermissionError:
-                return {"status": "running", "cancellable": False, "current_step": "Run belongs to another local server"}
-            else:
-                return {"status": status or "running", "cancellable": False,
-                        "current_step": "Run belongs to another local server", "progress": saved.get("progress", 0)}
+        if _owner_running(directory, request, pid):
+            return {"status": status or "running", "cancellable": False, "history_id": history_id,
+                    "current_step": "Run belongs to another local server", "progress": saved.get("progress", 0)}
         shutil.rmtree(os.path.join(directory, "output"), ignore_errors=True)
         saved.update(status="failed", error="The local server stopped before this history completed. Start a new cycle.")
         atomic_write_json(checkpoint_path(directory), saved)

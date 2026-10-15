@@ -137,6 +137,57 @@ def test_restart_marks_incomplete_run_failed_and_preserves_other_histories(tmp_p
     assert not (directory / "output").exists()
 
 
+def _foreign_run(root, history_id, pid, *, beat_age=None, status="running", age=0.):
+    directory = Path(jobs.job_dir(str(root), history_id))
+    (directory / "output").mkdir(parents=True)
+    atomic_write_json(str(directory / "request.json"), {"kind": jobs.KIND, "history_id": history_id,
+        "owner_pid": pid, "owner_token": "another-server"})
+    atomic_write_json(checkpoint_path(str(directory)), {"status": status, "progress": 37})
+    if age:
+        for entry in [directory, *directory.iterdir()]:
+            os.utime(entry, (time.time() - age,) * 2)
+    if beat_age is not None:
+        beat = directory / jobs.HEARTBEAT_FILENAME
+        beat.write_bytes(b"")
+        os.utime(beat, (time.time() - beat_age,) * 2)
+    return directory
+
+
+@pytest.mark.parametrize("pid", [1, os.getppid()])
+def test_a_reused_or_foreign_pid_does_not_keep_a_dead_run_running(tmp_path, registry, pid):
+    """PID 1 answers PermissionError and the parent process is alive: neither
+    is the server that started the run. Only its heartbeat says it runs."""
+    directory = _foreign_run(tmp_path, "history_foreign", pid, beat_age=1)
+    status = jobs.history_job_status(str(tmp_path), "history_foreign")
+    assert status["status"] == "running" and "another local server" in status["current_step"]
+    assert (directory / "output").exists()
+    os.utime(directory / jobs.HEARTBEAT_FILENAME, (time.time() - jobs.STALE_AFTER_SECONDS - 1,) * 2)
+    status = jobs.history_job_status(str(tmp_path), "history_foreign")
+    assert status["status"] == "failed" and "server stopped" in status["error"]
+    assert not (directory / "output").exists()
+    gone = _foreign_run(tmp_path, "history_no_heartbeat", pid)
+    assert jobs.history_job_status(str(tmp_path), "history_no_heartbeat")["status"] == "failed"
+    assert not (gone / "output").exists()
+
+
+def test_a_new_cycle_sweeps_what_earlier_runs_left(tmp_path, registry, monkeypatch):
+    monkeypatch.setattr(jobs, "GeologicCycle", lambda *args: (_ for _ in ()).throw(ValueError("stop")))
+    day = jobs.FINISHED_RETENTION_SECONDS
+    interrupted = _foreign_run(tmp_path, "history_interrupted", 1, age=2 * day)
+    finished = _foreign_run(tmp_path, "history_finished", 1, status="failed", age=2 * day)
+    recent = _foreign_run(tmp_path, "history_recent", 1, status="cancelled")
+    live = _foreign_run(tmp_path, "history_live", os.getppid(), beat_age=0, age=2 * day)
+    unreadable = Path(jobs.job_dir(str(tmp_path), "history_unreadable"))
+    (unreadable / "output").mkdir(parents=True)
+    (unreadable / "request.json").write_text("{not json")
+    _terminal(tmp_path, _submit(tmp_path).body["history_id"])
+    assert not (interrupted / "output").exists()
+    assert not finished.exists()
+    assert recent.exists() and not (recent / "output").exists()
+    assert (live / "output").exists()
+    assert (unreadable / "output").exists()
+
+
 def test_cancel_refuses_other_job_kind_and_other_data_root(tmp_path, registry):
     history_id = "history_other"
     registry.jobs[history_id] = {"status": "running", "kind": "generation", "cancellable": True}
