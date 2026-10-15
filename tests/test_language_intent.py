@@ -34,7 +34,9 @@ class WorldBriefLanguageTests(unittest.TestCase):
     def test_default_is_a_coherent_range_not_every_installed_family(self):
         brief = normalize_brief({})
         self.assertEqual(brief["schema_version"], BRIEF_SCHEMA_VERSION)
-        self.assertEqual(brief["naming"]["family_count"], [2, 4])
+        # The land picks the count inside this range (names.NameForge):
+        # one family per language region, the six classic families at most.
+        self.assertEqual(brief["naming"]["family_count"], [2, 6])
         self.assertEqual(brief["naming"]["family_relation"], "related_cluster")
         self.assertLess(brief["naming"]["family_count"][1], len(FAMILY_ORDER))
 
