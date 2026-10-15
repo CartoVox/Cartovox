@@ -50,7 +50,8 @@ def test_compound_requires_explicit_valid_ring_and_stays_unchanged(ring):
 
 def test_closing_segment_uses_existing_caption_budget_without_simplification():
     full=item(kind='polygon',points=[],rings=[circle(1,256)])
-    assert '2–256' in copied(full,0)['error']
+    # Refused before the caption is built, with what to change.
+    assert 'needs 257 with its closing point' in copied(full,0)['error']
     fits=item(kind='polygon',points=[],rings=[circle(1,255)])
     result=copied(fits,0)['result'];assert len(result)==256 and result[0]==result[-1]
     assert len(full['rings'][0])==256 and len(fits['rings'][0])==255

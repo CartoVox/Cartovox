@@ -632,13 +632,16 @@
         const index=select.dataset.captionPath,object=select.value?studio.appearance.objects?.find(item=>item.id===select.value):null;
         const compound=!!object?.rings?.length,ring=compound?objectEditor.captionRing(object.id):null;
         const button=host.querySelector(`[data-caption-path-index="${index}"][data-caption-path-action="attach"]`);
+        // A path the caption cannot hold is refused here, not after a press.
+        let refusal='';
+        if(object&&(!compound||ring)){try{lettering.copyPath(object,studio.catalog,ring?.index);}catch(error){refusal=error.message;}}
         if(button){
           const label=ring?`Use Ring ${ring.index+1} boundary`:compound?'Select Active ring in Draw':'Use drawing path';
           button.textContent=label;button.setAttribute('aria-label',`Caption ${Number(index)+1} ${label.toLowerCase()}`);
-          button.disabled=!paths.length||(compound&&!ring);
+          button.disabled=!paths.length||(compound&&!ring)||Boolean(refusal);
         }
         const note=host.querySelector(`[data-caption-path-source="${index}"]`);
-        if(note){note.hidden=!compound;note.textContent=!compound?'':ring?`Copy Ring ${ring.index+1} of ${ring.count} from ${object.name}: ${ring.anchors} anchors and its closing segment. Change Active ring under Draw and arrange to choose another boundary.`:`Select ${object.name} under Draw and arrange, then choose its Active ring. Only that boundary will be copied.`;}
+        if(note){note.hidden=!compound&&!refusal;note.textContent=refusal||(!compound?'':ring?`Copy Ring ${ring.index+1} of ${ring.count} from ${object.name}: ${ring.anchors} anchors and its closing segment. Change Active ring under Draw and arrange to choose another boundary.`:`Select ${object.name} under Draw and arrange, then choose its Active ring. Only that boundary will be copied.`);}
       });
       host.querySelectorAll('[data-caption-align-object]').forEach(select=>{
         offerChoices(select,aligned,'Choose artwork');
