@@ -805,7 +805,7 @@ def authored_region_routes(source):
     from .region_briefs import normalise_region, _destination, KM_PER_DEGREE
     from .line_geometry import split_longitude
     try:
-        data = json.loads((Path(source.world_dir) / "overrides.json").read_text())
+        data = json.loads((Path(source.world_dir) / "overrides.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     records = data.get("region_briefs", []) if isinstance(data, dict) else []
@@ -1042,7 +1042,7 @@ def _described_regions(world_dir):
     from pathlib import Path
     from .region_briefs import normalise_region
     try:
-        data = json.loads((Path(world_dir) / "overrides.json").read_text())
+        data = json.loads((Path(world_dir) / "overrides.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     records = data.get("region_briefs", []) if isinstance(data, dict) else []

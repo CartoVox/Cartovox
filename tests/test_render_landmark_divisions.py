@@ -126,3 +126,19 @@ def test_authored_rect_outline_matches_polar_and_wide_region_mask(tmp_path, lat,
         assert all(a[1] == b[1] for line in segments for a, b in zip(line, line[1:]))
     # Export is a view of the shape and does not rewrite author input.
     assert json.loads((tmp_path / 'overrides.json').read_text())['region_briefs'][0] == raw
+
+
+def test_authored_regions_with_accented_names_survive_a_windows_locale(tmp_path, monkeypatch):
+    # overrides.json is UTF-8 with ensure_ascii=False. Read with Windows'
+    # cp1252 default, Á/ā/ō raise, and the outlines silently vanished.
+    from pathlib import Path
+    raw = {'id': 'r', 'shape': 'rect', 'lat': 10, 'lon': 20, 'lat_span_deg': 8,
+           'lon_span_deg': 12, 'name': 'Ōstmark', 'text': 'Ásvaldā'}
+    (tmp_path / 'overrides.json').write_text(
+        json.dumps({'region_briefs': [raw]}, ensure_ascii=False), encoding='utf-8')
+    read_text = Path.read_text
+    monkeypatch.setattr(Path, 'read_text', lambda self, encoding=None, errors=None:
+                        read_text(self, encoding=encoding or 'cp1252', errors=errors))
+    rows = c.authored_region_routes(SimpleNamespace(world_dir=tmp_path, radius_km=6100))
+    assert [row['name'] for row in rows] == ['Ōstmark']
+    assert c.described_region_entries(tmp_path) == [{'id': 'r', 'name': 'Ōstmark'}]
