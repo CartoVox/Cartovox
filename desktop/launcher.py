@@ -925,7 +925,9 @@ def _show_error(message: str, log_path: Optional[Path] = None) -> int:
 
 
 # How long a close waits for author documents and drawing exports. An unconfirmed
-# save keeps the window open so the author can recover their work and retry.
+# save asks first: Cancel keeps the window open so the author can recover their
+# work and retry, OK closes without those edits (a hung page must not need a
+# force quit).
 CLOSE_SAVE_WAIT_SECONDS = 10.0
 _AUTHOR_DOCUMENT_FLUSH = (
     "(async () => (await Promise.all(["
@@ -972,13 +974,12 @@ def _close_when_confirmed(window, session: DesktopSession) -> None:
         saved = loaded is None or not loaded.is_set() or _author_documents_saved(window)
         if not table_window:
             saved = _open_tables_saved(window) and saved
-        if not saved:
-            window.create_confirmation_dialog(
+        if not saved and not window.create_confirmation_dialog(
                 'Authoring changes have not been saved',
-                'CartoVox will stay open because it could not confirm that all drawing, writing, '
-                'tracing, map or tabletop edits were saved. Save or cancel any open naming form, '
-                'wait for a drawing export to finish, and resolve any save errors shown in the app. '
-                'Then try closing again. Neither button closes the app.')
+                'CartoVox could not confirm that all drawing, writing, tracing, map or tabletop '
+                'edits were saved. Cancel to stay open: save or cancel any open naming form, wait '
+                'for a drawing export to finish, resolve any save errors shown in the app, and '
+                'try closing again. OK closes CartoVox without these edits.'):
             return
         window._atlas_close_ready = True
         window.destroy()
@@ -986,11 +987,12 @@ def _close_when_confirmed(window, session: DesktopSession) -> None:
         window._atlas_close_ready = False
         log.exception('Could not close the window cleanly')
         try:
-            window.create_confirmation_dialog(
-                'CartoVox could not check before closing',
-                'CartoVox will stay open because it could not confirm that your work was saved. '
-                'Save your work, resolve any save errors shown in the app, and try closing again. '
-                'Neither button closes the app.')
+            if window.create_confirmation_dialog(
+                    'CartoVox could not check before closing',
+                    'CartoVox could not confirm that your work was saved. Cancel to stay open, '
+                    'save your work and try closing again. OK closes CartoVox anyway.'):
+                window._atlas_close_ready = True
+                window.destroy()
         except Exception:
             log.exception('Close fallback failed')
     finally:

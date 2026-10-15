@@ -198,36 +198,42 @@ def test_native_close_waits_for_tracing_save_and_keeps_window_on_failure():
     assert not window.destroyed.is_set() and not window.deadlocked
 
 
-def test_a_page_that_never_answers_the_save_keeps_window_open_until_retry(monkeypatch):
+def test_a_page_that_never_answers_the_save_can_stay_open_or_close_without_its_edits(monkeypatch):
     import desktop.launcher as launcher
     monkeypatch.setattr(launcher, 'CLOSE_SAVE_WAIT_SECONDS', 0.2)
-    window = CocoaLikeWindow(saved=None, answers=[True])
+    # The page stays hung throughout: no answer ever arrives.
+    window = CocoaLikeWindow(saved=None, answers=[False, True])
+    # Cancel keeps the window so the author can recover the work.
     assert window.close(launcher._close_with_saved_tracing, FakeSession([])) is False
     _settle(window)
-    assert not window.destroyed.is_set()
-    assert window.dialogs[0][0] == 'Authoring changes have not been saved'
-    window.saved = True
+    assert not window.destroyed.is_set() and not window.deadlocked
+    title, message = window.dialogs[0]
+    assert title == 'Authoring changes have not been saved'
+    assert 'Cancel to stay open' in message and 'OK closes CartoVox without these edits' in message
+    assert not getattr(window, '_atlas_close_ready', False)
+    # OK closes without the unconfirmed edits: a hung page never needs a force quit.
     assert window.close(launcher._close_with_saved_tracing, FakeSession([])) is False
     assert window.destroyed.wait(3.0)
+    assert window.flushes == 2 and len(window.dialogs) == 2 and not window.deadlocked
+    # The close that destroy() triggers goes straight through.
+    assert window.close(launcher._close_with_saved_tracing, FakeSession([])) is True
 
 
-def test_accepting_the_unsaved_warning_cannot_discard_work():
+def test_a_failed_save_closes_only_when_the_author_chooses_to_discard_it():
     from desktop.launcher import _close_with_saved_tracing
-    window = CocoaLikeWindow(saved=False, answers=[True])
     session = FakeSession([])
+    window = CocoaLikeWindow(saved=False, answers=[False, True])
     assert window.close(_close_with_saved_tracing, session) is False
     _settle(window)
     assert not window.destroyed.is_set() and not window.deadlocked
-    assert 'will stay open' in window.dialogs[0][1]
-    assert not getattr(window, '_atlas_close_ready', False)
-    window.saved = True
     assert window.close(_close_with_saved_tracing, session) is False
-    assert window.destroyed.wait(3.0)
+    assert window.destroyed.wait(3.0) and not window.deadlocked
+    assert [title for title, _ in window.dialogs] == ['Authoring changes have not been saved'] * 2
 
 
-def test_an_exception_checking_close_cannot_bypass_save_guard(monkeypatch):
+def test_an_exception_checking_close_still_asks_before_closing(monkeypatch):
     import desktop.launcher as launcher
-    window = CocoaLikeWindow(answers=[True])
+    window = CocoaLikeWindow(answers=[False, True])
     def unavailable(*args):
         raise RuntimeError('save check unavailable')
     monkeypatch.setattr(launcher, '_open_tables_saved', unavailable)
@@ -236,6 +242,9 @@ def test_an_exception_checking_close_cannot_bypass_save_guard(monkeypatch):
     assert not window.destroyed.is_set() and not window.deadlocked
     assert window.dialogs[0][0] == 'CartoVox could not check before closing'
     assert not getattr(window, '_atlas_close_ready', False)
+    assert window.close(launcher._close_with_saved_tracing, FakeSession([])) is False
+    assert window.destroyed.wait(3.0) and not window.deadlocked
+    assert 'OK closes CartoVox anyway' in window.dialogs[1][1]
 
 
 def test_closing_only_the_tabletop_does_not_interrupt_a_world_build():
@@ -251,7 +260,7 @@ def test_quitting_checks_separate_gm_forms_before_stopping_the_application(monke
     import sys
     from types import SimpleNamespace
     from desktop.launcher import _close_with_saved_tracing
-    main = CocoaLikeWindow(answers=[True])
+    main = CocoaLikeWindow(answers=[False])
     gm = CocoaLikeWindow(saved=False); gm._cartovox_tabletop = True
     player = CocoaLikeWindow(saved=False); player._cartovox_tabletop = True; player._cartovox_player = True
     monkeypatch.setitem(sys.modules, 'webview', SimpleNamespace(windows=[main, gm, player]))
