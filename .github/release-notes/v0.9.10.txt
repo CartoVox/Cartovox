@@ -169,6 +169,12 @@ walls.
   collisions squeeze out new coastal land the way India pushed out
   Indochina, and more of that crust reaches the sea instead of piling up
   inland. Worlds started from a new Deep Time history come out differently.
+- **The Ice age planet builds a true glacial maximum.** The seas stand about
+  120 m lower, so shallow shelves become land and land bridges join coasts
+  under any land shape; ice sheets reach well into the mid-latitudes; the
+  cold bites hardest near the poles while the tropics stay warm; and the
+  land is drier, with grass and cold steppe taking over from forest around
+  the ice.
 ## Imported and drawn worlds
 
 - **Use your drawing as a guide.** After you draw a map, a third choice sits
