@@ -807,7 +807,8 @@ def _climate_section(world: _World, timing: Dict[str, float]) -> Dict[str, Any]:
     started = time.perf_counter()
     try:
         from .koppen import KOPPEN_CLASSES, classify_saved_world
-        classes = classify_saved_world(world.dir)
+        pending = getattr(world, "koppen", None)
+        classes = pending.result() if pending is not None else classify_saved_world(world.dir)
         held = world.land & (classes >= 0)
         counts = np.bincount(classes[held].astype(np.int64), weights=area[held],
                              minlength=len(KOPPEN_CLASSES))
@@ -1367,19 +1368,28 @@ def _stamp(path: str) -> tuple:
 
 def measure(world_dir: str) -> Dict[str, Any]:
     """Every section of the facts, measured now (uncached)."""
+    from concurrent.futures import ThreadPoolExecutor
+    from .koppen import classify_saved_world
+
     started = time.perf_counter()
     timing: Dict[str, float] = {}
-    world = _World(world_dir)
-    timing["read"] = round((time.perf_counter() - started) * 1000.0, 1)
-    sections = []
-    for key, build in (("land", lambda: _land_section(world, timing)),
-                       ("water", lambda: _water_section(world)),
-                       ("climate", lambda: _climate_section(world, timing)),
-                       ("peoples", lambda: _peoples_section(world)),
-                       ("economy", lambda: _economy_section(world))):
-        begun = time.perf_counter()
-        sections.append(build())
-        timing[key] = round((time.perf_counter() - begun) * 1000.0, 1)
+    # The Köppen classes are the slowest read (about half a second on a
+    # 1440 x 720 world, mostly NumPy, which lets go of the interpreter):
+    # classified beside the rest rather than after it.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        koppen = pool.submit(classify_saved_world, world_dir)
+        world = _World(world_dir)
+        world.koppen = koppen
+        timing["read"] = round((time.perf_counter() - started) * 1000.0, 1)
+        sections = []
+        for key, build in (("land", lambda: _land_section(world, timing)),
+                           ("water", lambda: _water_section(world)),
+                           ("climate", lambda: _climate_section(world, timing)),
+                           ("peoples", lambda: _peoples_section(world)),
+                           ("economy", lambda: _economy_section(world))):
+            begun = time.perf_counter()
+            sections.append(build())
+            timing[key] = round((time.perf_counter() - begun) * 1000.0, 1)
     manifest = load_manifest(world_dir) or {}
     planet = world.summary.get("planet") or {}
     return {
