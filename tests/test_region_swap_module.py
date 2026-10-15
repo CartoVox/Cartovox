@@ -126,14 +126,15 @@ def test_the_review_swaps_a_clicked_region_and_applies_it_as_a_coastline():
       const afterDrag=viewer.state.regionFix.steps;
       const applyShown=!withList('import-viewer-region-apply').classes.has('hidden');
       const applyText=withList('import-viewer-region-apply').textContent;
-      withList('import-viewer-region-apply').listeners.click();
+      // Applying waits for the workshop to take the coastline before it says so.
+      const appliedOk=await withList('import-viewer-region-apply').listeners.click();
       const result=applied[0];
       const appliedStatus=withList('import-viewer-status').textContent;
       // Undo through the keyboard, then the button is gone again.
       withList('doc');
       withList('import-viewer-region-undo').listeners.click();
       process.stdout.write(JSON.stringify({opened,shown,reading,applyHidden,afterClick,afterDrag,
-        applyShown,applyText,status:appliedStatus,
+        applyShown,applyText,appliedOk,status:appliedStatus,
         result:{counts:result.counts,swapped:result.swapped,source:result.source,
           land_share:result.land_share,data_url:result.data_url,width:result.width,
           polygons:result.polygons.length,far:Math.max(...result.polygons.flatMap(p=>p.points.flat()))},
@@ -145,6 +146,7 @@ def test_the_review_swaps_a_clicked_region_and_applies_it_as_a_coastline():
     assert result["afterClick"] == [1] * 32
     assert result["afterDrag"] == 1
     assert result["applyShown"] and result["applyText"] == "Use this coastline (1 region swapped)"
+    assert result["appliedOk"] is True
     assert result["result"]["source"] == "regions"
     assert result["result"]["swapped"] == 1
     assert result["result"]["counts"]["land"] == 1
