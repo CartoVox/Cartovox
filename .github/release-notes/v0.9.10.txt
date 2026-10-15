@@ -617,6 +617,14 @@ walls.
   Soils, resources and where towns settle read it, so rebuilt worlds may
   move some towns and rename many places; child maps match their parent's
   catchments more closely.
+- **Big rivers build their deltas out into the sea.** A river carrying
+  enough sediment onto a shallow shelf now grows a fan of new low land at
+  its mouth, sized by its load (a Mississippi or Nile builds a wide one, a
+  steep river off a deep margin none), and splits across it into a few
+  distributaries that share its water. Deltas become marsh, mangrove and
+  swamp forest, and towns may settle on them. Describe "a great delta" in a
+  region and its main river builds one if the shelf allows, and the region's
+  reading says whether it did.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½
