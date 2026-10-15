@@ -165,6 +165,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     # Bounded drainage cuts on the finished terrain, inside the water stage.
     "drainage_terrain": "hydrology",
     "delta_building": "hydrology",
+    "built_ground": "hydrology",
     # Developer finite-water sessions: the hydrology's own elapsed clock.
     "finite_water_state": "hydrology",
     # A river course's mean flow at its end is its yearly volume over the world's year.
