@@ -124,3 +124,74 @@ def test_mesh_limit_explains_that_no_file_was_saved(monkeypatch):
             data_url='data:image/png;base64,' + base64.b64encode(stream.getvalue()).decode()), context={})
         assert result.status == 400 and result.body['code'] == 'drawing_mesh_limit'
         assert 'file was not saved' in result.body['error'] and 'Heightmap PNG' in result.body['error']
+
+
+def test_a_drawing_can_be_deleted_and_a_missing_one_says_so(root):
+    assert call(action='save', id='a' * 32, text=drawing()).status == 200
+    assert call(action='delete', id='a' * 32).body == {'id': 'a' * 32, 'deleted': True}
+    assert call(action='list').body == {'drafts': [], 'damaged': 0}
+    assert call(action='delete', id='a' * 32).status == 404
+    assert call(action='read', id='a' * 32).status == 404
+
+
+def test_saving_a_deleted_draft_is_missing_not_a_conflict(root):
+    # Deleted on disk since it was opened: nothing newer exists to protect.
+    assert call(action='save', id='a' * 32, revision=3, text=drawing()).status == 404
+    assert call(action='save', id='a' * 32, revision=0, text=drawing()).status == 200
+    assert call(action='save', id='a' * 32, revision=0, text=drawing()).status == 409
+
+
+def test_only_the_newest_automatic_copies_are_kept(root, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    class Clock:
+        ticks = iter(range(1000))
+
+        @classmethod
+        def now(cls, zone):
+            return datetime(2026, 10, 15, tzinfo=zone) + timedelta(seconds=next(cls.ticks))
+    monkeypatch.setattr(drawing_drafts, 'datetime', Clock)
+    for index in range(3):
+        assert call(action='save', id=f'{index:032x}', text=drawing()).status == 200
+        assert call(action='save', id=f'{index + 16:032x}', kind='saved', text=drawing()).status == 200
+    kept = drawing_drafts.BACKUPS_KEPT
+    for index in range(kept + 3):
+        assert call(action='save', id=f'{index + 32:032x}', kind='backup', name=f'copy {index}',
+                    text=drawing()).status == 200
+    rows = call(action='list').body['drafts']
+    kinds = [row['kind'] for row in rows]
+    # Drafts and copies the author saved are never pruned.
+    assert kinds.count('draft') == 3 and kinds.count('saved') == 3
+    assert [row['name'] for row in rows if row['kind'] == 'backup'] == [
+        f'copy {index}' for index in reversed(range(3, kept + 3))]
+    # A backup is a copy: it cannot be overwritten.
+    assert call(action='save', id=f'{kept + 34:032x}', revision=1, text=drawing()).status == 400
+
+
+def test_listing_and_reading_do_not_wait_for_the_save_lock(root):
+    import threading
+    call(action='save', id='a' * 32, text=drawing())
+    # A save in progress writes a temporary file: it is not a damaged drawing.
+    (root / 'drawing-drafts' / '.tmp-unfinished.json').write_text('partial')
+    held, release, done = threading.Event(), threading.Event(), {}
+
+    def hold():
+        with drawing_drafts._LOCK:
+            held.set()
+            release.wait(5)
+
+    def browse():
+        done['list'] = call(action='list').body
+        done['read'] = call(action='read', id='a' * 32).status
+    holder = threading.Thread(target=hold)
+    holder.start()
+    held.wait(5)
+    reader = threading.Thread(target=browse)
+    reader.start()
+    reader.join(5)
+    finished = not reader.is_alive()
+    release.set()
+    holder.join(5)
+    reader.join(5)
+    assert finished
+    assert done['list']['damaged'] == 0 and len(done['list']['drafts']) == 1 and done['read'] == 200

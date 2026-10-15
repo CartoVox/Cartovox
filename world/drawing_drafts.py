@@ -2,7 +2,11 @@
 
 Autosaves update one draft with optimistic revisions. Explicit saves create
 independent copies, so clearing a canvas never erases an exported drawing.
-Unreadable records are reported and left untouched.
+Copies the app takes on its own (before clearing or tracing, beside a drawing
+export, a recovered browser cache) are backups: only the newest few are kept,
+because each one can be as large as the drawing. Drafts and copies the author
+saved stay until the author deletes them. Unreadable records are reported and
+left untouched.
 """
 from __future__ import annotations
 
@@ -23,6 +27,10 @@ from .paths import data_root
 
 MAX_DRAFT_BYTES = 96 * 1024 * 1024
 MAX_CELLS = 3072 * 1536
+KINDS = ('draft', 'saved', 'backup')
+# A full-size drawing copy is about 38 MB; the newest backups are what an
+# author reaches for after an unwanted clear, trace or recovery.
+BACKUPS_KEPT = 5
 _LOCK = threading.RLock()
 
 
@@ -140,7 +148,7 @@ def _read(identifier):
     raw = json.loads(path.read_text(encoding='utf-8'))
     if (not isinstance(raw, dict) or raw.get('id') != identifier
             or type(raw.get('revision')) is not int or raw['revision'] < 1
-            or raw.get('kind') not in ('draft', 'saved')
+            or raw.get('kind') not in KINDS
             or not isinstance(raw.get('text'), str)
             or not isinstance(raw.get('name'), str)
             or not isinstance(raw.get('saved_at'), str)):
@@ -148,39 +156,90 @@ def _read(identifier):
     return raw
 
 
+def _drawing_files():
+    # A save in progress writes a hidden temporary file beside the drawings.
+    return [path for path in _folder().glob('*.json') if not path.name.startswith('.')]
+
+
+def _listing():
+    """Every readable drawing, newest first. Validating a full-size drawing
+    takes a moment, so this runs without the lock: saves are atomic renames,
+    and a file deleted meanwhile is simply no longer listed."""
+    rows, damaged = [], 0
+    for path in _drawing_files():
+        try:
+            raw = _read(path.stem)
+            drawing = validate_text(raw['text'])
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError, TypeError, KeyError):
+            damaged += 1
+            continue
+        rows.append(dict({key: raw[key] for key in ('id', 'name', 'revision', 'saved_at', 'kind')},
+                         width=drawing['width'], height=drawing['height']))
+    return sorted(rows, key=lambda row: row['saved_at'], reverse=True), damaged
+
+
+def _prune_backups():
+    """Keep only the newest backups. Backups are immutable, so reading them
+    outside the lock cannot race a save."""
+    backups = []
+    for path in _drawing_files():
+        try:
+            raw = _read(path.stem)
+        except (OSError, ValueError, TypeError, KeyError):
+            continue
+        if raw['kind'] == 'backup':
+            backups.append((raw['saved_at'], path))
+    for _saved_at, path in sorted(backups, reverse=True)[BACKUPS_KEPT:]:
+        with _LOCK:
+            path.unlink(missing_ok=True)
+
+
 def drawing_action(body):
+    # Reads and validation take no lock: saves are atomic renames, and only
+    # the revision check and the write itself must not interleave.
+    action = body.get('action')
+    if action == 'list':
+        rows, damaged = _listing()
+        return {'drafts': rows, 'damaged': damaged}
+    if action == 'validate':
+        validate_text(body.get('text'))
+        return {'text': body['text']}
+    identifier = _id(body.get('id'))
+    if action == 'read':
+        raw = _read(identifier)
+        validate_text(raw['text'])
+        return {'draft': raw}
+    if action not in ('save', 'delete'):
+        raise ValueError('Unknown drawing action')
+    saved = _write(action, identifier, body)
+    if action == 'save' and saved['kind'] == 'backup':
+        _prune_backups()
+    return saved
+
+
+def _write(action, identifier, body):
     with _LOCK:
-        action = body.get('action')
-        if action == 'list':
-            rows, damaged = [], 0
-            for path in _folder().glob('*.json'):
-                try:
-                    raw = _read(path.stem)
-                    drawing = validate_text(raw['text'])
-                    rows.append(dict({key: raw[key] for key in ('id', 'name', 'revision', 'saved_at', 'kind')},
-                                     width=drawing['width'], height=drawing['height']))
-                except (OSError, ValueError, TypeError, KeyError):
-                    damaged += 1
-            return {'drafts': sorted(rows, key=lambda row: row['saved_at'], reverse=True), 'damaged': damaged}
-        if action == 'validate':
-            validate_text(body.get('text'))
-            return {'text': body['text']}
-        identifier = _id(body.get('id'))
-        if action == 'read':
-            raw = _read(identifier)
-            validate_text(raw['text'])
-            return {'draft': raw}
-        if action != 'save':
-            raise ValueError('Unknown drawing action')
         path = _folder() / (identifier + '.json')
+        if action == 'delete':
+            if path.is_symlink() or not path.exists():
+                raise FileNotFoundError(identifier)
+            path.unlink()
+            return {'id': identifier, 'deleted': True}
         old = _read(identifier) if path.exists() else None
         revision = old['revision'] if old else 0
-        if type(body.get('revision', 0)) is not int or body.get('revision', 0) != revision:
+        if type(body.get('revision', 0)) is not int:
+            raise DraftConflict('This drawing changed in another window. Save a copy to keep your edits.')
+        if old is None and body.get('revision', 0) > 0:
+            # Deleted since it was opened: not a conflict, nothing newer exists.
+            raise FileNotFoundError(identifier)
+        if body.get('revision', 0) != revision:
             raise DraftConflict('This drawing changed in another window. Save a copy to keep your edits.')
         text = body.get('text')
         validate_text(text)
         kind = body.get('kind', 'draft')
-        if kind not in ('draft', 'saved') or (old and old['kind'] == 'saved'):
+        if kind not in KINDS or (old and old['kind'] != 'draft'):
             raise ValueError('Saved drawings are kept as separate copies')
         raw = dict(id=identifier, revision=revision + 1, text=text, kind=kind,
                    name=str(body.get('name') or 'Untitled drawing').strip()[:200] or 'Untitled drawing',
