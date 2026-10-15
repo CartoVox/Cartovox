@@ -11,6 +11,11 @@ drawn down to a river inside one basin, with Keep its valley, is staged with
 its valley keep, applied by a rebuild, and comes back with what the rebuild
 made of it in plain words. Then a point of it is dragged somewhere else and
 the line is deleted, its valley keep with it.
+
+Moving a course: a line that leaves a river and rejoins it is offered
+Replace the old course, shows the stretch that goes dry dashed, and after a
+rebuild says what became of it; edited without the choice, the old course
+comes back.
 """
 import json
 import time
@@ -302,3 +307,158 @@ def test_a_river_line_is_checked_staged_built_edited_and_deleted(atlas_page):
     assert not [row for row in sent["feature_removals"] if row.get("feature_type") == "river"]
     assert not [row for row in sent["elevation_nudges"] if row.get("source_line_id")]
     page.locator("#editor-river-line-empty").wait_for(state="visible")
+
+
+def _course_move(world_dir, page):
+    """A line that leaves a large river and rejoins it further down, bowed
+    four cells off the old course, with its three points on the open sheet;
+    the route's own check offers the old course and finds no divide."""
+    from world.river_lines import _course_steps, check_line
+    with np.load(world_dir / "world_data.npz") as saved:
+        land = np.asarray(saved["land"], dtype=bool)
+    height, width = land.shape
+    graph = json.loads((world_dir / "hydrology_graph.json").read_text())
+    steps = _course_steps(graph)[0]
+    courses = []
+    for row in graph["main_rivers"][:30]:
+        path, cell = [], int(row["head"])
+        while cell is not None and cell not in path:
+            path.append(cell)
+            cell = steps.get(cell)
+        courses.append(path)
+    near = {cell + dr * width + dc for path in courses for cell in path
+            for dr in range(-4, 5) for dc in range(-4, 5)}
+    cells = sorted(cell for cell in near if 0 <= cell < land.size)
+    shown = page.evaluate("""places => {
+      const img = document.getElementById('active-map-img');
+      const rect = AtlasMapGeometry.geoRectForImage(img, AtlasEditorBridge.currentGeoFrame());
+      const map = document.getElementById('map-container');
+      return places.map(([lat, lon]) => {
+        const at = AtlasMapGeometry.latLonToPoint(rect, lat, lon);
+        if (!at) return null;
+        const el = document.elementFromPoint(at.x, at.y);
+        const sheet = Boolean(el) && (el === img || (Boolean(el.closest?.('svg')) && map.contains(el)));
+        return sheet ? [at.x, at.y] : null;
+      });
+    }""", [[place["lat"], place["lon"]] for place in (_centre(cell, width, height) for cell in cells)])
+    screen = {cell: at for cell, at in zip(cells, shown) if at}
+    for path in courses:
+        for start in range(0, len(path) - 16):
+            leave, middle, meet = path[start], path[start + 8], path[start + 16]
+            (r0, c0), (r1, c1) = divmod(leave, width), divmod(meet, width)
+            for side in (1, -1):
+                row = divmod(middle, width)[0] + side * 4 * int(np.sign(c1 - c0))
+                col = divmod(middle, width)[1] - side * 4 * int(np.sign(r1 - r0))
+                if not 0 <= row < height:
+                    continue
+                bow = row * width + col % width
+                line = (leave, bow, meet)
+                points = [screen.get(cell) for cell in line]
+                if not (land.flat[bow] and all(points) and all(
+                        ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5 >= 20
+                        for a, b in zip(points, points[1:]))):
+                    continue
+                places = [_centre(cell, width, height) for cell in line]
+                check = check_line(str(world_dir), [[p["lon"], p["lat"]] for p in places])
+                course = check.get("course")
+                if course and course["ends"] == "rejoins" and not check["crosses_divide"]:
+                    return places, course
+    raise AssertionError("no course to move on the open sheet")
+
+
+def test_a_river_line_replaces_the_old_course_and_gives_it_back(atlas_page):
+    if atlas_page.viewport["name"] != "desktop":
+        pytest.skip("a real rebuild is the point; the controls are covered elsewhere")
+    page = atlas_page.page
+    world_dir = _build_world()
+    atlas_page.reload()
+    page.get_by_role("button", name="Open River Lines Journey", exact=True).click()
+    page.locator("#tab-studio.active").wait_for(state="visible", timeout=240_000)
+    page.wait_for_function(
+        "document.getElementById('active-world-title')?.textContent?.includes('River Lines Journey')")
+    raise_sculptor(page)
+    page.get_by_label("Sculpt tool", exact=True).select_option("river-line")
+    page.locator("#editor-river-line-control").wait_for(state="visible")
+    offer = page.locator("#editor-river-line-replace-label")
+    # Offered only for a line that leaves a river and rejoins it.
+    assert offer.is_hidden()
+    page.locator("#btn-minimize-sculptor").click()
+    places, course = _course_move(world_dir, page)
+
+    # 1. Drawn: the saved world says which stretch it would replace; ticked,
+    #    that stretch is drawn dashed and the line is staged with it.
+    _click(page, places)
+    page.wait_for_function("() => window.mapEditor.gesture?.check?.course")
+    page.locator("#btn-minimize-sculptor").click()
+    offer.wait_for(state="visible")
+    hint = page.locator("#editor-river-line-hint")
+    assert "rejoins it" in hint.inner_text()
+    assert "Tick Replace the old course" in hint.inner_text()
+    assert page.locator("#sculpt-map-overlay .sculpt-river-old-course").count() == 0
+    page.get_by_label("Replace the old course", exact=True).check()
+    assert "The dashed stretch goes dry on the next rebuild." in hint.inner_text()
+    page.locator("#sculpt-map-overlay .sculpt-river-old-course").first.wait_for(state="attached")
+    page.locator("#btn-minimize-sculptor").click()
+    page.keyboard.press("Enter")
+    page.wait_for_function("""() => window.mapEditor.pendingEdits.feature_removals
+      .some(row => row.feature_type === 'river' && row.replaces)""")
+    line = page.evaluate("""() => window.mapEditor.pendingEdits.feature_removals
+      .find(row => row.feature_type === 'river' && row.replaces)""")
+    assert line["replaces"]["points"] == course["points"]
+    assert line["replaces"]["ends"] == "rejoins"
+    # The choice belongs to that line, not to the next one drawn.
+    page.locator("#btn-minimize-sculptor").click()
+    assert not page.get_by_label("Replace the old course", exact=True).is_checked()
+    item = page.locator(f'#editor-river-line-list [data-river-line="{line["id"]}"]')
+    item.filter(has_text="It replaces the old course of").wait_for()
+
+    # 2. Applied: the rebuild says what became of the old course.
+    page.locator("#btn-apply-resimulate").click()
+    page.locator("#text-input-modal:not(.hidden)").wait_for(state="visible", timeout=180_000)
+    page.locator("#text-input-submit").click()
+
+    def reported():
+        summary = json.loads((world_dir / "world_summary.json").read_text())
+        return [row for row in summary["feature_edits"]["hydrology"]
+                if row.get("id") == line["id"] and "replaced" in row]
+
+    _wait_for(reported, "the replaced course's report")
+    page.wait_for_function(
+        "() => typeof state !== 'undefined' && !state.isGenerating", timeout=600_000)
+    view = page.locator("#btn-view-generated-world")
+    if view.is_visible():
+        view.click()
+    replaced = reported()[0]["replaced"]
+    assert replaced["status"] in {"dry", "partial", "kept"} and replaced["cells"] > 0
+    raise_sculptor(page)
+    page.get_by_label("Sculpt tool", exact=True).select_option("river-line")
+    page.wait_for_function(f"""() => window.mapEditor.riverLineOutcomes?.has({json.dumps(line['id'])})""",
+                           timeout=60_000)
+    assert "Its old course " in item.locator(".river-line-state").inner_text()
+
+    # 3. Edited without the choice: the line keeps its identity and the old
+    #    course comes back on the next rebuild.
+    item.get_by_role("button", name=f"Edit the points of {line['feature_name']}").click()
+    page.wait_for_function("() => window.mapEditor.gesture?.replaces")
+    replace = page.get_by_label("Replace the old course", exact=True)
+    assert replace.is_checked()
+    page.wait_for_function("() => window.mapEditor.gesture?.check?.course")
+    replace.uncheck()
+    page.locator("#btn-minimize-sculptor").click()
+    page.keyboard.press("Enter")
+    page.wait_for_function("() => !window.mapEditor.gesture")
+    edited = page.evaluate(f"""() => window.mapEditor.appliedEdits
+      .find(row => row.id === {json.dumps(line['id'])})""")
+    assert edited["points"] == line["points"] and "replaces" not in edited
+    assert edited["feature_name"] == line["feature_name"]
+    page.locator("#btn-minimize-sculptor").click()
+    item.filter(has_text="Changed: the next rebuild applies it.").wait_for()
+    assert "old course" not in item.locator(".river-line-state").inner_text()
+
+    # 4. Deleted: nothing of it goes to the next rebuild.
+    item.get_by_role("button", name=f"Delete {line['feature_name']}").click()
+    item.wait_for(state="detached")
+    sent = page.evaluate("""() => AtlasSculptPreview.replacementOverrides(
+      window.mapEditor.appliedOverrideTemplate, window.mapEditor.appliedEdits,
+      window.mapEditor.pendingEdits)""")
+    assert not [row for row in sent["feature_removals"] if row.get("id") == line["id"]]

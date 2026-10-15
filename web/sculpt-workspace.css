@@ -230,3 +230,10 @@
 .sculpt-river-line-label { font-size: var(--text-2xs); }
 .sculpt-river-blocked { fill: var(--danger); stroke: var(--map-scrim-strong); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
 .sculpt-river-divide { fill: none; stroke: var(--warning); stroke-width: 2.4; vector-effect: non-scaling-stroke; }
+/* The old course a line replaces: the stretch that goes dry, finely dashed in
+   the warning ink. */
+#editor-toolbar .river-line-control .sculpt-inline-check[hidden] { display: none; }
+.sculpt-river-old-course-path {
+  fill: none; stroke: var(--warning); stroke-width: 3; stroke-dasharray: 5 4;
+  stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke;
+}

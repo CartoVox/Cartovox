@@ -5,7 +5,11 @@
    a drawn road is (world/river_inclusion.py): a `feature_removals` record
    with `domain: hydrology, action: draw, feature_type: river` and its
    points, which the water solve honours on every rebuild wherever the
-   ground lets the water run downhill along it. The editor (editor.js) draws
+   ground lets the water run downhill along it. A line that leaves a river
+   and rejoins it (or takes it to a new mouth) may replace the old course
+   between: the record then carries that stretch as `replaces`, and the
+   rebuild leaves it dry where no other water keeps it a river
+   (world/river_inclusion.retire_courses). The editor (editor.js) draws
    and stages it the way the Road tool does; this module holds what is
    shared and testable: which records are lines, which keep belongs to which
    line, and what the build's report says became of each, in the words the
@@ -96,6 +100,49 @@
       + (reasons.length ? ` The water leaves the line where ${reasons.join('; ')}; those cells are marked on the map.` : '');
   }
 
+  /** What became of the old course a line replaced (the report row's
+      `replaced`, world/river_inclusion.replaced_report), in a sentence;
+      '' when the line replaces none. */
+  function replacedText(row, discharge = value => `${Math.round(value)} m³/s`) {
+    const old = row?.replaced;
+    if (!old) return '';
+    const cells = Number(old.cells) || 0;
+    if (!cells) return 'Its old course is under water or under the line, so nothing went dry.';
+    const fed = old.fed_by || {};
+    const why = [];
+    if (Number(fed.line) > 0) why.push('the water could not leave along the line');
+    if (Number(fed.river) > 0) why.push(`${plural(Number(fed.river), 'tributary still joins', 'tributaries still join')} it`);
+    if (Number(fed.lake) > 0) why.push(`${plural(Number(fed.lake), 'lake still overflows', 'lakes still overflow')} into it`);
+    const lakes = (old.lakes || []).filter(lake => !lake.overflows).length;
+    const still = lakes ? ` ${plural(lakes, 'lake', 'lakes')} on it no longer ${lakes === 1 ? 'overflows' : 'overflow'}.` : '';
+    if (old.status === 'dry') {
+      const local = Number(old.dry_discharge_max_m3s) > 0
+        ? ` Only its valley's own water crosses it now, at most ${discharge(Number(old.dry_discharge_max_m3s))}, with no channel.` : '';
+      return `Its old course is dry (${plural(cells, 'cell', 'cells')}).${local}${still}`;
+    }
+    const reason = why.length ? `, because ${why.join('; ')}` : '';
+    if (old.status === 'kept') return `Its old course still carries a river${reason}.${still}`;
+    return `Its old course is dry for ${Number(old.dry_cells) || 0} of ${plural(cells, 'cell', 'cells')}; `
+      + `below that it still carries a river${reason}.${still}`;
+  }
+
+  /** The offer to replace the old course, for the hint, or ''. */
+  function courseText(check) {
+    return check?.course ? String(check.course.message || '') : '';
+  }
+
+  /** The `replaces` a staged line keeps: the old course as the check read
+      it off the saved world (world/river_lines.old_course). */
+  function replacesOf(check) {
+    const course = check?.course;
+    if (!course || !Array.isArray(course.points) || !course.points.length) return null;
+    return {
+      points: course.points.map(point => [Number(point[0]), Number(point[1])]),
+      ends: course.ends, river: course.river || null, label: course.label,
+      leaves: course.leaves, meets: course.meets,
+    };
+  }
+
   /** The divide warning for a check (world/river_lines.check_line), or ''. */
   function divideText(check) {
     return check && check.crosses_divide ? String(check.message || '') : '';
@@ -117,6 +164,9 @@
     label,
     outcome,
     outcomeText,
+    replacedText,
+    courseText,
+    replacesOf,
     divideText,
     basinText,
   };

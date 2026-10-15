@@ -918,6 +918,7 @@
     "id:editor-region-shape": "select",
     "id:editor-river-line-keep": "input",
     "id:editor-river-line-name": "input",
+    "id:editor-river-line-replace": "input",
     "id:editor-road-class": "select",
     "id:editor-road-name": "input",
     "id:editor-roughness-slider": "input",

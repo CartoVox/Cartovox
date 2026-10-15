@@ -2540,6 +2540,15 @@
                           <input id="editor-river-line-keep" type="checkbox">
                           <span data-i18n="Keep its valley">Keep its valley</span>
                         </label>
+                        <!-- Offered when the line leaves a river and rejoins
+                             it, or takes it to the sea: the stretch between
+                             goes dry on the next rebuild. -->
+                        <label class="sculpt-inline-check" for="editor-river-line-replace"
+                               id="editor-river-line-replace-label" hidden
+                               title="Let the old course between where this line leaves the river and where it rejoins it go dry; the dashed stretch on the map">
+                          <input id="editor-river-line-replace" type="checkbox">
+                          <span data-i18n="Replace the old course">Replace the old course</span>
+                        </label>
                         <small id="editor-river-line-hint" role="status" aria-live="polite"></small>
                         <strong class="river-line-list-title" id="editor-river-line-list-title" data-i18n="River lines">River lines</strong>
                         <ul class="river-line-list" id="editor-river-line-list"

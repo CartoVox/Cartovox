@@ -56,6 +56,11 @@ from __future__ import annotations
 # GET /river-lines returns the lines' rows of the last build's hydrology
 # report (world/river_lines.py). A line is stored as world/river_inclusion.py
 # already stores one; nothing is renamed or removed.
+# Moving a course: #editor-river-line-replace (Replace the old course) joins
+# the River line settings in the same grid, so it takes the Sculptor's mode
+# home; it shows only when the check offers an old course. POST
+# /river-line-check answers an optional `course` (the stretch a line would
+# replace); the route is unchanged and nothing is renamed or removed.
 
 # Delta V9 hex map pins: #hexcrawl-pins and #hexcrawl-pin-names join the
 # existing illustrated-hex-map toggles inside #hexcrawl-illustrated in the

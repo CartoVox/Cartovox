@@ -90,3 +90,37 @@ def test_the_check_reads_as_the_divide_warning_or_the_basin():
       api.divideText({json.dumps(one)}), api.basinText({json.dumps(one)}),
       api.basinText({json.dumps(unnamed)}), api.divideText(null)];""") == [
         check["message"], "", "", "Stays in the A basin.", "Stays in one river system.", ""]
+
+
+def test_a_replaced_course_says_what_went_dry_and_what_still_runs():
+    def old(replaced):
+        return run(f"return api.replacedText({json.dumps({'replaced': replaced})});")
+
+    assert run("return api.replacedText({status: 'applied'});") == ""
+    assert old({"status": "dry", "cells": 10, "dry_cells": 10, "dry_discharge_max_m3s": 6386.3,
+                "fed_by": {}, "lakes": []}) == (
+        "Its old course is dry (10 cells). Only its valley's own water crosses it now, "
+        "at most 6386 m³/s, with no channel.")
+    assert old({"status": "partial", "cells": 16, "dry_cells": 10,
+                "fed_by": {"river": 1, "lake": 1},
+                "lakes": [{"overflows": True}, {"overflows": False}]}) == (
+        "Its old course is dry for 10 of 16 cells; below that it still carries a river, "
+        "because 1 tributary still joins it; 1 lake still overflows into it. "
+        "1 lake on it no longer overflows.")
+    assert old({"status": "kept", "cells": 4, "dry_cells": 0, "fed_by": {"line": 1}}) == (
+        "Its old course still carries a river, because the water could not leave along the line.")
+    assert old({"status": "unmatched", "cells": 0}) == (
+        "Its old course is under water or under the line, so nothing went dry.")
+
+
+def test_the_offer_and_the_record_come_from_the_check():
+    course = {"river": "Thalebrith Rill", "label": "the Thalebrith Rill", "ends": "rejoins",
+              "leaves": {"lon": 117.5, "lat": -19.5}, "meets": {"lon": 116.5, "lat": -30.5},
+              "points": [[116.5, -20.5], [116.5, -21.5]], "cells": 2, "discharge_m3s": 11638.2,
+              "message": "This line leaves the Thalebrith Rill and rejoins it 2 cells further down."}
+    assert run(f"""const check = {json.dumps({'course': course})};
+      return [api.courseText(check), api.replacesOf(check), api.courseText({{}}),
+              api.replacesOf(null)];""") == [
+        course["message"],
+        {key: course[key] for key in ("points", "ends", "river", "label", "leaves", "meets")},
+        "", None]

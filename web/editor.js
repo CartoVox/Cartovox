@@ -856,6 +856,12 @@ class MapEditor {
         this.refreshImmediatePreview();
       }
     });
+    // Replace the old course: the stretch that would go dry is drawn dashed
+    // while it is ticked.
+    this.listen(document.getElementById('editor-river-line-replace'), 'change', () => {
+      this.renderRiverLineHint();
+      this.refreshImmediatePreview();
+    });
   }
 
   refreshUnitLabels() {
@@ -6622,10 +6628,12 @@ class MapEditor {
     this.renderRiverLineHint();
     this.refreshImmediatePreview();
     if (check.crosses_divide) {
+      const replacing = this.riverLineReplacement(check)
+        ? ` Replacing the old course hands ${check.course.label || 'the river'}'s water to the other side.` : '';
       const save = await editorAppBridge().requestConfirmation?.({
         eyebrow: 'River line',
         title: 'This line crosses a divide',
-        description: `${check.message} Save it anyway, or cancel to adjust the line: `
+        description: `${check.message}${replacing} Save it anyway, or cancel to adjust the line: `
           + 'drag a point to move it, or Backspace takes the last one back.',
         confirmLabel: 'Save anyway',
       });
@@ -6642,10 +6650,12 @@ class MapEditor {
     const api = this.riverLineApi();
     const nameInput = document.getElementById('editor-river-line-name');
     const name = String(nameInput?.value || '').trim();
+    // One reading of the list: each call builds new rows, so a row found in
+    // one is not in another (an edited line was relabelled "River line 0").
+    const rows = this.riverLines();
     const replaced = gesture.replaces
-      ? this.riverLines().find(row => String(row.operation.id) === gesture.replaces) : null;
-    const label = api.label(name, replaced
-      ? this.riverLines().indexOf(replaced) + 1 : this.riverLines().length + 1);
+      ? rows.find(row => String(row.operation.id) === gesture.replaces) : null;
+    const label = api.label(name, replaced ? rows.indexOf(replaced) + 1 : rows.length + 1);
     const points = gesture.points.map(point => [point.lon, point.lat]);
     const middle = gesture.points[Math.floor((gesture.points.length - 1) / 2)];
     const record = {
@@ -6655,13 +6665,16 @@ class MapEditor {
       geometry: { type: 'Point', coordinates: [middle.lon, middle.lat] },
     };
     if (name) record.name = name;
+    // The old course it replaces, as the check read it for these points.
+    const course = this.riverLineReplacement(check);
+    if (course) record.replaces = course;
     this.gesture = null;
     let id;
     if (replaced?.applied) {
       // An applied line keeps its identity: its points change in place, and
-      // its old valley keep goes with the old points.
+      // its old valley keep and old course go with the old points.
       id = String(replaced.operation.id);
-      const { name: _old, ...kept } = replaced.operation;
+      const { name: _old, replaces: _course, ...kept } = replaced.operation;
       this.updateAppliedDraft(this.appliedEdits
         .filter(operation => String(operation.source_line_id || '') !== id)
         .map(operation => (String(operation.id) === id
@@ -6679,13 +6692,17 @@ class MapEditor {
     }
     this.selectedRiverLineId = id;
     if (nameInput) nameInput.value = '';
+    // Replacing is a choice about one course, never carried to the next line.
+    const replace = document.getElementById('editor-river-line-replace');
+    if (replace) replace.checked = false;
     this.updateCursor();
     this.updateToolControls();
     this.renderPendingList?.();
     this.updateEditsBadge();
     this.renderRiverLineHint();
     this.flashFeedback(`Staged ${label}. Apply re-runs the water and everything after it; `
-      + (keep ? 'its valley keeps its saved heights.' : 'the terrain stays as it is.'));
+      + (keep ? 'its valley keeps its saved heights' : 'the terrain stays as it is')
+      + (course ? ', and its old course goes dry.' : '.'));
   }
 
   /** Withdraw a staged valley keep that went with a line. */
@@ -6712,6 +6729,10 @@ class MapEditor {
     if (nameInput) nameInput.value = operation.name || '';
     const keep = document.getElementById('editor-river-line-keep');
     if (keep) keep.checked = Boolean(this.riverLineKeep(operation.id));
+    // Still replacing its old course unless the author unticks it, which
+    // gives the old course back on the next rebuild.
+    const replace = document.getElementById('editor-river-line-replace');
+    if (replace) replace.checked = Boolean(operation.replaces);
     this.selectedRiverLineId = String(operation.id);
     this.updateToolControls();
     this.refreshImmediatePreview();
@@ -6782,6 +6803,7 @@ class MapEditor {
     const stable = window.AtlasSculptPreview?.stableStringify || JSON.stringify;
     const saved = this.appliedBaseline.find(item => String(item.id) === String(operation.id));
     return saved && stable(saved.points) === stable(operation.points)
+      && stable(saved.replaces || null) === stable(operation.replaces || null)
       && saved.enabled !== false ? row : null;
   }
 
@@ -6791,9 +6813,28 @@ class MapEditor {
     const api = this.riverLineApi();
     const check = this.gesture?.tool === 'river-line' ? this.gesture.check : null;
     const warning = api?.divideText(check) || '';
-    hint.textContent = warning || api?.basinText(check)
+    // A line that leaves a river and rejoins it (or takes it to the sea)
+    // may replace the old course; the offer shows only then.
+    const course = api?.courseText(check) || '';
+    const offer = document.getElementById('editor-river-line-replace-label');
+    if (offer) offer.hidden = !course;
+    const replacing = Boolean(course && document.getElementById('editor-river-line-replace')?.checked);
+    const parts = [
+      course && `${course} ${replacing
+        ? 'The dashed stretch goes dry on the next rebuild.'
+        : 'Tick Replace the old course to let that stretch go dry.'}`,
+      warning && replacing
+        ? `${warning} Replacing the old course hands its water across the divide.` : warning,
+    ].filter(Boolean);
+    hint.textContent = parts.join(' ') || api?.basinText(check)
       || (check && !check.land_cells ? check.message : '');
     hint.classList.toggle('is-warning', Boolean(warning));
+  }
+
+  /** The old course a line being drawn would replace, when it is ticked. */
+  riverLineReplacement(check) {
+    if (!document.getElementById('editor-river-line-replace')?.checked) return null;
+    return this.riverLineApi()?.replacesOf(check) || null;
   }
 
   renderRiverLines() {
@@ -6825,10 +6866,13 @@ class MapEditor {
       const state = document.createElement('small');
       state.className = 'river-line-state';
       const keep = this.riverLineKeep(id) ? ' Its valley keeps its saved heights.' : '';
-      state.textContent = !row.applied ? `Waiting to be applied.${keep}`
+      const old = result ? api.replacedText(result, discharge)
+        : operation.replaces ? `It replaces the old course of ${operation.replaces.label || 'the river'}, dashed on the map.` : '';
+      const course = old ? ` ${old}` : '';
+      state.textContent = !row.applied ? `Waiting to be applied.${course}${keep}`
         : operation.enabled === false ? 'Switched off: the next rebuild leaves it out.'
-          : result ? `${api.outcomeText(result, discharge)}${keep}`
-            : `Changed: the next rebuild applies it.${keep}`;
+          : result ? `${api.outcomeText(result, discharge)}${course}${keep}`
+            : `Changed: the next rebuild applies it.${course}${keep}`;
       const actions = document.createElement('div');
       actions.className = 'river-line-actions';
       const edit = document.createElement('button');
@@ -6884,6 +6928,13 @@ class MapEditor {
         + path.map(point => dot(point, 'sculpt-river-line-node', 3.5)).join('')
         + label + (options.extra || '') + '</g>';
     };
+    // The old course a line replaces, dashed: the stretch that goes dry.
+    const oldCourse = replaces => {
+      const segments = this.routeSegments(this.routePath(replaces?.points));
+      return segments.length
+        ? `<g class="sculpt-river-old-course">${this.pathMarkup(segments, plate, 'sculpt-river-old-course-path')}</g>`
+        : '';
+    };
     const shown = this.riverLines().filter(row => {
       const id = String(row.operation.id);
       if (gesture?.replaces === id) return false;
@@ -6894,16 +6945,17 @@ class MapEditor {
       const result = row.applied ? this.riverLineOutcome(row.operation) : null;
       const blocked = result && (tool || this.selectedRiverLineId === id)
         ? (result.blocked_cells || []).map(cell => dot(cell, 'sculpt-river-blocked', 4.5)).join('') : '';
-      return line(row.operation.points, {
+      return oldCourse(row.operation.replaces) + line(row.operation.points, {
         label: row.operation.feature_name, disabled: row.operation.enabled === false,
         selected: this.selectedRiverLineId === id,
         outcome: result ? api.outcome(result) : '', extra: blocked });
     }).join('');
     const drawing = gesture
-      ? line([...gesture.points, ...(gesture.current ? [gesture.current] : [])], {
-        prospective: true,
-        extra: (gesture.check?.crossings || []).map(cell => dot(cell, 'sculpt-river-divide', 5)).join(''),
-      }) + this.gestureReadoutMarkup(plate)
+      ? oldCourse(this.riverLineReplacement(gesture.check))
+        + line([...gesture.points, ...(gesture.current ? [gesture.current] : [])], {
+          prospective: true,
+          extra: (gesture.check?.crossings || []).map(cell => dot(cell, 'sculpt-river-divide', 5)).join(''),
+        }) + this.gestureReadoutMarkup(plate)
       : '';
     return shown + drawing;
   }
