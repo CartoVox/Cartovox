@@ -15,7 +15,8 @@ is handed:
   of web map tiles;
 * ellipsoidal Mercator (EPSG:3395 and explicit variant A or B parameters,
   including ESRI's Mercator by its standard parallel);
-* Lambert Conic Conformal 2SP (EPSG:2154, 3034 and explicit parameters) and
+* Lambert Conic Conformal 2SP (EPSG:2154, 3034, Belgian Lambert 72 31370 and
+  explicit parameters) and
   1SP (the NTF Lambert zones, explicit parameters and GeoTIFF CT 9);
 * Polar Stereographic variants A/B (EPSG:3413, 3031, 3976, 3995, 3032, the UPS
   zones, ESRI's Stereographic on a pole, and explicit parameters), and
@@ -30,10 +31,11 @@ is handed:
 * Oblique Stereographic (EPSG method 9809), through explicit WKT, EPSG:28992
   (Amersfoort / RD New), explicit GeoTIFF CT16 parameters, and registered
   GeoTIFF conversion 19914 with an explicit Amersfoort base and axis units;
-* Transverse Mercator, which includes every UTM zone, SWEREF99 TM (3006) and
-  NZTM2000 (2193), by the Krüger series to sixth order in the third
-  flattening (C. F. F. Karney, "Transverse Mercator with an accuracy of a few
-  nanometers", J. Geodesy 85 (2011) 475-485). Its truncation error inside a
+* Transverse Mercator, which includes every UTM zone, SWEREF99 TM (3006),
+  NZTM2000 (2193) and British National Grid (27700), by the Krüger series
+  to sixth order in the third flattening (C. F. F. Karney, "Transverse
+  Mercator with an accuracy of a few nanometers", J. Geodesy 85 (2011)
+  475-485). Its truncation error inside a
   UTM zone is nanometres; the checks against published values and PROJ are in
   tests/test_import_crs.py.
 
@@ -157,10 +159,15 @@ DATUMS = (
     (("northamerican1927", "nad27", "northamericandatum1927"), "NAD27", "Clarke 1866", "large"),
     (("european1950", "ed50", "europeandatum1950"), "ED50", "International 1924", "large"),
     (("osgb1936", "osgb36", "ordnancesurveyofgreatbritain1936"), "OSGB 1936", "Airy 1830", "large"),
+    (("bd72", "belge1972", "reseaunationalbelge1972"), "BD72", "International 1924", "large"),
     (("tokyo",), "Tokyo", "Bessel 1841", "large"),
     (("ch1903",), "CH1903", "Bessel 1841", "large"),
     (("nouvelletriangulationfrancaise", "ntfparis", "dntf"), "NTF", "Clarke 1880 (IGN)", "large"),
 )
+#: How far a "large" datum sits from WGS 84, where it is known more closely
+#: than "a few hundred metres": PROJ 9.8.1's EPSG Helmert shifts 1314 and
+#: 15929 across Great Britain (70 to 134 m) and Belgium (103 to 113 m).
+DATUM_REACH = {"OSGB 1936": "can reach about 130 metres", "BD72": "is about 110 metres"}
 
 
 def _squash(text: Any) -> str:
@@ -235,9 +242,9 @@ class CRS:
             return (f"Its datum, {self.datum}, is read as WGS 84; the two differ "
                     "by about a metre or two, which is not applied.")
         if self.datum_shift == "large":
+            reach = DATUM_REACH.get(self.datum, "can reach a few hundred metres")
             return (f"Its datum, {self.datum}, is read as WGS 84; the shift "
-                    "between them, which can reach a few hundred metres, is not "
-                    "applied.")
+                    f"between them, which {reach}, is not applied.")
         return (f"Its datum, {self.datum}, is not WGS 84; its coordinates are "
                 "used as they are, with no shift applied.")
 
@@ -545,9 +552,13 @@ def _lcc(crs):
 
     1SP (9801) is the equal-parallel cone through its origin with a scale
     factor k0 on that parallel (GN7-2 3.2.1.1): the radii are k0 times 2SP's.
+    The false origin may be the cone's apex, the pole its parallels lie
+    towards, as in Belgian Lambert 72 (EPSG:31370): its radius is then zero.
     """
     p1, p2, p0 = np.radians([crs.lat1, crs.lat2, crs.lat0])
-    if not all(np.isfinite([p1, p2, p0])) or max(abs(p1), abs(p2), abs(p0)) >= math.pi / 2:
+    apex = math.isfinite(crs.lat0) and abs(crs.lat0) == 90
+    if not all(np.isfinite([p1, p2, p0])) or max(abs(p1), abs(p2)) >= math.pi / 2 \
+            or (abs(p0) >= math.pi / 2 and not apex):
         raise CRSError(crs.label, "has invalid Lambert latitudes")
     if not math.isfinite(crs.k0) or crs.k0 <= 0:
         raise CRSError(crs.label, "has an invalid Lambert scale factor")
@@ -559,6 +570,10 @@ def _lcc(crs):
     if abs(n) < 1e-12:
         raise CRSError(crs.label, "has opposite or equatorial Lambert parallels")
     F = m1 * math.exp(n * psi1) / n * crs.k0
+    if apex:
+        if math.copysign(1.0, crs.lat0) != math.copysign(1.0, n):
+            raise CRSError(crs.label, "has a Lambert origin at the pole its cone opens towards")
+        return n, F, 0.0
     return n, F, crs.a * F * math.exp(-n * float(_isometric(p0, crs.f)))
 
 
@@ -862,7 +877,7 @@ GEOGRAPHIC_CODES = {
     4283: "GDA94", 7844: "GDA2020", 4167: "NZGD2000", 4674: "SIRGAS 2000",
     4612: "JGD2000", 6668: "JGD2011", 4490: "CGCS2000", 4171: "RGF93",
     4617: "NAD83(CSRS)", 4148: "Hartebeesthoek94", 4619: "SWEREF99",
-    4267: "NAD27", 4230: "ED50", 4277: "OSGB 1936", 4301: "Tokyo",
+    4267: "NAD27", 4230: "ED50", 4277: "OSGB 1936", 4313: "BD72", 4301: "Tokyo",
 }
 
 #: Polar stereographic systems on WGS 84: code -> (name, lat0, lat_ts, lon0,
@@ -907,6 +922,13 @@ NATIONAL_CODES = {
     21781: ("CH1903 / LV03", 4149, "CH1903", "Bessel 1841", "large",
             dict(kind=OBLIQUE_MERCATOR, lat0=46.9524055555556, lon0=7.43958333333333,
                  azimuth=90, grid_angle=90, false_easting=600000, false_northing=200000)),
+    27700: ("OSGB 1936 / British National Grid", 4277, "OSGB 1936", "Airy 1830", "large",
+            dict(kind=TRANSVERSE_MERCATOR, lat0=49, lon0=-2, k0=0.9996012717,
+                 false_easting=400000, false_northing=-100000)),
+    31370: ("BD72 / Belgian Lambert 72", 4313, "BD72", "International 1924", "large",
+            dict(kind=LAMBERT_CONFORMAL_CONIC, lat0=90, lon0=4.36748666666667,
+                 lat1=51.1666672333333, lat2=49.8333339, false_easting=150000.013,
+                 false_northing=5400088.438)),
 }
 # The north-polar LAEA grids and NSIDC's EASE-Grid 2.0 (EPSG method 9820).
 for _code, _name, _lat0, _lon0 in (
@@ -933,8 +955,7 @@ del _code, _name, _lat0, _lon0, _lat, _k0, _fe, _fn
 
 #: Common systems this module does not project, so a refusal can name them.
 KNOWN_UNSUPPORTED = {
-    27700: "OSGB 1936 / British National Grid",
-    31370: "Belge 1972 / Belgian Lambert 72",
+    31300: "BD72 / Belge Lambert 72",
     32662: "WGS 84 / Plate Carree",
     4087: "WGS 84 / World Equidistant Cylindrical", 54030: "World Robinson",
     4978: "WGS 84 (geocentric)", 4807: "NTF (Paris)",
