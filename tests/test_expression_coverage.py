@@ -15,10 +15,12 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
+
 from world.climate import SEASONAL_FRAME_FIELDS
 from world.climate_lab import SEASONAL_LAYERS
 from world.config import CONFIG
-from world.orbit import write_orbital_provenance
+from world.orbit import saved_illumination, write_orbital_provenance
 from world.moisture import SOURCE_FIELD_NAMES
 from world.ridge_skeleton import RIDGE_FIELD_NAMES
 from world.snow_reflection import FIELDS as SNOW_REFLECTION_FIELDS, ANNUAL_FIELD as SNOW_REFLECTION_ANNUAL, VERSION_FIELD as SNOW_REFLECTION_VERSION
@@ -92,6 +94,16 @@ def _hydrology_fields() -> set[str]:
     if not seasons:
         raise AssertionError("Hydrology.export_fields lost its season_keys contract")
 
+    # Model-gated groups are added as keywords, `fields.update(name=...)`;
+    # they are not dictionary keys in the AST either.
+    for node in ast.walk(function):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "update"
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "fields"):
+            fields.update(keyword.arg for keyword in node.keywords
+                          if keyword.arg is not None)
+
     # Fixed attribute-copy groups are fields too; they are not dictionary keys
     # in the AST and must not vanish from the saved-data coverage inventory.
     for node in ast.walk(function):
@@ -149,16 +161,39 @@ EXPECTED_EXPANSIONS = {
     "ridge_export_fields(ridge_analysis)",
     "geologic_arrays",
     "sand_arrays",
+    # Only a fixed-light build saves its illumination; the label pins both the
+    # condition and the field list, so a field added there is seen by name.
+    "dict(illumination_model_version, illumination_fixed, substellar_lat_deg, "
+    "substellar_lon_deg) if cfg.illumination_mode == 'fixed' else {}",
 }
+
+
+def _conditional_fields(value: ast.expr) -> tuple[str, set[str]] | None:
+    """`**(dict(a=..., b=...) if condition else {})` saves a and b under condition."""
+    if (isinstance(value, ast.IfExp) and isinstance(value.body, ast.Call)
+            and isinstance(value.body.func, ast.Name) and value.body.func.id == "dict"
+            and not value.body.args
+            and all(keyword.arg for keyword in value.body.keywords)
+            and isinstance(value.orelse, ast.Dict) and not value.orelse.keys):
+        names = [keyword.arg for keyword in value.body.keywords]
+        return (f"dict({', '.join(names)}) if {ast.unparse(value.test)} else {{}}",
+                set(names))
+    return None
 
 
 def _saved_fields(relative_path: str) -> tuple[frozenset[str], frozenset[str]]:
     tree, call = _save_call(relative_path)
     fields = {keyword.arg for keyword in call.keywords if keyword.arg is not None}
-    expansions = {
-        ast.unparse(keyword.value)
-        for keyword in call.keywords if keyword.arg is None
-    }
+    expansions = set()
+    for keyword in call.keywords:
+        if keyword.arg is not None:
+            continue
+        conditional = _conditional_fields(keyword.value)
+        if conditional is None:
+            expansions.add(ast.unparse(keyword.value))
+        else:
+            expansions.add(conditional[0])
+            fields.update(conditional[1])
     if "hyd.export_fields()" in expansions:
         fields.update(_hydrology_fields())
     if "_seasonal_climate_frames(clim)" in expansions:
@@ -404,6 +439,23 @@ INTERNAL = {
         "One-value ridge skeleton schema marker, not a cell raster; its version "
         "identifies how the ridge evidence and centerline fields and their "
         "sidecar are read."),
+    "sealed_runoff_schema": (
+        "Scalar sealed runoff model marker, not a cell raster; saved only when "
+        "built ground exists and identifies the prompt-drain convention behind "
+        "the exported sealed runoff mask and its glacier melt."),
+    "illumination_model_version": (
+        "One-value fixed illumination model version, not a cell raster; saved "
+        "only by fixed-light builds and identifies how the saved flag and "
+        "substellar point are read."),
+    "illumination_fixed": (
+        "One-value permanent day-and-night flag, not a cell raster; a fixed-light "
+        "build saves 1 and orbital_forcing.json names the same illumination mode."),
+    "substellar_lat_deg": (
+        "One-value fixed-light build provenance, not a cell raster; the substellar "
+        "latitude is preserved in the illumination record of orbital_forcing.json."),
+    "substellar_lon_deg": (
+        "One-value fixed-light build provenance, not a cell raster; the substellar "
+        "longitude is preserved in the illumination record of orbital_forcing.json."),
 }
 
 
@@ -429,6 +481,13 @@ ORBITAL_SCALAR_PROVENANCE = {
     "orbital_distance_au": ("orbital_state", "semi_major_axis_au"),
     "annual_mean_stellar_flux_wm2": (
         "orbital_state", "annual_mean_stellar_flux_wm2"),
+}
+# A fixed-light build's one-value records resolve to the same manifest's
+# illumination record; a world without them was built rotating.
+ILLUMINATION_SCALAR_PROVENANCE = {
+    "illumination_fixed": ("illumination", "mode"),
+    "substellar_lat_deg": ("illumination", "substellar_lat_deg"),
+    "substellar_lon_deg": ("illumination", "substellar_lon_deg"),
 }
 
 
@@ -562,29 +621,43 @@ def test_orbital_scalars_resolve_to_exported_non_raster_provenance(tmp_path):
         "annual_mean_stellar_flux_wm2": values[
             "annual_mean_stellar_flux_wm2"],
     }
-    config = SimpleNamespace(
-        surface_pressure_bar=1.0, ocean_salinity_ppt=35.0,
-        target_ice_fraction=-1.0)
-    climate = SimpleNamespace(
-        seasons={}, orbital_state=orbital_state, cfg=config,
-        radiative_temperature_offset_c=0.0,
-        pressure_temperature_offset_c=0.0,
-        greenhouse_temperature_offset_c=0.0,
-        ice_target_temperature_offset_c=0.0,
-        realized_ice_fraction=0.1)
-    tides = SimpleNamespace(stats={"median_coastal_range_m": 0.8})
+    # The fixed-light records exactly as the archive writer saves them.
+    illumination = {
+        "illumination_fixed": np.array([1], dtype=np.uint8),
+        "substellar_lat_deg": np.array([12.5], dtype=np.float32),
+        "substellar_lon_deg": np.array([-40.25], dtype=np.float32),
+    }
 
-    write_orbital_provenance(str(tmp_path), climate, tides)
-    manifest = json.loads(
-        (tmp_path / "orbital_forcing.json").read_text(encoding="utf-8"))
+    def manifest_for(folder, mode):
+        config = SimpleNamespace(
+            surface_pressure_bar=1.0, ocean_salinity_ppt=35.0,
+            target_ice_fraction=-1.0, illumination_mode=mode,
+            substellar_lat_deg=12.5 if mode == "fixed" else 0.0,
+            substellar_lon_deg=-40.25 if mode == "fixed" else 0.0)
+        climate = SimpleNamespace(
+            seasons={}, orbital_state=orbital_state, cfg=config,
+            radiative_temperature_offset_c=0.0,
+            pressure_temperature_offset_c=0.0,
+            greenhouse_temperature_offset_c=0.0,
+            ice_target_temperature_offset_c=0.0,
+            realized_ice_fraction=0.1)
+        tides = SimpleNamespace(stats={"median_coastal_range_m": 0.8})
+        folder.mkdir()
+        write_orbital_provenance(str(folder), climate, tides)
+        return json.loads(
+            (folder / "orbital_forcing.json").read_text(encoding="utf-8"))
+
+    manifest = manifest_for(tmp_path / "fixed", "fixed")
+    rotating = manifest_for(tmp_path / "rotating", "rotating")
 
     assert "orbital_forcing.json" in _METADATA_FILES
-    assert set(ORBITAL_SCALAR_PROVENANCE) == (
+    assert set(ORBITAL_SCALAR_PROVENANCE) | set(ILLUMINATION_SCALAR_PROVENANCE) == (
         set(INTERNAL) - {
             "archive_schema_version", 'snow_reflection_model_version', 'snow_model_version', 'groundwater_model_version', 'seasonal_frame_version',
             "climate_coupling_schema", "lake_routing_schema", "drainage_terrain_schema", "hydrology_conditioning_schema", 'terrain_slope_schema', 'erosion_flow_model_version', 'groundwater_flux_schema', 'surface_liquid_schema',
             "geologic_foundation_age_myr", "moisture_provenance_schema",
-            "ridge_skeleton_schema", "lithology_model_version"})
+            "ridge_skeleton_schema", "lithology_model_version",
+            "sealed_runoff_schema", "illumination_model_version"})
     for field, path in ORBITAL_SCALAR_PROVENANCE.items():
         found = manifest
         for key in path:
@@ -592,6 +665,18 @@ def test_orbital_scalars_resolve_to_exported_non_raster_provenance(tmp_path):
         assert found == values[field], field
         assert field not in FIELD_METADATA, (
             f"{field} is scalar provenance and must not become a raster")
+    # The saved records read back as the illumination the manifest names, and
+    # a rotating world, which saves none of them, reads back as rotating.
+    read = saved_illumination(illumination)
+    for field, path in ILLUMINATION_SCALAR_PROVENANCE.items():
+        found = manifest
+        for key in path:
+            found = found[key]
+        assert found == read["illumination_mode" if path[-1] == "mode" else path[-1]], field
+        assert field not in FIELD_METADATA, (
+            f"{field} is scalar provenance and must not become a raster")
+    assert manifest["illumination"]["mode"] == "fixed"
+    assert saved_illumination({})["illumination_mode"] == rotating["illumination"]["mode"] == "rotating"
 
 
 def test_an_injected_saved_field_cannot_pass_unclassified():
