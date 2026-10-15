@@ -209,6 +209,120 @@ def _named_river(world_dir: str, summary: Mapping[str, Any], row: int, col: int,
             "entity_id": f"rivers:R{number}" if published else None}
 
 
+#: The irrigation sources of the last few archives read (by content key):
+#: a gazetteer reads every settlement of one world in turn.
+_IRRIGATION_SOURCES: "dict[Any, tuple]" = {}
+
+
+def _irrigation_sources(data: Any, shape: tuple[int, int]) -> Optional[tuple]:
+    """``decision_maps.irrigation_sources`` of this archive, and the fields
+    they were read from; None where it has no rivers or lakes."""
+    from .decision_maps import IRRIGATION_FIELDS, irrigation_sources
+    held = getattr(data, "_irrigation_sources", None)
+    if held is not None:
+        return held
+    key = getattr(data, "key", None)
+    if key is not None and key in _IRRIGATION_SOURCES:
+        return _IRRIGATION_SOURCES[key]
+    if not all(name in data.files for name in ("land", "is_river", "lake")):
+        return None
+    names = ("land", "is_river", "lake", *IRRIGATION_FIELDS)
+    fields = {name: np.asarray(data.saved[name]) for name in names if name in data.files}
+    if any(value.shape != shape for value in fields.values()):
+        return None
+    held = (fields, irrigation_sources(fields))
+    # Kept on a pinned scope's archive for its every dossier, and by content
+    # for the next click on the same world.
+    data._irrigation_sources = held
+    if key is not None:
+        if len(_IRRIGATION_SOURCES) >= 4:
+            _IRRIGATION_SOURCES.pop(next(iter(_IRRIGATION_SOURCES)))
+        _IRRIGATION_SOURCES[key] = held
+    return held
+
+
+def _settlement_name_at(summary: Mapping[str, Any], city_names: Mapping[str, Any],
+                        cell: tuple[int, int]) -> Optional[str]:
+    """The name of the settlement standing on this cell, if one does."""
+    for prefix, group in (("C", "cradles"), ("s", "secondary_centres"), ("t", "towns")):
+        for index, settlement in enumerate(summary.get(group) or [], 1):
+            if (isinstance(settlement, Mapping)
+                    and (settlement.get("row"), settlement.get("col")) == cell):
+                return str(city_names.get(f"{prefix}{index}") or settlement.get("name") or "") or None
+    return None
+
+
+def _oasis_site_name(world_dir: str, cell: tuple[int, int], width: int) -> Optional[str]:
+    """The named oasis landmark on or beside this cell, when the world's
+    sites are already measured (never measured here, so a click stays fast)."""
+    from .geosites import cached_geosites
+    for site in (cached_geosites(world_dir) or {}).get("sites") or []:
+        if not (isinstance(site, Mapping) and site.get("kind") == "oasis" and site.get("name")):
+            continue
+        try:
+            drow = abs(int(site["row"]) - cell[0])
+            dcol = (int(site["col"]) - cell[1]) % width
+        except (KeyError, TypeError, ValueError):
+            continue
+        if drow <= 1 and min(dcol, width - dcol) <= 1:
+            return str(site["name"])
+    return None
+
+
+def _irrigation_reading(world_dir: str, summary: Mapping[str, Any], data: Any,
+                        row: int, col: int, shape: tuple[int, int], radius_km: float,
+                        city_names: Mapping[str, Any]) -> Optional[dict[str, Any]]:
+    """What waters the fields at this land cell, as the Agricultural calendar
+    reads it (decision_maps.irrigation_classes): the kind, the share of a
+    canal's water it gives, the source and a sentence naming it. None where
+    nothing does."""
+    from .decision_maps import IRRIGATION_CREDITS, irrigation_source_at
+    held = _irrigation_sources(data, shape)
+    if held is None:
+        return None
+    fields, sources = held
+    found = irrigation_source_at(fields, row, col, radius_km=radius_km, sources=sources)
+    if found is None:
+        return None
+    kind, cell = found["kind"], (found["row"], found["col"])
+    away = "" if found["distance_km"] < 1.0 else f", {found['distance_km']:,.0f} km away"
+    river = (_named_river(world_dir, summary, cell[0], cell[1], shape[1])
+             if kind != "oasis" and bool(fields["is_river"][cell]) else None)
+    river_name = f"the {_bare_river_name(river['name'])}" if river else None
+    if kind == "perennial":
+        name = river_name
+        what = name or ("a fresh lake" if bool(fields["lake"][cell]) else "a river that flows all year")
+        text = f"Irrigated from {what}{away}: fields are watered in any season short of rain."
+        credit = IRRIGATION_CREDITS[1]
+    elif kind == "oasis":
+        word = ("oasis" if "aridity" in fields and float(fields["aridity"][cell]) < 0.5
+                else "spring")
+        place = _settlement_name_at(summary, city_names, cell)
+        name = place or _oasis_site_name(world_dir, cell, shape[1])
+        if place:
+            source = f"the {word} at {place}"
+        elif name:
+            source = f"{name}, an oasis" if word == "oasis" else f"{name}, a spring"
+        else:
+            source = "an oasis" if word == "oasis" else "a spring"
+        text = f"Irrigated from {source}{away}: groundwater waters its fields all year."
+        credit = IRRIGATION_CREDITS[2]
+    else:
+        name = river_name
+        text = (f"Seasonal flood farming on {name or 'an unnamed river'}"
+                f"{away}: crops are sown on the falling flood, about half the water of a "
+                "river that flows all year.")
+        credit = IRRIGATION_CREDITS[3]
+    return {"kind": kind, "credit": credit,
+            "source": {"row": cell[0], "col": cell[1], "distance_km": found["distance_km"],
+                       "name": name, "river_id": river["river_id"] if river else None},
+            "text": text}
+
+
+def _bare_river_name(name: str) -> str:
+    return name[4:] if name[:4].lower() == "the " else name
+
+
 def _coastal_land(land: np.ndarray, row: int, col: int) -> bool:
     """Match the tides model's eight-neighbour shoreline at one cell.
 
@@ -1008,6 +1122,11 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "named_river": (_named_river(world_dir, summary, row, col, width)
                                 if _cell(data, "is_river", row, col, shape, False) else None),
                 "delta": _delta_reading(summary, row, col, width) if land else None,
+                # What waters the fields here: a reliable river or lake, an
+                # oasis or spring, or a river's yearly flood.
+                "irrigation": (_irrigation_reading(world_dir, summary, data, row, col, shape,
+                                                   radius_km, city_names)
+                               if land and not lake else None),
                 "river_regime_id": (
                     channel_regime_id if channel_regime_id > 0 else None),
                 "river_regime": CHANNEL_REGIME_NAMES.get(

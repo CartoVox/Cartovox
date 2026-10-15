@@ -334,8 +334,12 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         # 10: a reliable river is a perennial one still carrying 10 m3/s in
         #    its driest season, not a 50,000 km2 catchment
         #    (decision_maps.reliable_water).
-        "recipe_version": 10,
-        "optional_fields": ("discharge_min_m3s", "channel_regime_id", "lake_regime_id"),
+        # 11: oases and springs water fields too, flooding rivers half
+        #    (decision_maps.irrigation_classes), and the irrigation layer.
+        "recipe_version": 11,
+        "optional_fields": ("discharge_min_m3s", "channel_regime_id", "lake_regime_id",
+                            "aridity", "depth_to_water_m", "aquifer_thickness_m",
+                            "salt_pan", "discharge_peak_m3s"),
         "variants": (
             {
                 "key": "windows", "label": "Viable growing windows",
@@ -409,6 +413,15 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
                            "mask_ocean": True},
                 "gradient": ("#000004", "#b63679", "#fcfdbf"),
             },
+            {
+                "key": "irrigation", "label": "Irrigation",
+                "field": "irrigation_availability",
+                "unit": "1 river, lake, oasis or spring · 0.5 flood farming",
+                "description": "Where fields can be watered when rain falls short: fully within reach of a reliable river, a fresh lake, an oasis or a spring, half on a river that floods in its wet season.",
+                "scalar": {"cmap": "Blues", "vmin": 0.0, "vmax": 1.0,
+                           "mask_ocean": True},
+                "gradient": ("#f7fbff", "#6baed6", "#08306b"),
+            },
         ),
     },
     # One map per species of crop, herd animal, wild animal and plant: where
@@ -421,14 +434,18 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "elevation", "land", "temp_annual", "temp_warmest", "temp_coldest",
             "precip_annual", "canopy", "soil_fertility", "soil_drainage",
             "is_river", "lake", "biome_id"),
-        "optional_fields": ("discharge_min_m3s", "channel_regime_id", "lake_regime_id"),
+        "optional_fields": ("discharge_min_m3s", "channel_regime_id", "lake_regime_id",
+                            "aridity", "depth_to_water_m", "aquifer_thickness_m",
+                            "salt_pan", "discharge_peak_m3s"),
         "primary_field": "species_suitability", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "species_ranges",
         # 3: configured planet radius and spherical water proximity.
         # 4: beside the calendar's reliable water (a perennial river still
         #    carrying 10 m3/s in its driest season, or a fresh lake).
         # 6: wheat/barley share the calendar's bounded irrigation availability.
-        "recipe_version": 6,
+        # 7: ...from oases and springs too, and half from flooding rivers;
+        #    the date palm grows at an oasis.
+        "recipe_version": 7,
         "variants": (
             {
                 "key": "suitability", "label": "Habitat suitability",
@@ -1208,6 +1225,7 @@ FIELD_RESAMPLING = MappingProxyType({
     "moisture_constraint": "continuous",
     "soil_terrain_constraint": "continuous",
     "domestication_context": "continuous",
+    "irrigation_availability": "continuous",
     "discharge_peak_m3s": "continuous",
     "floodplain_width_km": "continuous",
     "runoff_midwinter_mm": "continuous",

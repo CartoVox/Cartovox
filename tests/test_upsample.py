@@ -160,6 +160,7 @@ class ResolutionContractTests(unittest.TestCase):
             "moisture_constraint": "continuous",
             "soil_terrain_constraint": "continuous",
             "domestication_context": "continuous",
+            "irrigation_availability": "continuous",
             "discharge_peak_m3s": "continuous",
             "floodplain_width_km": "continuous",
             "runoff_midwinter_mm": "continuous",

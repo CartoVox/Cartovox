@@ -184,7 +184,7 @@ def shore_distance_km(grid, land, coast_dist, nearest_sea):
 class Civilization:
     def __init__(self, grid, cfg, elev, land, climate, hydro, biome_id, canopy,
                  aridity, surface=None, resources=None, farming=None,
-                 anchors=None, adopt=None):
+                 anchors=None, adopt=None, groundwater=None):
         self.g = grid
         self.cfg = cfg
         self.elev = elev
@@ -207,6 +207,10 @@ class Civilization:
         # Roster realms with no place of their own (`nation_brief.
         # unhomed_realms`): the model's own best hearths carry their names.
         self.adopt = list(adopt or [])
+        # The aquifers (aquifers.build_aquifers): where the water table
+        # lies and how much rock holds it, which find the oases and springs
+        # (decision_maps.groundwater_sources). None: no oasis waters a field.
+        self.groundwater = groundwater
 
     # ------------------------------------------------------------------
 
@@ -834,7 +838,7 @@ class Civilization:
         """Whether the site at (j, i) is too dry to ripen a crop, and not too
         cold: by the Agricultural calendar's seasons no season is a growing
         window, though one would be were its fields watered, and no reliable
-        river or fresh lake lies within reach to water them
+        river, fresh lake, oasis or spring lies within reach to water them
         (decision_maps.seasons_too_dry; a field within reach is watered
         already). The record keeps the verdict as ``too_dry_to_farm``."""
         if self._too_cold(j, i):
@@ -855,14 +859,13 @@ class Civilization:
             return self._season_limits
         self._season_limits = None
         surface = getattr(self, "surface", None)
-        hydro, climate = getattr(self, "hydro", None), getattr(self, "climate", None)
+        climate = getattr(self, "climate", None)
+        water = self._irrigation_fields()
         needed = ((climate, "seasons"), (climate, "precip_annual"), (climate, "temp_warmest"),
-                  (climate, "temp_annual"),
-                  (hydro, "is_river"), (hydro, "lake"), (hydro, "groundwater_storage_mm"),
-                  (hydro, "discharge_min_m3s"),
+                  (climate, "temp_annual"), (getattr(self, "hydro", None), "groundwater_storage_mm"),
                   (surface, "fertility"), (surface, "soil_depth_m"), (surface, "drainage"),
-                  (surface, "rockiness"), (self, "biome"), (self, "elev"), (self, "land"))
-        if any(getattr(owner, name, None) is None for owner, name in needed):
+                  (surface, "rockiness"), (self, "biome"), (self, "elev"))
+        if water is None or any(getattr(owner, name, None) is None for owner, name in needed):
             return None
         from .climate import seasonal_frames
         from .decision_maps import SEASONS, seasons_farming_limits
@@ -871,26 +874,62 @@ class Civilization:
                for season in SEASONS for field in ("temperature", "precip_raw")):
             return None
         fields = {
-            "land": np.asarray(self.land, dtype=bool), "elevation": self.elev,
-            "precip_annual": climate.precip_annual, "is_river": hydro.is_river,
-            "lake": hydro.lake, "soil_fertility": surface.fertility,
-            # Which rivers water fields (decision_maps.reliable_water), as saved.
-            "discharge_min_m3s": np.asarray(hydro.discharge_min_m3s, dtype=np.float32),
+            **water, "elevation": self.elev,
+            "precip_annual": climate.precip_annual, "soil_fertility": surface.fertility,
             "soil_depth_m": surface.soil_depth_m, "soil_drainage": surface.drainage,
             "soil_rockiness": surface.rockiness,
-            "groundwater_storage_mm": hydro.groundwater_storage_mm,
+            "groundwater_storage_mm": self.hydro.groundwater_storage_mm,
             "temp_warmest": climate.temp_warmest, "biome_id": self.biome, **frames,
             # As the archive keeps it, so a town's verdict is the saved world's.
             "temp_annual": np.asarray(climate.temp_annual, dtype=np.float32),
         }
-        for name in ("channel_regime_id", "lake_regime_id"):
-            if getattr(hydro, name, None) is not None:
-                fields[name] = getattr(hydro, name)
         weights = getattr(climate, "season_weights", None)
         self._season_limits = seasons_farming_limits(
             fields, radius_km=float(self.g.radius_km),
             season_weights=None if weights is None else np.asarray(weights, dtype=float))
         return self._season_limits
+
+    def _irrigation_fields(self):
+        """The fields the calendar's irrigation reads (decision_maps.
+        IRRIGATION_FIELDS: which rivers, lakes, oases and springs water
+        fields), as the archive saves them, so a town's reading is the saved
+        world's. None where the hydrology has no rivers or dry-season flow
+        (a bare test world)."""
+        hydro = getattr(self, "hydro", None)
+        if any(getattr(hydro, name, None) is None
+               for name in ("is_river", "lake", "discharge_min_m3s")) \
+                or getattr(self, "land", None) is None:
+            return None
+        fields = {
+            "land": np.asarray(self.land, dtype=bool), "is_river": hydro.is_river,
+            "lake": hydro.lake,
+            "discharge_min_m3s": np.asarray(hydro.discharge_min_m3s, dtype=np.float32),
+        }
+        for name in ("channel_regime_id", "lake_regime_id", "salt_pan"):
+            if getattr(hydro, name, None) is not None:
+                fields[name] = getattr(hydro, name)
+        if getattr(hydro, "discharge_peak_m3s", None) is not None:
+            fields["discharge_peak_m3s"] = np.asarray(hydro.discharge_peak_m3s, dtype=np.float32)
+        ground = getattr(self, "groundwater", None) or {}
+        if (ground.get("depth_to_water_m") is not None
+                and ground.get("saturated_thickness_m") is not None
+                and getattr(self, "aridity", None) is not None):
+            fields["depth_to_water_m"] = np.asarray(ground["depth_to_water_m"], dtype=np.float32)
+            fields["aquifer_thickness_m"] = np.asarray(ground["saturated_thickness_m"],
+                                                       dtype=np.float32)
+            fields["aridity"] = np.asarray(self.aridity, dtype=np.float32)
+        return fields
+
+    def _irrigation_credit(self):
+        """``decision_maps.irrigation_credit`` over the whole grid, read from
+        ``_irrigation_fields``; computed once. None without them."""
+        if not hasattr(self, "_irrigation"):
+            fields = self._irrigation_fields()
+            self._irrigation = None
+            if fields is not None:
+                from .decision_maps import irrigation_credit
+                self._irrigation = irrigation_credit(fields, radius_km=float(self.g.radius_km))
+        return self._irrigation
 
     def _describe(self, idx, primary):
         g = self.g

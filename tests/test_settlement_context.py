@@ -137,7 +137,7 @@ def test_the_builder_farms_where_the_towns_own_verdict_does(tmp_path, monkeypatc
     path.write_text(json.dumps(summary))
     dry=settlement_context(str(world),world.name,'C1')['context']['design']
     assert dry['farm_fraction']==0
-    assert dry['farming_basis'].startswith('too dry to ripen a crop, with no river or lake within reach')
+    assert dry['farming_basis'].startswith('too dry to ripen a crop, with no river, lake, oasis or spring within reach')
 
 
 def test_shared_fixture_port_keeps_its_actual_coast_instead_of_inventing_ponds(tmp_path):

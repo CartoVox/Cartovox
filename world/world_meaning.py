@@ -40,7 +40,7 @@ from .biomes import too_cold_to_farm_cells
 from .decision_maps import (
     GROWING_WINDOW_THRESHOLD, SEASONS, _resize, drought_components,
     growing_season_scores, growing_season_temperatures, growing_slope_at,
-    irrigated_cells, moisture_provenance_fields, physical_barrier_fields,
+    irrigation_credit, moisture_provenance_fields, physical_barrier_fields,
     season_weights_for, seasonal_precip_rates,
 )
 from .manifest import read_json
@@ -406,8 +406,9 @@ def _growing_window(ctx: "_Reading") -> dict[str, Any]:
         groundwater_mm=at("groundwater_storage_mm"),
         surface_access=np.exp(-distance_km / 250.0),
         too_cold=too_cold_to_farm_cells(at("temp_warmest"), at("biome_id")),
-        # Fields watered by a reliable river or fresh lake, as the map reads them.
-        irrigated=irrigated_cells(ctx.saved_fields, radius_km=ctx.radius_km)[rows, cols])["scores"]
+        # Fields watered by a reliable river, fresh lake, oasis, spring or
+        # flooding river, as the map reads them.
+        irrigated=irrigation_credit(ctx.saved_fields, radius_km=ctx.radius_km)[rows, cols])["scores"]
     windows = np.sum(scores >= GROWING_WINDOW_THRESHOLD, axis=0).astype(int)
     shortest = int(windows.min())
     short = int(np.sum(windows <= SHORT_WINDOW))

@@ -469,7 +469,7 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
         # scores at this cell. The saved 'farming_potential' is the wild founder-crop
         # package a first farming people could start from, not this.
         evidence['growing_season_scores'] = evidence['growing_best'] = evidence['growing_windows'] = None
-        evidence['irrigated'] = None
+        evidence['irrigated'] = evidence['irrigation_credit'] = None
         if all(key in data.files for key in GROWING_FIELDS) and evidence['land']:
             # Whole fields from the pinned archive: the seasons are grown to the grid
             # the way the map grows them, which a single tile cannot do.
@@ -481,8 +481,10 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
             evidence['growing_season_scores'] = {name: round(float(value), 3) for name, value in zip(SEASONS[1:], scores)}
             evidence['growing_best'] = round(float(scores.max()), 3)
             evidence['growing_windows'] = int((scores >= GROWING_WINDOW_THRESHOLD).sum())
-            # A reliable river or fresh lake within reach waters its fields.
+            # A reliable river, fresh lake, oasis or spring within reach waters
+            # its fields; a flooding river half (decision_maps.irrigation_credit).
             evidence['irrigated'] = bool(grown['irrigated'][0])
+            evidence['irrigation_credit'] = round(float(grown['irrigation_credit'][0]), 2)
         else:
             missing.append('growing_season_scores')
         patch = [sample('elevation', max(0, min(height-1, row+dy)), (col+dx)%width) for dy in (-1, 0, 1) for dx in (-1, 0, 1)]
@@ -734,13 +736,16 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
                           'too cold to ripen a crop (no month reaches 10 °C, or tundra, polar desert or ice): no fields')
     elif settlement_too_dry(site):
         farm = 0
-        farming_source = ('too dry to ripen a crop, with no river or lake within reach to water fields, '
+        farming_source = ('too dry to ripen a crop, with no river, lake, oasis or spring within reach to water fields, '
                           'so the Agricultural calendar has no growing window here: no fields')
     elif evidence['growing_best'] is not None:
         farm = evidence['growing_best']
         farming_source = (f"best seasonal growing score here, {round(evidence['growing_best'] * 100)}% "
                           f"({evidence['growing_windows']} of 4 seasons viable"
-                          + ("; fields watered from a river or lake within reach" if evidence.get('irrigated') else "")
+                          + ("; fields watered from a river, lake, oasis or spring within reach"
+                             if evidence.get('irrigated') else
+                             "; fields flood-farmed from a river in its wet season"
+                             if (evidence.get('irrigation_credit') or 0) > 0 else "")
                           + "; the Agricultural calendar's reading)")
     else:
         farming_source = 'design estimate from climate, soil fertility and rockiness; no saved growing seasons'

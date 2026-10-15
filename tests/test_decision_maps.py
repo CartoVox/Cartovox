@@ -94,7 +94,7 @@ def test_agricultural_calendar_counts_four_samples_and_exposes_constraints():
         "growing_window_count", "growing_midwinter", "growing_spring",
         "growing_midsummer", "growing_autumn", "cold_constraint",
         "heat_constraint", "moisture_constraint", "soil_terrain_constraint",
-        "domestication_context",
+        "domestication_context", "irrigation_availability",
     }
     assert np.nanmin(result["growing_window_count"]) >= 0
     assert np.nanmax(result["growing_window_count"]) <= 4

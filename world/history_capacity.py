@@ -19,7 +19,9 @@ from .decision_maps import (SEASONS, GROWING_OPTIONAL_FIELDS, GROWING_WINDOW_THR
 #: detail), as the calendar now reads them.
 #: 8: a reliable river is a perennial one still carrying 10 m3/s in its
 #: driest season, not a 50,000 km2 catchment, as the calendar now reads it.
-VERSION = 8
+#: 9: oases and springs water fields too, and flooding rivers half, as the
+#: calendar now reads them.
+VERSION = 9
 PEAK_FOOD_DENSITY = 30.0  # person-years of food / km2 / reference year
 FOOD_FIELDS = (
     'land', 'lake', 'elevation', 'is_river', 'precip_annual',
@@ -27,8 +29,9 @@ FOOD_FIELDS = (
     'soil_drainage', 'soil_rockiness', 'temp_warmest', 'biome_id',
 ) + tuple(f'season_{season}_{kind}' for season in SEASONS
           for kind in ('temperature', 'precip_raw'))
-#: Read when the world saved them: which rivers and lakes water fields, and
-#: the annual mean whose fine detail half-resolution seasons are grown with
+#: Read when the world saved them: which rivers, lakes, oases and springs
+#: water fields, and the annual mean whose fine detail half-resolution
+#: seasons are grown with
 #: (needed only then; decision_maps.growing_season_temperatures).
 FOOD_OPTIONAL_FIELDS = (*GROWING_OPTIONAL_FIELDS, 'temp_annual')
 
@@ -38,7 +41,9 @@ BASIS = (
     "in a season warm enough to grow in (10 °C, or the warmest season where a month reaches "
     "10 °C), and none where no month reaches 10 °C or the map draws tundra, polar desert or ice. "
     "Within 35 km of a perennial river still carrying 10 m³/s in its driest season, or of a "
-    "fresh lake, a season short of rain is watered (irrigated). "
+    "fresh lake, and within 8 km of an oasis or spring, a season short of rain is watered "
+    "(irrigated); within 15 km of a river that floods in its wet season, it is made up to half "
+    "(flood farming). "
     "It uses the same temperature, soil and water evidence as that map. Settlement appeal, "
     "harbours and mineral prospects do not increase crop supply. This generic annual-crop "
     "scenario does not model crop adoption, foraging, fisheries, livestock, technology, "

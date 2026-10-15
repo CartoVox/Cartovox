@@ -804,7 +804,7 @@ def test_the_founder_crops_are_the_cradles_package_not_the_towns_fields(world: P
     facts = _facts(build_gazetteer_entry(str(world), "cities:C1"), "livelihood")
     assert facts["Founder crops"]["value"] == (
         "winter cereal, fibre plant — none ripens here; too dry to farm, "
-        "with no river or lake near enough to water fields")
+        "with no river, lake, oasis or spring near enough to water fields")
 
 
 def test_summit_snow_comes_from_the_saved_climate_at_the_summit(world: Path):

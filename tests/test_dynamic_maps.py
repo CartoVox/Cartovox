@@ -360,7 +360,7 @@ class DynamicMapTests(unittest.TestCase):
                 [row["key"] for row in agriculture["variants"]],
                 ["windows", "midwinter", "spring", "midsummer", "autumn",
                  "cold_limit", "heat_limit", "moisture_limit",
-                 "soil_terrain_limit", "domestication"])
+                 "soil_terrain_limit", "domestication", "irrigation"])
             self.assertEqual(
                 agriculture["derived_recipe"]["provenance"][
                     "temporal_resolution"],

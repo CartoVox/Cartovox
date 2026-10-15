@@ -16,7 +16,10 @@ line. Some need more than climate:
   do (paddy rice, sugarcane, cotton along a desert river); ``"likes"``: better
   beside water, possible without it (elephants, ducks).
   ``"irrigated"``: dry-ground cereal availability follows the Agricultural
-  calendar's full reliable-water reach; excess rain still limits habitat.
+  calendar's irrigation (decision_maps.irrigation_credit: a reliable river,
+  fresh lake, oasis or spring, or half by a flooding river); excess rain
+  still limits habitat. ``"watered"``: as ``"needs"``, or at an oasis or
+  spring (the date palm).
 * ``fertility`` -- how much good soil matters (0 for wild plants that make do,
   near 1 for a cereal crop).
 * ``coast`` -- only on the shore (mangroves).
@@ -50,14 +53,16 @@ import numpy as np
 
 #: Bumped when the catalogue or the picker's output changes shape (2: the
 #: sea, bees and silkworms, uses, needs and the key; river reach in km).
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 #: 2: configured sphere, periodic slope, exact water distance. 3: beside
 #: water is beside the calendar's reliable water (decision_maps.
 #: reliable_water: a perennial river still carrying 10 m3/s in its driest
 #: season, or a fresh lake), not a 50,000 km2 catchment or any lake.
-HABITAT_VERSION = 4
+HABITAT_VERSION = 5
 #: 4: wheat and barley may use the calendar's modeled irrigation availability
 #: within its full 35 km reach, retaining the envelope's excess-rain limit.
+#: 5: ...and from oases and springs, half from flooding rivers; the date palm
+#: grows at an oasis or spring as beside a reliable river.
 DEFAULT_RADIUS_KM = 6100.0
 
 
@@ -211,7 +216,7 @@ SPECIES: tuple = (
      "note": "Desert palm: 'feet in water, head in fire'. Oases and river valleys in dry heat.",
      "uses": ("fruit", "sugar"),
      "temp_annual": (19, 32), "temp_warmest": (28, None), "precip": (None, 350),
-     "elevation": (None, 1300), "slope_max": 0.08, "fertility": 0.2, "water": "needs"},
+     "elevation": (None, 1300), "slope_max": 0.08, "fertility": 0.2, "water": "watered"},
     {"id": "tobacco", "name": "Tobacco", "group": "crops",
      "note": "Needs a frost-free summer of three months or more and light, well-drained soil.",
      "uses": ("stimulant",),
@@ -467,9 +472,12 @@ REQUIRED_FIELDS = (
 #: Read when present: the sea fields (without ``ice_fraction`` the sea
 #: species have no range), and which rivers and lakes are reliable water
 #: (decision_maps.RELIABLE_WATER_FIELDS; without a river's driest-season
-#: flow only fresh lakes are).
+#: flow only fresh lakes are), and which oases, springs and flooding rivers
+#: water fields (decision_maps.IRRIGATION_FIELDS).
 OPTIONAL_FIELDS = ("ice_fraction", "sst_anomaly", "current_v", "discharge_mean_m3s",
-                   "discharge_min_m3s", "channel_regime_id", "lake_regime_id")
+                   "discharge_min_m3s", "channel_regime_id", "lake_regime_id",
+                   "aridity", "depth_to_water_m", "aquifer_thickness_m", "salt_pan",
+                   "discharge_peak_m3s")
 #: Suitability at or above this is "thrives" in the reported shares.
 THRIVES = 0.5
 #: ...and at or above this, "can live".
@@ -607,7 +615,23 @@ class Habitat:
         weights = np.cos(lat)[:, None] * np.ones((1, cols), dtype=np.float32)
         self.area = weights.astype(np.float32)
         self._sea: Optional[Dict[str, np.ndarray]] = None
+        self._irrigation: Optional[np.ndarray] = None
         self._memo: Dict[str, np.ndarray] = {}
+
+    def irrigation(self) -> np.ndarray:
+        """The calendar's irrigation credit (decision_maps.irrigation_credit):
+        1 within reach of a reliable river, fresh lake, oasis or spring, half
+        by a flooding river, else 0."""
+        if self._irrigation is None:
+            from .decision_maps import IRRIGATION_FIELDS, irrigation_credit
+            f = self._fields
+            self._irrigation = irrigation_credit(
+                {"land": self.land,
+                 "is_river": f.get("is_river", np.zeros(self.shape, dtype=bool)),
+                 "lake": f.get("lake", np.zeros(self.shape, dtype=bool)),
+                 **{name: f[name] for name in IRRIGATION_FIELDS if name in f}},
+                radius_km=self.radius_km)
+        return self._irrigation
 
     def sea(self) -> Optional[Dict[str, np.ndarray]]:
         """Depth, current-bent surface temperature, coldest month, ice and
@@ -662,15 +686,21 @@ class Habitat:
         precipitation = self.precip
         if water == "irrigated":
             from .decision_maps import IRRIGATION_AVAILABILITY_MM_YEAR
-            # The calendar waters fields only within the full reliable-water
-            # reach. The marginal habitat fringe is not irrigation access.
-            # This is potential availability; it creates no rainfall, river
-            # flow, withdrawal or crop yield, and does not erase excess rain.
-            precipitation = np.where(self.water == 1.0,
-                np.maximum(self.precip, IRRIGATION_AVAILABILITY_MM_YEAR), self.precip)
+            # The calendar waters fields only within the full reach of a
+            # reliable river, fresh lake, oasis or spring, and half by a
+            # flooding river. The marginal habitat fringe is not irrigation
+            # access. This is potential availability; it creates no rainfall,
+            # river flow, withdrawal or crop yield, and does not erase excess rain.
+            credit = self.irrigation()
+            precipitation = np.where(credit > 0.0, np.maximum(
+                self.precip, credit * np.float32(IRRIGATION_AVAILABILITY_MM_YEAR)), self.precip)
         rain = _rain_band(precipitation, *_bounds(s, "precip")) if "precip" in s else None
-        if water == "needs":
-            value *= self.water
+        if water in ("needs", "watered"):
+            beside = self.water
+            if water == "watered":
+                # An oasis or spring waters a palm grove as a river does.
+                beside = np.maximum(beside, (self.irrigation() >= 1.0).astype(np.float32))
+            value *= beside
             if rain is not None:
                 value *= rain
         elif water == "oasis":
@@ -805,10 +835,14 @@ def habits(row: Mapping[str, Any]) -> List[str]:
     water = row.get("water")
     if water == "needs":
         words.append("Beside a reliable river or fresh lake")
+    elif water == "watered":
+        words.append("Beside a reliable river or fresh lake, or at an oasis or spring")
     elif water == "oasis":
         words.append("Rain, or a reliable river or fresh lake to draw on")
     elif water == "irrigated":
-        words.append("Rain, or modeled irrigation within 35 km of a reliable river or fresh lake")
+        words.append("Rain, or modeled irrigation within 35 km of a reliable river or fresh lake "
+                     "or 8 km of an oasis or spring; half as much within 15 km of a river that floods "
+                     "in its wet season")
         words.append("Irrigation supports dry ground; excess rain still limits suitability")
     elif water == "likes":
         words.append("Best near rivers and lakes")

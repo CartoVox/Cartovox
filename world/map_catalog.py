@@ -919,6 +919,7 @@ MAP_FIELD_UNITS = {
     "moisture_constraint": "constraint index",
     "soil_terrain_constraint": "constraint index",
     "domestication_context": "context index",
+    "irrigation_availability": "irrigation share",
     "discharge_peak_m3s": "m3/s",
     "floodplain_width_km": "km",
     "runoff_midwinter_mm": "mm",

@@ -154,10 +154,18 @@ def source_fingerprint(world):
 
 
 def prepare_simulation(sim):
-    """Keep compact food samples in the story-only rebuild checkpoint."""
+    """Keep compact food samples in the story-only rebuild checkpoint: the
+    seasons, and the groundwater that finds the oases and springs watering
+    fields (decision_maps.groundwater_sources), at the archive's precision."""
     from .climate import seasonal_frames
-    sim.clim.population_frames = {key: value for key, value in seasonal_frames(sim.clim).items()
-                                  if key.endswith(('_temperature', '_precip_raw'))}
+    frames = {key: value for key, value in seasonal_frames(sim.clim).items()
+              if key.endswith(('_temperature', '_precip_raw'))}
+    aquifers = getattr(sim, 'aquifers', None) or {}
+    if getattr(sim, 'aridity', None) is not None and aquifers.get('depth_to_water_m') is not None:
+        frames.update(aridity=np.asarray(sim.aridity, np.float32),
+                      depth_to_water_m=np.asarray(aquifers['depth_to_water_m'], np.float32),
+                      aquifer_thickness_m=np.asarray(aquifers['saturated_thickness_m'], np.float32))
+    sim.clim.population_frames = frames
 
 
 def simulation_reference(sim, summary, lore, seed, grid, provinces=None):
@@ -183,6 +191,12 @@ def simulation_reference(sim, summary, lore, seed, grid, provinces=None):
         # Saved as int8: which rivers and lakes water fields (decision_maps.reliable_water).
         if getattr(sim.hyd, name, None) is not None:
             arrays[name] = np.asarray(getattr(sim.hyd, name)).astype(np.int8)
+    # Which oases, springs and flooding rivers water fields
+    # (decision_maps.irrigation_classes), as saved.
+    # (The groundwater that finds the oases is among the population frames.)
+    for name in ('salt_pan', 'discharge_peak_m3s'):
+        if getattr(sim.hyd, name, None) is not None:
+            arrays[name] = getattr(sim.hyd, name)
     arrays = {key: np.asarray(value, np.float32) if np.asarray(value).dtype.kind == 'f' and not key.startswith('season_')
               else np.asarray(value) for key, value in arrays.items() if key in GROUND_FIELDS}
     return world_reference({'arrays': arrays, 'summary': summary, 'lore': lore, 'seed': seed,

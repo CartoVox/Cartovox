@@ -1540,7 +1540,7 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
     if nation_brief.get("realms") or drawn_cities:
         pre_civ = Civilization(
             grid, cfg, elev, land, clim, hyd, biome_id, canopy, aridity,
-            surface=surface, resources=resources)
+            surface=surface, resources=resources, groundwater=terrain.aquifers)
         pre_civ.score()
         ground = NationGround(
             grid, land, suitability=pre_civ.suitability,
@@ -1561,7 +1561,7 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
     step("civilisation: suitability and hearth selection", phase="civilisation")
     civ = Civilization(
         grid, cfg, elev, land, clim, hyd, biome_id, canopy, aridity,
-        surface=surface, resources=resources,
+        surface=surface, resources=resources, groundwater=terrain.aquifers,
         # Passed unconditionally, exactly as the build does. Civilization
         # itself checks `use_domestication_hearths` before letting it decide
         # anything, and duplicating that gate here is how the two paths drift.

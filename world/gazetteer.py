@@ -2455,7 +2455,7 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
         cold = (" — none ripens here; too cold to farm in the seasons wet enough to grow in"
                 if settlement_too_cold(data) and too_cold_by_seasons(data)
                 else " — none ripens here; too cold to farm" if settlement_too_cold(data)
-                else " — none ripens here; too dry to farm, with no river or lake near enough to water fields"
+                else " — none ripens here; too dry to farm, with no river, lake, oasis or spring near enough to water fields"
                 if settlement_too_dry(data) else "")
         facts.append(_fact("Founder crops", ", ".join(map(str, origin["founder_crops"])).lower()
                            + cold, DERIVED,
@@ -2471,6 +2471,13 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
         # calendar's to tell.
         facts.append(_fact("Wild crop package", f"{_pct(potential)} strength — {'a rich founder-crop package' if potential > 0.6 else 'a partial founder-crop package' if potential > 0.25 else 'few wild crops worth domesticating'}", DERIVED,
                            "how much a first farming people could domesticate from the wild here; not how well fields grow"))
+    # What waters its fields, as the inspector and the Agricultural calendar
+    # read it: a reliable river or lake, an oasis or spring, or a river's flood.
+    irrigation = ((cell or {}).get("hydrology") or {}).get("irrigation") or {}
+    from .civilization import settlement_too_cold
+    if irrigation.get("text") and not settlement_too_cold(data):
+        facts.append(_fact("Irrigation", irrigation["text"], DERIVED,
+                           "the Agricultural calendar's irrigation within reach of this town"))
     biome = ((cell or {}).get("ecology") or {}).get("biome") or data.get("biome")
     try:
         from .biome_traits import TERRAN_TRADE_GOODS

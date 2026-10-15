@@ -841,7 +841,7 @@ def sheet_facts(plan: dict) -> List[str]:
         facts.append("Too cold to farm: " + ("the sea, the herds and the hunt feed it"
                                              if plan.get("regional_port") else "herds and the hunt feed it"))
     elif plan.get("too_dry_to_farm"):
-        facts.append("Too dry to farm, with no river or lake near enough to water fields: "
+        facts.append("Too dry to farm, with no river, lake, oasis or spring near enough to water fields: "
                      + ("the sea and the herds feed it" if plan.get("regional_port")
                         else "its herds feed it"))
     elif plan.get("arid"):
