@@ -122,12 +122,13 @@ def test_incomplete_old_or_new_inventories_never_infer_missing_places(source, mo
     assert 'coverage unavailable' in coverage['reason']
 
 
-def test_old_accepted_report_acquires_no_retroactive_geography(source, monkeypatch):
+def test_a_comparison_from_an_earlier_version_asks_for_a_fresh_draft(source, monkeypatch):
     folder, state = prepared_geography(source, monkeypatch)
+    original = _bytes(source)
     state['report'].pop('geography'); drafts._write(folder, state)
-    target = accept(source, state)
-    assert 'geography' not in read_history(target)['events'][0]
-    assert removed(continuity_report(str(target), 'Book')) == []
+    with pytest.raises(RuntimeError, match='Build a fresh draft'):
+        accept(source, state)
+    assert _bytes(source) == original and not (folder / 'world' / FILE).exists()
 
 
 def test_changed_final_named_inventory_blocks_publish_and_preserves_bytes(source, monkeypatch):

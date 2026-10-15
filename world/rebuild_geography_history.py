@@ -157,7 +157,7 @@ def validate(evidence):
 def final_evidence(directory, state):
     evidence = (state.get('report') or {}).get('geography')
     if evidence is None:
-        return None  # Old accepted comparisons cannot acquire retroactive evidence.
+        raise RuntimeError('This comparison was made by an earlier version of CartoVox. Build a fresh draft.')
     validate(evidence)
     if 'natural_regions' in evidence:
         from .rebuild_region_history import final_evidence as final_regions

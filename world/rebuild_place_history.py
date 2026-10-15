@@ -114,9 +114,7 @@ def capture(directory, state):
              'reason': 'Settlement comparison coverage is incomplete; no disappearance is inferred.' if unavailable else '',
              'before': before, 'after': after, 'unpaired': [] if unavailable else sorted(unpaired)}
     from .rebuild_geography_history import final_evidence
-    geography = final_evidence(directory, state)
-    if geography is not None:
-        event['geography'] = geography
+    event['geography'] = final_evidence(directory, state)
     event['evidence_digest'] = digest(event)
     try:
         data, damaged = read_history(directory), False
