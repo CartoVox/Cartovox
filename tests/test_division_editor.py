@@ -138,6 +138,25 @@ def test_the_ids_the_picker_offers_survive_the_real_browser_validator(tmp_path):
     assert json.loads(out.stdout) == len(ids)
 
 
+def test_the_picker_groups_divisions_under_the_world_s_own_level_words(tmp_path):
+    """An author who calls their levels State and County sees States and
+    Counties, and a province they renamed under its new name."""
+    path = _divided_world(tmp_path)
+    groups = {entry["level"]: entry["group"] for entry in cartography.division_entries(str(path))}
+    assert groups == {1: "States", 2: "Counties"}
+    first = cartography.division_entries(str(path))[0]
+    assert first["name"].startswith("State of")
+    save_lore_overrides(str(path), {"provinces": {
+        "depth": 2, "level_names": {"0": "Country", "1": "State", "2": "County"},
+        "edits": {first["id"]: {"name": "Northmarch"}}}})
+    renamed = {entry["id"]: entry["name"] for entry in cartography.division_entries(str(path))}
+    assert renamed[first["id"]] == "Northmarch"
+    offered = {entry["id"]: entry for entry in render_studio.plan(
+        str(path), layers=["divisions"])["division_editor"]}
+    assert offered[first["id"]]["group"] == "States"
+    assert offered["ring"]["group"] is None, "a described region took a political level's group"
+
+
 def test_listing_stale_divisions_does_not_hide_them_from_later_readers(tmp_path):
     """An unsolved listing that finds the saved divisions stale is not
     remembered as the answer: the next ordinary reader still divides."""

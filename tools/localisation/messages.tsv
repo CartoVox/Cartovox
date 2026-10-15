@@ -591,3 +591,10 @@ Table state restored; the previous table was downloaded as a safety copy.	Tischz
 Choose a saved scene to start or resume a table.	Wähle eine gespeicherte Szene, um einen Tisch zu starten oder fortzusetzen.	Choisissez une scène enregistrée pour commencer ou reprendre une table.	Elige una escena guardada para iniciar o continuar una mesa.	Escolha uma cena guardada para iniciar ou retomar uma mesa.	Wybierz zapisaną scenę, aby rozpocząć lub wznowić grę przy stole.
 Create or import a scene in Scene Studio, then return here.	Erstelle oder importiere eine Szene in Scene Studio und kehre dann zurück.	Créez ou importez une scène dans Scene Studio, puis revenez ici.	Crea o importa una escena en Scene Studio y vuelve aquí.	Crie ou importe uma cena no Scene Studio e regresse aqui.	Utwórz lub importuj scenę w Scene Studio, a potem wróć tutaj.
 Floor level	Etage	Étage	Planta	Piso	Piętro
+Individual region or division	Einzelne Region oder Verwaltungseinheit	Région ou division individuelle	Región o división individual	Região ou divisão individual	Pojedynczy region lub jednostka podziału
+Fill color	Füllfarbe	Couleur de remplissage	Color de relleno	Cor de preenchimento	Kolor wypełnienia
+Boundary color	Grenzfarbe	Couleur de la limite	Color del límite	Cor do limite	Kolor granicy
+Fill opacity	Deckkraft der Füllung	Opacité du remplissage	Opacidad del relleno	Opacidade do preenchimento	Krycie wypełnienia
+Boundary width	Grenzbreite	Épaisseur de la limite	Grosor del límite	Espessura do limite	Grubość granicy
+Use layer style	Ebenenstil verwenden	Utiliser le style du calque	Usar el estilo de la capa	Usar o estilo da camada	Użyj stylu warstwy
+Described regions	Beschriebene Regionen	Régions décrites	Regiones descritas	Regiões descritas	Opisane regiony

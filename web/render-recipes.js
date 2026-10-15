@@ -432,6 +432,24 @@
        only those the server says can actually be drawn. */
     let divisionCatalog = [];
     let selectedDivision = null;
+    /* The picker itself, built once per catalogue: a world's divisions can run
+       to thousands, and the layer list is redrawn on every style change. */
+    let divisionPicker = null;
+    function divisionChoices() {
+      if (divisionPicker) return divisionPicker;
+      const picker = doc.createElement('select');
+      picker.setAttribute('aria-label', 'Individual region or division'); picker.dataset.i18nAttrs = 'aria-label';
+      let group = null;
+      for (const record of divisionCatalog) {
+        /* Grouped under the world's own word for each level (States,
+           Counties), as its gazetteer names them. */
+        const title = record.group || globalThis.__atlasInterfaceLanguage?.t?.('Described regions') || 'Described regions';
+        if (!group || group.label !== title) { group = doc.createElement('optgroup'); group.label = title; picker.append(group); }
+        option(group, record.id, record.name);
+      }
+      picker.addEventListener('change', () => { selectedDivision = picker.value; renderLayers(); });
+      return divisionPicker = picker;
+    }
     let selectedLandmark = null;
     function renderLayers() {
       const host = node('render-layers');
@@ -521,47 +539,34 @@
         }
         if (id === 'divisions' && divisionCatalog.length) {
           /* One saved described region or political division at a time, the
-             way an individual landmark is styled above. Grouped by level,
-             because a world's provinces and their counties are both long
-             lists and an author is looking for one of them. */
+             way an individual landmark is styled above. */
           const pickerLabel = doc.createElement('label'); pickerLabel.textContent = 'Individual region or division';
-          const picker = doc.createElement('select');
-          picker.setAttribute('aria-label', 'Individual region or division');
-          let group = null;
-          for (const record of divisionCatalog) {
-            const level = Number(record.level);
-            const title = Number.isFinite(level) && level >= 2 ? 'Counties and deeper'
-              : Number.isFinite(level) ? 'Provinces' : 'Described regions';
-            if (!group || group.label !== title) { group = doc.createElement('optgroup'); group.label = title; picker.append(group); }
-            option(group, record.id, record.name);
-          }
+          pickerLabel.dataset.i18n = 'Individual region or division';
+          const picker = divisionChoices();
           if (!divisionCatalog.some(record => record.id === selectedDivision)) selectedDivision = divisionCatalog[0].id;
           picker.value = selectedDivision;
-          picker.addEventListener('change', () => { selectedDivision = picker.value; renderLayers(); });
           pickerLabel.append(picker); controls.append(pickerLabel);
           for (const record of divisionCatalog.filter(record => record.id === selectedDivision)) {
             const fieldset = doc.createElement('fieldset');
             const legend = doc.createElement('legend'); legend.textContent = record.name; fieldset.append(legend);
             const individual = Object.hasOwn(studio.appearance.division_styles || {}, record.id) ? studio.appearance.division_styles[record.id] : {};
-            for (const key of ['visible', 'fill', 'color', 'opacity', 'width']) {
-              const label = doc.createElement('label'); label.textContent = key;
+            for (const [key, text] of [['visible', 'Visible'], ['fill', 'Fill color'], ['color', 'Boundary color'], ['opacity', 'Fill opacity'], ['width', 'Boundary width']]) {
+              const label = doc.createElement('label'); label.textContent = text; label.dataset.i18n = text;
               const input = doc.createElement('input');
               input.dataset.divisionStyle = record.id; input.dataset.styleKey = key;
-              input.setAttribute('aria-label', `${record.name} ${key}`);
+              input.setAttribute('aria-label', `${record.name} ${text.toLowerCase()}`);
               input.type = key === 'visible' ? 'checkbox' : key === 'opacity' || key === 'width' ? 'number' : 'color';
               if (key === 'visible') input.checked = individual.visible !== false;
               else if (key === 'opacity') { input.min = 0; input.max = 1; input.step = .05; input.value = individual.opacity ?? .35; }
               else if (key === 'width') { input.min = .25; input.max = 8; input.step = .25; input.value = individual.width ?? spec.width ?? 1; }
-              else {
-                input.value = individual[key] ?? (key === 'color' ? spec.color || '#545f7d' : individual.fill ?? spec.fill ?? '#8fa2c8');
-                /* The author already chose this one, so a later change is a
-                   real change rather than the browser reporting #000000 for an
-                   input nobody has touched. */
-                if (Object.hasOwn(individual, key)) input.dataset.wasSet = '1';
-              }
+              /* What the sheet draws until the author picks: the boundary in
+                 the layer's ink, and a suggested fill (none is drawn until one
+                 is chosen). */
+              else input.value = individual[key] ?? (key === 'color' ? spec.color || '#547d9b' : '#8fa2c8');
               label.append(input); fieldset.append(label);
             }
             const resetOne = doc.createElement('button'); resetOne.type = 'button'; resetOne.textContent = 'Use layer style';
+            resetOne.dataset.i18n = 'Use layer style';
             resetOne.addEventListener('click', () => { const before = settings(); delete studio.appearance.division_styles[record.id]; history.record('reset division style', before, settings()); renderLayers(); update(); });
             fieldset.append(resetOne); controls.append(fieldset);
           }
@@ -877,16 +882,11 @@
           const id = division.dataset.divisionStyle;
           if (!Object.hasOwn(studio.appearance.division_styles, id)) Object.defineProperty(studio.appearance.division_styles, id, {value: {}, writable: true, configurable: true, enumerable: true});
           const spec = studio.appearance.division_styles[id];
-          if (division.type === 'color') {
-            /* An unset colour input reads back as #000000, which would silently
-               turn a division black the moment the layer opened and then be
-               saved. Only a colour the author actually chose is kept. */
-            if (!division.dataset.wasSet) return;
-            spec[division.dataset.styleKey] = division.value;
-          } else {
-            spec[division.dataset.styleKey] = division.type === 'checkbox' ? division.checked : Number(division.value);
-          }
-          division.dataset.wasSet = '1';
+          /* Every input starts at the value the sheet draws (never an unset
+             #000000), so whatever the author chose is kept, the first choice
+             included. */
+          spec[division.dataset.styleKey] = division.type === 'checkbox' ? division.checked
+            : division.type === 'color' ? division.value : Number(division.value);
           history.record('change division style', before, settings()); update(); return;
         }
         const individual = e.target.closest('[data-landmark-style]');
@@ -984,7 +984,7 @@
       moveObject: (id, dx, dy) => objectEditor.moveObject?.(id, dx, dy) || false,
       setLabelCatalog: placeEditor.setCatalog,
       setLandmarkCatalog(value) { const next = Array.isArray(value) ? value.filter(record => !['__proto__', 'constructor', 'prototype'].includes(record.id)) : []; if (JSON.stringify(next) !== JSON.stringify(landmarkCatalog)) { landmarkCatalog = next; renderLayers(); } },
-      setDivisionCatalog(value) { const next = Array.isArray(value) ? value.filter(record => record && !['__proto__', 'constructor', 'prototype'].includes(record.id)) : []; if (JSON.stringify(next) !== JSON.stringify(divisionCatalog)) { divisionCatalog = next; renderLayers(); } },
+      setDivisionCatalog(value) { const next = Array.isArray(value) ? value.filter(record => record && !['__proto__', 'constructor', 'prototype'].includes(record.id)) : []; if (JSON.stringify(next) !== JSON.stringify(divisionCatalog)) { divisionCatalog = next; divisionPicker = null; renderLayers(); } },
       setCaptionExtents: list => { captionExtents = Array.isArray(list) ? list : []; },
       setShowcaseRenders: showcaseEditor.setRenders,
       dispose() { objectEditor.dispose(); placeEditor.dispose(); directionEditor.dispose(); showcaseEditor.dispose(); featureLetteringEditor.dispose(); alive = false; listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn)); }};

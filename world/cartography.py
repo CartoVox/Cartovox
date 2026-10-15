@@ -1204,37 +1204,42 @@ def _authored_fill_records(source):
 
 
 def division_entries(world_dir, *, solve: bool = False):
-    """Every saved political division that can be styled, in map order.
+    """Every saved political division an author can style, in map order.
 
-    The one list both the fill renderer and the Render Studio picker read, so
-    a division an author can choose is exactly a division that can be drawn,
-    and the two cannot drift apart. Provinces first, then each deeper level.
+    The list the Render Studio picker offers, read from the saved divisions
+    the renderer draws (`divisions.outlines`), so a division an author can
+    choose is a division that can be drawn. Provinces first, then each deeper
+    level, each entry carrying ``group``: the world's own word for its level
+    ("States", "Counties"), as its gazetteer names it.
 
     Read-only by default: listing what an author may style must not solve the
-    divisions to do it. The renderer reads them through `divisions.outlines`,
-    which solves, because a sheet the author asked for may divide the world,
-    as its lore overlay always has.
+    divisions to do it. The renderer solves, because a sheet the author asked
+    for may divide the world, as its lore overlay always has.
     """
+    import os
     from . import divisions as division_module
     from . import provinces as province_module
     try:
-        province_rows = (province_module.read(world_dir) or {}).get("provinces") or []
+        geometry = province_module.read(world_dir) or {}
         divided = division_module.current(world_dir, solve=solve) or {}
     except (OSError, ValueError, KeyError):
         return []
-    entries = []
-    for row in province_rows:
-        if row.get("id"):
-            ident = str(row["id"])
-            entries.append({"id": ident, "name": str(row.get("name") or ident),
-                            "level": 1})
+    settings = (province_module._read(os.path.join(world_dir, "lore_overrides.json"), {})
+                or {}).get("provinces") or {}
+    # The author's names and words for them, without reading the whole lore.
+    first = province_module.apply(
+        {"provinces": [dict(row) for row in geometry.get("provinces") or []]}, settings)
+    levels = [(1, first, province_module.level_label(first))]
     for entry in divided.get("levels") or []:
-        level = int(entry.get("level") or 2)
-        for row in entry.get("divisions") or []:
+        rows = entry.get("divisions") or []
+        levels.append((int(entry.get("level") or 2), rows, division_module._level_words(rows)))
+    entries = []
+    for level, rows, group in levels:
+        for row in rows:
             if row.get("id"):
                 ident = str(row["id"])
                 entries.append({"id": ident, "name": str(row.get("name") or ident),
-                                "level": level})
+                                "level": level, "group": group})
     return entries
 
 
