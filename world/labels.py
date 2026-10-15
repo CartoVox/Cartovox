@@ -280,44 +280,92 @@ def depth_inside(mask, border_is_outside=True):
     """
     Distance (in cells) from every cell of `mask` to the nearest cell outside it.
 
-    Jump flooding: O(log n) vectorised passes, no scipy. The frame counts as
+    Exact Euclidean distance between cell centres, in two separable passes
+    (``squared_distance_to``), no scipy. It used to be a jump flood, which
+    missed the true nearest outside cell on a few cells. The frame counts as
     outside by default, which is what keeps an area label off the neat line
     without needing a second rule for it.
     """
     h, w = mask.shape
     if not mask.any():
         return np.zeros((h, w), np.float32)
-    yy, xx = np.mgrid[0:h, 0:w].astype(np.int32)
     out = ~mask
     if border_is_outside:
         out = out.copy()
         out[0, :] = out[-1, :] = True
         out[:, 0] = out[:, -1] = True
-    oy = np.where(out, yy, -1).astype(np.int32)
-    ox = np.where(out, xx, -1).astype(np.int32)
-
-    def d2(cy, cx):
-        dy = (yy - cy).astype(np.float32)
-        dx = (xx - cx).astype(np.float32)
-        return np.where(cy >= 0, dy * dy + dx * dx, np.float32(1e12))
-
-    best = d2(oy, ox)
-    step = 1 << int(np.ceil(np.log2(max(h, w, 2))))
-    while step >= 1:
-        for dy in (-step, 0, step):
-            for dx in (-step, 0, step):
-                if dy == 0 and dx == 0:
-                    continue
-                cy = _shift(oy, dy, dx, -1)
-                cx = _shift(ox, dy, dx, -1)
-                cd = d2(cy, cx)
-                better = cd < best
-                if better.any():
-                    best = np.where(better, cd, best)
-                    oy = np.where(better, cy, oy)
-                    ox = np.where(better, cx, ox)
-        step //= 2
+    # With nothing outside, every cell is "very far", as it always was.
+    best = np.minimum(squared_distance_to(out), 1e12)
     return np.sqrt(best).astype(np.float32) * mask
+
+
+def squared_distance_to(seeds):
+    """Squared Euclidean distance, in cells, from every cell to the nearest
+    True cell of `seeds` (inf where there is none).
+
+    Felzenszwalb and Huttenlocher's two-pass transform ("Distance transforms
+    of sampled functions", Theory of Computing 8, 2012). Pass 1, along rows:
+    the nearest seed column in the same row. Pass 2, along columns: each row
+    q offers the parabola ``(y - q)**2 + f[q]``, and the lower envelope of
+    those parabolas is built in one sweep, vectorised across every column at
+    once, then read off for each y. Exact for integer cells; the planar twin
+    of ``sphere.jump_flood_distance``.
+    """
+    seeds = np.asarray(seeds, dtype=bool)
+    h, w = seeds.shape
+    cols = np.arange(w)
+    west = np.maximum.accumulate(np.where(seeds, cols, -1), axis=1)
+    east = np.minimum.accumulate(np.where(seeds, cols, w)[:, ::-1], axis=1)[:, ::-1]
+    gap = np.minimum(np.where(west >= 0, cols - west, np.inf),
+                     np.where(east < w, east - cols, np.inf))
+    f = gap * gap
+
+    # The envelope per column, as a stack: v[i, c] is its i-th row and
+    # z[i, c] the y from which that row is nearest; top[c] its last entry.
+    v = np.zeros((h, w), dtype=np.int64)
+    z = np.empty((h, w))
+    top = np.full(w, -1, dtype=np.int64)
+    for q in range(h):
+        act = np.flatnonzero(np.isfinite(f[q]))
+        if not act.size:
+            continue
+        lift = f[q, act] + q * q
+        t = top[act]
+        s = np.full(act.size, -np.inf)
+
+        def crossing(i):
+            # Where row q's parabola drops below that of the row on top.
+            k = v[t[i], act[i]]
+            return (lift[i] - f[k, act[i]] - k * k) / (2.0 * (q - k))
+
+        live = np.flatnonzero(t >= 0)
+        s[live] = crossing(live)
+        beaten = live[s[live] <= z[t[live], act[live]]]
+        while beaten.size:
+            t[beaten] -= 1
+            s[beaten[t[beaten] < 0]] = -np.inf
+            beaten = beaten[t[beaten] >= 0]
+            s[beaten] = crossing(beaten)
+            beaten = beaten[s[beaten] <= z[t[beaten], act[beaten]]]
+        t += 1
+        v[t, act] = q
+        z[t, act] = s
+        top[act] = t
+
+    # Read every y off its column's envelope, north to south.
+    best = np.full((h, w), np.inf)
+    held = np.flatnonzero(top >= 0)
+    at = np.zeros(held.size, dtype=np.int64)
+    for y in range(h):
+        move = np.flatnonzero(at < top[held])
+        move = move[z[at[move] + 1, held[move]] <= y]
+        while move.size:
+            at[move] += 1
+            move = move[at[move] < top[held[move]]]
+            move = move[z[at[move] + 1, held[move]] <= y]
+        k = v[at, held]
+        best[y, held] = (y - k) ** 2 + f[k, held]
+    return best
 
 
 def interior_points(mask, n=4, min_sep=None):
