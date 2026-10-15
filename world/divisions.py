@@ -663,19 +663,26 @@ def _ground(world_dir: str):
         return None, None
 
 
-def geometry_for(world_dir: str, overrides: Any, province_geometry: Optional[Mapping[str, Any]]
-                 ) -> Optional[Dict[str, Any]]:
+def geometry_for(world_dir: str, overrides: Any, province_geometry: Optional[Mapping[str, Any]],
+                 *, solve: bool = True) -> Optional[Dict[str, Any]]:
     """The world's deeper divisions as on disk, divided again first when the
     depth or size the author asked for, the provinces under them, or the
     ground changed. None for a world divided only into provinces, whose
-    files, if it had any, are removed."""
+    files, if it had any, are removed.
+
+    ``solve=False`` answers from what is already saved, for a caller that is
+    only listing divisions to offer them and must not write to the world to do
+    it (`cartography.division_entries`, used by the Render Studio picker).
+    Nothing saved means nothing offered.
+    """
     overrides = settings_for(world_dir, overrides)
     depth = depth_of(overrides)
     realm_depths = realm_depths_of(overrides)
     size = provinces.clean_overrides(overrides)["size"]
     rows = (province_geometry or {}).get("provinces") or []
     if deepest(overrides) <= 1 or not rows:
-        remove(world_dir)
+        if solve:
+            remove(world_dir)
         return None
     raster = _province_raster(world_dir)
     elevation, drainage = _ground(world_dir)
@@ -687,6 +694,8 @@ def geometry_for(world_dir: str, overrides: Any, province_geometry: Optional[Map
             or geometry.get("world_depth", geometry.get("depth")) != depth
             or (geometry.get("realm_depths") or {}) != realm_depths
             or geometry.get("basis") != _basis(raster, rows, elevation)):
+        if not solve:
+            return None
         summary = provinces._read(os.path.join(world_dir, "world_summary.json"), {}) or {}
         config = provinces._read(os.path.join(world_dir, "world_config.json"), {}) or {}
         from .tongues import specs_from_world_dir
@@ -702,13 +711,17 @@ def geometry_for(world_dir: str, overrides: Any, province_geometry: Optional[Map
 _CURRENT: Dict[str, Tuple[Any, Any]] = {}
 
 
-def current(world_dir: str) -> Optional[Dict[str, Any]]:
+def current(world_dir: str, *, solve: bool = True) -> Optional[Dict[str, Any]]:
     """The saved world's divisions below its provinces, named as they now
     are, or None for a world divided only into provinces.
 
     Divided on first read after the world changed under them (a rebuild
     re-divides the provinces and moves the ground); remembered for as long
     as the files it was read from are unchanged.
+
+    ``solve=False`` lists only what is already saved, so a caller that is
+    merely offering the divisions to choose from does not divide the world to
+    do it.
     """
     root = os.path.realpath(world_dir)
     watched = ("lore_overrides.json", provinces.RASTER, provinces.FILE, "world_data.npz",
@@ -718,7 +731,7 @@ def current(world_dir: str) -> Optional[Dict[str, Any]]:
     if cached and cached[0] == stamp:
         return cached[1]
     overrides = (provinces._read(os.path.join(root, "lore_overrides.json"), {}) or {}).get("provinces") or {}
-    geometry = geometry_for(root, overrides, provinces.read(root))
+    geometry = geometry_for(root, overrides, provinces.read(root), solve=solve)
     result = None
     if geometry is not None:
         summary = provinces._read(os.path.join(root, "world_summary.json"), {}) or {}

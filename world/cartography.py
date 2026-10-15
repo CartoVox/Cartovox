@@ -1032,30 +1032,87 @@ def _authored_fill_ring(region, source):
     return [*points, points[0]]
 
 
-def _authored_fill_records(source):
-    """Described regions' closed rings, read from the same brief as outlines."""
+def _described_regions(world_dir):
+    """The enabled described regions a world's brief asks for, in order.
+
+    One reader for both the fill renderer and the Render Studio picker, so a
+    region an author can choose is exactly a region that can be tinted.
+    """
     import json
     from pathlib import Path
     from .region_briefs import normalise_region
-    from .line_geometry import split_longitude
     try:
-        data = json.loads((Path(source.world_dir) / "overrides.json").read_text())
+        data = json.loads((Path(world_dir) / "overrides.json").read_text())
     except (OSError, ValueError):
-        return
+        return []
     records = data.get("region_briefs", []) if isinstance(data, dict) else []
     if not isinstance(records, list):
-        return
+        return []
+    regions = []
     for index, raw in enumerate(records):
         try:
             region = normalise_region(raw, index)
         except (TypeError, ValueError, OverflowError):
             continue
-        if not region or not region["enabled"]:
-            continue
+        if region and region["enabled"]:
+            regions.append(region)
+    return regions
+
+
+def described_region_entries(world_dir):
+    """Every described region an author can style, for the picker.
+
+    A brief's region carries the words the author wrote in `text`, and `name`
+    only when something has already given it one, so the picker falls back the
+    same way the region lists do.
+    """
+    return [{"id": str(region["id"]),
+             "name": str(region.get("name") or region.get("text") or region["id"])}
+            for region in _described_regions(world_dir)]
+
+
+def _authored_fill_records(source):
+    """Described regions' closed rings, read from the same brief as outlines."""
+    from .line_geometry import split_longitude
+    for region in _described_regions(source.world_dir):
         ring = _authored_fill_ring(region, source)
         if not ring:
             continue  # a band with no meridian sides encloses nothing
         yield {"id": region["id"], "rings": [ring]}
+
+
+def division_entries(world_dir, *, solve: bool = False):
+    """Every saved political division that can be styled, in map order.
+
+    The one list both the fill renderer and the Render Studio picker read, so
+    a division an author can choose is exactly a division that can be drawn,
+    and the two cannot drift apart. Provinces first, then each deeper level.
+
+    Read-only by default: listing what an author may style must not solve the
+    divisions to do it. The fill renderer passes ``solve=True`` because a sheet
+    the author asked for may divide the world, as it always has.
+    """
+    from . import divisions as division_module
+    from . import provinces as province_module
+    try:
+        province_rows = (province_module.read(world_dir) or {}).get("provinces") or []
+        divided = division_module.current(world_dir, solve=solve) or {}
+    except (OSError, ValueError, KeyError):
+        return []
+    entries = []
+    for row in province_rows:
+        if row.get("id"):
+            ident = str(row["id"])
+            entries.append({"id": ident, "name": str(row.get("name") or ident),
+                            "level": 1})
+    for entry in divided.get("levels") or []:
+        level = int(entry.get("level") or 2)
+        for row in entry.get("divisions") or []:
+            if row.get("id"):
+                ident = str(row["id"])
+                entries.append({"id": ident, "name": str(row.get("name") or ident),
+                                "level": level})
+    return entries
 
 
 def _political_fill_regions(window, overrides, layer_style):
@@ -1064,16 +1121,8 @@ def _political_fill_regions(window, overrides, layer_style):
     if not world_dir:
         return
     from . import divisions as division_module
-    from . import provinces as province_module
-    try:
-        province_rows = (province_module.read(world_dir) or {}).get("provinces") or []
-        divided = division_module.current(world_dir) or {}
-    except (OSError, ValueError, KeyError):
-        return
-    ids = [str(row.get("id")) for row in province_rows if row.get("id")]
-    for entry in divided.get("levels") or []:
-        ids.extend(str(row.get("id")) for row in entry.get("divisions") or [] if row.get("id"))
-    for region_id in ids:
+    for entry in division_entries(world_dir):
+        region_id = entry["id"]
         spec = overrides.get(region_id) or {}
         if not spec or not spec.get("visible", True):
             continue
