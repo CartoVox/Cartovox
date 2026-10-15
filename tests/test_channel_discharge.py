@@ -1,0 +1,258 @@
+"""Discharge carried on the channel forest the rivers follow, lakes solved on it."""
+from dataclasses import replace
+
+import numpy as np
+import pytest
+
+from world.config import CONFIG
+from world.depression_storage import StorageGeometry
+from world.hydrology import Hydrology
+from world.hydrology_export import build_hydrology_graph
+from world.lake_equilibrium import AnnualForcing, solve_equilibrium
+from world.lake_validation import check_lake_routing
+from world.scientific_validation import discharge_continuity
+from world.sphere import Grid
+from world.surface_flow import forest_accumulate, forest_layers
+
+
+def test_forest_accumulation_hands_everything_on_and_holds_at_stops():
+    #  0 -> 1 -> 2 -> 3,  4 -> 2,  5 alone; 3 and 5 are ends.
+    down = np.array([1, 2, 3, -1, 2, -1])
+    sources = np.array([[1., 2., 3., 4., 5., 6.], [0., 0., 1., 0., 0., 0.]])
+    moved = forest_accumulate(down, sources)
+    assert moved[0].tolist() == [1., 3., 11., 15., 5., 6.]
+    assert moved[1].tolist() == [0., 0., 1., 1., 0., 0.]
+    held = forest_accumulate(down, sources[0], stop=np.array([0, 0, 1, 0, 0, 0], bool))
+    assert held.tolist() == [1., 3., 11., 4., 5., 6.]
+    with pytest.raises(ValueError, match="cycle"):
+        forest_layers(np.array([1, 0, -1]))
+
+
+def bowls():
+    """Two bowls (floors 1 m and 2 m, one-m2 cells) joined by a 5 m saddle."""
+    grid = Grid(16, 8, 100.)
+    grid.cell_area_km2[:] = 1e-6
+    z = np.full((8, 16), -10.)
+    land = np.zeros(z.shape, bool)
+    land[1:7, 3:13] = True
+    z[land] = 9.
+    z[3:5, 5:7] = 1.
+    z[3:5, 9:11] = 2.
+    z[3:5, 7:9] = 5.
+    return StorageGeometry(grid, z, land)
+
+
+def test_the_lake_balance_follows_the_one_course_each_cell_takes():
+    geometry = bowls()
+    shape = geometry.land.shape
+    runoff = np.zeros(shape)
+    runoff[2, 8] = 3.       # above the saddle, between the two bowls
+    runoff[2, 5] = 1.       # above the left bowl only
+    forcing = AnnualForcing(runoff.ravel(), np.zeros(runoff.size), np.full(runoff.size, 1.),
+                            np.zeros(runoff.size))
+    native = np.asarray(geometry.flow.receiver).ravel().copy()
+    cell = 2 * 16 + 8
+    assert native[cell] == 3 * 16 + 9      # steepest descent: the right bowl
+    turned = native.copy()
+    turned[cell] = 3 * 16 + 7              # down onto the saddle and into the left bowl
+    left_node = int(geometry.hierarchy.owner[3, 5])
+    right_node = int(geometry.hierarchy.owner[3, 9])
+
+    def arrivals(receiver):
+        result = solve_equilibrium(geometry, forcing, receiver=receiver)
+        found = {}
+        for node in (left_node, right_node):
+            pool = result.pool(int(result.node_pool[node]))
+            found[node] = pool.runoff_in_m3 + pool.liquid_m3
+        return result, found
+
+    first, native_in = arrivals(native)
+    second, turned_in = arrivals(turned)
+    assert native_in[right_node] == pytest.approx(3.) and native_in[left_node] == pytest.approx(1.)
+    assert turned_in[right_node] == pytest.approx(0.) and turned_in[left_node] == pytest.approx(4.)
+    for result in (first, second):
+        assert result.runoff_m3 == pytest.approx(4.)
+    with pytest.raises(ValueError, match="native sinks"):
+        cut = native.copy()
+        cut[cell] = -1
+        solve_equilibrium(geometry, forcing, receiver=cut)
+
+
+def hollow_world(evaporation_scale, **overrides):
+    """A one-cell hollow on a sloping plateau that spills to the sea."""
+    cfg = replace(CONFIG, width=12, height=6, radius_km=20., erosion_passes=0,
+                  lake_evaporation_scale=evaporation_scale, lake_seepage_mm_yr=0., **overrides)
+    rows, columns = np.mgrid[0:6, 0:12]
+    z = 400. + 60. * columns + 5. * np.abs(rows - 3)
+    z[:, 0] = -10.
+    z[3, 5] = 150.
+    land = z > 0
+    model = Hydrology(Grid(12, 6, cfg.radius_km), cfg, z, land, np.full(land.shape, 700.),
+                      np.full(land.shape, 25.)).run()
+    fields = model.export_fields() | {"land": land, "elevation": z.astype(np.float32)}
+    return model, fields, build_hydrology_graph(model), cfg
+
+
+@pytest.mark.parametrize("evaporation_scale", [0., 1.5])
+def test_a_lake_passes_on_what_reaches_it_less_its_own_losses(evaporation_scale):
+    model, fields, graph, cfg = hollow_world(evaporation_scale)
+    (node,) = [n for n in model.lake_nodes if (n.cells == [3, 5]).all(axis=1).any()]
+    assert node.hydrologically_open
+    seconds = model.lake_routing["seconds_per_year"]
+    down = fields["channel_receiver"].reshape(-1)
+    q = model.discharge_m3yr.reshape(-1)
+    lake = model.lake_id.reshape(-1)
+    dry = model.land.reshape(-1) & (lake < 0)
+    # What the rivers bring the lake is its recorded inflow ...
+    feeding = np.flatnonzero(dry & (down >= 0) & (lake[np.maximum(down, 0)] == node.id))
+    assert q[feeding].sum() <= node.inflow_m3yr * (1 + 1e-9)
+    # ... and its outlet carries the balance on, nothing more or less.
+    assert node.outflow_m3yr == pytest.approx(
+        node.inflow_m3yr + node.precipitation_m3yr - node.evaporation_m3yr - node.seepage_m3yr, rel=1e-9)
+    assert q[node.outlet_cell] == pytest.approx(node.outflow_m3yr, rel=1e-6)
+    if evaporation_scale:
+        assert node.evaporation_m3yr > 0
+    # Everywhere else on dry ground the water only grows downstream.
+    steps = np.flatnonzero(dry & (down >= 0))
+    steps = steps[dry[down[steps]]]
+    assert (q[down[steps]] >= q[steps] * (1 - 1e-9)).all()
+    assert discharge_continuity(fields, graph).status == "pass"
+    assert check_lake_routing(fields, graph, radius_km=cfg.radius_km).status == "pass"
+    assert seconds > 0
+
+
+@pytest.mark.parametrize("terrain", ["tilted_plane", "cone", "two_sided_ridge", "closed_bowl",
+                                     "saddle_pass"])
+def test_reference_terrains_conserve_water_down_every_channel(terrain):
+    from world import reference_worlds
+    z = np.asarray(getattr(reference_worlds, terrain)(65, 33).fields["elevation"], dtype=float)
+    cfg = replace(CONFIG, width=65, height=33, erosion_passes=0)
+    land = z > 0
+    model = Hydrology(Grid(65, 33, cfg.radius_km), cfg, z, land, np.full(land.shape, 900.),
+                      np.full(land.shape, 15.)).run()
+    fields = model.export_fields() | {"land": land, "elevation": z.astype(np.float32)}
+    graph = build_hydrology_graph(model)
+    report = discharge_continuity(fields, graph)
+    assert report.status == "pass", report
+    assert report.evidence["channel_steps"] > 0
+    assert check_lake_routing(fields, graph, radius_km=cfg.radius_km).status == "pass"
+    # A river's recorded discharge is the saved discharge where it ends.
+    q = model.discharge_m3yr.reshape(-1)
+    for river in model.rivers:
+        path = river["path"]
+        last = int(path[-1]) if model.land.reshape(-1)[int(path[-1])] else int(path[-2])
+        assert river["discharge_m3yr"] == pytest.approx(q[last], rel=1e-9)
+
+
+def test_continuity_rejects_water_lost_on_dry_ground():
+    model, fields, graph, _cfg = hollow_world(0.)
+    down = fields["channel_receiver"].reshape(-1)
+    lake = model.lake_id.reshape(-1)
+    dry = model.land.reshape(-1) & (lake < 0)
+    entries = {item["cell"] for item in model.lake_routing["outlet_entries"]}
+    steps = [cell for cell in np.flatnonzero(dry & (down >= 0))
+             if dry[down[cell]] and down[cell] not in entries and fields["discharge_mean_m3s"].reshape(-1)[cell] > 0]
+    target = int(down[steps[-1]])
+    forged = dict(fields)
+    for key in [k for k in fields if k.startswith("discharge_") and k.endswith("_m3s")]:
+        values = np.array(fields[key], dtype=float).reshape(-1)
+        values[target] *= .5
+        forged[key] = values.reshape(fields[key].shape).astype(np.float32)
+    report = discharge_continuity(forged, graph)
+    assert report.status == "error" and report.evidence["falling_steps"] >= 1
+    missing = {k: v for k, v in fields.items() if k != "channel_receiver"}
+    assert discharge_continuity(missing, graph).status == "warning"
+
+
+def rough_world(seed):
+    """A rough coastal slope full of hollows that fill, spill and chain."""
+    rng = np.random.default_rng(seed)
+    z = 400 + rng.normal(0, 150, (24, 48)).cumsum(axis=1) * .3 + rng.normal(0, 120, (24, 48))
+    z[:, :2] = -50.
+    cfg = replace(CONFIG, width=48, height=24, radius_km=300., erosion_passes=0)
+    land = z > 0
+    model = Hydrology(Grid(48, 24, cfg.radius_km), cfg, z, land, np.full(land.shape, 900.),
+                      np.full(land.shape, 15.)).run()
+    fields = model.export_fields() | {"land": land, "elevation": z.astype(np.float32)}
+    return model, fields, build_hydrology_graph(model), cfg
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_chained_lakes_agree_with_the_channels_they_sit_on(seed):
+    model, fields, graph, cfg = rough_world(seed)
+    routing = model.lake_routing["channel_routing"]
+    assert routing["agreed"]
+    assert len(model.lake_routing["transfers"]) > 20
+    for node in model.lake_nodes:
+        scale = max(node.inflow_m3yr + node.precipitation_m3yr, 1.)
+        assert abs(node.storage_change_m3yr) <= 1e-9 * scale
+    assert discharge_continuity(fields, graph).status == "pass"
+    assert check_lake_routing(fields, graph, radius_km=cfg.radius_km).status == "pass"
+
+
+def test_a_built_delta_splits_its_river_by_its_shares_and_loses_nothing():
+    from world import delta_building as db
+    from test_delta_building import _built_world
+    grid, built = _built_world()
+    elev, land = built["elevation"], built["land"]
+    height, width = land.shape
+    cfg = replace(CONFIG, width=width, height=height, radius_km=6371., erosion_passes=0)
+    model = Hydrology(grid, cfg, elev, land, np.full(land.shape, 900.), np.full(land.shape, 15.))
+    model.built_deltas = built["fans"]
+    model.run()
+    fields = model.export_fields() | {"land": land, "elevation": np.asarray(elev, dtype=np.float32)}
+    graph = build_hydrology_graph(model)
+    splits = model.lake_routing["distributary_splits"]
+    assert splits and all(0. < item["share"] < 1. for item in splits)
+    # The channel forest keeps the trunk; the arms take their shares.
+    down = fields["channel_receiver"].reshape(-1)
+    plan = model.delta_routing
+    for item in splits:
+        assert down[item["cell"]] != item["arm"]
+    assert db.check_distributaries(model, plan)["problems"] == []
+    q = model.discharge_m3yr.reshape(-1)
+    apex = plan["arms"][0]["cells"][0]
+    mouths = sum(q[arm["cells"][-2]] for arm in plan["arms"])
+    assert mouths >= q[apex] * (1 - 1e-9)
+    report = discharge_continuity(fields, graph)
+    assert report.status == "pass", report
+    assert check_lake_routing(fields, graph, radius_km=cfg.radius_km).status == "pass"
+
+
+def terraced_world(seed):
+    """Ground in 50 m steps: many lakes at one level sharing saddles."""
+    rng = np.random.default_rng(seed)
+    height, width = (24, 48) if seed % 3 else (36, 72)
+    rough = rng.uniform(40, 200)
+    z = (300 + rng.normal(0, rough, (height, width)).cumsum(axis=1) * rng.uniform(.1, .4)
+         + rng.normal(0, rough, (height, width)))
+    z = np.round(z / 50.) * 50.
+    z[:, :2] = -50.
+    cfg = replace(CONFIG, width=width, height=height, radius_km=300., erosion_passes=0)
+    land = z > 0
+    model = Hydrology(Grid(width, height, cfg.radius_km), cfg, z, land,
+                      np.full(land.shape, float(rng.uniform(150, 1500))), np.full(land.shape, 15.)).run()
+    fields = model.export_fields() | {"land": land, "elevation": z.astype(np.float32)}
+    return model, fields, build_hydrology_graph(model), cfg
+
+
+@pytest.mark.parametrize("seed", [8, 12, 32, 44, 132, 244])
+def test_lakes_at_one_level_sharing_saddles_still_route_and_conserve(seed):
+    # These terrains once gave loops in the channels, lakes that never
+    # agreed with them and spills into the middle of a merging lake.
+    model, fields, graph, cfg = terraced_world(seed)
+    order = np.sort(np.asarray(model.channel_order))
+    assert order.tolist() == list(range(model.land.size))
+    assert discharge_continuity(fields, graph).status == "pass"
+    assert check_lake_routing(fields, graph, radius_km=cfg.radius_km).status == "pass"
+
+
+def test_lakes_that_cannot_agree_record_the_difference_as_storage(monkeypatch):
+    import world.settled_water as settled_water
+    monkeypatch.setattr(settled_water, "ROUTING_ROUNDS", 1)
+    model, fields, graph, cfg = rough_world(0)
+    routing = model.lake_routing["channel_routing"]
+    assert not routing["agreed"] and routing["storage_change_lakes"]
+    # Still routed whole on the forest: every check of the saved world holds.
+    assert discharge_continuity(fields, graph).status == "pass"
+    assert check_lake_routing(fields, graph, radius_km=cfg.radius_km).status == "pass"

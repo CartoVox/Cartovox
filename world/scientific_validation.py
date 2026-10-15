@@ -881,6 +881,128 @@ def saved_drainage_check(root: Path | str, archive: Mapping[str, Any]) -> Invari
             "Drainage area cannot be replayed: " + str(error), {})
 
 
+def discharge_continuity(archive: Mapping[str, Any], graph: Mapping[str, Any]) -> InvariantResult:
+    """Discharge never falls down a channel except by a recorded lake loss.
+
+    Season by season, every saved channel step between two dry land cells
+    must carry at least as much water downstream as up; a delta's branch
+    passes its arm the recorded share and its channel the rest. Water stepping into
+    a lake leaves it only across the lake's outlet crest, which must carry
+    the recorded overflow; a step onto the crest may fall by no more than
+    that lake's recorded evaporation, seepage and storage gain over the year
+    (a lake also times its outflow across the seasons). Nothing else loses
+    water.
+    """
+    identifier = "hydrology.discharge_continuity"
+    if "channel_receiver" not in archive:
+        return InvariantResult(
+            identifier, "warning",
+            "This older world saved no channel receivers; its discharge cannot be followed downstream",
+            {"missing": ["channel_receiver"]})
+    model = graph.get("lake_routing") or {}
+    seasons = [str(name) for name in graph.get("season_names") or ()]
+    keys = [f"discharge_{name}_m3s" for name in seasons]
+    if not seasons or not all(key in archive for key in keys):
+        keys = ["discharge_mean_m3s"]
+    land_name = "hydrology_runoff_source" if "hydrology_runoff_source" in archive else "land"
+    missing = [name for name in (*keys, "lake_id", land_name) if name not in archive]
+    if missing:
+        return InvariantResult(identifier, "error", "Discharge evidence is missing", {"missing": missing})
+    receiver = np.asarray(archive["channel_receiver"]).astype(np.int64).reshape(-1)
+    n = receiver.size
+    q = np.stack([np.asarray(archive[key], dtype=float).reshape(-1) for key in keys])
+    lake = np.asarray(archive["lake_id"]).reshape(-1)
+    land = np.asarray(archive[land_name], dtype=bool).reshape(-1)
+    if q.shape[1] != n or lake.size != n or land.size != n or ((receiver < -1) | (receiver >= n)).any():
+        return InvariantResult(identifier, "error", "Discharge and channel receivers do not share one grid", {})
+    weights = np.asarray(model.get("season_weights") or [1.], dtype=float)
+    seconds = float(model.get("seconds_per_year") or 0.)
+    if len(keys) == 1 or weights.size != len(keys) or seconds <= 0:
+        weights, seconds = np.ones(1), float(seconds or 1.)
+    volume = q * seconds * weights[:, None]
+    dry = land & (lake < 0)
+    steps = np.flatnonzero(dry & (receiver >= 0))
+    steps = steps[dry[receiver[steps]]]
+    targets = receiver[steps]
+    # A delta's branch sends its arm a recorded share and the rest down its
+    # channel: the one place discharge splits, by exact shares.
+    keep = np.ones(n)
+    arms = []
+    for record in model.get("distributary_splits") or []:
+        cell, arm, share = int(record["cell"]), int(record["arm"]), float(record["share"])
+        if 0 <= cell < n and 0 <= arm < n and 0. < share < 1.:
+            keep[cell] = 1. - share
+            if dry[cell] and dry[arm]:
+                arms.append((cell, arm, share))
+    factor = keep[steps]
+    if arms:
+        steps = np.r_[steps, [cell for cell, _arm, _share in arms]].astype(np.int64)
+        targets = np.r_[targets, [arm for _cell, arm, _share in arms]].astype(np.int64)
+        factor = np.r_[factor, [share for _cell, _arm, share in arms]]
+    up, below = volume[:, steps] * factor[None], volume[:, targets]
+    tolerance = 1e-3 + 1e-5 * np.abs(up)
+    falls = (below < up - tolerance).any(axis=0)
+    # A lake's outlet entry carries what the lake let out, which can be less
+    # than what reached its brim by the lake's own evaporation and seepage.
+    losses = {}
+    for record in graph.get("lakes") or []:
+        budget = record.get("annual_water_balance_m3") or {}
+        losses[int(record.get("id", -1))] = (float(budget.get("evaporation", 0.)) + float(budget.get("seepage", 0.))
+                                             + max(float(budget.get("storage_change", 0.)), 0.))
+    entry_loss = {int(item.get("cell", -1)): losses.get(int(item.get("lake", -1)), 0.)
+                  for item in model.get("outlet_entries") or []}
+    explained = np.zeros(falls.shape, dtype=bool)
+    for index in np.flatnonzero(falls):
+        # A lake also times its outflow over the year, so across one the
+        # year's water is compared, not each season's.
+        allowed = entry_loss.get(int(targets[index]))
+        fall = float(up[:, index].sum() - below[:, index].sum())
+        if allowed is not None and fall <= allowed + float(tolerance[:, index].sum()):
+            explained[index] = True
+    unexplained = falls & ~explained
+    short = []
+    for index, record in enumerate(model.get("transfers") or []):
+        cells = record.get("cells") or []
+        amount = np.asarray(record.get("seasonal_m3") or [], dtype=float)
+        if len(cells) < 2 or int(record.get("source_lake", -1)) < 0 or record.get("joins_outflow"):
+            # Overflow sent to a lake brimming at the same saddle joins that
+            # lake's own outflow, which carries it on.
+            continue
+        entry = int(cells[1])
+        if 0 <= entry < n and dry[entry] and amount.size == len(keys):
+            if (volume[:, entry] < amount - (1e-3 + 1e-5 * amount)).any():
+                short.append(index)
+        elif 0 <= entry < n and dry[entry] and amount.size and len(keys) == 1:
+            if volume[0, entry] < amount.sum() * (1. - 1e-5) - 1e-3:
+                short.append(index)
+    relative = np.where(unexplained, ((up - below) / np.maximum(up, 1.)).max(axis=0), 0.)
+    bad = np.zeros(n, dtype=bool)
+    bad[steps[unexplained]] = True
+    failed = bool(unexplained.any() or short)
+    return InvariantResult(
+        identifier, "error" if failed else "pass",
+        ("Discharge falls along a channel without a recorded loss" if failed else
+         "Discharge only grows down the channels, except by recorded lake losses"),
+        {"channel_steps": int(steps.size), "falling_steps": int(unexplained.sum()),
+         "falls_across_lakes": int(explained.sum()), "overflow_entries_short": short[:20],
+         "largest_relative_fall": float(relative.max()) if relative.size else 0.,
+         "seasons": [key[len("discharge_"):-len("_m3s")] for key in keys],
+         "absolute_tolerance_m3": 1e-3, "relative_tolerance": 1e-5},
+        _first_location(bad.reshape(np.asarray(archive["channel_receiver"]).shape)))
+
+
+def saved_discharge_check(root: Path | str, archive: Mapping[str, Any]) -> InvariantResult:
+    """Follow a saved world's discharge down its saved channel receivers."""
+    from .storage import read_json
+    try:
+        graph = read_json(str(Path(root) / "hydrology_graph.json"), {}) or {}
+        return discharge_continuity(archive, graph)
+    except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
+        return InvariantResult(
+            "hydrology.discharge_continuity", "error",
+            "Discharge cannot be followed downstream: " + str(error), {})
+
+
 def _cell_of(value: Any) -> int:
     """Read a saved cell reference that may be an index or a location record."""
 
@@ -1198,6 +1320,7 @@ def validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
                 {"method": "legacy_ocean_fetch"}))
         checks.extend(saved_hydrology_checks(archive))
         checks.append(saved_drainage_check(root, archive))
+        checks.append(saved_discharge_check(root, archive))
         from .surface_liquid_validation import saved_check as saved_liquid_source_check
         liquid_source = saved_liquid_source_check(root, archive)
         if liquid_source is not None:

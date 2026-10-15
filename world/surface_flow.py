@@ -3,7 +3,9 @@
 The gradient/45-degree bracketing follows the production D-infinity-style
 approximation. Only physically descending brackets survive; native D8/flat
 routing supplies the fallback. Ocean head is its water surface, not seabed.
-This adapter feeds the replacement storage reference, not production rivers.
+Production rivers, discharge and lakes take one of the two branches per cell
+(the channel forest, world/settled_water.py) and accumulate on it with
+``forest_accumulate``; the split itself feeds the finite storage reference.
 """
 from __future__ import annotations
 
@@ -168,3 +170,72 @@ def split_drainage(grid, elevation, land, *, ocean_level_m=0., native=None,
     for value in arrays:
         value.setflags(write=False)
     return SplitDrainage(*arrays)
+
+
+def forest_layers(down, branches=None):
+    """Contributor-before-receiver layers of a one-receiver forest (-1: none).
+
+    ``branches`` is ``(cells, targets, shares)``: the few cells (a delta's
+    distributary branches) that also send a share of their water to a
+    second cell. Raises on a cycle. Cells in one layer never feed one
+    another, so an indexed scatter per layer moves every contribution
+    exactly once.
+    """
+    down = np.asarray(down, dtype=np.int64).ravel()
+    valid = down >= 0
+    indegree = np.bincount(down[valid], minlength=down.size)
+    second = np.full(down.size, -1, dtype=np.int64)
+    if branches is not None and len(branches[0]):
+        second[np.asarray(branches[0], dtype=np.int64)] = branches[1]
+        indegree += np.bincount(second[second >= 0], minlength=down.size)
+    frontier = np.flatnonzero(indegree == 0)
+    layers = []
+    seen = 0
+    while frontier.size:
+        layers.append(frontier)
+        seen += frontier.size
+        targets = np.concatenate((down[frontier], second[frontier]))
+        targets = targets[targets >= 0]
+        if not targets.size:
+            break
+        np.subtract.at(indegree, targets, 1)
+        unique = np.unique(targets)
+        frontier = unique[indegree[unique] == 0]
+    if seen != down.size:
+        raise ValueError('Channel routing contains a cycle')
+    return layers
+
+
+def forest_accumulate(down, sources, *, stop=None, layers=None, branches=None):
+    """Accumulate nonnegative sources (leading batches allowed) along ``down``.
+
+    Each cell hands everything it holds to its one receiver, except that a
+    branch cell (``branches`` = ``(cells, targets, shares)``) hands its
+    share to the second cell and the rest on; a cell with no receiver, or
+    one in the boolean ``stop`` mask, keeps what arrives. Units are the
+    caller's. ``layers`` may reuse ``forest_layers(down, branches)``.
+    """
+    down = np.asarray(down, dtype=np.int64).ravel()
+    values = np.asarray(sources, dtype=float)
+    result = values.reshape(-1, down.size).copy()
+    passes = down >= 0
+    if stop is not None:
+        passes &= ~np.asarray(stop, dtype=bool).ravel()
+    second = np.full(down.size, -1, dtype=np.int64)
+    share = np.zeros(down.size)
+    if branches is not None and len(branches[0]):
+        cells = np.asarray(branches[0], dtype=np.int64)
+        second[cells] = branches[1]
+        share[cells] = branches[2]
+    if layers is None:
+        layers = forest_layers(down, branches)
+    for index, layer in enumerate(layers):
+        if not index % 128:
+            checkpoint()
+        cells = layer[passes[layer]]
+        held = result[:, cells]
+        split = second[cells] >= 0
+        np.add.at(result, (slice(None), down[cells]), held * (1. - share[cells]))
+        if split.any():
+            np.add.at(result, (slice(None), second[cells[split]]), held[:, split] * share[cells[split]])
+    return result.reshape(values.shape)

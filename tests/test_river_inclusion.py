@@ -12,9 +12,8 @@ from world.hydrology import Hydrology
 from world.hydrology_export import build_hydrology_graph
 from world.lake_validation import check_lake_routing
 from world.river_inclusion import line_cells, route_lines
-from world.settled_water import _forest_order
 from world.sphere import Grid
-from world.surface_flow import split_drainage
+from world.surface_flow import forest_layers, split_drainage
 
 W, H = 36, 18
 CFG = replace(CONFIG, width=W, height=H, radius_km=400., erosion_passes=0)
@@ -110,9 +109,15 @@ def test_a_lake_on_the_line_passes_its_outflow_on_along_it():
     (transfer,) = hyd.lake_routing["transfers"]
     assert [divmod(cell, W) for cell in transfer["cells"][:4]] == [
         (11, 7), (11, 6), (12, 5), (13, 4)]
-    cells = _cells()
-    discharge = hyd.discharge_mean_m3s.reshape(-1)[cells]
-    assert (np.diff(discharge) > 0.).all()
+    cells = [int(cell) for cell in _cells()]
+    steps = np.diff(hyd.discharge_mean_m3s.reshape(-1)[cells])
+    # Water only grows along the line, except across the lake, which loses
+    # what it evaporates and seeps away on the way to its outlet.
+    out_of_lake = cells.index(11 * W + 7)
+    lake = hyd.lake_nodes[int(hyd.lake_id[11, 7])]
+    losses = (lake.evaporation_m3yr + lake.seepage_m3yr) / hyd.lake_routing["seconds_per_year"]
+    assert (np.delete(steps, out_of_lake) > 0.).all()
+    assert steps[out_of_lake] >= -losses * (1. + 1e-9)
     assert _audit(hyd).status == "pass"
 
 
@@ -174,7 +179,7 @@ def test_line_routing_never_climbs_and_stays_acyclic_on_rough_ground(seed):
     line = lines.line
     accounted = (lines.target >= 0) | lines.outlet | (lines.blocked > 0)
     assert accounted[line].all() and not accounted[~line].any()
-    _forest_order(geometry.flow.receiver.reshape(-1), land.reshape(-1))
+    forest_layers(geometry.flow.receiver.reshape(-1))
 
 
 def test_split_drainage_without_a_redirect_is_unchanged():

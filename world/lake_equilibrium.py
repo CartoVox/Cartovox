@@ -173,7 +173,7 @@ def _own_groups(hierarchy, z, demand):
 
 
 def solve_equilibrium(geometry, forcing: AnnualForcing, *,
-                      pass_through=()) -> LakeEquilibrium:
+                      pass_through=(), receiver=None, spill_targets=None) -> LakeEquilibrium:
     """Steady annual pools reached from dry on a prepared StorageGeometry.
 
     Demand of a wet cell is (evaporation + seepage - liquid) x area, plus the
@@ -186,6 +186,12 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
     water. Their whole subtree stays unpainted and loses nothing, so delivered
     water crosses their saddle as if the hollow were full. That is an explicit
     authored exception, not evaporation, an underground route or a dry climb.
+
+    ``receiver`` routes dry runoff on one receiver per cell (the channel
+    forest the rivers follow) instead of both split branches; it may only
+    end at native sinks, so every drop still reaches a leaf hollow or the
+    sea. ``spill_targets`` maps a spill path's cells to the cell its overflow
+    actually reaches on that forest, where that is not the path's own end.
     """
     runoff, liquid, evaporation, seepage = _check_forcing(geometry, forcing)
     hierarchy = geometry.hierarchy
@@ -205,10 +211,21 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
     demand = np.where(dry, 0., loss_rate + runoff)
 
     # Every drop's terminal: both split branches, as the finite model routes
-    # dry runoff. Water draining straight to the ocean never meets a pool.
-    accumulated = geometry.split_flow.accumulate(
-        runoff.reshape(geometry.elevation.shape)[None])[0].ravel()
+    # dry runoff, or the one receiver given. Water draining straight to the
+    # ocean never meets a pool.
     sinks = geometry._sinks
+    if receiver is None:
+        accumulated = geometry.split_flow.accumulate(
+            runoff.reshape(geometry.elevation.shape)[None])[0].ravel()
+    else:
+        from .surface_flow import forest_accumulate
+        receiver = np.asarray(receiver, dtype=np.int64).ravel()
+        native = np.zeros(z.size, dtype=bool)
+        native[sinks] = True
+        if receiver.shape != z.shape or (~native & (receiver < 0)).any():
+            raise ValueError('Equilibrium routing may only end at native sinks')
+        accumulated = forest_accumulate(receiver, runoff)
+        sinks = np.flatnonzero(receiver < 0)
     direct = np.bincount(owner[sinks], weights=accumulated[sinks], minlength=count + 1)
     # Ocean cells are native sinks owned by node 0.
     ocean_runoff = float(direct[0])
@@ -269,22 +286,27 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
                     continue
             visited.add(current)
             destination = None
-            for path in geometry.spill_routes(current):
-                target = int(path.terminal)
-                if not land[target]:
-                    events.append((current, path, volume, 0))
-                    ocean_spill += volume
-                    volume = 0.
-                    break
-                target_pool = active_pool(int(owner[target]))
-                if (full[target_pool]
-                        and nodes[target_pool - 1].junction == nodes[current - 1].junction):
-                    # A full neighbour brims at this same saddle: equal head,
-                    # so the overflow continues to a lower side instead.
-                    continue
-                if target_pool not in visited:
-                    events.append((current, path, volume, target_pool))
-                    destination = target_pool
+            # The given routing's ends first; where they lead nowhere new,
+            # the paths' own ends.
+            for given in ((spill_targets, None) if spill_targets else (None,)):
+                for path in geometry.spill_routes(current):
+                    target = int((given or {}).get(path.cells, path.terminal))
+                    if not land[target]:
+                        events.append((current, path, volume, 0, target))
+                        ocean_spill += volume
+                        volume = 0.
+                        break
+                    target_pool = active_pool(int(owner[target]))
+                    if (full[target_pool]
+                            and nodes[target_pool - 1].junction == nodes[current - 1].junction):
+                        # A full neighbour brims at this same saddle: equal
+                        # head, so the overflow continues to a lower side.
+                        continue
+                    if target_pool not in visited:
+                        events.append((current, path, volume, target_pool, target))
+                        destination = target_pool
+                        break
+                if volume <= 0 or destination is not None:
                     break
             if volume <= 0:
                 break
@@ -313,22 +335,24 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
     # Transfers between distinct final pools; internal ones joined a merge.
     transfer_rate = {}
     transfer_path = {}
-    for source, path, rate, receiving in events:
+    for source, path, rate, receiving, target in events:
         source_pool = int(pool_of[source])
         target_pool = 0 if receiving == 0 else int(pool_of[receiving])
         if source_pool == target_pool:
             continue
         key = (source_pool, tuple(path.cells))
         transfer_rate[key] = transfer_rate.get(key, 0.) + rate
-        transfer_path[key] = (path, target_pool)
+        transfer_path[key] = (path, target_pool, target)
     transfers = []
     transfer_in = {}
     transfer_out = {}
     for key in sorted(transfer_rate):
-        path, target_pool = transfer_path[key]
+        path, target_pool, terminal = transfer_path[key]
         rate = transfer_rate[key]
+        # The terminal is where the overflow ends: the path's own end, or
+        # the cell the given routing carries it to instead.
         transfers.append(Transfer(key[0], target_pool, rate, tuple(int(c) for c in path.cells),
-                                  int(path.crest_end), int(path.terminal)))
+                                  int(path.crest_end), int(terminal)))
         transfer_out[key[0]] = transfer_out.get(key[0], 0.) + rate
         if target_pool:
             transfer_in[target_pool] = transfer_in.get(target_pool, 0.) + rate

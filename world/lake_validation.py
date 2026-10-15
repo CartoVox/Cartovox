@@ -149,12 +149,15 @@ def check_lake_routing(fields, graph, *, radius_km):
 
 
 def check_settled_lakes(fields, graph, model, *, radius_km, liquid_source=None):
-    """Replay lake model 2: actual-ground runoff, lake arrivals and spill paths.
+    """Replay lake model 2: channel discharge, lake arrivals and spill paths.
 
     Independent of the equilibrium solver: dry runoff is accumulated with a
-    fresh Kahn traversal of the saved split receivers, stopping at saved lake
-    cells; recorded overflow is laid along its recorded native path, which
-    must start in its lake, cross the crest at lake level and never climb.
+    fresh Kahn traversal of the saved channel receivers (the one course each
+    cell's water and its river take), stopping at saved lake cells and at
+    each lake's outlet crest, where water reaching its brim joins it.
+    Recorded overflow leaves its crest and runs on down the channel, and must
+    reach the lake, hollow or sea it is recorded for. Its native path must
+    start in its lake, cross the crest at lake level and never climb.
     """
     from .surface_topology import neighbours
     seasons=tuple(graph.get('season_names') or ())
@@ -162,8 +165,8 @@ def check_settled_lakes(fields, graph, model, *, radius_km, liquid_source=None):
     k=len(seasons)
     runoff_keys=[f'runoff_{s}_mm' for s in seasons]
     discharge_keys=(['discharge_mean_m3s'] if seasons==('annual',) else [f'discharge_{s}_m3s' for s in seasons])
-    required=['land','elevation','hydrology_runoff_source','lake_id','flow_receiver_a','flow_receiver_b',
-        'flow_fraction_a','flow_fraction_b','discharge_mean_m3s',*runoff_keys,*discharge_keys]
+    required=['land','elevation','hydrology_runoff_source','lake_id','channel_receiver',
+        'discharge_mean_m3s',*runoff_keys,*discharge_keys]
     missing=[key for key in required if key not in fields]
     if missing:raise ValueError('Settled lake evidence is missing: '+', '.join(missing))
     land=np.asarray(fields['land'],bool)
@@ -181,13 +184,12 @@ def check_settled_lakes(fields, graph, model, *, radius_km, liquid_source=None):
     wet=lake_id>=0
     if (wet&~flat_land).any():raise ValueError('A saved lake lies outside land')
     z=np.asarray(fields['elevation'],float).ravel()
-    receivers=np.stack([fields['flow_receiver_a'],fields['flow_receiver_b']]).reshape(2,n)
-    if not np.issubdtype(receivers.dtype,np.integer):raise ValueError('Receivers must be integer indices')
-    fractions=np.stack([fields['flow_fraction_a'],fields['flow_fraction_b']]).astype(float).reshape(2,n)
-    fractions[:,~flat_land]=0;fractions[:,wet]=0  # standing water stops dry runoff
-    active=fractions>0
-    if (fractions<0).any() or (fractions>1).any() or ((receivers<0)|(receivers>=n))[active].any():
-        raise ValueError('Invalid settled receivers or fractions')
+    receiver=np.asarray(fields['channel_receiver'])
+    if not np.issubdtype(receiver.dtype,np.integer):raise ValueError('Receivers must be integer indices')
+    receiver=receiver.astype(np.int64).ravel()
+    if ((receiver<-1)|(receiver>=n)).any() or (receiver[~flat_land]>=0).any():
+        raise ValueError('Invalid settled channel receivers')
+    active=(receiver>=0)&~wet  # standing water stops dry runoff
     season_weights=np.asarray(model.get('season_weights'),float)
     seconds=float(model.get('seconds_per_year',0))
     if (season_weights.shape!=(k,) or not np.isfinite(season_weights).all()
@@ -225,24 +227,40 @@ def check_settled_lakes(fields, graph, model, *, radius_km, liquid_source=None):
     if (local<0).any():raise ValueError('Runoff cannot be negative')
     local[:,~source]=0;local[:,wet]=0;local*=(1.-shore)[None,:]
     replay=local.copy()
-    indegree=np.bincount(receivers[active],minlength=n)
-    ready=np.flatnonzero(indegree==0).tolist();visited=0
-    while ready:
-        cell=ready.pop();visited+=1
-        for branch in range(2):
-            weight=fractions[branch,cell]
-            if weight<=0:continue
-            target=int(receivers[branch,cell]);replay[:,target]+=replay[:,cell]*weight
-            indegree[target]-=1
-            if indegree[target]==0:ready.append(target)
-    if visited!=n:raise ValueError('Saved settled flow graph has a cycle')
-    arrival={lid:replay[:,lake_id==lid].sum(axis=1) for lid in by_id}
-    transfer_in={lid:np.zeros(k) for lid in by_id};transfer_out={lid:np.zeros(k) for lid in by_id}
     adjacent=neighbours(grid)
-    terminal=flat_land&~wet&~active.any(axis=0)
-    ocean_arrival=replay[:,~flat_land].sum(axis=1);sink_arrival=replay[:,terminal].sum(axis=1)
-    hollow_out=np.zeros(k);path_failures=[]
+    # A lake's outlet crest (the dry cells its overflow crosses at its own
+    # level) is where water arriving at its brim joins it; the crest carries
+    # the outflow on.
+    delivery={}
+    for record in model.get('outlet_entries') or []:
+        cell=int(record.get('cell',-1));lid=int(record.get('lake',-1))
+        if (not 0<=cell<n or lid not in by_id or not flat_land[cell] or wet[cell] or receiver[cell]<0
+                or cell in delivery):
+            raise ValueError('A lake outlet entry is invalid')
+        delivery[cell]=lid
+    for cell,lid in delivery.items():
+        near=adjacent[:,cell]
+        if not (np.any(lake_id[near]==lid) or any(delivery.get(int(other))==lid for other in near)):
+            raise ValueError('A lake outlet entry is not on its lake')
+    entry=np.zeros(n,dtype=bool);entry[list(delivery)]=True
+    active&=~entry
+    # A delta's branches: the one place water splits, into exact shares.
+    split={}
+    for record in model.get('distributary_splits') or []:
+        cell=int(record.get('cell',-1));arm=int(record.get('arm',-1));share=float(record.get('share',-1))
+        if (not 0<=cell<n or not 0<=arm<n or not active[cell] or not 0.<share<1.
+                or not np.any(adjacent[:,cell]==arm) or arm==receiver[cell] or cell in split):
+            raise ValueError('A delta distributary split is invalid')
+        split[cell]=(arm,share)
+    terminal=flat_land&~wet&~entry&(receiver<0)
+    transfer_out={lid:np.zeros(k) for lid in by_id}
+    spilled=np.zeros((k,n))
+    hollow_out=np.zeros(k);path_failures=[];ends=[];ocean_arm=np.zeros(k)
     tolerance_m=1e-3
+    starts={}  # where each pool's own overflow courses start
+    for record in model.get('transfers') or []:
+        cells=record.get('cells') or []
+        if len(cells)>1:starts.setdefault(int(record.get('source_hierarchy_node',-1)),set()).add(int(cells[1]))
     for index,record in enumerate(model.get('transfers') or []):
         cells=np.asarray(record.get('cells'),dtype=np.int64);crest=int(record.get('crest_end',-1))
         amount=np.asarray(record.get('seasonal_m3'),float)
@@ -272,17 +290,75 @@ def check_settled_lakes(fields, graph, model, *, radius_km, liquid_source=None):
             transfer_out[source_lake]+=amount
         else:
             hollow_out+=amount
-        replay[:,tail]+=amount[:,None]
-        end=int(cells[1+tail.size]) if 1+tail.size<cells.size else int(cells[-1])
-        if bool(record.get('to_ocean')):
-            if flat_land[end]:path_failures.append(index);continue
-            ocean_arrival+=amount
-        elif wet[end]:
-            if int(record.get('receiving_lake',-2))!=int(lake_id[end]):path_failures.append(index);continue
-            transfer_in[int(lake_id[end])]+=amount
+        # The overflow leaves its outlet entry and runs on with the channel,
+        # past other lakes' entries, to the water it was sent to, the sea, a
+        # dry hollow, or where the outflow of the pool it was sent to starts
+        # (one brimming at the same saddle, which carries it on).
+        joins=(starts.get(int(record.get('receiving_hierarchy_node',-1)),set())
+               if record.get('joins_outflow') else set())
+        end=int(cells[1]);steps=0;part=1.;arms=[];mouths=[]
+        if end not in joins and source_lake>=0 and delivery.get(end)==source_lake:
+            spilled[:,end]+=amount;end=int(receiver[end])
+        while (end not in joins and flat_land[end] and not wet[end] and receiver[end]>=0 and steps<=n):
+            spilled[:,end]+=amount*part
+            if end in split:
+                arms.append((split[end][0],part*split[end][1]));part*=1.-split[end][1]
+            end=int(receiver[end]);steps+=1
+        while arms:
+            # A delta arm carries its share to its own mouth in the sea.
+            arm,share=arms.pop()
+            while flat_land[arm] and not wet[arm] and receiver[arm]>=0 and steps<=n:
+                spilled[:,arm]+=amount*share
+                if arm in split:
+                    arms.append((split[arm][0],share*split[arm][1]));share*=1.-split[arm][1]
+                arm=int(receiver[arm]);steps+=1
+            mouths.append((arm,share))
+        for mouth,share in mouths:
+            if flat_land[mouth]:path_failures.append(index)
+            else:ocean_arm+=amount*share
+        amount=amount*part
+        ends.append((index,record,end,amount,end in joins))
+    indegree=np.bincount(receiver[active],minlength=n)
+    for arm,_share in split.values():indegree[arm]+=1
+    ready=np.flatnonzero(indegree==0).tolist();visited=0
+    while ready:
+        cell=ready.pop();visited+=1
+        if not active[cell]:continue
+        target=int(receiver[cell])
+        if cell in split:
+            arm,share=split[cell]
+            replay[:,target]+=replay[:,cell]*(1.-share);replay[:,arm]+=replay[:,cell]*share
+            indegree[arm]-=1
+            if indegree[arm]==0:ready.append(arm)
+        else:replay[:,target]+=replay[:,cell]
+        indegree[target]-=1
+        if indegree[target]==0:ready.append(target)
+    if visited!=n:raise ValueError('Saved channel receivers contain a cycle')
+    # A lake's arrivals are the dry water reaching its cells or its outlet
+    # entry, and the overflow other lakes send it.
+    arrival={lid:replay[:,lake_id==lid].sum(axis=1) for lid in by_id}
+    for cell,lid in delivery.items():
+        arrival[lid]=arrival[lid]+replay[:,cell]
+    ocean_arrival=replay[:,~flat_land].sum(axis=1)+ocean_arm;sink_arrival=replay[:,terminal].sum(axis=1)
+    for index,record,end,amount,joined in ends:
+        receiving=int(record.get('receiving_lake',-2))
+        if bool(record.get('joins_outflow'))!=joined:path_failures.append(index)
+        elif joined:
+            if receiving in arrival:arrival[receiving]=arrival[receiving]+amount
+            elif receiving==-1:sink_arrival=sink_arrival+amount
+            else:path_failures.append(index)
+        elif bool(record.get('to_ocean')):
+            if flat_land[end]:path_failures.append(index)
+            else:ocean_arrival=ocean_arrival+amount
+        elif entry[end] or wet[end]:
+            if receiving!=(delivery[end] if entry[end] else int(lake_id[end])):path_failures.append(index)
+            else:arrival[receiving]=arrival[receiving]+amount
+        elif receiving!=-1 or not terminal[end]:path_failures.append(index)
         else:
-            if int(record.get('receiving_lake',-2))!=-1 or not terminal[end]:path_failures.append(index);continue
-            sink_arrival+=amount
+            sink_arrival=sink_arrival+amount
+            spilled[:,end]+=amount  # the hollow's pit holds what arrives
+    replay[:,entry]=0.
+    replay+=spilled
     saved=np.stack([fields[key] for key in discharge_keys]).astype(float).reshape(k,n)
     saved*=seconds*season_weights[:,None]
     dry=flat_land&~wet
@@ -295,7 +371,7 @@ def check_settled_lakes(fields, graph, model, *, radius_km, liquid_source=None):
         proof=node.get('routing') or {};budget=node['annual_water_balance_m3']
         values=[budget[key] for key in ('inflow','direct_precipitation','evaporation','seepage','outflow','storage_change')]
         if not np.isfinite(values).all():raise ValueError('Lake budget contains non-finite values')
-        incoming=arrival[lid]+transfer_in[lid]
+        incoming=arrival[lid]
         cells=lake_id==lid
         lake_discharge=saved[:,cells]
         valid=(agrees(proof.get('intercepted_seasonal_m3',[-1]*k),incoming)
@@ -315,14 +391,14 @@ def check_settled_lakes(fields, graph, model, *, radius_km, liquid_source=None):
     failed=bool(invalid.any() or budget_failures or path_failures or closure>1e-5)
     return InvariantResult('hydrology.lake_flux','error' if failed else 'pass',
         'Saved settled lakes, spill paths and dry discharge disagree' if failed else
-        'Settled lake budgets, spill paths and actual-ground discharge conserve water',
+        'Settled lake budgets, spill paths and channel discharge conserve water',
         {'model_version':2,'lake_count':len(nodes),'transfer_count':len(model.get('transfers') or []),
          'seasonal_cell_mismatches':int(invalid.sum()),'max_relative_discharge_error':max_relative,
          'lake_budget_failures':budget_failures[:20],'spill_path_failures':path_failures[:20],
          'global_relative_closure':closure,'source_m3':sources,'terminal_and_lake_sink_m3':sinks,
          'absolute_tolerance_m3':1e-3,'relative_tolerance':1e-5,
          'liquid_source_verified':liquid_source is not None,
-         'scope':'Saved runoff on actual-ground receivers, recorded lake liquid input, losses and native spill paths; '
+         'scope':'Saved runoff on the saved channel receivers, recorded lake liquid input, losses and native spill paths; '
                  'not a re-solve of the equilibrium, calibrated evaporation or a transient lake forecast.'})
 
 
