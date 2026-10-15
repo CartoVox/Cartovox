@@ -217,7 +217,10 @@ def settle(hydrology):
     z = np.asarray(hydrology.elev, dtype=float).ravel()
     area_km2 = np.broadcast_to(np.asarray(g.cell_area_km2, dtype=float), shape).ravel()
 
-    geometry = StorageGeometry(g, ground, water_land)
+    inclusion = getattr(hydrology, "channel_inclusion_mask", None)
+    geometry = StorageGeometry(
+        g, ground, water_land,
+        channel_inclusion=None if inclusion is None else np.asarray(inclusion, dtype=bool) & water_land)
     sources = (hydrology if not (flooded.any() or raised.any())
                else _RoutingSources(hydrology, water_land, ground))
     cycle = prepare_hydrology_storage_cycle(geometry, sources, steps_per_season=1)
@@ -606,6 +609,16 @@ def settle(hydrology):
         surface[pool.cells] = pool.level_m
     hydrology.routing_elevation = surface.reshape(shape)
     hydrology.channel_downstream = down
+    lines = geometry.channel_inclusion
+    if lines is not None:
+        # The cells whose channel runs on along the author's line, and each
+        # line's lowest cell; trace_rivers keeps them as channels. A lake's
+        # overflow can carry a line where a cell's own water could not step
+        # (across a brim). Standing water takes a line under it.
+        along = (lines.toward >= 0) & (down == lines.toward)
+        hydrology.channel_inclusion = lines
+        hydrology.channel_inclusion_routed = (
+            (along | lines.outlet) & lines.line & ~painted).reshape(shape)
     hydrology.flow_dir = direction.reshape(shape).astype(np.int8)
     hydrology.channel_step_km = step_km.reshape(shape)
     hydrology.channel_order = order

@@ -69,8 +69,15 @@ class SplitDrainage:
         return result.reshape(values.shape)
 
 
-def split_drainage(grid, elevation, land, *, ocean_level_m=0., native=None):
-    """Build immutable actual-ground routing; native may reuse this grid's forest."""
+def split_drainage(grid, elevation, land, *, ocean_level_m=0., native=None,
+                   redirect=None):
+    """Build immutable actual-ground routing; native may reuse this grid's forest.
+
+    ``redirect`` is ``(cells, receivers)``: cells on a line the author says
+    carries a river send all their water to the next cell of the line
+    (world/river_inclusion.py). Those edges are checked below like every
+    other, so a redirect can never climb or run against a flat's order.
+    """
     heads = surface_heads(grid, elevation, land, ocean_level_m)
     native = native if native is not None else native_drainage(
         grid, elevation, land, ocean_level_m=ocean_level_m)
@@ -94,6 +101,11 @@ def split_drainage(grid, elevation, land, *, ocean_level_m=0., native=None):
     fallback = land_flat & (total <= 0)
     receivers[0, fallback] = native.receiver.ravel()[fallback]
     weights[0, fallback] = (receivers[0, fallback] >= 0).astype(float)
+    if redirect is not None:
+        lines, targets = redirect
+        receivers[0, lines] = targets
+        weights[0, lines] = 1.
+        weights[1, lines] = 0.
     receivers[weights <= 0] = -1
     # The reported direction follows the retained branches, not an invalid
     # gradient direction that was discarded at a rim or replaced on a flat.

@@ -75,6 +75,19 @@ def spill_paths(geometry, node_id):
         raise ValueError('Spill contacts must share a connected saddle plateau')
     routes = []
     receiver = geometry.flow.receiver.ravel()
+    lines = getattr(geometry, 'channel_inclusion', None)
+    if lines is not None:
+        # A line the author says carries a river, running down out of this
+        # pool from its saddle, is the way its overflow leaves: offered
+        # first. Its next cell lies below the saddle outside this pool, so
+        # its descent ends in another pool or the sea (world/river_inclusion.py).
+        step = int(lines.target[node.spill_to])
+        if (step >= 0 and z[step] < junction.level_m
+                and not np.any(hierarchy.cells(node_id) == step)):
+            cells = [node.spill_from, node.spill_to, step]
+            while receiver[cells[-1]] >= 0:
+                cells.append(int(receiver[cells[-1]]))
+            routes.append(SpillPath(node_id, cells[-1], float(node.spill_m), tuple(cells), 1))
     for inside, plateau in sorted(contacts, key=lambda edge: (distance[edge[1]], edge)):
         crest = [plateau]
         while crest[-1] != node.spill_to:

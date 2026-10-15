@@ -561,6 +561,15 @@ class Hydrology:
         base_channel = (
             self.land & ~water & ~shoreline & ~excluded & convergent
             & (drain >= effective_threshold))
+        included = getattr(self, "channel_inclusion_routed", None)
+        if included is not None:
+            # A line the author says carries a river is a channel wherever
+            # the routing carries its water along it (world/river_inclusion.py),
+            # however small its catchment: the author decides where it
+            # starts. It still needs water in it to be drawn.
+            base_channel = base_channel | (
+                self.land & ~water & ~shoreline & ~excluded
+                & np.asarray(included, dtype=bool))
         if hasattr(self, "discharge_mean_m3s"):
             perennial = (
                 (self.discharge_min_m3s >= float(

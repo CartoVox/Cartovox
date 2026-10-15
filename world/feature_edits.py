@@ -131,8 +131,13 @@ def configure_hydrology_feature_removals(
     solve keeps the hollow whose standing water would cover one dry, and its
     water passes over that hollow's saddle instead (world/settled_water.py).
     """
+    from .river_inclusion import inclusion_mask, is_line
     lake_anchors = np.zeros((grid.h, grid.w), dtype=bool)
+    lines = []
     for operation in enabled_operations(operations):
+        if is_line(operation):
+            lines.append(operation)
+            continue
         if (operation.get("domain") != "hydrology"
                 or operation.get("feature_type") != "lake"):
             continue
@@ -143,12 +148,23 @@ def configure_hydrology_feature_removals(
         lake_anchors[row, col] = True
     hydrology.lake_exclusion_mask = lake_anchors
     hydrology.lake_exclusion_counts = {}
+    # A river the author laid along a line routes its water in the same solve
+    # (world/river_inclusion.py), so the lakes it feeds and the discharge it
+    # carries agree with it.
+    if lines:
+        hydrology.channel_inclusion_mask = inclusion_mask(lines, grid.w, grid.h)
 
 
 def apply_hydrology_feature_removals(
         grid, hydrology, operations: Iterable[Mapping[str, Any]]) -> list[dict]:
-    """Apply river and standing-water exclusions, then retrace channels once."""
+    """Apply river and standing-water exclusions, then retrace channels once.
+
+    Rivers laid along a line were routed in the solve itself; each is
+    reported here, after the last trace, cell by cell.
+    """
+    from .river_inclusion import is_line, report as line_report
     reports: list[dict] = []
+    lines: list[tuple[int, dict]] = []
     exclusion = np.asarray(getattr(
         hydrology, "channel_exclusion_mask",
         np.zeros((grid.h, grid.w), dtype=bool)), dtype=bool).copy()
@@ -156,6 +172,10 @@ def apply_hydrology_feature_removals(
 
     for operation in enabled_operations(operations):
         if operation.get("domain") != "hydrology":
+            continue
+        if is_line(operation):
+            lines.append((len(reports), operation))
+            reports.append({})
             continue
         kind = str(operation.get("feature_type") or "")
         try:
@@ -192,6 +212,8 @@ def apply_hydrology_feature_removals(
     if changed:
         hydrology.channel_exclusion_mask = exclusion
         hydrology.trace_rivers()
+    for index, operation in lines:
+        reports[index] = line_report(grid, hydrology, operation)
     return reports
 
 

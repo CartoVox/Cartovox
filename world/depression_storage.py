@@ -54,7 +54,7 @@ class StorageGeometry:
     Caller arrays are copied; changing a world requires constructing another
     geometry. Only terrain-derived spill destinations are memoized, never water.
     """
-    def __init__(self, grid, elevation, land, *, ocean_level_m=0.):
+    def __init__(self, grid, elevation, land, *, ocean_level_m=0., channel_inclusion=None):
         from .finite_water_inputs import snapshot_grid
         self.grid_inputs = snapshot_grid(grid)
         self.elevation = np.array(elevation, dtype=float, copy=True)
@@ -63,9 +63,20 @@ class StorageGeometry:
         self.ocean_level_m = float(ocean_level_m)
         self.hierarchy = build_hierarchy(grid, self.elevation, self.land, ocean_level_m=ocean_level_m)
         self.flow = native_drainage(grid, self.elevation, self.land, ocean_level_m=ocean_level_m)
+        # Lines the author says carry a river take their cells' water along
+        # them wherever it need not climb; both forests follow the line, so
+        # the lakes, spills and discharge solved on this geometry agree.
+        self.channel_inclusion = None
+        redirect = None
+        if channel_inclusion is not None and np.any(channel_inclusion):
+            from .river_inclusion import route_lines
+            self.flow, self.channel_inclusion = route_lines(
+                grid, self.surface_heads, self.land, self.flow, channel_inclusion)
+            redirect = self.channel_inclusion.redirect
         from .surface_flow import split_drainage
         self.split_flow = split_drainage(grid, self.elevation, self.land,
-                                        ocean_level_m=ocean_level_m, native=self.flow)
+                                        ocean_level_m=ocean_level_m, native=self.flow,
+                                        redirect=redirect)
         self.areas = np.array(grid.cell_area_km2, dtype=float, copy=True).ravel()*1e6
         self.adjacent = neighbours(grid)
         self.terminal = np.arange(self.elevation.size)
