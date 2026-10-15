@@ -330,12 +330,19 @@ def list_worlds() -> List[Dict[str, Any]]:
 
 
 def get_world(world_id: str) -> Optional[Dict[str, Any]]:
+    """One world's index entry and saved facts, as the Library shows it.
+
+    This is a read of the world's own documents and does not divide it. The
+    political layers are divided on first *use* -- opening the world's lore map
+    asks for them (world/political_maps.py) -- so browsing a library does not
+    write to every world it lists. Dividing here made a library open move the
+    mtime of each world it had not divided yet, which is churn a synced or
+    backed-up library pays for merely being looked at.
+    """
     world_dir = os.path.realpath(os.path.join(worlds_dir(), world_id))
     if os.path.dirname(world_dir) != os.path.realpath(worlds_dir()) or \
             not os.path.isdir(world_dir):
         return None
-    from .political_maps import ensure_saved
-    ensure_saved(world_dir)
     cached = next((item for item in get_index().get("worlds", [])
                    if item.get("id") == world_id), None)
     world = _entry_from_dir(world_id, cached, include_summary=True)
