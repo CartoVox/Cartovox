@@ -200,18 +200,20 @@ def test_shallow_sea_is_measured_against_the_land():
 @pytest.mark.parametrize('shape', ['rifted', 'drowned', 'fjordland', 'equatorial_belt'])
 def test_a_geographys_own_worlds_pass_its_own_must_haves(shape):
     """Calibrated on 48 previews each (metrics._TOPOLOGY_ROWS); here, the
-    first five seeds the default search draws."""
+    first ten seeds the default search draws. Five was one world's luck
+    from failing: 96 drowned seeds pass at 83-88% however their interior
+    basins are drawn, and its first five happened to hold two of the misses."""
     from world.generation_inputs import compiled_overrides
     from world.preview import generate_preview
     brief = starter_brief(shape)
     archetype, compiled = compiled_overrides({'brief': brief, 'overrides': {}})
-    seeds = np.random.default_rng(60613).integers(1, 2_147_483_647, size=5)
+    seeds = np.random.default_rng(60613).integers(1, 2_147_483_647, size=10)
     passed = 0
     for seed in seeds:
         preview = generate_preview(int(seed), preset=archetype, width=240, height=120,
                                    overrides=compiled, include_image=False)
         passed += evaluate_brief_contract(brief, preview['metrics'])['passed']
-    assert passed >= 4
+    assert passed >= 8
 
 
 #: What a world with no world ocean measures (metrics.NO_OCEAN_WORLD and the

@@ -120,6 +120,11 @@ def isolated_zones(tec):
 # speckle. Four gives a crest, two flanks, and a valley beside it.
 CELLS_PER_LANDFORM = 4.0
 
+#: Points tried for each interior basin before it is left out: enough that a
+#: deep interior covering a thousandth of the planet still finds one 98 times
+#: in 100.
+BASIN_TRIES = 4096
+
 # How far a promoted deep-time lookup wanders, in history cells. Under one
 # cell: enough to dissolve the magnified staircase, not enough to move a
 # coastline the history actually resolved.
@@ -2264,14 +2269,12 @@ class Tectonics:
         deep_inside = interior > 0.30
         if not deep_inside.any():
             return out
-        ys, xs = np.nonzero(deep_inside)
         reach = smoothstep(-150.0, 500.0, self.craton_field)
         rng = self._basin_rng()
-        picks = rng.choice(len(ys), size=min(n_basins, len(ys)), replace=False)
+        centres = self._basin_centres(interior, n_basins)
 
         self.interior_basins = []
-        for k in picks:
-            c = g.xyz[ys[k], xs[k]]
+        for k, (lat, lon) in enumerate(centres):
             radius = float(cfg.interior_basin_km
                            * rng.lognormal(0.0, 0.30))
             depth = float(cfg.interior_basin_depth_m
@@ -2296,8 +2299,7 @@ class Tectonics:
 
             # Laid out on the ground, not in degrees: offsets in longitude
             # bent a basin near a pole into an arc along its parallel.
-            east, north = ground_offsets_km(
-                g, float(g.lat2d[ys[k], xs[k]]), float(g.lon2d[ys[k], xs[k]]))
+            east, north = ground_offsets_km(g, lat, lon)
             along = north * np.cos(bearing) + east * np.sin(bearing)
             across = -north * np.sin(bearing) + east * np.cos(bearing)
 
@@ -2327,8 +2329,8 @@ class Tectonics:
             # is what stopped these from ever cutting a bay.
             out += reach * prof * depth
             self.interior_basins.append(
-                {"lat": float(g.lat2d_deg[ys[k], xs[k]]),
-                 "lon": float(g.lon2d_deg[ys[k], xs[k]]),
+                {"lat": float(np.rad2deg(lat)),
+                 "lon": float(np.rad2deg(lon)),
                  "radius_km": radius, "depth_m": depth,
                  "aspect_ratio": aspect,
                  "bearing_deg": float(np.rad2deg(bearing)),
@@ -2340,6 +2342,40 @@ class Tectonics:
     def _basin_rng(self):
         """Own stream, so adding a basin does not renumber every later draw."""
         return np.random.default_rng(self.cfg.seed * 7919 + 104729)
+
+    def _basin_centres(self, interior, count):
+        """Where the interior basins sit: ``(lat, lon)`` in radians, one each.
+
+        Points on the sphere, kept where the continental interior is deep
+        (``interior`` read between cell centres), each basin drawn from a
+        stream of its own. The centres used to be picked from this grid's
+        list of interior cells, a list as long as the grid is fine, so every
+        grid put a seed's basins -- and the gulfs and inland seas they flood
+        into -- somewhere else: the card, the Sketch, the Quick and the Full
+        build of one seed each had their own, and a continent the card drew
+        whole came out cut in two.
+        """
+        g = self.grid
+        stream = int(self.cfg.seed) * 7919 + 104729
+        centres = []
+        for slot in range(count):
+            points = np.random.default_rng([stream, slot]).normal(size=(BASIN_TRIES, 3))
+            points /= np.linalg.norm(points, axis=1, keepdims=True)
+            lat = np.arcsin(np.clip(points[:, 2], -1.0, 1.0))
+            lon = np.arctan2(points[:, 1], points[:, 0])
+            # Bilinear between the cell centres, longitude wrapping.
+            row = np.clip((0.5 * np.pi - lat) / np.pi * g.h - 0.5, 0.0, g.h - 1.0)
+            col = (lon + np.pi) / (2.0 * np.pi) * g.w - 0.5
+            y0 = np.minimum(np.floor(row).astype(np.int64), max(g.h - 2, 0))
+            x0 = np.floor(col).astype(np.int64)
+            fy, fx = row - y0, col - x0
+            y1, x0, x1 = np.minimum(y0 + 1, g.h - 1), x0 % g.w, (x0 + 1) % g.w
+            value = ((interior[y0, x0] * (1.0 - fx) + interior[y0, x1] * fx) * (1.0 - fy)
+                     + (interior[y1, x0] * (1.0 - fx) + interior[y1, x1] * fx) * fy)
+            inside = np.flatnonzero(value > 0.30)
+            if inside.size:
+                centres.append((float(lat[inside[0]]), float(lon[inside[0]])))
+        return centres
 
     def _hotspots(self, elev, ocean):
         cfg, g, rng = self.cfg, self.grid, self.rng

@@ -97,7 +97,9 @@ def _basin_footprint(grid, lat_deg, seed=5, aspect=2.6):
     host = SimpleNamespace(
         grid=grid, cfg=cfg, noise=Noise3D(seed),
         craton_field=np.full((grid.h, grid.w), 5000.0),
-        _basin_rng=lambda: np.random.default_rng(seed * 7919 + 104729))
+        _basin_rng=lambda: np.random.default_rng(seed * 7919 + 104729),
+        _basin_centres=lambda _interior, _count: [
+            (float(grid.lat[row]), float(grid.lon[column]))])
     sag = Tectonics._interior_basins(host, interior)
     basin = host.interior_basins[0]
     return (sag > 1e-9, float(grid.lat[row]), float(grid.lon[column]), basin)
