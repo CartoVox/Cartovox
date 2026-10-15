@@ -122,6 +122,21 @@ def inputs_hash(inputs: Mapping[str, Any]) -> str:
         # No placed features asks for nothing: the same inputs as a brief
         # from before the field existed, under the same name.
         normalised.pop("region_briefs", None)
+    if normalised is not None:
+        # Fields added after a brief was named keep its name while they ask
+        # for nothing: one world and connected peoples are what an older
+        # brief already meant.
+        for section, key, default in (("topology", "ocean_divide", "none"),
+                                      ("civilisation", "overseas_contact", "connected")):
+            group = normalised.get(section)
+            if isinstance(group, dict) and group.get(key) == default:
+                group.pop(key, None)
+        # The default family range widened from 2-4 to 2-6 when families began
+        # to follow the land. It names tongues, never the ground a card shows,
+        # so the default keeps the name Delta V8 gave it.
+        naming = normalised.get("naming")
+        if isinstance(naming, dict) and naming.get("family_count") == [2, 6]:
+            naming["family_count"] = [2, 4]
     payload = {
         "schema_version": INPUTS_SCHEMA_VERSION,
         "brief": normalised,
