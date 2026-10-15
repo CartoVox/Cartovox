@@ -311,7 +311,7 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
     segments = (readings['segments'] if 'segments' in readings else
                 {segment["id"]: segment["text"] for segment in split_scenes(markdown)})
     planet = world.summary.get("planet") or {}
-    tilt = gz._num(planet.get("axial_tilt_deg")) or gz._num(world.config.get("axial_tilt_deg")) or 23.4
+    tilt = gz.season_tilt(planet, world.config)  # 0-90: a turned-over planet's seasons
     day_hours = gz._num(planet.get("day_length_hours")) or gz._num(world.config.get("day_length_hours")) or 24.0
     # The calendar's own test, so a world these checks call moonless is one
     # whose calendar keeps no months.

@@ -700,6 +700,11 @@ INTERACTIONS: Tuple[Tuple[Tuple[str, ...], str], ...] = (
      "The day sets how strongly the spin bends the wind; the direction sets "
      "which way. A retrograde world keeps the same bands and runs each one "
      "the other way, so the rain shadows swap sides."),
+    (("axial_tilt_deg", "rotation_direction"),
+     "Both decide which way the planet really turns. A tilt past 90° turns "
+     "the planet over, so it spins against its orbit with the direction on "
+     "Prograde, and with it on Retrograde the two cancel and it spins with "
+     "its orbit again."),
     (("erosion_passes", "erosion_strength", "fluvial_erosion_scale",
       "landscape_erosional_age_myr"),
      "How worn the land is: more passes, a stronger scale or an older "
@@ -1052,7 +1057,21 @@ DEFINITIONS: Dict[str, str] = {
                           "belt, ocean gyre and rain shadow runs mirror-wise, "
                           "cyclones drift east instead of west, the lunar "
                           "day shortens, and the sun rises in the west. The "
-                          "strength of the spin is still the day length.",
+                          "strength of the spin is still the day length. An "
+                          "axial tilt past 90° already turns the planet over "
+                          "and reverses whichever spin is chosen here, so "
+                          "Uranus is a 98° tilt with Prograde chosen, and "
+                          "Venus is 177° with Prograde or 3° with Retrograde: "
+                          "the same planet either way.",
+    "axial_tilt_deg": "How far the spin axis leans from upright against the "
+                      "orbit, which is what makes seasons: none at 0°, "
+                      "Earth's at 23.4°, and past about 54° the poles take "
+                      "more sun across the year than the equator. Past 90° "
+                      "the planet lies turned over and spins against its "
+                      "orbit, as Uranus (98°) does: 97° gives the seasons of "
+                      "an 83° tilt with every wind belt mirrored, and 180° "
+                      "is an upright planet spinning backwards. A Retrograde "
+                      "spin direction turns it back.",
     "gravity": "Surface gravitational acceleration. In the current model it "
                "sets equilibrium tide height; no other simulation stage reads "
                "this value yet.",
@@ -1454,7 +1473,8 @@ HINTS: Dict[str, str] = {
     # --- the planet ---
     "gravity": "Only the tide model reads it for now.",
     "day_length_hours": "A shorter day gives more, narrower wind and rain bands.",
-    "rotation_direction": "Retrograde reverses Coriolis; on rotating-light worlds the sun rises in the west.",
+    "rotation_direction": "Retrograde reverses Coriolis; on rotating-light worlds the sun rises in the west. A tilt past 90° reverses it again.",
+    "axial_tilt_deg": "Past 90° the planet is turned over and spins backwards; 97° has 83°'s seasons.",
     "illumination_mode": "Permanent day/night changes generated climate; spin remains independently authored.",
     "substellar_lat_deg": "Star-facing point, degrees north; used with permanent day/night.",
     "substellar_lon_deg": "Star-facing point, degrees east; used with permanent day/night.",

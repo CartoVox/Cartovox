@@ -925,7 +925,7 @@ def _cyclones_cached(world_dir: str, stamp: tuple,
 
     year = load_year(world_dir)
     cfg = _config(world_dir)
-    spin = rotation_sign(getattr(cfg, "rotation_direction", None))
+    spin = rotation_sign(cfg)
     options = resolve_weather_options(world_dir)
     frequency = normalise_option("frequency", options["frequency"])
     intensity = normalise_option("intensity", options["intensity"])

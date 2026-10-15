@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from .calendar import is_moonless
-from .config import CONFIG
+from .config import CONFIG, spin_direction
 from .orbit import (
     AU_KM,
     EARTH_GRAVITY_MS2,
@@ -21,6 +21,8 @@ from .orbit import (
     LUNAR_MASS_EARTH,
     REFERENCE_SOLAR_CONSTANT_WM2,
     SOLAR_MASS_EARTH,
+    effective_obliquity,
+    is_turned_over,
 )
 from .tides import semidiurnal_period_hours
 
@@ -46,6 +48,11 @@ def _number(source: Mapping[str, Any] | object, name: str, minimum: float,
         value = float(getattr(CONFIG, name))
     value = max(minimum, value)
     return min(value, maximum) if maximum is not None else value
+
+
+def _degrees(value: float) -> str:
+    """A tilt as an author reads it: 97, 97.5, never 97.000."""
+    return f"{value:.1f}".rstrip("0").rstrip(".")
 
 
 def _rotation_regime(hours: float) -> tuple[str, str]:
@@ -113,19 +120,34 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
     rotation_seconds = day_hours * 3600.0
     rotation_speed_ms = 2.0 * math.pi * radius_km * 1000.0 / rotation_seconds
     rotation_regime, rotation_effect = _rotation_regime(day_hours)
-    direction = str(_value(source, "rotation_direction") or "prograde")
-    retrograde = direction.strip().lower() == "retrograde"
+    chosen = str(_value(source, "rotation_direction") or "prograde")
     fixed_light = _value(source, "illumination_mode") == "fixed"
-    if retrograde:
-        direction = "retrograde"
+    tilt = _number(source, "axial_tilt_deg", 0.0, 180.0)
+    turned_over = is_turned_over(tilt)
+    # Which way the planet really turns: the direction chosen, reversed by a
+    # tilt past 90 degrees (a planet turned over, as Uranus is).
+    direction = spin_direction(chosen, tilt)
+    if turned_over:
+        rotation_effect += (
+            f" Tilted {_degrees(tilt)}°, the planet lies turned over: it has "
+            f"the seasons of a tilt of {_degrees(effective_obliquity(tilt))}°"
+        )
+        rotation_effect += (
+            " and spins against its orbit, as Uranus and Venus do: the sun "
+            "rises in "
+            "the west and every wind belt, gyre and rain shadow mirrors an "
+            "Earth-like world's."
+            if direction == "retrograde" else
+            ", and the Retrograde spin direction turns it back, so it spins "
+            "with its orbit as Earth does."
+        )
+    elif direction == "retrograde":
         rotation_effect += (
             " The spin is retrograde, as Venus's is: the sun rises in the "
             "west, the trade winds blow from the west and the storm tracks "
             "from the east, and every gyre and rain shadow mirrors an "
             "Earth-like world's."
         )
-    else:
-        direction = "prograde"
 
     if fixed_light:
         rotation_effect = ("The stellar direction is fixed in world coordinates: the lit hemisphere, "
@@ -212,7 +234,13 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
             "equatorial_speed_m_s": round(rotation_speed_ms, 3),
             "angular_speed_rad_s": rotation_seconds and round(
                 2.0 * math.pi / rotation_seconds, 10),
+            # Which way it really turns; the setting as chosen is beside it,
+            # because a tilt past 90 degrees reverses it.
             "direction": direction,
+            "chosen_direction": ("retrograde" if chosen.strip().lower()
+                                 == "retrograde" else "prograde"),
+            "axial_tilt_deg": round(tilt, 3),
+            "turned_over": turned_over,
             "regime": rotation_regime,
             "effect": rotation_effect,
             "affected_stages": ["climate", "hydrology", "calendar", "tides"],

@@ -22,7 +22,7 @@ from .sphere import jump_flood_distance, smoothstep
 def semidiurnal_period_hours(day_length_hours: float,
                              moon_orbital_period_days: float,
                              moon_mass_lunar: float,
-                             rotation_direction: str = "prograde") -> float:
+                             spin="prograde") -> float:
     """Hours from one high tide to the next.
 
     With a moon, the moon's tide sets the rhythm: the ground turns a little
@@ -34,7 +34,9 @@ def semidiurnal_period_hours(day_length_hours: float,
     two bulges pass every half day, as Earth's solar tide does every 12 hours.
     A retrograde world turns against the moon's orbit, so the ground meets
     the moon a little *sooner* each turn and the two rates add instead of
-    subtracting.
+    subtracting. ``spin`` is the world's config or a bare direction, read by
+    ``config.rotation_sign``, so a planet turned over by a tilt past 90
+    degrees counts as retrograde here too.
     """
     if is_moonless(moon_mass_lunar):
         return float(day_length_hours) / 2.0
@@ -42,7 +44,7 @@ def semidiurnal_period_hours(day_length_hours: float,
     # days (the calendar and setting help read it so), each day_length_hours long.
     rotation_days = float(day_length_hours) / 24.0
     orbit_days = max(float(moon_orbital_period_days) * rotation_days, 1e-6)
-    if rotation_sign(rotation_direction) < 0:
+    if rotation_sign(spin) < 0:
         relative_cycles_day = 1.0 / rotation_days + 1.0 / orbit_days
     else:
         relative_cycles_day = abs(1.0 / rotation_days - 1.0 / orbit_days)
@@ -103,7 +105,7 @@ class Tides:
             self.cfg.day_length_hours,
             getattr(self.cfg, "moon_orbital_period_days", 27.3217),
             self._moon_mass(),
-            self.cfg.rotation_direction)
+            self.cfg)
 
     def run(self):
         g, cfg = self.g, self.cfg

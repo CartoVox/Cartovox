@@ -30,6 +30,37 @@ AU_KM = 149_597_870.7
 REFERENCE_SOLAR_CONSTANT_WM2 = 1395.0
 
 
+#: Where an axial tilt turns the planet over. Past it the pole the author
+#: calls north points below the orbital plane (the IAU convention: Uranus is
+#: 97.8 degrees, Venus 177.4), so the planet spins against its orbit.
+TURNED_OVER_DEG = 90.0
+
+
+def effective_obliquity(tilt_deg) -> float:
+    """The tilt the seasons see: an axial tilt folded into 0..90 degrees.
+
+    Sunlight only knows how far the spin axis leans from the orbit's normal,
+    not which end of it the author calls north: a planet tilted 97 degrees
+    has the seasons of one tilted 83, and one tilted 180 has none at all.
+    What does change past 90 is the spin, which ``config.rotation_sign``
+    carries. Every reader that is linear in the tilt (the ITCZ's swing,
+    daylight, the noon sun, the midnight-sun circle) takes this; a tilt of
+    90 or less is handed back unchanged, the very same number.
+    """
+    tilt = float(tilt_deg)
+    if tilt > TURNED_OVER_DEG:
+        return 2.0 * TURNED_OVER_DEG - tilt
+    return tilt
+
+
+def is_turned_over(tilt_deg) -> bool:
+    """True for a tilt past 90 degrees: the planet lies turned over."""
+    try:
+        return float(tilt_deg) > TURNED_OVER_DEG
+    except (TypeError, ValueError):
+        return False
+
+
 @dataclass(frozen=True)
 class OrbitalState:
     """One fixed orbital configuration used by a climate calculation."""
@@ -227,7 +258,13 @@ def solar_declination(obliquity_deg: float, orbital_phase):
 
     sin(declination) = sin(obliquity) * sin(solar longitude).
     The solar longitude here is 2*pi*phase - pi/2.
+
+    sin(97) is sin(83) in exact arithmetic but not in the last bit of a
+    float, so a turned-over tilt is folded first: a 97-degree planet's sun is
+    then the very same numbers as an 83-degree one's, all the way down.
     """
+    if np.ndim(obliquity_deg) == 0 and is_turned_over(obliquity_deg):
+        obliquity_deg = effective_obliquity(obliquity_deg)
     return np.arcsin(np.clip(-np.sin(np.deg2rad(obliquity_deg))
                              * np.cos(2 * np.pi * np.asarray(orbital_phase)), -1, 1))
 

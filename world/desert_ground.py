@@ -368,8 +368,13 @@ def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
 
 
 def season_declinations(latitude_deg: float, obliquity_deg: float) -> Tuple[float, float]:
-    """The sun's declination at this place's midsummer and midwinter."""
-    tilt = abs(float(obliquity_deg))
+    """The sun's declination at this place's midsummer and midwinter.
+
+    The sun climbs no higher than the tilt the seasons see: a planet tilted
+    97 degrees is one of 83 turned over (orbit.effective_obliquity).
+    """
+    from .orbit import effective_obliquity
+    tilt = effective_obliquity(abs(float(obliquity_deg)))
     north = float(latitude_deg) >= 0.0
     return (tilt, -tilt) if north else (-tilt, tilt)
 

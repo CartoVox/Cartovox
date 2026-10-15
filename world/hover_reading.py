@@ -111,7 +111,7 @@ def _saved_spin(world_dir: str) -> float:
     from .config import rotation_sign
     from .manifest import read_json
     saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
-    return rotation_sign(saved.get("rotation_direction") if isinstance(saved, dict) else None)
+    return rotation_sign(saved if isinstance(saved, dict) else None)
 
 
 def koppen_why(code: str, spin: float = 1.0) -> str:

@@ -203,7 +203,7 @@ def _ground_evidence(value):
             result[key] = _text(value[key], 120)
     forcing = value.get('ground_forcing')
     if isinstance(forcing, Mapping):
-        bounds = {'reading_version': (1, 1000), 'obliquity_deg': (0, 90),
+        bounds = {'reading_version': (1, 1000), 'obliquity_deg': (0, 180),
                   'eccentricity': (0, .92), 'precession_deg': (-1e9, 1e9),
                   'semi_major_axis_au': (.01, 1e9)}
         kept = _finite_readings(forcing, bounds)

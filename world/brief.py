@@ -677,7 +677,9 @@ THESIS_PLANET_CUES = (
     (r"\b(turns once a month|month-?long days?|the long day|slow rotator|"
      r"day that never ends|terminator|sun barely moves|slow-?turning world)\b",
      "slow_rotator", "a slow rotator with a month-long day"),
-    (r"\b(tilted world|lying on its side|extreme obliquity|axial tilt|"
+    # "Lying on its side" is Uranus's 98 degrees now that a tilt reaches
+    # past 90, so it is read as a number (tilt_reading), not this planet.
+    (r"\b(tilted world|extreme obliquity|axial tilt|"
      r"poles bake|summer that never sets|inverted seasons)\b",
      "high_obliquity", "a tilted world with inverted seasons"),
     (r"\b(eccentric orbit|elliptical orbit|long killing winter|"
@@ -975,6 +977,86 @@ THESIS_SETTING_CUES = (
      {"rotation_direction": "retrograde"},
      "a retrograde spin: the sun rises in the west and the wind belts mirror"),
 )
+
+# --- an axial tilt in degrees -----------------------------------------------
+#
+# A tilt is a number, not a phrase, so it is read here rather than given a
+# row of its own above: "an axial tilt of 97 degrees", "tilted 97°", "a
+# 97-degree tilt", and "like Uranus" or "lying on its side" for Uranus's own
+# 98. It lands in the Advanced sheet as an exact axial_tilt_deg. The Seasons
+# control steps the tilt too; Advanced wins last (world/composition.py), and
+# the reading says so when Seasons is set, so the select never loses quietly.
+
+TILT_FIELD = "axial_tilt_deg"
+
+#: Uranus's tilt, which "like Uranus" and "on its side" ask for.
+URANUS_TILT_DEG = 98.0
+
+_TILT_NUMBER = r"(\d{1,3}(?:\.\d+)?)"
+#: A number must carry its unit, so "tilted three times" is no tilt.
+_TILT_UNIT = r"\s*(?:°|º|-?\s*degrees?\b|deg\b)"
+
+#: A tilt given in degrees, either way round.
+THESIS_TILT_PATTERNS = (
+    re.compile(r"\b(?:axial tilt|tilt|obliquity|tilted|tipped(?: over)?)"
+               r"(?:\s+(?:of|at|by|is|about|around|roughly|nearly|almost|"
+               r"some|over|to|far|right))*\s*:?\s*" + _TILT_NUMBER + _TILT_UNIT),
+    re.compile(_TILT_NUMBER + _TILT_UNIT
+               + r"(?:\s+|-)(?:of\s+)?(?:axial\s+)?(?:tilt|obliquity)\b"),
+)
+
+#: A tilt given by naming the planet that has it.
+THESIS_TILT_NAMED = re.compile(
+    r"\b(?:like uranus|as uranus (?:is|does)|uranus-?like|uranian|"
+    r"(?:tilted|lying|lies|lay|laid|tipped|knocked|rolled|turned|rolls|"
+    r"spins|spinning)(?: over)? on(?:to)? its side)\b")
+
+#: What the vocabulary publishes for the tilt, as an author types it.
+TILT_PHRASES = ("an axial tilt of 97 degrees", "tilted 97°", "a 97-degree tilt",
+                "obliquity of 97°", "like Uranus", "tilted on its side",
+                "lying on its side")
+
+
+def tilt_reading(lowered: str) -> List[Dict[str, Any]]:
+    """Every axial tilt a description asks for, earliest first.
+
+    Each is ``{"at", "end", "value", "evidence", "named"}``; ``value`` is
+    the tilt the words give, before the settings' own bounds.
+    """
+    hits: List[Dict[str, Any]] = []
+    for pattern in THESIS_TILT_PATTERNS:
+        for match in pattern.finditer(lowered):
+            hits.append({"at": match.start(), "end": match.end(),
+                         "value": float(match.group(1)),
+                         "evidence": match.group(0).strip(), "named": False})
+    for match in THESIS_TILT_NAMED.finditer(lowered):
+        hits.append({"at": match.start(), "end": match.end(),
+                     "value": URANUS_TILT_DEG, "evidence": match.group(0),
+                     "named": True})
+    hits.sort(key=lambda hit: (hit["at"], -hit["end"]))
+    # One phrase read twice (both patterns can see "tilt of 97°") is one.
+    kept: List[Dict[str, Any]] = []
+    for hit in hits:
+        if kept and hit["at"] < kept[-1]["end"]:
+            continue
+        kept.append(hit)
+    return kept
+
+
+def _tilt_words(value: float, named: bool) -> str:
+    """What a tilt the reading proposes will do, in the reading's voice."""
+    from .orbit import effective_obliquity, is_turned_over
+    shown = f"{value:g}°"
+    head = (f"a planet on its side, tilted {shown} as Uranus is" if named
+            else f"an axial tilt of {shown}")
+    if is_turned_over(value):
+        return (f"{head}: past 90° the planet lies turned over and spins "
+                f"against its orbit, with the seasons of a tilt of "
+                f"{effective_obliquity(value):g}°")
+    if value >= 54.0:
+        return (f"{head}: the poles take more sun across the year than the "
+                "equator")
+    return head
 
 #: What a thesis may ask for that CartoVox does not model. Saying so is the
 #: point: the reading used to answer these with silence, which reads as
@@ -1467,11 +1549,19 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         cues.append(zone_cue(row["zone"], at=len(text) + 2, source="rules",
                              evidence=row["said"], rules=[row["said"]]))
 
+    # --- an axial tilt in degrees -----------------------------------------
+    # Read before the planets, so the "axial tilt" inside "an axial tilt of
+    # 97 degrees" asks for 97 degrees, not for the Tilted world's 62.
+    tilts = tilt_reading(lowered)
+
     # --- cues that name a whole planet ------------------------------------
     planet_hit = None
     planet_claims: List[tuple] = []
     for match, (_pattern, profile_id, label) in _matches(THESIS_PLANET_CUES,
                                                          lowered):
+        if any(match.start() < hit["end"] and hit["at"] < match.end()
+               for hit in tilts):
+            continue
         planet_claims.append((match.start(), profile_id, label, match.group(0)))
         if planet_hit is None or match.start() < planet_hit[0]:
             planet_hit = (match.start(), profile_id, label, match.group(0))
@@ -1552,6 +1642,52 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
                           for name, value in values.items()),
         })
 
+    tilt_notes: List[str] = []
+    if tilts:
+        from .config import clamp_field, rotation_sign
+        won = tilts[0]
+        wanted, clamped = clamp_field("axial_tilt_deg", won["value"])
+        label = _tilt_words(wanted, won["named"])
+        if clamped:
+            label += " (a tilt runs from 0° to 180°)"
+        # Read by name, as every Advanced cue is: the reading describes the
+        # tilt, it does not build anything from it.
+        current = _plain_value(getattr(cfg, TILT_FIELD, None))
+        cues.append({
+            "kind": "setting", "at": won["at"],
+            "field": "settings.axial_tilt_deg", "control": "settings-body",
+            "value": {"axial_tilt_deg": wanted}, "label": label,
+            "evidence": won["evidence"],
+            "current": {"axial_tilt_deg": current},
+            "agrees": _same_setting(current, wanted),
+        })
+        for hit in tilts[1:]:
+            if hit["evidence"] == won["evidence"]:
+                continue
+            echoes.append(_echo(
+                "settings.axial_tilt_deg", "settings-body", hit["at"],
+                hit["evidence"], _tilt_words(hit["value"], hit["named"]),
+                won["evidence"],
+                same=_same_setting(hit["value"], won["value"])))
+        seasons = (brief.get("climate") or {}).get("seasonality")
+        if seasons not in (None, "", AUTO):
+            tilt_notes.append(
+                "Seasons steps the planet's tilt, and an exact tilt set in "
+                "Advanced replaces that step: with this tilt applied, the "
+                "Seasons choice no longer moves it.")
+        retrograde_asked = any(
+            cue.get("field") == "settings.rotation_direction"
+            and (cue.get("value") or {}).get("rotation_direction") == "retrograde"
+            for cue in cues)
+        # rotation_sign with the tilt held at 0 is the direction as chosen.
+        if wanted > 90.0 and (retrograde_asked
+                              or rotation_sign(cfg, tilt=0.0) < 0):
+            tilt_notes.append(
+                f"A tilt of {wanted:g}° already turns the planet over, so it "
+                "spins against its orbit by itself; a Retrograde spin on top "
+                "of it turns it back to spin with its orbit. Leave Spin "
+                "direction on Prograde for a planet like Uranus.")
+
     if inner_sea:
         start, _value, _label, evidence = inner_sea[0]
         rules = [str(rule.get("rule", "") if isinstance(rule, dict) else rule)
@@ -1590,6 +1726,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     unsupported = [note for pattern, note in THESIS_UNSUPPORTED
                    if re.search(pattern, lowered)]
     unsupported.extend(group_notes)
+    unsupported.extend(tilt_notes)
     islands = island_note(text)
     if islands:
         unsupported.append(islands)
@@ -2312,6 +2449,8 @@ def _stepped(baseline: Any, name: str, how: str, amount: float,
              *, credit: bool = False) -> Any:
     """One field of the baseline, moved one step."""
     current = getattr(baseline, name)
+    if name == "axial_tilt_deg":
+        return _stepped_tilt(float(current), amount)
     value = current + amount if how == "add" else current * amount
     if credit:
         # A temperature or relief grade can already be supplied by the
@@ -2333,6 +2472,32 @@ def _stepped(baseline: Any, name: str, how: str, amount: float,
     if isinstance(current, int) and not isinstance(current, bool):
         return int(round(value))
     return round(float(value), 6)
+
+
+def _stepped_tilt(current: float, amount: float) -> float:
+    """The Seasons step on the tilt the seasons see, on the same side of 90.
+
+    Extreme adds to the tilt and Gentle takes from it, which is right for
+    every planet short of 90 degrees. A planet turned over past 90 has the
+    seasons of 180 minus its tilt (97 degrees is 83), so adding would have
+    *softened* its seasons; the step moves that seasonal tilt instead and
+    keeps the planet turned over, spinning the way it did. Either way the
+    step stops at 0 and at 90, where the seasons are already as gentle or
+    as harsh as a tilt can make them -- short of 90 by half a degree on a
+    turned-over planet, because exactly 90 is upright again (orbit.py) and
+    would quietly reverse its spin.
+    """
+    from .orbit import effective_obliquity, is_turned_over
+    turned = is_turned_over(current)
+    seen = min(max(effective_obliquity(current) + amount, 0.0),
+               TURNED_OVER_STEP_CAP if turned else 90.0)
+    value = 180.0 - seen if turned else seen
+    return round(float(value), 6)
+
+
+#: How close to 90 the Seasons step takes a turned-over planet's seasonal
+#: tilt: 89.5 leaves it at 90.5, still turned over.
+TURNED_OVER_STEP_CAP = 89.5
 
 
 def relief_factor(age: Any, mountains: Any) -> float:
@@ -2881,6 +3046,10 @@ def vocabulary() -> Dict[str, Any]:
             "means the family accepts any ending of that word.",
             "Your description only ever proposes. Nothing here changes a control "
             "until you apply it.",
+            "An axial tilt is read in degrees — “"
+            + "”, “".join(TILT_PHRASES[:4]) + "” — and “like Uranus” or "
+            "“lying on its side” ask for Uranus's 98°. Past 90° the planet "
+            "lies turned over and spins against its orbit.",
             "Counts of continents are read in words or digits — “30 "
             "continents”, “a dozen continents”, “20 to 30 continents” — and "
             "zones of them too: “5 zones of 6 continents”, “the other two "

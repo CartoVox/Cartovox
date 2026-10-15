@@ -397,7 +397,7 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         native_shape=land_full.shape,
         source_world=world_dir, source_stamp=source_stamp,
         source_revision=_revision(source_stamp),
-        world_seed=int(cfg.seed or 0), rotation_sign=rotation_sign(cfg.rotation_direction),
+        world_seed=int(cfg.seed or 0), rotation_sign=rotation_sign(cfg),
         radius_km=float(cfg.radius_km),
     )
 
@@ -599,9 +599,12 @@ def scalar_field(year: YearData, layer: str, step: int, steps: int
                 np.deg2rad(year.latitude_deg[:, None]), np.deg2rad(longitude[None, :]),
                 year.orbit.get("substellar_lat_deg", 0.),
                 year.orbit.get("substellar_lon_deg", 0.), 1.).astype(np.float32)
-        from .orbit import solar_declination
+        from .orbit import effective_obliquity, solar_declination
         declination = np.rad2deg(solar_declination(year.obliquity_deg, phase))
-        shift = declination / max(year.obliquity_deg, 1e-6) * year.itcz_shift_deg
+        # The climate's own swing (climate.py): against the tilt the seasons
+        # see, so a 97-degree world's ITCZ reaches as far as an 83-degree one's.
+        shift = (declination / max(effective_obliquity(year.obliquity_deg), 1e-6)
+                 * year.itcz_shift_deg)
         pull = year.itcz_land_pull if year.itcz_land_pull is not None else np.zeros(year.shape)
         centre = shift * (1 + year.itcz_land_boost * pull)
         latitude = year.latitude_deg[:, None]

@@ -226,6 +226,41 @@ def _num(value: Any) -> Optional[float]:
     return out if math.isfinite(out) else None
 
 
+def _saved_tilt(planet: Mapping[str, Any], cfg: Mapping[str, Any]) -> Optional[float]:
+    """The axial tilt as the author set it (0 to 180 degrees), or None."""
+    for value in (planet.get("axial_tilt_deg"), cfg.get("axial_tilt_deg")):
+        tilt = _num(value)
+        if tilt is not None:
+            return tilt
+    return None
+
+
+def season_tilt(planet: Mapping[str, Any], cfg: Mapping[str, Any],
+                default: float = 23.4) -> float:
+    """The tilt the seasons see, 0 to 90 degrees.
+
+    Daylight, the noon sun and the midnight-sun circle are all linear in it,
+    and a planet tilted past 90 degrees is one turned over: 97 degrees has
+    the seasons of 83 (orbit.effective_obliquity). A world with no tilt
+    saved reads as ``default``; a tilt of 0 is a tilt of 0.
+    """
+    from .orbit import effective_obliquity
+    tilt = _saved_tilt(planet, cfg)
+    return effective_obliquity(default if tilt is None else tilt)
+
+
+def _tilt_words(planet: Mapping[str, Any]) -> str:
+    """The planet dossier's tilt: the number, and the seasons it gives."""
+    from .orbit import effective_obliquity
+    saved = _num(planet.get("axial_tilt_deg"))
+    seen = effective_obliquity(0.0 if saved is None else saved)
+    strength = "strong" if seen > 28 else "mild" if seen < 18 else "earthlike"
+    if saved is not None and saved > 90.0:
+        return (f"{_fmt(saved, 1)}° — turned over, so it spins against its orbit; "
+                f"{strength} seasons, as a tilt of {_fmt(seen, 1)}° gives")
+    return f"{_fmt(saved, 1)}° — {strength} seasons"
+
+
 def _fmt(value: Any, digits: int = 0) -> str:
     number = _num(value)
     if number is None:
@@ -1445,7 +1480,7 @@ def _seasons(world: _World, lat: Any, lon: Any, cell: Optional[dict]) -> List[di
     if not seasonal:
         return []
     planet = world.summary.get("planet") or {}
-    tilt = _num(planet.get("axial_tilt_deg")) or _num(world.config.get("axial_tilt_deg")) or 23.4
+    tilt = season_tilt(planet, world.config)
     day_hours = _num(planet.get("day_length_hours")) or _num(world.config.get("day_length_hours")) or 24.0
     rain_total = _num(((cell or {}).get("climate") or {}).get("precipitation_annual_mm"))
     hydrology = (cell or {}).get("hydrology") or {}
@@ -1559,8 +1594,18 @@ def _sky(world: _World, lat: Any, cell: Optional[dict]) -> Optional[dict]:
         elif ratio is not None:
             turns += f"; spring tides {_fmt(ratio, 2)}× the neaps"
         facts.append(_fact("Tides turn", turns, DERIVED))
-    tilt = _num(planet.get("axial_tilt_deg")) or _num(cfg.get("axial_tilt_deg"))
+    # The tilt the seasons see: a planet turned over (past 90 degrees) has
+    # the sun of one tilted the other way short of 90.
+    tilt = (None if _saved_tilt(planet, cfg) is None
+            else season_tilt(planet, cfg))
     la = _num(lat)
+    from .config import rotation_sign
+    if rotation_sign(cfg) < 0:
+        turned = _saved_tilt(planet, cfg)
+        why = (f"the planet lies turned over, tilted {_fmt(turned, 1)}°, and spins against its orbit"
+               if turned is not None and turned > 90.0 else
+               "the planet spins against its orbit")
+        facts.append(_fact("Sunrise", f"in the west: {why}", DERIVED))
     if tilt is not None and la is not None and abs(la) + tilt >= 90.0:
         facts.append(_fact("Midnight sun", "this far poleward the sun neither sets in high summer nor rises in deep winter", DERIVED))
     elif tilt is not None and la is not None:
@@ -3763,7 +3808,7 @@ def _world_dossier(world: _World) -> Dict[str, Any]:
         _fact("Highest and deepest", f"{_m(planet.get('highest_point_m'))} above the sea, {_m(abs(_num(planet.get('deepest_point_m')) or 0))} below", MEASURED),
         _fact("Ice", f"{_pct(planet.get('realized_ice_fraction'))} of the surface", MEASURED),
         _fact("Gravity", f"{_fmt(planet.get('gravity_ms2'), 1)} m/s²", MEASURED),
-        _fact("Tilt", f"{_fmt(planet.get('axial_tilt_deg'), 1)}° — {'strong' if (_num(planet.get('axial_tilt_deg')) or 0) > 28 else 'mild' if (_num(planet.get('axial_tilt_deg')) or 0) < 18 else 'earthlike'} seasons", DERIVED),
+        _fact("Tilt", _tilt_words(planet), DERIVED),
     ]
     dossier["sections"].append(_section("planet", "The planet", facts))
     for fid, point in world.extremes.items():

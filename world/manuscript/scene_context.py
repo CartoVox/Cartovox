@@ -42,7 +42,11 @@ def daylight_hours(calendar: Mapping[str, Any], year_days: float, tilt: float,
                    if row.get("id") == "spring"), None)
     if spring is None:
         spring = year_days * 0.25
-    declination = tilt * math.sin(2.0 * math.pi * (day_number - 1 - spring) / year_days)
+    # The tilt the seasons see: a planet turned over past 90 degrees has the
+    # sun of one tilted short of 90 (orbit.effective_obliquity).
+    from ..orbit import effective_obliquity
+    declination = effective_obliquity(tilt) * math.sin(
+        2.0 * math.pi * (day_number - 1 - spring) / year_days)
     return gz._daylight_hours(lat, declination, day_hours)
 
 
@@ -321,7 +325,7 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
     }
     prose: List[str] = out["prose"]
     planet = world.summary.get("planet") or {}
-    tilt = gz._num(planet.get("axial_tilt_deg")) or gz._num(world.config.get("axial_tilt_deg")) or 23.4
+    tilt = gz.season_tilt(planet, world.config)  # 0-90: a turned-over planet's seasons
     day_hours = gz._num(planet.get("day_length_hours")) or gz._num(world.config.get("day_length_hours")) or 24.0
 
     illumination = illumination_for_world(world)

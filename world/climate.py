@@ -34,7 +34,7 @@ from .progress import active_check, cancel_scope, checkpoint
 from .config import rotation_sign
 from .orbit import (annual_mean_stellar_flux, daily_mean_insolation,
                     fixed_stellar_insolation,
-                    fixed_orbital_state, orbital_distance_au,
+                    effective_obliquity, fixed_orbital_state, orbital_distance_au,
                     orbital_time_weights, REFERENCE_SOLAR_CONSTANT_WM2,
                     stellar_flux_wm2)
 from .sphere import Grid, smoothstep
@@ -114,7 +114,9 @@ class Climate:
         # f and beta, carry the opposite sign: the trades blow from the west
         # and the storm tracks run east to west. Nothing else about the
         # circulation model knows which way the planet spins.
-        self.spin = rotation_sign(cfg.rotation_direction)
+        # A tilt past 90 degrees is a planet turned over, which spins
+        # against its orbit too: rotation_sign reads both.
+        self.spin = rotation_sign(cfg)
         omega = self.spin * 2.0 * np.pi / (cfg.day_length_hours * 3600.0)
         self.f = 2.0 * omega * np.sin(grid.lat2d)
         # Meridional Coriolis gradient, per metre.
@@ -342,7 +344,10 @@ class Climate:
 
         # ITCZ follows the sun, and overshoots further over land because land
         # heats faster than sea.
-        itcz = (np.rad2deg(decl) / max(self.orbit.obliquity_deg, 1e-6)
+        # Against the tilt the seasons see: a 97-degree world's sun climbs
+        # only to 83 degrees, and its ITCZ swings as far as an 83-degree one's.
+        itcz = (np.rad2deg(decl)
+                / max(effective_obliquity(self.orbit.obliquity_deg), 1e-6)
                 * cfg.itcz_shift_deg)
         land_pull = (_land_pull if _land_pull is not None else
                      g.smooth(self.land.astype(float), passes=10, weight=0.6))

@@ -403,10 +403,11 @@ def _measurements(ctx: Mapping[str, Any]) -> List[Dict[str, Any]]:
     rows.extend([
         _measure(
             "axial_tilt", "What is your world's axial tilt?",
-            "No seasons at 0°; past about 54° the poles are warmest.",
-            field="axial_tilt_deg", low=0.0, high=90.0, step=0.5, places=1,
+            "No seasons at 0°; past about 54° the poles are warmest; past "
+            "90° the planet is turned over and spins backwards.",
+            field="axial_tilt_deg", low=0.0, high=180.0, step=0.5, places=1,
             units=[_unit("deg", "°", 1.0)],
-            example="Earth is 23.4°."),
+            example="Earth is 23.4°; Uranus, turned over, is 98°."),
         _measure(
             "day_length", "How long is a day?",
             "A slow world gets a few broad wind and rain belts.",

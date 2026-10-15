@@ -128,19 +128,21 @@ def _neighbour_min(field: np.ndarray, valid: np.ndarray) -> np.ndarray:
 # Waves: direction, weight and fetch
 # ---------------------------------------------------------------------------
 
-def wave_climate(grid, rotation_direction: str = "prograde"):
+def wave_climate(grid, spin="prograde"):
     """Per-row unit vector the waves travel along, and their relative energy.
 
     The surface wind of the three-cell circulation: easterly from the equator
     to 30 degrees, westerly to 60, easterly again to the pole, with the trades
     and polar winds bent toward the equator and the westerlies toward the
-    pole. A retrograde spin mirrors the east-west part.
+    pole. A retrograde spin mirrors the east-west part. ``spin`` is the
+    world's config, or a bare direction: ``config.rotation_sign`` reads it,
+    so a planet turned over by a tilt past 90 degrees mirrors too.
     """
     lat = np.asarray(grid.lat_deg, dtype=np.float64)
     phi = np.deg2rad(np.abs(lat))
     belt = -np.sin(6.0 * phi)            # <0 easterly belts, >0 westerlies
-    spin = -1.0 if str(rotation_direction or "").strip().lower() == "retrograde" else 1.0
-    toward_east = np.where(belt >= 0.0, 1.0, -1.0) * spin
+    from .config import rotation_sign
+    toward_east = np.where(belt >= 0.0, 1.0, -1.0) * rotation_sign(spin)
     toward_north = 0.45 * np.sign(lat) * np.where(belt >= 0.0, 1.0, -1.0)
     norm = np.hypot(toward_east, toward_north)
     east, north = toward_east / norm, toward_north / norm
@@ -298,7 +300,7 @@ def erode(cfg, grid, elev: np.ndarray, tec, held: Optional[np.ndarray] = None
     strength = setting(cfg)
     out = np.array(elev, dtype=np.float64, copy=True)
     land0 = out > 0.0
-    waves = wave_climate(grid, getattr(cfg, "rotation_direction", "prograde"))
+    waves = wave_climate(grid, cfg)
     rock = resistance(cfg, grid, out, tec)
     soft = 1.0 - rock
     keep = np.zeros(out.shape, dtype=bool) if held is None else held

@@ -27,6 +27,24 @@ def fmt_coord(lat, lon):
     return f"{abs(lat):.1f}°{ns} {abs(lon):.1f}°{ew}"
 
 
+def _turned_over_words(cfg, tilt):
+    """What a tilt past 90 degrees means, said once in the orbital note.
+
+    Empty for every other world, so their worldbook reads as it did.
+    """
+    from world.config import rotation_sign
+    from world.orbit import effective_obliquity, is_turned_over
+    if not is_turned_over(tilt):
+        return ""
+    spin = ("it spins against its orbit, as Uranus does, so the sun rises in "
+            "the west and the wind belts mirror; "
+            if rotation_sign(cfg) < 0 else
+            "the Retrograde spin direction turns it back, so it spins with its "
+            "orbit; ")
+    return (f"past 90° the planet lies turned over, with the seasons of a "
+            f"{effective_obliquity(tilt):.2f}° tilt, and {spin}")
+
+
 def _table(headers, rows):
     out = ["| " + " | ".join(headers) + " |",
            "|" + "|".join("---" for _ in headers) + "|"]
@@ -398,6 +416,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
         f"\n> **Orbital forcing.** A {cfg.day_length_hours:g}-hour rotation sets "
         "the Coriolis scale for winds and gyres. "
         f"A {orbit['obliquity_deg']:.2f}° tilt sets the seasonal geometry; "
+        + _turned_over_words(cfg, orbit['obliquity_deg']) +
         "stellar luminosity, orbital distance and eccentricity set the energy "
         "received through the year. The tide layer derives the astronomical "
         "forcing from the star and moon, then applies shelf and coastal-funnel "

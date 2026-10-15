@@ -13,6 +13,7 @@ Fields are grouped in the order the simulation uses them.
 
 import math
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass, fields, replace
 
 from .build_stamp import STAMP_FIELD as BUILD_STAMP_FIELD
@@ -38,7 +39,7 @@ class PlanetConfig:
     # ================================================================
     radius_km: float = 6100.0          # Earth 6371
     gravity: float = 9.6               # m/s^2
-    axial_tilt_deg: float = 24.5       # drives seasonal strength; Earth 23.4
+    axial_tilt_deg: float = 24.5       # drives seasonal strength; Earth 23.4; past 90 the planet is turned over, as Uranus (98)
     day_length_hours: float = 26.0     # shorter day = stronger Coriolis
     # Which way the planet turns against its orbit. Every Coriolis term
     # carries the sign, so a retrograde world's trades, westerlies, gyres
@@ -854,14 +855,43 @@ SETTING_CHOICES = {
 }
 
 
-def rotation_sign(direction) -> float:
-    """+1 for a prograde spin, -1 for retrograde.
+def rotation_sign(source, tilt=None) -> float:
+    """+1 for a planet spinning with its orbit, -1 against it.
 
-    The one number the rotation direction becomes. Every Coriolis term in the
-    climate, the cyclone beta drift and the lunar day take it as a factor,
-    so a prograde world is arithmetically untouched: multiplying by 1.0.
+    The one number the spin becomes. Every Coriolis term in the climate, the
+    cyclone beta drift, the wave climate and the lunar day take it as a
+    factor, so a prograde world is arithmetically untouched: multiplying by
+    1.0.
+
+    ``source`` is a config (a PlanetConfig, or a saved world_config.json as a
+    dict), and then both of the settings that decide the spin are read: the
+    rotation direction, and the axial tilt, because a tilt past 90 degrees is
+    a planet turned over, spinning against its orbit (the IAU convention:
+    Uranus 97.8, Venus 177.4). A Retrograde direction on a turned-over planet
+    turns it back. A bare direction string is still accepted, with ``tilt``
+    beside it when the caller has one.
     """
-    return -1.0 if str(direction or "").strip().lower() == "retrograde" else 1.0
+    direction = source
+    if isinstance(source, Mapping):
+        direction = source.get("rotation_direction")
+        if tilt is None:
+            tilt = source.get("axial_tilt_deg")
+    elif source is not None and not isinstance(source, str):
+        direction = getattr(source, "rotation_direction", None)
+        if tilt is None:
+            tilt = getattr(source, "axial_tilt_deg", None)
+    sign = -1.0 if str(direction or "").strip().lower() == "retrograde" else 1.0
+    from .orbit import is_turned_over
+    return -sign if is_turned_over(tilt) else sign
+
+
+def spin_direction(source, tilt=None) -> str:
+    """"prograde" or "retrograde": which way the planet really turns.
+
+    The rotation direction setting and a tilt past 90 degrees together, as
+    :func:`rotation_sign` reads them.
+    """
+    return "retrograde" if rotation_sign(source, tilt) < 0 else "prograde"
 
 
 # ---------------------------------------------------------------------------
@@ -887,7 +917,9 @@ LIMITS = {
     # the planet
     "radius_km": (800.0, 40000.0),
     "gravity": (0.5, 40.0),
-    "axial_tilt_deg": (0.0, 90.0),        # past 90 the poles simply swap
+    # Past 90 the planet lies turned over and spins against its orbit, as
+    # Uranus (98) does: 97 has the seasons of 83 with the spin reversed.
+    "axial_tilt_deg": (0.0, 180.0),
     "day_length_hours": (1.0, 2000.0),
     "substellar_lat_deg": (-90.0, 90.0),
     "substellar_lon_deg": (-180.0, 180.0),

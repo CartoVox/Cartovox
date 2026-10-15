@@ -89,7 +89,9 @@ def uv_index_arrays(*, land, elevation, precip_annual, obliquity_deg=23.44, ecce
         from .orbit import fixed_stellar_insolation
         lon = np.deg2rad(-180.0 + (np.arange(cols) + 0.5) * 360.0 / cols)[None, :]
         fixed_mu = np.clip(fixed_stellar_insolation(lat, lon, *substellar, 1.0), 0.0, 1.0)
-    tilt = np.deg2rad(float(np.clip(obliquity_deg, 0.0, 90.0)))
+    # The tilt the seasons see: 97 degrees is 83 turned over (orbit.py).
+    from .orbit import effective_obliquity
+    tilt = np.deg2rad(effective_obliquity(np.clip(obliquity_deg, 0.0, 180.0)))
     ecc = float(np.clip(eccentricity, 0.0, 0.9))
     rain = np.maximum(np.asarray(precip_annual, dtype=float), 0.0)
 

@@ -108,7 +108,7 @@ def saved_ground_forcing(cfg, fields, legacy=None):
     for field, key in GEOMETRY.items():
         if field in available:
             value = overrides[key]
-            valid = (0 <= value <= 90 if key == 'obliquity_deg' else
+            valid = (0 <= value <= 180 if key == 'obliquity_deg' else
                      0 <= value <= .92 if key == 'eccentricity' else
                      value >= .01 if key == 'semi_major_axis_au' else True)
             if not valid:
