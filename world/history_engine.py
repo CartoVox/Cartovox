@@ -1666,10 +1666,8 @@ class Engine:
         """
         opening, toll = self._famine_opening(r)
         kind = "famine" if toll is not None else None
-        for event in self.events:
-            if (event.get("kind") != "lean_year" or not event.get("id")
-                    or event.get("realms") != [self.realms[r]["id"]]
-                    or not event.get("affected_parcels")):
+        for event in self._lean_events(self.realms[r]["id"]):
+            if not event.get("id") or not event.get("affected_parcels"):
                 continue
             first = event["year"]
             end = event.get("end_year") or first + 1
@@ -1694,6 +1692,25 @@ class Engine:
                         or (kind == "lean_year" and share == toll[1] and year > toll[0])):
                     opening, toll, kind = candidate, [int(year), float(share), event["id"]], "lean_year"
         return opening, toll, kind
+
+    def _lean_events(self, realm_id: Any) -> List[Dict[str, Any]]:
+        """One realm's lean-year events, in event order.
+
+        Every contact pair asks every year, so the events are indexed as they
+        are appended rather than scanned whole each time. The list only grows
+        and an event keeps its kind and realms; a restore brings a new list,
+        which is indexed afresh.
+        """
+        index = getattr(self, "_lean_index", None)
+        if index is None or index[0] is not self.events:
+            index = self._lean_index = [self.events, 0, {}]
+        events, start, by_realm = index
+        for event in events[start:]:
+            realms = event.get("realms")
+            if event.get("kind") == "lean_year" and isinstance(realms, list) and len(realms) == 1:
+                by_realm.setdefault(realms[0], []).append(event)
+        index[1] = len(events)
+        return by_realm.get(realm_id, [])
 
     def _lean_war_receipt(self, r: int) -> Optional[Dict[str, Any]]:
         opening, toll, kind = self._hunger_opening(r)

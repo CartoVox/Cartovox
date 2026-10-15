@@ -209,3 +209,18 @@ def test_lean_pressure_keeps_the_existing_quarter_chance_hazard_cap(monkeypatch,
     monkeypatch.setattr(model, '_fight', lambda *args, **kwargs: fights.append(args))
     model._wars(10, Gate(draw), model._sums())
     assert bool(fights) == opens
+
+
+def test_indexed_lean_events_follow_new_events_and_a_restored_history():
+    """The hunger opening reads an index of lean years; one appended after
+    the index was built, or a restored event list, is still seen."""
+    model = scenario()
+    assert model._hunger_opening(1) == (0.0, None, None)
+    first = hungry(model, 10, .004)
+    assert model._hunger_opening(1)[1][2] == first['id']
+    later = hungry(model, 12, .006)
+    assert model._hunger_opening(1)[1] == [12, pytest.approx(.006), later['id']]
+    restored = scenario()
+    restored.restore(json.loads(json.dumps(model.snapshot())))
+    assert restored._hunger_opening(1) == model._hunger_opening(1)
+    assert restored._lean_events(model.realms[1]['id']) == [first, later]
