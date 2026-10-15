@@ -396,7 +396,7 @@ READ_COMPUTE_SUFFIXES = (
     "/feature-fantasy-operation", "/feature-realm-operation",
     "/feature-route-operation", "/feature-terrain-operation",
     "/feature-keep-operation",
-    "/nation-brief/check", "/nation-operation",
+    "/nation-brief/check", "/nation-operation", "/river-line-check",
     "/render-studio/editable-terrain",
     "/render-studio/plan", "/sculpt-preview", "/sculpt-quick-look",
     "/sculpt-review",

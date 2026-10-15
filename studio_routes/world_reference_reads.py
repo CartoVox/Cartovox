@@ -412,6 +412,17 @@ def get_edits(world_id: str, world_dir: str, _query: Query,
     })
 
 
+def get_river_lines(_world_id: str, world_dir: str, _query: Query,
+                    _params: Mapping[str, str]) -> JsonResponse:
+    """What the last build made of each river line (world/river_lines.py)."""
+    from world.river_lines import outcomes
+
+    try:
+        return JsonResponse(outcomes(world_dir))
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_maps(world_id: str, world_dir: str, _query: Query,
              _params: Mapping[str, str]) -> JsonResponse:
     from world.map_catalog import build_map_catalog

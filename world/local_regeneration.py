@@ -90,9 +90,11 @@ def _mask_for_operation(world_dir: str, grid, operation: Mapping[str, Any]
             return mask, f"described region; {evidence}", exact
         return region_mask(grid, operation), "authored region shape", True
     if (str(operation.get("action") or "") == "draw"
-            and str(operation.get("feature_type") or "") in ("road", "sea_lane", "railway")):
-        # A drawn road, sea lane or railway is exactly the cells under its line (its
-        # ends may be taken to a town a cell away, so not quite exact).
+            and str(operation.get("feature_type") or "") in ("road", "sea_lane", "railway",
+                                                             "river")):
+        # A drawn road, sea lane, railway or river line is the cells under its
+        # line (a route's ends may be taken to a town a cell away, and a river
+        # line's water may leave it where the ground rises, so not quite exact).
         from .drawn_rivers import river_cells
         mask = np.zeros((grid.h, grid.w), dtype=bool)
         try:

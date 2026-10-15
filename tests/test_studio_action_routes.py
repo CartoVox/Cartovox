@@ -48,9 +48,11 @@ def test_registries_are_unique_governed_and_match_examples():
     # a realm's arms could be previewed, 29 before an edited Obsidian vault
     # could come back; 31 adds durable geology, 32 sync safety, 33 cave scenes.
     # Flag-artwork preview is 34; named map views 35; place shortlists 36;
-    # the Nations panel's staged nation operation 37.
-    assert len(world_patterns) == len(set(world_patterns)) == 37
+    # the Nations panel's staged nation operation 37; the River line tool's
+    # divide check 38.
+    assert len(world_patterns) == len(set(world_patterns)) == 38
     assert "/api/worlds/{world_id}/nation-operation" in world_patterns
+    assert "/api/worlds/{world_id}/river-line-check" in world_patterns
     assert "/api/worlds/{world_id}/map-views" in world_patterns
     assert "/api/worlds/{world_id}/place-shortlists" in world_patterns
     assert "/api/worlds/{world_id}/flags/preview" in world_patterns

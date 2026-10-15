@@ -824,6 +824,20 @@ def post_feature_keep_operation(_world_id: str, world_dir: str, body: Body,
     ))
 
 
+def post_river_line_check(_world_id: str, world_dir: str, body: Body,
+                          _context: Context) -> JsonResponse:
+    """The basins a drawn river line crosses on the saved world, read before
+    it is staged; nothing is written (world/river_lines.py)."""
+    from world.river_lines import check_line
+
+    return _feature_operation(lambda: check_line(
+        world_dir,
+        body.get("points"),
+        keep_valley=body.get("keep_valley") is True,
+        expected_revision=body.get("active_revision"),
+    ))
+
+
 def post_feature_terrain_operation(_world_id: str, world_dir: str,
                                    body: Body,
                                    _context: Context) -> JsonResponse:
@@ -1005,6 +1019,8 @@ WORLD_ACTION_ROUTES = (
                  "feature-terrain-operation", post_feature_terrain_operation),
     _world_route("/api/worlds/{world_id}/feature-keep-operation",
                  "feature-keep-operation", post_feature_keep_operation),
+    _world_route("/api/worlds/{world_id}/river-line-check",
+                 "river-line-check", post_river_line_check),
     _world_route("/api/worlds/{world_id}/sculpt-review", "sculpt-review",
                  post_sculpt_review),
     _world_route("/api/worlds/{world_id}/sculpt-preview", "sculpt-preview",
