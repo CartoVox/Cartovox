@@ -122,8 +122,10 @@ def test_the_three_cases_that_ran_backwards_now_run_forwards():
     rain = _cfg(_brief("tropical", climate__wetness="lush"))
     assert rain.global_mean_precip_mm > 1600.0                                  # was 1500
     ice = _cfg(_brief("ice_age", climate__temperature="cold"))
-    assert ice.equator_sst_c == PRESETS["ice_age"]["config"]["equator_sst_c"]
-    assert ice.polar_sst_c == -18.0  # completes Cold without a second equatorial step
+    # The ice age's poles are already colder than Cold's and stay; its milder
+    # tropics are completed to Cold's, never warmed and never stepped twice.
+    assert ice.polar_sst_c == PRESETS["ice_age"]["config"]["polar_sst_c"]
+    assert ice.equator_sst_c == 23.0
     lush = _cfg(_brief(climate__wetness="lush"), "thin_cold")
     assert lush.global_mean_precip_mm > 340.0                                   # was 340
 

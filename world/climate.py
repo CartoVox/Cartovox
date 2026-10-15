@@ -265,9 +265,15 @@ class Climate:
             -cfg.max_seasonal_swing_c, cfg.max_seasonal_swing_c)
         pre_ice_warm = pre_ice + warm_swing * land_damp
 
+        # A built ice sheet outlasts summers that could never have started
+        # it: its surface stands kilometres up and stays white, so it keeps
+        # its own summers cold. ``ice_sheet_hold_c`` is how much warmer a
+        # bare-ground summer the sheets of an ice age hold against.
+        hold = float(cfg.ice_sheet_hold_c)
+
         def ice_field(delta):
-            land_ice = smoothstep(LAND_ICE_WARM_SEASON_C[0],
-                                  LAND_ICE_WARM_SEASON_C[1],
+            land_ice = smoothstep(LAND_ICE_WARM_SEASON_C[0] + hold,
+                                  LAND_ICE_WARM_SEASON_C[1] + hold,
                                   pre_ice_warm + delta)
             ocean_ice = smoothstep(ocean_onset, ocean_onset - 14.0,
                                    pre_ice + delta)

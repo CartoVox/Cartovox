@@ -274,14 +274,35 @@ PRESETS = {
         "family": PLANET_FAMILY,
         "description": "Harsh cold world with massive polar ice sheets, expanded land bridges, and vast tundra steppes.",
         "tip": "An ice age: huge polar ice sheets, land bridges and wide tundra.",
+        # Earth's last glacial maximum is the yardstick (packet
+        # docs/scientific-evidence/ice-age-preset-2026-10-15): on 8 balanced
+        # seeds the world is 6.7 °C colder than an Earth-like one, the
+        # tropics 2.9 and the land past 60° about 20; ice holds three-fifths
+        # of the land past 45°, the land's rain falls 12% and forest halves.
         "config": {
-            "axial_tilt_deg": 28.0,
-            "target_land_fraction": 0.36,
+            # Low tilt is the glacial side of the obliquity cycle: cool
+            # high-latitude summers let the winter's snow survive.
+            "axial_tilt_deg": 22.0,
             "continental_crust_fraction": 0.42,
             "craton_max_latitude_deg": 89.0,
-            "equator_sst_c": 22.0,
-            "polar_sst_c": -16.0,
-            "ice_albedo_cooling_c": 8.0,
+            # The water in the ice sheets: the sea stands 120 m below where
+            # the land fraction solves it, so shelves dry into land bridges.
+            # Planet-owned, so it lowers every geography's own sea.
+            "glacial_sea_level_drop_m": 120.0,
+            # Polar amplification: the tropics 2 °C cooler, the poles 12,
+            # and a steeper fall through the mid-latitudes.
+            "equator_sst_c": 27.5,
+            "polar_sst_c": -22.0,
+            "temp_profile_exponent": 0.6,
+            # A colder ocean evaporates less; the mid-latitudes dry.
+            "global_mean_precip_mm": 950.0,
+            # Built sheets keep their own summers cold, so they reach the
+            # mid-latitudes rather than only the poles.
+            "ice_albedo_cooling_c": 11.0,
+            "ice_sheet_hold_c": 10.0,
+            # A glacial age's low carbon dioxide favours grass over trees:
+            # steppe-tundra, not forest, round the ice.
+            "forest_cover": 0.7,
             "lapse_rate_c_per_km": 7.2,
             "snowmelt_factor_mm_c_day": 2.5,
             "glacier_melt_mm_yr": 520.0,

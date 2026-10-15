@@ -33,10 +33,10 @@ def test_towering_does_not_repeat_the_young_planets_relief():
 @pytest.mark.parametrize("profile,preset", [("glaciated", "balanced"), (None, "ice_age")])
 def test_cold_completes_only_the_unsupplied_part_of_the_ice_age(profile, preset):
     brief, row = chosen(profile, preset=preset, temperature="cold")
-    assert (row["config"].equator_sst_c, row["config"].polar_sst_c) == (22.0, -18.0)
+    assert (row["config"].equator_sst_c, row["config"].polar_sst_c) == (23.0, -22.0)
     texts = {r["field"]: r for r in reading(brief, profile)["rows"]}
     assert "completes the grade from" in texts["climate.temperature"]["source"]
-    assert "already supplied by" in setting_sources(row)["equator_sst_c"]["text"]
+    assert "already supplied by" in setting_sources(row)["polar_sst_c"]["text"]
 
 
 def test_all_earth_age_mountains_temperature_combinations_are_exact_legacy():
@@ -56,7 +56,7 @@ def test_opposite_direction_steps_and_advanced_numeric_choices_are_exact():
     cold, row = chosen("tropical", temperature="cold")
     assert (row["config"].equator_sst_c, row["config"].polar_sst_c) == (25.5, -4.0)
     warm, row = chosen("glaciated", temperature="warm")
-    assert (row["config"].equator_sst_c, row["config"].polar_sst_c) == (24.5, -9.0)
+    assert (row["config"].equator_sst_c, row["config"].polar_sst_c) == (30.0, -15.0)
     numeric = {"relief_scale": 2.755, "equator_sst_c": 15.5, "polar_sst_c": -24.0}
     brief, _ = chosen("young_violent", mountains="towering", temperature="cold")
     cfg = compose(brief, "young_violent", numeric)["config"]

@@ -1509,6 +1509,7 @@ HINTS: Dict[str, str] = {
     "tidal_amplification": "How much shelves and funnelled bays amplify the tide.",
     "max_tidal_range_m": "A cap, so funnelling estuaries cannot run away.",
     "target_land_fraction": "Sea level is solved to reach this share of land.",
+    "glacial_sea_level_drop_m": "Sea lowered by water held in ice; dries the shelves.",
     # --- terrain import ---
     "terrain_image_mode": "How an imported picture is read; the import panel sets it.",
     "terrain_sea_level_fraction": "Picture tones below this read as water, unless read from the map.",
@@ -1619,6 +1620,7 @@ HINTS: Dict[str, str] = {
     "polar_sst_c": "Sea surface temperature at the poles, before ice.",
     "temp_profile_exponent": "Lower flattens the temperature curve across mid-latitudes.",
     "ice_albedo_cooling_c": "Extra cooling where ice reflects sunlight, bounded.",
+    "ice_sheet_hold_c": "Built ice sheets survive summers this much warmer than bare ground.",
     "ocean_thermal_damping": "Share of the seasonal swing kept over water.",
     "land_thermal_damping": "Share of the seasonal swing kept over land.",
     "continentality_gain": "Extra seasonal swing far inland.",
@@ -2111,6 +2113,8 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "continent_zone_gap_km": 31,
     "continent_contact": 31,
     "terrain_guide_strength": 32,
+    "glacial_sea_level_drop_m": 33,
+    "ice_sheet_hold_c": 33,
 }
 
 _POOL_SOLVER_RETIRED = ("Read only by the pre-graph lake and salt-pan solver, "

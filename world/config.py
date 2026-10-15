@@ -78,6 +78,10 @@ class PlanetConfig:
     max_tidal_range_m: float = 18.0
 
     target_land_fraction: float = 0.30  # sea level is solved to hit this
+    # Water locked in ice sheets: the sea then stands this far below the
+    # level the land fraction solves, after the coasts are shaped, so the
+    # shelves around them dry out (Earth's glacial maximum: about 120 m).
+    glacial_sea_level_drop_m: float = 0.0  # sea lowered below the solved level by ice
     sea_level_m: float = 0.0  # world datum; legacy numeric-import alias on fresh builds
 
     # ================================================================
@@ -356,6 +360,11 @@ class PlanetConfig:
     polar_sst_c: float = -10.0
     temp_profile_exponent: float = 0.42        # lower = flatter mid-latitudes
     ice_albedo_cooling_c: float = 5.0          # bounded ice-albedo correction
+    # Bare ground keeps ice only where the summer cannot clear the winter's
+    # snow (world/climate.py). A glacial maximum's sheets are already built,
+    # and their height and whiteness keep their own summers cold, so they
+    # hold against bare-ground summers this many degrees warmer.
+    ice_sheet_hold_c: float = 0.0              # extra summer warmth built ice sheets survive
     ocean_thermal_damping: float = 0.26        # seasonal swing kept over water
     land_thermal_damping: float = 0.30         # seasonal swing kept over land
     continentality_gain: float = 0.85          # extra swing far inland
@@ -953,6 +962,8 @@ LIMITS = {
     "max_tidal_range_m": (0.0, 200.0),
     # 0 leaves nothing to solve a sea level against; 1 leaves no sea.
     "target_land_fraction": (0.02, 1.0),
+    "glacial_sea_level_drop_m": (0.0, 300.0),
+    "ice_sheet_hold_c": (0.0, 15.0),
     # The import reader's own range (world/hypsometry.py water_tone reads it
     # from here): a sheet whose sea is clipped flat at black is cut just above
     # that tone, (0 + 1.5) / 256, and a tighter bound moved that coastline
@@ -1400,7 +1411,10 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    terrain_land_heights / terrain_sea_floor (a drawing followed as a guide:
 #:    its shape kept, its ground generated). Read only for a side set to
 #:    "guide", so every other world builds as it did.
-CONFIG_SCHEMA_VERSION = 32
+#: 33 adds glacial_sea_level_drop_m (0 keeps the sea where the land fraction
+#:    solves it; the Ice age planet lowers it 120 m) and ice_sheet_hold_c (0
+#:    keeps land ice to bare ground's summers, as before).
+CONFIG_SCHEMA_VERSION = 33
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

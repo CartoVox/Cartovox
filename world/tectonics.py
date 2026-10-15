@@ -2690,6 +2690,13 @@ class Tectonics:
         level = self.solve_sea_level(elev)
         if is_dry_world(self.cfg):
             elev, level = self.drain_to_dry_world(elev)
+        elif self.cfg.glacial_sea_level_drop_m:
+            # An ice age's lowstand: the coasts were graded at the solved
+            # level, so lowering the sea afterwards dries the shelves they
+            # built -- land bridges where the shelf is shallow -- rather than
+            # solving a bigger land fraction, which would grade fresh shelves
+            # round larger continents and expose none.
+            level -= float(self.cfg.glacial_sea_level_drop_m)
         self.elevation = elev - level          # re-datum so sea level == 0
         # A hollow the sea cannot reach is land holding a lake, not sea.
         from .sea_basins import land_mask
