@@ -358,6 +358,12 @@ walls.
   another map, or imports into a structure library, still sharp. A file
   without originals, such as an older export, loads with its working copies.
 
+- **Curved compound shapes no longer have to be made straight first.** Split
+  cuts a curved edge in two without changing its shape, Remove joins the two
+  neighbouring anchors with one curve fitted to the edges it replaces, and
+  combining shapes or saving a clipping mask from a curved compound now
+  work: the curves are traced as fine straight edges (within a quarter of a
+  pixel on a 1000-pixel sheet), and the status line says so.
 ## Maps and exports
 
 - **Fixed: a stray arrow sat behind the map library's Download icon.**
