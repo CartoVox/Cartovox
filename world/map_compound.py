@@ -1,4 +1,4 @@
-"""Bounded straight-ring compound artwork; even-odd fill, no flattened holes."""
+"""Bounded compound artwork: straight or cubic rings, even-odd fill, no flattened holes."""
 import math
 import re
 
