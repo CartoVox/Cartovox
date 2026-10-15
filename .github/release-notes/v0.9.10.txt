@@ -328,6 +328,14 @@ walls.
   (with the flow at its mouth), partly dry (the dry stretches marked on the
   map) or dry. Tick Keep its valley so later sculpting can't dam it.
 
+- **Move a river's course.** Draw a River line from a point on a river to a
+  point further down it, or out to the sea for a new mouth, and tick Replace
+  the old course. The stretch that will go dry is drawn dashed before you
+  save. After the rebuild the river runs along your line and the old bed is
+  dry; the tool says how much went dry, what still runs there (a tributary or
+  an overflowing lake keeps the old course a river below where it joins) and
+  which lakes on it stopped overflowing. Untick it, or delete the line, and
+  the old course comes back.
 ## Render Studio
 
 - **Combine shapes.** Select two polygons and use Union, Intersection or
