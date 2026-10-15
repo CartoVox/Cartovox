@@ -14,10 +14,12 @@ from world.story_contract import continent_suggestion, exact_continent_count
 
 
 def metrics(count=3, **extra):
-    return dict(major_continent_count=count, largest_land_share=.5,
-                island_count=16, inland_sea_area_mkm2=1., coast_complexity=40,
-                twin_mass_ratio=.3, polar_land_share=.1, tropical_land_share=.2,
-                shape_signature=[0] * 288, **extra)
+    # Every structural metric a preview card carries that the story reading
+    # uses (world.metrics.structural_metrics always measures all of them).
+    return {**dict(major_continent_count=count, largest_land_share=.5,
+                   island_count=16, inland_sea_area_mkm2=1., coast_complexity=40,
+                   twin_mass_ratio=.3, polar_land_share=.1, high_latitude_land_share=.12,
+                   tropical_land_share=.2, shape_signature=[0] * 288), **extra}
 
 
 @pytest.mark.parametrize("key,mode", [("must_have", "must"), ("prefer", "prefer"), ("avoid", "avoid")])
