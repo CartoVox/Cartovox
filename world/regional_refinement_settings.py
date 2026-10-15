@@ -13,7 +13,10 @@ SCHEMA_VERSION = 1
 #: pans are kept; realms, roads, city plans and sculpted ground follow.
 #: v4 (11 October 2026): each fine cell's biome is drawn on its own side of
 #: the 10 C polar line, as the world's classifier draws it.
-ALGORITHM = "cartovox-regional-refinement-v4"
+#: v5 (15 October 2026): near the poles the generated detail is laid out on
+#: the ground, so polar child maps keep their parent's rivers, and a road
+#: cut at the date line is routed as one path. Elsewhere the same bytes.
+ALGORITHM = "cartovox-regional-refinement-v5"
 
 
 #: Refinement factors an author may choose. Sixteen is the county lens's:
@@ -34,6 +37,22 @@ DEFAULT_FACTOR = 4
 #: the river corridors and the biome analogues look one or two cells out;
 #: nothing in the margin is reported, only drawn where the sheet reaches it.
 MARGIN_CELLS = 3
+
+
+#: Generated detail near the poles. Poleward of 60 degrees (on the usual
+#: 2:1 grid) fine cells close up east-west, and noise drawn cell by cell
+#: puts ridges and valleys a few kilometres apart east-west and fifty
+#: north-south: a meridional grain that turns the world's rivers out of
+#: their courses (a 2x lens at 84 degrees kept 9 of its parent's 14 river
+#: cells, at a sixth of their catchment). Poleward of the first shape the
+#: detail is spread east-west on the ground instead, its features growing
+#: from the grid's own 2:1 to round at the second (about 75 degrees) and
+#: round from there to the pole
+#: (docs/scientific-evidence/polar-child-maps-2026-10-15).
+POLAR_DETAIL_FROM = 0.5
+
+
+POLAR_DETAIL_ROUND = 0.25
 
 
 #: Fine cells one refinement may hold, margin included. A child map too big

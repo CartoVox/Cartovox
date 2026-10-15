@@ -8,7 +8,13 @@ from typing import Any, Dict, Mapping
 import numpy as np
 
 from . import downscale as ds
-from world.regional_refinement_settings import FACTORS, MARGIN_CELLS, MAX_FINE_CELLS
+from world.regional_refinement_settings import (
+    FACTORS,
+    MARGIN_CELLS,
+    MAX_FINE_CELLS,
+    POLAR_DETAIL_FROM,
+    POLAR_DETAIL_ROUND,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -177,3 +183,37 @@ def _grid_geometry(window, planet_radius_km: float, height: int):
     ratio = (window["dlon"] / window["dlat"])
     dx_km = dy_km * ratio * np.cos(np.deg2rad(np.clip(lat, -89.9, 89.9)))
     return dy_km, np.maximum(dx_km, dy_km * 0.02), lat
+
+
+def ground_spread(dy_km: float, dx_km: np.ndarray) -> np.ndarray:
+    """Per fine row, how far apart east-west generated features are drawn.
+
+    1 wherever a fine cell is at least POLAR_DETAIL_FROM as wide as it is
+    tall: there the detail is drawn cell by cell, as it always was.
+    Poleward, the share of a noise column one fine cell east reads, chosen
+    so a feature's shape on the ground runs on from the 2:1 it has there to
+    round at POLAR_DETAIL_ROUND, and stays round to the pole.
+    """
+    aspect = np.asarray(dx_km, dtype=float) / float(dy_km)
+    towards = np.clip((POLAR_DETAIL_FROM - aspect) / (POLAR_DETAIL_FROM - POLAR_DETAIL_ROUND),
+                      0.0, 1.0)
+    shape_on_ground = POLAR_DETAIL_FROM + (1.0 - POLAR_DETAIL_FROM) * towards
+    return np.where(aspect >= POLAR_DETAIL_FROM, 1.0, aspect / shape_on_ground)
+
+
+def on_ground(noise: np.ndarray, spread: np.ndarray) -> np.ndarray:
+    """Generated noise laid out on the ground near the poles (see ground_spread).
+
+    Each fine row reads the noise across the window's middle at its own
+    spacing, by linear interpolation. Away from the poles every spacing is
+    one and the noise is returned as it was drawn.
+    """
+    spread = np.asarray(spread, dtype=float)
+    if np.all(spread >= 1.0):
+        return noise
+    columns = np.arange(noise.shape[1], dtype=float)
+    middle = (noise.shape[1] - 1) / 2.0
+    out = np.empty_like(noise)
+    for row in range(noise.shape[0]):
+        out[row] = np.interp(middle + (columns - middle) * spread[row], columns, noise[row])
+    return out

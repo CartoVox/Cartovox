@@ -17,6 +17,8 @@ from world.regional_refinement_geometry import (
     _window,
     conserve,
     fit_factor,
+    ground_spread,
+    on_ground,
 )
 from world.regional_refinement_hydrology import (
     _route,
@@ -74,6 +76,7 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     steps = _steps_km(shape, dy_km, dx_km)
     area = np.broadcast_to((dy_km * dx_km).reshape(-1, 1), shape).copy()
     rng = _rng(seed, bounds, factor)
+    spread = ground_spread(dy_km, dx_km)
 
     if source_grid is not None and factor == 1 and not edits:
         from .regional_inheritance import retain_cells
@@ -92,7 +95,7 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     relief = ds._bilinear(_neighbourhood(coarse_z, np.max) - _neighbourhood(coarse_z, np.min),
                           factor)
     octaves = max(1, int(round(math.log2(factor))) + 2)
-    noise = ds._fbm(rng, shape, octaves=octaves, start=max(coarse_z.shape))
+    noise = on_ground(ds._fbm(rng, shape, octaves=octaves, start=max(coarse_z.shape)), spread)
     detail = noise * relief * ds.DETAIL_FRACTION / ds._FBM_RANGE
     z = conserve(ds._bilinear(coarse_z, factor) + detail, coarse_z, factor)
     detail_amplitude = ds._bilinear(ds._block_mean(np.abs(detail), factor), factor)
@@ -120,7 +123,7 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     # -- rivers: the parent's courses as corridors, its outlets and inflows -
     coarse_area = (dy_km * factor) * (dx_km[::factor] * factor)
     boundary = parent_boundary(fields, window, coarse_land, coarse_area)
-    burn = corridor_depth(shape, boundary["segments"], factor, detail_amplitude, rng)
+    burn = corridor_depth(shape, boundary["segments"], factor, detail_amplitude, rng, spread)
     above_sea = z > sea_level
     z = np.where(above_sea, np.maximum(z - burn, sea_level + 0.5), z)
     exits = boundary["exits"].copy()

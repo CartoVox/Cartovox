@@ -274,10 +274,15 @@ def realm_rings(fine_realm: np.ndarray, value: int, window: Mapping[str, Any]) -
 # Roads
 # ---------------------------------------------------------------------------
 
-def _to_fine(window: Mapping[str, Any], lon: float, lat: float) -> Tuple[float, float]:
-    """A longitude/latitude as continuous fine-grid (row, col); cell k spans [k, k+1)."""
+def _to_fine(window: Mapping[str, Any], lon: float, lat: float,
+             near: Optional[float] = None) -> Tuple[float, float]:
+    """A longitude/latitude as continuous fine-grid (row, col); cell k spans [k, k+1).
+
+    The longitude is taken nearest the window's middle, or nearest `near`.
+    """
     factor = int(window["factor"])
-    middle = -180.0 + (window["col0"] + window["col1"]) / 2.0 * window["dlon"]
+    middle = (-180.0 + (window["col0"] + window["col1"]) / 2.0 * window["dlon"]
+              if near is None else float(near))
     lon = float(lon)
     while lon < middle - 180.0:
         lon += 360.0
@@ -285,6 +290,48 @@ def _to_fine(window: Mapping[str, Any], lon: float, lat: float) -> Tuple[float, 
         lon -= 360.0
     return (((90.0 - float(lat)) / window["dlat"] - window["row0"]) * factor,
             ((lon + 180.0) / window["dlon"] - window["col0"]) * factor)
+
+
+def _joined_at_seam(lines: Sequence[Sequence[Sequence[float]]]) -> List[list]:
+    """A road's lines with the cuts at +/-180 longitude closed again.
+
+    A saved road is cut where it crosses the date line (world/line_geometry
+    `split_longitude`): one line ends on one side of the seam where the next
+    begins on the other. A child map is one frame across the seam, and near
+    the poles one is wide enough to hold it often, so the road is routed as
+    the one path it is rather than as two met at a forced point.
+    """
+    out: List[list] = []
+    for line in lines:
+        line = [list(point) for point in line]
+        if out and line:
+            (end_lon, end_lat), (start_lon, start_lat) = out[-1][-1], line[0]
+            if (abs(abs(end_lon) - 180.0) < 1e-9 and abs(end_lon + start_lon) < 1e-9
+                    and abs(end_lat - start_lat) < 1e-9):
+                out[-1].extend(line[1:])
+                continue
+        out.append(line)
+    return out
+
+
+def _line_to_fine(window: Mapping[str, Any], line) -> List[Tuple[float, float]]:
+    """A polyline in fine coordinates, unwrapped along the line.
+
+    The first point is taken nearest the window's middle as `_to_fine` does;
+    each next one nearest the point before it, so a line crossing the seam,
+    or running more than half way round a polar circle, stays one line.
+    """
+    reference = -180.0 + (window["col0"] + window["col1"]) / 2.0 * window["dlon"]
+    points: List[Tuple[float, float]] = []
+    for lon, lat in line:
+        lon = float(lon)
+        while lon < reference - 180.0:
+            lon += 360.0
+        while lon > reference + 180.0:
+            lon -= 360.0
+        points.append(_to_fine(window, lon, lat, near=lon))
+        reference = lon
+    return points
 
 
 def _to_lonlat(window: Mapping[str, Any], row: float, col: float) -> List[float]:
@@ -511,8 +558,9 @@ def refine_roads(roads: Sequence[Mapping[str, Any]], window: Mapping[str, Any],
     out = []
     for road in roads:
         endpoints = [str(value) for value in road.get("endpoints") or []]
-        for line_index, line in enumerate(road.get("lines") or []):
-            points = [_to_fine(window, lon, lat) for lon, lat in line]
+        lines = _joined_at_seam(road.get("lines") or [])
+        for line_index, line in enumerate(lines):
+            points = _line_to_fine(window, line)
             for piece, start_rim, end_rim in _clip_pieces(points, height, width):
                 if road.get("category") == "railways":
                     # Author alignment is evidence. A walking cost model must
@@ -523,7 +571,7 @@ def refine_roads(roads: Sequence[Mapping[str, Any]], window: Mapping[str, Any],
                                "cost_ratio": 1.0, "max_offset_km": 0.0, "world_line_kept": True})
                 else:
                     routed = _route_piece(piece, start_rim, end_rim, line, endpoints, line_index,
-                                      len(road.get("lines") or []), site_cells, cost, land,
+                                      len(lines), site_cells, cost, land,
                                       dy_km, dx_km, corridor_km, factor, height, width)
                 if routed is None:
                     continue

@@ -9,7 +9,7 @@ from typing import Any, Dict, Mapping, Tuple
 import numpy as np
 
 from . import downscale as ds
-from world.regional_refinement_geometry import _neighbourhood
+from world.regional_refinement_geometry import _neighbourhood, on_ground
 from world.regional_refinement_settings import (
     CORRIDOR_DEPTH_DETAIL,
     CORRIDOR_DEPTH_FLOOR_M,
@@ -452,13 +452,15 @@ def parent_boundary(fields, window, coarse_land, cell_area) -> Dict[str, Any]:
 
 
 def corridor_depth(shape, segments, factor: int, detail_amplitude: np.ndarray,
-                   rng) -> np.ndarray:
+                   rng, spread=None) -> np.ndarray:
     """How deep each fine cell sits in a parent river's corridor, in metres.
 
     The parent's course is a chain of straight links between cell centres.
     The corridor is laid along it through a smooth generated warp of up to
     a third of a parent cell, so it bends as a valley does and the river
-    in it does not run ruler-straight for a whole parent cell.
+    in it does not run ruler-straight for a whole parent cell. Near the
+    poles the warp is laid out on the ground (`spread`, see
+    regional_refinement_geometry.ground_spread), as the relief is.
     """
     reach = max(1.0, CORRIDOR_HALF_WIDTH_CELLS * factor)
     padding = int(math.ceil(factor * 0.4)) + 1
@@ -469,10 +471,11 @@ def corridor_depth(shape, segments, factor: int, detail_amplitude: np.ndarray,
                            (by + padding, bx + padding), reach, weight, closeness)
     start = max(2, int(round(max(shape) / max(factor, 1))))
     warp = CORRIDOR_WARP_CELLS * factor
-    rows = (np.arange(shape[0]) + padding)[:, None] + warp * ds._fbm(
-        rng, shape, octaves=3, start=start)
-    cols = (np.arange(shape[1]) + padding)[None, :] + warp * ds._fbm(
-        rng, shape, octaves=3, start=start)
+    spread = np.ones(shape[0]) if spread is None else spread
+    rows = (np.arange(shape[0]) + padding)[:, None] + warp * on_ground(ds._fbm(
+        rng, shape, octaves=3, start=start), spread)
+    cols = (np.arange(shape[1]) + padding)[None, :] + warp * on_ground(ds._fbm(
+        rng, shape, octaves=3, start=start), spread)
     rows = np.clip(np.round(rows).astype(int), 0, grown[0] - 1)
     cols = np.clip(np.round(cols).astype(int), 0, grown[1] - 1)
     return closeness[rows, cols] * (CORRIDOR_DEPTH_DETAIL * detail_amplitude

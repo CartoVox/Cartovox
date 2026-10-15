@@ -1,0 +1,203 @@
+"""Child maps near the poles (world/regional_refinement*.py).
+
+Poleward of about 60 degrees a fine cell is much narrower east-west than it
+is tall, and noise drawn cell by cell gave the refined ground a north-south
+grain of ridges a few kilometres apart that turned the world's rivers out of
+their courses. The generated detail is laid out on the ground there instead
+(`ground_spread`, `on_ground`); away from the poles it is the grid's own and
+a child map is the same bytes as before. Roads the world saved cut at the
+date line are joined again, so a polar child map across the seam routes each
+road as one path.
+
+The synthetic planet is a Sketch-sized (360 x 180) one with one round dome
+near a pole whose rivers were routed on the coarse grid with the
+refinement's own tools, so the parent's channels, receivers and catchments
+agree with each other exactly.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+
+import numpy as np
+import pytest
+
+from world import regional_refinement as rr
+from world import regional_refinement_geometry as geometry
+from world import regional_refinement_hydrology as hydrology
+from world import regional_refinement_places as places
+from world import regional_refinement_simulation as simulation
+from world.biomes import BIOME_INDEX
+from world.line_geometry import split_longitude
+from world.regional_projects import _bounds
+
+HEIGHT, WIDTH = 180, 360
+RADIUS_KM = 6100.0
+
+
+def _polar_fields(lat0: float, lon0: float = 0.0):
+    lat = 90.0 - (np.arange(HEIGHT) + 0.5) * 180.0 / HEIGHT
+    lon = -180.0 + (np.arange(WIDTH) + 0.5) * 360.0 / WIDTH
+    lat2, lon2 = np.meshgrid(lat, lon, indexing="ij")
+    # Degrees on the ground from the dome's centre, so it is round on the
+    # sphere rather than in degrees of longitude.
+    y = lat2 - lat0
+    x = ((lon2 - lon0 + 180.0) % 360.0 - 180.0) * np.cos(np.deg2rad(lat2))
+    r2 = (y / 9.0) ** 2 + (x / 9.0) ** 2
+    ridge = 700.0 * np.exp(-((x - 0.4 * y) / 2.0) ** 2)
+    rough = 120.0 * np.sin(y * 1.9) * np.cos(x * 1.7)
+    elevation = 1900.0 * (1.0 - r2) - 250.0 + ridge * (r2 < 1) + rough
+    elevation = np.where(r2 < 1.35, elevation, -3200.0)
+    land = elevation > 0.0
+    seeds = land & ~geometry._neighbourhood(land, np.min)
+    filled, parent, order = hydrology.priority_flood(elevation, land, seeds)
+    step = math.pi * RADIUS_KM / HEIGHT
+    dx = 2.0 * math.pi * RADIUS_KM / WIDTH * np.cos(np.deg2rad(lat))
+    steps = hydrology._steps_km(elevation.shape, step, dx)
+    routing = hydrology.breach(elevation, land, filled, parent, seeds)
+    receiver = hydrology.receivers(routing, land, parent, np.zeros_like(land), steps, 0.0)
+    area = np.broadcast_to((step * dx)[:, None], elevation.shape)
+    drainage = hydrology.accumulate(np.where(land, area, 0.0), receiver,
+                                    hydrology._downstream_order(routing, order), land)
+    is_river = land & (drainage >= 3.0 * step * step)
+    temperature = 28.0 - 0.5 * np.abs(lat2) - 6.2 * np.maximum(elevation, 0.0) / 1000.0
+    precip = np.clip(1300.0 - 10.0 * np.abs(lat2) + 200.0 * np.sin(lon2 / 6.0), 150.0, None)
+    biome = np.full(elevation.shape, BIOME_INDEX["ocean"], dtype=np.int16)
+    biome[land] = BIOME_INDEX["tundra"]
+    return {
+        "elevation": elevation.astype(np.float32), "land": land,
+        "is_river": is_river, "lake": np.zeros(land.shape, bool),
+        "drainage_km2": drainage.astype(np.float32),
+        "discharge_mean_m3s": (drainage * 0.012).astype(np.float32),
+        "flow_receiver_a": receiver.astype(np.int32),
+        "flow_receiver_b": receiver.astype(np.int32),
+        "flow_fraction_a": np.ones(land.shape, np.float32),
+        "flow_fraction_b": np.zeros(land.shape, np.float32),
+        "temp_annual": temperature.astype(np.float32),
+        "temp_warmest": (temperature + 6.0).astype(np.float32),
+        "temp_coldest": (temperature - 6.0).astype(np.float32),
+        "precip_annual": precip.astype(np.float32),
+        "runoff_annual_mm": (precip * 0.35).astype(np.float32),
+        "wind_u": np.full(land.shape, 6.0, np.float32),
+        "wind_v": np.zeros(land.shape, np.float32),
+        "biome_id": biome,
+    }
+
+
+def _save_world(folder, fields):
+    folder.mkdir(parents=True)
+    np.savez_compressed(folder / "world_data.npz", **fields)
+    step = math.pi * RADIUS_KM / HEIGHT
+    (folder / "world_config.json").write_text(json.dumps({
+        "seed": 991, "width": WIDTH, "height": HEIGHT, "radius_km": RADIUS_KM,
+        "sea_level_m": 0.0, "lapse_rate_c_per_km": 6.2,
+        "river_threshold_km2": 3.0 * step * step, "river_min_mean_discharge_m3s": 6.0}))
+    (folder / "world_summary.json").write_text(json.dumps({
+        "cradles": [], "secondary_centres": [], "towns": [], "names": {}}))
+    (folder / "world.json").write_text(json.dumps({"id": folder.name, "name": "Polar"}))
+    return folder
+
+
+@pytest.fixture(scope="module")
+def polar_world(tmp_path_factory):
+    return _save_world(tmp_path_factory.mktemp("worlds") / "world_polar", _polar_fields(84.0))
+
+
+def test_generated_detail_is_the_grids_own_away_from_the_poles():
+    dy_km = 26.0
+    aspects = np.array([1.0, 0.86, 0.7, 0.5])
+    spread = geometry.ground_spread(dy_km, aspects * dy_km)
+    assert np.array_equal(spread, np.ones(4))
+    noise = np.random.default_rng(1).normal(size=(4, 9))
+    assert geometry.on_ground(noise, spread) is noise
+    # Poleward the shape on the ground grows continuously from the grid's
+    # 2:1 to round, and stays round to the pole.
+    just_past = geometry.ground_spread(dy_km, np.array([0.5 - 1e-9]) * dy_km)
+    assert just_past[0] == pytest.approx(1.0, abs=1e-6)
+    polar = np.array([0.25, 0.1, 0.02])
+    assert np.allclose(polar / geometry.ground_spread(dy_km, polar * dy_km), 1.0)
+    between = np.linspace(0.49, 0.26, 12)
+    shape_on_ground = between / geometry.ground_spread(dy_km, between * dy_km)
+    assert np.all(np.diff(shape_on_ground) > 0)
+    # Spread noise reads the drawn noise across the window's middle.
+    spread_noise = geometry.on_ground(noise, np.array([1.0, 0.5, 0.25, 0.25]))
+    assert np.array_equal(spread_noise[0], noise[0])
+    assert spread_noise[1, 4] == noise[1, 4]
+    assert spread_noise[1, 0] == pytest.approx(noise[1, 2])
+
+
+def test_a_mid_latitude_child_map_is_untouched(tmp_path, monkeypatch):
+    world = _save_world(tmp_path / "world_mid", _polar_fields(40.0))
+    bounds = _bounds(40.0, 0.0, 600)
+    result = rr.run(str(world), bounds, 4)
+    assert result["measurements"]["rivers"]["parent_river_cells"] > 0
+    # The polar layout is never consulted: with it switched off the child
+    # map is the same arrays.
+    monkeypatch.setattr(simulation, "on_ground", lambda noise, spread: noise)
+    monkeypatch.setattr(hydrology, "on_ground", lambda noise, spread: noise)
+    plain = rr.run(str(world), bounds, 4)
+    for name in rr.SAVED_ARRAYS:
+        if result.get(name) is not None:
+            assert np.array_equal(result[name], plain[name]), name
+
+
+def test_a_polar_child_map_keeps_its_parents_rivers(polar_world):
+    result = rr.run(str(polar_world), _bounds(84.0, 0.0, 350), 2)
+    rivers = result["measurements"]["rivers"]
+    # Before the detail was laid out on the ground this 2x child map kept
+    # 9 of its parent's 14 river cells, 0.21 of them with a refined channel
+    # of their own size, at a median catchment of 0.16 of the parent's.
+    # Measured since: 13 of 14, 1.0 and 0.66.
+    assert rivers["parent_river_cells"] >= 10
+    assert rivers["reproduced_share"] >= 0.9
+    assert rivers["catchment_matched_share"] >= 0.4
+    assert rivers["catchment_ratio_median"] >= 0.5
+    # Where the parent's rivers cross the child map's edge, refined rivers
+    # of their size run there: the water entering comes in with them.
+    assert rivers["edge_crossings"] > 0
+    assert rivers["edge_crossings_matched"] >= rivers["edge_crossings"] - 1
+
+
+def _flat_window(lat, lon, radius_km=350, factor=2):
+    bounds = _bounds(lat, lon, radius_km)
+    window = geometry._window(bounds, HEIGHT, WIDTH, factor)
+    dy_km, dx_km, _lat = geometry._grid_geometry(window, RADIUS_KM, HEIGHT)
+    shape = window["shape"]
+    ground = np.full(shape, 200.0)
+    land = np.ones(shape, dtype=bool)
+    water = np.zeros(shape, dtype=bool)
+    return window, ground, land, water, dy_km, dx_km
+
+
+def test_a_road_cut_at_the_date_line_is_routed_whole():
+    line = [[166.5 + k, 79.5 + 0.08 * k] for k in range(28)]   # 166.5 E to 166.5 W
+    lines = split_longitude(line)
+    assert len(lines) == 2
+    road = {"id": "road_1", "name": "Ice road", "kind": "road", "category": "roads",
+            "endpoints": [], "lines": lines}
+    window, ground, land, water, dy_km, dx_km = _flat_window(80.0, 180.0)
+    routed = places.refine_roads([road], window, ground, land, water, water, dy_km, dx_km, {})
+    assert len(routed) == 1
+    path = [places._to_fine(window, lon, lat) for lon, lat in routed[0]["coordinates"]]
+    # One path running east across the seam in the child map's frame, with
+    # no jump back across the frame where the world's line was cut.
+    columns = [col for _row, col in path]
+    assert all(b >= a for a, b in zip(columns[:-1], columns[1:]))
+    assert routed[0]["from"] == routed[0]["to"] == "line"
+    assert routed[0]["coordinates"][0][0] == pytest.approx(166.5, abs=0.6)
+    assert routed[0]["coordinates"][-1][0] == pytest.approx(-166.5, abs=0.6)
+
+
+def test_roads_away_from_the_date_line_are_read_as_before():
+    lines = [[[10.0, 40.0], [10.5, 40.2], [11.0, 40.1]], [[12.0, 41.0], [12.5, 41.2]]]
+    assert places._joined_at_seam(lines) == lines
+    window = geometry._window(_bounds(40.5, 11.0, 300), HEIGHT, WIDTH, 4)
+    for line in lines:
+        assert places._line_to_fine(window, line) == [
+            places._to_fine(window, lon, lat) for lon, lat in line]
+    # Joined only where one line ends on the seam where the next begins.
+    cut = [[[170.0, 70.0], [180.0, 70.5]], [[-180.0, 70.5], [-170.0, 71.0]]]
+    assert places._joined_at_seam(cut) == [[[170.0, 70.0], [180.0, 70.5], [-170.0, 71.0]]]
+    apart = [[[170.0, 70.0], [180.0, 70.5]], [[-180.0, 72.0], [-170.0, 71.0]]]
+    assert places._joined_at_seam(apart) == apart
