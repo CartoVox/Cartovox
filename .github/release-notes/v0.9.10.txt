@@ -164,6 +164,11 @@ walls.
   each gathered round its own centre, and its continents' arms are shorter
   so the two lands no longer weld into one or sprawl into many: far more of
   its own worlds pass, and fewer worlds of other shapes do.
+- **Deep Time collisions push crust out sideways as far as the collision
+  front is wide,** up to about fifteen degrees instead of four: big
+  collisions squeeze out new coastal land the way India pushed out
+  Indochina, and more of that crust reaches the sea instead of piling up
+  inland. Worlds started from a new Deep Time history come out differently.
 ## Imported and drawn worlds
 
 - **Bringing in your own map now takes one page per decision.** The single
