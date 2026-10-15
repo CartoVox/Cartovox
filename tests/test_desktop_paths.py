@@ -67,6 +67,43 @@ class DesktopPathTests(unittest.TestCase):
             self.assertEqual(preference["data_root"], str(selected.resolve()))
             self.assertTrue(preference["old_data_retained"])
 
+    def test_a_long_library_copy_blocks_no_save_and_settles_what_changed(self):
+        """Saves in any world go on while the libraries copy; what they wrote
+        (and the notes inbox preference file) arrives in the new folder."""
+        import shutil
+        import threading
+        from world.document_lock import document_lock
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            current, selected, default = root / "current", root / "selected", root / "default"
+            for name in ("world_one", "world_two"):
+                (current / "worlds" / name).mkdir(parents=True)
+                (current / "worlds" / name / "lore.json").write_text("before", encoding="utf-8")
+            (current / ".notes-inbox-location.json").write_text('{"path": null}', encoding="utf-8")
+            copying, saved = threading.Event(), threading.Event()
+            original = shutil.copytree
+
+            def slow(source, *args, **kwargs):
+                copying.set()
+                self.assertTrue(saved.wait(10))
+                return original(source, *args, **kwargs)
+            outcome = {}
+            with mock.patch.object(paths, "data_root", return_value=current), \
+                    mock.patch.object(paths, "user_data_root", return_value=default), \
+                    mock.patch.object(paths.shutil, "copytree", slow):
+                mover = threading.Thread(target=lambda: outcome.update(paths.set_data_root_preference(selected)))
+                mover.start()
+                self.assertTrue(copying.wait(10))
+                for name in ("world_one", "world_two"):
+                    with document_lock(current / "worlds" / name, timeout=.5):
+                        (current / "worlds" / name / "lore.json").write_text("after", encoding="utf-8")
+                saved.set()
+                mover.join(30)
+            self.assertEqual(outcome["copied_worlds"], 2)
+            for name in ("world_one", "world_two"):
+                self.assertEqual((selected / "worlds" / name / "lore.json").read_text(encoding="utf-8"), "after")
+            self.assertEqual((selected / ".notes-inbox-location.json").read_text(encoding="utf-8"), '{"path": null}')
+
     def test_platform_user_data_locations_are_conventional(self):
         home = Path("/Users/example")
         self.assertEqual(

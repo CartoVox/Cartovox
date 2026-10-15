@@ -368,7 +368,9 @@ def test_world_backup_waits_for_library_before_acquiring_world_lock(library, pro
 
 
 @pytest.mark.parametrize('competing_root', ['source', 'destination'])
-def test_save_folder_copy_guards_both_namespaces_until_pointer_commit(library, processes, competing_root):
+def test_save_folder_copy_lets_scenes_change_and_settles_them_at_the_switch(library, processes, competing_root):
+    """A long copy holds no scene or document lock: a scene made meanwhile
+    is saved at once, and the switch brings the source's changes along."""
     first, second = scenes.create('Authored scene'), scenes.create('Hidden scene')
     scenes.move(second['id'])
     originals = {key: bytes_of(library / 'scenes' / key) for key in (first['id'], '.trash/' + second['id'])}
@@ -377,13 +379,14 @@ def test_save_folder_copy_guards_both_namespaces_until_pointer_commit(library, p
     assert not (library / 'preference.json').exists()
     rival_root = library if competing_root == 'source' else destination
     rival, _, rival_done, rival_results = processes(rival_root, 'create', 'After the snapshot')
-    assert not rival_done.wait(.2)
+    created = finish(rival, rival_done, rival_results)
+    assert created['status'] == 'ok' and not copier_done.is_set()
     release.set()
     assert finish(copier, copier_done, copier_results)['status'] == 'ok'
-    assert finish(rival, rival_done, rival_results)['status'] == 'ok'
     assert json.loads((library / 'preference.json').read_text())['data_root'] == str(destination.resolve())
     assert all(bytes_of(library / 'scenes' / key) == value for key, value in originals.items())
     assert all(bytes_of(destination / 'scenes' / key) == value for key, value in originals.items())
+    assert bytes_of(destination / 'scenes' / created['value']) == bytes_of(rival_root / 'scenes' / created['value'])
 
 
 def test_namespace_is_pinned_and_old_waiting_request_refuses_changed_save_folder(library, monkeypatch):
