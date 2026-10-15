@@ -9,6 +9,7 @@ import re
 import secrets
 import threading
 
+from .biomes import BIOMES
 from .manifest import atomic_write_json, read_json
 from .roll_table_templates import KINDS, prompts
 
@@ -87,7 +88,7 @@ def read(world_dir):
         text(scope['name'], 200, 'Scope name')
         biomes = scope.get('biomes')
         places = scope.get('places')
-        if not isinstance(biomes, list) or not 1 <= len(biomes) <= 27 or type(scope.get('cells')) is not int or scope['cells'] < 1:
+        if not isinstance(biomes, list) or not 1 <= len(biomes) <= len(BIOMES) or type(scope.get('cells')) is not int or scope['cells'] < 1:
             raise ValueError('Saved table context needs biome shares and a positive cell count')
         for biome in biomes:
             if not isinstance(biome, dict):
@@ -109,7 +110,6 @@ def read(world_dir):
 def catalog(world_dir):
     """Area-weighted context from the saved grid, including date-line regions."""
     import numpy as np
-    from .biomes import BIOMES
     from .gazetteer import build_gazetteer_index
     from .regional_projects import load_regional_projects
     root = Path(world_dir)

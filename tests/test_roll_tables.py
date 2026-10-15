@@ -230,3 +230,22 @@ def test_corrupt_saved_context_is_reported_before_replacing_author_data(saved):
     with pytest.raises(ValueError, match='biome shares'):
         tables.update(saved, dict(action='generate', revision=1, scope='realm:0', kind='hazards'))
     assert path.read_bytes() == before
+
+
+def test_a_realm_holding_every_biome_class_saves_and_reads_back(saved):
+    """The cap follows the biome classes: 27 rejected worlds with grassland
+    classes after saving their table, and every later read failed."""
+    from world.biomes import BIOMES
+    assert len(BIOMES) > 27
+    path = saved / 'world_data.npz'
+    with np.load(path) as data:
+        arrays = {key: data[key] for key in data.files}
+    shape = arrays['biome_id'].shape
+    arrays['biome_id'] = (np.arange(np.prod(shape)) % len(BIOMES)).reshape(shape).astype(arrays['biome_id'].dtype)
+    arrays['realm'] = np.zeros(shape, dtype=arrays['realm'].dtype)
+    np.savez_compressed(path, **arrays)
+    scope = next(row for row in tables.catalog(saved) if row['id'] == 'realm:0')
+    assert len(scope['biomes']) == len(BIOMES)
+    generate(saved)
+    (table,) = tables.read(saved)['tables']
+    assert len(table['scope']['biomes']) == len(BIOMES)
