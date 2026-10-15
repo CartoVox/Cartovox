@@ -9,7 +9,7 @@ import time
 from typing import Any
 
 from .geologic_history import GeologicCycle, save_history
-from .jobs import Checkpoint, GenerationCancelled, JobLaunch, REGISTRY, checkpoint_path
+from .jobs import GenerationCancelled, JobLaunch, LIGHT_MEMORY, REGISTRY, checkpoint_path
 from .manifest import atomic_write_json, read_json
 
 KIND = "geologic_history"
@@ -95,7 +95,8 @@ def launch_history(spec: HistorySpec):
         world_id=spec.history_id, seed=spec.cfg.seed, preset="Deep Time",
         first_line="[deep-time] Geological cycle queued", first_step="Preparing the geological cycle",
         runner=lambda handle: run_history(handle, spec), kind=KIND, cancellable=True,
-        world_dir=directory, started_response={"history_id": spec.history_id,
+        # Beside a world build, never queued behind one or in front of one.
+        memory_class=LIGHT_MEMORY, world_dir=directory, started_response={"history_id": spec.history_id,
             "job_id": spec.history_id, "job_url": f"/api/geologic-history/{spec.history_id}/job",
             "cancel_url": f"/api/geologic-history/{spec.history_id}/cancel"}))
     if status >= 400:
@@ -185,10 +186,4 @@ def history_job_status(worlds_root: str, history_id: str) -> dict:
 def cancel_history(worlds_root: str, history_id: str):
     if not _registered(worlds_root, history_id):
         return {"error": "No cancellable geological job belongs to this server"}, 409
-    result, status = REGISTRY.request_cancel(history_id)
-    snapshot = REGISTRY.status_snapshot(history_id, "", 0)
-    if status == 200 and snapshot.get("status") == "cancelled":
-        # The shared registry drops a queued worker without invoking its
-        # runner; persist that terminal state here for restart/reconnect.
-        Checkpoint(history_id, KIND, job_dir(worlds_root, history_id)).write(snapshot, force=True)
-    return result, status
+    return REGISTRY.request_cancel(history_id)

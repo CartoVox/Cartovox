@@ -88,22 +88,27 @@ def test_run_returns_before_solver_and_cancel_stops_worker_without_losing_comple
     assert (completed / "history.json").read_bytes() == original
 
 
-def test_queued_cancel_is_durable_and_cannot_start_after_queue_releases(tmp_path, registry, monkeypatch):
+def test_deep_time_runs_beside_a_world_build_and_never_blocks_one(tmp_path, registry, monkeypatch):
+    """Deep Time took no turn from world builds before it became a job."""
     registry.gate.acquire("other", "existing_world", "generation")
-    calls = []
-    monkeypatch.setattr(jobs, "GeologicCycle", lambda *args: calls.append(args))
-    response = _submit(tmp_path)
-    assert response.status == 202 and response.body["status"] == "queued"
-    history_id = response.body["history_id"]
-    assert jobs.cancel_history(str(tmp_path), history_id)[1] == 200
-    registry.gate.release("other", "existing_world")
-    assert calls == []
-    saved = json.loads(Path(checkpoint_path(jobs.job_dir(str(tmp_path), history_id))).read_text())
-    assert saved["status"] == "cancelled"
-    with registry.lock:
-        registry.jobs.pop(history_id)
-        registry._checkpoints.pop(history_id)
-    assert jobs.history_job_status(str(tmp_path), history_id)["status"] == "cancelled"
+    release = threading.Event()
+    class Cycle:
+        def __init__(self, *args): pass
+        def run(self, *, progress_callback, cancel_callback):
+            release.wait(5)
+            raise ValueError("stopped by the test")
+    monkeypatch.setattr(jobs, "GeologicCycle", Cycle)
+    try:
+        response = _submit(tmp_path)
+        assert response.status == 202 and response.body["status"] == "started"
+        registry.gate.release("other", "existing_world")
+        body, status = registry.launch(JobLaunch(world_id="world_build", seed=1, preset="balanced",
+            first_line="x", first_step="x", runner=lambda handle: handle.complete("done"),
+            exclusive=True))
+        assert (status, body["status"]) == (200, "started"), body
+    finally:
+        release.set()
+    _terminal(tmp_path, response.body["history_id"])
 
 
 def test_worker_failure_cleans_staging_and_reports_error_after_registry_retirement(tmp_path, registry, monkeypatch):
@@ -225,8 +230,7 @@ def test_reconnect_captures_original_tempo_and_physical_settings(tmp_path, regis
     registry.gate.release("other", "existing_world")
 
 
-@pytest.mark.parametrize("queued", [False, True])
-def test_worker_process_shutdown_recovery_for_running_and_queued_jobs(tmp_path, registry, queued):
+def test_worker_process_shutdown_recovery(tmp_path, registry):
     """Terminate a real disposable local worker, then reconnect with no owner."""
     import subprocess
     import sys
@@ -237,9 +241,8 @@ def test_worker_process_shutdown_recovery_for_running_and_queued_jobs(tmp_path, 
         from world import geologic_history_jobs as jobs
         from world.jobs import JobRegistry, MemoryGate
         from studio_routes.geologic_history import dispatch_history_route
-        root, queued = sys.argv[1], sys.argv[2] == 'True'
+        root = sys.argv[1]
         jobs.REGISTRY = JobRegistry('shutdown_witness', MemoryGate())
-        if queued: jobs.REGISTRY.gate.acquire('other', 'other', 'generation')
         class PausedCycle:
             def __init__(self, *args): pass
             def run(self, *, progress_callback, cancel_callback):
@@ -249,15 +252,12 @@ def test_worker_process_shutdown_recovery_for_running_and_queued_jobs(tmp_path, 
         response = dispatch_history_route('POST', '/api/geologic-history/run', worlds_root=root,
             body={'height':48, 'duration_myr':100})
         identity = response.body['history_id']
-        if not queued:
-            while not (Path(jobs.job_dir(root, identity)) / 'output').exists(): time.sleep(.01)
-            assert jobs.REGISTRY.active_snapshot()[0]['kind'] == jobs.KIND
-        else:
-            assert jobs.REGISTRY.jobs_snapshot()['running'][0]['status'] == 'queued'
+        while not (Path(jobs.job_dir(root, identity)) / 'output').exists(): time.sleep(.01)
+        assert jobs.REGISTRY.active_snapshot()[0]['kind'] == jobs.KIND
         Path(root, 'ready.json').write_text(json.dumps({'id':identity}))
         while True: time.sleep(.1)
     ''')
-    process = subprocess.Popen([sys.executable, "-c", script, str(tmp_path), str(queued)],
+    process = subprocess.Popen([sys.executable, "-c", script, str(tmp_path)],
         cwd=Path(__file__).resolve().parents[1], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
         ready = tmp_path / "ready.json"

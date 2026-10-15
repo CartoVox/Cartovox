@@ -48,6 +48,12 @@ RENDER_KINDS = frozenset({
 })
 
 
+#: Jobs that run beside a world build rather than taking its turn. A Deep
+#: Time history is a small grid in a folder of its own; it never blocked a
+#: build before it became a background job, and it does not now.
+BESIDE_BUILDS = frozenset({"geologic_history"})
+
+
 class GenerationCancelled(RuntimeError):
     """Raised cooperatively at the next reported pipeline boundary."""
 
@@ -694,10 +700,11 @@ class JobRegistry:
                     if job.get("status") == "running"]
 
     def generation_in_progress(self) -> tuple[str, dict[str, Any]] | None:
-        """The running job, if any.  Callers must hold ``lock``."""
+        """The running job that holds the one-build slot, if any.  Callers
+        must hold ``lock``."""
 
         for world_id, job in self.jobs.items():
-            if job.get("status") == "running":
+            if job.get("status") == "running" and job.get("kind") not in BESIDE_BUILDS:
                 return world_id, job
         return None
 
