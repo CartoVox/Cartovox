@@ -994,28 +994,35 @@ def test_two_chapters_write_side_by_side_and_a_passage_moves_across(atlas_page):
     # Cut the bold paragraph and the scene after it from the page, paste
     # them at the end of the chapter beside. The scene marker arrives with
     # an id the chapter beside already uses, so it gets the next free one.
+    # ProseMirror reads a selection set from script on the document's
+    # selectionchange, a task that runs after this script yields; its own
+    # listener was added first, so once ours hears the event the editor has
+    # the selection. Cut and paste are handled synchronously; each is then
+    # checked by the text it changed.
     clipboard = page.evaluate("""async ({source, target}) => {
-      const pause = () => new Promise(resolve => setTimeout(resolve, 80));
       const src = document.querySelector(source + ' .manuscript-prose');
       const dst = document.querySelector(target + ' .manuscript-prose');
+      const selection = getSelection();
+      const select = range => {
+        const read = new Promise(resolve => document.addEventListener('selectionchange', resolve, { once: true }));
+        selection.removeAllRanges(); selection.addRange(range);
+        return read;
+      };
       const para = [...src.querySelectorAll('p')].find(p => p.querySelector('strong'));
       src.focus();
       const range = document.createRange();
       range.setStartBefore(para);
       range.setEndAfter(src.lastChild);
-      const selection = getSelection();
-      selection.removeAllRanges(); selection.addRange(range);
-      await pause();
+      await select(range);
       const data = new DataTransfer();
       src.dispatchEvent(new ClipboardEvent('cut', { clipboardData: data, bubbles: true, cancelable: true }));
-      await pause();
+      if (src.textContent.includes('A bold move.')) throw new Error('The cut left the passage on the page');
       dst.focus();
       const end = document.createRange();
       end.selectNodeContents(dst.lastChild); end.collapse(false);
-      selection.removeAllRanges(); selection.addRange(end);
-      await pause();
+      await select(end);
       dst.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
-      await pause();
+      if (!dst.textContent.includes('A bold move.')) throw new Error('The paste did not land beside');
       return data.getData('text/html');
     }""", {"source": "#manuscript-editor-pane", "target": "#manuscript-beside-pane"})
     assert "<strong>A bold move.</strong>" in clipboard and "data-scene-id" in clipboard

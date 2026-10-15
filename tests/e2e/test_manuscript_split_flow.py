@@ -72,10 +72,19 @@ def test_a_passage_dragged_across_moves_and_the_right_hand_pane_comes_back_activ
     passage = main.locator("p").filter(has_text="The dragged passage goes across.")
     passage.scroll_into_view_if_needed()
     passage.click(click_count=3)
-    page.evaluate("""async () => {
-      const pause = () => new Promise(resolve => setTimeout(resolve, 60));
+    # ProseMirror handles each of these events synchronously: dragstart puts
+    # the selection on the DataTransfer, the drop dispatches the insertion and
+    # dragend (the pane exchange's plugin) the deletion. So each step waits
+    # on what it changes -- the drag data, then each pane's text -- rather
+    # than on a clock.
+    page.evaluate("""async (passage) => {
       const src = document.querySelector('#manuscript-editor-pane .manuscript-prose');
       const dst = document.querySelector('#manuscript-beside-pane .manuscript-prose');
+      const until = (node, test, what) => test() ? Promise.resolve() : new Promise((resolve, reject) => {
+        const watch = new MutationObserver(() => { if (test()) { watch.disconnect(); resolve(); } });
+        watch.observe(node, { childList: true, subtree: true, characterData: true });
+        setTimeout(() => { watch.disconnect(); reject(new Error(what)); }, 10000);
+      });
       const from = getSelection().getRangeAt(0).getClientRects()[0];
       const last = dst.lastElementChild.getBoundingClientRect();
       const data = new DataTransfer();
@@ -83,15 +92,15 @@ def test_a_passage_dragged_across_moves_and_the_right_hand_pane_comes_back_activ
       const grab = at(from.left + Math.min(20, from.width / 2), from.top + from.height / 2);
       src.dispatchEvent(new MouseEvent('mousedown', grab));
       src.dispatchEvent(new DragEvent('dragstart', grab));
-      await pause();
+      if (!data.getData('text/html').includes(passage)) throw new Error('The drag did not carry the passage');
       const drop = at(last.right - 2, last.bottom - 3);
       dst.dispatchEvent(new DragEvent('dragenter', drop));
       dst.dispatchEvent(new DragEvent('dragover', drop));
       dst.dispatchEvent(new DragEvent('drop', drop));
-      await pause();
+      await until(dst, () => dst.textContent.includes(passage), 'The drop did not land beside');
       src.dispatchEvent(new DragEvent('dragend', grab));
-      await pause();
-    }""")
+      await until(src, () => !src.textContent.includes(passage), 'The drag end did not take it off the page');
+    }""", "The dragged passage goes across.")
     beside.filter(has_text="The dragged passage goes across.").wait_for()
     page.wait_for_function("""() => !document.querySelector('#manuscript-editor-pane .manuscript-prose')
         .textContent.includes('The dragged passage goes across.')""")
