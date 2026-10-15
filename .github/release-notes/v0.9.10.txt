@@ -251,6 +251,17 @@ described, such as a city and its walls.
   too large to make says the file was not saved, keeps the drawing open and
   offers Save Heightmap PNG.
 
+- **Maps from more national and continental grids import and land in the
+  right place:** the Swedish, New Zealand, Australian and European grids
+  (SWEREF99 TM, NZTM2000, Australian Albers, the European conic and
+  equal-area grids), the Swiss grids (LV95 and the older LV03), the old
+  French Lambert zones (including Lambert II étendu), and equal-area maps
+  centred on the North Pole, including NSIDC's EASE-Grid 2.0 maps of both
+  poles. A GeoJSON or GeoTIFF that only names one of these by its code now
+  imports, and a continent drawn round the pole comes back as a polar cap.
+  The review still says when the map's datum differs from WGS 84: about a
+  metre or two for the modern grids, up to a few hundred metres for the
+  Swiss and old French ones.
 ## Editing a built world
 
 - **Edit and create nations from one Nations panel.** Every nation is
