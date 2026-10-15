@@ -78,13 +78,15 @@ STATUS = {
     "hexcrawl-modal": "hexcrawl-plan",
     "nation-pin-modal": "nation-pin-status",
     "erosion-lab-panel": "erosion-status",
+    # What a rename, a colour or a staged nation edit did (nations.js).
+    "nations-panel": "nations-status",
 }
 
 FLOATING = {
     "cell-inspector", "erosion-lab-panel", "director-audit-panel",
     "climate-lab-panel", "weather-year-panel", "lore-overlay-panel",
     "lore-feature-card", "deposits-panel", "region-explorer",
-    "planet-advisor-panel",
+    "planet-advisor-panel", "nations-panel",
 }
 
 #: Dialogs outside the contract, and why.

@@ -203,6 +203,9 @@ WORLD = {
         "#lore-feature-card": "NESTED:btn-lore-overlay",
         "#map-measure-panel": "NESTED:btn-map-measure",
         "#planet-advisor-panel": "NESTED:btn-planet-advisor",
+        # Every nation of the world (nations.js); its list and forms are
+        # drawn by script, its close is markup.
+        "#nations-panel": "NESTED:btn-nations",
         "#region-explorer": "NESTED:btn-region-lens",
         "#weather-year-panel": "NESTED:btn-weather-year",
         # Clicking the map opens the inspector; the preview flow from Create

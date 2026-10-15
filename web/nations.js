@@ -277,7 +277,8 @@
     const doc = context.document || root.document;
     const win = context.window || root;
     const state = context.state || {};
-    const request = context.fetch || ((...args) => win.fetch(...args));
+    // Calls read as transport.fetch so the endpoint contract sees each one.
+    const transport = { fetch: context.fetch || ((...args) => win.fetch(...args)) };
     const announce = context.announce || (() => {});
     const editor = () => win.mapEditor || null;
     const engine = () => win.AtlasSculptEngine || null;
@@ -334,12 +335,12 @@
       render();
       try {
         const [listing, packed] = await Promise.all([
-          request(`/api/worlds/${encodeURIComponent(id)}/nations`).then(async response => {
+          transport.fetch(`/api/worlds/${encodeURIComponent(id)}/nations`).then(async response => {
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || 'The nations could not be read.');
             return data;
           }),
-          request(`/api/worlds/${encodeURIComponent(id)}/nations/field`).then(async response => {
+          transport.fetch(`/api/worlds/${encodeURIComponent(id)}/nations/field`).then(async response => {
             if (!response.ok) throw new Error('The realm map could not be read.');
             return response.arrayBuffer();
           }),
@@ -422,7 +423,7 @@
       ui.busy = true;
       render();
       try {
-        const response = await request(`/api/worlds/${encodeURIComponent(id)}/nation-operation`, {
+        const response = await transport.fetch(`/api/worlds/${encodeURIComponent(id)}/nation-operation`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ...body, active_revision: revision() }),
         });
@@ -490,7 +491,7 @@
       if (!row || !id) return;
       const before = row.author_colour || null;
       try {
-        const response = await request(`/api/worlds/${encodeURIComponent(id)}/nation-colour`, {
+        const response = await transport.fetch(`/api/worlds/${encodeURIComponent(id)}/nation-colour`, {
           method: 'PATCH', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ value: row.value, colour }),
         });
@@ -520,12 +521,12 @@
 
     async function saveRoster(mutate) {
       const id = worldId();
-      const current = await request(`/api/worlds/${encodeURIComponent(id)}/nation-brief`);
+      const current = await transport.fetch(`/api/worlds/${encodeURIComponent(id)}/nation-brief`);
       const data = await current.json();
       if (!current.ok) throw new Error(data.error || 'The realm roster could not be read.');
       const roster = { ...(data.brief || {}), realms: [...((data.brief || {}).realms || [])] };
       mutate(roster);
-      const response = await request(`/api/worlds/${encodeURIComponent(id)}/nation-brief`, {
+      const response = await transport.fetch(`/api/worlds/${encodeURIComponent(id)}/nation-brief`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ brief: roster }),
       });
@@ -995,7 +996,7 @@
       const release = context.holdWorldDrawing?.(id);
       let followed = false;
       try {
-        const response = await request(`/api/worlds/${encodeURIComponent(id)}/civilisation`, {
+        const response = await transport.fetch(`/api/worlds/${encodeURIComponent(id)}/civilisation`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ found_drawn: true }),
         });

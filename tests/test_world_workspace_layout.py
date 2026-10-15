@@ -242,13 +242,15 @@ def test_original_actions_fill_the_dock_tools_menu_and_open_the_shared_slot(page
     assert page.locator("#map-tools-menu #btn-open-sculptor").count() == 0
     assert page.locator(".map-hud-tools > #btn-open-sculptor").count() == 1
     assert page.locator("[data-world-edit-map]").count() == 1
-    # The groups read as two columns: Inspect, then the three short groups.
+    # The groups read as two columns: Inspect, then the four short groups
+    # (Peoples is the Nations panel, nations.js).
     columns = page.evaluate("""() => [...document.querySelectorAll(
         '#map-tools-menu .world-tool-group')].map(group => [
           group.textContent.trim(), Math.round(group.getBoundingClientRect().x)])""")
     assert [name for name, _ in columns] == [
-        "Inspect", "Geography", "Simulation", "Artwork"]
-    assert columns[0][1] < columns[1][1] == columns[2][1] == columns[3][1]
+        "Inspect", "Geography", "Peoples", "Simulation", "Artwork"]
+    assert columns[0][1] < columns[1][1] == columns[2][1] == columns[3][1] == columns[4][1]
+    assert page.locator("#map-tools-menu > .map-dock-popover > #btn-nations").count() == 1
     # Sized to its grid, not to the viewport.
     box = _rect(page, "#map-tools-menu > .map-dock-popover")
     assert box["height"] < 560
