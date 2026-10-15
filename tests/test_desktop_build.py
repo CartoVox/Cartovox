@@ -1442,3 +1442,175 @@ def test_the_transport_kernel_is_built_for_the_declared_macos_floor(tmp_path, mo
     assert library == native / "libcartovox_transport.dylib"
     assert desktop_build.macho_macos_minimum(library) == desktop_build._version_tuple(
         MACOS_MINIMUM_VERSION)
+
+
+def _kernel_checkout(tmp_path, monkeypatch):
+    """A checkout holding only the kernel source, as build_transport_kernel sees it."""
+    native = tmp_path / "native" / "atlas_transport"
+    native.mkdir(parents=True)
+    shutil.copy2(ROOT / "native" / "atlas_transport" / "atlas_transport.c", native)
+    monkeypatch.setattr(desktop_build, "ROOT", tmp_path)
+    return native
+
+
+def test_the_windows_kernel_is_built_with_the_msvc_setuptools_finds(tmp_path, monkeypatch):
+    """An ordinary PowerShell has no cl on PATH; the allocator's discovery does."""
+    import setuptools  # noqa: F401 - provides distutils
+    import distutils.ccompiler
+    from world import transport_kernel
+    _kernel_checkout(tmp_path, monkeypatch)
+    out = tmp_path / "out"
+    seen = {}
+
+    class FakeMSVC:
+        force = False
+
+        def initialize(self):
+            seen["initialized"] = True
+
+        def compile(self, sources, output_dir=None, extra_preargs=None):
+            seen["compile"] = (sources, output_dir, list(extra_preargs or []))
+            obj = Path(output_dir) / "atlas_transport.obj"
+            obj.write_bytes(b"object")
+            return [str(obj)]
+
+        def link_shared_object(self, objects, output, extra_postargs=None):
+            seen["link"] = (objects, output, list(extra_postargs or []), self.force)
+            Path(output).write_bytes(b"MZ kernel")
+
+    monkeypatch.setattr(distutils.ccompiler, "new_compiler",
+                        lambda compiler=None: FakeMSVC() if compiler == "msvc" else None)
+    monkeypatch.setattr(desktop_build, "sys", SimpleNamespace(platform="win32", executable=sys.executable))
+    monkeypatch.setattr(transport_kernel, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(desktop_build, "_check_transport_kernel", lambda library: {"ok": True})
+    monkeypatch.setattr(desktop_build.shutil, "which", lambda name: pytest.fail(f"looked for {name} on PATH"))
+
+    library = desktop_build.build_transport_kernel(out)
+
+    assert library == out / "cartovox_transport.dll" and library.read_bytes() == b"MZ kernel"
+    sources, scratch, flags = seen["compile"]
+    assert sources == [str(tmp_path / "native" / "atlas_transport" / "atlas_transport.c")]
+    assert "/fp:precise" in flags
+    objects, output, link_flags, forced = seen["link"]
+    assert output == str(library) and forced
+    implib = next(flag for flag in link_flags if flag.startswith("/IMPLIB:"))
+    # The object, import library and .exp live and die in a temporary folder:
+    # nothing but the DLL lands in the checkout, so the build stays clean.
+    assert Path(implib[len("/IMPLIB:"):]).parent == Path(scratch)
+    assert not Path(scratch).exists()
+    assert sorted(p.name for p in tmp_path.rglob("*") if p.is_file()) == [
+        "atlas_transport.c", "cartovox_transport.dll"]
+
+
+def test_the_kernel_source_exports_both_entry_points_on_windows():
+    source = (ROOT / "native" / "atlas_transport" / "atlas_transport.c").read_text()
+    assert "#define CVX_EXPORT __declspec(dllexport)" in source
+    assert "CVX_EXPORT int cvx_transport_parallel(void)" in source
+    assert "CVX_EXPORT void cvx_substep_by_receiver(" in source
+
+
+@pytest.mark.parametrize("failure", ["no compiler", "compile error", "self-check"])
+def test_a_kernel_that_cannot_be_built_is_said_loudly_and_left_out(tmp_path, monkeypatch, capsys, failure):
+    """The kernel is optional everywhere: the build goes on, the record says why."""
+    import subprocess
+    native = _kernel_checkout(tmp_path, monkeypatch)
+    out = tmp_path / "out"
+    out.mkdir()
+    from world.transport_kernel import library_name
+    (out / library_name()).write_bytes(b"stale library from older source")
+    if failure == "no compiler":
+        monkeypatch.setattr(desktop_build.shutil, "which", lambda name: None)
+        monkeypatch.setattr(desktop_build, "_compile_transport_kernel_msvc",
+                            lambda source, library: "no Microsoft C++ compiler was found (none)")
+    elif failure == "compile error":
+        def broken(command):
+            raise subprocess.CalledProcessError(1, command)
+        monkeypatch.setattr(desktop_build.shutil, "which", lambda name: "/usr/bin/cc")
+        monkeypatch.setattr(desktop_build, "run", broken)
+        monkeypatch.setattr(desktop_build, "_compile_transport_kernel_msvc",
+                            lambda source, library: broken(["cl"]))
+    else:
+        monkeypatch.setattr(desktop_build, "_compile_transport_kernel_cc",
+                            lambda source, library: library.write_bytes(b"no exports"))
+        monkeypatch.setattr(desktop_build, "_compile_transport_kernel_msvc",
+                            lambda source, library: library.write_bytes(b"no exports"))
+        monkeypatch.setattr(desktop_build, "_check_transport_kernel",
+                            lambda library: {"ok": False, "reason": "could not be loaded: no symbol"})
+
+    assert desktop_build.build_transport_kernel(out) is None
+
+    # A library left by an earlier build never survives to be bundled.
+    assert not (out / library_name()).exists()
+    assert "WITHOUT THE TRANSPORT KERNEL" in capsys.readouterr().out
+    record = desktop_build.transport_kernel_record(None)
+    assert record["bundled"] is False and record["reason"] == desktop_build.TRANSPORT_KERNEL_NOTE
+    assert record["reason"]
+    assert (native / "atlas_transport.c").is_file()
+
+
+def test_the_spec_bundles_only_the_kernel_this_build_compiled():
+    spec = (ROOT / "desktop" / "build" / "cartovox.spec").read_text()
+    assert 'TRANSPORT_LIBRARY = DESKTOP / ".build" / "transport-kernel" / (' in spec
+    assert desktop_build.TRANSPORT_BUILD_DIR == desktop_build.BUILD_ROOT / "transport-kernel"
+    source = (ROOT / "desktop" / "build" / "build.py").read_text()
+    assert "transport_kernel = build_transport_kernel(TRANSPORT_BUILD_DIR)" in source
+    assert "transport_kernel=transport_kernel_record(transport_kernel)" in source
+
+
+def test_the_bundle_is_held_to_its_build_records_kernel(tmp_path):
+    from world.transport_kernel import library_name
+    name = library_name()
+    executable = tmp_path / "CartoVox"
+    library = tmp_path / "_internal" / "native" / "atlas_transport" / name
+    built = {"bundled": True, "file": name, "sha256": "0" * 64}
+    absent = {"bundled": False, "reason": "no cc on this host"}
+    with pytest.raises(RuntimeError, match="does not say"):
+        desktop_build.verify_frozen_transport_kernel(executable, None)
+    with pytest.raises(RuntimeError, match="does not carry it"):
+        desktop_build.verify_frozen_transport_kernel(executable, built)
+    assert desktop_build.verify_frozen_transport_kernel(executable, absent) is None
+    library.parent.mkdir(parents=True)
+    library.write_bytes(b"kernel")
+    assert desktop_build.verify_frozen_transport_kernel(executable, built) == library
+    with pytest.raises(RuntimeError, match="compiled no transport kernel"):
+        desktop_build.verify_frozen_transport_kernel(executable, absent)
+    import hashlib
+    assert desktop_build.transport_kernel_record(library) == {
+        "bundled": True, "file": name, "bytes": 6,
+        "sha256": hashlib.sha256(b"kernel").hexdigest()}
+
+
+def test_the_build_record_says_whether_the_kernel_is_bundled(tmp_path):
+    from desktop.build.build_provenance import write_build_provenance
+    _sbom, path = write_build_provenance(
+        tmp_path / "with", transport_kernel={"bundled": True, "file": "k.dylib",
+                                             "sha256": "a" * 64, "bytes": 1})
+    assert json.loads(path.read_text())["transport_kernel"]["bundled"] is True
+    _sbom, path = write_build_provenance(tmp_path / "without")
+    assert json.loads(path.read_text())["transport_kernel"]["bundled"] is False
+
+
+def test_the_packaged_smoke_requires_a_carried_kernel_to_load(tmp_path):
+    from desktop.build import smoke_frozen_app as smoke
+    from desktop import lifecycle
+    import inspect
+    executable = tmp_path / "CartoVox"
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    # No kernel in the bundle: nothing to prove.
+    assert smoke.verify_transport_kernel_loaded(executable, logs) is None
+    library = tmp_path / "_internal" / "native" / "atlas_transport" / "cartovox_transport.dll"
+    library.parent.mkdir(parents=True)
+    library.write_bytes(b"MZ")
+    with pytest.raises(RuntimeError, match="never said"):
+        smoke.verify_transport_kernel_loaded(executable, logs)
+    server_log = logs / lifecycle.SERVER_LOG_FILENAME
+    server_log.write_text("x Moisture transport kernel: not loaded (could not be loaded: "
+                          "function 'cvx_substep_by_receiver' not found); the NumPy path runs\n")
+    with pytest.raises(RuntimeError, match="did not load it"):
+        smoke.verify_transport_kernel_loaded(executable, logs)
+    server_log.write_text("x Moisture transport kernel: loaded from C:/CartoVox/_internal/native\n")
+    assert smoke.verify_transport_kernel_loaded(executable, logs).startswith("loaded")
+    # The worker writes that line at startup, from the loader's own summary.
+    assert ('logger.info("Moisture transport kernel: %s", transport_kernel.summary())'
+            in inspect.getsource(lifecycle.run_server_worker))

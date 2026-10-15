@@ -86,6 +86,7 @@ from desktop.build.build import (
     _version_text,
     verify_frozen_linux_python,
     verify_frozen_linux_system_libraries,
+    verify_frozen_transport_kernel,
     verify_frozen_web_assets,
 )
 from desktop.build.build_provenance import (
@@ -536,6 +537,17 @@ def verify_payload(report: Report, output: Path) -> Path:
         verified_provenance = verify_build_provenance(provenance)
     report.build_record = verified_provenance["record"]
     report.passed("the build record and its SBOM are installed and agree")
+
+    kernel_record = report.build_record.get("transport_kernel")
+    with _as_verification_failure():
+        kernel = verify_frozen_transport_kernel(output, kernel_record)
+    if kernel is None:
+        report.note("this build carries no moisture transport kernel "
+                    f"({kernel_record.get('reason')}); its worlds build on the "
+                    "slower NumPy path")
+    else:
+        report.passed("the installed runtime carries the moisture transport kernel "
+                      "its build record names; the packaged smoke proves it loads")
 
     with _as_verification_failure():
         verify_frozen_web_assets(output)

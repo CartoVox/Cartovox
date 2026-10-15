@@ -30,8 +30,17 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* The two entry points world/transport_kernel.py looks up by name. MSVC
+ * exports nothing from a DLL unless told to, and a library without them
+ * cannot be used at all. */
+#if defined(_WIN32)
+#define CVX_EXPORT __declspec(dllexport)
+#else
+#define CVX_EXPORT __attribute__((visibility("default")))
+#endif
+
 /* 1 when the translation unit was built with OpenMP. */
-int cvx_transport_parallel(void) {
+CVX_EXPORT int cvx_transport_parallel(void) {
 #ifdef _OPENMP
     return 1;
 #else
@@ -49,10 +58,10 @@ int cvx_transport_parallel(void) {
  * np.bincount accumulates every edge before `q` is reassigned. The caller
  * swaps the two planes between substeps.
  */
-void cvx_substep_by_receiver(const int64_t *donor, const double *volume,
-                             const double *keep, const double *area,
-                             const int64_t *starts, const double *source,
-                             double *target, int64_t cells) {
+CVX_EXPORT void cvx_substep_by_receiver(const int64_t *donor, const double *volume,
+                                        const double *keep, const double *area,
+                                        const int64_t *starts, const double *source,
+                                        double *target, int64_t cells) {
     for (int64_t c = 0; c < cells; ++c) {
         const int64_t begin = starts[c];
         const int64_t end = starts[c + 1];

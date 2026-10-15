@@ -43,9 +43,12 @@ PLATFORM_DATA.append((str(DESKTOP / "legal" / "contextual" / "*.txt"), "third-pa
 # The transport kernel is loaded by path at run time (world/transport_kernel.py)
 # and is optional everywhere: without it the simulation takes its unchanged
 # NumPy path, so a platform that cannot build it still ships a working app.
+# Only the library this build compiled is bundled (build.py builds it into
+# .build/transport-kernel and clears it first), never one an earlier build
+# left in the checkout.
 METAL_BRIDGE = ROOT / "native" / "atlas_metal" / "libcartovox_metal.dylib"
 PLATFORM_BINARIES = [(str(METAL_BRIDGE), "native/atlas_metal")] if IS_MAC and METAL_BRIDGE.is_file() else []
-TRANSPORT_LIBRARY = ROOT / "native" / "atlas_transport" / (
+TRANSPORT_LIBRARY = DESKTOP / ".build" / "transport-kernel" / (
     "libcartovox_transport.dylib" if IS_MAC else
     "cartovox_transport.dll" if IS_WINDOWS else
     "libcartovox_transport.so"

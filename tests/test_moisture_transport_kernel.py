@@ -30,11 +30,35 @@ def _flow(shape=SHAPE, seed=17, speed=14.0):
     return grid, u, v
 
 
+def _fresh_loader(monkeypatch):
+    """Make the loader look again, as a new process would."""
+    monkeypatch.setattr(native_transport, '_looked', False)
+    monkeypatch.setattr(native_transport, '_library', None)
+    monkeypatch.setattr(native_transport, '_reason', 'not looked for yet')
+    monkeypatch.setattr(native_transport, '_path', None)
+
+
+@pytest.fixture(scope='module')
+def compiled_library(tmp_path_factory):
+    """The kernel, compiled here with the release build's own step and flags.
+
+    A checkout does not carry the library (it is built per host), so these
+    cases build it rather than skip; only a machine with no C compiler skips.
+    """
+    from desktop.build import build as desktop_build
+    library = desktop_build.build_transport_kernel(tmp_path_factory.mktemp('transport-kernel'))
+    if library is None:
+        pytest.skip(f"cannot build the transport kernel here: {desktop_build.TRANSPORT_KERNEL_NOTE}")
+    return library
+
+
 @pytest.fixture
-def kernel(monkeypatch):
-    """The compiled kernel, or a skip when this machine has no library."""
-    if not native_transport.available():
-        pytest.skip(f"no compiled transport library: {native_transport.status()['reason']}")
+def kernel(compiled_library, monkeypatch):
+    """The freshly compiled kernel, loaded the way the app loads it."""
+    monkeypatch.setenv('ATLAS_TRANSPORT_LIBRARY', str(compiled_library))
+    monkeypatch.setenv('ATLAS_TRANSPORT', '1')
+    _fresh_loader(monkeypatch)
+    assert native_transport.available(), native_transport.status()
     monkeypatch.setattr(native_transport, 'MIN_CELLS', 1)
     return native_transport
 
@@ -159,24 +183,67 @@ def test_receiver_groups_keep_each_cells_edge_order(kernel):
     np.testing.assert_array_equal(grouped_volume[3:6], [1.0, 3.0, 5.0])
 
 
-def test_a_kernel_failure_falls_back_instead_of_failing_the_world(kernel, monkeypatch):
+def test_a_kernel_failure_falls_back_instead_of_failing_the_world(monkeypatch):
     """A broken library must cost speed, never a build."""
     grid, u, v = _flow(seed=71)
     field = np.abs(np.random.default_rng(17).random(SHAPE)) + 0.05
-    monkeypatch.setenv('ATLAS_TRANSPORT', '1')
-    apply = projected_sampler(grid, u, v, 30000.0)
-
-    def explode(*args, **kwargs):
-        raise RuntimeError('kernel broke')
-
-    monkeypatch.setattr(native_transport, '_load', explode)
-    # usable() raises out of the probe rather than returning a kernel, which is
-    # the shape of a corrupt or half-written library on an odd machine.
-    with pytest.raises(RuntimeError):
-        native_transport._load()
-    monkeypatch.undo()
-    monkeypatch.setenv('ATLAS_TRANSPORT', '0')
-    got = projected_sampler(grid, u, v, 30000.0)(field)
     monkeypatch.setenv('ATLAS_TRANSPORT', '0')
     expected = projected_sampler(grid, u, v, 30000.0)(field)
+
+    calls = []
+
+    class Broken:
+        """A library that loads and then fails inside its first call."""
+
+        def cvx_substep_by_receiver(self, *args):
+            calls.append(len(args))
+            raise OSError('exception: access violation reading 0x0000000000000000')
+
+    monkeypatch.setenv('ATLAS_TRANSPORT', '1')
+    monkeypatch.setattr(native_transport, 'MIN_CELLS', 1)
+    monkeypatch.setattr(native_transport, '_looked', True)
+    monkeypatch.setattr(native_transport, '_library', Broken())
+    monkeypatch.setattr(native_transport, '_reason', 'loaded')
+    before = native_transport.applied()
+    got = projected_sampler(grid, u, v, 30000.0)(field)
+    assert calls, 'the kernel path must really have been tried'
     np.testing.assert_array_equal(got, expected)
+    # The failure retires the kernel for the rest of the process and says why.
+    assert not native_transport.available()
+    assert 'a call failed' in native_transport.status()['reason']
+    assert native_transport.applied() == before
+    assert native_transport.build_line(False).startswith('climate transport: NumPy path (a call failed')
+
+
+def test_a_library_without_the_kernels_entry_points_is_not_used(monkeypatch):
+    """What an MSVC build without exports was: it loads and has no symbols."""
+    import ctypes.util
+    import sys
+    name = ctypes.util.find_library('c') or ('msvcrt' if sys.platform.startswith('win') else None)
+    if name is None:
+        pytest.skip('no C library to stand in for an export-less build')
+    monkeypatch.setenv('ATLAS_TRANSPORT_LIBRARY', name)
+    monkeypatch.setenv('ATLAS_TRANSPORT', '1')
+    _fresh_loader(monkeypatch)
+    monkeypatch.setattr(native_transport.Path, 'is_file', lambda self: True)
+    assert not native_transport.available()
+    assert native_transport.status()['reason'].startswith('could not be loaded')
+    check = native_transport.self_check()
+    assert check['ok'] is False and check['reason'].startswith('could not be loaded')
+    assert native_transport.summary().startswith('not loaded (could not be loaded')
+
+
+def test_the_compiled_kernel_passes_its_self_check_and_reports_it(kernel):
+    assert kernel.self_check() == {'ok': True, 'path': kernel.status()['path'], 'reason': 'loaded'}
+    assert kernel.summary().startswith('loaded from ')
+    assert kernel.build_line(True).startswith('climate transport: compiled kernel')
+
+
+def test_a_build_says_once_whether_the_kernel_moved_its_moisture(kernel, monkeypatch):
+    grid, u, v = _flow(seed=73)
+    field = np.abs(np.random.default_rng(19).random(SHAPE)) + 0.05
+    before = kernel.applied()
+    projected_sampler(grid, u, v, 30000.0)(field)
+    assert kernel.applied() == before + 1
+    monkeypatch.setenv('ATLAS_TRANSPORT', '0')
+    assert kernel.build_line(False) == 'climate transport: NumPy path (the kernel is off (ATLAS_TRANSPORT=0))'

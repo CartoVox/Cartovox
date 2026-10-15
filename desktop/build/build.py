@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import platform
 import shutil
@@ -68,39 +69,140 @@ def run(command: list[str]) -> None:
     subprocess.run(command, cwd=ROOT, check=True, env=environment)
 
 
-def build_transport_kernel() -> Path | None:
+#: Where freeze() compiles the transport kernel, and the only place
+#: cartovox.spec bundles it from: a library an earlier build left in the
+#: checkout, built from older source, must never ship.
+TRANSPORT_BUILD_DIR = BUILD_ROOT / "transport-kernel"
+#: Why the last build_transport_kernel() call produced no library, for the
+#: build record ("" when it produced one).
+TRANSPORT_KERNEL_NOTE = ""
+
+
+def build_transport_kernel(output_dir: Path | None = None) -> Path | None:
     """Compile the optional moisture transport kernel for this build host.
 
-    It is loaded by path at run time and is optional at every step: a host with
-    no compiler keeps the unchanged NumPy path, and the frozen application only
-    carries the library when this produced one. Contraction is disabled because
-    the kernel must reproduce the reference rounding exactly
-    (native/atlas_transport/README.md).
+    It is loaded by path at run time and is optional at every step: without it
+    the simulation takes its unchanged NumPy path, which only costs speed. So a
+    host with no compiler, a compile that fails, or a library that fails its
+    self-check (it must load, export its entry points and reproduce the NumPy
+    reference) is said loudly and the build carries on without the kernel. The
+    build record says which (``transport_kernel_record``), and the installer
+    check and the packaged smoke hold the installed app to that record.
+    Contraction is disabled because the kernel must reproduce the reference
+    rounding exactly (native/atlas_transport/README.md).
+
+    ``output_dir`` defaults to the source folder, where a source run looks for
+    the library; freeze() builds into TRANSPORT_BUILD_DIR.
     """
+    global TRANSPORT_KERNEL_NOTE
+    from world.transport_kernel import library_name
     source = ROOT / "native" / "atlas_transport" / "atlas_transport.c"
+    output_dir = Path(output_dir) if output_dir is not None else source.parent
+    output_dir.mkdir(parents=True, exist_ok=True)
+    library = output_dir / library_name()
+    library.unlink(missing_ok=True)
+    try:
+        if sys.platform.startswith("win"):
+            failure = _compile_transport_kernel_msvc(source, library)
+        else:
+            failure = _compile_transport_kernel_cc(source, library)
+        if failure is None:
+            check = _check_transport_kernel(library)
+            if not check.get("ok"):
+                failure = f"the compiled library failed its check: {check.get('reason')}"
+    except Exception as exc:  # noqa: BLE001 - a compile error must not stop the build
+        failure = f"compiling it failed: {exc}"
+    if failure is not None:
+        library.unlink(missing_ok=True)
+        TRANSPORT_KERNEL_NOTE = failure
+        banner = "!" * 72
+        print(f"{banner}\nWITHOUT THE TRANSPORT KERNEL: {failure}.\nThis build "
+              "ships the NumPy path, which gives the same worlds more slowly.\n"
+              f"{banner}", flush=True)
+        return None
+    TRANSPORT_KERNEL_NOTE = ""
+    return library
+
+
+def _compile_transport_kernel_cc(source: Path, library: Path) -> str | None:
+    """macOS and Linux: the system ``cc``. Returns why not, or None."""
     if sys.platform == "darwin":
-        library = source.with_name("libcartovox_transport.dylib")
         # Without an explicit floor the library declares the build host's own
         # macOS, and verify_frozen_macos_floor rejects the bundle.
         command = ["cc", "-O3", "-fPIC", "-dynamiclib", "-ffp-contract=off",
                    f"-mmacosx-version-min={MACOS_MINIMUM_VERSION}",
                    "-o", str(library), str(source)]
-    elif sys.platform.startswith("win"):
-        library = source.with_name("cartovox_transport.dll")
-        command = ["cl", "/nologo", "/O2", "/LD", "/fp:precise",
-                   str(source), f"/Fe:{library}"]
     else:
-        library = source.with_name("libcartovox_transport.so")
         command = ["cc", "-O3", "-fPIC", "-shared", "-ffp-contract=off",
                    "-o", str(library), str(source)]
-    compiler = shutil.which(command[0])
-    if compiler is None:
-        print(f"No {command[0]} on this host: shipping without the transport "
-              "kernel, which only costs speed. The simulation falls back to "
-              "its NumPy path.", flush=True)
-        return None
+    if shutil.which(command[0]) is None:
+        return f"no {command[0]} on this host"
     run(command)
-    return library
+    return None
+
+
+def _compile_transport_kernel_msvc(source: Path, library: Path) -> str | None:
+    """Windows: the Microsoft C++ compiler, found the way the allocator's is.
+
+    An ordinary PowerShell has no ``cl`` on PATH. ``pip install
+    native/atlas_alloc`` finds Visual Studio through setuptools (vswhere and
+    vcvarsall), so the kernel uses the same discovery. The object file, the
+    import library and its .exp go to a temporary folder: anything left in the
+    checkout would mark the build's source dirty. Returns why not, or None.
+    """
+    import tempfile
+
+    import setuptools  # noqa: F401 - provides distutils on Python 3.12
+    from distutils.ccompiler import new_compiler
+    from distutils.errors import CCompilerError, DistutilsError
+
+    compiler = new_compiler(compiler="msvc")
+    try:
+        compiler.initialize()
+    except (CCompilerError, DistutilsError, OSError) as exc:
+        return f"no Microsoft C++ compiler was found ({exc})"
+    compiler.force = True
+    with tempfile.TemporaryDirectory(prefix="cartovox-transport-") as scratch:
+        # /fp:precise is MSVC's default and never contracts to FMA; say it.
+        objects = compiler.compile([str(source)], output_dir=scratch,
+                                   extra_preargs=["/fp:precise"])
+        compiler.link_shared_object(
+            objects, str(library),
+            extra_postargs=[f"/IMPLIB:{Path(scratch) / 'cartovox_transport.lib'}"])
+    return None
+
+
+def _check_transport_kernel(library: Path) -> dict:
+    """Run the kernel's self-check on ``library`` in a fresh interpreter.
+
+    A fresh process, so this build never holds the library open (Windows
+    could then not replace it) and loads exactly the file it names.
+    """
+    checkout = Path(__file__).resolve().parents[2]
+    environment = os.environ.copy()
+    environment.update({"ATLAS_TRANSPORT": "1",
+                        "ATLAS_TRANSPORT_LIBRARY": str(library),
+                        "PYTHONPATH": str(checkout)})
+    result = subprocess.run(
+        [sys.executable, "-c",
+         "import json; from world.transport_kernel import self_check; "
+         "print(json.dumps(self_check()))"],
+        cwd=checkout, env=environment, capture_output=True, text=True)
+    try:
+        return json.loads(result.stdout.strip().splitlines()[-1])
+    except (IndexError, ValueError):
+        return {"ok": False, "reason": (result.stderr.strip() or "no answer")[-400:]}
+
+
+def transport_kernel_record(library: Path | None) -> dict:
+    """What the build record says about the kernel this build bundles."""
+    from world.transport_kernel import library_name
+    if library is None or not Path(library).is_file():
+        return {"bundled": False, "file": library_name(),
+                "reason": TRANSPORT_KERNEL_NOTE or "it was not built"}
+    data = Path(library).read_bytes()
+    return {"bundled": True, "file": Path(library).name,
+            "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}
 
 
 def validate_release_tag(tag: str) -> None:
@@ -230,6 +332,50 @@ def _bundle_root(output: Path) -> Path:
     if output.suffix.lower() == ".app":
         return output / "Contents" / "Resources"
     return output.parent / "_internal"
+
+
+def _transport_kernel_paths(output: Path, name: str) -> list[Path]:
+    """Where a frozen app may keep the kernel; resource_path() finds the first.
+
+    A macOS bundle's sys._MEIPASS is Contents/Frameworks, where PyInstaller
+    puts binaries, and Contents/Resources links to them.
+    """
+    output = Path(output)
+    relative = Path("native") / "atlas_transport" / name
+    if output.suffix.lower() == ".app":
+        return [output / "Contents" / "Frameworks" / relative,
+                output / "Contents" / "Resources" / relative]
+    return [output.parent / "_internal" / relative]
+
+
+def verify_frozen_transport_kernel(output: Path, record: dict | None) -> Path | None:
+    """The bundle carries exactly the transport kernel its build record names.
+
+    Returns the bundled library, or None when the record says this build has
+    none (and the bundle agrees). The packaged smoke then proves the app
+    loads what it carries.
+    """
+    if (not isinstance(record, dict) or not isinstance(record.get("bundled"), bool)
+            or (record["bundled"] and not record.get("file"))):
+        raise RuntimeError(
+            "The build record does not say whether this build carries the "
+            "moisture transport kernel")
+    from world.transport_kernel import library_name
+    found = next((path for path in _transport_kernel_paths(
+        output, record.get("file") or library_name()) if path.is_file()), None)
+    if not record["bundled"]:
+        if found is not None:
+            raise RuntimeError(
+                f"{found} is bundled, but the build record says this build "
+                f"compiled no transport kernel ({record.get('reason')})")
+        return None
+    if found is None:
+        raise RuntimeError(
+            f"The build record names the transport kernel {record['file']}, "
+            "but the bundle does not carry it")
+    # The record's digest is the compiled file's. Signing rewrites a macOS
+    # copy, so the bundle is held to the name and the smoke to the loading.
+    return found
 
 
 def verify_frozen_web_assets(
@@ -659,7 +805,7 @@ def prepare_protected_inputs() -> dict:
 def freeze() -> Path:
     """Create the platform-native one-folder application bundle."""
     prepare_windows_build_output()
-    build_transport_kernel()
+    transport_kernel = build_transport_kernel(TRANSPORT_BUILD_DIR)
     if sys.platform.startswith("win"):
         # Local builds must include the same accelerator as CI builds.
         run([sys.executable, "-m", "pip", "install", "--no-deps",
@@ -671,7 +817,8 @@ def freeze() -> Path:
         validate_linux_build_python()
     verify_locked_environment()
     write_build_provenance(
-        PROVENANCE_BUILD_DIR, require_installed=True)
+        PROVENANCE_BUILD_DIR, require_installed=True,
+        transport_kernel=transport_kernel_record(transport_kernel))
     prepare_protected_inputs()
     generate_icons(BUILD_ROOT / "icons")
     write_windows_version_info()
@@ -698,6 +845,7 @@ def freeze() -> Path:
     verify_frozen_web_assets(output)
     verify_frozen_source_hidden(output)
     verify_frozen_licence_documents(output)
+    verify_frozen_transport_kernel(output, transport_kernel_record(transport_kernel))
     verify_frozen_qt_binding(output)
     verify_frozen_build_provenance(output)
     if sys.platform == "darwin":
@@ -1002,11 +1150,22 @@ def main(argv: list[str] | None = None) -> int:
         metavar="TAG",
         help="validate TAG against APP_VERSION, then exit without building",
     )
+    parser.add_argument(
+        "--transport-kernel", action="store_true",
+        help=("compile the moisture transport kernel into native/atlas_transport "
+              "for source runs on this machine, then exit without building"),
+    )
     args = parser.parse_args(argv)
 
     if args.check_release_tag:
         validate_release_tag(args.check_release_tag)
         print(f"Release tag matches CartoVox {APP_VERSION}")
+        return 0
+    if args.transport_kernel:
+        library = build_transport_kernel()
+        if library is None:
+            return 1
+        print(f"Built and checked the transport kernel: {library}")
         return 0
 
     from desktop.build.signing import validate_native_configuration

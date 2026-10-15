@@ -53,6 +53,10 @@ RUNTIME_ASSETS = {
     "vendor/fonts/Archivo-Variable.woff2": "font/woff2",
     "vendor/fonts/DMMono-Regular.woff2": "font/woff2",
 }
+#: The line the server worker logs at startup (desktop/lifecycle.py).
+TRANSPORT_KERNEL_LOG_RE = re.compile(r"Moisture transport kernel: (.+)")
+TRANSPORT_LIBRARY_NAMES = ("libcartovox_transport.dylib", "cartovox_transport.dll",
+                           "libcartovox_transport.so")
 FIXTURE_WORLD_ID = "world_professionalization"
 # A folder name that is not ASCII on purpose: worlds must open from it.
 NON_ASCII_DATA_DIRNAME = "CartoVox Stüdio — 世界 ✓"
@@ -238,6 +242,45 @@ def verify_health_version_and_data_root(base_url: str, data_root: Path,
     if "worlds" not in storage or "disk" not in storage:
         raise RuntimeError("Storage report is incomplete")
     return info
+
+
+def bundled_transport_kernel(executable: Path) -> Path | None:
+    """The transport kernel this frozen build carries, if it compiled one."""
+    executable = Path(executable)
+    if executable.parent.name == "MacOS":
+        roots = [executable.parents[1] / "Frameworks", executable.parents[1] / "Resources"]
+    else:
+        roots = [executable.parent / "_internal"]
+    for root in roots:
+        for name in TRANSPORT_LIBRARY_NAMES:
+            path = root / "native" / "atlas_transport" / name
+            if path.is_file():
+                return path
+    return None
+
+
+def verify_transport_kernel_loaded(executable: Path, log_dir: Path) -> str | None:
+    """A frozen app that carries the transport kernel must load it.
+
+    The server worker logs once at startup whether it can use the kernel. A
+    library without its entry points, or one the platform refuses to load,
+    would otherwise ship as dead weight and every world would take the slower
+    path without a word.
+    """
+    library = bundled_transport_kernel(executable)
+    if library is None:
+        return None
+    reports = []
+    for log in sorted(Path(log_dir).glob("*.log")):
+        reports += TRANSPORT_KERNEL_LOG_RE.findall(
+            log.read_text(encoding="utf-8", errors="replace"))
+    if not reports:
+        raise RuntimeError(
+            f"The frozen app carries {library.name} but never said whether it loaded it")
+    if not reports[-1].startswith("loaded"):
+        raise RuntimeError(
+            f"The frozen app carries {library.name} but did not load it: {reports[-1]}")
+    return reports[-1]
 
 
 def verify_offline(base_url: str) -> None:
@@ -427,6 +470,7 @@ def smoke_frozen_app(
             base_url = wait_for_start_url(process, log_path, timeout)
             run_verifications(base_url, source_web, data_root, world_dir,
                               expected_version)
+            verify_transport_kernel_loaded(executable, log_path.parent)
         finally:
             if process.poll() is None:
                 process.terminate()

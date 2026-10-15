@@ -50,6 +50,7 @@ _library: Any = None
 _looked = False
 _reason = "not looked for yet"
 _path: Optional[str] = None
+_applied = 0  # whole transports the kernel completed in this process
 
 
 def _cancelled_class() -> type:
@@ -64,7 +65,8 @@ def _cancelled_class() -> type:
 _CANCELLED = _cancelled_class()
 
 
-def _library_name() -> str:
+def library_name() -> str:
+    """The kernel's file name on this platform (desktop/build/build.py builds it)."""
     return _NAMES.get(sys.platform, _DEFAULT_NAME)
 
 
@@ -74,7 +76,7 @@ def library_path() -> Path:
     if override:
         return Path(override)
     from .paths import resource_path
-    return resource_path("native", "atlas_transport", _library_name())
+    return resource_path("native", "atlas_transport", library_name())
 
 
 def _load() -> Any:
@@ -143,6 +145,64 @@ def status() -> dict[str, Any]:
             "path": _path, "reason": _reason}
 
 
+def summary() -> str:
+    """One plain line for a log: whether this process can use the kernel."""
+    state = status()
+    if not state["requested"]:
+        return f"off ({ENV}=0); the NumPy path runs"
+    if state["available"]:
+        return f"loaded from {state['path']}"
+    return f"not loaded ({state['reason']}); the NumPy path runs"
+
+
+def applied() -> int:
+    """Whole transports the kernel has completed in this process so far."""
+    return _applied
+
+
+def build_line(used: bool) -> str:
+    """The generation log's line on how this build's moisture moved."""
+    if used:
+        return "climate transport: compiled kernel, same numbers as the NumPy path"
+    if not enabled():
+        why = f"the kernel is off ({ENV}=0)"
+    elif _load() is None:
+        why = _reason
+    else:
+        why = "this grid is below the size the kernel covers"
+    return f"climate transport: NumPy path ({why})"
+
+
+def self_check() -> dict[str, Any]:
+    """Load the library and run one substep against the NumPy reference.
+
+    For the build and the installed-app checks: a library that loads without
+    its entry points, or computes anything else, must not ship as the kernel.
+    """
+    library = _load() if enabled() else None
+    if library is None:
+        return {"ok": False, "path": _path,
+                "reason": _reason if enabled() else f"the kernel is off ({ENV}=0)"}
+    receiver = np.array([1, 2, 0, 2, 1], dtype=np.int64)
+    donor = np.array([0, 1, 2, 0, 2], dtype=np.int64)
+    volume = np.array([0.25, 0.5, 0.125, 0.0625, 0.375])
+    keep = np.array([0.6, 0.7, 0.8])
+    area = np.array([1.0, 2.0, 3.0])
+    q = np.array([0.3, 1.7, 0.9])
+    expected = keep * q + np.bincount(receiver, weights=volume * q[donor], minlength=3) / area
+    starts, grouped_donor, grouped_volume = receiver_groups(receiver, donor, volume, 3)
+    got = np.empty(3)
+    try:
+        library.cvx_substep_by_receiver(grouped_donor, grouped_volume, keep, area,
+                                        starts, q, got, 3)
+    except (OSError, RuntimeError, ValueError, TypeError, ctypes.ArgumentError) as exc:
+        return {"ok": False, "path": _path, "reason": f"a call failed ({exc})"}
+    if not np.array_equal(got, expected):
+        return {"ok": False, "path": _path,
+                "reason": "it does not reproduce the NumPy reference"}
+    return {"ok": True, "path": _path, "reason": "loaded"}
+
+
 def receiver_groups(receiver: np.ndarray, donor: np.ndarray,
                     volume: np.ndarray, cells: int
                     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -174,6 +234,7 @@ def run_substeps(donor: np.ndarray, volume: np.ndarray, keep: np.ndarray,
     ``pace``, if given, is called with a 0..1 fraction as the substeps land.
     Its failures are swallowed: reporting must never be able to stop a solve.
     """
+    global _applied
     if substeps < 1 or not usable(q.shape[0]):
         return None
     library = _load()
@@ -195,6 +256,8 @@ def run_substeps(donor: np.ndarray, volume: np.ndarray, keep: np.ndarray,
                 # keep travelling; only the caller's own reporting failures are
                 # its business to swallow.
                 pace((step + 1) / substeps)
+        with _lock:
+            _applied += 1
         return source
     except _CANCELLED as exc:
         raise exc

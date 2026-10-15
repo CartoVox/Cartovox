@@ -74,17 +74,42 @@ comparison in the batch record.
 
 ## Build
 
-`desktop/build/build.py` compiles it for the build host before freezing, and
-`desktop/build/cartovox.spec` bundles it at `native/atlas_transport/`. The
-kernel is optional everywhere: a host with no compiler, a platform without a
-build, or any failure inside a call falls back to the unchanged NumPy path, so
-it can only ever cost speed.
+`desktop/build/build.py` compiles it for the build host before freezing, into
+`desktop/.build/transport-kernel/`, after deleting whatever an earlier build left
+there; `desktop/build/cartovox.spec` bundles only that file, at
+`native/atlas_transport/`. Each library must pass `transport_kernel.self_check()`
+in a fresh interpreter (it loads, exports both entry points and reproduces the
+NumPy reference) before it is bundled.
+
+The kernel is optional everywhere. A host with no compiler, a compile that fails
+or a library that fails its check is announced in a banner and the build goes
+on without it: the app is the same, only slower. The build record's
+`transport_kernel` entry says whether the kernel is bundled and, if not, why;
+`scripts/verify_installer.py` holds the installed tree to that record, and the
+packaged smoke requires an app that carries the kernel to log that it loaded it.
+Each build logs `climate transport: ...` once, saying whether the kernel moved
+that world's moisture.
+
+For a source checkout, build it where a source run looks for it:
+
+```sh
+python desktop/build/build.py --transport-kernel
+```
+
+That runs the same commands as a release build:
 
 ```sh
 cc -O3 -fPIC -dynamiclib -ffp-contract=off -mmacosx-version-min=14.0 -o libcartovox_transport.dylib atlas_transport.c   # macOS
 cc -O3 -fPIC -shared    -ffp-contract=off -o libcartovox_transport.so  atlas_transport.c      # Linux
-cl /O2 /LD /fp:precise   atlas_transport.c /Fe:cartovox_transport.dll                          # Windows
 ```
+
+On Windows it does not call `cl` from PATH, which an ordinary PowerShell does not
+have. It finds Visual Studio the way `pip install native/atlas_alloc` does
+(setuptools' vswhere/vcvarsall discovery), compiles with `/O2 /fp:precise`, and
+keeps the object file, import library and `.exp` in a temporary folder so the
+checkout stays clean. The source marks both entry points `CVX_EXPORT`
+(`__declspec(dllexport)` on Windows): without it the DLL exports nothing and
+cannot be used.
 
 `-ffp-contract=off` (MSVC: `/fp:precise`) is required: contraction introduces
 FMA rounding the reference does not have. On macOS the build passes

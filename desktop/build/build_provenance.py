@@ -247,8 +247,14 @@ def _json_bytes(payload: dict) -> bytes:
 
 def build_documents(*, system: str | None = None,
                     machine: str | None = None,
-                    require_installed: bool = False) -> tuple[dict, dict]:
-    """Build JSON-safe SBOM and record documents from one source checkout."""
+                    require_installed: bool = False,
+                    transport_kernel: dict | None = None) -> tuple[dict, dict]:
+    """Build JSON-safe SBOM and record documents from one source checkout.
+
+    ``transport_kernel`` is what desktop/build/build.py's
+    ``transport_kernel_record`` says this build bundles; a record written
+    without it says the build carries none.
+    """
     from desktop.version import APP_DISPLAY_NAME, APP_VERSION
     system = system or platform.system()
     machine = machine or platform.machine()
@@ -351,6 +357,8 @@ def build_documents(*, system: str | None = None,
         },
         "expected_artifacts": _artifact_names(
             APP_VERSION, system, machine),
+        "transport_kernel": dict(transport_kernel) if transport_kernel else {
+            "bundled": False, "reason": "this build did not compile it"},
         "dependencies": dependencies,
         "sbom": {
             "filename": SBOM_FILENAME,
@@ -453,11 +461,13 @@ def verify_locked_environment(lock: Path = LOCK_FILE) -> dict[str, str]:
 
 
 def write_build_provenance(destination: Path, *,
-                           require_installed: bool = False) -> tuple[Path, Path]:
+                           require_installed: bool = False,
+                           transport_kernel: dict | None = None) -> tuple[Path, Path]:
     """Atomically write the two documents consumed by PyInstaller."""
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
-    sbom, record = build_documents(require_installed=require_installed)
+    sbom, record = build_documents(require_installed=require_installed,
+                                   transport_kernel=transport_kernel)
     paths = []
     for filename, payload in (
             (SBOM_FILENAME, sbom), (BUILD_RECORD_FILENAME, record)):

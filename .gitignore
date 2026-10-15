@@ -120,9 +120,14 @@ __pycache__/
 native/atlas_metal/*.dylib
 # The transport kernel is compiled by desktop/build/build.py for the build
 # host; only its C source and README are source. Its absence is not an error,
-# so a checkout without it runs the unchanged NumPy path.
+# so a checkout without it runs the unchanged NumPy path. MSVC also leaves an
+# object file, an import library and an .exp, which must never make a
+# release's source read as dirty.
 native/atlas_transport/*.dylib
 native/atlas_transport/*.dll
+native/atlas_transport/*.lib
+native/atlas_transport/*.exp
+*.obj
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/

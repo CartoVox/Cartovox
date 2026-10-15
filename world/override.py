@@ -1085,12 +1085,21 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
             reference_anchors(cfg, authored_climate_zones, seed=cfg.seed),
             seam_shift * 360.0 / grid.w)
 
+    from . import transport_kernel
+    transport_logged = []
+
     def solve_climate(height):
+        transports = transport_kernel.applied()
         clim = Climate(
             grid, cfg, height, land, orbital_state=selected_orbit).run(
                 progress=prog.subfn())
         climate_workers = getattr(clim, 'execution_workers', 1)
         step(f"climate seasons: {climate_workers} worker{'s' if climate_workers != 1 else ''}; simulation detail unchanged")
+        if not transport_logged:
+            # Once per build: whether the compiled transport kernel moved this
+            # world's moisture, or why the NumPy path did.
+            transport_logged.append(True)
+            step(transport_kernel.build_line(transport_kernel.applied() > transports))
         if terrain_import is not None and getattr(tec, "map_moisture_intent", None) is not None:
             from .map_intent import apply_configured_climate_intent
             terrain_import.report["climate_steer"] = apply_configured_climate_intent(
