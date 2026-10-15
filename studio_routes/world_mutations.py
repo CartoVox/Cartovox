@@ -287,25 +287,63 @@ def patch_name(_world_id: str, world_dir: str, body: Body,
                    "incomplete": incomplete})
 
 
+def _stale_lore(world_dir: str, body: Body,
+                conflict: Mapping[str, Any] | None = None) -> JsonResponse | None:
+    """Refuse a lore save made from an older read of the overrides.
+
+    The Lore editor, the catalogue, the market and nation editors and the
+    describe sheets each hold a copy of the one overrides document. A save
+    names the ``revision`` it read; when the document has moved on since,
+    the answer is 409 with the current overrides and revision, the way the
+    manuscript answers a stale chapter, and nothing is written. A save that
+    names no revision is refused rather than taken as fresh. The routes run
+    under the project's document lock, so the check and the write are one
+    step.
+    """
+    from world.lore_override import get_lore_overrides, lore_overrides_revision
+
+    held = lore_overrides_revision(world_dir)
+    current = get_lore_overrides(world_dir)
+    revision = body.get("revision")
+    if not isinstance(revision, str) or not revision:
+        return JsonResponse({"error": "This save did not say which saved lore it "
+                                      "changes. Reload the lore and make the edit again."}, 400)
+    if revision != held:
+        return JsonResponse({
+            "error": "The lore changed in another window or editor since this one read it.",
+            "conflict": {"overrides": current, "revision": held, **(conflict or {})},
+        }, 409)
+    return None
+
+
 def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
                          _params: Mapping[str, str]) -> JsonResponse:
     from world.lore_override import (
-        get_lore_overrides, reapply_to_world, save_lore_overrides,
+        get_lore_overrides, lore_overrides_revision, reapply_to_world,
+        save_lore_overrides,
     )
     from world.manager import invalidate_search_index
 
-    overrides = body.get("overrides", body)
+    overrides = body.get("overrides")
     # A whole-document save over a file that cannot be read would replace
     # the author's canon with whatever the browser happened to hold. Refuse
     # until the file on disk is readable again.
     try:
-        get_lore_overrides(world_dir)
+        refused = _stale_lore(world_dir, body)
     except UnreadableProjectFile as exc:
         return unreadable_project_file(exc)
+    if refused is not None:
+        return refused
+    if not isinstance(overrides, dict):
+        return JsonResponse({"error": "Send the whole overrides document"}, 400)
     try:
         save_lore_overrides(world_dir, overrides)
     except ValueError as exc:
         return JsonResponse({"error": str(exc)}, 400)
+    # The document as saved (defaults filled, prices cleaned), with the
+    # revision the editor's next save must name.
+    saved = get_lore_overrides(world_dir)
+    revision = lore_overrides_revision(world_dir)
     incomplete: list[str] = []
     lore = reapply_to_world(world_dir, incomplete=incomplete)
     record_revision(
@@ -314,7 +352,8 @@ def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
             os.path.join(world_dir, "world_config.json"), {}),
     )
     invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
-    return _saved({"overrides": overrides, "lore": lore, "incomplete": incomplete})
+    return _saved({"overrides": saved, "revision": revision, "lore": lore,
+                   "incomplete": incomplete})
 
 
 def patch_nation_colour(_world_id: str, world_dir: str, body: Body,
@@ -325,16 +364,28 @@ def patch_nation_colour(_world_id: str, world_dir: str, body: Body,
     ``#rrggbb`` (``null`` clears it). An instant edit: it is a lore edit
     (world/nations.set_colour) that the realm maps read the next time they
     are drawn; nothing is simulated and no revision is taken, so edits
-    waiting for a rebuild stay valid.
+    waiting for a rebuild stay valid. Like every lore save it names the
+    lore ``revision`` it read; a stale one answers 409 with the nation's
+    colour as it now stands, so the panel can tell a colour changed in
+    another window from an edit elsewhere in the lore.
     """
-    from world.nations import set_colour
+    from world.lore_override import get_lore_overrides, lore_overrides_revision
+    from world.nations import colour_key, set_colour
 
     try:
         value = int(body.get("value"))
     except (TypeError, ValueError):
         return JsonResponse({"error": "Choose a nation by its number"}, 400)
     try:
-        return JsonResponse(set_colour(world_dir, value, body.get("colour")))
+        own = ((get_lore_overrides(world_dir).get("realms") or {})
+               .get(colour_key(world_dir, value)) or {})
+        own = own.get("colour") if isinstance(own, dict) else None
+        refused = _stale_lore(world_dir, body, {
+            "author_colour": str(own).lower() if own else None})
+        if refused is not None:
+            return refused
+        result = set_colour(world_dir, value, body.get("colour"))
+        return JsonResponse({**result, "revision": lore_overrides_revision(world_dir)})
     except UnreadableProjectFile as exc:
         return unreadable_project_file(exc)
     except KeyError as exc:

@@ -499,12 +499,33 @@
       if (!row || !id) return;
       const before = row.author_colour || null;
       try {
-        const response = await transport.fetch(`/api/worlds/${encodeURIComponent(id)}/nation-colour`, {
-          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ value: row.value, colour }),
-        });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'The colour could not be saved.');
+        // A colour is a lore edit, so it names the lore revision the list was
+        // read at. A colour another window gave this nation meanwhile is not
+        // painted over; an edit elsewhere in the lore is no reason to refuse,
+        // so the colour is sent again with the newer revision.
+        let revision = ui.data?.lore_revision;
+        let data = null;
+        for (let tries = 0; tries < 3 && !data; tries += 1) {
+          const response = await transport.fetch(`/api/worlds/${encodeURIComponent(id)}/nation-colour`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ value: row.value, colour, revision }),
+          });
+          const answer = await response.json();
+          if (response.status === 409 && answer.conflict) {
+            if ((answer.conflict.author_colour || null) !== before) {
+              setStatus(`${row.name}'s colour was changed in another window. The list shows it now; choose again to replace it.`);
+              announce('failed', 'Nation colour', `${row.name}'s colour was changed in another window.`);
+              load({ force: true });
+              return;
+            }
+            revision = answer.conflict.revision;
+            continue;
+          }
+          if (!response.ok) throw new Error(answer.error || 'The colour could not be saved.');
+          data = answer;
+        }
+        if (!data) throw new Error('The lore kept changing in another window. Try the colour again.');
+        if (ui.data) ui.data.lore_revision = data.revision;
         if (remember) ui.undo.push({ value: row.value, colour: before, name: row.name });
         row.colour = data.colour;
         row.author_colour = data.author_colour;
@@ -530,20 +551,27 @@
 
     /* ---- adding a nation (the realm roster) ---------------------------- */
 
+    /* The roster is saved whole, naming the revision it was read at. When
+       another window saved it first the server answers 409 with its roster,
+       and this one change (one nation added or let go) is made to that. */
     async function saveRoster(mutate) {
       const id = worldId();
       const current = await transport.fetch(`/api/worlds/${encodeURIComponent(id)}/nation-brief`);
-      const data = await current.json();
-      if (!current.ok) throw new Error(data.error || 'The realm roster could not be read.');
-      const roster = { ...(data.brief || {}), realms: [...((data.brief || {}).realms || [])] };
-      mutate(roster);
-      const response = await transport.fetch(`/api/worlds/${encodeURIComponent(id)}/nation-brief`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ brief: roster }),
-      });
-      const saved = await response.json();
-      if (!response.ok) throw new Error(saved.error || 'The nation could not be saved.');
-      return saved;
+      let held = await current.json();
+      if (!current.ok) throw new Error(held.error || 'The realm roster could not be read.');
+      for (let tries = 0; tries < 3; tries += 1) {
+        const roster = { ...(held.brief || {}), realms: [...((held.brief || {}).realms || [])] };
+        mutate(roster);
+        const response = await transport.fetch(`/api/worlds/${encodeURIComponent(id)}/nation-brief`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ brief: roster, revision: held.revision }),
+        });
+        const saved = await response.json();
+        if (response.status === 409 && saved.conflict) { held = saved.conflict; continue; }
+        if (!response.ok) throw new Error(saved.error || 'The nation could not be saved.');
+        return saved;
+      }
+      throw new Error('The realm roster kept changing in another window. Try again.');
     }
 
     function startAdd() {

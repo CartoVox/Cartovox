@@ -429,11 +429,16 @@ def get_maps(world_id: str, world_dir: str, _query: Query,
 
 def get_lore_overrides(_world_id: str, world_dir: str, _query: Query,
                        _params: Mapping[str, str]) -> JsonResponse:
-    from world.lore_override import get_lore_overrides
+    from world.lore_override import get_lore_overrides, lore_overrides_revision
     from world.manifest import UnreadableProjectFile
 
+    # The revision travels with the copy: every save of it must name it. It
+    # is read first, so a save landing in between makes it older than the
+    # copy (the next save is answered 409 and merged), never newer.
     try:
-        return JsonResponse({"overrides": get_lore_overrides(world_dir)})
+        revision = lore_overrides_revision(world_dir)
+        return JsonResponse({"overrides": get_lore_overrides(world_dir),
+                             "revision": revision})
     except UnreadableProjectFile as exc:
         return unreadable_project_file(exc)
 
@@ -555,10 +560,15 @@ def get_nations(_world_id: str, world_dir: str, _query: Query,
                 _params: Mapping[str, str]) -> JsonResponse:
     """Every nation of the world, for the Nations panel (world/nations.py),
     with what a rebuild of the peoples costs it."""
+    from world.lore_override import lore_overrides_revision
     from world.nations import nation_rows
     from world.stage_checkpoint import peoples_price
     try:
+        # Read before the colours, so it is never newer than them: a colour
+        # save names it (lore_overrides.json holds the colours).
+        revision = lore_overrides_revision(world_dir)
         listing = nation_rows(world_dir)
+        listing["lore_revision"] = revision
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
@@ -588,15 +598,18 @@ def get_nations_field(_world_id: str, world_dir: str, _query: Query,
 def get_nation_brief(_world_id: str, world_dir: str, _query: Query,
                      _params: Mapping[str, str]) -> JsonResponse:
     from world.names import family_catalog, installed_tongues
-    from world.nation_brief import IDENTITIES, load_roster
+    from world.nation_brief import IDENTITIES, load_roster, roster_revision
     from world.tongues import specs_from_world_dir
 
     report = read_json(
         os.path.join(world_dir, "nation_brief_report.json"), None)
     with installed_tongues(specs_from_world_dir(world_dir)):
         families = family_catalog()
+    # Read before the roster, so it is never newer than the copy it names.
+    revision = roster_revision(world_dir)
     return JsonResponse({
         "brief": load_roster(world_dir),
+        "revision": revision,
         "report": report,
         "identities": [
             {"id": key, **{

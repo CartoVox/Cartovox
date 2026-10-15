@@ -254,8 +254,10 @@ def test_world_actions_validate_the_world_and_keep_error_contracts(tmp_path):
     assert response.body["written"] == "climate_review.json"
     assert (world / "climate_review.json").is_file()
 
+    from world.nation_brief import roster_revision
     with patch("world.nation_brief.save_roster", return_value={"realms": []}):
-        response = _world_action(tmp_path, "nation-brief", {"realms": []})
+        response = _world_action(tmp_path, "nation-brief", {
+            "brief": {"realms": []}, "revision": roster_revision(str(world))})
     assert response.body["saved"] is True
 
     with patch("world.manager.migrate_legacy_world", return_value=None):

@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function cellInspectorModule() {
     'use strict';
+    const Helpers = typeof module !== 'undefined' && module.exports
+      ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -389,14 +391,6 @@
         const status = doc.getElementById?.('cell-why-here-status');
         if (status) status.textContent = 'Saving to the Compendium…';
         try {
-          const endpoint = `/api/worlds/${encodeURIComponent(worldId)}/lore_overrides`;
-          const currentResponse = await fetchRequest(endpoint);
-          const current = await currentResponse.json();
-          if (!currentResponse.ok) {
-            throw new Error(current.error || 'could not read the Compendium layer');
-          }
-          const overrides = current.overrides || {};
-          overrides.notes = overrides.notes || {};
           const note = action === 'accept'
             ? '> Evidence status: accepted as a working explanation.\n\n'
               + target.provenance_markdown
@@ -406,16 +400,11 @@
                 + target.provenance_markdown
               : `# Canon decision — ${target.subject}\n\n${authorText.trim()}\n\n`
                 + target.provenance_markdown;
-          overrides.notes[target.canon_slug] = note;
-          const saveResponse = await fetchRequest(endpoint, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ overrides }),
+          // One note, so it is filed again on whatever another window saved.
+          const saved = await Helpers.updateLoreOverrides({ fetch: fetchRequest }, worldId, overrides => {
+            overrides.notes = { ...(overrides.notes || {}), [target.canon_slug]: note };
+            return overrides;
           });
-          const saved = await saveResponse.json();
-          if (!saveResponse.ok) {
-            throw new Error(saved.error || 'could not save the evidence');
-          }
           authorDrafts.delete(draftKey);
           if (state.activeWorldId !== worldId) return;
           context.onLoreChanged?.(saved);

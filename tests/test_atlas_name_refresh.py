@@ -5,6 +5,7 @@ from unittest.mock import patch
 from atlas_helpers import stamp_atlas
 from professionalization_world import build_professionalization_world
 from studio_routes.world_mutations import patch_lore_overrides, patch_names_batch
+from world.lore_override import lore_overrides_revision
 from studio_routes.world_map_reads import get_plates
 from world import atlas
 from world.atlas_job_runners import AtlasVariantsSpec, run_atlas_variants
@@ -55,7 +56,8 @@ def test_world_and_language_renames_redraw_saved_ink_without_simulation(tmp_path
     original = (root / 'plates/00-world.png').read_bytes()
     before = get_plates('world_professionalization', world, {}, {}).body
     edited = patch_lore_overrides('world_professionalization', world,
-        {'overrides': {'renames': {'world': 'The Renamed World'}}}, {})
+        {'overrides': {'renames': {'world': 'The Renamed World'}},
+         'revision': lore_overrides_revision(world)}, {})
     assert edited.status == 200
     batch = patch_names_batch('world_professionalization', world,
         {'selections': [{'entity_id': 'cities:C1', 'selected': 'Newhaven'}]}, {})
@@ -84,7 +86,8 @@ def test_world_and_language_renames_redraw_saved_ink_without_simulation(tmp_path
     # because the persistent rename still differs from the generated base.
     patch_lore_overrides('world_professionalization', world,
         {'overrides': {'renames': {'world': 'The Renamed World', 'cities': {'C1': 'Newhaven'}},
-                       'notes': {'note': 'An ordinary prose edit'}}}, {})
+                       'notes': {'note': 'An ordinary prose edit'}},
+         'revision': lore_overrides_revision(world)}, {})
     assert not read_json(str(root / 'world.json'))['health']['maps_stale']
 
 
@@ -107,7 +110,8 @@ def test_failed_redraw_keeps_stale_state_and_previous_plate(tmp_path):
     stamp_atlas(world)
     original = (root / 'plates/00-world.png').read_bytes()
     patch_lore_overrides('world_professionalization', world,
-        {'overrides': {'renames': {'world': 'New World'}}}, {})
+        {'overrides': {'renames': {'world': 'New World'}},
+         'revision': lore_overrides_revision(world)}, {})
     class Failed(Handle):
         def fail(self, exc, *args, **kwargs):
             self.error = str(exc)

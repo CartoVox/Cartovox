@@ -141,7 +141,12 @@
       label.append(caption, jump); commands.append(label);
       const history = body.querySelector('.le-history');
       if (history) commands.append(history);
-      head.append(titleRow, commands); body.prepend(head);
+      head.append(titleRow, commands);
+      // A save refused because the lore changed elsewhere is said where it
+      // stays in view, whichever section the author is in.
+      const conflict = body.querySelector('#le-conflict');
+      if (conflict) head.append(conflict);
+      body.prepend(head);
       const sections = [
         ['World', 'World name', 'le-world-name'],
         ['World', 'Rename a place or people', 'le-rename-kind'],

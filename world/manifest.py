@@ -364,6 +364,21 @@ def _file_digest(path: str) -> str:
     return digest.hexdigest()
 
 
+def content_revision(path: str) -> str:
+    """The revision of a document editors save whole: its bytes' hash.
+
+    An editor sends back the revision it read and the route refuses a save
+    made from an older one. A hash rather than a counter, so every writer
+    (the route, a rename, a rebuild carrying author data, a vault sync)
+    moves it without having to remember to. A missing file has the
+    revision of no bytes.
+    """
+    try:
+        return _file_digest(path)[:16]
+    except FileNotFoundError:
+        return hashlib.sha256(b"").hexdigest()[:16]
+
+
 def record_revision(world_dir: str, *, kind: str, label: str = "",
                     resolved_config: Any = None,
                     extra: Optional[Dict[str, Any]] = None,

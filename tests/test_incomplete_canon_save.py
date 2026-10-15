@@ -9,7 +9,7 @@ import pytest
 
 from studio_routes.world_mutations import INCOMPLETE_HEADER, patch_lore_overrides
 from tests.professionalization_world import build_professionalization_world
-from world.lore_override import get_lore_overrides, reapply_to_world
+from world.lore_override import get_lore_overrides, lore_overrides_revision, reapply_to_world
 
 
 @pytest.fixture
@@ -29,7 +29,8 @@ def test_a_failed_stage_is_reported_and_the_canon_is_kept(world, monkeypatch):
     overrides = get_lore_overrides(world)
     overrides.setdefault("trade", {})["currency_system"] = "stamped river bronze"
 
-    response = patch_lore_overrides("w1", world, {"overrides": overrides}, {})
+    response = patch_lore_overrides("w1", world, {
+        "overrides": overrides, "revision": lore_overrides_revision(world)}, {})
 
     assert response.status == 200
     assert response.headers == {INCOMPLETE_HEADER: "1"}
@@ -38,7 +39,8 @@ def test_a_failed_stage_is_reported_and_the_canon_is_kept(world, monkeypatch):
 
 
 def test_a_clean_save_carries_no_flag(world):
-    response = patch_lore_overrides("w1", world, {"overrides": get_lore_overrides(world)}, {})
+    response = patch_lore_overrides("w1", world, {
+        "overrides": get_lore_overrides(world), "revision": lore_overrides_revision(world)}, {})
     assert response.status == 200
     assert not response.headers
     assert "incomplete" not in response.body

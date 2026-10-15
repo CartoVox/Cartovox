@@ -98,7 +98,7 @@
           requestTextInput: actions.requestTextInput,
           announce: actions.announceInteraction,
           onLoreChanged: saved => {
-            state.loreOverrides = saved.overrides || state.loreOverrides;
+            window.AtlasHelpers.adoptLoreOverrides(state, state.activeWorldId, saved);
             if (state.activeWorldData && saved.lore) {
               state.activeWorldData.lore = saved.lore;
             }

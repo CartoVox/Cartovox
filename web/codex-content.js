@@ -1149,38 +1149,34 @@ async function restoreReleasedEntry(index) {
   if (!place) return null;
   const key = row.bucket === 'cities' ? `cities:${place}` : place;
   const worldId = state.activeWorldId;
-  const endpoint = `/api/worlds/${encodeURIComponent(worldId)}/lore_overrides`;
   try {
     await trackWork(async () => {
-      const read = await request(endpoint);
-      const held = await read.json();
-      if (!read.ok) throw new Error(held.error || 'the canon edits could not be read');
-      const overrides = held.overrides || {};
-      let candidate;
-      if (row.section === 'markets.town_specialties') {
-        const markets = { ...(overrides.markets || {}) };
-        const towns = { ...(markets.town_specialties || {}) };
-        const existing = towns[place];
-        if (existing && JSON.stringify(existing) !== JSON.stringify(row.entry)) {
-          const replace = await requestConfirmation({title: 'Replace this town specialty?',
-            description: `${world.summary?.names?.cities?.[place] || place} already has the authored specialty ${existing.name || ''}.`,
-            confirmLabel: 'Replace specialty'});
-          if (!replace) return;
+      // The entry is filed on the overrides as saved now, and again on what
+      // another window saved if it saved first; asked again only if that
+      // town has since been given a different specialty.
+      const accepted = new Set();
+      const result = await Helpers.updateLoreOverrides({ fetch: request }, worldId, async overrides => {
+        if (row.section === 'markets.town_specialties') {
+          const markets = { ...(overrides.markets || {}) };
+          const towns = { ...(markets.town_specialties || {}) };
+          const existing = towns[place];
+          const shown = JSON.stringify(existing);
+          if (existing && shown !== JSON.stringify(row.entry) && !accepted.has(shown)) {
+            const replace = await requestConfirmation({title: 'Replace this town specialty?',
+              description: `${world.summary?.names?.cities?.[place] || place} already has the authored specialty ${existing.name || ''}.`,
+              confirmLabel: 'Replace specialty'});
+            if (!replace) return null;
+            accepted.add(shown);
+          }
+          towns[place] = {...row.entry};
+          return {...overrides, markets: {...markets, town_specialties: towns}};
         }
-        towns[place] = {...row.entry};
-        candidate = {...overrides, markets: {...markets, town_specialties: towns}};
-      } else {
         const section = { ...(overrides[row.section] || {}) };
         section[key] = { ...(section[key] || {}), ...row.entry };
-        candidate = { ...overrides, [row.section]: section };
-      }
-      const response = await request(endpoint, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ overrides: candidate }),
+        return { ...overrides, [row.section]: section };
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'the notes were not saved');
-      if (state.activeWorldId === worldId) state.loreOverrides = result.overrides || overrides;
+      if (!result) return;
+      Helpers.adoptLoreOverrides(state, worldId, result);
       await refreshWorldData();
     }, { region: namingRegion(),
          notice: { title: `Still giving your notes to ${world?.summary?.names?.[row.bucket]?.[place] || place}`,

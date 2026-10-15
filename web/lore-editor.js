@@ -47,10 +47,13 @@
       history.redo = [];
       renderHistory();
     }
-    function remember(label, saved) {
+    /* `before` is the document the save replaced: what Undo puts back. It is
+       the server's, so an edit saved meanwhile elsewhere is not in it twice. */
+    function remember(label, saved, before = null) {
       if (history.world !== state.activeWorldId) return;
-      if (JSON.stringify(history.saved) !== JSON.stringify(saved)) {
-        history.undo.push({ overrides: history.saved, label });
+      const previous = before || history.saved;
+      if (!Helpers.sameJson(previous, saved)) {
+        history.undo.push({ overrides: clone(previous), label });
         if (history.undo.length > HISTORY_LIMIT) history.undo.shift();
         history.redo = [];
       }
@@ -89,13 +92,19 @@ function emptyOverrides() {
 }
 
 async function loadLoreOverrides() {
-  if (!state.activeWorldId) { state.loreOverrides = emptyOverrides(); populateLoreEditor(); return; }
+  showConflict(null);
+  if (!state.activeWorldId) {
+    state.loreOverrides = emptyOverrides(); state.loreSaved = null; populateLoreEditor(); return;
+  }
+  const worldId = state.activeWorldId;
   const status = document.getElementById('lore-editor-status');
   try {
-    const res = await request(`/api/worlds/${state.activeWorldId}/lore_overrides`);
+    const res = await request(`/api/worlds/${worldId}/lore_overrides`);
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'The canon edits could not be read');
-    state.loreOverrides = data.overrides || emptyOverrides();
+    // The copy and the revision its saves must name, together.
+    if (!Helpers.adoptLoreOverrides(state, worldId,
+      { overrides: data.overrides || emptyOverrides(), revision: data.revision })) return;
     resetHistory();
     if (status && status.dataset.unreadable) {
       status.textContent = ''; status.style.color = ''; delete status.dataset.unreadable;
@@ -104,6 +113,7 @@ async function loadLoreOverrides() {
     // An empty form over a file the server refused to read looks exactly
     // like erased edits. Say what happened; the server refuses saves too.
     state.loreOverrides = emptyOverrides();
+    state.loreSaved = null;
     if (status) {
       status.textContent = 'error: ' + e.message;
       status.style.color = 'var(--danger)';
@@ -311,6 +321,20 @@ async function toggleGeneratedLore() {
   }
 }
 
+async function pullLore(worldId) {
+  const res = await request(`/api/worlds/${worldId}/lore_overrides`);
+  const data = await res.json();
+  const held = state.loreSaved;
+  if (!res.ok || state.activeWorldId !== worldId || held?.world !== worldId) return;
+  const conflicts = [];
+  const working = Helpers.mergeEdits(clone(held.overrides), clone(state.loreOverrides || {}),
+    clone(data.overrides || {}), conflicts);
+  // An unsaved edit on the same entry is left as it is; its save says so.
+  if (conflicts.length) return;
+  Helpers.adoptLoreOverrides(state, worldId, data);
+  state.loreOverrides = working;
+}
+
 async function refreshWorldData() {
   const worldId = state.activeWorldId;
   const previousNames = state.activeWorldData?.summary?.names;
@@ -318,6 +342,14 @@ async function refreshWorldData() {
   const world = await res.json();
   if (!res.ok) throw new Error(world.error || 'The saved world could not be read');
   if (state.activeWorldId !== worldId) return;
+  // A name lock, a nation's colour or a sync saved lore through its own
+  // route: take that copy now, with any unsaved edit on top, so the next
+  // canon edit is made from it rather than answered 409.
+  if (world.lore_revision && state.loreSaved?.world === worldId
+      && world.lore_revision !== state.loreSaved.revision) {
+    await pullLore(worldId);
+    if (state.activeWorldId !== worldId) return;
+  }
   state.activeWorldData = world;
   elements.activeWorldTitle.textContent = world.name;
   updateActiveWorldBadge(world);
@@ -341,23 +373,47 @@ async function refreshWorldData() {
   }
 }
 
-/* `control` is the button that asked; it shows the save working until the
-   world has reapplied the edit, which on a large world takes a while. */
-async function saveLoreOverrides(label = 'the last canon edit', { record = true, control = null } = {}) {
+/* A save made from an older copy than the one on disk -- another window, or
+   a panel that saved since -- is answered 409. The edit is then rebuilt on
+   the saved document (Helpers.rebaseLore) and saved again; when both changed
+   the same entry, nothing is saved and the author is told, with a way to
+   load the latest. Their edit stays in the editor. */
+function showConflict(message) {
+  const box = document.getElementById?.('le-conflict');
+  const text = document.getElementById?.('le-conflict-text');
+  if (text) text.textContent = message || '';
+  box?.classList?.toggle('hidden', !message);
+}
+
+async function reloadLatest() {
+  const status = document.getElementById('lore-editor-status');
+  await loadLoreOverrides();
+  await refreshWorldData();
+  if (status && !status.dataset.unreadable) {
+    status.textContent = 'reloaded the latest lore'; status.style.color = '';
+  }
+}
+
+/* Save the working copy: the server's answer, or null when it was not saved
+   (the status says why). `control` is the button that asked; it shows the
+   save working until the world has reapplied the edit, which on a large
+   world takes a while. `saved(result)` records it in the history before
+   the world is redrawn, so Undo names it as soon as the save is done. */
+async function persist(control, saved = () => {}) {
+  const worldId = state.activeWorldId;
   const status = document.getElementById('lore-editor-status');
   if (status) { status.textContent = 'Saving…'; status.style.color = ''; }
   const resumeDrawing = context.pauseMapDrawing?.();
+  const held = state.loreSaved?.world === worldId ? state.loreSaved : null;
+  const mine = clone(state.loreOverrides || emptyOverrides());
   try {
+    let result = null;
     await trackWork(async () => {
-      const res = await request(`/api/worlds/${state.activeWorldId}/lore_overrides`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ overrides: state.loreOverrides })
-      });
-      const result = await res.json();
-      if (!res.ok) throw new Error(result.error || 'The canon edit could not be saved');
-      if (record) remember(label, result.overrides || state.loreOverrides);
-      else history.saved = clone(result.overrides || state.loreOverrides);
+      result = await Helpers.saveLoreOverrides({ fetch: request }, worldId, held?.revision, mine,
+        Helpers.rebaseLore(held?.overrides || {}, mine), held?.overrides);
+      Helpers.adoptLoreOverrides(state, worldId, result);
+      saved(result);
+      showConflict(null);
       await refreshWorldData();
     }, {
       control, working: 'Saving…',
@@ -365,20 +421,35 @@ async function saveLoreOverrides(label = 'the last canon edit', { record = true,
                 detail: 'The lore is being reapplied to the world; the map and Compendium refresh when it finishes.' },
     });
     if (status) {
-      status.textContent = 'saved & reapplied';
+      status.textContent = result.merged ? 'saved & reapplied, with the changes made elsewhere kept'
+        : 'saved & reapplied';
       status.style.color = 'var(--ok)';
       schedule(() => { status.textContent = 'survives regeneration'; status.style.color = ''; }, 2500);
     }
-    return true;
+    return result;
   } catch (e) {
+    const conflict = e instanceof Helpers.LoreConflict;
+    if (conflict) {
+      showConflict(e.message);
+      announceInteraction('failed', 'The canon edit was not saved', e.message);
+    }
     if (status) {
-      status.textContent = 'error: ' + e.message;
+      status.textContent = conflict ? 'not saved: changed elsewhere' : 'error: ' + e.message;
       status.style.color = 'var(--danger)';
     }
-    return false;
+    return null;
   } finally {
     resumeDrawing?.();
   }
+}
+
+/* Every canon edit saves the whole document through here, with the label
+   its Undo will name. */
+async function saveLoreOverrides(label = 'the last canon edit', { record = true, control = null } = {}) {
+  return Boolean(await persist(control, result => {
+    if (record) remember(label, result.overrides || state.loreOverrides, result.replaced);
+    else history.saved = clone(result.overrides || state.loreOverrides);
+  }));
 }
 
 /* A note is a durable operation, not a click on another editor's button.
@@ -398,18 +469,16 @@ async function saveNote(slug, text) {
   let finishSave;
   pendingNoteSave = new Promise(resolve => { finishSave = resolve; });
   try {
-    const overrides = JSON.parse(JSON.stringify(state.loreOverrides || emptyOverrides()));
-    overrides.notes = { ...(overrides.notes || {}), [slug]: text };
-    const res = await request(`/api/worlds/${worldId}/lore_overrides`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ overrides }),
-    });
-    const result = await res.json();
-    if (!res.ok) throw new Error(result.error || 'The answer could not be saved.');
+    // A note is one entry, so a save another window made first is no
+    // conflict: the note goes on top of what is saved now.
+    const held = state.loreSaved?.world === worldId ? state.loreSaved : null;
+    const withNote = doc => ({ ...doc, notes: { ...(doc.notes || {}), [slug]: text } });
+    const overrides = withNote(clone(held ? held.overrides : (state.loreOverrides || emptyOverrides())));
+    const result = await Helpers.saveLoreOverrides({ fetch: request }, worldId, held?.revision, overrides,
+      withNote, held?.overrides);
     if (state.activeWorldId === worldId) {
-      state.loreOverrides = result.overrides || overrides;
-      remember(`the note “${slug}”`, state.loreOverrides);
+      if (!Helpers.adoptLoreOverrides(state, worldId, result)) state.loreOverrides = overrides;
+      remember(`the note “${slug}”`, state.loreOverrides, result.replaced);
       if (state.activeWorldData && result.lore) state.activeWorldData.lore = result.lore;
       populateLoreEditor();
     }
@@ -449,17 +518,22 @@ async function stepHistory(direction) {
   const to = direction === 'undo' ? history.redo : history.undo;
   if (!from.length || history.world !== state.activeWorldId) return false;
   const entry = from.pop();
-  const current = { overrides: clone(history.saved), label: entry.label };
-  state.loreOverrides = clone(entry.overrides);
-  const ok = await saveLoreOverrides(entry.label, {
-    record: false, control: document.getElementById?.(direction === 'undo' ? 'le-undo' : 'le-redo') });
-  if (!ok) {
+  // Undo takes back this editor's edit, not what another panel or window
+  // saved since: the step is rebuilt on the latest saved copy.
+  const latest = state.loreSaved?.world === state.activeWorldId ? state.loreSaved.overrides : history.saved;
+  const conflicts = [];
+  state.loreOverrides = Helpers.mergeEdits(clone(history.saved), clone(entry.overrides), clone(latest), conflicts);
+  if (conflicts.length) showConflict(new Helpers.LoreConflict(conflicts, latest).message);
+  const result = conflicts.length ? null : await persist(
+    document.getElementById?.(direction === 'undo' ? 'le-undo' : 'le-redo'),
+    saved => { history.saved = clone(saved.overrides || state.loreOverrides); });
+  if (!result) {
     from.push(entry);
-    state.loreOverrides = clone(current.overrides);
+    state.loreOverrides = clone(latest);
     renderHistory();
     return false;
   }
-  to.push(current);
+  to.push({ overrides: clone(result.replaced || latest), label: entry.label });
   renderHistory();
   await context.refreshLoreMap?.();
   const status = document.getElementById('lore-editor-status');
@@ -477,6 +551,7 @@ function setupLoreEditor() {
   listen(el('le-generated-lore-toggle'), 'click', toggleGeneratedLore);
   listen(el('le-undo'), 'click', () => { stepHistory('undo'); });
   listen(el('le-redo'), 'click', () => { stepHistory('redo'); });
+  listen(el('le-reload-latest'), 'click', () => { reloadLatest(); });
 
   listen(el('le-suggest-world-name'), 'click', () => {
     const world = state.activeWorldId;

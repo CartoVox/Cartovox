@@ -58,7 +58,8 @@
           throw new Error('This question is no longer available. Refresh reports.');
         }
         state.activeWorldData = world;
-        state.loreOverrides = world.lore_overrides || services.loreEditorDomain.emptyOverrides();
+        // The editors' copy comes with the revision its saves must name.
+        await services.loreEditorDomain.load(); sameWorld(worldId);
         state.codexSearchQuery = '';
         const search = document.getElementById('codex-search');
         if (search) search.value = '';

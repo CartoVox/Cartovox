@@ -5357,6 +5357,12 @@
                   <button id="le-undo" type="button" class="btn btn-ghost btn-sm" disabled>Undo canon edit</button>
                   <button id="le-redo" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="Redo">Redo</button>
                 </div>
+                <!-- A save the lore on disk had moved on from, and that could
+                     not be put on top of it (lore-editor.js showConflict). -->
+                <div class="le-conflict hidden" id="le-conflict" role="alert">
+                  <p id="le-conflict-text"></p>
+                  <button id="le-reload-latest" type="button" class="btn btn-ghost btn-sm" data-i18n="Reload the latest lore">Reload the latest lore</button>
+                </div>
 
                 <div class="le-group" id="le-generated-lore">
                   <label>Suggested lore</label>

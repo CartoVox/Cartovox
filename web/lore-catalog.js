@@ -20,6 +20,8 @@
   if (root) root.AtlasLoreCatalog = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function loreCatalogModule() {
   'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   /* The categories, in the order the page lists them. Mirrors
      CATEGORY_LABELS in world/lore_scope.py; the keys are the import review's
@@ -310,20 +312,12 @@
       return rows;
     }
 
-    async function readOverrides(world) {
-      const response = await request(`/api/worlds/${encodeURIComponent(world)}/lore_overrides`);
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Your canon could not be read.');
-      return data.overrides || {};
-    }
-
-    async function writeOverrides(world, overrides) {
-      const response = await request(`/api/worlds/${encodeURIComponent(world)}/lore_overrides`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ overrides }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Your canon could not be saved.');
-      return data;
+    /* Read the overrides, file one note in them and save; when another
+       window saved first the note is filed again on what it saved. */
+    async function updateOverrides(world, change) {
+      const saved = await Helpers.updateLoreOverrides({ fetch: request }, world, change);
+      Helpers.adoptLoreOverrides(state, world, saved);
+      return saved;
     }
 
     function track(task, control, working) {
@@ -361,9 +355,7 @@
           context.importChanged?.();
         } else {
           const world = state.activeWorldId;
-          const held = await readOverrides(world);
-          const saved = await writeOverrides(world, withNote(held, row.slug, { category, scope }));
-          state.loreOverrides = saved.overrides;
+          await updateOverrides(world, held => withNote(held, row.slug, { category, scope }));
           await context.refreshWorldData?.();
         }
         editing = '';
@@ -377,12 +369,12 @@
       if (!title) { message = 'Give the new entry a title first.'; render(); return null; }
       return run(async () => {
         const world = state.activeWorldId;
-        const held = await readOverrides(world);
-        const slug = slugFor(title, held.notes || {});
         const text = `# ${title}\n\n${String(draft.text || '').trim()}\n`;
-        const saved = await writeOverrides(world, withNote(held, slug, {
-          text, category: draft.category, scope: draft.scope }));
-        state.loreOverrides = saved.overrides;
+        let slug = '';
+        await updateOverrides(world, held => {
+          slug = slugFor(title, held.notes || {});
+          return withNote(held, slug, { text, category: draft.category, scope: draft.scope });
+        });
         composing = null;
         highlight = `lore:note:${slug}`;
         reveal = true;

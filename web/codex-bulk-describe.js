@@ -138,8 +138,9 @@
     /* Where a field's words came from is said in the shared provenance
        vocabulary (shared-helpers.js), the words every Compendium page and
        the Manuscript's world reference use. */
-    const Words = (typeof module !== 'undefined' && module.exports
-      ? require('./shared-helpers.js') : globalThis.AtlasHelpers).PROVENANCE;
+    const Helpers = typeof module !== 'undefined' && module.exports
+      ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+    const Words = Helpers.PROVENANCE;
     const STATUS_LABELS = Object.freeze({
       unset: 'blank', generated: Words.suggested,
       generated_suggestion: Words.suggested, measured: Words.measured,
@@ -655,33 +656,19 @@
       /* One save, folded into what the server already holds. The route takes
          the whole overrides document, so sending only what this sheet knows
          about would erase every rename and note beside it -- read first,
-         merge, then write. */
+         merge, then write; and merge again onto what another window saved,
+         if it saved first. */
       async function apply() {
         if (busy || !edits.size || !state.activeWorldId) return false;
         const worldId = state.activeWorldId;
-        const endpoint = `/api/worlds/${encodeURIComponent(worldId)}/lore_overrides`;
         const count = edits.size;
+        const changes = plan(edits);
         busy = true;
         syncBar();
         try {
-          const read = await request(endpoint);
-          const held = await read.json();
-          if (!read.ok) {
-            throw new Error(held.error || 'the canon edits could not be read');
-          }
-          const overrides = merge(held.overrides || {}, plan(edits));
-          const response = await request(endpoint, {
-            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ overrides }),
-          });
-          const result = await response.json();
-          if (!response.ok) {
-            throw new Error(result.error || 'the descriptions were not saved');
-          }
-          if (state.activeWorldId === worldId) {
-            state.loreOverrides = result.overrides || overrides;
-            edits.clear();
-          }
+          const result = await Helpers.updateLoreOverrides({ fetch: request }, worldId,
+            held => merge(held, changes));
+          if (Helpers.adoptLoreOverrides(state, worldId, result)) edits.clear();
           await context.refreshWorldData?.();
           announce('completed',
                    `${count} description${count === 1 ? '' : 's'} applied`,

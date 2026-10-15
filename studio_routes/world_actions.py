@@ -409,15 +409,30 @@ def post_nation_brief_check(_world_id: str, world_dir: str, body: Body,
 def post_nation_brief(_world_id: str, world_dir: str, body: Body,
                       _context: Context) -> JsonResponse:
     from world.names import installed_tongues
-    from world.nation_brief import save_roster
+    from world.nation_brief import load_roster, roster_revision, save_roster
     from world.tongues import specs_from_world_dir
 
+    # The roster is saved whole, so a save made from an older read of it
+    # would drop a nation added in another window: it names the revision it
+    # read, and a stale one is answered 409 with the roster as it stands.
+    revision = body.get("revision")
+    held = roster_revision(world_dir)
+    if not isinstance(revision, str) or not revision:
+        return JsonResponse({"error": "This save did not say which saved roster it "
+                                      "changes. Reload the nations and try again."}, 400)
+    if revision != held:
+        return JsonResponse({
+            "error": "The realm roster changed in another window since this one read it.",
+            "conflict": {"brief": load_roster(world_dir), "revision": held}}, 409)
+    if not isinstance(body.get("brief"), dict):
+        return JsonResponse({"error": "Send the whole roster as brief"}, 400)
     try:
         with installed_tongues(specs_from_world_dir(world_dir)):
-            saved = save_roster(world_dir, body.get("brief") or body)
+            saved = save_roster(world_dir, body["brief"])
     except (OSError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     return JsonResponse({"brief": saved, "saved": True,
+                         "revision": roster_revision(world_dir),
                          "note": "Re-simulate this world to place "
                                  "the realms it describes."})
 

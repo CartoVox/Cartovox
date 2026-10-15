@@ -4690,6 +4690,13 @@ input[type=range]::-moz-range-thumb {
   cursor: pointer;
   padding: var(--space-1) 0;
 }
+/* A canon save that the lore on disk had moved on from, and that could not
+   be put on top of it (lore-editor.js showConflict). */
+.le-conflict {
+  display: grid; justify-items: start; gap: var(--space-2); padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--danger); border-radius: var(--r); background: var(--bg-panel);
+}
+.le-conflict p { margin: 0; color: var(--ink); font-size: var(--text-sm); }
 /* A row of actions wraps rather than pushing its last one out of the panel. */
 .le-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .le-row input { flex: 1 1 8rem; min-width: 0; }

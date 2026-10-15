@@ -30,6 +30,9 @@
       mapDetailFailedUrl: null,
       activeWorldData: null,
       loreOverrides: null,
+      // The overrides as last read or saved, with the revision the next save
+      // names ({world, revision, overrides}; AtlasHelpers.adoptLoreOverrides).
+      loreSaved: null,
       candidateWorlds: [],
       // Step 2's nearby coast/relief choices, and the parent card's identity.
       candidateVariations: [],

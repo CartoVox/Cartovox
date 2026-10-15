@@ -5983,20 +5983,26 @@ class MapEditor {
     const app = editorAppBridge();
     const current = await this.request(`/api/worlds/${encodeURIComponent(worldId)}/nation-brief`);
     if (!this.isCurrent(lifecycle)) return;
-    const data = await current.json();
+    let held = await current.json();
     if (!this.isCurrent(lifecycle)) return;
-    if (!current.ok) throw new Error(data.error || 'the realm roster could not be read');
-    const roster = { ...(data.brief || {}), realms: [...((data.brief || {}).realms || [])] };
-    mutate(roster);
-    const response = await this.request(`/api/worlds/${encodeURIComponent(worldId)}/nation-brief`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ brief: roster }),
-    });
-    if (!this.isCurrent(lifecycle)) return;
-    const saved = await response.json();
-    if (!this.isCurrent(lifecycle)) return;
-    if (!response.ok) throw new Error(saved.error || 'the realm could not be saved');
-    return saved;
+    if (!current.ok) throw new Error(held.error || 'the realm roster could not be read');
+    // Saved whole, naming the revision it was read at; when another window
+    // saved the roster first, this one realm is put into that roster instead.
+    for (let tries = 0; tries < 3; tries += 1) {
+      const roster = { ...(held.brief || {}), realms: [...((held.brief || {}).realms || [])] };
+      mutate(roster);
+      const response = await this.request(`/api/worlds/${encodeURIComponent(worldId)}/nation-brief`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brief: roster, revision: held.revision }),
+      });
+      if (!this.isCurrent(lifecycle)) return;
+      const saved = await response.json();
+      if (!this.isCurrent(lifecycle)) return;
+      if (response.status === 409 && saved.conflict) { held = saved.conflict; continue; }
+      if (!response.ok) throw new Error(saved.error || 'the realm could not be saved');
+      return saved;
+    }
+    throw new Error('the realm roster kept changing in another window; try again');
   }
 
   async saveDrawnRealm(realm) {

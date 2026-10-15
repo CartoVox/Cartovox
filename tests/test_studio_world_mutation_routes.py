@@ -131,8 +131,10 @@ def test_batch_names_persist_canon_revision_and_search_invalidation(tmp_path):
 
 
 def test_lore_and_metadata_mutations_preserve_side_effects(tmp_path):
+    from world.lore_override import lore_overrides_revision
     world = _world(tmp_path)
     overrides = {"renames": {"realms": {"r1": "New Realm"}}}
+    read = lore_overrides_revision(str(world))
     with (
         patch("world.lore_override.save_lore_overrides") as save,
         patch("world.lore_override.reapply_to_world",
@@ -141,13 +143,17 @@ def test_lore_and_metadata_mutations_preserve_side_effects(tmp_path):
         patch("world.manager.invalidate_search_index") as invalidate,
     ):
         response = _dispatch(
-            tmp_path, "lore_overrides", {"overrides": overrides})
+            tmp_path, "lore_overrides", {"overrides": overrides, "revision": read})
     save.assert_called_once_with(str(world), overrides)
     reapply.assert_called_once_with(str(world), incomplete=[])
     revision.assert_called_once()
     # The cache beside the world that changed, not the module default.
     invalidate.assert_called_once_with(str(tmp_path))
-    assert response.body == {"overrides": overrides, "lore": {"realms": []}}
+    # The document as saved (the save itself is mocked here, so nothing
+    # was), with the revision the next save names.
+    assert response.body["lore"] == {"realms": []}
+    assert response.body["revision"] == read
+    assert set(response.body) == {"overrides", "revision", "lore"}
 
     with patch(
             "world.manager.update_world",

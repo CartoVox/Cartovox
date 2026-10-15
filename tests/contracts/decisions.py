@@ -37,6 +37,16 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# Delta V9 lore revision: GET lore_overrides answers the overrides' revision
+# (a hash of the saved file) and GET nations and GET nation-brief answer the
+# revision their saves name. PATCH lore_overrides, PATCH nation-colour and
+# POST nation-brief now require the revision they read: a stale one is
+# answered 409 with the current document and nothing is written, a missing
+# one 400. No route is added, renamed or removed; the lore PATCH moved into
+# web/shared-helpers.js, which every lore editor saves through. The Lore
+# editor gains #le-reload-latest inside #le-conflict, shown only after a save
+# that could not be put on top of a newer one; it takes the editor's home.
+
 # Delta V9 hex map pins: #hexcrawl-pins and #hexcrawl-pin-names join the
 # existing illustrated-hex-map toggles inside #hexcrawl-illustrated in the
 # hexcrawl setup, so they take that dialog's home. The existing

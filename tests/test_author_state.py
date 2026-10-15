@@ -384,9 +384,13 @@ class SideEffectProtectionTests(unittest.TestCase):
         self.assertGreaterEqual(setup.count("saveLoreOverrides("), 7)
         self.assertIn("await saveNote(slug, text)", setup)
         save = function_block(LORE_EDITOR, "saveLoreOverrides")
-        self.assertIn("method: 'PATCH'", save)
-        self.assertIn("body: JSON.stringify({ overrides: state.loreOverrides })",
-                      save)
+        self.assertIn("await persist(control, result => {", save)
+        persist = function_block(LORE_EDITOR, "persist")
+        # The whole working copy, naming the revision it was read at; the
+        # PATCH is the shared lore save (shared-helpers.js).
+        self.assertIn("const mine = clone(state.loreOverrides || emptyOverrides());", persist)
+        self.assertIn("Helpers.saveLoreOverrides({ fetch: request }, worldId, held?.revision, mine,",
+                      persist)
 
     def test_reload_slots_are_per_owner_not_one_overwriting_bucket(self):
         for prefix in (

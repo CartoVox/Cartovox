@@ -995,6 +995,14 @@ def load_roster(world_dir: str) -> Dict[str, Any]:
     return roster
 
 
+def roster_revision(world_dir: str) -> str:
+    """The revision a saved world's roster was read at. The Nations panel and
+    the map editor save the whole roster, so a save names the revision it
+    read and the route refuses one made from an older copy."""
+    from .manifest import content_revision
+    return content_revision(os.path.join(world_dir, ROSTER_FILE))
+
+
 def save_roster(world_dir: str, document: Any) -> Dict[str, Any]:
     from .manifest import atomic_write_json
     validate_governments(document)

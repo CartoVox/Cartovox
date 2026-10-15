@@ -150,3 +150,107 @@ def test_modules_do_not_grow_their_own_copies_again():
         if "Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });" in source:
             copies.append((path.name, "confirmThen"))
     assert copies == []
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_lore_edits_merge_on_what_another_window_saved_and_conflict_only_on_the_same_entry():
+    result = _run("""
+      const base = {markets: {currency: {name: 'salt'}, town_specialties: {t1: {name: 'Rope'}}},
+                    realms: {realm_1: {motto: 'Old'}}, timeline: {append: [{event: 'a'}]},
+                    notes: {gone: 'x', kept: 'y'}};
+      const mine = JSON.parse(JSON.stringify(base));
+      mine.realms.realm_1.motto = 'Mine';
+      mine.timeline.append.push({event: 'mine'});
+      delete mine.notes.gone;
+      const theirs = JSON.parse(JSON.stringify(base));
+      theirs.markets.currency = {name: 'crown'};
+      theirs.markets.town_specialties.t2 = {name: 'Salt fish'};
+      theirs.timeline.append.push({event: 'theirs'});
+      const clean = [];
+      const merged = helpers.mergeEdits(base, mine, theirs, clean);
+      const sameField = JSON.parse(JSON.stringify(theirs));
+      sameField.realms.realm_1.motto = 'Theirs';
+      const clash = [];
+      const kept = helpers.mergeEdits(base, mine, sameField, clash);
+      const same = helpers.sameJson({a: 1, b: [1, {c: 2}]}, {b: [1, {c: 2}], a: 1});
+      return {merged, clean, clash, kept: kept.realms.realm_1.motto, same,
+              message: new helpers.LoreConflict(clash, sameField).message};
+    """)
+    merged = result["merged"]
+    # Their currency and new town specialty, my motto, both appended events,
+    # and the note I deleted is gone.
+    assert merged["markets"]["currency"] == {"name": "crown"}
+    assert merged["markets"]["town_specialties"] == {"t1": {"name": "Rope"}, "t2": {"name": "Salt fish"}}
+    assert merged["realms"]["realm_1"]["motto"] == "Mine"
+    assert [row["event"] for row in merged["timeline"]["append"]] == ["a", "theirs", "mine"]
+    assert merged["notes"] == {"kept": "y"}
+    assert result["clean"] == []
+    assert result["clash"] == [["realms", "realm_1", "motto"]]
+    assert result["kept"] == "Theirs"
+    assert result["same"] is True
+    assert result["message"].startswith(
+        "Not saved: another window or editor has changed the same realms since this one")
+    assert "Your edit is kept here" in result["message"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_stale_lore_save_is_rebuilt_on_the_saved_document_and_sent_again():
+    result = _run("""
+      const disk = {revision: 'r2', overrides: {notes: {}, markets: {currency: {name: 'crown'}}}};
+      const sent = [];
+      const fetch = async (url, options = {}) => {
+        if (!options.method) return {ok: true, status: 200, json: async () => disk};
+        const body = JSON.parse(options.body);
+        sent.push(body);
+        if (body.revision !== disk.revision) return {ok: false, status: 409, json: async () => ({
+          error: 'changed', conflict: {overrides: disk.overrides, revision: disk.revision}})};
+        disk.overrides = body.overrides; disk.revision = 'r3';
+        return {ok: true, status: 200, json: async () => ({overrides: disk.overrides, revision: 'r3'})};
+      };
+      const base = {notes: {}, markets: {currency: {name: 'salt'}}};
+      const mine = {notes: {plan: 'Dusk'}, markets: {currency: {name: 'salt'}}};
+      const saved = await helpers.saveLoreOverrides({fetch}, 'w1', 'r1', mine,
+        helpers.rebaseLore(base, mine), base);
+      // The same entry changed on both sides: nothing is sent again.
+      disk.revision = 'r4';
+      disk.overrides = {notes: {plan: 'Dawn'}, markets: {currency: {name: 'crown'}}};
+      const before = sent.length;
+      const noon = {...saved.overrides, notes: {plan: 'Noon'}};
+      let conflict = null;
+      try {
+        await helpers.saveLoreOverrides({fetch}, 'w1', 'r3', noon,
+          helpers.rebaseLore(saved.overrides, noon), saved.overrides);
+      } catch (error) { conflict = {name: error.name, message: error.message}; }
+      const afterConflict = sent.length - before;
+      // A change made as a function of the document is simply made again.
+      const reader = async (url, options = {}) => options.method ? fetch(url, options)
+        : {ok: true, json: async () => ({revision: 'r3', overrides: disk.overrides})};
+      const updated = await helpers.updateLoreOverrides({fetch: reader}, 'w1',
+        doc => { doc.notes = {...doc.notes, extra: 'x'}; return doc; });
+      let refused = null;
+      try {
+        await helpers.saveLoreOverrides({fetch: async () => ({ok: false, status: 409,
+          json: async () => ({error: 'The lore file could not be read', reason: 'unreadable_file'})})},
+          'w1', 'r1', {}, () => ({}));
+      } catch (error) { refused = error.message; }
+      return {saved, sentFirst: sent.slice(0, before), afterConflict, conflict, updated, refused};
+    """)
+    first, second = result["sentFirst"]
+    assert first["revision"] == "r1" and second["revision"] == "r2"
+    # My note on top of their currency.
+    assert second["overrides"] == {"notes": {"plan": "Dusk"}, "markets": {"currency": {"name": "crown"}}}
+    assert result["saved"]["merged"] is True and result["saved"]["revision"] == "r3"
+    # What the save replaced is theirs, which is what its Undo puts back.
+    assert result["saved"]["replaced"] == {"notes": {}, "markets": {"currency": {"name": "crown"}}}
+    assert result["afterConflict"] == 1
+    assert result["conflict"]["name"] == "LoreConflict"
+    assert "has changed the same notes" in result["conflict"]["message"]
+    assert result["updated"]["overrides"]["notes"] == {"plan": "Dawn", "extra": "x"}
+    assert result["refused"] == "The lore file could not be read"
+
+
+def test_the_lore_save_stays_visible_to_endpoint_governance():
+    from world.endpoint_contract import extract_frontend_actions
+    sources = {action["id"]: action["sources"] for action in extract_frontend_actions()}
+    assert any(source.startswith("web/shared-helpers.js:")
+               for source in sources["PATCH /api/worlds/{world_id}/lore_overrides"])

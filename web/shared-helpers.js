@@ -84,6 +84,138 @@
     return url;
   }
 
+  /* The author's lore overrides are one document that a dozen editors save
+     whole: the Lore editor and the panels that save through it, the lore
+     catalogue, the describe sheets, the evidence notes. Each save names the
+     revision it read, and the server answers 409 with the current document
+     and revision when another window or editor saved first; nothing is
+     written. The helpers below put the author's own change back on top of
+     that document and save again, and give up with a plain message when
+     both changed the same entry. */
+  function sameJson(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+    if (Array.isArray(a) !== Array.isArray(b)) return false;
+    if (Array.isArray(a)) return a.length === b.length && a.every((value, i) => sameJson(value, b[i]));
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length
+      && keys.every(key => Object.prototype.hasOwnProperty.call(b, key) && sameJson(a[key], b[key]));
+  }
+
+  const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+  /* Three-way merge of plain JSON: what this editor read (`base`), what it
+     wants (`mine`) and what was saved since (`theirs`). Entries only one side
+     changed take that side; records merge entry by entry; lists both sides
+     only appended to (timeline events, story hooks) keep both. The paths both
+     sides changed differently go to `conflicts`, and keep `theirs`. */
+  function mergeEdits(base, mine, theirs, conflicts = [], path = []) {
+    if (sameJson(mine, base)) return theirs;
+    if (sameJson(theirs, base) || sameJson(mine, theirs)) return mine;
+    if (isRecord(mine) && isRecord(theirs)) {
+      const from = isRecord(base) ? base : {};
+      const out = {};
+      for (const key of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
+        const value = mergeEdits(from[key], mine[key], theirs[key], conflicts, [...path, key]);
+        if (value !== undefined) out[key] = value;
+      }
+      return out;
+    }
+    if (Array.isArray(base) && Array.isArray(mine) && Array.isArray(theirs)
+        && sameJson(mine.slice(0, base.length), base) && sameJson(theirs.slice(0, base.length), base)) {
+      return [...theirs, ...mine.slice(base.length)];
+    }
+    conflicts.push(path);
+    return theirs;
+  }
+
+  /* What a part of the overrides is called on the page, for the message. */
+  const LORE_SECTIONS = Object.freeze({
+    renames: 'names', realms: 'realms', cultures: 'cultures', religions: 'faiths',
+    trade: 'trade', places_of_power: 'places of power', settlements: 'settlements',
+    presentation: 'political detail', timeline: 'timeline', story_hooks: 'story hooks',
+    notes: 'notes', note_meta: 'notes', diplomacy: 'relations between realms',
+    provinces: 'provinces', regiments: 'armies', markets: 'markets and currency',
+    lineages: 'lineages',
+  });
+
+  class LoreConflict extends Error {
+    constructor(conflicts, current) {
+      const parts = [...new Set(conflicts.map(path => LORE_SECTIONS[path[0]] || 'lore'))];
+      super(`Not saved: another window or editor has changed the same ${parts.join(', ')} `
+        + 'since this one last read the lore. Your edit is kept here; reload the latest '
+        + 'lore to see the other change, then make yours again.');
+      this.name = 'LoreConflict';
+      this.conflicts = conflicts;
+      this.current = current;
+    }
+  }
+
+  /* Merge for the editors that hold a working copy: rebuild `mine` on top of
+     what is saved now, or throw LoreConflict. */
+  function rebaseLore(base, mine) {
+    return current => {
+      const conflicts = [];
+      const merged = mergeEdits(cloneJson(base), cloneJson(mine), current, conflicts);
+      if (conflicts.length) throw new LoreConflict(conflicts, current);
+      return merged;
+    };
+  }
+
+  /* Save the whole overrides document made from `revision`, through the
+     module's own `transport.fetch`. On a 409 the author's change is rebuilt
+     on the saved document by `rebase(current)` (null leaves it unsaved) and
+     tried again with that revision. The answer is the server's, plus
+     `replaced` (the document this save replaced, which is what an Undo of it
+     puts back) and `merged` (another save was there first). */
+  async function saveLoreOverrides(transport, worldId, revision, overrides, rebase, base = null) {
+    // The plain alias keeps this call visible to world/endpoint_contract.py.
+    const request = transport.fetch;
+    let attempt = { revision, overrides, replaced: base, merged: false };
+    for (let tries = 0; tries < 4; tries += 1) {
+      const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/lore_overrides`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ overrides: attempt.overrides, revision: attempt.revision }),
+      });
+      const result = await response.json();
+      if (response.ok) return { ...result, replaced: attempt.replaced, merged: attempt.merged };
+      if (response.status !== 409 || !result.conflict) {
+        throw new Error(result.error || 'The canon edit could not be saved');
+      }
+      const current = result.conflict.overrides || {};
+      const next = await rebase(cloneJson(current));
+      if (next == null) return null;
+      attempt = { revision: result.conflict.revision, overrides: next, replaced: current, merged: true };
+    }
+    throw new Error('Not saved: the lore kept changing in another window while this was saving. Try again.');
+  }
+
+  /* Read the overrides, apply one change to them and save, putting the change
+     back on top whenever another save lands first. `change(overrides)` edits
+     or returns the document, or returns null to save nothing. */
+  async function updateLoreOverrides(transport, worldId, change) {
+    const request = transport.fetch;
+    const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/lore_overrides`);
+    const held = await response.json();
+    if (!response.ok) throw new Error(held.error || 'The canon edits could not be read');
+    const apply = async current => {
+      const result = await change(current);
+      return result === undefined ? current : result;
+    };
+    const first = await apply(cloneJson(held.overrides || {}));
+    if (first == null) return null;
+    return saveLoreOverrides(transport, worldId, held.revision, first, apply, held.overrides || {});
+  }
+
+  /* Hold a saved answer as the copy the editors work on, with the revision
+     their next save names. Another world's answer changes nothing. */
+  function adoptLoreOverrides(target, worldId, answer) {
+    if (!target || !answer?.overrides || target.activeWorldId !== worldId) return false;
+    target.loreOverrides = cloneJson(answer.overrides);
+    target.loreSaved = { world: worldId, revision: answer.revision, overrides: cloneJson(answer.overrides) };
+    return true;
+  }
+
   /* One vocabulary for where a fact came from, wherever the Compendium or
      the Manuscript's world reference shows it: what the simulation measured
      (or worked out from what it measured), what CartoVox suggested, and
@@ -108,5 +240,12 @@
     cloneJson,
     safeFilename,
     saveBlob,
+    sameJson,
+    mergeEdits,
+    rebaseLore,
+    LoreConflict,
+    saveLoreOverrides,
+    updateLoreOverrides,
+    adoptLoreOverrides,
   };
 }));

@@ -420,7 +420,10 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
     world["plates"] = (sorted(f for f in os.listdir(plates_dir) if f.endswith(".png"))
                        if os.path.isdir(plates_dir) else [])
     try:
-        from .lore_override import get_lore_overrides
+        from .lore_override import get_lore_overrides, lore_overrides_revision
+        # The editors compare it with their copy's, so a rename or a colour
+        # saved through its own route reaches them before their next save.
+        world["lore_revision"] = lore_overrides_revision(world_dir)
         overrides = get_lore_overrides(world_dir)
         has_edits = bool(
             overrides.get("renames") or overrides.get("realms") or

@@ -1120,6 +1120,7 @@
     "id:le-realm-ruler": "input",
     "id:le-realm-select": "select",
     "id:le-redo": "button",
+    "id:le-reload-latest": "button",
     "id:le-rename-kind": "select",
     "id:le-rename-new": "input",
     "id:le-rename-target": "select",

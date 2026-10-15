@@ -57,10 +57,10 @@ def test_lore_editor_lifecycle_is_idempotent_and_disposes_owned_listeners():
     assert result["same"] is True
     assert result["lifecycle"] is True
     # Ten edit controls, two naming suggestions, note insertion, the generated-lore switch,
-    # plus Undo, Redo, and the recorded events' era selector.
+    # plus Undo, Redo, Reload the latest lore, and the recorded events' era selector.
     # Realms & settlements is a line and a way to the world dashboard here,
     # filled and listened to by realms-control.js, so it adds none.
-    assert len(result["added"]) == 17
+    assert len(result["added"]) == 18
     assert result["removed"] == [
         ["remove", row[1], row[2]] for row in reversed(result["added"])
     ]
@@ -104,8 +104,12 @@ def test_lore_editor_owns_durable_override_routes_and_all_save_paths():
     # the label its Undo will name.
     assert source.count("saveLoreOverrides(") >= 9
     assert "/lore_overrides" in source
-    assert "method: 'PATCH'" in source
-    assert "body: JSON.stringify({ overrides: state.loreOverrides })" in source
+    # The PATCH itself is the shared one every lore save goes through
+    # (shared-helpers.js), naming the revision the copy was read at.
+    assert "Helpers.saveLoreOverrides({ fetch: request }, worldId, held?.revision, mine," in source
+    helpers = (WEB / "shared-helpers.js").read_text(encoding="utf-8")
+    assert "method: 'PATCH'" in helpers
+    assert "body: JSON.stringify({ overrides: attempt.overrides, revision: attempt.revision })" in helpers
     assert "/handbooks/zip" in source
 
 
@@ -331,3 +335,120 @@ def test_canon_edits_undo_and_redo_through_the_same_whole_document_save():
     assert result["saves"] == 6, "two edits, undo, redo, two undos: each a whole-document save"
     assert result["final"] == {"undo": [], "redo": ["renaming realm_1 to The Amber March",
                                                     "renaming realm_2 to The Salt Coast"][::-1]}
+
+
+# A server that keeps one overrides document and its revision, and answers a
+# save made from an older revision the way the route does.
+LORE_SERVER = """
+  const disk = {revision: 1, overrides: {renames: {}, markets: {edits: {}}}};
+  const writes = [], refused = [];
+  const elements = new Map();
+  const node = id => {
+    if (!elements.has(id)) elements.set(id, {id, textContent: '', style: {}, dataset: {},
+      hidden: new Set(['le-conflict']).has(id),
+      classList: {toggle(name, on) { if (name === 'hidden') node(id).hidden = on; }}});
+    return elements.get(id);
+  };
+  const document = {getElementById: id => id === 'lore-editor-body' ? null : node(id)};
+  const copy = value => JSON.parse(JSON.stringify(value));
+  const fetch = async (url, options = {}) => {
+    if (url.endsWith('/lore_overrides') && !options.method)
+      return {ok: true, status: 200, json: async () => ({overrides: copy(disk.overrides), revision: `r${disk.revision}`})};
+    if (options.method === 'PATCH') {
+      const body = JSON.parse(options.body);
+      if (body.revision !== `r${disk.revision}`) return refused.push(body.revision) && {ok: false, status: 409, json: async () => ({
+        error: 'The lore changed in another window or editor since this one read it.',
+        conflict: {overrides: copy(disk.overrides), revision: `r${disk.revision}`}})};
+      writes.push(body.overrides);
+      disk.overrides = copy(body.overrides); disk.revision += 1;
+      return {ok: true, status: 200, json: async () => ({overrides: copy(disk.overrides), revision: `r${disk.revision}`})};
+    }
+    return {ok: true, json: async () => ({name: 'W', lore: null, lore_revision: `r${disk.revision}`})};
+  };
+  // Another window or panel saving straight to the server.
+  const elsewhere = change => { change(disk.overrides); disk.revision += 1; };
+  const state = {activeWorldId: 'w1'};
+  const editor = lore.create({document, state, fetch, elements: {activeWorldTitle: {}},
+    setTimeout: () => {}});
+"""
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_stale_canon_edit_keeps_what_another_window_saved_or_says_why_it_cannot():
+    result = _run(LORE_SERVER + """
+      return (async () => {
+        await editor.load();
+        // The market editor in another window keeps a currency meanwhile.
+        elsewhere(doc => { doc.markets.currency = {name: 'crown', per_index: 2}; });
+        const merged = await editor.rename('realms', 'realm_1', 'The Amber March');
+        const afterMerge = {disk: copy(disk.overrides), status: node('lore-editor-status').textContent,
+                            held: copy(state.loreOverrides)};
+        // Then that window renames the same realm: the same entry on both sides.
+        elsewhere(doc => { doc.renames.realms.realm_1 = 'The Salt March'; });
+        const before = writes.length;
+        const clash = await editor.rename('realms', 'realm_1', 'The Amber Reach');
+        return {merged, afterMerge, clash, written: writes.length - before,
+                disk: copy(disk.overrides), mine: state.loreOverrides.renames.realms.realm_1,
+                shown: !node('le-conflict').hidden, message: node('le-conflict-text').textContent,
+                status: node('lore-editor-status').textContent};
+      })();
+    """)
+    assert result["merged"] is True
+    # Both edits survive: their currency, my rename.
+    assert result["afterMerge"]["disk"]["markets"]["currency"]["name"] == "crown"
+    assert result["afterMerge"]["disk"]["renames"]["realms"] == {"realm_1": "The Amber March"}
+    assert result["afterMerge"]["held"] == result["afterMerge"]["disk"]
+    assert result["afterMerge"]["status"] == "saved & reapplied, with the changes made elsewhere kept"
+    # The same entry: nothing written, the newer name stays, the author's
+    # edit stays in the editor and the page says why.
+    assert result["clash"] is False and result["written"] == 0
+    assert result["disk"]["renames"]["realms"]["realm_1"] == "The Salt March"
+    assert result["mine"] == "The Amber Reach"
+    assert result["shown"] is True
+    assert result["message"].startswith("Not saved: another window or editor has changed the same names")
+    assert result["status"] == "not saved: changed elsewhere"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_undo_takes_back_this_editors_edit_and_keeps_what_was_saved_since():
+    result = _run(LORE_SERVER + """
+      return (async () => {
+        await editor.load();
+        await editor.rename('realms', 'realm_1', 'The Amber March');
+        // The describe sheet (or another window) saves a note afterwards.
+        elsewhere(doc => { doc.notes = {kept: 'Written elsewhere'}; });
+        const undone = await editor.undo();
+        const afterUndo = copy(disk.overrides);
+        const redone = await editor.redo();
+        return {undone, afterUndo, redone, disk: copy(disk.overrides)};
+      })();
+    """)
+    assert result["undone"] is True
+    assert result["afterUndo"]["renames"].get("realms", {}) == {}
+    assert result["afterUndo"]["notes"] == {"kept": "Written elsewhere"}
+    assert result["redone"] is True
+    assert result["disk"]["renames"]["realms"] == {"realm_1": "The Amber March"}
+    assert result["disk"]["notes"] == {"kept": "Written elsewhere"}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_rename_saved_through_its_own_route_reaches_the_editor_before_its_next_save():
+    """A name lock (PATCH names) writes the overrides itself and then refreshes
+    the world; the editor takes that copy then, so its next save is made from
+    it instead of being answered 409."""
+    result = _run(LORE_SERVER + """
+      return (async () => {
+        await editor.load();
+        state.loreOverrides.notes = {draft: 'Unsaved, kept'};
+        elsewhere(doc => { doc.renames.cities = {C1: 'Westhaven'}; });
+        await editor.refreshWorldData();
+        const held = copy(state.loreOverrides);
+        await editor.rename('realms', 'realm_1', 'The Amber March');
+        return {held, refused, disk: copy(disk.overrides)};
+      })();
+    """)
+    assert result["held"]["renames"]["cities"] == {"C1": "Westhaven"}
+    assert result["held"]["notes"] == {"draft": "Unsaved, kept"}
+    assert result["refused"] == []
+    assert result["disk"]["renames"] == {"cities": {"C1": "Westhaven"},
+                                         "realms": {"realm_1": "The Amber March"}}

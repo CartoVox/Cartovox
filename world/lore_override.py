@@ -26,7 +26,8 @@ from typing import Any, Dict, List, Optional
 from .lore_status import (FIELD_STATUS_KEY, ensure_lore_field_status,
                           field_status, mark_author_fields)
 from .manifest import (
-    UnreadableProjectFile, preserve_unreadable_json, atomic_write_json, read_json,
+    UnreadableProjectFile, content_revision, preserve_unreadable_json,
+    atomic_write_json, read_json,
 )
 
 
@@ -128,6 +129,13 @@ def get_lore_overrides(world_dir: str) -> Dict[str, Any]:
     merged["provinces"] = {**(province_settings if isinstance(province_settings, dict) else {}),
                            **settings_for(world_dir, data.get("provinces"))}
     return merged
+
+
+def lore_overrides_revision(world_dir: str) -> str:
+    """The revision an editor read the overrides at. Many editors hold a
+    copy of this one document; a save names the revision it was made from
+    and the route refuses one made from an older copy."""
+    return content_revision(os.path.join(world_dir, "lore_overrides.json"))
 
 
 def save_lore_overrides(world_dir: str, data: Dict[str, Any]):
