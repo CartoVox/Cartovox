@@ -49,27 +49,40 @@ CIRCLE = [{'id': 'ring', 'lat': 0, 'lon': 0, 'radius_km': 1500, 'shape': 'circle
 # Nothing moves unless a fill is asked for
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize('cells,whole', [
-    (WHOLE, True),
-    ([180.0, 60.0, 200.0, 80.0], False),
-    ([0.0, 0.0, 360.0, 30.0], True),
+#: The divisions layer exactly as the renderer drew it before fills existed.
+#: Recorded from the parent revision of the change that added them, by rendering
+#: these same three windows with the pre-fill `world/cartography.py`. A
+#: deliberate change to the unstyled sheet must update these on purpose.
+PRE_FILL_DIGESTS = {
+    'whole-world': 'bb031cbe715f144013ab46b4158c472da6cbc2e8c948d4788ad115b1d60c04d0',
+    'regional': '11e4ab557b3f8e20c1d8b1ae8e596e67c068d53c118bb38695fd79cede2369d0',
+    'polar band': '3d00ed86b663cd1b8ac82b105257cd109412f92dca442048532439f920a7f645',
+}
+
+
+@pytest.mark.parametrize('label,cells,whole', [
+    ('whole-world', WHOLE, True),
+    ('regional', [180.0, 60.0, 200.0, 80.0], False),
+    ('polar band', [0.0, 0.0, 360.0, 30.0], True),
 ])
-def test_an_unstyled_sheet_draws_exactly_what_it_drew_before(tmp_path, cells, whole):
+def test_an_unstyled_sheet_draws_exactly_what_it_drew_before(tmp_path, label, cells, whole):
     """The fill is additive: no style, no change, byte for byte.
 
-    Hashed rather than eyeballed, because "looks the same" is what a tinted
-    interior also looks like. The digests are the pre-fill renderer's; a
-    deliberate change to the unstyled sheet must update them on purpose.
+    Compared against a digest recorded from the renderer *before* fills
+    existed, not against a second render of the same code: hashing a function
+    against itself passes however the sheet changes, which is exactly the
+    regression this is meant to catch.
     """
     routes = [{'category': 'divisions_1', 'segments': [[[0, 10], [10, 0]]]},
               {'category': 'provinces', 'segments': [[[-100, 10], [-90, 0]]]}]
     source = _source(tmp_path, CIRCLE, routes)
+    # Nothing is even composited when no division is styled.
     assert c.division_fills(
         SimpleNamespace(source=source, size=(WIDTH, WIDTH), origin=(0, 0),
                         plan={'resolution': {'width': WIDTH, 'height': WIDTH},
                               'window': {'cells': cells, 'whole_world': whole},
                               'appearance': {}}), {}) is None
-    assert _digest(_render(source, {}, cells)) == _digest(_render(source, {}, cells))
+    assert _digest(_render(source, {}, cells)) == PRE_FILL_DIGESTS[label]
 
 
 def test_a_style_free_world_never_enters_the_fill_path(tmp_path):
