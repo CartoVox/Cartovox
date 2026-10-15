@@ -16,6 +16,8 @@ SCHEMA_VERSION = 1
 #: v5 (15 October 2026): near the poles the generated detail is laid out on
 #: the ground, so polar child maps keep their parent's rivers, and a road
 #: cut at the date line is routed as one path. Elsewhere the same bytes.
+#: Also: a lake the world lets out at its outlet is let out there, so the
+#: river below it keeps its catchment (child maps with a lake outlet).
 ALGORITHM = "cartovox-regional-refinement-v5"
 
 
@@ -139,7 +141,7 @@ SHEET_WIDTH = 1800
 
 
 PARENT_FIELDS = (
-    "elevation", "land", "is_river", "lake", "drainage_km2",
+    "elevation", "land", "is_river", "lake", "lake_outlet", "drainage_km2",
     "flow_receiver_a", "flow_receiver_b", "flow_fraction_a", "flow_fraction_b",
     "discharge_mean_m3s", "discharge_peak_m3s", "hydrology_routing_elevation_m",
     "salt_pan", "temp_annual", "temp_warmest", "temp_coldest",

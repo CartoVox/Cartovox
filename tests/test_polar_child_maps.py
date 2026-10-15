@@ -201,3 +201,42 @@ def test_roads_away_from_the_date_line_are_read_as_before():
     assert places._joined_at_seam(cut) == [[[170.0, 70.0], [180.0, 70.5], [-170.0, 71.0]]]
     apart = [[[170.0, 70.0], [180.0, 70.5]], [[-180.0, 72.0], [-170.0, 71.0]]]
     assert places._joined_at_seam(apart) == apart
+
+
+def test_a_lake_lets_its_water_out_at_its_outlet(tmp_path):
+    """Glacial lakes are common near the poles. The world's flow stops at
+    standing water and the lake's water leaves again at its outlet; the
+    refinement releases it there too, so the river below keeps its
+    catchment (it used to end at the lake, and the river below ran dry)."""
+    fields = _polar_fields(78.0)
+    rivers = np.argwhere(fields["is_river"] & (fields["drainage_km2"] > 60000))
+    receiver = fields["flow_receiver_a"]
+    lake_row, lake_col = (int(value) for value in rivers[len(rivers) // 2])
+    outlet = divmod(int(receiver[lake_row, lake_col]), WIDTH)
+    assert fields["is_river"][outlet] and fields["land"][outlet]
+    lake = np.zeros_like(fields["land"])
+    lake[lake_row, lake_col] = True
+    fields["lake"] = lake
+    fields["lake_outlet"] = np.zeros_like(lake)
+    fields["lake_outlet"][outlet] = True
+    for name in ("flow_receiver_a", "flow_receiver_b"):
+        fields[name] = fields[name].copy()
+        fields[name][lake_row, lake_col] = -1
+    step = math.pi * RADIUS_KM / HEIGHT
+    area = step * 2.0 * math.pi * RADIUS_KM / WIDTH * math.cos(math.radians(90.0 - outlet[0] - 0.5))
+    released = hydrology.lake_release(fields, *outlet, area)
+    assert released == pytest.approx(float(fields["drainage_km2"][outlet]) - area, rel=1e-3)
+    # A cell whose water all arrives by its neighbours' receivers releases nothing.
+    below = divmod(int(receiver[outlet]), WIDTH)
+    assert hydrology.lake_release(fields, *below, area) < 0.05 * fields["drainage_km2"][below]
+
+    world = _save_world(tmp_path / "world_lake", fields)
+    lat, lon = 90.0 - (outlet[0] + 0.5), -180.0 + (outlet[1] + 0.5)
+    result = rr.run(str(world), _bounds(lat, lon, 250), 2)
+    window, factor = result["window"], result["factor"]
+    local_row, local_col = outlet[0] - window["row0"], (outlet[1] - window["col0"]) % WIDTH
+    block = result["drainage_km2"][local_row * factor:(local_row + 1) * factor,
+                                   local_col * factor:(local_col + 1) * factor]
+    assert block.max() >= 0.67 * fields["drainage_km2"][outlet]
+    centre = (int((local_row + 0.5) * factor), int((local_col + 0.5) * factor))
+    assert result["boundary"]["inflow_area"][centre] == pytest.approx(released, rel=0.02)

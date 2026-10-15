@@ -340,6 +340,36 @@ def _entry_cell(shape, source, target) -> Tuple[int, int]:
     return int(min(max(ty, 0), height - 1)), int(min(max(tx, 0), width - 1))
 
 
+def lake_release(fields, row: int, col: int, cell_area_km2: float) -> float:
+    """Catchment a parent cell gathers that none of its neighbours sends it, km2.
+
+    At a lake's outlet that is the lake's own catchment, which the world
+    lets out there (world/settled_water.py): what is left of the outlet's
+    catchment after its own ground and the shares its neighbours' flow
+    receivers send it. Nothing for a cell whose water all arrives by them.
+    """
+    height, width = fields["elevation"].shape
+    drainage = fields["drainage_km2"]
+    index = row * width + col
+    receiver_a = fields.get("flow_receiver_a")
+    if receiver_a is None:
+        return 0.0
+    receiver_b = fields.get("flow_receiver_b", receiver_a)
+    share_a = fields.get("flow_fraction_a")
+    share_b = fields.get("flow_fraction_b")
+    arriving = 0.0
+    for dy, dx in _OFFSETS:
+        r = row + dy
+        if not 0 <= r < height:
+            continue
+        c = (col + dx) % width
+        if int(receiver_a[r, c]) == index:
+            arriving += float(drainage[r, c]) * (1.0 if share_a is None else float(share_a[r, c]))
+        if share_b is not None and int(receiver_b[r, c]) == index:
+            arriving += float(drainage[r, c]) * float(share_b[r, c])
+    return max(0.0, float(drainage[row, col]) - arriving - cell_area_km2)
+
+
 def parent_boundary(fields, window, coarse_land, cell_area) -> Dict[str, Any]:
     """Parent rivers, outlets and inflows expressed on the fine patch.
 
@@ -353,7 +383,8 @@ def parent_boundary(fields, window, coarse_land, cell_area) -> Dict[str, Any]:
       lowest cell of every closed parent basin inside it.
     * `inflow_area` / `inflow_discharge`: the catchment and mean discharge of
       every parent cell outside the window that drains into it, injected
-      where its channel crosses the rim.
+      where its channel crosses the rim, and of every lake the world lets
+      out at an outlet in the window, injected there.
     """
     height, width = fields["elevation"].shape
     factor = window["factor"]
@@ -364,6 +395,7 @@ def parent_boundary(fields, window, coarse_land, cell_area) -> Dict[str, Any]:
         np.asarray(fields["elevation"]) > 0.0
     drainage = np.asarray(fields.get("drainage_km2", np.zeros((height, width))), dtype=float)
     discharge = np.asarray(fields.get("discharge_mean_m3s", np.zeros((height, width))), dtype=float)
+    outlets = fields.get("lake_outlet")
 
     def centre(local_row, local_col):
         return ((local_row + 0.5) * factor, (local_col + 0.5) * factor)
@@ -391,6 +423,19 @@ def parent_boundary(fields, window, coarse_land, cell_area) -> Dict[str, Any]:
             global_col = window["cols"][local_col]
             target = int(receiver[global_row, global_col])
             here = centre(local_row, local_col)
+            if outlets is not None and outlets[global_row, global_col]:
+                # A lake's outlet: the world's flow stops at standing water
+                # and the lake's water leaves again here, so the fine patch
+                # releases it here too (the lake's own cells are sinks, as
+                # the world's are).
+                release = lake_release(fields, global_row, global_col,
+                                       float(cell_area[local_row]))
+                if release > 0.0:
+                    y = int(min(max(here[0], 0), shape[0] - 1))
+                    x = int(min(max(here[1], 0), shape[1] - 1))
+                    inflow_area[y, x] += release
+                    inflow_discharge[y, x] += float(discharge[global_row, global_col]) * release \
+                        / max(float(drainage[global_row, global_col]), 1e-9)
             if target < 0:
                 # A closed parent basin: its water ends here, so the fine
                 # patch needs a sink here too (placed at the block's lowest
