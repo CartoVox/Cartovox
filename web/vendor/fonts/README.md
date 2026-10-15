@@ -125,7 +125,8 @@ contextual Noto fonts and the original TrueType/export faces are unchanged.
 The Library's italic preload targets its subset.
 
 Regenerate with `python3 scripts/subset_ui_fonts.py`, or verify without edits
-using `--check`, under the reviewed fontTools 4.62.1/Brotli environment.
+using `--check`, in the gate environment: fontTools 4.66.0 from the release lock
+and Brotli 1.2.0 from `requirements-test.txt`.
 `ui-subsets.json` records source/output hashes, coverage and sizes. The generator
 keeps hinting, relevant OpenType layout closure, all layout features, names,
 licence metadata and variable axes; all existing OFL notices ship alongside it.

@@ -16,3 +16,8 @@ playwright==1.60.0
 # Actual-device receipts and whole-application peak-memory measurements.
 # Development only; this is not a desktop runtime dependency.
 psutil==7.2.2
+
+# fontTools (version from the release lock) reads and writes WOFF2 only with
+# Brotli: scripts/subset_ui_fonts.py and its tests. The app serves the WOFF2
+# files as they are and never decodes them, so this is development only.
+brotli==1.2.0

@@ -1,5 +1,5 @@
 {
-  "fonttools": "4.62.1",
+  "fonttools": "4.66.0",
   "unicode_range": "U+0000-017F, U+0300-036F, U+2000-2BFF, U+FB00-FB06, U+FEFF",
   "full_bytes": 947120,
   "subset_bytes": 802964,

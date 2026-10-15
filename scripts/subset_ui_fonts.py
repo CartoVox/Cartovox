@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Build offline UI subsets; keep original faces for all other covered text.
 
-Run with the reviewed fontTools/Brotli versions from the release lock. No
-downloads or original-font edits are made. --check reproduces assets in memory.
+Run in the gate environment: fontTools from the release lock, Brotli from
+requirements-test.txt. No downloads or original-font edits are made. --check
+reproduces assets in memory.
 """
 from __future__ import annotations
 
