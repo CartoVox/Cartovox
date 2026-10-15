@@ -160,7 +160,11 @@ def test_inspection_does_not_create_and_failed_link_leaves_no_project(tmp_path, 
     monkeypatch.setattr('world.scene_links.choose', lambda _: (_ for _ in ()).throw(ValueError('Missing world')))
     result = dispatch_scene_route('POST', '/api/scenes/import-atlas', body=dict(archive=encoded(raw),
         scene_path=report.body['scenes'][0]['path'], link={'world_id': 'missing'}))
-    assert result.status == 400 and not scene_projects.root().exists()
+    # Creating takes the library lock, which initialises the empty namespace
+    # first; a refused link leaves nothing in it: no scene, staging or trash.
+    library = scene_projects.root()
+    assert result.status == 400
+    assert not library.exists() or not any(library.iterdir())
 
 
 def test_missing_source_cannot_be_laundered_through_backup(tmp_path, monkeypatch):
