@@ -106,3 +106,25 @@ def test_layout_preview_and_filtered_panels_remain_reachable(atlas_page, theme, 
     page.screenshot(path=str(tmp_path / 'layout-preview-search.png'))
     page.keyboard.press('Escape')
     expect(page.locator('#layout-drawer')).to_be_hidden()
+
+
+def test_campaign_open_tabletop_keeps_its_height_while_the_form_scrolls(atlas_page):
+    """The campaign form scrolls between the panel's head and Open tabletop.
+    Shrinking from its full height, it took every row down with it in
+    proportion, and Open tabletop lost a third of its height (28 to 21.5 px)
+    at 1440 x 1000 and 1280 x 720. Only the form gives way now."""
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('world', 'campaign')
+    button = page.locator('#campaign-open-tabletop')
+    expect(button).to_be_visible()
+    heights = button.evaluate("""button => {
+      const free = button.cloneNode(true);
+      free.removeAttribute('id');
+      free.style.flex = 'none';
+      button.parentElement.appendChild(free);
+      const natural = free.getBoundingClientRect().height;
+      free.remove();
+      return [button.getBoundingClientRect().height, natural];
+    }""")
+    assert abs(heights[0] - heights[1]) < 0.5, heights
