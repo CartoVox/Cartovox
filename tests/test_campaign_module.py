@@ -40,7 +40,11 @@ def test_campaign_responses_are_bound_to_requested_world_and_latest_request():
         })();
     """)
     assert result['urls'][:2] == ['/api/worlds/world_a/campaigns', '/api/worlds/world_b/campaigns']
-    assert 'earlier view' in result['oldError'] and 'earlier view' in result['overlapError']
+    assert 'earlier view' in result['oldError']
+    # Overlapping commands in one view are both saved: the earlier answer is
+    # returned (so its caller keeps, say, a fog undo step) without replacing
+    # the later answer already shown.
+    assert result['overlapError'] == {'active_id': 'older', 'campaigns': [], 'worldId': 'world_b'}
     assert result['afterWorldSwitch']['worldId'] == 'world_b' and result['afterWorldSwitch']['active_id'] == 'b'
     assert result['final']['active_id'] == 'newer' and result['final']['worldId'] == 'world_b'
 
