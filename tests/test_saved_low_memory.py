@@ -14,6 +14,8 @@ from world.manifest import atomic_write_json, ensure_manifest, load_manifest, up
 
 
 def saved_world(path, profile='low_memory', *, legacy=False):
+    """A saved world whose manifest records ``profile`` (``legacy``: only an
+    old generation revision's metadata does, as before the manifest field)."""
     path.mkdir(exist_ok=True)
     cfg = replace(CONFIG, seed=60613, width=180, height=90, out_dir=str(path))
     (path / 'world_config.json').write_text(json.dumps(asdict(cfg)))
@@ -29,13 +31,20 @@ def saved_world(path, profile='low_memory', *, legacy=False):
 
 @pytest.mark.parametrize('profile,expected', [('low_memory', 'low_memory'),
     ('standard', 'standard'), ('fast', 'standard'), (None, 'standard')])
-@pytest.mark.parametrize('legacy', [False, True])
-def test_profile_survives_newer_revisions_and_old_profiles(tmp_path, profile, expected, legacy):
-    world = saved_world(tmp_path, profile, legacy=legacy)
+def test_profile_survives_newer_revisions_and_old_profiles(tmp_path, profile, expected):
+    world = saved_world(tmp_path, profile)
     assert saved_profile(world) == expected
-    # An explicit new profile always wins over historical metadata.
     update_manifest(world, {'memory_profile': 'standard'})
     assert saved_profile(world) == 'standard'
+
+
+@pytest.mark.parametrize('profile', ['low_memory', 'standard'])
+def test_a_world_that_recorded_no_profile_is_standard(tmp_path, profile):
+    """The manifest field is the only record; an older world's revision
+    metadata is not read, so it simply uses spare memory like any other."""
+    world = saved_world(tmp_path, profile, legacy=True)
+    assert saved_profile(world) == 'standard'
+    assert saved_worker_limit(world) is None
 
 
 def test_missing_or_metadata_free_legacy_profile_stays_adaptive(tmp_path):
@@ -46,12 +55,13 @@ def test_missing_or_metadata_free_legacy_profile_stays_adaptive(tmp_path):
     assert saved_profile(str(tmp_path)) == 'standard'
 
 
-@pytest.mark.parametrize('cap,expected', [(1, 1), (None, None), (True, None),
-    (4, None), ('1', None), (0, None)])
-def test_only_explicit_serial_cap_is_read_and_used(tmp_path, cap, expected):
+@pytest.mark.parametrize('profile,expected', [('low_memory', 1), ('standard', None)])
+def test_only_a_low_memory_world_solves_one_season_at_a_time(tmp_path, profile, expected):
     from world.low_memory import saved_worker_policy
-    world = saved_world(tmp_path, 'standard')
-    update_manifest(world, {'generation_worker_limit': cap})
+    world = saved_world(tmp_path, profile)
+    # A cap an older resolution upgrade wrote is not a setting: it is ignored.
+    atomic_write_json(str(tmp_path / 'world.json'),
+                      {**load_manifest(world), 'generation_worker_limit': 1})
     assert saved_worker_limit(world) == expected
     with worker_limit(2):
         with saved_worker_policy(world):
@@ -63,7 +73,7 @@ def test_only_explicit_serial_cap_is_read_and_used(tmp_path, cap, expected):
 @pytest.mark.parametrize('outcome', ['success', 'error', 'cancel', 'commit_error'])
 def test_public_rebuild_restores_enclosing_policy_on_every_exit(tmp_path, monkeypatch, profile, expected, outcome):
     from world import override
-    world = saved_world(tmp_path, profile, legacy=True)
+    world = saved_world(tmp_path, profile)
     before_config = (tmp_path / 'world_config.json').read_bytes()
     seen = []
 
@@ -111,7 +121,7 @@ def test_low_memory_scope_does_not_change_another_threads_run():
 @pytest.mark.parametrize('profile,expected', [('low_memory', 1), ('standard', 2)])
 @pytest.mark.parametrize('entrypoint', ['climate_lab', 'quick_look'])
 def test_saved_world_comparisons_share_worker_policy_and_restore_after_failure(tmp_path, monkeypatch, profile, expected, entrypoint):
-    world = saved_world(tmp_path, profile, legacy=True)
+    world = saved_world(tmp_path, profile)
     seen = []
     if entrypoint == 'climate_lab':
         from world import climate_lab
@@ -146,14 +156,18 @@ def test_saved_world_comparisons_share_worker_policy_and_restore_after_failure(t
     assert seen == [expected]
 
 
-def test_full_upgrade_keeps_serial_preference_without_reapplying_quick_bounds(tmp_path):
+def test_full_upgrade_of_a_low_memory_world_is_standard_and_uses_spare_memory(tmp_path):
     from world.resolution_upgrade import prepare_resolution_upgrade
     source = tmp_path / 'source'
-    saved_world(source, legacy=True)
+    saved_world(source)
+    assert saved_worker_limit(str(source)) == 1
     target = tmp_path / 'target'
     cfg, _ = prepare_resolution_upgrade(str(source), str(target), 'target')
     assert saved_profile(str(target)) == 'standard'
-    assert saved_worker_limit(str(target)) == 1
+    # Nothing would ever clear a carried cap, so the finer world would solve
+    # its seasons one at a time for ever. It carries none.
+    assert saved_worker_limit(str(target)) is None
+    assert 'generation_worker_limit' not in load_manifest(str(target))
     assert cfg.width == 1440 and cfg.height == 720
     assert cfg.moisture_iterations == 260 and cfg.current_iterations == 900
     assert saved_profile(str(source)) == 'low_memory'
@@ -168,7 +182,7 @@ def test_new_generation_records_profile_before_initial_build_can_fail(tmp_path, 
     from world import manager
     directory = tmp_path / 'world'
     ensure_manifest(str(directory), seed=60613)
-    update_manifest(str(directory), {'memory_profile': 'low_memory', 'generation_worker_limit': 1})
+    update_manifest(str(directory), {'memory_profile': 'low_memory'})
     monkeypatch.setenv('CARTOVOX_DATA_DIR', str(tmp_path / 'data'))
     monkeypatch.setattr(manager, 'rebuild_index', lambda: None)
     observed = []

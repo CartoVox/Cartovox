@@ -166,7 +166,6 @@ def prepare_resolution_upgrade(source_dir: str, target_dir: str,
     cfg, _adjustments = enforce_studio_quality(
         cfg, tier=plan["target_tier"])
     source_manifest = load_manifest(source_dir) or {}
-    from .low_memory import saved_worker_limit
     seed = source_manifest.get("seed", saved.get("seed"))
     if seed is None:
         raise ValueError(
@@ -211,10 +210,9 @@ def prepare_resolution_upgrade(source_dir: str, target_dir: str,
             name=target_name, resolved_config=cfg, project_status="generating")
         update_manifest(target_dir, {
             "name": target_name,
-            # Finer detail changes the grid, not the author's preference to
-            # solve one climate season at a time. Do not reapply Quick bounds.
+            # Finer detail is no longer Low memory: do not reapply its Quick
+            # bounds or its one-season-at-a-time limit.
             "memory_profile": 'standard',
-            **({'generation_worker_limit': 1} if saved_worker_limit(source_dir) == 1 else {}),
             "tags": list(source_manifest.get("tags") or []),
             "notes": source_manifest.get("notes") or "",
         })

@@ -239,7 +239,6 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                     resolved_config=cfg, project_status="generating")
     from .creation_names import recipe_key
     update_manifest(out_dir, {"memory_profile": spec.memory_profile,
-                             "generation_worker_limit": None,
                              "creation_name_key": recipe_key(
         cfg, brief=resolved_brief, nation_brief=spec.nation_brief,
         tectonic_intent=spec.tectonic_intent, terrain_bytes=spec.terrain_bytes,
