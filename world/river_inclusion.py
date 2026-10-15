@@ -27,6 +27,7 @@ ground's own route too: into the sea, a lake, a river, or a hollow.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, replace
 from typing import Any, Dict, Iterable, List, Mapping
 
@@ -78,12 +79,63 @@ def line_cells(operation: Mapping[str, Any], width: int, height: int) -> np.ndar
     return np.asarray([row * width + column for row, column in path], dtype=np.int64)
 
 
+def replaces_course(operation: Any) -> bool:
+    """A line that replaces the old course of the river it leaves."""
+    return (is_line(operation) and isinstance(operation.get("replaces"), Mapping)
+            and isinstance(operation["replaces"].get("points"), (list, tuple)))
+
+
+def course_cells(points: Any, width: int, height: int) -> np.ndarray:
+    """Flat indices of the cells of an old course, in order.
+
+    The points are cell centres one cell apart, so each is taken as its own
+    cell: rasterising the segments between them would pick up a corner cell
+    beside every diagonal step. Two points further apart (a course read on a
+    coarser grid) are joined by the cells under the segment between them.
+    """
+    from .drawn_rivers import river_cells
+    out: List[int] = []
+    seen = set()
+    previous = None
+    for point in points or []:
+        try:
+            lon, lat = float(point[0]), float(point[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if not (math.isfinite(lon) and math.isfinite(lat)):
+            continue
+        cell = (min(height - 1, max(0, int(math.floor((90. - lat) / 180. * height)))),
+                int(math.floor((lon + 180.) / 360. * width)) % width)
+        between = []
+        if previous is not None:
+            across = abs(cell[1] - previous[0][1])
+            if abs(cell[0] - previous[0][0]) > 1 or min(across, width - across) > 1:
+                between = river_cells([previous[1], (lon, lat)], width, height)[1:-1]
+        for row, column in [*between, cell]:
+            flat = row * width + column
+            if flat not in seen:
+                seen.add(flat)
+                out.append(flat)
+        previous = (cell, (lon, lat))
+    return np.asarray(out, dtype=np.int64)
+
+
 def inclusion_mask(operations: Iterable[Mapping[str, Any]], width: int,
                    height: int) -> np.ndarray:
-    """Every line as one mask on the grid."""
+    """Every line as one mask on the grid.
+
+    An old course a line replaces is no longer routed along: another line's
+    cells on it lose their routing there, so the water the replacing line
+    takes is not led back down the old bed.
+    """
     mask = np.zeros(width * height, dtype=bool)
+    operations = list(operations)
     for operation in operations:
         mask[line_cells(operation, width, height)] = True
+    for operation in operations:
+        if replaces_course(operation):
+            old = course_cells(operation["replaces"]["points"], width, height)
+            mask[old[~np.isin(old, line_cells(operation, width, height))]] = False
     return mask.reshape(height, width)
 
 
@@ -194,7 +246,8 @@ def _field(hydrology, name: str, dtype=bool) -> np.ndarray:
     return np.asarray(value, dtype=dtype).reshape(-1)
 
 
-def report(grid, hydrology, operation: Mapping[str, Any]) -> Dict[str, Any]:
+def report(grid, hydrology, operation: Mapping[str, Any],
+           replaced: Mapping[str, Any] | None = None) -> Dict[str, Any]:
     """What became of one line, after the rivers are traced.
 
     Every cell of the line on land is accounted for: carried along the line
@@ -209,7 +262,9 @@ def report(grid, hydrology, operation: Mapping[str, Any]) -> Dict[str, Any]:
     on_land = cells[routing_land[cells]]
     if not on_land.size:
         return {**base, "status": "unmatched", "affected_cells": 0,
-                "reason": "The line does not cross land."}
+                "reason": "The line does not cross land.",
+                **({"replaced": replaced_report(grid, hydrology, replaced)}
+                   if replaced is not None else {})}
     routing = getattr(hydrology, "channel_inclusion", None)
     wet = _field(hydrology, "water") | (_field(hydrology, "shoreline_wet_fraction", float) > 0.)
     excluded = _field(hydrology, "channel_exclusion_mask")
@@ -255,4 +310,180 @@ def report(grid, hydrology, operation: Mapping[str, Any]) -> Dict[str, Any]:
         row["basins"] = path_basins(basin_id, on_land)["basins"]
     row["status"] = ("applied" if not any(counts.values()) and not row["dry_cells"]
                      else "partial" if row["routed_cells"] else "unmatched")
+    if replaced is not None:
+        row["replaced"] = replaced_report(grid, hydrology, replaced)
     return row
+
+
+#: Why part of an old course stays a river, by what still runs into it.
+#: ``line``: the river itself, where its water could not leave along the
+#: line; ``lake``: a lake that still overflows into it; ``river``: a
+#: tributary or another channel joining it.
+FED_BY = {3: "line", 2: "lake", 1: "river"}
+
+
+def _beside(mask: np.ndarray, width: int, height: int) -> np.ndarray:
+    """Flat cells of ``mask`` and its eight neighbours (longitude wraps)."""
+    grid = np.asarray(mask, dtype=bool).reshape(height, width)
+    out = grid.copy()
+    for dr in (-1, 0, 1):
+        for dc in (-1, 0, 1):
+            shifted = np.roll(grid, dc, axis=1)
+            if dr > 0:
+                out[dr:] |= shifted[:-dr]
+            elif dr < 0:
+                out[:dr] |= shifted[-dr:]
+            else:
+                out |= shifted
+    return out.reshape(-1)
+
+
+def retire_courses(hydrology, operations: Iterable[Mapping[str, Any]]):
+    """The old courses the lines replace that stop being channels.
+
+    Reads the solved, traced hydrology (lines already routed). Each line's
+    old course is its ``replaces`` cells on routing land that are neither
+    standing water nor under a line. A cell of it stays open to a channel
+    when water from another channel still reaches it: the river where the
+    line could not take it, a lake whose outflow makes a channel, or a
+    tributary draining into the course keeps every course cell below that
+    point (along the channel forest) open. The rest are returned to be
+    excluded, with any channel lying wholly beside the old bed that drained
+    into them, so no channel can end in a dry bed. Returns ``(retired mask
+    (flat), {operation index: details})``.
+    """
+    g = hydrology.g
+    size = g.w * g.h
+    land = np.asarray(getattr(hydrology, "routing_land", hydrology.land), dtype=bool).ravel()
+    water = _field(hydrology, "water") | (_field(hydrology, "shoreline_wet_fraction", float) > 0.)
+    river = _field(hydrology, "is_river")
+    routing = getattr(hydrology, "channel_inclusion", None)
+    line = (np.zeros(size, dtype=bool) if routing is None
+            else np.asarray(routing.line, dtype=bool).ravel())
+    down = np.asarray(hydrology.channel_downstream, dtype=np.int64).ravel()
+    union = np.zeros(size, dtype=bool)
+    owner = np.full(size, -1, dtype=np.int64)
+    details: Dict[int, Dict[str, Any]] = {}
+    for index, operation in enumerate(operations):
+        if not replaces_course(operation):
+            continue
+        cells = course_cells(operation["replaces"]["points"], g.w, g.h)
+        own = np.isin(cells, line_cells(operation, g.w, g.h))
+        stretch = cells[land[cells] & ~water[cells] & ~line[cells] & ~own]
+        union[stretch] = True
+        owner[stretch] = index
+        details[index] = {"cells": cells, "stretch": stretch, "side_cells": 0}
+    has_down = down >= 0
+    target = np.where(has_down, down, 0)
+    into = has_down & union[target] & ~union
+    feeders = np.flatnonzero(into & (river | (water & river[target])))
+    # Channels by what they drain into, to walk a feeder's channel upstream.
+    sources = np.flatnonzero(river & has_down)
+    sources = sources[np.argsort(down[sources], kind="stable")]
+    receivers = down[sources]
+    fed = np.zeros(size, dtype=bool)
+    side = np.zeros(size, dtype=bool)
+    kind = np.zeros(size, dtype=np.int8)
+    beside = _beside(union, g.w, g.h)
+
+    def upstream(cell):
+        low, high = np.searchsorted(receivers, [cell, cell + 1])
+        return sources[low:high]
+
+    def channel_of(feeder):
+        """The channel above a feeder, off the old course, and whether it is
+        a tributary: it comes from beyond the cells beside the old course,
+        or carries water that runs in the old course above (a river that
+        left the bed and comes back to it)."""
+        channel, seen = [int(feeder)], {int(feeder)}
+        for cell in channel:
+            if not beside[cell]:
+                return channel, True
+            for other in upstream(cell):
+                other = int(other)
+                if union[other]:
+                    if fed[other]:
+                        return channel, True
+                elif other not in seen:
+                    seen.add(other)
+                    channel.append(other)
+        return channel, False
+
+    # The river itself where it could not leave along the line, and lakes
+    # that still overflow, keep the course below them; so does a tributary.
+    # Without the river, the old valley's own water gathers anew and can
+    # start a channel right beside the old bed. That is the old course's own
+    # drainage, not a tributary: it goes dry with the course, so no channel
+    # ends in the dry bed. Which is which can depend on what else keeps the
+    # course, so feeders are settled until none changes.
+    waiting = [int(feeder) for feeder in feeders]
+    while waiting:
+        still = []
+        for feeder in waiting:
+            if not (line[feeder] or water[feeder]) and not channel_of(feeder)[1]:
+                still.append(feeder)
+                continue
+            cell = int(down[feeder])
+            # Counted where it enters; the cells below are kept all the same.
+            kind[cell] = max(kind[cell], 3 if line[feeder] else 2 if water[feeder] else 1)
+            # Down the channel, through any cells beside the bed it wanders
+            # into, to where it leaves the old course for good.
+            seen = set()
+            while cell >= 0 and (union[cell] or beside[cell]) and not line[cell] and cell not in seen:
+                seen.add(cell)
+                fed[cell] |= union[cell]
+                cell = int(down[cell])
+        if len(still) == len(waiting):
+            break
+        waiting = still
+    for feeder in waiting:
+        channel = channel_of(feeder)[0]
+        side[channel] = True
+        details[int(owner[down[feeder]])]["side_cells"] += len(channel)
+    for row in details.values():
+        stretch = row["stretch"]
+        row["fed_by"] = {name: int(np.sum(kind[stretch] == code))
+                         for code, name in FED_BY.items()}
+    return (union & ~fed) | side, details
+
+
+def replaced_report(grid, hydrology, detail: Mapping[str, Any]) -> Dict[str, Any]:
+    """What became of a replaced course, after the last trace.
+
+    ``dry_cells`` are old-course cells no channel runs in now; ``river_cells``
+    still carry one, kept by what ``fed_by`` counts. Lakes the old course
+    ran through are listed with their outflow now, so a lake the river used
+    to fill that no longer overflows is seen.
+    """
+    stretch = np.asarray(detail["stretch"], dtype=np.int64)
+    river = _field(hydrology, "is_river")
+    discharge = _field(hydrology, "discharge_mean_m3s", float)
+    dry = stretch[~river[stretch]]
+    lake_id = _field(hydrology, "lake_id", np.int64)
+    nodes = {int(node.id): node for node in getattr(hydrology, "lake_nodes", [])}
+    seconds = float((getattr(hydrology, "lake_routing", None) or {}).get("seconds_per_year")
+                    or 365.25 * 86400.)
+    lakes, seen = [], set()
+    for cell in np.asarray(detail["cells"], dtype=np.int64):
+        node = nodes.get(int(lake_id[cell]))
+        if node is None or node.id in seen:
+            continue
+        seen.add(node.id)
+        lakes.append({**_place(grid, cell), "id": int(node.id),
+                      "overflows": bool(node.hydrologically_open),
+                      "outflow_m3s": round(float(node.outflow_m3yr) / seconds, 3)})
+    rivers = int(river[stretch].sum())
+    return {
+        "status": ("unmatched" if not stretch.size
+                   else "dry" if not rivers else "kept" if not dry.size else "partial"),
+        "cells": int(stretch.size),
+        "dry_cells": int(dry.size),
+        "river_cells": rivers,
+        "fed_by": dict(detail.get("fed_by") or {}),
+        # Channels the old valley's own water started right beside the bed,
+        # dry with it.
+        "side_cells": int(detail.get("side_cells") or 0),
+        # The valley's own water still crosses the dry bed, without a channel.
+        "dry_discharge_max_m3s": round(float(discharge[dry].max()), 3) if dry.size else 0.,
+        "lakes": lakes,
+    }

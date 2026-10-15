@@ -20,10 +20,13 @@ writing nothing:
   hydrology edit report (``world_summary.json`` ``feature_edits``), with the
   one word the tool shows it by: ``river``, ``partial``, ``dry`` or ``sea``.
 
-"Replace the old course" is not offered: a river removal takes the whole
-connected river at its anchor after the lines are routed, so paired with a
-line that joins that river it would remove the line too. Moving a course
-needs a removal limited to the old cells off the line first.
+- **Moving a course** (:func:`old_course`, part of the check): when the line
+  leaves a river on the saved world and rejoins it downstream, or carries it
+  to a new mouth at the sea, the stretch of the old course in between. The
+  tool offers *Replace the old course* and draws that stretch dashed; the
+  line record then carries it as ``replaces`` and the rebuild leaves it dry
+  (world/river_inclusion.retire_courses). A river removal could not do
+  this: it takes the whole connected river, the line with it.
 """
 from __future__ import annotations
 
@@ -76,17 +79,14 @@ def _place(cell: int, width: int, height: int) -> Dict[str, float]:
             "lat": round(90.0 - (row + 0.5) * 180.0 / height, 4)}
 
 
-def _basin_names(world_dir: str, basin_id: np.ndarray) -> Dict[int, str]:
-    """The basin each named main river drains, by that river's name.
+def _river_names(world_dir: str) -> Dict[str, str]:
+    """Each named river's displayed name by its registry id (``rivers:R1``).
 
-    The largest river wins a basin it shares with a smaller one. Ranks are
-    the saved ``main_rivers`` order, which is the names' ``R1``, ``R2``...
-    (world/hydrology_export.py). Names are the registry's displayed ones
-    with any name chosen since, not the summary's: the summary is ten times
-    the size and this is read while the author waits.
+    Names are the registry's with any name chosen since, not the summary's:
+    the summary is ten times the size and this is read while the author
+    waits.
     """
     from .naming import REGISTRY_FILE, load_name_choices
-    graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
     registry = read_json(os.path.join(world_dir, REGISTRY_FILE), {}) or {}
     names = {str(record.get("id")): str(record.get("canonical") or "")
              for record in registry.get("records") or []
@@ -94,6 +94,18 @@ def _basin_names(world_dir: str, basin_id: np.ndarray) -> Dict[int, str]:
     for entity, choice in (load_name_choices(world_dir).get("entities") or {}).items():
         if str(entity).startswith("rivers:") and isinstance(choice, Mapping) and choice.get("selected"):
             names[str(entity)] = str(choice["selected"])
+    return names
+
+
+def _basin_names(world_dir: str, basin_id: np.ndarray) -> Dict[int, str]:
+    """The basin each named main river drains, by that river's name.
+
+    The largest river wins a basin it shares with a smaller one. Ranks are
+    the saved ``main_rivers`` order, which is the names' ``R1``, ``R2``...
+    (world/hydrology_export.py).
+    """
+    graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
+    names = _river_names(world_dir)
     flat = basin_id.reshape(-1)
     out: Dict[int, str] = {}
     for rank, row in enumerate(graph.get("main_rivers") or [], 1):
@@ -127,6 +139,110 @@ def _crossing_message(labels: List[str]) -> str:
             "over the divide, so part of it may stay dry.")
 
 
+def _course_steps(graph: Mapping[str, Any]) -> tuple[Dict[int, int], Dict[int, int]]:
+    """Each saved channel cell's next cell downstream, and its course rank.
+
+    Read off the saved reaches: along each reach, then on into the reach
+    below at a junction, or from a reach that ends at a lake's shore to the
+    reach its outflow enters. A cell missing from the first map is not on a
+    channel or is where one ends.
+    """
+    reaches = {int(row["id"]): row for row in graph.get("river_reaches") or []
+               if isinstance(row, Mapping) and row.get("cells")}
+    steps: Dict[int, int] = {}
+    ranks: Dict[int, int] = {}
+    for reach in reaches.values():
+        cells = [int(cell) for cell in reach["cells"]]
+        rank = int(reach.get("river_course") or 0)
+        for cell in cells:
+            if rank and not ranks.get(cell):
+                ranks[cell] = rank
+        for here, there in zip(cells, cells[1:]):
+            steps.setdefault(here, there)
+        after = reaches.get(int(reach.get("downstream_reach", -1)))
+        if after is None and "lake_outlet_reach" in reach:
+            after = reaches.get(int(reach["lake_outlet_reach"]))
+        if after is not None:
+            run = [int(cell) for cell in after["cells"]]
+            following = run[1] if len(run) > 1 and run[0] == cells[-1] else run[0]
+            if following != cells[-1]:
+                steps.setdefault(cells[-1], following)
+    return steps, ranks
+
+
+def old_course(world_dir: str, graph: Mapping[str, Any], cells: np.ndarray,
+               land: np.ndarray, discharge: np.ndarray) -> Dict[str, Any] | None:
+    """The stretch of a river on the saved world this line would replace.
+
+    A line *leaves* a river at a line cell whose next cell down the saved
+    channel is off the line. From there the old course is followed down
+    until it meets the line again (it *rejoins*) or, when the line itself
+    reaches the sea, until it reaches the sea (the line is a new mouth). Of
+    every river the line leaves, the one carrying the most water is taken.
+    None when the line leaves no river that way, or the stretch is longer
+    than a line may be.
+    """
+    height, width = land.shape
+    flat_land = land.reshape(-1)
+    flow = discharge.reshape(-1)
+    steps, ranks = _course_steps(graph)
+    order = [int(cell) for cell in cells]
+    on_line = set(order)
+    ends_at_sea = False
+    for end in (order[:1] + order[-1:]):
+        row, column = divmod(end, width)
+        for dr in (-1, 0, 1):
+            for dc in (-1, 0, 1):
+                r = row + dr
+                if 0 <= r < height and not flat_land[r * width + (column + dc) % width]:
+                    ends_at_sea = True
+    best = None
+    for cell in order:
+        nxt = steps.get(cell)
+        if nxt is None or nxt in on_line:
+            continue
+        path, seen = [], {cell}
+        while nxt is not None and nxt not in on_line and nxt not in seen and len(path) <= MAX_POINTS:
+            seen.add(nxt)
+            path.append(nxt)
+            nxt = steps.get(nxt)
+        if nxt in on_line:
+            ends = "rejoins"
+        elif path and not flat_land[path[-1]] and ends_at_sea:
+            ends = "sea"
+            path = [step for step in path if flat_land[step]]
+        else:
+            continue
+        if not path or len(path) > MAX_POINTS:
+            continue
+        if best is None or flow[cell] > best[0]:
+            best = (float(flow[cell]), cell, path, ends, nxt if ends == "rejoins" else path[-1])
+    if best is None:
+        return None
+    flow_at, leaves, path, ends, meets = best
+    rank = ranks.get(leaves) or ranks.get(path[0]) or 0
+    name = _river_names(world_dir).get(f"rivers:R{rank}", "").strip() if rank else ""
+    bare = name[4:] if name.lower().startswith("the ") else name
+    river = f"the {bare}" if bare else "the river"
+    cells_text = f"{len(path)} cell{'' if len(path) == 1 else 's'}"
+    message = (f"This line leaves {river} and rejoins it {cells_text} further down."
+               if ends == "rejoins" else
+               f"This line leaves {river} and takes it to the sea by a new mouth; "
+               f"its old lower course is {cells_text} long.")
+    return {
+        "river": name or None,
+        "label": river,
+        "ends": ends,
+        "leaves": _place(leaves, width, height),
+        "meets": _place(meets, width, height),
+        "points": [[point["lon"], point["lat"]] for point in
+                   (_place(step, width, height) for step in path)],
+        "cells": len(path),
+        "discharge_m3s": round(flow_at, 1),
+        "message": message,
+    }
+
+
 def check_line(world_dir: str, points: Any, *, keep_valley: bool = False,
                expected_revision: str | None = None) -> Dict[str, Any]:
     """The basins a line passes through on the saved world, and the divide
@@ -148,6 +264,8 @@ def check_line(world_dir: str, points: Any, *, keep_valley: bool = False,
             raise FileNotFoundError("This world has no saved drainage basins; rebuild it first")
         basin_id = np.asarray(saved["drainage_basin_id"], dtype=np.int64)
         land = np.asarray(saved["land"], dtype=bool)
+        discharge = (np.asarray(saved["discharge_mean_m3s"], dtype=float)
+                     if "discharge_mean_m3s" in saved.files else np.zeros(land.shape))
     height, width = land.shape
     cells = line_cells({"points": points}, width, height)
     on_land = cells[land.reshape(-1)[cells]] if cells.size else cells
@@ -182,6 +300,9 @@ def check_line(world_dir: str, points: Any, *, keep_valley: bool = False,
                     else "" if on_land.size
                     else "This line does not cross land, so no river can run along it."),
     }
+    course = old_course(world_dir, graph, cells, land, discharge) if on_land.size else None
+    if course is not None:
+        result["course"] = course
     if keep_valley and on_land.size:
         result["keep_operation"] = _valley_keep(world_dir, manifest, land, on_land, revision)
     return result

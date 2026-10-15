@@ -160,9 +160,11 @@ def apply_hydrology_feature_removals(
     """Apply river and standing-water exclusions, then retrace channels once.
 
     Rivers laid along a line were routed in the solve itself; each is
-    reported here, after the last trace, cell by cell.
+    reported here, after the last trace, cell by cell, with the old course
+    it replaces when it replaces one.
     """
-    from .river_inclusion import is_line, report as line_report
+    from .river_inclusion import (is_line, replaces_course, report as line_report,
+                                  retire_courses)
     reports: list[dict] = []
     lines: list[tuple[int, dict]] = []
     exclusion = np.asarray(getattr(
@@ -212,8 +214,18 @@ def apply_hydrology_feature_removals(
     if changed:
         hydrology.channel_exclusion_mask = exclusion
         hydrology.trace_rivers()
+    # A line that replaces the old course leaves that stretch dry where no
+    # other river still runs into it (world/river_inclusion.retire_courses).
+    replaced = {}
+    if any(replaces_course(operation) for _index, operation in lines):
+        retired, details = retire_courses(hydrology, [operation for _index, operation in lines])
+        replaced = {lines[position][0]: detail for position, detail in details.items()}
+        if retired.any():
+            exclusion |= retired.reshape(exclusion.shape)
+            hydrology.channel_exclusion_mask = exclusion
+            hydrology.trace_rivers()
     for index, operation in lines:
-        reports[index] = line_report(grid, hydrology, operation)
+        reports[index] = line_report(grid, hydrology, operation, replaced.get(index))
     return reports
 
 

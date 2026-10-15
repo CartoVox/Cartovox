@@ -102,6 +102,10 @@ def _mask_for_operation(world_dir: str, grid, operation: Mapping[str, Any]
                 mask[row, col] = True
         except (TypeError, ValueError, IndexError):
             pass
+        # The old course a river line replaces goes dry: its cells too.
+        from .river_inclusion import course_cells, replaces_course
+        if replaces_course(operation):
+            mask.reshape(-1)[course_cells(operation["replaces"]["points"], grid.w, grid.h)] = True
         return mask, f"drawn {str(operation['feature_type']).replace('_', ' ')}", False
     if (str(operation.get("action") or "") == "assign"
             and str(operation.get("feature_type") or "") == "realm"):

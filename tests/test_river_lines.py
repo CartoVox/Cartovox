@@ -205,3 +205,44 @@ def test_a_rebuild_review_bounds_a_line_by_the_cells_under_it(world):
     expected[6, 6:13] = True
     np.testing.assert_array_equal(mask, expected)
     assert evidence == "drawn river" and exact is False
+    # A line that replaces an old course reaches the course that goes dry.
+    operation["replaces"] = {"points": [_centre(8, 6), _centre(8, 7), _centre(8, 8)]}
+    mask, _evidence, _exact = _mask_for_operation(str(world), Grid(W, H, 6371.0), operation)
+    expected[8, 6:9] = True
+    np.testing.assert_array_equal(mask, expected)
+
+
+def _with_a_river(world):
+    """The Ashwater (R1) runs west along row 8 from column 16 to the sea at
+    column 3, as two saved reaches joined at column 10."""
+    graph = json.loads((world / "hydrology_graph.json").read_text())
+    graph["river_reaches"] = [
+        {"id": 0, "cells": [8 * W + col for col in range(16, 9, -1)], "downstream_reach": 1,
+         "river_course": 1},
+        {"id": 1, "cells": [8 * W + col for col in range(10, 2, -1)], "downstream_reach": -1,
+         "river_course": 1},
+    ]
+    (world / "hydrology_graph.json").write_text(json.dumps(graph))
+
+
+def test_a_line_that_leaves_a_river_and_rejoins_it_offers_the_old_course(world):
+    _with_a_river(world)
+    body = _check(world, {"points": [_centre(8, 14), _centre(11, 11), _centre(11, 9),
+                                     _centre(8, 6)]}).body
+    course = body["course"]
+    assert course["ends"] == "rejoins" and course["river"] == "The Ashwater"
+    assert course["points"] == [_centre(8, col) for col in range(13, 6, -1)]
+    assert (course["leaves"], course["meets"]) == (
+        dict(zip(("lon", "lat"), _centre(8, 14))), dict(zip(("lon", "lat"), _centre(8, 6))))
+    assert course["message"] == "This line leaves the Ashwater and rejoins it 7 cells further down."
+    # From the river to the sea by a new mouth: the old lower course.
+    body = _check(world, {"points": [_centre(8, 12), _centre(12, 8), _centre(14, 8)]}).body
+    assert body["course"]["ends"] == "sea"
+    assert body["course"]["points"] == [_centre(8, col) for col in range(11, 3, -1)]
+    assert body["course"]["message"] == (
+        "This line leaves the Ashwater and takes it to the sea by a new mouth; "
+        "its old lower course is 8 cells long.")
+    # Along the river, across it inland, or down to it, nothing is replaced.
+    for points in ([_centre(8, 14), _centre(8, 8)], [_centre(5, 12), _centre(11, 12)],
+                   [_centre(5, 12), _centre(8, 12)]):
+        assert "course" not in _check(world, {"points": points}).body
