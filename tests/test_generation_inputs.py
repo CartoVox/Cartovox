@@ -197,6 +197,17 @@ def test_the_inputs_hash_names_every_structural_input_and_nothing_else():
     assert stamp not in changed and len(set(changed)) == 4
 
 
+def test_a_brief_without_placed_features_keeps_its_delta_v8_inputs_name():
+    """Recent searches from V8 must still match the same inputs."""
+    inputs = {"brief": {"thesis": "A desert in the south.", "topology": {"archetype": "balanced"}},
+              "overrides": {}, "planet_profile": None, "tectonic_intent": None}
+    assert inputs_hash(inputs) == "3d99e13151d668c3"  # as Delta V8 (8b566f04) named it
+    assert inputs_hash({**inputs, "brief": {**inputs["brief"], "region_briefs": []}}) == "3d99e13151d668c3"
+    from world.thesis_places import read_places
+    regions = [p["region"] for p in read_places("mountains in the north")["proposals"]]
+    assert inputs_hash({**inputs, "brief": {**inputs["brief"], "region_briefs": regions}}) != "3d99e13151d668c3"
+
+
 def test_an_advanced_grid_size_does_not_resize_the_cards():
     _archetype, compiled = compiled_overrides(structural_inputs(
         {"brief": starter_brief("balanced"), "overrides": {"width": 1440, "height": 720,

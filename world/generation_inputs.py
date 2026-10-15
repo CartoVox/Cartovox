@@ -117,9 +117,14 @@ def inputs_hash(inputs: Mapping[str, Any]) -> str:
     brief = inputs.get("brief")
     overrides = inputs.get("overrides")
     intent = inputs.get("tectonic_intent")
+    normalised = normalize_brief(brief) if brief is not None else None
+    if normalised is not None and not normalised.get("region_briefs"):
+        # No placed features asks for nothing: the same inputs as a brief
+        # from before the field existed, under the same name.
+        normalised.pop("region_briefs", None)
     payload = {
         "schema_version": INPUTS_SCHEMA_VERSION,
-        "brief": normalize_brief(brief) if brief is not None else None,
+        "brief": normalised,
         "overrides": dict(overrides) if isinstance(overrides, Mapping) else {},
         "planet_profile": inputs.get("planet_profile") or None,
         # A drawing the build would ignore is no drawing.
