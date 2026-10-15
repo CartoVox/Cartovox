@@ -13,10 +13,12 @@ is handed:
   result says so when the datum is not WGS 84;
 * Web Mercator / Pseudo-Mercator (EPSG:3857 and its aliases), the projection
   of web map tiles;
-* ellipsoidal Mercator (EPSG:3395 and explicit variant A parameters);
+* ellipsoidal Mercator (EPSG:3395 and explicit variant A or B parameters,
+  including ESRI's Mercator by its standard parallel);
 * Lambert Conic Conformal 2SP (EPSG:2154 and explicit parameters);
-* Polar Stereographic variants A/B (EPSG:3413/3031 and explicit parameters),
-  and variant C (EPSG:2985, explicit WKT and registered GeoTIFF conversion);
+* Polar Stereographic variants A/B (EPSG:3413, 3031, 3976, 3995, 3032, the UPS
+  zones, ESRI's Stereographic on a pole, and explicit parameters), and
+  variant C (EPSG:2985, explicit WKT and registered GeoTIFF conversion);
 * Albers Equal Area (EPSG:5070 and explicit parameters);
 * Oblique Stereographic (EPSG method 9809), through explicit WKT, EPSG:28992
   (Amersfoort / RD New), explicit GeoTIFF CT16 parameters, and registered
@@ -656,6 +658,20 @@ GEOGRAPHIC_CODES = {
     4267: "NAD27", 4230: "ED50", 4277: "OSGB 1936", 4301: "Tokyo",
 }
 
+#: Polar stereographic systems on WGS 84: code -> (name, lat0, lat_ts, lon0,
+#: k0, false easting and northing). Parameters as PROJ 9.8.1 gives them.
+POLAR_CODES = {
+    3413: ("WGS 84 / NSIDC Sea Ice Polar Stereographic North", 90, 70, -45, 1.0, 0.0),
+    3031: ("WGS 84 / Antarctic Polar Stereographic", -90, -71, 0, 1.0, 0.0),
+    3976: ("WGS 84 / NSIDC Sea Ice Polar Stereographic South", -90, -70, 0, 1.0, 0.0),
+    3995: ("WGS 84 / Arctic Polar Stereographic", 90, 71, 0, 1.0, 0.0),
+    3032: ("WGS 84 / Australian Antarctic Polar Stereographic", -90, -71, 70, 1.0, 6000000.0),
+    32661: ("WGS 84 / UPS North (N,E)", 90, None, 0, 0.994, 2000000.0),
+    32761: ("WGS 84 / UPS South (N,E)", -90, None, 0, 0.994, 2000000.0),
+    5041: ("WGS 84 / UPS North (E,N)", 90, None, 0, 0.994, 2000000.0),
+    5042: ("WGS 84 / UPS South (E,N)", -90, None, 0, 0.994, 2000000.0),
+}
+
 #: Common systems this module does not project, so a refusal can name them.
 KNOWN_UNSUPPORTED = {
     27700: "OSGB 1936 / British National Grid",
@@ -665,7 +681,6 @@ KNOWN_UNSUPPORTED = {
     2193: "NZGD2000 / New Zealand Transverse Mercator 2000",
     3006: "SWEREF99 TM", 32662: "WGS 84 / Plate Carree",
     4087: "WGS 84 / World Equidistant Cylindrical", 54030: "World Robinson",
-    3976: "WGS 84 / NSIDC Sea Ice Polar Stereographic South",
     4978: "WGS 84 (geocentric)", 4807: "NTF (Paris)",
 }
 
@@ -715,13 +730,12 @@ def from_epsg(code: Any, name: str = "", authority: str = "EPSG") -> CRS:
                        kind=POLAR_STEREOGRAPHIC, lat0=-90, lat_ts=-67, lon0=140,
                        false_easting=300000, false_northing=200000,
                        polar_false_origin=True)
-    if number in (3413, 3031):
-        north = number == 3413
-        return CRS(name=("WGS 84 / NSIDC Sea Ice Polar Stereographic North" if north
-                         else "WGS 84 / Antarctic Polar Stereographic"),
-                   code=label, kind=POLAR_STEREOGRAPHIC,
-                   lat0=90 if north else -90, lat_ts=70 if north else -71,
-                   lon0=-45 if north else 0)
+    if number in POLAR_CODES:
+        # Variant B by standard parallel, or variant A (UPS) by scale factor.
+        name, lat0, lat_ts, lon0, k0, offset = POLAR_CODES[number]
+        return CRS(name=name, code=label, kind=POLAR_STEREOGRAPHIC, lat0=lat0,
+                   lat_ts=lat_ts, lon0=lon0, k0=k0,
+                   false_easting=offset, false_northing=offset)
     if number == 5070:
         return CRS(name="NAD83 / Conus Albers", code=label, kind=ALBERS_EQUAL_AREA,
                    datum="NAD83", datum_shift="small", a=GRS80_A, f=GRS80_F,
@@ -1415,6 +1429,11 @@ def _projected_from_wkt(node: _Node, label: str) -> CRS:
     method_id = _authority(method_node) if method_node is not None else None
     parameters = _parameters(node, conversion, linear, angular)
     pretty = _pretty(name) or "an unnamed projection"
+    if method == "stereographic" and method_id is None \
+            and abs(_parameter(parameters, "lat0", 0.0)) == 90:
+        # ESRI's Stereographic centred on a pole (UPS, ESRI:102018/102021) is
+        # polar stereographic variant A: a pole origin and a scale factor.
+        method = "polarstereographicvarianta"
     supported_names = {
         ("EPSG", "9810"): ("polarstereographic", "polarstereographicvarianta",
                             "stereographicnorthpole", "stereographicsouthpole"),
@@ -1495,14 +1514,33 @@ def _projected_from_wkt(node: _Node, label: str) -> CRS:
                    false_easting=_parameter(parameters, "false_easting", 0.0),
                    false_northing=_parameter(parameters, "false_northing", 0.0),
                    **common)
-    if method in ("mercator", "mercator1sp", "mercatorvarianta") or method_id == ("EPSG", "9804"):
+    if method in ("mercator", "mercator1sp", "mercatorvarianta", "mercator2sp", "mercatorvariantb") \
+            or method_id in (("EPSG", "9804"), ("EPSG", "9805")):
         base_crs = need_ellipsoid()
-        if method_id == ("EPSG", "9805") or any(
-                _parameter(parameters, key) is not None for key in ("lat1", "lat2")):
-            raise CRSError(label, "uses Mercator standard-parallel parameters that are not supported yet")
+        variant_a = method in ("mercator1sp", "mercatorvarianta") or method_id == ("EPSG", "9804")
+        variant_b = method in ("mercator2sp", "mercatorvariantb") or method_id == ("EPSG", "9805")
+        parallel = _parameter(parameters, "lat1", _parameter(parameters, "lat_ts"))
+        scale = _parameter(parameters, "k0")
+        if _parameter(parameters, "lat2") is not None or (variant_a and parallel is not None):
+            raise CRSError(label, "combines a scale-factor Mercator with standard-parallel parameters")
+        if variant_b and parallel is None:
+            raise CRSError(label, "does not say its Mercator standard-parallel latitude")
         if _parameter(parameters, "lat0", 0.0) != 0:
             raise CRSError(label, "has a non-equatorial Mercator origin")
-        scale = _parameter(parameters, "k0", 1.0)
+        if parallel is not None:
+            # Variant B (EPSG 9805), which ESRI's plain Mercator is: its
+            # standard parallel fixes the scale on the equator exactly,
+            # k0 = cos(phi1) / sqrt(1 - e^2 sin^2 phi1) (IOGP GN7-2 3.5.1).
+            if not math.isfinite(parallel) or abs(parallel) >= 90:
+                raise CRSError(label, "has an invalid Mercator standard-parallel latitude")
+            phi = math.radians(parallel)
+            e2 = base_crs.f * (2 - base_crs.f)
+            from_parallel = math.cos(phi) / math.sqrt(1 - e2 * math.sin(phi) ** 2)
+            if scale is not None and not math.isclose(scale, from_parallel, rel_tol=1e-12):
+                raise CRSError(label, "gives a Mercator scale factor that disagrees with its "
+                                      "standard-parallel latitude")
+            scale = from_parallel
+        scale = 1.0 if scale is None else scale
         if not math.isfinite(scale) or scale <= 0:
             raise CRSError(label, "has an invalid scale factor")
         return CRS(kind=MERCATOR, datum=base_crs.datum, datum_shift=base_crs.datum_shift,

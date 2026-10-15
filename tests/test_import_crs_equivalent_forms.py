@@ -6,12 +6,16 @@ no datum shift enters). PROJ is only the offline oracle: nothing here needs it
 at runtime.
 """
 import io
+import json
 
 import numpy as np
 import pytest
 from PIL import Image, TiffImagePlugin
 
 from world import crs
+from world.import_workshop import read_source
+from world.terrain_interchange import geojson_land
+from test_import_crs import _geotiff, _keys
 
 #: EPSG:2263 as WKT 2, with the generic UNIT keyword in place of LENGTHUNIT,
 #: ANGLEUNIT and SCALEUNIT, which ISO 19162 and PROJ accept.
@@ -41,6 +45,29 @@ NSIDC_SOUTH_GENERIC_UNIT = (
     'PARAMETER["False northing",0,UNIT["metre",1],ID["EPSG",8807]]],'
     'CS[Cartesian,2],AXIS["easting (X)",north,ORDER[1],UNIT["metre",1]],'
     'AXIS["northing (Y)",north,ORDER[2],UNIT["metre",1]]{authority}]')
+
+#: What ArcGIS, and GDAL and QGIS in ESRI mode, write to a shapefile's .prj.
+ESRI_WORLD_MERCATOR = (
+    'PROJCS["WGS_1984_World_Mercator",GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",'
+    'SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],'
+    'PROJECTION["Mercator"],PARAMETER["False_Easting",0.0],PARAMETER["False_Northing",0.0],'
+    'PARAMETER["Central_Meridian",0.0],PARAMETER["Standard_Parallel_1",0.0],UNIT["Meter",1.0]]')
+ESRI_MAKASSAR = (
+    'PROJCS["Makassar_NEIEZ",GEOGCS["GCS_Makassar",DATUM["D_Makassar",SPHEROID["Bessel_1841",6377397.155,'
+    '299.1528128]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Mercator"],'
+    'PARAMETER["False_Easting",3900000.0],PARAMETER["False_Northing",900000.0],PARAMETER["Central_Meridian",110.0],'
+    'PARAMETER["Standard_Parallel_1",4.45405154589748],UNIT["Meter",1.0]]')
+ESRI_UPS_NORTH = (
+    'PROJCS["UPS_North",GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],'
+    'PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Stereographic"],'
+    'PARAMETER["False_Easting",2000000.0],PARAMETER["False_Northing",2000000.0],PARAMETER["Central_Meridian",0.0],'
+    'PARAMETER["Scale_Factor",0.994],PARAMETER["Latitude_Of_Origin",90.0],UNIT["Meter",1.0]]')
+ESRI_SOUTH_POLE = (
+    'PROJCS["South_Pole_Stereographic",GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",'
+    'SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],'
+    'PROJECTION["Stereographic"],PARAMETER["False_Easting",0.0],PARAMETER["False_Northing",0.0],'
+    'PARAMETER["Central_Meridian",0.0],PARAMETER["Scale_Factor",1.0],PARAMETER["Latitude_Of_Origin",-90.0],'
+    'UNIT["Meter",1.0]]')
 
 SOUTH = [(30, -75), (-150, -82), (100, -60)]
 NORTH = [(30, 75), (-150, 82), (100, 60)]
@@ -90,6 +117,75 @@ def test_a_generic_unit_still_cannot_hide_a_wrong_explicit_dimension():
         'PARAMETER["False easting",0,UNIT["metre",1]', 'PARAMETER["False easting",0,ANGLEUNIT["degree",1]')
     with pytest.raises(crs.CRSError, match='incompatible unit dimension'):
         crs.from_wkt(wkt)
+
+
+def test_esri_mercator_with_a_zero_standard_parallel_is_world_mercator():
+    projection = crs.from_wkt(ESRI_WORLD_MERCATOR)
+    named = crs.from_epsg(3395)
+    assert projection.kind == crs.MERCATOR and projection.k0 == 1.0
+    lon, lat = np.meshgrid(np.linspace(-170, 170, 9), np.linspace(-80, 80, 9))
+    np.testing.assert_allclose(projection.from_lonlat(lon, lat), named.from_lonlat(lon, lat), atol=1e-9, rtol=0)
+
+
+def test_esri_mercator_standard_parallel_sets_the_scale_exactly():
+    # EPSG:3002 is Mercator variant A with k0 = 0.997; ESRI writes the same
+    # projection as its standard parallel, 4.454...°.
+    projection = crs.from_wkt(ESRI_MAKASSAR)
+    assert projection.k0 == pytest.approx(0.997, abs=1e-12)
+    _close(projection, [(119, -3), (105, 6), (125, 2)],
+           [(4898753.924951, 569150.818614), (3345136.708361, 1562620.221471),
+            (5564589.874918, 1120509.353803)])
+
+
+@pytest.mark.parametrize('wkt, why', [
+    (ESRI_MAKASSAR.replace('PARAMETER["Standard_Parallel_1"', 'PARAMETER["Scale_Factor",1.0],PARAMETER["Standard_Parallel_1"'),
+     'disagrees'),
+    (ESRI_MAKASSAR.replace('PROJECTION["Mercator"]', 'PROJECTION["Mercator_1SP"]'), 'standard-parallel'),
+    (ESRI_MAKASSAR.replace('PARAMETER["Standard_Parallel_1",4.45405154589748]', '').replace(
+        'PROJECTION["Mercator"]', 'PROJECTION["Mercator_2SP"]'), 'standard-parallel'),
+    (ESRI_MAKASSAR.replace('4.45405154589748', '90'), 'standard-parallel'),
+])
+def test_mercator_standard_parallel_forms_that_are_not_equivalent_are_refused(wkt, why):
+    with pytest.raises(crs.CRSError, match=why):
+        crs.from_wkt(wkt)
+
+
+def test_esri_stereographic_on_a_pole_is_polar_stereographic():
+    ups = crs.from_wkt(ESRI_UPS_NORTH)
+    assert ups.kind == crs.POLAR_STEREOGRAPHIC and ups.k0 == 0.994 and ups.lat_ts is None
+    points, expected = NAMED_POLAR[32661]
+    _close(ups, points, expected)
+    south = crs.from_wkt(ESRI_SOUTH_POLE)
+    _close(south, SOUTH, [(842329.071285, 1458956.748157), (-447473.831883, -775047.411879),
+                          (3374384.040545, -594994.949620)])
+    # Off the pole it is a different projection, which stays refused.
+    with pytest.raises(crs.CRSError, match='Stereographic projection'):
+        crs.from_wkt(ESRI_SOUTH_POLE.replace('-90.0', '-60.0'))
+
+
+@pytest.mark.parametrize('code', sorted(NAMED_POLAR))
+def test_named_polar_codes_match_proj(code):
+    points, expected = NAMED_POLAR[code]
+    _close(crs.from_epsg(code), points, expected)
+    assert crs.from_name(f'EPSG:{code}').code == f'EPSG:{code}'
+
+
+@pytest.mark.parametrize('code', sorted(NAMED_POLAR))
+def test_a_geojson_and_a_geotiff_that_only_name_the_code_are_read(code):
+    projection = crs.from_epsg(code)
+    points, _ = NAMED_POLAR[code]
+    lon, lat = points[0]
+    ring = [(lon - 4, lat - 1), (lon + 4, lat - 1), (lon + 4, lat + 1), (lon - 4, lat + 1), (lon - 4, lat - 1)]
+    x, y = projection.from_lonlat(*np.array(ring).T)
+    document = {'type': 'Polygon', 'coordinates': [np.column_stack([x, y]).tolist()],
+                'crs': {'type': 'name', 'properties': {'name': f'EPSG:{code}'}}}
+    land, meta = geojson_land(json.dumps(document).encode(), 360, 180)
+    assert meta['crs']['code'] == f'EPSG:{code}' and land[int(90 - lat), int(lon + 180)]
+    centre_x, centre_y = projection.from_lonlat(lon, lat)
+    tiff = _geotiff(np.ones((20, 20)), 10000.0, (float(centre_x) - 1e5, float(centre_y) + 1e5),
+                    _keys((1024, 1), (3072, code)))
+    source = read_source(tiff, 'polar.tif')
+    assert source['geotiff']['crs']['code'] == f'EPSG:{code}' and source['geotiff']['degrees'] is True
 
 
 def test_a_single_geotiff_double_is_read_as_one_value():
