@@ -292,10 +292,13 @@ def _photograph_and_compare(atlas_page, screen, theme=None):
     page.add_style_tag(content=(
         ".preflight-notice { display: none !important; }"))
     # The fixture world is saved when the run starts, so the Library's
-    # "Last saved <date, time>" line changes every run; it is hidden in
-    # place (its space kept) so the comparison is about the layout.
+    # "Last saved <date, time>" line and the card's "Saved · <date, time>"
+    # change every run; they are hidden in place (their space kept) so the
+    # comparison is about the layout. The card's time fell inside the
+    # tolerance while the card was a short row; the card grid shows it whole.
     page.add_style_tag(content=(
-        ".library-continue-when { visibility: hidden !important; }"))
+        ".library-continue-when, #archive-grid .card-activity time"
+        " { visibility: hidden !important; }"))
     # The Planet globe is a live WebGL scene whose frame is not repeatable;
     # it is masked so the comparison is about the stylesheet, not the globe.
     page.add_style_tag(content=(
