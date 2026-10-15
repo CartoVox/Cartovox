@@ -153,6 +153,42 @@ def test_polar_wide_seam_and_polygon_interiors_fill(tmp_path, label, brief):
     assert not np.array_equal(filled, _render(source, {}))
 
 
+def _red(pixels):
+    return (pixels[:, :, 0] == 255) & (pixels[:, :, 1] == 0) & (pixels[:, :, 3] == 255)
+
+
+def _filled_red(tmp_path, brief):
+    source = _source(tmp_path, [brief])
+    return _red(_render(source, {'division_styles': {brief['id']: {'fill': '#ff0000', 'opacity': 1.0}}}))
+
+
+def test_a_region_across_the_date_line_fills_only_itself(tmp_path):
+    """A circle at 178°E fills as much as one at 0°, on both edges only.
+
+    Its ring jumps from 179° to -179°; drawn as it stood, the polygon ran back
+    across the whole sheet and tinted a strip through every column.
+    """
+    centre = _filled_red(tmp_path, {'id': 'r', 'lat': 0, 'lon': 0, 'radius_km': 1000, 'shape': 'circle'})
+    seam = _filled_red(tmp_path, {'id': 'r', 'lat': 0, 'lon': 178, 'radius_km': 1000, 'shape': 'circle'})
+    assert abs(int(seam.sum()) - int(centre.sum())) <= centre.sum() * 0.05
+    assert not seam[:, 40:WIDTH - 40].any(), "the fill crossed the sheet"
+    assert seam[:, -5:].any() and seam[:, :5].any(), "one side of the date line was left unfilled"
+    # A polygon drawn across the date line fills its inside, not the outside.
+    square = [{'lon': lon, 'lat': lat} for lon, lat in ((175, -5), (-175, -5), (-175, 5), (175, 5))]
+    across = _filled_red(tmp_path, {'id': 'r', 'lat': 0, 'lon': 180, 'shape': 'polygon', 'points': square})
+    assert 0 < int(across.sum()) < WIDTH * WIDTH * 0.01
+    assert not across[:, 40:WIDTH - 40].any()
+
+
+def test_a_region_around_a_pole_fills_the_pole(tmp_path):
+    """A circle that takes in the north pole is closed through it."""
+    polar = _filled_red(tmp_path, {'id': 'r', 'lat': 85, 'lon': 0, 'radius_km': 1500, 'shape': 'circle'})
+    assert polar[0].all(), "the pole itself was left unfilled"
+    assert not polar[WIDTH // 2:].any(), "the fill reached the southern half"
+    south = _filled_red(tmp_path, {'id': 'r', 'lat': -85, 'lon': 30, 'radius_km': 1500, 'shape': 'circle'})
+    assert south[-1].all() and not south[:WIDTH // 2].any()
+
+
 def test_a_full_longitude_band_has_no_interior_and_is_left_alone(tmp_path):
     """A band with no meridian sides encloses nothing, so it is not tinted."""
     band = [{'id': 'b', 'lat': 0, 'lon': 0, 'shape': 'rect', 'lat_span_deg': 20, 'lon_span_deg': 360}]

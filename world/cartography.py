@@ -945,11 +945,35 @@ def division_fills(window, cache):
         for ring in rings:
             if len(ring) < 3:
                 continue
+            ring = _flat_ring(ring)
             for offset in (-360.0, 0.0, 360.0):
                 points = [_sheet_xy(lon + offset, lat, window) for lon, lat in ring]
                 ImageDraw.Draw(image).polygon(points, fill=ink)
         drew = True
     return np.asarray(image) if drew else None
+
+
+def _flat_ring(ring):
+    """A closed lon/lat ring as one polygon on the flat sheet.
+
+    Consecutive vertices follow the shorter longitude arc, the rule
+    `split_longitude` cuts the outline by, so a ring across the date line runs
+    on past +/-180 rather than jumping back over the whole sheet; the -360, 0
+    and +360 copies `division_fills` draws put each part where it falls. A
+    ring that goes once round a pole encloses that pole -- the one on the side
+    its vertices lie -- so it is closed through it.
+    """
+    lons = [float(ring[0][0])]
+    for lon, _lat in ring[1:]:
+        lons.append(lons[-1] + (float(lon) - lons[-1] + 180.0) % 360.0 - 180.0)
+    flat = [[lon, float(point[1])] for lon, point in zip(lons, ring)]
+    # Closed back to its start: the turn is 0, or a whole one round a pole.
+    turn = lons[-1] - lons[0] + (lons[0] - lons[-1] + 180.0) % 360.0 - 180.0
+    if abs(turn) > 180.0:
+        pole = 90.0 if sum(point[1] for point in flat) >= 0 else -90.0
+        end = lons[0] + turn
+        flat += [[end, flat[0][1]], [end, pole], [lons[0], pole]]
+    return flat
 
 
 def _sheet_xy(lon, lat, window):
@@ -1073,7 +1097,6 @@ def described_region_entries(world_dir):
 
 def _authored_fill_records(source):
     """Described regions' closed rings, read from the same brief as outlines."""
-    from .line_geometry import split_longitude
     for region in _described_regions(source.world_dir):
         ring = _authored_fill_ring(region, source)
         if not ring:
