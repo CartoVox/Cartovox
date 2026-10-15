@@ -50,6 +50,7 @@ from studio_routes.request import (
     MAX_TRACING_DRAFT_BODY_BYTES,
     MAX_OUTLINE_JSON_BODY_BYTES,
     MAX_WRITING_IMPORT_BODY_BYTES,
+    MAX_STRUCTURE_LIBRARY_BODY_BYTES,
     MAX_PROJECT_BACKUP_BYTES,
     LOOPBACK_HOSTS,
     SESSION_HEADER,
@@ -883,6 +884,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             json_limit = MAX_OUTLINE_JSON_BODY_BYTES
         if path.endswith(("/writing/import", "/codex/vault-sync")):
             json_limit = MAX_WRITING_IMPORT_BODY_BYTES
+        if path == "/api/structure-library":
+            json_limit = MAX_STRUCTURE_LIBRARY_BODY_BYTES
         if path in ("/api/import-workshop/inspect", "/api/import-workshop/mosaic",
                     "/api/generate"):
             from world.import_limits import import_limit

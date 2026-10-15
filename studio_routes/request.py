@@ -22,6 +22,10 @@ MAX_OUTLINE_JSON_BODY_BYTES = 44 * 1024 * 1024  # 32 MB image encoded as base64.
 # a 26 MB file; that is under a heavily-edited novel with a cover image in it,
 # and the author met a refusal that talked about request bodies.
 MAX_WRITING_IMPORT_BODY_BYTES = 176 * 1024 * 1024  # a 128 MB file, base64.
+# One portable structure (16 MiB) with up to 128 MiB of artwork originals,
+# base64: what a map loads (render-structures.js PORTABLE_FILE_BYTES) a
+# structure library imports too, one entry to a request if it must.
+MAX_STRUCTURE_LIBRARY_BODY_BYTES = 192 * 1024 * 1024
 MAX_PROJECT_BACKUP_BYTES = 20 * 1024 * 1024 * 1024
 
 

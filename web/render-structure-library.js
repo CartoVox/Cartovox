@@ -96,7 +96,8 @@
       for(const [index,entry]of active.entries()){
         status(`Reading ${index+1} of ${active.length} saved structures…`);
         // Imported artwork's originals travel in the file too.
-        const result=await json(`/api/structure-library?id=${encodeURIComponent(entry.id)}&originals=1`);if(!alive)return;
+        const result=await json(`/api/structure-library?id=${encodeURIComponent(entry.id)}&originals=1`)
+          .catch(error=>{throw Error(`${entry.name}: ${error.message}`);});if(!alive)return;
         archived.push({structure:result.structure,tags:entry.tags,source:entry.source,...(Object.keys(result.originals||{}).length?{originals:result.originals}:{})});
       }
       saveFile('cartovox-structure-library.json',{format:ARCHIVE,version:1,exported_at:new Date().toISOString(),entries:archived});

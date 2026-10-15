@@ -19,6 +19,7 @@ from studio_routes.request import (
     MAX_TRACING_DRAFT_BODY_BYTES,
     MAX_WRITING_IMPORT_BODY_BYTES,
     MAX_OUTLINE_JSON_BODY_BYTES,
+    MAX_STRUCTURE_LIBRARY_BODY_BYTES,
     MAX_PROJECT_BACKUP_BYTES,
 )
 
@@ -471,6 +472,8 @@ def endpoint_contracts(studio_path: Path | None = None) -> list[dict[str, Any]]:
             max_body = MAX_OUTLINE_JSON_BODY_BYTES
         if accepts_body and pattern.endswith(("/writing/import", "/codex/vault-sync")):
             max_body = MAX_WRITING_IMPORT_BODY_BYTES
+        if method == "POST" and pattern == "/api/structure-library":
+            max_body = MAX_STRUCTURE_LIBRARY_BODY_BYTES
         contracts.append({
             "schema_version": ENDPOINT_CONTRACT_SCHEMA_VERSION,
             "id": route["identity"],

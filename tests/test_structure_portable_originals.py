@@ -225,3 +225,14 @@ def test_export_snapshot_cannot_mix_concurrent_replacement_sources(library, monk
     assert base64.b64decode(result[0]['originals'][name].split(',', 1)[1]) == raw
     assert lib.read(saved['id'])['structure']['assets'][0]['original']['file'] == next_name
 
+
+def test_a_file_a_map_loads_fits_one_library_import_request():
+    """Loading into a map and importing into a library share one size limit:
+    the largest portable structure file still fits a single import request."""
+    from studio_routes.request import MAX_STRUCTURE_LIBRARY_BODY_BYTES
+    from world.endpoint_contract import endpoint_contracts
+    run = subprocess.run(['node', '-e', "process.stdout.write(String(require('./web/render-structures.js').PORTABLE_FILE_BYTES))"],
+                         cwd=Path(__file__).parents[1], text=True, capture_output=True, timeout=30, check=True)
+    assert int(run.stdout) + 1024 < MAX_STRUCTURE_LIBRARY_BODY_BYTES
+    route = next(row for row in endpoint_contracts() if row['id'] == 'POST /api/structure-library')
+    assert route['request']['max_body_bytes'] == MAX_STRUCTURE_LIBRARY_BODY_BYTES
