@@ -173,7 +173,10 @@ def strahler_orders(reaches, lake_links=None):
                 changed = True
         for reach in reaches:
             rid = int(reach["id"])
-            upstream = [int(value) for value in reach["upstream_reaches"]]
+            # A river through a town's culverts reaches the channel below it
+            # as it would at a junction (world/built_ground.link_culverts).
+            upstream = [int(value) for value in reach["upstream_reaches"]] + [
+                int(value) for value in reach.get("culvert_inflow_reaches", ())]
             lakes = source_lakes.get(rid, [])
             if not upstream and not lakes:
                 value = 1
@@ -245,9 +248,10 @@ class Hydrology:
                  sealed=None):
         self.terrain_protection = terrain_protection
         # Built-over ground sends liquid into drains with no infiltration or
-        # vegetation losses. Drains use the existing routing graph; incoming
-        # rivers pass in culverts, with no drawn/graphed channel on the streets.
-        # This is an annual water accounting model, not designed sewer capacity.
+        # vegetation losses, less a fixed urban loss. Drains use the existing
+        # routing graph; incoming rivers pass in culverts, linked across the
+        # streets on the reach graph but not drawn there. Drain capacity and
+        # overflow are reported, not routed (world/built_ground.py).
         self.sealed = (None if sealed is None
                        else np.asarray(sealed, dtype=bool) & np.asarray(land, dtype=bool))
         if self.sealed is not None and self.sealed.any():
@@ -401,7 +405,9 @@ class Hydrology:
         recharge_record = np.zeros_like(precip, dtype=float)
         melt_record = np.zeros_like(precip, dtype=float)
         if getattr(self, 'sealed_runoff_schema', None) == 1:
+            from .built_ground import URBAN_LOSS_FRACTION
             self.sealed_glacier_melt_mm_yr = np.zeros(self.land.shape, dtype=float)
+            self.sealed_urban_loss_mm_yr = np.zeros(self.land.shape, dtype=float)
 
         from .snow_cycle import minimum_snow_cycle, MODEL_VERSION as SNOW_VERSION
         durations = weights[:, None, None]
@@ -452,10 +458,12 @@ class Hydrology:
             quickflow = np.maximum(available - infiltration, 0.0)
             seasonal = quickflow * (1.0 - et_fraction)
             if getattr(self, 'sealed_runoff_schema', None) == 1:
-                # Every liquid source is handed to the drain, once. Snow that
-                # has not melted remains in the shared snow-cycle storage.
-                seasonal = np.where(self.sealed, liquid, seasonal)
+                # Every liquid source is handed to the drain, once, less the
+                # urban loss (puddles that dry, leaking pipes). Snow that has
+                # not melted remains in the shared snow-cycle storage.
+                seasonal = np.where(self.sealed, liquid * (1. - URBAN_LOSS_FRACTION), seasonal)
                 self.sealed_glacier_melt_mm_yr += np.where(self.sealed, glacier_melt, 0.)
+                self.sealed_urban_loss_mm_yr += np.where(self.sealed, liquid * URBAN_LOSS_FRACTION, 0.)
             runoff[index] = np.where(self.land, seasonal, 0.0)
             recharge_record[index] = np.where(self.land, recharge, 0.0)
             melt_record[index] = np.where(self.land, melt + glacier_melt, 0.0)
@@ -945,6 +953,12 @@ class Hydrology:
         reaches, links = self._segment_channels(is_river, downstream, inflow)
         self.river_reaches = reaches
         self.lake_reach_links = links
+        if getattr(self, 'sealed_runoff_schema', None) == 1:
+            # Rivers run on under built ground in culverts; its drains are
+            # sized and their overflow recorded (world/built_ground.py).
+            from .built_ground import drain_report, link_culverts
+            self.built_ground_drains = drain_report(
+                self, link_culverts(self, reaches, river, downstream), reaches, river)
         self.river_nodes = [
             {"cell": int(cell), "upstream_count": int(inflow[cell]),
              "kind": ("source" if inflow[cell] == 0 else "confluence")}
@@ -1511,7 +1525,8 @@ class Hydrology:
         if getattr(self, 'sealed_runoff_schema', None) == 1:
             fields.update(sealed_runoff_schema=np.asarray(1, dtype=np.int16),
                           sealed_runoff_mask=self.sealed.copy(),
-                          sealed_glacier_melt_mm_yr=self.sealed_glacier_melt_mm_yr.astype(np.float32))
+                          sealed_glacier_melt_mm_yr=self.sealed_glacier_melt_mm_yr.astype(np.float32),
+                          sealed_urban_loss_mm_yr=self.sealed_urban_loss_mm_yr.astype(np.float32))
         if getattr(self,'terrain_slope_model_version',None) == 1:
             fields.update({
                 'terrain_slope_schema': np.asarray(1,dtype=np.int16),

@@ -2303,6 +2303,52 @@ def _authored_settlement_facts(world: _World, fid: str) -> List[Dict[str, Any]]:
     return []
 
 
+def _built_area_at(world: _World, row: Any, col: Any) -> Optional[Mapping[str, Any]]:
+    """The described built ground (world/built_ground.py) a town stands on or
+    beside: its own cell or one of the eight around it."""
+    areas = [area for area in world.summary.get("built_ground") or [] if isinstance(area, Mapping)]
+    r, c = _num(row), _num(col)
+    if not areas or r is None or c is None:
+        return None
+    height, width = _grid_shape(world)
+    if not width:
+        return None
+    near = {int(rr) * width + int(c + dc) % width
+            for rr in (r - 1, r, r + 1) if 0 <= rr < height for dc in (-1, 0, 1)}
+    return next((area for area in areas if near & set(area.get("cells") or ())), None)
+
+
+def _drains_text(world: _World, area: Mapping[str, Any], lat: Any, place: str) -> str:
+    """What a built area's drains do, in words: "The Varn runs under the city in
+    culverts; its drains overflow in the wet season"."""
+    names = world.names.get("rivers") or {}
+    rivers = [str(names[key]) for key in area.get("rivers") or () if names.get(key)]
+    # A river whose channel passes beside the town can still send some of its
+    # water through the town's drains.
+    beside = [str(names[key]) for key in area.get("drained_rivers") or () if names.get(key)]
+    if rivers:
+        text = (f"{' and '.join(rivers)} {'runs' if len(rivers) == 1 else 'run'} under {place} in culverts"
+                f" for about {_km(area.get('culvert_km'))}")
+    elif area.get("culverts"):
+        text = f"a stream runs under {place} in culverts"
+    elif beside:
+        text = (f"{' and '.join(beside)} {'sends part of its' if len(beside) == 1 else 'send part of their'} "
+                f"water through the drains of {place}, about {_fmt(area.get('mean_load_m3s'))} m³/s on average")
+    else:
+        text = f"rain on {place} runs off its streets into drains"
+    # A world without seasons has one, "annual".
+    seasons = [_local_season(str(season), lat) for season in area.get("overflow_seasons") or ()]
+    wettest = str(area.get("wettest_season"))
+    if seasons:
+        when = "all year" if "annual" in seasons else f"in {' and '.join(seasons)}"
+        text += (f"; its drains overflow {when}, by about "
+                 f"{_fmt(area.get('overflow_m3s'))} m³/s at the worst")
+    else:
+        text += ("; its drains keep up all year" if wettest == "annual"
+                 else f"; its drains keep up even in {_local_season(wettest, lat)}")
+    return text[0].upper() + text[1:]
+
+
 def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     settlement = world.settlements_by_id.get(fid)
     if not settlement:
@@ -2360,6 +2406,12 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
         facts.append(_fact("To the sea", "on the coast" if shore <= 0 else _km(shore)))
     if _num(data.get("river_distance_to_ocean_km")) is not None and _num(data.get("drainage_km2")):
         facts.append(_fact("By river to the sea", f"{_km(data.get('river_distance_to_ocean_km'))} downstream", DERIVED))
+    built = _built_area_at(world, settlement["row"], settlement["col"])
+    if built is not None:
+        place = "the town" if settlement["tier"] == "Town" else "the city"
+        facts.append(_fact("Drains", _drains_text(world, built, settlement["lat"], place), DERIVED,
+                           "built ground you described; drains sized for a design storm over it, "
+                           "set against the season's average flow, so overflow is a flooding risk, not a forecast"))
     if _num(data.get("suitability")) is not None:
         facts.append(_fact("Why people settled here", f"{_pct(data.get('suitability'))} of the best ground the model scores", DERIVED))
     plan = world.city_plans.get(fid)
@@ -3420,6 +3472,12 @@ def _river_dossier(world: _World, fid: str) -> Dict[str, Any]:
     far = (world.names.get("rivers_far") or {}).get(fid)
     if far:
         facts.append(_fact("Called upstream", str(far), DERIVED))
+    for area in world.summary.get("built_ground") or []:
+        if isinstance(area, Mapping) and fid in [*(area.get("rivers") or ()), *(area.get("drained_rivers") or ())]:
+            town = next((row for row in world.settlements
+                         if _built_area_at(world, row["row"], row["col"]) is area), None)
+            facts.append(_fact("Under built ground", _drains_text(
+                world, area, lat, town["name"] if town else "built ground"), DERIVED))
     delta = _river_delta_fact(world, fid)
     if delta is not None:
         facts.append(delta[0])

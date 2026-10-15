@@ -9,6 +9,7 @@ import numpy as np
 from world.analysis import (CONTINENT_MIN_AREA_KM2, label_by_id, label_components, numbered, span_km, latitude_band_summary,
                             biome_areas)
 from world.biomes import BIOME_NAMES, BIOME_INDEX
+from world.built_ground import DESIGN_STORM_MM_H, URBAN_LOSS_FRACTION, summary_records as built_records
 from world.measurements import MEASUREMENT_VERSION, area_mean, land_outside_lakes
 from world.labels import component_interior_points
 from world.names import resolve_hearth_display_names
@@ -684,6 +685,35 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
             + (f" The largest rivers among them are {', '.join(named_deltas[:5])}."
                if named_deltas else "")
             + " Every other river that reaches the sea ends in an estuary.\n")
+
+    # Built ground the author described (world/built_ground.py): the rivers
+    # that run under it in culverts, and whether its drains keep up.
+    built = built_records(hyd, number_of)
+    if built:
+        stats["built_ground"] = built
+        lines = []
+        for row in built:
+            def label(key):
+                return f"{key} — {river_names[key]}" if river_names.get(key) else key
+            carried = [label(key) for key in row["rivers"]]
+            beside = [label(key) for key in row["drained_rivers"]]
+            text = (f"{row['area_km2']:,.0f} km² of built ground"
+                    + (f" carries {', '.join(carried)} in culverts for up to {row['culvert_km']:,.0f} km"
+                       if carried else
+                       f" takes {row['mean_load_m3s']:,.0f} m³/s of {', '.join(beside)} through its drains on average"
+                       if beside else " drains its own rain")
+                    + f"; its drains, built for a {DESIGN_STORM_MM_H:.0f} mm/h storm, carry "
+                    f"{row['capacity_m3s']:,.0f} m³/s")
+            if row["overflow_seasons"]:
+                text += (f" and overflow in {' and '.join(row['overflow_seasons'])}, by up to "
+                         f"{row['overflow_m3s']:,.0f} m³/s in {row['wettest_season']}")
+            else:
+                text += f", enough even in {row['wettest_season']}"
+            lines.append(text + ".")
+        s.append("\n**Built ground.** " + " ".join(lines[:8])
+                 + f" {URBAN_LOSS_FRACTION:.0%} of the rain on the streets is lost to puddles that dry and "
+                 "leaking pipes; the rest reaches the drains. Overflow is a flooding risk read "
+                 "from season averages, not a forecast; the water stays in the river.\n")
 
     lake_area = float(area[hyd.lake].sum())
     pan_area = float(area[hyd.salt_pan].sum())

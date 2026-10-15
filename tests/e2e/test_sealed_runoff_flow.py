@@ -113,7 +113,9 @@ def test_existing_built_region_reopens_unchanged_and_explicit_update_accounts_ra
         assert mask.any() and current['hydrology_runoff_source'][mask].all()
         assert not current['is_river'][mask].any() and not current['lake'][mask].any()
         assert not current['groundwater_recharge_mm_yr'][mask].any()
-        np.testing.assert_allclose(current['runoff_annual_mm'][mask], current['surface_liquid_annual_mm'][mask]
+        # Drains carry the liquid less the urban loss (world/built_ground.py).
+        np.testing.assert_allclose(current['runoff_annual_mm'][mask] + current['sealed_urban_loss_mm_yr'][mask],
+                                   current['surface_liquid_annual_mm'][mask]
                                    + current['sealed_glacier_melt_mm_yr'][mask], rtol=5e-7)
         changed_q = int(np.count_nonzero(current['discharge_mean_m3s'] != legacy_q))
         assert changed_q > 0

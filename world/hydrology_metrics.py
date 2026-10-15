@@ -125,9 +125,10 @@ def network_downstream(reach: Mapping[str, Any]) -> int:
     A visible channel stops at a lake shore, so the saved ``downstream_reach``
     is -1 for a river entering a lake; ``lake_outlet_reach`` names the reach
     the lake's water enters again, which is where the network continues.
+    A river under built ground continues at ``culvert_outlet_reach``.
     """
 
-    for key in ("downstream_reach", "lake_outlet_reach"):
+    for key in ("downstream_reach", "lake_outlet_reach", "culvert_outlet_reach"):
         value = reach.get(key)
         try:
             value = int(value) if value is not None else -1

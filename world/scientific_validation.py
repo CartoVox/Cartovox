@@ -10,7 +10,7 @@ from zipfile import BadZipFile
 
 import numpy as np
 
-
+from .built_ground import URBAN_LOSS_FRACTION
 from .field_schema import (
     ARCHIVE_SCHEMA_VERSION, GEOLOGIC_FIELDS, REQUIRED_V1_COMPANIONS,
     REQUIRED_V1_FIELDS, REQUIRED_V2_FIELDS, REQUIRED_V2_COMPANIONS,
@@ -480,7 +480,8 @@ def validate_archive_fields(archive: Mapping[str, Any]) -> dict[str, Any]:
         else:
             results.append(InvariantResult('snow.reflection_group', 'pass',
                 'Saved snow reflection group is complete, versioned and bounded', {'model_version': 1}))
-    sealed_group = {'sealed_runoff_schema', 'sealed_runoff_mask', 'sealed_glacier_melt_mm_yr'}
+    sealed_group = {'sealed_runoff_schema', 'sealed_runoff_mask', 'sealed_glacier_melt_mm_yr',
+                    'sealed_urban_loss_mm_yr'}
     if names & sealed_group:
         required_sealed = sealed_group | {'land', 'hydrology_runoff_source', 'runoff_annual_mm',
             'surface_liquid_schema', 'surface_liquid_annual_mm', 'groundwater_flux_schema',
@@ -498,11 +499,14 @@ def validate_archive_fields(archive: Mapping[str, Any]) -> dict[str, Any]:
                 violations |= mask & (np.asarray(archive[key]) != 0.)
             liquid = np.asarray(archive['surface_liquid_annual_mm'], dtype=float)
             glacier = np.asarray(archive['sealed_glacier_melt_mm_yr'], dtype=float)
+            loss = np.asarray(archive['sealed_urban_loss_mm_yr'], dtype=float)
             runoff = np.asarray(archive['runoff_annual_mm'], dtype=float)
-            # These three persisted depths are independently float32-rounded.
+            # These four persisted depths are independently float32-rounded.
             tolerance = 4 * np.finfo(np.float32).eps * np.maximum(1., liquid + glacier)
-            violations |= mask & (np.abs(runoff - liquid - glacier) > tolerance)
-            violations |= (~mask & (glacier != 0.)) | (glacier < 0.)
+            # Drains carry the liquid less the fixed urban loss, which leaves.
+            violations |= mask & (np.abs(runoff + loss - liquid - glacier) > tolerance)
+            violations |= mask & (np.abs(loss - URBAN_LOSS_FRACTION * (liquid + glacier)) > tolerance)
+            violations |= (~mask & ((glacier != 0.) | (loss != 0.))) | (glacier < 0.) | (loss < 0.)
             active = bool(mask.any())
         else:
             active = False

@@ -838,6 +838,38 @@ def test_a_river_ending_in_a_lake_names_the_lake_instead_of_a_mouth(world: Path)
     assert facts["Flow into the lake"]["status"] == "derived"
 
 
+def test_a_town_on_built_ground_says_what_its_drains_do(world: Path):
+    """Described built ground (world/built_ground.py): the river under it in
+    culverts and whether its drains overflow, on the town and on the river."""
+    path = world / "world_summary.json"
+    summary = json.loads(path.read_text(encoding="utf-8"))
+    summary["built_ground"] = [{
+        "id": 0, "cells": [20 * W + 23], "area_km2": 900.0, "capacity_m3s": 5600.0,
+        "wettest_season": "midsummer", "wettest_load_m3s": 5720.0, "overflow_m3s": 120.0,
+        "overflow_seasons": ["spring", "midsummer"], "urban_loss_m3yr": 1.0e8,
+        "culverts": 1, "culvert_km": 12.0, "rivers": ["R1"]}]
+    _write(path, summary)
+    facts = _facts(build_gazetteer_entry(str(world), "cities:t1"), "place")
+    assert facts["Drains"]["value"] == (
+        "The Long Water runs under the town in culverts for about 12 km; its drains "
+        "overflow in autumn and deep winter, by about 120 m³/s at the worst")  # southern seasons
+    assert facts["Drains"]["status"] == "derived"
+    assert "Drains" not in _facts(build_gazetteer_entry(str(world), "cities:C1"), "place")
+    river = _facts(build_gazetteer_entry(str(world), "rivers:R1"), "river")
+    assert river["Under built ground"]["value"].startswith(
+        "The Long Water runs under Vale's End in culverts")
+    summary["built_ground"][0].update(rivers=[], culverts=0, drained_rivers=["R1"], mean_load_m3s=600.0)
+    _write(path, summary)
+    facts = _facts(build_gazetteer_entry(str(world), "cities:t1"), "place")
+    assert facts["Drains"]["value"].startswith(
+        "The Long Water sends part of its water through the drains of the town, about 600 m³/s on average; ")
+    summary["built_ground"][0].update(overflow_m3s=0.0, overflow_seasons=[], drained_rivers=[])
+    _write(path, summary)
+    facts = _facts(build_gazetteer_entry(str(world), "cities:t1"), "place")
+    assert facts["Drains"]["value"] == (
+        "Rain on the town runs off its streets into drains; its drains keep up even in deep winter")
+
+
 def test_a_river_through_lakes_is_one_river_from_its_farthest_source(world: Path):
     """The saved row of a river that runs through a lake (world/river_courses):
     one name, its source, the lakes it crosses, and a tributary that ends in a

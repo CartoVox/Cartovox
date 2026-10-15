@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from world.built_ground import URBAN_LOSS_FRACTION
 from world.config import CONFIG
 from world.hydrology import Hydrology
 from world.hydrology_export import build_hydrology_graph
@@ -41,14 +42,19 @@ def audit(hyd):
 
 def test_sealed_warm_land_routes_all_rain_to_ocean_without_infiltration():
     hyd = model()
-    np.testing.assert_array_equal(hyd.runoff_annual_mm[hyd.land], 1000.)
+    # A tenth is the urban loss (puddles that dry, leaking pipes).
+    np.testing.assert_allclose(hyd.runoff_annual_mm[hyd.land], 1000. * (1. - URBAN_LOSS_FRACTION))
+    np.testing.assert_allclose(hyd.sealed_urban_loss_mm_yr[hyd.land], 1000. * URBAN_LOSS_FRACTION)
     assert not hyd.substrate_permeability.any()
     assert not hyd.vegetation_interception[hyd.land].any()
     assert not hyd.groundwater_recharge_mm_yr.any()
     assert not hyd.groundwater_baseflow_mm_yr.any()
     budget = hyd.lake_routing['budget_m3yr']
-    incoming = float((hyd.g.cell_area_km2 * hyd.land * 1e6).sum())
+    incoming = float((hyd.g.cell_area_km2 * hyd.land * 1e6).sum()) * (1. - URBAN_LOSS_FRACTION)
     assert budget['runoff'] == pytest.approx(incoming)
+    account = hyd.lake_routing['sealed_runoff']
+    assert account['runoff_m3yr'] + account['urban_loss_m3yr'] == pytest.approx(
+        account['liquid_rain_and_snowmelt_m3yr'] + account['glacier_melt_m3yr'])
     assert budget['ocean_runoff'] == pytest.approx(incoming)
     assert budget['consumed'] == budget['unresolved'] == 0.
     assert not hyd.is_river.any() and not hyd.water.any()
@@ -61,13 +67,14 @@ def test_sealed_snow_stays_snow_and_thaw_drains_in_its_real_season():
     np.testing.assert_array_equal(frozen.snow_accumulation_mm_yr[frozen.land], 1000.)
     hyd = model(seasons=True)
     for index, expected in enumerate((0., 104., 12., 40.)):
-        np.testing.assert_allclose(hyd.runoff_seasonal_mm[index, hyd.land], expected)
+        np.testing.assert_allclose(hyd.runoff_seasonal_mm[index, hyd.land],
+                                   expected * (1. - URBAN_LOSS_FRACTION))
     cycle = prepare_hydrology_storage_cycle(StorageGeometry(hyd.g, hyd.elev, hyd.land), hyd)
     for index, step in enumerate(cycle.steps):
         np.testing.assert_allclose(step['runoff_m3'], hyd.runoff_seasonal_mm[index]
                                    * hyd.g.cell_area_km2 * 1000.)
-    np.testing.assert_allclose(hyd.runoff_annual_mm + hyd.snow_accumulation_mm_yr,
-                               np.where(hyd.land, 156., 0.))
+    np.testing.assert_allclose(hyd.runoff_annual_mm + hyd.sealed_urban_loss_mm_yr
+                               + hyd.snow_accumulation_mm_yr, np.where(hyd.land, 156., 0.))
     assert audit(hyd).status == 'pass'
 
 
@@ -89,7 +96,7 @@ def test_glacier_flux_is_recorded_once_and_finite_steps_close_without_duplicate_
     hyd = model(seasons=True, glaciation=glacier)
     expected = hyd.cfg.glacier_melt_mm_yr * .5 * .9
     np.testing.assert_allclose(hyd.sealed_glacier_melt_mm_yr[hyd.land], expected)
-    np.testing.assert_allclose(hyd.runoff_annual_mm[hyd.land], 156. + expected)
+    np.testing.assert_allclose(hyd.runoff_annual_mm[hyd.land], (156. + expected) * (1. - URBAN_LOSS_FRACTION))
     geometry = StorageGeometry(hyd.g, hyd.elev, hyd.land)
     cycle = prepare_hydrology_storage_cycle(geometry, hyd, steps_per_season=3)
     depth = np.zeros(hyd.land.shape)
@@ -110,7 +117,8 @@ def test_glacier_flux_is_recorded_once_and_finite_steps_close_without_duplicate_
     assert audit(hyd).status == 'pass'
 
 
-@pytest.mark.parametrize('fault', ['mask', 'schema', 'missing', 'empty', 'ocean', 'runoff', 'glacier', 'recharge', 'river', 'lake'])
+@pytest.mark.parametrize('fault', ['mask', 'schema', 'missing', 'empty', 'ocean', 'runoff', 'glacier', 'recharge',
+                                   'river', 'lake', 'loss', 'missing_loss'])
 def test_saved_sealed_group_rejects_incomplete_or_false_accounting(fault):
     from tests.test_scientific_validation import _valid_legacy_fields
     from world.scientific_validation import validate_archive_fields
@@ -123,13 +131,16 @@ def test_saved_sealed_group_rejects_incomplete_or_false_accounting(fault):
         fields['sealed_runoff_schema'] = np.asarray(2, dtype=np.int16)
     elif fault == 'missing':
         del fields['sealed_glacier_melt_mm_yr']
+    elif fault == 'missing_loss':
+        del fields['sealed_urban_loss_mm_yr']
     elif fault == 'empty':
         fields['sealed_runoff_mask'][:] = False
     elif fault == 'ocean':
         fields['sealed_runoff_mask'][0, 0] = True
     else:
         key = {'runoff': 'runoff_annual_mm', 'glacier': 'sealed_glacier_melt_mm_yr',
-               'recharge': 'groundwater_recharge_mm_yr', 'river': 'is_river', 'lake': 'lake'}[fault]
+               'recharge': 'groundwater_recharge_mm_yr', 'river': 'is_river', 'lake': 'lake',
+               'loss': 'sealed_urban_loss_mm_yr'}[fault]
         fields[key][2, 3] += 1 if fields[key].dtype.kind != 'b' else True
     assert not validate_archive_fields(fields)['passed']
 

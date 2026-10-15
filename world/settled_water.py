@@ -21,6 +21,7 @@ import math
 
 import numpy as np
 
+from .built_ground import URBAN_LOSS_FRACTION
 from .hydrography import LakeNode
 
 MODEL_VERSION = 2
@@ -668,6 +669,7 @@ def settle(hydrology):
         # not streets: they leave the drain ledger.
         hydrology.sealed = np.asarray(hydrology.sealed, dtype=bool) & ~hydrology.water
         hydrology.sealed_glacier_melt_mm_yr = np.where(hydrology.sealed, hydrology.sealed_glacier_melt_mm_yr, 0.)
+        hydrology.sealed_urban_loss_mm_yr = np.where(hydrology.sealed, hydrology.sealed_urban_loss_mm_yr, 0.)
         if not hydrology.sealed.any():
             hydrology.sealed_runoff_schema = None
     if getattr(hydrology, 'sealed_runoff_schema', None) == 1:
@@ -679,13 +681,17 @@ def settle(hydrology):
             'liquid_rain_and_snowmelt_m3yr': float((hydrology.surface_liquid_annual_mm * volume)[mask].sum()),
             'snow_accumulation_m3yr': float((hydrology.snow_accumulation_mm_yr * volume)[mask].sum()),
             'glacier_melt_m3yr': float((hydrology.sealed_glacier_melt_mm_yr * volume)[mask].sum()),
-            'scope': ('Prompt-drain upper-bound convention, not calibrated urban evaporation: sealed land has '
+            'urban_loss_fraction': URBAN_LOSS_FRACTION, 'urban_loss_field': 'sealed_urban_loss_mm_yr',
+            'urban_loss_m3yr': float((hydrology.sealed_urban_loss_mm_yr * volume)[mask].sum()),
+            'scope': ('Prompt-drain convention with a fixed urban loss: sealed land has '
                       'zero infiltration, recharge, vegetation interception and terrestrial ET; '
-                      'liquid rain, shared degree-day snowmelt and existing glacier melt enter drains once. '
+                      'liquid rain, shared degree-day snowmelt and existing glacier melt enter drains once, '
+                      'less the urban loss fraction (surface wetting evaporated and pipe leakage), which leaves the budget. '
                       'Drains follow existing actual-ground split routing; hollows mostly under built ground pass their water '
                       'over native spill paths without standing water; built cells under any other lake are lake and leave this ledger. '
-                      'Channels remain suppressed as culverts. '
+                      'Rivers pass in culverts: linked across built ground on the reach graph, not drawn there. '
                       'Existing glacier melt is a prescribed flux, not a finite glacier-stock balance. '
-                      'No engineered sewer capacity, flooding forecast or river rerouting around built ground.'),
+                      'Drain capacity and overflow are reported (built_ground in the graph), not routed; '
+                      'no flooding forecast or river rerouting around built ground.'),
         }
     return result

@@ -151,6 +151,15 @@ def build_hydrology_graph(hydrology: Any) -> dict:
             record["lake_inflow_reaches"] = [
                 int(value) for value in reach["lake_inflow_reaches"]]
             record["source_lakes"] = [int(value) for value in reach["source_lakes"]]
+        # A river under built ground runs on in a culvert to the reach below
+        # (world/built_ground.link_culverts), written only where one does.
+        if "culvert" in reach:
+            record["culvert"] = int(reach["culvert"])
+        if "culvert_outlet_reach" in reach:
+            record["culvert_outlet_reach"] = int(reach["culvert_outlet_reach"])
+        if "culvert_inflow_reaches" in reach:
+            record["culvert_inflow_reaches"] = sorted(
+                int(value) for value in reach["culvert_inflow_reaches"])
         if "course" in reach:
             # The named river this reach's water runs in (its river_courses
             # rank); 0 for a channel too short to be one.
@@ -215,6 +224,8 @@ def build_hydrology_graph(hydrology: Any) -> dict:
         }} if getattr(hydrology, 'erosion_flow_model_version', None) == 1 else {}),
         **({"lake_routing": dict(hydrology.lake_routing)}
            if getattr(hydrology, "lake_routing", None) else {}),
+        **({"built_ground": _built_ground_record(hydrology.built_ground_drains)}
+           if getattr(hydrology, "built_ground_drains", None) else {}),
         "season_names": [str(value) for value in
                          getattr(hydrology, "discharge_season_names", ())],
         "conditioning": dict(getattr(
@@ -230,6 +241,19 @@ def build_hydrology_graph(hydrology: Any) -> dict:
         "river_reaches": reaches,
         **graph_extra,
     }
+
+
+def _built_ground_record(drains: dict) -> dict:
+    """The built ground's drains and culverts as the graph keeps them."""
+    def plain(value):
+        if isinstance(value, dict):
+            return {key: plain(item) for key, item in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [plain(item) for item in value]
+        if isinstance(value, float):
+            return round(value, 6)
+        return value
+    return plain(drains)
 
 
 def _seconds_per_year(hydrology: Any) -> float | None:
