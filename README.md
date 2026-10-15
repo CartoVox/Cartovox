@@ -125,7 +125,7 @@ workflow.
 - **Operating system** — macOS 14 or later (Apple Silicon), Windows 10/11 x64, or a
   modern glibc Linux desktop.
 - **Memory** — 8 GB minimum. Plates size themselves to the memory that is free:
-  a full build with every publication plate peaked at 14 GiB on a 48 GB Mac.
+  a full build with every publication plate peaks at about 7 GiB on a 48 GB Mac.
   Keep 16 GB for comfortable work.
 - **Disk** — about 200 MB for the app on macOS and 860 MB on Linux, then
   500 MiB per finished world, more with a full plate set. The preflight tells
