@@ -64,7 +64,7 @@ class BiomeDisplayTests(unittest.TestCase):
         with patch("world.dynamic_map_controls._base_dynamic_map_spec", return_value={
                 "categories": categories, "mode": "categories"}), \
                 patch("world.presentation.load_presentation", return_value={
-                    "map_style": "natural", "shallows": "glow"}), \
+                    "map_style": "natural", "shallows": "glow", "rivers": True}), \
                 patch("world.map_appearance.grade_hex", side_effect=lambda color, style:
                       {"#1234ab": "#128834", "#128834": "#1234ab"}[color]):
             spec = dynamic_map_spec("", "biomes")
