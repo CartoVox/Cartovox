@@ -176,7 +176,7 @@ def test_an_unmeasured_retained_planet_row_stays_unmeasured(tmp_path, monkeypatc
     write(str(folder), record)
     observed = saved_metrics(str(folder))
     observed.pop(metric)
-    monkeypatch.setattr(promises, 'saved_metrics', lambda _folder: dict(observed))
+    monkeypatch.setattr(promises, 'saved_metrics', lambda _folder, *_: dict(observed))
     checks = saved_checks(str(folder), brief, 1)
     planet = next(row for row in card['checks'] if row['metric'] == metric)
     report = promise_report(record, checks)

@@ -143,11 +143,14 @@ _METRICS_CACHE_MAX = 16
 _METRICS_LOCK = threading.Lock()
 
 
-def saved_metrics(world_dir: str) -> Optional[Dict[str, Any]]:
+def saved_metrics(world_dir: str, plate_boundaries: bool = False
+                  ) -> Optional[Dict[str, Any]]:
     """The search's structural metrics, measured on the saved land and heights.
 
     Kept in memory per archive file, so reopening a world does not measure it
     again; a rebuild writes a new archive and is measured afresh.
+    ``plate_boundaries`` measures what the saved plate boundaries show too
+    (the rift valleys), as the search does for a land shape that reads them.
     """
     import numpy as np
 
@@ -161,7 +164,7 @@ def saved_metrics(world_dir: str) -> Optional[Dict[str, Any]]:
         stat = os.stat(archive)
     except OSError:
         return None
-    key = (os.path.realpath(archive), stat.st_mtime_ns, stat.st_size)
+    key = (os.path.realpath(archive), stat.st_mtime_ns, stat.st_size, bool(plate_boundaries))
     with _METRICS_LOCK:
         cached = _METRICS_CACHE.get(key)
         if cached is not None:
@@ -178,13 +181,20 @@ def saved_metrics(world_dir: str) -> Optional[Dict[str, Any]]:
             if not np.isin(raw_land, (0, 1)).all():
                 return None
             land = np.asarray(raw_land, dtype=bool)
+            # The plate boundaries, for the rift valleys; a world without
+            # them leaves that check to its author.
+            boundary = (np.asarray(fields["boundary_type"])
+                        if plate_boundaries and "boundary_type" in fields.files else None)
     except (OSError, KeyError, ValueError, TypeError):
         return None
     if (elevation.ndim != 2 or elevation.shape != land.shape or min(elevation.shape) < 1
             or not math.isfinite(radius_km) or not radius_km > 0):
         return None
+    if boundary is not None and boundary.shape != land.shape:
+        boundary = None
     height, width = elevation.shape
-    metrics = structural_metrics(Grid(int(width), int(height), radius_km), land, elevation)
+    metrics = structural_metrics(Grid(int(width), int(height), radius_km), land, elevation,
+                                 boundary)
     with _METRICS_LOCK:
         _METRICS_CACHE[key] = dict(metrics)
         _METRICS_CACHE.move_to_end(key)
@@ -252,15 +262,16 @@ def saved_checks(world_dir: str, brief: Optional[Mapping[str, Any]],
     or more, the count the World panel shows, so the two never disagree.
     """
     from .brief import normalize_brief
-    from .metrics import evaluate_brief_contract
+    from .metrics import evaluate_brief_contract, reads_plate_boundaries
     if not isinstance(brief, Mapping) or not brief or not _shaped_by_the_brief(world_dir):
         return None
-    metrics = saved_metrics(world_dir)
+    normalised = normalize_brief(dict(brief))
+    metrics = saved_metrics(world_dir, reads_plate_boundaries(
+        normalised["topology"]["archetype"]))
     if metrics is None:
         return None
     if continent_count is not None:
         metrics["major_continent_count"] = int(continent_count)
-    normalised = normalize_brief(dict(brief))
     from .manifest import read_json
     saved_config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     # Each placed climate's share of its zone, on the saved world's own

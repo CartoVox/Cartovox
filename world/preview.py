@@ -21,7 +21,7 @@ from .tectonics import (ARC, COLLIDE, NONE, RIDGE, SUBDUCT, Tectonics,
 from .analysis import (CONTINENT_MIN_AREA_KM2, ISLAND_MIN_AREA_KM2,
                        label_components)
 from .presets import get_preset_config
-from .metrics import structural_metrics
+from .metrics import reads_plate_boundaries, structural_metrics
 
 
 # ---------------------------------------------------------------------------
@@ -243,7 +243,10 @@ def generate_preview(
     
     elapsed_ms = (time.time() - t0) * 1000.0
     
-    metrics = structural_metrics(grid, land, elev)
+    # The plate boundaries cost a distance field, so only a land shape
+    # whose checks read them is given them (metrics.reads_plate_boundaries).
+    metrics = structural_metrics(grid, land, elev,
+                                 tec.btype if reads_plate_boundaries(preset) else None)
     active_boundary_cells = max(int((tec.btype != NONE).sum()), 1)
     metrics.update({
         "plate_count": len(tec.plates),

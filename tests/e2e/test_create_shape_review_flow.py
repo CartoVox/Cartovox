@@ -1,4 +1,4 @@
-"""Real card → sharper preview → retained author prose for bounded shape reports."""
+"""Real card → sharper preview → retained author prose for measured shape reports."""
 import json
 import os
 from pathlib import Path
@@ -8,7 +8,7 @@ import pytest
 pytestmark = pytest.mark.e2e
 
 
-def test_rift_review_and_glaciated_scenario_survive_real_search_and_sharper_preview(atlas_page):
+def test_measured_rifts_and_glaciated_scenario_survive_real_search_and_sharper_preview(atlas_page):
     from playwright.sync_api import expect
     from e2e.test_v082_flow import open_create
 
@@ -28,20 +28,24 @@ def test_rift_review_and_glaciated_scenario_survive_real_search_and_sharper_prev
     page.wait_for_function("document.getElementById('seed-grid').getAttribute('aria-busy') === 'false'",
                            timeout=240_000)
     rows = page.evaluate('state.candidateWorlds')
-    assert rows and all(row['contract']['review_required_count'] == 1 for row in rows)
+    # Every card measures its rifts from its own plates: nothing is left to judge.
+    assert rows and all(row['contract']['review_required_count'] == 0 for row in rows)
+    assert all(any(check['metric'] == 'rift_valley_depth_m' and check['value'] is not None
+                   for check in row['contract']['checks']) for row in rows)
     assert all(any('ice-age scenario' in note for note in row['story_affordances']) for row in rows)
-    seed = next(row['seed'] for row in rows if row['contract']['passed'])
+    seed = next(row['seed'] for row in rows if row['contract']['status'] == 'match')
     card = page.locator(f'#seed-grid .candidate-pick[data-seed="{seed}"]')
-    expect(card.locator('.contract-badge')).to_have_text('Check')
-    assert 'left for you to judge' in card.locator('.contract-badge').get_attribute('data-tip')
+    expect(card.locator('.contract-badge')).to_have_count(0)
     card.click()
     page.locator('#btn-create-to-choose').click()
     page.locator('#create-stage-build').wait_for(state='visible')
     page.wait_for_function("document.querySelector('#create-choose').dataset.checks === 'detail'",
                            timeout=120_000)
-    review = page.locator('#create-choose-checks .unscored').filter(has_text='Rift valleys and flooded grabens')
+    review = page.locator('#create-choose-checks li[data-check]').filter(has_text='Rift valleys sunk below their flanks')
     expect(review).to_be_visible()
-    assert 'not the rift valleys' in review.get_attribute('data-tip')
+    expect(review).to_contain_text('measured')
+    expect(page.locator('#create-choose-checks .unscored')).to_have_count(0)
+    assert 'continental rifts' in review.get_attribute('data-tip')
     expect(page.locator('#create-choose-stories')).to_contain_text('ice-age scenario')
     assert 'Ice sheets divide' not in page.locator('#create-choose-stories').inner_text()
     stored = page.evaluate("JSON.parse(localStorage.getItem('fantasymap.worldBrief'))")
@@ -72,11 +76,13 @@ def test_rift_review_and_glaciated_scenario_survive_real_search_and_sharper_prev
         page.get_by_role('button', name='Preview this seed', exact=True).click()
     data = response.value.json()
     assert not any('glacial' in note.lower() or 'ice-age' in note for note in data['story_affordances'])
-    assert data['contract']['review_required_count'] == 1
+    assert data['contract']['review_required_count'] == 0
+    assert any(check['metric'] == 'rift_valley_depth_m' and check['value'] is not None
+               for check in data['contract']['checks'])
     assert page.evaluate("JSON.parse(localStorage.getItem('fantasymap.worldBrief')).thesis") == prose
 
 
-def test_saved_card_exposes_rift_review_without_rewriting_author_files(atlas_page):
+def test_saved_card_rechecks_its_rifts_without_rewriting_author_files(atlas_page):
     import hashlib
     from playwright.sync_api import expect
     from world.brief import starter_brief
@@ -86,8 +92,9 @@ def test_saved_card_exposes_rift_review_without_rewriting_author_files(atlas_pag
     folder = atlas_page.server.world_dir
     brief = starter_brief('rifted')
     brief['thesis'] = 'The Old Empire calls its drowned heart the Rift.'
-    measured = saved_metrics(str(folder))
-    assert measured is not None
+    # The fixture's plates meet along an island arc: no continental rift.
+    measured = saved_metrics(str(folder), True)
+    assert measured is not None and measured['rift_valley_depth_m'] == 0
     contract = evaluate_brief_contract(brief, measured)
     record = promise_record({'seed': 60613, 'contract': contract}, seed=60613,
                             build_inputs_hash='test-browser-fixture')
@@ -100,16 +107,14 @@ def test_saved_card_exposes_rift_review_without_rewriting_author_files(atlas_pag
         atlas_page.open_fixture_world()
         panel = atlas_page.open_world_panel()
         chosen = panel.locator('.saved-story-checks li').filter(has_text='Chosen card:')
-        expect(chosen).to_contain_text('1 left for you to judge: Rift valleys and flooded grabens.')
-        expect(chosen).to_have_class('review')
-        warning = panel.evaluate('''el => {
-            const probe = document.createElement('span');
-            probe.style.color = 'var(--warning)'; el.appendChild(probe);
-            const color = getComputedStyle(probe).color; probe.remove(); return color;
-        }''')
-        expect(chosen).to_have_css('color', warning)
+        # The card promised its great continent and missed its rifts; the
+        # saved world keeps the one promise and finds no rift either.
+        expect(chosen).to_contain_text('1 of 1 of its measured promises held')
+        expect(chosen).not_to_contain_text('left for you to judge')
+        expect(chosen).to_have_class('pass')
         expect(panel).to_contain_text(brief['thesis'])
         expect(panel).to_contain_text('Land in a dominant continent')
+        expect(panel).to_contain_text('Rift valleys sunk below their flanks')
         assert 'The continent the rift tears through' not in panel.inner_text()
         assert {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in paths} == digests
         capture = os.environ.get('CARTOVOX_CREATE_SHAPE_SHOTS')

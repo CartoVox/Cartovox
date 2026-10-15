@@ -6,7 +6,7 @@ import pytest
 
 from world.brief import read_thesis, starter_brief
 from world.metrics import check_id, evaluate_brief_contract, story_affordances
-from world.search import _quality, search_candidates, controlled_variations
+from world.search import search_candidates, controlled_variations
 from tests.test_story_contract import metrics
 
 
@@ -16,31 +16,40 @@ def geography(**extra):
     return fields
 
 
-def test_a_dominant_continent_with_a_basin_is_geometry_not_observed_rifting():
+def test_a_dominant_continent_with_a_basin_is_not_a_rift_until_its_grabens_are_measured():
+    """A pangaea passed the Rifted checks 85% of the time: a dominant
+    continent and enclosed seas were all they could ask, and the rifts were
+    left to the author. The rift valleys are measured now: a great continent
+    with an inner sea and no grabens is a miss, one with them a match."""
     brief = starter_brief('rifted')
     brief['thesis'] = 'The Old Empire calls its drowned heart the Rift.'
     original = copy.deepcopy(brief)
-    fields = geography(largest_land_share=.95, inland_sea_area_mkm2=8.)
-    before = evaluate_brief_contract(brief, fields)
     plan = read_thesis(brief['thesis'], brief)['search_contract']['topology_checks']
-    review = [row for row in before['checks'] if not row['scored']]
-    assert len(review) == 1
-    assert review[0]['label'] == 'Rift valleys and flooded grabens'
-    assert 'not the rift valleys' in review[0]['unmeasured']
-    assert before['passed'] and before['score'] == 100 and before['status'] == 'review'
-    assert not before['fully_evaluated'] and before['review_required_count'] == 1
-    assert review[0]['id'] == next(row['id'] for row in plan if not row['scored'])
-    dominant = before['checks'][0]
+    assert [(row['label'], row['target'], row['mode']) for row in plan] == [
+        ('Land in a dominant continent', '≥ 85%', 'must'),
+        ('Rift valleys sunk below their flanks', '≥ 150 m', 'must')]
+    assert all(row['scored'] for row in plan)
+    basin = evaluate_brief_contract(brief, geography(largest_land_share=.95,
+                                                     inland_sea_area_mkm2=8.,
+                                                     rift_valley_depth_m=40.))
+    assert not basin['passed'] and basin['fully_evaluated']
+    rifts = evaluate_brief_contract(brief, geography(largest_land_share=.95,
+                                                     rift_valley_depth_m=620.))
+    assert rifts['passed'] and rifts['status'] == 'match'
+    assert rifts['fully_evaluated'] and rifts['review_required_count'] == 0
+    assert [row['id'] for row in rifts['checks']] == [row['id'] for row in plan]
+    dominant = rifts['checks'][0]
     assert dominant['label'] == 'Land in a dominant continent'
     assert dominant['id'] == check_id('topology', 'largest_land_share', 'must',
                                      'rifted: Land in a dominant continent')
-    # Removing only the review row reconstructs the prior numerical account.
-    from world.metrics import _contract
-    measured = _contract(copy.deepcopy([row for row in before['checks'] if row['scored']]))
-    assert measured['score'] == before['score'] and measured['passed'] == before['passed']
-    assert _quality({'contract': before}) == _quality({'contract': {**before, 'status': 'match',
-                                                                 'fully_evaluated': True,
-                                                                 'review_required_count': 0}})
+    depth = rifts['checks'][1]
+    assert (depth['value'], depth['unit']) == (620., ' m')
+    assert 'continental rifts' in depth['method']
+    # A card whose plates were not measured leaves its rifts to the author.
+    plates_unread = geography(largest_land_share=.95)
+    del plates_unread['rift_valley_depth_m']
+    unmeasured = evaluate_brief_contract(brief, plates_unread)
+    assert unmeasured['status'] == 'review' and unmeasured['review_required_count'] == 1
     assert brief == original
 
 
@@ -79,16 +88,16 @@ def test_sharper_preview_receives_planet_context_without_touching_author_prose()
     brief['thesis'] = 'The Old Empire calls its drowned heart the Rift.'
     original = copy.deepcopy(brief)
     with patch('world.preview.generate_preview', return_value={'metrics': geography(
-            largest_land_share=.95, inland_sea_area_mkm2=8.)}):
+            largest_land_share=.95, rift_valley_depth_m=620.)}):
         response = post_preview({'brief': brief, 'planet_profile': 'glaciated', 'seed': 17}, {}, {})
     assert response.status == 200
-    assert response.body['contract']['status'] == 'review'
+    assert response.body['contract']['status'] == 'match'
     assert any('ice-age scenario' in story for story in response.body['story_affordances'])
     assert brief == original
 
 
 def test_no_ocean_applicability_and_authored_rules_keep_their_existing_meaning():
-    for band, labels in [('dry', []), ('inland', ['Enclosed sea area'])]:
+    for band, labels in [('dry', []), ('inland', ['Rift valleys sunk below their flanks'])]:
         brief = starter_brief('rifted')
         brief['topology']['land_fraction'] = band
         brief['must_have'] = ['exactly one continent']

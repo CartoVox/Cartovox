@@ -722,16 +722,16 @@ def test_the_24_variations_are_named_after_their_card_and_never_repeat_a_name():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_fully_measured_rift_geometry_still_shows_the_manual_review_boundary_on_card():
+def test_a_card_that_passes_every_measure_still_shows_what_is_left_to_judge():
     row = _candidate(17, 100)
     row['contract'].update(passed=True, fully_evaluated=False, review_required_count=1)
     row['contract']['checks'].append({'scored': False, 'passed': None, 'hard': False,
-                                     'label': 'Rift valleys and flooded grabens'})
+                                     'label': 'A smooth coast'})
     result = _run(f"""
       const state={{candidateWorlds:[{json.dumps(row)}],candidateCuration:{{}},compareSeeds:new Set()}};
       const controller=candidateResults.create({{document,state,elements,escapeHtml}});
       process.stdout.write(JSON.stringify({{html:controller.cardMarkup(state.candidateWorlds[0])}}));
     """)
     assert 'contract-badge review' in result['html'] and '>Check</span>' in result['html']
-    assert '1 left for you to judge' in result['html'] and 'Rift valleys and flooded grabens' in result['html']
+    assert '1 left for you to judge' in result['html'] and 'A smooth coast' in result['html']
     assert 'check missed' not in result['html']

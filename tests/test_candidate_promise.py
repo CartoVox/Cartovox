@@ -200,7 +200,7 @@ def test_a_world_with_no_ocean_keeps_its_promise_without_impossible_checks(tmp_p
     assert (report["promised"], report["held"], report["changed"]) == (1, 1, 0)
 
 
-def test_rift_review_survives_wire_saved_record_json_and_read_only_comparison(tmp_path):
+def test_a_review_check_survives_wire_saved_record_json_and_read_only_comparison(tmp_path):
     import hashlib
     from world.candidate_promise import promise_report, read
     from world.metrics import evaluate_brief_contract
@@ -208,8 +208,10 @@ def test_rift_review_survives_wire_saved_record_json_and_read_only_comparison(tm
     from tests.test_create_shape_reports import geography
     brief = starter_brief('rifted')
     brief['thesis'] = 'The Old Empire calls its drowned heart the Rift.'
+    # Words the search reads but cannot measure at a card's grid.
+    brief['prefer'] = ['a smooth coast']
     contract = evaluate_brief_contract(brief, geography(largest_land_share=.95,
-                                                       inland_sea_area_mkm2=8.))
+                                                       rift_valley_depth_m=420.))
     wire = wire_candidate({'seed': 222, 'contract': contract})
     record = promise_record(wire, seed=222, build_inputs_hash='h')
     review = next(row for row in record['contract']['checks'] if not row['scored'])
@@ -246,6 +248,46 @@ def test_rift_review_survives_wire_saved_record_json_and_read_only_comparison(tm
     result = import_project_backup(archive_path, str(restored))
     exported = read(str(restored / result['world_id']))
     assert exported['contract']['checks'][-1]['unmeasured'] == review['unmeasured']
+
+
+def _rifted_world(folder):
+    """A saved world whose plates pull apart through its continent: a graben
+    1,600 m below its flanks along one row, and the boundary types saved."""
+    from world.tectonics import RIFT
+    folder.mkdir()
+    cfg = dataclasses.replace(get_preset_config("rifted"), width=360, height=180)
+    config = {field.name: getattr(cfg, field.name) for field in dataclasses.fields(cfg)}
+    (folder / "world_config.json").write_text(json.dumps(config, default=list))
+    land = np.zeros((180, 360), dtype=bool)
+    land[40:80, 60:200] = True
+    elevation = np.where(land, 1200.0, -3000.0).astype(np.float32)
+    elevation[60, 80:180] = -400.0
+    boundary = np.zeros((180, 360), dtype=np.int16)
+    boundary[60, 80:180] = RIFT
+    np.savez_compressed(folder / "world_data.npz", elevation=elevation, land=land,
+                        boundary_type=boundary)
+
+
+def test_a_saved_rifted_world_measures_its_rifts_from_its_own_plate_boundaries(tmp_path):
+    """Pangaeas passed the Rifted checks 85% of the time: a dominant continent
+    and enclosed seas were all they asked. The rifts are measured now, on the
+    card from the plates and on the saved world from its saved boundaries,
+    and only for a land shape that asks about them."""
+    from world.candidate_promise import saved_metrics
+    folder = tmp_path / "rifted"
+    _rifted_world(folder)
+    assert "rift_valley_depth_m" not in saved_metrics(str(folder))
+    assert saved_metrics(str(folder), True)["rift_valley_depth_m"] == 1600.0
+    rift = next(check for check in saved_checks(str(folder), starter_brief("rifted"), 1)
+                if check["metric"] == "rift_valley_depth_m")
+    assert (rift["kind"], rift["value"], rift["passed"]) == ("topology", 1600.0, True)
+    assert rift["actual"] == "1600 m"
+    # A world saved without its plate boundaries leaves the rifts to its author.
+    with np.load(folder / "world_data.npz") as fields:
+        kept = {key: fields[key] for key in ("elevation", "land")}
+    np.savez_compressed(folder / "world_data.npz", **kept)
+    assert not [check for check in saved_checks(str(folder), starter_brief("rifted"), 1)
+                if check["metric"] == "rift_valley_depth_m"]
 
 
 def test_old_saved_cards_keep_numeric_pairing_without_a_fabricated_review_record(tmp_path):

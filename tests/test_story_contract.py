@@ -15,11 +15,14 @@ from world.story_contract import continent_suggestion, exact_continent_count
 
 def metrics(count=3, **extra):
     # Every structural metric a preview card carries that the story reading
-    # uses (world.metrics.structural_metrics always measures all of them).
+    # uses (world.metrics.structural_metrics always measures all of them but
+    # the rift valleys, which a rifted card's plates are measured for).
     return {**dict(major_continent_count=count, largest_land_share=.5,
-                   island_count=16, inland_sea_area_mkm2=1., coast_complexity=40,
-                   twin_mass_ratio=.3, polar_land_share=.1, high_latitude_land_share=.12,
-                   tropical_land_share=.2, shape_signature=[0] * 288), **extra}
+                   second_land_share=.15, island_count=16, inland_sea_area_mkm2=1.,
+                   coast_complexity=40, twin_mass_ratio=.3, land_pair_compactness=.7,
+                   polar_land_share=.1, high_latitude_land_share=.12,
+                   tropical_land_share=.2, rift_valley_depth_m=0.,
+                   shape_signature=[0] * 288), **extra}
 
 
 @pytest.mark.parametrize("key,mode", [("must_have", "must"), ("prefer", "prefer"), ("avoid", "avoid")])
@@ -197,12 +200,14 @@ def test_shallow_sea_is_measured_against_the_land():
         area[shelf].sum() / area[land].sum())
 
 
-@pytest.mark.parametrize('shape', ['rifted', 'drowned', 'fjordland', 'equatorial_belt'])
+@pytest.mark.parametrize('shape', ['rifted', 'drowned', 'fjordland', 'equatorial_belt',
+                                   'twin_hemispheres'])
 def test_a_geographys_own_worlds_pass_its_own_must_haves(shape):
     """Calibrated on 48 previews each (metrics._TOPOLOGY_ROWS); here, the
     first ten seeds the default search draws. Five was one world's luck
     from failing: 96 drowned seeds pass at 83-88% however their interior
-    basins are drawn, and its first five happened to hold two of the misses."""
+    basins are drawn, and its first five happened to hold two of the misses.
+    Twin hemispheres passed 56% when it counted 2 M km² pieces as continents."""
     from world.generation_inputs import compiled_overrides
     from world.preview import generate_preview
     brief = starter_brief(shape)
@@ -216,8 +221,34 @@ def test_a_geographys_own_worlds_pass_its_own_must_haves(shape):
     assert passed >= 8
 
 
+@pytest.mark.parametrize('shape,other', [('rifted', 'pangaea'),
+                                         ('twin_hemispheres', 'balanced')])
+def test_the_shape_a_geography_is_not_fails_its_must_haves(shape, other):
+    """A pangaea passed the Rifted checks 85% of the time -- a dominant
+    continent with seas inside it -- and a balanced world the Twin checks
+    6%. Measured on the plates and land the first ten seeds draw for the
+    other shape, as its own card is, with the rifts measured too."""
+    import dataclasses
+    from world.config import apply_dict_overrides
+    from world.generation_inputs import compiled_overrides
+    from world.metrics import structural_metrics
+    from world.presets import get_preset_config
+    from world.preview import structure_for_config
+    archetype, compiled = compiled_overrides({'brief': starter_brief(other), 'overrides': {}})
+    seeds = np.random.default_rng(60613).integers(1, 2_147_483_647, size=10)
+    passed = 0
+    for seed in seeds:
+        cfg = apply_dict_overrides(dataclasses.replace(
+            get_preset_config(archetype), seed=int(seed), width=240, height=120), compiled)
+        grid, tec, elevation, land = structure_for_config(cfg, int(seed))
+        measured = structural_metrics(grid, land, elevation, tec.btype)
+        passed += evaluate_brief_contract(starter_brief(shape), measured)['passed']
+    assert passed == 0
+
+
 #: What a world with no world ocean measures (metrics.NO_OCEAN_WORLD and the
-#: 2026-10-12 previews): one mass, a few islets in its seas on an inland one.
+#: 2026-10-12 previews): one mass, a few islets in its seas on an inland one,
+#: whose rifts, when it has them, are grabens 520 m deep or more (2026-10-15).
 ONE_MASS = {
     'dry': {**metrics(1), 'largest_land_share': 1., 'island_count': 0,
             'land_component_count': 1, 'inland_sea_area_mkm2': 0.,
@@ -230,7 +261,8 @@ ONE_MASS = {
                'coast_complexity': 13., 'twin_mass_ratio': .001,
                'second_land_share': .001, 'primary_separation_deg': 0.,
                'shallow_sea_share': .03, 'polar_land_share': .08,
-               'tropical_land_share': .41, 'high_latitude_land_share': .17},
+               'tropical_land_share': .41, 'high_latitude_land_share': .17,
+               'rift_valley_depth_m': 600.},
 }
 
 
@@ -274,16 +306,18 @@ def test_no_world_ocean_leaves_out_the_checks_that_need_one(shape, band):
 
 
 def test_what_still_has_meaning_without_a_world_ocean_is_kept():
-    from world.metrics import (LEFT_OUT_WITHOUT_OCEAN, SEA_METRICS, _TOPOLOGY_ROWS)
+    from world.metrics import (DRY_FLOOR_METRICS, LEFT_OUT_WITHOUT_OCEAN, SEA_METRICS,
+                               _TOPOLOGY_ROWS)
     def kept(shape, band, planet=None):
         return [(c['label'], c['target']) for c in
                 describe_brief_contract(_no_ocean(shape, band), planet)['topology_checks']]
     # Balanced, twin hemispheres and archipelago have nothing left to promise.
     for shape in ('balanced', 'twin_hemispheres', 'archipelago'):
         assert kept(shape, 'dry') == kept(shape, 'inland') == []
-    # An inland world still has its seas; a dry one has none.
+    # An inland world still has its seas, and its rifts' grabens; a dry one
+    # has no seas, and its drained basins sit in its rifts' flanks.
     assert kept('inland_sea', 'inland') == [('Enclosed sea area', '≥ 3M km²')]
-    assert kept('rifted', 'inland') == [('Enclosed sea area', '≥ 6M km²')]
+    assert kept('rifted', 'inland') == [('Rift valleys sunk below their flanks', '≥ 150 m')]
     assert kept('inland_sea', 'dry') == kept('rifted', 'dry') == []
     # A planet's own check is kept; a land row it gave way to no longer stands in.
     assert kept('equatorial_belt', 'dry', 'tropical') == [('Land inside the tropics', '≥ 35%')]
@@ -292,7 +326,7 @@ def test_what_still_has_meaning_without_a_world_ocean_is_kept():
     # A geography's new row must be sorted into kept or left out on purpose.
     measured = {row[1] for rows in _TOPOLOGY_ROWS.values() for row in rows}
     assert measured <= LEFT_OUT_WITHOUT_OCEAN['dry']
-    assert measured <= LEFT_OUT_WITHOUT_OCEAN['inland'] | SEA_METRICS
+    assert measured <= LEFT_OUT_WITHOUT_OCEAN['inland'] | SEA_METRICS | DRY_FLOOR_METRICS
     # An ocean brief, and Land left to the world, leave nothing out.
     for land in (None, [0.26, 0.36], [0.34, 0.45]):
         brief = starter_brief('balanced')
@@ -506,5 +540,5 @@ def test_one_check_shape_with_the_same_id_in_the_plan_every_candidate_and_the_sa
     islands = next(check for check in contract['checks']
                    if check['metric'] == 'island_count' and check['mode'] == 'must')
     assert (islands['value'], islands['low'], islands['passed']) == (16, 12, True)
-    ratio = next(check for check in contract['checks'] if check['metric'] == 'twin_mass_ratio')
-    assert (ratio['value'], ratio['unit']) == (30.0, '%')
+    second = next(check for check in contract['checks'] if check['metric'] == 'second_land_share')
+    assert (second['value'], second['unit']) == (15.0, '%')

@@ -47,6 +47,18 @@ STRUCTURAL_METRIC_METHODS = {
         "Land area between 23.5° south and 23.5° north divided by all land "
         "area, weighted by latitude on the measured grid. This is a fixed "
         "geographic band, not warm climate or the planet's axial tilt."),
+    "land_pair_compactness": (
+        "The land split between two centres, each cell to the nearer one, "
+        "the centres starting at the largest landmass and the far side of "
+        "the globe and settling in the middle of their own land. 100% is two "
+        "round continents: half the land within the angle two discs of the "
+        "same area would need of their centres. Land strung across the globe "
+        "reads lower, whatever share of the planet is land."),
+    "rift_valley_depth_m": (
+        "How far continental rifts (plates pulling apart under continental "
+        "crust on both sides) sit below their flanks: the lower quarter of "
+        "the ground 100-220 km from a rift less the middle of the ground "
+        "within 60 km of one. A world with no continental rift reads 0."),
 }
 
 
@@ -93,8 +105,81 @@ def unpack_signature(text: Any) -> List[int] | None:
         return None
 
 
-def structural_metrics(grid, land: np.ndarray, elev: np.ndarray) -> Dict[str, Any]:
-    """Measure topology using only the cheap structural simulation stage."""
+#: A continental rift's axis and flanks, in km from the rift: the graben
+#: floor (tectonics: its trough falls off over 70 km) and the ground its
+#: shoulders stand on (they peak 135 km out).
+RIFT_AXIS_KM = 60.0
+RIFT_FLANK_KM = (100.0, 220.0)
+
+
+def _rift_valley_depth(grid, elev: np.ndarray, boundary_type: np.ndarray) -> float:
+    """How far the world's continental rifts sit below their flanks, in m.
+
+    The lower quarter of the ground 100-220 km from a continental rift
+    (a divergent boundary between two continental plates) less the median
+    ground within 60 km of one: a graben's floor against its walls. The
+    lower quarter, so a mountain belt beside a rift does not stand in for
+    its shoulders. A world with no continental rift reads 0.
+    """
+    from .sphere import jump_flood_distance
+    from .tectonics import RIFT
+    rift = np.asarray(boundary_type) == RIFT
+    if not rift.any():
+        return 0.0
+    distance, _ = jump_flood_distance(grid, rift)
+    axis = distance < RIFT_AXIS_KM
+    flank = (distance > RIFT_FLANK_KM[0]) & (distance < RIFT_FLANK_KM[1])
+    if not flank.any():
+        return 0.0
+    return float(np.percentile(elev[flank], 25) - np.median(elev[axis]))
+
+
+def _land_pair_compactness(grid, land: np.ndarray, largest: Dict[str, Any] | None
+                           ) -> float:
+    """How closely the land gathers round two centres, 0 to about 1.
+
+    Every land cell goes to the nearer of two centres, started from the
+    largest landmass and the land of the opposite hemisphere and moved to
+    the middle of their own land a few times (two-means on the sphere).
+    Half the land then lies within some angle of its own centre; this is the
+    angle two round continents of the same total area would need, over that
+    angle. Two round continents read 1; land spread over the globe reads
+    lower, whatever share of the planet is land.
+    """
+    weight = grid.cell_area_km2[land]
+    total = float(weight.sum())
+    if largest is None or total <= 0:
+        return 0.0
+    xyz = grid.xyz[land]
+    lat, lon = map(math.radians, (largest["centroid_lat"], largest["centroid_lon"]))
+    first = np.array([math.cos(lat) * math.cos(lon), math.cos(lat) * math.sin(lon),
+                      math.sin(lat)])
+    opposite = xyz @ first < 0
+    second = (weight[opposite] @ xyz[opposite]) if opposite.any() else -first
+    second = second / max(float(np.linalg.norm(second)), 1e-12)
+    for _ in range(6):
+        nearer = xyz @ first >= xyz @ second
+        for side, centre in ((nearer, first), (~nearer, second)):
+            if side.any():
+                moved = weight[side] @ xyz[side]
+                centre[:] = moved / max(float(np.linalg.norm(moved)), 1e-12)
+    nearer = xyz @ first >= xyz @ second
+    angle = np.arccos(np.clip(np.where(nearer, xyz @ first, xyz @ second), -1.0, 1.0))
+    order = np.argsort(angle)
+    half = int(np.searchsorted(np.cumsum(weight[order]), 0.5 * total))
+    spread = float(angle[order][min(half, order.size - 1)])
+    # Two round continents holding this land put half of it within this angle.
+    round_pair = math.acos(1.0 - 0.5 * total / max(grid.total_area_km2, 1.0))
+    return round_pair / max(spread, 1e-9)
+
+
+def structural_metrics(grid, land: np.ndarray, elev: np.ndarray,
+                       boundary_type: np.ndarray | None = None) -> Dict[str, Any]:
+    """Measure topology using only the cheap structural simulation stage.
+
+    ``boundary_type`` is the plate boundaries (tectonics ``btype``, a saved
+    world's ``boundary_type``); without it the rift valleys are not measured.
+    """
     area = grid.cell_area_km2
     land_area = float(area[land].sum())
     _, land_comps = label_components(grid, land, min_area_km2=ISLAND_MIN_AREA_KM2)
@@ -115,7 +200,7 @@ def structural_metrics(grid, land: np.ndarray, elev: np.ndarray) -> Dict[str, An
     polar = float(area[land & (np.abs(grid.lat2d_deg) > 66)].sum())
     high_latitude = float(area[land & (np.abs(grid.lat2d_deg) > 55)].sum())
     tropical = float(area[land & (np.abs(grid.lat2d_deg) < 23.5)].sum())
-    return {
+    measured = {
         "major_continent_count": len(major),
         "land_component_count": len(land_comps),
         "island_count": max(0, len(land_comps) - len(major)),
@@ -135,8 +220,13 @@ def structural_metrics(grid, land: np.ndarray, elev: np.ndarray) -> Dict[str, An
         "tropical_land_share": tropical / max(land_area, 1.0),
         "highest_peak_m": float(elev[land].max()) if land.any() else 0.0,
         "deepest_trench_m": float(elev.min()),
+        "land_pair_compactness": _land_pair_compactness(
+            grid, land, land_comps[0] if land_comps else None),
         "shape_signature": _signature(land),
     }
+    if boundary_type is not None:
+        measured["rift_valley_depth_m"] = _rift_valley_depth(grid, elev, boundary_type)
+    return measured
 
 
 def shape_distance(a: Dict[str, Any], b: Dict[str, Any]) -> float:
@@ -278,6 +368,12 @@ CARD_TO_BUILD_DRIFT = {
     "polar_land_share": (False, 0.0, 0.010),
     "tropical_land_share": (False, -0.010, 0.022),
     "deepest_trench_m": (False, -399.0, 386.0),
+    # 2026-10-15: 216 cards of the nine geographies against the same seeds'
+    # land at 720 x 360 (Sketch and Quick builds alike), and 24 rifted cards
+    # against their Quick builds, whose grabens read alike on average but
+    # closer together (correlation 0.72: a shallow card builds deeper).
+    "land_pair_compactness": (False, -0.003, 0.022),
+    "rift_valley_depth_m": (False, -23.0, 230.0),
     # Solved to its target, so it does not move; the floor keeps it finite.
     "land_fraction": (False, 0.0, 0.002),
     "land_area_mkm2": (False, 0.0, 0.05),
@@ -400,23 +496,32 @@ _TOPOLOGY_ROWS = {
         ("Enclosed sea area", "inland_sea_area_mkm2", 1, 3, None, False, "M km²"),
         ("Dominant containing landmass", "largest_land_share", 100, 45, None, False, "%"),
     ],
-    # 52%: the matched pair is a filter. The separation asked 55°, which 95%
-    # of every shape's two largest masses clear; 120° is 92% of twin worlds
-    # and 46% of balanced ones.
+    # 83% of 48 twin cards and of 24 Sketch builds (2026-10-15);
+    # inland sea 33% (its three assemblies often weld into two opposite
+    # masses that are twins in all but name), every other shape 8% or less.
+    # Two continents of at least 2 M km² and a second at 52% of the first
+    # passed 56%: the generator always lays its two assemblies 151-179°
+    # apart, but a loner craton or a split assembly makes a third or ninth
+    # "continent", and one assembly is often twice the other.
     "twin_hemispheres": [
-        ("Major continents", "major_continent_count", 1, 2, 3, True, ""),
-        ("Second-to-first mass ratio", "twin_mass_ratio", 100, 52, None, True, "%"),
-        ("Primary separation", "primary_separation_deg", 1, 120, None, False, "°"),
+        ("Great landmasses on opposite sides", "primary_separation_deg", 1, 130, None, True, "°"),
+        ("Land in the second great landmass", "second_land_share", 100, 20, None, True, "%"),
+        ("Land gathered round two centres", "land_pair_compactness", 100, 78, None, True, "%"),
     ],
-    # 94%; pangaea 85%, inland sea 15%, every other shape 10% or less. The
-    # rift itself does not show at the card's grid: deep enclosed water told
-    # rifted worlds from pangaeas there (84% against 28%) but correlates 0.42
-    # with the same seed built, so it would promise what the build does not
-    # keep. What a card can promise is the one continent the preset welds for
-    # the rift to open through, with seas inside it.
+    # 92% of rifted cards (two miss the great continent, two the rifts) and
+    # 96% of their Sketch builds; no world of another shape passes both, on
+    # cards or builds. A dominant continent and enclosed seas were all this
+    # asked before, and 88% of pangaeas had both. What a rifted world has and
+    # a pangaea has not is its rifts' grabens. Under every planet and every
+    # Land and Mountains choice a pangaea's rifts sat at most 85 m below
+    # their flanks on 16 seeds' cards, and no build of another shape more than
+    # 137 m; a rifted world's sat 109-913 m on its cards and 408-900 m built.
+    # Flat land and a young violent planet read shallowest: three of sixteen
+    # seeds under 150 m, against one or two under any other choice
+    # (2026-10-15).
     "rifted": [
         ("Land in a dominant continent", "largest_land_share", 100, 85, None, True, "%"),
-        ("Enclosed sea area", "inland_sea_area_mkm2", 1, 6, None, False, "M km²"),
+        ("Rift valleys sunk below their flanks", "rift_valley_depth_m", 1, 150, None, True, " m"),
     ],
     # 96%; archipelago and fjordland 21%, every other geography none. Sea
     # shallower than 200 m against the land's own area: a drowned world's
@@ -443,6 +548,18 @@ _TOPOLOGY_ROWS = {
         ("No overwhelming landmass", "largest_land_share", 100, None, 82, False, "%"),
     ],
 }
+
+#: What only the plate boundaries show: measured for a land shape whose
+#: rows read it, since the distance field it needs is a few percent of a
+#: card's time and seconds on a full world.
+BOUNDARY_METRICS = frozenset(("rift_valley_depth_m",))
+
+
+def reads_plate_boundaries(archetype: Any) -> bool:
+    """Whether a land shape's checks measure what the plate boundaries show."""
+    return any(row[1] in BOUNDARY_METRICS
+               for row in _TOPOLOGY_ROWS.get(archetype, ()))
+
 
 #: What a planet promises about its land, checked when that planet is
 #: chosen: (label, metric, scale, low, high, hard, unit, needs_reach).
@@ -488,11 +605,13 @@ NO_OCEAN_BANDS = ("inland", "dry")
 #: fjordland). Balanced's "three to seven continents" and "no landmass over
 #: 82%" failed all 16 of its worlds, as every archipelago and
 #: twin-hemisphere row failed its 16; the rows a one-mass world passes
-#: (pangaea's, rifted's great continent) pass whatever the seed.
+#: (pangaea's, rifted's great continent) pass whatever the seed. One mass
+#: split between two centres is not two lands, so how closely it gathers
+#: round them is left out with the rest.
 ONE_MASS_METRICS = frozenset((
     "major_continent_count", "land_component_count", "island_count",
     "largest_land_share", "second_land_share", "twin_mass_ratio",
-    "primary_separation_deg"))
+    "primary_separation_deg", "land_pair_compactness"))
 #: What a land shape measures of the land against the open ocean around it:
 #: the shelf seas against the land's area, the coast against the land's
 #: size, where the land sits by latitude. With 86% of the surface land or
@@ -505,9 +624,15 @@ OPEN_OCEAN_METRICS = frozenset((
     "shallow_sea_share", "coast_complexity", "coastline_thousand_km",
     "tropical_land_share", "high_latitude_land_share", "polar_land_share"))
 #: The seas an inland world keeps and a dry one does not: 4-42 M km² of
-#: enclosed sea on every inland world, so the inland-sea and rifted shapes'
-#: enclosed sea still means something there, and nothing on a dry one.
+#: enclosed sea on every inland world, so the inland-sea shape's enclosed
+#: sea still means something there, and nothing on a dry one.
 SEA_METRICS = frozenset(("inland_sea_area_mkm2", "inland_sea_share"))
+#: What a dry world's drained sea floor confounds.
+#: A rift there opens beside the dry ocean basins, whose floors sit in its
+#: flanks: on 16 seeds a dry rifted world's valleys read 44-332 m below them
+#: (an inland one's 520 m or more, a pangaea's at most 85), so the check
+#: failed half of them for the basins, not the rifts.
+DRY_FLOOR_METRICS = frozenset(("rift_valley_depth_m",))
 #: The land shape's rows each band leaves out, by what they measure. Only
 #: the land shape's own rows: a planet's rows ask where the land sits, which
 #: a world that is all land answers (an Ice age's high-latitude land, a lush
@@ -516,7 +641,7 @@ SEA_METRICS = frozenset(("inland_sea_area_mkm2", "inland_sea_share"))
 #: (:func:`ruled_out_without_ocean`).
 LEFT_OUT_WITHOUT_OCEAN = {
     "inland": ONE_MASS_METRICS | OPEN_OCEAN_METRICS,
-    "dry": ONE_MASS_METRICS | OPEN_OCEAN_METRICS | SEA_METRICS,
+    "dry": ONE_MASS_METRICS | OPEN_OCEAN_METRICS | SEA_METRICS | DRY_FLOOR_METRICS,
 }
 #: Why, in the words "What the search checks" and Choose print.
 LEFT_OUT_REASONS = {
@@ -525,7 +650,7 @@ LEFT_OUT_REASONS = {
                "or measure the land against an open ocean, are left out."),
     "dry": ("No world ocean: the land is one mass with no sea at all, so the "
             "land shape's checks that count continents or islands, or "
-            "measure the land against a sea, are left out."),
+            "measure the land against a sea or its drained floor, are left out."),
 }
 #: What a world of each band measures whatever its seed, for the figures
 #: its Land choice decides (the measurements above): an author's rule that
@@ -710,15 +835,6 @@ def _topology_checks(archetype: str, metrics: Any = None,
         check = _new_check("topology", "must" if hard else "prefer", hard, label,
                            identity, metric=metric, low=low, high=high, unit=unit)
         checks.append(_measure(check, metrics, scale))
-    if archetype == "rifted" and no_ocean is None:
-        # These two geometry proxies also pass ordinary dominant continents.
-        # They cannot establish that the requested rift landforms are present.
-        checks.append(_new_check(
-            "unread", "prefer", False, "Rift valleys and flooded grabens",
-            "rifted: observed rift landforms", unmeasured=(
-                "The preview checks landmass dominance and enclosed water area, "
-                "not the rift valleys, escarpments or grabens themselves. "
-                "Review their geometry on the sharper preview or finished world.")))
     return checks
 
 
