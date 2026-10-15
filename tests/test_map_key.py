@@ -156,3 +156,48 @@ def test_historical_biome_key_without_saved_fields_passes_through(tmp_path):
     response = FileResponse(str(source))
     assert _keyed(response, str(tmp_path), '05_biome_key.png', {}, {}, {'key': ['1']}) is response
     assert source.read_bytes() == png()
+
+
+def test_key_keeps_a_projected_sheet_transparent_outside_its_outline():
+    # Equal Earth and Robinson sheets are transparent beyond the globe.
+    source = Image.new('RGBA', (480, 240), (0, 0, 0, 0))
+    source.paste((12, 34, 56, 255), (120, 0, 360, 240))
+    out = io.BytesIO()
+    source.save(out, 'PNG')
+    keyed = append_key(out.getvalue(), {'title': 'Soils', 'swatches': [('Loam', '#123456')], 'note': ''})
+    with Image.open(io.BytesIO(keyed)) as image:
+        assert image.mode == 'RGBA'
+        assert image.crop((0, 0, 480, 240)).tobytes() == source.tobytes()
+        assert image.getpixel((5, 250))[3] == 255  # the band is opaque paper
+
+
+def test_svg_key_keeps_the_drawing_bytes_and_namespaces():
+    import xml.etree.ElementTree as ET
+    from world.map_key import append_svg_key
+    drawing = (b'<path class="land" d="M0 0L600 300"/>\n  <text><textPath xlink:href="#n">Name</textPath></text>\n')
+    source = (b'<?xml version="1.0" encoding="UTF-8"?>\n<!-- drawn by CartoVox -->\n'
+              b'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+              b'version="1.1" viewBox="0 0 600 300" width="600" height="300">\n'
+              b'<style>.land { fill: #f3efe6; }</style>\n  ' + drawing + b'</svg>\n')
+    keyed = append_svg_key(source, {'title': 'Vector sheet', 'note': 'Café & 森林'})
+    assert b'ns0:' not in keyed and b'ns1:' not in keyed
+    assert keyed.startswith(b'<?xml version="1.0" encoding="UTF-8"?>\n<!-- drawn by CartoVox -->\n')
+    assert drawing in keyed and keyed.endswith(b'</svg>\n')
+    root = ET.fromstring(keyed)
+    box = list(map(float, root.get('viewBox').split()))
+    assert box[:3] == [0, 0, 600] and box[3] > 300
+    assert float(root.get('height')) == box[3] and root.get('width') == '600'
+    assert any(element.text == 'Café & 森林' for element in root.iter('{http://www.w3.org/2000/svg}text'))
+    assert root.find('{http://www.w3.org/2000/svg}rect').get('fill') == '#f4efe4'
+
+
+def test_svg_key_without_a_viewbox_uses_its_size_or_passes_through():
+    import xml.etree.ElementTree as ET
+    from world.map_key import append_svg_key
+    sized = b'<svg xmlns="http://www.w3.org/2000/svg" width="600px" height="300px"><path d="M0 0"/></svg>'
+    root = ET.fromstring(append_svg_key(sized, {'title': 'Vector'}))
+    box = list(map(float, root.get('viewBox').split()))
+    assert box[:3] == [0, 0, 600] and box[3] > 300
+    assert root.get('height') == ('%.4f' % box[3]).rstrip('0').rstrip('.') + 'px'
+    unsized = b'<svg xmlns="http://www.w3.org/2000/svg" width="100%"><path d="M0 0"/></svg>'
+    assert append_svg_key(unsized, {'title': 'Vector'}) == unsized

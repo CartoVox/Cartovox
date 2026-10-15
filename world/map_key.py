@@ -149,7 +149,12 @@ def describe(spec: Mapping[str, Any], title: str, *, variant: Optional[str] = No
 def append_key(png: bytes, key: Mapping[str, Any]) -> bytes:
     """The picture with its key drawn in a band beneath it."""
     with Image.open(io.BytesIO(png)) as source:
-        picture = source.convert("RGB")
+        # A projected sheet is transparent outside the globe's outline; it
+        # stays so above the band rather than turning black. An opaque one
+        # is keyed as it always was.
+        picture = source.convert("RGBA" if source.has_transparency_data else "RGB")
+    if picture.mode == "RGBA" and picture.getchannel("A").getextrema()[0] == 255:
+        picture = picture.convert("RGB")
     # Tiny scientific rasters keep every source pixel at its original
     # position; only the surrounding paper widens to make the key readable.
     width = max(360, picture.width)
@@ -187,7 +192,7 @@ def append_key(png: bytes, key: Mapping[str, Any]) -> bytes:
     title_height = len(heading_lines) * int(34 * unit)
     scale_height = len(caption_lines) * int(22 * unit) + int(58 * unit) if scale else 0
     height = pad + title_height + scale_height + sum(row_height for _, row_height in rows) + len(note_lines) * int(22 * unit) + pad
-    sheet = Image.new("RGB", (width, picture.height + height), PAPER)
+    sheet = Image.new(picture.mode, (width, picture.height + height), PAPER)
     sheet.paste(picture, (0, 0))
     draw = ImageDraw.Draw(sheet)
     top = picture.height
@@ -328,12 +333,33 @@ def catalog_key(world_dir: str, identity: str, options: Mapping[str, Any] | None
 
 
 def append_svg_key(svg: bytes, key: Mapping[str, Any]) -> bytes:
-    """Keep a vector drawing vector, adding its descriptive key below it."""
+    """Keep a vector drawing vector, adding its descriptive key below it.
+
+    The drawing's own bytes are kept: the key is spliced in before the
+    closing tag and only the root's extent changes. Writing the parsed tree
+    back out renamed every element ``ns0:``. A drawing with no measurable
+    extent is returned as it is.
+    """
     import xml.etree.ElementTree as ET
     import re
     root = ET.fromstring(svg)
     ns = '{http://www.w3.org/2000/svg}'
-    x, y, width, height = map(float, root.attrib['viewBox'].split())
+    start = re.search(rb'<(?:[\w.-]+:)?svg\b(?:\s+[^\s=>/]+\s*=\s*(?:"[^"]*"|\'[^\']*\'))*\s*>', svg)
+    end = re.search(rb'</(?:[\w.-]+:)?svg\s*>\s*\Z', svg)
+
+    def length(value):
+        # Unitless or px lengths are user units; anything else is not.
+        match = re.fullmatch(r'\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(px)?\s*', value or '')
+        return float(match.group(1)) if match else None
+
+    box = [length(part) for part in (root.get('viewBox') or '').replace(',', ' ').split()]
+    if len(box) == 4 and None not in box:
+        x, y, width, height = box
+    else:
+        # Without a viewBox, one user unit is one pixel of width x height.
+        x, y, width, height = 0.0, 0.0, length(root.get('width')), length(root.get('height'))
+    if not start or not end or not width or not height or width <= 0 or height <= 0:
+        return svg
     size = max(8.0, width / 90.0)
     scratch = ImageDraw.Draw(Image.new('RGB', (1, 1)))
     # Measure with the same readable fallback font used for raster keys.
@@ -354,14 +380,13 @@ def append_svg_key(svg: bytes, key: Mapping[str, Any]) -> bytes:
         if klass in present and match:
             symbols.append((label, kind, match.group(1)))
     band = size * ((len(lines) + len(symbols)) * 1.5 + 2)
-    root.set('viewBox', f'{x} {y} {width} {height + band}')
-    root.set('height', str(height + band))
-    root.set('width', str(width))
-    ET.SubElement(root, ns + 'rect', {'x': str(x), 'y': str(y + height),
+    # Unqualified, these inherit the drawing's default SVG namespace.
+    added = ET.Element('key')
+    ET.SubElement(added, 'rect', {'x': str(x), 'y': str(y + height),
         'width': str(width), 'height': str(band), 'fill': '#f4efe4'})
     baseline = y + height + size * 2
     def text_line(line, left):
-        element = ET.SubElement(root, ns + 'text', {'x': str(left),
+        element = ET.SubElement(added, 'text', {'x': str(left),
             'y': str(baseline), 'font-size': str(size),
             'font-family': 'sans-serif', 'fill': '#22201c'})
         element.text = line
@@ -374,19 +399,38 @@ def append_svg_key(svg: bytes, key: Mapping[str, Any]) -> bytes:
         if kind == 'line':
             attrs.update({'x1': str(left), 'x2': str(left + size * 2),
                           'y1': str(baseline - size / 3), 'y2': str(baseline - size / 3)})
-            ET.SubElement(root, ns + 'line', attrs)
+            ET.SubElement(added, 'line', attrs)
         elif kind == 'circle':
             attrs.update({'cx': str(left + size / 2), 'cy': str(baseline - size / 3), 'r': str(size / 3)})
-            ET.SubElement(root, ns + 'circle', attrs)
+            ET.SubElement(added, 'circle', attrs)
         elif kind == 'triangle':
             attrs['points'] = f'{left},{baseline} {left + size},{baseline} {left + size / 2},{baseline - size}'
-            ET.SubElement(root, ns + 'polygon', attrs)
+            ET.SubElement(added, 'polygon', attrs)
         else:
             attrs.update({'x': str(left), 'y': str(baseline - size), 'width': str(size), 'height': str(size)})
-            ET.SubElement(root, ns + 'rect', attrs)
+            ET.SubElement(added, 'rect', attrs)
         text_line(label, left + size * 3)
         baseline += size * 1.5
-    return ET.tostring(root, encoding='utf-8', xml_declaration=True)
+
+    def number(value):
+        return ('%.4f' % value).rstrip('0').rstrip('.')
+
+    def attribute(tag, name, value):
+        pattern = rb'(\s' + name + rb'\s*=\s*)(?:"[^"]*"|\'[^\']*\')'
+        if re.search(pattern, tag):
+            return re.sub(pattern, lambda match: match.group(1) + b'"' + value.encode() + b'"', tag, count=1)
+        return tag[:-1].rstrip() + b' ' + name + b'="' + value.encode() + b'">'
+
+    tag = attribute(start.group(0), b'viewBox', ' '.join(map(number, (x, y, width, height + band))))
+    shown = length(root.get('height'))
+    if shown is not None:
+        # The drawing keeps its scale on the page; the sheet grows by the band.
+        unit = 'px' if root.get('height').strip().endswith('px') else ''
+        tag = attribute(tag, b'height', number(shown * (height + band) / height) + unit)
+    # Character references keep the key's text valid in any declared encoding.
+    key_markup = b''.join(b'\n' + ET.tostring(element, encoding='us-ascii', xml_declaration=False)
+                          for element in added)
+    return svg[:start.start()] + tag + svg[start.end():end.start()] + key_markup + b'\n' + svg[end.start():]
 
 
 def refreshed_biome_key(world_dir: str) -> bytes | None:
