@@ -47,6 +47,25 @@ def province_page(atlas_page):
         remove()
 
 
+def derive_saved_lore(atlas_page):
+    """Give the fixture world the markets and armies a built world carries.
+
+    The fixture writes its lore directly, without them. Opening the world
+    divides it but derives nothing else, so run the derivation a build and
+    every lore save end with, before the journey opens the world."""
+    world = atlas_page.server.data_root / "worlds" / WORLD_ID
+    from world.document_lock import document_lock
+    from world.lore_override import reapply_to_world
+    with document_lock(str(world)):
+        # The library entry takes the lore's world name; keep the fixture's.
+        generated_path = world / "world_lore.generated.json"
+        generated = json.loads(generated_path.read_text())
+        generated["world_name"] = "Province Test World"
+        generated_path.write_text(json.dumps(generated))
+        reapply_to_world(str(world))
+    return world
+
+
 def open_and_divide(province_page):
     """Open the automatically divided province world in the lore editor."""
     page = province_page.page

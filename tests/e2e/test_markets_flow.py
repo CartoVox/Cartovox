@@ -4,7 +4,7 @@ import json
 import pytest
 from playwright.sync_api import expect
 
-from test_provinces_flow import WORLD_ID, open_and_divide, province_page  # noqa: F401 (the fixture)
+from test_provinces_flow import WORLD_ID, derive_saved_lore, open_and_divide, province_page  # noqa: F401 (the fixture)
 from test_write_flow import _open_lore_editor
 
 pytestmark = pytest.mark.e2e
@@ -12,6 +12,7 @@ pytestmark = pytest.mark.e2e
 
 def test_a_market_is_made_famous(province_page, tmp_path):
     page = province_page.page
+    derive_saved_lore(province_page)
     open_and_divide(province_page)
     page.get_by_label("Jump to a Lore editor section", exact=True).select_option("le-markets")
     group = page.locator("#le-markets")

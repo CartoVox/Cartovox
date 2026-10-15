@@ -7,30 +7,16 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
-from test_provinces_flow import WORLD_ID, open_and_divide, province_page  # noqa: F401
+from test_provinces_flow import WORLD_ID, derive_saved_lore, open_and_divide, province_page  # noqa: F401
 from test_write_flow import _open_lore_editor
 
 pytestmark = pytest.mark.e2e
 
 
-def _prepare_saved_markets(province_page):
-    world = province_page.server.data_root / 'worlds' / WORLD_ID
-    # Prepare the saved market derivatives before the journey's baseline;
-    # this province fixture deliberately starts with only generated lore.
-    from world.document_lock import document_lock
-    from world.lore_override import reapply_to_world
-    with document_lock(str(world)):
-        generated_path = world / 'world_lore.generated.json'
-        generated = json.loads(generated_path.read_text())
-        generated['world_name'] = 'Province Test World'
-        generated_path.write_text(json.dumps(generated))
-        reapply_to_world(str(world))
-    return world
-
-
 def test_town_specialty_real_save_reload_and_restore(province_page):
     page = province_page.page
-    world = _prepare_saved_markets(province_page)
+    # Prepare the saved market derivatives before the journey's baseline.
+    world = derive_saved_lore(province_page)
     open_and_divide(province_page)
     source_names = ('world_data.npz', 'world_config.json', 'transport_source.json', 'world_lore.generated.json', 'world_names.generated.json')
     hashes = {name: hashlib.sha256((world / name).read_bytes()).hexdigest() for name in source_names if (world / name).exists()}
@@ -84,9 +70,3 @@ def test_town_specialty_real_save_reload_and_restore(province_page):
         (folder / f'app-{viewport}-results.json').write_text(json.dumps({'source_hashes_unchanged': hashes, 'response_statuses':[200,200],
           'town_id':'t5', 'dossier':author, 'markets_unchanged':True, 'trade_unchanged':True,
           'scope':'real shipped app, HTTP PATCH, disk readback, browser reload, per-town restore'}, indent=2))
-
-
-def test_existing_market_journey_with_saved_market_fixture(province_page, tmp_path):
-    from test_markets_flow import test_a_market_is_made_famous as market_journey
-    _prepare_saved_markets(province_page)
-    market_journey(province_page, tmp_path)

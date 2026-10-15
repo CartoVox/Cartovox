@@ -6,7 +6,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import _build_saved_fixture, _remove_fixture_tree
-from test_provinces_flow import open_and_divide
+from test_provinces_flow import derive_saved_lore, open_and_divide
 
 pytestmark = pytest.mark.e2e
 
@@ -47,6 +47,7 @@ def vineyard_page(atlas_page):
 
 def test_a_vineyard_capital_is_known_for_its_named_wine(vineyard_page, tmp_path):
     page = vineyard_page.page
+    derive_saved_lore(vineyard_page)
     open_and_divide(vineyard_page)
     world = vineyard_page.server.data_root / "worlds" / WORLD_ID
     lore = json.loads((world / "world_lore.json").read_text())

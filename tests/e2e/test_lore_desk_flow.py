@@ -2,7 +2,7 @@
 import pytest
 from playwright.sync_api import expect
 
-from test_provinces_flow import open_and_divide, province_page  # noqa: F401
+from test_provinces_flow import derive_saved_lore, open_and_divide, province_page  # noqa: F401
 
 pytestmark = pytest.mark.e2e
 
@@ -10,6 +10,7 @@ pytestmark = pytest.mark.e2e
 @pytest.mark.parametrize('theme', ['dark', 'light'])
 def test_section_jumps_preserve_card_drafts_and_pinned_history(province_page, theme):
     page = province_page.page
+    derive_saved_lore(province_page)
     open_and_divide(province_page)
     province_page.set_theme(theme)
     desk = page.locator('#lore-editor-body')
