@@ -5,8 +5,8 @@ grows as the work lands. Everything below is new or changed since Delta V8,
 which was shared with invited testers on 12 October 2026. Worlds made with
 Delta V8 open as they are. The generator changed twice in this build, for
 open grasslands and for rain on built-up ground, so Library offers Update to
-this version for Delta V8 worlds. Updating or rebuilding may change ecology
-and settlements anywhere, and rivers and lakes near built-up ground you
+this version for Delta V8 worlds. Updating or rebuilding may change ecology,
+settlements and languages anywhere, and rivers and lakes near built-up ground you
 described, such as a city and its walls.
 
 ## Highlights
@@ -37,6 +37,26 @@ described, such as a city and its walls.
 
 ## Create
 
+- **Ask for two worlds across a wide ocean.** The World Brief's new Ocean
+  divide lays the continents in two groups with about 2,600 km of
+  islandless ocean between them; across four test seeds the gap measured
+  2,700–3,400 km. Describing "an old world and a new world" or "an
+  undiscovered continent" suggests it, together with Out of contact. One
+  world, the default, leaves the land shape as it was.
+- **Keep an old world and a new world out of contact.** Contact between
+  continents says what an ocean over 1,200 km wide means. Distant peoples
+  keep language families of their own; Out of contact adds that no sea
+  lane, trade route or relation crosses it, and each realm's dossier says
+  who lies beyond the ocean. Connected keeps today's behaviour, and the
+  description hears "out of contact" and "only by rumour".
+- **Every continent speaks its own languages.** A world used to draw two to
+  four language families at random, and a continent with no founding city
+  spoke its nearest neighbour's tongue across the ocean. Each settled
+  continent now grows its own tongue, and the land decides how many
+  families there are, one per region of peoples, within the brief's range,
+  now two to six (eight test worlds went from 3.25 to 5.25 on average).
+  Islands still speak their mainland's tongue; names, the Tongues page,
+  dossiers and the culture map follow.
 - **Place key features from your description.** Write "mountains in the
   northwest, a desert to the east, forests in the south" and Place your key
   features offers each as an area on a small world map; adjust it and press
