@@ -761,6 +761,16 @@ def post_feature_realm_operation(_world_id: str, world_dir: str, body: Body,
     ))
 
 
+def post_nation_operation(_world_id: str, world_dir: str, body: Body,
+                          _context: Context) -> JsonResponse:
+    """Check a Nations panel edit -- painted ground, a removal or a merge --
+    against the saved world and return the records to stage. Nothing is
+    written: the edits are applied by one rebuild of the peoples."""
+    from world.nations import stage_operation
+
+    return _feature_operation(lambda: stage_operation(world_dir, body or {}))
+
+
 def post_feature_fantasy_operation(_world_id: str, world_dir: str,
                                    body: Body,
                                    _context: Context) -> JsonResponse:
@@ -970,6 +980,8 @@ WORLD_ACTION_ROUTES = (
                  "feature-class-operation", post_feature_class_operation),
     _world_route("/api/worlds/{world_id}/feature-realm-operation",
                  "feature-realm-operation", post_feature_realm_operation),
+    _world_route("/api/worlds/{world_id}/nation-operation",
+                 "nation-operation", post_nation_operation),
     _world_route("/api/worlds/{world_id}/feature-fantasy-operation",
                  "feature-fantasy-operation", post_feature_fantasy_operation),
     _world_route("/api/worlds/{world_id}/feature-route-operation",

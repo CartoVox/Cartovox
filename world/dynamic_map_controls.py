@@ -333,6 +333,12 @@ def _view_categories(world_dir: str, view_id: str,
         realm = np.asarray(data["realm"], dtype=np.int32)
         land = np.asarray(data["land"], dtype=bool)
         names = _read_realm_names(world_dir)
+        # The realm sheet's own colours (world/styles.realm_colour), the
+        # author's where they chose one, so this map, its key, the sheet
+        # and the Nations panel all agree.
+        from .nations import author_colours
+        from .styles import realm_colour
+        author = author_colours(world_dir)
         rows = [_category("wilderness", "Unclaimed wilderness",
                           (112, 120, 105), -1)]
         for realm_id in sorted(int(value) for value in np.unique(realm[land])
@@ -340,7 +346,7 @@ def _view_categories(world_dir: str, view_id: str,
             rows.append(_category(
                 f"realm_{realm_id}",
                 str(names.get(f"C{realm_id + 1}") or f"Realm {realm_id + 1}"),
-                _realm_color(realm_id), realm_id))
+                realm_colour(realm_id, author), realm_id))
         return rows
     if view_id == "river_regimes":
         return [

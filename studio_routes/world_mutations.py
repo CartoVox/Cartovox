@@ -137,6 +137,17 @@ def patch_names_batch(_world_id: str, world_dir: str, body: Body,
     return _saved(result)
 
 
+def _follow_roster(world_dir: str, renamed) -> None:
+    """A renamed roster realm or capital renames its roster entry too, or the
+    next rebuild would lock the old name back (world/nations.follow_rename)."""
+    from world.nations import follow_rename
+    for entity_id, selected in renamed:
+        try:
+            follow_rename(world_dir, entity_id, selected)
+        except (OSError, TypeError, ValueError) as exc:
+            print(f"Warning: the realm roster did not follow the rename of {entity_id}: {exc}")
+
+
 def lock_names(world_dir: str, selections: list, *, label: str | None = None,
                regions: Mapping[str, str] | None = None) -> dict:
     """Lock several names at once, the way Rename everything does.
@@ -163,6 +174,7 @@ def lock_names(world_dir: str, selections: list, *, label: str | None = None,
     for region_id, name in (regions or {}).items():
         renames.setdefault(REGION_RENAME_BUCKET, {})[str(region_id)] = str(name)
     save_lore_overrides(world_dir, overrides)
+    _follow_roster(world_dir, [(row["entity_id"], row["selected"]) for row in applied])
     incomplete: list[str] = []
     lore = reapply_to_world(world_dir, incomplete=incomplete)
     registry = read_json(
@@ -253,6 +265,7 @@ def patch_name(_world_id: str, world_dir: str, body: Body,
     overrides.setdefault("renames", {}).setdefault(
         bucket, {})[feature_id] = selected
     save_lore_overrides(world_dir, overrides)
+    _follow_roster(world_dir, [(entity_id, selected)])
     incomplete: list[str] = []
     lore = reapply_to_world(world_dir, incomplete=incomplete)
     summary = read_json(
@@ -302,6 +315,32 @@ def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
     )
     invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
     return _saved({"overrides": overrides, "lore": lore, "incomplete": incomplete})
+
+
+def patch_nation_colour(_world_id: str, world_dir: str, body: Body,
+                        _params: Mapping[str, str]) -> JsonResponse:
+    """Give a nation the author's colour, or hand it back to the palette.
+
+    ``value`` is the realm's number on the realm map and ``colour`` is
+    ``#rrggbb`` (``null`` clears it). An instant edit: it is a lore edit
+    (world/nations.set_colour) that the realm maps read the next time they
+    are drawn; nothing is simulated and no revision is taken, so edits
+    waiting for a rebuild stay valid.
+    """
+    from world.nations import set_colour
+
+    try:
+        value = int(body.get("value"))
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "Choose a nation by its number"}, 400)
+    try:
+        return JsonResponse(set_colour(world_dir, value, body.get("colour")))
+    except UnreadableProjectFile as exc:
+        return unreadable_project_file(exc)
+    except KeyError as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
 
 
 def patch_manuscript(_world_id: str, world_dir: str, body: Body,
@@ -419,6 +458,8 @@ WORLD_MUTATION_ROUTES = (
     _world_route("/api/worlds/{world_id}/lexicon", "lexicon", patch_lexicon),
     _world_route("/api/worlds/{world_id}/lore_overrides", "lore_overrides",
                  patch_lore_overrides),
+    _world_route("/api/worlds/{world_id}/nation-colour", "nation-colour",
+                 patch_nation_colour),
     _world_route("/api/worlds/{world_id}/manuscript", "manuscript",
                  patch_manuscript),
     _world_route("/api/worlds/{world_id}/weather-year/sheet",

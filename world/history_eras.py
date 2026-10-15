@@ -17,7 +17,6 @@ proof of a border's cause; the starting ownership need not have been generated.
 from __future__ import annotations
 
 import bisect
-import colorsys
 import math
 import os
 from typing import Any, Dict, List, Mapping, Sequence, Tuple
@@ -27,13 +26,12 @@ import numpy as np
 KEYFRAME_YEARS = 50
 
 
-def realm_colour(index: int) -> str:
-    """A distinct, quiet colour per realm (golden-angle hues)."""
-    hue = (index * 0.618033988749895 + 0.07) % 1.0
-    light = 0.55 if index % 2 else 0.62
-    sat = 0.42 if index % 3 else 0.5
-    r, g, b = colorsys.hls_to_rgb(hue, light, sat)
-    return "#{:02x}{:02x}{:02x}".format(int(r * 255), int(g * 255), int(b * 255))
+def realm_colour(index: int, author=None) -> str:
+    """A realm's colour in Living History: the realm map's own
+    (world/styles.realm_colour), so a realm is the same colour on the
+    Chronicle as on every map; ``author`` is the author's choices."""
+    from .styles import realm_colour_hex
+    return realm_colour_hex(index, author)
 
 
 def build_timeline(initial: Sequence[int], changes: Sequence[Sequence[int]], start_year: int,

@@ -832,7 +832,13 @@ def apply_realm_source(civilization, cfg) -> dict:
 def apply_realm_feature_changes(
         grid, land: np.ndarray, settlement,
         operations: Iterable[Mapping[str, Any]]) -> list[dict]:
-    """Replay authored realm expansion/shrinkage after realm growth."""
+    """Replay authored realm edits after realm growth, in the order made.
+
+    Expand and shrink move one band of a frontier; ``assign`` gives painted
+    ground to a nation or to the wilderness (world/nations.py). A removed
+    realm was never founded (:func:`apply_realm_removals`).
+    """
+    from .nations import apply_assignment, is_assignment
     result = np.asarray(settlement.realm).copy()
     protected = np.zeros(result.shape, dtype=bool)
     protected_places = ((getattr(settlement.civ, "cradles", []) or [])
@@ -849,6 +855,17 @@ def apply_realm_feature_changes(
                 or operation.get("feature_type") != "realm"
                 or str(operation.get("action") or "") == "remove"):
             # A removed realm is never founded (apply_realm_removals).
+            continue
+        if is_assignment(operation):
+            painted = apply_assignment(
+                grid, land, result, getattr(settlement, "realm_seats", None) or [],
+                operation)
+            if painted["status"] == "applied":
+                changed_any = True
+            reports.append(_result(
+                operation, painted["status"], painted["cells"], action="assign",
+                **({"realm_id": painted["target"]} if "target" in painted else {}),
+                **({"reason": painted["reason"]} if painted.get("reason") else {})))
             continue
         try:
             row, col = anchor_cell(grid, operation)

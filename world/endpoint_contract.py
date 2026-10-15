@@ -270,6 +270,9 @@ SERVICE_OWNER_RULES = (
     ("/codex/", "world.codex"),
     ("/rainfall-bands", "world.dynamic_maps"),
     ("/nation-brief", "world.nation_brief"),
+    ("/nations", "world.nations"),
+    ("/nation-operation", "world.nations"),
+    ("/nation-colour", "world.nations"),
     ("/names", "world.names"),
     ("/lore-import", "world.lore_import"),
     ("/sync-safety", "world.sync_conflicts"),
@@ -336,6 +339,8 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
         media_type, shape = "image/png", "binary"
     elif pattern.endswith("/map-tile"):
         media_type, shape = "negotiated file type", "binary"
+    elif pattern.endswith("/nations/field"):
+        media_type, shape = "application/x-cartovox-nations-field", "binary"
     elif pattern.endswith((
             "/export/mercator", "/export/projection",
             "/render-studio/view")):
@@ -391,7 +396,8 @@ READ_COMPUTE_SUFFIXES = (
     "/feature-fantasy-operation", "/feature-realm-operation",
     "/feature-route-operation", "/feature-terrain-operation",
     "/feature-keep-operation",
-    "/nation-brief/check", "/render-studio/editable-terrain",
+    "/nation-brief/check", "/nation-operation",
+    "/render-studio/editable-terrain",
     "/render-studio/plan", "/sculpt-preview", "/sculpt-quick-look",
     "/sculpt-review",
     "/tester-report/preview", "/travel/route", "/weather-year/route",

@@ -221,7 +221,9 @@ def region_image(world_dir, project, source_files=None):
             if data['input_digest'] != project['refinement'].get('input_digest', ''):
                 raise NotReady(f"Refresh the saved refinement for {project['title']} before exporting")
             # Rendering from existing cells writes no cache during capture.
-            return render_sheet(data, project['bounds'], view)
+            from .nations import author_colours
+            return render_sheet(data, project['bounds'], view, realm_colours=(
+                author_colours(str(root)) if view == 'realms' else None))
         return _read(root, (folder / f'{view}.png').relative_to(root).as_posix())
     if view in ART_VIEWS:
         return render_parent(str(root), project['bounds'], view)

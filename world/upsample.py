@@ -895,6 +895,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "output": "__scaled_realms.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land", "realm"),
         "primary_field": "realm", "dynamic_filter": True,
+        # An author's realm colour (world/nations.py) redraws this map.
+        "cache_dependencies": ("lore_overrides.json",),
     },
     "states": {
         "output": "__scaled_states.png", "renderer": "dynamic",

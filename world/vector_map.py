@@ -810,12 +810,15 @@ class _Builder:
                 self._realm_rows = []
         return self._realm_rows
 
-    @staticmethod
-    def realm_colour(row: Mapping[str, Any]) -> str:
-        from .styles import REALM_PALETTE
+    def realm_colour(self, row: Mapping[str, Any]) -> str:
+        """The realm's map colour: the author's if chosen, else the palette's."""
+        from .styles import realm_colour
+        if not hasattr(self, "_author_colours"):
+            from .nations import author_colours
+            self._author_colours = author_colours(self.world_dir)
         key = str(row.get("key") or "C1")
         number = int(key[1:]) if key[1:].isdigit() else 1
-        return _hex(REALM_PALETTE[(number - 1) % len(REALM_PALETTE)])
+        return _hex(realm_colour(number - 1, self._author_colours))
 
     def realm_fills(self) -> Layer:
         # Traced from the realm grid the way the borders are, between cell

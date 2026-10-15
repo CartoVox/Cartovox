@@ -1459,8 +1459,11 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
     # tool writes it onto the realm roster) holds the ground inside it, as a
     # border drawn on the blank canvas does.
     traced = {str(realm.get("name") or "").strip().lower() for realm in drawn_realms}
+    # Its colour is the one the author chose, else the canvas's first: the
+    # realm's maps read it from the roster (world/nations.author_colours).
     drawn_realms += [
-        {"name": realm["name"], "colour": "#e4b85f", "points": realm["border"]}
+        {"name": realm["name"], "colour": realm.get("colour") or "#e4b85f",
+         "points": realm["border"]}
         for realm in nation_brief.get("realms") or []
         if realm.get("border") and str(realm.get("name") or "").strip().lower() not in traced]
     brief_anchors = []

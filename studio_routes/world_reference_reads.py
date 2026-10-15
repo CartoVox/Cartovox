@@ -551,6 +551,40 @@ def get_tectonic_audit(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def get_nations(_world_id: str, world_dir: str, _query: Query,
+                _params: Mapping[str, str]) -> JsonResponse:
+    """Every nation of the world, for the Nations panel (world/nations.py),
+    with what a rebuild of the peoples costs it."""
+    from world.nations import nation_rows
+    from world.stage_checkpoint import peoples_price
+    try:
+        listing = nation_rows(world_dir)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": str(exc)}, 422)
+    try:
+        listing["price"] = peoples_price(world_dir)
+    except Exception as exc:  # noqa: BLE001 -- a price is never worth an error page
+        listing["price"] = {"starts_at": "tectonics", "seconds": None,
+                            "reason": f"the world could not be read ({type(exc).__name__})"}
+    return JsonResponse(listing)
+
+
+def get_nations_field(_world_id: str, world_dir: str, _query: Query,
+                      _params: Mapping[str, str]) -> RouteResponse:
+    """The realm grid, packed, for the Nations panel's tint and painting."""
+    from world.nations import FIELD_CONTENT_TYPE, field_payload
+    try:
+        return BinaryResponse(field_payload(world_dir), FIELD_CONTENT_TYPE,
+                              body_etag=True,
+                              cache_control="private, no-cache, must-revalidate")
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": error_text(exc)}, 422)
+
+
 def get_nation_brief(_world_id: str, world_dir: str, _query: Query,
                      _params: Mapping[str, str]) -> JsonResponse:
     from world.names import family_catalog, installed_tongues

@@ -175,6 +175,10 @@ def _write_outputs(world_dir: str, engine: Engine, ground, params: RunParams, ke
     for p, row in enumerate(parcels):
         row["suitability"] = round(float(suit[p]), 3)
     realms = []
+    # A world realm is the colour it is on every map, the author's where
+    # chosen (world/nations.py); a realm the run founds takes its own number.
+    from .nations import author_colours, realm_value_of
+    author = author_colours(world_dir)
     for index, realm in enumerate(engine.realms):
         first = next(((year, cap) for year, r, cap in engine.capitals if r == index), None)
         capital = first[1] if first else realm["capital"]
@@ -184,8 +188,10 @@ def _write_outputs(world_dir: str, engine: Engine, ground, params: RunParams, ke
                                          else engine.params.start_year)
         seat = (engine.seat_town_at(capital, began)
                 if capital is not None and capital >= 0 else None)
+        value = realm_value_of(realm["id"]) if realm.get("origin") == "world" else None
         realms.append({
-            "index": index, "id": realm["id"], "name": realm["name"], "colour": realm_colour(index),
+            "index": index, "id": realm["id"], "name": realm["name"],
+            "colour": realm_colour(index if value is None else value, author),
             "founded": realm["founded"], "ended": realm["ended"], "origin": realm["origin"],
             "parent": realm["parent"], "family": realm["family"], "too_small": realm.get("too_small", False),
             "revived": realm.get("revived"),

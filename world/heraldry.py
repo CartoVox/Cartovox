@@ -555,11 +555,15 @@ def realm_contexts(world_dir: str, lore: Optional[Mapping[str, Any]] = None,
     ``lore`` is the lore with the author's edits applied (so an ``arms``
     field an author set is on the realm); both default to the world's files.
     """
-    from .styles import REALM_PALETTE
+    from .nations import author_colours
+    from .styles import realm_colour_hex
     if lore is None:
         lore = _read(os.path.join(world_dir, "world_lore.json"), {}) or {}
     if summary is None:
         summary = _read(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    # The realm's map colour, the author's where they chose one, so the
+    # arms' principal tincture and the realm on the map agree.
+    author = author_colours(world_dir, lore=lore, summary=summary)
     geography = summary.get("realm_geography") or {}
     cultures = [str(row.get("id")) for row in lore.get("cultures") or [] if isinstance(row, Mapping)]
     rows = []
@@ -573,11 +577,11 @@ def realm_contexts(world_dir: str, lore: Optional[Mapping[str, Any]] = None,
             number = str(realm["id"]).rsplit("_", 1)[-1]
             owner = int(number) - 1 if number.isdigit() else None
         key = f"C{owner + 1}" if isinstance(owner, int) and owner >= 0 else ""
-        palette = REALM_PALETTE[(owner if isinstance(owner, int) and owner >= 0 else index) % len(REALM_PALETTE)]
+        colour = realm_colour_hex(owner if isinstance(owner, int) and owner >= 0 else index, author)
         culture = str(realm.get("culture_id") or "")
         rows.append({
             "id": str(realm["id"]), "key": key, "name": str(realm.get("name") or realm["id"]),
-            "colour": "#%02x%02x%02x" % tuple(palette),
+            "colour": colour,
             "culture_index": cultures.index(culture) if culture in cultures else 0,
             "government": realm.get("government_type") or "",
             "pressures": realm.get("pressures") or {},

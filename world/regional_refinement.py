@@ -538,7 +538,9 @@ def refined_sheet(world_dir: str, project: Mapping[str, Any], view: str) -> Opti
         data = _cached_arrays(world_dir, project)
         # Drawn in memory and put in place whole: a render that fails
         # leaves no sheet behind, and a reader never sees half of one.
-        sheet = render_sheet(data, record["bounds"], view)
+        from .nations import author_colours
+        sheet = render_sheet(data, record["bounds"], view, realm_colours=(
+            author_colours(world_dir) if view == "realms" else None))
         os.makedirs(folder, exist_ok=True)
         temporary = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
         try:

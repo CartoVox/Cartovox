@@ -481,16 +481,17 @@ def territory_in_force(campaign: Mapping[str, Any], day: int | None = None) -> l
 
 def world_realms(world_dir: str) -> list:
     """The world's realms as the map colours them: key, name and colour."""
-    from .styles import REALM_PALETTE
+    from .nations import author_colours
+    from .styles import realm_colour_hex
     summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    author = author_colours(world_dir, summary=summary)
     names = ((summary.get("names") or {}).get("realms") or {}) if isinstance(summary, Mapping) else {}
     rows = []
     for key, name in names.items():
         if not (isinstance(key, str) and key[:1] == "C" and key[1:].isdigit()):
             continue
         index = int(key[1:]) - 1
-        red, green, blue = REALM_PALETTE[index % len(REALM_PALETTE)]
-        rows.append({"key": key, "name": str(name), "colour": f"#{red:02x}{green:02x}{blue:02x}"})
+        rows.append({"key": key, "name": str(name), "colour": realm_colour_hex(index, author)})
     return sorted(rows, key=lambda row: int(row["key"][1:]))
 
 

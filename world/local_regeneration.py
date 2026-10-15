@@ -101,6 +101,12 @@ def _mask_for_operation(world_dir: str, grid, operation: Mapping[str, Any]
         except (TypeError, ValueError, IndexError):
             pass
         return mask, f"drawn {str(operation['feature_type']).replace('_', ' ')}", False
+    if (str(operation.get("action") or "") == "assign"
+            and str(operation.get("feature_type") or "") == "realm"):
+        # Ground painted for a nation (world/nations.py): exactly the cells
+        # the stroke, lasso or merged footprint covers.
+        from .nations import territory_mask
+        return territory_mask(grid, operation), "painted realm ground", True
     footprint = operation.get("footprint")
     if isinstance(footprint, Mapping):
         return (decode_mask(footprint, (grid.h, grid.w)),

@@ -67,8 +67,12 @@ def _hillshade(z, dy_km, dx_km):
 
 
 def render_sheet(result: Mapping[str, Any], bounds, view: str,
-                 width_px: int = SHEET_WIDTH) -> bytes:
-    """A child-map sheet drawn from refined data, spanning exactly `bounds`."""
+                 width_px: int = SHEET_WIDTH, realm_colours=None) -> bytes:
+    """A child-map sheet drawn from refined data, spanning exactly `bounds`.
+
+    ``realm_colours`` are the author's own realm colours (realm value ->
+    ``#rrggbb``, world/nations.author_colours), used by the realms sheet.
+    """
     import io
 
     from PIL import Image
@@ -100,7 +104,7 @@ def render_sheet(result: Mapping[str, Any], bounds, view: str,
                        SEA_RAMP(np.minimum(elevation - sea_level, 0.0)))
         rgb = rgb * np.where(land, 0.42 + 0.78 * shade, 0.80 + 0.30 * shade)[..., None]
     elif view == "realms":
-        rgb = _realm_colours(result, rows, cols, land, shade)
+        rgb = _realm_colours(result, rows, cols, land, shade, realm_colours)
     elif view == "biomes":
         classes = _nearest_at(np.asarray(result["biome_id"], dtype=np.int64), rows, cols)
         rgb = BIOME_COLORS[np.clip(classes, 0, len(BIOME_COLORS) - 1)].astype(float)
@@ -161,14 +165,14 @@ def render_sheet(result: Mapping[str, Any], bounds, view: str,
     return output.getvalue()
 
 
-def _realm_colours(result, rows, cols, land, shade):
+def _realm_colours(result, rows, cols, land, shade, author=None):
     """Realm territories as the world's realm sheet tints them
-    (world/styles.py), with their borders, on the refined ground.
+    (world/styles.py, realm_colour), with their borders, on the refined ground.
 
     Each realm's cells are sampled smoothly and the most confident realm
     takes a pixel, so a border drawn at the fine cell size is not a stair.
     """
-    from .styles import REALM_PALETTE
+    from .styles import realm_colour
 
     paper = np.array([241.0, 238.0, 226.0])
     sea = np.array([74.0, 132.0, 171.0])
@@ -191,7 +195,7 @@ def _realm_colours(result, rows, cols, land, shade):
     owner = np.where(land & (best >= 0.5), owner, -1)
     alpha = 122.0 / 255.0
     for value in [int(v) for v in np.unique(owner) if v >= 0]:
-        colour = np.array(REALM_PALETTE[value % len(REALM_PALETTE)], dtype=float)
+        colour = np.array(realm_colour(value, author), dtype=float)
         mask = (owner == value)[..., None]
         rgb = np.where(mask, rgb * (1.0 - alpha) + colour * alpha, rgb)
     border = np.zeros(land.shape, dtype=bool)

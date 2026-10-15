@@ -160,6 +160,12 @@ def _normalise_realm(value: Mapping[str, Any]) -> Dict[str, Any]:
     else:
         if government is not None:
             realm["government"] = government
+    # The colour the author drew it in, which its realm keeps on every map
+    # (world/nations.author_colours). Absent, the palette colours it, and a
+    # roster without colours is written exactly as before.
+    colour = _colour(value.get("colour"))
+    if colour:
+        realm["colour"] = colour
     if realm["border"] and not (homeland.get("lat") is not None
                                 and homeland.get("lon") is not None):
         # A border traced with no capital placed (the Sculptor's Realm tool,
@@ -203,6 +209,15 @@ def _normalise_realm(value: Mapping[str, Any]) -> Dict[str, Any]:
                 f"The homeland could not be read ({exc}), so this realm is "
                 "placed wherever the settlement model prefers.")
     return realm
+
+
+def _colour(value: Any) -> Optional[str]:
+    """A roster realm's colour as ``#rrggbb``; an unreadable one is dropped."""
+    from .nations import clean_colour
+    try:
+        return clean_colour(value)
+    except ValueError:
+        return None
 
 
 def _border(value: Any) -> Optional[List[List[float]]]:

@@ -707,6 +707,38 @@ REALM_PALETTE = (
     (192, 129, 94), (101, 151, 158), (170, 151, 83), (152, 96, 108),
 )
 
+
+def parse_colour(value):
+    """An author's ``#rrggbb`` as an (r, g, b) tuple, or None if it is not one."""
+    text = str(value or "").strip()
+    if len(text) != 7 or text[0] != "#":
+        return None
+    try:
+        return tuple(int(text[index:index + 2], 16) for index in (1, 3, 5))
+    except ValueError:
+        return None
+
+
+def realm_colour(realm_id, author=None):
+    """The one colour of realm ``realm_id`` (the realm map's value), as RGB.
+
+    Every picture that colours realms asks here -- the realm sheet, its
+    legend and the filtered in-app map, the vector export, the arms, the
+    campaign table, Living History, the regional maps -- so a realm is the
+    same colour wherever it is drawn. The author's own colour wins
+    (``author``: realm value -> ``#rrggbb``, world/nations.author_colours);
+    otherwise the palette, by the realm's number.
+    """
+    chosen = parse_colour((author or {}).get(int(realm_id))) if author else None
+    if chosen is not None:
+        return chosen
+    return REALM_PALETTE[int(realm_id) % len(REALM_PALETTE)]
+
+
+def realm_colour_hex(realm_id, author=None):
+    """:func:`realm_colour` as ``#rrggbb``."""
+    return "#%02x%02x%02x" % tuple(realm_colour(realm_id, author))
+
 DERIVED_STYLE_VERSIONS = {"political": 2, "grimdark": 2, "imhof": 1,
                           "tolkien": 1, "nautical": 1, "modern": 1, "ink": 1, "realms": 1}
 _STYLE_DRAW_LOCK = threading.Lock()
@@ -731,8 +763,12 @@ def _smooth_realm_ownership(realm, width, height):
 
 def render_realm_territory_style(grid, elev, land, hydro, names=None,
                                  width_px=1440, biome_id=None, canopy=None,
-                                 settle=None, **_kw):
-    """Render the simulated polities separately from the clean authoring base."""
+                                 settle=None, realm_colours=None, **_kw):
+    """Render the simulated polities separately from the clean authoring base.
+
+    ``realm_colours`` is the author's own colour per realm value, if any
+    (:func:`realm_colour`); a world without one draws exactly as before.
+    """
     sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy,
                 prepared=_kw.get("_prepared"))
     img = Image.new("RGBA", (sh.W, sh.H), (74, 132, 171, 255))
@@ -743,7 +779,7 @@ def render_realm_territory_style(grid, elev, land, hydro, names=None,
         owner = _smooth_realm_ownership(realm_source, sh.W, sh.H)
         owner = np.where(sh.mask, owner, -1)
         for realm_id in [int(value) for value in np.unique(owner) if value >= 0]:
-            colour = REALM_PALETTE[realm_id % len(REALM_PALETTE)]
+            colour = realm_colour(realm_id, realm_colours)
             img = sh.tint(
                 img, ((owner == realm_id) & sh.mask).astype(np.float32),
                 (*colour, 122))
@@ -1061,9 +1097,11 @@ def draw_saved_derived_style(world_dir, style_key, width_px=1440):
             width_px=width_px)
     else:
         if style_key == "realms":
+            from .nations import author_colours
             image = render_realm_territory_style(
                 grid, elevation, land, hydro, width_px=width_px,
-                settle=SimpleNamespace(realm=realm))
+                settle=SimpleNamespace(realm=realm),
+                realm_colours=author_colours(world_dir))
         else:
             image = render_grimdark_style(
                 grid, elevation, land, hydro,
@@ -1081,13 +1119,23 @@ def can_draw_saved_style(world_dir):
         return False
 
 
-def _style_source(world_dir):
+def _style_source(world_dir, style_key=None):
     from .freshness import file_hash
     from .manifest import read_json
-    return {'fields': file_hash(os.path.join(world_dir, 'world_data.npz')),
-            'config': file_hash(os.path.join(world_dir, 'world_config.json')),
-            'rivers': file_hash(os.path.join(world_dir, 'hydrology_graph.json')),
-            'names': (read_json(os.path.join(world_dir, 'world_summary.json'), {}) or {}).get('names', {})}
+    source = {'fields': file_hash(os.path.join(world_dir, 'world_data.npz')),
+              'config': file_hash(os.path.join(world_dir, 'world_config.json')),
+              'rivers': file_hash(os.path.join(world_dir, 'hydrology_graph.json')),
+              'names': (read_json(os.path.join(world_dir, 'world_summary.json'), {}) or {}).get('names', {})}
+    # The author's realm colours redraw the realm sheet. Only that sheet of
+    # a world that has some carries the key, so every other style, and every
+    # world without one, stays current.
+    if style_key != 'realms':
+        return source
+    from .nations import author_colours
+    colours = author_colours(world_dir)
+    if colours:
+        source['realm_colours'] = {str(key): value for key, value in sorted(colours.items())}
+    return source
 
 
 def render_saved_derived_style(world_dir, style_key, width_px=1440):
@@ -1098,14 +1146,14 @@ def render_saved_derived_style(world_dir, style_key, width_px=1440):
         output = os.path.join(world_dir, 'styles', f'style_{style_key}.png')
         if (os.path.isfile(output) and not can_draw_saved_style(world_dir)) or not saved_derived_style_needs_refresh(world_dir, style_key):
             return output
-        before = _style_source(world_dir)
+        before = _style_source(world_dir, style_key)
         image = draw_saved_derived_style(world_dir, style_key, width_px)
         styles_dir = os.path.dirname(output)
         os.makedirs(styles_dir, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix='.style-draw-', dir=styles_dir) as temporary:
             ready = os.path.join(temporary, 'style.png')
             image.save(ready)
-            if _style_source(world_dir) != before:
+            if _style_source(world_dir, style_key) != before:
                 raise ValueError('The saved world changed while drawing this style. Select it again to retry; previous artwork was kept.')
             os.replace(ready, output)
             mark_derived_style_current(styles_dir, style_key, source=before)
@@ -1123,7 +1171,7 @@ def mark_derived_style_current(styles_dir, style_key, *, source=None):
             handle.write(str(version))
         atomic_write_json(os.path.join(styles_dir, f'.style_{style_key}.source.json'),
                           {'version': version, 'png_hash': file_hash(os.path.join(styles_dir, f'style_{style_key}.png')), 'source': source if source is not None
-                           else _style_source(os.path.dirname(styles_dir))})
+                           else _style_source(os.path.dirname(styles_dir), style_key)})
 
 
 def saved_derived_style_needs_refresh(world_dir, style_key):
@@ -1141,7 +1189,7 @@ def saved_derived_style_needs_refresh(world_dir, style_key):
     if not isinstance(marker, dict):
         return True
     from .freshness import file_hash
-    return (marker.get('version') != expected or marker.get('source') != _style_source(world_dir)
+    return (marker.get('version') != expected or marker.get('source') != _style_source(world_dir, style_key)
             or marker.get('png_hash') != file_hash(output))
 
 

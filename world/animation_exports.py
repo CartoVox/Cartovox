@@ -174,7 +174,10 @@ def source_frames(spec):
     base = np.empty((*realm.shape, 3), dtype=np.uint8)
     base[:] = (24, 32, 44)
     base[land] = (55 + shade[land, None] * np.array([70, 65, 55])).astype(np.uint8)
-    palette = {int(value): ImageColor.getrgb(realm_colour(int(value))) for value in np.unique(realm[held])}
+    from .nations import author_colours
+    author = author_colours(str(spec.source_dir))
+    palette = {int(value): ImageColor.getrgb(realm_colour(int(value), author))
+               for value in np.unique(realm[held])}
     start, end = spec.options["start_year"], spec.options["end_year"]
     for index in range(spec.frames):
         share = index / (spec.frames - 1)

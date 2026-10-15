@@ -153,6 +153,7 @@ def save_lore_overrides(world_dir: str, data: Dict[str, Any]):
     from . import flags, lineages
     from .names import installed_tongues
     from .tongues import specs_from_world_dir
+    from .nations import clean_colour
     for realm in (data.get("realms") or {}).values():
         if isinstance(realm, dict):
             if "government" in realm:
@@ -162,6 +163,14 @@ def save_lore_overrides(world_dir: str, data: Dict[str, Any]):
             realm.pop("government_design", None)
         if isinstance(realm, dict) and realm.get("flag") is not None:
             flags.clean_spec(realm["flag"])
+        # A realm's own colour (world/nations.py) is #rrggbb or nothing:
+        # every realm picture reads it, so a typo is refused, not saved.
+        if isinstance(realm, dict) and "colour" in realm:
+            colour = clean_colour(realm["colour"])
+            if colour is None:
+                realm.pop("colour")
+            else:
+                realm["colour"] = colour
     if data.get("lineages"):
         # Validate the proposed whole document against the immutable base,
         # so Undo can remove branches referenced by the currently applied lore.
