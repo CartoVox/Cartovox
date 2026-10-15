@@ -147,3 +147,22 @@ def test_a_river_across_the_wrap_seam_keeps_its_catchment():
                 if down[row, width - 1] >= 0 and down[row, width - 1] % width == 0]
     assert crossing
     assert_adds_up(model, fields, cfg)
+
+
+def test_child_maps_follow_the_channel_and_let_a_lake_out_at_its_outlet():
+    from world.regional_refinement_hydrology import _channel_receivers, lake_release
+    z = np.full((6, 12), 1000.)
+    z[:, 0] = -10.
+    z[:, 1] = 500.
+    z[3, 5] = 100.
+    model, fields, cfg = run(z)
+    fields = fields | {"elevation": z}
+    (node,) = [n for n in model.lake_nodes if (n.cells == [3, 5]).all(axis=1).any()]
+    receiver = _channel_receivers(fields)
+    dry = ~fields["lake"]
+    assert (receiver[dry] == fields["channel_receiver"][dry]).all()
+    assert receiver[3, 5] == -1                       # standing water ends the flow
+    outlet = divmod(node.outlet_cell, 12)
+    area = float(np.broadcast_to(Grid(12, 6, cfg.radius_km).cell_area_km2, (6, 12))[outlet])
+    released = lake_release(fields, *outlet, area)
+    assert released == pytest.approx(float(fields["drainage_km2"][3, 5]), rel=1e-5)

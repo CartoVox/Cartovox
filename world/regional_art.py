@@ -97,10 +97,12 @@ def parent_data(world_dir: str, bounds):
         result.setdefault("drainage_km2", np.ones(window["shape"]))
         if "flow_receiver_a" in archive:
             from .regional_refinement_hydrology import _channel_receivers
-            # Use the saved dominant split-flow branch, as inherited river
-            # corridors do. Branch A is not necessarily the channel.
+            # Use the saved channel receiver, or in older worlds the dominant
+            # split-flow branch, as inherited river corridors do. Branch A is
+            # not necessarily the channel.
             routing = {}
-            for name in ("flow_receiver_a", "flow_receiver_b", "flow_fraction_a", "flow_fraction_b"):
+            for name in ("flow_receiver_a", "flow_receiver_b", "flow_fraction_a", "flow_fraction_b",
+                         "channel_receiver"):
                 if name in archive:
                     routing[name] = archive[name]
                     if routing[name].shape != z.shape:

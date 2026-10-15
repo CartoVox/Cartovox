@@ -142,7 +142,7 @@ SHEET_WIDTH = 1800
 
 PARENT_FIELDS = (
     "elevation", "land", "is_river", "lake", "lake_outlet", "drainage_km2",
-    "flow_receiver_a", "flow_receiver_b", "flow_fraction_a", "flow_fraction_b",
+    "flow_receiver_a", "flow_receiver_b", "flow_fraction_a", "flow_fraction_b", "channel_receiver",
     "discharge_mean_m3s", "discharge_peak_m3s", "hydrology_routing_elevation_m",
     "salt_pan", "temp_annual", "temp_warmest", "temp_coldest",
     "precip_annual", "runoff_annual_mm", "wind_u", "wind_v", "biome_id",

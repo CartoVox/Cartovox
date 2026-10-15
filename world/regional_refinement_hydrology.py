@@ -25,10 +25,18 @@ from world.regional_refinement_settings import (
 def _channel_receivers(fields: Mapping[str, np.ndarray]) -> np.ndarray:
     """Where each parent cell's channel goes, as a flat index (-1: nowhere).
 
-    The saved world keeps the two cells its flow is split between; the
-    channel follows the larger share, as the parent's own river graph does.
-    Worlds without them fall back on the neighbour with the most catchment.
+    The saved world keeps the receiver each cell's channel follows, and its
+    drainage area adds up along it; a lake's own cells are sinks here, as
+    the world's split flow ends at standing water, and the lake's water
+    leaves at its outlet (`lake_release`). Worlds without it follow the
+    larger of the two split-flow shares, then the neighbour with the most
+    catchment.
     """
+    channel = fields.get("channel_receiver")
+    if channel is not None:
+        channel = np.asarray(channel, dtype=np.int64)
+        lake = fields.get("lake")
+        return channel if lake is None else np.where(np.asarray(lake, dtype=bool), -1, channel)
     receiver_a = fields.get("flow_receiver_a")
     if receiver_a is not None:
         receiver_b = fields.get("flow_receiver_b", receiver_a)
@@ -351,6 +359,14 @@ def lake_release(fields, row: int, col: int, cell_area_km2: float) -> float:
     height, width = fields["elevation"].shape
     drainage = fields["drainage_km2"]
     index = row * width + col
+    if fields.get("channel_receiver") is not None:
+        receiver = _channel_receivers(fields)
+        arriving = 0.0
+        for dy, dx in _OFFSETS:
+            r = row + dy
+            if 0 <= r < height and int(receiver[r, (col + dx) % width]) == index:
+                arriving += float(drainage[r, (col + dx) % width])
+        return max(0.0, float(drainage[row, col]) - arriving - cell_area_km2)
     receiver_a = fields.get("flow_receiver_a")
     if receiver_a is None:
         return 0.0
