@@ -215,6 +215,32 @@ def test_site_rounding_across_date_line_preserves_complete_inventory(source, mon
     assert evidence['status'] == 'recorded' and evidence['unpaired'] == []
 
 
+@pytest.mark.parametrize('field', ['name', 'custom_lore'])
+def test_a_name_transfer_into_power_prose_still_accepts(source, monkeypatch, field):
+    """Transferring a town's name relabels a power's words in the summary but
+    not in the model; the power still sits where it was compared."""
+    from tests.test_rebuild_name_apply import fixture, refresh as capture_names, LOCATION
+    from tests.test_rebuild_reference_apply import select
+    folder, state = fixture(source, monkeypatch)
+    for directory in (folder / 'before', folder / 'world'):
+        geography(directory, {})
+        save_powers(directory, [('Amberwell', 0, 0), ('Authorpoint', -20, -20, True)])
+        for filename, rows in (('world_summary.json', ('places_of_power',)), ('atlas_source.json', ('fantasy', 'regions'))):
+            data = json.loads((directory / filename).read_text())
+            place = data[rows[0]] if len(rows) == 1 else data[rows[0]][rows[1]]
+            place[0 if field == 'name' else 1][field] = 'The witches of Copper and Alpha tend this wood'
+            (directory / filename).write_text(json.dumps(data))
+    refresh(folder, drafts._read(folder))
+    capture_names(folder)
+    state = drafts._read(folder)
+    assert state['report']['geography']['powers']['status'] == 'recorded'
+    select(source, state, LOCATION)
+    target = accept(source, state)
+    summary = json.loads((target / 'world_summary.json').read_text())
+    assert summary['places_of_power'] != json.loads((target / 'atlas_source.json').read_text())['fantasy']['regions']
+    assert read_history(target)['events'][0]['geography']['powers']['status'] == 'recorded'
+
+
 def test_a_default_size_world_summary_keeps_geography_and_powers_available(source, monkeypatch):
     """A 1440x720 world's summary is 12-15 MB (its lore travels in it); the
     comparison reads it rather than calling every bucket unavailable."""

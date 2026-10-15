@@ -17,6 +17,15 @@ METHOD = 'complete-model-no-power-within-reach'
 REACH = REACH_KM['powers']
 
 
+def _placed(row):
+    """A power as placed. Its prose and labels follow reviewed renames in the
+    summary (a story pin's words may name a town), so only their presence
+    and kind are cross-checked against the model, not their wording."""
+    if not isinstance(row, dict):
+        return row
+    return {key: '' if isinstance(value, str) and key != 'kind' else value for key, value in row.items()}
+
+
 def inventory(directory):
     """Cross-check the complete model, summary labels and generated name sites."""
     from .rebuild_geography_history import _read
@@ -35,7 +44,7 @@ def inventory(directory):
             raise ValueError('Incomplete power model or labels')
         # The summary producer omits this key for an explicitly empty model.
         summary_rows = summary.get('places_of_power', [] if not rows else None)
-        if not isinstance(summary_rows, list) or summary_rows != rows:
+        if not isinstance(summary_rows, list) or list(map(_placed, summary_rows)) != list(map(_placed, rows)):
             raise ValueError('Incomplete power summary')
         result, expected = {}, {}
         for index, row in enumerate(rows, 1):
