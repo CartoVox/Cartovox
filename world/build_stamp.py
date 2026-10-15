@@ -71,7 +71,7 @@ from typing import Any, Dict, Mapping, Optional
 #:       region with people grows its own (two to six by default), a
 #:       continent with no founding hearth speaks its own tongue, and the
 #:       peoples' names there change on a rebuild that does not keep them.
-GENERATOR_EPOCH = 17
+GENERATOR_EPOCH = 18
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -130,6 +130,9 @@ GENERATOR_CHANGES = (
     (17, "Delta V9",
      "Placed cold countries freeze their winters even near the equator, and "
      "never warm colder ground."),
+    (18, "Delta V9",
+     "Distances to coasts, boundaries and water are now exact, so rebuilt "
+     "worlds differ in local detail."),
 )
 
 

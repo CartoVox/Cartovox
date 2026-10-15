@@ -3,13 +3,14 @@ CartoVox Delta V9 — in development
 Delta V9 is the ninth Delta release and is still being built, so this note
 grows as the work lands. Everything below is new or changed since Delta V8,
 which was shared with invited testers on 12 October 2026. Worlds made with
-Delta V8 open as they are. The generator changed five times in this build,
-for open grasslands, rain on built-up ground, language families, where
-inland seas sit and how cold a placed cold country gets, so Library offers
-Update to this version for Delta V8 worlds. Updating or rebuilding may
-change ecology, settlements and languages anywhere, gulfs and inland seas,
-placed cold countries, and rivers and lakes near built-up ground you
-described, such as a city and its walls.
+Delta V8 open as they are. The generator changed several times in this
+build: open grasslands, rain on built-up ground, language families, where
+inland seas sit, how cold a placed cold country gets, and exact distances to
+coasts and boundaries. So Library offers Update to this version for Delta V8
+worlds. Updating or rebuilding may change ecology, settlements, realm borders
+and languages anywhere, gulfs and inland seas, placed cold countries, and
+rivers and lakes near built-up ground you described, such as a city and its
+walls.
 
 ## Highlights
 
@@ -562,6 +563,12 @@ described, such as a city and its walls.
   Mac.** Large world files were read in a way macOS held on to afterwards. A
   Low memory world now builds and opens in about 3.2 GB on the reference
   Mac, inside its 4 GB promise again, and Create shows that figure.
+- **Building a world is quicker.** Every "how far is this from the coast,
+  the nearest plate boundary or water" measurement is now worked out exactly
+  in one sweep instead of an approximate search: a Quick world builds about
+  15 seconds faster and a Full world about a minute faster. A few places
+  that were measured slightly too far from the coast now get the right
+  distance, so rebuilt worlds differ in small local details.
 ## Saving, updating and the Library
 
 - **Fixed: opening a world as the app starts showed two "Still opening"

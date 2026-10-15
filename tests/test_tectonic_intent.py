@@ -194,17 +194,19 @@ class NeutralityTests(unittest.TestCase):
         # poleward changes this share because it counts cells, not area.
         # And again (Delta V5) when interior basins were laid out in ground
         # distances instead of longitude offsets: 3,971 -> 3,974 land cells
-        # of 16,200.
+        # of 16,200. And again (Delta V9, epochs 16 and 18) when interior
+        # basins became points on the sphere, the same at every grid, and the
+        # nearest-seed distances became exact: 3,974 -> 4,039.
         _grid, tectonics = build(None, seed=60613)
         self.assertAlmostEqual(float(tectonics.land.mean()),
-                               3974 / 16200, delta=2.0 / (180 * 90))
+                               4039 / 16200, delta=2.0 / (180 * 90))
         self.assertIsNone(tectonics.intent)
         self.assertIsNone(tectonics.intent_report)
 
     def test_a_second_unconstrained_seed_also_holds(self):
         _grid, tectonics = build(None, seed=991)
         self.assertAlmostEqual(float(tectonics.land.mean()),
-                               0.292777777778, places=11)
+                               0.291358024691, places=11)
 
     def test_an_empty_intent_file_is_treated_as_no_intent_at_all(self):
         _grid, plain = build(None, seed=60613)
