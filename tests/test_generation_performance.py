@@ -68,7 +68,9 @@ def test_parallel_seasons_match_serial_fields_and_diagnostics(monkeypatch, terra
         same(value, parallel.__dict__[key])
 
 
-def test_workers_are_limited_by_cpu_spare_memory_and_processor():
+def test_workers_are_limited_by_cpu_spare_memory_and_processor(monkeypatch):
+    from world import transport_kernel
+    monkeypatch.setattr(transport_kernel, 'available', lambda: False)
     cfg = CONFIG
     memory = {'estimate_bytes': 4 * 1024**3, 'available_bytes': 48 * 1024**3}
     assert workers_for(cfg, memory=memory, cpus=8, backend='cpu') == 4
@@ -82,6 +84,23 @@ def test_workers_are_limited_by_cpu_spare_memory_and_processor():
     assert extra_memory(cfg, 4) == 3 * cfg.width * cfg.height * 768
     # Not a setting: a saved world cannot carry another machine's count here.
     assert not hasattr(CONFIG, 'climate_workers')
+
+
+def test_the_transport_kernels_grouped_flows_are_in_the_memory_estimate(monkeypatch):
+    """Six cached flows of about 32 MB each per Full season, when the kernel runs."""
+    from world import transport_kernel
+    from world.generation_performance import KERNEL_BYTES_PER_CELL, kernel_memory
+    from world.generation_preflight import memory_estimate
+    cfg = replace(CONFIG, width=1440, height=720)
+    monkeypatch.setattr(transport_kernel, 'available', lambda: False)
+    plain_serial = memory_estimate(cfg, workers=1)['estimate_bytes']
+    assert kernel_memory(cfg) == 0
+    assert extra_memory(cfg, 4) == 3 * 1440 * 720 * 768
+    monkeypatch.setattr(transport_kernel, 'available', lambda: True)
+    per_season = 1440 * 720 * KERNEL_BYTES_PER_CELL
+    assert 180 * 1024**2 < per_season < 220 * 1024**2
+    assert memory_estimate(cfg, workers=1)['estimate_bytes'] == plain_serial + per_season
+    assert extra_memory(cfg, 4) == 3 * 1440 * 720 * (768 + KERNEL_BYTES_PER_CELL)
 
 
 def test_preflight_quotes_the_seasons_this_machine_would_solve_at_once(monkeypatch, tmp_path):

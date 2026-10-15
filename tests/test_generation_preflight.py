@@ -30,6 +30,15 @@ def _one_season_at_a_time():
         yield
 
 
+@pytest.fixture(autouse=True)
+def _with_the_transport_kernel(monkeypatch):
+    """The reference bands were measured with the compiled transport kernel;
+    whether this checkout has one built must not move them. The quote
+    without it is its own test below."""
+    from world import transport_kernel
+    monkeypatch.setattr(transport_kernel, "available", lambda: True)
+
+
 ALL_SHEETS = {
     "quality": "publication",
     "include_world": True,
@@ -397,8 +406,11 @@ def test_memory_is_estimated_from_the_measured_tiers_and_warns_when_tight(monkey
     monkeypatch.setattr(plate_memory, "machine_memory", lambda: (16 * 1024 ** 3, 32 * 1024 ** 3))
     estimates = {tier: preflight(cfg=CONFIG, tier=tier)["memory"]["estimate_bytes"]
                  for tier in ("sketch", "quick", "full")}
+    from world.generation_performance import KERNEL_BYTES_PER_CELL
     for (cells, measured), tier in zip(gp.MEASURED_PEAK_BYTES, ("sketch", "quick", "full")):
-        assert estimates[tier] == int(measured * gp.PEAK_MEMORY_MARGIN)
+        # The measured peaks predate the transport kernel; its grouped flows
+        # for the season being solved come on top.
+        assert estimates[tier] == int(measured * gp.PEAK_MEMORY_MARGIN) + cells * KERNEL_BYTES_PER_CELL
     bigger = gp.memory_estimate(replace(CONFIG, width=2880, height=1440))["estimate_bytes"]
     assert bigger > estimates["full"], "a grid past Full follows the last measured slope"
     assert not any(w["id"] == "low-memory" for w in preflight(cfg=CONFIG, tier="full")["warnings"])
@@ -407,7 +419,7 @@ def test_memory_is_estimated_from_the_measured_tiers_and_warns_when_tight(monkey
     tight = preflight(cfg=CONFIG, tier="full")
     assert tight["memory"]["fits"] is False
     warning = next(w for w in tight["warnings"] if w["id"] == "low-memory")
-    assert "about 4.1 GiB" in warning["text"] and "or choose Quick" in warning["text"]
+    assert "about 4.3 GiB" in warning["text"] and "or choose Quick" in warning["text"]
     assert not any(w["id"] == "low-memory" for w in preflight(cfg=CONFIG, tier="sketch")["warnings"])
 
     monkeypatch.setattr(plate_memory, "machine_memory", lambda: (0, 0))
@@ -427,3 +439,37 @@ def test_the_preflight_says_where_the_world_will_be_saved(tmp_path, monkeypatch)
         library_location(elsewhere) == os.path.abspath(elsewhere)
     result = preflight(cfg=CONFIG, tier="sketch", storage_path=library)
     assert result["storage"]["location"] == os.path.join("~", "CartoVox", "worlds")
+
+
+def test_an_installation_without_the_transport_kernel_quotes_the_run_without_it(monkeypatch):
+    """The reference machine took about twice as long at Full without the
+    kernel; an app that could not build it must not quote the faster run."""
+    from world import transport_kernel
+    from world.generation_preflight import (
+        BASE_DURATION_SECONDS, BASE_DURATION_SECONDS_WITHOUT_KERNEL,
+        REFERENCE_NOTE, REFERENCE_NOTE_WITHOUT_KERNEL)
+    def quotes():
+        world = preflight(cfg=CONFIG, tier="full")
+        atlas = preflight(cfg=CONFIG, tier="full", atlas=True, atlas_options=ALL_SHEETS)
+        return world, atlas["time"]["reference_range_seconds"]
+    with_kernel, publication_with = quotes()
+    assert with_kernel["time"]["reference_range_seconds"] == list(BASE_DURATION_SECONDS["full"])
+    assert with_kernel["reference_note"] == REFERENCE_NOTE
+    monkeypatch.setattr(transport_kernel, "available", lambda: False)
+    without, publication_without = quotes()
+    assert without["time"]["reference_range_seconds"] == list(BASE_DURATION_SECONDS_WITHOUT_KERNEL["full"])
+    assert without["reference_note"] == REFERENCE_NOTE_WITHOUT_KERNEL
+    assert REFERENCE_NOTE_WITHOUT_KERNEL in without["time"]["text"]
+    # 743.9 s measured without the kernel: inside its own band, past the other.
+    low, high = BASE_DURATION_SECONDS_WITHOUT_KERNEL["full"]
+    assert low < 743.9 < high and 743.9 > BASE_DURATION_SECONDS["full"][1]
+    # The plate stage was measured with the kernel either way; only the
+    # simulation part of a publication quote moves, by the same amount.
+    shift = [b - a for a, b in zip(BASE_DURATION_SECONDS["full"], BASE_DURATION_SECONDS_WITHOUT_KERNEL["full"])]
+    assert [b - a for a, b in zip(publication_with, publication_without)] == shift
+
+
+def test_the_reference_says_which_python_it_was_measured_under():
+    from world.generation_preflight import REFERENCE_NOTE, REFERENCE_NOTE_WITHOUT_KERNEL
+    for note in (REFERENCE_NOTE, REFERENCE_NOTE_WITHOUT_KERNEL):
+        assert "Python 3.14" in note and "Python 3.12" in note

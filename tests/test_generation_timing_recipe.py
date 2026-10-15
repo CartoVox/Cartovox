@@ -18,6 +18,14 @@ def serial_scope():
         yield
 
 
+@pytest.fixture(autouse=True)
+def with_the_transport_kernel(monkeypatch):
+    """The reference bands assume the kernel; a checkout without it built
+    quotes the slower run (tests/test_generation_preflight.py)."""
+    from world import transport_kernel
+    monkeypatch.setattr(transport_kernel, 'available', lambda: True)
+
+
 def timed_row(report, seconds=600):
     shape = report['shape']
     return dict(seconds=seconds, width=shape['grid']['width'], height=shape['grid']['height'],

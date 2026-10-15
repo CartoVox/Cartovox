@@ -14,6 +14,10 @@ import threading
 
 MAX_WORKERS = 4
 EXTRA_BYTES_PER_CELL = 768  # scratch planes and source tracers per additional season
+# The compiled transport kernel keeps a receiver-grouped copy of each cached
+# flow (starts, donors, volumes): about 32 MB per Full flow, and a season
+# holds six, so about 193 MB per season at Full, or 186 bytes per cell.
+KERNEL_BYTES_PER_CELL = 192
 RESERVE_BYTES = 2 * 1024**3
 
 _SCOPE = threading.local()
@@ -40,9 +44,23 @@ def current_limit() -> int:
     return MAX_WORKERS if limit is None else limit
 
 
+def season_bytes_per_cell() -> int:
+    """What one more season solved alongside takes, per grid cell."""
+    from .transport_kernel import available
+    return EXTRA_BYTES_PER_CELL + (KERNEL_BYTES_PER_CELL if available() else 0)
+
+
+def kernel_memory(cfg):
+    """The transport kernel's grouped flows for one season; 0 without the kernel."""
+    from .transport_kernel import available
+    if not available():
+        return 0
+    return int(getattr(cfg, 'width', 0)) * int(getattr(cfg, 'height', 0)) * KERNEL_BYTES_PER_CELL
+
+
 def extra_memory(cfg, workers):
     """Memory the seasons beyond the first take, on ``cfg``'s grid."""
-    return max(0, int(workers) - 1) * int(cfg.width) * int(cfg.height) * EXTRA_BYTES_PER_CELL
+    return max(0, int(workers) - 1) * int(cfg.width) * int(cfg.height) * season_bytes_per_cell()
 
 
 def workers_for(cfg, *, memory=None, cpus=None, backend=None, limit=None):
@@ -69,7 +87,7 @@ def workers_for(cfg, *, memory=None, cpus=None, backend=None, limit=None):
     if available <= 0 or baseline <= 0:
         return 1
     spare = max(0, available - baseline - max(RESERVE_BYTES, available // 5))
-    per_worker = max(1, int(cfg.width) * int(cfg.height) * EXTRA_BYTES_PER_CELL)
+    per_worker = max(1, int(cfg.width) * int(cfg.height) * season_bytes_per_cell())
     seasons = len(getattr(cfg, 'seasons', ()) or ()) or MAX_WORKERS
     return max(1, min(requested, seasons, cpus or os.cpu_count() or 1,
                       1 + spare // per_worker))
