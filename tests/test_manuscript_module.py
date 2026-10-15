@@ -594,6 +594,20 @@ def test_editor_kit_round_trips_wiki_links_emphasis_and_embeds():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_editor_kit_layout_hint_reaches_a_paragraph_after_a_reference_definition():
+    # markdown-it 15 keeps reference definitions in the token stream until a
+    # later core rule strips them; the hint must still land on the paragraph.
+    result = _run(f"""
+        const kit = require({json.dumps(KIT)});
+        const doc = kit.parseMarkdown('<!-- atlas:layout align=right indent=1 -->\\n[ref]: http://example.com\\nAfter.\\n\\nUses [it][ref].');
+        return {{ attrs: doc.firstChild.attrs, out: kit.serializeMarkdown(doc) }};
+    """)
+    assert result["attrs"] == {"align": "right", "indent": 1, "style": None}
+    assert result["out"] == (
+        "<!-- atlas:layout align=right indent=1 -->\nAfter.\n\nUses [it](http://example.com).")
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_link_query_ranking_and_target_resolution_are_pure():
     result = _run("""
         const targets = [

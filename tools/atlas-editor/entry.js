@@ -190,7 +190,7 @@ function embedRule(state, silent) {
   return true;
 }
 
-export const markdownIt = MarkdownIt('commonmark', { html: false, typographer: false });
+export const markdownIt = new MarkdownIt('commonmark', { html: false, typographer: false });
 markdownIt.block.ruler.before('paragraph', 'atlas_layout', (state, start, end, silent) => {
   const line = state.src.slice(state.bMarks[start] + state.tShift[start], state.eMarks[start]).trim();
   const match = /^<!-- atlas:(pagebreak|scene id=([A-Za-z0-9_-]{1,40})|layout align=(left|center|right|justify|inherit) indent=([0-4])(?: style=(plain|first|verse|letter|epigraph))?) -->$/.exec(line);
@@ -205,7 +205,10 @@ markdownIt.block.ruler.before('paragraph', 'atlas_layout', (state, start, end, s
   }
   return true;
 });
-markdownIt.core.ruler.after('block', 'atlas_layout_attrs', state => {
+// markdown-it 15 leaves `reference_definition` tokens in the stream until
+// `strip_references`; run after it so a hint still reaches the paragraph
+// that follows a `[label]: url` line.
+markdownIt.core.ruler.after('strip_references', 'atlas_layout_attrs', state => {
   state.tokens = state.tokens.filter((token, index, tokens) => {
     if (token.type !== 'atlas_layout') return true;
     const next = tokens[index + 1];
