@@ -271,6 +271,10 @@ walls.
   The review still says when the map's datum differs from WGS 84: about a
   metre or two for the modern grids, up to a few hundred metres for the
   Swiss and old French ones.
+- **British National Grid and Belgian Lambert 72 maps import,** including a
+  GeoJSON or GeoTIFF that only names the code and a Belgian shapefile whose
+  .prj spells out the projection. The review says their old datums are read
+  without a shift, about 100 metres on the ground.
 ## Editing a built world
 
 - **Edit and create nations from one Nations panel.** Every nation is
@@ -562,6 +566,11 @@ walls.
 
 - **Fixed: Open tabletop keeps its full size in the campaign panel** while
   the profile form scrolls above it; it had been squeezed flat.
+- **A story pin has its own Players box.** Select the pin and tick Players,
+  and players' copies of the hex map, the player handout and player mode
+  show it even before your campaign reveals it. Unticked, which is how every
+  pin starts, your campaign's reveals decide as before. It saves at once and
+  needs no rebuild.
 ## The living world
 
 - **Fixed: small inland waters had ocean tides of several metres.** Water
@@ -665,6 +674,9 @@ walls.
   15 seconds faster and a Full world about a minute faster. A few places
   that were measured slightly too far from the coast now get the right
   distance, so rebuilt worlds differ in small local details.
+- **Atlas plates and styled maps measure distance from the coast about five
+  times faster, and exactly:** about a quarter of a minute saved per full
+  atlas on a large world. Names stay where they were.
 ## Saving, updating and the Library
 
 - **Fixed: opening a world as the app starts showed two "Still opening"
