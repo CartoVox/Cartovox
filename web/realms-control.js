@@ -177,6 +177,10 @@
       const reveal = context.reveal || (() => {});
       const hierarchyButton = () => context.openDivisions
         ? '<button type="button" class="btn btn-ghost btn-sm" data-realms-action="divisions">Political hierarchy</button>' : '';
+      /* Every nation in one list (nations.js): the first door an author
+         who wants to change a nation needs, so it leads each variant. */
+      const nationsButton = () => context.openNations
+        ? '<button type="button" class="btn btn-primary btn-sm" data-realms-action="nations" title="Rename, recolour, add, remove, merge and paint the ground of every nation">Edit nations</button>' : '';
       const state = {
         world: null, applied: null, draft: null, price: null, priceKey: '',
         pending: false, open: false, status: '', statusWorld: null,
@@ -257,6 +261,7 @@
             <span class="realms-towns" data-realms-roads>${escape(roadsLine(setting))}</span>
           </div>
           <div class="realms-actions">
+            ${nationsButton()}
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="change" aria-expanded="${state.open}">Change</button>
             ${hierarchyButton()}
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="clear"${cleared || busy || setting.civilisation === 'none' ? ' disabled' : ''}
@@ -282,6 +287,7 @@
         return `
           <p class="realms-line" data-realms-line>${escape(summary(setting, { rebuilding: setting.rebuilding }))}</p>
           <div class="realms-actions">
+            ${nationsButton()}
             ${hierarchyButton()}
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="clear"${cleared || busy || setting.civilisation === 'none' ? ' disabled' : ''}
               title="Start from an empty map: every town stays, and only the realms you draw are founded.">Clear generated realms</button>
@@ -296,6 +302,7 @@
         return `
           <p class="realms-line" data-realms-line>${escape(summary(setting, { rebuilding: setting.rebuilding }))}</p>
           <div class="le-row">
+            ${nationsButton()}
             ${hierarchyButton()}
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="reveal">Change on the world dashboard</button>
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="clear"${cleared || busy || setting.civilisation === 'none' ? ' disabled' : ''}>Clear generated realms</button>
@@ -447,6 +454,7 @@
         else if (action === 'apply-roads') applyRoads();
         else if (action === 'reveal') reveal();
         else if (action === 'divisions') context.openDivisions?.();
+        else if (action === 'nations') context.openNations?.();
       }
 
       function onChange(event) {

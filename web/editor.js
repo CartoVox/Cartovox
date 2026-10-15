@@ -5087,6 +5087,8 @@ class MapEditor {
         ? `${operation.feature_changed_cells || 0} cells · classification boundary · terrain and climate unchanged`
         : operation.domain === 'civilization'
           ? 'settlement change · roads, realms, names and maps rebuild'
+        : operation.feature_type === 'realm' && operation.action === 'assign'
+          ? `${operation.feature_changed_cells || 0} cells of ground · from the Nations panel · the peoples rebuild`
         : operation.action === 'draw' && ROUTE_TYPES.includes(operation.feature_type)
           ? `${operation.points?.length || 0} points · ${(operation.feature_type === 'sea_lane'
             ? 'Sea lane' : ROUTE_KIND_LABELS[operation.road_class]
@@ -6518,6 +6520,9 @@ class MapEditor {
     this.refreshEditPlan();
     this.renderPreviewOverlays();
     this.scheduleCumulativePreview();
+    // The Nations panel lists the realm edits waiting here (nations.js).
+    document.dispatchEvent(new CustomEvent('cartovox:pending-edits',
+      { detail: { worldId: this.currentWorldId } }));
   }
 
   async refreshEditPlan() {

@@ -491,6 +491,7 @@ def nation_rows(world_dir: str) -> Dict[str, Any]:
             "capital": str(realm_row.get("capital") or ""),
             "lat": homeland.get("lat"), "lon": homeland.get("lon"),
             "border": bool(realm_row.get("border")),
+            "border_points": realm_row.get("border") or None,
             "colour": realm_row.get("colour"),
         })
     wild_km2 = float(areas[land & (realm < 0)].sum())
@@ -499,6 +500,9 @@ def nation_rows(world_dir: str) -> Dict[str, Any]:
         "schema_version": SCHEMA_VERSION,
         "active_revision": str(manifest.get("active_revision") or "legacy"),
         "grid": {"width": int(width), "height": int(height), "radius_km": radius},
+        # How far apart founding capitals stand (civilization.py): a nation
+        # added nearer than this to one takes that nation's founding place.
+        "capital_spacing_km": float(config.get("cradle_min_separation_km") or 0.0),
         "nations": rows,
         "wilderness": {"area_km2": round(wild_km2), "share": round(wild_km2 / land_km2, 4)},
         "waiting": waiting,

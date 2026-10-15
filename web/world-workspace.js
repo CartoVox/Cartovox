@@ -36,6 +36,7 @@
         'btn-region-lens', 'btn-saved-child-maps', 'btn-turn-world', 'btn-open-voxels',
         'btn-report-map',
         'btn-director-audit', 'btn-erosion-lab',
+        'btn-nations',
         'btn-climate-lab', 'btn-weather-year', 'btn-planet-advisor',
         'btn-open-render', 'btn-add-hotspot',
       ]),
@@ -47,10 +48,13 @@
        in here: it is its own button on the dock, in one place only (a
        tester: "sculpt option is present in 2 places ... keep at one place").
        Each group is a column of the popover, so no group leaves a ragged
-       half-row. What a tool changes is said in the line under its header. */
+       half-row. What a tool changes is said in the line under its header.
+       Peoples is the nations on the ground: every one listed, renamed,
+       recoloured, added and reshaped in one panel (nations.js). */
     const TOOL_GROUPS = Object.freeze([
       Object.freeze({ title: 'Inspect', count: 8 }),
       Object.freeze({ title: 'Geography', count: 2 }),
+      Object.freeze({ title: 'Peoples', count: 1 }),
       Object.freeze({ title: 'Simulation', count: 3 }),
       Object.freeze({ title: 'Artwork', count: 2 }),
     ]);
@@ -78,6 +82,7 @@
       'director-audit-panel': 'tools',
       'erosion-lab-panel': 'tools',
       'planet-advisor-panel': 'tools',
+      'nations-panel': 'tools',
     });
     const PRIMARY_PANELS = Object.freeze(Object.keys(PANEL_TASK).filter(
       id => !['world-context-panel', 'map-measure-panel'].includes(id)));
@@ -106,11 +111,14 @@
       'director-audit-panel': Object.freeze({ kind: 'view' }),
       'erosion-lab-panel': Object.freeze({ kind: 'view' }),
       'planet-advisor-panel': Object.freeze({ kind: 'view' }),
+      // Its waiting edits are the Sculptor's pending list.
+      'nations-panel': Object.freeze({ kind: 'world' }),
       'map-measure-panel': Object.freeze({ kind: 'view' }),
     });
     // Where each changing tool already shows its own state.
     const SCOPE_SOURCES = Object.freeze({
       'editor-toolbar': 'pending-edits-count',
+      'nations-panel': 'pending-edits-count',
       'render-studio': 'map-document-status',
     });
 

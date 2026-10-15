@@ -83,7 +83,46 @@
           announce: actions.announceInteraction,
           reveal: () => revealRealmsControl(),
           openDivisions: () => actions.openPoliticalDivisions(),
+          openNations: () => openNationsPanel(),
         }).init();
+      }
+
+      function composeNationsPanel() {
+        return window.AtlasNations.create({
+          document, window, state,
+          fetch: (...args) => window.fetch(...args),
+          announce: actions.announceInteraction,
+          rename: (entityId, name) => actions.renameCanonicalNameFromMap(entityId, name),
+          describe: loreId => actions.openRealmQuickEdit(loreId),
+          claimPanel: panelId => actions.claimWorldPanel(panelId),
+          currentGeoFrame: () => actions.currentGeoFrame(),
+          focusMap: (latitude, longitude, label) => actions.focusWorldMapCoordinate(
+            latitude, longitude, state.activeLayer || 'relief', false, { label, glyph: '◆' }),
+          followJob: worldId => actions.pollGenerationLogs(worldId, { kind: 'civilisation' }),
+          holdWorldDrawing: worldId => services.generationRunnerDomain.holdDrawing(worldId),
+          // A colour is drawn by the realm maps the next time they are asked
+          // for; the filtered one on screen is asked again now.
+          refreshRealmMaps: () => {
+            if (actions.currentMapView()?.dynamic) actions.refreshActiveDynamicMap();
+          },
+        });
+      }
+
+      /* Open the Nations panel on the World map, from wherever it is asked
+         for: the dashboard row, Borders and places, the Sculptor, the Lore
+         editor or the command palette. */
+      async function openNationsPanel() {
+        if (!state.activeWorldId) {
+          actions.announceInteraction('unavailable', 'Nations',
+            'Open a saved world first: its nations are edited on its map.');
+          return;
+        }
+        await actions.switchTab('studio');
+        if (document.getElementById('btn-focus-map')?.getAttribute('aria-pressed') === 'true') {
+          document.getElementById('btn-focus-map').click();
+        }
+        await services.nationsPanel.ensure?.();
+        services.nationsPanel.open();
       }
 
       function composeRealmsApi() {
@@ -331,6 +370,8 @@
         composeWorldDashboardDomain,
         composeRealmsControl,
         composeRealmsApi,
+        composeNationsPanel,
+        openNationsPanel,
         revealRealmsControl,
         setWorldUIState,
         followSceneLink,

@@ -266,6 +266,24 @@
         document.getElementById('le-provinces-realm')?.focus();
       }
 
+      /* The Lore editor's realm quick edit, opened on one realm: what the
+         Nations panel's Describe opens. */
+      async function openRealmQuickEdit(loreId) {
+        await actions.switchTab('dossier');
+        await services.loreEditorDomain.load();
+        await new Promise(resolve => window.requestAnimationFrame(resolve));
+        const editor = document.getElementById('lore-editor');
+        if (editor) editor.open = true;
+        const select = document.getElementById('le-realm-select');
+        if (select && [...select.options].some(option => option.value === loreId)) {
+          select.value = loreId;
+          select.dispatchEvent(new Event('change', {bubbles: true}));
+        }
+        const jump = document.querySelector('[aria-label="Jump to a Lore editor section"]');
+        if (jump) { jump.value = 'le-realm-select'; jump.dispatchEvent(new Event('change', {bubbles: true})); }
+        document.getElementById('le-realm-motto')?.focus();
+      }
+
       async function loadLoreOverrides() {
         return services.loreEditorDomain.load();
       }
@@ -299,6 +317,7 @@
         openDescribeSheet,
         openLoreEditorAt,
         openPoliticalDivisions,
+        openRealmQuickEdit,
         loadLoreOverrides,
         refreshWorldData,
         setupLoreEditor,

@@ -34,6 +34,7 @@
     { id: 'director-audit-panel', label: 'Tectonics', control: 'btn-director-audit' },
     { id: 'erosion-lab-panel', label: 'Erosion Lab', control: 'btn-erosion-lab' },
     { id: 'planet-advisor-panel', label: 'Advisor', control: 'btn-planet-advisor' },
+    { id: 'nations-panel', label: 'Nations', control: 'btn-nations' },
   ]);
 
   function isOpen(doc, tool) {

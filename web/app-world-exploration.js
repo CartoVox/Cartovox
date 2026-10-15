@@ -34,7 +34,10 @@
           currentGeoFrame: actions.currentGeoFrame,
           mapGeometry: window.AtlasMapGeometry,
           syncMapMeasurementOverlay: actions.syncMapMeasurementOverlay,
-          syncEditorOverlay: () => window.mapEditor?.syncPreviewOverlay(),
+          syncEditorOverlay: () => {
+            window.mapEditor?.syncPreviewOverlay();
+            services.nationsPanel.sync();
+          },
           // In Sculpt the landmarks stay on the map as the Sculptor's targets.
           sculptLandmarks: () => Boolean(window.mapEditor?.landmarksVisible?.()),
           sculptActivate: featureId => Boolean(window.mapEditor?.activateLandmark?.(featureId)),
@@ -86,6 +89,7 @@
           categories: () => services.worldExplorationDomain.overlayCategories(),
           setLayer: (id, on) => services.worldExplorationDomain.setCategory(id, on),
           openHierarchy: () => actions.openPoliticalDivisions(),
+          openNations: () => actions.openNationsPanel(),
         });
       }
 

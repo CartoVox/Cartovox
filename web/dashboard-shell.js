@@ -77,6 +77,7 @@
     'btn-director-audit': 'director-audit-panel',
     'btn-erosion-lab': 'erosion-lab-panel',
     'btn-planet-advisor': 'planet-advisor-panel',
+    'btn-nations': 'nations-panel',
   });
   let fallbackSurface = null;
   let fullscreenRequestToken = 0;

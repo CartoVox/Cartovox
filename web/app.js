@@ -189,6 +189,7 @@ Object.defineProperties(appServices, {
   worldExplorationDomain: { get: () => worldExplorationDomain },
   depositsDomain: { get: () => depositsDomain },
   politicalLayersDomain: { get: () => politicalLayersDomain },
+  nationsPanel: { get: () => nationsPanel },
   worldHotspotsDomain: { get: () => worldHotspotsDomain },
   atlasPlateBrowserDomain: { get: () => atlasPlateBrowserDomain },
   activeDisplayUnitSystem: { get: () => activeDisplayUnitSystem, set: value => { activeDisplayUnitSystem = value; } },
@@ -576,6 +577,14 @@ const depositsDomain = workspaceAssets.defer('world', () => appActions.composeDe
 // categories, so the Landmarks panel's boxes follow.
 const politicalLayersDomain = workspaceAssets.defer('world', () => appActions.composePoliticalLayersDomain());
 
+// Every nation of the world in one panel (nations.js): renames and
+// colours at once, new nations, painted ground, removals and merges by one
+// rebuild of the peoples. Reached from the dock's Tools, Borders and places,
+// Realms & settlements, the Sculptor's Realm tool and the command palette.
+const nationsPanel = workspaceAssets.defer('world', () => appActions.composeNationsPanel(),
+  {sync: () => {}, isOpen: () => false});
+workspaceAssets.register('world', () => { nationsPanel.init(); });
+
 // Places on the World map that open a scene, an article or a chapter.
 const worldHotspotsDomain = workspaceAssets.defer('world', () => appActions.composeWorldHotspotsDomain(), {isArmed: () => false, armedFor: () => null});
 worldHotspotsDomain.init();
@@ -645,6 +654,11 @@ window.AtlasEditorBridge = Object.freeze({
   // Realms & settlements (realms-control.js), for the Sculptor, the Lore
   // editor and the command palette.
   realms: realmsApi,
+  // The Nations panel (nations.js), for the same doors.
+  nations: Object.freeze({
+    open: () => openNationsPanel(),
+    sync: () => nationsPanel.sync(),
+  }),
 });
 appActions.installAdvancedSettingsActions();
 

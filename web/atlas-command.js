@@ -74,6 +74,8 @@
     // R is the Regional lens; U was the free letter nearest at hand.
     ['btn-map-rivers', 'Rivers shown or hidden', 'u', 'hide rivers show rivers streams'],
     ['btn-planet-advisor', 'Planet Advisor', 'a'],
+    ['btn-nations', 'Nations: rename, recolour, add or reshape', null,
+      'realms kingdoms countries states empires borders territory paint colour color add a nation merge'],
     ['btn-zoom-in', 'Zoom in', '='],
     ['btn-zoom-out', 'Zoom out', '-'],
     ['btn-zoom-reset', 'Fit and recentre the world', '0', 'actual size reset zoom'],

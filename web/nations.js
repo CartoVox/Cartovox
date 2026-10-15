@@ -1,0 +1,1380 @@
+/* CartoVox Nations: every nation on the map, in one panel.
+
+   A tester: "can we get a way to easily edit/create nations on our maps?
+   I'm finding it rather hard right now sadly." The pieces existed -- rename
+   in the Compendium, remove and one-band frontier moves in Sculpt's Select,
+   the realm roster in Create, traced borders in Sculpt's Realm tool -- but in
+   six places, and nothing listed the nations themselves.
+
+   This panel lists every nation, generated or the author's, and does the
+   common things from the list:
+
+   * Instant, no rebuild: rename a nation or its capital (the canonical
+     rename every other surface uses), give it a colour (one lore edit every
+     realm picture reads, world/nations.py), describe it (the Lore editor's
+     realm quick edit, opened on it).
+   * Waiting for one rebuild of the peoples: add a nation (click its capital,
+     name it, optionally draw its border -- the realm roster), paint ground
+     to a nation or to the wilderness (a brush or a lasso, previewed on the
+     map as it is drawn), remove one, merge one into another. These are the
+     Sculptor's own pending edits, so its list, undo and review apply, and
+     one button applies them all; the terrain, climate and rivers are kept.
+
+   The map tint is drawn here from the saved realm grid (GET .../nations/
+   field), warped to the sheet's projection when one is active, so selecting
+   a nation or painting ground answers at once. */
+(function attachAtlasNations(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory(root));
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasNations = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function nationsModule(root) {
+  'use strict';
+
+  const FIELD_MAGIC = 'CVNF';
+  const WILDERNESS = 'wilderness';
+  /* Ground a removed nation lets go of: its neighbours or the wilderness
+     take it in the rebuild, which only the rebuild can say. */
+  const RELEASED = -3;
+  const WILD_RGB = Object.freeze([118, 122, 108]);
+  const RELEASED_RGB = Object.freeze([150, 150, 150]);
+  const MIN_BRUSH_KM = 25;
+  const MAX_BRUSH_KM = 1500;
+  const DEFAULT_BRUSH_KM = 250;
+  const MAX_STROKE_POINTS = 1400;
+  const MAX_BORDER_POINTS = 400;
+  /* The canvas's first realm colours, offered to a new nation in turn. */
+  const NEW_COLOURS = Object.freeze([
+    '#d9a441', '#5f8fcf', '#c4665a', '#6aa86b', '#9a72c4', '#d98a3d',
+    '#4fa8a0', '#c46a92',
+  ]);
+
+  function escape(value) {
+    return String(value ?? '').replace(/[&<>"']/g, character => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[character]);
+  }
+
+  function hexToRgb(hex) {
+    const match = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex || '').trim());
+    return match ? [1, 2, 3].map(index => Number.parseInt(match[index], 16)) : null;
+  }
+
+  /** The packed realm grid (world/nations.field_payload). */
+  function parseField(buffer) {
+    const bytes = new Uint8Array(buffer);
+    const magic = String.fromCharCode(...bytes.subarray(0, 4));
+    if (magic !== FIELD_MAGIC) throw new Error('The realm map could not be read.');
+    const view = new DataView(buffer);
+    const length = view.getUint32(4, true);
+    const header = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + length)));
+    const size = header.width * header.height;
+    const start = 8 + length;
+    const realmBytes = bytes.slice(start, start + size * 2);
+    const realm = new Int16Array(realmBytes.buffer, realmBytes.byteOffset, size);
+    const land = bytes.slice(start + size * 2, start + size * 3);
+    if (land.length !== size) throw new Error('The realm map is incomplete.');
+    return {
+      width: header.width, height: header.height,
+      radiusKm: Number(header.radius_km) || 6371,
+      activeRevision: String(header.active_revision || 'legacy'),
+      realm, land,
+    };
+  }
+
+  function shareText(share) {
+    const percent = Number(share) * 100;
+    if (!Number.isFinite(percent) || percent <= 0) return 'no land yet';
+    if (percent < 1) return 'under 1% of the land';
+    return `${Math.round(percent)}% of the land`;
+  }
+
+  function durationText(seconds) {
+    const value = Number(seconds);
+    if (!Number.isFinite(value) || value <= 0) return '';
+    return value >= 90 ? `about ${Math.round(value / 60)} min` : `about ${Math.round(value)} s`;
+  }
+
+  /** Is a pending edit one of the peoples' (the rebuild starts at them)? */
+  function peoplesEdit(bucket, operation) {
+    if (bucket === 'custom_pois') return true;
+    if (bucket !== 'feature_removals') return false;
+    return ['civilization', 'settlement', 'fantasy'].includes(operation?.domain);
+  }
+
+  /** A pending edit the Nations panel made or understands. */
+  function isNationEdit(operation) {
+    return operation?.domain === 'settlement' && operation?.feature_type === 'realm';
+  }
+
+  /** The words on the apply button and the line under it. */
+  function applyText({ nationEdits = 0, waiting = 0, otherEdits = 0, peoplesOnly = true, price = null } = {}) {
+    const count = nationEdits + waiting + otherEdits;
+    if (!count) {
+      return { label: 'Nothing to apply yet', note: '' };
+    }
+    const changes = `${count} change${count === 1 ? '' : 's'}`;
+    if (!peoplesOnly) {
+      return {
+        label: `Apply ${changes} and rebuild the world`,
+        note: 'Terrain edits are waiting in Sculpt, so the whole world is simulated again.',
+      };
+    }
+    const about = durationText(price?.seconds);
+    if (price && price.starts_at && price.starts_at !== 'peoples') {
+      return {
+        label: `Apply ${changes} and rebuild the world`,
+        note: `This world kept no saved ground (${price.reason || 'it was not kept'}), so the whole world is simulated again${about ? `, ${about}` : ''}.`,
+      };
+    }
+    return {
+      label: `Apply ${changes}: rebuild the peoples${about ? `, ${about}` : ''}`,
+      note: 'Terrain, climate and rivers stay exactly as they are.'
+        + (otherEdits ? ` Your ${otherEdits} other Sculpt edit${otherEdits === 1 ? ' is' : 's are'} applied with them.` : ''),
+    };
+  }
+
+  /** Great-circle kilometres between two places on a planet. */
+  function distanceKm(a, b, radiusKm) {
+    const rad = Math.PI / 180;
+    const cos = Math.sin(a.lat * rad) * Math.sin(b.lat * rad)
+      + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.cos((b.lon - a.lon) * rad);
+    return Math.acos(Math.max(-1, Math.min(1, cos))) * radiusKm;
+  }
+
+  /** The founding capital a new one would stand too near, if any: founding
+      capitals keep ``spacingKm`` apart, so the nearer of the two gives way. */
+  function crowdedBy(point, nations, spacingKm, radiusKm) {
+    if (!(spacingKm > 0)) return null;
+    let nearest = null;
+    for (const nation of nations || []) {
+      if (!nation.founding || !Number.isFinite(nation.capital?.lat)) continue;
+      const km = distanceKm(point, nation.capital, radiusKm);
+      if (km < spacingKm && (!nearest || km < nearest.km)) nearest = { nation, km };
+    }
+    return nearest;
+  }
+
+  function cellOf(lat, lon, width, height) {
+    const row = Math.max(0, Math.min(height - 1, Math.floor((90 - Number(lat)) / 180 * height)));
+    const wrapped = ((Number(lon) + 180) % 360 + 360) % 360;
+    const column = Math.max(0, Math.min(width - 1, Math.floor(wrapped / 360 * width)));
+    return row * width + column;
+  }
+
+  /** Decode a saved footprint (world/terrain_footprint.py: row spans). */
+  function footprintCells(footprint, width, height) {
+    const out = [];
+    if (!footprint || footprint.encoding === undefined || !Array.isArray(footprint.spans)) return out;
+    if (footprint.width !== width || footprint.height !== height) return out;
+    for (const [row, start, end] of footprint.spans) {
+      for (let column = start; column < end; column += 1) out.push(row * width + column);
+    }
+    return out;
+  }
+
+  /** The cells a painted edit covers, before land and capitals: the
+      Sculptor's own stroke and lasso arithmetic (sculpt-engine.js), which
+      world/sculpt_stroke.py mirrors cell for cell. */
+  function territoryCells(engine, grid, operation) {
+    if (operation.fill === 'footprint') {
+      return footprintCells(operation.footprint, grid.w, grid.h);
+    }
+    if (!engine) return [];
+    const weights = new Float64Array(grid.size);
+    const params = engine.strokeParams({
+      tool: 'raise', path: operation.path || [], fill: operation.fill === 'polygon' ? 'polygon' : 'line',
+      radius_km: operation.radius_km, hardness: 1,
+    });
+    engine.strokeWeights(grid, params, weights);
+    const out = [];
+    for (let index = 0; index < weights.length; index += 1) {
+      if (weights[index] > 0) out.push(index);
+    }
+    return out;
+  }
+
+  /** The realm grid as the waiting edits would leave it, as far as the
+      browser can know: painted and merged ground goes to its nation, a
+      removed nation's ground is marked released. */
+  function previewField(field, nations, operations, cellsFor) {
+    const preview = Int16Array.from(field.realm);
+    const changed = new Uint8Array(preview.length);
+    const seats = new Map();
+    for (const nation of nations || []) {
+      if (Number.isFinite(nation?.capital?.lat) && Number.isFinite(nation?.capital?.lon)) {
+        seats.set(nation.value, cellOf(nation.capital.lat, nation.capital.lon, field.width, field.height));
+      }
+    }
+    for (const operation of operations || []) {
+      if (!isNationEdit(operation) || operation.enabled === false) continue;
+      if (operation.action === 'remove') {
+        const value = Number(operation.realm_id);
+        for (let index = 0; index < preview.length; index += 1) {
+          if (field.land[index] && preview[index] === value) {
+            preview[index] = RELEASED;
+            changed[index] = 1;
+          }
+        }
+        continue;
+      }
+      if (operation.action !== 'assign') continue;
+      const target = operation.target === WILDERNESS ? -1 : Number(operation.target_realm_id);
+      if (!Number.isFinite(target)) continue;
+      const protectedCells = new Set([...seats.entries()]
+        .filter(([value]) => value !== target).map(([, cell]) => cell));
+      for (const index of cellsFor(operation)) {
+        if (!field.land[index] || protectedCells.has(index) || preview[index] === target) continue;
+        preview[index] = target;
+        changed[index] = 1;
+      }
+    }
+    return { preview, changed };
+  }
+
+  /** RGBA pixels for the map tint: the chosen nation, and every cell a
+      waiting edit changes, strongest at the chosen nation's frontier. */
+  function tintPixels(field, preview, changed, { selected = null, colours = new Map() } = {}) {
+    const { width, height, land } = field;
+    const out = new Uint8ClampedArray(width * height * 4);
+    const colourOf = value => (value === -1 ? WILD_RGB : value === RELEASED ? RELEASED_RGB
+      : colours.get(value) || WILD_RGB);
+    for (let row = 0; row < height; row += 1) {
+      for (let column = 0; column < width; column += 1) {
+        const index = row * width + column;
+        if (!land[index]) continue;
+        const owner = preview[index];
+        let alpha = 0;
+        if (changed[index]) alpha = 215;
+        else if (selected !== null && owner === selected) alpha = 140;
+        if (!alpha) continue;
+        if (selected !== null && owner === selected) {
+          // The frontier is drawn solid, so the shape reads at any zoom.
+          const east = row * width + ((column + 1) % width);
+          const west = row * width + ((column - 1 + width) % width);
+          const north = row > 0 ? index - width : index;
+          const south = row < height - 1 ? index + width : index;
+          if ([east, west, north, south].some(other => land[other] && preview[other] !== owner)) alpha = 245;
+        }
+        const [red, green, blue] = colourOf(owner);
+        const at = index * 4;
+        out[at] = red; out[at + 1] = green; out[at + 2] = blue; out[at + 3] = alpha;
+      }
+    }
+    return out;
+  }
+
+  /** A traced outline thinned to at most ``limit`` points. */
+  function thin(points, limit) {
+    if (points.length <= limit) return points.slice();
+    const step = points.length / limit;
+    const out = [];
+    for (let index = 0; index < limit; index += 1) out.push(points[Math.floor(index * step)]);
+    return out;
+  }
+
+  function create(context = {}) {
+    const doc = context.document || root.document;
+    const win = context.window || root;
+    const state = context.state || {};
+    const request = context.fetch || ((...args) => win.fetch(...args));
+    const announce = context.announce || (() => {});
+    const editor = () => win.mapEditor || null;
+    const engine = () => win.AtlasSculptEngine || null;
+    const geometry = () => win.AtlasMapGeometry || null;
+    const projection = () => win.AtlasOverlayProjection || null;
+    const node = id => doc.getElementById?.(id) || null;
+
+    const ui = {
+      world: null, revision: null, data: null, field: null, grid: null,
+      loading: false, error: '', selected: null, filter: '',
+      mode: null, busy: false, status: '',
+      paint: { target: null, radiusKm: DEFAULT_BRUSH_KM, shape: 'brush' },
+      stroke: null, adding: null, swallowClickUntil: 0,
+      undo: [],
+    };
+    const cellCache = new Map();
+    let initialized = false;
+    let version = 0;
+    let frame = 0;
+    let watch = 0;
+    const listeners = [];
+
+    function listen(target, type, handler, options) {
+      if (!target?.addEventListener) return;
+      target.addEventListener(type, handler, options);
+      listeners.push([target, type, handler, options]);
+    }
+
+    function panel() { return node('nations-panel'); }
+    function body() { return node('nations-body'); }
+    function isOpen() { return Boolean(panel() && !panel().classList.contains('hidden')); }
+    function worldId() { return state.activeWorldId || null; }
+    function revision() { return String(state.activeWorldData?.active_revision || 'legacy'); }
+
+    function setStatus(text) {
+      ui.status = String(text || '');
+      const line = node('nations-status');
+      if (line) line.textContent = ui.status;
+    }
+
+    /* ---- the world's nations ------------------------------------------- */
+
+    async function load({ force = false } = {}) {
+      const id = worldId();
+      if (!id) {
+        ui.world = null; ui.data = null; ui.field = null; ui.grid = null;
+        render();
+        return;
+      }
+      if (!force && ui.world === id && ui.revision === revision() && ui.data) return;
+      const mine = ++version;
+      ui.loading = true;
+      ui.error = '';
+      render();
+      try {
+        const [listing, packed] = await Promise.all([
+          request(`/api/worlds/${encodeURIComponent(id)}/nations`).then(async response => {
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'The nations could not be read.');
+            return data;
+          }),
+          request(`/api/worlds/${encodeURIComponent(id)}/nations/field`).then(async response => {
+            if (!response.ok) throw new Error('The realm map could not be read.');
+            return response.arrayBuffer();
+          }),
+        ]);
+        if (mine !== version || worldId() !== id) return;
+        ui.world = id;
+        ui.revision = revision();
+        ui.data = listing;
+        ui.field = parseField(packed);
+        const make = engine()?.createGrid;
+        ui.grid = make ? make(ui.field.width, ui.field.height, ui.field.radiusKm) : null;
+        cellCache.clear();
+        if (ui.selected !== null && !listing.nations.some(row => row.value === ui.selected)) ui.selected = null;
+        if (ui.paint.target !== WILDERNESS
+            && !listing.nations.some(row => row.value === ui.paint.target)) {
+          ui.paint.target = listing.nations[0]?.value ?? WILDERNESS;
+        }
+      } catch (error) {
+        if (mine !== version) return;
+        ui.error = error.message || 'The nations could not be read.';
+      } finally {
+        if (mine === version) {
+          ui.loading = false;
+          render();
+        }
+      }
+    }
+
+    function nations() { return ui.data?.nations || []; }
+    function nation(value) { return nations().find(row => row.value === Number(value)) || null; }
+
+    /* ---- the Sculptor's pending edits ---------------------------------- */
+
+    function pending() {
+      const rows = editor()?.pendingEdits || {};
+      return ['elevation_nudges', 'feature_removals', 'custom_pois', 'region_briefs']
+        .flatMap(bucket => (rows[bucket] || []).map((operation, index) => ({ bucket, index, operation })));
+    }
+
+    function nationPending() {
+      return pending().filter(row => row.bucket === 'feature_removals' && isNationEdit(row.operation));
+    }
+
+    /* The waiting nation edits as the author made them: a merge is two
+       records (a removal and the ground it gives) but one change. */
+    function nationGroups() {
+      const groups = new Map();
+      for (const row of nationPending()) {
+        const key = row.operation.nation_edit || row.operation.id;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(row);
+      }
+      return groups;
+    }
+
+    function cellsFor(operation) {
+      const key = operation.id || JSON.stringify([operation.path, operation.radius_km, operation.fill]);
+      if (!cellCache.has(key)) cellCache.set(key, territoryCells(engine(), ui.grid, operation));
+      return cellCache.get(key);
+    }
+
+    function costSummary() {
+      const all = pending();
+      const mine = all.filter(row => row.bucket === 'feature_removals' && isNationEdit(row.operation));
+      const others = all.filter(row => !(row.bucket === 'feature_removals' && isNationEdit(row.operation)));
+      return {
+        nationEdits: mine.length ? nationGroups().size : 0,
+        waiting: (ui.data?.waiting || []).length,
+        otherEdits: others.length + (editor()?.appliedChangeCount?.() || 0),
+        peoplesOnly: others.every(row => peoplesEdit(row.bucket, row.operation))
+          && !(editor()?.appliedChangeCount?.() || 0),
+        price: ui.data?.price || null,
+      };
+    }
+
+    async function stage(body, done) {
+      const id = worldId();
+      const ed = editor();
+      if (!id || !ed) return null;
+      ui.busy = true;
+      render();
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(id)}/nation-operation`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...body, active_revision: revision() }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'That edit could not be prepared.');
+        if (worldId() !== id) return null;
+        const group = `nations_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+        for (const operation of data.operations || []) {
+          ed.recordOperation('feature_removals', { ...operation, nation_edit: group });
+        }
+        setStatus(data.summary?.statement || 'Staged.');
+        done?.(data);
+        return data;
+      } catch (error) {
+        setStatus(error.message);
+        announce('failed', 'Nations', error.message);
+        return null;
+      } finally {
+        ui.busy = false;
+        render();
+      }
+    }
+
+    function undoStaged(group) {
+      const ed = editor();
+      if (!ed) return;
+      const rows = nationPending().filter(row => (row.operation.nation_edit || row.operation.id) === group)
+        .sort((a, b) => b.index - a.index);
+      for (const row of rows) ed.removePendingOperation('feature_removals', row.index);
+      setStatus(rows.length ? 'Taken off the list. Undo in Sculpt brings it back.' : '');
+      render();
+    }
+
+    function discardStaged() {
+      const ed = editor();
+      if (!ed) return;
+      const rows = nationPending().sort((a, b) => b.index - a.index);
+      for (const row of rows) ed.removePendingOperation('feature_removals', row.index);
+      setStatus(rows.length ? `Discarded ${rows.length} waiting nation edit${rows.length === 1 ? '' : 's'}.` : '');
+      render();
+    }
+
+    /* ---- instant edits -------------------------------------------------- */
+
+    async function rename(value, which) {
+      const row = nation(value);
+      if (!row || !context.rename) return;
+      const capital = which === 'capital';
+      if (capital && !row.capital?.id) {
+        setStatus(`${row.name}'s capital has no name of its own to change.`);
+        return;
+      }
+      const chosen = await context.rename(capital ? row.capital.id : row.entity_id,
+        capital ? row.capital.name : row.name);
+      if (chosen) {
+        setStatus(capital ? `${row.name}'s capital is now ${chosen} everywhere.`
+          : `${row.name} is now ${chosen} everywhere.`);
+        await load({ force: true });
+      }
+    }
+
+    async function recolour(value, colour, { remember = true } = {}) {
+      const row = nation(value);
+      const id = worldId();
+      if (!row || !id) return;
+      const before = row.author_colour || null;
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(id)}/nation-colour`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ value: row.value, colour }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'The colour could not be saved.');
+        if (remember) ui.undo.push({ value: row.value, colour: before, name: row.name });
+        row.colour = data.colour;
+        row.author_colour = data.author_colour;
+        row.colour_source = data.author_colour ? 'author' : 'palette';
+        setStatus(colour ? `${row.name} is drawn in its new colour on every realm map.`
+          : `${row.name} has its map colour back.`);
+        render();
+        context.refreshRealmMaps?.();
+      } catch (error) {
+        setStatus(error.message);
+        announce('failed', 'Nation colour', error.message);
+      }
+    }
+
+    function undoInstant() {
+      const last = ui.undo.pop();
+      if (!last) return;
+      recolour(last.value, last.colour, { remember: false });
+    }
+
+    /* ---- adding a nation (the realm roster) ---------------------------- */
+
+    async function saveRoster(mutate) {
+      const id = worldId();
+      const current = await request(`/api/worlds/${encodeURIComponent(id)}/nation-brief`);
+      const data = await current.json();
+      if (!current.ok) throw new Error(data.error || 'The realm roster could not be read.');
+      const roster = { ...(data.brief || {}), realms: [...((data.brief || {}).realms || [])] };
+      mutate(roster);
+      const response = await request(`/api/worlds/${encodeURIComponent(id)}/nation-brief`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brief: roster }),
+      });
+      const saved = await response.json();
+      if (!response.ok) throw new Error(saved.error || 'The nation could not be saved.');
+      return saved;
+    }
+
+    function startAdd() {
+      endMode();
+      ui.mode = 'add';
+      ui.adding = null;
+      setStatus('Click the map where the new nation’s capital stands.');
+      render();
+    }
+
+    function placeCapital(point) {
+      const field = ui.field;
+      if (!field) return;
+      if (!field.land[cellOf(point.lat, point.lon, field.width, field.height)]) {
+        setStatus('That spot is sea. Click on land for the capital.');
+        return;
+      }
+      const used = new Set(nations().map(row => row.colour));
+      const lat = Number(point.lat.toFixed(4));
+      const lon = Number(point.lon.toFixed(4));
+      const crowded = crowdedBy({ lat, lon }, nations(), Number(ui.data?.capital_spacing_km),
+        field.radiusKm);
+      ui.adding = {
+        lat, lon, name: '', capital: '',
+        colour: NEW_COLOURS.find(colour => !used.has(colour)) || NEW_COLOURS[0],
+        border: null,
+        crowded: crowded ? { name: crowded.nation.name, capital: crowded.nation.capital?.name || '',
+          km: Math.round(crowded.km) } : null,
+      };
+      ui.mode = 'add-form';
+      setStatus(crowded
+        ? `This is ${Math.round(crowded.km)} km from the capital of ${crowded.nation.name}. Read the note before adding it.`
+        : 'Name the nation, then add it. A border is optional.');
+      render();
+      node('nations-new-name')?.focus?.();
+    }
+
+    function readAddForm() {
+      if (!ui.adding) return;
+      ui.adding.name = String(node('nations-new-name')?.value || '').trim();
+      ui.adding.capital = String(node('nations-new-capital')?.value || '').trim();
+      ui.adding.colour = String(node('nations-new-colour')?.value || ui.adding.colour);
+    }
+
+    async function saveNew() {
+      readAddForm();
+      const adding = ui.adding;
+      if (!adding) return;
+      if (!adding.name) {
+        setStatus('Give the nation a name first.');
+        node('nations-new-name')?.focus?.();
+        return;
+      }
+      const taken = new Set([...nations().map(row => row.name.toLowerCase()),
+        ...(ui.data?.waiting || []).map(row => String(row.name).toLowerCase())]);
+      if (taken.has(adding.name.toLowerCase())) {
+        setStatus(`There is already a nation called ${adding.name}.`);
+        return;
+      }
+      const realm = {
+        name: adding.name, capital: adding.capital, colour: adding.colour,
+        homeland: { lat: adding.lat, lon: adding.lon, pinned: true, radius_km: 400 },
+      };
+      if (adding.border?.length >= 3) {
+        realm.border = adding.border;
+        const lats = adding.border.map(point => point[1]);
+        const lons = adding.border.map(point => point[0]);
+        const span = Math.max(Math.max(...lats) - Math.min(...lats), Math.max(...lons) - Math.min(...lons));
+        realm.homeland.radius_km = Math.max(150, Math.min(3000, Math.round(span * 111 / 2)));
+      }
+      ui.busy = true;
+      render();
+      try {
+        await saveRoster(roster => {
+          roster.realms = roster.realms.filter(row =>
+            String(row.name || '').toLowerCase() !== adding.name.toLowerCase());
+          roster.realms.push(realm);
+        });
+        ui.mode = null;
+        ui.adding = null;
+        setStatus(`${realm.name} waits for the rebuild of the peoples, which founds it where you clicked.`);
+        await load({ force: true });
+      } catch (error) {
+        setStatus(error.message);
+        announce('failed', 'Add a nation', error.message);
+      } finally {
+        ui.busy = false;
+        render();
+      }
+    }
+
+    async function removeWaiting(name) {
+      ui.busy = true;
+      render();
+      try {
+        await saveRoster(roster => {
+          roster.realms = roster.realms.filter(row =>
+            String(row.name || '').toLowerCase() !== String(name).toLowerCase());
+        });
+        setStatus(`${name} is no longer waiting to be founded.`);
+        await load({ force: true });
+      } catch (error) {
+        setStatus(error.message);
+      } finally {
+        ui.busy = false;
+        render();
+      }
+    }
+
+    /* ---- painting ground ------------------------------------------------ */
+
+    function startPaint(value = null) {
+      endMode();
+      // The nation asked for, else the one chosen in the list.
+      if (value !== null && value !== undefined) ui.paint.target = value === WILDERNESS ? WILDERNESS : Number(value);
+      else if (ui.selected !== null) ui.paint.target = ui.selected;
+      if (ui.paint.target === null || ui.paint.target === undefined) {
+        ui.paint.target = nations()[0]?.value ?? WILDERNESS;
+      }
+      ui.mode = 'paint';
+      if (ui.paint.target !== WILDERNESS) ui.selected = ui.paint.target;
+      setStatus('Drag on the map to paint. Capitals keep their own ground, and the sea is never painted.');
+      render();
+    }
+
+    function startBorder() {
+      readAddForm();
+      ui.mode = 'border';
+      setStatus('Drag round the new nation’s land; let go to finish the border.');
+      render();
+    }
+
+    function endMode() {
+      ui.stroke = null;
+      if (ui.mode === 'border') {
+        ui.mode = ui.adding ? 'add-form' : null;
+      } else {
+        ui.mode = null;
+        ui.adding = null;
+      }
+      hideCursor();
+      scheduleOverlay();
+    }
+
+    function mapPoint(event) {
+      const img = node('active-map-img');
+      const geo = geometry();
+      if (!img || !geo) return null;
+      const rect = geo.geoRectForImage(img, context.currentGeoFrame?.() || null);
+      return geo.pointToLatLon(rect, event.clientX, event.clientY, { slack: 1 });
+    }
+
+    function beginStroke(event, point) {
+      const target = ui.mode === 'border' ? 'border' : ui.paint.target;
+      ui.stroke = {
+        target, shape: ui.mode === 'border' ? 'lasso' : ui.paint.shape,
+        points: [{ lat: Number(point.lat.toFixed(4)), lon: Number(point.lon.toFixed(4)) }],
+        weights: ui.grid ? new Float64Array(ui.grid.size) : null,
+        last: { x: event.clientX, y: event.clientY },
+      };
+      growStroke();
+    }
+
+    function extendStroke(event, point) {
+      const stroke = ui.stroke;
+      if (!stroke || stroke.points.length >= MAX_STROKE_POINTS) return;
+      if (Math.hypot(event.clientX - stroke.last.x, event.clientY - stroke.last.y) < 3) return;
+      stroke.last = { x: event.clientX, y: event.clientY };
+      stroke.points.push({ lat: Number(point.lat.toFixed(4)), lon: Number(point.lon.toFixed(4)) });
+      growStroke();
+    }
+
+    /* The brush's cells, one new segment at a time; a lasso is filled when
+       its outline has three corners. */
+    function growStroke() {
+      const stroke = ui.stroke;
+      const sculpt = engine();
+      if (!stroke || !sculpt || !ui.grid || !stroke.weights) return;
+      if (stroke.shape === 'lasso') {
+        stroke.weights.fill(0);
+        if (stroke.points.length >= 3) {
+          sculpt.strokeWeights(ui.grid, sculpt.strokeParams({ tool: 'raise', path: stroke.points, fill: 'polygon' }),
+            stroke.weights);
+        }
+      } else {
+        const params = sculpt.strokeParams({
+          tool: 'raise', path: stroke.points, radius_km: ui.paint.radiusKm, hardness: 1,
+        });
+        sculpt.strokeWeights(ui.grid, params, stroke.weights, Math.max(0, stroke.points.length - 2));
+      }
+      scheduleOverlay();
+    }
+
+    async function finishStroke() {
+      const stroke = ui.stroke;
+      ui.stroke = null;
+      if (!stroke) return;
+      if (stroke.target === 'border') {
+        if (stroke.points.length < 3) {
+          setStatus('Drag further round the land to draw a border.');
+          scheduleOverlay();
+          return;
+        }
+        const border = thin(stroke.points, MAX_BORDER_POINTS)
+          .map(point => [Number(point.lon.toFixed(4)), Number(point.lat.toFixed(4))]);
+        const inside = geometry()?.pointInPolygon
+          ? geometry().pointInPolygon({ lat: ui.adding.lat, lon: ui.adding.lon },
+            border.map(([lon, lat]) => ({ lat, lon })))
+          : true;
+        if (!inside) {
+          setStatus('The capital has to stand inside the border. Draw it round the capital’s spot.');
+          ui.mode = 'add-form';
+          render();
+          scheduleOverlay();
+          return;
+        }
+        ui.adding.border = border;
+        ui.mode = 'add-form';
+        setStatus(`Border drawn with ${border.length} points. Add the nation when it is named.`);
+        render();
+        scheduleOverlay();
+        return;
+      }
+      const points = thin(stroke.points, MAX_STROKE_POINTS);
+      if (stroke.shape === 'lasso' && points.length < 3) {
+        setStatus('Drag further round the ground to draw a lasso.');
+        scheduleOverlay();
+        return;
+      }
+      await stage({
+        action: 'assign', target: stroke.target, fill: stroke.shape === 'lasso' ? 'polygon' : 'line',
+        path: points, ...(stroke.shape === 'lasso' ? {} : { radius_km: ui.paint.radiusKm }),
+      });
+      scheduleOverlay();
+    }
+
+    /* ---- the map -------------------------------------------------------- */
+
+    function wantsMap() {
+      return ui.mode === 'paint' || ui.mode === 'add' || ui.mode === 'border';
+    }
+
+    function onPointerDown(event) {
+      if (!isOpen() || !wantsMap() || event.button !== 0) return;
+      if (!event.target?.closest?.('#map-container')) return;
+      const point = mapPoint(event);
+      if (!point) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (ui.mode === 'add') {
+        // The click that ends this press placed a capital; it must not also
+        // open the cell inspector, which would put this panel away.
+        ui.swallowClickUntil = Date.now() + 1000;
+        placeCapital(point);
+        return;
+      }
+      event.target.setPointerCapture?.(event.pointerId);
+      beginStroke(event, point);
+    }
+
+    function onPointerMove(event) {
+      if (!isOpen() || !wantsMap()) return;
+      const point = mapPoint(event);
+      if (ui.stroke && point) {
+        extendStroke(event, point);
+        event.preventDefault();
+      }
+      if (ui.mode === 'paint' && ui.paint.shape === 'brush') drawCursor(point);
+    }
+
+    function onPointerUp(event) {
+      if (!ui.stroke) return;
+      event.preventDefault();
+      finishStroke();
+    }
+
+    function onClickCapture(event) {
+      const swallowed = Date.now() < (ui.swallowClickUntil || 0);
+      ui.swallowClickUntil = 0;
+      if (!isOpen() || !(wantsMap() || swallowed)) return;
+      if (!event.target?.closest?.('#map-container')) return;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+
+    function onKey(event) {
+      if (event.key !== 'Escape' || !isOpen() || !(wantsMap() || ui.mode === 'add-form')) return;
+      if (event.target?.closest?.('input, textarea, select') && ui.mode === 'add-form') return;
+      event.preventDefault();
+      event.stopPropagation();
+      endMode();
+      setStatus('');
+      render();
+    }
+
+    function colourMap() {
+      const out = new Map();
+      for (const row of nations()) {
+        const rgb = hexToRgb(row.colour);
+        if (rgb) out.set(row.value, rgb);
+      }
+      return out;
+    }
+
+    function overlayPixels() {
+      const field = ui.field;
+      if (!field) return null;
+      const { preview, changed } = previewField(field, nations(),
+        nationPending().map(row => row.operation), cellsFor);
+      const stroke = ui.stroke;
+      if (stroke?.weights && stroke.target !== 'border') {
+        const target = stroke.target === WILDERNESS ? -1 : Number(stroke.target);
+        const protectedCells = new Set(nations().filter(row => row.value !== target
+          && Number.isFinite(row.capital?.lat))
+          .map(row => cellOf(row.capital.lat, row.capital.lon, field.width, field.height)));
+        for (let index = 0; index < stroke.weights.length; index += 1) {
+          if (stroke.weights[index] > 0 && field.land[index] && !protectedCells.has(index)
+              && preview[index] !== target) {
+            preview[index] = target;
+            changed[index] = 1;
+          }
+        }
+      }
+      const colours = colourMap();
+      const pixels = tintPixels(field, preview, changed, { selected: ui.selected, colours });
+      // The nations waiting to be founded: their borders and capitals.
+      for (const waiting of ui.data?.waiting || []) {
+        const rgb = hexToRgb(waiting.colour) || WILD_RGB;
+        const cells = waiting.border_points?.length >= 3 && ui.grid
+          ? territoryCells(engine(), ui.grid, { fill: 'polygon',
+            path: waiting.border_points.map(([lon, lat]) => ({ lat, lon })) }) : [];
+        for (const index of cells) {
+          if (!field.land[index]) continue;
+          const at = index * 4;
+          pixels[at] = rgb[0]; pixels[at + 1] = rgb[1]; pixels[at + 2] = rgb[2]; pixels[at + 3] = 170;
+        }
+        if (Number.isFinite(waiting.lat) && Number.isFinite(waiting.lon)) {
+          const at = cellOf(waiting.lat, waiting.lon, field.width, field.height) * 4;
+          pixels[at] = 255; pixels[at + 1] = 255; pixels[at + 2] = 255; pixels[at + 3] = 255;
+        }
+      }
+      // A border being drawn for a new nation, and its capital.
+      const adding = ui.adding;
+      if (adding) {
+        const rgb = hexToRgb(adding.colour) || WILD_RGB;
+        const mark = cells => {
+          for (const index of cells) {
+            const at = index * 4;
+            pixels[at] = rgb[0]; pixels[at + 1] = rgb[1]; pixels[at + 2] = rgb[2]; pixels[at + 3] = 200;
+          }
+        };
+        if (adding.border && ui.grid) {
+          mark(territoryCells(engine(), ui.grid, {
+            fill: 'polygon', path: adding.border.map(([lon, lat]) => ({ lat, lon })) }));
+        }
+        if (stroke?.target === 'border' && stroke.weights) {
+          const drawn = [];
+          for (let index = 0; index < stroke.weights.length; index += 1) {
+            if (stroke.weights[index] > 0) drawn.push(index);
+          }
+          mark(drawn);
+        }
+        const cell = cellOf(adding.lat, adding.lon, field.width, field.height);
+        const at = cell * 4;
+        pixels[at] = 255; pixels[at + 1] = 255; pixels[at + 2] = 255; pixels[at + 3] = 255;
+      }
+      return pixels;
+    }
+
+    function scheduleOverlay() {
+      if (frame) return;
+      const raf = win.requestAnimationFrame || (fn => win.setTimeout(fn, 16));
+      frame = raf(() => {
+        frame = 0;
+        syncOverlay();
+      });
+    }
+
+    /* The tint, laid over the sheet like the Sculptor's overlays: in
+       degrees on the Stretched sheet, warped to any other projection. */
+    function syncOverlay() {
+      const canvas = node('nations-map-overlay');
+      const img = node('active-map-img');
+      if (!canvas || !img) return;
+      const show = isOpen() && ui.field && ui.world === worldId()
+        && (ui.selected !== null || ui.stroke || ui.adding || nationPending().length
+          || (ui.data?.waiting || []).length);
+      if (!show) {
+        canvas.classList.add('hidden');
+        return;
+      }
+      const plate = geometry()?.geoRectInLayout?.(img, context.currentGeoFrame?.() || null);
+      if (!plate || !(plate.width > 0) || !(plate.height > 0)) return;
+      const field = ui.field;
+      const pixels = overlayPixels();
+      if (!pixels) return;
+      const lens = projection();
+      let width = field.width;
+      let height = field.height;
+      let data = pixels;
+      if (lens?.lensKey?.()) {
+        width = Math.max(64, Math.min(2048, field.width * 2));
+        height = Math.max(32, Math.round(width * plate.height / plate.width));
+        data = lens.warpPixels({ data: pixels, width: field.width, height: field.height }, width, height);
+      }
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
+      const paint = canvas.getContext('2d');
+      const image = paint.createImageData(width, height);
+      image.data.set(data);
+      paint.putImageData(image, 0, 0);
+      canvas.style.left = `${plate.left}px`;
+      canvas.style.top = `${plate.top}px`;
+      canvas.style.width = `${plate.width}px`;
+      canvas.style.height = `${plate.height}px`;
+      canvas.classList.remove('hidden');
+    }
+
+    function hideCursor() {
+      node('nations-brush-cursor')?.classList.add('hidden');
+    }
+
+    /* The brush's reach on the ground, drawn where the pointer is. */
+    function drawCursor(point) {
+      const svg = node('nations-brush-cursor');
+      const img = node('active-map-img');
+      if (!svg || !img || !point || !ui.field) { hideCursor(); return; }
+      const plate = geometry()?.geoRectInLayout?.(img, context.currentGeoFrame?.() || null);
+      const fraction = geometry()?.latLonToFraction?.(point.lat, point.lon);
+      if (!plate || !fraction) { hideCursor(); return; }
+      const degrees = ui.paint.radiusKm / (Math.PI * ui.field.radiusKm / 180);
+      const stretch = projection()?.lensKey?.() ? 1 : 1 / Math.max(0.15, Math.cos(point.lat * Math.PI / 180));
+      const rx = degrees * stretch * plate.width / 360;
+      const ry = degrees * plate.height / 180;
+      svg.style.left = `${plate.left}px`;
+      svg.style.top = `${plate.top}px`;
+      svg.style.width = `${plate.width}px`;
+      svg.style.height = `${plate.height}px`;
+      svg.setAttribute('viewBox', `0 0 ${plate.width.toFixed(2)} ${plate.height.toFixed(2)}`);
+      svg.innerHTML = `<ellipse cx="${(fraction.x * plate.width).toFixed(2)}" cy="${(fraction.y * plate.height).toFixed(2)}" rx="${rx.toFixed(2)}" ry="${ry.toFixed(2)}"></ellipse>`;
+      svg.classList.remove('hidden');
+    }
+
+    /* ---- apply ---------------------------------------------------------- */
+
+    async function apply() {
+      const id = worldId();
+      const ed = editor();
+      if (!id || ui.busy) return;
+      const cost = costSummary();
+      if (cost.nationEdits + cost.otherEdits > 0 && ed) {
+        // The Sculptor's own review, rebuild and clean-up: the same Apply as
+        // its pending list, so nothing here can drift from it.
+        endMode();
+        await ed.applyAndResimulate();
+        return;
+      }
+      if (!cost.waiting) return;
+      ui.busy = true;
+      render();
+      const release = context.holdWorldDrawing?.(id);
+      let followed = false;
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(id)}/civilisation`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ found_drawn: true }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'The rebuild could not start.');
+        setStatus('Founding the new nations: the peoples are rebuilt, the terrain is kept.');
+        followed = await context.followJob?.(id) === true;
+      } catch (error) {
+        setStatus(error.message);
+        announce('failed', 'Nations', error.message);
+      } finally {
+        if (!followed) release?.();
+        ui.busy = false;
+        render();
+      }
+    }
+
+    /* ---- rendering ------------------------------------------------------ */
+
+    function swatch(colour) {
+      return `<span class="nations-swatch" style="background:${escape(colour)}" aria-hidden="true"></span>`;
+    }
+
+    function explainer() {
+      return `<p class="nations-explainer">Names and colours change at once. New nations, painted ground,
+        removals and merges wait in a list until you apply them together.</p>
+        <details class="nations-why"><summary>Why do some edits wait?</summary>
+          <p>A nation is the ground its capital’s people reach, so CartoVox grows every nation again
+          from its capital, with its roads, towns, names and lore. That is a rebuild of the peoples only:
+          the terrain, climate and rivers are kept from the last build.</p></details>`;
+    }
+
+    function targetOptions(selected) {
+      return nations().map(row => `<option value="${row.value}"${row.value === selected ? ' selected' : ''}>${escape(row.name)}</option>`).join('')
+        + `<option value="${WILDERNESS}"${selected === WILDERNESS ? ' selected' : ''}>Wilderness (no nation)</option>`;
+    }
+
+    function modeMarkup() {
+      if (ui.mode === 'add') {
+        return `<div class="nations-mode" role="group" aria-label="Adding a nation">
+          <p>Click the map where the new nation’s capital stands.</p>
+          <button type="button" class="btn btn-ghost btn-sm" data-nations-action="cancel">Cancel</button></div>`;
+      }
+      if (ui.mode === 'add-form' || ui.mode === 'border') {
+        const adding = ui.adding || {};
+        const drawing = ui.mode === 'border';
+        return `<div class="nations-mode nations-new" role="group" aria-label="New nation">
+          <p class="nations-new-where">Capital at ${Math.abs(adding.lat).toFixed(1)}°${adding.lat >= 0 ? 'N' : 'S'},
+            ${Math.abs(adding.lon).toFixed(1)}°${adding.lon >= 0 ? 'E' : 'W'}</p>
+          <label>Nation name <input id="nations-new-name" type="text" maxlength="120" value="${escape(adding.name)}" autocomplete="off"></label>
+          <label>Capital name <input id="nations-new-capital" type="text" maxlength="120" value="${escape(adding.capital)}" placeholder="Let the world name it" autocomplete="off"></label>
+          <label class="nations-colour-field">Colour <input id="nations-new-colour" type="color" value="${escape(adding.colour)}"></label>
+          <p class="side-note">${drawing ? 'Drag round its land on the map; let go to finish.'
+            : adding.border ? `Border drawn with ${adding.border.length} points. It holds exactly the land inside it.`
+              : 'With no border it grows from its capital, like the world’s own nations.'}</p>
+          ${adding.crowded ? `<p class="nations-warning" role="note">${escape(adding.crowded.capital || 'The capital')}, capital of
+            ${escape(adding.crowded.name)}, is ${adding.crowded.km} km away. Founding capitals stand at least
+            ${Math.round(Number(ui.data?.capital_spacing_km) || 0)} km apart, so the new nation would take
+            ${escape(adding.crowded.name)}’s place. Cancel and click further away to keep both.</p>`
+            : '<p class="side-note">A nation you add takes one of the world’s founding places, so on a world of generated nations the founding nation that would have come last steps down to a smaller realm or a town.</p>'}
+          <div class="nations-row-buttons">
+            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="${drawing ? 'cancel-border' : 'border'}">${drawing ? 'Stop drawing' : adding.border ? 'Draw the border again' : 'Draw its border'}</button>
+            ${adding.border && !drawing ? '<button type="button" class="btn btn-ghost btn-sm" data-nations-action="clear-border">Clear the border</button>' : ''}
+            <button type="button" class="btn btn-primary btn-sm" data-nations-action="save-new"${ui.busy || drawing ? ' disabled' : ''}>Add the nation</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="cancel">Cancel</button>
+          </div></div>`;
+      }
+      if (ui.mode === 'paint') {
+        const target = ui.paint.target;
+        return `<div class="nations-mode nations-paint" role="group" aria-label="Painting ground">
+          <label>Give ground to <select id="nations-paint-target" data-nations-field="target">${targetOptions(target)}</select></label>
+          <div class="nations-shape" role="radiogroup" aria-label="How to paint">
+            <button type="button" class="btn btn-ghost btn-sm" role="radio" aria-checked="${ui.paint.shape === 'brush'}" data-nations-action="shape" data-shape="brush">Brush</button>
+            <button type="button" class="btn btn-ghost btn-sm" role="radio" aria-checked="${ui.paint.shape === 'lasso'}" data-nations-action="shape" data-shape="lasso">Lasso</button>
+          </div>
+          ${ui.paint.shape === 'brush' ? `<label class="nations-brush">Brush size
+            <input id="nations-brush-size" type="range" min="${MIN_BRUSH_KM}" max="${MAX_BRUSH_KM}" step="25" value="${ui.paint.radiusKm}" data-nations-field="radius">
+            <output for="nations-brush-size">${Math.round(ui.paint.radiusKm)} km</output></label>`
+            : '<p class="side-note">Drag round the ground; everything inside goes to the nation.</p>'}
+          <p class="side-note">Drag on the map. Capitals keep their own ground and the sea is never painted.</p>
+          <button type="button" class="btn btn-primary btn-sm" data-nations-action="cancel">Done painting</button></div>`;
+      }
+      return '';
+    }
+
+    function rowMarkup(row) {
+      const selected = row.value === ui.selected;
+      const capital = row.capital?.name ? `Capital ${row.capital.name}` : 'No capital named';
+      const merges = nations().filter(other => other.value !== row.value)
+        .map(other => `<option value="${other.value}">${escape(other.name)}</option>`).join('');
+      return `<li class="nations-row${selected ? ' is-selected' : ''}" data-nation="${row.value}">
+        <button type="button" class="nations-row-main" data-nations-action="select" data-nation="${row.value}" aria-expanded="${selected}">
+          ${swatch(row.colour)}
+          <span class="nations-name"><strong>${escape(row.name)}</strong><small>${escape(capital)} · ${escape(shareText(row.share))}</small></span>
+          <span class="nations-origin is-${escape(row.origin)}">${escape(row.origin_label)}</span>
+        </button>
+        ${selected ? `<div class="nations-row-actions">
+          <div class="nations-row-buttons">
+            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="rename" data-nation="${row.value}">Rename</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="rename-capital" data-nation="${row.value}"${row.capital?.id ? '' : ' disabled'}>Rename the capital</button>
+            <label class="nations-colour-field">Colour <input type="color" value="${escape(row.colour)}" data-nations-field="colour" data-nation="${row.value}" aria-label="Colour of ${escape(row.name)}"></label>
+            ${row.author_colour ? `<button type="button" class="btn btn-ghost btn-sm" data-nations-action="reset-colour" data-nation="${row.value}">Map colour</button>` : ''}
+            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="describe" data-nation="${row.value}">Describe</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="show" data-nation="${row.value}">Show on the map</button>
+          </div>
+          <p class="nations-row-group">Waits for the rebuild</p>
+          <div class="nations-row-buttons">
+            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="paint" data-nation="${row.value}">Paint its ground</button>
+            ${merges ? `<label class="nations-merge">Merge into <select data-nations-field="merge" data-nation="${row.value}">${merges}</select></label>
+            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="merge" data-nation="${row.value}"${ui.busy ? ' disabled' : ''}>Merge</button>` : ''}
+            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="remove" data-nation="${row.value}"${ui.busy ? ' disabled' : ''}>Remove</button>
+          </div></div>` : ''}
+      </li>`;
+    }
+
+    function stagedLabel(operation) {
+      return operation.feature_action_label || (operation.action === 'remove'
+        ? `Remove ${operation.feature_name || 'a nation'}` : 'Nation edit');
+    }
+
+    function stagedMarkup() {
+      const waiting = ui.data?.waiting || [];
+      const items = [...nationGroups().entries()].map(([key, members]) => {
+        // A merge is named and measured by the ground it gives.
+        const lead = members.find(row => row.operation.action === 'assign') || members[0];
+        const label = stagedLabel(lead.operation);
+        const cells = Number(lead.operation.feature_changed_cells) || 0;
+        return `<li><span>${escape(label)}<small>${cells ? `${cells} cell${cells === 1 ? '' : 's'}` : 'whole nation'}</small></span>
+          <button type="button" class="btn btn-ghost btn-sm" data-nations-action="undo" data-group="${escape(key)}">Undo</button></li>`;
+      });
+      const founded = waiting.map(row => `<li><span>${swatch(row.colour || '#999999')}Found ${escape(row.name)}
+          <small>${escape(row.capital ? `capital ${row.capital}` : 'capital named by the world')}${row.border ? ' · with its border' : ''}</small></span>
+          <button type="button" class="btn btn-ghost btn-sm" data-nations-action="remove-waiting" data-name="${escape(row.name)}">Remove</button></li>`);
+      if (!items.length && !founded.length) {
+        return '<p class="side-note nations-empty">No nation edits are waiting; the edits below are other Sculpt changes.</p>';
+      }
+      return `<ol class="nations-staged" aria-label="Waiting for the rebuild">${founded.join('')}${items.join('')}</ol>`;
+    }
+
+    function applyMarkup() {
+      const cost = costSummary();
+      const words = applyText(cost);
+      const total = cost.nationEdits + cost.waiting + cost.otherEdits;
+      return `<div class="nations-apply">
+        <button type="button" class="btn btn-primary nations-apply-button" data-nations-action="apply"${total && !ui.busy ? '' : ' disabled'}>${escape(words.label)}</button>
+        ${words.note ? `<p class="side-note">${escape(words.note)}</p>` : ''}
+        ${cost.nationEdits ? '<button type="button" class="btn btn-ghost btn-sm" data-nations-action="discard">Discard the waiting edits</button>' : ''}
+      </div>`;
+    }
+
+    /* What waits for the rebuild, and the one button that applies it,
+       above the list so a long list never hides it. */
+    function waitingMarkup() {
+      const cost = costSummary();
+      if (!cost.nationEdits && !cost.waiting && !cost.otherEdits) return '';
+      return `<section class="nations-section nations-waiting" aria-label="Waiting for the rebuild">
+          <h4>Waiting for the rebuild</h4>${stagedMarkup()}${applyMarkup()}</section>`;
+    }
+
+    function listMarkup() {
+      const filter = ui.filter.trim().toLowerCase();
+      const rows = [...nations()].sort((a, b) => b.share - a.share || a.value - b.value)
+        .filter(row => !filter || row.name.toLowerCase().includes(filter)
+          || String(row.capital?.name || '').toLowerCase().includes(filter));
+      const search = nations().length > 8
+        ? `<input type="search" class="nations-filter" data-nations-field="filter" value="${escape(ui.filter)}" placeholder="Find a nation or capital" aria-label="Find a nation">` : '';
+      if (!nations().length) {
+        return `<p class="side-note nations-empty">This world has no nations yet. Add one: click where its capital stands and name it.</p>`;
+      }
+      return `${search}<ul class="nations-list" aria-label="Nations on this world">${rows.map(rowMarkup).join('')}</ul>
+        ${rows.length ? '' : '<p class="side-note">No nation or capital matches that.</p>'}
+        <p class="side-note nations-wild">${swatch('#767a6c')}Wilderness · ${escape(shareText(ui.data?.wilderness?.share))}</p>`;
+    }
+
+    function render() {
+      const host = body();
+      if (!host) return;
+      // What is typed into a new nation's form survives a redraw.
+      if (ui.adding && node('nations-new-name')) readAddForm();
+      if (!worldId()) {
+        host.innerHTML = '<p class="side-note nations-empty">Open a saved world to see and edit its nations.</p>';
+        syncButtons();
+        return;
+      }
+      if (ui.error && !ui.data) {
+        host.innerHTML = `<p class="side-note nations-empty">${escape(ui.error)}</p>
+          <button type="button" class="btn btn-ghost btn-sm" data-nations-action="reload">Try again</button>`;
+        syncButtons();
+        return;
+      }
+      if (!ui.data) {
+        host.innerHTML = '<p class="side-note nations-empty">Reading this world’s nations…</p>';
+        syncButtons();
+        return;
+      }
+      const focused = host.contains?.(doc.activeElement) ? doc.activeElement : null;
+      const focusKey = focused ? (focused.id || focused.dataset?.nationsField || focused.dataset?.nationsAction) : null;
+      host.innerHTML = `${explainer()}
+        <div class="nations-tools">
+          <button type="button" class="btn btn-primary btn-sm" data-nations-action="add"${ui.busy ? ' disabled' : ''}>Add a nation</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-nations-action="paint"${nations().length ? '' : ' disabled'}>Paint ground</button>
+          ${ui.undo.length ? '<button type="button" class="btn btn-ghost btn-sm" data-nations-action="undo-colour">Undo colour</button>' : ''}
+        </div>
+        ${modeMarkup()}
+        ${waitingMarkup()}
+        <section class="nations-section" aria-label="Nations">${listMarkup()}</section>`;
+      if (focusKey) {
+        const again = node(focusKey) || host.querySelector?.(`[data-nations-field="${focusKey}"]`);
+        again?.focus?.();
+      }
+      syncButtons();
+      scheduleOverlay();
+    }
+
+    function syncButtons() {
+      const button = node('btn-nations');
+      button?.setAttribute?.('aria-pressed', String(isOpen()));
+      const line = node('nations-status');
+      if (line && line.textContent !== ui.status) line.textContent = ui.status;
+    }
+
+    /* ---- events --------------------------------------------------------- */
+
+    function onClick(event) {
+      const control = event.target?.closest?.('[data-nations-action]');
+      if (!control || !panel()?.contains(control) || control.disabled) return;
+      const action = control.dataset.nationsAction;
+      const value = control.dataset.nation === undefined ? null : Number(control.dataset.nation);
+      if (action === 'select') {
+        ui.selected = ui.selected === value ? null : value;
+        render();
+      } else if (action === 'rename') rename(value, 'nation');
+      else if (action === 'rename-capital') rename(value, 'capital');
+      else if (action === 'reset-colour') recolour(value, null);
+      else if (action === 'undo-colour') undoInstant();
+      else if (action === 'describe') {
+        const row = nation(value);
+        if (row) context.describe?.(row.lore_id);
+      } else if (action === 'show') {
+        const row = nation(value);
+        if (row?.capital?.lat !== null && row?.capital?.lat !== undefined) {
+          context.focusMap?.(row.capital.lat, row.capital.lon, row.name);
+        }
+      } else if (action === 'paint') startPaint(value);
+      else if (action === 'shape') {
+        ui.paint.shape = control.dataset.shape === 'lasso' ? 'lasso' : 'brush';
+        hideCursor();
+        render();
+      } else if (action === 'add') startAdd();
+      else if (action === 'border') startBorder();
+      else if (action === 'cancel-border') { ui.mode = 'add-form'; ui.stroke = null; render(); }
+      else if (action === 'clear-border') { readAddForm(); ui.adding.border = null; render(); }
+      else if (action === 'save-new') saveNew();
+      else if (action === 'cancel') { endMode(); setStatus(''); render(); }
+      else if (action === 'merge') {
+        const select = panel().querySelector(`[data-nations-field="merge"][data-nation="${value}"]`);
+        const into = Number(select?.value);
+        const from = nation(value);
+        const to = nation(into);
+        if (from && to) stage({ action: 'merge', nation: from.value, into: to.value });
+      } else if (action === 'remove') {
+        if (nation(value)) stage({ action: 'remove', nation: value });
+      } else if (action === 'undo') undoStaged(control.dataset.group);
+      else if (action === 'discard') discardStaged();
+      else if (action === 'remove-waiting') removeWaiting(control.dataset.name);
+      else if (action === 'apply') apply();
+      else if (action === 'reload') load({ force: true });
+    }
+
+    function onInput(event) {
+      const field = event.target?.dataset?.nationsField;
+      if (!field || !panel()?.contains(event.target)) return;
+      if (field === 'radius') {
+        ui.paint.radiusKm = Math.max(MIN_BRUSH_KM, Math.min(MAX_BRUSH_KM, Number(event.target.value) || DEFAULT_BRUSH_KM));
+        const output = event.target.parentElement?.querySelector?.('output');
+        if (output) output.textContent = `${Math.round(ui.paint.radiusKm)} km`;
+      } else if (field === 'filter') {
+        ui.filter = String(event.target.value || '');
+        render();
+      }
+    }
+
+    function onChange(event) {
+      const field = event.target?.dataset?.nationsField;
+      if (!field || !panel()?.contains(event.target)) return;
+      if (field === 'target') {
+        ui.paint.target = event.target.value === WILDERNESS ? WILDERNESS : Number(event.target.value);
+        if (ui.paint.target !== WILDERNESS) ui.selected = ui.paint.target;
+        render();
+      } else if (field === 'colour') {
+        recolour(Number(event.target.dataset.nation), event.target.value);
+      }
+    }
+
+    function open() {
+      const host = panel();
+      if (!host) return;
+      context.claimPanel?.('nations-panel');
+      host.classList.remove('hidden');
+      syncButtons();
+      render();
+      load();
+      if (!watch) {
+        // A rebuild, a restore or another world: read the nations again.
+        watch = win.setInterval(() => {
+          if (!isOpen()) return;
+          if (ui.world !== worldId() || (ui.data && ui.revision !== revision())) load({ force: true });
+        }, 1200);
+      }
+    }
+
+    function close() {
+      endMode();
+      panel()?.classList.add('hidden');
+      if (watch) { win.clearInterval(watch); watch = 0; }
+      syncButtons();
+      scheduleOverlay();
+    }
+
+    function toggle() {
+      if (isOpen()) close(); else open();
+    }
+
+    function init() {
+      if (initialized) return controller;
+      const host = panel();
+      if (!host) return controller;
+      initialized = true;
+      listen(node('btn-nations'), 'click', toggle);
+      listen(node('btn-close-nations'), 'click', close);
+      listen(host, 'click', onClick);
+      listen(host, 'input', onInput);
+      listen(host, 'change', onChange);
+      listen(host, 'keydown', event => {
+        if (event.key === 'Enter' && ui.mode === 'add-form'
+            && event.target?.closest?.('#nations-new-name, #nations-new-capital')) {
+          event.preventDefault();
+          saveNew();
+        }
+      });
+      // The map swallows presses for panning; the panel keeps its own.
+      ['pointerdown', 'mousedown', 'wheel', 'dblclick'].forEach(type => {
+        listen(host, type, event => event.stopPropagation());
+      });
+      const container = node('map-container');
+      listen(container, 'pointerdown', onPointerDown, true);
+      listen(container, 'click', onClickCapture, true);
+      listen(win, 'pointermove', onPointerMove);
+      listen(win, 'pointerup', onPointerUp);
+      listen(win, 'pointercancel', onPointerUp);
+      listen(doc, 'keydown', onKey, true);
+      listen(doc, 'cartovox:pending-edits', () => { if (isOpen()) render(); });
+      listen(doc, 'cartovox:map-turned', scheduleOverlay);
+      listen(win, 'resize', scheduleOverlay);
+      listen(node('active-map-img'), 'load', scheduleOverlay);
+      return controller;
+    }
+
+    function dispose() {
+      for (const [target, type, handler, options] of listeners.splice(0)) {
+        target.removeEventListener?.(type, handler, options);
+      }
+      if (watch) { win.clearInterval(watch); watch = 0; }
+      initialized = false;
+    }
+
+    const controller = {
+      init, dispose, open, close, toggle, render, load, sync: scheduleOverlay,
+      startAdd, startPaint, apply, isOpen,
+      select: value => { ui.selected = value === null ? null : Number(value); render(); },
+      state: () => ({ ...ui, field: undefined, grid: undefined }),
+    };
+    return controller;
+  }
+
+  return {
+    create, parseField, shareText, durationText, applyText, peoplesEdit, isNationEdit,
+    distanceKm, crowdedBy,
+    previewField, tintPixels, hexToRgb, cellOf, footprintCells, territoryCells, thin,
+    WILDERNESS, RELEASED,
+  };
+}));

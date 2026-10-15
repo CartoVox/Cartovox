@@ -26,7 +26,7 @@
   }
 
   function create({ document: doc, state, escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])),
-    load = async () => {}, setLayer = () => {}, openHierarchy = null,
+    load = async () => {}, setLayer = () => {}, openHierarchy = null, openNations = null,
     enabled = () => state.loreOverlayEnabled, categories = () => state.loreOverlayCategories }) {
     let host = null;
     // Folded by default: the boxes are a choice made now and then, not
@@ -49,6 +49,7 @@
             <span>${escapeHtml(row.label)}</span>
           </label>`).join('')}</div>`
           : `<p class="side-note">${state.activeWorldId ? 'Reading the world’s borders…' : 'Open a world to lay its borders and settlements over the map.'}</p>`}
+        ${openNations && state.activeWorldId ? '<button type="button" class="btn btn-ghost btn-sm" data-political-nations>Edit nations</button>' : ''}
         ${openHierarchy && state.activeWorldId ? '<button type="button" class="btn btn-ghost btn-sm" data-political-edit>Political hierarchy…</button>' : ''}
         </details>`;
     }
@@ -85,6 +86,7 @@
       });
       host.addEventListener('click', event => {
         if (event.target.closest?.('[data-political-edit]')) openHierarchy?.();
+        if (event.target.closest?.('[data-political-nations]')) openNations?.();
       });
       // The View menu is built by the dock after this runs; its opening is
       // when the choices are read again.
