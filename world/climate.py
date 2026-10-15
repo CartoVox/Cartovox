@@ -98,7 +98,8 @@ def ocean_freezing_onset_c(salinity_ppt):
 
 
 class Climate:
-    def __init__(self, grid: Grid, cfg, elevation, land, orbital_state=None):
+    def __init__(self, grid: Grid, cfg, elevation, land, orbital_state=None,
+                 sea_distance_km=None):
         self.g = grid
         self.cfg = cfg
         self.elev = elevation
@@ -120,8 +121,14 @@ class Climate:
         self.beta = 2.0 * omega * np.cos(grid.lat2d) / (grid.radius_km * 1000.0)
 
         # Distance to the sea drives continentality and moisture supply.
+        # ``sea_distance_km`` is that distance measured on a finer grid than
+        # this one (a candidate card's small solve, world/card_climate.py).
         from .sphere import jump_flood_distance
-        self.dist_to_sea, _ = jump_flood_distance(grid, self.ocean)
+        if sea_distance_km is None:
+            self.dist_to_sea, _ = jump_flood_distance(grid, self.ocean)
+        else:
+            self.dist_to_sea = np.where(self.ocean, 0.0, np.asarray(
+                sea_distance_km, dtype=np.float64))
         self.continentality = smoothstep(0.0, 1100.0, self.dist_to_sea)
 
         self.seasons = {}

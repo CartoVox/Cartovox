@@ -106,6 +106,7 @@ def solve(cfg, grid, elevation: np.ndarray, land: np.ndarray) -> SimpleNamespace
                                 SKETCH_MINIMUMS["moisture_iterations"]),
         current_iterations=min(int(cfg.current_iterations),
                                SKETCH_MINIMUMS["current_iterations"]))
+    sea_km = None
     if (small_h, small_w) == (height, width):
         small_grid, small_elev = grid, np.asarray(elevation, dtype=np.float64)
         small_land = np.asarray(land, dtype=bool)
@@ -117,10 +118,19 @@ def solve(cfg, grid, elevation: np.ndarray, land: np.ndarray) -> SimpleNamespace
         # Land is above the sea and sea below it, as on the card.
         small_elev = np.where(small_land, np.maximum(small_elev, 1.0),
                               np.minimum(small_elev, -1.0))
+        # How far each block is from the sea, read on the card's own grid.
+        # Measured between the blocks' centres a coastal block was a whole
+        # block (330 km) inland, so the card's coasts were continental: its
+        # winters ran 2-3 °C colder than the built world's in the same place
+        # and a placed cold country promised five points more frost.
+        from .sphere import jump_flood_distance
+        sea_km = downsample(jump_flood_distance(grid, ~np.asarray(land, dtype=bool))[0],
+                            small_h, small_w)
     # One season at a time: the search already runs cards side by side.
     from .generation_performance import worker_limit
     with worker_limit(1):
-        solved = Climate(small_grid, small_cfg, small_elev, small_land).run()
+        solved = Climate(small_grid, small_cfg, small_elev, small_land,
+                         sea_distance_km=sea_km).run()
     out = SimpleNamespace()
     out.illumination_mode = cfg.illumination_mode
     out.substellar_lat_deg = float(cfg.substellar_lat_deg)
