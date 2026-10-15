@@ -210,9 +210,13 @@
   /* Hold a saved answer as the copy the editors work on, with the revision
      their next save names. Another world's answer changes nothing. */
   function adoptLoreOverrides(target, worldId, answer) {
-    if (!target || !answer?.overrides || target.activeWorldId !== worldId) return false;
+    // A save that renamed the world can move its folder while it is in
+    // flight (web/world-folder.js): the answer is still this world's.
+    const folders = typeof globalThis !== 'undefined' ? globalThis.AtlasWorldFolder : null;
+    const current = (folders?.current && folders.current(worldId)) || worldId;
+    if (!target || !answer?.overrides || target.activeWorldId !== current) return false;
     target.loreOverrides = cloneJson(answer.overrides);
-    target.loreSaved = { world: worldId, revision: answer.revision, overrides: cloneJson(answer.overrides) };
+    target.loreSaved = { world: current, revision: answer.revision, overrides: cloneJson(answer.overrides) };
     return true;
   }
 

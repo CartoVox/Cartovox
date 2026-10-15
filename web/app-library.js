@@ -320,6 +320,8 @@
         if (manuscript?.worldId === from) manuscript.worldId = to;
         if (window.mapEditor?.currentWorldId === from) window.mapEditor.currentWorldId = to;
         if (state.previewReturnWorldId === from) state.previewReturnWorldId = to;
+        // The lore the editors hold, and the revision their next save names.
+        if (state.loreSaved?.world === from) state.loreSaved = { ...state.loreSaved, world: to };
         if (state.activeWorldId === from) {
           state.activeWorldId = to;
           const data = state.activeWorldData;

@@ -254,3 +254,24 @@ def test_the_lore_save_stays_visible_to_endpoint_governance():
     sources = {action["id"]: action["sources"] for action in extract_frontend_actions()}
     assert any(source.startswith("web/shared-helpers.js:")
                for source in sources["PATCH /api/worlds/{world_id}/lore_overrides"])
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_lore_answer_is_adopted_when_its_save_moved_the_worlds_folder():
+    """Renaming the world from the Lore editor moves its folder while the save
+    is in flight; the answer is still that world's, so its revision is held
+    under the new id and the next save names it."""
+    result = _run("""
+      const answer = {overrides: {renames: {world: 'Ashen Reach'}}, revision: 'r2'};
+      const plain = {activeWorldId: 'world_old'};
+      const unmoved = helpers.adoptLoreOverrides(plain, 'world_old', answer);
+      globalThis.AtlasWorldFolder = {current: id => (id === 'world_old' ? 'ashen-reach-1a2b3c4d' : id)};
+      const moved = {activeWorldId: 'ashen-reach-1a2b3c4d'};
+      const adopted = helpers.adoptLoreOverrides(moved, 'world_old', answer);
+      const other = {activeWorldId: 'another-world-0000aaaa'};
+      const refused = helpers.adoptLoreOverrides(other, 'world_old', answer);
+      return {unmoved, plainWorld: plain.loreSaved.world, adopted,
+              movedWorld: moved.loreSaved.world, revision: moved.loreSaved.revision, refused};
+    """)
+    assert result == {"unmoved": True, "plainWorld": "world_old", "adopted": True,
+                      "movedWorld": "ashen-reach-1a2b3c4d", "revision": "r2", "refused": False}
