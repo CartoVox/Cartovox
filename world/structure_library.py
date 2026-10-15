@@ -275,6 +275,11 @@ def import_entries(items):
             originals = decode_originals(item.get('originals', {}))
             if set(originals) != set(item.get('originals', {})):
                 raise ValueError('Artwork original is corrupt or unreadable; nothing was imported')
+            for asset in spec['assets']:
+                # An entry that does not carry an original (an older or plain
+                # structure file) brings that artwork as its working copy alone.
+                if asset.get('original') and asset['original']['file'] not in originals:
+                    del asset['original']
             _check_originals(spec, originals)
         except ValueError as error:
             raise ValueError(f'Archive entry {number}: {error}') from error

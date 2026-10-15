@@ -3603,16 +3603,21 @@
       } finally { event.target.value = ''; }
     }
 
-    function exportStructure() {
+    async function exportStructure() {
+      const owner = state.activeWorldId, appearance = studio.appearance;
       try {
         const value = structureTools.capture(node('render-structure-name').value, ordered().filter(item => selection.has(item.id)), assets(), canvasHeight(), studio.catalog);
-        const text = structureTools.encode(value);
+        // Imported artwork's originals travel in the file, so the structure
+        // stays sharp in the map or library it goes to.
+        const originals = await artTools.readOriginals(request, owner, value.assets);
+        if (!alive || owner !== state.activeWorldId || appearance !== studio.appearance) return;
+        const {text, archive} = structureTools.encodePortable(value, originals, studio.catalog);
         const url = urls.createObjectURL(new Blob([text], {type: 'application/json'}));
         const link = doc.createElement('a');
-        link.href = url; link.download = `${value.name.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 60) || 'atlas'}.atlas-structure.json`;
+        link.href = url; link.download = `${value.name.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 60) || 'atlas'}.${archive ? 'structure-library' : 'atlas-structure'}.json`;
         doc.body.append(link); link.click(); link.remove();
         setTimeout(() => urls.revokeObjectURL(url), 1000);
-        structureStatus(`Structure exported: ${value.name}. Includes ${value.objects.length} objects and ${value.assets.length} referenced images.`);
+        structureStatus(`Structure exported: ${value.name}. Includes ${value.objects.length} objects and ${value.assets.length} referenced images${archive ? ' with their artwork originals' : ''}.`);
       } catch (error) { structureStatus(error.message); }
     }
 

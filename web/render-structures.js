@@ -49,11 +49,14 @@
     const references=new Map();
     for(const asset of structure.assets){
       if(!asset.original)continue;
+      // A file that does not carry an original (an older export) brings that
+      // artwork as its working copy alone.
+      if(!Object.hasOwn(originals,asset.original.file)){delete asset.original;continue;}
       const old=references.get(asset.original.file);
       if(old&&old!==asset.original.side)throw Error('Artwork original resolution references disagree.');
       references.set(asset.original.file,asset.original.side);
     }
-    if(Object.keys(originals).length!==references.size||Object.keys(originals).some(name=>!references.has(name)))throw Error('Artwork original is missing or unreferenced. This file must carry every original.');
+    if(Object.keys(originals).some(name=>!references.has(name)))throw Error('Artwork original is unreferenced. This file must carry only the originals its artwork names.');
     let bytes=0;
     for(const [name,side] of references){
       const text=originals[name];
@@ -68,6 +71,21 @@
       if(bytes>art.PORTABLE.originalsBytes)throw Error('Structure artwork originals exceed the portable artwork budget.');
     }
     return {structure,originals};
+  }
+  /* One structure for a file. Artwork whose original travels with it makes a
+     one-entry library archive, which loads into a map or imports into a
+     library alike; without originals it stays the plain structure file. */
+  function encodePortable(value,originals,catalog){
+    const structure=clone(value),carried={};
+    for(const asset of structure.assets){
+      if(!asset.original)continue;
+      if(typeof originals?.[asset.original.file]==='string')carried[asset.original.file]=originals[asset.original.file];
+      else delete asset.original;
+    }
+    if(!Object.keys(carried).length)return {text:encode(structure),archive:false};
+    const file={format:ARCHIVE,version:1,entries:[{structure,originals:carried}]};
+    decodePortable(clone(file),catalog);
+    return {text:JSON.stringify(file),archive:true};
   }
   async function verifyPortableOriginals(portable){
     const cryptoApi=node?require('node:crypto').webcrypto:globalThis.crypto;
@@ -404,5 +422,5 @@
     });
     return entries;
   }
-  return {validate,capture,encode,decodePortable,verifyPortableOriginals,place,FILE_BYTES,PORTABLE_FILE_BYTES,starterKit,kitPalettes,kitCollections};
+  return {validate,capture,encode,encodePortable,decodePortable,verifyPortableOriginals,place,FILE_BYTES,PORTABLE_FILE_BYTES,starterKit,kitPalettes,kitCollections};
 }));

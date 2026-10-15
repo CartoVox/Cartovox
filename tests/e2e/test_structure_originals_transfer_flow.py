@@ -43,6 +43,14 @@ def test_single_structure_originals_export_direct_load_and_clean_library_import(
     assert portable['format'] == 'cartovox-structure-library' and len(portable['entries']) == 1
     assert portable['entries'][0]['tags'] == 'etched, portable'
     assert base64.b64decode(portable['entries'][0]['originals'][source.name].split(',', 1)[1]) == original
+    # The map's own Export structure carries the original as well.
+    open_structures(page)
+    with page.expect_download() as download:
+        page.locator('#btn-structure-export').click()
+    from_map = json.loads(Path(download.value.path()).read_text())
+    assert from_map['format'] == 'cartovox-structure-library' and len(from_map['entries']) == 1
+    assert base64.b64decode(from_map['entries'][0]['originals'][source.name].split(',', 1)[1]) == original
+    open_library(page)
 
     new_scene(page, 'Direct structure destination')
     destination = scene_folder(atlas_page, 'Direct structure destination')

@@ -92,12 +92,11 @@ def test_export_refuses_broken_original_without_changing_saved_entry(library, da
     assert (lib.folder(saved['id']) / 'structure.json').read_bytes() == before
 
 
-@pytest.mark.parametrize('damage', ['missing', 'base64', 'hash', 'wrong-side', 'truncated', 'unreferenced', 'animated'])
+@pytest.mark.parametrize('damage', ['base64', 'hash', 'wrong-side', 'truncated', 'unreferenced', 'animated'])
 def test_import_refuses_original_loss_before_any_entry_is_written(library, damage):
     spec, folder, name, raw = with_original(library)
     encoded = {name: map_art.PREFIX + base64.b64encode(raw).decode()}
-    if damage == 'missing': encoded = {}
-    elif damage == 'base64': encoded[name] = map_art.PREFIX + '!!invalid!!'
+    if damage == 'base64': encoded[name] = map_art.PREFIX + '!!invalid!!'
     elif damage == 'hash': encoded[name] = map_art.PREFIX + base64.b64encode(raw + b'changed').decode()
     elif damage == 'wrong-side': spec['assets'][0]['original']['side'] = 900
     elif damage == 'truncated':
@@ -116,6 +115,44 @@ def test_import_refuses_original_loss_before_any_entry_is_written(library, damag
     with pytest.raises(ValueError, match='original'):
         lib.import_entries([{'structure': structure()}, {'structure': spec, 'originals': encoded}])
     assert not list(lib.root().glob('structure_*'))
+
+
+def test_a_file_without_its_originals_brings_working_copies(library):
+    """A plain structure file names an original it does not carry (an export
+    from before structures carried them, or a library archive missing one): it
+    loads into a map and imports into a library as ordinary artwork."""
+    spec, folder, name, raw = with_original(library)
+    plain = deepcopy(spec); del plain['assets'][0]['original']
+    decoded = node(library, spec, 'process.stdout.write(JSON.stringify(api.decodePortable(JSON.parse(api.encode(api.validate(raw,catalog))),catalog)));')
+    assert decoded == {'structure': plain, 'originals': {}}
+    archive = {'format': lib.ARCHIVE_FORMAT, 'version': 1, 'entries': [{'structure': spec, 'originals': {}}]}
+    assert node(library, archive, 'process.stdout.write(JSON.stringify(api.decodePortable(raw,catalog)));') == decoded
+    added = lib.import_entries([{'structure': spec}, {'structure': {**spec, 'name': 'Archived'}, 'originals': {}}])['added']
+    assert [lib.read(entry['id'])['structure']['assets'] for entry in added] == [plain['assets']] * 2
+    assert not [path for entry in added for path in lib.folder(entry['id']).glob('original-*.png')]
+
+
+def test_map_export_carries_the_originals_it_holds(library):
+    """The map's own Export structure writes the originals beside the artwork
+    that names them, as a one-entry archive both import doors read; one the
+    map no longer holds leaves that artwork as its working copy."""
+    spec, folder, name, raw = with_original(library)
+    other, _, missing, _ = with_original(library, 'red')
+    spec['assets'].append({**other['assets'][0], 'id': 'other-art'})
+    spec['objects'].append({**spec['objects'][1], 'id': 'other-object', 'asset': 'other-art'})
+    data = map_art.PREFIX + base64.b64encode(raw).decode()
+    exported = node(library, {'spec': spec, 'originals': {name: data}}, """
+      const value=api.validate(raw.spec,catalog);
+      const out=api.encodePortable(value,raw.originals,catalog);assert.equal(out.archive,true);
+      const portable=api.decodePortable(JSON.parse(out.text),catalog);
+      assert.deepEqual(Object.keys(portable.originals),[Object.keys(raw.originals)[0]]);
+      assert.equal(api.encodePortable(value,{},catalog).archive,false);
+      process.stdout.write(out.text);""")
+    entry = exported['entries'][0]
+    assert entry['structure']['assets'][0]['original']['file'] == name
+    assert 'original' not in entry['structure']['assets'][1] and missing not in entry['originals']
+    imported = lib.import_entries([entry])['added'][0]
+    assert (lib.folder(imported['id']) / name).read_bytes() == raw
 
 
 def test_legacy_no_original_file_remains_raw_and_compatible(library):
@@ -187,3 +224,4 @@ def test_export_snapshot_cannot_mix_concurrent_replacement_sources(library, monk
     assert list(result[0]['originals']) == [name]
     assert base64.b64decode(result[0]['originals'][name].split(',', 1)[1]) == raw
     assert lib.read(saved['id'])['structure']['assets'][0]['original']['file'] == next_name
+
