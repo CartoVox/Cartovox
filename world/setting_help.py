@@ -638,7 +638,7 @@ GATES: Dict[str, Tuple[str, ...]] = {
     # deciding which settlements are ports, which those two still control.
     "build_sea_lanes": ("sea_lane_max_km",),
     # draw_graticule is deliberately not a gate over graticule_step_deg. It
-    # switches the grid off on the data maps only; Render Studio draws its own
+    # switches the grid on the sheets a build saves only; Render Studio draws its own
     # graticule layer and reads the step without consulting it. A gate that is
     # true of one renderer and false of another is worse than no gate.
 }
@@ -1401,8 +1401,10 @@ DEFINITIONS: Dict[str, str] = {
     "hillshade_azimuth_deg": "Which compass direction the light comes from on "
                              "shaded relief. 315 is the cartographic "
                              "convention of light from the north-west.",
-    "draw_graticule": "Whether the latitude and longitude grid is drawn on the "
-                      "maps.",
+    "draw_graticule": "Whether a latitude and longitude grid is ruled into the "
+                      "map sheets saved in the world folder. The map on "
+                      "screen and its exports never carry it; use the Grid "
+                      "button over the map for a grid you can see and save.",
     "graticule_step_deg": "How many degrees apart the graticule lines are.",
     "draw_titles": "Whether map sheets carry their title block. Off is what "
                    "you want if the sheet is a base for your own artwork.",

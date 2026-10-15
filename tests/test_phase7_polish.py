@@ -133,6 +133,10 @@ class ProductEvidenceTests(unittest.TestCase):
         self.assertIn("graticule", section)
         # The point of saying it: 4x did not remove the grid as a feature.
         self.assertIn("not something 4× removed for you", section)
+        # And since Delta V9 no drawing rules the grid in: the Grid over the
+        # map is the only one, in the map and in its exports.
+        self.assertIn("no density draws it any more", section)
+        self.assertIn("turn on the Grid over the map", section)
 
     def test_the_resolution_honesty_claim_is_still_there(self):
         section = README.split("### Same simulated cells, sharper drawing")[1]

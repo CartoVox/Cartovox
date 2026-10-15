@@ -172,7 +172,9 @@ class ConfigTests(unittest.TestCase):
     def test_the_texture_purpose_produces_an_unlabelled_base(self):
         overrides = wf.resolve("generate", "texture_base")["overrides"]
         self.assertFalse(overrides["draw_titles"])
-        self.assertFalse(overrides["draw_graticule"])
+        # No graticule: since Delta V9 no world draws one unless asked.
+        self.assertNotIn("draw_graticule", overrides)
+        self.assertFalse(CONFIG.draw_graticule)
         self.assertGreater(overrides["data_map_detail_scale"], 1)
 
     def test_only_the_atlas_purpose_asks_for_the_slowest_stage(self):

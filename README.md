@@ -228,10 +228,11 @@ enlarged; on the right, the corresponding 2400 × 1600 crop from the 5760 ×
 detail.**
 
 One other thing differs between the two, and it is not the resolution: the
-graticule is drawn only at Original density, because a grid ruled at 1× line
-weight reads as hairline noise once the sheet is four times larger. The
-staircase along every coast on the left is the raster; the grid lines are a
-deliberate omission on the right, not something 4× removed for you.
+faint 30° graticule on the left. When these crops were made, the Original
+drawing had that grid ruled into it; no density draws it any more, so the map
+and its exports carry a grid only when you turn on the Grid over the map. The
+staircase along every coast on the left is the raster; the grid lines were
+never a detail of the drawing, and not something 4× removed for you.
 
 | Original drawing enlarged | 4× drawing at the same view |
 | --- | --- |

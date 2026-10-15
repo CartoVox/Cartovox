@@ -663,7 +663,10 @@ class PlanetConfig:
     out_dir: str = "out"
     hillshade_exaggeration: float = 5.0
     hillshade_azimuth_deg: float = 315.0
-    draw_graticule: bool = True
+    # The 30 degree grid ruled into the sheets a build saves in the world
+    # folder. Off by default since Delta V9: the map on screen and every
+    # export are drawn without it, and the Grid button lays one over the map.
+    draw_graticule: bool = False
     graticule_step_deg: int = 30
     draw_titles: bool = True
     globe_size: int = 520

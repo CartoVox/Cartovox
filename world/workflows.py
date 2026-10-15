@@ -274,10 +274,10 @@ PURPOSES: tuple = (
         "id": "texture_base",
         "name": "A base for my own artwork",
         "summary": "Clean, high-resolution, unlabelled layers to paint over.",
+        # No graticule either, but that is every world's default now.
         "detail": "No titles or graticule; data maps drawn above grid "
                   "resolution.",
-        "config": {"draw_titles": False, "draw_graticule": False,
-                   "data_map_detail_scale": 3},
+        "config": {"draw_titles": False, "data_map_detail_scale": 3},
         "atlas": False,
         "nation_brief": False,
         "domestication_intent": False,
