@@ -445,6 +445,14 @@ walls.
 
 ## The living world
 
+- **Tilt a planet past 90°, as far over as Uranus or Venus.** Axial tilt
+  now runs from 0° to 180°. Past 90° the planet lies turned over and spins
+  against its orbit: a 97° world has the seasons of an 83° tilt, with every
+  wind belt, gyre and rain shadow mirrored. Daylight, the noon sun and the
+  midnight sun in dossiers and scenes follow. A description can ask for it
+  ("tilted 97°", "like Uranus", "lying on its side"), and Seasons in the
+  brief keep a turned-over planet turned over. Worlds tilted 90° or less
+  build exactly as before.
 - **Grasslands have more depth.** New builds tell tall-grass and short-grass
   prairie, montane grassland and flooded grassland apart from mixed
   temperate grass, cold steppe and savanna, in maps, the cell reader,
@@ -493,6 +501,14 @@ walls.
 
 ## Saving, updating and the Library
 
+- **Find a world's folder by its name.** New worlds are saved in folders
+  named after them, such as ashen-reach-1a2b3c4d, instead of world_ and a
+  string of letters and numbers. Rename a world and its folder follows,
+  with everything that points at it: scenes, tabletop campaigns, drafts,
+  other worlds' records and your unsaved work in the app; old links still
+  reach it. If something is using the world, the folder keeps its name and
+  the app says why. Library cards have Show folder, and exports are named
+  after the world. Older worlds keep their folders until renamed.
 - **Fixed: renaming a world no longer renames towns in route descriptions**
   whose names contain the world's old name. This also stopped some older
   worlds from updating.
