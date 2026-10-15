@@ -498,6 +498,26 @@ def test_reading_invalidates_inflight_results_and_offers_retry_without_stale_gui
     assert 'Major continent variety' not in result['html']
 
 
+def test_limits_choices_load_once_when_limits_is_opened_not_on_every_init():
+    result = _run("""
+      const urls=[];
+      const limits={features:[{id:'islands',label:'Many islands',rule:'many islands',group:'Land',
+          metric:'island_count',modes:['prefer'],targets:{prefer:'12 or more'}}],
+        metrics:[{id:'island_count',label:'Mapped islands',min:0,max:500,unit:'',note:''}],presets:[]};
+      const controller=briefModule.create({document,state,storage,...timing,
+        fetch:async url=>{urls.push(url);return {ok:true,json:async()=>({limits})};}});
+      controller.init();controller.dispose();controller.init();
+      const atInit=urls.filter(url=>url.includes('vocabulary')).length;
+      await node('brief-tab-limits').listeners.click();
+      await node('brief-section-limits').listeners.focusin();
+      await node('brief-tab-limits').listeners.click();
+      controller.dispose();
+      process.stdout.write(JSON.stringify({atInit,
+        opened:urls.filter(url=>url.includes('vocabulary')).length}));
+    """)
+    assert result == {"atInit": 0, "opened": 1}
+
+
 def test_reading_uses_the_selected_shape_when_restoring_an_older_brief():
     result = _run("""
       state.activePreset='archipelago';

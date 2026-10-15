@@ -163,9 +163,16 @@
       });
       listen('brief-limit-retry', 'click', load);
       listen('brief-limit-refresh', 'click', () => refreshReading?.());
+      // The choices load once, when Limits is first opened or reached (by
+      // pointer, keyboard or a restored section), never on every brief init.
+      let opened = false;
+      const open = () => { if (!opened) { opened = true; void load(); } };
       listen('brief-tab-limits', 'click', load);
+      listen('brief-tab-limits', 'focus', open);
+      listen('brief-section-limits', 'focusin', open);
+      listen('brief-section-limits', 'pointerdown', open);
       render();
-      void load();
+      if (node('brief-tab-limits')?.getAttribute?.('aria-selected') === 'true') open();
     }
     function dispose() { while (listeners.length) listeners.pop()(); initialized = false; }
     return {init, dispose, render, load, addRows, reading};
