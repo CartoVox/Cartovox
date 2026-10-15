@@ -247,6 +247,24 @@ def test_every_proposed_feature_is_one_the_area_reader_acts_on(feature):
     assert any(reading.get(key) for key in ('terrain', 'climate', 'vegetation', 'wetland'))
 
 
+def test_placed_features_alone_reach_every_card_and_variation():
+    """The build and Choose apply the areas; the twelve and the 24 must too."""
+    from unittest.mock import patch
+    from tests.test_neighbour_variations import fake_preview
+    from world.search import search_candidates, controlled_variations
+    regions = [p['region'] for p in read_places('mountains in the north')['proposals']]
+    brief = {'thesis': 'mountains in the north', 'region_briefs': regions}
+    calls = []
+
+    def preview(*args, **kwargs):
+        calls.append(kwargs.get('zones'))
+        return fake_preview(*args, **kwargs)
+    with patch('world.search._cached_preview', side_effect=preview):
+        search_candidates(brief, count=1, budget=2, search_seed=7)
+        controlled_variations(60613, brief, count=2)
+    assert calls and all(zones and zones['region_briefs'] == regions for zones in calls)
+
+
 def test_an_area_keeps_its_id_when_earlier_prose_changes():
     first = read_places('Mountains in the north.')['proposals'][0]['id']
     edited = read_places('An old world, worn low. Mountains in the north.')['proposals'][0]['id']

@@ -340,7 +340,7 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
             raise InterruptedError("Candidate search cancelled")
         candidate = _cached_preview(seed, archetype, width, height, compiled,
                                     include_image=True, tectonic_intent=intent,
-                                    **({"zones": zones} if zones["measured"] else {}))
+                                    **({"zones": zones} if zones["measured"] or zones.get("region_briefs") else {}))
         # Which search found it and which inputs drew it: the build of this
         # card records both, and says whether it was given the same inputs.
         candidate["search_seed"] = int(search_seed)
@@ -444,7 +444,7 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
     if cancelled and cancelled():
         raise InterruptedError("Candidate search cancelled")
     preview_options = {"tectonic_intent": intent,
-                       **({"zones": zones} if zones["measured"] else {})}
+                       **({"zones": zones} if zones["measured"] or zones.get("region_briefs") else {})}
     parent = _cached_preview(parent_seed, archetype, width, height, compiled,
                              include_image=True, **preview_options)
     # Deliberate authoring bounds, not new physical parameters. A zero warp
