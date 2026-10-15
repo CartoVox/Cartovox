@@ -268,7 +268,8 @@ def test_accepted_trace_changes_only_raster_river_mode_and_keeps_carried_geometr
     assert result["stale"] is result["rejected"] is False
     assert result["rejectedUnchanged"] is True
     assert result["accepted"] is result["kept"] is True
-    assert result["sent"]["import_rivers"] == result["interpreted"]["import_rivers"] == "water"
+    # The river choice the author saved with the map stands through a trace.
+    assert result["sent"]["import_rivers"] == result["interpreted"]["import_rivers"] == previous_rivers
     assert result["sent"]["guides"] == result["before"]["guides"]
     assert result["sent"]["drawn"] is True
     assert result["drawn"]["rivers_mode"] == "generated"
@@ -276,6 +277,35 @@ def test_accepted_trace_changes_only_raster_river_mode_and_keeps_carried_geometr
     assert result["drawn"]["labels"][0]["text"] == "Silverwater"
     if origin == "geojson":
         assert result["drawn"]["source"] == "geojson"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("chosen", ["author", "generated", "water"])
+def test_accepting_a_trace_keeps_the_river_choice_the_author_made(chosen):
+    result = _run('''
+      const controller=workshopModule.create({...base,
+        fetch:async(url,options)=>{
+          if(url.endsWith('/limits')) return {ok:true,json:async()=>({})};
+          const sent=JSON.parse(options.body);calls.push(sent);
+          return {ok:true,json:async()=>({using_kind:sent.kind||'heightfield',
+            sea_level:sent.sea_level,detected:{kind:sent.kind||'heightfield'},
+            after:{land_share:.3,landmasses:2},applied:sent.operations})};}});
+      controller.init();
+      state.terrainImportUpload={name:'painted.png',size:1024,
+        data_url:'data:image/png;base64,AAAA',interpretation:null};
+      await controller.inspectImportSource();
+      nodes['import-workshop'].querySelectorAll=()=>[];
+      nodes['import-workshop'].listeners.change({target:{dataset:{importRivers:''},value:CHOSEN}});
+      await new Promise(resolve=>setImmediate(resolve));
+      const accepted=await controller.applyTrace({data_url:'data:image/png;base64,TRACE',
+        width:300,height:200,polygons:[{kind:'land',points:[[10,10],[290,10],[290,190]]}],
+        counts:{land:1,water:0},land_share:.3});
+      await new Promise(resolve=>setImmediate(resolve));
+      process.stdout.write(JSON.stringify({accepted,sent:calls.at(-1).import_rivers,
+        kept:state.terrainImportUpload.interpretation.import_rivers}));
+    '''.replace("CHOSEN", json.dumps(chosen)))
+    assert result["accepted"] is True
+    assert result["sent"] == result["kept"] == chosen
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

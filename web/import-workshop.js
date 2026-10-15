@@ -48,6 +48,9 @@
         centre_latitude: 0,
         ocean_margin: 1,
         import_rivers: 'author',
+        // Set when the author picks what happens to the map's rivers, so an
+        // accepted trace does not overrule them.
+        rivers_chosen: false,
         // What the author wants from the map (world/import_outcomes.py):
         // reconstruct, as_supplied, picture or project.
         outcome: 'reconstruct',
@@ -99,6 +102,7 @@
         cleanup.centre_latitude = 0;
         cleanup.ocean_margin = 1;
         cleanup.import_rivers = 'author';
+        cleanup.rivers_chosen = false;
         cleanup.outcome = 'reconstruct';
         cleanup.target_land_fraction = null;
         cleanup.target_out_of_reach = null;
@@ -1268,8 +1272,9 @@
         cleanup.invert = false;
         cleanup.despeckle = false;
         // The accepted mask is coastline truth; narrow water is not a new
-        // raster river guess. Separately carried river geometry stays intact.
-        cleanup.import_rivers = 'water';
+        // raster river guess -- unless the author chose what happens to the
+        // map's rivers, which stands. Carried river geometry stays intact.
+        if (!cleanup.rivers_chosen && riverMode() === 'author') cleanup.import_rivers = 'water';
         cleanup.request_id += 1;
         const status = node('terrain-heightfield-status');
         if (status) status.textContent = `${upload.name} · reading your traced coastline…`;
@@ -1915,6 +1920,7 @@
           }
           if (event.target.dataset.importRivers !== undefined) {
             cleanup.import_rivers = String(event.target.value || 'author');
+            cleanup.rivers_chosen = true;
             panel.querySelectorAll?.('[data-import-rivers-field] .import-extent-choice')
               ?.forEach?.(choice => choice.classList.toggle(
                 'is-selected', choice.querySelector('input')?.checked === true));
