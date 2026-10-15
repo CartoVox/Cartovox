@@ -1062,6 +1062,25 @@ TM_PARAMETERS = {
 }
 
 
+def _parameter_dimension(name: str) -> Optional[str]:
+    """The unit keyword a parameter's value is measured in, by its squashed name.
+
+    WKT 2 also allows a generic ``UNIT[...]`` in a parameter (ISO 19162
+    7.4); what that unit measures is then the parameter's own dimension.
+    """
+    for key, words in TM_PARAMETERS.items():
+        if name in words:
+            return ("LENGTHUNIT" if key.startswith("false_") else
+                    "SCALEUNIT" if key == "k0" else "ANGLEUNIT")
+    return None
+
+
+def _unit_key(unit: Optional[_Node], parameter: _Node) -> Optional[str]:
+    if unit is None or unit.key != "UNIT":
+        return unit.key if unit is not None else None
+    return _parameter_dimension(_squash(parameter.name))
+
+
 def _parameters(node: _Node, conversion: Optional[_Node], linear: float,
                 angular: float) -> Dict[str, float]:
     """Projection parameters in degrees and metres, by their squashed name."""
@@ -1073,11 +1092,12 @@ def _parameters(node: _Node, conversion: Optional[_Node], linear: float,
         unit = parameter.node("LENGTHUNIT", "ANGLEUNIT", "SCALEUNIT", "UNIT")
         factor = unit.number(0) if unit is not None and unit.number(0) else None
         name = _squash(parameter.name)
-        if unit is not None and unit.key == "ANGLEUNIT" and factor:
+        kind = _unit_key(unit, parameter)
+        if kind == "ANGLEUNIT" and factor:
             value = _to_degrees(value, factor)
-        elif unit is not None and unit.key == "LENGTHUNIT" and factor:
+        elif kind == "LENGTHUNIT" and factor:
             value *= factor
-        elif unit is not None and unit.key == "SCALEUNIT" and factor:
+        elif kind == "SCALEUNIT" and factor:
             value *= factor
         elif unit is None and name in ("falseeasting", "falsenorthing", "eastingatfalseorigin", "northingatfalseorigin"):
             value *= linear                         # WKT 1: the PROJCS unit
@@ -1117,7 +1137,7 @@ def _validate_added_wkt_parameters(node, conversion, linear, angular, polar):
         dimension = ("LENGTHUNIT" if key.startswith("false_") else
                      "SCALEUNIT" if key == "k0" else "ANGLEUNIT")
         unit = parameter.node("UNIT", "LENGTHUNIT", "ANGLEUNIT", "SCALEUNIT")
-        if unit is not None and unit.key != dimension:
+        if unit is not None and _unit_key(unit, parameter) != dimension:
             raise CRSError(_pretty(node.name), "has a projection parameter with an incompatible unit dimension")
         factor = unit.number(0) if unit is not None else (
             linear if dimension == "LENGTHUNIT" else angular if dimension == "ANGLEUNIT" else 1.0)
@@ -1206,7 +1226,8 @@ def _oblique_from_wkt(node, label):
                     expected = unit_factors.get(authority[1]) if authority[0] == "EPSG" else None
                     dimension = child.key
                     if dimension == "UNIT":
-                        dimension = "LENGTHUNIT" if item.key in (*PROJECTED_KEYS, "ELLIPSOID", "SPHEROID") else "ANGLEUNIT"
+                        dimension = (_unit_key(child, item) if item.key == "PARAMETER" else
+                                     "LENGTHUNIT" if item.key in (*PROJECTED_KEYS, "ELLIPSOID", "SPHEROID") else "ANGLEUNIT")
                     if expected is None or dimension != expected[0] or child.number(0) is None or not math.isclose(child.number(0), expected[1], rel_tol=1e-12):
                         raise fail("has a unit authority inconsistent with its explicit conversion factor")
             validate_tree(child)
@@ -1340,7 +1361,7 @@ def _oblique_from_wkt(node, label):
             raise fail("needs explicit WKT2 oblique stereographic parameter units")
         factor = angular if dimension == "ANGLEUNIT" else linear if dimension == "LENGTHUNIT" else 1.0
         if units:
-            if units[0].key != dimension or units[0].number(0) is None or not math.isfinite(units[0].number(0)) or units[0].number(0) <= 0:
+            if _unit_key(units[0], parameter) != dimension or units[0].number(0) is None or not math.isfinite(units[0].number(0)) or units[0].number(0) <= 0:
                 raise fail("has incompatible oblique stereographic parameter units")
             factor = units[0].number(0)
         out[key] = _to_degrees(value, factor) if dimension == "ANGLEUNIT" else value * factor
@@ -1735,6 +1756,14 @@ LINEAR_UNITS = {9001: (1.0, "metre"), 9002: (0.3048, "foot"),
 DEGREE = 9102
 
 
+def _geokey_doubles(tags: Mapping[int, Any]) -> Tuple[Any, ...]:
+    """GeoDoubleParams as a tuple: Pillow gives a one-value tag as a bare float."""
+    raw = tags.get(GEOKEY_DOUBLES)
+    if raw is None:
+        return ()
+    return (raw,) if isinstance(raw, (int, float)) else tuple(raw)
+
+
 def geokeys(tags: Mapping[int, Any]) -> Optional[Dict[int, Any]]:
     """The GeoKey directory as {key: value}, or None when there is none."""
     directory = tags.get(GEOKEY_DIRECTORY) if tags else None
@@ -1747,9 +1776,7 @@ def geokeys(tags: Mapping[int, Any]) -> Optional[Dict[int, Any]]:
                        unreadable=True) from None
     if len(values) < 4:
         return None
-    raw_doubles = tags.get(GEOKEY_DOUBLES) or ()
-    doubles = ((raw_doubles,) if isinstance(raw_doubles, (int, float)) and _raw_oblique_geokey_declaration(tags)
-               else tuple(raw_doubles))
+    doubles = _geokey_doubles(tags)
     ascii_params = tags.get(GEOKEY_ASCII) or ""
     if isinstance(ascii_params, bytes):
         ascii_params = ascii_params.decode("latin-1")
@@ -1776,10 +1803,6 @@ def from_geokeys(tags: Mapping[int, Any]) -> Optional[CRS]:
     ProjectionGeoKey (3074), or a Transverse Mercator by its parameters.
     """
     if tags and tags.get(GEOKEY_DIRECTORY) and _raw_oblique_geokey_declaration(tags):
-        # PIL exposes a single DOUBLE tag as a scalar. Normalize only this
-        # added slice, keeping every unrelated legacy decoding path intact.
-        if isinstance(tags.get(GEOKEY_DOUBLES), (int, float)):
-            tags = {**tags, GEOKEY_DOUBLES: (tags[GEOKEY_DOUBLES],)}
         _unique_oblique_geokeys(tags)
     keys = geokeys(tags)
     if not keys:
@@ -1917,8 +1940,7 @@ def _raw_oblique_geokey_declaration(tags):
         directory = [int(value) for value in tags[GEOKEY_DIRECTORY]]
     except (TypeError, ValueError, OverflowError):
         return False  # The legacy decoder supplies the unreadable-directory error.
-    raw_doubles = tags.get(GEOKEY_DOUBLES) or ()
-    doubles = (raw_doubles,) if isinstance(raw_doubles, (int, float)) else tuple(raw_doubles)
+    doubles = _geokey_doubles(tags)
     declarations = {3072: 28992, 2048: 4289, 3075: 16, 3074: 19914}
     for offset in range(4, len(directory)-3, 4):
         key, location, count, value = directory[offset:offset+4]
@@ -1939,7 +1961,7 @@ def _unique_oblique_geokeys(tags):
     if len(directory) != 4 + 4 * directory[3]:
         raise CRSError("oblique stereographic", "has an incomplete GeoTIFF key directory")
     seen = set()
-    doubles = tuple(tags.get(GEOKEY_DOUBLES) or ())
+    doubles = _geokey_doubles(tags)
     ascii_values = tags.get(GEOKEY_ASCII) or ""
     if isinstance(ascii_values, (tuple, list)):
         ascii_values = "".join(str(part) for part in ascii_values)
