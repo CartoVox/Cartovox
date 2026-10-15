@@ -1716,7 +1716,7 @@ class Tectonics:
         self._boundary_seed[btype_value] = seed
         inten = self.b_intensity.reshape(-1)[np.maximum(seed, 0)]
         over = self.b_overriding.reshape(-1)[np.maximum(seed, 0)]
-        # Jump flooding leaves faint radial seams where seed territories meet.
+        # Nearest-seed territories leave faint radial seams where they meet.
         # A light smoothing of the distance and intensity fields removes them
         # without changing the geology.
         dist = self.grid.smooth(dist, passes=2, weight=0.5)

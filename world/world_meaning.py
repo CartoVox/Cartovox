@@ -268,10 +268,10 @@ def distance_to_mask_km(mask: np.ndarray, rows: np.ndarray, cols: np.ndarray,
                         radius_km: float) -> np.ndarray:
     """Great-circle km from each given cell to the nearest ``mask`` cell.
 
-    The map measures the same distance for every cell with a jump flood
-    (``sphere.jump_flood_distance``, nearest by unit-vector dot product);
+    The map measures the same distance for every cell with
+    ``sphere.jump_flood_distance`` (nearest by unit-vector dot product);
     for a few hundred named places a direct search finds the same nearest
-    cell and is far cheaper than flooding the whole grid.
+    cell and is far cheaper than transforming the whole grid.
     """
     shape = mask.shape
     targets = np.argwhere(mask)

@@ -341,64 +341,95 @@ class Noise3D:
 
 
 # ---------------------------------------------------------------------------
-# Jump-flooding distance transform (no scipy needed).
+# Exact nearest-seed distance transform on the sphere (no scipy needed).
 # ---------------------------------------------------------------------------
 
 def jump_flood_distance(grid: Grid, mask: np.ndarray, labels: np.ndarray | None = None):
     """
     Great-circle distance (km) from every cell to the nearest True cell in
-    `mask`, plus the label carried from that nearest cell.
+    `mask`, plus that nearest cell's flat index (or its label, if `labels`).
 
-    Uses jump flooding: O(log n) passes of vectorised numpy, exact enough for
-    geology at this resolution.
+    Exact, in two separable passes. The name is historical: this used to be a
+    jump flood, which missed the true nearest seed on a few cells near the
+    lines where two seeds are equally far.
+
+    For a cell at latitude p and a seed row at latitude q, the dot product of
+    their unit vectors is ``sin p sin q + cos p cos q cos(dlon)``. Both
+    cosines are positive, so within one seed row the nearest seed is simply
+    the nearest seed column, longitude wrapping (pass 1, along rows). Across
+    rows each row then offers ``a cos p + b sin p`` with ``a = cos q cos(dlon)``
+    and ``b = sin q``; two of these cross at most once between the poles, so
+    the best row for every latitude is an upper envelope found in one sweep
+    per column, as in Felzenszwalb and Huttenlocher's Euclidean transform
+    (pass 2, along columns). An exact tie goes to the western seed within a
+    row and to the northern of two rows.
     """
     h, w = grid.h, grid.w
-
-    # Index of the nearest seed, flattened; -1 = unknown
+    mask = np.asarray(mask, dtype=bool)
     seed = np.full((h, w), -1, dtype=np.int64)
-    flat_idx = np.arange(h * w).reshape(h, w)
-    seed[mask] = flat_idx[mask]
     if not mask.any():
         return np.full((h, w), grid.radius_km * np.pi), seed
 
+    # Pass 1: the nearest seed column in every row that holds a seed, south
+    # row first so the envelope below meets latitudes in increasing order.
+    rows = np.flatnonzero(mask.any(axis=1))[::-1]
+    held = mask[rows]
+    cols = np.arange(w)
+    west = np.maximum.accumulate(np.where(held, cols, -1), axis=1)
+    west = np.where(west < 0, west[:, -1:] - w, west)
+    east = np.minimum.accumulate(np.where(held, cols, 2 * w)[:, ::-1], axis=1)[:, ::-1]
+    east = np.where(east >= 2 * w, east[:, :1] + w, east)
+    take_east = east - cols < cols - west
+    near_col = np.where(take_east, east, west) % w
+    gap = np.where(take_east, east - cols, cols - west)
+
+    lat = np.asarray(grid.lat, dtype=np.float64)
+    a = np.cos(lat[rows])[:, None] * np.cos(gap * (2.0 * np.pi / w))
+    b = np.sin(lat[rows])
+
+    # Pass 2: per column, the upper envelope of a cos p + b sin p over rows,
+    # kept as a stack per column: row_at[c, i] is its i-th row (an index into
+    # `rows`) and start[c, i] the tan(latitude) from which that row wins.
+    n = len(rows)
+    a = np.ascontiguousarray(a.T).reshape(-1)
+    row_at = np.zeros((w, n), dtype=np.int64)
+    start = np.empty((w, n))
+    start[:, 0] = -np.inf
+    row_flat, start_flat = row_at.reshape(-1), start.reshape(-1)
+    base = cols * n
+    top = np.zeros(w, dtype=np.int64)
+    for q in range(1, n):
+        # Where row q overtakes row k: tan p = (a_k - a_q) / (b_q - b_k).
+        aq = a[base + q]
+        k = row_flat[base + top]
+        cross = (a[base + k] - aq) / (b[q] - b[k])
+        beaten = np.flatnonzero(cross <= start_flat[base + top])
+        while beaten.size:
+            top[beaten] -= 1
+            at = base[beaten] + top[beaten]
+            k = row_flat[at]
+            cross[beaten] = (a[base[beaten] + k] - aq[beaten]) / (b[q] - b[k])
+            beaten = beaten[cross[beaten] <= start_flat[at]]
+        top += 1
+        row_flat[base + top] = q
+        start_flat[base + top] = cross
+
+    # Read every latitude off its column's envelope, south to north.
+    best = np.empty((w, h), dtype=np.int64)
+    tan_up = np.tan(lat[::-1])
+    for c in range(w):
+        best[c] = row_at[c, np.searchsorted(start[c, 1:top[c] + 1], tan_up, side='right')]
+    best = best.T[::-1]
+    seed = rows[best] * w + near_col[best, cols]
+
     xyz_flat = np.ascontiguousarray(grid.xyz.reshape(-1, 3))
-
-    # Compare with the dot product rather than the arc length: it is monotonic
-    # in great-circle distance, so ordering is identical and we skip ~10^8
-    # arccos evaluations. Unknown cells score -2 (worse than any real dot).
-    def score_of(seed_map):
-        sxyz = xyz_flat[np.maximum(seed_map, 0)]
-        s = np.einsum("ijk,ijk->ij", grid.xyz, sxyz)
-        return np.where(seed_map >= 0, s, -2.0)
-
-    step = 1 << int(np.ceil(np.log2(max(w, h))))
-    while step >= 1:
-        best_seed = seed
-        best_s = score_of(seed)
-        for dy in (-step, 0, step):
-            for dx in (-step, 0, step):
-                if dx == 0 and dy == 0:
-                    continue
-                cand = grid.roll_x(grid.roll_y(seed, dy), dx)
-                cs = score_of(cand)
-                better = cs > best_s
-                best_s = np.where(better, cs, best_s)
-                best_seed = np.where(better, cand, best_seed)
-        seed = best_seed
-        step //= 2
-
-    final = score_of(seed)
-    dist = np.where(
-        seed >= 0,
-        np.arccos(np.clip(final, -1.0, 1.0)) * grid.radius_km,
-        grid.radius_km * np.pi,
-    )
+    final = np.einsum("ijk,ijk->ij", grid.xyz, xyz_flat[seed])
+    dist = np.arccos(np.clip(final, -1.0, 1.0)) * grid.radius_km
 
     if labels is None:
         return dist, seed
     lab_flat = labels.reshape(-1)
-    out_lab = np.where(seed >= 0, lab_flat[np.clip(seed, 0, None)], -1)
-    return dist, out_lab
+    return dist, np.where(seed >= 0, lab_flat[seed], -1)
 
 
 def best_seam_shift(grid, land, window_km=1500.0):

@@ -214,9 +214,8 @@ class DistanceTests(unittest.TestCase):
         seed[20, 40] = True
         flooded, _labels = jump_flood_distance(grid, seed)
         closed = dom._great_circle_km(grid, 20, 40)
-        # Jump flooding walks the grid, so it slightly overstates a diagonal.
-        self.assertLess(float(np.abs(flooded - closed).mean()),
-                        grid.radius_km * 0.06)
+        # The distance transform is exact, so the two agree to rounding.
+        self.assertLess(float(np.abs(flooded - closed).max()), 1e-6)
         self.assertAlmostEqual(float(closed[20, 40]), 0.0, places=6)
 
 
