@@ -245,6 +245,29 @@ described, such as a city and its walls.
 
 ## Maps and exports
 
+- **Save exactly the map you are looking at.** Save this view is the first
+  item in the Export menu and also sits in Map appearance. Its label says
+  what it will save, such as "Biomes · Stretched · 10° grid", and the file
+  keeps the map, projection, turn, look, rivers and filters on screen, the
+  Grid only when it is on, and the borders and places that are showing. It
+  is drawn at least twice the simulation grid and named after your world.
+  Measuring lines and edits in progress are left out.
+- **Fixed: picture exports carried a grid you never turned on.** The
+  whole-map exports had a faint 30° grid that the map on screen did not
+  show. No map drawing includes it now, so the Grid over the map is the only
+  grid, and new worlds leave it off the map files saved in their folder.
+  The picture exports gain Stretched and mark the projection on screen, and
+  the Mercator choice is now Web Mercator (square), since it is not the 3:2
+  sheet the map shows. Library cards of older worlds keep the old grid until
+  a rebuild.
+- **Hide the rivers with one click.** A Rivers button sits beside Grid in
+  Map appearance (key U). Turned off, the relief, biomes, every data map,
+  the close-up view, the globe and every picture export are drawn without
+  river lines, and the world remembers the choice. Lakes, the sea and
+  coasts stay, a data map's own Rivers box can still show them, and the
+  rivers stay in the world for travel, lore and data exports. Rivers drawn
+  on the blank canvas hide too, since they became real rivers. Nothing is
+  rebuilt.
 - **Fixed: a child map's hex map shows that map.** A refined child map's
   illustrated hex map read the world's coarse cells, so it could show no
   rivers, blocks of one terrain, square lakes and misplaced towns. It now
