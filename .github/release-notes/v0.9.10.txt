@@ -374,6 +374,25 @@ walls.
   pixel on a 1000-pixel sheet), and the status line says so.
 ## Maps and exports
 
+- **Every record and statistic of a world in one World facts panel.** Open
+  it from the dock's Tools, the Planet card, the Compendium or the command
+  palette. Land, Water, Climate, Peoples and Economy each lead with their
+  records, then tables: the tallest and most prominent summits with their
+  key cols, ranges and landmasses; rivers with length and flow, the largest
+  basins and lakes; biome and Köppen climate shares; the hottest, coldest,
+  wettest, driest and windiest places. Every row goes to the map in one
+  click.
+- **Peoples and trade in numbers.** World facts lists each realm and
+  province with its area, share of the land, estimated residents and
+  density, every settlement by role, cultures and faiths, and each market's
+  goods, what every realm sells and must buy, and every trade route. What
+  the model does not compute (settlement sizes, demand, wealth, how faiths
+  spread) is said in one line instead of invented. Every table sorts by any
+  column and downloads as CSV in your units; the whole set downloads as
+  JSON.
+- **Show on map lands where you can see it.** A place sent to the map from a
+  tool drawer is centred in the part of the map the open panels leave
+  clear, not under the panel that sent it.
 - **Fixed: a stray arrow sat behind the map library's Download icon.**
   The fold arrow every collapsible section draws was drawn under that
   button's own icon; buttons that carry an icon no longer get one.
