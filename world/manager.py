@@ -408,7 +408,8 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
             world["dossier_markdown"] = handle.read()
     except OSError:
         pass
-    lore = read_json(os.path.join(world_dir, "world_lore.json"))
+    from .political_maps import held_lore
+    lore = held_lore(world_dir, read_json(os.path.join(world_dir, "world_lore.json")))
     if isinstance(lore, dict):
         world["lore"] = lore
     simulation_health = read_json(

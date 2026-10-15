@@ -264,12 +264,12 @@ def _summary_rows(summary: Mapping[str, Any], key: str) -> Iterable[Mapping[str,
 
 def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any]:
     """Return a deduplicated, map-ready set of lore and author features."""
-    from .political_maps import ensure_saved
+    from .political_maps import ensure_saved, held_lore
     ensure_saved(world_dir, prepare=prepare)
     summary = _json(os.path.join(world_dir, "world_summary.json"), {})
     if not isinstance(summary, Mapping) or not summary:
         raise FileNotFoundError("This world has no saved summary")
-    lore = _json(os.path.join(world_dir, "world_lore.json"), {})
+    lore = held_lore(world_dir, _json(os.path.join(world_dir, "world_lore.json"), {}))
     lore_index = _lore_indexes(lore if isinstance(lore, Mapping) else {})
     from .provinces import capitals
     capital_ids = capitals(lore if isinstance(lore, Mapping) else {}, summary)

@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import colorsys
 import copy
+import errno
 import hashlib
 import os
 import threading
+import time
 import zipfile
 
 import numpy as np
@@ -22,58 +24,116 @@ _PENDING: dict[str, bool] = {}
 _WATCHED = ("world_data.npz", "world_summary.json", "world_lore.json", "lore_overrides.json",
             provinces.FILE, provinces.RASTER, divisions.FILE, divisions.RASTER)
 
-#: Roots whose political data has already been computed and could not be
-#: written. A read-only world is read, not retried: the second attempt would
-#: recompute exactly what the first one did.
-_UNWRITABLE: set[str] = set()
+#: Worlds whose folder did not take what a read divided this session: real
+#: path -> [when, refused, documents]. Their divisions are held in memory
+#: meanwhile (`provinces.HELD`, `divisions.HELD`, `_HELD_LORE`), so the read
+#: is answered either way, and the write is tried again on a later read.
+#: Only a refusal -- permission denied, a read-only file system -- waits for
+#: the folder to take writes (or RETRY_S); a full disk or a file another
+#: program has open is tried again on the very next read. ``documents`` is
+#: whether the lore still waits for its provinces (replace, or fill only when
+#: absent), None when only the division files are unsaved.
+_UNSAVED: dict[str, list] = {}
+RETRY_S = 60.0
+#: The lore extended with divisions its folder refused, while the lore on
+#: disk is the one it was extended from: real path -> (stamp, lore).
+_HELD_LORE: dict[str, tuple] = {}
 
 
-def _writable(root: str) -> bool:
-    """Whether this world's folder currently accepts writes."""
-    return root not in _UNWRITABLE
+def _refusal(exc: OSError) -> bool:
+    """Whether a failed write means the folder will not take writes at all."""
+    if getattr(exc, "winerror", None) in (32, 33):
+        return False  # another program has the file open: that passes
+    return isinstance(exc, PermissionError) or exc.errno == errno.EROFS
 
 
-def _keep(root: str, write) -> bool:
-    """Persist optional data; a folder that refuses is read, not failed.
+def _refuses(root: str) -> bool:
+    """Whether this world's folder refused a write and still refuses."""
+    entry = _UNSAVED.get(root)
+    return bool(entry and entry[1] and not os.access(root, os.W_OK)
+                and time.monotonic() - entry[0] < RETRY_S)
 
-    The geometry a build computes in memory is the answer a reader asked for.
-    Writing it beside the world is a cache of that answer, so a read-only
-    library, a full disk or a denied permission costs the cache and never the
-    read. Once a root refuses, the rest of its writes are skipped rather than
-    attempted one file at a time.
+
+def _failed(root: str, exc: OSError, documents: bool | None = None) -> None:
+    entry = _UNSAVED.setdefault(root, [0.0, False, None])
+    entry[0], entry[1] = time.monotonic(), _refusal(exc)
+    if documents is not None:
+        entry[2] = documents or bool(entry[2])
+    print(f"[divisions] {os.path.basename(root)}: could not save beside the world "
+          f"({exc}); its divisions are still read, from memory where they are "
+          f"not saved.", flush=True)
+
+
+def _keep(root: str, write, documents: bool | None = None) -> bool:
+    """Persist a document; a folder that refuses is read, not failed.
+
+    The divisions are the answer a reader asked for and are already held;
+    writing them into the lore, summary and Compendium is a cache of that
+    answer, so a read-only library or a denied permission costs the cache and
+    never the read. A folder known to refuse is not asked again file by file.
     """
-    if not _writable(root):
+    if _refuses(root):
+        if documents is not None:
+            entry = _UNSAVED[root]
+            entry[2] = documents or bool(entry[2])
         return False
     try:
         write()
     except OSError as exc:
-        _UNWRITABLE.add(root)
-        print(f"[divisions] {os.path.basename(root)}: computed data is in use "
-              f"but could not be saved beside the world ({exc}); this world is "
-              f"being read, not written.", flush=True)
+        # Only a refusal is tried again, once the folder takes writes: a
+        # Compendium that trips over a missing file is reported, not rebuilt
+        # on every read.
+        _failed(root, exc, documents if _refusal(exc) else None)
         return False
     return True
 
 
-def _divide(root: str, division, *args):
+def _divide(root: str, division, read, *args):
     """Divide a world whose geometry is missing, keeping what it computes.
 
     `provinces.geometry_for` and `divisions.geometry_for` compute the geometry
-    in memory and then write it beside the world. On a folder that refuses
-    writes the write raises; the geometry the reader asked for has already been
-    computed, so it is returned anyway and the folder is remembered as
-    unwritable rather than attempted again file by file.
+    and then write it beside the world, holding it until the write lands. On a
+    folder that does not take the write the geometry is still the answer: it
+    is read back from what was held, and the write is tried again later.
     """
-    if not _writable(root):
-        return None
     try:
         return division(*args)
     except OSError as exc:
-        _UNWRITABLE.add(root)
-        print(f"[divisions] {os.path.basename(root)}: divisions are in use but "
-              f"could not be saved beside the world ({exc}); this world is "
-              f"being read, not written.", flush=True)
-        return None
+        _failed(root, exc)
+        return read(root)
+
+
+def _retry(root: str) -> None:
+    """Save what a world's folder did not take, once it takes writes.
+
+    Whatever is held is saved, whoever divided it: a reader that divided a
+    world outside `ensure_saved` (`divisions.current`) holds it the same way.
+    """
+    if _refuses(root):
+        return
+    try:
+        provinces.save_held(root)
+        divisions.save_held(root)
+    except OSError as exc:
+        _failed(root, exc)
+        return
+    entry = _UNSAVED.pop(root, None)
+    if entry is not None and entry[2] is not None:
+        _PENDING[root] = entry[2] or _PENDING.get(root, False)
+
+
+def held_lore(world_dir: str, lore):
+    """The lore as a reader should see it: with the divisions its folder
+    refused, while the lore on disk is still the one they extended."""
+    root = os.path.realpath(world_dir)
+    kept = _HELD_LORE.get(root)
+    if kept is None:
+        return lore
+    from .freshness import input_stamp
+    if kept[0] != input_stamp(root, ("world_lore.json",)):
+        _HELD_LORE.pop(root, None)
+        return lore
+    return copy.deepcopy(kept[1])
 
 
 def ensure_saved(world_dir: str, *, prepare: bool = True) -> None:
@@ -98,6 +158,8 @@ def ensure_saved(world_dir: str, *, prepare: bool = True) -> None:
     with _LOCKS_GUARD:
         lock = _LOCKS.setdefault(root, threading.RLock())
     with lock:
+        if prepare:
+            _retry(root)
         if prepare and root not in _PENDING:
             _divide_missing(root)
         if root not in _PENDING:
@@ -154,12 +216,12 @@ def _divide_missing(root: str) -> None:
     except (EOFError, OSError, KeyError, TypeError, ValueError, zipfile.BadZipFile):
         return
     if not first_saved:
-        first = _divide(root, provinces.geometry_for, root, lore, settings)
+        first = _divide(root, provinces.geometry_for, provinces.read, root, lore, settings)
     if not first:
         _ATTEMPTED[root] = input_stamp(root, _WATCHED)
         return
     if not deeper_saved or not first_saved:
-        _divide(root, divisions.geometry_for, root, settings, first)
+        _divide(root, divisions.geometry_for, divisions.read, root, settings, first)
     _PENDING[root] = not first_saved
 
 
@@ -182,17 +244,24 @@ def _extend_documents(root: str, replace: bool) -> None:
         from .manifest import atomic_write_json
         lore["provinces"] = copy.deepcopy(first.get("provinces") or [])
         provinces.apply(lore, settings, summary.get("names") or {})
-        wrote_lore = _keep(root, lambda: atomic_write_json(
-            os.path.join(root, "world_lore.json"), lore))
-        if wrote_lore and isinstance(summary.get("lore"), dict):
+        stamp = input_stamp(root, ("world_lore.json",))
+        if not _keep(root, lambda: atomic_write_json(
+                os.path.join(root, "world_lore.json"), lore), replace):
+            # Its readers still see the provinces: the world opens carrying
+            # them even where its folder will not keep them.
+            _HELD_LORE[root] = (stamp, copy.deepcopy(lore))
+            _ATTEMPTED[root] = input_stamp(root, _WATCHED)
+            return
+        _HELD_LORE.pop(root, None)
+        if isinstance(summary.get("lore"), dict):
             summary["lore"]["provinces"] = copy.deepcopy(lore["provinces"])
             _keep(root, lambda: atomic_write_json(
-                os.path.join(root, "world_summary.json"), summary))
+                os.path.join(root, "world_summary.json"), summary), replace)
     # Saved readers and exported political pages use these same divisions.
     from .codex import build_codex_vault
     from .handbook import build_handbooks
-    _keep(root, lambda: build_codex_vault(root, lore, summary))
-    _keep(root, lambda: build_handbooks(root, lore, summary))
+    _keep(root, lambda: build_codex_vault(root, lore, summary), replace)
+    _keep(root, lambda: build_handbooks(root, lore, summary), replace)
     _ATTEMPTED[root] = input_stamp(root, _WATCHED)
 
 
@@ -213,17 +282,15 @@ def regions(world_dir: str, view_id: str, land: np.ndarray) -> dict | None:
     lore["provinces"] = [dict(row) for row in geometry.get("provinces") or []]
     named = provinces.apply(lore, settings, summary.get("names") or {})
     rows = geometry.get("provinces") or []
-    filename, field = provinces.RASTER, "province"
     if view_id == "counties":
         deeper = divisions.read(world_dir)
         rows = next((entry.get("divisions") or [] for entry in (deeper or {}).get("levels") or []
                      if entry.get("level") == 2), [])
         named = divisions.apply(rows, settings, summary.get("names") or {}, lore)
-        filename, field = divisions.RASTER, "level2"
-    try:
-        with np.load(os.path.join(world_dir, filename), allow_pickle=False) as archive:
-            grid = np.asarray(archive[field])
-    except (OSError, ValueError, KeyError):
+        grid = divisions.read_rasters(world_dir).get("level2")
+    else:
+        grid = provinces.read_raster(world_dir)
+    if grid is None:
         return None
     land = np.asarray(land, dtype=bool)
     if (not rows or grid.shape != land.shape or grid.dtype.kind not in "iu"

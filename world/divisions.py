@@ -40,6 +40,7 @@ provinces; the four-level files are 5.7 MB of JSON and 0.16 MB of rasters.
 from __future__ import annotations
 
 
+import copy
 import functools
 import heapq
 import json
@@ -610,18 +611,37 @@ def apply(rows: Sequence[Mapping[str, Any]], overrides: Any, names: Optional[Map
 # A world's divisions on disk
 # ---------------------------------------------------------------------------
 
+#: Deeper divisions held for a world whose folder did not take the files,
+#: exactly as `provinces.HELD` holds its provinces: real path -> (inputs,
+#: geometry, rasters).
+HELD: Dict[str, Tuple[Any, Mapping[str, Any], Mapping[str, np.ndarray]]] = {}
+
+
 def write(world_dir: str, geometry: Mapping[str, Any], rasters: Mapping[str, np.ndarray]) -> None:
     from .manifest import atomic_savez_compressed, atomic_write_json
+    root = os.path.realpath(world_dir)
+    rasters = {key: np.asarray(value) for key, value in rasters.items()}
+    # Held until both files are down, like the provinces under them.
+    HELD[root] = (input_stamp(root, provinces.HELD_INPUTS), geometry, rasters)
     # A temporary file of its own: a read dividing a world for the first time
     # and an edit dividing it again may write at once.
-    atomic_savez_compressed(os.path.join(world_dir, RASTER),
-                            **{key: np.asarray(value) for key, value in rasters.items()})
+    atomic_savez_compressed(os.path.join(world_dir, RASTER), **rasters)
     # Machine-read and several megabytes four levels deep: no indentation.
     atomic_write_json(os.path.join(world_dir, FILE), dict(geometry), compact=True)
+    HELD.pop(root, None)
+
+
+def save_held(world_dir: str) -> bool:
+    """Write the deeper divisions held for this world; False when none are."""
+    kept = provinces.held(world_dir, HELD)
+    if kept is not None:
+        write(world_dir, *kept)
+    return kept is not None
 
 
 def remove(world_dir: str) -> None:
     """A world divided only into provinces keeps no files of deeper levels."""
+    HELD.pop(os.path.realpath(world_dir), None)
     for name in (FILE, RASTER):
         try:
             os.remove(os.path.join(world_dir, name))
@@ -631,6 +651,9 @@ def remove(world_dir: str) -> None:
 
 def read(world_dir: str) -> Optional[Dict[str, Any]]:
     geometry = provinces._read(os.path.join(world_dir, FILE), None)
+    if geometry is None:
+        kept = provinces.held(world_dir, HELD)
+        geometry = copy.deepcopy(dict(kept[0])) if kept else None
     if not isinstance(geometry, dict) or geometry.get("schema_version") != SCHEMA_VERSION:
         return None
     return geometry
@@ -640,16 +663,19 @@ def read_rasters(world_dir: str) -> Dict[str, np.ndarray]:
     try:
         with np.load(os.path.join(world_dir, RASTER), allow_pickle=False) as data:
             return {key: np.asarray(data[key]) for key in data.files}
+    except FileNotFoundError:
+        kept = provinces.held(world_dir, HELD)
+        return dict(kept[1]) if kept else {}
     except (OSError, ValueError):
         return {}
 
 
+def _rasters_saved(world_dir: str) -> bool:
+    return os.path.isfile(os.path.join(world_dir, RASTER)) or provinces.held(world_dir, HELD) is not None
+
+
 def _province_raster(world_dir: str) -> Optional[np.ndarray]:
-    try:
-        with np.load(os.path.join(world_dir, provinces.RASTER), allow_pickle=False) as data:
-            return np.asarray(data["province"])
-    except (OSError, ValueError, KeyError):
-        return None
+    return provinces.read_raster(world_dir)
 
 
 def _ground(world_dir: str):
@@ -689,7 +715,7 @@ def geometry_for(world_dir: str, overrides: Any, province_geometry: Optional[Map
     if raster is None or elevation is None or elevation.shape != raster.shape:
         return None
     geometry = read(world_dir)
-    if (geometry is None or not os.path.isfile(os.path.join(world_dir, RASTER))
+    if (geometry is None or not _rasters_saved(world_dir)
             or geometry.get("depth") != deepest(overrides) or geometry.get("size") != size
             or geometry.get("world_depth", geometry.get("depth")) != depth
             or (geometry.get("realm_depths") or {}) != realm_depths
@@ -731,7 +757,12 @@ def current(world_dir: str, *, solve: bool = True) -> Optional[Dict[str, Any]]:
     if cached and cached[0] == stamp:
         return cached[1]
     overrides = (provinces._read(os.path.join(root, "lore_overrides.json"), {}) or {}).get("provinces") or {}
-    geometry = geometry_for(root, overrides, provinces.read(root), solve=solve)
+    try:
+        geometry = geometry_for(root, overrides, provinces.read(root), solve=solve)
+    except OSError:
+        # The folder did not take what was divided: it is held (`HELD`), so
+        # the reader still gets it, and world/political_maps.py saves it later.
+        geometry = read(root)
     result = None
     if geometry is not None:
         summary = provinces._read(os.path.join(root, "world_summary.json"), {}) or {}

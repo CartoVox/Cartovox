@@ -655,19 +655,76 @@ def _read(path: str, default):
         return default
 
 
+#: Provinces divided for a world whose folder did not take the files (a
+#: read-only library, a full disk): real path -> (inputs, geometry, raster).
+#: Readers are answered from here while the files are absent and the ground
+#: they were divided from is unchanged; world/political_maps.py writes them
+#: once the folder takes writes again.
+HELD: Dict[str, Tuple[Any, Mapping[str, Any], Any]] = {}
+#: What a held division was made from: when these move, it is stale.
+HELD_INPUTS = ("world_data.npz", "lore_overrides.json")
+
+
+def held(world_dir: str, store: Dict[str, Tuple[Any, ...]]) -> Optional[Tuple[Any, ...]]:
+    """What ``store`` holds for this world, while its ground is unchanged."""
+    root = os.path.realpath(world_dir)
+    entry = store.get(root)
+    if entry is None:
+        return None
+    from .freshness import input_stamp
+    if entry[0] != input_stamp(root, HELD_INPUTS):
+        store.pop(root, None)
+        return None
+    return entry[1:]
+
+
 def write(world_dir: str, geometry: Mapping[str, Any], raster: np.ndarray) -> None:
+    from .freshness import input_stamp
     from .manifest import atomic_savez_compressed, atomic_write_json
+    root = os.path.realpath(world_dir)
+    raster = np.asarray(raster, dtype=np.int16)
+    # Held until both files are down: a folder that refuses them costs the
+    # saved copy, never the reader's answer.
+    HELD[root] = (input_stamp(root, HELD_INPUTS), geometry, raster)
     # A temporary file of its own: concurrent writers must not share one.
-    atomic_savez_compressed(os.path.join(world_dir, RASTER),
-                            province=np.asarray(raster, dtype=np.int16))
+    atomic_savez_compressed(os.path.join(world_dir, RASTER), province=raster)
     atomic_write_json(os.path.join(world_dir, FILE), dict(geometry))
+    HELD.pop(root, None)
+
+
+def save_held(world_dir: str) -> bool:
+    """Write the provinces held for this world; False when none are."""
+    kept = held(world_dir, HELD)
+    if kept is not None:
+        write(world_dir, *kept)
+    return kept is not None
 
 
 def read(world_dir: str) -> Optional[Dict[str, Any]]:
     geometry = _read(os.path.join(world_dir, FILE), None)
+    if geometry is None:
+        kept = held(world_dir, HELD)
+        geometry = copy.deepcopy(dict(kept[0])) if kept else None
     if not isinstance(geometry, dict) or geometry.get("schema_version") != SCHEMA_VERSION:
         return None
     return geometry
+
+
+def read_raster(world_dir: str) -> Optional[np.ndarray]:
+    """Which province each cell is in, as saved (or held), or None."""
+    try:
+        with np.load(os.path.join(world_dir, RASTER), allow_pickle=False) as data:
+            return np.asarray(data["province"])
+    except FileNotFoundError:
+        kept = held(world_dir, HELD)
+        return kept[1] if kept else None
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def raster_saved(world_dir: str) -> bool:
+    """Whether the province raster is on disk, or held for this world."""
+    return os.path.isfile(os.path.join(world_dir, RASTER)) or held(world_dir, HELD) is not None
 
 
 def divide_saved_world(world_dir: str, lore: Mapping[str, Any], size: str = "balanced"):
@@ -700,8 +757,7 @@ def geometry_for(world_dir: str, lore: Mapping[str, Any], overrides: Any) -> Dic
     author asked for is not the one there (or it was never divided)."""
     size = clean_overrides(overrides)["size"]
     geometry = read(world_dir)
-    if (geometry is None or not os.path.isfile(os.path.join(world_dir, RASTER))
-            or geometry.get("size") != size):
+    if geometry is None or not raster_saved(world_dir) or geometry.get("size") != size:
         divided = divide_saved_world(world_dir, lore, size)
         if divided is None:
             return copy.deepcopy(geometry or {})
