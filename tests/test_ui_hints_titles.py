@@ -26,10 +26,6 @@ MARKUP = """
 </main>
 """
 
-# The module debounces its rescan by 120ms after a mutation.
-SETTLE_MS = 350
-
-
 @pytest.fixture(scope="module")
 def browser(playwright_browser):
     return playwright_browser
@@ -54,21 +50,35 @@ def page(browser):
     page.close()
 
 
+def title_taken(page, selector):
+    """Wait for the hint layer to take the title the control was just given.
+
+    The module rescans 120ms after a change and removes every title it
+    converts, emptied ones included, so the attribute being gone is the sign
+    that its scan has run over this control.
+    """
+    page.wait_for_function(
+        "selector => !document.querySelector(selector).hasAttribute('title')",
+        arg=selector)
+
+
 def set_title(page, selector, value):
     page.evaluate(
         "([selector, value]) => document.querySelector(selector).title = value",
         [selector, value],
     )
-    page.wait_for_timeout(SETTLE_MS)
+    title_taken(page, selector)
 
 
 def set_disabled(page, selector, disabled, reason=""):
+    # interaction-state writes the reason, or the control's own words when it
+    # returns, as a native title for the hint layer to take.
     page.evaluate(
         "([selector, disabled, reason]) => AtlasInteractionState.setDisabled("
         "document.querySelector(selector), disabled, reason)",
         [selector, disabled, reason],
     )
-    page.wait_for_timeout(SETTLE_MS)
+    title_taken(page, selector)
 
 
 def tip_of(page, selector):

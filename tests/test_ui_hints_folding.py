@@ -26,8 +26,9 @@ from scripts.runtime_markup import workspace_markup
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# The module debounces its rescan by 120ms after a mutation.
-SETTLE_MS = 350
+# How long a tip waits under the pointer before it shows.
+TIP_DELAY_MS = int(re.search(
+    r"TIP_DELAY_MS = (\d+)", (ROOT / "web/ui-hints.js").read_text()).group(1))
 
 
 @pytest.fixture(scope="module")
@@ -44,12 +45,15 @@ def page(browser):
     markup = re.sub(r'<link\b[^>]*>', '', markup)
     page.route("**/*", lambda route: route.abort())
     page.set_content(markup)
+    # Time runs as usual, but tip_delay_passed can move it on at once.
+    page.clock.install()
     # The default preference since Delta V5: explanations on hover.
     page.evaluate(
         "() => document.documentElement.setAttribute('data-explanations', 'folded')")
     page.add_script_tag(content=(ROOT / "web/ui-hints.js").read_text())
+    # The module's first scan runs as it loads, before it starts watching, so
+    # the page is folded and nothing is pending once the module is there.
     page.wait_for_function("() => window.AtlasUiHints")
-    page.wait_for_timeout(SETTLE_MS)
     yield page
     page.close()
 
@@ -80,6 +84,62 @@ def test_a_consequence_stands_even_when_explanations_are_folded(page):
     assert page.get_attribute("#btn-roll-batch", "aria-describedby") is None
 
 
+def rescanned(page):
+    """Wait for the hint layer to scan everything changed before this call.
+
+    The module rescans 120ms after a change and takes every native title it
+    finds, so a title written on a hidden probe is gone once a scan has run
+    over everything that changed before it. The check that the tip on screen
+    still belongs there runs straight after each such scan, so it has run too.
+    """
+    page.evaluate("""() => {
+      let probe = document.getElementById('hint-scan-probe');
+      if (!probe) {
+        probe = document.createElement('span');
+        probe.id = 'hint-scan-probe';
+        probe.hidden = true;
+        probe.textContent = 'scan probe';
+        document.body.appendChild(probe);
+      }
+      probe.title = 'scanned';
+    }""")
+    page.wait_for_function(
+        "() => !document.getElementById('hint-scan-probe').hasAttribute('title')")
+
+
+def tip_delay_passed(page):
+    """Let a tip that is coming arrive.
+
+    A tip shows TIP_DELAY_MS after the pointer reaches its control, so which
+    tooltip is on screen, and whether one is staying off it, is only settled
+    once that much time has passed. The page runs on Playwright's clock, so
+    that time passes at once.
+    """
+    page.clock.run_for(TIP_DELAY_MS)
+
+
+def scroll_into_view(page, selector):
+    """Centre a control and wait for the page to report the scroll.
+
+    Both tooltips close on a scroll event, which arrives a frame after the
+    scroll itself, so pointing or focusing before it lands has it dismiss what
+    the reader was just shown. No scroll, no event: nothing to wait for.
+    """
+    page.eval_on_selector(selector, """el => new Promise(done => {
+      const offsets = () => {
+        const out = [scrollX, scrollY];
+        for (let node = el.parentElement; node; node = node.parentElement) {
+          out.push(node.scrollLeft, node.scrollTop);
+        }
+        return out.join();
+      };
+      const before = offsets();
+      el.scrollIntoView({block: 'center'});
+      if (offsets() === before) done();
+      else addEventListener('scroll', () => done(), {capture: true, once: true});
+    })""")
+
+
 def wire_disabled_explanations(page):
     """The two modules as index.html loads them, with app.js's startup call.
 
@@ -90,7 +150,7 @@ def wire_disabled_explanations(page):
     page.add_script_tag(content=(ROOT / "web/interaction-state.js").read_text())
     page.wait_for_function("() => window.AtlasInteractionState")
     page.evaluate("() => AtlasInteractionState.setupDisabledExplanations(document)")
-    page.wait_for_timeout(SETTLE_MS)
+    rescanned(page)
 
 
 def speaking(page):
@@ -115,10 +175,9 @@ def hover(page, selector):
     A scroll dismisses the tip that is pending, so hovering something below the
     fold in one motion measures the scroll rather than the hover.
     """
-    page.eval_on_selector(selector, "el => el.scrollIntoView({block: 'center'})")
-    page.wait_for_timeout(SETTLE_MS)
+    scroll_into_view(page, selector)
     page.hover(selector)
-    page.wait_for_timeout(SETTLE_MS)
+    tip_delay_passed(page)
     return speaking(page)
 
 
@@ -148,7 +207,7 @@ def test_a_disabled_reason_outranks_the_folded_note_until_the_control_returns(pa
     page.evaluate(
         "() => AtlasInteractionState.setDisabled("
         "document.getElementById('btn-open-history-editor'), true, 'Describe a world first.')")
-    page.wait_for_timeout(SETTLE_MS)
+    rescanned(page)
     assert hover(page, "#btn-open-history-editor") == {
         "hint": None, "reason": "Describe a world first."}
     # Folded, not cut: the note is still the control's own tooltip text, and
@@ -161,7 +220,7 @@ def test_a_disabled_reason_outranks_the_folded_note_until_the_control_returns(pa
     page.evaluate(
         "() => AtlasInteractionState.setDisabled("
         "document.getElementById('btn-open-history-editor'), false)")
-    page.wait_for_timeout(SETTLE_MS)
+    rescanned(page)
     assert hover(page, "#btn-open-history-editor") == {"hint": own, "reason": None}
     assert page.get_attribute("#btn-open-history-editor", "aria-description") is None
 
@@ -181,7 +240,7 @@ def test_the_handover_happens_under_a_pointer_that_never_moved(page):
     page.evaluate(
         "() => AtlasInteractionState.setDisabled("
         "document.getElementById('btn-open-history-editor'), true, 'Describe a world first.')")
-    page.wait_for_timeout(SETTLE_MS)
+    rescanned(page)
     assert speaking(page) == {"hint": None, "reason": "Describe a world first."}
 
 
@@ -199,11 +258,9 @@ def test_a_blocked_control_reached_by_keyboard_is_told_why(page):
 
     # Settle the scroll first: a scroll dismisses this tooltip too, so focusing
     # something below the fold in one motion measures the scroll.
-    page.eval_on_selector(
-        "#btn-open-current-map", "el => el.scrollIntoView({block: 'center'})")
-    page.wait_for_timeout(SETTLE_MS)
+    scroll_into_view(page, "#btn-open-current-map")
     page.focus("#btn-open-current-map")
-    page.wait_for_timeout(SETTLE_MS)
+    tip_delay_passed(page)
     assert speaking(page) == {"hint": None, "reason": reason}
 
 
@@ -218,22 +275,29 @@ def test_a_note_that_is_the_only_caption_in_its_label_folds_once_and_stays(page)
     nothing in the label may change again, and the mark sits beside the note,
     not in it.
     """
-    result = page.evaluate("""() => new Promise(resolve => {
+    page.evaluate("""() => {
+      const label = document.querySelector('label[for="report-steps"]');
+      window.labelChanges = 0;
+      window.labelObserver = new MutationObserver(records => {
+        window.labelChanges += records.length;
+      });
+      window.labelObserver.observe(
+        label, {subtree: true, childList: true, attributes: true});
+    }""")
+    # A flicker is each scan undoing the last, so let several run over it.
+    for _ in range(3):
+        rescanned(page)
+    result = page.evaluate("""() => {
+      window.labelObserver.disconnect();
       const label = document.querySelector('label[for="report-steps"]');
       const note = label.querySelector('.side-note');
-      let changes = 0;
-      const observer = new MutationObserver(records => { changes += records.length; });
-      observer.observe(label, {subtree: true, childList: true, attributes: true});
-      setTimeout(() => {
-        observer.disconnect();
-        resolve({
-          changes,
-          collapsed: note.classList.contains('hint-collapsed'),
-          markInsideNote: Boolean(note.querySelector('.hint-mark')),
-          markBesideNote: Boolean(label.querySelector(':scope > .hint-mark')),
-        });
-      }, 700);
-    })""")
+      return {
+        changes: window.labelChanges,
+        collapsed: note.classList.contains('hint-collapsed'),
+        markInsideNote: Boolean(note.querySelector('.hint-mark')),
+        markBesideNote: Boolean(label.querySelector(':scope > .hint-mark')),
+      };
+    }""")
     assert result == {
         "changes": 0, "collapsed": True,
         "markInsideNote": False, "markBesideNote": True}
@@ -255,7 +319,7 @@ def test_fold_header_explains_itself_without_nested_controls(page):
     assert not fold.evaluate('el => el.open')
     page.keyboard.press('Tab')
     page.keyboard.press('Shift+Tab')
-    page.wait_for_timeout(SETTLE_MS)
+    tip_delay_passed(page)
     assert speaking(page)['hint'] == summary.get_attribute('data-tip')
 
 
@@ -274,8 +338,8 @@ def _page_with(browser, choice=None):
             "choice => document.documentElement.setAttribute('data-explanations', choice)",
             choice)
     page.add_script_tag(content=(ROOT / "web/ui-hints.js").read_text())
+    # Folded as it loads: see the page fixture.
     page.wait_for_function("() => window.AtlasUiHints")
-    page.wait_for_timeout(SETTLE_MS)
     return page
 
 
@@ -347,7 +411,7 @@ def test_pending_realms_rebuild_cost_never_folds(page):
     note = '#test-realms-host [data-realms-cost]'
     page.wait_for_function("""() => document.querySelector(
       '#test-realms-host [data-realms-cost]')?.textContent.includes('about 12 s')""")
-    page.wait_for_timeout(SETTLE_MS)
+    rescanned(page)
     assert "hint-collapsed" not in (page.get_attribute(note, "class") or "")
     assert page.evaluate("""() => !AtlasUiHints.isHintSource(
       document.querySelector('#test-realms-host [data-realms-cost]'))""")
