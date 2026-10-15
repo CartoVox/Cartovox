@@ -541,7 +541,7 @@ STATIC_MAP_VIEWS = (
         "id": "drainage_basins", "group": "water_air",
         "title": "Watersheds", "filename": "__dynamic_watersheds.png",
         "inspectable": True,
-        "description": "Filter the 32 largest outlet-defined drainage basins; open lakes remain part of their downstream watershed.",
+        "description": "Filter the 32 largest outlet-defined drainage basins; open lakes remain part of their downstream watershed. Dark lines are the divides between the watersheds shown.",
     },
     {
         "id": "groundwater", "group": "water_air",

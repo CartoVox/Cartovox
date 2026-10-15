@@ -144,6 +144,11 @@ def _render(data_path: str, view_id: str, variant_key: str,
                 raise ValueError(f"saved {view_id} field does not match the world grid")
             rgb = _paint_categories(
                 rgb, shade, values, categories, selected, land, view_id)
+            if view_id == "drainage_basins":
+                # The divides between the watersheds shown (world/catchments.py).
+                from .catchments import divide_cells
+                shown = [int(row["value"]) for row in categories if row["key"] in selected]
+                rgb[divide_cells(values, land, basins=shown)] *= 0.58
 
         rgb = _paint_lakes(rgb, render_data, lake_enabled)
         rgb = _paint_coast(rgb, grid, land)
