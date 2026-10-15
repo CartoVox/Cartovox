@@ -48,6 +48,8 @@ class FileResponse:
     #: folder holds but CartoVox did not necessarily write, so an HTML or SVG
     #: page that arrived inside a shared project cannot run as the dashboard.
     sandboxed: bool = False
+    #: A one-off file written for this download, removed once it is sent.
+    remove_after: bool = False
 
 
 RouteResponse: TypeAlias = JsonResponse | BinaryResponse | FileResponse

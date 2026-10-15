@@ -364,7 +364,14 @@ class StudioHandler(BaseHTTPRequestHandler):
             args = [response.path]
             if response.status != 200:
                 args.append(response.status)
-            return self._send_file(*args, **options)
+            try:
+                return self._send_file(*args, **options)
+            finally:
+                if response.remove_after:
+                    try:
+                        os.unlink(response.path)
+                    except OSError:
+                        pass
         raise TypeError("Registered route returned an unsupported response")
 
     @staticmethod

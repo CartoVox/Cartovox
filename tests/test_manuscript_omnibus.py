@@ -159,3 +159,28 @@ def test_omnibus_refuses_metadata_and_figure_snapshot_changes(tmp_path, monkeypa
     with pytest.raises(ManuscriptError, match='changed during export'):
         omnibus.export_omnibus(str(world), ['First', 'Second'], 'html')
     assert not (world / 'renders').exists()
+
+
+@pytest.mark.parametrize('form', omnibus.OMNIBUS_FORMATS)
+def test_omnibus_leaves_out_a_missing_figure_like_a_single_book(tmp_path, form):
+    world = fixture_world(tmp_path)
+    create_chapter(str(world), 'First', 'Map', markdown='Before ![[renders/manuscript/figures/gone.png|Gone]] after')
+    result = omnibus.export_omnibus(str(world), ['First', 'Second'], form)
+    assert Path(result['path']).stat().st_size and result['chapters'] == 3
+
+
+def test_omnibus_download_removes_its_one_off_file_once_sent(tmp_path):
+    import studio
+    from studio_routes.world_read import dispatch_world_read_route
+    world = fixture_world(tmp_path)
+    response = dispatch_world_read_route('/api/worlds/world/manuscript/export',
+        query={'books': [json.dumps(['Second', 'First'])], 'format': ['docx']}, worlds_root=str(tmp_path))
+    assert response.remove_after and Path(response.path).is_file()
+    handler = studio.StudioHandler.__new__(studio.StudioHandler)
+    sent = []
+    handler._send_file = lambda path, *args, **kwargs: sent.append(Path(path).read_bytes()[:2])
+    handler._send_registered_response(response)
+    assert sent == [b'PK'] and not Path(response.path).exists()
+    single = dispatch_world_read_route('/api/worlds/world/manuscript/export',
+        query={'book': ['First'], 'format': ['markdown']}, worlds_root=str(tmp_path))
+    assert not single.remove_after

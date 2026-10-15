@@ -71,8 +71,10 @@ def export_omnibus(world_dir: str, books: Any, fmt: Any, title: Any = 'Omnibus')
     for page in pages:
         for figure in re.findall(r'!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]', page['markdown']):
             if is_figure_path(figure) and figure not in figure_shas:
-                with open(os.path.join(world_dir, figure), 'rb') as handle:
-                    figure_shas[figure] = hashlib.sha256(handle.read()).hexdigest()
+                # A figure that is gone is left out, as a single book's export does.
+                data = _figure(world_dir, figure)
+                if data is not None:
+                    figure_shas[figure] = hashlib.sha256(data).hexdigest()
     combined = {'title': title, 'style': {**sources[0][1]['style'], 'chapter_numbers': False,
                                         'subtitle': '', 'author': ''}}
     record = json.dumps({'format': 'cartovox-omnibus-v1', 'title': title, 'books': metadata,
@@ -104,9 +106,8 @@ def export_omnibus(world_dir: str, books: Any, fmt: Any, title: Any = 'Omnibus')
         else:
             document, figures = _book_html(combined, pages)
             # A standalone downloaded HTML must not depend on world-relative URLs.
-            for figure in set(figures):
-                with open(os.path.join(world_dir, figure), 'rb') as handle:
-                    encoded = base64.b64encode(handle.read()).decode('ascii')
+            for figure in set(figures) & set(figure_shas):
+                encoded = base64.b64encode(_figure(world_dir, figure) or b'').decode('ascii')
                 document = document.replace('../../' + figure, 'data:image/png;base64,' + encoded)
             content_type, extension = 'text/html; charset=utf-8', 'html'
         encoded_record = base64.b64encode(record).decode('ascii')
@@ -115,14 +116,24 @@ def export_omnibus(world_dir: str, books: Any, fmt: Any, title: Any = 'Omnibus')
         if _fingerprint(folder, manifest) != fingerprint:
             raise ManuscriptError('A selected book changed during export. Save and export again.')
     for figure, expected in figure_shas.items():
-        with open(os.path.join(world_dir, figure), 'rb') as handle:
-            if hashlib.sha256(handle.read()).hexdigest() != expected:
-                raise ManuscriptError('A selected figure changed during export. Export again.')
+        data_now = _figure(world_dir, figure)
+        if data_now is None or hashlib.sha256(data_now).hexdigest() != expected:
+            raise ManuscriptError('A selected figure changed during export. Export again.')
     out_dir = os.path.join(world_dir, EXPORT_DIR)
     os.makedirs(out_dir, exist_ok=True)
-    # Unique outputs prevent another download from replacing this snapshot.
+    # Unique outputs prevent another download from replacing this snapshot;
+    # the download removes its file once sent (``temporary``).
     with tempfile.NamedTemporaryFile(prefix='omnibus-', suffix='.' + extension, dir=out_dir, delete=False) as handle:
         handle.write(data)
         path = handle.name
     return {'path': path, 'download_name': 'omnibus.' + extension, 'content_type': content_type,
-            'books': len(ids), 'chapters': len(pages) - len(ids)}
+            'books': len(ids), 'chapters': len(pages) - len(ids), 'temporary': True}
+
+
+def _figure(world_dir, figure):
+    """A figure's bytes, or None when it is missing or unreadable."""
+    try:
+        with open(os.path.join(world_dir, figure), 'rb') as handle:
+            return handle.read()
+    except OSError:
+        return None

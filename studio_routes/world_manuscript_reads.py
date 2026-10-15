@@ -247,4 +247,5 @@ def get_manuscript_export(_world_id: str, world_dir: str, query: Query,
     except (OSError, ValueError, KeyError) as exc:
         return _manuscript_error(exc)
     return FileResponse(result["path"], download_name=result["download_name"],
-                        content_type=result["content_type"])
+                        content_type=result["content_type"],
+                        remove_after=bool(result.get("temporary")))
