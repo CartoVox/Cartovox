@@ -17,15 +17,35 @@
     if(kind!=='polygon'||points.length||handles.length)throw Error('Compound polygons use rings, without single-ring points or cubic handles.');
     if(value.some(r=>!Array.isArray(r)||r.length<3||r.length>256))throw Error('Compound rings need 3–256 anchors each.');
     if(value.reduce((n,r)=>n+r.length,0)>1024)throw Error('Compound polygons are limited to 1024 anchors.');
-    const result=[];
+    const result=[],faults=[];
     for(const raw of value){
-      const r=raw.map(p=>{if(!Array.isArray(p)||p.length!==2||p.some(v=>!['number','string'].includes(typeof v)||typeof v==='string'&&!/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(v.replace(/^[ \t\n\r\f\v]+|[ \t\n\r\f\v]+$/g,''))||!Number.isFinite(Number(v))||Math.abs(Number(v))>1))throw Error('Compound coordinates must be finite decimal numbers within the local frame.');return p.map(Number);});
-      if(Math.abs(signedArea(r))<=1e-10)throw Error('Compound ring has no safely resolved filled area.');
-      for(let i=0;i<r.length;i++){const a=r[i],b=r[(i+1)%r.length];if(Math.hypot(a[0]-b[0],a[1]-b[1])<=1e-10)throw Error('Compound ring has coincident anchors.');
-        for(let j=i+1;j<r.length;j++)if(j!==i+1&&!(i===0&&j===r.length-1)&&touching(a,b,r[j],r[(j+1)%r.length]))throw Error('Compound rings must be simple, non-touching boundaries.');
-        for(const other of result)for(let j=0;j<other.length;j++)if(touching(a,b,other[j],other[(j+1)%other.length]))throw Error('Compound rings cannot cross or touch each other.');
-      }result.push(r);
-    }return result;
+      try{
+        const r=raw.map(p=>{if(!Array.isArray(p)||p.length!==2||p.some(v=>!['number','string'].includes(typeof v)||typeof v==='string'&&!/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(v.replace(/^[ \t\n\r\f\v]+|[ \t\n\r\f\v]+$/g,''))||!Number.isFinite(Number(v))||Math.abs(Number(v))>1))throw Error('Compound coordinates must be finite decimal numbers within the local frame.');return p.map(Number);});
+        if(Math.abs(signedArea(r))<=1e-10)throw Error('Compound ring has no safely resolved filled area.');
+        result.push(r);
+      }catch(error){faults.push([result.length,-1,0,error]);break;}
+    }
+    // The message is the first fault met walking ring by ring and edge by
+    // edge, as the check once did pair by pair: at each edge, coincident
+    // anchors, then a contact further along its own ring, then a contact
+    // with an earlier ring. Edges are compared only where their boxes come
+    // near (touching() is false beyond 1e-10). clean_rings checks the same
+    // pairs but, as it always did, reports a ring's contact with an earlier
+    // ring after all of its own faults.
+    const edges=result.flatMap((r,k)=>r.map((a,i)=>[k,i,a,r[(i+1)%r.length]]));
+    for(const [k,i,a,b] of edges)if(Math.hypot(a[0]-b[0],a[1]-b[1])<=1e-10)faults.push([k,i,0,'Compound ring has coincident anchors.']);
+    const boxes=edges.map(([,,a,b])=>[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])]);
+    for(const [x,y] of nearPairs(boxes,NEAR)){
+      const [k,i,a,b]=edges[x],[l,j,c,d]=edges[y];
+      if(k===l&&(j===i+1||i===0&&j===result[k].length-1)||!touching(a,b,c,d))continue;
+      faults.push(k===l?[k,i,1,'Compound rings must be simple, non-touching boundaries.']:[l,j,2,'Compound rings cannot cross or touch each other.']);
+    }
+    if(faults.length){
+      const before=(f,m)=>f[0]!==m[0]?f[0]<m[0]:f[1]!==m[1]?f[1]<m[1]:f[2]<m[2];
+      const first=faults.reduce((m,f)=>before(f,m)?f:m);
+      throw first[3] instanceof Error?first[3]:Error(first[3]);
+    }
+    return result;
   }
   function validate(value,kind,points){
     if(!Array.isArray(value))throw Error('Curve handles must be a list.');if(!value.length)return [];
@@ -62,6 +82,25 @@
       }
     }return false;
   }
+  // Two convex hulls whose boxes are this far apart on x or y are at least
+  // that far apart, and separated() then finds a gap of at least that over
+  // sqrt(2) on an edge direction or normal it tests: always over 1e-10, so
+  // the pair needs no test. Mirrors NEAR in world/map_compound.py.
+  const NEAR=1e-9;
+  // Index pairs (i<j) of [minX,minY,maxX,maxY] boxes no farther apart than
+  // margin on either axis, by a sweep along the axis the boxes span least
+  // rather than by comparing every box with every other.
+  function nearPairs(boxes,margin){
+    const axis=boxes.reduce((s,b)=>s+b[2]-b[0],0)<=boxes.reduce((s,b)=>s+b[3]-b[1],0)?0:1,other=1-axis;
+    const order=boxes.map((_,i)=>i).sort((i,j)=>boxes[i][axis]-boxes[j][axis]||i-j),pairs=[];
+    for(let n=0;n<order.length;n++){const i=order[n],a=boxes[i];
+      for(let m=n+1;m<order.length;m++){const j=order[m],b=boxes[j];
+        if(b[axis]-a[axis+2]>margin)break;
+        if(b[other]-a[other+2]<=margin&&a[other]-b[other+2]<=margin)pairs.push(i<j?[i,j]:[j,i]);
+      }
+    }
+    return pairs;
+  }
   function validateRingHandles(value,rings){
     if(!Array.isArray(value)||value.length&&value.length!==rings.length)throw Error('Compound handles need one list per ring.');
     if(!value.length)return [];
@@ -78,7 +117,9 @@
       }
       edges.push({ring,index:i,hull:hull(quad)});
     }));
-    for(let i=0;i<edges.length;i++)for(let j=i+1;j<edges.length;j++){
+    // Neighbours share an anchor, so their boxes always meet and are tested.
+    const boxes=edges.map(({hull:h})=>[Math.min(...h.map(p=>p[0])),Math.min(...h.map(p=>p[1])),Math.max(...h.map(p=>p[0])),Math.max(...h.map(p=>p[1]))]);
+    for(const [i,j] of nearPairs(boxes,NEAR)){
       const a=edges[i],b=edges[j],adjacent=a.ring===b.ring&&(b.index===a.index+1||a.index===0&&b.index===rings[a.ring].length-1);
       if(!separated(a.hull,b.hull,adjacent))throw Error('Compound cubic control hulls cross, touch or cannot be separated safely. Shorten the handles.');
     }
@@ -96,11 +137,27 @@
     item.rings=edited.rings;
     for(const key of ['ring_handles','ring_linked_handles'])if(edited[key]?.some(v=>v.length))item[key]=edited[key];else delete item[key];
   }
+  // A drag edits the same starting geometry on every step. It is validated
+  // on the first step and remembered, so each later step validates only its
+  // own result. Callers copy what they are given; nothing here is mutated.
+  const started=new Map();
+  function startingGeometry(item){
+    const ownHandles=Object.hasOwn(item,'ring_handles')?item.ring_handles:[],ownLinks=Object.hasOwn(item,'ring_linked_handles')?item.ring_linked_handles:[];
+    const key=JSON.stringify([item.kind,item.points,item.handles||[],item.rings,ownHandles,ownLinks]);
+    let held=started.get(key);
+    if(!held){
+      const rings=validateRings(item.rings,item.kind,item.points,item.handles||[]);
+      held={rings,handles:validateRingHandles(ownHandles,rings),
+        links:()=>held.checked||(held.checked=validateRingLinks(ownLinks,held.handles,rings))};
+      started.set(key,held);
+      if(started.size>4)started.delete(started.keys().next().value);
+    }
+    return held;
+  }
   function editRingGeometry(item,ring,index,edit){
-    const before=validateRings(item.rings,item.kind,item.points,item.handles||[]);
-    const existingHandles=validateRingHandles(Object.hasOwn(item,'ring_handles')?item.ring_handles:[],before);
+    const start=startingGeometry(item),before=start.rings,existingHandles=start.handles;
     if(!Number.isInteger(ring)||ring<0||ring>=before.length||!Number.isInteger(index)||index<0||index>=before[ring].length)throw Error('Choose an existing ring anchor.');
-    const handles=existingHandles,links=validateRingLinks(Object.hasOwn(item,'ring_linked_handles')?item.ring_linked_handles:[],handles,before);
+    const handles=existingHandles,links=start.links();
     const candidate={...item,rings:before.map(r=>r.map(p=>[...p])),ring_handles:handles.length?structuredClone(handles):before.map(()=>[]),ring_linked_handles:links.length?structuredClone(links):before.map(()=>[])};
     edit(candidate,ringView(candidate,ring));
     validateRings(candidate.rings,item.kind,item.points,item.handles||[]);
@@ -119,9 +176,8 @@
   // Straight compound edits keep every boundary and its containment relation.
   // Validate detached geometry before assigning anything to the author's item.
   function editRing(item,ring,index,edit){
-    const before=validateRings(item.rings,item.kind,item.points,item.handles||[]);
-    const existingHandles=validateRingHandles(Object.hasOwn(item,'ring_handles')?item.ring_handles:[],before);
-    validateRingLinks(Object.hasOwn(item,'ring_linked_handles')?item.ring_linked_handles:[],existingHandles,before);
+    const start=startingGeometry(item),before=start.rings;
+    start.links();
     if(!Number.isInteger(ring)||ring<0||ring>=before.length||!Number.isInteger(index)||index<0||index>=before[ring].length)throw Error('Choose an existing ring anchor.');
     const candidate=before.map(r=>r.map(p=>[...p]));
     edit(candidate[ring]);

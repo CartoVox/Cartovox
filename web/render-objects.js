@@ -3101,6 +3101,19 @@
       canvas().setPointerCapture(event.pointerId);
     }
 
+    function ringStep(pending) {
+      pending.ringFrame = null;
+      const step = pending.ringWanted;
+      if (!step) return;
+      pending.ringWanted = null;
+      const edited = clone(pending.before.objects.find(o => o.id === step.id));
+      try { if(pending.handle!==null)curves.setRingHandle(edited,pending.ring,pending.vertex,pending.handle,step.wanted);else curves.setRingAnchor(edited, pending.ring, pending.vertex, step.wanted); pending.ringPreview.set(step.id, edited); pending.ringError = ''; }
+      catch (error) { pending.ringPreview.clear(); pending.ringError = error.message; }
+      if (drag !== pending) return;
+      node('render-curve-status').textContent = pending.ringError || 'Ring curve preview. Release to apply; Escape cancels.';
+      scheduleDraw();
+    }
+
     function onPointerMove(event) {
       event.stopPropagation();
       if (transformDrag) { moveTransform(event); return; }
@@ -3153,11 +3166,15 @@
         const wanted = transforms.toLocal(item, at, canvasHeight());
         const target = wanted.map(clampUnit);
         if (drag.ring !== null) {
-          const edited = clone(drag.before.objects.find(o => o.id === item.id));
-          try { if(drag.handle!==null)curves.setRingHandle(edited,drag.ring,drag.vertex,drag.handle,wanted);else curves.setRingAnchor(edited, drag.ring, drag.vertex, wanted); drag.ringPreview.set(item.id, edited); drag.ringError = ''; }
-          catch (error) { drag.ringPreview.clear(); drag.ringError = error.message; }
-          node('render-curve-status').textContent = drag.ringError || 'Ring curve preview. Release to apply; Escape cancels.';
-          scheduleDraw(); return;
+          // Certifying a large ring takes milliseconds, and pointers report
+          // far more often than frames: one step per frame, at the latest spot.
+          drag.ringWanted = {id: item.id, wanted};
+          if (drag.ringFrame === undefined || drag.ringFrame === null) {
+            const pending = drag;
+            pending.ringFrame = view?.requestAnimationFrame
+              ? view.requestAnimationFrame(() => ringStep(pending)) : (ringStep(pending), null);
+          }
+          return;
         }
         if (drag.handle !== null) {
           const edited = {...item, handles: drag.before.objects.find(o => o.id === item.id).handles.map(pair => pair.map(p => [...p]))};
@@ -3219,6 +3236,8 @@
         return;
       }
       if (pending.ring !== null) {
+        // The last position may still be waiting for its frame.
+        ringStep(pending);
         if (pending.ringError) {
           fields(); draw(); node('render-curve-status').textContent = pending.ringError || 'Ring anchor move cancelled.'; return;
         }

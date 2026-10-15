@@ -102,6 +102,35 @@ def test_control_hull_certificate_catches_short_crossings_and_uncertain_near_tou
     assert 'hulls' in validate_js([value])['error']
 
 
+def test_ring_checks_compare_only_edges_that_come_near_each_other(monkeypatch):
+    # Comparing every edge with every other made a capped compound take
+    # seconds on every plan and save; a sweep compares only near neighbours.
+    from test_compound_ring_edits import circle
+    from world import map_compound
+    counts={'touch':0,'separated':0}
+    touch,separated=map_compound._touch,map_compound._separated
+    def counted_touch(*args):
+        counts['touch']+=1
+        return touch(*args)
+    def counted_separated(*args):
+        counts['separated']+=1
+        return separated(*args)
+    monkeypatch.setattr(map_compound,'_touch',counted_touch)
+    monkeypatch.setattr(map_compound,'_separated',counted_separated)
+    straight=[circle(.2+i*.2,256) for i in range(4)]
+    assert map_compound.clean_rings(straight,'polygon',[],[])==straight
+    curved=[circle(.1+i*.2,64) for i in range(4)]
+    handles=[[[p,p] for p in r] for r in curved]
+    assert map_compound.clean_ring_handles(handles,curved)==handles
+    # Every pair would be about 524,000 and 32,600 comparisons.
+    assert counts['touch']<5_000 and counts['separated']<2_000
+    # The same refusals as before, at the same first fault.
+    touching=[r[:] for r in straight]
+    touching[1][5]=list(straight[0][5])
+    with pytest.raises(ValueError,match='cannot cross or touch'):map_compound.clean_rings(touching,'polygon',[],[])
+    assert 'cannot cross or touch' in node("let error='';try{api.validateRings(value,'polygon',[],[]);}catch(e){error=e.message;}console.log(JSON.stringify({error}));",touching)['error']
+
+
 def test_budget_64_per_ring_256_curved_total_and_all_straight_limits_retained():
     from test_compound_ring_edits import circle
     rings=[circle(.1+i*.2,64) for i in range(4)]

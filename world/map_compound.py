@@ -40,6 +40,49 @@ def _touch(a, b, c, d):
                 (on(a, b, c), on(a, b, d), on(c, d, a), on(c, d, b)))
 
 
+#: Boxes this far apart on x or y hold edges that cannot `_touch` (it allows
+#: EPS) and convex hulls at least this far apart, where `_separated` finds a
+#: gap of at least this over sqrt(2) on an edge direction or normal it tests,
+#: again over EPS: such pairs need no test. Mirrors NEAR in render-curves.js.
+NEAR = 1e-9
+
+
+def _near_pairs(boxes, margin):
+    """Index pairs (i < j) of (min x, min y, max x, max y) boxes no farther
+    apart than `margin` on either axis, found by a sweep along the axis the
+    boxes span least rather than by comparing every box with every other."""
+    axis = 0 if sum(b[2] - b[0] for b in boxes) <= sum(b[3] - b[1] for b in boxes) else 1
+    order = sorted(range(len(boxes)), key=lambda i: boxes[i][axis])
+    for n, i in enumerate(order):
+        a = boxes[i]
+        for m in range(n + 1, len(order)):
+            j = order[m]
+            b = boxes[j]
+            if b[axis] - a[axis + 2] > margin:
+                break
+            if b[1 - axis] - a[3 - axis] <= margin and a[1 - axis] - b[3 - axis] <= margin:
+                yield (i, j) if i < j else (j, i)
+
+
+def _ring(raw):
+    ring = []
+    for p in raw:
+        if (not isinstance(p, list) or len(p) != 2 or any(
+                isinstance(v, bool) or not isinstance(v, (str, int, float)) or
+                isinstance(v, str) and not DECIMAL.fullmatch(v.strip(' \t\n\r\f\v')) for v in p)):
+            raise ValueError('invalid compound ring point')
+        try:
+            point = [float(v) for v in p]
+        except (ValueError, OverflowError) as exc:
+            raise ValueError('invalid compound ring point') from exc
+        if any(not math.isfinite(v) or abs(v) > 1 for v in point):
+            raise ValueError('compound coordinates must be finite and within the local frame')
+        ring.append(point)
+    if abs(area(ring)) <= EPS:
+        raise ValueError('compound ring has no safely resolved filled area')
+    return ring
+
+
 def clean_rings(value, kind, points, handles):
     if not isinstance(value, list) or not 1 <= len(value) <= MAX_RINGS:
         raise ValueError('compound polygons need 1–32 rings')
@@ -49,38 +92,33 @@ def clean_rings(value, kind, points, handles):
         raise ValueError('compound rings need 3–256 anchors each')
     if sum(map(len, value)) > MAX_VERTICES:
         raise ValueError('compound polygons are limited to 1024 anchors')
-    result = []
+    result, faults = [], []
     for raw in value:
-        ring = []
-        for p in raw:
-            if (not isinstance(p, list) or len(p) != 2 or any(
-                    isinstance(v, bool) or not isinstance(v, (str, int, float)) or
-                    isinstance(v, str) and not DECIMAL.fullmatch(v.strip(' \t\n\r\f\v')) for v in p)):
-                raise ValueError('invalid compound ring point')
-            try:
-                point = [float(v) for v in p]
-            except (ValueError, OverflowError) as exc:
-                raise ValueError('invalid compound ring point') from exc
-            if any(not math.isfinite(v) or abs(v) > 1 for v in point):
-                raise ValueError('compound coordinates must be finite and within the local frame')
-            ring.append(point)
-        if abs(area(ring)) <= EPS:
-            raise ValueError('compound ring has no safely resolved filled area')
-        for i, (a, b) in enumerate(zip(ring, ring[1:] + ring[:1])):
-            if math.hypot(a[0] - b[0], a[1] - b[1]) <= EPS:
-                raise ValueError('compound ring has coincident anchors')
-            for j in range(i + 1, len(ring)):
-                if j == i + 1 or i == 0 and j == len(ring) - 1:
-                    continue
-                if _touch(a, b, ring[j], ring[(j + 1) % len(ring)]):
-                    raise ValueError('compound rings must be simple, non-touching boundaries')
-        for other in result:
-            if any(_touch(a, b, c, d) for a, b in zip(ring, ring[1:] + ring[:1])
-                   for c, d in zip(other, other[1:] + other[:1])):
-                raise ValueError('compound rings cannot cross or touch each other')
-        result.append(ring)
+        try:
+            result.append(_ring(raw))
+        except ValueError as exc:
+            faults.append((len(result), -1, 0, exc))
+            break
+    # The message is the first fault the pair-by-pair check met: ring by
+    # ring, each edge's coincident anchors or contact further along its own
+    # ring, and only then the ring's contact with an earlier ring. Rings
+    # before a malformed one are read, and edges are compared only where
+    # their boxes come near (`_touch` is False beyond EPS).
+    edges = [(k, i, a, b) for k, ring in enumerate(result) for i, (a, b) in enumerate(zip(ring, ring[1:] + ring[:1]))]
+    faults += [(k, i, 0, 'compound ring has coincident anchors')
+               for k, i, a, b in edges if math.hypot(a[0] - b[0], a[1] - b[1]) <= EPS]
+    boxes = [(min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])) for _, _, a, b in edges]
+    for x, y in _near_pairs(boxes, NEAR):
+        k, i, a, b = edges[x]
+        l, j, c, d = edges[y]
+        if k == l and (j == i + 1 or i == 0 and j == len(result[k]) - 1) or not _touch(a, b, c, d):
+            continue
+        faults.append((k, i, 1, 'compound rings must be simple, non-touching boundaries') if k == l
+                      else (l, math.inf, 2, 'compound rings cannot cross or touch each other'))
+    if faults:
+        fault = min(faults, key=lambda f: f[:3])[3]
+        raise fault if isinstance(fault, ValueError) else ValueError(fault)
     return result
-
 
 
 def _hull(points):
@@ -156,11 +194,15 @@ def clean_ring_handles(value, rings):
                 if t[0]<0 or t[1]>1 or t[0]>t[1]:
                     raise ValueError('compound cubic handles must progress along their segment; loops and backtracking are unsupported')
             edges.append((k, i, _hull(quad)))
-    for i, (k, index, a) in enumerate(edges):
-        for l, other, b in edges[i+1:]:
-            adjacent = k == l and (other == index+1 or index == 0 and other == len(rings[k])-1)
-            if not _separated(a, b, adjacent):
-                raise ValueError('compound cubic control hulls cross, touch or cannot be separated safely; shorten the handles')
+    # Neighbours share an anchor, so their boxes always meet and are tested.
+    boxes = [(min(p[0] for p in h), min(p[1] for p in h), max(p[0] for p in h), max(p[1] for p in h))
+             for _, _, h in edges]
+    for i, j in _near_pairs(boxes, NEAR):
+        k, index, a = edges[i]
+        l, other, b = edges[j]
+        adjacent = k == l and (other == index+1 or index == 0 and other == len(rings[k])-1)
+        if not _separated(a, b, adjacent):
+            raise ValueError('compound cubic control hulls cross, touch or cannot be separated safely; shorten the handles')
     return handles
 
 
