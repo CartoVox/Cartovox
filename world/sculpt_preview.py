@@ -27,6 +27,7 @@ from .override import apply_elevation_nudges
 from .preview import render_fast_relief
 from .range_brush import validate_range_path
 from .sculpt_stroke import validate_stroke
+from .sea_basins import land_mask
 from .sphere import Grid
 
 
@@ -154,9 +155,15 @@ def _summary(grid: Grid, elevation: np.ndarray, delta: np.ndarray) -> Dict[str, 
     raised = delta > CHANGE_EPSILON_M
     lowered = delta < -CHANGE_EPSILON_M
     result = elevation + delta
-    # Match the rebuild's land = elevation > 0: the datum itself is water.
-    sea_to_land = (elevation <= 0.0) & (result > 0.0)
-    land_to_sea = (elevation > 0.0) & (result <= 0.0)
+    # Match the rebuild's land (world/sea_basins.land_mask): the datum itself
+    # is water, and a hollow the sea cannot reach is a lake on the land.
+    # Only an edit that moves something across the datum can change it.
+    if np.any((elevation > 0.0) != (result > 0.0)):
+        before, after = land_mask(grid, elevation), land_mask(grid, result)
+    else:
+        before = after = elevation > 0.0
+    sea_to_land = ~before & after
+    land_to_sea = before & ~after
     changed = delta[affected]
     return {
         "affected_cells": int(np.count_nonzero(affected)),
@@ -230,7 +237,7 @@ def _terrain_preview_data_url(grid: Grid, elevation: np.ndarray,
         preview_grid = Grid(width, height, grid.radius_km)
 
     image = render_fast_relief(
-        preview_grid, preview_elevation, preview_elevation > 0.0)
+        preview_grid, preview_elevation, land_mask(preview_grid, preview_elevation))
     return _png_data_url(_present_image(image, projection))
 
 

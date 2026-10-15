@@ -36,6 +36,7 @@ import numpy as np
 
 from .route_kinds import (RAIL_INK, RAIL_KIND_LABELS, RAIL_KINDS, RAIL_SYMBOL, ROAD_KIND_LABELS,
                           ROAD_KINDS, VECTOR_STYLE, rail_kind)
+from .sea_basins import land_heights
 from .presentation import (BUTTERFLY_IDS, PROJECTIONS, forward_fraction,
                            load_presentation, normalise_projection, sheet_aspect)
 
@@ -774,7 +775,7 @@ class _Builder:
         from .biomes import BIOME_COLORS, BIOME_NAMES
         layer = Layer(self.ids("Biomes"), "Biomes")
         biome = np.asarray(self.source.biome_id, dtype=np.int64)
-        land = (self.source.elevation > 0.0) & ~np.asarray(self.source.lake, dtype=bool)
+        land = (land_heights(self.source) > 0.0) & ~np.asarray(self.source.lake, dtype=bool)
         present = np.unique(biome[land])
         counts = {int(value): int(((biome == value) & land).sum()) for value in present}
         for value in sorted(counts, key=lambda key: -counts[key]):
@@ -825,7 +826,7 @@ class _Builder:
         # centres, so a fill meets its border instead of stepping round it.
         layer = Layer(self.ids("Realm-fills"), "Realm fills")
         realm = np.asarray(self.source.realm)
-        land = self.source.elevation > 0.0
+        land = land_heights(self.source) > 0.0
         for row in self.realm_rows():
             key = str(row.get("key") or "")
             if not key[1:].isdigit():
@@ -1045,7 +1046,7 @@ class _Builder:
         return cache[name]
 
     def dry_land(self) -> np.ndarray:
-        return (self.source.elevation > 0.0) & ~np.asarray(self.source.lake, dtype=bool)
+        return (land_heights(self.source) > 0.0) & ~np.asarray(self.source.lake, dtype=bool)
 
     def legend(self, layer: Layer, entries: Sequence[Tuple[str, str, str]]) -> None:
         """A key for this layer under the map: (kind, colour, text) per row."""
@@ -1142,7 +1143,7 @@ class _Builder:
         grid = Grid(self.shape[1], self.shape[0], self.source.radius_km)
         saved_land = self.saved("land")
         land = (np.asarray(saved_land, dtype=bool) if saved_land is not None
-                else self.source.elevation > 0.0)
+                else land_heights(self.source) > 0.0)
         blocked = np.asarray(self.source.lake, dtype=bool) | np.asarray(self.source.salt_pan, dtype=bool)
         channels = Layer(self.ids("Delta-channels"), "Delta channels")
         names = Layer(self.ids("Delta-names"), "Delta names")
@@ -1539,7 +1540,7 @@ class _Builder:
         realm = np.asarray(self.source.realm)
         step = max(1, -(-realm.shape[1] // 720))
         grid = realm[::step, ::step]
-        land = (self.source.elevation > 0.0)[::step, ::step]
+        land = (land_heights(self.source) > 0.0)[::step, ::step]
         rows = []
         for row in realm_rows:
             key = str(row.get("key") or "")

@@ -213,7 +213,9 @@ def _draw(source, view: str, bounds: dict, options: dict):
         categorical = lambda a: _sample_points(a, sx, sy, nearest=True)
         mask = lambda a: continuous(a.astype(np.float32)) >= .5
     z = continuous(source.elevation)
-    land = z > 0
+    from .sea_basins import land_heights
+    coast = land_heights(source)
+    land = (z if coast is source.elevation else continuous(coast)) > 0
     # A small Grid with the tile's actual latitude and physical pixel size.
     # Its artificial wrap edges are entirely outside the overdraw halo.
     grid = Grid(size[0], size[1], source.radius_km)

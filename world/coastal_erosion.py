@@ -49,6 +49,7 @@ from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 
+from .sea_basins import land_mask
 from .sphere import Noise3D
 
 #: The setting's range.
@@ -238,7 +239,7 @@ def exposure(grid, land: np.ndarray, shore: np.ndarray, waves) -> np.ndarray:
 
 def resistance(cfg, grid, elev: np.ndarray, tec) -> np.ndarray:
     """0 (soft sediment) .. 1 (hard rock) for every cell, from what tectonics knows."""
-    land = elev > 0.0
+    land = land_mask(grid, elev)
     # Ground already standing high within a cell or two of the shore.
     high = np.where(land, elev, 0.0)
     near = np.maximum(high, _neighbour_max(high, land))
@@ -299,7 +300,8 @@ def erode(cfg, grid, elev: np.ndarray, tec, held: Optional[np.ndarray] = None
     """``elev`` worn by the waves at the configured strength, and what changed."""
     strength = setting(cfg)
     out = np.array(elev, dtype=np.float64, copy=True)
-    land0 = out > 0.0
+    # Waves come from the sea: an enclosed lake's shore is not worn here.
+    land0 = land_mask(grid, out)
     waves = wave_climate(grid, cfg)
     rock = resistance(cfg, grid, out, tec)
     soft = 1.0 - rock
@@ -430,5 +432,5 @@ def apply_coastal_erosion(cfg, grid, elev: np.ndarray, tec, terrain_protection=N
     report["seconds"] = round(time.perf_counter() - started, 2)
     if tec is not None:
         tec.elevation = worn
-        tec.land = worn > 0.0
+        tec.land = land_mask(grid, worn)
     return worn, report

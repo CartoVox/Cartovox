@@ -55,6 +55,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from .paths import data_root
+from .sea_basins import land_heights, land_signed_elevation
 from . import cartography, map_illustration, map_objects, map_scene, map_lettering, map_lighting
 from . import map_painting, map_reference, oblique, scene_height
 
@@ -375,7 +376,8 @@ RESAMPLING_RULES: Dict[str, str] = {
     "realm": "nearest — categorical",
     "lake": "interpolated then thresholded — two classes, so no class is invented",
     "salt_pan": "interpolated then thresholded — two classes",
-    "land": "recomputed as elevation > 0, exactly as the simulation defines it",
+    "land": "recomputed as elevation > 0, signed by the saved land mask so a "
+            "lake's hollow below the datum stays land",
 }
 
 
@@ -504,6 +506,10 @@ class Source:
 
             self.elevation = np.asarray(data["elevation"], dtype=np.float32)
             shape = self.elevation.shape
+            # What a coast is drawn from: the heights, signed by the saved
+            # land, so a lake's hollow below the datum is not drawn as sea.
+            self.land_elevation = land_signed_elevation(
+                self.elevation, field("land"))
             self.drainage = field("drainage_km2")
             self.is_river = field("is_river")
             self.flow_receiver = field("flow_receiver_a")
@@ -687,7 +693,7 @@ def availability(source: Source, width: int = 4096, label_scale: float = 1, font
         report["rivers"].update(
             available=False, reason="this world has no saved hydrology")
 
-    realms = np.unique(np.asarray(source.realm)[source.elevation > 0.0])
+    realms = np.unique(np.asarray(source.realm)[land_heights(source) > 0.0])
     realm_count = int((realms >= 0).sum())
     report["realms"].update(available=realm_count > 0,
         reason="" if realm_count else "no realm territories were saved",
@@ -1062,7 +1068,9 @@ class _Window:
                     wy0 + (self.origin[1] + self.size[1]) * sy)
 
         self.elevation = sample_continuous(source.elevation, self.box, self.size)
-        self.land = self.elevation > 0.0
+        coast = land_heights(source)
+        self.land = (self.elevation if coast is source.elevation else
+                     sample_continuous(coast, self.box, self.size)) > 0.0
         self.lake = sample_mask(source.lake, self.box, self.size)
         self.salt_pan = sample_mask(source.salt_pan, self.box, self.size)
         self._biome = None
@@ -1487,7 +1495,7 @@ def border_polylines(source: "Source", cache: Dict[str, Any]) -> List[np.ndarray
         from .render import _chaikin
 
         realm = np.asarray(source.realm, dtype=np.int64)
-        land = source.elevation > 0.0
+        land = land_heights(source) > 0.0
         # A realm's outline runs partly along its coast, and a coast is not a
         # border — drawing it there claims a frontier between a country and
         # the sea. Only the stretches with land and a different realm on the
@@ -1574,7 +1582,7 @@ def trace_channels(source: Source) -> List[Dict[str, Any]]:
     if receiver is None:
         return []
     rows, columns = source.elevation.shape
-    land = source.elevation > 0.0
+    land = land_heights(source) > 0.0
     # A river cell inside a lake is the lake's own routing, not a channel. The
     # relief renderer excludes them for the same reason: inking a stream across
     # open water draws a river on top of the body it flows into.

@@ -1042,7 +1042,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     if nudges:
         step(f"applying {len(nudges)} terrain sculpt edits...", phase="sculpt")
         elev = apply_elevation_nudges(grid, elev, nudges, terrain_protection=terrain_protection)
-        land = elev > 0.0
+        from .sea_basins import land_mask
+        land = land_mask(grid, elev)
 
     # Ground the author asked for as supplied: what the import gave, with
     # their own sculpting on top, is held against glacial and river wear the

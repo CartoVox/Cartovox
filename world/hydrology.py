@@ -237,7 +237,10 @@ def erosion_increment(grid, elevation, land, drainage_km2, max_slope, cfg, *,
         FLOODPLAIN_DEPOSITION_M, 0.0)
 
     out = z - incision + diff + deposition
-    out = np.maximum(out, np.where(land, 1.0, out))
+    # Land stays above the datum, except a hollow already below it: that is
+    # land only because the sea cannot reach it (world/sea_basins.py), and
+    # lifting it would fill in the lake it holds.
+    out = np.maximum(out, np.where(land & (z > 0.0), 1.0, out))
     return {"elevation": out, "incision": incision, "diffusion": diff,
             "deposition": deposition}
 

@@ -18,6 +18,10 @@ from .orbit import (AU_KM, EARTH_GRAVITY_MS2, EARTH_RADIUS_KM,
                     fixed_orbital_state)
 from .sphere import jump_flood_distance, smoothstep
 
+#: Share of the equilibrium range times a closed basin's angular span that
+#: its shores rise and fall (see `Tides._closed_basin_ranges`).
+CLOSED_BASIN_SHARE = 0.5
+
 
 def semidiurnal_period_hours(day_length_hours: float,
                              moon_orbital_period_days: float,
@@ -107,6 +111,37 @@ class Tides:
             self._moon_mass(),
             self.cfg)
 
+    def _closed_basin_ranges(self, basins, equilibrium):
+        """Each enclosed inland sea's own tide, indexed by basin label.
+
+        Water cut off from the ocean cannot be filled and emptied by it; it
+        only tilts under the tide-raising force, rising at one shore as it
+        falls at the other. Across a basin spanning an angle ``L / R`` of the
+        planet the equilibrium surface differs by about the equilibrium
+        range times that angle, and a basin seldom lies along the tide's own
+        direction, so half of it is kept -- a few centimetres in a Black Sea,
+        as there. No shelf or funnel amplifies it: those are the ocean wave
+        shoaling into a coast, and no ocean wave arrives. Label 0, the world
+        ocean, is not a closed basin and reads 0 here.
+        """
+        from .analysis import span_km
+        count = int(basins.max()) + 1 if basins.size else 0
+        ranges = np.zeros(max(count, 1), dtype=np.float64)
+        records = []
+        radius = max(float(self.g.radius_km), 1e-9)
+        area = self.g.cell_area_km2
+        for label in range(1, count):
+            cells = np.argwhere(basins == label)
+            span = span_km(self.g, cells)
+            ranges[label] = equilibrium * min(
+                1.0, CLOSED_BASIN_SHARE * span / radius)
+            records.append({
+                "area_km2": float(area[cells[:, 0], cells[:, 1]].sum()),
+                "span_km": float(span),
+                "range_m": float(ranges[label]),
+            })
+        return ranges, records
+
     def run(self):
         g, cfg = self.g, self.cfg
         lunar_range, stellar_range = self._equilibrium_components()
@@ -126,11 +161,19 @@ class Tides:
         shoreline = coast_land | coast_ocean
         distance, _ = jump_flood_distance(g, shoreline)
 
+        # Only water the world ocean reaches rides the ocean's tide. An
+        # enclosed inland sea has a small tide of its own (see
+        # `_closed_basin_ranges`), and water too small to be a sea is a lake
+        # with none. See world/sea_basins.py.
+        from .sea_basins import sea_basins
+        basins, _ = sea_basins(g, self.ocean)
+        open_ocean = self.ocean & (basins == 0)
+
         # Broad shelves give the wave time to shoal; locally enclosed water is
         # a proxy for bays and tapering channels. Both fields are smooth at
         # hundreds of kilometres because the history grid cannot resolve a
         # harbour-scale fluid mesh honestly.
-        shallow_ocean = self.ocean * smoothstep(-1800.0, -30.0, self.elev)
+        shallow_ocean = open_ocean * smoothstep(-1800.0, -30.0, self.elev)
         shelf = g.smooth_km(shallow_ocean.astype(float), 360.0)
         local_land = g.smooth_km(self.land.astype(float), 520.0)
         # High amplification belongs to genuinely enclosed/tapering shores,
@@ -146,8 +189,19 @@ class Tides:
         amplification *= max(float(getattr(cfg, "tidal_amplification", 1.0)), 0.0)
 
         max_range = max(float(getattr(cfg, "max_tidal_range_m", 18.0)), 0.0)
+        tidal_range = equilibrium * amplification
+        closed_basins = []
+        if not np.array_equal(open_ocean, self.ocean):
+            # Every cell takes the tide of the water nearest it: the ocean's,
+            # an inland sea's own, or a lake's none.
+            closed, closed_basins = self._closed_basin_ranges(
+                basins, equilibrium)
+            _, nearest = jump_flood_distance(g, self.ocean, labels=basins)
+            own = np.where(nearest > 0, closed[np.maximum(nearest, 0)], 0.0)
+            tidal_range = np.where(nearest == 0, tidal_range,
+                                   own * latitude_response)
         self.tidal_range_m = np.clip(
-            equilibrium * amplification, 0.0, max_range).astype(np.float32)
+            tidal_range, 0.0, max_range).astype(np.float32)
         self.coastal_range_m = np.where(
             distance <= 320.0, self.tidal_range_m, 0.0).astype(np.float32)
 
@@ -222,5 +276,7 @@ class Tides:
             "macrotidal_coast_share": macro_share,
             "intertidal_area_km2": float(np.sum(
                 g.cell_area_km2 * self.intertidal_fraction)),
+            # Enclosed seas the ocean's tide cannot reach, each with its own.
+            "inland_seas": closed_basins,
         }
         return self

@@ -244,8 +244,9 @@ def measure_water_bodies(grid, land, d_shore=None, closing_km=760.0):
     # wide it is, so it is found separately rather than by the closing radius.
     _, basins = label_components(grid, sea, min_area_km2=0.0)
     inland = np.zeros_like(sea)
+    from world.sea_basins import INLAND_SEA_MIN_AREA_KM2
     for b in basins[1:]:                      # [0] is the world ocean
-        if b["area_km2"] >= 90000.0:
+        if b["area_km2"] >= INLAND_SEA_MIN_AREA_KM2:
             cells = b["cells"]
             inland[cells[:, 0], cells[:, 1]] = True
 

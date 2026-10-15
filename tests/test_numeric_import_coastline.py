@@ -11,6 +11,7 @@ from studio_routes.jobs import _terrain_upload
 from world.config import CONFIG
 from world import import_workshop as iw
 from world.reference_worlds import reviewed_numeric_coast
+from world.sea_basins import lakes_are_land
 from world.sphere import Grid
 from world.terrain_import import import_heightfield, _resize_float
 
@@ -74,7 +75,10 @@ def test_confirmed_numeric_upload_build_and_archived_rebuild_keep_reviewed_coast
         np.testing.assert_array_equal(placed, expected)
     imported = build_prepared(tmp_path / 'first', prepared, complete=complete)
     expected = nearest(expected, 128, 64)
-    np.testing.assert_array_equal(imported.land, expected)
+    # Water the sea does not reach is a lake on the land (world/sea_basins);
+    # the author's own mask is kept as they confirmed it.
+    np.testing.assert_array_equal(
+        imported.land, lakes_are_land(Grid(128, 64, CONFIG.radius_km), expected))
     np.testing.assert_array_equal(imported.authored_land, expected)
     assert np.all(imported.elevation[expected] > 0)
     assert np.all(imported.elevation[~expected] < 0)

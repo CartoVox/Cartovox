@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Mapping, Sequence, Tuple
 import numpy as np
 
 from world.geosite_candidates import _pick, _record, _thin
+from world.sea_basins import INLAND_SEA_MIN_AREA_KM2
 from world.geosite_ground import (
     _Ground,
     _component_cells,
@@ -30,7 +31,7 @@ def coastal_landforms(g: _Ground, seed: int, atolls: Sequence[Mapping[str, Any]]
     of the shore, the depth of the water and the ground behind it.
 
     Only the sea counts: water in a basin smaller than an inland sea (the
-    worldbook's 90,000 km2) is a lake whatever its level. A shore broken into
+    90,000 km2 of world/sea_basins.py) is a lake whatever its level. A shore broken into
     a scatter of specks -- a fringe of one-cell islands -- is left alone: at
     the grid's scale that is noise, and a named lagoon in it would be too.
     """
@@ -39,7 +40,7 @@ def coastal_landforms(g: _Ground, seed: int, atolls: Sequence[Mapping[str, Any]]
     water_labels, water_n = _components(g.sea)
     ocean = np.zeros(g.shape, dtype=bool)
     for cells in _component_cells(water_labels, water_n):
-        if float(g.area[cells[:, 0], cells[:, 1]].sum()) >= 90000.0:
+        if float(g.area[cells[:, 0], cells[:, 1]].sum()) >= INLAND_SEA_MIN_AREA_KM2:
             ocean[cells[:, 0], cells[:, 1]] = True
     if not ocean.any():
         return out

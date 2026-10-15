@@ -1268,7 +1268,8 @@ def render_clouds(window, cache: Dict[str, Any]) -> np.ndarray:
 
 def availability(source, report: Dict[str, Dict[str, Any]]) -> None:
     """Say, before rendering, which illustrated layers this world can carry."""
-    land = source.elevation > 0.0
+    from .sea_basins import land_heights
+    land = land_heights(source) > 0.0
     scratch: Dict[str, Any] = {}
     if not bool(np.any(land)) and float(np.max(source.ice)) < 0.2:
         report["paint"].update(available=False, reason="this world has no land or sea ice to paint")

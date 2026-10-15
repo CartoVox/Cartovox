@@ -868,6 +868,11 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             "sidecar": os.path.basename(sidecar_path(source)),
         }
 
+    # Water the sea does not reach is a lake on the land, painted or not: the
+    # hydrology settles it from its own water budget, and it has no ocean
+    # tide. Last, so the drainage above still reads it as open water.
+    from .sea_basins import lakes_are_land
+    land = lakes_are_land(grid, land)
     land_share = float(grid.cell_area_km2[land].sum() / grid.total_area_km2)
     if not land.any() or land.all():
         raise ValueError(

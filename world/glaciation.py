@@ -211,8 +211,14 @@ class Glaciation:
             deposition[self.terrain_protection.mask] = 0.0
         # Glaciation should reshape inherited land, not silently change the
         # requested land fraction or make new islands in this bounded pass.
-        modified = np.where(
-            L, np.maximum(elev - erosion + deposition, 1.0), elev)
+        # A hollow already below the datum is land only because the sea
+        # cannot reach it (world/sea_basins.py); lifting it to the floor
+        # would fill in the lake it holds, so it keeps its own depth.
+        reshaped = elev - erosion + deposition
+        modified = np.where(L, np.maximum(reshaped, 1.0), elev)
+        hollow = L & (elev <= 0.0)
+        if hollow.any():
+            modified = np.where(hollow, reshaped, modified)
 
         lake_potential = np.clip(
             self.intensity * (0.22 + 0.78 * self.ice_flux)

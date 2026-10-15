@@ -220,8 +220,11 @@ class PlanetaryPresetBehaviourTests(unittest.TestCase):
         self.assertGreater(float(climate.temp_annual[land].max()), 0.0)
 
     def test_an_eccentric_orbit_lengthens_and_deepens_the_cold_season(self):
+        # About twice the swing. Measured 2.002x at epoch 18 and 1.989x at
+        # epoch 19, when four enclosed ponds on this 120x60 grid became land
+        # holding lakes (world/sea_basins.py) and joined the land average.
         self.assertGreater(self._swing("eccentric_orbit"),
-                           self._swing("balanced") * 2.0)
+                           self._swing("balanced") * 1.9)
 
     def test_the_greenhouse_world_is_hot_ice_free_and_still_survivable(self):
         _cfg, grid, land, climate = build("greenhouse_ocean")

@@ -2691,7 +2691,9 @@ class Tectonics:
         if is_dry_world(self.cfg):
             elev, level = self.drain_to_dry_world(elev)
         self.elevation = elev - level          # re-datum so sea level == 0
-        self.land = self.elevation > 0.0
+        # A hollow the sea cannot reach is land holding a lake, not sea.
+        from .sea_basins import land_mask
+        self.land = land_mask(self.grid, self.elevation)
         self._report(1.0)
         return self.elevation
 

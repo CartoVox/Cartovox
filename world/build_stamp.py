@@ -71,7 +71,10 @@ from typing import Any, Dict, Mapping, Optional
 #:       region with people grows its own (two to six by default), a
 #:       continent with no founding hearth speaks its own tongue, and the
 #:       peoples' names there change on a rebuild that does not keep them.
-GENERATOR_EPOCH = 21
+#: 22 -- Delta V9: water the world ocean does not reach and smaller than an
+#:       inland sea is land holding a lake (world/sea_basins.py), so it has
+#:       no ocean tide; enclosed inland seas tide by their own span.
+GENERATOR_EPOCH = 22
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -142,6 +145,9 @@ GENERATOR_CHANGES = (
     (21, "Delta V9",
      "Drainage area follows the river channels and lakes, so catchments add "
      "up; towns, soils and names shift."),
+    (22, "Delta V9",
+     "Small enclosed waters become lakes without ocean tides, and inland seas "
+     "tide on their own; rebuilding may change nearby coasts."),
 )
 
 
