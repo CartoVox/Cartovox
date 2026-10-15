@@ -514,6 +514,14 @@ walls.
 
 - **Fixed: the arrow on Chronicle's "Event views" no longer sits on top of
   its words.**
+- **Living History feeds people from more than fields.** Coastal and lake
+  towns fish, grasslands keep herds, and forests and wetlands give wild
+  food, so a fishing or herding country weathers a failed harvest better:
+  famines, lean years and hunger deaths fall sharply, and the Chronicle says
+  when herds or nets carried a realm through. Peaceful, trading realms take
+  technology steps over the centuries that raise their yields, and the
+  history panel splits each year's food by source. Run a world's history
+  again to see it.
 ## Campaigns and the tabletop
 
 - **Bring regiments and fleets onto the campaign map.** In Tokens, expand
