@@ -472,12 +472,18 @@ def name_new_world(handle: Any, worlds_root: str, world_id: str,
         return None
     try:
         result = move_world(worlds_root, world_id, target,
-                            own_job=handle.world_id, rewrite_inputs=True,
+                            own_job=getattr(handle, "world_id", None), rewrite_inputs=True,
                             log=handle.log)
     except MoveRefused as refused:
         handle.log(f"[library] kept the folder {world_id}: {refused}")
         return None
     new_dir = os.path.join(worlds_root, result["world_id"])
-    handle.registry.world_moved(handle.world_id, result["world_id"], new_dir)
+    registry = getattr(handle, "registry", None)
+    if registry is not None and hasattr(registry, "world_moved"):
+        registry.world_moved(handle.world_id, result["world_id"], new_dir)
+    else:
+        checkpoint = getattr(handle, "checkpoint", None)
+        if checkpoint is not None:
+            checkpoint.world_dir = new_dir
     handle.log(f"[library] saved in the folder {result['world_id']}")
     return result["world_id"], new_dir

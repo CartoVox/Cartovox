@@ -578,6 +578,8 @@
         let percent = 0;
         let inFlight = false;
         let kind = options.kind || 'generation';
+        // Where the build's world went when its folder took its name; told once.
+        let movedTo = null;
         presentJob({ kind, status: 'running', world_id: worldId });
         const timers = { tick: null, poll: null };
 
@@ -666,9 +668,10 @@
             // (world/world_move.py); the job then reports the new id. What
             // this page keeps by the build's id (edits staged while it built,
             // the remembered job) moves with it before the world opens.
-            const reportedId = typeof data.world_id === 'string' && data.world_id
-              ? data.world_id : worldId;
-            if (reportedId !== worldId && data.status === 'completed') {
+            const reportedId = data.moved_from === worldId && typeof data.world_id === 'string'
+              && data.world_id ? data.world_id : worldId;
+            if (reportedId !== worldId && movedTo !== reportedId) {
+              movedTo = reportedId;
               win.AtlasWorldFolder?.moved?.(worldId, reportedId, { firstBuild: true });
             }
             showLivePreview(worldId, data.live_preview);
