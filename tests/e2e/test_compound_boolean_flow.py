@@ -80,10 +80,13 @@ def test_compound_hole_transform_cancel_reload_and_exports(atlas_page,tmp_path):
     open_section(page,'Titles and captions');reach(page,'#btn-render-add-caption').click()
     reach(page,page.get_by_label('Caption 1 path and fine tuning',exact=True)).click()
     reach(page,page.get_by_label('Caption 1 drawing path',exact=True)).select_option(final['id'])
-    page.get_by_label('Caption 1 use drawing path',exact=True).click()
-    assert 'cannot be flattened into a caption path' in page.locator('#render-recipe-status').inner_text()
-    refused=export('caption-refused.json')[1]['settings']['appearance']
-    assert refused['objects']==[final] and refused['page_labels'][0]['path']==[]
+    # A compound gives a caption one chosen boundary (its Active ring), never
+    # a flattened outline of every ring, and the drawing stays as it was.
+    page.get_by_label('Caption 1 use ring 1 boundary',exact=True).click()
+    assert 'copied Ring 1 boundary' in page.locator('#render-recipe-status').inner_text()
+    copied=export('caption-ring.json')[1]['settings']['appearance']
+    path=copied['page_labels'][0]['path']
+    assert copied['objects']==[final] and len(path)==len(final['rings'][0])+1 and path[0]==path[-1]
     # Remove the independent temporary caption before the final export.
     reach(page,page.get_by_label('Remove caption 1',exact=True)).click()
     page.locator('#text-input-submit').click()
