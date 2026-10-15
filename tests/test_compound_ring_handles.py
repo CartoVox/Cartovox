@@ -72,13 +72,15 @@ def test_invalid_loop_crossing_and_touching_handle_edits_refuse_atomically(point
     assert result['error'] and result['value']==before
 
 
-def test_zero_handle_link_policy_and_unimplemented_operations_have_explicit_contracts():
+def test_zero_handle_link_policy_and_straight_ring_edits_beside_curves_have_explicit_contracts():
     value=curved();value['ring_linked_handles']=[[],[True,False,False,False],[],[]]
     result=run(value,'api.setRingHandle(value,1,0,1,value.rings[1][0]);')
     assert not result['error']
     assert result['value']['ring_handles'][1][0][0]==value['ring_handles'][1][0][0]
+    # Straight rings beside a curved one split and lose anchors as straight rings.
     for code in ['api.splitRing(value,0,0);','api.removeRingAnchor(value,2,0);']:
-        result=run(value,code);assert 'straight' in result['error'] and result['value']==value
+        result=run(value,code);assert not result['error'] and result['value']['ring_handles']==value['ring_handles']
+        assert map_objects.clean_objects([result['value']])==validate_js([result['value']])['result']==[result['value']]
     result=run(value,'api.curveRing(value,1,true);')
     assert not result['error'] and 'ring_handles' not in result['value'] and 'ring_linked_handles' not in result['value']
 
@@ -156,7 +158,8 @@ def test_curved_fill_hit_caption_copy_svg_and_saved_pixel_reload(world,tmp_path)
         assert module_call('render-spatial.js','hits',authored,at['x'],at['y'],750)['result']==truth
     copied=module_call('render-lettering.js','copyPath',authored,{'object_symbols':map_objects.SYMBOLS},1)
     assert not copied.get('error') and len(copied['result'])>5
-    assert 'straight' in module_call('render-clips.js','geometryOf',authored,[],None,750,None)['error']
+    from test_compound_curved_edits import clip_geometry
+    assert all(len(r)>4 for r in clip_geometry(authored)['result']['rings'][1:2])
     assert before=={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in source.iterdir() if p.is_file()}
     if os.environ.get('ATLAS_COMPOUND_HANDLES_EVIDENCE'):
         import shutil

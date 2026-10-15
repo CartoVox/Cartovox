@@ -1568,12 +1568,14 @@
       node('btn-curve-smooth').disabled = !isDrawing || locked(item) || anchorPoints.length > 64;
       node('btn-curve-straight').disabled = !isDrawing || locked(item) || !activeDrawing.handles.length;
       const ringAnchors = value => (value.rings || []).reduce((n, ring) => n + ring.length, 0);
-      const ringSplitFull = compound && (anchorPoints.length >= 256 || ringAnchors(item) >= 1024 || objects().reduce((n, value) => n + ringAnchors(value), 0) >= 8192);
-      node('btn-curve-split').disabled = !isDrawing || locked(item) || curvedCompound || (compound ? ringSplitFull : item.points.length >= (item.handles.length ? 64 : 256))
+      // A curved ring holds at most 64 anchors, and a polygon 256 curved ones.
+      const curvedFull = curvedCompound && activeDrawing.handles.length && (anchorPoints.length >= 64 || item.ring_handles.reduce((n, h) => n + h.length, 0) >= 256);
+      const ringSplitFull = compound && (anchorPoints.length >= 256 || ringAnchors(item) >= 1024 || objects().reduce((n, value) => n + ringAnchors(value), 0) >= 8192 || curvedFull);
+      node('btn-curve-split').disabled = !isDrawing || locked(item) || (compound ? ringSplitFull : item.points.length >= (item.handles.length ? 64 : 256))
         || (item.kind === 'path' && activeVertex === item.points.length - 1);
-      node('btn-curve-remove').disabled = !isDrawing || locked(item) || curvedCompound || anchorPoints.length <= (item.kind === 'polygon' ? 3 : 2);
+      node('btn-curve-remove').disabled = !isDrawing || locked(item) || anchorPoints.length <= (item.kind === 'polygon' ? 3 : 2);
       node('render-curve-status').textContent = item?.rings?.length
-        ? `Compound polygon · ${item.rings.length} rings · Ring ${activeRing + 1}: ${activeDrawing.handles.length ? 'bounded Bézier handles' : 'straight anchors'}. Smooth applies to the active ring. Curves preserve holes and islands; make all rings straight before Split, Remove, Boolean or clipping.${ringSplitFull ? ' Split limit reached (256 per ring, 1024 per polygon, 8192 per composition).' : ''}` : isDrawing
+        ? `Compound polygon · ${item.rings.length} rings · Ring ${activeRing + 1}: ${activeDrawing.handles.length ? 'bounded Bézier handles' : 'straight anchors'}. Smooth applies to the active ring. Curves preserve holes and islands; Split and Remove keep them curved, while Boolean and clipping copies trace them as straight edges.${ringSplitFull ? ` Split limit reached (${curvedFull ? '64 per curved ring, 256 curved anchors per polygon' : '256 per ring, 1024 per polygon, 8192 per composition'}).` : ''}` : isDrawing
         ? `${item.points.length} anchors · ${item.handles.length ? 'Bézier curve' : 'Straight segments'}`
         : 'Select a drawn path or polygon.';
       selectionChanged?.();
@@ -3901,7 +3903,7 @@
             try {
               if (action === 'split' && objects().reduce((n, value) => n + (value.rings || []).reduce((n, ring) => n + ring.length, 0), 0) >= 8192)
                 throw Error('Composition compound polygons are limited to 8192 anchors.');
-              const edited = clone(item), ring = activeRing, anchor = activeVertex;
+              const edited = clone(item), ring = activeRing, anchor = activeVertex, curvedRing = !!item.ring_handles?.[ring]?.length;
               if(action==='smooth'||action==='straight')curves.curveRing(edited,ring,action==='straight');
               else if (action === 'split') curves.splitRing(edited, ring, anchor);
               else curves.removeRingAnchor(edited, ring, anchor);
@@ -3910,8 +3912,8 @@
                 node('render-object-mode').value = 'vertices'; fields(); draw();
                 node('render-curve-status').textContent = action === 'smooth' || action === 'straight'
                   ? `Ring ${ring + 1} ${action==='smooth'?'bounded cubic handles enabled':'made straight'}. Undo restores the ring.` : action === 'split'
-                  ? `Ring ${ring + 1} segment after anchor ${anchor + 1} split at its straight midpoint. Undo restores the ring.`
-                  : `Ring ${ring + 1} anchor ${anchor + 1} removed. Undo restores the ring.`;
+                  ? `Ring ${ring + 1} segment after anchor ${anchor + 1} split at its ${curvedRing ? 'curve midpoint; both halves keep the curve' : 'straight midpoint'}. Undo restores the ring.`
+                  : `Ring ${ring + 1} anchor ${anchor + 1} removed${curvedRing ? '; one fitted curve now joins its neighbours' : ''}. Undo restores the ring.`;
               }
             } catch (error) { node('render-curve-status').textContent = error.message; }
             return;
@@ -3941,9 +3943,10 @@
             const remaining=objects().filter(item=>!ids.has(item.id));remaining.splice(at,0,...result);studio.appearance.objects=remaining;
             selection.clear();result.forEach(item=>selection.add(item.id));selected=result[0]?.id||'';
           },'Boolean '+operation)){
+            const traced=values.some(item=>item.handles?.length||item.ring_handles?.some(h=>h.length))?' Curves were traced as short straight edges, so the result is straight-edged.':'';
             fields();draw();node('render-curve-status').textContent=result.some(item=>item.rings?.length)
-              ? `${operation}: one compound polygon with ${result[0].rings.length} rings; holes stay transparent. Undo restores the originals.`
-              : `${operation}: ${result.length} polygon part(s). Undo restores the originals.`;
+              ? `${operation}: one compound polygon with ${result[0].rings.length} rings; holes stay transparent.${traced} Undo restores the originals.`
+              : `${operation}: ${result.length} polygon part(s).${traced} Undo restores the originals.`;
           }
         }catch(error){node('render-curve-status').textContent=error.message;}
       });

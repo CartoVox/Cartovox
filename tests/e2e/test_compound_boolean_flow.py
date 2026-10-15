@@ -72,7 +72,7 @@ def test_compound_hole_transform_cancel_reload_and_exports(atlas_page,tmp_path):
     assert page.locator('#btn-curve-split').is_enabled()
     status=page.locator('#render-curve-status').inner_text()
     assert 'Ring 1: straight anchors.' in status and 'Curves preserve holes and islands' in status
-    assert 'make all rings straight before Split, Remove, Boolean or clipping' in status
+    assert 'Split and Remove keep them curved, while Boolean and clipping copies trace them as straight edges' in status
     reach(page,'#btn-clip-save').click()
     assert 'saved from' in page.locator('#render-clip-status').inner_text()
     after_clip=export('clip-refused.json')[1]['settings']['appearance']

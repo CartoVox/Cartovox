@@ -62,11 +62,12 @@
     return points;
   }
   function geometryOf(item,symbolPaths,toSheet,height,sample=null){
-    if(item?.ring_handles?.some(h=>h.length))throw Error('Make compound rings straight before copying a clipping outline.');
     if(!item?.rings?.length)return {points:outlineOf(item,symbolPaths,toSheet,height,sample)};
-    // Validate the source before transforming; never truncate or flatten rings.
+    // Validate the source before transforming; never truncate rings. Curved
+    // rings are traced as straight edges within a quarter of a sheet unit.
     const local=curves.validateRings(item.rings,item.kind,item.points||[],item.handles||[]);
-    const rings=local.map(r=>r.map(p=>{const at=toSheet(item,p,height);return [at.x/10,at.y*100/height];}));
+    const handles=curves.validateRingHandles(item.ring_handles||[],local);
+    const rings=curves.flattenRings(local,handles,p=>{const at=toSheet(item,p,height);return [at.x,at.y];}).map(r=>r.map(([x,y])=>[x/10,y*100/height]));
     return {rings:validateRings(rings)};
   }
   const svgPoints=(mask,height)=>mask.points.map(([x,y])=>`${x*10},${y*height/100}`).join(' ');
@@ -109,7 +110,7 @@
         const geometry=ctx.geometry(item),id=ctx.uuid(),name=node('render-clip-name').value.trim()||`Mask ${masks().length+1}`;
         if(ctx.change(()=>{ctx.appearance().clip_masks=[...masks(),{id,name,...geometry}];},'save clipping mask')){
           chosen=id;node('render-clip-name').value='';sync();
-          status(`${name} saved from ${item.name}. Clip objects or a group to it; the shape itself is unchanged and can be deleted.`);
+          status(`${name} saved from ${item.name}.${item.ring_handles?.some(h=>h.length)?' Its curves were traced as short straight edges, so the mask is straight-edged.':''} Clip objects or a group to it; the shape itself is unchanged and can be deleted.`);
         }
       }catch(error){status(error.message);}
     }

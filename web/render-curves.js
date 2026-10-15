@@ -195,12 +195,92 @@
     });
     editRing(item,ring,index,r=>{r[index]=point;});
   }
-  function splitRing(item,ring,index){if(item.ring_handles?.some(h=>h.length))throw Error('Make all rings straight before Split or Remove.');editRing(item,ring,index,r=>{r.splice(index+1,0,mix(r[index],r[(index+1)%r.length]));});}
-  function removeRingAnchor(item,ring,index){editRing(item,ring,index,r=>{
-    if(item.ring_handles?.some(h=>h.length))throw Error('Make all rings straight before Split or Remove.');
-    if(r.length<=3)throw Error('Keep at least three anchors in every compound ring.');
-    r.splice(index,1);
-  });}
+  // A curved segment is split at t=1/2 by de Casteljau, halving as
+  // world/map_curves.flatten does, so both halves trace the curve exactly.
+  function splitRing(item,ring,index){
+    const insert=(r,j)=>r.splice(index+1,0,mix(r[index],r[j]));
+    if(!item.ring_handles?.some(h=>h.length))return editRing(item,ring,index,r=>insert(r,(index+1)%r.length));
+    editRingGeometry(item,ring,index,(_,view)=>{
+      const r=view.points,h=view.handles,j=(index+1)%r.length;
+      if(!h.length)return insert(r,j);
+      const half=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+      const pa=half(r[index],h[index][1]),ab=half(h[index][1],h[j][0]),bq=half(h[j][0],r[j]),left=half(pa,ab),right=half(ab,bq);
+      h[index][1]=pa;h[j][0]=bq;r.splice(index+1,0,half(left,right));h.splice(index+1,0,[left,right]);
+      if(view.linked_handles.length)view.linked_handles.splice(index+1,0,false);
+    });
+  }
+  // One cubic for two that meet at an anchor: the outer anchors and their
+  // tangent directions stay, and the two handle lengths are a least-squares
+  // fit to samples of both curves (Schneider's fit). Each curve's samples get
+  // the share of the parameter its join ratio gives, so two halves made by a
+  // de Casteljau split are joined back into the curve they came from.
+  function mergeCubics(a,b){
+    const distance=(u,v)=>Math.hypot(v[0]-u[0],v[1]-u[1]),p=a[0],q=b[3],chord=distance(p,q);
+    const polygon=c=>distance(c[0],c[1])+distance(c[1],c[2])+distance(c[2],c[3]);
+    const inner=distance(a[2],a[3])+distance(b[0],b[1]),share=inner>0?distance(a[2],a[3])/inner:polygon(a)/(polygon(a)+polygon(b));
+    const direction=(from,points)=>{for(const c of points){const d=distance(from,c);if(d>0)return [(c[0]-from[0])/d,(c[1]-from[1])/d];}return [0,0];};
+    const t1=direction(p,[a[1],a[2],a[3]]),t2=direction(q,[b[2],b[1],b[0]]);
+    const at=(c,u)=>{const v=1-u;return [0,1].map(k=>v*v*v*c[0][k]+3*v*v*u*c[1][k]+3*v*u*u*c[2][k]+u*u*u*c[3][k]);};
+    const samples=[];for(let k=1;k<8;k++)samples.push([at(a,k/8),share*k/8],[at(b,k/8),share+(1-share)*k/8]);samples.push([a[3],share]);
+    let c11=0,c12=0,c22=0,x1=0,x2=0;
+    for(const [d,s] of samples){
+      const v=1-s,b0=v*v*v,b1=3*v*v*s,b2=3*v*s*s,b3=s*s*s,u1=t1.map(x=>x*b1),u2=t2.map(x=>x*b2);
+      const rest=[0,1].map(k=>d[k]-p[k]*(b0+b1)-q[k]*(b2+b3)),dot=(x,y)=>x[0]*y[0]+x[1]*y[1];
+      c11+=dot(u1,u1);c12+=dot(u1,u2);c22+=dot(u2,u2);x1+=dot(u1,rest);x2+=dot(u2,rest);
+    }
+    const det=c11*c22-c12*c12;
+    let alpha=Math.abs(det)>1e-12*c11*c22?[(x1*c22-x2*c12)/det,(c11*x2-c12*x1)/det]:[NaN,NaN];
+    // A fit that turns a handle round falls back to the join's own lengths.
+    if(!(alpha[0]>1e-6*chord&&alpha[1]>1e-6*chord))alpha=[distance(p,a[1])/share,distance(q,b[2])/(1-share)];
+    if(!(alpha[0]>0&&alpha[1]>0)||!alpha.every(Number.isFinite))alpha=[chord/3,chord/3];
+    // Shorten, along its tangent, a handle that would leave the local frame.
+    return [[p,t1,alpha[0]],[q,t2,alpha[1]]].map(([o,t,length])=>{
+      for(let k=0;k<2;k++)if(t[k])length=Math.min(length,((t[k]>0?1:-1)-o[k])/t[k]);
+      return [o[0]+t[0]*length,o[1]+t[1]*length];
+    });
+  }
+  function removeRingAnchor(item,ring,index){
+    if(!item.ring_handles?.some(h=>h.length))return editRing(item,ring,index,r=>{
+      if(r.length<=3)throw Error('Keep at least three anchors in every compound ring.');
+      r.splice(index,1);
+    });
+    editRingGeometry(item,ring,index,(_,view)=>{
+      const r=view.points,h=view.handles,n=r.length,i=(index+n-1)%n,j=(index+1)%n;
+      if(n<=3)throw Error('Keep at least three anchors in every compound ring.');
+      if(h.length)[h[i][1],h[j][0]]=mergeCubics([r[i],h[i][1],h[index][0],r[index]],[r[index],h[index][1],h[j][0],r[j]]);
+      r.splice(index,1);if(h.length)h.splice(index,1);
+      if(view.linked_handles.length)view.linked_handles.splice(index,1);
+    });
+  }
+  // Polyline within `tolerance` of a cubic drawing: each piece is halved by
+  // de Casteljau until both its handles lie within tolerance of its chord,
+  // where the convex hull keeps the curve too (depth 12 at most). Throws
+  // once the polyline would pass `limit` points.
+  function flatten(points,handles,closed=false,tolerance=.25,limit=Infinity){
+    const result=[[...points[0]]],half=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+    const off=(v,p,q)=>{const d=[q[0]-p[0],q[1]-p[1]],l=d[0]*d[0]+d[1]*d[1],t=l>0?Math.max(0,Math.min(1,((v[0]-p[0])*d[0]+(v[1]-p[1])*d[1])/l)):0;return Math.hypot(v[0]-p[0]-d[0]*t,v[1]-p[1]-d[1]*t);};
+    const visit=(c,depth)=>{
+      if(depth>=12||Math.max(off(c[1],c[0],c[3]),off(c[2],c[0],c[3]))<=tolerance){
+        if(result.push([...c[3]])>limit)throw RangeError('flatten limit');return;
+      }
+      const a=[half(c[0],c[1]),half(c[1],c[2]),half(c[2],c[3])],b=[half(a[0],a[1]),half(a[1],a[2])],m=half(b[0],b[1]);
+      visit([c[0],a[0],b[0],m],depth+1);visit([m,b[1],a[2],c[3]],depth+1);
+    };
+    for(const s of segments({kind:closed?'polygon':'path',points,handles}))visit(s,0);
+    return result;
+  }
+  // Compound rings on the sheet, curves traced within a quarter of a sheet
+  // unit (a quarter pixel on a 1000-pixel sheet) for the straight-edged
+  // Boolean and clipping code. `at` maps a local point to the sheet.
+  const FLATTEN_TOLERANCE=.25;
+  function flattenRings(rings,handles,at){
+    return rings.map((r,i)=>{
+      const points=r.map(at);
+      if(!handles?.[i]?.length)return points;
+      try{return flatten(points,handles[i].map(pair=>pair.map(at)),true,FLATTEN_TOLERANCE,257).slice(0,-1);}
+      catch(error){if(error instanceof RangeError)throw Error(`Tracing ring ${i+1}'s curves as straight edges needs more than 256 points. Remove some of its anchors or make it straight first.`);throw error;}
+    });
+  }
   function validateLinks(value, handles, points){
     if(!Array.isArray(value)||value.some(flag=>typeof flag!=='boolean')
       ||(value.length&&(!handles.length||value.length!==points.length)))throw Error('Linked tangents need one true/false flag per curved anchor.');
@@ -328,15 +408,15 @@
     if(!Number.isFinite(height)||height<=0)throw Error('Invalid sheet height.');
     const transforms=typeof module!=='undefined'&&module.exports?require('./render-transforms.js'):globalThis.AtlasRenderTransforms;
     for(const item of items){
-      if(item.ring_handles?.some(h=>h.length))throw Error('Make compound rings straight before Boolean operations.');
       if(item.origin)throw Error('Convert terrain-linked polygons to ordinary author drawings before combining them.');
       if(item.kind!=='polygon'||(!item.points?.length&&!item.rings?.length))throw Error('Select two freeform polygon drawings.');
       if(item.masks?.length||item.texture||item.asset||item.clip||item.blend!=='normal')throw Error('Use ordinary polygons without textures, masks, clips or blend effects.');
       if(item.layer!==items[0].layer||JSON.stringify(item.group_path)!==JSON.stringify(items[0].group_path)||item.group!==items[0].group)throw Error('Choose polygons on the same layer and in the same group.');
       validate(item.handles||[],item.kind,item.points);
-      if(item.rings?.length)validateRings(item.rings,item.kind,item.points,item.handles||[]);
+      if(item.rings?.length)validateRingHandles(item.ring_handles||[],validateRings(item.rings,item.kind,item.points,item.handles||[]));
     }
-    const input=items.map(item=>(item.rings?.length?item.rings:[sample(item,129)]).map(r=>r.map(p=>{const q=transforms.toSheet(item,p,height);return [q.x,q.y];})));
+    // Curved rings enter as straight edges traced along their curves.
+    const input=items.map(item=>{const at=p=>{const q=transforms.toSheet(item,p,height);return [q.x,q.y];};return item.rings?.length?flattenRings(item.rings,item.ring_handles,at):[sample(item,129).map(at)];});
     const rings=booleanRings(...input,operation);
     // Replacing two shapes with nothing would read as a deletion.
     if(!rings.length)throw Error(operation==='intersection'
@@ -350,8 +430,8 @@
       if(scale>500||aspect>4||cx<0||cx>1000||cy<0||cy>height)throw Error('Boolean result exceeds the drawing frame limits. Move or resize the originals first.');
       const local=parts.map(r=>r.map(p=>[clamp((p[0]-cx)/(scale*aspect)),clamp((p[1]-cy)/scale)]));
       const result={...items[0],name:`${operation} ${i+1}`,x:cx/10,y:cy*100/height,size:scale/5,aspect,angle:0,flip:false,shear_x:0,shear_y:0,handles:[],points:compound?[]:local[0]};
-      delete result.linked_handles;delete result.rings;if(compound)result.rings=validateRings(local,'polygon',[],[]);return result;
+      delete result.linked_handles;delete result.rings;delete result.ring_handles;delete result.ring_linked_handles;if(compound)result.rings=validateRings(local,'polygon',[],[]);return result;
     });
   }
-  return {booleanRings,booleanObjects,validateRings,validateRingHandles,validateRingLinks,ringView,ringSamples,commitRings,setRingHandle,curveRing,setRingAnchor,splitRing,removeRingAnchor,ringsPath,insideRing,touching,signedArea,validate,validateLinks,setHandle,path,smooth,split,remove,sample};
+  return {booleanRings,booleanObjects,flatten,flattenRings,mergeCubics,validateRings,validateRingHandles,validateRingLinks,ringView,ringSamples,commitRings,setRingHandle,curveRing,setRingAnchor,splitRing,removeRingAnchor,ringsPath,insideRing,touching,signedArea,validate,validateLinks,setHandle,path,smooth,split,remove,sample};
 }));
