@@ -580,7 +580,10 @@ def finish_layer(pixels, plan, layer):
     pixels = np.array(pixels, copy=True)
     spec = style(plan, layer)
     # Labels and map furniture choose their ink before drawing to retain halos.
-    if spec.get("color") and layer not in {"labels", "scale_bar", "compass", "settlements", "landmarks", "captions"}:
+    # A sheet that styles divisions one by one has inked its own layer colour
+    # already, around the colours the author chose for those divisions.
+    if (spec.get("color") and layer not in {"labels", "scale_bar", "compass", "settlements", "landmarks", "captions"}
+            and not (layer == "divisions" and division_styles(plan))):
         pixels[..., :3] = ImageColor.getrgb(spec["color"])
     pixels[..., 3] = np.rint(pixels[..., 3] * spec.get("opacity", 1)).astype(np.uint8)
     return pixels
@@ -886,32 +889,38 @@ def lore_records(source, layer):
             and -180 <= r["lon"] <= 180 and -90 <= r["lat"] <= 90]
 
 
+def _cell_lines(source, segments):
+    """[lon, lat] lines in the (column, row) cell units the sheet draws in."""
+    return [np.array([[(lon + 180) / 360 * source.columns, (90 - lat) / 180 * source.rows]
+                      for lon, lat in segment]) for segment in segments]
+
+
+def division_styles(plan):
+    """The divisions this sheet styles one by one, by id; empty for most."""
+    return (plan.get("appearance") or {}).get("division_styles") or {}
+
+
 def routes(window, cache, layer):
     from .render_studio import _draw_polylines, stroke_weight
+    if layer == "divisions" and division_styles(window.plan):
+        # A sheet that styles no division never comes here, which is the whole
+        # reason an unstyled sheet still renders the bytes it always did, and
+        # reads nothing it did not read before.
+        return _styled_divisions(window, cache)
     key = ("saved_routes", layer)
     if key not in cache:
-        cache[key] = [np.array([[(lon + 180) / 360 * window.source.columns,
-                               (90 - lat) / 180 * window.source.rows] for lon, lat in segment])
-                      for record in lore_records(window.source, layer) for segment in record["segments"]]
+        cache[key] = _cell_lines(window.source, (
+            segment for record in lore_records(window.source, layer) for segment in record["segments"]))
     image = _draw_polylines(window, cache[key],
-        (142, 92, 52, 220) if layer == "roads" else (84, 125, 155, 190),
+        (142, 92, 52, 220) if layer == "roads" else DIVISION_INK,
         stroke_weight(window.plan["resolution"]["width"]) * style(window.plan, layer).get("width", 1))
-    if layer == "divisions":
-        # The interiors, under the boundaries drawn above them: a fill that
-        # covered its own outline would erase the division it describes.
-        # None when the sheet styles no division, which is the whole reason an
-        # unstyled sheet still renders the bytes it always did.
-        fills = division_fills(window, cache)
-        if fills is not None:
-            image = Image.alpha_composite(Image.fromarray(fills, "RGBA"), image)
     if layer == "roads":
         # The author's railways ride with the roads, in a dark ink.
         rails = ("saved_routes", "railways")
         if rails not in cache:
-            cache[rails] = [np.array([[(lon + 180) / 360 * window.source.columns,
-                                      (90 - lat) / 180 * window.source.rows] for lon, lat in segment])
-                            for record in lore_records(window.source, "railways")
-                            for segment in record["segments"]]
+            cache[rails] = _cell_lines(window.source, (
+                segment for record in lore_records(window.source, "railways")
+                for segment in record["segments"]))
         if cache[rails]:
             image = Image.alpha_composite(image, _draw_polylines(
                 window, cache[rails], (36, 32, 28, 235),
@@ -920,37 +929,117 @@ def routes(window, cache, layer):
     return np.asarray(image)
 
 
+#: The ink saved routes other than roads are drawn in, divisions among them.
+DIVISION_INK = (84, 125, 155, 190)
+
+
+def _styled_divisions(window, cache):
+    """The divisions layer on a sheet that styles one division or more.
+
+    The layer's lines are drawn as they always are. Then the lines of each
+    hidden or restyled division are taken out again, exactly the pixels they
+    drew; a restyled division's lines go back in its own colour and width,
+    and the fills go under the lot. A line two divisions share is both of
+    their boundaries, so hiding either one hides it.
+    """
+    from .render_studio import _draw_polylines, stroke_weight
+    styles = division_styles(window.plan)
+    layer_style = style(window.plan, "divisions")
+    weight = stroke_weight(window.plan["resolution"]["width"])
+    width = weight * layer_style.get("width", 1)
+    # The layer colour is applied here, not flattened over the finished layer
+    # (`finish_layer`), so a division's own colours survive it.
+    ink = (ImageColor.getrgb(layer_style["color"]) + (DIVISION_INK[3],)
+           if layer_style.get("color") else DIVISION_INK)
+    key = ("saved_routes", "divisions")
+    if key not in cache:
+        cache[key] = _cell_lines(window.source, (
+            segment for record in lore_records(window.source, "divisions") for segment in record["segments"]))
+    image = _draw_polylines(window, cache[key], ink, width)
+    hidden = {ident for ident, spec in styles.items() if spec.get("visible") is False}
+    restyled = {ident for ident, spec in styles.items()
+                if ident not in hidden and ("color" in spec or "width" in spec)}
+    owned = [(owners, lines) for owners, lines in _division_lines(window, cache)
+             if owners & (hidden | restyled)]
+    if owned:
+        taken = _draw_polylines(window, [line for _owners, lines in owned for line in lines], ink, width)
+        pixels = np.array(image)
+        pixels[np.asarray(taken)[..., 3] > 0] = 0
+        image = Image.fromarray(pixels, "RGBA")
+        # One stroke per look, not per division: a line two restyled divisions
+        # share takes the look of the first of them by id.
+        looks = {}
+        for owners, lines in owned:
+            if owners & hidden:
+                continue
+            spec = styles[min(owners & restyled)]
+            colour = (ImageColor.getrgb(spec["color"]) + (DIVISION_INK[3],)
+                      if spec.get("color") else ink)
+            looks.setdefault((colour, weight * spec.get("width", layer_style.get("width", 1))), []).extend(lines)
+        for (colour, stroke), lines in looks.items():
+            image = Image.alpha_composite(image, _draw_polylines(window, lines, colour, stroke))
+    # The interiors, under the boundaries: a fill that covered its own outline
+    # would erase the division it describes.
+    fills = division_fills(window, cache)
+    if fills is not None:
+        image = Image.alpha_composite(Image.fromarray(fills, "RGBA"), image)
+    return np.asarray(image)
+
+
+def _division_lines(window, cache):
+    """Every line a styled division owns, with the divisions that share it.
+
+    The same lines the layer draws, from the same records: a described
+    region's outline is its own, and a political border between two
+    divisions is both of theirs. Read once per render.
+    """
+    key = ("division_lines",)
+    if key not in cache:
+        styled = set(division_styles(window.plan))
+        lines = [(frozenset((str(record["id"]),)), _cell_lines(window.source, record["segments"]))
+                 for record in authored_region_routes(window.source) if str(record["id"]) in styled]
+        world_dir = getattr(window.source, "world_dir", None)
+        if world_dir:
+            from . import divisions, provinces
+            from .line_geometry import split_longitude
+            try:
+                borders = list((provinces.read(world_dir) or {}).get("borders") or [])
+                for entry in (divisions.current(world_dir) or {}).get("levels") or []:
+                    borders.extend(entry.get("borders") or [])
+            except (OSError, ValueError, KeyError):
+                borders = []
+            for border in borders:
+                owners = frozenset(str(border.get(side)) for side in ("a", "b") if border.get(side))
+                if not owners & styled:
+                    continue
+                try:
+                    segments = [segment for line in border.get("lines") or []
+                                for segment in split_longitude(line)]
+                except (TypeError, ValueError):
+                    continue
+                lines.append((owners, _cell_lines(window.source, segments)))
+        cache[key] = lines
+    return cache[key]
+
+
 def division_fills(window, cache):
     """Filled interiors for saved described regions and political divisions.
 
-    Drawn under the outlines `routes` draws, from the same geometry, so an
-    area's tint and its boundary always agree. Nothing here runs for a sheet
-    that styles no division: the layer keeps drawing exactly the bytes it drew
-    before fills existed, which is what makes this additive.
+    Drawn under the outlines, from the same geometry, so an area's tint and
+    its boundary always agree; None when the sheet fills nothing. A division
+    is filled when its style names a `fill`: its boundary colour is the
+    boundary's alone.
     """
-    appearance = window.plan.get("appearance", {}) or {}
-    overrides = appearance.get("division_styles") or {}
-    layer_style = style(window.plan, "divisions") or {}
+    regions = _fill_regions(window, cache)
+    if not regions:
+        return None
     image = Image.new("RGBA", window.size, (0, 0, 0, 0))
-    drew = False
-    for region_id, rings, fill in _fill_regions(window, overrides, layer_style):
-        if not rings:
-            continue
-        # `_fill_ink` already carries the 0..1 opacity; only the alpha channel
-        # PIL wants is 0..255.
-        alpha = int(round(255 * float(fill[3])))
-        if alpha <= 0:
-            continue
-        ink = (fill[0], fill[1], fill[2], alpha)
+    draw = ImageDraw.Draw(image)
+    for rings, ink in regions:
         for ring in rings:
-            if len(ring) < 3:
-                continue
-            ring = _flat_ring(ring)
             for offset in (-360.0, 0.0, 360.0):
-                points = [_sheet_xy(lon + offset, lat, window) for lon, lat in ring]
-                ImageDraw.Draw(image).polygon(points, fill=ink)
-        drew = True
-    return np.asarray(image) if drew else None
+                draw.polygon([_sheet_xy(lon + offset, lat, window) for lon, lat in ring], fill=ink)
+    return np.asarray(image)
 
 
 def _flat_ring(ring):
@@ -989,34 +1078,44 @@ def _sheet_factors(window):
     return sheet_factors(window.plan)
 
 
-def _fill_ink(spec, layer_style, fallback=(84, 125, 155)):
-    """The colour and opacity one division's interior is drawn in."""
-    value = spec.get("fill") or spec.get("color") or layer_style.get("fill")
-    if value:
-        red, green, blue = ImageColor.getrgb(value)
-    else:
-        red, green, blue = fallback
-    opacity = spec.get("opacity")
-    if opacity is None:
-        opacity = layer_style.get("fill_opacity", .35)
-    return (red, green, blue, max(0.0, min(1.0, float(opacity))))
+def _fill_ink(spec):
+    """The RGBA one division's interior is drawn in, or None for no fill."""
+    alpha = int(round(255 * max(0.0, min(1.0, float(spec.get("opacity", .35))))))
+    if not spec.get("fill") or spec.get("visible") is False or alpha <= 0:
+        return None
+    return ImageColor.getrgb(spec["fill"]) + (alpha,)
 
 
-def _fill_regions(window, overrides, layer_style):
-    """Every filled region on this sheet: (id, rings, ink).
+def _fill_regions(window, cache):
+    """Every filled region on this sheet, as (rings, ink), once per render.
 
-    Described regions come from the brief, political divisions from the world's
-    own geometry. A division with no style at all is left out, so an unstyled
-    sheet draws no fill and keeps its bytes.
+    Described regions come from the brief, political divisions from the
+    world's own geometry, deeper levels after (so over) the provinces they
+    lie in. Only a division whose style fills it is traced at all.
     """
-    for record in _authored_fill_records(window.source):
-        spec = overrides.get(str(record["id"])) or {}
-        if not spec or not spec.get("visible", True):
-            continue
-        if not (spec.get("fill") or spec.get("color") or layer_style.get("fill")):
-            continue
-        yield str(record["id"]), record["rings"], _fill_ink(spec, layer_style)
-    yield from _political_fill_regions(window, overrides, layer_style)
+    key = ("division_fills",)
+    if key not in cache:
+        styles = division_styles(window.plan)
+        inks = {ident: ink for ident, ink in ((ident, _fill_ink(spec)) for ident, spec in styles.items())
+                if ink is not None}
+        regions = []
+        if inks:
+            for record in _authored_fill_records(window.source):
+                if str(record["id"]) in inks:
+                    regions.append(([_flat_ring(ring) for ring in record["rings"]], inks[str(record["id"])]))
+            world_dir = getattr(window.source, "world_dir", None)
+            if world_dir:
+                from . import divisions
+                try:
+                    outlines = divisions.outlines(world_dir, inks)
+                except (OSError, ValueError, KeyError):
+                    outlines = {}
+                for ident, rings in outlines.items():
+                    rings = [_flat_ring(ring) for ring in rings if len(ring) >= 3]
+                    if rings:
+                        regions.append((rings, inks[ident]))
+        cache[key] = regions
+    return cache[key]
 
 
 def _authored_fill_ring(region, source):
@@ -1112,8 +1211,9 @@ def division_entries(world_dir, *, solve: bool = False):
     and the two cannot drift apart. Provinces first, then each deeper level.
 
     Read-only by default: listing what an author may style must not solve the
-    divisions to do it. The fill renderer passes ``solve=True`` because a sheet
-    the author asked for may divide the world, as it always has.
+    divisions to do it. The renderer reads them through `divisions.outlines`,
+    which solves, because a sheet the author asked for may divide the world,
+    as its lore overlay always has.
     """
     from . import divisions as division_module
     from . import provinces as province_module
@@ -1136,28 +1236,6 @@ def division_entries(world_dir, *, solve: bool = False):
                 entries.append({"id": ident, "name": str(row.get("name") or ident),
                                 "level": level})
     return entries
-
-
-def _political_fill_regions(window, overrides, layer_style):
-    """Provinces and deeper divisions, as their saved ownership rings."""
-    world_dir = getattr(window.source, "world_dir", None)
-    if not world_dir:
-        return
-    from . import divisions as division_module
-    for entry in division_entries(world_dir):
-        region_id = entry["id"]
-        spec = overrides.get(region_id) or {}
-        if not spec or not spec.get("visible", True):
-            continue
-        if not (spec.get("fill") or spec.get("color") or layer_style.get("fill")):
-            continue
-        try:
-            outline = division_module.region_outline(world_dir, f"division:{region_id}")
-        except (OSError, ValueError, KeyError):
-            continue
-        if not outline or not outline.get("rings"):
-            continue
-        yield region_id, outline["rings"], _fill_ink(spec, layer_style)
 
 
 def landmarks(window, cache):

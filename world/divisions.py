@@ -910,16 +910,7 @@ def region_outline(world_dir: str, region_id: str) -> Optional[Dict[str, Any]]:
         return None
     if not mask.any():
         return None
-    from .realm_shapes import _rings, _simplify
-    h, w = mask.shape
-    r0, r1, shift, width, _wraps = _window(mask)
-    sub = np.roll(mask[r0:r1], shift, axis=1)[:, :width]
-    rings = []
-    for ring in _rings(sub):
-        simple = _simplify([(float(y), float(x)) for y, x in ring], 0.3)
-        if len(simple) >= 3:
-            rings.append([[round(-180.0 + (x - shift) * 360.0 / w, 3), round(90.0 - (y + r0) * 180.0 / h, 3)]
-                          for y, x in simple])
+    rings = _mask_rings(mask)
     # The borders between its own parts: a realm's provinces, a province's
     # counties, and so on.
     fid = info["id"]
@@ -936,6 +927,54 @@ def region_outline(world_dir: str, region_id: str) -> Optional[Dict[str, Any]]:
              for line in border.get("lines") or []]
     return {"region_id": region_id, "name": info["name"], "rings": rings, "inner": inner,
             "parts": len(parts)}
+
+
+def _mask_rings(mask: np.ndarray, row0: int = 0, rows: Optional[int] = None) -> List[List[List[float]]]:
+    """The outline of the cells of ``mask`` as [lon, lat] rings. ``mask``
+    may be a band of a grid ``rows`` tall, starting at its row ``row0``."""
+    from .realm_shapes import _rings, _simplify
+    h, w = rows or mask.shape[0], mask.shape[1]
+    r0, r1, shift, width, _wraps = _window(mask)
+    sub = np.roll(mask[r0:r1], shift, axis=1)[:, :width]
+    rings = []
+    for ring in _rings(sub):
+        simple = _simplify([(float(y), float(x)) for y, x in ring], 0.3)
+        if len(simple) >= 3:
+            rings.append([[round(-180.0 + (x - shift) * 360.0 / w, 3),
+                           round(90.0 - (y + r0 + row0) * 180.0 / h, 3)] for y, x in simple])
+    return rings
+
+
+def outlines(world_dir: str, ids) -> Dict[str, List[List[List[float]]]]:
+    """The outline rings of the named provinces and deeper divisions, as
+    `region_outline` draws each one, for a sheet that fills several: every
+    raster is read once and each division traced within its own rows, rather
+    than everything read again and the whole grid compared per division.
+    Provinces come first and each deeper level after, in map order."""
+    wanted = {str(ident) for ident in ids}
+    levels = [((provinces.read(world_dir) or {}).get("provinces") or [], _province_raster(world_dir))]
+    divided = current(world_dir) or {}
+    rasters = read_rasters(world_dir) if divided.get("levels") else {}
+    for entry in divided.get("levels") or []:
+        levels.append((entry.get("divisions") or [], rasters.get(f"level{entry['level']}")))
+    found: Dict[str, List[List[List[float]]]] = {}
+    for rows, raster in levels:
+        order = [str(row.get("id")) for row in rows]
+        chosen = [index for index, ident in enumerate(order) if ident in wanted]
+        if raster is None or raster.ndim != 2 or not chosen:
+            continue
+        # The first and last row each chosen division holds, in one pass.
+        cells = np.flatnonzero(np.isin(raster, chosen))
+        owner = raster.ravel()[cells].astype(np.int64)
+        first = np.full(len(order), raster.shape[0])
+        last = np.full(len(order), -1)
+        np.minimum.at(first, owner, cells // raster.shape[1])
+        np.maximum.at(last, owner, cells // raster.shape[1])
+        for index in chosen:
+            if last[index] >= 0:
+                band = raster[first[index]:last[index] + 1] == index
+                found[order[index]] = _mask_rings(band, int(first[index]), raster.shape[0])
+    return found
 
 
 # ---------------------------------------------------------------------------

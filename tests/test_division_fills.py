@@ -123,18 +123,27 @@ def test_opacity_and_a_visibility_switch_are_honoured(tmp_path):
     middle = WIDTH // 2
     assert int(full[middle, middle, 3]) == 255
     assert int(half[middle, middle, 3]) == 128
+    # Hidden is hidden: neither its fill nor its boundary is drawn.
     hidden = _render(source, {'division_styles': {'ring': {'visible': False, 'fill': '#ff0000'}}})
-    assert np.array_equal(hidden, plain)
+    assert plain[:, :, 3].any()
+    (tmp_path / 'none').mkdir()
+    assert np.array_equal(hidden, _render(_source(tmp_path / 'none'), {}))
 
 
-def test_a_region_colour_also_tints_its_interior(tmp_path):
-    """`fill` is the interior; `color` remains the boundary, and tints both."""
+def test_a_boundary_colour_and_width_restyle_the_boundary_alone(tmp_path):
+    """`color` and `width` are the boundary's; `fill` is the interior's."""
     source = _source(tmp_path, CIRCLE)
-    by_colour = _render(source, {'division_styles': {'ring': {'color': '#00ff00', 'opacity': 1.0}}})
-    assert tuple(int(v) for v in by_colour[WIDTH // 2, WIDTH // 2])[:3] == (0, 255, 0)
-    # An explicit fill wins over the boundary colour.
+    plain = _render(source, {})
+    by_colour = _render(source, {'division_styles': {'ring': {'color': '#00ff00'}}})
+    middle = WIDTH // 2
+    assert tuple(int(v) for v in by_colour[middle, middle]) == (0, 0, 0, 0), "a boundary colour filled the interior"
+    inked = by_colour[:, :, 3] > 0
+    assert np.array_equal(inked, plain[:, :, 3] > 0), "the boundary moved"
+    assert (by_colour[inked][:, :3] == (0, 255, 0)).all(), "some of the boundary kept the layer ink"
+    wide = _render(source, {'division_styles': {'ring': {'width': 4}}})
+    assert (wide[:, :, 3] > 0).sum() > 2 * inked.sum(), "the boundary width did nothing"
     both = _render(source, {'division_styles': {'ring': {'color': '#00ff00', 'fill': '#0000ff', 'opacity': 1.0}}})
-    assert tuple(int(v) for v in both[WIDTH // 2, WIDTH // 2])[:3] == (0, 0, 255)
+    assert tuple(int(v) for v in both[middle, middle])[:3] == (0, 0, 255)
 
 
 @pytest.mark.parametrize('label,brief', [
@@ -383,3 +392,93 @@ def test_only_the_named_political_division_is_filled(tmp_path):
     none = _digest(_render(source, {}))
     assert one != two, "filling different divisions produced the same sheet"
     assert one != none and two != none
+
+
+# ---------------------------------------------------------------------------
+# A political division's own boundary
+# ---------------------------------------------------------------------------
+
+def test_a_political_boundary_takes_its_own_colour_width_and_visibility(tmp_path):
+    """The lines a province shares with its neighbours are its boundary."""
+    from world import provinces
+
+    source = _political_source(tmp_path)
+    del source.cartography_lore    # the real overlay, as a render reads it
+    ident = str(provinces.read(str(source.world_dir))["provinces"][0]["id"])
+    plain = _render(source, {})
+    inked = plain[:, :, 3] > 0
+    assert inked.any(), "the fixture drew no political lines"
+    red = _render(source, {"division_styles": {ident: {"color": "#ff0000"}}})
+    is_red = (red[:, :, 0] == 255) & (red[:, :, 1] == 0) & (red[:, :, 3] > 0)
+    assert np.array_equal(red[:, :, 3] > 0, inked), "a recoloured boundary moved"
+    assert 0 < is_red.sum() < inked.sum(), "the province's own lines were not recoloured alone"
+    wide = _render(source, {"division_styles": {ident: {"width": 4}}})
+    assert (wide[:, :, 3] > 0).sum() > inked.sum()
+    hidden = _render(source, {"division_styles": {ident: {"visible": False}}})
+    assert 0 < (hidden[:, :, 3] > 0).sum() < inked.sum(), "hiding a province left its boundary"
+    # A style for a division this world does not have changes nothing.
+    absent = _render(source, {"division_styles": {"province_nonexistent": {"color": "#ff0000", "visible": False}}})
+    assert np.array_equal(absent, plain)
+
+
+def test_a_layer_colour_does_not_flatten_a_division_s_own_colours(tmp_path):
+    source = _source(tmp_path, CIRCLE)
+    appearance = {"layer_styles": {"divisions": {"color": "#123456"}},
+                  "division_styles": {"ring": {"fill": "#ff0000", "opacity": 1.0}}}
+    plan = {"resolution": {"width": WIDTH, "height": WIDTH},
+            "window": {"cells": WHOLE, "whole_world": True}, "appearance": appearance}
+    window = SimpleNamespace(source=source, plan=plan, origin=(0, 0), size=(WIDTH, WIDTH))
+    finished = c.finish_layer(c.routes(window, {}, "divisions"), plan, "divisions")
+    assert tuple(int(v) for v in finished[WIDTH // 2, WIDTH // 2]) == (255, 0, 0, 255)
+    # The boundary's outer half lies on bare ground, in the layer colour.
+    outside = finished[finished[:, :, 3] == 190]
+    assert len(outside) and (outside[:, :3] == (0x12, 0x34, 0x56)).all()
+
+
+def test_an_unstyled_sheet_reads_no_division_geometry(tmp_path, monkeypatch):
+    """The layer that styles nothing draws its lines and nothing else."""
+    from world import divisions, provinces
+
+    def refuse(*_args, **_kwargs):
+        raise AssertionError("an unstyled sheet read division geometry")
+
+    for module, name in ((provinces, "read"), (divisions, "current"), (divisions, "outlines"),
+                         (c, "_fill_regions"), (c, "_division_lines")):
+        monkeypatch.setattr(module, name, refuse)
+    source = _source(tmp_path, CIRCLE, [{'category': 'provinces', 'segments': [[[-100, 10], [-90, 0]]]}])
+    assert _render(source, {})[:, :, 3].any()
+
+
+def test_a_styled_sheet_traces_its_divisions_once_per_render(tmp_path, monkeypatch):
+    """Every tile of one render shares one reading of the world's divisions."""
+    from world import divisions, provinces
+
+    source = _political_source(tmp_path)
+    ids = [str(row["id"]) for row in provinces.read(str(source.world_dir))["provinces"]]
+    ids += [str(row["id"]) for row in divisions.named_rows(str(source.world_dir))]
+    calls = []
+    real = divisions.outlines
+    monkeypatch.setattr(divisions, "outlines", lambda *a, **k: calls.append(1) or real(*a, **k))
+    monkeypatch.setattr(divisions, "region_outline", lambda *a, **k: pytest.fail("traced one by one"))
+    plan = {"resolution": {"width": WIDTH, "height": WIDTH},
+            "window": {"cells": WHOLE, "whole_world": True},
+            "appearance": {"division_styles": {ident: {"fill": "#ff0000", "color": "#00ff00"} for ident in ids}}}
+    cache = {}
+    half = WIDTH // 2
+    for x in (0, half):
+        for y in (0, half):
+            c.routes(SimpleNamespace(source=source, plan=plan, origin=(x, y), size=(half, half)), cache, "divisions")
+    assert calls == [1]
+
+
+def test_outlines_trace_what_region_outline_traces(tmp_path):
+    """Several divisions at once, ring for ring as one at a time."""
+    from world import divisions, provinces
+
+    world = str(_political_source(tmp_path).world_dir)
+    ids = [str(row["id"]) for row in provinces.read(world)["provinces"]]
+    ids += [str(row["id"]) for row in divisions.named_rows(world)]
+    found = divisions.outlines(world, ids)
+    assert list(found) == ids
+    for ident in ids:
+        assert found[ident] == divisions.region_outline(world, f"division:{ident}")["rings"]
