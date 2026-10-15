@@ -172,16 +172,25 @@ def preview_places(cfg, grid, elevation, land, regions):
     return ground, ground_land, (colour, alpha) if alpha.any() else None, reports
 
 
+#: A negation of the feature itself, just before it: "no desert in the
+#: south", "not a jungle in the east", "few deserts in the north".
+_FEATURE_NEGATION = re.compile(
+    r"\b(?:no|not|never|without|few|fewer|less|hardly any|scarcely any|"
+    r"barely any|lacks?|lacking|free of|none of the)\s+(?:(?:a|an|any|the)\s+)?$", re.I)
+
+
+def negates_feature(text, start):
+    """Whether the words just before ``start`` negate the feature there."""
+    return bool(_FEATURE_NEGATION.search(text[max(0, start - 40):start]))
+
+
 def affirmative_zones(text, zones):
-    """Thesis proposals only; rule-zone parsing retains its negative checks."""
-    result = []
-    for row in zones:
-        start = max(text.rfind(mark, 0, row['start']) for mark in (',', ';', '.', '!', '?')) + 1
-        endings = [text.find(mark, row['end']) for mark in (',', ';', '.', '!', '?')]
-        end = min([value for value in endings if value >= 0] or [len(text)])
-        clause = text[start:end]
-        if (_NEGATIVE.search(clause) or _UNCERTAIN.search(clause)
-                or len(list(re.finditer(rf"\b(?:{_DIRECTION})\b", clause, re.I))) > 1):
-            continue
-        result.append(row)
-    return result
+    """Thesis proposals only; rule-zone parsing retains its negative checks.
+
+    Only a negation of the climate itself drops a zone. The rest of its
+    sentence says something else: "a desert in the south with few rivers",
+    "the western desert has no oases", "less rain than the north" and "or
+    the east" leave the desert where the sentence put it. Dropping those
+    sent the word "desert" back to a planet-wide arid setting.
+    """
+    return [row for row in zones if not negates_feature(text, row['start'])]

@@ -1,3 +1,5 @@
+import pytest
+
 from world.thesis_places import read_places
 from world.brief import read_thesis, DEFAULT_BRIEF
 from world.region_briefs import terrain_operations, read_description
@@ -133,16 +135,46 @@ def test_reading_api_is_review_only_and_reports_scoped_leftovers():
     assert post_brief_reading({'thesis': 'x' * 4001}).status == 400
 
 
-def test_uncertain_legacy_zone_is_not_offered_through_another_channel():
+def test_a_placed_climate_is_not_offered_through_another_channel():
     for text in ['desert in the east or west', 'desert in the east, maybe forests in the south']:
         result = read_thesis(text)
-        if 'or west' in text:
-            assert not any(c['field'].startswith('climate_zones.') for c in result['cues'])
-            assert not result['places']['proposals']
-            assert result['places']['leftovers']
-        else:
-            assert any(c['field'].startswith('climate_zones.') for c in result['cues'])
-            assert not result['places']['proposals']
+        zones = [c['field'] for c in result['cues'] if c['field'].startswith('climate_zones.')]
+        assert zones == ['climate_zones.desert.east'], text
+        assert not result['places']['proposals'], text
+
+
+# What V8 placed for each sentence, before the place reader: words elsewhere
+# in a sentence ("few rivers", "no oases", "or the east", a second direction)
+# never dropped its zone back to a planet-wide arid setting.
+PLACED_CLIMATES = [
+    ("A desert in the north and a desert in the south.", ["desert.north", "desert.south"]),
+    ("A vast desert in the south with few rivers.", ["desert.south"]),
+    ("The south is a desert with less rain than the north.", ["desert.south"]),
+    ("A desert in the south.", ["desert.south"]),
+    ("Mountains in the north and a desert in the south.", ["desert.south"]),
+    ("A great desert lies in the south where no rivers run.", ["desert.south"]),
+    ("Deserts in the south or the east.", ["desert.south"]),
+    ("A large desert in the center of the continent.", ["desert.centre"]),
+    ("A vast desert in the south and jungles in the north.", ["desert.south", "wet.north"]),
+    ("The western desert has no oases.", ["desert.west"]),
+    ("A desert in the south, then forests to the north.", ["desert.south"]),
+    ("Jungles in the east and tundra in the north.", ["wet.east", "cold.north"]),
+]
+
+
+@pytest.mark.parametrize("text,zones", PLACED_CLIMATES)
+def test_words_elsewhere_in_the_sentence_keep_the_placed_climate(text, zones):
+    cues = read_thesis(text)['cues']
+    placed = [c['field'] for c in cues if c['field'].startswith('climate_zones.')]
+    assert placed == ['climate_zones.' + zone for zone in zones]
+    assert not any(c['field'] == 'climate.wetness' for c in cues)
+
+
+@pytest.mark.parametrize("text", ["No desert in the south.", "There is not a desert in the south.",
+                                  "Few deserts in the north.", "A world without jungles in the east."])
+def test_a_negated_feature_places_no_climate(text):
+    cues = read_thesis(text)['cues']
+    assert not any(c['field'].startswith('climate_zones.') for c in cues)
 
 
 def test_distinct_feature_intents_at_same_offset_have_distinct_ids():
