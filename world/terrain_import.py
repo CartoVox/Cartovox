@@ -388,7 +388,9 @@ FLAT_TONE_SHARE = 0.97
 #: sheet's width: anti-aliasing, a feathered brush edge or a drawn shelf say
 #: where the coast is, not how high or deep the ground beyond it stands.
 SHORE_BAND_SHARE = 1.0 / 128.0
-HEIGHT_SOURCES = ("auto", "picture", "generated")
+#: "guide" follows the picture's shape and lets CartoVox make the ground
+#: (world/relief_guide.py).
+HEIGHT_SOURCES = ("auto", "picture", "guide", "generated")
 #: What the simulation may do to imported ground (``cfg.terrain_ground``).
 GROUND_CHOICES = ("reconstruct", "as_supplied")
 
@@ -438,10 +440,14 @@ def side_sources(cfg, field: np.ndarray, land: np.ndarray,
         choice = str(setting or "auto")
         if choice not in HEIGHT_SOURCES:
             raise ValueError(f"terrain_{'land_heights' if side == 'land' else 'sea_floor'} "
-                             "must be auto, picture or generated")
-        generated = choice == "generated" or (choice == "auto" and evidence[side]["one_flat_tone"])
-        out[side] = {"source": "generated" if generated else "picture",
-                     "setting": choice, **evidence[side]}
+                             "must be auto, picture, guide or generated")
+        flat = evidence[side]["one_flat_tone"]
+        generated = choice == "generated" or (choice in ("auto", "guide") and flat)
+        source = ("generated" if generated else
+                  "guide" if choice == "guide" else "picture")
+        out[side] = {"source": source, "setting": choice, **evidence[side]}
+        if choice == "guide" and flat:
+            out[side]["note"] = "one flat tone has no shape to follow"
     return out
 
 
@@ -616,6 +622,7 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             and float(blue_water.mean()) > 0.03)
         interpretation = None
         height_sources = None
+        guide_mapping = None
         if transparent_mask:
             categorical_land = coverage.copy()
             normalized = np.where(
@@ -759,6 +766,46 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
                 for side in generated:
                     sources[side]["source"] = "picture"
                     sources[side]["note"] = "no generated relief was available to borrow"
+            # A side read as a guide keeps the picture's shape at landform
+            # scale and takes its ground from CartoVox (world/relief_guide.py).
+            guided = [side for side, row in (sources or {}).items()
+                      if row["source"] == "guide"]
+            if guided and (reference_elevation is None or as_supplied):
+                for side in guided:
+                    sources[side]["source"] = "picture"
+                    sources[side]["note"] = (
+                        "ground kept as supplied, so read as drawn" if as_supplied
+                        else "no generated relief was available to follow it with")
+            elif guided:
+                from .relief_guide import guided_tone
+                reference = np.asarray(reference_elevation, dtype=np.float64)
+                if reference.shape != land.shape:
+                    reference = _resize_float(reference, grid.w, grid.h)
+                guide_field, guide_mapping = guided_tone(
+                    cfg, grid, normalized, land, sea, reference, guided)
+                guided_elevation, guided_calibration = elevation_from_tone(
+                    guide_field, land, summit_m=summit_m,
+                    trench_m=float(cfg.terrain_ocean_depth_m), gamma=gamma,
+                    within=coverage,
+                    # Guided ground is CartoVox's, so it stands on a real
+                    # planet's height curve; the drawing's order survives.
+                    correction="always")
+                for side in guided:
+                    mask = land if side == "land" else ~land
+                    elevation = np.where(mask, guided_elevation, elevation).astype(np.float32)
+                    if side in guided_calibration:
+                        calibration[side] = guided_calibration[side]
+                words = {"land": "land", "sea": "sea floor"}
+                relief_basis = (
+                    "author image followed as a guide on the "
+                    + " and the ".join(words[side] for side in guided)
+                    + ": its shape kept, the ground generated"
+                    + ("" if len(guided) == 2 else
+                       ", sea floor shaped from generated tectonic relief"
+                       if "sea" in generated and reference_elevation is not None else
+                       ", land raised from generated tectonic relief"
+                       if "land" in generated and reference_elevation is not None else
+                       f", {words['sea' if guided == ['land'] else 'land']} read from the image"))
             height_sources = sources
         mapping = {
             "kind": "image tone placed on a hypsometric curve by area rank",
@@ -775,6 +822,8 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             mapping["water_line"] = water_line
         if categorical and reference_elevation is not None:
             mapping["relief_placement"] = placement_report
+        if guide_mapping is not None:
+            mapping["relief_guide"] = guide_mapping
         if height_sources is not None:
             mapping["height_sources"] = height_sources
             if (height_sources["land"]["source"] == "generated"
@@ -839,7 +888,8 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         # Ground kept as supplied is not drained either: its hollows are the
         # author's, and hydrology fills them as lakes on a routing copy.
         land_borrowed = bool(
-            (mapping.get("height_sources") or {}).get("land", {}).get("source") == "generated")
+            (mapping.get("height_sources") or {}).get("land", {}).get("source")
+            in ("generated", "guide"))
         if not categorical and reference_elevation is not None and not land_borrowed \
                 and not keep_heights and not as_supplied:
             # A surface read from a map's colours is broad ramp and painted

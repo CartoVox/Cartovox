@@ -2534,6 +2534,10 @@ body.cmdk-open .ui-tip { display: none; }
 #app .import-range-field > span b {
   color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap;
 }
+/* A guide's strength: the two ends of the rail, named under it. */
+#app .import-range-field > .import-guide-ends {
+  justify-content: space-between; color: var(--ink-3); font-size: var(--text-xs);
+}
 /* Target share: a number the author types, which resizes the map for them. */
 #app .import-share-target { display: flex; align-items: center; gap: 6px; }
 #app .import-share-target input[type=number] {

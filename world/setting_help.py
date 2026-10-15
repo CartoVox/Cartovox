@@ -145,6 +145,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "geologic_history_jobs": "tectonics",
     "frame": "tectonics",
     "terrain_import": "terrain_import",
+    "relief_guide": "terrain_import",
     # Levels the land the tectonics (or an import) raised.
     "flat_land": "tectonics",
     # Wears the shores the tectonics raised back by wave exposure.
@@ -989,8 +990,20 @@ DEFINITIONS: Dict[str, str] = {
                             "than shaded -- and then CartoVox raises its own "
                             "relief inside your coastline, placed as the "
                             "relief placement says. Picture always reads "
-                            "the tones; Raised by CartoVox keeps only the "
+                            "the tones; As a guide follows where the "
+                            "highlands, ranges, basins and plains are and "
+                            "how high each stands, and lets CartoVox make "
+                            "natural ground with ridges, valleys and peaks "
+                            "of its own; Raised by CartoVox keeps only the "
                             "coastline.",
+    "terrain_guide_strength": "How closely a picture read as a guide is "
+                              "followed. 0 keeps only its broadest shape, "
+                              "region by region, and mixes in relief from "
+                              "the world's seed; 1 follows it down to a "
+                              "single range, the seed adding only ridges, "
+                              "valleys and texture. Read only when land "
+                              "heights or the sea floor are set to As a "
+                              "guide.",
     "terrain_ground": "What the simulation may do to imported ground. "
                       "Rebuilt reads a picture's tones onto a real planet's "
                       "height curve and lets ice and rivers wear the "
@@ -1003,7 +1016,9 @@ DEFINITIONS: Dict[str, str] = {
                          "Auto reads its shading unless the sea is one flat "
                          "tone, and then CartoVox shapes shelves, basins "
                          "and trenches under it; Picture always reads the "
-                         "tones; Shaped by CartoVox keeps only the coastline.",
+                         "tones; As a guide keeps where the sea is shallow "
+                         "and deep and lets CartoVox shape the floor; "
+                         "Shaped by CartoVox keeps only the coastline.",
     "land_relief": "Flat levels all land to a low plain once the ground is "
                    "built, rising from 10 m at the shore to 200 m inland with "
                    "a faint trace of the relief it replaced so rivers still "
@@ -1501,8 +1516,9 @@ HINTS: Dict[str, str] = {
     "terrain_ocean_depth_m": "Depth of the imported world's deepest trench.",
     "terrain_height_gamma": "Above 1 keeps most land low, with a few sharp peaks.",
     "terrain_relief_placement": "Where borrowed relief gathers inside a coastline that carries no heights.",
-    "terrain_land_heights": "Picture reads its shading; Raised by CartoVox keeps only the coastline.",
-    "terrain_sea_floor": "Picture reads the sea's tones; Shaped by CartoVox keeps only the coastline.",
+    "terrain_land_heights": "Picture reads its shading; guide follows its shape; Raised keeps only the coast.",
+    "terrain_sea_floor": "Picture reads the sea's tones; guide follows them; Shaped keeps only the coast.",
+    "terrain_guide_strength": "How closely a guide picture is followed: 0 loosely, 1 closely.",
     "terrain_range_height_m": "How high ranges painted or drawn on the map rise above their land.",
     "terrain_ground": "Rebuilt fits heights to a real planet and erodes them; Kept leaves them untouched.",
     "terrain_class_steer": "How far climate bends toward painted classes: 0 none, 1 standard, 1.5 mostly.",
@@ -1990,6 +2006,7 @@ LABEL_OVERRIDES = {
     "terrain_relief_placement": "Borrowed relief placement",
     "terrain_land_heights": "Land heights from the picture",
     "terrain_sea_floor": "Sea floor from the picture",
+    "terrain_guide_strength": "How closely to follow a guide",
     "terrain_ground": "Imported ground",
     "land_relief": "Land relief",
     "terrain_range_height_m": "Painted range height",
@@ -2092,6 +2109,7 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "rotation_direction": 21,
     "continent_zone_gap_km": 31,
     "continent_contact": 31,
+    "terrain_guide_strength": 32,
 }
 
 _POOL_SOLVER_RETIRED = ("Read only by the pre-graph lake and salt-pan solver, "

@@ -309,6 +309,72 @@ def test_accepting_a_trace_keeps_the_river_choice_the_author_made(chosen):
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_drawing_can_be_followed_as_a_guide_between_generating_and_keeping():
+    """The tester's middle ground: "uses the drawing as a reference".
+
+    The third choice reads the drawing's heights (kind heightfield) and
+    answers the interview's two height questions "guide", so the settings,
+    the recipe's answers and the build all carry it; the strength slider
+    writes only a setting; leaving the guide restores both fields.
+    """
+    result = _run("""
+      const interview={questions:['land_heights','sea_floor'].map(id=>({id,title:id,
+        default:'keep',options:[{id:'keep',settings:{}},
+          {id:'picture',settings:{}},{id:'guide',settings:{}},{id:'generated',settings:{}}]}))};
+      const controller=workshopModule.create({...base,
+        interview:require(INTERVIEW),
+        fetch:async(url,options)=>{
+          if(url.endsWith('/limits')) return {ok:true,json:async()=>({})};
+          const sent=JSON.parse(options.body);calls.push(sent);
+          return {ok:true,json:async()=>({using_kind:sent.kind||'heightfield',
+            sea_level:.5,detected:{kind:'heightfield'},interview,
+            after:{land_share:.3,landmasses:1},applied:sent.operations})};}});
+      controller.init();
+      state.settingsBaseline.terrain_land_heights='auto';
+      state.settingsBaseline.terrain_sea_floor='auto';
+      state.settingsBaseline.terrain_guide_strength=0.5;
+      controller.applyDrawing({name:'drawn.png',data_url:'data:image/png;base64,DRAWING',
+        land_share:.3,width:300,height:200,highest:.8,tools:['raise'],strokes:2});
+      await new Promise(resolve=>setImmediate(resolve));
+      const panel=nodes['import-workshop'];
+      const kept=panel.innerHTML;
+      panel.listeners.change({target:{dataset:{importRelief:''},value:'guide'}});
+      await new Promise(resolve=>setImmediate(resolve));
+      const guided={kind:calls.at(-1).kind,
+        land:state.settingsValues.terrain_land_heights,sea:state.settingsValues.terrain_sea_floor,
+        answers:state.terrainImportUpload.interpretation.answers,html:panel.innerHTML,
+        requests:calls.length};
+      panel.listeners.input({target:{dataset:{importGuideStrength:''},value:'0.85',
+        style:{setProperty(){}}}});
+      const strength=state.settingsValues.terrain_guide_strength;
+      await new Promise(resolve=>setImmediate(resolve));
+      const afterStrength=calls.length;
+      panel.listeners.change({target:{dataset:{importRelief:''},value:'heightfield'}});
+      await new Promise(resolve=>setImmediate(resolve));
+      const back={kind:calls.at(-1).kind,land:state.settingsValues.terrain_land_heights,
+        sea:state.settingsValues.terrain_sea_floor,
+        answers:state.terrainImportUpload.interpretation.answers};
+      controller.dispose();
+      process.stdout.write(JSON.stringify({kept,guided,strength,requests:guided.requests,
+        afterStrength,back}));
+    """.replace("INTERVIEW", json.dumps((WEB / "import-interview.js").as_posix())))
+    assert '<option value="guide" >Use my drawing as a guide</option>' in result["kept"]
+    order = [result["kept"].index(f'<option value="{value}"')
+             for value in ("land-water", "guide", "heightfield")]
+    assert order == sorted(order), "the guide sits between the two existing choices"
+    guided = result["guided"]
+    assert guided["kind"] == "heightfield"
+    assert (guided["land"], guided["sea"]) == ("guide", "guide")
+    assert guided["answers"] == {"land_heights": "guide", "sea_floor": "guide"}
+    assert 'value="guide" selected' in guided["html"]
+    assert "data-import-guide-strength" in guided["html"]
+    assert "Loosely" in guided["html"] and "Closely" in guided["html"]
+    assert result["strength"] == 0.85
+    assert result["afterStrength"] == result["requests"], "the slider never re-reads the drawing"
+    assert result["back"] == {"kind": "heightfield", "land": "auto", "sea": "auto", "answers": {}}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_trace_midpoint_does_not_override_restored_heightfield_or_later_author_choices():
     result = _run("""
       const controller=workshopModule.create({...base,

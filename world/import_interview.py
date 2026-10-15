@@ -143,6 +143,9 @@ def _land_heights(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
                     "Read the tones as heights"
                     + (", even though they are flat." if flat else "."),
                     terrain_land_heights="picture"),
+            _option("guide", "My picture as a guide",
+                    "Keep where it is high and low; CartoVox makes the ground.",
+                    terrain_land_heights="guide"),
             _option("generated", "Raised by CartoVox",
                     "Keep only your coastline; relief comes from a tectonic seed.",
                     terrain_land_heights="generated"),
@@ -165,6 +168,9 @@ def _sea_floor(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
                     "Read the sea's tones as depths"
                     + (", leaving a flat floor." if flat else "."),
                     terrain_sea_floor="picture"),
+            _option("guide", "My picture as a guide",
+                    "Keep where it is shallow and deep; CartoVox shapes the floor.",
+                    terrain_sea_floor="guide"),
             _option("generated", "Shaped by CartoVox",
                     "Keep your coastline; a tectonic seed shapes the floor.",
                     terrain_sea_floor="generated"),

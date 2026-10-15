@@ -99,9 +99,16 @@ class PlanetConfig:
     # Where a picture's heights come from, side by side of its coastline.
     # "auto" reads the picture where it has shading and raises (or shapes)
     # its own relief where one side is a single flat tone; "picture" always
-    # reads it; "generated" keeps only the coastline on that side.
+    # reads it; "guide" follows its shape -- where the highlands, ranges,
+    # basins and plains are, and how high each stands -- and lets CartoVox
+    # make the ground (world/relief_guide.py); "generated" keeps only the
+    # coastline on that side.
     terrain_land_heights: str = "auto"
     terrain_sea_floor: str = "auto"
+    # How closely a side read as a guide is followed: 0 keeps only its
+    # broadest shape and mixes in the seed's own relief, 1 follows it down to
+    # a single range. Read only when a side is "guide".
+    terrain_guide_strength: float = 0.5
     terrain_range_height_m: float = 2000.0    # painted or drawn ranges rise this far
     # What the simulation may do to the author's ground. "reconstruct" reads
     # a picture's tones onto a planet's height curve and lets ice and rivers
@@ -774,11 +781,13 @@ SETTING_CHOICES = {
     "terrain_land_heights": (
         ("auto", "From the picture where it has shading"),
         ("picture", "Always from the picture"),
+        ("guide", "The picture as a guide"),
         ("generated", "Raised by CartoVox inside the coastline"),
     ),
     "terrain_sea_floor": (
         ("auto", "From the picture where it has shading"),
         ("picture", "Always from the picture"),
+        ("guide", "The picture as a guide"),
         ("generated", "Shaped by CartoVox"),
     ),
     "terrain_ground": (
@@ -953,6 +962,7 @@ LIMITS = {
     "terrain_ocean_depth_m": (100.0, 30000.0),
     "terrain_height_gamma": (0.15, 5.0),
     "terrain_range_height_m": (100.0, 12000.0),
+    "terrain_guide_strength": (0.0, 1.0),
     "terrain_class_steer": (0.0, 1.5),
     "story_seed": (-1, 2147483647),
 
@@ -1386,7 +1396,11 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #: 31 adds continent_zone_gap_km (900 keeps the sea between zones as it was)
 #:    and continent_contact ("connected" lets routes cross every ocean as
 #:    before; "distant" and "out_of_contact" keep worlds apart).
-CONFIG_SCHEMA_VERSION = 31
+#: 32 adds terrain_guide_strength and the "guide" choice of
+#:    terrain_land_heights / terrain_sea_floor (a drawing followed as a guide:
+#:    its shape kept, its ground generated). Read only for a side set to
+#:    "guide", so every other world builds as it did.
+CONFIG_SCHEMA_VERSION = 32
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

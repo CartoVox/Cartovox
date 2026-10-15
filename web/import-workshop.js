@@ -163,6 +163,84 @@
         return `${(Math.min(1, Math.max(0, at)) * 100).toFixed(1)}%`;
       }
 
+      /* A drawing's three readings of its heights: generated inside the
+         coastline, followed as a guide (world/relief_guide.py), or kept.
+         The guide is the interview's own answer on both sides of the coast,
+         so the Create sheet, the recipe and the build record all carry it. */
+      const GUIDE_FIELDS = Object.freeze({
+        land_heights: 'terrain_land_heights', sea_floor: 'terrain_sea_floor',
+      });
+      function reliefChoice() {
+        if (cleanup.kind === 'land-water') return 'land-water';
+        return String(state.settingsValues?.terrain_land_heights || '') === 'guide'
+          ? 'guide' : 'heightfield';
+      }
+
+      /** Whether this reading's land heights are followed as a guide. */
+      function guidedHeights(data) {
+        return !data?.guides?.layers?.height
+          && ['heightfield', 'hypsometric-map'].includes(data?.using_kind)
+          && String(state.settingsValues?.terrain_land_heights || '') === 'guide';
+      }
+
+      function setDrawingGuide(on) {
+        if (!state.settingsValues) state.settingsValues = {};
+        if (!cleanup.answers) cleanup.answers = {};
+        Object.entries(GUIDE_FIELDS).forEach(([question, field]) => {
+          if (on) {
+            state.settingsValues[field] = 'guide';
+            cleanup.answers[question] = 'guide';
+          } else if (state.settingsValues[field] === 'guide') {
+            state.settingsValues[field] = state.settingsBaseline?.[field] ?? 'auto';
+            if (cleanup.answers[question] === 'guide') delete cleanup.answers[question];
+          } else {
+            return;
+          }
+          syncSettingControl(field, state.settingsValues[field]);
+        });
+        updateOverrideCount();
+      }
+
+      function guideStrength() {
+        const value = Number(state.settingsValues?.terrain_guide_strength
+          ?? state.settingsBaseline?.terrain_guide_strength ?? 0.5);
+        return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0.5;
+      }
+
+      function guideWords(value) {
+        if (value <= 0.3) return 'Loosely';
+        if (value >= 0.7) return 'Closely';
+        return 'Balanced';
+      }
+
+      /* How closely a guide is followed. Only the build reads it, so moving
+         it never re-reads the drawing or costs the confirmation. */
+      function renderGuideStrength() {
+        const value = guideStrength();
+        return `<label class="composer-field import-range-field${
+          reliefChoice() === 'guide' ? '' : ' hidden'}" data-import-guide-field>
+            <span>How closely to follow it <b data-import-guide-label>${guideWords(value)}</b></span>
+            <input type="range" class="import-range" min="0" max="1" step="0.05"
+                   style="--range-fill:${rangeFill(value, 0, 1)}"
+                   data-import-guide-strength value="${value}">
+            <span class="import-guide-ends" aria-hidden="true"><small>Loosely</small><small>Closely</small></span>
+            <small>Your coastline stays, and so does where your map is high and low;
+              the ridges, valleys and peak heights are CartoVox's own.</small>
+          </label>`;
+      }
+
+      function setGuideStrength(control, panel) {
+        const value = Math.min(1, Math.max(0, Number(control.value) || 0));
+        if (!state.settingsValues) state.settingsValues = {};
+        state.settingsValues.terrain_guide_strength = value;
+        syncSettingControl('terrain_guide_strength', value);
+        control.style?.setProperty?.('--range-fill', rangeFill(value, 0, 1));
+        const label = panel?.querySelector?.('[data-import-guide-label]');
+        if (label) label.textContent = guideWords(value);
+        updateOverrideCount();
+        return value;
+      }
+
       /* A share of the planet, at the precision that share deserves: a
          continent reads as 19%, an island as 0.42%, and neither is rounded
          into "0%". */
@@ -1377,10 +1455,12 @@
           <div class="import-controls" role="region" aria-label="Coastline options" tabindex="0">
           ${upload?.drawn ? `<label class="composer-field"><span>Terrain inside your coastline</span>
             <select data-import-relief>
-              <option value="land-water" ${cleanup.kind === 'land-water' ? 'selected' : ''}>Generate mountains, valleys and sea depths</option>
-              <option value="heightfield" ${cleanup.kind !== 'land-water' ? 'selected' : ''}>Keep my elevations</option>
+              <option value="land-water" ${reliefChoice() === 'land-water' ? 'selected' : ''}>Generate mountains, valleys and sea depths</option>
+              <option value="guide" ${reliefChoice() === 'guide' ? 'selected' : ''}>Use my drawing as a guide</option>
+              <option value="heightfield" ${reliefChoice() === 'heightfield' ? 'selected' : ''}>Keep my elevations</option>
             </select>
-          </label>` : `<label class="composer-field import-kind"><span>How should CartoVox read it?</span>
+          </label>
+          ${renderGuideStrength()}` : `<label class="composer-field import-kind"><span>How should CartoVox read it?</span>
             <select data-import-kind>
               <option value="auto" ${cleanup.kind === 'auto' ? 'selected' : ''}>Auto-detect (recommended)</option>
               <option value="colour-map" ${cleanup.kind === 'colour-map' ? 'selected' : ''}>Finished colour / political map</option>
@@ -1390,9 +1470,15 @@
               <option value="hypsometric-map" ${cleanup.kind === 'hypsometric-map' ? 'selected' : ''}>Hypsometric / physical relief map</option>
               <option value="contour-map" ${cleanup.kind === 'contour-map' ? 'selected' : ''}>Scanned contour / topographic map (coastline)</option>
             </select>
-          </label>`}
+          </label>
+          ${['heightfield', 'hypsometric-map'].includes(data.using_kind) && !data.guides?.layers?.height
+            ? renderGuideStrength() : ''}`}
           ${upload?.drawn
-            ? reading('read as', cleanup.kind === 'land-water' ? 'Your coastline with generated relief' : 'Your drawing, heights as grey, sea level 0.50')
+            ? reading('read as', {
+              'land-water': 'Your coastline with generated relief',
+              guide: 'Your drawing as a guide: its shape kept, the ground generated',
+              heightfield: 'Your drawing, heights as grey, sea level 0.50',
+            }[reliefChoice()])
             : reading('detected as', `${data.detected?.reading_label
               || kindLabels[data.detected?.kind] || data.detected?.kind || 'Unknown map type'} (suggested reading)`)}
           ${upload?.drawn ? '' : `<p class="side-note">${escapeHtml(data.detected?.reason || '')}</p>`}
@@ -1412,13 +1498,15 @@
           ${renderMapRivers(data.map_rivers)}
           <p class="workshop-boundary" data-import-boundary><strong>Kept:</strong> the coastline shown above${
             data.guides?.layers?.height ? ', the heights from your heightmap guide'
+              : guidedHeights(data) ? ' and the shape of your heights'
               : ['heightfield', 'elevation-metres', 'hypsometric-map']
                 .includes(data.using_kind) ? ' and supplied or inferred heights' : ''}${
             coverGuide
               ? (data.guides.follow_biomes ? `, and the cover painted on your ${coverGuide === 'koppen' ? 'Köppen map' : 'biome map'}`
                 : `, and the classes read from your ${coverGuide === 'koppen' ? 'Köppen map' : 'biome map'}`)
               : data.reading?.readable ? ', and the classes read from its colours' : ''}.
-            <strong>Simulated:</strong> ${data.guides?.layers?.height
+            <strong>Simulated:</strong> ${guidedHeights(data) ? 'the ground inside that shape, '
+              : data.guides?.layers?.height
               || ['heightfield', 'elevation-metres', 'hypsometric-map']
                 .includes(data.using_kind) ? '' : 'terrain relief, '}climate, rivers, lakes, ${
             coverGuide && data.guides.follow_biomes ? 'the biomes you did not paint' : 'biomes'},
@@ -2099,6 +2187,13 @@
           summary.textContent = interviewApi.summary(
             upload.interview, cleanup.answers, cleanup.measurements);
         }
+        if (questionId === 'land_heights') {
+          // A drawing's terrain choice says the same thing; keep the two in step.
+          const relief = panel?.querySelector?.('[data-import-relief]');
+          if (relief) relief.value = reliefChoice();
+          panel?.querySelector?.('[data-import-guide-field]')?.classList
+            ?.toggle('hidden', reliefChoice() !== 'guide');
+        }
         updateOverrideCount();
         return written;
       }
@@ -2464,7 +2559,12 @@
           }
           if (event.target.dataset.importRelief !== undefined) {
             cleanup.kind = event.target.value === 'land-water' ? 'land-water' : 'heightfield';
+            setDrawingGuide(event.target.value === 'guide');
             inspectImportSource();
+            return;
+          }
+          if (event.target.dataset.importGuideStrength !== undefined) {
+            setGuideStrength(event.target, panel);
             return;
           }
           if (event.target.dataset.importRivers !== undefined) {
@@ -2554,6 +2654,10 @@
           }
         });
         listen(panel, 'input', event => {
+          if (event.target.dataset.importGuideStrength !== undefined) {
+            setGuideStrength(event.target, panel);
+            return;
+          }
           if (event.target.dataset.importSea !== undefined) {
             cleanup.sea_level = Number(event.target.value);
           } else if (event.target.dataset.importOcean !== undefined) {

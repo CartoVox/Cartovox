@@ -2159,12 +2159,31 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
         flat = [side for side in ("land", "sea")
                 if (evidence.get(side) or {}).get("one_flat_tone")
                 and (answers or {}).get(fields[side]) != "picture"]
-        if not flat:
+        # Followed as a guide (world/relief_guide.py): the shape kept, the
+        # ground CartoVox's. A flat side has no shape and is raised instead.
+        guided = [side for side in ("land", "sea")
+                  if (answers or {}).get(fields[side]) == "guide" and side not in flat]
+        if guided:
+            words = {"land": "land", "sea": "sea floor"}
+            transformed.append(row("Heights as a guide", (
+                f"Where the {' and the '.join(words[side] for side in guided)} "
+                f"{'is' if len(guided) == 1 else 'are'} high and low is followed "
+                f"from the sheet's {source} at landform scale; CartoVox makes "
+                "the ground inside that shape, with ridges, valleys and peak "
+                "heights of its own.")))
+        if not flat and not guided:
             transformed.append(row("Heights", (
                 f"Read from the sheet's {source} and mapped onto CartoVox's height "
                 "range; the interview's peak height and sea depth set the scale.")))
+        elif not flat:
+            shaded = [side for side in ("land", "sea") if side not in guided]
+            if shaded:
+                transformed.append(row("Heights", (
+                    f"The {words[shaded[0]]} is read from the sheet's {source} and "
+                    "mapped onto CartoVox's height range.")))
         else:
-            shaded = [side for side in ("land", "sea") if side not in flat]
+            shaded = [side for side in ("land", "sea")
+                      if side not in flat and side not in guided]
             words = {"land": "land", "sea": "sea floor"}
             if shaded:
                 transformed.append(row("Heights", (
