@@ -669,7 +669,24 @@ class Ground:
 
 def _settings(g: Ground) -> Dict[str, Dict[str, np.ndarray]]:
     """Every mineral's settings as 0..1 fields over the land."""
+    settings = _ground_settings(g)
     L = g.land.astype(np.float64)
+    domain = g.fuel_domain.astype(np.float64)
+    out: Dict[str, Dict[str, np.ndarray]] = {}
+    # The intermediate grounds went when _ground_settings returned, and each
+    # mineral's raw fields go as soon as its bounded ones exist: holding all
+    # three at once set the peak of the markets' reckoning in a new world.
+    for mineral in list(settings):
+        parts = settings.pop(mineral)
+        where = domain if MINERALS_BY_ID[mineral].get("offshore") else L
+        out[mineral] = {key: np.clip(np.asarray(value, dtype=np.float64) * where * g.abundance ** 0.25,
+                                     0.0, 1.0)
+                        for key, value in parts.items()}
+    return out
+
+
+def _ground_settings(g: Ground) -> Dict[str, Dict[str, Any]]:
+    """Every mineral's settings, before each is bounded to where it may lie."""
     felsic, near = g.felsic, g.near
     vol = g.volcanic.astype(np.float64)
     orogen = g.orogen.astype(np.float64)
@@ -862,14 +879,7 @@ def _settings(g: Ground) -> Dict[str, Dict[str, np.ndarray]]:
                  "metamorphic": 0.65 * orogen * folded if bedrock_saved else absent},
     })
     settings.update(_fuel_settings(g))
-    domain = g.fuel_domain.astype(np.float64)
-    out: Dict[str, Dict[str, np.ndarray]] = {}
-    for mineral, parts in settings.items():
-        where = domain if MINERALS_BY_ID[mineral].get("offshore") else L
-        out[mineral] = {key: np.clip(np.asarray(value, dtype=np.float64) * where * g.abundance ** 0.25,
-                                     0.0, 1.0)
-                        for key, value in parts.items()}
-    return out
+    return settings
 
 
 def _fuel_settings(g: Ground) -> Dict[str, Dict[str, np.ndarray]]:
