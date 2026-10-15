@@ -1,0 +1,210 @@
+"""Save this view, grid-free exports and the Rivers aid (Delta V9 tester).
+
+"When saving image of the map, like i selected biomes, it saved with grid,
+but grid wasn't selected in the map view. Also export option should have easy
+way to save the current map easily because when i selected stretched
+projection and wanted to save the biomes map, it didn't show any save option,
+rather gave all other projection choice and not the current projection."
+
+"Can we get a button to toggle rivers on and off please? I find the rivers
+sort of ruin my maps most of the times sadly."
+
+Every claim here is read from the pixels of the file the browser saved, not
+from an address.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import json
+
+import numpy as np
+import pytest
+from PIL import Image
+
+
+pytestmark = pytest.mark.e2e
+
+SETTLED = """() => {
+  const image = document.getElementById('active-map-img');
+  return image?.complete && image.naturalWidth && !state.mapDetailPending
+    && document.getElementById('map-viewport')?.getAttribute('aria-busy') !== 'true';
+}"""
+
+
+def _settle(page):
+    page.wait_for_function(SETTLED, timeout=120_000)
+
+
+def _rgb(path_or_bytes) -> np.ndarray:
+    source = io.BytesIO(path_or_bytes) if isinstance(path_or_bytes, bytes) else path_or_bytes
+    with Image.open(source) as image:
+        return np.asarray(image.convert("RGB"), dtype=np.int16)
+
+
+def _fetched(page, url) -> np.ndarray:
+    encoded = page.evaluate("""async url => {
+      const response = await fetch(url, {credentials: 'same-origin'});
+      if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      let text = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return btoa(text);
+    }""", url)
+    return _rgb(base64.b64decode(encoded))
+
+
+def _grid_lift(pixels: np.ndarray, step_deg: int = 30) -> float:
+    """How much brighter the columns on a `step_deg` graticule are than the
+    columns just beside them, in grey levels. A ruled grid lifts them by
+    tens of levels; a sheet without one by about nothing."""
+    height, width = pixels.shape[:2]
+    grey = pixels.mean(axis=-1)
+    # Halfway between two lines is never on one.
+    half = max(1, int(round(width * step_deg / 360 / 2)))
+    lifts = []
+    for lon in range(-180 + step_deg, 180, step_deg):
+        x = int(round((lon + 180) / 360 * width))
+        ruled = max(grey[:, max(0, x - 1)].mean(), grey[:, min(width - 1, x)].mean())
+        beside = (grey[:, (x + half) % width].mean() + grey[:, (x - half) % width].mean()) / 2
+        lifts.append(ruled - beside)
+    return float(np.mean(lifts))
+
+
+def _choose_projection(page, projection):
+    page.evaluate("""projection => {
+      const select = document.getElementById('map-projection-select');
+      select.value = projection;
+      select.dispatchEvent(new Event('change', {bubbles: true}));
+    }""", projection)
+    page.wait_for_function("p => state.mapPresentation?.projection === p", arg=projection,
+                           timeout=60_000)
+    _settle(page)
+
+
+def _download(page, control_id, tmp_path):
+    with page.expect_download(timeout=180_000) as caught:
+        page.evaluate("id => document.getElementById(id).click()", control_id)
+    download = caught.value
+    target = tmp_path / download.suggested_filename
+    download.save_as(target)
+    return download.suggested_filename, _rgb(target)
+
+
+def test_a_picture_saved_with_the_grid_off_has_no_grid_in_it(atlas_page, tmp_path):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    _choose_projection(page, "equirectangular")
+    assert page.evaluate("AtlasMapExtras.instance.captureGrid().mode") == "off"
+
+    # The Stretched chip: the one projection the export could not make.
+    page.evaluate("document.getElementById('btn-export-dropdown').click()")
+    chip = page.locator("#btn-dl-stretched")
+    assert chip.get_attribute("aria-current") == "true"
+    assert "on screen" in chip.evaluate("el => getComputedStyle(el, '::after').content")
+    name, stretched = _download(page, "btn-dl-stretched", tmp_path)
+    assert name.endswith("_stretched.png")
+    # Save this view, the grid off.
+    page.evaluate("document.getElementById('btn-export-dropdown').click()")
+    label = page.locator("#btn-dl-this-view").get_attribute("aria-label")
+    assert label == "Save this view · Physical relief · Stretched", label
+    name, viewed = _download(page, "btn-dl-this-view", tmp_path)
+    assert name == "Meridian Test World - Physical relief - Stretched.png"
+    # The same measure reads about 20 on this fixture's 1x relief as drawn
+    # before Delta V9, when the 30 degree graticule was ruled into it.
+    for pixels in (stretched, viewed):
+        assert abs(_grid_lift(pixels)) < 8, _grid_lift(pixels)
+
+    # The same check sees a grid that is there: the author's own 30 degree
+    # squares, saved because they are on.
+    page.evaluate("AtlasMapExtras.instance.applyGrid({mode: 'square', size: {square: '30', hex: '1000'}})")
+    page.evaluate("document.getElementById('btn-export-dropdown').click()")
+    assert page.locator("#export-this-view-note").inner_text() == "Physical relief · Stretched · 30° grid"
+    _name, gridded = _download(page, "btn-dl-this-view", tmp_path)
+    assert gridded.shape == viewed.shape
+    assert _grid_lift(gridded) > 12, _grid_lift(gridded)
+    # Off the lines, the picture is the one saved without the grid.
+    away = np.ones(viewed.shape[:2], dtype=bool)
+    width, height = viewed.shape[1], viewed.shape[0]
+    for k in range(0, 13):
+        x = int(round(k * width / 12))
+        away[:, max(0, x - 2):x + 2] = False
+    for k in range(0, 7):
+        y = int(round(k * height / 6))
+        away[max(0, y - 2):y + 2, :] = False
+    assert np.array_equal(gridded[away], viewed[away])
+
+
+def test_save_this_view_keeps_the_turn_and_the_projection_on_screen(atlas_page, tmp_path):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    _choose_projection(page, "equirectangular")
+    asked = []
+    page.on("request", lambda request: asked.append(request.url)
+            if "/scaled-map?" in request.url or "/file/" in request.url else None)
+    page.evaluate('AtlasMapProjection.setCentre(90); document.dispatchEvent(new CustomEvent("cartovox:map-turned"))')
+    page.evaluate("document.getElementById('btn-export-dropdown').click()")
+    assert "centred on 90° E" in page.locator("#btn-dl-this-view").get_attribute("aria-label")
+    _name, turned = _download(page, "btn-dl-this-view", tmp_path)
+    saved_from = [url for url in asked if "centre_lon=90" in url]
+    assert saved_from, asked
+    address = saved_from[-1][len(atlas_page.server.url.rstrip("/")):]
+    unturned = _fetched(page, address.replace("&centre_lon=90", "").replace("centre_lon=90&", ""))
+    # A quarter turn of the cylinder: the same sheet opened 90 degrees east.
+    assert np.array_equal(turned, np.roll(unturned, -unturned.shape[1] // 4, axis=1))
+
+    # Robinson: the warped sheet the screen shows, not a stretched one.
+    page.evaluate('AtlasMapProjection.setCentre(0); document.dispatchEvent(new CustomEvent("cartovox:map-turned"))')
+    _choose_projection(page, "robinson")
+    page.evaluate("document.getElementById('btn-export-dropdown').click()")
+    assert page.locator("#btn-dl-robinson").get_attribute("aria-current") == "true"
+    name, robinson = _download(page, "btn-dl-this-view", tmp_path)
+    assert name == "Meridian Test World - Physical relief - Robinson.png"
+    with Image.open(tmp_path / name) as image:
+        alpha = np.asarray(image.convert("RGBA"))[..., 3]
+    # A Robinson sheet: about 1.97 wide for 1 high, its corners outside the world.
+    assert abs(robinson.shape[1] / robinson.shape[0] - 1.97) < 0.05
+    assert alpha[0, 0] == 0 and alpha[alpha.shape[0] // 2, alpha.shape[1] // 2] == 255
+
+
+def test_the_rivers_aid_hides_the_rivers_and_the_world_remembers(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.evaluate("selectMapView('biomes')")
+    page.wait_for_function("document.getElementById('active-map-img').src.includes('view=biomes')")
+    _settle(page)
+    shown = _fetched(page, page.evaluate("document.getElementById('active-map-img').src"))
+
+    page.locator('#map-view-menu > summary').click()
+    rivers = page.locator('#btn-map-rivers')
+    assert rivers.is_visible() and rivers.get_attribute('aria-pressed') == 'true'
+    assert page.locator('#world-view-aids #btn-map-rivers').count() == 1
+    rivers.click()
+    page.wait_for_function("state.mapPresentation?.rivers === false", timeout=60_000)
+    page.wait_for_function("document.getElementById('active-map-img').src.includes('rivers=0')")
+    _settle(page)
+    assert rivers.get_attribute('aria-pressed') == 'false'
+    src = page.evaluate("document.getElementById('active-map-img').src")
+    assert "norivers" in src
+    hidden = _fetched(page, src)
+
+    # The river's ink is gone, and only the river's: the fixture's one
+    # river runs down column 14 of 48.
+    changed = np.any(shown != hidden, axis=-1)
+    assert changed.any()
+    columns = np.flatnonzero(changed.any(axis=0)) / changed.shape[1]
+    assert columns.min() > 12 / 48 and columns.max() < 17 / 48, (columns.min(), columns.max())
+    saved = json.loads((atlas_page.server.world_dir / "presentation.json").read_text())
+    assert saved["rivers"] is False
+
+    # The world remembers.
+    atlas_page.reload()
+    atlas_page.open_fixture_world()
+    assert page.evaluate("state.mapPresentation.rivers") is False
+    assert page.locator('#btn-map-rivers').get_attribute('aria-pressed') == 'false'
+    # U brings them back, from the keyboard.
+    page.locator('#map-viewport').click(position={"x": 5, "y": 5})
+    page.keyboard.press('u')
+    page.wait_for_function("state.mapPresentation?.rivers === true", timeout=60_000)
+    assert json.loads((atlas_page.server.world_dir / "presentation.json").read_text())["rivers"] is True

@@ -362,7 +362,10 @@
     function pictureAddress(view) {
       const original = context.mapViewUrl?.(view) || view.url;
       let address = state.mapDetailActiveUrl || original;
-      let scale = Number(state.mapDetailActiveScale) || Number(view.resolution?.current_scale) || 1;
+      // A redrawn sheet says its density in its address; the plain address
+      // of a map drawn from the saved fields is drawn at the grid (1x),
+      // whatever size the file saved with the world happens to be.
+      let scale = Number(new URLType(String(address), 'http://atlas.local').searchParams.get('scale')) || 1;
       const capability = view.resolution;
       const supported = (capability?.supported_scales || []).map(Number);
       if (capability?.mode === 'saved_field_rerender' && capability.selector && capability.endpoint

@@ -197,7 +197,12 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
                     "3D and printing", "GIS and data", "Provenance and backup"):
         assert menu.get_by_role("group", name=section, exact=True).count() == 1
     for control, name in (
-        ("btn-dl-mercator", "Current map as a Mercator PNG"),
+        # Delta V9: the Mercator chip says it is the square Web Mercator
+        # sheet, not the 3:2 Mercator on screen; Stretched joined the chips.
+        ("btn-dl-mercator", "Current map as a Web Mercator PNG, a square sheet to 85 degrees"),
+        ("btn-dl-stretched", "Current map as a Stretched PNG (the simulation’s own sheet)"),
+        # Save this view names what it holds; the fixture opens on its relief.
+        ("btn-dl-this-view", "Save this view · Physical relief · Equal Earth"),
         ("btn-dl-tectonics", "Tectonic provenance (JSON)"),
         ("btn-dl-orbit", "Orbit & tides provenance (JSON)"),
         ("btn-dl-health", "Simulation health & repair outcomes (JSON)"),
@@ -220,9 +225,10 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
         row = menu.locator(f"#{control}")
         assert row.locator(".export-item-title").inner_text() == title
         assert row.locator(".export-badge").inner_text() == badge
-    # 30 with the two heightmaps and Universal VTT bundle; the greyscale toggle is a checkbox item and
-    # the SVG chip shows only on a view that has a vector layer.
-    assert menu.get_by_role("menuitem").count() == 30
+    # 30 with the two heightmaps and Universal VTT bundle, 32 since Save this
+    # view and the Stretched chip (Delta V9); the greyscale toggle is a
+    # checkbox item and the SVG chip shows only on a view that has a vector layer.
+    assert menu.get_by_role("menuitem").count() == 32
     assert menu.get_by_role("menuitemcheckbox", name="Greyscale").get_attribute(
         "aria-checked") == "false"
     assert not page.locator("#btn-dl-view-svg").is_visible()
