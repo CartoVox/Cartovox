@@ -88,7 +88,9 @@ def test_the_route_sends_it_as_a_download(tmp_path, monkeypatch):
     from studio_routes.world_exports import get_player_handout
     world = _world(tmp_path, monkeypatch)
     response = get_player_handout("w1", str(world), {"campaign": ["c1"]}, {})
-    assert response.download_name == "w1_player_handout.html"
+    # Named for the world (world_ids.export_stem); this one has no name, so
+    # its folder.
+    assert response.download_name == f"{world.name}_player_handout.html"
     assert "The Known Coast" in (world / "exports" / "player-handout-c1.html").read_text()
 
 

@@ -157,7 +157,8 @@ def test_projected_exports_draw_the_chosen_species(tmp_path):
     assert made["coffee"] != made["reindeer"]
     mercator = get_projection("w", root, {"source": ["species_ranges"], "species": ["tea"]},
                               {"kind": "mercator"})
-    assert mercator.download_name == "w_species_ranges_tea_mercator.png"
+    # Named for the world (world_ids.export_stem): nameless, so its folder.
+    assert mercator.download_name == f"{os.path.basename(root)}_species_ranges_tea_mercator.png"
     refused = get_projection("w", root, {"projection": ["robinson"], "source": ["species_ranges"],
                                          "species": ["dragon"]}, {})
     assert refused.status == 400 and "species must be one of" in refused.body["error"]

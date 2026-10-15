@@ -111,7 +111,8 @@ def test_the_route_asks_for_every_character_by_name(world):
     master = get_token_sheet("w1", str(world), {"campaign": ["c1"], "characters": ["all"]}, {})
     assert str(table.path).endswith("token-sheet-c1-a4.pdf")
     assert str(master.path).endswith("token-sheet-c1-a4-every-character.pdf")
-    assert master.download_name == "w1_tokens_a4_every_character.pdf"
+    # Named for the world (world_ids.export_stem): nameless, so its folder.
+    assert master.download_name == f"{world.name}_tokens_a4_every_character.pdf"
 
 
 def test_revealing_a_character_puts_them_on_the_sheet_and_in_the_vault(world, monkeypatch):
