@@ -1765,8 +1765,7 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
             if key not in icons:
                 if painted and kind in ("capital", "city", "town") and stamps is not None:
                     # A painted place draws its buildings smaller within its width.
-                    icons[key] = stamps.place({"capital": "castle", "city": "city", "town": "town"}[kind],
-                                              0, int(size * 2.0), False)
+                    icons[key] = stamps.place(kind, 0, int(size * 2.0), False)
                 else:
                     icons[key] = _icon(kind, size, paint)
             sprite, ax, ay = icons[key]

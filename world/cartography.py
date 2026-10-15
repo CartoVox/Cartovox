@@ -15,7 +15,7 @@ FONTS = ("serif", "italic", "display")
 SYMBOLS = ("default", "circle", "square", "diamond", "triangle", "star")
 FILTERS = ("none", "grayscale", "sepia")
 # Render cache identity, including frozen builds at the same app version.
-CARTOGRAPHY_RENDER_VERSION = 2
+CARTOGRAPHY_RENDER_VERSION = 3
 ART_DIRECTIONS = (
     {
         "id": "adventure", "label": "Illustrated adventure atlas",
@@ -674,7 +674,7 @@ def settlements(window, cache):
     records = cache["settlement_symbols"]
     symbol = style(window.plan, "settlements").get("symbol", "default")
     if symbol == "default" and (window.plan["appearance"].get("stamp_style") == "painted"):
-        return _painted_settlements(window, cache, records, factor)
+        return _painted_settlements(window, cache)
     for record in records:
         if record.get("water"):
             continue
@@ -690,30 +690,101 @@ def settlements(window, cache):
     return np.asarray(image)
 
 
-def _painted_settlements(window, cache, records, factor):
-    """Settlements as painted places on a sheet with painted stamps: a city
-    or a castle for a capital, a town for the rest, each standing on its
-    saved position and about as wide as five of the plain symbols' radii.
-    Positions are rounded in sheet pixels, so tiles agree."""
+#: A painted place hangs this share of its width below the point it marks,
+#: so the point falls among its buildings rather than at their foot.
+PAINTED_FOOT_DROP = 0.14
+#: The share of a painted place's width its buildings fill across, and up
+#: from its foot (spires and banners rise above that).
+PAINTED_BODY_WIDTH = 0.9
+PAINTED_BODY_HEIGHT = 0.5
+
+
+def painted_settlements_shown(plan):
+    """Whether this sheet draws its settlements as painted places."""
+    return ("settlements" in (plan.get("layer_ids") or ())
+            and (plan.get("appearance") or {}).get("stamp_style") == "painted"
+            and style(plan, "settlements").get("symbol", "default") == "default")
+
+
+def painted_settlement_stamps(source, plan, cache):
+    """The painted place each drawn settlement stands as, laid out once per
+    sheet in sheet pixels: its subject and width
+    (``map_painted_stamps.settlement_stamp``), its drawing (chosen by the
+    place's id, so a town keeps its look on every sheet), the point it
+    marks, its foot and the box its buildings fill. A place whose buildings
+    would stand in a more important one's is left out, as the plain
+    symbols' spacing leaves out a crowded one."""
+    if "painted_settlements" in cache:
+        return cache["painted_settlements"]
+    import zlib
+    from .map_painted_stamps import VARIANTS, settlement_stamp, town_tier
+    width, height = (plan["resolution"][k] for k in ("width", "height"))
+    factor = style(plan, "settlements").get("size", 1)
+    if "settlement_symbols" not in cache:
+        cache["settlement_symbols"] = settlement_records(source, width,
+            plan["appearance"]["settlement_density"], factor)[0]
+    summary = source.summary
+    groups = {prefix: list(summary.get(group) or [])
+              for prefix, group in (("C", "cradles"), ("s", "secondary_centres"), ("t", "towns"))}
+    suitability = np.sort([float(row.get("suitability") or 0) for row in groups["t"]])
+    radius = max(2, width / 700) * factor
+    stamps = []
+    for record in cache["settlement_symbols"]:
+        if record.get("water"):
+            continue
+        rows = groups.get(record["id"][:1], [])
+        number = int(record["id"][1:]) if record["id"][1:].isdigit() else 0
+        entry = rows[number - 1] if 0 < number <= len(rows) else {}
+        below = np.searchsorted(suitability, float(entry.get("suitability") or 0)) / max(len(suitability), 1)
+        kind, radii = settlement_stamp(record["rank"], bool(record.get("port")), entry.get("kind") or "",
+                                       bool(entry.get("landmass_seat")), town_tier(below))
+        size = max(6, int(round(radius * radii)))
+        x = int(round(record["column"] / source.columns * width))
+        point = record["row"] / source.rows * height
+        y = int(round(point + size * PAINTED_FOOT_DROP))
+        half = size * PAINTED_BODY_WIDTH / 2
+        box = (x - half, y - size * PAINTED_BODY_HEIGHT, x + half, y)
+        if any(box[0] + shift < other[2] and box[2] + shift > other[0] and box[1] < other[3] and box[3] > other[1]
+               for other in (stamp["box"] for stamp in stamps) for shift in (-width, 0, width)):
+            continue
+        stamps.append({"id": record["id"], "kind": kind, "variant": zlib.crc32(record["id"].encode()) % VARIANTS,
+                       "width": size, "x": x, "y": y, "point": point, "box": box,
+                       "column": record["column"], "row": record["row"]})
+    cache["painted_settlements"] = stamps
+    return stamps
+
+
+def painted_label_marks(source, plan, cache):
+    """What the labels must stand clear of: every drawn painted place, as its
+    column and row, half its buildings' width and how far they reach above
+    and below the point it marks (``render_studio.place_labels``). None on
+    any other sheet, whose symbols the plain gap already clears."""
+    if not painted_settlements_shown(plan):
+        return None
+    return {stamp["id"]: (stamp["column"], stamp["row"], stamp["box"][2] - stamp["x"],
+                          stamp["point"] - stamp["box"][1], stamp["box"][3] - stamp["point"])
+            for stamp in painted_settlement_stamps(source, plan, cache)}
+
+
+def _painted_settlements(window, cache):
+    """Settlements as painted places on a sheet with painted stamps: a
+    capital, city, walled city, castle, port, town, village or hamlet by
+    the place's rank and saved character (``painted_settlement_stamps``).
+    Positions are rounded in sheet pixels, so tiles agree, and a place by
+    the seam is drawn at both edges."""
     from .map_illustration import _blit
     from .map_painted_stamps import PaintedStamps, painted_colours
-    width, height = (window.plan["resolution"][k] for k in ("width", "height"))
+    width = window.plan["resolution"]["width"]
     ox, oy = window.origin
     if "painted_places" not in cache:
         cache["painted_places"] = PaintedStamps(window.source.seed, painted_colours(window.plan))
     art = cache["painted_places"]
     image = Image.new("RGBA", window.size)
-    for record in records:
-        if record.get("water"):
-            continue
-        radius = max(2, width / 700) * factor * (1.5 if record["rank"] == 0 else 1)
-        pick = (int(record["column"]) * 73856093 ^ int(record["row"]) * 19349663) & 0xFFFF
-        kind = ("city" if pick % 3 else "castle") if record["rank"] == 0 else "town"
-        sprite, ax, ay = art.place(kind, pick % 6, max(6, int(round(radius * 5))), bool(pick & 64))
-        x = int(round(record["column"] / window.source.columns * width))
-        y = int(round(record["row"] / window.source.rows * height + radius * 0.8))
+    for stamp in painted_settlement_stamps(window.source, window.plan, cache):
+        # Never mirrored: the buildings are lit from the west, as the relief is.
+        sprite, ax, ay = art.place(stamp["kind"], stamp["variant"], stamp["width"], False)
         for shift in (-width, 0, width):
-            left, top = x + shift - ax - ox, y - ay - oy
+            left, top = stamp["x"] + shift - ax - ox, stamp["y"] - ay - oy
             if left < window.size[0] and top < window.size[1] and left + sprite.width > 0 and top + sprite.height > 0:
                 _blit(image, sprite, left, top)
     return np.asarray(image)

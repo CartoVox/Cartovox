@@ -26,7 +26,8 @@
   // Subjects only the painted set draws (world/map_painted_stamps.py).
   const PAINTED_TREE_STAMPS = {swamp: 5, grass: 6};
   const STAMPS = ['forest', 'range', 'mountain', 'hill', 'volcano', 'pine', 'broadleaf', 'tropical', 'dead', 'reeds',
-    'swamp', 'grass', 'dune', 'town', 'city', 'castle', 'ruins', 'art'];
+    'swamp', 'grass', 'dune', 'town', 'city', 'castle', 'ruins', 'hamlet', 'village', 'port', 'walled_city', 'capital',
+    'art'];
   const COMMON = ['id', 'layer', 'tool', 'points', 'size', 'opacity', 'pressure'];
   const KEYS = {
     brush: [...COMMON, 'hardness', 'grain', 'color'].sort().join(','),

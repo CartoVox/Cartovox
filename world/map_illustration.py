@@ -622,6 +622,7 @@ def tree_placements(source, plan, cache: Dict[str, Any]) -> Dict[str, np.ndarray
         kind = np.where(tuft, GRASS_TUFT, kind)
         tree_height = np.where(tuft, tree_height * 0.6, tree_height)
         keep = keep | tuft
+        keep &= ~_cleared(source, plan, cache, fx * width, fy * height, tree_height * 0.4, tree_height)
     placed = {
         "x": (fx * width)[keep], "y": (fy * height)[keep],
         "height": np.maximum(np.rint(tree_height[keep]), MIN_TREE_PX).astype(np.int64),
@@ -634,6 +635,29 @@ def tree_placements(source, plan, cache: Dict[str, Any]) -> Dict[str, np.ndarray
     order = np.lexsort((placed["x"], placed["y"]))
     cache[key] = {name: values[order] for name, values in placed.items()}
     return cache[key]
+
+
+def _cleared(source, plan, cache: Dict[str, Any], x: np.ndarray, y: np.ndarray,
+             half: np.ndarray, tall: np.ndarray) -> np.ndarray:
+    """Which candidate stamps (feet at ``x``, ``y``, ``half`` their width
+    to either side and ``tall`` high, in sheet pixels) would stand in a
+    painted settlement's buildings: a town is drawn in its clearing, not
+    under the trees or behind a mountain. On a sheet whose settlements
+    are not painted places, none of them."""
+    from .cartography import painted_settlement_stamps, painted_settlements_shown
+    out = np.zeros(np.shape(x), dtype=bool)
+    if not painted_settlements_shown(plan):
+        return out
+    width = plan["resolution"]["width"]
+    for stamp in painted_settlement_stamps(source, plan, cache):
+        x0, y0, x1, y1 = stamp["box"]
+        # The clearing reaches a little past the buildings, most of all in
+        # front of them, where a stamp's crown or peak would hide a roof.
+        reach = stamp["width"] * 0.08
+        for shift in (-width, 0, width):
+            out |= ((x + half > x0 + shift - reach) & (x - half < x1 + shift + reach)
+                    & (y > y0 - reach) & (y - tall < y1 + reach))
+    return out
 
 
 def _painted_variant(draw: np.ndarray) -> np.ndarray:
@@ -684,6 +708,10 @@ def relief_placements(source, plan, cache: Dict[str, Any]) -> Dict[str, np.ndarr
         base_width * 0.45 * (0.8 + 0.4 * draws[:, 1]))
     glyph_width = np.where(volcano, np.maximum(glyph_width * 1.25, base_width * 1.15), glyph_width)
     level = np.select([snow < 0.08, snow < 0.4, snow < 0.75], [0, 1, 2], 3)
+    if _painted(plan):
+        # Only a peak whose foot is among the buildings goes: the town is
+        # drawn over the range behind it, and a volcano is never moved.
+        keep &= ~(_cleared(source, plan, cache, fx * width, fy * height, 0.0, 0.0) & ~volcano)
     placed = {
         "x": (fx * width)[keep], "y": (fy * height)[keep],
         "width": np.maximum(np.rint(glyph_width[keep]), MIN_RELIEF_PX).astype(np.int64),

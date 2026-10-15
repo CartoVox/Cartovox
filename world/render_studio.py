@@ -843,7 +843,10 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
             sheet_width=width, sheet_height=height, label_scale=appearance["layer_styles"].get("labels", {}).get("size", 1),
             font_face=appearance["layer_styles"].get("labels", {}).get("font", "serif"),
             halo_width=appearance["layer_styles"].get("labels", {}).get("halo_width", 1),
-            density=appearance["label_layout"]["density"])
+            density=appearance["label_layout"]["density"],
+            marks=cartography.painted_label_marks(source, {
+                "resolution": {"width": width, "height": height}, "appearance": appearance,
+                "map_style": map_style, "layer_ids": chosen}, {}))
         placed_by_id = {record["id"]: record for record in placed}
         candidate_ids = {record["id"] for record in edited_records}
         placement_results = []
@@ -1815,7 +1818,8 @@ def _font_for(cache: Dict[str, Any], size: int, face: str = "serif"):
 def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
                  *, columns: int, rows: int, sheet_width: int, sheet_height: int, label_scale: float = 1,
                  font_face: str = "serif", halo_width: float = 1, density: str = "balanced",
-                 window_cells: Optional[Sequence[float]] = None
+                 window_cells: Optional[Sequence[float]] = None,
+                 marks: Optional[Mapping[str, Tuple[float, float, float, float, float]]] = None
                  ) -> Tuple[List[Dict[str, Any]], int]:
     """Lay labels out once with hierarchy-aware, multi-position collision solving.
 
@@ -1824,6 +1828,11 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
     colliding pair, and the join would show one name twice and another not at
     all. Important places are placed first, so what falls out is always the
     least important of a clash.
+
+    ``marks`` gives, by place id, a drawn place's picture: its column and
+    row, and how far it reaches from that point (half its width, above,
+    below; ``cartography.painted_label_marks``). A name is set beside its own
+    picture rather than over it, and over no other.
     """
     # A regional sheet places its labels against its own window; without the
     # offset every name would be laid out for a world that is not on the page.
@@ -1850,6 +1859,10 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
     dropped = 0
     padding_scale = {"spacious": 1.45, "balanced": 1.0, "detailed": .7}[density]
     directions = ("ne", "se", "nw", "sw", "e", "w", "n", "s")
+
+    for column, row, half, above, below in (marks or {}).values():
+        x, y = (column - wx0) * fx, (row - wy0) * fy
+        boxes.append((x - half, y - above, x + half, y + below))
 
     def overlaps(box):
         for other in boxes:
@@ -1888,10 +1901,14 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
             bounds = measure.textbbox((0, 0), str(record["name"]), font=font, anchor="mm")
             text_width, text_height = bounds[2] - bounds[0], bounds[3] - bounds[1]
             gap = max(3.0, size * .34)
+            # Beside a picture, clear of it across; above or below it, clear
+            # of its top or its foot.
+            half, above, below = (marks or {}).get(record.get("id"), (0.0,) * 5)[2:]
             candidates = []
             for side in options:
-                dx = 0 if side in {"n", "s", "c"} else gap + text_width / 2
-                dy = 0 if side in {"e", "w", "c"} else gap + text_height / 2
+                dx = 0 if side in {"n", "s", "c"} else gap + text_width / 2 + half
+                dy = 0 if side in {"e", "w", "c"} else gap + text_height / 2 + (
+                    0.0 if len(side) > 1 else above if side == "n" else below)
                 if "w" in side: dx *= -1
                 if "n" in side: dy *= -1
                 candidates.append((x + dx, y + dy, side))
@@ -1935,7 +1952,8 @@ def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
             sheet_height=sheet_height, label_scale=cartography.style(window.plan, "labels").get("size", 1),
             font_face=cartography.style(window.plan, "labels").get("font", "serif"),
             halo_width=cartography.style(window.plan, "labels").get("halo_width", 1),
-            density=window.plan["appearance"]["label_layout"]["density"])
+            density=window.plan["appearance"]["label_layout"]["density"],
+            marks=cartography.painted_label_marks(window.source, window.plan, cache))
         cache["placed_labels"] = placed
 
     ox, oy = window.origin

@@ -88,7 +88,9 @@ LIGHT = LIGHT / np.linalg.norm(LIGHT)
 TREE_KINDS = (*ill.TREE_KINDS, "swamp", "grass")
 SWAMP_TREE = TREE_KINDS.index("swamp")
 GRASS_TUFT = TREE_KINDS.index("grass")
-PLACE_KINDS = ("town", "city", "castle", "ruins")
+#: Places. Each kind's noise stream is its position here, so new kinds go
+#: on the end.
+PLACE_KINDS = ("town", "city", "castle", "ruins", "hamlet", "village", "port", "walled_city", "capital")
 
 #: Colours the painted artwork adds, in the Illustrated look. Everything else
 #: comes from ``map_illustration.look_colours``; these move with the land
@@ -100,7 +102,63 @@ _NATIVE = {
     "grass_lit": (190, 196, 104), "grass": (132, 156, 70), "grass_dark": (78, 104, 52),
     "sand_lit": (240, 222, 168), "sand": (214, 188, 128), "sand_shade": (164, 132, 96),
     "willow": (104, 134, 76), "willow_lit": (146, 170, 94), "willow_dark": (54, 78, 50),
+    "plaster": (238, 230, 208), "slate": (98, 108, 122), "slate_shade": (62, 68, 82), "earth": (204, 178, 128),
+    "field_gold": (226, 200, 112), "field_green": (160, 182, 88), "field_brown": (160, 120, 80),
+    "gold": (222, 178, 70), "copper": (104, 164, 140), "sail": (242, 234, 212), "lantern": (255, 222, 132),
 }
+#: Harbour water, which moves with the sea ramp rather than the land's.
+_NATIVE_SEA = {"harbour": (70, 140, 172), "harbour_lit": (178, 226, 230)}
+
+
+#: How wide each painted settlement stands, in the plain settlement symbol's
+#: radii (``cartography.settlements``), so the layer's size control scales
+#: them all alike and a capital outranks a hamlet at a glance.
+SETTLEMENT_WIDTHS = {
+    "hamlet": 4.4, "village": 5.4, "town": 6.4, "port": 6.6, "castle": 6.8,
+    "city": 8.2, "walled_city": 8.4, "capital": 10.0,
+}
+#: A regional centre that is a port or a castle is drawn this much larger
+#: than a town that is one.
+CENTRE_SCALE = 1.25
+#: Shares of a world's towns, least suitable first, drawn as hamlets and as
+#: villages; the rest are towns.
+HAMLET_SHARE = 0.4
+VILLAGE_SHARE = 0.35
+#: Saved settlement characters (``civilization.CRADLE_TYPES``) that are
+#: drawn fortified: a highland seat as a castle, a frontier one walled.
+HIGHLAND = "highland basin"
+FRONTIER = "steppe margin / pastoral"
+
+
+def town_tier(share_below: float) -> int:
+    """A town's size class from the share of its world's towns less suitable
+    than it: 0 a hamlet, 1 a village, 2 a town."""
+    if share_below < HAMLET_SHARE:
+        return 0
+    return 1 if share_below < HAMLET_SHARE + VILLAGE_SHARE else 2
+
+
+def settlement_stamp(rank: int, port: bool = False, character: str = "", seat: bool = False,
+                     tier: int = 2) -> Tuple[str, float]:
+    """The painted stamp a saved settlement is drawn with, and its width in
+    plain-symbol radii.
+
+    ``rank`` is the settlement's tier as the sheets rank it (0 a realm's
+    capital, 1 a regional centre, 2 a town), ``character`` its saved kind,
+    ``seat`` whether it is its landmass's seat and ``tier`` a town's size
+    class (``town_tier``). Everything is read from the saved summary; no
+    place is given a wall or a harbour it was not built with.
+    """
+    if rank <= 0:
+        kind = "capital"
+    elif rank == 1:
+        kind = ("port" if port else "castle" if character == HIGHLAND
+                else "walled_city" if seat or character == FRONTIER else "city")
+    else:
+        kind = ("port" if port else "castle" if character == HIGHLAND and tier >= 2
+                else ("hamlet", "village", "town")[max(0, min(int(tier), 2))])
+    scale = CENTRE_SCALE if rank == 1 and kind in ("port", "castle") else 1.0
+    return kind, SETTLEMENT_WIDTHS[kind] * scale
 
 
 def clean_style(value) -> str:
@@ -125,6 +183,8 @@ def painted_colours(plan=None) -> Dict[str, Any]:
     move = ill.look_mover(plan) if plan is not None else None
     for name, value in _NATIVE.items():
         colours[name] = value if move is None else move(value, "land")
+    for name, value in _NATIVE_SEA.items():
+        colours[name] = value if move is None else move(value, "sea")
     return colours
 
 
@@ -1028,17 +1088,18 @@ class PaintedStamps:
 
     def _place(self, kind: str, variant: int, width: int):
         rng = self._rng(60, PLACE_KINDS.index(kind), variant)
-        target = (max(2, int(round(width * 1.2))), max(2, int(round(width * 1.0))))
-        canvas = _Canvas(target, (0.6, 0.8), width, rng)
-        self._shadow(canvas, 0.1, 0.02, 0.5, 0.06, 0.26)
-        if kind == "castle":
-            self._castle(canvas, rng, variant)
-        elif kind == "city":
-            self._city(canvas, rng, variant)
-        elif kind == "ruins":
+        if kind in ("ruins", "castle"):
+            target = (max(2, int(round(width * 1.2))), max(2, int(round(width * 1.0))))
+            canvas = _Canvas(target, (0.6, 0.8), width, rng)
+        else:
+            # Settlements spread their ground wider and raise spires higher.
+            target = (max(2, int(round(width * 1.3))), max(2, int(round(width * 1.25))))
+            canvas = _Canvas(target, (0.65, 1.07), width, rng)
+        if kind == "ruins":
+            self._shadow(canvas, 0.1, 0.02, 0.5, 0.06, 0.26)
             self._ruins(canvas, rng, variant)
         else:
-            self._town(canvas, rng, variant)
+            getattr(self, "_" + kind)(canvas, rng, variant)
         self._brushwork(canvas, rng, int(np.clip(width * 1.2, 20, 260)))
         canvas.settle(0.85, -0.04)
         return canvas.finish(edge=0.3, grain=0.05, wet=0.015), *self._anchor(canvas)
@@ -1062,6 +1123,35 @@ class PaintedStamps:
         self._block(canvas, [(x - w / 2, y), (x + w / 2, y), (x + w / 2, y - h), (x - w / 2, y - h)], colour)
         if arched:
             canvas.lay(canvas.ellipse(x, y - h, w / 2, w / 2, blur=0.002), colour)
+
+    def _ground(self, canvas, rng, rx, ry, cy, colour=None, opacity=0.75):
+        """The trodden ground a place stands on: a soft wash of earth, lit
+        from the west, that clears the grass and trees around the buildings
+        so they read at a glance on a busy sheet."""
+        colour = _c(self.colours["earth"] if colour is None else colour)
+        patch = canvas.ellipse(0.0, cy, rx, ry, blur=ry * 0.45)
+        patch = np.clip(patch * (1.0 + 0.4 * canvas.noise(7.0, 2)), 0.0, 1.0)
+        across = np.clip((canvas.X + rx) / (2.0 * rx), 0.0, 1.0)
+        paint = _mix(_mix(colour, (255, 248, 226), 0.18), _mix(colour, self.colours["grass_dark"], 0.3), across[..., None])
+        canvas.lay(patch, paint * (1.0 + 0.05 * canvas.noise(12.0))[..., None], opacity)
+
+    def _fields(self, canvas, rng, plots):
+        """Ploughed and sown strips round a farming place: skewed plots in
+        the colours of ripe grain, young crops and turned earth, furrowed."""
+        colours = self.colours
+        palette = [colours["field_gold"], colours["field_green"], colours["field_brown"], colours["grass_lit"]]
+        start = int(rng.integers(0, len(palette)))
+        for index, (x, y, a, b) in enumerate(plots):
+            colour = _c(palette[(start + index) % len(palette)])
+            skew = rng.uniform(-0.25, 0.25) * a
+            points = [(x - a, y + skew * 0.3), (x + skew, y - b), (x + a, y - skew * 0.3), (x - skew, y + b)]
+            canvas.lay(canvas.polygon(points, blur=0.008), colour, 0.85)
+            furrows = []
+            for t in np.linspace(0.2, 0.8, 4):
+                p0 = (points[0][0] + (points[1][0] - points[0][0]) * t, points[0][1] + (points[1][1] - points[0][1]) * t)
+                p1 = (points[3][0] + (points[2][0] - points[3][0]) * t, points[3][1] + (points[2][1] - points[3][1]) * t)
+                furrows.append(([p0, p1], 0.014, colour * 0.8, 0.55))
+            canvas.strokes(furrows)
 
     def _house(self, canvas, rng, x, y, w, h, roof_h, wall=None, roof=None):
         """A cottage seen from the south-west: lit gable end, shaded side, roof."""
@@ -1093,7 +1183,22 @@ class PaintedStamps:
                              (x + front_w + depth * 0.55, y - h * 0.75 - depth * 0.14), (x + front_w + depth * 0.35, y - h * 0.75 - depth * 0.09)],
                     dark, 0.8)
 
-    def _tower(self, canvas, rng, x, y, w, h, stone, roof=None, crenel=False):
+    def _roof_colour(self, rng, slate: float = 0.0):
+        """A roof's colour: red tile weathered towards brown, or now and then
+        (``slate`` of the time) blue-grey slate."""
+        colours = self.colours
+        if rng.random() < slate:
+            return _mix(colours["slate"], colours["timber"], rng.uniform(0.0, 0.25))
+        return _mix(colours["roof"], colours["timber"], rng.uniform(0.0, 0.45))
+
+    def _houses(self, canvas, rng, spots, size, slate=0.0, wall=None):
+        """A row of houses, back to front, each ``size`` across give or take."""
+        for x, y in sorted(spots, key=lambda p: p[1]):
+            w = size * rng.uniform(0.88, 1.12)
+            self._house(canvas, rng, x - w * 0.45, y, w, w * rng.uniform(0.5, 0.62), w * rng.uniform(0.42, 0.54),
+                        wall=wall, roof=self._roof_colour(rng, slate))
+
+    def _tower(self, canvas, rng, x, y, w, h, stone, roof=None, crenel=False, peak=1.2):
         colours = self.colours
         stone = _c(stone)
         body = canvas.polygon([(x - w / 2, y), (x + w / 2, y), (x + w / 2, y - h), (x - w / 2, y - h)], blur=0.0025)
@@ -1105,10 +1210,10 @@ class PaintedStamps:
         canvas.lay(body, paint)
         if roof is not None:
             roof = _c(roof)
-            peak = (x + rng.uniform(-0.005, 0.005), y - h - w * 1.2)
-            self._block(canvas, [(x - w / 2 - 0.014, y - h + 0.006), (x - w * 0.05, y - h + 0.006), peak],
+            tip = (x + rng.uniform(-0.005, 0.005), y - h - w * peak)
+            self._block(canvas, [(x - w / 2 - 0.014, y - h + 0.006), (x - w * 0.05, y - h + 0.006), tip],
                         _mix(roof, (255, 236, 220), 0.12))
-            self._block(canvas, [(x - w * 0.05, y - h + 0.006), (x + w / 2 + 0.014, y - h + 0.006), peak],
+            self._block(canvas, [(x - w * 0.05, y - h + 0.006), (x + w / 2 + 0.014, y - h + 0.006), tip],
                         _mix(roof, colours["roof_shade"], 0.6))
         elif crenel:
             self._crenels(canvas, x - w / 2, x + w / 2, y - h, max(2, int(round(w / 0.05))), w * 0.3, stone)
@@ -1130,37 +1235,205 @@ class PaintedStamps:
         tone = 0.8 - 0.35 * np.clip((canvas.X - x0) / max(x1 - x0, 1e-6), 0.0, 1.0) - 0.15 * _smooth(top, base, canvas.Y)
         canvas.lay(body, _ramp(tone, [(0.0, colours["stone_shade"]), (0.6, stone), (1.0, _mix(stone, (255, 250, 236), 0.3))]))
 
-    def _town(self, canvas, rng, variant):
+    def _church(self, canvas, rng, x, y, w, tall):
+        """A church: a long plastered nave under slate, its west tower and
+        spire standing above every roof round it, which is what marks a
+        village from a farm at any size."""
         colours = self.colours
-        count = 3 + variant % 3
-        spots = sorted([(rng.uniform(-0.45, 0.1), rng.uniform(-0.26, 0.0)) for _ in range(count)], key=lambda p: p[1])
-        if variant % 2 == 0:
-            self._tower(canvas, rng, rng.uniform(-0.12, 0.08), -0.24, 0.08, 0.3, colours["stone"], roof=colours["roof_shade"])
-        for x, y in spots:
-            roof = _mix(colours["roof"], colours["timber"], rng.uniform(0.0, 0.45))
-            self._house(canvas, rng, x, y, rng.uniform(0.22, 0.3), rng.uniform(0.12, 0.16), rng.uniform(0.1, 0.14), roof=roof)
+        tower_w = w * 0.3
+        self._house(canvas, rng, x + tower_w * 0.6, y - 0.004, w, w * 0.34, w * 0.3, wall=colours["plaster"],
+                    roof=colours["slate"])
+        self._tower(canvas, rng, x + tower_w * 0.5, y + 0.006, tower_w, tall, colours["plaster"],
+                    roof=colours["slate"], peak=2.4)
+
+    def _dome(self, canvas, rng, x, y, r, colour):
+        """A domed hall on its drum, lit from the west, with a lantern."""
+        colours = self.colours
+        colour = _c(colour)
+        drum = r * 0.55
+        self._tower(canvas, rng, x, y, r * 1.6, drum, colours["plaster"])
+        cap = [(x + math.cos(a) * r, y - drum - math.sin(a) * r * 1.05) for a in np.linspace(0.0, math.pi, 25)]
+        body = canvas.polygon(cap, blur=0.0025)
+        across = np.clip((canvas.X - (x - r)) / (2 * r), 0.0, 1.0)
+        tone = np.clip(1.0 - 1.5 * np.abs(across - 0.3), 0.0, 1.0)
+        canvas.lay(body, _ramp(tone, [(0.0, _mix(colour, colours["slate_shade"], 0.7)), (0.55, colour),
+                                      (1.0, _mix(colour, (255, 250, 230), 0.45))]))
+        top = y - drum - r * 1.05
+        canvas.strokes([([(x, top + 0.01), (x, top - r * 0.45)], r * 0.16, _mix(colour, colours["gold"], 0.6), 0.95)],
+                       coverage=True)
+
+    def _banner(self, canvas, x, top, length, colour):
+        """A pole and a pennant streaming east."""
+        colours = self.colours
+        canvas.strokes([([(x, top + length * 0.9), (x, top)], 0.012, colours["timber"], 0.95),
+                        ([(x, top + 0.01), (x + length * 0.5, top + 0.02), (x + length * 0.9, top + 0.035)], 0.045,
+                         colour, 0.95)], coverage=True)
+
+    def _ship(self, canvas, x, y, s):
+        """A small sailing ship at anchor, its sails lit from the west."""
+        colours = self.colours
+        timber = _c(colours["timber"])
+        sail = _c(colours["sail"])
+        self._block(canvas, [(x - s * 0.55, y - s * 0.2), (x + s * 0.55, y - s * 0.24), (x + s * 0.38, y), (x - s * 0.4, y)],
+                    _mix(timber, colours["rock_ink"], 0.2))
+        canvas.strokes([([(x - s * 0.5, y - s * 0.19), (x + s * 0.5, y - s * 0.22)], s * 0.05,
+                         _mix(timber, (255, 236, 200), 0.3), 0.8)], coverage=True)
+        canvas.strokes([([(x, y - s * 0.2), (x, y - s * 1.05)], s * 0.05, timber, 0.95)], coverage=True)
+        self._block(canvas, [(x - s * 0.03, y - s * 0.98), (x - s * 0.03, y - s * 0.32), (x - s * 0.46, y - s * 0.36),
+                             (x - s * 0.36, y - s * 0.7)], _mix(sail, (255, 255, 250), 0.25))
+        self._block(canvas, [(x + s * 0.03, y - s * 0.9), (x + s * 0.03, y - s * 0.34), (x + s * 0.34, y - s * 0.38)],
+                    _mix(sail, colours["wall_shade"], 0.45))
+        self._banner(canvas, x, y - s * 1.12, s * 0.3, colours["banner"])
+
+    def _harbour(self, canvas, rng, x, y, rx, ry):
+        """Harbour water before the quay, with light lying across it."""
+        colours = self.colours
+        water = _c(colours["harbour"])
+        basin = canvas.ellipse(x, y, rx, ry, blur=ry * 0.35)
+        down = np.clip((canvas.Y - (y - ry)) / (2 * ry), 0.0, 1.0)
+        canvas.lay(basin, _mix(_mix(water, colours["harbour_lit"], 0.35), water, down[..., None]), 0.95)
+        ripples = []
+        for _ in range(6):
+            rx0, ry0 = x + rng.uniform(-0.7, 0.5) * rx, y + rng.uniform(-0.4, 0.5) * ry
+            ripples.append(([(rx0, ry0), (rx0 + rng.uniform(0.06, 0.12), ry0)], 0.012, colours["harbour_lit"], 0.7))
+        canvas.strokes(ripples, clip=basin)
+
+    # A place stands with its foot on y = 0 and its buildings above; the
+    # sheet hangs it so the point it marks falls among the buildings.
+
+    def _hamlet(self, canvas, rng, variant):
+        """A farm or two among their fields, and a tree."""
+        colours = self.colours
+        self._fields(canvas, rng, [(-0.3, -0.16, 0.2, 0.07), (0.28, -0.2, 0.22, 0.07), (0.2, -0.04, 0.16, 0.05)][:2 + variant % 2])
+        self._shadow(canvas, 0.08, -0.01, 0.3, 0.05, 0.24)
+        tree = (0.3 if variant % 2 else -0.36, -0.12)
+        fill, lit, ink, trunk = self._palette("broadleaf")
+        self._trunk(canvas, rng, tree[1] - 0.04, tree[1] + 0.06, 0.035, trunk)
+        self._crown(canvas, rng, [(tree[0], tree[1] - 0.12, 0.1), (tree[0] - 0.06, tree[1] - 0.08, 0.07),
+                                  (tree[0] + 0.06, tree[1] - 0.08, 0.07)], fill, lit, ink, 0.3)
+        spots = [(-0.06, -0.01)] + ([(0.16, -0.11)] if variant % 3 else [])
+        self._houses(canvas, rng, spots, 0.36)
+
+    def _village(self, canvas, rng, variant):
+        """Cottages about a chapel, fields beyond them."""
+        self._fields(canvas, rng, [(-0.34, -0.22, 0.22, 0.08), (0.34, -0.2, 0.22, 0.08)])
+        self._ground(canvas, rng, 0.34, 0.12, -0.1)
+        self._shadow(canvas, 0.1, 0.0, 0.36, 0.05, 0.24)
+        self._church(canvas, rng, rng.uniform(-0.12, -0.02), -0.15, 0.3, 0.28)
+        spots = [(-0.26, -0.06), (0.2, -0.1), (0.0, 0.0)]
+        if variant % 2:
+            spots.append((0.3, -0.02))
+        self._houses(canvas, rng, spots, 0.27)
+
+    def _town(self, canvas, rng, variant):
+        """Two rows of houses about a church with a tall spire."""
+        self._ground(canvas, rng, 0.46, 0.15, -0.12)
+        self._shadow(canvas, 0.1, 0.0, 0.46, 0.06, 0.26)
+        back = [(-0.34, -0.2), (0.28, -0.22)] + ([(0.42, -0.14)] if variant % 2 else [])
+        self._houses(canvas, rng, back, 0.24, slate=0.15)
+        self._church(canvas, rng, rng.uniform(-0.12, 0.0), -0.17, 0.32, 0.4)
+        front = [(-0.4, -0.06), (-0.14, -0.02), (0.12, -0.05), (0.36, 0.0)][variant % 2:]
+        self._houses(canvas, rng, front, 0.24, slate=0.15)
 
     def _city(self, canvas, rng, variant):
+        """An open city: ranks of roofs climbing to a cathedral, towers and
+        a dome among them, and no wall."""
+        colours = self.colours
+        self._ground(canvas, rng, 0.48, 0.19, -0.16)
+        self._shadow(canvas, 0.1, 0.0, 0.54, 0.07, 0.28)
+        self._houses(canvas, rng, [(-0.42 + i * 0.2 + rng.uniform(-0.03, 0.03), -0.34) for i in range(5)], 0.2, slate=0.3)
+        if variant % 2:
+            self._dome(canvas, rng, rng.uniform(-0.1, 0.06), -0.3, 0.15, colours["copper"])
+        else:
+            x = rng.uniform(-0.12, 0.04)
+            self._house(canvas, rng, x - 0.06, -0.28, 0.4, 0.16, 0.12, wall=colours["plaster"], roof=colours["slate"])
+            for dx in (0.0, 0.16):
+                self._tower(canvas, rng, x + dx, -0.26, 0.09, 0.38, colours["plaster"], roof=colours["slate"], peak=2.6)
+        self._tower(canvas, rng, 0.38 + rng.uniform(-0.03, 0.03), -0.24, 0.07, 0.34, colours["stone"],
+                    roof=colours["roof_shade"], peak=2.0)
+        for row, y in enumerate((-0.2, -0.1, 0.0)):
+            count = 4 + row % 2
+            spots = [(-0.48 + (i + 0.5) * 0.96 / count + rng.uniform(-0.03, 0.03), y + rng.uniform(-0.015, 0.015))
+                     for i in range(count)]
+            self._houses(canvas, rng, spots, 0.21, slate=0.2)
+
+    def _walled_city(self, canvas, rng, variant):
+        """A city within its walls: roofs crowd behind a crenellated curtain
+        and its towers, a spire above them."""
         colours = self.colours
         stone = _c(colours["stone"])
-        # Roofs crowd behind the wall, a spire above them, then the wall.
-        self._tower(canvas, rng, rng.uniform(-0.12, 0.08), -0.3, 0.09, 0.36, stone, roof=colours["roof"])
+        self._ground(canvas, rng, 0.52, 0.16, -0.12)
+        self._shadow(canvas, 0.1, 0.02, 0.5, 0.06, 0.26)
+        self._tower(canvas, rng, rng.uniform(-0.12, 0.08), -0.3, 0.09, 0.36, stone, roof=colours["roof"], peak=1.8)
         for row in range(3):
             for index in range(3 + row):
                 x = -0.44 + index * 0.66 / (2 + row) + rng.uniform(-0.03, 0.03)
                 y = -0.3 + row * 0.08 + rng.uniform(-0.02, 0.02)
-                roof = _mix(colours["roof"], colours["timber"], rng.uniform(0.0, 0.5))
-                self._house(canvas, rng, x, y, 0.2, 0.1, 0.09, roof=roof)
-        self._wall(canvas, -0.48, 0.48, 0.0, -0.1, stone)
-        self._crenels(canvas, -0.48, 0.48, -0.1, 11, 0.03, stone)
+                self._house(canvas, rng, x, y, 0.2, 0.1, 0.09, roof=self._roof_colour(rng, 0.15))
+        self._wall(canvas, -0.48, 0.48, 0.0, -0.12, stone)
+        self._crenels(canvas, -0.48, 0.48, -0.12, 11, 0.035, stone)
         for x in (-0.44, -0.06, 0.34):
-            self._tower(canvas, rng, x + rng.uniform(-0.02, 0.02), 0.02, 0.11, 0.2, stone,
+            self._tower(canvas, rng, x + rng.uniform(-0.02, 0.02), 0.02, 0.12, 0.24, stone,
                         roof=colours["roof_shade"] if variant % 2 else None, crenel=not variant % 2)
-        self._opening(canvas, -0.24, 0.0, 0.07, 0.05, _mix(colours["timber"], colours["rock_ink"], 0.5))
+        self._opening(canvas, -0.24, 0.0, 0.08, 0.06, _mix(colours["timber"], colours["rock_ink"], 0.5))
 
-    def _castle(self, canvas, rng, variant):
+    def _capital(self, canvas, rng, variant):
+        """A realm's seat: a walled city about a palace whose towers and
+        dome stand over everything, banners on the heights."""
         colours = self.colours
         stone = _c(colours["stone"])
+        self._ground(canvas, rng, 0.48, 0.19, -0.14)
+        self._shadow(canvas, 0.1, 0.02, 0.54, 0.07, 0.3)
+        self._houses(canvas, rng, [(-0.44 + i * 0.22 + rng.uniform(-0.02, 0.02), -0.36) for i in range(5)], 0.19, slate=0.25)
+        # The palace: a great keep between two roofed towers, or a dome.
+        cx = rng.uniform(-0.06, 0.06)
+        for dx, h in ((-0.2, 0.46), (0.2, 0.44)):
+            self._tower(canvas, rng, cx + dx, -0.26, 0.1, h, stone, roof=colours["slate"], peak=2.2)
+        if variant % 2:
+            self._wall(canvas, cx - 0.17, cx + 0.17, -0.26, -0.5, stone)
+            self._dome(canvas, rng, cx, -0.48, 0.13, colours["gold"])
+        else:
+            self._tower(canvas, rng, cx, -0.24, 0.2, 0.52, stone, crenel=True)
+            self._banner(canvas, cx, -0.24 - 0.52 - 0.18, 0.2, colours["gold"])
+        for dx in (-0.2, 0.2):
+            self._banner(canvas, cx + dx, -0.26 - 0.46 - 0.22 - 0.1, 0.12, colours["banner"])
+        for row, y in enumerate((-0.22, -0.13)):
+            count = 5 + row
+            spots = [(-0.5 + (i + 0.5) * 1.0 / count + rng.uniform(-0.02, 0.02), y) for i in range(count)]
+            self._houses(canvas, rng, spots, 0.18, slate=0.25)
+        self._wall(canvas, -0.52, 0.52, 0.0, -0.11, stone)
+        self._crenels(canvas, -0.52, 0.52, -0.11, 13, 0.035, stone)
+        for x in (-0.5, -0.17, 0.17, 0.5):
+            self._tower(canvas, rng, x, 0.02, 0.12, 0.25, stone, roof=colours["roof"], peak=1.6)
+        self._opening(canvas, 0.0, 0.0, 0.1, 0.07, _mix(colours["timber"], colours["rock_ink"], 0.5))
+
+    def _port(self, canvas, rng, variant):
+        """A harbour town: houses along a stone quay, a lighthouse on the
+        mole, a ship riding in the water before them."""
+        colours = self.colours
+        stone = _c(colours["stone"])
+        east = variant % 2 == 0
+        self._ground(canvas, rng, 0.46, 0.14, -0.16)
+        self._houses(canvas, rng, [(-0.36, -0.2), (-0.1, -0.24), (0.18, -0.2), (0.4, -0.16)][:3 + variant % 2], 0.24, slate=0.2)
+        self._harbour(canvas, rng, 0.0, -0.03, 0.56, 0.07)
+        self._block(canvas, [(-0.5, -0.07), (0.5, -0.07), (0.5, -0.11), (-0.5, -0.11)], _mix(stone, colours["stone_shade"], 0.25))
+        # Warehouses crowd the quay on the lighthouse's side; the ship rides
+        # in open water on the other, where nothing stands before it.
+        side = 1.0 if east else -1.0
+        self._houses(canvas, rng, [(side * 0.06, -0.1), (side * 0.27, -0.11)], 0.22, slate=0.2)
+        light_x = 0.44 if east else -0.46
+        self._tower(canvas, rng, light_x, -0.08, 0.08, 0.4, colours["plaster"], roof=colours["roof"], peak=1.0)
+        canvas.strokes([([(light_x - 0.04, -0.08 - h), (light_x + 0.04, -0.08 - h)], 0.03, colours["banner"], 0.9)
+                        for h in (0.14, 0.26)], coverage=True)
+        canvas.lay(canvas.ellipse(light_x, -0.08 - 0.43, 0.05, 0.04, blur=0.03), colours["lantern"], 0.9)
+        self._ship(canvas, -side * 0.28, 0.0, 0.3)
+
+    def _castle(self, canvas, rng, variant):
+        """A castle on its knoll; one drawing in three is a bare fortress,
+        crenellated everywhere, without a roof on any tower."""
+        colours = self.colours
+        stone = _c(colours["stone"])
+        self._shadow(canvas, 0.1, 0.02, 0.5, 0.06, 0.26)
         # A grassy knoll, then keep, curtain wall and corner towers.
         mound = canvas.polygon(_jagged(rng, [(-0.5, 0.04), (-0.34, -0.06), (0.0, -0.1), (0.34, -0.06), (0.5, 0.04)], 2, 0.04),
                                blur=0.01)
@@ -1176,10 +1449,7 @@ class PaintedStamps:
             self._tower(canvas, rng, x, -0.05, 0.13, h, stone, roof=colours["roof"] if variant % 3 else None,
                         crenel=not variant % 3)
         self._opening(canvas, 0.0, -0.07, 0.07, 0.07, _mix(colours["timber"], colours["rock_ink"], 0.5))
-        top = -0.12 - 0.5 - 0.15
-        canvas.strokes([([(keep_x, -0.6), (keep_x, top)], 0.012, colours["timber"], 0.95),
-                        ([(keep_x, top + 0.01), (keep_x + 0.08, top + 0.03), (keep_x + 0.14, top + 0.045)], 0.05,
-                         colours["banner"], 0.95)], coverage=True)
+        self._banner(canvas, keep_x, -0.12 - 0.5 - 0.15, 0.16, colours["banner"])
 
     def _ruins(self, canvas, rng, variant):
         colours = self.colours
@@ -1240,8 +1510,13 @@ LIBRARY_SET = (
     ("dead", "Painted dead tree", "tree dead blight", lambda a, s: a.tree(3, 1, s, False), 0.62),
     ("reeds", "Painted reeds", "marsh reeds wetland", lambda a, s: a.tree(4, 0, s, False), 0.62),
     ("grass", "Painted grass tuft", "grass grassland tuft", lambda a, s: a.tree(GRASS_TUFT, 0, s, False), 0.62),
+    ("hamlet", "Painted hamlet", "hamlet farm settlement", lambda a, s: a.place("hamlet", 0, s, False), 0.8),
+    ("village", "Painted village", "village settlement", lambda a, s: a.place("village", 0, s, False), 0.8),
     ("town", "Painted town", "town village settlement", lambda a, s: a.place("town", 2, s, False), 0.8),
-    ("city", "Painted city", "city walls settlement", lambda a, s: a.place("city", 1, s, False), 0.8),
+    ("port", "Painted port", "port harbour town settlement", lambda a, s: a.place("port", 0, s, False), 0.8),
+    ("city", "Painted city", "city settlement", lambda a, s: a.place("city", 1, s, False), 0.8),
+    ("walled-city", "Painted walled city", "city walls settlement", lambda a, s: a.place("walled_city", 1, s, False), 0.8),
+    ("capital", "Painted capital", "capital city palace walls settlement", lambda a, s: a.place("capital", 1, s, False), 0.8),
     ("castle", "Painted castle", "castle fort keep", lambda a, s: a.place("castle", 1, s, False), 0.8),
     ("ruins", "Painted ruins", "ruins ruin landmark", lambda a, s: a.place("ruins", 0, s, False), 0.8),
 )
