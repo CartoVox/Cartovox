@@ -204,6 +204,30 @@ described, such as a city and its walls.
 
 ## Editing a built world
 
+- **Edit and create nations from one Nations panel.** Every nation is
+  listed, generated or your own, with its colour, capital, share of the land
+  and where it came from; choosing one lights it up on the map. Renaming it
+  or its capital, giving it a colour or describing it takes effect at once.
+  Open it from Tools, Borders and places, Realms & settlements, the
+  Sculptor's Realm tool or the command palette. These edits used to be
+  spread over six places, and nothing listed the nations.
+- **Add a nation by clicking where its capital stands, and paint the ground
+  it holds.** Name it, pick its colour and optionally drag round its border;
+  paint ground to any nation or back to the wilderness with a brush or a
+  lasso, shown on the map as you draw. Remove a nation, or merge one into
+  another. These wait in one list and are applied together by a rebuild of
+  the peoples only, so terrain, climate and rivers stay exactly as they are.
+  A capital placed close to an existing one takes that nation's founding
+  place, and the panel warns before it does.
+- **A nation is the same colour on every map.** The realm sheet and its key,
+  the realm map, vector exports, arms, the campaign table, Living History
+  and regional maps share one palette, and the colour you choose, or drew a
+  realm in, is used everywhere. Realm sheets of worlds without a chosen
+  colour are unchanged pixel for pixel; the in-app realm map and Living
+  History now match the sheet.
+- **Fixed: renaming a realm from your roster lasts through rebuilds.** Its
+  roster entry takes the new name, so a rebuild no longer puts the old one
+  back.
 - **Keep a lake's basin through rebuilds.** Select a lake in the Sculptor
   and choose Keep its basin: its bed and shore keep their heights when you
   apply or reopen a revision. Its water still depends on rain and drainage,
