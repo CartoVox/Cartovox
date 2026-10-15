@@ -138,11 +138,20 @@ def runtime_identity() -> dict[str, Any]:
             'architecture': platform.machine(), 'dependencies': dependencies}
 
 
+#: What Create says when there is no qualified figure for this copy of the
+#: app. An installed app can never qualify (the reference measures a source
+#: run), so this is what every installed app shows: plain words, no figure.
+UNMEASURED_TEXT = ('Low memory keeps this build small. Its memory use has not been '
+                   'measured for this version of CartoVox.')
+
+
 def measured_status() -> dict[str, Any]:
     from .paths import resource_path
     from .build_stamp import current_stamp
-    def unavailable(status, text):
-        return {'status': status, 'text': text, 'reference': None}
+    def unavailable(status, why):
+        # ``status`` and ``reason`` are for tests and support; an author only
+        # ever reads the plain sentence.
+        return {'status': status, 'text': UNMEASURED_TEXT, 'reason': why, 'reference': None}
     try:
         path = resource_path('assets', 'low-memory', 'measurement.json')
         if path.stat().st_size > 512 * 1024:
@@ -181,7 +190,9 @@ def measured_status() -> dict[str, Any]:
         if any(type(p) is not int or p <= 0 for p in peaks):
             return unavailable('invalid', 'Low memory reference measurement is unavailable.')
         if max(peaks) >= LIMIT_BYTES:
-            return unavailable('over_budget', 'Local Low memory measurement exceeded the 4 GB reference target. The bounded profile remains available.')
+            return {'status': 'over_budget', 'reference': None,
+                    'text': ('Low memory keeps this build as small as it can, but when it was '
+                             'last measured it needed more than 4 GB.')}
         runtime = data['runtime']
         architecture = runtime.get('architecture') or 'unknown architecture'
         system = str(runtime.get('platform') or 'unknown platform').split('-')[0]

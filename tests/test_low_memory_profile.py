@@ -213,3 +213,18 @@ def test_the_runner_solves_low_memory_seasons_one_at_a_time(tmp_path, monkeypatc
                              skip_atlas_requested=lambda: False, fail=lambda *a: None)
     run_generation(handle, spec)
     assert seen['limit'] == limit and current_limit() == 4
+
+
+def test_an_installed_app_shows_plain_words_not_developer_reasons(monkeypatch):
+    """A frozen app can never qualify the source-run reference, so every
+    8 GB user saw "needs remeasurement for this runtime"."""
+    from world import low_memory
+    monkeypatch.setattr(low_memory.sys, 'frozen', True, raising=False)
+    status = low_memory.measured_status()
+    assert status['reference'] is None
+    assert status['text'] == low_memory.UNMEASURED_TEXT
+    offer = low_memory.offer({'total_bytes': 8 * 1024 ** 3})
+    for text in (status['text'], offer['measurement']['text']):
+        assert not any(word in text.lower() for word in
+                       ('remeasure', 'runtime', 'reference', 'source', 'qualif'))
+        assert not any(ch.isdigit() for ch in text), 'no unqualified figure'
