@@ -385,6 +385,8 @@ def validate_archive_fields(archive: Mapping[str, Any]) -> dict[str, Any]:
         required.update(SEASONAL_FIELDS)
     if names & GEOLOGIC_FIELDS:
         required.update(GEOLOGIC_FIELDS)
+    if "channel_receiver" in names:
+        required.update(("drainage_km2", "lake_id", "land"))
     from .drainage_validation import FIELDS as drainage_fields
     if names & drainage_fields:
         required.update(drainage_fields)
@@ -783,6 +785,102 @@ def saved_hydrology_checks(archive: Mapping[str, Any]) -> list[InvariantResult]:
     return results
 
 
+def drainage_accumulation(archive: Mapping[str, Any], *, radius_km: float) -> InvariantResult:
+    """Saved drainage area is area accumulated along the saved channel receivers.
+
+    An independent replay: a fresh Kahn traversal of ``channel_receiver``
+    hands each land cell's area and everything it gathered to its one
+    receiver; a sea cell keeps what arrives. A lake is one node: every cell
+    of an open lake (one whose surface runs on to an outlet) carries the most
+    any of its cells gathers, every cell of a closed lake the sum of all it
+    gathers. Any other drainage would not add up along the rivers.
+    """
+    identifier = "hydrology.drainage_accumulation"
+    if "channel_receiver" not in archive:
+        return InvariantResult(
+            identifier, "warning",
+            "This older world saved no channel receivers; its drainage area cannot be replayed",
+            {"missing": ["channel_receiver"]})
+    land_name = "hydrology_runoff_source" if "hydrology_runoff_source" in archive else "land"
+    required = ("drainage_km2", "lake_id", land_name)
+    missing = [name for name in required if name not in archive]
+    if missing:
+        return InvariantResult(
+            identifier, "error", "Drainage replay evidence is missing", {"missing": missing})
+    receiver = np.asarray(archive["channel_receiver"])
+    shape = receiver.shape
+    saved = np.asarray(archive["drainage_km2"], dtype=float).reshape(-1)
+    lake = np.asarray(archive["lake_id"]).reshape(-1)
+    land = np.asarray(archive[land_name], dtype=bool).reshape(-1)
+    n = receiver.size
+    if (len(shape) != 2 or not np.issubdtype(receiver.dtype, np.integer)
+            or saved.size != n or lake.size != n or land.size != n):
+        return InvariantResult(
+            identifier, "error", "Channel receivers must be integer cells on the saved grid",
+            {"shape": list(shape), "dtype": str(receiver.dtype)})
+    receiver = receiver.astype(np.int64).reshape(-1)
+    invalid = (receiver < -1) | (receiver >= n) | (~land & (receiver >= 0))
+    if invalid.any():
+        return InvariantResult(
+            identifier, "error", "A channel receiver is outside the grid or leaves the sea",
+            {"invalid_receiver_count": int(invalid.sum())},
+            _first_location(invalid.reshape(shape)))
+    from .sphere import Grid
+    area = np.broadcast_to(Grid(shape[1], shape[0], radius_km).cell_area_km2, shape).reshape(-1)
+    replay = np.where(land, area, 0.)
+    active = receiver >= 0
+    indegree = np.bincount(receiver[active], minlength=n)
+    ready = np.flatnonzero(indegree == 0).tolist()
+    visited = 0
+    while ready:
+        cell = ready.pop()
+        visited += 1
+        target = receiver[cell]
+        if target >= 0:
+            replay[target] += replay[cell]
+            indegree[target] -= 1
+            if indegree[target] == 0:
+                ready.append(int(target))
+    if visited != n:
+        return InvariantResult(
+            identifier, "error", "Saved channel receivers contain a cycle",
+            {"blocked_cell_count": int(n - visited)},
+            _first_location((indegree > 0).reshape(shape)))
+    expected = replay.copy()
+    lakes = np.unique(lake[lake >= 0])
+    for lake_id in lakes:
+        cells = np.flatnonzero(lake == lake_id)
+        flowing = bool((receiver[cells] >= 0).any())
+        expected[cells] = replay[cells].max() if flowing else replay[cells].sum()
+    tolerance = 1e-3 + 1e-6 * np.abs(expected)
+    mismatch = np.abs(saved - expected) > tolerance
+    relative = np.abs(saved - expected) / np.maximum(np.abs(expected), 1.)
+    return InvariantResult(
+        identifier, "error" if mismatch.any() else "pass",
+        ("Saved drainage area does not add up along the saved channel receivers"
+         if mismatch.any() else
+         "Saved drainage area is the area gathered along the saved channel receivers"),
+        {"cell_count": int(n), "lake_count": int(lakes.size),
+         "mismatch_count": int(mismatch.sum()),
+         "lake_mismatch_count": int((mismatch & (lake >= 0)).sum()),
+         "maximum_relative_error": float(relative.max()) if n else 0.,
+         "absolute_tolerance_km2": 1e-3, "relative_tolerance": 1e-6,
+         "radius_km": float(radius_km), "source_mask": land_name},
+        _first_location(mismatch.reshape(shape)))
+
+
+def saved_drainage_check(root: Path | str, archive: Mapping[str, Any]) -> InvariantResult:
+    """Replay a saved world's drainage area at its own planet radius."""
+    from .storage import read_json
+    config = read_json(str(Path(root) / "world_config.json"), {}) or {}
+    try:
+        return drainage_accumulation(archive, radius_km=float(config.get("radius_km") or 6371.))
+    except (ValueError, KeyError, TypeError, IndexError) as error:
+        return InvariantResult(
+            "hydrology.drainage_accumulation", "error",
+            "Drainage area cannot be replayed: " + str(error), {})
+
+
 def _cell_of(value: Any) -> int:
     """Read a saved cell reference that may be an index or a location record."""
 
@@ -1099,6 +1197,7 @@ def validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
                 "ocean-fetch diagnostic applies (legacy_ocean_fetch)",
                 {"method": "legacy_ocean_fetch"}))
         checks.extend(saved_hydrology_checks(archive))
+        checks.append(saved_drainage_check(root, archive))
         from .surface_liquid_validation import saved_check as saved_liquid_source_check
         liquid_source = saved_liquid_source_check(root, archive)
         if liquid_source is not None:

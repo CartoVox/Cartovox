@@ -1550,6 +1550,10 @@ class Hydrology:
             "flow_receiver_b": self.flow_receiver_b.astype(np.int32),
             "flow_fraction_a": self.flow_fraction_a.astype(np.float32),
             "flow_fraction_b": self.flow_fraction_b.astype(np.float32),
+            # The one receiver each cell's channel follows; drainage_km2 is
+            # area accumulated along it (scientific_validation checks this).
+            "channel_receiver": np.asarray(
+                self.channel_downstream, dtype=np.int32).reshape(self.land.shape),
             "drainage_basin_id": self.drainage_basin_id.astype(np.int32),
             "depression_id": self.depression_id.astype(np.int32),
             "depression_depth_m": self.depression_depth.astype(np.float32),

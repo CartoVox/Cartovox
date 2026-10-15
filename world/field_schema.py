@@ -50,6 +50,8 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "flow_receiver_b": {"title": "Secondary distributed-flow receiver", "units": "zero-based flattened cell index"},
     "flow_fraction_a": {"title": "Flow fraction to primary receiver", "units": "0 to 1"},
     "flow_fraction_b": {"title": "Flow fraction to secondary receiver", "units": "0 to 1"},
+    "channel_receiver": {"title": "Cell the channel runs on to", "units": "zero-based flattened cell index",
+                         "note": "One receiver per cell, as the rivers follow it; open lakes run to their outlet. drainage_km2 is area accumulated along it."},
     "drainage_basin_id": {"title": "Outlet-defined drainage basin", "units": "category"},
     "depression_id": {"title": "Topographic depression identifier", "units": "category, negative is none"},
     "depression_depth_m": {"title": "Depression depth below spill surface", "units": "metres"},
@@ -324,6 +326,7 @@ def storage_contract(name: str, shape: tuple[int, int]) -> dict | None:
         units = FIELD_METADATA[name]["units"]
         kind = ("boolean" if name in BOOLEAN_FIELDS else "integer"
                 if name in CATEGORICAL_FIELDS or name.startswith("flow_receiver_")
+                or name == "channel_receiver"
                 else "real")
     else:
         return None

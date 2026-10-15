@@ -30,7 +30,7 @@ from .field_schema import (
 
 # Storage and measurement are different contracts: an integer order/count can
 # have a mean, but a category ID or receiver-cell index cannot.
-_INDEX_FIELDS = frozenset({"flow_receiver_a", "flow_receiver_b"})
+_INDEX_FIELDS = frozenset({"flow_receiver_a", "flow_receiver_b", "channel_receiver"})
 _LABEL_FIELDS = frozenset(name for name, metadata in FIELD_METADATA.items()
                           if metadata["units"].startswith("category")) | _INDEX_FIELDS
 

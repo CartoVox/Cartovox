@@ -188,6 +188,41 @@ def _forest_order(down, land):
     return np.concatenate(order) if order else np.empty(0, dtype=np.int64)
 
 
+def forest_drainage(down, land, area_km2, lake):
+    """Drainage area on the channel forest the rivers follow, lakes as nodes.
+
+    Every land cell hands its whole catchment to its one channel receiver, so
+    a river's catchment never shrinks downstream; a sea cell holds what
+    arrives. ``lake`` labels standing water (> 0). An open lake's surface runs
+    to its outlet, so its catchment is the most any of its cells gathers; a
+    closed lake's cells each end the water arriving there, so its catchment
+    is their sum. Every cell of a lake carries its catchment.
+    """
+    down = np.asarray(down, dtype=np.int64)
+    drainage = np.where(land, area_km2, 0.)
+    valid = down >= 0
+    indegree = np.bincount(down[valid], minlength=down.size)
+    frontier = np.flatnonzero(indegree == 0)
+    while frontier.size:
+        frontier = frontier[down[frontier] >= 0]
+        targets = down[frontier]
+        np.add.at(drainage, targets, drainage[frontier])
+        np.subtract.at(indegree, targets, 1)
+        targets = np.unique(targets)
+        frontier = targets[indegree[targets] == 0]
+    cells = np.flatnonzero(lake > 0)
+    if cells.size:
+        ids, inverse = np.unique(lake[cells], return_inverse=True)
+        total = np.zeros(ids.size)
+        most = np.zeros(ids.size)
+        flowing = np.zeros(ids.size, dtype=bool)
+        np.add.at(total, inverse, drainage[cells])
+        np.maximum.at(most, inverse, drainage[cells])
+        np.logical_or.at(flowing, inverse, down[cells] >= 0)
+        drainage[cells] = np.where(flowing, most, total)[inverse]
+    return drainage
+
+
 def _bearing(grid, cells, targets):
     lat = grid.lat2d.ravel()
     lon = grid.lon2d.ravel()
@@ -312,16 +347,8 @@ def settle(hydrology):
                 if transfer.receiving:
                     transfer_in[transfer.receiving] = transfer_in[transfer.receiving] + amount
 
-    # Discharge and lake-transparent drainage area.
+    # Discharge: dry runoff as split, lake outflow along its spill path.
     discharge = moved.copy()
-    # Built ground drains into the same routing, so every land cell contributes.
-    contributes = land
-    area_source = np.where(contributes & ~painted, area_km2, 0.)
-    area_moved, area_arrived = arrivals(area_source[None])
-    area_moved, area_arrived = area_moved[0], area_arrived[0]
-    catchment = {node: float(area_arrived[node]) + float(area_km2[pools[node].cells][contributes[pools[node].cells]].sum())
-                 for node in pools}
-    drainage = area_moved.copy()
 
     def tail(transfer):
         """Dry path cells from the crest to receiving water or the sea."""
@@ -332,13 +359,6 @@ def settle(hydrology):
             cells.append(cell)
         return np.asarray(cells, dtype=np.int64)
 
-    for node in _topological_pools(result):
-        for transfer in out_transfers.get(node, []):
-            share = transfer.rate_m3 / pools[node].outflow_m3
-            passed = catchment[node] * share
-            if transfer.receiving:
-                catchment[transfer.receiving] += passed
-            drainage[tail(transfer)] += passed
     for transfer, amount in transfer_seasonal:
         cells = tail(transfer)
         discharge[:, cells] += amount[:, None]
@@ -352,7 +372,6 @@ def settle(hydrology):
     for node in pools:
         cells = pools[node].cells
         if cells.size:
-            drainage[cells] = catchment[node]
             discharge[:, cells] = (budgets[node]["inflow"])[:, None]
 
     # Channel forest: actual ground, lake surfaces toward their outlet.
@@ -443,6 +462,11 @@ def settle(hydrology):
         if reached != pool.cells.size:
             raise ValueError("A lake's standing water must be one connected surface")
     order = _forest_order(down, land)
+    # Drainage area follows the rivers' own receivers, not the dispersed
+    # split field: there a river's catchment fell downstream wherever a
+    # share of it slipped sideways. Discharge above stays on the split.
+    drainage = forest_drainage(down, np.asarray(hydrology.land, dtype=bool).ravel(),
+                               area_km2, result.pool_node.ravel())
     flat = np.arange(n)
     has_down = down >= 0
     direction = np.zeros(n, dtype=np.int64)
