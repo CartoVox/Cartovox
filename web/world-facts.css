@@ -155,7 +155,6 @@
 #app .world-facts-sort-picker { display: none; }
 #app .world-facts-table.is-stacked .world-facts-sort-picker {
   display: inline-block; margin-left: auto; max-width: 100%;
-  font-size: var(--text-xs);
 }
 #app .world-facts-table.is-stacked .world-facts-scroll { overflow: visible; }
 #app .world-facts-table.is-stacked :is(table, tbody) { display: block; width: 100%; }
