@@ -11,9 +11,11 @@ def check_row(atlas_page):
     page = atlas_page.page
     row = page.locator('#library-actions')
     buttons = row.locator(':scope > .btn')
-    expect(buttons).to_have_count(4)
+    # Drawings & drafts joined the row with the drawings shelf (9f6c7d9e).
+    expect(buttons).to_have_count(5)
     assert [text.strip() for text in buttons.all_text_contents()] == [
-        'Scene maps and settlements', 'Tabletop', 'Map gallery', 'Import project backup']
+        'Scene maps and settlements', 'Tabletop', 'Map gallery', 'Drawings & drafts',
+        'Import project backup']
     geometry = row.evaluate("""el => ({
       width: el.clientWidth, scrollWidth: el.scrollWidth,
       buttons: [...el.querySelectorAll(':scope > .btn')].map(button => {
@@ -35,7 +37,7 @@ def check_row(atlas_page):
 
     # Keyboard focus scrolls the same row to reveal each full action.
     buttons.first.focus()
-    for index in range(4):
+    for index in range(5):
         if index:
             page.keyboard.press('Tab')
         expect(buttons.nth(index)).to_be_focused()

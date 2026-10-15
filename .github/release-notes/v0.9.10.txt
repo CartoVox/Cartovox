@@ -539,6 +539,12 @@ built-up ground you described, such as a city and its walls.
 
 ## Saving, updating and the Library
 
+- **Fixed: opening a world as the app starts showed two "Still opening"
+  notices.** The app reopens your last world by itself; clicking Resume
+  meanwhile started a second open of the same world, with its own notice,
+  and filled every panel twice. Resume now joins the open already under
+  way: its button says Opening, one notice is shown, and the world view
+  opens when it lands.
 - **Find a world's folder by its name.** New worlds are saved in folders
   named after them, such as ashen-reach-1a2b3c4d, instead of world_ and a
   string of letters and numbers. Rename a world and its folder follows,

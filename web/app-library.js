@@ -120,7 +120,40 @@
         return services.libraryDomain.migrateLegacyWorld(worldId);
       }
 
-      async function loadWorldIntoStudio(worldId, options = {}) {
+      /* One open of a world at a time. The app reopens the last world as it
+         starts, with no button and so a held "Still opening" notice of its
+         own; an author who clicks Resume meanwhile asked for the same world,
+         and a second open drew a second, identical notice and filled every
+         panel twice. A request for the world already opening joins that
+         open instead: its button says Opening, no second notice is drawn,
+         and if it asked for the world view it gets it when the open lands. */
+      let pendingOpen = null;
+
+      function loadWorldIntoStudio(worldId, options = {}) {
+        if (pendingOpen && pendingOpen.worldId === worldId) {
+          const joined = pendingOpen;
+          const navigation = state.primaryNavigationRevision || 0;
+          const control = options.control || null;
+          return actions.trackWork(joined.promise.then(() => {
+            if (options.restoreTab !== false && state.activeWorldId === worldId
+                && (state.primaryNavigationRevision || 0) === navigation) {
+              actions.switchTab('studio');
+            }
+          }), {
+            control,
+            working: control?.textContent?.trim() ? 'Opening…' : undefined,
+            notice: false,
+          });
+        }
+        const open = { worldId, promise: null };
+        open.promise = openWorldNow(worldId, options).finally(() => {
+          if (pendingOpen === open) pendingOpen = null;
+        });
+        pendingOpen = open;
+        return open.promise;
+      }
+
+      async function openWorldNow(worldId, options = {}) {
         // Opening a world is the detail request plus every panel that follows it,
         // and a big world's panels take a while: the Open button that started it
         // says so until the whole of it lands. A thumbnail button has no text, so
