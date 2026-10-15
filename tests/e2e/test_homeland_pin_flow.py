@@ -58,7 +58,7 @@ def test_homeland_pin_saves_checks_moves_and_cancels(atlas_page, tmp_path):
     row.get_by_role('button', name='Move homeland pin').click()
     page.screenshot(path=str(tmp_path / 'homeland-pin.png'))
     page.locator('#nation-pin-close').click()
-    row.locator('summary').click()
+    row.locator('.nation-coordinates > summary').click()
     assert float(row.get_by_label('Homeland latitude').input_value()) == home['lat']
     row.get_by_role('button', name='Let CartoVox choose instead').click()
     assert 'homeland' not in page.evaluate('nationBriefDomain.payload().realms.at(-1)')

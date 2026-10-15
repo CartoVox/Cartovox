@@ -3,11 +3,12 @@ CartoVox Delta V9 — in development
 Delta V9 is the ninth Delta release and is still being built, so this note
 grows as the work lands. Everything below is new or changed since Delta V8,
 which was shared with invited testers on 12 October 2026. Worlds made with
-Delta V8 open as they are. The generator changed twice in this build, for
-open grasslands and for rain on built-up ground, so Library offers Update to
-this version for Delta V8 worlds. Updating or rebuilding may change ecology,
-settlements and languages anywhere, and rivers and lakes near built-up ground you
-described, such as a city and its walls.
+Delta V8 open as they are. The generator changed three times in this build,
+for open grasslands, for rain on built-up ground and for language families,
+so Library offers Update to this version for Delta V8 worlds. Updating or
+rebuilding may change ecology, settlements and languages anywhere, and
+rivers and lakes near built-up ground you described, such as a city and its
+walls.
 
 ## Highlights
 
