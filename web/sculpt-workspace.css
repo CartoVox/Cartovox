@@ -188,6 +188,7 @@
 }
 }
 
+@layer workspaces {
 /* The River line tool (sculpt-river-lines.js): its list, and the lines on the
    map in water ink on a dark casing, so they read on any map style. Where the
    last build's water could not follow a line is marked in the danger ink; a
@@ -236,4 +237,5 @@
 .sculpt-river-old-course-path {
   fill: none; stroke: var(--warning); stroke-width: 3; stroke-dasharray: 5 4;
   stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke;
+}
 }
