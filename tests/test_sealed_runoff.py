@@ -196,7 +196,7 @@ def test_sealed_world_with_no_ocean_outlet_reports_unresolved_water_instead_of_d
     assert audit(hyd).status == 'pass'
 
 
-def test_conditional_schema_and_legacy_unmarked_forcing_retain_old_exclusion():
+def test_conditional_schema_and_no_legacy_exclusion_for_unmarked_objects():
     plain = model(sealed=None)
     empty = model(sealed=np.zeros((6, 12), dtype=bool))
     for key, values in plain.export_fields().items():
@@ -210,10 +210,12 @@ def test_conditional_schema_and_legacy_unmarked_forcing_retain_old_exclusion():
     geometry = StorageGeometry(hyd.g, hyd.elev, hyd.land)
     current = prepare_hydrology_storage_cycle(geometry, hyd)
     assert current.steps[0]['runoff_m3'].any()
-    del hyd.sealed_runoff_schema  # An old resolved/checkpoint object has no model marker.
-    legacy = prepare_hydrology_storage_cycle(geometry, hyd)
-    assert not legacy.steps[0]['runoff_m3'].any()
-    np.testing.assert_array_equal(current.steps[0]['rain_m'], legacy.steps[0]['rain_m'])
+    # No backward compatibility before 1.0: an object without the marker is
+    # not given the old source exclusion; built ground drains either way.
+    del hyd.sealed_runoff_schema
+    unmarked = prepare_hydrology_storage_cycle(geometry, hyd)
+    np.testing.assert_array_equal(current.steps[0]['runoff_m3'], unmarked.steps[0]['runoff_m3'])
+    np.testing.assert_array_equal(hyd.export_fields()['hydrology_runoff_source'], hyd.land)
 
 
 def lakeshore_town(town):

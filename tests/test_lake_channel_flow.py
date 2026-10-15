@@ -217,13 +217,10 @@ def test_independent_replay_rejects_corrupted_flow_without_replacing_water(field
     validate_channel_flow(geometry, result, source)
 
 
-@pytest.mark.parametrize('case', ['frozen', 'sealed'])
-def test_frozen_and_legacy_sealed_source_exclusions_cannot_create_graph_water(case):
+def test_a_frozen_source_exclusion_cannot_create_graph_water():
     from tests.test_production_storage_forcing import production
     from world.lake_forcing import prepare_hydrology_storage_cycle
-    _, hyd, geometry = production(cold=case == 'frozen', sealed=case == 'sealed')
-    if case == 'sealed':
-        del hyd.sealed_runoff_schema  # Legacy checkpoint/source behavior is preserved.
+    _, hyd, geometry = production(cold=True)
     cycle = prepare_hydrology_storage_cycle(geometry, hyd)
     result = advance_coupled_storage(geometry, np.zeros(hyd.land.shape),
                                      **cycle.steps[0], record_channel_flow=True)

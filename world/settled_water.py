@@ -310,8 +310,8 @@ def settle(hydrology):
 
     # Discharge and lake-transparent drainage area.
     discharge = moved.copy()
-    contributes = (land if sources.sealed is None or getattr(sources, 'sealed_runoff_schema', None) == 1
-                   else land & ~np.asarray(sources.sealed, dtype=bool).ravel())
+    # Built ground drains into the same routing, so every land cell contributes.
+    contributes = land
     area_source = np.where(contributes & ~painted, area_km2, 0.)
     area_moved, area_arrived = arrivals(area_source[None])
     area_moved, area_arrived = area_moved[0], area_arrived[0]

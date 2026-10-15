@@ -1493,8 +1493,7 @@ class Hydrology:
             "groundwater_model_version": np.asarray(
                 getattr(self, "groundwater_model_version", 1), dtype=np.int16),
             "lake_routing_schema": np.asarray(self.lake_routing["model_version"], dtype=np.int16),
-            "hydrology_runoff_source": (self.land.copy() if self.sealed is None
-                or getattr(self, 'sealed_runoff_schema', None) == 1 else self.land & ~self.sealed),
+            "hydrology_runoff_source": self.land.copy(),
             "drainage_km2": self.drainage_km2.astype(np.float32),
             "is_river": self.is_river,
             "lake": self.lake,
