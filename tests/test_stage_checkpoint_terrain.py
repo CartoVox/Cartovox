@@ -320,7 +320,16 @@ def test_painted_ground_and_a_merge_start_at_the_peoples_and_match_a_full_rebuil
     after = json.loads((resumed / "world_summary.json").read_text())
     report = [row for row in after["feature_edits"]["settlement"]
               if row.get("feature_type") == "realm"]
-    assert sorted(row["status"] for row in report) == ["applied"] * 3
+    statuses = {row["id"]: row["status"] for row in report}
+    assert len(statuses) == 3
+    # The paint and the merge's removal always act; the merge's own grant
+    # may find its ground already the taker's once the removal has run
+    # (a small nation beside it), which is "no_change", not a miss --
+    # the cells are checked below either way.
+    assert statuses.pop("edit_nations_probe00") == "applied"
+    merge_rows = sorted(statuses.values())
+    assert "applied" in merge_rows and set(merge_rows) <= {"applied", "no_change"}
+    merged_cells = np.argwhere(land & (realm == merged["value"]))
     with np.load(resumed / "world_data.npz") as data:
         rebuilt = data["realm"]
         for name, values in ground.items():
@@ -330,6 +339,7 @@ def test_painted_ground_and_a_merge_start_at_the_peoples_and_match_a_full_rebuil
     value = next(int(key[1:]) - 1 for key, name in names.items() if name == taker["name"])
     assert rebuilt[far[0], far[1]] == value
     assert merged["name"] not in names.values()
+    assert all(rebuilt[r, c] == value for r, c in merged_cells)
 
 
 def test_a_sculpted_capital_is_the_only_hearth_when_only_my_places_are_kept(library):
