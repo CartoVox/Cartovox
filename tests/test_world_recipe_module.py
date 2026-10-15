@@ -518,6 +518,20 @@ def test_limits_choices_load_once_when_limits_is_opened_not_on_every_init():
     assert result == {"atInit": 0, "opened": 1}
 
 
+def test_each_applied_area_names_itself_on_its_remove_button():
+    result = _run("""
+      state.activeBrief={thesis:'Mountains in the north',region_briefs:[
+        {id:'edit_thesis_aaaaaaaaaaaa',shape:'circle',name:'Mountains · north',text:'mountains',
+         lat:45,lon:0,radius_km:1000,enabled:true}]};
+      const controller=briefModule.create({document,state,storage,...timing,
+        fetch:async()=>({ok:true,json:async()=>({strength:'thin',cues:[],places:{proposals:[],leftovers:[]},
+          search_contract:{checks:[]}})})});
+      controller.init();await controller.readThesis();controller.dispose();
+      process.stdout.write(JSON.stringify(node('brief-placed-features').innerHTML));
+    """)
+    assert 'aria-label="Remove Mountains · north"' in result
+
+
 def test_reading_uses_the_selected_shape_when_restoring_an_older_brief():
     result = _run("""
       state.activePreset='archipelago';

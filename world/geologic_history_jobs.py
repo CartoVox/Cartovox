@@ -288,4 +288,10 @@ def _job_status(worlds_root: str, history_id: str) -> dict:
 def cancel_history(worlds_root: str, history_id: str):
     if not _registered(worlds_root, history_id):
         return {"error": "No cancellable geological job belongs to this server"}, 409
-    return REGISTRY.request_cancel(history_id)
+    result, status = REGISTRY.request_cancel(history_id)
+    if status == 409:
+        # Past the commit point the registry's own words are about edit
+        # rebuilds; say what is happening to this cycle instead.
+        return {"error": ("The cycle has finished and is being saved, so it can "
+                          "no longer be cancelled.")}, 409
+    return result, status

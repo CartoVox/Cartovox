@@ -137,6 +137,26 @@ def test_restart_marks_incomplete_run_failed_and_preserves_other_histories(tmp_p
     assert not (directory / "output").exists()
 
 
+def test_a_cancel_after_the_commit_point_says_so_plainly(tmp_path, registry, monkeypatch):
+    release = threading.Event()
+    class Cycle:
+        def __init__(self, *args): pass
+        def run(self, *, progress_callback, cancel_callback):
+            release.wait(5)
+            raise ValueError("stopped by the test")
+    monkeypatch.setattr(jobs, "GeologicCycle", Cycle)
+    history_id = _submit(tmp_path).body["history_id"]
+    try:
+        with registry.lock:
+            registry.jobs[history_id]["cancellable"] = False
+        body, status = jobs.cancel_history(str(tmp_path), history_id)
+        assert status == 409 and "being saved" in body["error"]
+        assert "rebuild" not in body["error"]
+    finally:
+        release.set()
+    _terminal(tmp_path, history_id)
+
+
 def _foreign_run(root, history_id, pid, *, beat_age=None, status="running", age=0.):
     directory = Path(jobs.job_dir(str(root), history_id))
     (directory / "output").mkdir(parents=True)

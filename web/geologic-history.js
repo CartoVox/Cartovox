@@ -419,7 +419,23 @@
           'history-land-fraction', 'history-star-luminosity', 'history-orbital-distance',
           'history-milankovitch', 'history-tectonic-tempo', 'history-feedback-model'];
         let reconnectConfig = false;
+        /* Options added so a reconnected run's own value can show; they go
+           when the run ends, and the control returns to its default. */
+        let jobOptions = [];
+        const dropJobOptions = () => {
+          for (const [node, option] of jobOptions) {
+            const shown = node.value === option.value;
+            option.remove?.();
+            if (shown) {
+              const fallback = Array.from(node.options || []).find(row => row.defaultSelected)
+                || (node.options || [])[0];
+              if (fallback) node.value = fallback.value;
+            }
+          }
+          jobOptions = [];
+        };
         const restoreJobInputs = (cfg, controls = {}) => {
+          dropJobOptions();
           const values = {
             'history-seed': cfg.seed, 'history-duration': cfg.duration_myr - Number(cfg.lookahead_myr || 0),
             'history-resolution': cfg.height, 'history-plates': cfg.n_plates,
@@ -438,6 +454,7 @@
                 && doc.createElement) {
               const option = doc.createElement('option'); option.value = text;
               option.textContent = `${text} (running job)`; node.appendChild(option);
+              jobOptions.push([node, option]);
             }
             node.value = text;
           }
@@ -530,6 +547,7 @@
             }
             runningJob = null;
             rememberJob(null);
+            dropJobOptions();
             historyRunning = false;
             setRunBusy(false);
             updateRunAvailability();

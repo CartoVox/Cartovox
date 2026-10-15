@@ -536,7 +536,8 @@
             <p class="side-note">${escapeHtml(applied ? 'Applied to generation. You can edit or remove this area.' : `From “${evidence}”. ${reading || ''}`)}</p>
             ${placeFields(region, applied)}
             <div class="thesis-place-actions">${region.shape === 'circle' ? `<button type="button" class="text-btn" data-place-pick="${escapeHtml(region.id)}">Pick on map</button>` : '<span class="side-note">Edit this outline in the world’s area tools.</span>'}
-              ${applied ? `<button type="button" class="text-btn" data-place-remove="${escapeHtml(region.id)}">Remove</button>` : `<button type="button" class="btn btn-sm" data-place-apply="${escapeHtml(region.id)}" ${(state.activeBrief?.region_briefs || []).length >= 8 ? 'disabled' : ''}>Apply area</button>`}</div></div>`).join('')}
+              ${applied ? `<button type="button" class="text-btn" data-place-remove="${escapeHtml(region.id)}"
+                aria-label="Remove ${escapeHtml(region.name || region.text || 'area')}" data-i18n="Remove">Remove</button>` : `<button type="button" class="btn btn-sm" data-place-apply="${escapeHtml(region.id)}" ${(state.activeBrief?.region_briefs || []).length >= 8 ? 'disabled' : ''}>Apply area</button>`}</div></div>`).join('')}
           ${leftovers.length ? `<details><summary>Details left for you to place</summary><ul>${leftovers.map(row => `<li>${escapeHtml(row.text)} — ${escapeHtml(row.reason)}</li>`).join('')}</ul></details>` : ''}
           <p class="side-note">Up to eight areas. Saved recipes keep their exact positions and descriptions.
             Non-circular saved outlines retain their shape; this overview shows their centres.</p></section>`;
