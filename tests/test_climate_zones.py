@@ -176,4 +176,6 @@ def test_the_pipeline_places_the_zones_and_hydrology_honours_sealed_ground():
     settled = (ROOT / "world" / "settled_water.py").read_text(encoding="utf-8")
     assert "load_zones(cfg.out_dir)" in override
     assert "sealed=sealed_ground" in override
-    assert "contributes = land if sources.sealed is None" in settled
+    # Built ground drains into the routing (tests/test_sealed_runoff.py measures
+    # it); only a hollow mostly under built ground is kept dry.
+    assert "contributes = land\n" in settled and "_built_hollow(" in settled
