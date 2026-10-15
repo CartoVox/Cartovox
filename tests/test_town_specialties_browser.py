@@ -82,3 +82,44 @@ def test_town_specialty_controls_all_settlements_restore_and_save_failure(playwr
             'town_count':13, 'browser':'Chromium', 'errors':errors, 'scope':'real module and stylesheet in isolated DOM; save callback harness'}, indent=2))
     assert not errors
     context.close()
+
+
+def test_choosing_another_realm_keeps_unkept_currency_and_specialty_edits(playwright_browser):
+    context = playwright_browser.new_context(viewport={'width': 1280, 'height': 800})
+    page = context.new_page()
+    errors = []
+    page.on('pageerror', lambda exc: errors.append(str(exc)))
+    page.set_content('''<div id="lore-editor"><div class="le-group"><label>Realm<select id="le-realm-select">
+      <option value="r1">First</option><option value="r2">Second</option></select></label></div>
+      <div id="le-regiments"></div></div>''')
+    page.add_script_tag(path=str(ROOT / 'web/market-editor.js'))
+    page.evaluate('''() => {
+      const market = (id, realm, town) => ({id, settlement: town, name: id, realm_id: realm, towns: [], supply: {wine: 1},
+        generated_supply: {wine: 1}, famous_for: 'Wine', generated_famous_for: 'Wine', specialties: []});
+      window.testState = {loreOverrides: {}, activeWorldData: {summary: {names: {cities: {C1: 'Capital', C2: 'Port'}}},
+        lore: {realms: [{id: 'r1', name: 'First'}, {id: 'r2', name: 'Second'}],
+               markets: [market('market_C1', 'r1', 'C1'), market('market_C2', 'r2', 'C2')]}}};
+      window.saved = [];
+      window.editor = AtlasMarketEditor.create({document, state: testState, escapeHtml: value => String(value),
+        save: async () => { saved.push(JSON.parse(JSON.stringify(testState.loreOverrides))); return true; }});
+      editor.render();
+    }''')
+    page.locator('summary', has_text='World currency for suggested prices').click()
+    page.locator('#le-currency-name').fill('silver crowns')
+    page.locator('#le-specialty-town').select_option('C2')
+    page.locator('[data-town-specialty-name]').fill('Harbour lanterns')
+    page.locator('#le-realm-select').select_option('r2')
+    assert page.locator('#le-currency-name').input_value() == 'silver crowns'
+    page.locator('#le-specialty-town').select_option('C2')
+    assert page.locator('[data-town-specialty-name]').input_value() == 'Harbour lanterns'
+    assert not page.locator('#le-markets-keep').is_disabled()
+    page.locator('#le-markets-keep').click()
+    kept = page.evaluate('saved.at(-1).markets')
+    assert kept['currency']['name'] == 'silver crowns'
+    assert kept['town_specialties'] == {'C2': {'name': 'Harbour lanterns', 'description': ''}}
+    # With nothing unkept, choosing a realm shows the saved values as before.
+    page.locator('#le-realm-select').select_option('r1')
+    assert page.locator('#le-markets-keep').is_disabled()
+    assert page.locator('#le-currency-name').input_value() == 'silver crowns'
+    assert not errors
+    context.close()

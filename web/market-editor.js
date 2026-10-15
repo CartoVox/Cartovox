@@ -239,7 +239,9 @@
           `<option value="${escapeHtml(good)}">${escapeHtml(LABEL.get(good) || good)}</option>`);
         changed();
       });
-      node('le-realm-select').addEventListener('change', render);
+      // The currency and town specialties are the world's, not the realm's:
+      // choosing another realm keeps their unkept edits.
+      node('le-realm-select').addEventListener('change', () => render({keepWorldDrafts: true}));
       node('le-markets-keep').addEventListener('click', keep);
       node('le-markets-world').addEventListener('click', useWorlds);
       node('le-specialty-town').addEventListener('change', () => { rememberTown(); currentTown = node('le-specialty-town').value; renderTown(); });
@@ -303,21 +305,33 @@
         <button type="button" class="btn btn-ghost btn-sm" data-specialty-default>Use generated specialty</button>`;
     }
 
-    function render() {
+    /* Unkept currency and town-specialty edits, when there are any. */
+    function worldDrafts() {
+      if (!mounted || node('le-markets-keep').disabled) return null;
+      rememberTown();
+      return {currency: {name: node('le-currency-name').value, per_index: node('le-currency-scale').value,
+                         bases: Object.fromEntries([...node('le-currency-bases').querySelectorAll('[data-currency-basis]')]
+                           .map(input => [input.dataset.currencyBasis, input.value]))},
+              towns: JSON.parse(JSON.stringify(townDrafts))};
+    }
+
+    function render({keepWorldDrafts = false} = {}) {
+      const drafts = keepWorldDrafts ? worldDrafts() : null;
       if (!mount()) return;
       const realm = chosen(), rows = node('le-markets-rows');
-      const currency = state.loreOverrides?.markets?.currency || {};
+      const currency = drafts?.currency || state.loreOverrides?.markets?.currency || {};
       node('le-currency-name').value = currency.name || '';
       node('le-currency-scale').value = currency.per_index || 1;
       node('le-currency-bases').innerHTML = GOODS.map(([good, label]) => `<label>${escapeHtml(label)} · price per<input data-currency-basis="${good}" maxlength="100" aria-label="Price basis for ${escapeHtml(label)}" value="${escapeHtml(currency.bases?.[good] || '')}" placeholder="e.g. 1 kg, 1 animal, 1 roll of 10 m"></label>`).join('');
-      townDrafts = JSON.parse(JSON.stringify(state.loreOverrides?.markets?.town_specialties || {}));
+      townDrafts = drafts ? drafts.towns : JSON.parse(JSON.stringify(state.loreOverrides?.markets?.town_specialties || {}));
       const names = state.activeWorldData?.summary?.names?.cities || {};
       const ids = [...new Set([...Object.keys(names), ...(lore()?.markets || []).flatMap(row => [row.settlement, ...(row.towns || [])]), ...Object.keys(townDrafts)])].filter(Boolean);
       ids.sort((a, b) => String(names[a] || a).localeCompare(String(names[b] || b)));
       node('le-specialty-town').innerHTML = ids.map(id => `<option value="${escapeHtml(id)}">${escapeHtml(names[id] || id)} (${escapeHtml(id)})</option>`).join('');
       currentTown = ids.includes(currentTown) ? currentTown : ids[0] || '';
       node('le-specialty-town').value = currentTown; renderTown();
-      node('le-markets-keep').disabled = true;
+      node('le-markets-keep').disabled = !drafts;
+      if (drafts) status('Not kept yet.');
       const markets = marketsOf(realm);
       node('le-markets-world').disabled = !markets.some(row => row.authored);
       if (!realm) { rows.innerHTML = ''; return; }
