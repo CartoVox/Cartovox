@@ -450,7 +450,7 @@ class BriefTests(unittest.TestCase):
             "tropical_land_share": .1,
         }
         from world.metrics import story_affordances
-        stories = story_affordances(metrics, "ice_age")
+        stories = story_affordances(metrics, planet_profile="glaciated")
         joined = " ".join(stories).lower()
         self.assertTrue(any(term in joined for term in
                             ("ice", "glacial", "refugia", "meltwater")))

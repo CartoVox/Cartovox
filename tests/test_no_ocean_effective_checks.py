@@ -110,35 +110,42 @@ def saved_fixture(folder, *, actual='dry', target=.31, imported=False):
     return brief, record
 
 
-def test_legacy_dropped_topology_rows_are_na_but_author_and_unknown_checks_are_preserved(tmp_path):
-    folder = tmp_path / 'legacy'
+def _dropped(record, checks):
+    """Card topology rows the saved world's contract does not ask, beside
+    the shape's continent count the authored count already set aside."""
+    from world.metrics import _SILHOUETTE_COUNT_CHECKS
+    asked = {row['id'] for row in checks}
+    return [row for row in record['contract']['checks']
+            if row.get('kind') == 'topology' and row.get('scored', True) and row['id'] not in asked
+            and row['label'] not in _SILHOUETTE_COUNT_CHECKS]
+
+
+def test_rows_a_saved_no_ocean_world_omits_are_not_counted_and_author_checks_stay(tmp_path):
+    folder = tmp_path / 'dry'
     brief, record = saved_fixture(folder)
     before = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in folder.iterdir()}
     checks = saved_checks(str(folder), brief, 1)
-    na = [row for row in checks if row.get('not_applicable')]
-    assert len(na) == 2 and all(row['passed'] is None and not row['scored'] for row in na)
-    assert all(row['actual'] == 'not applicable' for row in na)
+    assert len(_dropped(record, checks)) == 1
     assert next(row for row in checks if row['kind'] == 'count')['passed'] is False
     report = promise_report(record, checks)
-    assert report['not_applicable'] == 2
-    unknown = next(row for row in report['checks'] if row['id'] == 'old-unknown-check')
-    assert unknown['saved'] is None and not unknown['not_applicable']
-    assert all(not row['held'] and not row['changed'] for row in report['checks'] if row['not_applicable'])
+    dropped = {row['id'] for row in _dropped(record, checks)}
+    assert all(row['saved'] is None and not row['held'] and not row['changed']
+               for row in report['checks'] if row['id'] in dropped | {'old-unknown-check'})
     assert before == {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in folder.iterdir()}
 
 
-@pytest.mark.parametrize(('actual', 'target', 'imported', 'expected_na'), [
-    ('ocean', 1., False, 0), ('inland', .31, False, 0), ('inland', .88, False, 2),
+@pytest.mark.parametrize(('actual', 'target', 'imported', 'expected_dropped'), [
+    ('ocean', 1., False, 0), ('inland', .31, False, 0), ('inland', .88, False, 1),
     ('inland', .88, True, None), ('channel', .88, True, None), ('channel', .31, False, 0)])
-def test_saved_applicability_needs_actual_land_and_generated_inland_provenance(tmp_path, actual, target, imported, expected_na):
+def test_saved_applicability_needs_actual_land_and_generated_inland_provenance(tmp_path, actual, target, imported, expected_dropped):
     folder = tmp_path / 'world'
-    brief, _ = saved_fixture(folder, actual=actual, target=target, imported=imported)
+    brief, record = saved_fixture(folder, actual=actual, target=target, imported=imported)
     brief['topology']['land_fraction'] = [1., 1.]  # requested intent is not saved evidence
     checks = saved_checks(str(folder), brief, 1)
-    if expected_na is None:
+    if expected_dropped is None:
         assert checks is None, 'an imported high-land surface cannot acquire generated no-ocean applicability'
     else:
-        assert sum(bool(row.get('not_applicable')) for row in checks) == expected_na
+        assert len(_dropped(record, checks)) == expected_dropped
 
 
 @pytest.mark.parametrize('bad', [None, True, 'one', float('nan'), float('inf')])
@@ -147,19 +154,19 @@ def test_malformed_inland_dominance_does_not_create_na_evidence(bad):
         'largest_land_share': bad}, {'target_land_fraction': .88}) is None
 
 
-def test_missing_or_invalid_archive_is_unavailable_not_na(tmp_path):
+def test_missing_or_invalid_archive_is_unavailable(tmp_path):
     folder = tmp_path / 'invalid'
     brief, record = saved_fixture(folder)
     (folder / 'world_data.npz').unlink()
     assert saved_checks(str(folder), brief, 1) is None
-    assert not any(row['not_applicable'] for row in promise_report(record, None)['checks'])
+    assert all(row['saved'] is None for row in promise_report(record, None)['checks'])
     np.savez_compressed(folder / 'world_data.npz', elevation=np.ones((30, 60)), land=np.full((30, 60), np.nan))
     assert saved_metrics(str(folder)) is None
 
 
 @pytest.mark.parametrize(('profile', 'metric'), [('glaciated', 'high_latitude_land_share'),
                                                ('tropical', 'tropical_land_share')])
-def test_unmeasured_retained_planet_row_is_never_reclassified_na(tmp_path, monkeypatch, profile, metric):
+def test_an_unmeasured_retained_planet_row_stays_unmeasured(tmp_path, monkeypatch, profile, metric):
     import world.candidate_promise as promises
     folder = tmp_path / profile
     brief, record = saved_fixture(folder)
@@ -172,7 +179,6 @@ def test_unmeasured_retained_planet_row_is_never_reclassified_na(tmp_path, monke
     monkeypatch.setattr(promises, 'saved_metrics', lambda _folder: dict(observed))
     checks = saved_checks(str(folder), brief, 1)
     planet = next(row for row in card['checks'] if row['metric'] == metric)
-    assert not any(row['id'] == planet['id'] and row.get('not_applicable') for row in checks)
     report = promise_report(record, checks)
     row = next(row for row in report['checks'] if row['id'] == planet['id'])
-    assert row['saved'] is None and not row['not_applicable']
+    assert row['saved'] is None and not row['held'] and not row['changed']

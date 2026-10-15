@@ -204,8 +204,6 @@ def _finite_number(value: Any) -> bool:
 
 def _actual(check: Mapping[str, Any]) -> str:
     """What a check measured, in the words the World panel prints."""
-    if check.get("not_applicable"):
-        return "not applicable"
     value = check.get("value")
     if not _finite_number(value):
         return "not measured"
@@ -254,8 +252,7 @@ def saved_checks(world_dir: str, brief: Optional[Mapping[str, Any]],
     or more, the count the World panel shows, so the two never disagree.
     """
     from .brief import normalize_brief
-    from .metrics import (evaluate_brief_contract, observed_no_ocean_band,
-                          topology_check_specs, LEFT_OUT_WITHOUT_OCEAN, LEFT_OUT_REASONS)
+    from .metrics import evaluate_brief_contract
     if not isinstance(brief, Mapping) or not brief or not _shaped_by_the_brief(world_dir):
         return None
     metrics = saved_metrics(world_dir)
@@ -279,30 +276,8 @@ def saved_checks(world_dir: str, brief: Optional[Mapping[str, Any]],
                                        profile if isinstance(profile, str) else None,
                                        effective_config=saved_config,
                                        measured_applicability=True)
-    checks = [{**check, "actual": _actual(check), "basis": "saved_simulation"}
-              for check in contract["checks"] if check.get("scored", True)]
-    band = observed_no_ocean_band(metrics, saved_config)
-    if band:
-        # Old cards promised rows that today's no-ocean contract omits. Only
-        # recognized topology rows earn N/A, from actual saved land evidence;
-        # author rules and unknown/missing measurements keep their meaning.
-        archetype = normalised["topology"]["archetype"]
-        specs = {row["id"]: row for row in topology_check_specs(archetype, profile)}
-        # A retained planet row with a missing observation is still retained,
-        # even when its scoring is unavailable. It cannot become a dropped
-        # land-shape row just because both rows measure the same metric.
-        kept = {check["id"] for check in contract["checks"]}
-        for card_check in card.get("checks") or []:
-            if not isinstance(card_check, Mapping):
-                continue
-            spec = specs.get(card_check.get("id"))
-            if (spec and spec["id"] not in kept
-                    and spec["metric"] in LEFT_OUT_WITHOUT_OCEAN[band]):
-                checks.append({**spec, "actual": "not applicable", "passed": None,
-                               "scored": False, "not_applicable": True,
-                               "reason": LEFT_OUT_REASONS[band], "basis": "saved_simulation"})
-                kept.add(spec["id"])
-    return checks
+    return [{**check, "actual": _actual(check), "basis": "saved_simulation"}
+            for check in contract["checks"] if check.get("scored", True)]
 
 
 def promise_report(record: Optional[Mapping[str, Any]],
@@ -323,14 +298,13 @@ def promise_report(record: Optional[Mapping[str, Any]],
                                   ("id", "label", "target", "unmeasured")})
             continue
         answer = by_id.get(card.get("id"))
-        not_applicable = bool(answer and answer.get("not_applicable"))
         # Passing a range is different from retaining the measured value:
         # 27% and 56% both pass <=82%. Report their movement even when the
         # threshold held, but suppress differences below displayed precision.
         def numeric(check):
             value = check.get("value") if check else None
             return _finite_number(value)
-        comparable = bool(not not_applicable and answer and numeric(card) and numeric(answer)
+        comparable = bool(answer and numeric(card) and numeric(answer)
                           and card.get("metric") == answer.get("metric")
                           and card.get("unit", "") == answer.get("unit", ""))
         moved = comparable and _actual(card) != _actual(answer)
@@ -342,15 +316,14 @@ def promise_report(record: Optional[Mapping[str, Any]],
             "card_passed": card.get("passed"),
             "saved": _actual(answer) if answer else None,
             "saved_passed": answer.get("passed") if answer else None,
-            "not_applicable": not_applicable,
             "measurement_changed": moved,
             "card_value": card.get("value") if comparable else None,
             "saved_value": answer.get("value") if comparable else None,
             "delta": round(answer["value"] - card["value"], 3) if comparable else None,
             "delta_unit": "percentage points" if comparable and card.get("unit") == "%" else card.get("unit") if comparable else None,
             "method": answer.get("method") if answer else None,
-            "held": bool(not not_applicable and answer and card.get("passed") and answer.get("passed")),
-            "changed": bool(not not_applicable and answer) and bool(card.get("passed")) != bool(answer.get("passed")),
+            "held": bool(answer and card.get("passed") and answer.get("passed")),
+            "changed": bool(answer) and bool(card.get("passed")) != bool(answer.get("passed")),
         })
     return {
         "seed": record.get("seed"),
@@ -362,8 +335,7 @@ def promise_report(record: Optional[Mapping[str, Any]],
         "review_checks": review_checks,
         "review_required_count": len(review_checks),
         "held": sum(1 for row in rows if row["held"]),
-        "promised": sum(1 for row in rows if row["card_passed"] and not row["not_applicable"]),
-        "not_applicable": sum(1 for row in rows if row["not_applicable"]),
+        "promised": sum(1 for row in rows if row["card_passed"]),
         "changed": sum(1 for row in rows if row["changed"]),
         "measurement_changed": sum(1 for row in rows if row["measurement_changed"]),
         "comparison_note": ("Card values are structural preview estimates. "

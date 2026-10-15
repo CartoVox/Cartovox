@@ -707,9 +707,6 @@ def _topology_checks(archetype: str, metrics: Any = None,
         if authored_count and label in _SILHOUETTE_COUNT_CHECKS:
             continue
         identity = f"planet {profile}: {label}" if profile else f"{archetype}: {label}"
-        if archetype == "rifted" and not profile and metric == "largest_land_share":
-            # Keep saved cards paired with this measurement under its original id.
-            identity = "rifted: The continent the rift tears through"
         check = _new_check("topology", "must" if hard else "prefer", hard, label,
                            identity, metric=metric, low=low, high=high, unit=unit)
         checks.append(_measure(check, metrics, scale))
@@ -1239,9 +1236,8 @@ def story_affordances(metrics: Dict[str, Any], archetype: str = "balanced",
                       planet_profile: str | None = None) -> List[str]:
     """Geographic possibilities and conditional planet scenarios, never canon.
 
-    A modern planet choice takes precedence over a legacy Ice age land preset.
-    The default Earth-like choice retains that preset's older scenario routing.
-    Neither a structural preview nor its land shares observes ice or its history.
+    The ice-age lines follow an Ice age planet. Neither a structural preview
+    nor its land shares observes ice or its history.
     """
     m = metrics
     avoid = _avoid_text(avoid_rules)
@@ -1253,9 +1249,7 @@ def story_affordances(metrics: Dict[str, Any], archetype: str = "balanced",
         "maritime", "naval", "seafaring", "sea trade", "ocean trade",
         "harbour", "harbor", "ports", "navigation"))
     items: List[str] = []
-    glaciated = (planet_profile == "glaciated" or
-                 (archetype == "ice_age" and planet_profile in (None, "earthlike")))
-    if glaciated:
+    if planet_profile == "glaciated":
         if m["high_latitude_land_share"] >= 0.14:
             items.append("In the chosen ice-age scenario, ice sheets could divide high-latitude land into refuges and migration corridors.")
         if m["coast_complexity"] >= 24 and not avoid_maritime:

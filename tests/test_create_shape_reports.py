@@ -33,7 +33,7 @@ def test_a_dominant_continent_with_a_basin_is_geometry_not_observed_rifting():
     dominant = before['checks'][0]
     assert dominant['label'] == 'Land in a dominant continent'
     assert dominant['id'] == check_id('topology', 'largest_land_share', 'must',
-                                     'rifted: The continent the rift tears through')
+                                     'rifted: Land in a dominant continent')
     # Removing only the review row reconstructs the prior numerical account.
     from world.metrics import _contract
     measured = _contract(copy.deepcopy([row for row in before['checks'] if row['scored']]))
@@ -46,9 +46,10 @@ def test_a_dominant_continent_with_a_basin_is_geometry_not_observed_rifting():
 
 @pytest.mark.parametrize('profile', ['glaciated', None, 'earthlike', 'slow_rotator', 'tropical'])
 @pytest.mark.parametrize('shape', ['balanced', 'ice_age'])
-def test_planet_context_selects_conditional_ice_scenario_with_explicit_precedence(profile, shape):
+def test_the_ice_age_scenario_follows_the_chosen_planet_only(profile, shape):
+    # 'ice_age' as a land shape is a pre-planet brief; it gets no scenario of its own.
     stories = story_affordances(geography(polar_land_share=.22), shape, planet_profile=profile)
-    scenario = profile == 'glaciated' or (shape == 'ice_age' and profile in (None, 'earthlike'))
+    scenario = profile == 'glaciated'
     if scenario:
         assert all('could' in item or 'might' in item or 'If ' in item for item in stories)
         assert any('ice-age scenario' in item for item in stories)
