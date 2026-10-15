@@ -208,20 +208,68 @@ def test_noop_or_rejected_cleanup_does_not_drop_the_saved_mask():
     assert cleaned['rejected'][0]['op'] == 'crop'
 
 
-@pytest.mark.parametrize('datum', [100., -100.])
-def test_authored_mask_reconciliation_uses_world_relative_height_after_source_datum(tmp_path, datum):
+def _edited_coast():
+    """File heights in metres, and the coast the review confirmed at their
+    own 0 m with two author edits: a speck removed and a low hollow filled."""
     land = reviewed_numeric_coast().fields['land']
-    relative = np.where(land, 10., -10.).astype(np.float32)
-    relative[10, 20] = -5. if land[10, 20] else 5.
-    relative[0, 0] = 5.  # contradictory water at +5 m relative to the source sea
+    x = np.linspace(-1, 1, land.shape[1])[None, :]
+    raw = np.where(land, 60. + 240. * (x + 1), np.where(x > .5, -60., -300.)).astype(np.float32)
+    raw[24, 48] = -40.             # a hollow the author filled in as land
+    mask = raw > 0
+    mask[24, 48] = True
+    raw[2, 2] = 40.                # a speck the author removed
+    mask[2, 2] = False
+    return raw, mask
+
+
+def _build_npz(tmp_path, raw, mask, width, height, datum=0.):
     source = tmp_path / 'foundation.npz'
-    np.savez_compressed(source, elevation=relative + datum, authored_land=land)
-    cfg = replace(CONFIG, width=64, height=32, terrain_heightmap_path=str(source),
+    np.savez_compressed(source, elevation=raw, authored_land=mask)
+    cfg = replace(CONFIG, width=width, height=height, terrain_heightmap_path=str(source),
                   terrain_source_sea_level_m=datum, out_dir=str(tmp_path / 'world'))
-    result = import_heightfield(cfg, Grid(64, 32, cfg.radius_km))
-    expected = np.where(land & (relative <= 0), 1.,
-                        np.where(~land & (relative >= 0), -1., relative))
-    np.testing.assert_array_equal(result.elevation, expected)
-    np.testing.assert_array_equal(result.land, land)
+    return import_heightfield(cfg, Grid(width, height, cfg.radius_km))
+
+
+@pytest.mark.parametrize('datum', [100., -100., 0.])
+def test_a_source_sea_level_moves_the_confirmed_coast_and_keeps_the_authors_edits(tmp_path, datum):
+    """The review confirms the coast at the file's own 0 m. A source sea
+    level given for the build used to be overruled by that mask: land below
+    the new sea stayed land at +1 m. Now the coast moves with the datum where
+    the mask only restated the heights, and the author's edits stand."""
+    raw, mask = _edited_coast()
+    relative = raw.astype(np.float64) - datum
+    result = _build_npz(tmp_path, raw, mask, 64, 32, datum)
+    unedited = mask == (raw > 0)
+    expected_land = np.where(unedited, relative > 0, mask)
+    np.testing.assert_array_equal(result.land, expected_land)
+    np.testing.assert_array_equal(result.authored_land, expected_land)
+    expected = np.where(expected_land & (relative <= 0), 1.,
+                        np.where(~expected_land & (relative >= 0), -1., relative))
+    np.testing.assert_array_equal(result.elevation, expected.astype(np.float32))
+    coastline = result.report['mapping']['coastline']
     assert result.report['mapping']['source_sea_level_m'] == datum
-    assert result.report['mapping']['coastline']['height_reconciled_cells'] == 2
+    assert coastline['height_reconciled_cells'] == int(np.count_nonzero(
+        (expected_land & (relative <= 0)) | (~expected_land & (relative >= 0))))
+    if datum == 0:
+        np.testing.assert_array_equal(result.land, mask)
+        assert 'moved_with_source_sea_level_cells' not in coastline
+    else:
+        assert coastline['moved_with_source_sea_level_cells'] == int((expected_land != mask).sum()) > 0
+    assert expected_land[24, 48] and not expected_land[2, 2]
+
+
+@pytest.mark.parametrize('size', [(128, 64), (256, 128), (48, 24)])
+def test_an_enlarged_coast_keeps_its_cells_without_flattening_its_heights(tmp_path, size):
+    """Every reviewed numeric import carries its mask, and enlarging it by
+    nearest neighbour flattened every coastal cell whose interpolated height
+    crossed zero to +-1 m: 14,120 cells on a smooth DEM at 2880 x 1440."""
+    raw, mask = _edited_coast()
+    width, height = size
+    result = _build_npz(tmp_path, raw, mask, width, height)
+    np.testing.assert_array_equal(result.land, nearest(mask, width, height))
+    assert np.all(result.elevation[result.land] > 0) and np.all(result.elevation[~result.land] < 0)
+    flattened = np.abs(result.elevation) == 1.
+    # Only the author's two edits are reconciled, each over its own cells.
+    edits = nearest(mask != (raw > 0), width, height)
+    assert flattened.sum() == result.report['mapping']['coastline']['height_reconciled_cells']
+    assert not (flattened & ~edits).any()

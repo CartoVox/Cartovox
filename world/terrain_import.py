@@ -56,6 +56,40 @@ def _resize_float(field: np.ndarray, width: int, height: int) -> np.ndarray:
     return np.asarray(image, dtype=np.float32)
 
 
+def _confirmed_coast(mask, raw, relative, elevation, grid):
+    """A confirmed land/water mask on the build grid, and heights to match it.
+
+    The import review confirms a numeric map's coastline at the file's own
+    0 m (world/import_workshop.py reads its land as heights above zero).
+    Where the mask only restates that sign, a source sea level given for the
+    build moves the coast with it; where the author changed it -- a speck
+    removed, a lake filled -- the mask stands. The categories reach the grid
+    by nearest neighbour, so every confirmed cell survives resizing; each
+    side's heights are interpolated from that side's own cells, so a coast
+    enlarged cell by cell is not flattened to +-1 m all along its length.
+    Returns ``(land, elevation, cells the source sea level moved)``.
+    """
+    moved = 0
+    if np.any(relative != raw):
+        shifted = np.where(mask == (np.asarray(raw) > 0), relative > 0, mask)
+        moved = int(np.count_nonzero(shifted != mask))
+        mask = shifted
+    if mask.shape == (grid.h, grid.w):
+        return mask.copy(), elevation, moved
+    land = np.asarray(Image.fromarray(mask.astype(np.uint8)).resize(
+        (grid.w, grid.h), Image.Resampling.NEAREST), dtype=bool)
+    weight = np.zeros(land.shape, np.float32)
+    total = np.zeros(land.shape, np.float32)
+    for side in (mask, ~mask):
+        here = land if side is mask else ~land
+        weight[here] = _resize_float(side.astype(np.float32), grid.w, grid.h)[here]
+        total[here] = _resize_float(np.where(side, relative, 0.0), grid.w, grid.h)[here]
+    # Cells whose neighbourhood is all one side keep the plain interpolation.
+    mixed = (weight > 1e-6) & (weight < 1 - 1e-6)
+    own = np.divide(total, weight, out=np.zeros_like(total), where=mixed)
+    return land, np.where(mixed, own, elevation).astype(np.float32), moved
+
+
 def _with_reference_detail(elevation: np.ndarray, land: np.ndarray,
                            reference: np.ndarray, grid, *,
                            amplitude_m: float = 110.0,
@@ -482,8 +516,7 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
                 if mask.shape != raw.shape or not np.isin(mask, (0, 1)).all():
                     loaded.close()
                     raise ValueError("Invalid authored land mask")
-                authored_land = np.asarray(Image.fromarray(mask.astype(np.uint8)).resize(
-                    (grid.w, grid.h), Image.Resampling.NEAREST), dtype=bool)
+                authored_land = np.asarray(mask, dtype=bool)
             if "coverage" in loaded.files:
                 coverage = _resize_float(
                     loaded["coverage"], grid.w, grid.h) >= 0.5
@@ -498,8 +531,8 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         # source datum can erase small relief before the offset is removed.
         with np.errstate(over='raise', invalid='raise'):
             try:
-                elevation = _resize_float(np.asarray(raw, dtype=np.float64)-source_level,
-                                          grid.w, grid.h)
+                relative = np.asarray(raw, dtype=np.float64) - source_level
+                elevation = _resize_float(relative, grid.w, grid.h)
             except FloatingPointError as error:
                 raise ValueError('Numeric heightfield exceeds the supported finite elevation range') from error
         if not np.isfinite(elevation).all():
@@ -507,6 +540,8 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         land = elevation > 0.0
         reconciled_cells = 0
         if authored_land is not None:
+            authored_land, elevation, moved_cells = _confirmed_coast(
+                authored_land, raw, relative, elevation, grid)
             land = authored_land.copy()
             # Interpolation of metre heights must not spread water/land into
             # neighbouring categorical cells, especially tiny inland lakes.
@@ -529,11 +564,14 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             mapping["coastline"] = {
                 "source": "confirmed imported land/water mask",
                 "resampling": "nearest neighbour",
+                "height_resampling": "each side of the coastline from its own cells",
                 "height_reconciled_cells": reconciled_cells,
                 "conflicting_land_height_m": 1.0,
                 "conflicting_water_height_m": -1.0,
                 "consistent_heights": "retained",
             }
+            if source_level:
+                mapping["coastline"]["moved_with_source_sea_level_cells"] = moved_cells
     else:
         try:
             with Image.open(source) as image:
