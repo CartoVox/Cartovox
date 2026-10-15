@@ -328,6 +328,8 @@
     "editor-radius-slider": "MODE:sculpt",
     "editor-realm-found": "MODE:sculpt",
     "editor-region-shape": "MODE:sculpt",
+    "editor-river-line-keep": "MODE:sculpt",
+    "editor-river-line-name": "MODE:sculpt",
     "editor-road-class": "MODE:sculpt",
     "editor-road-name": "MODE:sculpt",
     "editor-roughness-slider": "MODE:sculpt",

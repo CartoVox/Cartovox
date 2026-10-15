@@ -51,8 +51,8 @@ def test_tool_discovery_and_persistent_actions(atlas_page, tmp_path, density):
     page.evaluate("density => atlasAppSettings.set({appearance:{density,textScale:1.25}})", density)
     raise_sculptor(page)
     palette = page.locator('.sculpt-palette')
-    assert palette.locator('[data-tool]').count() == 31
-    assert palette.locator('[data-tool] svg').count() == 31
+    assert palette.locator('[data-tool]').count() == 32
+    assert palette.locator('[data-tool] svg').count() == 32
     palette.get_by_role('button', name='Raise', exact=True).click()
     assert page.evaluate('window.mapEditor.activeTool') == 'raise'
     assert page.locator('.sculpt-selected-icon svg').is_visible()
@@ -84,7 +84,7 @@ def test_tool_discovery_and_persistent_actions(atlas_page, tmp_path, density):
     catalogue.get_by_role('button', name='Clearing', exact=True).click()
     assert picker.input_value() == 'clearing'
     assert catalogue.is_hidden()
-    assert palette.locator('[data-tool]').count() == 31
+    assert palette.locator('[data-tool]').count() == 32
     assert palette.locator('[data-tool="clearing"]').evaluate('''button => {
       const tool = button.getBoundingClientRect(), pane = button.closest('.sculpt-palette').getBoundingClientRect();
       return tool.top >= pane.top && tool.bottom <= pane.bottom;

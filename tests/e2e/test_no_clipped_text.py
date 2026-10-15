@@ -293,6 +293,19 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         atlas_page.open_world_tool("#btn-open-sculptor")
         page.locator("#editor-toolbar[open]").wait_for(state="attached")
         sweep.scan("sculptor")
+        # The River line tool's list: a staged line with a long name, its
+        # state and its Edit points / Delete buttons.
+        page.get_by_label("Sculpt tool", exact=True).select_option("river-line")
+        page.evaluate("""() => {
+          window.mapEditor.recordOperation('feature_removals', {
+            domain: 'hydrology', action: 'draw', feature_type: 'river',
+            feature_name: 'The Long Winding Tributary of the Western Reach',
+            points: [[10, 10], [11, 11]], lat: 10.5, lon: 10.5 });
+          window.mapEditor.updateEditsBadge();
+        }""")
+        page.locator("#editor-river-line-list .river-line-item").first.wait_for(state="attached")
+        sweep.scan("sculptor-river-line")
+        page.evaluate("() => window.mapEditor.undo()")
 
     def render():
         sweep.world()

@@ -308,6 +308,19 @@
               after(() => doc.querySelector('#editor-toolbar .editor-tool-btn[data-tool="road"]')?.click(), 120);
             }, 80);
           } },
+        /* A river laid along a line: a new course, a tributary, or a river
+           kept where it runs (the Sculptor's River line tool). */
+        { id: 'act:draw-river-line', group: 'Action', label: 'Draw a river line',
+          hint: 'The Sculptor\'s River line tool',
+          keywords: 'river course tributary stream water keep move',
+          needsWorld: true,
+          run: () => {
+            go('studio');
+            after(() => {
+              if (!doc.getElementById('editor-toolbar')?.open) click('btn-open-sculptor');
+              after(() => doc.querySelector('#editor-toolbar .editor-tool-btn[data-tool="river-line"]')?.click(), 120);
+            }, 80);
+          } },
         { id: 'act:world-roads', group: 'Action', label: 'Roads and sea lanes for this world',
           hint: 'Generated, your own, or none; rebuilds the peoples only',
           keywords: 'sea lanes routes',

@@ -327,6 +327,15 @@
       instruction: 'Click each point · an end by a town joins it · Enter finishes · '
         + 'Backspace takes one back',
     },
+    'river-line': {
+      name: 'Draw a river line', kind: 'river-line', controls: ['river-line'],
+      description: 'Lay a river along a line: a new course, a tributary, or a river you want '
+        + 'kept where it is. Every rebuild routes the water along it wherever the ground lets '
+        + 'it run downhill, and says where it could not. Applying it re-runs the water and '
+        + 'everything after it; the terrain stays as it is.',
+      instruction: 'Click each point or drag to sketch · drag a point to move it · '
+        + 'Enter finishes · Backspace takes one back',
+    },
     settlement: {
       name: 'Place settlement', kind: 'place', controls: ['settlement'],
       description: 'Adds a deliberate settlement before roads, realms, names, lore and maps are rebuilt.',

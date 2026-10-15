@@ -47,6 +47,16 @@ from __future__ import annotations
 # editor gains #le-reload-latest inside #le-conflict, shown only after a save
 # that could not be put on top of a newer one; it takes the editor's home.
 
+# Delta V9 River line tool: the Sculptor's Story tools gain a River line
+# button (data-tool="river-line") beside Road, and its settings
+# (#editor-river-line-name, #editor-river-line-keep) sit in the Sculptor's
+# control grid like the Road tool's, so they take the Sculptor's mode home.
+# Two read-only routes are added: POST /river-line-check reads a drawn line
+# against the saved drainage basins (and builds the valley keep when asked),
+# GET /river-lines returns the lines' rows of the last build's hydrology
+# report (world/river_lines.py). A line is stored as world/river_inclusion.py
+# already stores one; nothing is renamed or removed.
+
 # Delta V9 hex map pins: #hexcrawl-pins and #hexcrawl-pin-names join the
 # existing illustrated-hex-map toggles inside #hexcrawl-illustrated in the
 # hexcrawl setup, so they take that dialog's home. The existing

@@ -362,6 +362,7 @@
     <symbol id="i-sc-pin" viewBox="0 0 24 24"><path d="M12 21s-6-6-6-11a6 6 0 0 1 12 0c0 5-6 11-6 11z"/><circle cx="12" cy="10" r="2"/></symbol>
     <symbol id="i-sc-region" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2" stroke-dasharray="3 2"/><path d="M8 10h8M8 14h5"/></symbol>
     <symbol id="i-sc-realm" viewBox="0 0 24 24"><path d="M4 6l6-2 5 3 5-1v12l-5 2-5-3-6 2z" stroke-dasharray="3 2"/><path d="M11 9v6M11 9l3 1.2-3 1.2"/></symbol>
+    <symbol id="i-sc-river-line" viewBox="0 0 24 24"><path d="M4 4c3 2 1 6 4 8s5 0 6 3-2 4 1 5"/><path d="M14 4c-1 3 2 5 0 8" opacity=".45"/><circle cx="4" cy="4" r="1.6"/><circle cx="15" cy="20" r="1.6"/></symbol>
     <symbol id="i-sc-road" viewBox="0 0 24 24"><path d="M3 19c4-1 5-6 9-7s6-5 9-7"/><circle cx="3.5" cy="19" r="1.6"/><circle cx="20.5" cy="5" r="1.6"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9.5" rx="1.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
@@ -2349,6 +2350,7 @@
                         <button class="editor-tool-btn" data-tool="region" title="Drag out an area and say what is there"><svg class="icon"><use href="#i-sc-region"/></svg><span>Describe a region</span></button>
                         <button class="editor-tool-btn" data-tool="realm" title="Trace a realm's border, name it and place its capital. It is founded from the peoples onward; the terrain stays as it is."><svg class="icon"><use href="#i-sc-realm"/></svg><span>Realm</span></button>
                         <button class="editor-tool-btn" data-tool="road" title="Road, railway or sea lane (W): ends beside a town join it"><svg class="icon"><use href="#i-sc-road"/></svg><span>Road</span></button>
+                        <button class="editor-tool-btn" data-tool="river-line" title="Lay a river along a line you draw: every rebuild keeps it a river wherever the water can follow it"><svg class="icon"><use href="#i-sc-river-line"/></svg><span data-i18n="River line">River line</span></button>
                       </div>
                     </div>
                   </section>
@@ -2523,6 +2525,25 @@
                           </optgroup>
                         </select>
                         <small id="editor-road-hint" role="status" aria-live="polite"></small>
+                      </div>
+                      <div class="river-line-control" id="editor-river-line-control"
+                           data-sculpt-control="river-line" hidden>
+                        <!-- A river the author lays along a line
+                             (world/river_inclusion.py): saved as an applied
+                             edit, honoured in the water solve on every rebuild. -->
+                        <label for="editor-river-line-name" data-i18n="Name">Name</label>
+                        <input id="editor-river-line-name" type="text" maxlength="120"
+                               placeholder="How your list calls it" data-i18n-attrs="placeholder">
+                        <label class="sculpt-inline-check" for="editor-river-line-keep"
+                               title="Keep the line's ground and one cell either side at their saved heights through every rebuild, so a later sculpt cannot raise ground over the river">
+                          <input id="editor-river-line-keep" type="checkbox">
+                          <span data-i18n="Keep its valley">Keep its valley</span>
+                        </label>
+                        <small id="editor-river-line-hint" role="status" aria-live="polite"></small>
+                        <strong class="river-line-list-title" id="editor-river-line-list-title" data-i18n="River lines">River lines</strong>
+                        <ul class="river-line-list" id="editor-river-line-list"
+                            aria-labelledby="editor-river-line-list-title"></ul>
+                        <small class="river-line-empty" id="editor-river-line-empty" data-i18n="None drawn yet. Click or drag on the map to draw one.">None drawn yet. Click or drag on the map to draw one.</small>
                       </div>
                       <div class="settlement-authoring-control"
                            data-sculpt-control="settlement" hidden>
@@ -8250,6 +8271,7 @@
   <script src="build-workbench.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="overlay-projection.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="sculpt-landmarks.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="sculpt-river-lines.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="sculpt-workspace.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="nations.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

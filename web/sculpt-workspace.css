@@ -187,3 +187,46 @@
   }
 }
 }
+
+/* The River line tool (sculpt-river-lines.js): its list, and the lines on the
+   map in water ink on a dark casing, so they read on any map style. Where the
+   last build's water could not follow a line is marked in the danger ink; a
+   divide the line being drawn crosses, in the warning ink. */
+#editor-toolbar .river-line-control { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); min-width: 0; }
+#editor-toolbar .river-line-control small { font-size: var(--text-xs); line-height: 1.45; overflow-wrap: anywhere; }
+#editor-toolbar #editor-river-line-hint.is-warning { color: var(--dock-warning); }
+#editor-toolbar .river-line-list-title { font-size: var(--text-sm); margin-top: var(--space-1); }
+#editor-toolbar .river-line-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+#editor-toolbar .river-line-item {
+  display: grid; gap: var(--space-1); padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--dock-line); border-radius: var(--r-sm); background: var(--dock-bg-raised);
+}
+#editor-toolbar .river-line-item.is-selected { border-color: var(--dock-accent-line); }
+#editor-toolbar .river-line-item.is-disabled { opacity: .6; }
+#editor-toolbar .river-line-item[data-outcome="partial"] .river-line-state { color: var(--dock-warning); }
+#editor-toolbar .river-line-item[data-outcome="dry"] .river-line-state,
+#editor-toolbar .river-line-item[data-outcome="sea"] .river-line-state { color: var(--dock-danger); }
+#editor-toolbar .river-line-name {
+  all: unset; cursor: pointer; font-weight: 600; color: var(--dock-ink);
+  overflow-wrap: anywhere; font-size: var(--text-sm);
+}
+#editor-toolbar .river-line-name:focus-visible { outline: 2px solid var(--dock-accent); outline-offset: 2px; }
+#editor-toolbar .river-line-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+#editor-toolbar .river-line-empty[hidden] { display: none; }
+.sculpt-river-line .sculpt-river-line-casing {
+  fill: none; stroke: var(--map-scrim-strong); stroke-width: 5;
+  stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke;
+}
+.sculpt-river-line .sculpt-river-line-path {
+  fill: none; stroke: var(--info); stroke-width: 2.4; stroke-dasharray: 7 4;
+  stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke;
+}
+.sculpt-river-line.is-prospective .sculpt-river-line-path,
+.sculpt-river-line.is-selected .sculpt-river-line-path { stroke-dasharray: none; stroke-width: 3; }
+.sculpt-river-line.is-disabled { opacity: .4; }
+.sculpt-river-line-node {
+  fill: var(--map-scrim); stroke: var(--info); stroke-width: 1.6; vector-effect: non-scaling-stroke;
+}
+.sculpt-river-line-label { font-size: var(--text-2xs); }
+.sculpt-river-blocked { fill: var(--danger); stroke: var(--map-scrim-strong); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
+.sculpt-river-divide { fill: none; stroke: var(--warning); stroke-width: 2.4; vector-effect: non-scaling-stroke; }
