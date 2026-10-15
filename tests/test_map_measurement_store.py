@@ -145,6 +145,21 @@ def test_failed_latest_edit_and_empty_clear_recovery_survive_storage_quota():
     assert result['calls'][-1]['items'] == []
 
 
+def test_pasted_control_characters_in_names_become_spaces_the_world_file_accepts(tmp_path):
+    from world import map_measurements
+    result = run("""
+const Measure=require('./web/map-measurement.js');
+const data=Measure.cleanSaved({sequence:2,items:[
+ {id:'m1',number:1,name:'Coast\\troad\\r\\nnorth',colour:0,closed:false,hidden:false,points:[{lat:0,lon:0},{lat:1,lon:1}]},
+ {id:'m2',number:2,name:'Broken \\ud83d pair \\ud83c\\udf0a',colour:1,closed:false,hidden:false,points:[{lat:0,lon:0},{lat:1,lon:2}]}]});
+console.log(JSON.stringify(data));
+""")
+    assert [item['name'] for item in result['items']] == ['Coast road north', 'Broken pair \U0001f30a']
+    # The cleaned names save; a raw tab was refused and stalled every later save.
+    saved = map_measurements.save(str(tmp_path), {'version': 1, 'revision': 0, **result})
+    assert saved['revision'] == 1
+
+
 def test_existing_precise_coordinates_are_not_rounded_by_migration_reader():
     result = run("""
 const Measure=require('./web/map-measurement.js');

@@ -57,6 +57,16 @@
     /* A saved record read back from storage, or null when it is not one. A
        stored list is the author's data only in shape: anything that does
        not parse is dropped rather than trusted. */
+    /* A pasted tab or line break, or half of a broken emoji pair, is not a
+       printable name: the world file refuses it, and a refused save held
+       every later measurement back. They become spaces (or go). */
+    function cleanName(text) {
+      if (typeof text !== 'string') return '';
+      const printable = text.replace(/[\u0000-\u001f\u007f]+/g, ' ')
+        .replace(/[\ud800-\udfff]/gu, '').replace(/ {2,}/g, ' ').trim();
+      return Array.from(printable).slice(0, 60).join('').trim();
+    }
+
     function cleanMeasurement(raw) {
       if (!raw || typeof raw !== 'object') return null;
       const id = typeof raw.id === 'string' && /^[\w-]{1,40}$/.test(raw.id)
@@ -69,8 +79,7 @@
         && raw.colour >= 0 && raw.colour < PALETTE.length ? raw.colour : 0;
       const number = Number.isInteger(raw.number) && raw.number > 0
         ? raw.number : 1;
-      const name = typeof raw.name === 'string' && raw.name.trim()
-        ? Array.from(raw.name.trim()).slice(0, 60).join('') : '';
+      const name = cleanName(raw.name);
       return { id, number, name, colour, closed, hidden: raw.hidden === true, points };
     }
 
@@ -311,7 +320,7 @@
         if (!editable()) return false;
         const item = findMeasurement(id);
         if (!item || typeof name !== 'string') return false;
-        item.name = Array.from(name.trim()).slice(0, 60).join('');
+        item.name = cleanName(name);
         persist();
         render();
         return true;
