@@ -95,7 +95,9 @@ def job_card(world_id: str, job: Mapping[str, Any]) -> dict[str, Any]:
     """One job as the progress dock needs it, never its transcript."""
 
     card = {
-        "world_id": world_id,
+        # Where the world is now: a new world's folder takes its name when
+        # its first build ends (world/world_move.py).
+        "world_id": job.get("world_id") or world_id,
         "status": job.get("status"),
         "current_step": job.get("current_step"),
         "progress": job.get("progress"),
@@ -677,6 +679,35 @@ class JobRegistry:
         self.lock = threading.Lock()
         self.gate = gate or MEMORY_GATE
         self._checkpoints: dict[str, Checkpoint] = {}
+        #: A world a job's world moved to when its folder took the world's
+        #: name (world/world_move.py), mapped to the key the job runs under,
+        #: so a status read by either id finds the one job.
+        self.aliases: dict[str, str] = {}
+
+    def _key(self, world_id: str) -> str:
+        """The key a job for ``world_id`` runs under.  Callers hold ``lock``."""
+        if world_id in self.jobs:
+            return world_id
+        return self.aliases.get(world_id, world_id)
+
+    def world_moved(self, key: str, new_id: str, world_dir: str) -> None:
+        """A running job's world was moved to a folder named for it.
+
+        The job keeps running under the key it started with; its record
+        reports the new id, so the page polling it opens the world where it
+        now is, and a read by the new id finds the same job.
+        """
+        with self.lock:
+            job = self.jobs.get(key)
+            if job is None:
+                return
+            job["world_id"] = new_id
+            job.setdefault("moved_from", key)
+            self.aliases[new_id] = key
+            checkpoint = self._checkpoints.get(key)
+            if checkpoint is not None:
+                checkpoint.world_id = new_id
+                checkpoint.world_dir = world_dir
 
     # -- records ----------------------------------------------------------
 
@@ -692,6 +723,8 @@ class JobRegistry:
         for _started, world_id in finished[:len(finished) - keep]:
             self.jobs.pop(world_id, None)
             self._checkpoints.pop(world_id, None)
+        self.aliases = {alias: key for alias, key in self.aliases.items()
+                        if key in self.jobs}
 
     def active_snapshot(self) -> list[dict[str, Any]]:
         with self.lock:
@@ -730,6 +763,7 @@ class JobRegistry:
                         since: int) -> dict[str, Any]:
         idle = {"status": "idle", "logs": [], "log_total": 0, "progress": 0}
         with self.lock:
+            world_id = self._key(world_id) if world_id else world_id
             if world_id and world_id in self.jobs:
                 job = self.jobs[world_id]
             elif seed:
@@ -762,7 +796,7 @@ class JobRegistry:
 
     def running(self, world_id: str) -> bool:
         with self.lock:
-            job = self.jobs.get(world_id)
+            job = self.jobs.get(self._key(world_id))
             return bool(job and job.get("status") == "running")
 
     # -- reporters --------------------------------------------------------
@@ -854,6 +888,7 @@ class JobRegistry:
         """Ask a job to stop, answering exactly as the historical route did."""
 
         with self.lock:
+            world_id = self._key(world_id)
             job = self.jobs.get(world_id)
             if not job:
                 return {"error": "Active job not found"}, 404

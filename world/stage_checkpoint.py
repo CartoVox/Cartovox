@@ -469,9 +469,15 @@ PUBLISH_ONLY_FIELDS = frozenset({
 })
 
 
+#: Where the world is saved, not what it is. A world's folder follows its
+#: name (world/world_move.py), and a saved simulation must still answer the
+#: rebuild after the move, so the folder is no part of either key.
+LOCATION_FIELDS = frozenset({"out_dir"})
+
+
 def _simulated_config(cfg: Any) -> Dict[str, Any]:
     return {key: value for key, value in dataclasses.asdict(cfg).items()
-            if key not in PUBLISH_ONLY_FIELDS}
+            if key not in PUBLISH_ONLY_FIELDS and key not in LOCATION_FIELDS}
 
 
 def head_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = None,
@@ -1366,7 +1372,8 @@ RECIPE_ROAD_PARTS = (("drawn_canvas", "roads"), ("drawn_canvas", "sea_lanes"),
 
 def _terrain_config(cfg: Any) -> Dict[str, Any]:
     return {key: value for key, value in dataclasses.asdict(cfg).items()
-            if key not in PUBLISH_ONLY_FIELDS and key not in CIVILISATION_FIELDS}
+            if key not in PUBLISH_ONLY_FIELDS and key not in CIVILISATION_FIELDS
+            and key not in LOCATION_FIELDS}
 
 
 def terrain_edits(overrides: Optional[Mapping[str, Any]]) -> Dict[str, Any]:

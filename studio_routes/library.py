@@ -204,7 +204,12 @@ def get_worlds(_world_id: str | None, _world_dir: str | None, _query: Query,
     # Bounded display cache: the retention preference is applied at most
     # once an hour, on the listing every Library visit already makes.
     maybe_enforce_retention()
-    return JsonResponse({"worlds": list_worlds()})
+    # Where the worlds are on disk, so the Library can show a world's folder
+    # (each world's folder is its id inside this one).
+    from world.manager import worlds_dir
+    return JsonResponse({"worlds": list_worlds(),
+                         "folder": os.path.realpath(worlds_dir()),
+                         "separator": os.sep})
 
 
 def get_gallery(_world_id: str | None, _world_dir: str | None, _query: Query,
@@ -257,11 +262,18 @@ def get_world_detail(world_id: str | None, world_dir: str | None,
                      context: Context) -> JsonResponse:
     assert world_id is not None and world_dir is not None
     from world.manager import get_world
+    # The folder the id resolved to: an old id of a world whose folder
+    # followed its name opens the world where it is now.
+    world_id = os.path.basename(world_dir)
     _context(context, "reconcile")(world_id)
     world = get_world(world_id)
     if not world:
         return JsonResponse({"error": "World not found"}, 404)
     world["config_migration"] = _config_migration_note(world_dir)
+    # The folder it is saved in, named for it (world/world_ids.py): shown in
+    # its details, and opened by Show folder.
+    world["folder"] = {"name": os.path.basename(world_dir),
+                       "path": os.path.realpath(world_dir)}
     # Realms & settlements, said in words on the dashboard row that changes
     # it (web/realms-control.js).
     from studio_routes.jobs import realms_setting

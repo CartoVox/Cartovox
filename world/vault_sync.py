@@ -277,6 +277,15 @@ PAGE_OWNERS = ("generated", "imported", "chapter", "author")
 # The export record
 # ---------------------------------------------------------------------------
 
+def _own_ids(world_dir):
+    """This world's id and every id it had before its folder followed its
+    name (world/world_move.py), so an older vault is still recognised."""
+    from .manifest import load_manifest
+    former = (load_manifest(world_dir) or {}).get("former_ids") or []
+    return {os.path.basename(os.path.realpath(world_dir)),
+            *(item for item in former if isinstance(item, str))}
+
+
 def vault_files(world_dir: str) -> List[Tuple[str, str]]:
     """``(vault path, file)`` for every file the vault zip carries, sorted as packed."""
     codex = _codex(world_dir)
@@ -1221,7 +1230,7 @@ def _plan(world_dir: str, upload: Dict[str, Any]) -> Dict[str, Any]:
         else:
             notes.append("This vault carries no export record and CartoVox has none either, so every page "
                          "that differs is listed as changed on both sides for you to choose.")
-    elif manifest.get("world_id") and manifest["world_id"] != os.path.basename(os.path.realpath(world_dir)):
+    elif manifest.get("world_id") and manifest["world_id"] not in _own_ids(world_dir):
         notes.append("This vault was exported from another world; pages it shares with this one are "
                      "compared all the same.")
     exported = (manifest or {}).get("pages") or {}

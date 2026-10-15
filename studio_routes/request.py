@@ -142,5 +142,13 @@ def resolve_world_directory(root: str, world_id: str, *,
     if os.path.dirname(candidate) != worlds_root:
         return None, RequestPolicyError("Invalid world", 400)
     if must_exist and not os.path.isdir(candidate):
-        return None, RequestPolicyError("World not found", 404)
+        # A world whose folder moved to follow its name is still found by
+        # the id a link, a bookmark or another window still holds.
+        from world.world_move import resolve_alias
+        moved = resolve_alias(worlds_root, str(world_id))
+        if moved is None:
+            return None, RequestPolicyError("World not found", 404)
+        candidate = os.path.realpath(os.path.join(worlds_root, moved))
+        if os.path.dirname(candidate) != worlds_root:
+            return None, RequestPolicyError("Invalid world", 400)
     return candidate, None

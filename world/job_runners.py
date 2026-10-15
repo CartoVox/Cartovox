@@ -281,6 +281,16 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
             if spec.foundation_path else cfg)
         actual_name = ((stats.get("names") or {}).get("world")
                        or spec.world_name or f"World {seed}")
+        # The folder takes the world's name now the build has given it one
+        # (world/world_move.py), before the world is saved as complete; the
+        # job reports the new id, so the page that polls it opens it there.
+        from .world_move import name_new_world
+        named = name_new_world(handle, os.path.dirname(out_dir), world_id,
+                               spec.world_name or actual_name)
+        if named:
+            world_id, out_dir = named
+            cfg = dataclasses.replace(cfg, out_dir=out_dir)
+            archive_cfg = dataclasses.replace(archive_cfg, out_dir=out_dir)
 
         # Archive the FULL run's real measurements, not a low-res preview.
         p = stats.get("planet", {})

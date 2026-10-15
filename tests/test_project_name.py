@@ -33,6 +33,13 @@ def patch_world(world,body):
     return dispatch_world_mutation_route('PATCH',f'/api/worlds/{world.name}',body=body,worlds_root=str(world.parent))
 
 
+def followed(world,result):
+    """Where the world is after a rename: its folder follows its name
+    (world/world_move.py), and the response says where it went."""
+    folder=(result.body or {}).get('folder') or {}
+    return world.parent/folder['world_id'] if folder.get('moved_from') else world
+
+
 def test_metadata_rename_updates_canon_text_exports_manifest_and_revision(project):
     save_lore_overrides(str(project),{'notes':{'my-note':'Keep my note.'},'renames':{'cities':{'C1':'Keep city'}}})
     before=get_lore_overrides(str(project))
@@ -40,6 +47,8 @@ def test_metadata_rename_updates_canon_text_exports_manifest_and_revision(projec
     for name in ('The Silver Sea','The Silver Sea II'):
         result=patch_world(project,{'name':f'  {name}  ','tags':['mine']})
         assert result.status==200 and result.body['name']==name
+        project=followed(project,result)
+        assert project.name.startswith('the-silver-sea')
         ov=get_lore_overrides(str(project));assert ov['renames']['world']==name
         assert ov['notes']==before['notes'] and ov['renames']['cities']==before['renames']['cities']
         assert read_json(str(project/'world_summary.json'))['names']['world']==name
@@ -77,6 +86,7 @@ def test_incomplete_refresh_is_reported_but_canonical_name_remains_saved(project
     result=patch_world(project,{'name':'Durable'})
     assert result.status==200 and result.headers['X-CartoVox-Incomplete']=='1'
     assert 'derived writer failed' in result.body['incomplete'][0]
+    project=followed(project,result)
     assert get_lore_overrides(str(project))['renames']['world']=='Durable'
     assert load_manifest(str(project))['name']=='Durable'
 
@@ -143,5 +153,6 @@ def test_unbuilt_project_stores_name_without_fabricating_generated_lore(project)
         (project/f).unlink()
     result=patch_world(project,{'name':'First name'})
     assert result.status==200
+    project=followed(project,result)
     assert not (project/'world_lore.generated.json').exists()
     assert get_lore_overrides(str(project))['renames']['world']=='First name'

@@ -113,12 +113,46 @@ def patch_hotspots(_world_id: str, world_dir: str, body: Body,
 INCOMPLETE_HEADER = "X-CartoVox-Incomplete"
 
 
+#: Set when a rename moved the world's folder to follow its name:
+#: ``"<old id> <new id>"``. The dashboard's fetch wrapper moves the page with
+#: it -- its open world, its drafts and every id-keyed browser record
+#: (web/world-folder.js) -- before the caller reads the response.
+MOVED_HEADER = "X-CartoVox-World-Moved"
+#: Set when a rename left the folder where it was; ``folder.folder_kept``
+#: says why, in a sentence the dashboard shows.
+KEPT_HEADER = "X-CartoVox-Folder-Kept"
+
+
 def _saved(body: dict) -> JsonResponse:
-    """A successful save, flagged when ``body['incomplete']`` lists misses."""
+    """A successful save, flagged when ``body['incomplete']`` lists misses,
+    and when a rename moved the world's folder or could not."""
+    headers = {}
     if body.get("incomplete"):
-        return JsonResponse(body, headers={INCOMPLETE_HEADER: "1"})
-    body.pop("incomplete", None)
-    return JsonResponse(body)
+        headers[INCOMPLETE_HEADER] = "1"
+    else:
+        body.pop("incomplete", None)
+    folder = body.get("folder") if isinstance(body.get("folder"), dict) else {}
+    if folder.get("moved_from"):
+        headers[MOVED_HEADER] = f"{folder['moved_from']} {folder['world_id']}"
+    elif folder.get("folder_kept"):
+        headers[KEPT_HEADER] = "1"
+    return JsonResponse(body, headers=headers or None)
+
+
+def _follow_name(world_id: str, world_dir: str, name_before: Any,
+                 body: dict) -> dict:
+    """After a save that may have renamed the world, its folder follows.
+
+    world/world_move.py moves it when that is safe and says why not when it
+    is not; either answer rides on the response as ``folder``.
+    """
+    name_after = (load_manifest(world_dir) or {}).get("name")
+    if not name_after or name_after == name_before:
+        return body
+    from world.world_move import follow_name
+    body["folder"] = follow_name(os.path.dirname(world_dir),
+                                 os.path.basename(world_dir))
+    return body
 
 
 def patch_names_batch(_world_id: str, world_dir: str, body: Body,
@@ -336,6 +370,7 @@ def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
         return refused
     if not isinstance(overrides, dict):
         return JsonResponse({"error": "Send the whole overrides document"}, 400)
+    name_before = (load_manifest(world_dir) or {}).get("name")
     try:
         save_lore_overrides(world_dir, overrides)
     except ValueError as exc:
@@ -352,8 +387,11 @@ def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
             os.path.join(world_dir, "world_config.json"), {}),
     )
     invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
-    return _saved({"overrides": saved, "revision": revision, "lore": lore,
-                   "incomplete": incomplete})
+    # "Rename the whole world" is a canon edit; the folder follows the name.
+    return _saved(_follow_name(
+        _world_id, world_dir, name_before,
+        {"overrides": saved, "revision": revision, "lore": lore,
+         "incomplete": incomplete}))
 
 
 def patch_nation_colour(_world_id: str, world_dir: str, body: Body,
@@ -481,13 +519,23 @@ def patch_world(world_id: str, _world_dir: str, body: Body,
                 _params: Mapping[str, str]) -> JsonResponse:
     from world.manager import update_world
 
+    name_before = (load_manifest(_world_dir) or {}).get("name")
     try:
-        result = update_world(world_id, body)
+        result = update_world(os.path.basename(_world_dir), body)
     except UnreadableProjectFile as exc:
         return unreadable_project_file(exc)
     except (OSError, TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     if result:
+        result = _follow_name(world_id, _world_dir, name_before, result)
+        folder = result.get("folder") or {}
+        if folder.get("moved_from"):
+            # The Library entry as the world now is, under its new id.
+            from world.manager import get_world
+            entry = get_world(folder["world_id"]) or {}
+            result = {**entry, "folder": folder,
+                      **({"incomplete": result["incomplete"]}
+                         if result.get("incomplete") else {})}
         return _saved(result)
     return JsonResponse({"error": "World not found"}, 404)
 
