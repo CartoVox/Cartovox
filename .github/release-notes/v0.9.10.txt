@@ -12,6 +12,18 @@ walls.
 
 ## Highlights
 
+- **Bring in your own map one decision at a time:** Coastline, On the
+  planet, Guide layers and Details are pages of their own, every guide says
+  it arrived and how it was read, and a Köppen climate map reads by the
+  standard palette.
+- **A Nations panel** lists every nation to rename, recolour, add, paint,
+  remove or merge, and a nation is the same colour on every map.
+- **Save this view** saves exactly the map on screen, exports carry no grid
+  you did not turn on, and a Rivers button hides the rivers.
+- **Each continent speaks its own languages,** and an ocean can keep an old
+  world and a new world out of contact.
+- **Tilt a planet past 90°, as Uranus is,** and find each world's folder by
+  its name.
 - **Full builds take about half as long, and the bar no longer sits at
   17%.** A faster, compiled climate step does the heaviest work while the
   seasons share your computer's cores, and every saved number comes out the
