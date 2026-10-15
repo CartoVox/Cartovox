@@ -17,7 +17,7 @@ from typing import Any, Mapping
 
 import numpy as np
 
-from .manifest import atomic_write_json
+from .manifest import atomic_write_json, load_json
 
 PREVIEW = "generated-history"
 STATE_DIR = "history_states"
@@ -181,8 +181,7 @@ def _json(path: Path, *, optional=False) -> dict:
     try:
         if path.stat().st_size > MAX_STATE_BYTES:
             raise ValueError("Historical state is too large to read")
-        with path.open(encoding="utf-8") as stream:
-            data = json.load(stream)
+        data = load_json(path)
     except FileNotFoundError:
         if optional:
             return {}

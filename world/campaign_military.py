@@ -13,7 +13,7 @@ import time
 from collections.abc import Mapping
 
 from . import annotations as anno
-from .manifest import load_manifest
+from .manifest import load_json, load_manifest
 
 LIMITS = ('Saved military scenario suggestions or authored canon, copied for this campaign. '
           'Placement and movement do not command the force or update the saved military record.')
@@ -23,8 +23,7 @@ MAX_SAFE_COUNT = 9_007_199_254_740_991  # Exact JSON integers in the campaign br
 
 def _json(path):
     try:
-        with open(path, encoding='utf-8') as handle:
-            value = json.load(handle)
+        value = load_json(path)
         return value if isinstance(value, Mapping) else None
     except (OSError, ValueError, TypeError):
         return None

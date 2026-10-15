@@ -541,9 +541,9 @@ def _escape(text: str) -> str:
 # ---------------------------------------------------------------------------
 
 def _read(path: str, default):
+    from .manifest import load_json
     try:
-        with open(path, encoding="utf-8") as handle:
-            return json.load(handle)
+        return load_json(path)
     except (OSError, ValueError):
         return default
 

@@ -47,8 +47,8 @@ def stat_stamp(path) -> tuple:
 
 @lru_cache(maxsize=256)
 def _canonical_hash(path: str, stamp: tuple) -> str:
-    with open(path, encoding='utf-8') as handle:
-        value = json.load(handle)
+    from .manifest import load_json
+    value = load_json(path)
     if not isinstance(value, dict):
         raise ValueError('Expected a saved JSON object')
     return digest(canonical_json(os.path.basename(path), value))
