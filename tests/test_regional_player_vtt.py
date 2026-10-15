@@ -146,3 +146,32 @@ def test_only_second_power_revealed_keeps_original_identity_and_sea_fact(saved, 
     joined = b'\n'.join(unpack(body, kind).values())
     assert b'Shown second power' in joined and b'SECOND_VISIBLE_REASON' in joined
     assert b'Secret ley well' not in joined and b'OCEAN_SECRET_REASON' not in joined
+
+
+@pytest.mark.parametrize('kind', ['dd2vtt', 'foundry', 'atlas'])
+def test_players_copy_dossiers_do_not_name_unrevealed_powers(saved, kind):
+    """A realm lists its places of power, and lore about a place names the
+    powers near it; on a players' copy only the revealed ones are named."""
+    seed(saved)
+    summary = json.loads((saved / 'world_summary.json').read_text())
+    summary['places_of_power'].append(dict(name='Shown second power', id='second-power',
+        lat=0, lon=-178, kind='ley well', theme='ocean', why='SECOND_VISIBLE_REASON'))
+    summary['realm_geography'] = {'C2': {'powers': ['Secret ley well', 'Shown second power']}}
+    (saved / 'world_summary.json').write_text(json.dumps(summary))
+    lore = json.loads((saved / 'world_lore.json').read_text())
+    lore['realms'][1]['provenance']['seat'] = dict(lat=0.5, lon=179)
+    lore['story_hooks'] = [dict(title='The terms of Secret ley well', key_location='Eastmark',
+                                synopsis='Eastmark guards Secret ley well.')]
+    lore['author_questions'].append(dict(id='q_power', realm_name='Eastmark',
+        question='What does Eastmark choose with Secret ley well?', why_now='Secret ley well is near.'))
+    (saved / 'world_lore.json').write_text(json.dumps(lore))
+    save_campaigns(str(saved), dict(active_id='c1', campaigns=[dict(id='c1', name='Table',
+        revealed_feature_ids=['P2'])]))
+    gm, _ = vtt_maps.build(saved, kind, project_id='east', reference=True)
+    players, _ = vtt_maps.build(saved, kind, project_id='east', reference=True, options={'players': True})
+    gm_text = b'\n'.join(unpack(gm, kind).values()).decode('utf-8', 'replace')
+    text = b'\n'.join(unpack(players, kind).values()).decode('utf-8', 'replace')
+    assert 'Secret ley well, Shown second power' in gm_text
+    assert 'The terms of Secret ley well' in gm_text and 'What does Eastmark choose' in gm_text
+    assert 'Eastmark' in text and 'Shown second power' in text
+    assert 'Secret ley well' not in text

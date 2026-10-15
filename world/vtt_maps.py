@@ -33,6 +33,28 @@ def uvtt(image, width, height, density, metadata):
         cartovox=metadata)
 
 
+def _unnamed(dossier, secrets):
+    """The dossier without a fact, story item or link that names one of ``secrets``."""
+    if not secrets:
+        return dossier
+
+    def names(value):
+        if isinstance(value, dict):
+            return any(names(item) for item in value.values())
+        if isinstance(value, (list, tuple)):
+            return any(names(item) for item in value)
+        return isinstance(value, str) and any(name in value for name in secrets)
+
+    sections = [{**section, **{key: [row for row in section[key] if not names(row)]
+                               for key in ('facts', 'items', 'paragraphs') if section.get(key)}}
+                for section in dossier.get('sections') or []]
+    return {**dossier, 'sections': sections,
+            **{key: [row for row in dossier[key] if not names(row)]
+               for key in ('related', 'neighbours') if dossier.get(key)},
+            **({'senses': {sense: [row for row in rows if not names(row)]
+                           for sense, rows in dossier['senses'].items()}} if dossier.get('senses') else {})}
+
+
 def _reference(root, project, *, players=False):
     from .gazetteer import build_gazetteer_index, build_gazetteer_entry, bulk_world
     from .world_hotspots import read_file
@@ -53,11 +75,30 @@ def _reference(root, project, *, players=False):
                 or shown_to_players('wonders', power.get('id') or f'power_{index + 1}',
                                     position.get('lat'), position.get('lon'), revealed))
 
+    hidden = set()
+    if players:
+        # Gazetteer ids are powers:P1; campaigns also reveal the summary's
+        # power_1 (or its saved id), and GeoJSON positions.
+        for row in entries:
+            if row.get('kind') == 'powers':
+                index = int(row['id'].split(':', 1)[-1][1:]) - 1
+                if not power_visible(index, powers[index] if 0 <= index < len(powers) else {}):
+                    hidden.add(row['id'])
+    # As the player vault does: a line naming a place players have not been
+    # shown gives it away, wherever in a dossier it is.
+    secrets = {str(row.get('name') or '') for row in entries if row['id'] in hidden}
+    secrets = {name for name in secrets if len(name) >= 3}
+
     with bulk_world(str(root)) as world:
         sea_world = world
         if players:
-            # Sea facts can refer to nearby powers. Filter their structured
-            # source, not rendered prose, and keep original P indices elsewhere.
+            # Sea facts and realm geography list nearby powers. Filter their
+            # structured source, and keep original P indices elsewhere.
+            world = copy(world)
+            world.summary = {**world.summary, 'realm_geography': {
+                fid: {**geo, 'powers': [name for name in geo.get('powers') or [] if str(name) not in secrets]}
+                if isinstance(geo, dict) and geo.get('powers') else geo
+                for fid, geo in (world.summary.get('realm_geography') or {}).items()}}
             sea_world = copy(world)
             sea_world.summary = {**world.summary, 'places_of_power': [power
                 for index, power in enumerate(powers)
@@ -65,19 +106,13 @@ def _reference(root, project, *, players=False):
         for row in entries:
             if row.get('lat') is None or row.get('lon') is None:
                 continue
-            if players and row.get('kind') == 'powers':
-                # Gazetteer ids are powers:P1; campaigns also reveal the
-                # summary's power_1 (or its saved id), and GeoJSON positions.
-                fid = row['id'].split(':', 1)[-1]
-                index = int(fid[1:]) - 1
-                power = powers[index] if 0 <= index < len(powers) else {}
-                if not power_visible(index, power):
-                    continue
+            if row['id'] in hidden:
+                continue
             pixel = point(row['lat'], row['lon'], project['bounds'], width, height)
             if pixel:
-                journals.append(_journal(row['id'], row['name'], _dossier_html(
+                journals.append(_journal(row['id'], row['name'], _dossier_html(_unnamed(
                     build_gazetteer_entry(str(root), row['id'],
-                        world=sea_world if row.get('kind') in ('waters', 'oceans') else world))))
+                        world=sea_world if row.get('kind') in ('waters', 'oceans') else world), secrets))))
                 pins.append(dict(key=row['id'], journal=row['id'], text=row['name'], x=pixel[0], y=pixel[1]))
     for row in read_file(str(root))['pins']:
         if players:
