@@ -339,7 +339,7 @@ def patch_weather_sheet(_world_id: str, world_dir: str, body: Body,
 
 def patch_presentation(_world_id: str, world_dir: str, body: Body,
                        _params: Mapping[str, str]) -> JsonResponse:
-    """Save independent projection and map-color choices for this world."""
+    """Save independent projection, map-color and river choices for this world."""
     from world.presentation import (PROJECTIONS, describe, projection_options,
                                     save_presentation)
     from world.map_appearance import MAP_STYLES, style_options
@@ -355,6 +355,12 @@ def patch_presentation(_world_id: str, world_dir: str, body: Body,
         if shallows not in SHALLOWS:
             return JsonResponse({"error": "Unknown coastal shallows"}, 400)
         updates["shallows"] = shallows
+    if "rivers" in body:
+        # Whether the maps draw the rivers: true or false, nothing else, so a
+        # typo cannot quietly hide them.
+        if not isinstance(body["rivers"], bool):
+            return JsonResponse({"error": "Rivers must be true or false"}, 400)
+        updates["rivers"] = body["rivers"]
     requested = str((body or {}).get("projection") or "").strip().lower().replace("_", "-")
     if requested and requested not in PROJECTIONS:
         return JsonResponse({"error": "Unknown projection",

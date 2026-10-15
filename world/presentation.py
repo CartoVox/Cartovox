@@ -4,7 +4,8 @@ The simulation grid is equirectangular and always will be: every cell is
 kept, the seam wraps cleanly, and every scientific export reads it straight.
 But a rectangle that stretches the poles across its full width is not how
 anyone wants to *look* at a world. This module carries presentation
-choices per world -- projection and map style -- and the maths and warps that let the
+choices per world -- projection, map style, shallows and whether the rivers
+are drawn -- and the maths and warps that let the
 data maps, the styles, the dynamic sheets and the illustrated world plate be
 served in it, while the interactive viewer projects its overlays the same
 way. Nothing here changes a saved field; a presentation is a lens.
@@ -134,7 +135,8 @@ def load_presentation(world_dir: str) -> Dict[str, Any]:
     from .map_appearance import normalise_map_style, normalise_shallows
     out = {"projection": normalise_projection(data.get("projection")),
            "map_style": normalise_map_style(data.get("map_style")),
-           "shallows": normalise_shallows(data.get("shallows"))}
+           "shallows": normalise_shallows(data.get("shallows")),
+           "rivers": normalise_rivers(data.get("rivers"))}
     # Present only when chosen, so a world that never chose one writes the
     # file it always wrote.
     if data.get("home_view") in HOME_VIEWS:
@@ -142,15 +144,34 @@ def load_presentation(world_dir: str) -> Dict[str, Any]:
     return out
 
 
-def look(world_dir: str) -> Tuple[str, str]:
-    """The saved look a map is painted in: its style and its shallows."""
+def normalise_rivers(value: Any) -> bool:
+    """Whether the maps draw the world's rivers. On unless switched off.
+
+    Only the drawing changes: the rivers stay in the saved world, in every
+    reading, route and export of data, and a rebuild never hears of it.
+    """
+    if isinstance(value, str):
+        return value.strip().lower() not in ("off", "0", "false", "no", "hidden")
+    return value is not False and value != 0
+
+
+def look(world_dir: str) -> Tuple[str, str, bool]:
+    """The saved look a map is painted in: its style, its shallows and
+    whether its rivers are drawn."""
     current = load_presentation(world_dir)
-    return current["map_style"], current["shallows"]
+    return current["map_style"], current["shallows"], current["rivers"]
 
 
-def look_token(map_style: str, shallows: str) -> str:
+#: The last part of a look token whose rivers are not drawn. A look with its
+#: rivers keeps the three-part token it always had, so its addresses -- and
+#: every picture already kept under them -- stay what they were.
+NO_RIVERS = "norivers"
+
+
+def look_token(map_style: str, shallows: str, rivers: bool = True) -> str:
     from .map_appearance import APPEARANCE_VERSION
-    return f"{APPEARANCE_VERSION}-{map_style}-{shallows}"
+    token = f"{APPEARANCE_VERSION}-{map_style}-{shallows}"
+    return token if rivers else f"{token}-{NO_RIVERS}"
 
 
 def appearance_revision(world_dir: str) -> str:
@@ -165,16 +186,19 @@ def appearance_revision(world_dir: str) -> str:
     return look_token(*look(world_dir))
 
 
-def parse_look_token(token: Optional[str]) -> Optional[Tuple[str, str]]:
+def parse_look_token(token: Optional[str]) -> Optional[Tuple[str, str, bool]]:
     """The look an address names, or None when it names none this build knows."""
     from .map_appearance import APPEARANCE_VERSION, MAP_STYLES, SHALLOWS
     parts = str(token or "").split("-")
+    rivers = True
+    if len(parts) == 4 and parts[3] == NO_RIVERS:
+        parts, rivers = parts[:3], False
     if len(parts) != 3 or parts[0] != str(APPEARANCE_VERSION):
         return None
     style, shallows = parts[1], parts[2]
     if style not in MAP_STYLES or shallows not in SHALLOWS:
         return None
-    return style, shallows
+    return style, shallows, rivers
 
 
 def save_presentation(world_dir: str, updates: Mapping[str, Any]) -> Dict[str, Any]:
@@ -187,6 +211,8 @@ def save_presentation(world_dir: str, updates: Mapping[str, Any]) -> Dict[str, A
     if "shallows" in updates:
         from .map_appearance import normalise_shallows
         current["shallows"] = normalise_shallows(updates["shallows"])
+    if "rivers" in updates:
+        current["rivers"] = normalise_rivers(updates["rivers"])
     if "home_view" in updates:
         current.pop("home_view", None)
         if updates["home_view"] in HOME_VIEWS:

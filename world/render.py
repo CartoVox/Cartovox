@@ -533,7 +533,7 @@ def _sand_tint(rgb, grid, land, ground_surface, strength):
 
 
 def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *,
-                        pnginfo, map_style, draw_geography=True):
+                        pnginfo, map_style, draw_geography=True, draw_rivers=True):
     """A classic atlas sheet: stepped height and depth bands, flat.
 
     No hillshade, no shelf glow and no ground texture; the bands are the
@@ -559,7 +559,7 @@ def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *,
     rgb = _detail_sheet(rgb, land, grid, cfg, stream=1, coast_darkening=coast_ink)
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
     river = tuple(int(v) for v in band_fill(np.array([-1500.0]), sea_stops)[0]) + (255,)
-    if draw_geography:
+    if draw_geography and draw_rivers:
         img = _composite_rivers(img, grid, hydro, cfg, color=river, land=land)
     if cfg.draw_graticule:
         _graticule(img, grid, cfg.graticule_step_deg)
@@ -573,7 +573,12 @@ def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *,
 def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None,
                   *, pnginfo=None, map_style="natural", biome_id=None,
                   canopy=None, shallows="glow", ground_surface=None,
-                  draw_geography=True):
+                  draw_geography=True, draw_rivers=True):
+    """The physical relief sheet.
+
+    ``draw_rivers`` is the author's switch for the river ink (the
+    presentation's ``rivers``); lakes, deltas and the coast stay. Off, the
+    rivers are left out of the drawing only -- never out of the world."""
     if getattr(hydro, 'finite_hydrology_schema', None) is not None:
         from .finite_hydrology import validate_finite_observation
         validate_finite_observation(hydro, grid, elev, land)
@@ -582,7 +587,8 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
     if tint_steps(map_style):
         return _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names,
                                    pnginfo=pnginfo, map_style=map_style,
-                                   draw_geography=draw_geography)
+                                   draw_geography=draw_geography,
+                                   draw_rivers=draw_rivers)
     sh = hillshade(grid, elev, cfg.hillshade_exaggeration, cfg.hillshade_azimuth_deg)
     shallows = normalise_shallows(shallows)
     # 1 shows the seafloor's relief through the sea colour; a flat sea is flat.
@@ -703,7 +709,7 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
     rgb = _detail_sheet(rgb, land, grid, cfg, stream=1, coast_darkening=coast_ink)
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
     water = tuple(int(v) for v in ramp(np.array(water_level), sea_stops)) + (255,)
-    if draw_geography:
+    if draw_geography and draw_rivers:
         img = _composite_rivers(img, grid, hydro, cfg,
                                 color=(70, 143, 204, 255) if map_style == "classic" else water,
                                 land=land)
@@ -722,7 +728,7 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
 
 def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                   title=None, *, pnginfo=None, map_style="natural",
-                  ground_surface=None):
+                  ground_surface=None, draw_rivers=True):
     sh = hillshade(grid, elev, cfg.hillshade_exaggeration * 0.8, cfg.hillshade_azimuth_deg)
     rgb = grade_colors(BIOME_COLORS, map_style)[biome_id]
     rgb = _sand_tint(rgb, grid, land, ground_surface, 0.85)
@@ -740,8 +746,9 @@ def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
 
     rgb = _detail_sheet(rgb, land, grid, cfg, stream=1, coast_darkening=0.45)
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
-    img = _composite_rivers(
-        img, grid, hydro, cfg, land=land)
+    if draw_rivers:
+        img = _composite_rivers(
+            img, grid, hydro, cfg, land=land)
     if cfg.draw_graticule:
         _graticule(img, grid, cfg.graticule_step_deg)
     captioned = img.copy()
@@ -751,7 +758,8 @@ def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     return img
 
 
-def render_soils(grid, cfg, elev, land, hydro, surface, out_path, title=None):
+def render_soils(grid, cfg, elev, land, hydro, surface, out_path, title=None,
+                 *, draw_rivers=True):
     """Render categorical soils while retaining relief and river context."""
     sh = hillshade(
         grid, elev, cfg.hillshade_exaggeration * 0.58,
@@ -781,7 +789,8 @@ def render_soils(grid, cfg, elev, land, hydro, surface, out_path, title=None):
     rgb = np.where(coast[..., None], rgb * 0.46, rgb)
 
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
-    img = _composite_rivers(img, grid, hydro, cfg, land=land)
+    if draw_rivers:
+        img = _composite_rivers(img, grid, hydro, cfg, land=land)
     if cfg.draw_graticule:
         _graticule(img, grid, cfg.graticule_step_deg)
     captioned = img.copy()
@@ -792,7 +801,7 @@ def render_soils(grid, cfg, elev, land, hydro, surface, out_path, title=None):
 
 
 def render_resources(grid, cfg, elev, land, hydro, resources, out_path,
-                     title=None):
+                     title=None, *, draw_rivers=True):
     """Render dominant geological provinces with confidence as saturation."""
     sh = hillshade(
         grid, elev, cfg.hillshade_exaggeration * 0.48,
@@ -819,7 +828,8 @@ def render_resources(grid, cfg, elev, land, hydro, resources, out_path,
     rgb = np.where(coast[..., None], rgb * 0.48, rgb)
 
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
-    img = _composite_rivers(img, grid, hydro, cfg, land=land)
+    if draw_rivers:
+        img = _composite_rivers(img, grid, hydro, cfg, land=land)
     if cfg.draw_graticule:
         _graticule(img, grid, cfg.graticule_step_deg)
     captioned = img.copy()

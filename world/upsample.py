@@ -36,7 +36,10 @@ SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
 SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
-SCALED_RENDER_VERSION = 27
+#: 28: no saved-field picture draws the 30 degree graticule any more (the
+#: Grid button over the map is the only grid), and the rivers follow the
+#: presentation's switch.
+SCALED_RENDER_VERSION = 28
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -1463,9 +1466,9 @@ def _scaled_dependency_records(world_dir: str,
             # saved: a change of projection saves this file too, and a
             # return to a look must find the drawing already made in it.
             from .presentation import look
-            map_style, shallows = look(world_dir)
+            map_style, shallows, rivers = look(world_dir)
             records.append({"file": filename, "map_style": map_style,
-                            "shallows": shallows})
+                            "shallows": shallows, "rivers": rivers})
             continue
         records.append(source_record(world_dir, filename))
     return records
@@ -2074,6 +2077,7 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
             presentation = load_presentation(world_dir)
             map_style = presentation["map_style"]
             shallows = presentation["shallows"]
+            rivers = presentation["rivers"]
             if renderer == "dynamic":
                 cfg, saved = load_saved_config(world_dir)
                 with np.load(os.path.join(world_dir, "world_data.npz"),
@@ -2095,13 +2099,15 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                     world_dir, scale,
                     need_biomes=(renderer == "biomes" or has_landcover))
 
-                # A graticule drawn at 1x line weight looks like hairline noise
-                # once the sheet is four times larger, and the lens crops it
-                # anyway.
+                # No density draws the 30 degree graticule. It used to be ruled
+                # into the 1x sheet only, so a whole-map export carried a grid
+                # the author never turned on and the map on screen, drawn
+                # denser, did not show. The Grid button over the map is the
+                # one grid, and Save this view takes it only when it is on.
                 import dataclasses
                 cfg = dataclasses.replace(
                     cfg,
-                    draw_graticule=cfg.draw_graticule and scale == 1,
+                    draw_graticule=False,
                     # Generation-time display controls are already absolute
                     # density controls. Applying them after saved-field scaling
                     # would turn a requested 3x drawing into 9x.
@@ -2137,12 +2143,14 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                         names=hydro.names, pnginfo=png_metadata,
                         map_style=map_style, biome_id=biome_id, canopy=canopy,
                         shallows=shallows,
-                        ground_surface=scaled_ground_surface(world_dir, scale))
+                        ground_surface=scaled_ground_surface(world_dir, scale),
+                        draw_rivers=rivers)
                 elif renderer == "biomes":
                     render_biomes(
                         grid, cfg, elevation, land, hydro, biome_id, canopy,
                         temporary_path, pnginfo=png_metadata, map_style=map_style,
-                        ground_surface=scaled_ground_surface(world_dir, scale))
+                        ground_surface=scaled_ground_surface(world_dir, scale),
+                        draw_rivers=rivers)
                 else:
                     from world.dynamic_maps import render_dynamic_map
                     body = render_dynamic_map(

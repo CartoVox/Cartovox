@@ -49,7 +49,7 @@ class ChoiceTests(unittest.TestCase):
     def test_the_presentation_is_saved_beside_the_world_and_read_back(self):
         with tempfile.TemporaryDirectory() as world:
             self.assertEqual(pr.load_presentation(world), {"projection": "equal-earth", "map_style": "natural",
-                                                           "shallows": "glow"})
+                                                           "shallows": "glow", "rivers": True})
             saved = pr.save_presentation(world, {"projection": "robinson"})
             self.assertEqual(saved["projection"], "robinson")
             with open(os.path.join(world, pr.PRESENTATION_FILE), encoding="utf-8") as handle:
@@ -61,6 +61,35 @@ class ChoiceTests(unittest.TestCase):
             self.assertEqual(pr.load_presentation(world)["shallows"], "flat")
             self.assertEqual(pr.load_presentation(world)["projection"], "equal-earth")
             self.assertEqual(pr.save_presentation(world, {"shallows": "nonsense"})["shallows"], "glow")
+
+    def test_the_rivers_are_drawn_until_the_author_hides_them(self):
+        """A tester: "Can we get a button to toggle rivers on and off please?"
+        The choice is the world's, beside its shallows, and a world saved
+        before it existed draws its rivers as it always did."""
+        with tempfile.TemporaryDirectory() as world:
+            self.assertIs(pr.load_presentation(world)["rivers"], True)
+            self.assertEqual(pr.look(world), ("natural", "glow", True))
+            self.assertIs(pr.save_presentation(world, {"rivers": False})["rivers"], False)
+            with open(os.path.join(world, pr.PRESENTATION_FILE), encoding="utf-8") as handle:
+                self.assertIs(json.load(handle)["rivers"], False)
+            self.assertEqual(pr.look(world), ("natural", "glow", False))
+            # Another choice leaves the rivers as they were.
+            self.assertIs(pr.save_presentation(world, {"projection": "robinson"})["rivers"], False)
+            self.assertIs(pr.save_presentation(world, {"rivers": True})["rivers"], True)
+        for value, shown in ((None, True), (True, True), (False, False), ("off", False),
+                             ("hidden", False), ("on", True), (0, False), (1, True)):
+            self.assertIs(pr.normalise_rivers(value), shown, value)
+
+    def test_the_look_token_says_when_the_rivers_are_hidden(self):
+        """Rivers shown keep the address a look always had, so every picture
+        already kept under it is still found; hidden adds one word."""
+        self.assertEqual(pr.look_token("natural", "glow"), "2-natural-glow")
+        self.assertEqual(pr.look_token("natural", "glow", True), "2-natural-glow")
+        self.assertEqual(pr.look_token("natural", "glow", False), "2-natural-glow-norivers")
+        self.assertEqual(pr.parse_look_token("2-natural-glow"), ("natural", "glow", True))
+        self.assertEqual(pr.parse_look_token("2-natural-glow-norivers"), ("natural", "glow", False))
+        for stale in ("2-natural-glow-rivers", "2-natural-glow-norivers-x", "1-natural-glow-norivers"):
+            self.assertIsNone(pr.parse_look_token(stale), stale)
 
 
 class MathsTests(unittest.TestCase):

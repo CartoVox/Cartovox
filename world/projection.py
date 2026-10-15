@@ -27,6 +27,18 @@ SHEET_MERCATOR_Y = 2.0 * math.pi / 3.0
 SHEET_MERCATOR_MAX_LAT = math.degrees(math.atan(math.sinh(SHEET_MERCATOR_Y)))
 
 PROJECTION_SPECS = {
+    # The simulation's own sheet, the one the studio calls Stretched. An
+    # author looking at it wants to save it as it is; it was the one view
+    # the picture export could not make.
+    "equirectangular": {
+        "name": "Stretched (equirectangular)",
+        "suffix": "stretched",
+        "aspect": 2.0,
+        "coverage": "whole world, both poles stretched across the top and bottom edges",
+        "property": "equidistant along every meridian",
+        "distortion": "Latitude and longitude are evenly spaced; land is stretched "
+                      "east to west more and more toward the poles.",
+    },
     "mercator": {
         "name": "Web Mercator (spherical)",
         "suffix": "mercator",
@@ -110,10 +122,12 @@ _ROBINSON_Y = np.asarray([
 
 def projection_spec(projection: str) -> dict:
     key = str(projection or "").strip().lower().replace("_", "-")
+    key = {"stretched": "equirectangular", "plate-carree": "equirectangular"}.get(key, key)
     if key not in PROJECTION_SPECS:
         raise ValueError(
-            "Projection must be Mercator, Equal Earth, Mollweide, Robinson, "
-            "the Gott double-sided disk, or the Cahill or Waterman butterfly")
+            "Projection must be Stretched (equirectangular), Mercator, Equal Earth, "
+            "Mollweide, Robinson, the Gott double-sided disk, or the Cahill or "
+            "Waterman butterfly")
     return {"id": key, **PROJECTION_SPECS[key]}
 
 
@@ -217,17 +231,24 @@ def render_saved_projection_source(world_dir: str, source_key: str) -> str:
     filename = "01_relief.png" if source_key == "relief" else "02_biomes.png"
     output_path = os.path.join(source_dir, filename)
     from .presentation import load_presentation
-    map_style = load_presentation(world_dir)["map_style"]
-    shallows = load_presentation(world_dir)["shallows"]
+    presentation = load_presentation(world_dir)
+    map_style = presentation["map_style"]
+    shallows = presentation["shallows"]
+    # A clean base, like the dashboard's own drawing: no 30 degree grid the
+    # author did not ask for, and the rivers only when the world shows them.
+    from dataclasses import replace
+    cfg = replace(cfg, draw_graticule=False)
     if source_key == "relief":
         render_relief(grid, cfg, elevation, land, hydro, output_path,
                       names=hydro.names, map_style=map_style,
                       biome_id=biome_id, canopy=canopy, shallows=shallows,
-                      ground_surface=ground_surface)
+                      ground_surface=ground_surface,
+                      draw_rivers=presentation["rivers"])
     else:
         render_biomes(
             grid, cfg, elevation, land, hydro, biome_id, canopy, output_path,
-            map_style=map_style, ground_surface=ground_surface)
+            map_style=map_style, ground_surface=ground_surface,
+            draw_rivers=presentation["rivers"])
     return output_path
 
 
@@ -408,6 +429,14 @@ def reproject_compromise_image(image: Image.Image, projection: str, *,
     output_width = int(width or image.width)
     if output_width < 2:
         raise ValueError("output width must be at least 2 pixels")
+    if spec["id"] == "equirectangular":
+        # The source is already this sheet: every pixel kept, nothing warped
+        # and no transparent frame to add.
+        sheet = image.copy()
+        if output_width != image.width:
+            sheet = sheet.resize((output_width, max(2, output_width // 2)),
+                                 Image.LANCZOS)
+        return sheet
     output_height = max(2, int(round(output_width / float(spec["aspect"]))))
     source = np.asarray(image.convert("RGBA"), dtype=np.float32)
     output = np.zeros((output_height, output_width, 4), dtype=np.uint8)

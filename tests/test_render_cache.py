@@ -141,8 +141,11 @@ def test_a_return_to_a_look_restores_the_relief_instead_of_painting_it(world):
 
 def test_the_look_token_names_the_look_and_reads_back(world):
     save_presentation(str(world), {"map_style": "tints_fine", "shallows": "flat"})
-    assert parse_look_token(appearance_revision(str(world))) == ("tints_fine", "flat")
-    assert parse_look_token("2-natural-glow") == ("natural", "glow")
+    assert parse_look_token(appearance_revision(str(world))) == ("tints_fine", "flat", True)
+    assert parse_look_token("2-natural-glow") == ("natural", "glow", True)
+    save_presentation(str(world), {"rivers": False})
+    assert appearance_revision(str(world)) == "2-tints_fine-flat-norivers"
+    assert parse_look_token(appearance_revision(str(world))) == ("tints_fine", "flat", False)
     for stale in ("1-natural-glow", "2-nonsense-glow", "2-1790484141045406122", "", None):
         assert parse_look_token(stale) is None
 

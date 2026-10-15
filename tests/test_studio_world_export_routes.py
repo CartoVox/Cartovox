@@ -155,9 +155,31 @@ def test_projection_export_preserves_source_selection_and_legacy_alias(tmp_path)
         tmp_path, "export/projection", {"projection": ["impossible"]})
     assert invalid.status == 400
     assert invalid.body == {
-        "error": "Projection must be Mercator, Equal Earth, Mollweide, Robinson, "
-                 "the Gott double-sided disk, or the Cahill or Waterman butterfly",
+        "error": "Projection must be Stretched (equirectangular), Mercator, Equal Earth, "
+                 "Mollweide, Robinson, the Gott double-sided disk, or the Cahill or "
+                 "Waterman butterfly",
     }
+
+
+def test_the_stretched_sheet_is_a_picture_export_of_its_own(tmp_path):
+    """A tester in the Stretched projection "didn't [see] any save option,
+    rather gave all other projection choice and not the current projection"."""
+    world = _world(tmp_path)
+    source = world / "projection_sources" / "01_relief.png"
+    source.parent.mkdir()
+    from PIL import Image
+    Image.new("RGB", (40, 20), (12, 80, 140)).save(source)
+
+    for name in ("equirectangular", "stretched"):
+        response = _dispatch(tmp_path, "export/projection",
+                             {"projection": [name], "source": ["relief"]})
+        assert isinstance(response, FileResponse), response
+        assert response.download_name == f"{WORLD_ID}_01_relief_stretched.png"
+        with Image.open(response.path) as exported:
+            # The sheet itself: nothing warped, nothing framed, nothing lost.
+            assert exported.size == (40, 20)
+            assert exported.info["Projection"] == "Stretched (equirectangular)"
+            assert exported.convert("RGB").getpixel((0, 0)) == (12, 80, 140)
 
 
 def test_svg_export_can_refresh_legacy_vectors(tmp_path):

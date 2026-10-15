@@ -105,8 +105,12 @@ def test_projection_export_embeds_identity_and_distortion_metadata(tmp_path):
 
 def test_projection_registry_is_deliberate_and_rejects_unknown_names():
     assert set(PROJECTION_SPECS) == {
-        "mercator", "equal-earth", "mollweide", "robinson", "gott", "cahill", "waterman"}
+        "equirectangular", "mercator", "equal-earth", "mollweide", "robinson", "gott",
+        "cahill", "waterman"}
     assert projection_spec("equal_earth")["id"] == "equal-earth"
+    # The View menu calls the simulation's own sheet Stretched.
+    assert projection_spec("stretched")["id"] == "equirectangular"
+    assert projection_spec("plate_carree")["id"] == "equirectangular"
     with pytest.raises(ValueError, match="Projection must be"):
         projection_spec("invented")
 

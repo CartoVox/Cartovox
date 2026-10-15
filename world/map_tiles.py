@@ -40,7 +40,8 @@ def revision(world_dir: str) -> str:
     records = input_stamp(world_dir, DEPENDENCIES)
     look = load_presentation(world_dir)
     return hashlib.sha256(json.dumps((VERSION, app_revision(), records,
-                                     look["map_style"], look["shallows"])).encode()).hexdigest()[:24]
+                                     look["map_style"], look["shallows"],
+                                     look["rivers"])).encode()).hexdigest()[:24]
 
 
 def capability(world_id: str, world_dir: str, view: str) -> dict | None:
@@ -353,7 +354,11 @@ def render_tile(world_dir: str, view: str, level: int, x: int, y: int,
     options = {"include": sorted(set(include)) if include is not None else None,
                "rivers": bool(rivers), "lakes": bool(lakes), "graticule": bool(graticule)}
     if view == "relief":
-        options = {"include": None, "rivers": True, "lakes": True, "graticule": False}
+        # The relief has no class filters; its rivers follow the world's
+        # presentation, as its whole-sheet drawing does.
+        from .presentation import load_presentation
+        options = {"include": None, "rivers": load_presentation(world_dir)["rivers"],
+                   "lakes": True, "graticule": False}
     options['projection'] = projection
     with _LOCK:
         stamp = revision(world_dir)

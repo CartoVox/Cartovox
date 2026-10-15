@@ -168,7 +168,11 @@ def test_card_globe_and_projection_export_follow_saved_style(tmp_path):
         # The projected card is served from the kept pictures, as bytes.
         source = response.path if hasattr(response, 'path') else io.BytesIO(response.body)
         pixels = np.asarray(Image.open(source).convert('RGB'))
-        assert len(np.unique(pixels.reshape(-1, 3), axis=0)) > 10
+        # Drawn from the saved fields in the saved style, never the red file.
+        # (The 30 degree graticule that used to be ruled over this tiny sheet
+        # added colours of its own; Delta V9 draws none.)
+        assert len(np.unique(pixels.reshape(-1, 3), axis=0)) > 6
+        assert not (pixels == (255, 0, 0)).all(axis=-1).any()
     raw = get_world_file('w', str(tmp_path), {}, {'path': '01_relief.png'})
     assert raw.path == str(tmp_path / '01_relief.png')
 

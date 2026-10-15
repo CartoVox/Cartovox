@@ -66,7 +66,9 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # Schema 33 adds environmental readings and named landmark candidates.
 # Schema 34 adds evaporation diagnostics, scenario controls and migration views.
 # Schema 35 exposes first-use style rendering and cached/deferred state.
-MAP_CATALOG_SCHEMA_VERSION = 37
+# Schema 38 adds the presentation's `rivers` switch (shown unless the author
+# hides them) and the look token's `-norivers` ending.
+MAP_CATALOG_SCHEMA_VERSION = 38
 MAP_CONTRACT_SCHEMA_VERSION = 2
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (

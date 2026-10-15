@@ -805,6 +805,13 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     style = presentation["map_style"]
     spec["map_style"] = style
     spec["shallows"] = presentation["shallows"]
+    if not presentation["rivers"]:
+        # The author switched the rivers off for this world's maps: a data
+        # map opens without them too, and its own Rivers box can still
+        # bring them back for that one map.
+        for overlay in spec.get("overlays", []):
+            if overlay.get("key") == "rivers":
+                overlay["default"] = False
     if view_id == "geological_survey":
         from .geological_survey import READING_NOTE
         spec["reading_note"] = READING_NOTE
