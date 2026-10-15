@@ -66,6 +66,9 @@ MAP_LIBRARY_VIEWS = (
     # The sea as a living place (2026-09-23 round), listed beside the
     # currents and tides in the library.
     "marine_zones", "fisheries",
+    # Sailing directions combine the seasonal winds, the currents and saved
+    # sea routes, and sit beside them in Water & air (Delta V9).
+    "sailing_chart",
     # Hazard and weather-climate maps (2026-10-02 tester round).
     "seismic_hazard", "tsunami_exposure", "snow_depth", "snow_season",
     "monsoon", "tropical_cyclones", "storm_climate",
