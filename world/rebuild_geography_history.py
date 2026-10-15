@@ -108,7 +108,7 @@ def validate(evidence):
     if (not isinstance(evidence, dict) or type(evidence.get('version')) is not int
             or evidence['version'] != 1 or not isinstance(evidence.get('buckets'), dict)
             or evidence.get('method') != 'no-same-kind-site-within-reach'
-            or set(evidence['buckets']) != set(BUCKETS)
+            or not evidence['buckets'] or not set(evidence['buckets']) <= set(BUCKETS)
             or evidence.get('evidence_digest') != digest({k: v for k, v in evidence.items() if k != 'evidence_digest'})):
         raise ValueError('Invalid saved named-geography comparison')
     if 'natural_regions' in evidence:

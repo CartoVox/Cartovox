@@ -11,7 +11,7 @@ from pathlib import Path
 import re
 
 from .freshness import digest
-from .manifest import atomic_write_json, load_manifest
+from .manifest import atomic_write_json, load_manifest, set_aside
 
 FILE = 'rebuild_place_history.json'
 MAX_EVENTS = 32
@@ -118,7 +118,13 @@ def capture(directory, state):
     if geography is not None:
         event['geography'] = geography
     event['evidence_digest'] = digest(event)
-    data = read_history(directory) or {'schema_version': 1, 'events': [], 'discarded_events': 0}
+    try:
+        data, damaged = read_history(directory), False
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        # A damaged or unreadable history never blocks an accept: it is kept
+        # beside the ledger, which starts again from this comparison.
+        data, damaged = None, True
+    data = data or {'schema_version': 1, 'events': [], 'discarded_events': 0}
     previous = next((row for row in data['events'] if row['draft_id'] == event['draft_id']), None)
     if previous:
         if previous != event:
@@ -130,5 +136,7 @@ def capture(directory, state):
             raise ValueError('This rebuild settlement comparison exceeds the saved history size bound')
         data['events'].pop(0)
         data['discarded_events'] += 1
+    if damaged:
+        set_aside(str(Path(directory) / FILE))
     atomic_write_json(str(Path(directory) / FILE), data)
     return data

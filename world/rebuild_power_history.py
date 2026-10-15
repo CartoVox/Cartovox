@@ -103,7 +103,8 @@ def compare(before, after):
 
 def validate(evidence):
     if (not isinstance(evidence, dict) or type(evidence.get('version')) is not int or evidence['version'] != 1
-            or evidence.get('method') != METHOD or _number(evidence.get('reach_km')) != REACH
+            or evidence.get('method') != METHOD
+            or _number(evidence.get('reach_km')) is None or _number(evidence['reach_km']) <= 0
             or not isinstance(evidence.get('status'), str) or evidence['status'] not in {'recorded', 'unavailable'}
             or not isinstance(evidence.get('reason'), str)
             or any(not isinstance(evidence.get(side), dict) or len(evidence[side]) > MAX_SUBJECTS for side in ('before', 'after'))
@@ -132,8 +133,11 @@ def validate(evidence):
         radius = _number(evidence.get('radius_km'))
         if radius is None or radius <= 0 or len(evidence['before']) * len(evidence['after']) > MAX_PAIR_CHECKS:
             raise ValueError('Invalid saved power coverage')
+        # Each event is checked against the reach it was compared with, so
+        # a later retune never invalidates saved history.
+        reach = _number(evidence['reach_km'])
         expected = {ident for ident, record in evidence['before'].items() if not any(
-            _km(record['subject']['position'], other['subject']['position'], radius) <= REACH
+            _km(record['subject']['position'], other['subject']['position'], radius) <= reach
             for other in evidence['after'].values())}
         if set(evidence['unpaired']) != expected:
             raise ValueError('Invalid saved power correspondence')

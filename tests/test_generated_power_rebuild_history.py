@@ -241,6 +241,37 @@ def test_a_name_transfer_into_power_prose_still_accepts(source, monkeypatch, fie
     assert read_history(target)['events'][0]['geography']['powers']['status'] == 'recorded'
 
 
+def _next_draft(target, monkeypatch):
+    import tests.test_rebuild_drafts as fixtures
+    from world.manifest import load_manifest
+    original, revision = fixtures.submission, load_manifest(str(target))['active_revision']
+    monkeypatch.setattr(fixtures, 'submission', lambda: {**original(), 'active_revision': revision})
+    return fixtures.ready(target, monkeypatch, identifier='b' * 32)
+
+
+@pytest.mark.parametrize('damage', ['{', '{}', 'tuned'])
+def test_a_damaged_or_retuned_history_never_blocks_the_next_accept(source, monkeypatch, damage):
+    folder, state = prepared(source, monkeypatch)
+    target = accept(source, state)
+    first = read_history(target)['events'][0]
+    if damage == 'tuned':
+        # A later release retunes the reach and the shared-ground share; saved
+        # events keep the ones they were compared with.
+        monkeypatch.setattr(powers, 'REACH', powers.REACH + 1.0)
+        monkeypatch.setattr('world.rebuild_region_history.REGION_OVERLAP', .25)
+        assert read_history(target)['events'] == [first]
+    else:
+        (target / FILE).write_text(damage)
+    folder, state = _next_draft(target, monkeypatch)
+    final = target.parent / drafts.act(target, state['id'], 'accept')['target_id']
+    events = read_history(final)['events']
+    assert [event['draft_id'] for event in events] == [first['draft_id']] * (damage == 'tuned') + [state['id']]
+    if damage == 'tuned':
+        assert events[1]['geography']['powers']['reach_km'] == powers.REACH
+    aside = list(final.glob(FILE + '.unreadable-*'))
+    assert [path.read_text() for path in aside] == ([] if damage == 'tuned' else [damage])
+
+
 def test_a_default_size_world_summary_keeps_geography_and_powers_available(source, monkeypatch):
     """A 1440x720 world's summary is 12-15 MB (its lore travels in it); the
     comparison reads it rather than calling every bucket unavailable."""

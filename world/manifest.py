@@ -128,6 +128,12 @@ def preserve_unreadable_json(path: str) -> Optional[str]:
         return None
     except (OSError, ValueError):
         pass
+    return set_aside(path)
+
+
+def set_aside(path: str) -> str:
+    """Move a project file aside, keeping it beside the original with an
+    ``.unreadable-<utc stamp>`` suffix, and return its new name."""
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     aside = f"{path}.unreadable-{stamp}"
     counter = 1

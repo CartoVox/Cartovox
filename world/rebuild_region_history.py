@@ -123,7 +123,7 @@ def compare(before, after):
 def validate(evidence):
     if (not isinstance(evidence, dict) or type(evidence.get('version')) is not int or evidence['version'] != 1
             or evidence.get('method') != 'same-grid-shared-ground'
-            or type(evidence.get('overlap_fraction')) is not float or evidence['overlap_fraction'] != REGION_OVERLAP
+            or type(evidence.get('overlap_fraction')) is not float or not 0 < evidence['overlap_fraction'] <= 1
             or not isinstance(evidence.get('status'), str) or evidence['status'] not in {'recorded', 'unavailable'}
             or not isinstance(evidence.get('reason'), str) or not isinstance(evidence.get('shapes'), dict)
             or any(not isinstance(evidence.get(side), dict) or len(evidence[side]) > MAX_SUBJECTS for side in ('before', 'after'))
@@ -167,7 +167,9 @@ def validate(evidence):
             totals[side][ident] = totals[side].get(ident, 0) + size
             if totals[side][ident] > evidence[side][ident]['subject']['cells']:
                 raise ValueError('Invalid saved natural-region overlap size')
-        if size > REGION_OVERLAP * min(evidence['before'][left]['subject']['cells'], evidence['after'][right]['subject']['cells']):
+        # The share the event was compared with, so a later retune never
+        # invalidates saved history.
+        if size > evidence['overlap_fraction'] * min(evidence['before'][left]['subject']['cells'], evidence['after'][right]['subject']['cells']):
             carried.add(left)
     if evidence['status'] == 'recorded':
         if (evidence['shapes'].get('before') is None or evidence['shapes']['before'] != evidence['shapes'].get('after')

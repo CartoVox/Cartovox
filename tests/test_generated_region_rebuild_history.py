@@ -83,6 +83,19 @@ def test_accepted_region_rank_reuse_is_bound_read_only_and_fresh(source, monkeyp
     assert removed(continuity_report(str(target), 'Book')) == []
 
 
+def test_a_retuned_overlap_share_keeps_saved_events_and_drafts_valid(source, monkeypatch):
+    """Each event is checked against the share it was compared with."""
+    folder, state = prepared(source, monkeypatch)
+    monkeypatch.setattr(regions, 'REGION_OVERLAP', .9)
+    regions.validate(state['report']['geography']['natural_regions'])
+    target = accept(source, state)
+    event = read_history(target)['events'][0]['geography']['natural_regions']
+    assert event['overlap_fraction'] == .5 and event['unpaired'] == ['phys_0000']
+    forged = copy.deepcopy(event); forged['unpaired'] = []
+    forged['evidence_digest'] = digest({k: v for k, v in forged.items() if k != 'evidence_digest'})
+    with pytest.raises(ValueError, match='correspondence'): regions.validate(forged)
+
+
 @pytest.mark.parametrize('rows', [
     [('Split East', [0, 1, 2]), ('Split West', [3, 4, 5])],
     [('Merged Vale', list(range(6)) + list(range(20, 28)))],
