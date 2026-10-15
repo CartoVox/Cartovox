@@ -58,7 +58,7 @@ class HistorySpec:
 def _beat(directory: str) -> None:
     path = os.path.join(directory, HEARTBEAT_FILENAME)
     try:
-        with open(path, "a"):
+        with open(path, "a", encoding="utf-8"):
             pass
         os.utime(path, None)
     except OSError:
