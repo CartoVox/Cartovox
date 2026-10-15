@@ -161,22 +161,22 @@ class CycleConfig:
     # was pushed out of India's way) -- and continental crust is too buoyant
     # to disappear. This is the share of the overlap's volume that escapes,
     # squeezed into the sea beside the collision zone as ordinary continental
-    # crust; the rest thickens in place. `reach` is how far, in degrees of
+    # crust; the rest thickens in place. The reach is how far, in degrees of
     # arc, the escaping crust may travel from the overlap to find a coast --
     # in degrees and not cells, because a reach that spans a strait on a
-    # fine grid bridges an ocean on a coarse one. Four degrees is short of
-    # Earth's (Indochina left a front some fifteen degrees from the sea it
-    # moved into), and longer reaches were measured (A-10, 2026-09-27): at
-    # twelve or twenty degrees every seed's escape found its coast, but the
-    # era a world is built from did not move in any of twelve seeds, and
-    # measured through the continent the extra crust filled the straits of
-    # continents that were closing anyway -- the end of a cycle put more
-    # than 85% of the land in one mass in seven seeds instead of four. The
-    # escaping crust is placed, not carried, so a longer reach is a longer
-    # jump. What finds no coast within the reach thickens the overlap
-    # instead (see the collision step), which is what the reach was losing.
+    # fine grid bridges an ocean on a coarse one. It was four degrees for
+    # every collision, short of Earth's (Indochina left a front some fifteen
+    # degrees from the sea it moved into); now each collision reaches as far
+    # as its own front is wide (``_escape_reach_deg``), between the old four
+    # degrees and Indochina's fifteen. A-10 (2026-09-27) measured fixed
+    # reaches of twelve and twenty degrees: grown through the continent the
+    # extra crust filled the straits of continents that were closing anyway,
+    # grown through sea and land alike (as here) it did not. What finds no
+    # coast within the reach thickens the overlap instead (see the collision
+    # step).
     collision_escape_share: float = 0.5
-    collision_escape_reach_deg: float = 4.0
+    collision_escape_reach_deg: float = 15.0
+    collision_escape_min_reach_deg: float = 4.0
     # How long two continents push into each other before they weld into one
     # plate. Welding was instant: the step that recorded a suture also gave
     # the two plates one angular velocity, so continents met along their
@@ -319,6 +319,8 @@ class CycleConfig:
             raise ValueError("collision_escape_share must be between 0 and 1")
         if self.collision_escape_reach_deg < 0:
             raise ValueError("collision_escape_reach_deg cannot be negative")
+        if self.collision_escape_min_reach_deg < 0:
+            raise ValueError("collision_escape_min_reach_deg cannot be negative")
         if self.collision_weld_myr < 0:
             raise ValueError("collision_weld_myr cannot be negative")
         if self.weld_min_contact_km < 0:
@@ -1810,6 +1812,49 @@ class GeologicCycle:
             "other_plate": other,
         }
 
+    def _escape_reach_deg(self, labels: np.ndarray, count: int,
+                          first: np.ndarray, second: np.ndarray,
+                          dt_myr: float) -> np.ndarray:
+        """How far each collision's escaping crust may go to find a coast.
+
+        Escape is the indenter pushing a block of the crust ahead of it out
+        sideways along strike-slip faults, and the block reaches as far as
+        the deforming region does. In a rigid-plastic indentation that region
+        spreads about one indenter width beyond each edge of the front
+        (Prandtl's slip-line field; Tapponnier & Molnar 1976), and Tapponnier
+        et al.'s plasticine experiments (1982) extruded blocks of about the
+        same size: India's front is about 2,500 km wide, and Indochina left
+        from some fifteen degrees inside Asia. So a collision's reach is its
+        front's width, which the step's own convergence gives: the overlap a
+        step makes is a strip as deep as the plates closed in that step and
+        as long as the front, so its area over the closing distance is the
+        front. A front no deeper than a cell is read as a cell deep, which
+        only shortens it. ``collision_escape_min_reach_deg`` keeps the
+        coast-in-reach every collision had before, and the ceiling,
+        ``collision_escape_reach_deg``, is the longest escape on Earth.
+        """
+        cfg, g = self.cfg, self.grid
+        ceiling = float(cfg.collision_escape_reach_deg)
+        floor = min(float(cfg.collision_escape_min_reach_deg), ceiling)
+        reach = np.full(count, floor, dtype=np.float64)
+        if count == 0 or ceiling <= floor:
+            return reach
+        cells = labels >= 0
+        front = labels[cells].astype(np.int64)
+        omega = (np.radians(self.plate_speed_deg_myr)[:, None]
+                 * self.plate_euler_xyz)
+        relative = omega[second[cells]] - omega[first[cells]]
+        closing_km = (np.linalg.norm(np.cross(relative, g.xyz[cells]), axis=1)
+                      * g.radius_km * float(dt_myr))
+        area = g.cell_area_km2[cells]
+        total = np.bincount(front, weights=area, minlength=count)
+        number = np.maximum(np.bincount(front, minlength=count), 1)
+        depth = np.maximum(
+            np.bincount(front, weights=closing_km, minlength=count) / number,
+            np.sqrt(total / number))
+        width_deg = np.degrees(total / np.maximum(depth, 1e-9) / g.radius_km)
+        return np.clip(width_deg, floor, ceiling)
+
     def _transport(self, dt_myr: float):
         state, g = self.state, self.grid
         shape = (g.h, g.w)
@@ -2023,80 +2068,96 @@ class GeologicCycle:
         # Everything a collision does above happens on the cells the two
         # continents overlap on. Conserve the crust's volume instead of its
         # cell count: the thickening keeps its share, and what it does not
-        # hold is squeezed out into the sea beside the collision zone, ring
-        # by ring outward from the overlap, so two continents that meet bulge
-        # where they meet instead of passing into each other. The fill is
-        # bounded twice -- by the volume that escaped, and by the footprint
-        # the overlap lost -- so it can restore what the collision took and
-        # never invent crust beyond it.
+        # hold is squeezed out into the sea beside the collision zone,
+        # nearest first, so two continents that meet bulge where they meet
+        # instead of passing into each other. The fill is bounded twice -- by
+        # the volume that escaped, and by the footprint the overlap lost -- so
+        # it can restore what the collision took and never invent crust
+        # beyond it. Each collision is its own budget and reaches as far as
+        # its own front allows (see ``_escape_reach_deg``).
         extruded = np.zeros(shape, dtype=bool)
         escape = float(np.clip(self.cfg.collision_escape_share, 0.0, 1.0))
         if escape > 0.0 and multiple_arrivals.any():
-            arrivals = continental_arrivals[multiple_arrivals].astype(np.float32)
-            stacked = continental_thickness[multiple_arrivals]
+            arrivals = np.maximum(continental_arrivals, 1).astype(np.float32)
+            stacked = continental_thickness
             mean_arrival = stacked / arrivals
-            kept = np.clip(
-                mean_arrival + (1.0 - escape) * (stacked - mean_arrival),
-                30.0, 96.0).astype(np.float32)
-            unsqueezed = thick[multiple_arrivals].copy()
-            thick[multiple_arrivals] = kept
+            squeezed = mean_arrival + (1.0 - escape) * (stacked - mean_arrival)
+            unsqueezed = thick.copy()
+            thick[multiple_arrivals] = np.clip(
+                squeezed[multiple_arrivals], 30.0, 96.0).astype(np.float32)
             cell_area = g.cell_area_km2
-            excess_volume = float(np.sum(
-                np.maximum(stacked - kept, 0.0) * cell_area[multiple_arrivals]))
-            lost_area = float(np.sum(
-                (arrivals - 1.0) * cell_area[multiple_arrivals]))
-            escape_thickness = float(np.clip(np.mean(mean_arrival), 24.0, 48.0))
-            budget_area = min(lost_area, excess_volume / escape_thickness)
-            reach = int(round(self.cfg.collision_escape_reach_deg
-                              / (180.0 / g.h)))
-            if budget_area > 0.0 and reach > 0:
-                ring = np.full(shape, reach + 1, dtype=np.int16)
-                ring[multiple_arrivals] = 0
-                front = multiple_arrivals.copy()
-                for distance in range(1, reach + 1):
-                    front = g.neighbors8(front).any(axis=0) & (ring > reach)
-                    if not front.any():
-                        break
-                    ring[front] = distance
-                continental_now = kind == CONTINENTAL
-                beside_land = g.neighbors8(continental_now).any(axis=0)
-                candidate = (~continental_now & beside_land & (ring <= reach)
-                             & ~new_ocean & ~arc)
-                if candidate.any():
-                    flat = np.flatnonzero(candidate.reshape(-1))
-                    order = flat[np.argsort(
-                        ring.reshape(-1)[flat], kind="stable")]
-                    cumulative = np.cumsum(cell_area.reshape(-1)[order])
-                    count = min(int(np.searchsorted(cumulative, budget_area)),
-                                len(order))
-                    if count < len(order):
-                        over = abs(float(cumulative[count]) - budget_area)
-                        under = abs(float(cumulative[count - 1]) - budget_area) \
-                            if count else budget_area
-                        if over < under:
-                            count += 1
-                    if count > 0:
-                        extruded.reshape(-1)[order[:count]] = True
-            # What found no coast stays where it is, as thickening. The overlap
-            # gave up the escaping share before anyone looked for somewhere to
-            # put it, so a collision far inside a continent -- more than the
-            # reach from any sea, which is where most of a supercontinent's
-            # collisions are -- lost that share outright: measured over twelve
-            # seeds, 18% (median, up to 39%) of the escaping crust vanished,
-            # in a model whose premise is that continental crust cannot. On
-            # Earth, most of the shortening far from any free face went into
-            # Tibet's crust, which is twice the usual thickness. The ceiling on
-            # shortened crust below still applies.
-            if excess_volume > 0.0:
-                placed = float(cell_area[extruded].sum()) * escape_thickness
-                stayed = 1.0 - min(1.0, placed / excess_volume)
-                if stayed > 0.0:
-                    # Only the share that was placed leaves the overlap.
-                    squeezed = mean_arrival + (1.0 - escape) * (
-                        stacked - mean_arrival)
-                    thick[multiple_arrivals] = np.clip(
-                        unsqueezed - (1.0 - stayed) * (stacked - squeezed),
-                        30.0, 96.0).astype(np.float32)
+            excess = np.maximum(stacked - thick, 0.0) * cell_area
+            escape_thickness = np.zeros(shape, dtype=np.float32)
+            # One collision is the front between one pair of plates, as the
+            # weld clock counts it.
+            pairs, front_of = np.unique(
+                arrival_plate_min[multiple_arrivals].astype(np.int64)
+                * self.cfg.n_plates + arrival_plate_max[multiple_arrivals],
+                return_inverse=True)
+            fronts = len(pairs)
+            labels = np.full(shape, -1, dtype=np.int64)
+            labels[multiple_arrivals] = front_of.reshape(-1)
+            reach_km = self._escape_reach_deg(
+                labels, fronts, arrival_plate_min, arrival_plate_max,
+                dt_myr) * (np.pi / 180.0) * g.radius_km
+            continental_now = kind == CONTINENTAL
+            open_sea = (~continental_now & ~new_ocean & ~arc
+                        & g.neighbors8(continental_now).any(axis=0))
+            distance_km = nearest = None
+            if np.any(reach_km > 0.0) and open_sea.any():
+                distance_km, nearest = jump_flood_distance(
+                    g, multiple_arrivals, labels)
+            for front in range(fronts):
+                cells = labels == front
+                if not cells.any():
+                    continue
+                excess_volume = float(excess[cells].sum())
+                lost_area = float(np.sum(
+                    (arrivals[cells] - 1.0) * cell_area[cells]))
+                thickness = float(np.clip(np.mean(mean_arrival[cells]),
+                                          24.0, 48.0))
+                budget_area = min(lost_area, excess_volume / thickness)
+                placed = 0.0
+                if budget_area > 0.0 and reach_km[front] > 0.0 \
+                        and distance_km is not None:
+                    candidate = (open_sea & ~extruded & (nearest == front)
+                                 & (distance_km <= reach_km[front]))
+                    if candidate.any():
+                        flat = np.flatnonzero(candidate.reshape(-1))
+                        order = flat[np.argsort(
+                            distance_km.reshape(-1)[flat], kind="stable")]
+                        cumulative = np.cumsum(cell_area.reshape(-1)[order])
+                        count = min(int(np.searchsorted(cumulative, budget_area)),
+                                    len(order))
+                        if count < len(order):
+                            over = abs(float(cumulative[count]) - budget_area)
+                            under = abs(float(cumulative[count - 1]) - budget_area) \
+                                if count else budget_area
+                            if over < under:
+                                count += 1
+                        if count > 0:
+                            extruded.reshape(-1)[order[:count]] = True
+                            escape_thickness.reshape(-1)[order[:count]] = thickness
+                            placed = float(cumulative[count - 1]) * thickness
+                # What found no coast stays where it is, as thickening. The
+                # overlap gave up the escaping share before anyone looked for
+                # somewhere to put it, so a collision far inside a continent
+                # -- beyond the reach of any sea, which is where most of a
+                # supercontinent's collisions are -- lost that share outright:
+                # measured over twelve seeds, 18% (median, up to 39%) of the
+                # escaping crust vanished, in a model whose premise is that
+                # continental crust cannot. On Earth, most of the shortening
+                # far from any free face went into Tibet's crust, which is
+                # twice the usual thickness. The ceiling on shortened crust
+                # below still applies.
+                if excess_volume > 0.0:
+                    stayed = 1.0 - min(1.0, placed / excess_volume)
+                    if stayed > 0.0:
+                        # Only the share that was placed leaves the overlap.
+                        thick[cells] = np.clip(
+                            unsqueezed[cells] - (1.0 - stayed)
+                            * (stacked[cells] - squeezed[cells]),
+                            30.0, 96.0).astype(np.float32)
             if extruded.any():
                 # The new crust belongs to the continent it was squeezed out
                 # of: take plate, terrane and age from a continental neighbour.
@@ -2110,10 +2171,11 @@ class GeologicCycle:
                 plate[extruded] = take(n_plate)[extruded]
                 terrane[extruded] = take(g.neighbors8(terrane))[extruded]
                 age[extruded] = take(g.neighbors8(age))[extruded]
-                thick[extruded] = escape_thickness
+                thick[extruded] = escape_thickness[extruded]
                 rift_progress[extruded] = 0.0
                 # A young belt standing a little proud of the crust it left.
-                elevation[extruded] = 240.0 + (escape_thickness - 34.0) * 62.0 + 220.0
+                elevation[extruded] = (
+                    240.0 + (escape_thickness[extruded] - 34.0) * 62.0 + 220.0)
                 collision = collision | extruded
 
         # Remove only the low-confidence fringe introduced by raster
