@@ -4658,6 +4658,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 }
 
 /* Optional authored government, kept inside each realm's compact roster card. */
+@layer workspaces {
 .nation-government { margin-top: 10px; border-top: 1px solid var(--line); padding-top: var(--space-2); }
 .nation-government > summary { cursor: pointer; font-weight: 600; }
 .nation-government > summary .side-note { font-weight: 400; margin-left: var(--space-2); }
@@ -4674,3 +4675,4 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 .nation-government-preview { margin: 10px 0; padding: var(--space-2) 10px; background: var(--bg-raised); border-left: 2px solid var(--line); overflow-wrap: anywhere; }
 .nation-government-preview p { margin: var(--space-1) 0; }
 @media (max-width: 620px) { .nation-government-grid { grid-template-columns: minmax(0, 1fr); } }
+}
