@@ -89,6 +89,14 @@
     return `${Math.round(percent)}% of the land`;
   }
 
+  /** Kilometres as the author reads them: "1,400 km". The app's unit
+      setting is honoured where the units module is loaded. */
+  function kmText(km) {
+    const value = Math.max(0, Math.round(Number(km) || 0));
+    const units = root?.AtlasUnits?.format?.('distance-km', value, { digits: 0 });
+    return units || `${value.toLocaleString('en-GB')} km`;
+  }
+
   function durationText(seconds) {
     const value = Number(seconds);
     if (!Number.isFinite(value) || value <= 0) return '';
@@ -567,7 +575,7 @@
       };
       ui.mode = 'add-form';
       setStatus(crowded
-        ? `This is ${Math.round(crowded.km)} km from the capital of ${crowded.nation.name}. Read the note before adding it.`
+        ? `This is ${kmText(crowded.km)} from the capital of ${crowded.nation.name}. Read the note before adding it.`
         : 'Name the nation, then add it. A border is optional.');
       render();
       node('nations-new-name')?.focus?.();
@@ -1056,8 +1064,8 @@
             : adding.border ? `Border drawn with ${adding.border.length} points. It holds exactly the land inside it.`
               : 'With no border it grows from its capital, like the world’s own nations.'}</p>
           ${adding.crowded ? `<p class="nations-warning" role="note">${escape(adding.crowded.capital || 'The capital')}, capital of
-            ${escape(adding.crowded.name)}, is ${adding.crowded.km} km away. Founding capitals stand at least
-            ${Math.round(Number(ui.data?.capital_spacing_km) || 0)} km apart, so the new nation would take
+            ${escape(adding.crowded.name)}, is ${kmText(adding.crowded.km)} away. Founding capitals stand at least
+            ${kmText(ui.data?.capital_spacing_km)} apart, so the new nation would take
             ${escape(adding.crowded.name)}’s place. Cancel and click further away to keep both.</p>`
             : '<p class="side-note">A nation you add takes one of the world’s founding places, so on a world of generated nations the founding nation that would have come last steps down to a smaller realm or a town.</p>'}
           <div class="nations-row-buttons">
@@ -1077,7 +1085,7 @@
           </div>
           ${ui.paint.shape === 'brush' ? `<label class="nations-brush">Brush size
             <input id="nations-brush-size" type="range" min="${MIN_BRUSH_KM}" max="${MAX_BRUSH_KM}" step="25" value="${ui.paint.radiusKm}" data-nations-field="radius">
-            <output for="nations-brush-size">${Math.round(ui.paint.radiusKm)} km</output></label>`
+            <output for="nations-brush-size">${escape(kmText(ui.paint.radiusKm))}</output></label>`
             : '<p class="side-note">Drag round the ground; everything inside goes to the nation.</p>'}
           <p class="side-note">Drag on the map. Capitals keep their own ground and the sea is never painted.</p>
           <button type="button" class="btn btn-primary btn-sm" data-nations-action="cancel">Done painting</button></div>`;
@@ -1275,7 +1283,7 @@
       if (field === 'radius') {
         ui.paint.radiusKm = Math.max(MIN_BRUSH_KM, Math.min(MAX_BRUSH_KM, Number(event.target.value) || DEFAULT_BRUSH_KM));
         const output = event.target.parentElement?.querySelector?.('output');
-        if (output) output.textContent = `${Math.round(ui.paint.radiusKm)} km`;
+        if (output) output.textContent = kmText(ui.paint.radiusKm);
       } else if (field === 'filter') {
         ui.filter = String(event.target.value || '');
         render();
@@ -1379,7 +1387,7 @@
 
   return {
     create, parseField, shareText, durationText, applyText, peoplesEdit, isNationEdit,
-    distanceKm, crowdedBy,
+    distanceKm, crowdedBy, kmText,
     previewField, tintPixels, hexToRgb, cellOf, footprintCells, territoryCells, thin,
     WILDERNESS, RELEASED,
   };

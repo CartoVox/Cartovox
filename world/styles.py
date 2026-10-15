@@ -739,6 +739,7 @@ def realm_colour_hex(realm_id, author=None):
     """:func:`realm_colour` as ``#rrggbb``."""
     return "#%02x%02x%02x" % tuple(realm_colour(realm_id, author))
 
+
 DERIVED_STYLE_VERSIONS = {"political": 2, "grimdark": 2, "imhof": 1,
                           "tolkien": 1, "nautical": 1, "modern": 1, "ink": 1, "realms": 1}
 _STYLE_DRAW_LOCK = threading.Lock()
