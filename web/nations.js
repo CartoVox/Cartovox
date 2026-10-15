@@ -1037,7 +1037,21 @@
         <details class="nations-why"><summary>Why do some edits wait?</summary>
           <p>A nation is the ground its capital’s people reach, so CartoVox grows every nation again
           from its capital, with its roads, towns, names and lore. That is a rebuild of the peoples only:
-          the terrain, climate and rivers are kept from the last build.</p></details>`;
+          the terrain, climate and rivers are kept from the last build.</p></details>${settingNote()}`;
+    }
+
+    /* A world whose realm borders or peoples are switched off grows no
+       nation, whatever is added or painted: say so, and where to change it. */
+    function settingNote() {
+      const setting = state.activeWorldData?.realms_setting;
+      if (!setting || setting.available === false) return '';
+      const off = setting.civilisation === 'none'
+        ? 'This world has no peoples at all, so no nation is founded.'
+        : setting.build_realms === false
+          ? 'Realm borders are off for this world, so no nation holds ground.' : '';
+      if (!off) return '';
+      return `<p class="nations-warning" role="note">${escape(off)}
+        <button type="button" class="btn btn-ghost btn-sm" data-nations-action="realms">Change in Realms &amp; settlements</button></p>`;
     }
 
     function targetOptions(selected) {
@@ -1275,6 +1289,7 @@
       else if (action === 'remove-waiting') removeWaiting(control.dataset.name);
       else if (action === 'apply') apply();
       else if (action === 'reload') load({ force: true });
+      else if (action === 'realms') win.AtlasEditorBridge?.realms?.reveal?.();
     }
 
     function onInput(event) {
