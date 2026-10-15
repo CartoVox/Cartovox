@@ -459,6 +459,12 @@ walls.
 - **The Watersheds map draws the divides** between the watersheds it shows,
   so you can see where one river system's ground ends and the next begins.
 
+- **Child maps near the poles keep the world's rivers.** Their refined
+  ground no longer has a north-south grain that pulled rivers off course,
+  and a road that crosses the date line is routed as one road. On any child
+  map, a river flowing out of a lake now carries the lake's water. Each
+  refined child map asks to be refined again once; away from the poles, and
+  where no lake drains into the map, it comes out exactly as before.
 ## Writing, lore and history
 
 - **Collect books in one omnibus.** Choose Omnibus in the book export menu,
