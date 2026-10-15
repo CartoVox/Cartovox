@@ -275,7 +275,11 @@ DEFAULTS = {
     "stamp_style": "drawn",
     # The author's own land and sea colours by height; None uses the palette.
     "custom_ramp": None,
-    "landmark_styles": {}, "layer_styles": {}, "page_labels": [], "label_edits": {"world": "", "items": []},
+    # `landmark_styles` styles one saved wonder, pass or story pin by its id.
+    # `division_styles` does the same for one saved described region or one
+    # political division, and adds the fill an area needs: a point marker has
+    # no interior to colour.
+    "landmark_styles": {}, "division_styles": {}, "layer_styles": {}, "page_labels": [], "label_edits": {"world": "", "items": []},
     "label_layout": {"density": "balanced"}, "objects": [], "assets": [], "scene": {},
     "reference": None, "showcase_review": None,
     # Further reference images, drawn above `reference` in order; empty
@@ -485,6 +489,34 @@ def clean_appearance(value, layer_ids):
                 raise ValueError("invalid landmark color")
             clean["color"] = spec["color"].lower()
         result["landmark_styles"][ident] = clean
+    overrides = result["division_styles"]
+    if not isinstance(overrides, dict) or len(overrides) > 5000:
+        raise ValueError("division_styles must be an object of at most 5000 records")
+    result["division_styles"] = {}
+    for ident, spec in overrides.items():
+        if not isinstance(ident, str) or not ident or len(ident) > 200 or ident in {"__proto__", "constructor", "prototype"}:
+            raise ValueError("invalid division ID")
+        # `fill` is the interior's own colour, so a described region can be
+        # tinted without also recolouring its boundary. `opacity` belongs to
+        # the fill: an area wash solid enough to hide the ground under it
+        # defeats the sheet it is drawn on.
+        if not isinstance(spec, dict) or set(spec) - {"color", "fill", "opacity", "width", "visible"}:
+            raise ValueError("invalid division style")
+        clean = {}
+        if "visible" in spec:
+            if not isinstance(spec["visible"], bool):
+                raise ValueError("division visible must be boolean")
+            clean["visible"] = spec["visible"]
+        if "opacity" in spec:
+            clean["opacity"] = _number(spec["opacity"], 0.0, 1.0, "division opacity")
+        if "width" in spec:
+            clean["width"] = _number(spec["width"], .25, 8, "division width")
+        for key in ("color", "fill"):
+            if key in spec:
+                if not isinstance(spec[key], str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", spec[key]):
+                    raise ValueError(f"invalid division {key}")
+                clean[key] = spec[key].lower()
+        result["division_styles"][ident] = clean
     from .map_lettering import clean_captions
     result["page_labels"] = clean_captions(result["page_labels"])
     from .map_objects import clean_objects, clean_layers
@@ -864,6 +896,14 @@ def routes(window, cache, layer):
     image = _draw_polylines(window, cache[key],
         (142, 92, 52, 220) if layer == "roads" else (84, 125, 155, 190),
         stroke_weight(window.plan["resolution"]["width"]) * style(window.plan, layer).get("width", 1))
+    if layer == "divisions":
+        # The interiors, under the boundaries drawn above them: a fill that
+        # covered its own outline would erase the division it describes.
+        # None when the sheet styles no division, which is the whole reason an
+        # unstyled sheet still renders the bytes it always did.
+        fills = division_fills(window, cache)
+        if fills is not None:
+            image = Image.alpha_composite(Image.fromarray(fills, "RGBA"), image)
     if layer == "roads":
         # The author's railways ride with the roads, in a dark ink.
         rails = ("saved_routes", "railways")
@@ -878,6 +918,174 @@ def routes(window, cache, layer):
                 stroke_weight(window.plan["resolution"]["width"])
                 * style(window.plan, layer).get("width", 1) * 0.8))
     return np.asarray(image)
+
+
+def division_fills(window, cache):
+    """Filled interiors for saved described regions and political divisions.
+
+    Drawn under the outlines `routes` draws, from the same geometry, so an
+    area's tint and its boundary always agree. Nothing here runs for a sheet
+    that styles no division: the layer keeps drawing exactly the bytes it drew
+    before fills existed, which is what makes this additive.
+    """
+    appearance = window.plan.get("appearance", {}) or {}
+    overrides = appearance.get("division_styles") or {}
+    layer_style = style(window.plan, "divisions") or {}
+    image = Image.new("RGBA", window.size, (0, 0, 0, 0))
+    drew = False
+    for region_id, rings, fill in _fill_regions(window, overrides, layer_style):
+        if not rings:
+            continue
+        # `_fill_ink` already carries the 0..1 opacity; only the alpha channel
+        # PIL wants is 0..255.
+        alpha = int(round(255 * float(fill[3])))
+        if alpha <= 0:
+            continue
+        ink = (fill[0], fill[1], fill[2], alpha)
+        for ring in rings:
+            if len(ring) < 3:
+                continue
+            for offset in (-360.0, 0.0, 360.0):
+                points = [_sheet_xy(lon + offset, lat, window) for lon, lat in ring]
+                ImageDraw.Draw(image).polygon(points, fill=ink)
+        drew = True
+    return np.asarray(image) if drew else None
+
+
+def _sheet_xy(lon, lat, window):
+    columns, rows = window.source.columns, window.source.rows
+    fx, fy, wx0, wy0 = _sheet_factors(window)
+    ox, oy = window.origin
+    return (((lon + 180) / 360 * columns - wx0) * fx - ox,
+            ((90 - lat) / 180 * rows - wy0) * fy - oy)
+
+
+def _sheet_factors(window):
+    from .render_studio import sheet_factors
+    return sheet_factors(window.plan)
+
+
+def _fill_ink(spec, layer_style, fallback=(84, 125, 155)):
+    """The colour and opacity one division's interior is drawn in."""
+    value = spec.get("fill") or spec.get("color") or layer_style.get("fill")
+    if value:
+        red, green, blue = ImageColor.getrgb(value)
+    else:
+        red, green, blue = fallback
+    opacity = spec.get("opacity")
+    if opacity is None:
+        opacity = layer_style.get("fill_opacity", .35)
+    return (red, green, blue, max(0.0, min(1.0, float(opacity))))
+
+
+def _fill_regions(window, overrides, layer_style):
+    """Every filled region on this sheet: (id, rings, ink).
+
+    Described regions come from the brief, political divisions from the world's
+    own geometry. A division with no style at all is left out, so an unstyled
+    sheet draws no fill and keeps its bytes.
+    """
+    for record in _authored_fill_records(window.source):
+        spec = overrides.get(str(record["id"])) or {}
+        if not spec or not spec.get("visible", True):
+            continue
+        if not (spec.get("fill") or spec.get("color") or layer_style.get("fill")):
+            continue
+        yield str(record["id"]), record["rings"], _fill_ink(spec, layer_style)
+    yield from _political_fill_regions(window, overrides, layer_style)
+
+
+def _authored_fill_ring(region, source):
+    """A described region's boundary as one closed ring, or None.
+
+    The same geometry `authored_region_routes` draws, reached by the same
+    branches, so a tint cannot land where the outline does not. A rectangle
+    spanning every longitude is two parallels with no meridian sides and
+    therefore no interior, and is left unfilled.
+    """
+    from .region_briefs import _destination, KM_PER_DEGREE
+    if region["shape"] == "polygon":
+        points = [[p["lon"], p["lat"]] for p in region["points"]]
+    elif region["shape"] == "circle":
+        points = []
+        for bearing in range(0, 360, 3):
+            lat, lon = _destination(
+                region["lat"], region["lon"], bearing,
+                region["radius_km"] * (KM_PER_DEGREE * 180 / math.pi / source.radius_km))
+            points.append([lon, lat])
+    else:
+        lat, lon = region["lat"], region["lon"]
+        dy, span = region["lat_span_deg"] / 2, region["lon_span_deg"]
+        if not math.isfinite(dy) or not math.isfinite(span):
+            return None
+        south, north = max(-90.0, lat-dy), min(90.0, lat+dy)
+        if south >= north:
+            return None
+        span = min(360.0, span)
+        if span == 360.0:
+            return None  # no meridian sides, so nothing is enclosed
+        longitudes = np.linspace(lon-span/2, lon+span/2, max(1, math.ceil(span/90)) + 1)
+        points = ([[float(x), south] for x in longitudes]
+                  + [[float(x), north] for x in reversed(longitudes)])
+    if len(points) < 3:
+        return None
+    return [*points, points[0]]
+
+
+def _authored_fill_records(source):
+    """Described regions' closed rings, read from the same brief as outlines."""
+    import json
+    from pathlib import Path
+    from .region_briefs import normalise_region
+    from .line_geometry import split_longitude
+    try:
+        data = json.loads((Path(source.world_dir) / "overrides.json").read_text())
+    except (OSError, ValueError):
+        return
+    records = data.get("region_briefs", []) if isinstance(data, dict) else []
+    if not isinstance(records, list):
+        return
+    for index, raw in enumerate(records):
+        try:
+            region = normalise_region(raw, index)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not region or not region["enabled"]:
+            continue
+        ring = _authored_fill_ring(region, source)
+        if not ring:
+            continue  # a band with no meridian sides encloses nothing
+        yield {"id": region["id"], "rings": [ring]}
+
+
+def _political_fill_regions(window, overrides, layer_style):
+    """Provinces and deeper divisions, as their saved ownership rings."""
+    world_dir = getattr(window.source, "world_dir", None)
+    if not world_dir:
+        return
+    from . import divisions as division_module
+    from . import provinces as province_module
+    try:
+        province_rows = (province_module.read(world_dir) or {}).get("provinces") or []
+        divided = division_module.current(world_dir) or {}
+    except (OSError, ValueError, KeyError):
+        return
+    ids = [str(row.get("id")) for row in province_rows if row.get("id")]
+    for entry in divided.get("levels") or []:
+        ids.extend(str(row.get("id")) for row in entry.get("divisions") or [] if row.get("id"))
+    for region_id in ids:
+        spec = overrides.get(region_id) or {}
+        if not spec or not spec.get("visible", True):
+            continue
+        if not (spec.get("fill") or spec.get("color") or layer_style.get("fill")):
+            continue
+        try:
+            outline = division_module.region_outline(world_dir, f"division:{region_id}")
+        except (OSError, ValueError, KeyError):
+            continue
+        if not outline or not outline.get("rings"):
+            continue
+        yield region_id, outline["rings"], _fill_ink(spec, layer_style)
 
 
 def landmarks(window, cache):

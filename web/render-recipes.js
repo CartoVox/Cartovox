@@ -172,6 +172,25 @@
       }
       appearance.landmark_styles[id] = clean;
     }
+    // Per-division styling for saved described regions and political
+    // divisions. Like the landmark styles above, an unknown key is refused
+    // rather than kept, and the fill keys are bounded the same way the server
+    // bounds them (world/cartography.py).
+    const divisionStyles = appearance.division_styles || {};
+    if (!divisionStyles || typeof divisionStyles !== 'object' || Array.isArray(divisionStyles) || Object.keys(divisionStyles).length > 5000) throw Error('Invalid division styles.');
+    appearance.division_styles = Object.create(null);
+    for (const [id, spec] of Object.entries(divisionStyles)) {
+      if (!id || id.length > 200 || ['__proto__', 'constructor', 'prototype'].includes(id) || !spec || typeof spec !== 'object' || Array.isArray(spec)) throw Error('Invalid division style.');
+      const clean = {};
+      for (const [key, value] of Object.entries(spec)) {
+        if (key === 'visible' && typeof value === 'boolean') clean[key] = value;
+        else if (key === 'opacity') clean[key] = number(value, 0, 1);
+        else if (key === 'width') clean[key] = number(value, .25, 8);
+        else if ((key === 'color' || key === 'fill') && typeof value === 'string' && /^#[a-f0-9]{6}$/i.test(value)) clean[key] = value;
+        else throw Error('Invalid division style option.');
+      }
+      appearance.division_styles[id] = clean;
+    }
     appearance.page_labels = lettering.validate(appearance.page_labels);
     appearance.scene = sceneTools.validate(appearance.scene, catalog.scene_defaults);
     appearance.lighting = lightingTools.validate(appearance.lighting);
