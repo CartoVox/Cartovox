@@ -198,6 +198,9 @@ def test_world_and_lore_names_are_optional_drafts_with_preferences(atlas_page):
     assert json.loads((world / "world_lore.json").read_text())["world_name"] == old_name
     page.locator("#le-apply-world-name").click()
     expect(page.locator("#lore-editor-status")).to_contain_text("saved & reapplied")
+    # Its folder followed the new name (world/world_move.py).
+    page.wait_for_function("old => state.activeWorldId !== old", arg=WORLD_ID)
+    world = atlas_page.world_dir_now()
     assert json.loads((world / "world_lore.json").read_text())["world_name"] == chosen
 
     _open_lore_section(page, "Author notes")

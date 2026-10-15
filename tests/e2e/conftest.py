@@ -302,6 +302,16 @@ class AtlasBrowserPage:
         self.page.locator(f'.tab-btn[data-tab="{tab_id}"]').click()
         self.page.locator(f"#tab-{tab_id}.active").wait_for(state="visible")
 
+    def world_dir_now(self) -> Path:
+        """The open world's folder as it is now.
+
+        Renaming a world moves its folder to follow its name
+        (world/world_move.py), so a journey that renames the fixture reads
+        its files from where the page says the world now is.
+        """
+        world_id = self.page.evaluate("() => state.activeWorldId")
+        return self.server.data_root / "worlds" / str(world_id)
+
     def reload(self) -> None:
         """Reload deliberately without treating superseded fetches as faults."""
         self.failures.ignore_navigation_aborts = True
@@ -341,8 +351,26 @@ def _remove_fixture_tree(fixture_path: Path) -> None:
             time.sleep(0.1)
 
 
+def _remove_moved_fixtures(worlds: Path, fixture_id: str) -> None:
+    """A journey that renamed the fixture moved its folder with the name
+    (world/world_move.py); the next journey starts from the fixture alone."""
+    if not worlds.is_dir():
+        return
+    for folder in worlds.iterdir():
+        if folder.name.startswith(".") or not folder.is_dir():
+            continue
+        try:
+            manifest = json.loads((folder / "world.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if fixture_id in (manifest.get("former_ids") or []):
+            _remove_fixture_tree(folder)
+    (worlds / ".moved.json").unlink(missing_ok=True)
+
+
 def _fixture_world(data_root: Path) -> Path:
     fixture_path = data_root / "worlds" / "world_professionalization"
+    _remove_moved_fixtures(data_root / "worlds", "world_professionalization")
     if fixture_path.exists():
         _remove_fixture_tree(fixture_path)
     return _build_saved_fixture(

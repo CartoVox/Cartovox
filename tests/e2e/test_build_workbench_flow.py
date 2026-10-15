@@ -108,6 +108,9 @@ def test_a_raise_staged_while_the_world_builds_is_applied_after_it_is_saved(atla
     apply = page.locator("#btn-build-workbench-apply")
     apply.wait_for(state="visible", timeout=300_000)
     assert apply.inner_text() == "Apply your 1 staged edit"
+    # The folder took the world's name when its first build ended
+    # (world/world_move.py); the page knows where it went.
+    world_id = page.evaluate("id => window.AtlasWorldFolder.current(id)", world_id)
     world_dir = Path(worlds_root()) / world_id
     before = _elevation_at(world_dir, CENTRE)
     # The build's working fields went with it; its pictures stay.

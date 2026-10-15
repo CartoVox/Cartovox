@@ -35,6 +35,9 @@ def test_world_name_save_refreshes_atlas_without_opening_a_modal(atlas_page):
       document.getElementById('generation-modal').dataset.interactionState === 'completed'
       && state.activeWorldData?.manifest?.health?.maps_stale === false
     """, timeout=60_000)
+    # The world's folder followed its new name (world/world_move.py).
+    root = atlas_page.world_dir_now()
+    assert root.name.startswith('renamed-atlas-')
     summary = json.loads((root / 'world_summary.json').read_text())
     assert summary['atlas_plates'][0]['title'] == name
     assert (root / 'world_data.npz').read_bytes() == fields

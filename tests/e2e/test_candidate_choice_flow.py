@@ -331,6 +331,9 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
     page.locator("#btn-view-generated-world").wait_for(
         state="visible", timeout=BUILD_TIMEOUT)
     page.locator("#tab-studio.active").wait_for(state="visible", timeout=60_000)
+    # The folder took the world's name when its first build ended
+    # (world/world_move.py); the page knows where it went.
+    world_id = page.evaluate("id => window.AtlasWorldFolder.current(id)", world_id)
     page.wait_for_function("id => state.activeWorldId === id", arg=world_id,
                            timeout=60_000)
     # The saved world kept the card's promise and says which of it held.

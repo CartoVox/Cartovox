@@ -116,6 +116,9 @@ def test_the_testers_desert_is_applied_searched_shown_built_and_kept(atlas_page)
     assert payload["candidate"]["inputs_hash"] == data["inputs_hash"]
     world_id = started.value.json()["world_id"]
     page.locator("#btn-view-generated-world").wait_for(state="visible", timeout=BUILD_TIMEOUT)
+    # The folder took the world's name when its first build ended
+    # (world/world_move.py); the page knows where it went.
+    world_id = page.evaluate("id => window.AtlasWorldFolder.current(id)", world_id)
     page.wait_for_function("id => state.activeWorldId === id", arg=world_id,
                            timeout=60_000)
 
