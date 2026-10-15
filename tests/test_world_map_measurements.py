@@ -38,6 +38,22 @@ def world(tmp_path):
     return folder
 
 
+def test_restoring_an_older_revision_keeps_measurements_made_since(world):
+    from world.manifest import record_revision, restore_revision_files
+    older = record_revision(str(world), kind='checkpoint', label='Before measuring')
+    first = measures.save(str(world), command())
+    middle = record_revision(str(world), kind='checkpoint', label='Measured once')
+    later = copy.deepcopy(command())
+    later.update(revision=first['revision'], sequence=2,
+                 items=[record(), {**record(), 'id': 'm2', 'number': 2}])
+    kept = measures.save(str(world), later)
+    for revision in (older['id'], middle['id']):
+        restore_revision_files(str(world), revision)
+        assert measures.read(str(world)) == kept
+    # The open map saves on from its revision: no conflict appears.
+    assert measures.save(str(world), {**later, 'revision': kept['revision']})['revision'] == kept['revision'] + 1
+
+
 def source_bytes(folder):
     return {p.name: p.read_bytes() for p in folder.iterdir() if p.is_file() and p.name != measures.FILENAME}
 

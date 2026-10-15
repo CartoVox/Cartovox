@@ -455,6 +455,13 @@ def _record_revision(world_dir: str, *, kind: str, label: str,
     return record
 
 
+#: Captured in revisions, but saved without one: a revision's copy is only
+#: what existed at the last unrelated revision. Restoring it deleted or rolled
+#: back every measurement made since, and the open map's next save then read
+#: as a change from another window. A restore leaves these as they are.
+KEPT_ON_RESTORE = frozenset({"map_measurements.json"})
+
+
 def restore_revision_files(world_dir: str, revision_id: str) -> Dict[str, Any]:
     """Restore one revision's authoritative files into the active working copy.
 
@@ -474,7 +481,7 @@ def restore_revision_files(world_dir: str, revision_id: str) -> Dict[str, Any]:
     revision_dir = os.path.join(world_dir, REVISION_DIR, revision_id)
     restored = []
     captured = {name for name in record.get("files", [])
-                if name in AUTHORITATIVE_FILES}
+                if name in AUTHORITATIVE_FILES and name not in KEPT_ON_RESTORE}
     # Check the whole snapshot before touching the working copy. Restoring
     # part of a revision -- a file missing from the snapshot, or changed since
     # it was taken -- mixed the old world with the new one and said nothing.
@@ -496,10 +503,10 @@ def restore_revision_files(world_dir: str, revision_id: str) -> Dict[str, Any]:
     # generation must remove terrain overrides that were authored later.
     for filename in AUTHORITATIVE_FILES:
         active = os.path.join(world_dir, filename)
-        if filename not in captured and os.path.isfile(active):
+        if filename not in captured and filename not in KEPT_ON_RESTORE and os.path.isfile(active):
             os.unlink(active)
     for filename in record.get("files", []):
-        if filename not in AUTHORITATIVE_FILES:
+        if filename not in captured:
             continue
         source = os.path.join(revision_dir, filename)
         fd, tmp = tempfile.mkstemp(prefix=".restore-", dir=world_dir)
