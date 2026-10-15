@@ -1473,7 +1473,7 @@ HINTS: Dict[str, str] = {
     # --- the planet ---
     "gravity": "Only the tide model reads it for now.",
     "day_length_hours": "A shorter day gives more, narrower wind and rain bands.",
-    "rotation_direction": "Retrograde reverses Coriolis; on rotating-light worlds the sun rises in the west. A tilt past 90° reverses it again.",
+    "rotation_direction": "Retrograde reverses Coriolis and sunrise; a tilt past 90° reverses it again.",
     "axial_tilt_deg": "Past 90° the planet is turned over and spins backwards; 97° has 83°'s seasons.",
     "illumination_mode": "Permanent day/night changes generated climate; spin remains independently authored.",
     "substellar_lat_deg": "Star-facing point, degrees north; used with permanent day/night.",
