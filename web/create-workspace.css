@@ -2504,6 +2504,7 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
 :where(body.create-workspace-ready) #tab-explorer .create-choose-checks li.miss > span { color: var(--danger); }
 :where(body.create-workspace-ready) #tab-explorer .create-choose-checks li.unscored > span { color: var(--ink-3); }
 :where(body.create-workspace-ready) #tab-explorer .create-choose-checks li.changed > span,
+:where(body.create-workspace-ready) #tab-explorer .create-choose-checks li.moved > span,
 :where(body.create-workspace-ready) #tab-explorer .create-choose-checks li.left-out > span { color: var(--ink-3); }
 
 :where(body.create-workspace-ready) #tab-explorer .create-choose-checks em {

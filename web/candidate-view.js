@@ -504,8 +504,10 @@
       }
 
       /* One plain line for each check the sharper map answers differently
-         from the card: one that passed there and fails here or the other
-         way, or a measured number that visibly moved. */
+         from the card, kind 'changed': one that passed there and fails here
+         or the other way, or a continent count that moved. A measured number
+         that visibly moved while its answer held is kind 'moved', and says
+         the bound held: it is disclosed, not a change. */
       function changedChecks(cardContract, detailContract) {
         const card = new Map((cardContract?.checks || [])
           .filter(check => check?.scored !== false).map(check => [check.id || check.label, check]));
@@ -517,8 +519,10 @@
           const moved = before.metric === check.metric && before.unit === check.unit
             && measured(before.value) && measured(check.value)
             && checkText(before) !== checkText(check);
-          return flipped || moved ? [`${check.label} — on the card: ${checkText(before)}; `
-            + `at this detail: ${checkText(check)}`] : [];
+          const line = `${check.label} — on the card: ${checkText(before)}; at this detail: ${checkText(check)}`;
+          if (flipped || (moved && check.metric === 'major_continent_count')) return [{ kind: 'changed', line }];
+          return moved ? [{ kind: 'moved',
+            line: `${line}; this bound ${check.passed ? 'still passes' : 'remains missed'}` }] : [];
         });
       }
 

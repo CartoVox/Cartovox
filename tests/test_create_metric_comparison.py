@@ -115,7 +115,9 @@ def test_choose_compares_stable_ids_and_visible_values_without_null_coercion():
       const now={checks:[check('a',56,true,'Renamed share'),check('b',56.002),check('c',0),check('d',44.999,false)]};
       process.stdout.write(JSON.stringify(view.changedChecks(old,now)));
     '''.replace('MODULE', json.dumps(str(WEB / 'candidate-view.js'))))
-    assert result == ['Renamed share — on the card: 27%; at this detail: 56%',
-                      'Share — on the card: 45%; at this detail: 45%']
+    assert result == [{'kind': 'moved', 'line': 'Renamed share — on the card: 27%; at this detail: 56%; '
+                                                'this bound still passes'},
+                      {'kind': 'changed', 'line': 'Share — on the card: 45%; at this detail: 45%'}]
+    # The first row moved but still passes, so it is disclosed, not a change.
     # The last row is an actual threshold flip despite identical rounded
     # values; the subprecision movement and missing legacy number stay quiet.

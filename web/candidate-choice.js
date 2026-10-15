@@ -379,7 +379,9 @@
             .map(check => results.checkRow?.(check) || '').join('')
             + (results.leftOutRow?.(shown?.contract) || '')
             + (detail ? view?.changedChecks?.(world.contract, detail.contract) || [] : [])
-              .map(line => `<li class="changed"><span>≠</span>${escapeHtml(line)}</li>`).join('');
+              .map(row => row.kind === 'moved'
+                ? `<li class="moved"><span>→</span>${escapeHtml(row.line)}</li>`
+                : `<li class="changed"><span>≠</span>${escapeHtml(row.line)}</li>`).join('');
           if (shown?.preview?.approximate) {
             const resolution = shown.preview.resolution || [];
             checks.innerHTML += `<li class="preview-basis"><span>≈</span>Structural preview${
