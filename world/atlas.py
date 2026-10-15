@@ -15,6 +15,7 @@ Symbols are drawn back-to-front by latitude so the southern ones overlap the
 northern ones, which is what gives a stamped map its sense of depth.
 """
 
+import dataclasses
 import os
 
 import numpy as np
@@ -859,7 +860,9 @@ def _ridge_points(elev, mask, rng, min_sep_px, tiers=(1.0, 0.62, 0.40),
     """
     if not mask.any():
         return []
-    e = elev.astype(np.float32)
+    # Read in place: a float32 plane is never written here, so a copy of it
+    # was a plate-sized allocation for nothing.
+    e = np.asarray(elev, np.float32)
     broad = _soft(e, broad_px)
     ridgeness = (e - broad) * mask
 
@@ -960,7 +963,15 @@ def _poisson(rng, mask, weight, min_sep_px, tries=18):
 def _mask_edge(mask, width=2):
     """Cells on the inside boundary of a mask."""
     m = mask.astype(np.uint8)
-    er = np.minimum.reduce([np.roll(m, k, ax) for ax in (0, 1) for k in (-width, width)])
+    # The minimum of the four shifted copies, folded in one at a time rather
+    # than stacked: the same values, without four copies of the plate at once.
+    er = None
+    for ax in (0, 1):
+        for k in (-width, width):
+            if er is None:
+                er = np.roll(m, k, ax)
+            else:
+                np.minimum(er, np.roll(m, k, ax), out=er)
     return mask & (er == 0)
 
 
@@ -1249,6 +1260,12 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         stage_terrain_wash(canvas, fields, geometry, rng)
     with timer.stage("coast_and_sea"):
         stage_coast_and_sea(canvas, fields, geometry, resampler, cfg)
+    # Each full supersampled plane is let go as soon as its last reader is
+    # done: the shore ramp after the coast, the canvas and the shoreline
+    # distance at the hand-over to Pillow, the paint drift after the rivers,
+    # the working-size image after the downsample and the rest after the
+    # subject. Held to the end of the plate they were gigabytes for nothing.
+    fields = dataclasses.replace(fields, Lf=None)
     with timer.stage("realms"):
         stage_realms(canvas, fields, geometry, resampler, cfg, settle, rng)
 
@@ -1257,10 +1274,12 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     drift = canvas.drift
     canvas.rgb = None
     canvas.sd = None
+    canvas.drift = None
 
     with timer.stage("hydrography"):
         img = stage_hydrography(
             img, fields, geometry, resampler, cfg, grid, hydro, drift, rng)
+    drift = None
     with timer.stage("roads"):
         stage_roads(img, geometry, resampler, settle)
     with timer.stage("symbols"):
@@ -1275,13 +1294,14 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     # world variants are finalized from this one immutable base so asking for
     # the companion does not double the atlas-render cost.
     base_img = img.convert("RGB").resize((W, H), Image.LANCZOS)
+    # The working-size image is finished with; let it go before the
+    # outline's planes are made.
+    img = None
     if subject is not None:
-        # The working-size image is finished with; let it go before the
-        # outline's planes are made.
-        img = None
         with timer.stage("subject"):
             base_img = stage_subject(base_img, fields, geometry, window, cfg,
                                      subject)
+    fields = None
 
     # The named legend determines the shared sheet height.  The unlabelled
     # plate deliberately keeps that same canvas and geographic field so the

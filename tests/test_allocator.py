@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import sys
 
 import numpy as np
 import pytest
@@ -183,3 +184,41 @@ def test_scope_restores_after_cancellation_and_arrays_outlive_the_handler(monkey
     del array
     allocator.trim()
     assert EXTENSION.stats()["cached_bytes"] == 0
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS keeps freed large blocks")
+def test_freed_large_blocks_are_handed_back_to_macos():
+    """macOS keeps a freed block over 2 MiB resident until newer frees push it
+    out of a ring of recent ones; a plate of sizes the next one cannot reuse
+    held gigabytes of them. Released, the memory leaves the process."""
+    from world.process_memory import current_rss_bytes
+
+    allocator.release_freed_blocks()
+    before = current_rss_bytes()
+    # Six touched blocks of distinct sizes, 384 MiB in all, none reusable by
+    # the next: what a plate's planes look like to the allocator.
+    for mib in (24, 40, 56, 72, 88, 104):
+        block = np.ones(mib << 18, np.float32)
+        del block
+    allocator.release_freed_blocks()
+    assert current_rss_bytes() - before < 96 << 20
+
+
+def test_releasing_freed_blocks_is_a_no_op_off_macos(monkeypatch):
+    monkeypatch.setattr(allocator.sys, "platform", "linux")
+    monkeypatch.setattr(allocator, "_darwin_libc", lambda: pytest.fail("not on Linux"))
+    allocator.release_freed_blocks()
+    allocator.trim()
+
+
+def test_every_plate_stage_ends_by_releasing_what_it_freed(monkeypatch):
+    from world import atlas_stages
+    calls = []
+    monkeypatch.setattr(atlas_stages, "release_freed_blocks", lambda: calls.append(1))
+    timer = atlas_stages.StageTimer()
+    with timer.stage("fields"):
+        pass
+    with pytest.raises(RuntimeError):
+        with timer.stage("base_paint"):
+            raise RuntimeError("cancelled")
+    assert len(calls) == 2

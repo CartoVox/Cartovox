@@ -220,6 +220,24 @@ def test_every_stage_renders_pixel_identical_to_the_recorded_plates(tmp_path):
         "atlas plates changed; a structural refactor must be pixel-identical")
 
 
+def test_banded_arithmetic_draws_the_same_pixels_at_any_band_height(
+        tmp_path, monkeypatch):
+    """Per-pixel stages work a band of rows at a time to bound their memory
+    (``atlas_stages.row_bands``). Seven-row bands put dozens of band edges,
+    and the one-row halo of every gradient, inside each recorded plate."""
+    from world import atlas_stages
+    monkeypatch.setattr(atlas_stages, "BAND_ROWS", 7)
+    environments = json.loads(FIXTURE.read_text(encoding="utf-8")).get("environments", {})
+    expected = environments.get(_environment())
+    if expected is None:
+        pytest.skip("no parity plates are recorded for this imaging environment")
+    for name, case in CASES.items():
+        assert _render(
+            tmp_path / f"{name}.png", mode=case["mode"],
+            companion=tmp_path / f"{name}-unlabelled.png",
+            region=case["region"]) == expected[name], name
+
+
 def _environment() -> str:
     import PIL
     import matplotlib

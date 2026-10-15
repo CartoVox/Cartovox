@@ -108,6 +108,55 @@ def trim() -> None:
     extension = _extension()
     if extension is not None:
         extension.trim()
+    release_freed_blocks()
+
+
+# macOS keeps a process's freed large blocks (over 2 MiB) resident and dirty in
+# a ring of its most recent frees, and counts them in the process's memory. An
+# entry is handed back only to a request between half its size and its size,
+# and the kernel reclaims one only when newer frees push it out of the ring --
+# which held 64 entries on macOS 27. An atlas plate frees planes of a dozen
+# sizes, each hundreds of megabytes, and the next plate's planes rarely fit the
+# last one's, so a plate set held several gigabytes it had already freed
+# (docs/scientific-evidence/atlas-memory-full-2026-10-15). Pushing this many
+# untouched blocks through the ring evicts everything older; they cost address
+# space only, and the whole release takes under a millisecond beyond the
+# kernel's work of reclaiming what was there.
+RING_ENTRIES = 256
+RING_BLOCK_BYTES = 4 << 20
+_libc = None
+
+
+def _darwin_libc():
+    global _libc
+    if _libc is None:
+        import ctypes
+        libc = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+        libc.malloc.restype = ctypes.c_void_p
+        libc.malloc.argtypes = [ctypes.c_size_t]
+        libc.free.restype = None
+        libc.free.argtypes = [ctypes.c_void_p]
+        _libc = libc
+    return _libc
+
+
+def release_freed_blocks() -> None:
+    """Hand macOS back the large blocks this process has freed (elsewhere a no-op).
+
+    Values are never touched: only memory already freed is released. The cost
+    is that the next allocation of a released size is fresh memory rather than
+    a reused block, so callers release between stages of work, not inside one.
+    """
+    if sys.platform != "darwin":
+        return
+    try:
+        libc = _darwin_libc()
+    except OSError:
+        return
+    blocks = [libc.malloc(RING_BLOCK_BYTES) for _ in range(RING_ENTRIES)]
+    for block in blocks:
+        if block:
+            libc.free(block)
 
 
 def stats() -> dict[str, Any]:
