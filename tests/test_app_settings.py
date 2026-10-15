@@ -178,6 +178,10 @@ STATE_OWNERSHIP = {
         "the blank-canvas drawing in progress: continents an author raised "
         "by hand are authored work, and Create's own reset clears them "
         "explicitly"),
+    "cartovox.worldCanvasDraft.identity": (
+        "world-canvas-drafts.js", RETAIN,
+        "which saved drawing the canvas is editing and at what revision; "
+        "clearing it would save the open drawing as a new copy"),
     "fantasymap.activeWorldId": (
         "app-startup.js", RETAIN, "which world is open, not how the app looks"),
     "fantasymap.candidateWorkspace": (
