@@ -1361,6 +1361,9 @@ def build_simulation_health(
         report, grid, valid_fields, list(river_reaches or []),
         float(getattr(cfg, "radius_km", grid.radius_km)))
     _civilization_checks(report, grid, valid_fields, civilization)
+    # Information only, and only for a planet left as Earth's.
+    from .earth_reference import report_rows as _earth_rows
+    _earth_rows(report, grid, valid_fields, cfg)
 
     tectonic_scope = dict((tectonic_provenance or {}).get("model_scope") or {})
     model_scope = [

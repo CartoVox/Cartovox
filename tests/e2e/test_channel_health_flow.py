@@ -51,3 +51,30 @@ def test_old_report_reveals_dry_channel_and_view_opens_its_location(atlas_page, 
     assert json.loads((root/'simulation_health.json').read_text()) == old
     page.screenshot(path=str(tmp_path/'channel-health.png'))
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+
+
+def test_an_earthlike_report_shows_its_comparison_with_earth_apart(atlas_page, tmp_path):
+    from unittest import mock
+
+    from world import earth_reference
+    from world.health import build_saved_simulation_health
+
+    root = atlas_page.server.world_dir
+    with mock.patch.object(earth_reference, 'is_earthlike', return_value=True):
+        report = build_saved_simulation_health(str(root))
+    (root/'simulation_health.json').write_text(json.dumps(report))
+
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    if not page.locator('#world-context-panel').is_visible():
+        page.get_by_role('button', name='World overview', exact=True).click()
+    fold = page.locator('.health-more').filter(has_text='Compared with Earth (4)')
+    fold.scroll_into_view_if_needed()
+    expect(fold).to_be_visible()
+    fold.locator('summary').click()
+    expect(fold.locator('.health-check')).to_have_count(4)
+    expect(fold).to_contain_text("Earth's land covers 29.2%")
+    limits = page.locator('.health-more').filter(has_text='Model limits')
+    expect(limits).not_to_contain_text('Compared with Earth')
+    expect(limits).not_to_contain_text('Land share of the surface')
+    page.screenshot(path=str(tmp_path/'earth-comparison.png'))

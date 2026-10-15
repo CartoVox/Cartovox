@@ -1186,8 +1186,12 @@
         const checks = Array.isArray(report.checks) ? report.checks : [];
         const findings = checks.filter(check =>
           ['error', 'warning'].includes(check.status));
+        /* An Earth-like world set beside the real Earth: information, kept
+           apart from the model's limits so it reads as a comparison. */
+        const earthRows = checks.filter(check => check.system === 'Compared with Earth');
         const informational = checks.filter(check =>
-          ['info', 'not_applicable'].includes(check.status));
+          ['info', 'not_applicable'].includes(check.status)
+            && check.system !== 'Compared with Earth');
         const passed = checks.filter(check => check.status === 'pass');
         const comparison = report.comparison || null;
         const independentQuestions = reviewFindings.filter(finding =>
@@ -1243,6 +1247,7 @@
             : `<p class="health-clear">No blocking or review-level anomalies detected.${independentQuestions
               ? ` ${independentQuestions} independent plausibility question${independentQuestions === 1 ? '' : 's'} ${independentQuestions === 1 ? 'remains' : 'remain'}; ${independentQuestions === 1 ? 'it does' : 'they do'} not affect this score.`
               : ''}</p>`}
+          ${earthRows.length ? `<details class="health-more"><summary>Compared with Earth (${earthRows.length})</summary><div>${earthRows.map(checkButton).join('')}</div></details>` : ''}
           ${informational.length ? `<details class="health-more"><summary>Model limits &amp; unavailable checks (${informational.length})</summary><div>${informational.map(checkButton).join('')}</div></details>` : ''}
           ${passed.length ? `<details class="health-more"><summary>Passed checks (${passed.length})</summary><div>${passed.map(checkButton).join('')}</div></details>` : ''}
         </details>`;
