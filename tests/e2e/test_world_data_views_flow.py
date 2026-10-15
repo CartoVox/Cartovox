@@ -107,3 +107,20 @@ def test_tool_tabs_use_close_marks_and_keep_their_position(atlas_page):
     tabs.locator('[data-tool="climate-lab-panel"] .map-tool-tab-forget').click()
     expect(page.locator('#erosion-lab-panel')).to_be_visible()
     expect(tabs).to_have_count(0)
+
+
+def test_event_views_chevron_stands_clear_of_its_words(atlas_page):
+    """Event views folded into a disclosure whose summary dropped the shared
+    summary inset, so the chevron every summary draws at its left sat on the
+    "Ev" of "Event views". The summary keeps the inset."""
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'chronicle')
+    summary = atlas_page.page.locator('#chronicle-date-views > summary')
+    expect(summary).to_be_visible()
+    room = summary.evaluate("""summary => {
+      const chevron = getComputedStyle(summary, '::before');
+      if (chevron.content === 'none' || chevron.display === 'none') return null;
+      return parseFloat(getComputedStyle(summary).paddingLeft)
+        - parseFloat(chevron.left) - parseFloat(chevron.width);
+    }""")
+    assert room is not None and room >= 0, room
