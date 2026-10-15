@@ -1,6 +1,6 @@
 """Polar continents and outlines on the antimeridian keep their land.
 
-Review of d7bc0158: an EPSG:3031 ring of radius 2,000 km round the South Pole
+Review of dff9191d: an EPSG:3031 ring of radius 2,000 km round the South Pole
 came back as a zero-area line along one latitude, so the continent vanished
 with no warning; a 300 km EPSG:3031 island centred on 180 degrees became a
 band of land round the globe (6,848 cells against 352 on 0 degrees), and so did

@@ -276,7 +276,7 @@ def test_storage_routes_are_governed_and_preview_gates_cleanup(tmp_path):
 
 def test_settings_panel_and_module_are_wired():
     index = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
-    # App settings mounts its markup on first open (e6686fd5).
+    # App settings mounts its markup on first open (49e3d7bc).
     settings = (ROOT / "web" / "app-settings.html").read_text(encoding="utf-8")
     architecture = (ROOT / "web" / "ARCHITECTURE.md").read_text(encoding="utf-8")
     panel = settings[settings.index('data-settings-panel="data"'):]

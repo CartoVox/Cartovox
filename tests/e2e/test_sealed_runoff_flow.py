@@ -19,11 +19,11 @@ def _sha(path):
 
 
 def _baseline_module(stem):
-    source = subprocess.check_output(['git', 'show', f'2da57ec3:world/{stem}.py'])
+    source = subprocess.check_output(['git', 'show', f'42ed53af:world/{stem}.py'])
     module = ModuleType(f'world._sealed_browser_baseline_{stem}')
     module.__package__ = 'world'
     sys.modules[module.__name__] = module
-    exec(compile(source, f'2da57ec3:world/{stem}.py', 'exec'), module.__dict__)
+    exec(compile(source, f'42ed53af:world/{stem}.py', 'exec'), module.__dict__)
     return module
 
 
@@ -127,7 +127,7 @@ def test_existing_built_region_reopens_unchanged_and_explicit_update_accounts_ra
     dashboard.locator('#world-version-update').filter(has_text='Updated from').wait_for()
     page.screenshot(path=str(evidence / 'updated-built-world.png'), full_page=True)
     (evidence / 'journey.json').write_text(json.dumps(dict(
-        baseline='2da57ec3', legacy_npz_sha256=before, updated_npz_sha256=_sha(world / 'world_data.npz'),
+        baseline='42ed53af', legacy_npz_sha256=before, updated_npz_sha256=_sha(world / 'world_data.npz'),
         seed=cfg.seed, width=cfg.width, height=cfg.height, built_region=built, changed_discharge_cells=changed_q,
         sealed_account=graph['lake_routing']['sealed_runoff'], budget=graph['lake_routing']['budget_m3yr'],
         review_text=text, legacy_bytes_preserved_on_open=True, previous_version_bytes_preserved=True), indent=2) + '\n')

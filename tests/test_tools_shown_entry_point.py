@@ -26,7 +26,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
 INDEX = english_markup((WEB / "index.html").read_text(encoding="utf-8"))
-# App settings mounts its markup on first open (e6686fd5).
+# App settings mounts its markup on first open (49e3d7bc).
 SETTINGS_MARKUP = english_markup((WEB / "app-settings.html").read_text(encoding="utf-8"))
 SHELL = english_markup((WEB / "dashboard-shell.js").read_text(encoding="utf-8"))
 SHEET = (WEB / "survey-sheet.css").read_text(encoding="utf-8")

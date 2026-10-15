@@ -192,7 +192,7 @@ def test_the_depth_is_a_saved_preference_beside_the_others():
     # Reset has to own it, or "restore workspace defaults" leaves it behind.
     assert "'surface'] }" in settings
     markup = (WEB / "index.html").read_text(encoding="utf-8")
-    # App settings mounts its markup on first open (e6686fd5).
+    # App settings mounts its markup on first open (49e3d7bc).
     settings_markup = (WEB / "app-settings.html").read_text(encoding="utf-8")
     assert 'name="surface" value="essentials"' in settings_markup
     assert 'name="surface" value="everything"' in settings_markup

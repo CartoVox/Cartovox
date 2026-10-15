@@ -50,7 +50,7 @@ STORAGE_WARNING_BYTES = 500 * MIB
 REFERENCE_MACHINE = ("Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, "
                      "macOS 27.0.1)")
 REFERENCE_MEASURED = "14 October 2026"
-# Measured 14 October 2026 (Delta V9 development, main at 4051ae92 with the
+# Measured 14 October 2026 (Delta V9 development, main at cc4a4067 with the
 # transport kernel covering every tier), one fresh process per tier through
 # scripts/benchmark_generation.py: Studio's starter brief, seed 20260914, on AC
 # power in High Power mode, running from source under CPython 3.14; the app

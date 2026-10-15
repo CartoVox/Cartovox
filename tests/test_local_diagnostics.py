@@ -262,7 +262,7 @@ def test_fetch_observer_records_preview_latency_and_failures_without_consuming()
 
 def test_settings_copy_is_explicit_and_the_script_loads_before_app_fetch():
     html = (WEB / "index.html").read_text(encoding="utf-8")
-    # App settings mounts its markup on first open (e6686fd5).
+    # App settings mounts its markup on first open (49e3d7bc).
     settings = (WEB / "app-settings.html").read_text(encoding="utf-8")
     source = (WEB / "diagnostics.js").read_text(encoding="utf-8")
     assert "Optional local diagnostics" in settings

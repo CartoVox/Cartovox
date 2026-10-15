@@ -173,7 +173,7 @@ def test_diagnostics_redact_paths_and_exclude_personal_worlds(tmp_path, monkeypa
 def test_dashboard_support_is_native_only_and_first_run_aware():
     root = Path(__file__).resolve().parents[1]
     html = (root / "web" / "index.html").read_text(encoding="utf-8")
-    # App settings mounts its markup on first open (e6686fd5).
+    # App settings mounts its markup on first open (49e3d7bc).
     settings = (root / "web" / "app-settings.html").read_text(encoding="utf-8")
     app = (root / "web" / "app.js").read_text(encoding="utf-8")
     desktop = (root / "web" / "desktop-integration.js").read_text(

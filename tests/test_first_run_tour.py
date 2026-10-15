@@ -400,7 +400,7 @@ def test_the_arrow_keys_walk_the_panels_and_stop_at_the_ends():
 
 HINTS = (WEB / "ui-hints.js").read_text(encoding="utf-8")
 SETTINGS = (WEB / "app-settings.js").read_text(encoding="utf-8")
-# The dialog's markup, mounted on first open (e6686fd5).
+# The dialog's markup, mounted on first open (49e3d7bc).
 SETTINGS_MARKUP = (WEB / "app-settings.html").read_text(encoding="utf-8")
 
 

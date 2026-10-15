@@ -702,7 +702,7 @@ def test_every_relabel_says_why_and_is_what_the_app_says():
     standard: a reason, and the new words really on screen."""
     relabelled = load_decisions().RELABELLED
     assert relabelled
-    # Index plus the App settings markup it mounts on first open (e6686fd5).
+    # Index plus the App settings markup it mounts on first open (49e3d7bc).
     source = "\n".join(
         path.read_text(encoding="utf-8")
         for path in (ROOT / "web").glob("*.js")) + workspace_markup(ROOT)

@@ -112,7 +112,7 @@ class UnitConversionTests(unittest.TestCase):
 class UnitIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.index = english_markup((WEB / "index.html").read_text(encoding="utf-8"))
-        # App settings mounts its markup on first open (e6686fd5).
+        # App settings mounts its markup on first open (49e3d7bc).
         self.settings_markup = english_markup(
             (WEB / "app-settings.html").read_text(encoding="utf-8"))
         self.app = (WEB / "app.js").read_text(encoding="utf-8")
