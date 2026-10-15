@@ -54,7 +54,9 @@ def visible(feature: Mapping[str, Any], campaign: Mapping[str, Any]) -> bool:
     if category in EXCLUDED_CATEGORIES or category not in (campaign.get("visible_lore_categories") or []):
         return False
     if category in SECRET_CATEGORIES:
-        return feature.get("id") in (campaign.get("revealed_feature_ids") or [])
+        # A story pin ticked for players needs no reveal (``show_players``).
+        return bool(feature.get("show_players")) \
+            or feature.get("id") in (campaign.get("revealed_feature_ids") or [])
     return True
 
 

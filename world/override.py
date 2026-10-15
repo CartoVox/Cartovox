@@ -140,6 +140,30 @@ def save_world_overrides(world_dir: str, data: Dict[str, Any]):
     atomic_write_json(path, normalise_overrides(data))
 
 
+def set_story_pin_players(world_dir: str, pin_id: Any, shown: Any) -> Dict[str, Any]:
+    """Tick or untick one story pin's Players box, in place.
+
+    The box is read only by players' copies and player mode
+    (``hex_map.STORY_PIN_PLAYERS``), never by the simulation, so it is saved
+    straight away rather than waiting for Apply & re-simulate.
+    """
+    from .hex_map import STORY_PIN_PLAYERS
+
+    if not isinstance(shown, bool):
+        raise ValueError("Say whether players see this story pin (true or false)")
+    overrides = get_world_overrides(world_dir)
+    pin = next((row for row in overrides.get("custom_pois") or []
+                if str(row.get("id")) == str(pin_id or "")), None)
+    if pin is None:
+        raise KeyError("That story pin is not in this world")
+    if shown:
+        pin[STORY_PIN_PLAYERS] = True
+    else:
+        pin.pop(STORY_PIN_PLAYERS, None)
+    save_world_overrides(world_dir, overrides)
+    return {"id": pin["id"], STORY_PIN_PLAYERS: shown}
+
+
 def _resolve_override_submission(world_dir: str, incoming: Dict[str, Any],
                                  merge_existing: bool = True) -> Dict[str, Any]:
     """Resolve an append batch or a complete revision-checked replacement."""

@@ -531,7 +531,9 @@ function campaignSecretFeatures() {
 
 function campaignFeatureIsVisible(feature, campaign) {
   if (!campaign?.visible_lore_categories?.includes(feature.category)) return false;
+  // A story pin ticked for players needs no reveal (world/player_handout.py).
   if ((feature.category === 'story_pins' || feature.category === 'wonders')
+      && !feature.show_players
       && !campaign.revealed_feature_ids?.includes(feature.id)) return false;
   // A place still under the campaign's fog is as unknown as a secret
   // (web/campaign-fog.js, world/campaign_fog.py).

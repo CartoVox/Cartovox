@@ -809,6 +809,62 @@ def test_a_players_copy_leaves_out_what_player_mode_keeps_from_players(world, mo
     assert {"P1", "power_1", "p1"} <= ids
 
 
+#: A story pin's id as a saved world has it (world/edit_schema.py).
+PIN = "edit_watchtower"
+
+
+def _edit_ids(world):
+    (world / "overrides.json").write_text(json.dumps({"custom_pois": [
+        {"id": PIN, "name": "Old Watchtower", "lat": 20.0, "lon": 40.0}]}))
+
+
+def test_a_story_pins_players_box_shows_it_whatever_the_campaign_revealed(world, monkeypatch):
+    from world.lore_map import build_lore_overlay
+    from world.override import get_world_overrides, set_story_pin_players
+    from world.player_handout import visible
+
+    _secrets(world, monkeypatch)
+    _edit_ids(world)
+    campaign = {"visible_lore_categories": ["story_pins"], "revealed_feature_ids": []}
+
+    def pin():
+        return next(feature for feature in build_lore_overlay(str(world))["features"] if feature["id"] == PIN)
+
+    # Unticked, the default: the campaign's reveal rule decides, as before.
+    assert "show_players" not in get_world_overrides(str(world))["custom_pois"][0]
+    assert "Old Watchtower" not in _named(hex_map.Reading(str(world), 300, REGION, project_id="north", players=True))
+    assert "show_players" not in pin() and not visible(pin(), campaign)
+    # Ticked: players' copies and player mode show it with nothing revealed.
+    assert set_story_pin_players(str(world), PIN, True) == {"id": PIN, "show_players": True}
+    assert get_world_overrides(str(world))["custom_pois"][0]["show_players"] is True
+    assert _named(hex_map.Reading(str(world), 300, REGION, project_id="north", players=True)) == \
+        {"Ford", "Old pin", "Old Watchtower"}
+    assert visible(pin(), campaign)
+    # A layer the campaign keeps from players still keeps it.
+    assert not visible(pin(), {"visible_lore_categories": [], "revealed_feature_ids": []})
+    # Unticked again, the box leaves no trace in the saved edit.
+    set_story_pin_players(str(world), PIN, False)
+    assert "show_players" not in get_world_overrides(str(world))["custom_pois"][0]
+    assert "Old Watchtower" not in _named(hex_map.Reading(str(world), 300, REGION, project_id="north", players=True))
+    with pytest.raises(KeyError):
+        set_story_pin_players(str(world), "nope", True)
+    with pytest.raises(ValueError):
+        set_story_pin_players(str(world), PIN, "yes")
+
+
+def test_the_players_box_route_saves_without_a_rebuild(world, monkeypatch):
+    from studio_routes.world_mutations import WORLD_MUTATION_ROUTES
+
+    _pinned(world)
+    _edit_ids(world)
+    route = next(row for row in WORLD_MUTATION_ROUTES if row.pattern.endswith("/story-pins/players"))
+    assert route.expression.match("/api/worlds/w1/story-pins/players")
+    answer = route.adapter("w1", str(world), {"id": PIN, "show_players": True}, {})
+    assert answer.status == 200 and answer.body == {"id": PIN, "show_players": True}
+    assert route.adapter("w1", str(world), {"id": "edit_somewhere", "show_players": True}, {}).status == 404
+    assert route.adapter("w1", str(world), {"id": PIN}, {}).status == 400
+
+
 def test_a_players_copy_picture_says_so_and_the_gms_is_unchanged(world, monkeypatch):
     _secrets(world, monkeypatch)
     before, _ = hex_map.png(str(world), 300, REGION, long_side=2048, pins=True, project_id="north")

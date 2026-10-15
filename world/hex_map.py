@@ -103,6 +103,10 @@ PIN_COLOURS = {"pin": "#ef886f", "hotspot": "#f2c14e"}
 PIN_INK = (24, 20, 16)
 #: What a players' copy leaves out, as its picture's metadata and a VTT
 #: bundle's note say.
+#: A story pin's own Players box (``overrides.json`` custom_pois): ticked,
+#: players' copies show the pin whatever the campaign has revealed; unticked
+#: (the default), the campaign's reveal rule decides.
+STORY_PIN_PLAYERS = "show_players"
 PLAYERS_COPY = ("Players' copy: pins marked GM only, hotspots, and story pins and places of power "
                 "the active campaign has not revealed are left out.")
 
@@ -856,7 +860,8 @@ class Reading:
         to south.
 
         A players' copy has only the pins players may see: none of the
-        hotspots, story pins only once a campaign reveals them, and a child
+        hotspots, story pins only once a campaign reveals them or the author
+        ticks their Players box (``STORY_PIN_PLAYERS``), and a child
         map's pins unless marked GM only (``player_visible``, which they keep
         when inherited).
         """
@@ -973,8 +978,8 @@ def map_pins(world_dir: str, map_id: Optional[str] = None, *, players: bool = Fa
     revealed = (frozenset(revealed[0]), frozenset(revealed[1]))
     rows = []
 
-    def add(name, lat, lon, category, feature_id=""):
-        if players and not shown_to_players(category, feature_id, lat, lon, revealed):
+    def add(name, lat, lon, category, feature_id="", for_players=False):
+        if players and not for_players and not shown_to_players(category, feature_id, lat, lon, revealed):
             return
         try:
             lat, lon = anno.latitude(lat), anno.longitude(lon)
@@ -986,8 +991,10 @@ def map_pins(world_dir: str, map_id: Optional[str] = None, *, players: bool = Fa
     for index, item in enumerate(overrides.get("custom_pois") or [] if isinstance(overrides, Mapping) else [], 1):
         if isinstance(item, Mapping):
             # Numbered as the lore layer numbers them, which campaigns reveal.
+            # A pin the author ticked for players shows whatever the
+            # campaign has revealed (``STORY_PIN_PLAYERS``).
             add(item.get("name") or f"Story pin {index}", item.get("lat"), item.get("lon"), "story_pins",
-                item.get("id") or f"author_pin_{index}")
+                item.get("id") or f"author_pin_{index}", bool(item.get(STORY_PIN_PLAYERS)))
     try:
         from .geosites import world_geosites
         sites = world_geosites(world_dir, write_cache=False).get("sites") or []

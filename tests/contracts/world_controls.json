@@ -354,6 +354,7 @@
     "feature-selection-keep": "MODE:sculpt",
     "feature-selection-lower": "MODE:sculpt",
     "feature-selection-move": "MODE:sculpt",
+    "feature-selection-players": "MODE:sculpt",
     "feature-selection-raise": "MODE:sculpt",
     "feature-selection-remove": "MODE:sculpt",
     "feature-selection-rename": "MODE:sculpt",

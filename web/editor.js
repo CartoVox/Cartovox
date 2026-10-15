@@ -831,6 +831,8 @@ class MapEditor {
       'click', () => this.stageKeepFeatureAction());
     this.listen(document.getElementById('feature-selection-rename'),
       'click', () => this.renameSelectedFeature());
+    this.listen(document.getElementById('feature-selection-players'),
+      'change', event => this.setStoryPinPlayers(event.target.checked));
     this.listen(document.getElementById('applied-edits-list'),
       'click', event => {
         const button = event.target.closest('[data-applied-action]');
@@ -3482,6 +3484,8 @@ class MapEditor {
       if (civilizationActions) civilizationActions.hidden = true;
       const keepActions = document.getElementById('feature-selection-keep-actions');
       if (keepActions) keepActions.hidden = true;
+      const playersActions = document.getElementById('feature-selection-players-actions');
+      if (playersActions) playersActions.hidden = true;
       if (namingActions) namingActions.hidden = true;
       if (next) next.textContent = '';
       return;
@@ -3582,6 +3586,21 @@ class MapEditor {
         || Boolean(this.relocatingFeature);
       keepButton.textContent = staged ? 'Change staged' : keepButtonText(this.selectedFeature);
     }
+    // A story pin's Players box is saved at once: it changes what players
+    // are shown, never the world, so it waits for no rebuild.
+    const playersActions = document.getElementById('feature-selection-players-actions');
+    const playersBox = document.getElementById('feature-selection-players');
+    const storyPin = this.selectedFeature.type === 'story_pin' && !stagedRemoval
+      ? this.appliedEdits.find(operation =>
+        String(operation.id) === String(this.selectedFeature.applied_edit_id || ''))
+      : null;
+    if (playersActions) playersActions.hidden = !storyPin;
+    if (playersBox) {
+      // While a save is on its way the box shows what was asked for.
+      const pending = this.storyPinPlayersPending;
+      playersBox.checked = pending ? pending.shown : Boolean(storyPin?.show_players);
+      playersBox.disabled = Boolean(pending);
+    }
     if (namingActions) namingActions.hidden = !canRename;
     reshapeButtons.forEach(button => {
       button.disabled = staged || this.featureTerrainPending
@@ -3675,6 +3694,47 @@ class MapEditor {
       } else {
         next.textContent = 'This feature can be inspected, but it has no physical terrain action yet.';
       }
+    }
+  }
+
+  async setStoryPinPlayers(shown) {
+    const id = String(this.selectedFeature?.applied_edit_id || '');
+    const worldId = this.currentWorldId;
+    if (!id || !worldId || this.storyPinPlayersPending) return;
+    const lifecycle = this._lifecycleEpoch;
+    this.storyPinPlayersPending = { shown: Boolean(shown) };
+    this.renderFeatureSelection();
+    try {
+      const response = await this.request(
+        `/api/worlds/${encodeURIComponent(worldId)}/story-pins/players`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, show_players: Boolean(shown) }),
+        });
+      const data = await response.json().catch(() => ({}));
+      if (!this.isCurrent(lifecycle) || this.currentWorldId !== worldId) return;
+      if (!response.ok) {
+        this.flashProblem(data.error || 'The Players box could not be saved');
+        return;
+      }
+      // The saved edit and the draft carry the same box, so it is not a
+      // change waiting for Apply.
+      const mark = operation => {
+        if (String(operation.id) !== id) return operation;
+        const next = { ...operation };
+        if (data.show_players) next.show_players = true;
+        else delete next.show_players;
+        return next;
+      };
+      this.appliedBaseline = this.appliedBaseline.map(mark);
+      this.appliedEdits = this.appliedEdits.map(mark);
+      this.flashFeedback(data.show_players
+        ? "Players' copies show this story pin"
+        : "Your campaign's reveals decide whether players see this story pin");
+    } catch (error) {
+      if (error?.name !== 'AbortError') this.flashProblem('The Players box could not be saved');
+    } finally {
+      this.storyPinPlayersPending = null;
+      if (!this._disposed) this.renderFeatureSelection();
     }
   }
 

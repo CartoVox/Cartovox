@@ -94,6 +94,20 @@ def patch_campaigns(_world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def patch_story_pin_players(_world_id: str, world_dir: str, body: Body,
+                            _params: Mapping[str, str]) -> JsonResponse:
+    """Tick or untick one story pin's Players box (no re-simulation)."""
+    from world.override import set_story_pin_players
+    try:
+        return JsonResponse(set_story_pin_players(world_dir, body.get("id"), body.get("show_players")))
+    except UnreadableProjectFile as exc:
+        return unreadable_project_file(exc)
+    except KeyError as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def patch_hotspots(_world_id: str, world_dir: str, body: Body,
                    _params: Mapping[str, str]) -> JsonResponse:
     from world.world_hotspots import HotspotConflict, save
@@ -551,6 +565,8 @@ WORLD_MUTATION_ROUTES = (
     _world_route("/api/worlds/{world_id}/campaigns", "campaigns",
                  patch_campaigns),
     _world_route("/api/worlds/{world_id}/hotspots", "hotspots", patch_hotspots),
+    _world_route("/api/worlds/{world_id}/story-pins/players", "story-pins/players",
+                 patch_story_pin_players),
     _world_route("/api/worlds/{world_id}/names/batch", "names/batch",
                  patch_names_batch),
     _world_route("/api/worlds/{world_id}/names", "names", patch_name),

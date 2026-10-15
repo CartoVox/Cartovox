@@ -393,11 +393,15 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
         point = _point(item)
         if point:
             name = str(item.get("name") or f"Story pin {index}")
-            add(_feature(
+            feature = _feature(
                 item.get("id") or f"author_pin_{index}", name, "story_pins",
                 *point, source="author_override", properties=item,
                 lore={"summary": item.get("description"), "codex_view": "overview",
-                      "canon_status": "author_canon"}))
+                      "canon_status": "author_canon"})
+            if item.get("show_players"):
+                # Its Players box: player mode shows it unrevealed.
+                feature["show_players"] = True
+            add(feature)
 
     # What the author wrote and drew on the blank canvas. The simulation never
     # read the labels; the rivers were carved as valleys and the terrain
