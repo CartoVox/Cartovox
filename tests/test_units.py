@@ -112,6 +112,9 @@ class UnitConversionTests(unittest.TestCase):
 class UnitIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.index = english_markup((WEB / "index.html").read_text(encoding="utf-8"))
+        # App settings mounts its markup on first open (e6686fd5).
+        self.settings_markup = english_markup(
+            (WEB / "app-settings.html").read_text(encoding="utf-8"))
         self.app = (WEB / "app.js").read_text(encoding="utf-8")
         self.world_dashboard = (
             WEB / "world-dashboard.js").read_text(encoding="utf-8")
@@ -131,7 +134,8 @@ class UnitIntegrationTests(unittest.TestCase):
                         self.index.index('src="app.js"'))
 
     def test_setting_is_explicitly_display_only(self):
-        panel = self.index[self.index.index("<legend>Display units</legend>"):]
+        panel = self.settings_markup[
+            self.settings_markup.index("<legend>Display units</legend>"):]
         panel = panel[:panel.index("</fieldset>")]
         # One line now (explanations cut, 2026-10-02); the promise is the same.
         self.assertIn("Exports, map artwork and saved data stay metric", panel)

@@ -5,7 +5,8 @@ behind the control's own tooltip once the app is familiar. Both halves matter,
 and both depend on the real markup: a note only folds when it matches
 HINT_SELECTOR and the anchor beside it is a control, so a wrapper renamed or a
 `<small>` moved out of its parent silently un-folds it. This loads the shipped
-index.html rather than a fixture so that stays honest.
+index.html, with the App settings markup it mounts on first open, rather than
+a fixture so that stays honest.
 
 The first-run half -- the note standing, still linked by aria-describedby --
 is asserted in tests/e2e/test_create_flow.py.
@@ -20,6 +21,8 @@ import re
 from pathlib import Path
 
 import pytest
+
+from scripts.runtime_markup import workspace_markup
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -36,7 +39,7 @@ def browser(playwright_browser):
 def page(browser):
     page = browser.new_page(viewport={"width": 1600, "height": 1000})
     page.set_default_timeout(5000)
-    markup = (ROOT / "web/index.html").read_text()
+    markup = workspace_markup(ROOT)
     markup = re.sub(r'<script\b[^>]*>.*?</script>', '', markup, flags=re.S)
     markup = re.sub(r'<link\b[^>]*>', '', markup)
     page.route("**/*", lambda route: route.abort())
@@ -261,7 +264,7 @@ def _page_with(browser, choice=None):
     the attribute unset, as before the preference loads)."""
     page = browser.new_page(viewport={"width": 1600, "height": 1000})
     page.set_default_timeout(5000)
-    markup = (ROOT / "web/index.html").read_text()
+    markup = workspace_markup(ROOT)
     markup = re.sub(r'<script\b[^>]*>.*?</script>', '', markup, flags=re.S)
     markup = re.sub(r'<link\b[^>]*>', '', markup)
     page.route("**/*", lambda route: route.abort())

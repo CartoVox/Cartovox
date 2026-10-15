@@ -49,6 +49,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from scripts.runtime_markup import workspace_markup
 from scripts.update_contracts import (COMMAND, check_manifest,
                                       committed_manifest, load_decisions,
                                       selectors_in_use,
@@ -701,9 +702,10 @@ def test_every_relabel_says_why_and_is_what_the_app_says():
     standard: a reason, and the new words really on screen."""
     relabelled = load_decisions().RELABELLED
     assert relabelled
+    # Index plus the App settings markup it mounts on first open (e6686fd5).
     source = "\n".join(
         path.read_text(encoding="utf-8")
-        for path in (ROOT / "web").glob("*.js")) + INDEX
+        for path in (ROOT / "web").glob("*.js")) + workspace_markup(ROOT)
     for identity, (old, new, why) in relabelled.items():
         assert why.strip(), f"{identity} was relabelled without a reason"
         assert old != new, identity

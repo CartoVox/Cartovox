@@ -262,12 +262,14 @@ def test_fetch_observer_records_preview_latency_and_failures_without_consuming()
 
 def test_settings_copy_is_explicit_and_the_script_loads_before_app_fetch():
     html = (WEB / "index.html").read_text(encoding="utf-8")
+    # App settings mounts its markup on first open (e6686fd5).
+    settings = (WEB / "app-settings.html").read_text(encoding="utf-8")
     source = (WEB / "diagnostics.js").read_text(encoding="utf-8")
-    assert "Optional local diagnostics" in html
-    assert "Off by default" in html
-    assert "Nothing is sent anywhere automatically" in html
-    assert 'data-diagnostics-action="export"' in html
-    assert 'data-diagnostics-action="delete"' in html
+    assert "Optional local diagnostics" in settings
+    assert "Off by default" in settings
+    assert "Nothing is sent anywhere automatically" in settings
+    assert 'data-diagnostics-action="export"' in settings
+    assert 'data-diagnostics-action="delete"' in settings
     assert html.index('src="diagnostics.js"') < html.index('src="app.js"')
     assert "sendBeacon" not in source
     assert "XMLHttpRequest" not in source

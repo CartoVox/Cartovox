@@ -26,6 +26,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
 INDEX = english_markup((WEB / "index.html").read_text(encoding="utf-8"))
+# App settings mounts its markup on first open (e6686fd5).
+SETTINGS_MARKUP = english_markup((WEB / "app-settings.html").read_text(encoding="utf-8"))
 SHELL = english_markup((WEB / "dashboard-shell.js").read_text(encoding="utf-8"))
 SHEET = (WEB / "survey-sheet.css").read_text(encoding="utf-8")
 
@@ -128,7 +130,7 @@ def test_layout_leads_with_tools_shown_then_panel_arrangement():
 
 
 def test_app_settings_and_the_welcome_name_it_tools_shown_in_the_same_order():
-    fieldset = INDEX[INDEX.index("<legend>Tools shown</legend>"):]
+    fieldset = SETTINGS_MARKUP[SETTINGS_MARKUP.index("<legend>Tools shown</legend>"):]
     fieldset = fieldset[:fieldset.index("</fieldset>")]
     assert fieldset.index('value="essentials"') < fieldset.index('value="everything"')
     assert "Every map is still made." in fieldset
@@ -136,8 +138,10 @@ def test_app_settings_and_the_welcome_name_it_tools_shown_in_the_same_order():
     tour = tour[:tour.index("</fieldset>")]
     assert "<legend>Tools shown</legend>" in tour
     assert tour.index('value="essentials"') < tour.index('value="everything"')
-    assert "Panel arrangement" in INDEX and "Hidden panels and controls" not in INDEX
-    assert "How much to show at once" not in INDEX
+    assert "Panel arrangement" in SETTINGS_MARKUP
+    for markup in (INDEX, SETTINGS_MARKUP):
+        assert "Hidden panels and controls" not in markup
+        assert "How much to show at once" not in markup
 
 
 def test_build_output_names_creates_purpose_question():
@@ -150,7 +154,7 @@ def test_show_all_panels_is_not_confused_with_everything():
     """"Show everything" reset hidden panels while "Everything" was a tools
     depth. The panel reset says what it does now."""
     assert "data-layout-reset>Show all panels" in SHELL
-    assert 'data-settings-layout="show-everything">Show all panels' in INDEX
+    assert 'data-settings-layout="show-everything">Show all panels' in SETTINGS_MARKUP
 
 
 def test_the_welcome_offers_tools_shown_once_and_never_traps():

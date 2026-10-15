@@ -400,6 +400,8 @@ def test_the_arrow_keys_walk_the_panels_and_stop_at_the_ends():
 
 HINTS = (WEB / "ui-hints.js").read_text(encoding="utf-8")
 SETTINGS = (WEB / "app-settings.js").read_text(encoding="utf-8")
+# The dialog's markup, mounted on first open (e6686fd5).
+SETTINGS_MARKUP = (WEB / "app-settings.html").read_text(encoding="utf-8")
 
 
 def test_the_explanations_preference_is_a_published_choice_not_a_constant():
@@ -411,9 +413,9 @@ def test_the_explanations_preference_is_a_published_choice_not_a_constant():
 
 
 def test_the_preference_is_reachable_without_reading_the_source():
-    assert 'name="explanations"' in INDEX
+    assert 'name="explanations"' in SETTINGS_MARKUP
     for value in ("folded", "always"):
-        assert f'name="explanations" value="{value}"' in INDEX
+        assert f'name="explanations" value="{value}"' in SETTINGS_MARKUP
 
 
 def test_notes_fold_by_default_and_always_show_is_the_one_override():

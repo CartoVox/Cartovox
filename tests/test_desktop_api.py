@@ -173,6 +173,8 @@ def test_diagnostics_redact_paths_and_exclude_personal_worlds(tmp_path, monkeypa
 def test_dashboard_support_is_native_only_and_first_run_aware():
     root = Path(__file__).resolve().parents[1]
     html = (root / "web" / "index.html").read_text(encoding="utf-8")
+    # App settings mounts its markup on first open (e6686fd5).
+    settings = (root / "web" / "app-settings.html").read_text(encoding="utf-8")
     app = (root / "web" / "app.js").read_text(encoding="utf-8")
     desktop = (root / "web" / "desktop-integration.js").read_text(
         encoding="utf-8")
@@ -187,12 +189,12 @@ def test_dashboard_support_is_native_only_and_first_run_aware():
     map_catalog = (root / "world" / "map_catalog.py").read_text(
         encoding="utf-8")
 
-    assert 'id="desktop-support"' in html
-    assert 'class="manual-limits desktop-support hidden"' in html
+    assert 'id="desktop-support"' in settings
+    assert 'class="manual-limits desktop-support hidden"' in settings
     assert "pywebviewready" in js
     assert "cartovox.desktopWelcomeVersion" in js
     assert "create_diagnostics_bundle" in js
-    assert 'id="btn-desktop-updates-discord"' in html
+    assert 'id="btn-desktop-updates-discord"' in settings
     assert "open_feedback_page" in js
     assert "CartoVox components are out of sync" in js
     assert "/maps" in js
@@ -204,8 +206,8 @@ def test_dashboard_support_is_native_only_and_first_run_aware():
     assert "WORLD_PANEL_COLLAPSE_KEY" in js
     assert "/rainfall-bands" in map_catalog
     assert "seasonal_temperature" in map_catalog
-    assert 'id="btn-desktop-feedback"' in html
-    assert 'id="desktop-beta-id"' in html
+    assert 'id="btn-desktop-feedback"' in settings
+    assert 'id="desktop-beta-id"' in settings
     assert "info.delta_access?.slot" in js
 
 
