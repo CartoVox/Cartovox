@@ -18,6 +18,18 @@ import numpy as np
 from .sphere import jump_flood_distance, smoothstep, normalize
 from .biomes import BIOME_INDEX, BIOME_NAMES, POLAR_CLASSES, POLAR_WARMEST_C
 
+#: The share of the water weight (``w_water``) a place within reach of water
+#: it can draw on all year earns: a reliable river, fresh lake, oasis or
+#: spring in full, a flooding river half (decision_maps.irrigation_credit).
+#: The discharge term alone favoured a great river that runs dry in summer
+#: over a spring-fed oasis; this is modest beside it (0.5) and farming (0.42
+#: of the whole), so it moves a town between near-equal sites, not across a
+#: continent: on two 360x180 worlds 13% of towns, at most one capital and six
+#: regional centres moved, and the share of settlements on water they can
+#: draw on all year rose from 31% to 37%. At 0.3, 22-26% of towns and three
+#: capitals moved.
+RELIABLE_WATER_SHARE = 0.15
+
 
 CRADLE_TYPES = [
     "river-valley irrigation",
@@ -321,9 +333,16 @@ class Civilization:
         agriculture = season * soil * np.clip(
             rain_ok + cfg.irrigation_gain * irrigation, 0.0, 1.6)
 
+        # Water to draw on all year: a reliable river, fresh lake, oasis or
+        # spring within reach, a flooding river half (the calendar's own).
+        reliable = self._irrigation_credit()
+        reliable = (np.zeros_like(elev, dtype=float) if reliable is None
+                    else np.asarray(reliable, dtype=float))
+
         raw = (
             cfg.w_agriculture * agriculture
-            + cfg.w_water * (0.5 * river + 0.5 * irrigation)
+            + cfg.w_water * (0.5 * river + 0.5 * irrigation
+                             + RELIABLE_WATER_SHARE * reliable)
             + cfg.w_coast * (0.6 * harbour + 0.4 * sea_access)
             + cfg.w_terrain * workable
             + cfg.w_highland * highland_access
@@ -347,6 +366,7 @@ class Civilization:
         self.components = {
             "agriculture": agriculture * L,
             "irrigation": irrigation * L,
+            "reliable_water": reliable * L,
             "harbour": harbour * L,
             "tidal_port": tidal_port * L,
             "workable": workable * L,

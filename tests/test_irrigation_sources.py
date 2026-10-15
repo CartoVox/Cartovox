@@ -166,3 +166,39 @@ def test_towns_value_water_they_can_draw_on_all_year():
     civ.land, civ.hydro, civ.aridity, civ.groundwater = f["land"], hydro, f["aridity"], None
     assert civ._irrigation_credit()[OASIS] == 0.0
 
+
+def test_settlement_suitability_prefers_water_drawn_on_all_year():
+    from dataclasses import replace
+    from world.biomes import BIOME_INDEX
+    from world.civilization import Civilization, RELIABLE_WATER_SHARE
+    from world.config import CONFIG
+    from world.sphere import Grid
+    width, height = 40, 20
+    shape = (height, width)
+    grid = Grid(width, height, CONFIG.radius_km)
+    seasons = {str(i): {"temperature": np.full(shape, t)}
+               for i, t in enumerate((9.0, 16.0, 23.0, 15.0))}
+    climate = SimpleNamespace(
+        temp_annual=np.full(shape, 16.0), temp_coldest=np.full(shape, 5.0),
+        temp_warmest=np.full(shape, 25.0), precip_annual=np.full(shape, 850.0), seasons=seasons)
+    river = np.zeros(shape, bool)
+    river[:, 10] = True
+    hydro = SimpleNamespace(
+        max_slope=np.full(shape, 0.006), discharge_m3yr=np.full(shape, 2.0e8),
+        drainage_km2=np.full(shape, 4000.0), water=np.zeros(shape, bool), tides=None,
+        is_river=river, lake=np.zeros(shape, bool),
+        discharge_min_m3s=np.where(river, 20.0, 0.0).astype(np.float32),
+        channel_regime_id=river.astype(np.int8))
+    surface = SimpleNamespace(
+        fertility=np.full(shape, 0.62), rockiness=np.full(shape, 0.18),
+        drainage=np.full(shape, 0.70), soil_depth_m=np.full(shape, 1.8))
+    civ = Civilization(
+        grid, replace(CONFIG, width=width, height=height), np.full(shape, 250.0),
+        np.ones(shape, bool), climate, hydro,
+        np.full(shape, BIOME_INDEX["temperate_grass"], np.int16), np.zeros(shape),
+        np.full(shape, 1.0), surface=surface)
+    suitability = civ.score()
+    assert RELIABLE_WATER_SHARE > 0
+    np.testing.assert_array_equal(civ.components["reliable_water"][:, 10], 1.0)
+    assert not civ.components["reliable_water"][:, 25].any()
+    assert float(suitability[:, 10].mean()) > float(suitability[:, 25].mean())
