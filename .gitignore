@@ -135,6 +135,8 @@ env/
 # Editors, assistants, and operating-system metadata
 .idea/
 .vscode/
+# Working checkouts of this repo, kept beside it rather than at the root.
+.worktrees/
 .DS_Store
 Thumbs.db
 .stfolder/
