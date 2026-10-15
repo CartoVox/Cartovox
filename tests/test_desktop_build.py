@@ -1453,10 +1453,28 @@ def _kernel_checkout(tmp_path, monkeypatch):
     return native
 
 
+def _setuptools_distutils(monkeypatch, new_compiler):
+    """Stand in for the distutils that importing setuptools provides.
+
+    setuptools reaches the release venv as a build tool from the lock (with
+    PyInstaller); the gate's interpreter holds only the app's libraries and
+    the test tools (run_local_ci.library_drift), so it cannot be imported
+    here. These are exactly the names the Windows build imports from it.
+    """
+    from types import ModuleType
+    distutils, ccompiler, errors = (ModuleType(name) for name in (
+        "distutils", "distutils.ccompiler", "distutils.errors"))
+    ccompiler.new_compiler = new_compiler
+    errors.CCompilerError = type("CCompilerError", (Exception,), {})
+    errors.DistutilsError = type("DistutilsError", (Exception,), {})
+    distutils.ccompiler, distutils.errors = ccompiler, errors
+    for name, module in (("setuptools", ModuleType("setuptools")), ("distutils", distutils),
+                         ("distutils.ccompiler", ccompiler), ("distutils.errors", errors)):
+        monkeypatch.setitem(sys.modules, name, module)
+
+
 def test_the_windows_kernel_is_built_with_the_msvc_setuptools_finds(tmp_path, monkeypatch):
     """An ordinary PowerShell has no cl on PATH; the allocator's discovery does."""
-    import setuptools  # noqa: F401 - provides distutils
-    import distutils.ccompiler
     from world import transport_kernel
     _kernel_checkout(tmp_path, monkeypatch)
     out = tmp_path / "out"
@@ -1478,8 +1496,8 @@ def test_the_windows_kernel_is_built_with_the_msvc_setuptools_finds(tmp_path, mo
             seen["link"] = (objects, output, list(extra_postargs or []), self.force)
             Path(output).write_bytes(b"MZ kernel")
 
-    monkeypatch.setattr(distutils.ccompiler, "new_compiler",
-                        lambda compiler=None: FakeMSVC() if compiler == "msvc" else None)
+    _setuptools_distutils(monkeypatch,
+                          lambda compiler=None: FakeMSVC() if compiler == "msvc" else None)
     monkeypatch.setattr(desktop_build, "sys", SimpleNamespace(platform="win32", executable=sys.executable))
     monkeypatch.setattr(transport_kernel, "sys", SimpleNamespace(platform="win32"))
     monkeypatch.setattr(desktop_build, "_check_transport_kernel", lambda library: {"ok": True})
