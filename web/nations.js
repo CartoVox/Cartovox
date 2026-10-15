@@ -505,6 +505,9 @@
           : `${row.name} has its map colour back.`);
         render();
         context.refreshRealmMaps?.();
+        // A read already on its way began before the colour was saved; this
+        // one supersedes it, so the list cannot fall back to the old colour.
+        load({ force: true });
       } catch (error) {
         setStatus(error.message);
         announce('failed', 'Nation colour', error.message);
@@ -1366,6 +1369,8 @@
     const controller = {
       init, dispose, open, close, toggle, render, load, sync: scheduleOverlay,
       startAdd, startPaint, apply, isOpen,
+      // A new nation with its capital at a place: the map click, without the map.
+      addAt: (lat, lon) => { startAdd(); placeCapital({ lat: Number(lat), lon: Number(lon) }); },
       select: value => { ui.selected = value === null ? null : Number(value); render(); },
       state: () => ({ ...ui, field: undefined, grid: undefined }),
     };

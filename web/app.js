@@ -658,6 +658,7 @@ window.AtlasEditorBridge = Object.freeze({
   nations: Object.freeze({
     open: () => openNationsPanel(),
     sync: () => nationsPanel.sync(),
+    addAt: (lat, lon) => nationsPanel.addAt(lat, lon),
   }),
 });
 appActions.installAdvancedSettingsActions();

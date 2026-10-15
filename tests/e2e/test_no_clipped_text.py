@@ -253,6 +253,26 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
             sweep.scan(f"tool-{control}")
             page.keyboard.press("Escape")
 
+    def nations():
+        # The Nations panel (nations.js): a chosen nation's actions, the
+        # painting strip and a new nation's form, besides its resting list.
+        sweep.world()
+        atlas_page.open_world_tool("#btn-nations")
+        page.locator(".nations-row").first.wait_for(state="visible")
+        page.locator(".nations-row-main").first.click()
+        page.locator(".nations-row-actions").wait_for(state="visible")
+        sweep.scan("nations-selected")
+        page.locator('.nations-tools [data-nations-action="paint"]').click()
+        page.locator(".nations-paint").wait_for(state="visible")
+        sweep.scan("nations-paint")
+        page.locator('[data-nations-action="shape"][data-shape="lasso"]').click()
+        sweep.scan("nations-lasso")
+        page.locator('.nations-paint [data-nations-action="cancel"]').click()
+        page.evaluate("AtlasEditorBridge.nations.addAt(0, 30)")
+        page.locator("#nations-new-name").wait_for(state="visible")
+        page.fill("#nations-new-name", "The Long Shattered Highlands of the Western Reach")
+        sweep.scan("nations-add")
+
     def inspector():
         # The cell inspector names the place beside its actions (Pin, Report
         # this place, ×); "Freshwater lake · la…" was cut there at every size.
@@ -342,7 +362,8 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
     if everything:
         surfaces += [
             ("palette", palette), ("deep-time", deep_time),
-            ("exports", exports), ("tools", tools), ("inspector", inspector),
+            ("exports", exports), ("tools", tools), ("nations", nations),
+            ("inspector", inspector),
             ("sculptor", sculptor),
             ("render-studio", render),
             ("atlas", tab("world", "atlas")), ("travel", tab("world", "travel")),
