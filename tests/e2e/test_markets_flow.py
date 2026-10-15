@@ -21,7 +21,7 @@ def test_a_market_is_made_famous(province_page, tmp_path):
     expect(market).to_be_visible()
     expect(market.locator("legend")).to_have_text("Potential goods")
     market.get_by_text("Evidence and assumptions", exact=True).click()
-    expect(market.locator("details")).to_contain_text("shipments are not measured")
+    expect(market.locator("details", has_text="Evidence and assumptions")).to_contain_text("shipments are not measured")
     first = market.locator("[data-good]").first
     struck = first.get_attribute("data-good")
     first.locator("[data-good-remove]").click()
