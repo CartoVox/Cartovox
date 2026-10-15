@@ -42,16 +42,22 @@ def source_issue(world_dir):
                                         for name in ("world_data.npz", *DEPENDENCIES)))
 
 
+NO_SEA = ("This world has no open sea, so there is nothing to sail: sailing directions "
+          "need an ocean or sea. Lakes are inland water and are not charted for sailing.")
+
+
 @lru_cache(maxsize=16)
 def _source_issue(world_dir, stamps):
     del stamps
     try:
         with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
             shape = validate_fields(data)
+            # An all-land world drew four blank panels.
+            sea = (~np.asarray(data["land"]).astype(bool) & ~np.asarray(data["lake"]).astype(bool)).any()
         saved_context(world_dir, shape)
     except (OSError, EOFError, KeyError, TypeError, ValueError, zipfile.BadZipFile) as exc:
         return str(exc)
-    return None
+    return None if sea else NO_SEA
 
 
 def saved_context(world_dir, shape):

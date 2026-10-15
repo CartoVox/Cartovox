@@ -56,6 +56,19 @@ def test_catalog_offers_lazy_sheet_and_truthful_evidence(world):
     assert "not knots" in chart["contract"]["evidence"]["known_limitations"][0]
 
 
+def test_a_world_without_open_sea_does_not_offer_blank_sailing_panels(tmp_path):
+    values = fields()
+    values["land"] = np.ones_like(values["land"])
+    np.savez_compressed(tmp_path / "world_data.npz", **values)
+    chart = next(row for row in build_map_catalog("test", str(tmp_path))["views"] if row["id"] == "sailing_chart")
+    assert not chart["available"] and "url" not in chart
+    assert chart["source_issue"] == sailing_chart.NO_SEA
+    # Lakes alone are not a sea either.
+    values["land"] = ~values["lake"]
+    np.savez_compressed(tmp_path / "world_data.npz", **values)
+    assert sailing_chart.source_issue(str(tmp_path)) == sailing_chart.NO_SEA
+
+
 @pytest.mark.skipif(not shutil.which("node"), reason="node is required for map actions")
 def test_catalog_original_open_and_download_actions_use_the_live_sheet_route(world):
     from tests.test_map_detail_module import _run
