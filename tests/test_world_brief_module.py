@@ -669,7 +669,7 @@ LAND_RECOVERY_DOM = """
   controls['brief-land'].getAttribute=name=>landAttributes.get(name)||null;
   controls['brief-land'].setAttribute=(name,value)=>landAttributes.set(name,String(value));
   controls['brief-land'].options=['auto','low','balanced','high','inland','dry']
-    .map(value=>({value,textContent:value==='auto'?'From the world':value}));
+    .map(value=>({value,textContent:value==='auto'?'From land shape & planet':value}));
   document.createElement=tag=>{const element=node('');element.tagName=tag.toUpperCase();
     element.setAttribute=()=>{};return element;};
 """
