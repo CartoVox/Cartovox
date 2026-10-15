@@ -27,9 +27,9 @@ FEATURES = (
 )
 
 
-def catalog():
-    """Ranges store native metric units; share controls display percentages."""
-    from .metrics import author_rule_spec, COUNT_METRICS
+def metric_ranges():
+    """Each measured range an author may set, with the bounds it accepts."""
+    from .metrics import COUNT_METRICS
     metrics = []
 
     def add(key, label, low, high, step, unit, note, *, percent=False, both=False):
@@ -66,7 +66,13 @@ def catalog():
         'Total land area in million km²; depends on both coverage and planet size.')
     add('primary_separation_deg', 'Main landmass separation', 0, 180, 1, '°',
         'Angular separation between the two main landmass centers, not the width of their nearest crossing.')
+    return metrics
 
+
+def catalog():
+    """Ranges store native metric units; share controls display percentages."""
+    from .metrics import author_rule_spec
+    metrics = metric_ranges()
     features = []
     for key, label, rule, group in FEATURES:
         specs = {field: author_rule_spec({'rule': rule}, mode)

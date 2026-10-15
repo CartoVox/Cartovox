@@ -153,3 +153,40 @@ def test_malformed_legacy_metrics_remain_for_review_without_crashing_reading():
     brief['must_have'] = [{'metric':['not a metric'], 'rule':'my custom story constraint'}]
     plan = describe_brief_contract(normalize_brief(brief))
     assert not plan['conflicts'] and not plan['checks'][0]['scored']
+
+
+def test_an_avoided_range_passes_outside_its_bounds():
+    brief = starter_brief()
+    brief['avoid'] = [dict(metric='highest_peak_m', max=3000, label='Low peaks', unit='m')]
+    for peak, passed in [(2000, False), (3000, False), (4000, True)]:
+        check = next(row for row in evaluate_brief_contract(brief, {'highest_peak_m': peak})['checks']
+                     if row['label'] == 'Low peaks')
+        assert check['passed'] is passed, peak
+    assert check['target'].startswith('not ')
+    share = starter_brief()
+    share['avoid'] = [dict(metric='polar_land_share', min=.1, max=.2, label='Some polar land')]
+    for value, passed in [(.05, True), (.15, False), (.25, True)]:
+        check = next(row for row in evaluate_brief_contract(share, {'polar_land_share': value})['checks']
+                     if row['label'] == 'Some polar land')
+        assert check['passed'] is passed, value
+
+
+@pytest.mark.parametrize('avoid,conflict', [
+    ([dict(metric='highest_peak_m', max=3000)], False),
+    ([dict(metric='highest_peak_m', min=4000)], True),
+    ([dict(metric='highest_peak_m', max=5500), dict(metric='highest_peak_m', min=5500)], True),
+    ([dict(metric='highest_peak_m', max=5500), dict(metric='highest_peak_m', min=6000)], False),
+])
+def test_avoided_ranges_conflict_only_when_they_cover_every_required_value(avoid, conflict):
+    brief = starter_brief()
+    brief['must_have'] = [dict(metric='highest_peak_m', min=5000, max=8000)]
+    brief['avoid'] = avoid
+    assert bool(describe_brief_contract(brief)['conflicts']) is conflict
+
+
+@pytest.mark.parametrize('rule', [dict(metric='highest_peak_m', min=25000), dict(metric='land_fraction', max=1.5),
+                                  dict(metric='island_count', min=2.5), dict(metric='deepest_trench_m', max=100)])
+def test_ranges_outside_the_offered_bounds_stop_search(rule):
+    brief = starter_brief()
+    brief['must_have'] = [rule]
+    assert describe_brief_contract(brief)['conflicts']

@@ -340,9 +340,12 @@ def _measure(check: Dict[str, Any], metrics: Any, scale: float = 1
         return check
     value = raw * scale
     low, high = check["low"], check["high"]
+    inside = (low is None or value >= low) and (high is None or value <= high)
     check.update(value=round(float(value), 3),
-                 passed=(low is None or value >= low) and (high is None or value <= high))
+                 passed=not inside if check.get("outside") else inside)
     margin = _build_margin(check["metric"], float(raw), low, high, scale)
+    if margin is not None and check.get("outside"):
+        margin = -margin
     if margin is not None:
         # Read once by _contract and never kept on the check.
         check["_margin"] = margin
@@ -985,6 +988,10 @@ def _author_check(rule: Any, mode: str, metrics: Any = None
             check.update(low=low * 100 if low is not None else None,
                          high=high * 100 if high is not None else None, unit='%')
             check['target'] = _range_target(check['low'], check['high'], '%')
+        if mode == "avoid":
+            # Avoiding a range is passing outside it: "Avoid peak at most
+            # 3000 m" passes on a 4000 m peak, not on a 2000 m one.
+            check.update(outside=True, target="not " + check["target"])
         return _measure(check, metrics, scale)
 
     found = None
@@ -1117,6 +1124,8 @@ def describe_brief_contract(brief: Dict[str, Any],
 
 def _range_conflicts(checks, brief):
     """Contradictory author bounds stop search rather than wasting its budget."""
+    from .brief_limits import metric_ranges
+    offered = {row["id"]: row for row in metric_ranges()}
     conflicts = []
     for key, _mode in _BRIEF_MODES:
         for rule in brief.get(key, []) or []:
@@ -1130,6 +1139,17 @@ def _range_conflicts(checks, brief):
                 conflicts.append(f"{rule.get('label') or rule['metric']}: enter at least one finite numeric bound.")
             elif low is not None and high is not None and low > high:
                 conflicts.append(f"{rule.get('label') or rule['metric']}: the minimum exceeds the maximum.")
+            elif rule['metric'] in offered:
+                # The bounds the Limits controls offer, for rules from any
+                # source (a recipe, the API), not only the page.
+                spec = offered[rule['metric']]
+                scale = 100 if spec['percent'] else 1
+                if any(value is not None and (not spec['min'] <= value * scale <= spec['max']
+                                              or (spec['integer'] and not float(value).is_integer()))
+                       for value in (low, high)):
+                    unit = f" {spec['unit']}" if spec['unit'] else ''
+                    conflicts.append(f"{rule.get('label') or spec['label']}: use {spec['min']:g}–{spec['max']:g}{unit}"
+                                     f"{', in whole numbers' if spec['integer'] else ''}.")
     grouped = {}
     for check in checks:
         if check.get('scored') and check.get('hard') and check['kind'] in ('range', 'count'):
@@ -1137,7 +1157,8 @@ def _range_conflicts(checks, brief):
             # its native scale, even when an older rule spells that label differently.
             grouped.setdefault(check['metric'], []).append(check)
     for metric, rows in grouped.items():
-        required = [row for row in rows if not (row['kind'] == 'count' and row['mode'] == 'avoid')]
+        required = [row for row in rows if not (row['kind'] == 'count' and row['mode'] == 'avoid')
+                    and not row.get('outside')]
         if not required:
             continue
         low = max((row['low'] for row in required if row['low'] is not None), default=-math.inf)
@@ -1158,6 +1179,20 @@ def _range_conflicts(checks, brief):
                 cursor = max(cursor, excluded['high'] + 1)
             if cursor > high and not any('same continent count' in text for text in conflicts):
                 conflicts.append('The required continent range is entirely ruled out by Avoid. Change one of these checks.')
+            continue
+        # Avoided ranges rule values out; only when they cover every value
+        # the required bounds leave is there nothing left to find.
+        step = 1 if metric in COUNT_METRICS else 0
+        cursor, reached = low, False
+        for row in sorted((row for row in rows if row.get('outside')),
+                          key=lambda row: -math.inf if row['low'] is None else row['low']):
+            if (-math.inf if row['low'] is None else row['low']) > cursor:
+                break
+            end = math.inf if row['high'] is None else row['high']
+            cursor, reached = max(cursor, end + step), True
+        if reached and (cursor > high if step else cursor >= high):
+            conflicts.append(f"Required limits for {metric.replace('_', ' ')} are entirely ruled out by Avoid. "
+                             "Change one of these checks.")
     return conflicts
 
 
