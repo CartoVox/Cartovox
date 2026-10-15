@@ -1969,7 +1969,9 @@
             const entry = guides[kind];
             if (entry?.data_url) {
               kept[kind] = { name: String(entry.name || `${kind}-guide.png`),
-                size: Number(entry.size) || entry.data_url.length, data_url: entry.data_url };
+                size: Number(entry.size) || entry.data_url.length, data_url: entry.data_url,
+                // A plate map is read in the format it was confirmed in.
+                ...(kind === 'tectonic' ? { format: entry.format || 'boundary-lines' } : {}) };
             }
           });
           if (GUIDE_KINDS.some(kind => kept[kind])) state.terrainImportUpload.guides = kept;

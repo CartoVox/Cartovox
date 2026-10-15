@@ -18,6 +18,7 @@ one at every viewport; `scan` is the same measurement it used.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Callable
 
 import pytest
@@ -28,6 +29,7 @@ from clipped_text import CANDIDATES, USER_TEXT, format_rows, scan
 pytestmark = pytest.mark.e2e
 
 THEME_KEY = "cartovox.appPreferences.v1"
+RELIEF = Path(__file__).resolve().parents[2] / "docs" / "screenshots" / "world-relief.png"
 SIZES = {"desktop": (1440, 900), "laptop": (1280, 720), "compact": (390, 844)}
 
 
@@ -312,9 +314,31 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
                       "'cartovox.tourSeenVersion.v1', version)",
                       atlas_page.server.version)
 
+    def map_review():
+        # The map review's four pages, before and after the coastline is
+        # confirmed, with a Köppen guide read onto its card.
+        sweep.create()
+        page.locator('.create-route-segment[data-create-segment="own"]').click()
+        with page.expect_response("**/api/import-workshop/inspect", timeout=90_000):
+            page.locator("#terrain-heightfield-file").set_input_files(str(RELIEF))
+        page.wait_for_function(
+            "document.querySelector('#import-workshop')?.getAttribute('aria-busy') !== 'true'")
+        sweep.scan("create-map-coastline")
+        for step in ("placement", "guides", "details"):
+            atlas_page.open_create_step(step)
+            sweep.scan(f"create-map-{step}")
+        from tests.e2e.test_import_steps_flow import _choose_guide, _koppen_map
+        atlas_page.open_create_step("guides")
+        _choose_guide(page, "koppen", "zones.png", _koppen_map())
+        sweep.scan("create-map-guides-read")
+        atlas_page.open_create_step("review")
+        page.locator("[data-confirm-import]").click()
+        page.locator("[data-import-next]").wait_for(state="visible")
+        sweep.scan("create-map-confirmed")
+
     surfaces = [("library", library), ("settings", settings),
                 ("create", create), ("import-or-draw", doors),
-                ("world-map", world_map)]
+                ("map-review", map_review), ("world-map", world_map)]
     if everything:
         surfaces += [
             ("palette", palette), ("deep-time", deep_time),

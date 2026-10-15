@@ -78,19 +78,22 @@ def test_detected_drawing_can_generate_directly_from_visible_review_actions(atla
     controls = page.get_by_role("region", name="Coastline options")
     if atlas_page.viewport["name"] != "compact":
         controls.evaluate("el => el.scrollTop=0")
-        assert controls.evaluate("el => el.scrollHeight > el.clientHeight")
-        before = page.locator(".import-preview-pair").bounding_box()
-        controls.hover()
-        page.mouse.wheel(0, 500)
-        page.wait_for_function("document.querySelector('.import-controls').scrollTop > 0")
-        after = page.locator(".import-preview-pair").bounding_box()
-        assert abs(before["y"] - after["y"]) < 1
-        controls.focus()
-        page.keyboard.press("End")
-        page.wait_for_function("""() => {
-          const el=document.querySelector('.import-controls');
-          return el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
-        }""")
+        # The coastline's options are a page of their own now, so on a big
+        # window they may fit whole; when they do not, the column scrolls on
+        # its own and the previews stay where they are.
+        if controls.evaluate("el => el.scrollHeight > el.clientHeight"):
+            before = page.locator(".import-preview-pair").bounding_box()
+            controls.hover()
+            page.mouse.wheel(0, 500)
+            page.wait_for_function("document.querySelector('.import-controls').scrollTop > 0")
+            after = page.locator(".import-preview-pair").bounding_box()
+            assert abs(before["y"] - after["y"]) < 1
+            controls.focus()
+            page.keyboard.press("End")
+            page.wait_for_function("""() => {
+              const el=document.querySelector('.import-controls');
+              return el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
+            }""")
         # Scrolled to its end, the end is on screen. The column used to carry
         # a guessed viewport-relative height while the panel scrolled behind
         # it, so its own box finished below the window: the last question was
