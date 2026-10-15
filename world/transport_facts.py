@@ -14,6 +14,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from .feature_routes import ROUTE_LISTS, drawn_road_name
+from .manifest import load_json
 from .measurements import route_length_km
 
 VERSION = 1
@@ -227,7 +228,7 @@ def saved_transport_features(world_dir) -> list[dict]:
 
     def optional(name):
         try:
-            value = json.loads((root / name).read_text(encoding="utf-8"))
+            value = load_json(root / name)
         except FileNotFoundError:
             return {}
         if not isinstance(value, dict):

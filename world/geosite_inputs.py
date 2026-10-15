@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 from typing import Any, Dict, List
 
 from world.geosite_specs import FINGERPRINT_FILES, RULES_VERSION, SCHEMA_VERSION
+from world.manifest import load_json
 
 
 def _settlements(world_dir: str) -> List[Dict[str, Any]]:
@@ -21,8 +21,7 @@ def _settlements(world_dir: str) -> List[Dict[str, Any]]:
 
 def _read_json(path: str) -> Any:
     try:
-        with open(path, "r", encoding="utf-8") as handle:
-            return json.load(handle)
+        return load_json(path)
     except (OSError, ValueError):
         return None
 

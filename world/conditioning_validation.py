@@ -3,6 +3,8 @@ from pathlib import Path
 import json
 import numpy as np
 
+from .manifest import load_json
+
 EVIDENCE_FIELDS = frozenset({'hydrology_conditioning_schema', 'land', 'elevation',
     'depression_id', 'hydrology_filled_elevation_m', 'hydrology_routing_elevation_m'})
 
@@ -14,7 +16,7 @@ def saved_check(root, fields):
     try:
         root = Path(root)
         graph_path = root/'hydrology_graph.json'
-        graph = json.loads(graph_path.read_text(encoding='utf-8')) if graph_path.is_file() else {}
+        graph = load_json(graph_path) if graph_path.is_file() else {}
         model = graph.get('conditioning', {})
         marker = fields.get('hydrology_conditioning_schema')
         if marker is None:

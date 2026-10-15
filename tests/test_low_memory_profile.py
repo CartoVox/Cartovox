@@ -228,3 +228,20 @@ def test_an_installed_app_shows_plain_words_not_developer_reasons(monkeypatch):
         assert not any(word in text.lower() for word in
                        ('remeasure', 'runtime', 'reference', 'source', 'qualif'))
         assert not any(ch.isdigit() for ch in text), 'no unqualified figure'
+
+
+def test_saved_json_is_read_in_pieces_and_reads_the_same(tmp_path):
+    """A large world file is decoded a piece at a time (the macOS allocator
+    kept every resized whole-file buffer resident), and reads exactly what a
+    whole-file read does, including characters cut across a piece boundary."""
+    import json
+    from world.manifest import TEXT_PIECE_CHARS, load_json, read_json, read_text
+    names = ['Ljósgarðr — the high pass', 'Ærith 40°N', '东方', 'map 🗺️', 'plain']
+    value = {'rows': [{'name': names[i % len(names)], 'i': i}
+                      for i in range(3 * TEXT_PIECE_CHARS // 40)]}
+    path = tmp_path / 'world_summary.json'
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    assert len(path.read_text(encoding='utf-8')) > 2 * TEXT_PIECE_CHARS
+    assert read_text(path) == path.read_text(encoding='utf-8')
+    assert load_json(path) == value == read_json(str(path))
+    assert read_json(str(tmp_path / 'missing.json'), {}) == {}

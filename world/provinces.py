@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import copy
 import heapq
-import json
 import math
 import os
 import zlib
@@ -648,9 +647,9 @@ def borders(raster: np.ndarray, rows: Sequence[Mapping[str, Any]]) -> List[Dict[
 # ---------------------------------------------------------------------------
 
 def _read(path: str, default):
+    from .manifest import load_json
     try:
-        with open(path, encoding="utf-8") as handle:
-            return json.load(handle)
+        return load_json(path)
     except (OSError, ValueError):
         return default
 

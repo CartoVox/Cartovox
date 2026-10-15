@@ -1028,9 +1028,9 @@ def _network_reachability(nodes, edges, *, town_count=0, recorded=False):
 
 def _json_check(path: Path, checker) -> InvariantResult:
     """A malformed sidecar is a failed check, not a crashed validation command."""
-    import json
+    from .manifest import load_json
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
+        value = load_json(path)
         if not isinstance(value, dict):
             raise ValueError("expected an object")
         return checker(value)
@@ -1043,7 +1043,7 @@ def _json_check(path: Path, checker) -> InvariantResult:
 def validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
     """Validate a saved world directory: archive, moisture, hydrology, routes."""
 
-    import json
+    from .manifest import load_json
 
     root = Path(world_dir)
     archive_path = root / "world_data.npz"
@@ -1066,7 +1066,7 @@ def validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
         for filename in companions:
             path = root / filename
             try:
-                contents = json.loads(path.read_text(encoding="utf-8"))
+                contents = load_json(path)
                 if not isinstance(contents, dict) or not contents:
                     raise ValueError("expected a nonempty object")
             except (OSError, ValueError) as error:

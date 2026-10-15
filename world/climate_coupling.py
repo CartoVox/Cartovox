@@ -55,6 +55,7 @@ def report(grid, initial, final, land, climate, *, recomputed):
 
 def saved_check(root, archive):
     import json
+    from .manifest import load_json
     from .scientific_validation import InvariantResult
     if "climate_coupling_schema" not in archive:
         return InvariantResult("climate.final_terrain", "warning",
@@ -78,8 +79,7 @@ def saved_check(root, archive):
                 raise ValueError("The climate planet radius differs from the saved settings")
             summary_path = root / "world_summary.json"
             if config.get("save_json", True) and summary_path.is_file():
-                with open(summary_path, encoding="utf-8") as handle:
-                    summary = json.load(handle)
+                summary = load_json(summary_path)
                 if summary.get("climate_coupling") != evidence:
                     raise ValueError("The summary's climate/terrain evidence is stale")
         for key in ("elevation", "land", "temp_annual", "precip_annual"):

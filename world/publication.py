@@ -16,7 +16,7 @@ import re
 import time
 import uuid
 
-from .manifest import atomic_write_json, load_manifest, update_manifest
+from .manifest import atomic_write_json, load_json, load_manifest, update_manifest
 
 SCHEMA_VERSION = 1
 FILENAME = "publication_state.json"
@@ -262,7 +262,7 @@ def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = Tru
             raise ValueError(f"World publication lacks required outputs: {', '.join(missing)}")
         for name in required:
             if name.endswith(".json"):
-                value = json.loads((root / name).read_text(encoding="utf-8"))
+                value = load_json(root / name)
                 if not isinstance(value, dict) or not value:
                     raise ValueError(f"World publication has an empty or invalid {name}")
         validation = validate_saved_world(root) if numerical else None

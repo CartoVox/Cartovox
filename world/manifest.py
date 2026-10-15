@@ -211,10 +211,30 @@ def atomic_write_json(path: str, data: Any, *, compact: bool = False) -> None:
         raise
 
 
+#: Characters decoded per read by :func:`read_text`. Decoding a file of
+#: several megabytes that is not pure ASCII in one call grows and trims one
+#: large buffer, and the macOS allocator keeps a large block that was resized
+#: resident after it is freed: every read of a 9 MB world summary kept another
+#: 17.6 MiB, which is how opening a Low memory world crossed 4 GB. Pieces this
+#: size stay in the allocator's reusable small regions, and joining them
+#: allocates the whole text once, at its final size.
+TEXT_PIECE_CHARS = 1 << 18
+
+
+def read_text(path: str | os.PathLike, encoding: str = "utf-8") -> str:
+    """A text file's contents, decoded in pieces (see ``TEXT_PIECE_CHARS``)."""
+    with open(path, "r", encoding=encoding) as handle:
+        return "".join(iter(lambda: handle.read(TEXT_PIECE_CHARS), ""))
+
+
+def load_json(path: str | os.PathLike) -> Any:
+    """``json.load`` of a saved file, read through :func:`read_text`."""
+    return json.loads(read_text(path))
+
+
 def read_json(path: str, default: Any = None) -> Any:
     try:
-        with open(path, "r", encoding="utf-8") as handle:
-            return json.load(handle)
+        return load_json(path)
     except (OSError, ValueError, TypeError):
         return default
 

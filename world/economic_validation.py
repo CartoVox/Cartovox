@@ -6,11 +6,11 @@ production, transport capacity, demand or historical economic activity.
 from __future__ import annotations
 
 import copy
-import json
 from pathlib import Path
 
 from .economic_facts import resource_views
 from .freshness import file_hash
+from .manifest import load_json
 from .species_ranges import saved_radius_km
 from .lore_status import field_status
 from .market_transport import connections, saved_records
@@ -25,7 +25,7 @@ def check_saved_economy(world_dir):
     counts = {"markets": 0, "priced_connections": 0}
 
     def read(name):
-        return json.loads((root / name).read_text(encoding="utf-8"))
+        return load_json(root / name)
 
     try:
         lore = read("world_lore.json")

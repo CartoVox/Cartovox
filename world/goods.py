@@ -41,6 +41,8 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 
 import numpy as np
 
+from .manifest import load_json
+
 SAMPLING_VERSION = 2
 LAND_REACH_KM = 50.0  # explicit local collection assumption, independent of grid size
 
@@ -55,8 +57,7 @@ _VOLCANIC_ROCK = ("volcanic_arc", "rift_basalt", "flood_basalt")
 
 def _read_json(path: str) -> Any:
     try:
-        with open(path, "r", encoding="utf-8") as handle:
-            return json.load(handle)
+        return load_json(path)
     except (OSError, ValueError):
         return None
 

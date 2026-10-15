@@ -5,6 +5,8 @@ import copy
 import json
 from pathlib import Path
 
+from .manifest import load_json
+
 
 def check_saved_military(world_dir):
     from .scientific_validation import InvariantResult
@@ -15,7 +17,7 @@ def check_saved_military(world_dir):
     key = 'lore.military_evidence'
     issues = []
     try:
-        lore = json.loads((root/'world_lore.json').read_text(encoding='utf-8'))
+        lore = load_json(root/'world_lore.json')
         declared = lore.get('military_reference')
         if declared is None:
             return InvariantResult(key, 'warning', 'Legacy armies have no shared population budget', {})
@@ -23,7 +25,7 @@ def check_saved_military(world_dir):
             return InvariantResult(key, 'warning', 'Military suggestion model differs from this version', {})
         if not (root/'world_summary.json').exists():
             return InvariantResult(key, 'warning', 'Summary not retained; military source comparison unavailable', {})
-        summary = json.loads((root/'world_summary.json').read_text(encoding='utf-8'))
+        summary = load_json(root/'world_summary.json')
         division = json.loads((root/'provinces.json').read_text(encoding='utf-8'))
         reference = saved_reference(str(root), summary, lore)
         saved_population = declared.get('population')

@@ -6,7 +6,6 @@ are reported as unverified rather than supplied with invented provenance.
 """
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -14,6 +13,7 @@ import numpy as np
 
 from .held_passes import is_chokepoint, range_passes
 from .lore_status import field_status
+from .manifest import load_json
 from .measurements import label_adjacency, spherical_midpoint
 from .transport_facts import transport_records, transport_features, validate_transport_source
 
@@ -27,7 +27,7 @@ def check_saved_lore(world_dir):
               "held_pass_records": 0}
 
     def read(name):
-        value = json.loads((root / name).read_text(encoding="utf-8"))
+        value = load_json(root / name)
         if not isinstance(value, dict):
             raise ValueError(f"{name} must contain an object")
         return value

@@ -11,6 +11,7 @@ import zipfile
 import numpy as np
 
 from .biome_display import biome_display_rows, order_biome_categories
+from .manifest import load_json
 from .render import (
     PRECIPITATION_BOUNDS_MM,
     PRECIPITATION_COLORS,
@@ -55,9 +56,7 @@ def _realm_color(realm_id: int) -> tuple[int, int, int]:
 
 def _read_realm_names(world_dir: str) -> dict:
     try:
-        with open(os.path.join(world_dir, "world_summary.json"),
-                  encoding="utf-8") as handle:
-            summary = json.load(handle)
+        summary = load_json(os.path.join(world_dir, "world_summary.json"))
         names = (summary.get("names") or {}).get("realms") or {}
         return names if isinstance(names, dict) else {}
     except (OSError, TypeError, ValueError):

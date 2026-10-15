@@ -7,11 +7,11 @@ into one small, migration-safe overlay contract for the dashboard.
 
 from __future__ import annotations
 
-import json
 import os
 from typing import Any, Dict, Iterable, Mapping
 
 from . import annotations as anno
+from .manifest import load_json
 
 
 LORE_OVERLAY_SCHEMA_VERSION = 2
@@ -98,9 +98,7 @@ AREA_CATEGORIES = (
 
 def _json(path: str, default):
     try:
-        with open(path, "r", encoding="utf-8") as handle:
-            value = json.load(handle)
-        return value
+        return load_json(path)
     except (OSError, ValueError, TypeError):
         return default
 

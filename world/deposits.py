@@ -134,7 +134,6 @@ the tongue of the realm they lie in; the rest are undiscovered.
 from __future__ import annotations
 
 import hashlib
-import json
 import math
 import os
 import threading
@@ -142,6 +141,8 @@ import zlib
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence
 
 import numpy as np
+
+from .manifest import load_json
 
 SCHEMA_VERSION = 1
 #: Bump when any rule, count or name changes, so cached files are rebuilt.
@@ -1226,8 +1227,7 @@ class _Namer:
 
 def _read_json(path: str) -> Any:
     try:
-        with open(path, "r", encoding="utf-8") as handle:
-            return json.load(handle)
+        return load_json(path)
     except (OSError, ValueError):
         return None
 

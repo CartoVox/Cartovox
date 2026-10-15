@@ -6,11 +6,10 @@ portable across backups, copies and a restored previous world.
 """
 from __future__ import annotations
 
-import json
 import os
 from datetime import datetime, timezone
 
-from .manifest import BRIEF_NAME, atomic_write_json, load_world_brief
+from .manifest import BRIEF_NAME, atomic_write_json, load_json, load_world_brief
 from .freshness import canonical_json, digest as _hash, file_hash, stat_stamp
 
 PROVENANCE_FILE = 'atlas-provenance.json'
@@ -32,8 +31,7 @@ class AtlasNeedsReview(ValueError):
 
 def _json(world_dir, name):
     try:
-        with open(os.path.join(world_dir, name), encoding='utf-8') as handle:
-            value = json.load(handle)
+        value = load_json(os.path.join(world_dir, name))
         return value if isinstance(value, dict) else {'invalid': True}
     except FileNotFoundError:
         return {}

@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import numpy as np
 
+from .manifest import load_json
+
 FIELDS = frozenset({'drainage_terrain_schema', 'drainage_terrain_delta_m', 'drainage_terrain_before_m',
                     'drainage_terrain_protected'})
 
@@ -151,7 +153,7 @@ def saved_checks(root, archive):
                        if type(value) is int else np.isclose(report[field], value, rtol=1e-10, atol=1e-10))
             if not matches:
                 raise ValueError(f'Visible drainage repair {field} differs from saved heights')
-        graph = json.loads((root / 'hydrology_graph.json').read_text(encoding='utf-8'))
+        graph = load_json(root / 'hydrology_graph.json')
         geometry = reach_elevation_report(z, graph['river_reaches'], path_key='cells')
         for field, value in geometry.items():
             if report[field] != value:

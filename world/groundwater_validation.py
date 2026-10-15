@@ -3,10 +3,11 @@
 This checks the repeating-year reservoir's annual source/release closure, not
 the unsaved infiltration calculation, deep aquifer dynamics or lake seepage.
 """
-import json
 from pathlib import Path
 
 import numpy as np
+
+from .manifest import load_json
 
 VERSION = 'groundwater_flux_schema'
 RECHARGE = 'groundwater_recharge_mm_yr'
@@ -17,7 +18,7 @@ GROUP = {VERSION, RECHARGE, BASEFLOW}
 def _read(path):
     if path.is_symlink():
         raise ValueError(f'Groundwater evidence cannot be a symlink: {path.name}')
-    value = json.loads(path.read_text(encoding='utf-8'))
+    value = load_json(path)
     if not isinstance(value, dict):
         raise ValueError(f'Expected an object in {path.name}')
     return value

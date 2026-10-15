@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import io
-import json
 import math
 import os
 from collections import Counter
@@ -14,6 +13,7 @@ from PIL import Image
 
 from .biomes import BIOME_NAMES
 from .lore_map import build_lore_overlay
+from .manifest import load_json
 from .resources import RESOURCE_NAMES
 
 
@@ -38,8 +38,7 @@ def regional_view_options(world_dir: str):
 
 def _json(path: str, default):
     try:
-        with open(path, "r", encoding="utf-8") as handle:
-            return json.load(handle)
+        return load_json(path)
     except (OSError, ValueError, TypeError):
         return default
 

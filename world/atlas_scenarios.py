@@ -6,13 +6,13 @@ they never open a passage through a saved land/water barrier.
 """
 from __future__ import annotations
 
-import json
 import os
 from functools import lru_cache
 
 import numpy as np
 
 from .graph_routes import shortest_paths
+from .manifest import load_json
 
 HUMAN_VIEWS = {"human_migration", "stone_age", "bronze_age", "iron_age"}
 ROUTE_VIEWS = {"human_migration", "bird_migration", "whale_migration"}
@@ -23,9 +23,8 @@ SEASONS = (("spring", "Northward spring / southern autumn"),
 
 def summary(world_dir):
     try:
-        with open(os.path.join(world_dir, "world_summary.json"), encoding="utf-8") as handle:
-            saved = json.load(handle)
-            return saved if isinstance(saved, dict) else {}
+        saved = load_json(os.path.join(world_dir, "world_summary.json"))
+        return saved if isinstance(saved, dict) else {}
     except (OSError, ValueError, TypeError):
         return {}
 

@@ -95,10 +95,11 @@ def saved_route_ground_check(world_dir, archive):
         issues, counts = native_route_issues(source, archive["land"], archive["lake"])
         from pathlib import Path
         import json
+        from .manifest import load_json
         root = Path(world_dir)
         config = json.loads((root / "world_config.json").read_text(encoding='utf-8')) if (root / "world_config.json").exists() else {}
         if config.get("save_json", True) and (root / "world_summary.json").exists():
-            summary = json.loads((root / "world_summary.json").read_text(encoding='utf-8'))
+            summary = load_json(root / "world_summary.json")
             places = {f"{prefix}{i+1}": [int(row["row"]), int(row["col"])]
                 for prefix, key in (("C", "cradles"), ("s", "secondary_centres"), ("t", "towns"))
                 for i, row in enumerate(summary.get(key) or [])}

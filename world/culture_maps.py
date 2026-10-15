@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import colorsys
 from functools import lru_cache
-import json
 import os
 import re
 import zlib
@@ -33,7 +32,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 import numpy as np
 
 from .freshness import input_stamp
-from .manifest import saved_world_stamp
+from .manifest import load_json, saved_world_stamp
 
 #: A colour for each of the six built-in families; a tongue gets one from
 #: its id.
@@ -56,8 +55,7 @@ HOLD_EDGE = 0.35
 
 def _json(path: str) -> Any:
     try:
-        with open(path, encoding="utf-8") as handle:
-            return json.load(handle)
+        return load_json(path)
     except (OSError, ValueError):
         return None
 

@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
-import json
 import os
 from typing import Any, Dict, Iterable, Mapping, Tuple
 
+from world.manifest import load_json
 from world.travel_settings import LAND_COSTS, MODES, PROFILES, SEASONS
 
 
 def _load_json(path: str, default):
     try:
-        with open(path, "r", encoding="utf-8") as handle:
-            return json.load(handle)
+        return load_json(path)
     except (OSError, ValueError, TypeError):
         return default
 

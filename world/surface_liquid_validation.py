@@ -9,6 +9,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .manifest import load_json
+
 VERSION = 'surface_liquid_schema'
 ANNUAL = 'surface_liquid_annual_mm'
 SEASONS = ('midwinter', 'spring', 'midsummer', 'autumn')
@@ -148,7 +150,7 @@ def saved_check(root, fields):
             return None
         if graph_path.is_symlink():
             raise ValueError('Liquid-source graph cannot be a symlink')
-        graph = json.loads(graph_path.read_text(encoding='utf-8')) if graph_path.exists() else {}
+        graph = load_json(graph_path) if graph_path.exists() else {}
         if not isinstance(graph, dict):
             raise ValueError('Liquid-source graph must be an object')
         if not (GROUP & set(fields)) and not _declared(graph):
