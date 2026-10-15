@@ -171,6 +171,15 @@ walls.
   inland. Worlds started from a new Deep Time history come out differently.
 ## Imported and drawn worlds
 
+- **Use your drawing as a guide.** After you draw a map, a third choice sits
+  between generating the heights and keeping yours: Use my drawing as a
+  guide keeps your coastline and where you drew ranges, highlands, basins
+  and plains, then builds its own ridges along your crests, cuts valleys and
+  sets natural peak heights, so plains roll instead of sitting flat. How
+  closely to follow it runs from Loosely to Closely. On three test drawings
+  it kept the broad shape almost as well as Keep (large-scale correlation
+  0.96–0.99) with fine detail as natural as Generate. Imported heightmaps
+  get the same choice. The two existing choices build exactly as before.
 - **Bringing in your own map now takes one page per decision.** The single
   "Confirm coastline" page is now four steps: Coastline, On the planet,
   Guide layers and Details, each saying what it decides and what happens
