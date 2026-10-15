@@ -316,6 +316,24 @@ def test_failed_save_when_removing_trace_keeps_both_drawings_available():
     assert result == {'refused': False, 'kept': True, 'restored': True, 'exact': True}
 
 
+def test_keys_pressed_in_drawings_and_drafts_belong_to_that_shelf():
+    result = _run("""
+      const controller=canvasModule.create(base);controller.open();
+      controller.state.activeOutline={points:[[1,2],[3,4],[5,6]]};
+      const inside=id=>({tagName:'BUTTON',closest:selector=>selector==='[role="dialog"]'?{id}:null});
+      let pressed=0;const press=(key,id)=>document.listeners.keydown({key,target:inside(id),
+        preventDefault(){pressed+=1;}});
+      press('Enter','drawing-drafts-modal');press('Escape','drawing-drafts-modal');
+      const shelf={outline:Boolean(controller.state.activeOutline),pressed,
+        open:!nodes['world-canvas'].classList.contains('hidden')};
+      press('Escape','world-canvas');
+      process.stdout.write(JSON.stringify({shelf,canvasOutline:Boolean(controller.state.activeOutline)}));
+    """)
+    # Enter presses the shelf's own button and Escape closes only the shelf.
+    assert result['shelf'] == {'outline': True, 'pressed': 0, 'open': True}
+    assert result['canvasOutline'] is False
+
+
 def test_a_trace_is_only_removed_by_returning_to_the_drawing_it_set_aside():
     result = _run(TRACE_FIXTURE + """
       s.trace={src:'data:image/png;base64,Zmlyc3Q='};s.drawingBeforeTrace=null;

@@ -88,6 +88,10 @@
 
       function onKeyDown(event) {
         if (!state.open || dialogOpen() || event.defaultPrevented) return;
+        // Drawings & drafts also opens over the canvas: Enter on its buttons
+        // must press them, not finish an outline, and Escape closes it only.
+        const owner = event.target?.closest?.('[role="dialog"]');
+        if (owner && owner.id !== 'world-canvas') return;
         const editing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(
           event.target?.tagName || '');
         if (event.key === 'Escape') {
