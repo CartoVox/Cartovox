@@ -192,6 +192,7 @@ SERVICE_OWNER_RULES = (
     ('/export/foundry-module', 'world.foundry_module'),
     ("/api/animations", "world.animation_exports"),
     ("/meaning", "world.world_meaning"),
+    ("/facts", "world.world_facts"),
     ("/settlement-catalog", "world.settlement_context"),
     ("/settlement-context", "world.settlement_context"),
     ("/api/artwork-library", "world.artwork_library"),
@@ -434,7 +435,7 @@ def _side_effect(method: str, pattern: str) -> str:
         if any(marker in pattern for marker in (
                 "/scaled-map", "/map-tile", "/styles/", "/deposits")):
             return "local-cache-write"
-        if pattern.endswith(("/downscale", "/meaning")):
+        if pattern.endswith(("/downscale", "/meaning", "/facts")):
             return "read-only-computation"
         return "read-only"
     if pattern in READ_COMPUTE_POSTS or pattern.endswith(READ_COMPUTE_SUFFIXES):

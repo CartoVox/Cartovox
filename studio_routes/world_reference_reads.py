@@ -22,6 +22,7 @@ from studio_routes.world_read_common import (
     _finite_query,
     _integer_query,
     _saved_report,
+    document_snapshot_read,
     unreadable_project_file,
 )
 from world import geosite_specs
@@ -386,6 +387,26 @@ def get_meaning(_world_id: str, world_dir: str, _query: Query,
 
     try:
         return JsonResponse(world_meaning(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+@document_snapshot_read
+def get_world_facts(_world_id: str, world_dir: str, _query: Query,
+                    _params: Mapping[str, str]) -> JsonResponse:
+    """The World facts panel: records and statistics in tables.
+
+    Peaks with their prominence, ranges, rivers, basins and lakes, biome and
+    climate shares, climate records, and each realm's and province's ground,
+    residents, markets and trade -- read from the saved world, about a second
+    on a 1440 x 720 world, then cached until any file it reads changes.
+    """
+    from world.world_facts import world_facts
+
+    try:
+        return JsonResponse(world_facts(world_dir))
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, KeyError, ValueError) as exc:
