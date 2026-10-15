@@ -215,3 +215,33 @@ def test_every_grassland_class_has_senses_and_living_text():
         name = biomes.BIOMES[I[key]][1]
         assert set(BIOME_SENSES[name]) == {'sight', 'sound', 'smell', 'touch'}
         assert all(BIOME_SENSES[name].values()) and BIOME_LIVING[name]
+
+
+@pytest.mark.parametrize('t_ann,t_hot,t_cold,rain,forest,expected', [
+    # Köppen-dry with a winter month under -3 °C: the Kazakh steppe.
+    (5., 22., -6., 200., 1., 'cold_steppe'),
+    (5., 22., -3., 200., 1., 'short_grass_prairie'),
+    # Mild winters but no month at 18 °C (k′): the Patagonian steppe.
+    (7., 14., 1., 200., 1., 'cold_steppe'),
+    (7., 18., 1., 200., 1., 'short_grass_prairie'),
+    # Open only because trees close in slowly: not Köppen-dry, not steppe.
+    (5., 22., -6., 300., .7, 'short_grass_prairie'),
+])
+def test_cold_dry_open_ground_is_cold_steppe_warm_of_the_boreal_line(
+        t_ann, t_hot, t_cold, rain, forest, expected):
+    from tests.test_wetlands import _world, _classify
+    world = _world(t_ann=t_ann, t_hot=t_hot, t_cold=t_cold, precip=rain, slope=.01)
+    result, _, aridity = _classify(world, forest_cover=forest)
+    assert (result == I[expected]).all(), (biomes.BIOMES[int(result[0, 0])][0], float(aridity[0, 0]))
+
+
+def test_painted_grassland_is_cold_steppe_where_the_classifier_draws_it():
+    shape = (2, 3)
+    field = lambda value: np.full(shape, float(value))
+    out = biomes.follow_painted(
+        np.full(shape, I['temperate_forest'], np.int16), np.ones(shape, bool),
+        np.zeros(shape, np.uint8), ['grassland'], t_ann=field(5.), t_hot=field(22.),
+        t_cold=np.array([[-6., -6., -6.], [2., 2., 2.]]), p_ann=field(400.),
+        p_dry=field(20.), summer_dry=np.zeros(shape, bool), cfg=CONFIG)
+    assert (out[0] == I['cold_steppe']).all() and (out[1] == I['temperate_grass']).all()
+    assert '−3 °C' in biomes.explain_grassland('cold_steppe')

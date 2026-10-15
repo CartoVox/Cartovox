@@ -121,6 +121,26 @@ POLAR_CLASSES = ("tundra", "polar_desert", "ice_cap")
 #: Warm of the polar line, a coldest month below this (°C) is the boreal
 #: zone (taiga, cold steppe, cold desert) rather than the temperate one.
 BOREAL_COLDEST_C = -8.0
+#: Köppen's cold steppe (BSk) between the boreal line and the temperate
+#: grassland: open ground that is Köppen-dry (aridity under 1, rain alone
+#: short of the dry line, not grass only because trees close in slowly)
+#: and cold, by a winter month under Köppen's snowy-winter line or no month
+#: reaching his cool-summer 18 °C (k′). The Kazakh and Mongolian steppes,
+#: the northern Great Plains and the Patagonian steppe, whose winters are
+#: mild but whose summers never warm, are cold steppe; the short-grass
+#: prairie of a mild-wintered plain is not.
+COLD_STEPPE_COLDEST_C = -3.0
+COLD_STEPPE_WARMEST_C = 18.0
+
+
+def cold_steppe_climate(t_cold, t_hot):
+    """Where open, dry ground warm of the boreal line is cold steppe rather
+    than temperate grassland (``COLD_STEPPE_COLDEST_C``,
+    ``COLD_STEPPE_WARMEST_C``)."""
+    return ((np.asarray(t_cold) < COLD_STEPPE_COLDEST_C)
+            | (np.asarray(t_hot) < COLD_STEPPE_WARMEST_C))
+
+
 #: Classes the classification draws on both sides of the line: bare rock
 #: above the tree line, and the wetlands a cool summer still grows (bog and
 #: salt marsh need a 5 °C summer, a marsh only standing water). Every other
@@ -336,8 +356,9 @@ def follow_painted(out, mutable, classes, class_ids, *, t_ann, t_hot, t_cold,
         elif name == "desert":
             chosen = np.where(t_ann < 12.0, idx["cold_desert"], idx["hot_desert"])
         elif name == "grassland":
+            cold = polar | boreal | cold_steppe_climate(t_cold, t_hot)
             chosen = np.where(tropical, idx["savanna"],
-                              np.where(polar | boreal, idx["cold_steppe"], idx["temperate_grass"]))
+                              np.where(cold, idx["cold_steppe"], idx["temperate_grass"]))
         elif name == "forest":
             tropical_forest = np.where(p_dry < cfg.tropical_wet_floor_mm,
                                        idx["monsoon_forest"], idx["tropical_rain"])
@@ -766,6 +787,9 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     out = np.where(L & wet_temp, BIOME_INDEX["temperate_rain"], out)
     out = np.where(L & med, BIOME_INDEX["mediterranean"], out)
     out = np.where(L & temperate & steppe, BIOME_INDEX["temperate_grass"], out)
+    cold_open = temperate & cold_steppe_climate(t_cold, t_hot)
+    out = np.where(L & cold_open & steppe & (aridity < 1.0),
+                   BIOME_INDEX["cold_steppe"], out)
     out = np.where(L & temperate & desert & (t_ann < 12.0), BIOME_INDEX["cold_desert"], out)
     out = np.where(L & temperate & desert & (t_ann >= 12.0), BIOME_INDEX["hot_desert"], out)
 
@@ -832,8 +856,9 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     # polar line.
     steppe_for = np.where(
         tropical, BIOME_INDEX["semi_arid"],
-        np.where(temperate, BIOME_INDEX["temperate_grass"],
-                 np.where(boreal, BIOME_INDEX["cold_steppe"], BIOME_INDEX["tundra"]))
+        np.where(temperate & ~cold_open, BIOME_INDEX["temperate_grass"],
+                 np.where(temperate | boreal, BIOME_INDEX["cold_steppe"],
+                          BIOME_INDEX["tundra"]))
     ).astype(np.int16)
     out = fold_small_deserts(grid, out, mutable_land, steppe_for,
                              float(cfg.desert_min_area_km2), polar=polar)
@@ -935,6 +960,7 @@ def explain_wetland(key, *, warmest_c, coldest_c, annual_c, precip_mm,
 def explain_grassland(key):
     """The saved classification's interpretation, without inventing local drivers."""
     return {
+        "cold_steppe": "Cold steppe: open grass and shrub on ground too dry for closed forest, where a winter month falls below −3 °C or no month reaches 18 °C, as on the Kazakh, Mongolian and Patagonian steppes. Grazing and fire are not simulated.",
         "tall_grass_prairie": "Tall-grass prairie: an already open temperate host with at least 500 mm annual rain and at least half its rain in the warm half-year. A vegetation potential, not measured grass height; fire and grazing are not simulated.",
         "short_grass_prairie": "Short-grass prairie: an already open temperate host with at most 350 mm annual rain. A dry prairie interpretation, not measured grass height; fire and grazing are not simulated.",
         "montane_grassland": "Montane grassland: open, gentler upland near the local tree line, at least 1,000 m high, with a growing summer below 22 °C. This does not identify actual plant species or meadow soils.",
