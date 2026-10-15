@@ -135,7 +135,9 @@ def test_old_ids_and_model_migration_keep_legacy_archives_readable():
     cfg, report = load_saved_config({'biome_model_version': 3})
     assert cfg.biome_model_version == 4 and 'biome_model_version' in report['clamped']
     from world.build_stamp import GENERATOR_EPOCH, GENERATOR_CHANGES
-    assert GENERATOR_EPOCH == 13 and GENERATOR_CHANGES[-1][0] == 13
+    # Epoch 13 is the grassland change; later epochs stack on top of it.
+    grassland = [row for row in GENERATOR_CHANGES if row[0] == 13]
+    assert GENERATOR_EPOCH >= 13 and len(grassland) == 1 and 'grassland' in grassland[0][2]
 
 
 def test_every_new_class_has_paint_traits_hex_and_saved_vegetation():

@@ -90,8 +90,8 @@ def test_existing_built_region_reopens_unchanged_and_explicit_update_accounts_ra
     page = atlas_page.page
     page.locator('#text-input-modal:not(.hidden)').wait_for()
     text = page.locator('#text-input-description').inner_text()
-    assert 'Built ground sends rain and modeled melt into drains with no infiltration' in text
-    assert 'Existing saved worlds keep their resolved water until rebuilt.' in text
+    assert 'Rain and snowmelt on built-up ground now drain downstream instead of vanishing' in text
+    assert 'rebuilding may change rivers, lakes, ecology and settlements.' in text
     page.screenshot(path=str(evidence / 'legacy-rebuild-disclosure.png'), full_page=True)
     page.locator('#text-input-modal .modal-foot').get_by_role('button', name='Update', exact=True).click()
     # Await the completion outcome, including a build that finishes before polling.
