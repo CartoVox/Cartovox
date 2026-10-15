@@ -796,6 +796,39 @@
         return true;
       }
 
+      /* How far from the stage's centre a focused place must sit to be in
+         the middle of the map that open side panels leave uncovered: a
+         row's Show on map from a wide tool drawer (World facts) otherwise
+         put the place, and its marker, under the drawer that asked for it,
+         or under the World overview card on the other side. A bottom sheet
+         (compact layout) covers no column, so nothing moves. */
+      function drawerClearance(stage) {
+        // The viewport, not the stage: the stage is the zoomed sheet.
+        const doc = stage.ownerDocument;
+        const view = doc?.getElementById?.('map-viewport');
+        const box = view?.getBoundingClientRect?.();
+        if (!box?.width) return 0;
+        let left = 0;
+        let right = 0;
+        const panels = [...view.querySelectorAll(':scope > .world-tool-drawer:not(.hidden)'),
+          doc.getElementById('world-context-panel'), doc.getElementById('world-planet')]
+          .filter(Boolean);
+        for (const panel of panels) {
+          const rect = panel.getBoundingClientRect();
+          if (!rect.width || rect.width > box.width * 0.7 || rect.height < box.height * 0.4
+              || rect.right <= box.left || rect.left >= box.right
+              || panel.ownerDocument.defaultView?.getComputedStyle?.(panel).display === 'none') continue;
+          if (rect.left + rect.width / 2 < box.left + box.width / 2) {
+            left = Math.max(left, rect.right - box.left);
+          } else {
+            right = Math.max(right, box.right - rect.left);
+          }
+        }
+        // Too little left uncovered to aim at: centre on the whole map.
+        if (box.width - left - right < 160) return 0;
+        return (left - right) / 2;
+      }
+
       function focusCoordinate(
         latitude, longitude, layer = 'relief', inspectCell = true, marker = null,
         inspectorOptions = undefined,
@@ -830,7 +863,7 @@
           });
           if (!next) return;
           state.mapZoom = next.zoom;
-          state.mapPan = next.pan;
+          state.mapPan = { x: next.pan.x + drawerClearance(stage), y: next.pan.y };
           clampPan();
           updateTransform();
           if (marker) showFocusMarker({ ...marker, latitude, longitude });
