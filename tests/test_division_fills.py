@@ -288,3 +288,62 @@ def test_the_browser_validator_accepts_division_styles(tmp_path):
         capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert result.stdout == 'ok'
+
+
+# ---------------------------------------------------------------------------
+# Political divisions fill through their saved ownership rings
+# ---------------------------------------------------------------------------
+
+def _political_source(tmp_path):
+    """A real saved world divided into provinces and counties."""
+    from test_divisions import _saved_world
+    from world import political_maps
+    from world.lore_override import save_lore_overrides
+
+    path = _saved_world(tmp_path)
+    save_lore_overrides(str(path), {"provinces": {
+        "depth": 2, "level_names": {"0": "Country", "1": "State", "2": "County"}}})
+    political_maps.ensure_saved(str(path))
+    return SimpleNamespace(columns=48, rows=24, world_dir=path, radius_km=6100.0,
+                           cartography_lore={"features": [], "routes": []})
+
+
+def test_a_styled_political_division_fills_its_own_interior(tmp_path):
+    """Provinces fill from `provinces.json`/`divisions.json`, not from briefs.
+
+    The authored-region path is covered end to end above; this is the other
+    half -- the saved ownership rings a political map is drawn from.
+    """
+    from world import provinces
+
+    source = _political_source(tmp_path)
+    rows = (provinces.read(str(source.world_dir)) or {}).get("provinces") or []
+    assert rows, "the fixture world was not divided"
+    ident = str(rows[0]["id"])
+
+    plain = _digest(_render(source, {}))
+    filled = _digest(_render(source, {"division_styles": {
+        ident: {"fill": "#123456", "opacity": 0.8}}}))
+    assert filled != plain, "a styled political division drew nothing new"
+
+    # A style for an id this world does not have must change nothing.
+    absent = _digest(_render(source, {"division_styles": {
+        "province_nonexistent": {"fill": "#123456", "opacity": 0.8}}}))
+    assert absent == plain, "a style for an unknown division altered the sheet"
+
+
+def test_only_the_named_political_division_is_filled(tmp_path):
+    """One styled division must not tint its neighbours."""
+    from world import provinces
+
+    source = _political_source(tmp_path)
+    rows = (provinces.read(str(source.world_dir)) or {}).get("provinces") or []
+    if len(rows) < 2:
+        pytest.skip("this fixture world divides into one province")
+    first, second = str(rows[0]["id"]), str(rows[1]["id"])
+
+    one = _digest(_render(source, {"division_styles": {first: {"fill": "#ff0000"}}}))
+    two = _digest(_render(source, {"division_styles": {second: {"fill": "#ff0000"}}}))
+    none = _digest(_render(source, {}))
+    assert one != two, "filling different divisions produced the same sheet"
+    assert one != none and two != none
