@@ -510,9 +510,9 @@
          the bound held: it is disclosed, not a change. */
       function changedChecks(cardContract, detailContract) {
         const card = new Map((cardContract?.checks || [])
-          .filter(check => check?.scored !== false).map(check => [check.id || check.label, check]));
+          .filter(check => check?.scored !== false && check.id).map(check => [check.id, check]));
         return (detailContract?.checks || []).flatMap(check => {
-          const before = check?.scored === false ? null : card.get(check?.id || check?.label);
+          const before = check?.scored === false ? null : card.get(check?.id);
           if (!before) return [];
           const flipped = Boolean(before.passed) !== Boolean(check.passed);
           const measured = value => typeof value === 'number' && Number.isFinite(value);
@@ -708,13 +708,10 @@
       function neighbourSet(world) {
         if (!world) return { worlds: [], title: '' };
         const seed = candidateKey(world);
-        // Older saved sets can still contain independent related-search worlds.
         const more = Array.isArray(state.candidateVariations) ? state.candidateVariations : [];
         if (more.some(item => candidateKey(item) === seed)) {
           const worlds = results.visibleWorlds?.(more) || more;
-          return { worlds, title: state.variationResult?.variation_kind === 'neighbour'
-            ? `${worlds.length} nearby variations`
-            : `${worlds.length} more ${worlds.length === 1 ? 'world' : 'worlds'}` };
+          return { worlds, title: `${worlds.length} nearby variations` };
         }
         const matches = Array.isArray(state.candidateWorlds) ? state.candidateWorlds : [];
         const shown = results.visibleWorlds?.(matches) || matches;

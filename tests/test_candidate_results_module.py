@@ -666,17 +666,18 @@ def test_shortlist_seed_follows_recorded_results_history_and_variation_kind():
     assert result['parent'] == {
         'text': 'Parent world seed: 99',
         'title': 'Nearby variations keep this world seed and use their own recorded settings.'}
-    assert result['legacyMore'] == 'Search seed: 42'
+    # A shortlist without a recorded numeric seed simply shows none.
+    assert result['legacyMore'] == ''
     assert result['emptyVariations'] == 'Search seed: 0'
-    assert result['legacyNoMetadata'] == 'Search seed not recorded for this shortlist.'
-    assert result['invalid'] == ['Search seed not recorded for this shortlist.'] * 8
+    assert result['legacyNoMetadata'] == ''
+    assert result['invalid'] == [''] * 8
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_24_more_start_after_the_last_name_a_progressive_twelve_holds():
     """A progressive search names a match when it first passes, so the final
-    twelve can hold World P; the 24 more used to start at World M and named
-    a second World P."""
+    twelve can hold World P; 24 more whose parent is not among the cards
+    used to start at World M and named a second World P."""
     result = _run("""
       const letters='ABCDEFGHIJKP';
       const twelve=Array.from(letters,(letter,i)=>({seed:100+i,label:`World ${letter}`}));
@@ -685,9 +686,9 @@ def test_the_24_more_start_after_the_last_name_a_progressive_twelve_holds():
       const controller=candidateResults.create({document,state,elements,
         generationSeedValue:()=>101,
         fetch:async()=>({ok:true,json:async()=>({status:'completed',budget:24,pass_count:24,
-            parent_seed:101,search_seed:5,
-            results:Array.from({length:24},(_,i)=>({seed:500+i}))})})});
-      controller.init();controller.search(24,101).then(()=>process.stdout.write(JSON.stringify({
+            parent_seed:999,search_seed:999,variation_kind:'neighbour',
+            results:Array.from({length:24},(_,i)=>({seed:999,choice_id:2147483648+i}))})})});
+      controller.init();controller.search(24,999).then(()=>process.stdout.write(JSON.stringify({
         labels:state.candidateVariations.map(row=>row.label)})));
     """)
     assert result['labels'][:2] == ['World Q', 'World R']
@@ -696,7 +697,7 @@ def test_the_24_more_start_after_the_last_name_a_progressive_twelve_holds():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_the_24_more_are_named_on_from_the_twelve_not_after_the_chosen_card():
+def test_the_24_variations_are_named_after_their_card_and_never_repeat_a_name():
     result = _run("""
       const twelve=Array.from({length:12},(_,i)=>({seed:100+i,label:`World ${String.fromCharCode(65+i)}`}));
       const state={candidateWorlds:twelve,candidateCuration:{},compareSeeds:new Set(),
@@ -706,19 +707,17 @@ def test_the_24_more_are_named_on_from_the_twelve_not_after_the_chosen_card():
         generationSeedValue:()=>101,
         fetch:async(url,options)=>{sent.push([url,JSON.parse(options.body).parent_seed]);
           return {ok:true,json:async()=>({status:'completed',budget:24,pass_count:24,
-            parent_seed:101,search_seed:5,
-            results:Array.from({length:24},(_,i)=>({seed:500+i}))})};}});
+            parent_seed:101,search_seed:101,variation_kind:'neighbour',
+            results:Array.from({length:24},(_,i)=>({seed:101,choice_id:2147483648+i}))})};}});
       controller.init();controller.search(24,101).then(()=>process.stdout.write(JSON.stringify({
         sent,labels:state.candidateVariations.map(row=>row.label),view:state.candidateView,
         status:elements.scanStatusText.textContent,record:state.variationResult})));
     """)
     assert result['sent'] == [['/api/variations', 101]]
     assert result['view'] == 'variations'
-    assert result['labels'][:2] == ['World M', 'World N'] and result['labels'][13] == 'World Z'
-    assert result['labels'][14:16] == ['World 27', 'World 28']
-    assert not any('World B' in label for label in result['labels'])
+    assert result['labels'] == [f'World B·{index}' for index in range(1, 25)]
     assert result['status'] == 'Finding nearby coasts and relief on this world…'
-    assert result['record']['search_seed'] == 5
+    assert result['record']['search_seed'] == 101
 
 
 

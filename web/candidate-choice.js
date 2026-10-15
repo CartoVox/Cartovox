@@ -233,9 +233,7 @@
         if (title) {
           title.textContent = compareOpen ? `Compare ${count}`
             : view === 'variations'
-              ? state.variationResult?.variation_kind === 'neighbour'
-                ? `${more} ${more === 1 ? 'variation' : 'variations'}`
-                : `${more} more ${more === 1 ? 'world' : 'worlds'}`
+              ? `${more} ${more === 1 ? 'variation' : 'variations'}`
               : matches ? `${matches} ${matches === 1 ? 'match' : 'matches'}` : 'Candidates';
         }
         const backButton = node('btn-candidates-back');

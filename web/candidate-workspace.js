@@ -121,7 +121,7 @@
             const depth = { 24: 'Quick', 36: 'Thorough', 72: 'Deep' }[row.searchResult?.budget] || '';
             const brief = String(row.searchResult?.brief?.thesis || '').slice(0, 65);
             const label = [`Search ${row.id}`, row.kind === 'variations'
-              ? `${count || 0} ${row.variationResult?.variation_kind === 'neighbour' ? 'variations' : 'more worlds'}`
+              ? `${count || 0} variations`
               : [depth, `${count || 0} worlds`].filter(Boolean).join(' · '), brief].filter(Boolean).join(' · ');
             return `<option value="${escapeHtml(row.id)}">${escapeHtml(label)}</option>`;
           }).join('') : '<option value="">No searches yet</option>';

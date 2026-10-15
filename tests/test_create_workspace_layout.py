@@ -1551,7 +1551,7 @@ def test_the_24_more_fill_the_same_grid_with_a_way_back_to_the_twelve(browser):
           window.results.render(); }""")
         _frames(page)
         assert page.locator("#seed-grid .candidate-card").count() == 24
-        assert page.locator("#create-candidates-title").inner_text() == "24 more worlds"
+        assert page.locator("#create-candidates-title").inner_text() == "24 variations"
         back = page.locator("#btn-candidates-back")
         assert back.inner_text() == "← Back to the 12"
         # The chosen world is still the one on the way on, though it is not
@@ -1717,15 +1717,15 @@ def test_choose_shows_the_checks_at_the_size_a_quick_build_simulates(browser):
         page.evaluate("""() => {
           const card = window.candidateState.candidateWorlds.find(world => world.seed === 1002);
           card.contract = { score: 100, passed: true, checks: [
-            { scored: true, passed: true, label: 'Major continent variety',
+            { id: 'variety', scored: true, passed: true, label: 'Major continent variety',
               metric: 'major_continent_count', value: 3, target: '≥ 3 and ≤ 7' },
-            { scored: true, passed: true, label: 'No overwhelming landmass',
+            { id: 'landmass', scored: true, passed: true, label: 'No overwhelming landmass',
               metric: 'largest_land_share', value: 48, unit: '%', target: '≤ 82%' }] };
           window.previewReply = body => body.width === 720 ? { contract: { score: 50,
             passed: true, checks: [
-              { scored: true, passed: false, label: 'Major continent variety',
+              { id: 'variety', scored: true, passed: false, label: 'Major continent variety',
                 metric: 'major_continent_count', value: 2, target: '≥ 3 and ≤ 7' },
-              { scored: true, passed: true, label: 'No overwhelming landmass',
+              { id: 'landmass', scored: true, passed: true, label: 'No overwhelming landmass',
                 metric: 'largest_land_share', value: 51, unit: '%', target: '≤ 82%' }] },
             metrics: { island_count: 7, largest_land_share: .51, major_continent_count: 2 },
             stats: { continent_count: 2, land_fraction_pct: 29 } } : {};

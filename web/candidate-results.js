@@ -163,7 +163,7 @@
       }
 
       // Read the recorded stream seed, never the field (which follows a
-      // chosen world) or a candidate's own seed. Old shortlists may lack it.
+      // chosen world) or a candidate's own seed.
       function renderSearchSeed() {
         const note = doc.getElementById?.('candidate-search-seed');
         if (!note) return;
@@ -172,13 +172,9 @@
         const hasShortlist = Boolean(result || currentWorlds().length);
         const parent = result?.variation_kind === 'neighbour';
         const raw = parent ? result.parent_seed : result?.search_seed;
-        const valid = (typeof raw === 'number'
-          || (typeof raw === 'string' && /^-?\d+$/.test(raw.trim())))
-          && Number.isSafeInteger(Number(raw));
-        note.hidden = !hasShortlist;
-        note.textContent = !hasShortlist ? '' : valid
-          ? `${parent ? 'Parent world seed' : 'Search seed'}: ${Number(raw)}`
-          : `${parent ? 'Parent world seed' : 'Search seed'} not recorded for this shortlist.`;
+        const shown = hasShortlist && Number.isSafeInteger(raw);
+        note.hidden = !shown;
+        note.textContent = shown ? `${parent ? 'Parent world seed' : 'Search seed'}: ${raw}` : '';
         note.title = parent
           ? 'Nearby variations keep this world seed and use their own recorded settings.'
           : 'The seed used to find this shortlist. Repeating it also needs the same world settings, search depth and taste preferences.';
@@ -351,11 +347,10 @@
               const seed = candidateKey(row);
               if (!names.has(seed)) names.set(seed, baseSeed === null
                 ? (names.size < 26 ? matchName(names.size) : `World ${names.size + 1}`)
-                : (data.variation_kind === 'neighbour' ? variationName(names.size) : moreName(names.size)));
+                : variationName(names.size));
               return Object.assign({}, row, { label: names.get(seed) });
             });
-          } else rows = nameResults(rows, baseSeed === null ? matchName
-            : data.variation_kind === 'neighbour' ? variationName : moreName);
+          } else rows = nameResults(rows, baseSeed === null ? matchName : variationName);
           if (baseSeed === null) {
             // Which seed field the search started from, beside the seed it
             // was searched with (search_seed): the next search reads both.
