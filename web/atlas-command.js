@@ -71,6 +71,8 @@
     ['btn-map-timeline', 'Time strip', 'h'],
     ['btn-map-hd', 'HD region', 'd'],
     ['btn-map-grid', 'Map grid', 'g'],
+    // R is the Regional lens; U was the free letter nearest at hand.
+    ['btn-map-rivers', 'Rivers shown or hidden', 'u', 'hide rivers show rivers streams'],
     ['btn-planet-advisor', 'Planet Advisor', 'a'],
     ['btn-zoom-in', 'Zoom in', '='],
     ['btn-zoom-out', 'Zoom out', '-'],

@@ -521,6 +521,10 @@
           }
           group.appendChild(row);
           viewPanel.appendChild(group);
+          // Save this view sits under the aids (the grid, the rivers) and
+          // above the Borders and places fold, in reach with the fold shut.
+          const save = node('btn-view-save-picture');
+          if (save) viewPanel.appendChild(save);
           // Borders and places fold up at the bottom of the menu.
           const political = node('map-political-layers');
           if (political) viewPanel.appendChild(political);

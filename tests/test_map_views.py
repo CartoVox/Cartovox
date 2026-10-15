@@ -74,3 +74,18 @@ def test_unreadable_or_linked_views_are_never_replaced(tmp_path, view):
     assert get_map_views('', str(tmp_path), {}, {}).status == 400
     assert post_map_views('', str(tmp_path), {'revision': 0, 'action': 'create', 'view': view}, {}).status == 400
     assert target.read_text() == 'untouched'
+
+
+def test_a_view_keeps_its_rivers_choice_and_an_older_view_still_opens(tmp_path, view):
+    """Rivers shown or hidden arrived after the first saved views."""
+    root = str(tmp_path)
+    hidden = copy.deepcopy(view)
+    hidden['presentation']['rivers'] = False
+    first = map_views.change(root, {'action': 'create', 'revision': 0, 'view': hidden})
+    assert first['views'][0]['presentation']['rivers'] is False
+    older = map_views.change(root, {'action': 'create', 'revision': 1, 'view': view})
+    assert 'rivers' not in older['views'][1]['presentation']
+    wrong = copy.deepcopy(view)
+    wrong['presentation']['rivers'] = 'off'
+    refused = post_map_views('', root, {'action': 'create', 'revision': 2, 'view': wrong}, {})
+    assert refused.status == 400 and map_views.read(root) == older

@@ -2355,6 +2355,11 @@ body.cmdk-open .ui-tip { display: none; }
   --icn-grid: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z'/><path d='M12 3v18M4.2 7.5L19.8 16.5M19.8 7.5L4.2 16.5'/></svg>");
 }
 #app #btn-map-grid { --icn: var(--icn-grid); }
+/* --- rivers shown or hidden: a river and the tributary that joins it ----- */
+#app {
+  --icn-rivers: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M4 3c2.5 2.5.5 5.5 3.5 7.5s6.5.5 7.5 4-1 4.5 1 6.5'/><path d='M20 4c-1.5 2.5-4 2.5-5 6.5'/></svg>");
+}
+#app #btn-map-rivers { --icn: var(--icn-rivers); }
 #app .map-grid-overlay { position: absolute; z-index: 2; pointer-events: none; overflow: visible; }
 #app .map-grid-overlay path, #app .map-grid-overlay polygon {
   fill: none; stroke: rgba(244, 236, 216, .42); stroke-width: 1; vector-effect: non-scaling-stroke;

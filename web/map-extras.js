@@ -145,6 +145,50 @@
     return { lines: lines.trim(), major: `${meridian(0)} ${parallel(0)}`.trim() };
   }
 
+  /* The grid the screen shows, as lines in plate units (1000 × 500), for a
+     picture that is saved rather than shown (map-view-picture.js). The
+     screen tiles an SVG pattern; a saved picture has no pattern to tile, so
+     each tile is laid down here: the same squares from the same corner, the
+     same three hexes per tile. `clip` is the world's outline the hexes stay
+     inside on an oval sheet, as on screen. */
+  function gridLines(mode, sizeValue, radiusKm, projection) {
+    if (mode !== 'square' && mode !== 'hex') return null;
+    if (mode === 'square') {
+      const graticule = projectedGraticule(sizeValue, projection);
+      if (graticule.lines) return { lines: graticule.lines, major: graticule.major, clip: null };
+    }
+    const pattern = gridPatternMarkup(mode, sizeValue, radiusKm);
+    const { width: w, height: h } = pattern;
+    const across = Math.ceil(1000 / w) + 1;
+    const down = Math.ceil(500 / h) + 1;
+    const parts = [];
+    if (mode === 'square') {
+      // The right and bottom edges are the left and top again (the seam,
+      // the pole): drawn once, at the left and top.
+      for (let k = 0; k * w < 1000 - 1e-6; k += 1) parts.push(`M ${(k * w).toFixed(3)} 0 V 500`);
+      for (let k = 0; k * h < 500 - 1e-6; k += 1) parts.push(`M 0 ${(k * h).toFixed(3)} H 1000`);
+      return { lines: parts.join(' '), major: 'M 0 250 H 1000 M 500 0 V 500', clip: null };
+    }
+    const r = w / Math.sqrt(3);
+    const hex = (cx, cy) => {
+      const points = [];
+      for (let k = 0; k < 6; k += 1) {
+        const angle = Math.PI / 6 + k * Math.PI / 3;
+        points.push(`${(cx + r * Math.cos(angle)).toFixed(3)} ${(cy + r * Math.sin(angle)).toFixed(3)}`);
+      }
+      return `M ${points.join(' L ')} Z`;
+    };
+    for (let row = 0; row < down; row += 1) {
+      for (let column = 0; column < across; column += 1) {
+        const x = column * w;
+        const y = row * h;
+        parts.push(hex(x + w / 2, y + r), hex(x, y + r * 2.5), hex(x + w, y + r * 2.5));
+      }
+    }
+    const outline = projectedOutline(projection);
+    return { lines: parts.join(' '), major: '', clip: outline ? [].concat(outline) : null };
+  }
+
   /* The world's outline on the active projection, for clipping a hex grid
      to an oval sheet; '' where the sheet is its own outline. The double disk
      is two outlines, returned as a list. */
@@ -1309,6 +1353,18 @@
     }
 
     function captureGrid() { return {mode: grid.mode, size: {...grid.size}}; }
+    /* The grid as it is on screen now, for Save this view: null when it is
+       off or cannot lie true on this sheet, so a saved picture never carries
+       a grid the author does not see. */
+    function gridDrawing() {
+      if (grid.mode === 'off' || !gridFitsView()) return null;
+      const projection = typeof globalThis !== 'undefined' ? globalThis.AtlasMapProjection : null;
+      const size = grid.size[grid.mode];
+      const lines = gridLines(grid.mode, size, planetRadiusKm(), projection);
+      if (!lines) return null;
+      const label = GRID_SIZES[grid.mode].find(row => row[0] === size)?.[1] || size;
+      return { ...lines, mode: grid.mode, size, label: grid.mode === 'hex' ? `${label} hexes` : `${label} grid` };
+    }
     function transientView() { return time.on ? 'Time strip' : split.on ? 'Compare' : hd.on || hd.arming || (hd.card && !hd.card.hidden) ? 'HD region' : ''; }
     function showMainMap() {
       if (split.on) setSplit(false);
@@ -1399,6 +1455,12 @@
         ?.addEventListener('click', toggleHd);
       hudButton('btn-map-grid', 'Grid', 'Square graticule, hex grid in kilometres, or none')
         ?.addEventListener('click', cycleGrid);
+      // Rivers are part of the world's look (presentation.json), so the
+      // switch is the map catalogue's: it saves the choice and redraws.
+      // The button only stands with the other aids; map-catalog.js listens.
+      const rivers = hudButton('btn-map-rivers', 'Rivers',
+        'Show or hide the rivers on every map of this world. Lakes and the sea stay; the rivers stay in the world.');
+      rivers?.setAttribute('aria-pressed', 'true');
       doc.addEventListener('keydown', onHdKey, true);
       doc.addEventListener('cartovox:map-turned', onMapTurned);
       doc.addEventListener('cartovox:projection-changed', onMapTurned);
@@ -1434,13 +1496,13 @@
     return Object.freeze({
       init, dispose, setMinimap, setSplit, setTimeline, setHd, buildHd, setGrid, cycleGrid, gridPatternMarkup,
       syncMinimap, plateBox, lonLatToPlate, plateFractionToLonLat, visibleBounds,
-      captureGrid, applyGrid,
+      captureGrid, applyGrid, gridDrawing,
       transientView, showMainMap,
     });
   }
 
   const api = { create: createApi, plateBox, lonLatToPlate, plateFractionToLonLat, gridPatternMarkup,
-    projectedGraticule, projectedOutline };
+    projectedGraticule, projectedOutline, gridLines };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = createApi(document, window);
     api.instance = instance;

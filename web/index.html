@@ -4116,25 +4116,45 @@
                           <div class="export-menu-column">
                             <section class="export-group" role="group" aria-labelledby="export-group-pictures">
                               <h3 class="export-group-title" id="export-group-pictures" role="presentation">Pictures</h3>
+                              <a href="#" id="btn-dl-this-view" class="export-item is-featured" role="menuitem"
+                                 aria-label="Save this view"
+                                 data-tip="The map as you see it: its projection and turn, its look and filters, the grid and the borders and places when they are on. Measuring lines and edits in progress are left out.">
+                                <span class="export-item-text">
+                                  <span class="export-item-title">Save this view</span>
+                                  <span class="export-item-note" id="export-this-view-note"></span>
+                                </span>
+                                <span class="export-badge">PNG</span>
+                              </a>
                               <div class="export-item export-chooser" role="none">
                                 <span class="export-item-text">
-                                  <span class="export-item-title">Current map as a picture</span>
+                                  <span class="export-item-title">Current map in a projection</span>
                                 </span>
                                 <span class="export-badge">PNG</span>
                                 <span class="export-chips" role="none">
+                                  <a href="#" id="btn-dl-stretched" class="export-chip" role="menuitem"
+                                     data-projection="equirectangular"
+                                     aria-label="Current map as a Stretched PNG (the simulation’s own sheet)">Stretched</a>
                                   <a href="#" id="btn-dl-equal-earth" class="export-chip" role="menuitem"
+                                     data-projection="equal-earth"
                                      aria-label="Current map as an Equal Earth PNG (equal-area)">Equal Earth</a>
                                   <a href="#" id="btn-dl-robinson" class="export-chip" role="menuitem"
+                                     data-projection="robinson"
                                      aria-label="Current map as a Robinson PNG (compromise)">Robinson</a>
                                   <a href="#" id="btn-dl-mollweide" class="export-chip" role="menuitem"
+                                     data-projection="mollweide"
                                      aria-label="Current map as a Mollweide PNG (equal-area)">Mollweide</a>
                                   <a href="#" id="btn-dl-mercator" class="export-chip" role="menuitem"
-                                     aria-label="Current map as a Mercator PNG">Mercator</a>
+                                     data-projection="web-mercator"
+                                     aria-label="Current map as a Web Mercator PNG, a square sheet to 85 degrees"
+                                     data-tip="The square sheet web maps use, to 85°. The Mercator on screen is a 3:2 sheet to 76°; Save this view saves that one.">Web Mercator (square)</a>
                                   <a href="#" id="btn-dl-gott" class="export-chip" role="menuitem"
+                                     data-projection="gott"
                                      aria-label="Current map as a Gott double disk PNG (two hemispheres)">Gott disks</a>
                                   <a href="#" id="btn-dl-cahill" class="export-chip" role="menuitem"
+                                     data-projection="cahill"
                                      aria-label="Current map as a Cahill butterfly PNG (sea charts)">Cahill</a>
                                   <a href="#" id="btn-dl-waterman" class="export-chip" role="menuitem"
+                                     data-projection="waterman"
                                      aria-label="Current map as a Waterman butterfly PNG (sea charts)">Waterman</a>
                                   <button type="button" id="btn-dl-greyscale" class="export-chip export-toggle"
                                           role="menuitemcheckbox" aria-checked="false">Greyscale</button>
@@ -4346,6 +4366,15 @@
                         role="status" aria-live="polite"></span>
                   <button type="button" id="map-refine-region" class="text-btn" hidden
                           title="Choose an HD region to generate finer terrain and solve its water and climate. The saved world stays unchanged.">Add terrain detail</button>
+                  <!-- Save this view (map-view-picture.js): the map as it is
+                       set up here, saved as one picture. The shell moves it
+                       below the map aids. -->
+                  <button type="button" id="btn-view-save-picture" class="map-view-save"
+                          aria-label="Save this view"
+                          title="The map as you see it: its projection and turn, its look and filters, the grid and the borders and places when they are on. Measuring lines and edits in progress are left out.">
+                    <span class="map-view-save-title">Save this view</span>
+                    <span class="map-view-save-note" id="map-view-save-note"></span>
+                  </button>
                   <!-- Realm borders, division levels and settlements over this sheet (map-political-layers.js). -->
                   <div id="map-political-layers" class="map-political-layers"></div>
                 </div>
@@ -8106,6 +8135,7 @@
   <script src="make-guides.js" defer></script>
   <script src="app-make-guides.js" defer></script>
   <script src="map-catalog.js" defer></script>
+  <script src="map-view-picture.js" defer></script>
   <script src="map-exports.js" defer></script>
   <script src="advanced-settings.js" defer></script>
   <script src="advanced-preview.js" defer></script>

@@ -28,6 +28,8 @@ def _run(script):
           removeEventListener(name,handler){{listeners.get(name)?.delete(handler);}},
           click(){{this.clicked=true;}}}};}}
       const ids=['btn-export-dropdown','export-dropdown-menu','btn-dl-mercator',
+        'btn-dl-stretched','btn-dl-this-view','btn-view-save-picture','export-this-view-note',
+        'map-view-save-note',
         'btn-dl-equal-earth','btn-dl-mollweide','btn-dl-robinson','btn-dl-gott',
         'btn-dl-tectonics','btn-dl-orbit','btn-dl-health','btn-dl-svg',
         'btn-download-map-provenance','hexcrawl-modal','hexcrawl-size','hexcrawl-region',
@@ -208,6 +210,88 @@ def test_named_projection_exports_keep_the_selected_supported_map():
         ["open", "/api/worlds/world-a/export/projection?projection=robinson&source=relief", "_blank"],
         ["open", "/api/worlds/world-a/export/projection?projection=gott&source=relief", "_blank"],
     ]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_stretched_sheet_is_offered_and_the_projection_on_screen_is_marked():
+    """A tester in the Stretched projection found every projection to save
+    in "and not the current projection"."""
+    result = _run("""
+      const chips=['equirectangular','equal-earth','web-mercator'].map(projection=>{
+        const chip=control('chip-'+projection);chip.dataset.projection=projection;
+        chip.classList.toggle=(name,on)=>on?chip.classes.add(name):chip.classes.delete(name);
+        chip.removeAttribute=name=>chip.attributes.delete(name);return chip;});
+      document.querySelectorAll=selector=>selector.includes('[data-projection]')?chips:[];
+      state.mapPresentation={projection:'equirectangular'};
+      const controller=exportsModule.create(base);controller.init();
+      [...nodes.get('btn-dl-stretched').listeners.get('click')][0]({preventDefault(){}});
+      controller.markCurrentProjection();
+      const marked=chips.map(chip=>[chip.dataset.projection,chip.attributes.get('aria-current')||null,
+        chip.classes.has('is-current')]);
+      state.mapPresentation={projection:'mercator'};controller.markCurrentProjection();
+      const mercator=chips.filter(chip=>chip.attributes.get('aria-current')).length;
+      process.stdout.write(JSON.stringify({opened:calls.filter(row=>row[0]==='open'),marked,mercator}));
+    """)
+    assert result["opened"] == [[
+        "open", "/api/worlds/world-a/export/projection?projection=equirectangular&source=relief", "_blank"]]
+    assert result["marked"] == [["equirectangular", "true", True],
+                                ["equal-earth", None, False], ["web-mercator", None, False]]
+    # The Mercator on screen is the 3:2 sheet; the square export is not it.
+    assert result["mercator"] == 0
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_save_this_view_says_what_it_holds_and_saves_from_either_place():
+    result = _run("""
+      const described={parts:['Biomes','Stretched','10° grid'],label:'Save this view · Biomes · Stretched · 10° grid'};
+      const saved=[];
+      const viewPicture={describe:()=>described,save:async()=>{saved.push('save');
+        return {name:'Runwaldestad - Biomes - Stretched.png'};}};
+      const viewMenu=control('map-view-menu');viewMenu.open=true;nodes.set('map-view-menu',viewMenu);
+      const controller=exportsModule.create({...base,viewPicture});controller.init();
+      controller.offerThisView();
+      const labels=['btn-dl-this-view','btn-view-save-picture'].map(id=>nodes.get(id).attributes.get('aria-label'));
+      const notes=['export-this-view-note','map-view-save-note'].map(id=>nodes.get(id).textContent);
+      await [...nodes.get('btn-dl-this-view').listeners.get('click')][0]({preventDefault(){}});
+      await [...nodes.get('btn-view-save-picture').listeners.get('click')][0]({preventDefault(){}});
+      const empty=exportsModule.create({...base,viewPicture:{describe:()=>null}});
+      empty.saveThisView({preventDefault(){}});
+      process.stdout.write(JSON.stringify({labels,notes,saved,menuOpen:viewMenu.open,
+        announced:calls.filter(row=>row[0]==='announce').map(row=>[row[1],row[2]])}));
+    """)
+    assert result["labels"] == ["Save this view · Biomes · Stretched · 10° grid"] * 2
+    assert result["notes"] == ["Biomes · Stretched · 10° grid"] * 2
+    assert result["saved"] == ["save", "save"]
+    assert result["menuOpen"] is False
+    assert result["announced"] == [
+        ["completed", "Saved Runwaldestad - Biomes - Stretched.png"],
+        ["completed", "Saved Runwaldestad - Biomes - Stretched.png"],
+        ["unavailable", "There is no map on screen to save"]]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_vector_map_starts_from_the_views_rivers_and_grid():
+    result = _run("""
+      const boxes={rivers:{checked:true},graticule:{checked:true}};
+      document.querySelector=selector=>{const match=/value="([^"]+)"/.exec(selector);
+        return match?boxes[match[1]]||null:null;};
+      nodes.set('vector-map-modal',control('vector-map-modal'));
+      let grid=null;
+      const controller=exportsModule.create({...base,extras:()=>({gridDrawing:()=>grid})});
+      state.mapPresentation={rivers:false};
+      controller.showVectorSetup();
+      const first={...Object.fromEntries(Object.entries(boxes).map(([k,v])=>[k,v.checked]))};
+      // The author's own tick stands while the view is unchanged.
+      boxes.rivers.checked=true;controller.showVectorSetup();
+      const kept=boxes.rivers.checked;
+      grid={lines:'M 0 0',label:'10° grid'};state.mapPresentation={rivers:true};
+      controller.showVectorSetup();
+      process.stdout.write(JSON.stringify({first,kept,after:{rivers:boxes.rivers.checked,
+        graticule:boxes.graticule.checked}}));
+    """)
+    assert result["first"] == {"rivers": False, "graticule": False}
+    assert result["kept"] is True
+    assert result["after"] == {"rivers": True, "graticule": True}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

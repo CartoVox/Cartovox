@@ -262,6 +262,9 @@
           'change', handleProjectionChange);
         node('map-style-select')?.addEventListener?.('change', handleMapStyleChange);
         node('map-shallows-select')?.addEventListener?.('change', handleShallowsChange);
+        // The Rivers aid is made by map-extras.js and moved into the View
+        // menu by the dock, so it is heard wherever it ends up.
+        doc.addEventListener?.('click', handleRiversClick);
         elements.layerScrollPrev?.addEventListener?.('click', handlePrevious);
         elements.layerScrollNext?.addEventListener?.('click', handleNext);
         // A legend that opens under the Maps list moves the list's floor;
@@ -295,6 +298,7 @@
         elements.mapProjectionSelect?.removeEventListener?.('change', handleProjectionChange);
         node('map-style-select')?.removeEventListener?.('change', handleMapStyleChange);
         node('map-shallows-select')?.removeEventListener?.('change', handleShallowsChange);
+        doc.removeEventListener?.('click', handleRiversClick);
         win.removeEventListener?.('atlas:map-readout-resized', revealActiveLayerButton);
         elements.layerBar?.removeEventListener?.('click', handleLayerClick);
         node('map-key-toggle')?.removeEventListener?.('click', handleKeyViewClick);
@@ -1407,6 +1411,7 @@
           shallowsSelect.disabled = disabled || Boolean(active?.tints);
           shallowsSelect.value = presentation?.shallows || 'glow';
         }
+        syncRiversControl();
         const swatches = node('map-style-swatches');
         if (swatches) swatches.innerHTML = (active?.swatches || [])
           .filter(color => /^#[0-9a-f]{6}$/i.test(color))
@@ -1432,7 +1437,9 @@
             const detail = panel.querySelector?.('small');
             if (title) title.textContent = updates.projection
               ? 'Redrawing the map in the new projection'
-              : 'Repainting the map in the new look';
+              : 'rivers' in updates
+                ? (updates.rivers ? 'Drawing the rivers back in' : 'Redrawing the map without its rivers')
+                : 'Repainting the map in the new look';
             // True since the pictures are kept (world/render_cache.py and
             // the viewer's held images): it used to promise this and redraw
             // every map on every visit.
@@ -1441,7 +1448,7 @@
           panel.classList?.toggle('hidden', !busy);
         }
         node('map-viewport')?.setAttribute?.('aria-busy', String(Boolean(busy)));
-        for (const id of ['map-projection-select', 'map-style-select', 'map-shallows-select']) {
+        for (const id of ['map-projection-select', 'map-style-select', 'map-shallows-select', 'btn-map-rivers']) {
           node(id)?.setAttribute?.('aria-busy', String(Boolean(busy)));
         }
       }
@@ -1489,6 +1496,7 @@
               body: JSON.stringify(updates) });
           if (!response.ok) throw new Error(`presentation request failed (${response.status})`);
           if (state.activeWorldId !== worldId || !initialized) return false;
+          if ('rivers' in updates) followRivers(worldId, updates.rivers);
           const loaded = await loadMapCatalog();
           if (!loaded) throw new Error('Appearance saved, but maps could not be refreshed. Reopen the world to retry.');
           if (layer && state.activeWorldId === worldId) selectMapView(layer);
@@ -1526,6 +1534,7 @@
           if (shallowsSelect) {
             shallowsSelect.disabled = !state.mapPresentation || !state.activeWorldId || Boolean(look?.tints);
           }
+          syncRiversControl();
           const note = node('map-style-note');
           if (note?.textContent === 'Saving map appearance…') syncProjectionControl();
         }
@@ -1554,6 +1563,46 @@
 
       function handleShallowsChange(event) {
         changeShallows(event.target?.value);
+      }
+
+      /* Rivers drawn or left off, saved with the world like the shallows. A
+         tester: "the rivers sort of ruin my maps most of the times". Only
+         the drawing changes; nothing is rebuilt. */
+      function riversShown() {
+        return state.mapPresentation?.rivers !== false;
+      }
+
+      function syncRiversControl() {
+        const button = node('btn-map-rivers');
+        if (!button) return;
+        // Pressed while the rivers are drawn, as Grid is pressed while the
+        // grid is. The tooltip stays one sentence (map-extras.js) so the
+        // shortcut the command palette adds to it is not written over.
+        button.setAttribute?.('aria-pressed', String(riversShown()));
+        button.disabled = presentationSaving || !state.mapPresentation || !state.activeWorldId;
+      }
+
+      function changeRivers(shown) {
+        return changePresentation({ rivers: Boolean(shown) });
+      }
+
+      function handleRiversClick(event) {
+        const button = event?.target?.closest?.('#btn-map-rivers');
+        if (!button || button.disabled) return;
+        changeRivers(!riversShown());
+      }
+
+      /* A data map keeps its own Rivers box. When the world's rivers are
+         switched, every data map of the world follows; the box can still
+         bring them back on one map. */
+      function followRivers(worldId, shown) {
+        const prefix = `${worldId}:`;
+        for (const [key, filter] of Object.entries(state.dynamicMapFilters || {})) {
+          if (key.startsWith(prefix) && filter?.overlays
+              && Object.prototype.hasOwnProperty.call(filter.overlays, 'rivers')) {
+            filter.overlays.rivers = Boolean(shown);
+          }
+        }
       }
 
       async function loadMapCatalog() {
@@ -1690,7 +1739,8 @@
 
       const controller = Object.freeze({
         forgetView,
-        changeProjection, changeMapStyle, changeShallows, syncProjectionControl,
+        changeProjection, changeMapStyle, changeShallows, changeRivers, riversShown,
+        syncProjectionControl,
         init,
         dispose,
         setMapActionLink,

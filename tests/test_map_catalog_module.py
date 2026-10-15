@@ -613,6 +613,57 @@ def test_palette_save_keeps_filters_refreshes_controls_and_cleans_up_listeners()
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_rivers_aid_saves_the_choice_and_every_data_map_follows():
+    """A tester: "Can we get a button to toggle rivers on and off please?"
+    The aid is made by map-extras.js; the catalogue hears its clicks."""
+    result = _run("""
+      const rivers=control('btn-map-rivers');nodes['btn-map-rivers']=rivers;
+      const clicks=[];
+      document.addEventListener=(name,handler)=>{if(name==='click')clicks.push(handler);};
+      document.removeEventListener=(name,handler)=>{const at=clicks.indexOf(handler);if(at>=0)clicks.splice(at,1);};
+      const biomes={selected:new Set(['forest']),overlays:{rivers:true,lakes:true}};
+      const koppen={selected:new Set(),overlays:{lakes:true}};
+      const otherWorld={selected:new Set(),overlays:{rivers:true}};
+      const options=[{id:'natural',label:'Natural',swatches:[]}];
+      const state={...baseState,mapPresentation:{projection:'robinson',map_style:'natural',
+          shallows:'glow',rivers:true,style_options:options},
+        dynamicMapFilters:{'world-a:biomes':biomes,'world-a:koppen':koppen,'world-b:biomes':otherWorld}};
+      const sent=[];
+      const controller=mapCatalog.create({document,window:windowTarget,state,elements,
+        URL,origin:'http://localhost',requestAnimationFrame:()=>{},
+        mapWorkspace:{catalogueSelection:()=>({views:[{id:'relief',group:'terrain',
+          title:'Relief',url:'/relief.png',available:true}],
+          groups:[{id:'terrain',title:'Terrain'}],selected:null}),catalogueEntries:()=>[]},
+        fetch:async(url,config)=>{
+          if(config.method==='PATCH'){sent.push(JSON.parse(config.body));return {ok:true};}
+          return {ok:true,text:async()=>JSON.stringify({presentation:{projection:'robinson',
+            map_style:'natural',shallows:'glow',rivers:sent.at(-1)?.rivers ?? true,
+            appearance_revision:'2-natural-glow-norivers',style_options:options}})};
+        }});
+      controller.init();controller.syncProjectionControl();
+      const before=rivers.attrs.get('aria-pressed');
+      clicks[0]({target:{closest:selector=>selector==='#btn-map-rivers'?rivers:null}});
+      setTimeout(()=>{
+        const after=rivers.attrs.get('aria-pressed');
+        const disabled=rivers.disabled;
+        const shown=controller.riversShown();
+        controller.dispose();
+        process.stdout.write(JSON.stringify({before,after,sent,disabled,listeners:clicks.length,
+          biomes:biomes.overlays,koppen:koppen.overlays,otherWorld:otherWorld.overlays,shown}));
+      },60);
+    """)
+    assert result["before"] == "true" and result["after"] == "false"
+    assert result["sent"] == [{"rivers": False}]
+    assert result["disabled"] is False and result["shown"] is False
+    # Every data map of this world follows; a map without the box and a
+    # different world are left alone. Lakes are not rivers.
+    assert result["biomes"] == {"rivers": False, "lakes": True}
+    assert result["koppen"] == {"lakes": True}
+    assert result["otherWorld"] == {"rivers": True}
+    assert result["listeners"] == 0
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_failed_palette_save_restores_selection_and_reports_recoverable_error():
     result = _run("""
       nodes['map-style-select']=control('palette');nodes['map-style-note']=control('note');

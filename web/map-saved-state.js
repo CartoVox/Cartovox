@@ -19,8 +19,11 @@
       const filter = catalog.dynamicMapFilter(layer);
       return {
         layer: layer.id, layer_title: layer.title, camera,
-        presentation: Object.fromEntries(['projection', 'map_style', 'shallows'].map(key =>
-          [key, state.mapPresentation?.[key] || ({projection: 'equirectangular', map_style: 'natural', shallows: 'glow'})[key]])),
+        presentation: {
+          ...Object.fromEntries(['projection', 'map_style', 'shallows'].map(key =>
+            [key, state.mapPresentation?.[key] || ({projection: 'equirectangular', map_style: 'natural', shallows: 'glow'})[key]])),
+          rivers: state.mapPresentation?.rivers !== false,
+        },
         turn: projection.centreLongitude(),
         filters: filter ? {selected: [...filter.selected], overlays: {...filter.overlays},
           variant: filter.variant, parameters: {...filter.parameters}} : null,

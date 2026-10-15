@@ -60,6 +60,18 @@ def test_snapshot_copies_filters_and_restores_existing_owners():
     ''')
 
 
+def test_snapshot_keeps_the_rivers_shown_or_hidden_and_restores_them():
+    run('''
+      state.mapPresentation.rivers=false;
+      const saved = controller.capture();
+      assert.equal(saved.presentation.rivers,false);
+      state.mapPresentation.rivers=true;
+      await controller.restore(saved,()=>true);
+      assert.deepEqual(calls.find(row=>row[0]==='presentation')[1],{rivers:false});
+      assert.equal(state.mapPresentation.rivers,false);
+    ''')
+
+
 def test_snapshot_uses_the_visible_maps_landmark_choices():
     run('''
       captureLandmarks=()=>({enabled:true,categories:['realm_borders','provinces','settlements'],realm:''});

@@ -234,6 +234,12 @@
         listen(node('btn-vector-map-export'), 'click', startVectorDownload);
         listen(node('btn-vector-map-close'), 'click', closeVectorSetup);
         listen(node('btn-vector-map-cancel'), 'click', closeVectorSetup);
+        listen(node('btn-dl-this-view'), 'click', saveThisView);
+        listen(node('btn-view-save-picture'), 'click', saveThisView);
+        // The View menu says what Save this view holds each time it opens.
+        listen(doc, 'toggle', onMenuToggle, true);
+        listen(node('btn-dl-stretched'), 'click', event =>
+          exportProjection(event, 'equirectangular'));
         listen(node('btn-dl-mercator'), 'click', exportMercator);
         listen(node('btn-dl-equal-earth'), 'click', event =>
           exportProjection(event, 'equal-earth'));
@@ -338,7 +344,11 @@
         const button = node('btn-export-dropdown');
         if (!menu?.classList) return;
         const opening = menu.classList.contains('hidden');
-        if (opening) offerViewSvg();
+        if (opening) {
+          offerViewSvg();
+          offerThisView();
+          markCurrentProjection();
+        }
         menu.classList[opening ? 'remove' : 'add']('hidden');
         button?.setAttribute?.('aria-expanded', String(opening));
         // A click from the keyboard (Enter or Space on the button) has no
@@ -504,6 +514,9 @@
         return { selected, choices };
       }
 
+      /* The Web Mercator square, to 85°: the sheet web maps and tiles use.
+         The Mercator on screen is a 3:2 sheet cut at 76°; Save this view
+         saves that one. */
       function exportMercator(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
@@ -524,9 +537,77 @@
           '_blank'));
       }
 
+      /* Save this view: the open map as it is on screen, grid and borders
+         included when they are on (map-view-picture.js draws it). */
+      function viewPicture() {
+        return context.viewPicture || null;
+      }
+
+      function saveThisView(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(
+          'Save this view needs a saved world',
+          'Open or generate a committed world before saving its map.');
+        if (!worldId) return null;
+        const picture = viewPicture();
+        if (!picture?.describe?.()) {
+          announce(
+            'unavailable', 'There is no map on screen to save',
+            'Choose one of this world’s maps, then save the view.');
+          return null;
+        }
+        closeMenu();
+        const viewMenu = node('map-view-menu');
+        if (viewMenu?.open) viewMenu.open = false;
+        return exportWork('this view', async () => {
+          try {
+            const saved = await picture.save();
+            announce('completed', `Saved ${saved.name}`,
+              'It is in your Downloads folder, or wherever your system saves downloads.');
+            return saved;
+          } catch (error) {
+            announce('failed', 'Could not save this view', error?.message || String(error),
+              'Try again; if it keeps failing, report it from Help.');
+            return null;
+          }
+        });
+      }
+
+      /* The two ways to Save this view say what it will hold: the map, its
+         projection, its turn, the grid, the rivers left off, the borders. */
+      function offerThisView() {
+        const described = viewPicture()?.describe?.() || null;
+        for (const [id, noteId] of [['btn-dl-this-view', 'export-this-view-note'],
+          ['btn-view-save-picture', 'map-view-save-note']]) {
+          const control = node(id);
+          if (!control) continue;
+          const note = node(noteId);
+          if (note) note.textContent = described ? described.parts.join(' · ') : 'Open a map to save it';
+          control.setAttribute('aria-label', described ? described.label : 'Save this view');
+          control.setAttribute('aria-disabled', String(!described));
+        }
+        return described;
+      }
+
+      function onMenuToggle(event) {
+        if (event?.target?.id === 'map-view-menu' && event.target.open) offerThisView();
+      }
+
+      /* The projection on screen, marked among the pictures' projections. */
+      function markCurrentProjection() {
+        const current = state.mapPresentation?.projection || '';
+        for (const chip of doc.querySelectorAll?.('#export-dropdown-menu [data-projection]') || []) {
+          const on = Boolean(current) && chip.dataset?.projection === current;
+          chip.classList?.toggle?.('is-current', on);
+          if (on) chip.setAttribute('aria-current', 'true');
+          else chip.removeAttribute?.('aria-current');
+        }
+      }
+
       function exportProjection(event, projection) {
         event?.preventDefault?.();
         const labels = {
+          equirectangular:'Stretched',
           'equal-earth':'Equal Earth', mollweide:'Mollweide', robinson:'Robinson',
           gott:'Gott double disk', cahill:'Cahill butterfly', waterman:'Waterman butterfly',
         };
@@ -866,6 +947,7 @@
         modal.dataset.worldId = worldId;
         modal.classList.remove('hidden');
         closeMenu();
+        followViewInVectorSetup();
         const choices = renderVectorSetup();
         node('vector-map-format')?.focus?.();
         return choices;
@@ -873,6 +955,23 @@
 
       function closeVectorSetup() {
         node('vector-map-modal')?.classList?.add('hidden');
+      }
+
+      /* The vector map starts from the view: its rivers ticked only while
+         the map shows them, its graticule only while the Grid is on. Asked
+         again only when the view changes, so the author's own ticks stand. */
+      let vectorDefaultsFor = '';
+      function followViewInVectorSetup() {
+        const rivers = state.mapPresentation?.rivers !== false;
+        const grid = Boolean(context.extras?.()?.gridDrawing?.());
+        const signature = `${state.activeWorldId || ''}|${rivers}|${grid}`;
+        if (signature === vectorDefaultsFor) return;
+        vectorDefaultsFor = signature;
+        const box = value => doc.querySelector?.(`input[name="vector-map-layer"][value="${value}"]`);
+        const riversBox = box('rivers');
+        if (riversBox) riversBox.checked = rivers;
+        const graticuleBox = box('graticule');
+        if (graticuleBox) graticuleBox.checked = grid;
       }
 
       function startVectorDownload(event) {
@@ -1740,6 +1839,9 @@
         closeMenu,
         exportMercator,
         exportProjection,
+        saveThisView,
+        offerThisView,
+        markCurrentProjection,
         toggleGreyscale,
         exportViewSvg,
         exportHeightmap,
