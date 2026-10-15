@@ -14,7 +14,9 @@ from .name_continuity import FEATURE_LISTS, ID_PATTERNS, REACH_KM, _km
 from .rebuild_continuity import _number, _position
 
 BUCKETS = tuple(row[0] for row in FEATURE_LISTS)
-MAX_INPUT_BYTES = 8 * 1024 * 1024
+# The summary carries the world's whole lore: 11-15 MB on worlds of every
+# default size. The bound only turns away a file no build wrote.
+MAX_INPUT_BYTES = 256 * 1024 * 1024
 MAX_SUBJECTS = 4096
 MAX_PAIR_CHECKS = 1_000_000
 

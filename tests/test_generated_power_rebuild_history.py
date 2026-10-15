@@ -213,3 +213,18 @@ def test_site_rounding_across_date_line_preserves_complete_inventory(source, mon
     save_powers(folder / 'before', [('Former Label', .123456, -180)])
     evidence = powers.compare(folder / 'before', folder / 'world'); powers.validate(evidence)
     assert evidence['status'] == 'recorded' and evidence['unpaired'] == []
+
+
+def test_a_default_size_world_summary_keeps_geography_and_powers_available(source, monkeypatch):
+    """A 1440x720 world's summary is 12-15 MB (its lore travels in it); the
+    comparison reads it rather than calling every bucket unavailable."""
+    from world.rebuild_geography_history import inventory as geography_inventory
+    folder, state = prepared(source, monkeypatch)
+    for side in ('before', 'world'):
+        path = folder / side / 'world_summary.json'
+        data = json.loads(path.read_text()); data['lore'] = {'text': 'x' * (14 * 1024 * 1024)}
+        path.write_text(json.dumps(data))
+    assert (folder / 'world/world_summary.json').stat().st_size > 14 * 1024 * 1024
+    assert all(rows is not None for rows in geography_inventory(folder / 'world').values())
+    evidence = powers.compare(folder / 'before', folder / 'world'); powers.validate(evidence)
+    assert evidence['status'] == 'recorded' and evidence['unpaired'] == ['P1']
