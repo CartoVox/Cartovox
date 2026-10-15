@@ -185,14 +185,22 @@ def _route_folders(features: Sequence[Mapping[str, Any]]) -> tuple[List[str], Di
     return parts, counts
 
 
-def _deposit_folders(world_dir: str) -> tuple[List[str], Dict[str, Any]]:
-    """Export the current deposit model's points, never stale map annotations."""
+def _deposit_model(world_dir: str) -> Dict[str, Any] | None:
+    """The current deposit model, or None for a world with no numerical archive."""
     from . import deposits
 
     if not (Path(world_dir) / "world_data.npz").exists():
+        return None
+    return deposits.world_deposits(world_dir, write_cache=False)
+
+
+def _deposit_folders(result: Dict[str, Any] | None) -> tuple[List[str], Dict[str, Any]]:
+    """Export the current deposit model's points, never stale map annotations."""
+    from . import deposits
+
+    if result is None:
         return [], {"status": "unavailable", "count": None,
                     "reason": "Deposit locations are unavailable: no numerical world archive was saved."}
-    result = deposits.world_deposits(world_dir, write_cache=False)
     if (type(result.get("schema_version")) is not int or result["schema_version"] != deposits.SCHEMA_VERSION
             or type(result.get("rules_version")) is not int or result["rules_version"] != deposits.RULES_VERSION
             or not isinstance(result.get("deposits"), list)):
@@ -260,13 +268,27 @@ def _deposit_folders(world_dir: str) -> tuple[List[str], Dict[str, Any]]:
 
 
 def places_kml(world_dir: str) -> Dict[str, Any]:
-    """Read names, routes and deposits from one consistent document snapshot."""
+    """Read names, routes and deposits from one consistent document snapshot.
+
+    The document lock is app-wide, and placing a world's deposits takes
+    seconds the first time: held through that, a save in any other world
+    failed as busy. So the deposits are placed unlocked, and kept only if
+    none of the files they read changed by the time the lock is held.
+    """
+    from .deposits import fingerprint
     from .document_lock import document_lock
+    for _attempt in range(3):
+        key = fingerprint(world_dir)
+        model = _deposit_model(world_dir)
+        with document_lock(world_dir, timeout=None):
+            if fingerprint(world_dir) == key:
+                return _places_kml(world_dir, model)
+    # Saved over three times while placing: place them under the lock.
     with document_lock(world_dir, timeout=None):
-        return _places_kml(world_dir)
+        return _places_kml(world_dir, _deposit_model(world_dir))
 
 
-def _places_kml(world_dir: str) -> Dict[str, Any]:
+def _places_kml(world_dir: str, model: Dict[str, Any] | None) -> Dict[str, Any]:
     """The KML document and its named-place, route and deposit counts."""
     index = gz.build_gazetteer_index(world_dir)
     world = gz._World(world_dir)
@@ -290,7 +312,7 @@ def _places_kml(world_dir: str) -> Dict[str, Any]:
             f"        <Point><coordinates>{lon:.5f},{lat:.5f},0</coordinates></Point>\n"
             "      </Placemark>\n")
     radius = float(world.radius_km or 6371.0)
-    deposit_parts, deposit_counts = _deposit_folders(world_dir)
+    deposit_parts, deposit_counts = _deposit_folders(model)
     note = (f"Named places, routes and modelled deposits of {title}, exported by CartoVox. "
             "Coordinates are this world's own "
             f"degrees of latitude and longitude; its radius is {radius:,.0f} km, so a distance "

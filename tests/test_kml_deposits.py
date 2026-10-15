@@ -137,3 +137,50 @@ def test_world_without_archive_keeps_places_export_and_explicit_unavailable_read
     assert result["deposits"]["status"] == "unavailable" and result["deposits"]["count"] is None
     assert "no numerical world archive was saved" in result["kml"]
     ET.fromstring(result["kml"])
+
+
+def test_placing_deposits_does_not_hold_the_app_wide_document_lock(tmp_path, monkeypatch):
+    import threading
+    from world.document_lock import document_lock
+    world = _world(tmp_path)
+    other = tmp_path / "other"
+    other.mkdir()
+    model = deposits.build(str(world))
+    saved = []
+
+    def slow_model(*args, **kwargs):
+        # A save in another world while the deposits are being placed.
+        def save():
+            with document_lock(str(other), timeout=0.2):
+                saved.append(True)
+        thread = threading.Thread(target=save)
+        thread.start()
+        thread.join()
+        return model
+
+    monkeypatch.setattr(deposits, "world_deposits", slow_model)
+    result = places_kml(str(world))
+    assert saved == [True]
+    assert result["deposits"]["count"] == len(model["deposits"])
+
+
+def test_deposits_placed_before_a_save_are_placed_again(tmp_path, monkeypatch):
+    world = _world(tmp_path)
+    stale = copy.deepcopy(deposits.build(str(world)))
+    stale["deposits"] = stale["deposits"][:1]
+    current = deposits.build(str(world))
+    calls = []
+
+    def model(*args, **kwargs):
+        calls.append(True)
+        if len(calls) == 1:
+            # The world is saved while its first placement runs.
+            summary = json.loads((world / "world_summary.json").read_text())
+            (world / "world_summary.json").write_text(json.dumps({**summary, "saved_again": True}))
+            return stale
+        return current
+
+    monkeypatch.setattr(deposits, "world_deposits", model)
+    result = places_kml(str(world))
+    assert len(calls) == 2
+    assert set(_points(result["kml"])) == {row["id"] for row in current["deposits"]}
