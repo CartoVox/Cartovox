@@ -4,9 +4,7 @@ Delta V6 is the sixth Delta release, shared with invited testers on 6
 October 2026. Your Delta access code carries over. The licence is now
 version 2.3: its one addition (section 7.6) lets you share the new free
 offline reader with anyone. Everything below is new or fixed since Delta V5.
-The version-specific Delta V6 distribution policy includes Apple Silicon Macs
-and Linux x64; Windows is excluded for 0.9.7 because exact-candidate native
-qualification was unavailable. This historical exclusion does not carry to V9.
+Installers are available for Apple Silicon Macs, Windows x64 and Linux x64.
 Worlds made with Delta V5 open as they are, and Library's Update to this
 version rebuilds one with this build when you choose to, keeping the old
 copy beside it.
