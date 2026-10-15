@@ -602,7 +602,7 @@ def test_advanced_settings_edits_undo_redo_and_survive_a_reset(atlas_page):
     confirm.click()
     page.wait_for_function(
         "name => String(state.settingsValues[name]) === String(state.settingsBaseline[name])", arg=name)
-    assert undo.get_attribute("aria-description") == "Undo returning to the preset"
+    assert undo.get_attribute("aria-description") == "Undo returning to the starting values"
     undo.click()
     page.wait_for_function(
         "([name, value]) => Number(state.settingsValues[name]) === Number(value)", arg=[name, changed])
