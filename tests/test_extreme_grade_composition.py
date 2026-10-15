@@ -40,7 +40,7 @@ def test_cold_completes_only_the_unsupplied_part_of_the_ice_age(profile, preset)
 
 
 def test_all_earth_age_mountains_temperature_combinations_are_exact_legacy():
-    artifact = Path(__file__).resolve().parents[1] / "docs/evidence/delta-v9-twenty-third-2026-10-14/extreme-grades/earth-combinations.json"
+    artifact = Path(__file__).resolve().parent / "fixtures/delta-v9/extreme-grades/earth-combinations.json"
     before = json.loads(artifact.read_text())
     assert len(before["combinations"]) == 36
     for record in before["combinations"]:
@@ -94,7 +94,7 @@ def test_reading_settings_search_preview_and_build_share_the_resolved_config(pro
 
 
 def test_blank_default_earth_and_saved_resolved_numbers_match_recorded_baseline():
-    evidence = Path(__file__).resolve().parents[1] / "docs/evidence/delta-v9-twenty-third-2026-10-14/extreme-grades/before.json"
+    evidence = Path(__file__).resolve().parent / "fixtures/delta-v9/extreme-grades/before.json"
     before = json.loads(evidence.read_text())
     for name, brief, profile in [("blank", None, None), ("default", B.DEFAULT_BRIEF, None),
                                  ("earth", B.DEFAULT_BRIEF, "earthlike")]:

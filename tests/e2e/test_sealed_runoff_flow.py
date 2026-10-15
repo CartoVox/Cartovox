@@ -2,6 +2,7 @@
 from dataclasses import replace
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -26,7 +27,7 @@ def _baseline_module(stem):
     return module
 
 
-def test_existing_built_region_reopens_unchanged_and_explicit_update_accounts_rain(atlas_page, monkeypatch):
+def test_existing_built_region_reopens_unchanged_and_explicit_update_accounts_rain(atlas_page, monkeypatch, tmp_path):
     if atlas_page.viewport['name'] != 'desktop':
         pytest.skip('One actual full rebuild; responsive update UI is covered by existing journeys.')
     from generate import build_world
@@ -42,7 +43,8 @@ def test_existing_built_region_reopens_unchanged_and_explicit_update_accounts_ra
     import world.lake_forcing as forcing
     from test_version_update_flow import _open, _wait_for_world_open
 
-    evidence = Path(__file__).resolve().parents[2] / 'docs/evidence/delta-v9-twenty-fifth-2026-10-14/browser-readiness/sealed-ready'
+    # ATLAS_SEALED_RUNOFF_EVIDENCE names a folder to keep the evidence in.
+    evidence = Path(os.environ.get('ATLAS_SEALED_RUNOFF_EVIDENCE') or tmp_path / 'sealed-ready')
     evidence.mkdir(parents=True, exist_ok=True)
     world_id, name = 'world_sealed_rain_journey', 'Stonehaven drain journey'
     world = Path(worlds_root()) / world_id

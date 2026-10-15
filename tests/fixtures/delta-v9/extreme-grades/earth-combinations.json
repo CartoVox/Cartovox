@@ -1,0 +1,222 @@
+{
+  "baseline": "008971ce",
+  "brief_source_sha256": "1b62a6186acb9f0dfb302052375761c5dc33a1feceef1ae0002e7ed14879dbd9",
+  "combinations": [
+    {
+      "age": "auto",
+      "mountains": "auto",
+      "temperature": "auto",
+      "config_sha256": "9f88c061250ecfa6c708fbfa2238eb167c203e79d478d50b8b7a0fdf0d56eedc"
+    },
+    {
+      "age": "auto",
+      "mountains": "auto",
+      "temperature": "cold",
+      "config_sha256": "f9a4c98e8e67c0e28c83a42057d926db021dc85e9e09e3dde007c4dffed19f2f"
+    },
+    {
+      "age": "auto",
+      "mountains": "auto",
+      "temperature": "warm",
+      "config_sha256": "5976fc4753174e8f603b621a9e7da0382145a28692af5fd3dfe7987de3270183"
+    },
+    {
+      "age": "auto",
+      "mountains": "subtle",
+      "temperature": "auto",
+      "config_sha256": "5584643b2587dd44d2774c6b29b0f7c945236969dd40646e6108b74ab7d64139"
+    },
+    {
+      "age": "auto",
+      "mountains": "subtle",
+      "temperature": "cold",
+      "config_sha256": "d36aea2388c61e31cd2b44193f07ddca6a0a7b73e363ff891f8a383951254638"
+    },
+    {
+      "age": "auto",
+      "mountains": "subtle",
+      "temperature": "warm",
+      "config_sha256": "a9043fc04357a67ffdef4b5d5082bc0741cf40b7a158e4457f5895dbba4a4103"
+    },
+    {
+      "age": "auto",
+      "mountains": "towering",
+      "temperature": "auto",
+      "config_sha256": "50be80cb0479c313d917c926be8be52744e628301f4acd4ca965e364eef3177b"
+    },
+    {
+      "age": "auto",
+      "mountains": "towering",
+      "temperature": "cold",
+      "config_sha256": "12181838e6cf04e2649207f099be8c0a64c5f158522a6b2e5449afeca0c7921c"
+    },
+    {
+      "age": "auto",
+      "mountains": "towering",
+      "temperature": "warm",
+      "config_sha256": "665c294325224b989b6bfa7c93c54b797cbc011beec43c33237b1ba2d1e35062"
+    },
+    {
+      "age": "auto",
+      "mountains": "flat",
+      "temperature": "auto",
+      "config_sha256": "1bdc746e63e7d2ef7583450f04fcba25c57114492f98c726df53d681935c3eb3"
+    },
+    {
+      "age": "auto",
+      "mountains": "flat",
+      "temperature": "cold",
+      "config_sha256": "bd8ffc4717c8ae5e18200c0c44e1b9da0d3c48b9cae76d3c9e15d7f7df241324"
+    },
+    {
+      "age": "auto",
+      "mountains": "flat",
+      "temperature": "warm",
+      "config_sha256": "ad8744cb8f7d2b77f991cbceca1262af22bc5facc22efd5a79cba4fa9794dc56"
+    },
+    {
+      "age": "young",
+      "mountains": "auto",
+      "temperature": "auto",
+      "config_sha256": "080845925af8e66a0a310d55d71e79806d595b5ceededadb8b24ab0b7da70549"
+    },
+    {
+      "age": "young",
+      "mountains": "auto",
+      "temperature": "cold",
+      "config_sha256": "0b9361de2bd510e02eca3c5bba855e27260b3947a24b355a22b4925f6a0c8c52"
+    },
+    {
+      "age": "young",
+      "mountains": "auto",
+      "temperature": "warm",
+      "config_sha256": "dd821f10d26b7a03bb6bd9f8380bb680a641571d681e0eccc5e30c7c77934a58"
+    },
+    {
+      "age": "young",
+      "mountains": "subtle",
+      "temperature": "auto",
+      "config_sha256": "304564a51e99e04fd76dd89ba268706edf7c67d6b6771cb6276aedb526482d89"
+    },
+    {
+      "age": "young",
+      "mountains": "subtle",
+      "temperature": "cold",
+      "config_sha256": "f17331a9495aa7c2340ca9e5095595367ca340ea5093fc76d0a9a93c57c26628"
+    },
+    {
+      "age": "young",
+      "mountains": "subtle",
+      "temperature": "warm",
+      "config_sha256": "73d8f7552769982f604876fd5d7bb05ccfaa0cd2830a4ba9aa6b5f3b24fbd25f"
+    },
+    {
+      "age": "young",
+      "mountains": "towering",
+      "temperature": "auto",
+      "config_sha256": "8b1f33767a8ec2abb86faaad91c9810dc2ab04fb61d775278f95a676b52b3dfb"
+    },
+    {
+      "age": "young",
+      "mountains": "towering",
+      "temperature": "cold",
+      "config_sha256": "2343a0d2745c019302ccc4602d5756b003b29762a88f1430344add123a9bbc33"
+    },
+    {
+      "age": "young",
+      "mountains": "towering",
+      "temperature": "warm",
+      "config_sha256": "f4f08f9189bc72f80226d0576c82d675accabd18450203ee806fb283e907caae"
+    },
+    {
+      "age": "young",
+      "mountains": "flat",
+      "temperature": "auto",
+      "config_sha256": "ab9c37fcf03486b2412d02fa184769a21fe0639b845b07b81e06f2fc5bd297c4"
+    },
+    {
+      "age": "young",
+      "mountains": "flat",
+      "temperature": "cold",
+      "config_sha256": "fa8633a37f19ecd28a840429ab9a8d122924a11cc7924cce86e23346d98cddf3"
+    },
+    {
+      "age": "young",
+      "mountains": "flat",
+      "temperature": "warm",
+      "config_sha256": "f7c14176c7584d726a96938d82a1c9df78e7d311bf0e4f2d305383f2d0be430a"
+    },
+    {
+      "age": "old",
+      "mountains": "auto",
+      "temperature": "auto",
+      "config_sha256": "8fd0fb31aaef28a538b4031c569ddeb22b8bc4221284687685ddcb3054b332d6"
+    },
+    {
+      "age": "old",
+      "mountains": "auto",
+      "temperature": "cold",
+      "config_sha256": "db5a43d85bf5461a6dac74f6ac9da6fb08565fdf3be48593ed2795aacbea43d4"
+    },
+    {
+      "age": "old",
+      "mountains": "auto",
+      "temperature": "warm",
+      "config_sha256": "db1dbb1c64d33591ea86cfc868e373552e45ee8109c83d863a243f76483ea17d"
+    },
+    {
+      "age": "old",
+      "mountains": "subtle",
+      "temperature": "auto",
+      "config_sha256": "8fd0fb31aaef28a538b4031c569ddeb22b8bc4221284687685ddcb3054b332d6"
+    },
+    {
+      "age": "old",
+      "mountains": "subtle",
+      "temperature": "cold",
+      "config_sha256": "db5a43d85bf5461a6dac74f6ac9da6fb08565fdf3be48593ed2795aacbea43d4"
+    },
+    {
+      "age": "old",
+      "mountains": "subtle",
+      "temperature": "warm",
+      "config_sha256": "db1dbb1c64d33591ea86cfc868e373552e45ee8109c83d863a243f76483ea17d"
+    },
+    {
+      "age": "old",
+      "mountains": "towering",
+      "temperature": "auto",
+      "config_sha256": "0736b04e209cdaeaeeef6949c714ff6cff7abf65e472e1c24b9a22e9174707af"
+    },
+    {
+      "age": "old",
+      "mountains": "towering",
+      "temperature": "cold",
+      "config_sha256": "508387d5dc6d09e454928f55d8a865bd1b031148f9fc6910434614aabfc6dde3"
+    },
+    {
+      "age": "old",
+      "mountains": "towering",
+      "temperature": "warm",
+      "config_sha256": "e5700692096e91ab40bb223a5e6ab09531a6dd9ef050b2d704e39ebba8dc961a"
+    },
+    {
+      "age": "old",
+      "mountains": "flat",
+      "temperature": "auto",
+      "config_sha256": "3a353ede41fa8a13e16f3dcc5e5040dc57bdb997447612fdcd6650033da6e049"
+    },
+    {
+      "age": "old",
+      "mountains": "flat",
+      "temperature": "cold",
+      "config_sha256": "6472ac281b5a6d4bd0d9d1898d77b8b9fb22bea32a20b92a0c9d2278e0fbe437"
+    },
+    {
+      "age": "old",
+      "mountains": "flat",
+      "temperature": "warm",
+      "config_sha256": "2f3d10908576d25f76860c600466ec39e9e0d3287636f336b077c0cb128b0fb2"
+    }
+  ]
+}

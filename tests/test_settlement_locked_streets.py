@@ -6,9 +6,9 @@ import os
 from pathlib import Path
 
 import pytest
-from test_settlement_generator import worker, ROOT
+from test_settlement_generator import worker
 
-PACKET = ROOT / 'docs/delta-v9-locked-streets-2026-10-13'
+FIXTURE = Path(__file__).resolve().parent / 'fixtures/delta-v9/locked-streets'
 
 
 def distance(point, a, b):
@@ -59,20 +59,22 @@ def metrics(features, street):
 
 
 def write_packet(name, value):
-    if os.environ.get('ATLAS_LOCKED_STREETS_PACKET')=='1':
+    """ATLAS_LOCKED_STREETS_PACKET names the folder to write the evidence packet to."""
+    if os.environ.get('ATLAS_LOCKED_STREETS_PACKET'):
+        packet=Path(os.environ['ATLAS_LOCKED_STREETS_PACKET']);packet.mkdir(parents=True,exist_ok=True)
         payload=(json.dumps(value,indent=2)+'\n').encode()
         if name.endswith('-witness.json'):
-            (PACKET/(name+'.gz')).write_bytes(gzip.compress(payload,mtime=0))
+            (packet/(name+'.gz')).write_bytes(gzip.compress(payload,mtime=0))
         else:
-            (PACKET/name).write_bytes(payload)
+            (packet/name).write_bytes(payload)
 
 
 @pytest.mark.parametrize('case',[1,2,3])
 def test_saved_no_lock_baselines_remain_identical(case):
-    before=json.loads(gzip.decompress((PACKET/f'baseline-{case}-before.json.gz').read_bytes()))
+    before=json.loads(gzip.decompress((FIXTURE/f'baseline-{case}-before.json.gz').read_bytes()))
     after=worker(f"const r=await generate({json.dumps(before['recipe'])});delete r.source.geojson.metadata.generated_at;console.log(JSON.stringify(r.source));")
     assert after==before['source']
-    paired=json.loads(gzip.decompress((PACKET/f'baseline-{case}-after.json.gz').read_bytes()))
+    paired=json.loads(gzip.decompress((FIXTURE/f'baseline-{case}-after.json.gz').read_bytes()))
     assert paired==before
 
 

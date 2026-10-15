@@ -190,6 +190,8 @@ node_modules/
 
 # Visual regression baselines are evidence, not artefacts: keep them.
 !tests/e2e/baselines/**/*.png
+# Zipped shapefiles the import journeys upload.
+!/tests/fixtures/delta-v9/*/*.zip
 # Scraped market research, saved competitor pages and one-off name scans
 # from the 2026-09-11 audit: evidence, not product.
 /research/

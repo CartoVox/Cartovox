@@ -85,7 +85,7 @@ def test_boundary_caption_bundle_render_reload_and_source_files(world,tmp_path):
 
 
 def test_ordinary_copies_captions_svg_pixels_match_exact_baseline(world,tmp_path):
-    pinned=ROOT/'docs/evidence/delta-v9-twenty-third-2026-10-14/ring-captions/baseline008971ce'
+    pinned=ROOT/'tests/fixtures/delta-v9/ring-captions-008971ce'
     old=types.ModuleType('world._caption_baseline_lettering');old.__package__='world'
     exec(compile((pinned/'map_lettering.py').read_text(),str(pinned/'map_lettering.py'),'exec'),old.__dict__)
     values=[item(kind='line'),item(kind='ellipse'),item(kind='polygon',points=[[-1,-1],[1,-1],[1,1],[-1,1]]),drawing(angle=31,aspect=1.75,flip=True,shear_x=12,shear_y=-9)]

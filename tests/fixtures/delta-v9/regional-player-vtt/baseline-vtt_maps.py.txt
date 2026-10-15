@@ -1,0 +1,259 @@
+"""Portable saved hexcrawl/child-map bundles, without invented occlusion walls."""
+from __future__ import annotations
+
+import base64
+import csv
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import tempfile
+import zipfile
+
+from PIL import Image
+
+from .foundry_module import (_dossier_html, _journal, _json, _ready,
+                             _text, _world_stamp, NotReady, point, region_image, region_source_path)
+from .regional_art import ART_VIEWS
+
+MAX_PIXELS = 32_000_000
+MAX_BYTES = 64 * 1024 * 1024
+MAX_NOTES = 3000
+MAX_LONG_SIDE = 8192
+
+
+def uvtt(image, width, height, density, metadata):
+    """UVTT has square-resolution fields; hex calibration lives beside them."""
+    return dict(format=.3, resolution=dict(map_origin=dict(x=0, y=0),
+        map_size=dict(x=width / density, y=height / density), pixels_per_grid=density),
+        image=base64.b64encode(image).decode('ascii'), line_of_sight=[], objects_line_of_sight=[],
+        portals=[], lights=[], environment=dict(baked_lighting=True, ambient_light='ffffffff'),
+        cartovox=metadata)
+
+
+def _reference(root, project):
+    from .gazetteer import build_gazetteer_index, build_gazetteer_entry, bulk_world
+    from .world_hotspots import read_file
+    data = region_image(root, project)
+    with Image.open(io.BytesIO(data)) as image:
+        width, height = image.size
+    journals, pins = [], []
+    entries = build_gazetteer_index(str(root)).get('entries', [])
+    with bulk_world(str(root)) as world:
+        for row in entries:
+            if row.get('lat') is None or row.get('lon') is None:
+                continue
+            pixel = point(row['lat'], row['lon'], project['bounds'], width, height)
+            if pixel:
+                journals.append(_journal(row['id'], row['name'], _dossier_html(
+                    build_gazetteer_entry(str(root), row['id'], world=world))))
+                pins.append(dict(key=row['id'], journal=row['id'], text=row['name'], x=pixel[0], y=pixel[1]))
+    for row in read_file(str(root))['pins']:
+        if row.get('map') and row['map'] != project['id']:
+            continue
+        pixel = point(row['lat'], row['lon'], project['bounds'], width, height)
+        if not pixel:
+            continue
+        key = 'hotspot:' + row['id']
+        body = '<p>' + _text(row.get('note')) + '</p><p>CartoVox reference: ' + _text(json.dumps(row['target'], ensure_ascii=False)) + '</p>'
+        journals.append(_journal(key, row['label'], body))
+        pins.append(dict(key=key, journal=key, text=row['label'], x=pixel[0], y=pixel[1]))
+    for row in project.get('pins', []):
+        pixel = point(row['lat'], row['lon'], project['bounds'], width, height)
+        if pixel:
+            key = 'region-pin:' + row['id']
+            journals.append(_journal(key, row['title'], '<p>' + _text(row.get('summary')) + '</p>'))
+            pins.append(dict(key=key, journal=key, text=row['title'], x=pixel[0], y=pixel[1]))
+    return data, dict(source='saved regional reference', view=project['view'], bounds=project['bounds'],
+        width_px=width, height_px=height, reference_units='degrees', project_id=project['id']), journals, pins, None
+
+
+def _hexes(root, size_km, bounds, options, kind):
+    from . import hex_map, hexcrawl
+    long_side = int(options.get('long_side', 4096))
+    if long_side not in hex_map.LONG_SIDES or long_side > MAX_LONG_SIDE:
+        raise ValueError('VTT bundles support 2K, 4K or 8K pictures')
+    cfg = _json(root, 'world_config.json', {})
+    layout = hexcrawl.plan(float(cfg.get('radius_km') or 6371), size_km, bounds)
+    if not layout['within_limit'] or (kind in ('foundry', 'atlas') and layout['hexes'] > MAX_NOTES):
+        raise ValueError('Choose larger hexes or a smaller region: native VTT collections support at most 3,000 hex notes and Universal VTT 20,000 hexes')
+    shape = hex_map.pixel_plan(layout['columns'], layout['rows'], long_side,
+                               minimum=50 if kind in ('foundry', 'atlas') else hex_map.MIN_HEX_PX)
+    if not shape['ok'] or shape['pixels'] > MAX_PIXELS:
+        raise ValueError(shape['reason'] or 'VTT maps support at most 32 million pixels; choose a smaller picture')
+    reading = hex_map.Reading(str(root), size_km, bounds, project_id=options.get('project_id', ''),
+                              players=bool(options.get('players')))
+    image, meta = hex_map.render(str(root), size_km, bounds, reading=reading, **options)
+    # Each hex's notes name the pins the picture marks in it: on a players'
+    # copy only the ones players may see.
+    pinned = {}
+    for pin in meta.get('pins') or []:
+        if pin['name']:
+            pinned.setdefault(pin['hex'], []).append(pin['name'])
+    for cell in reading.sheet['hexes']:
+        if cell['hex'] in pinned:
+            cell['pins'] = pinned[cell['hex']]
+    # Remove the renderer's paper margin so its first hex centre coincides
+    # with native grid (0,0). No background shifts or guessed offsets.
+    margin = shape['margin']
+    image = image.crop((margin, margin, image.width - margin, image.height - margin))
+    meta.update(width_px=image.width, height_px=image.height, source='illustrated hexcrawl',
+                first_hex_centre_px=[meta['hex_width_px'] / 2, meta['hex_radius_px']], paper_margin_removed_px=margin)
+    stream = io.BytesIO(); image.save(stream, format='PNG')
+    journals, pins = [], []
+    if kind in ('foundry', 'atlas'):
+        for cell in reading.sheet['hexes']:
+            key = 'hex:' + cell['hex']
+            facts = {name: cell.get(name) for name in ('terrain', 'land_share', 'elevation_m', 'highest_m',
+                     'river', 'lake', 'coast', 'realm', 'settlements', 'latitude', 'longitude')}
+            if cell.get('pins'):
+                facts['pins'] = cell['pins']
+            body = '<dl>' + ''.join('<dt>' + _text(name.replace('_', ' ')) + '</dt><dd>' + _text(
+                ', '.join(value) if isinstance(value, list) else value) + '</dd>' for name, value in facts.items()) + '</dl>'
+            journals.append(_journal(key, cell['hex'] + ' · ' + cell['terrain'], body))
+            column, row = cell['column'] - 1, cell['row'] - 1
+            x = (column + .5 * (row & 1) + .5) * meta['hex_width_px']
+            y = (row * 1.5 + 1) * meta['hex_radius_px']
+            if x < image.width and y < image.height:
+                pins.append(dict(key=key, journal=key, text=cell['hex'], x=x, y=y))
+    return stream.getvalue(), meta, journals, pins, reading.sheet
+
+
+def build(world_dir, kind, size_km=100, bounds=None, *, project_id='', reference=False, options=None):
+    from .regional_projects import load_regional_projects
+    from .paths import resource_path
+    if kind not in ('dd2vtt', 'foundry', 'atlas'):
+        raise ValueError('Choose Universal VTT, Foundry or Atlas VTT')
+    root = Path(world_dir).absolute()
+    _world_stamp(root)
+    manifest = _json(root, 'world.json', {})
+    _ready(root, manifest)
+    project = None
+    if reference:
+        projects = load_regional_projects(str(root), decorate=False)
+        if projects.get('skipped_records'):
+            raise ValueError('Repair damaged regional projects before export')
+        project = next((row for row in projects.get('projects', []) if row['id'] == project_id), None)
+        if project is None:
+            raise ValueError('Choose a saved child map for a regional reference')
+        if not project.get('refinement') and project['view'] != 'precipitation' and project['view'] not in ART_VIEWS:
+            region_source_path(root, project['view'])
+    before = _world_stamp(root)
+    if project is not None:
+        latest = load_regional_projects(str(root), decorate=False)
+        current = next((row for row in latest.get('projects', []) if row['id'] == project_id), None)
+        if latest.get('skipped_records') or current != project:
+            raise NotReady('The saved child map changed while preparing its source. Retry the latest saved view.')
+    manifest = _json(root, 'world.json', {})
+    _ready(root, manifest)
+    # A child map's hexes read as its own map: its refined rivers and its pins.
+    hex_options = {**dict(options or {}), **({'project_id': project_id} if project_id and not reference else {})}
+    image, meta, journals, pins, sheet = (_reference(root, project) if reference else
+        _hexes(root, size_km, bounds, hex_options, kind))
+    if len(journals) > MAX_NOTES:
+        raise ValueError('Foundry map bundles support at most 3,000 journals/pins; choose a smaller region')
+    if meta['width_px'] * meta['height_px'] > MAX_PIXELS or len(image) > MAX_BYTES:
+        raise ValueError('VTT map exceeds its 32-million-pixel or 64-MiB bound')
+    if before != _world_stamp(root):
+        raise NotReady('The saved world changed during VTT export. Retry its latest edition.')
+    _ready(root, manifest)
+    name = project['title'] if project else str(manifest.get('name') or sheet['world'] or root.name) + ' hexcrawl'
+    identity = [manifest.get('id') or root.name, manifest.get('created_at'), project_id if reference else bounds,
+                'reference' if reference else size_km]
+    module_id = 'cartovox-map-' + hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:16]
+    density = 100 if reference else meta['hex_width_px']
+    meta.update(source_revision=manifest.get('active_revision'), name=name, native_qualification='pending',
+                scale_note=('Geographic reference: disable the consumer grid; no metric distance is assigned.' if reference else
+                            'Hex size is flat-side to flat-side, correct at the middle latitude; east-west ground scale changes with latitude.'),
+                wall_note='No walls, doors or lights are inferred from terrain, coasts, rivers or realm borders.')
+    if kind == 'atlas':
+        from . import atlas_vtt
+        from html.parser import HTMLParser
+        class PlainNote(HTMLParser):
+            def __init__(self):
+                super().__init__(); self.parts = []
+            def handle_data(self, data):
+                self.parts.append(data)
+            def handle_endtag(self, tag):
+                if tag in ('p', 'dd', 'dt', 'li', 'h1', 'h2', 'h3'):
+                    self.parts.append('\n')
+        notes = [dict(key='map', name=name, text=meta['scale_note'] + '\n\n' + meta['wall_note']
+                      + ('\n\n' + meta['players_copy'] if meta.get('players_copy') else ''))]
+        for journal in journals:
+            parser = PlainNote(); parser.feed(journal['pages'][0]['text']['content'])
+            notes.append(dict(key=journal['key'], name=journal['name'], text=''.join(parser.parts)))
+        calibration = atlas_vtt.grid(density, enabled=False, unit='units', distance=1)
+        calibration['measurementType'] = 'abstract'
+        native = atlas_vtt.state(name, calibration)
+        return atlas_vtt.collection(image, native, name=name, identity=module_id, notes=notes,
+                                    pins=pins, metadata=meta), meta
+    files = {'map.png': image, 'grid.json': json.dumps(meta, ensure_ascii=False, indent=2).encode()}
+    if sheet:
+        files['hexes.json'] = json.dumps(sheet, ensure_ascii=False).encode()
+        stream = io.StringIO(); writer = csv.writer(stream)
+        fields = ['hex', 'latitude', 'longitude', 'terrain', 'realm', 'settlements']
+        writer.writerow(fields)
+        for cell in sheet['hexes']:
+            writer.writerow(['; '.join(cell[key]) if isinstance(cell[key], list) else cell[key] for key in fields])
+        files['hexes.csv'] = stream.getvalue().encode('utf-8')
+    if kind == 'dd2vtt':
+        files['map.dd2vtt'] = json.dumps(uvtt(image, meta['width_px'], meta['height_px'], density, meta)).encode()
+        files['pins.json'] = json.dumps(dict(journals=journals, pins=pins), ensure_ascii=False).encode()
+        instructions = ('Import map.dd2vtt through a Universal VTT importer. The embedded image equals map.png. '
+            'UVTT cannot declare hex orientation, gridless mode or kilometre distance: use grid.json to configure '
+            'pointy-top, odd rows shifted east, hex width and distance in the consumer; disable its square grid. '
+            'For a regional reference, use gridless mode. pins.json is a reference; UVTT does not import journals/pins. ')
+    else:
+        scene_id = hashlib.sha256((module_id + ':map').encode()).hexdigest()[:16]
+        grid = dict(type=0, size=100, distance=1, units='px') if reference else dict(
+            type=2, size=meta['hex_width_px'], distance=size_km, units='km', alpha=0)
+        document = dict(_id=scene_id, name=name, width=meta['width_px'], height=meta['height_px'], padding=0,
+            background={'src':f'modules/{module_id}/map.png'}, grid=grid, active=False, navigation=False,
+            tokenVision=False, fog={'exploration':False}, ownership={'default':0}, walls=[], lights=[],
+            notes=[{**pin, 'texture':{'src':'icons/svg/book.svg'}, 'iconSize':24} for pin in pins])
+        journals.insert(0, _journal('map', name, '<p>' + _text(meta['scale_note']) + '</p><p>' + _text(meta['wall_note']) + '</p>'
+            + ('<p>' + _text(meta['players_copy']) + '</p>' if meta.get('players_copy') else '')))
+        for journal in journals:
+            journal['sceneLinks'] = ['map']
+        content = dict(schema=1, module=module_id, name=name, journals=journals,
+                       scenes=[dict(key='map', document=document)], rollTables=[], warnings=[meta['scale_note']])
+        files['content.json'] = json.dumps(content, ensure_ascii=False).encode()
+        files['module.json'] = json.dumps(dict(id=module_id, title='CartoVox map: ' + name, version='1.0.0',
+            compatibility={'minimum':'13', 'maximum':'14'}, authors=[{'name':'CartoVox'}], esmodules=['importer.js'])).encode()
+        files['importer.js'] = Path(resource_path('assets/foundry/importer.js')).read_bytes().replace(
+            b'__CARTOVOX_MODULE_ID__', module_id.encode()).replace(b'__CARTOVOX_COUNTS__',
+            f'1 map, {len(journals)} journals, 0 roll tables and {len(pins)} pins'.encode())
+        instructions = (f'Extract {module_id} into Foundry Data/modules/, restart Foundry, enable the module, '
+            'then Configure Settings > Module Settings > Import CartoVox world. The active GM explicitly imports '
+            'the map and journals; enabling imports nothing. Keep the module installed for its background. '
+            'Retries preserve Foundry edits and add missing documents/pins. Native Foundry qualification is pending. ')
+    files['README.txt'] = (name + '\n\n' + instructions + '\n\nAll map material and notes are GM-facing; '
+        'review before sharing. Manuscripts and imported attachments are excluded. ' + meta['scale_note'] + ' ' +
+        meta['wall_note'] + ('\n' + meta['players_copy'] + ' The hex notes leave them out too.'
+                             if meta.get('players_copy') else '') +
+        '\nSaved arrays were read; no simulation ran.\n').encode('utf-8')
+    if sum(map(len, files.values())) > MAX_BYTES:
+        raise ValueError('VTT bundle exceeds 64 MiB; choose a smaller picture or region')
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, 'w', zipfile.ZIP_DEFLATED) as archive:
+        for name, data in files.items():
+            archive.writestr((module_id + '/' if kind == 'foundry' else '') + name, data)
+    return stream.getvalue(), meta
+
+
+def export(world_dir, kind, size_km=100, bounds=None, **kwargs):
+    data, meta = build(world_dir, kind, size_km, bounds, **kwargs)
+    directory = Path(world_dir) / 'exports'
+    if directory.is_symlink():
+        raise ValueError('VTT exports must stay inside their world')
+    directory.mkdir(exist_ok=True)
+    descriptor, name = tempfile.mkstemp(prefix='.vtt-map-', suffix='.tmp', dir=directory)
+    temporary = Path(name); target = temporary.with_suffix('.zip')
+    try:
+        with os.fdopen(descriptor, 'wb') as stream:
+            stream.write(data)
+        os.replace(temporary, target)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return str(target), meta

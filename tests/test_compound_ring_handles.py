@@ -18,7 +18,7 @@ from test_curve_numeric_handles import node
 from test_render_studio import world
 
 ROOT=Path(__file__).resolve().parents[1]
-EVIDENCE=ROOT/'docs/evidence/delta-v9-twenty-sixth-2026-10-14/compound-handles'
+BASELINE=ROOT/'tests/fixtures/delta-v9/compound-handles-21b24bfc'
 
 
 def compound_curves(**kwargs):
@@ -169,7 +169,7 @@ def test_curved_fill_hit_caption_copy_svg_and_saved_pixel_reload(world,tmp_path)
 
 def test_ordinary_and_straight_compound_svg_pixels_schema_match_pinned_baseline(world,tmp_path):
     from test_curve_numeric_handles import drawing
-    pinned=EVIDENCE/'baseline21b24bfc'
+    pinned=BASELINE
     old=types.ModuleType('world._compound_handles_baseline');old.__package__='world'
     exec(compile((pinned/'map_objects.py').read_text(),str(pinned/'map_objects.py'),'exec'),old.__dict__)
     authored=[item(id='default'),drawing(id='curve'),compound_curves(id='straight')]

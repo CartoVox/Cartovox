@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import zipfile
 from pathlib import Path
@@ -13,7 +14,6 @@ import pytest
 from e2e.test_write_flow import open_book_menu
 
 pytestmark = pytest.mark.e2e
-PACKET = Path(__file__).resolve().parents[2] / "docs/delta-v9-insights-xlsx-2026-10-13"
 NS = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 
 
@@ -58,6 +58,9 @@ def test_insights_xlsx_downloads_current_chapter_book_and_series(atlas_page, tmp
             page.locator("#manuscript-insights-toggle").click()
         button = page.locator("#manuscript-insights-xlsx")
         expect(button).to_be_enabled(timeout=30_000)
+        # ATLAS_INSIGHTS_XLSX_EVIDENCE names a folder to keep the evidence in.
+        packet = Path(os.environ.get("ATLAS_INSIGHTS_XLSX_EVIDENCE") or tmp_path / "packet")
+        packet.mkdir(parents=True, exist_ok=True)
         before = source_hashes(atlas_page.server.world_dir)
         evidence = {"viewport": atlas_page.viewport, "before": before, "downloads": []}
         for scope in ("chapter", "book", "series"):
@@ -97,15 +100,14 @@ def test_insights_xlsx_downloads_current_chapter_book_and_series(atlas_page, tmp
             evidence["downloads"].append({"scope": scope, "filename": event.value.suggested_filename,
                                            "sha256": hashlib.sha256(target.read_bytes()).hexdigest(), "sheets": names})
             if atlas_page.viewport["name"] == "desktop":
-                shutil.copyfile(target, PACKET / f"sample-{scope}.xlsx")
+                shutil.copyfile(target, packet / f"sample-{scope}.xlsx")
         evidence["after"] = source_hashes(atlas_page.server.world_dir)
         assert evidence["after"] == before
-        PACKET.mkdir(exist_ok=True)
-        (PACKET / f"browser-{atlas_page.viewport['name']}.json").write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n")
+        (packet / f"browser-{atlas_page.viewport['name']}.json").write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n")
         page.get_by_role("button", name="Dismiss status message", exact=True).evaluate_all(
             "buttons => buttons.forEach(button => button.click())")
         button.scroll_into_view_if_needed()
-        page.screenshot(path=str(PACKET / f"browser-{atlas_page.viewport['name']}.png"))
+        page.screenshot(path=str(packet / f"browser-{atlas_page.viewport['name']}.png"))
     finally:
         shutil.rmtree(atlas_page.server.world_dir / "codex/novels" / book, ignore_errors=True)
         shutil.rmtree(atlas_page.server.world_dir / "renders/manuscript" / book, ignore_errors=True)

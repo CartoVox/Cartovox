@@ -14,7 +14,7 @@ from test_vtt_maps import saved
 from world import vtt_maps, foundry_module, regional_projects, regional_refinement
 from world.campaign import save_campaigns
 
-EVIDENCE = Path(__file__).resolve().parents[1] / 'docs/evidence/delta-v9-twenty-fourth-2026-10-14/regional-player-vtt'
+FIXTURE = Path(__file__).resolve().parent / 'fixtures/delta-v9/regional-player-vtt'
 
 
 def seed(root, refined=False):
@@ -80,7 +80,7 @@ def test_reference_players_filter_notes_preserve_exact_terrain_and_gm(saved, kin
     monkeypatch.setattr(regional_refinement, '_run_project', lambda *_a, **_k: pytest.fail('Export reran refinement'))
     # Compare every member to the source captured before this patch, not ZIP timestamps.
     baseline = types.ModuleType('world._baseline_vtt_maps'); baseline.__package__ = 'world'
-    source = EVIDENCE / 'baseline-vtt_maps.py.txt'
+    source = FIXTURE / 'baseline-vtt_maps.py.txt'
     exec(compile(source.read_text(), str(source), 'exec'), baseline.__dict__)
     base, _ = baseline.build(saved, kind, project_id='east', reference=True)
     gm, gm_meta = vtt_maps.build(saved, kind, project_id='east', reference=True)
@@ -101,12 +101,15 @@ def test_reference_players_filter_notes_preserve_exact_terrain_and_gm(saved, kin
     assert meta['bounds'][3] > 180 and meta['reference_units'] == 'degrees'
     assert meta['scale_note'] == gm_meta['scale_note'] and meta['wall_note'] == gm_meta['wall_note']
     assert foundry_module._world_stamp(saved) == before
+    # CAPTURE_REGIONAL_VTT_EVIDENCE names the folder to write the evidence to.
     if os.environ.get('CAPTURE_REGIONAL_VTT_EVIDENCE'):
+        evidence = Path(os.environ['CAPTURE_REGIONAL_VTT_EVIDENCE'])
+        evidence.mkdir(parents=True, exist_ok=True)
         suffix = f'{kind}-{"refined" if refined else "parent"}'
-        (EVIDENCE / f'baseline-players-{suffix}.zip').write_bytes(broken)
-        (EVIDENCE / f'current-players-{suffix}.zip').write_bytes(players)
-        (EVIDENCE / f'gm-{suffix}.zip').write_bytes(gm)
-        (EVIDENCE / f'comparison-{suffix}.json').write_text(json.dumps(dict(
+        (evidence / f'baseline-players-{suffix}.zip').write_bytes(broken)
+        (evidence / f'current-players-{suffix}.zip').write_bytes(players)
+        (evidence / f'gm-{suffix}.zip').write_bytes(gm)
+        (evidence / f'comparison-{suffix}.json').write_text(json.dumps(dict(
             kind=kind, refined=refined, metadata=meta, source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
             gm_members_equal=True, image_sha256=hashlib.sha256(picture).hexdigest(),
             fixture_sha256={name:hashlib.sha256((saved / name).read_bytes()).hexdigest() for name in

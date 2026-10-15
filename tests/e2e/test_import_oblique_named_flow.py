@@ -7,7 +7,7 @@ import pytest
 from playwright.sync_api import expect
 
 pytestmark=pytest.mark.e2e
-EVIDENCE=Path(__file__).resolve().parents[2]/'docs/evidence/delta-v9-twenty-second-2026-10-14/oblique-imports'
+FIXTURES=Path(__file__).resolve().parents[1]/'fixtures/delta-v9/oblique-named'
 
 
 @pytest.mark.parametrize('filename',['oblique-named.geojson','oblique-named.zip','oblique-named.tif','oblique-ct16.tif'])
@@ -18,7 +18,7 @@ def test_named_oblique_review_and_confirm(atlas_page,viewport,filename):
     page.get_by_role('button',name='Writing and world building').click()
     page.locator('.create-route-segment[data-create-segment="own"]').click()
     with page.expect_response('**/api/import-workshop/inspect',timeout=60_000) as inspected:
-        page.locator('#terrain-heightfield-file').set_input_files(EVIDENCE/filename)
+        page.locator('#terrain-heightfield-file').set_input_files(FIXTURES/filename)
     report=inspected.value.json()
     assert inspected.value.status==200
     assert report['source']['crs']['kind']=='oblique-stereographic'

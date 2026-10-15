@@ -129,7 +129,7 @@ def test_legacy_defaults_points_curves_svg_and_pixels_match_pinned_baseline(worl
     import types
     from test_curve_numeric_handles import drawing
     root=Path(__file__).resolve().parents[1]
-    pinned=root/'docs/evidence/delta-v9-twenty-second-2026-10-14/ring-edits/baseline314185d6'
+    pinned=root/'tests/fixtures/delta-v9/ring-edits-314185d6'
     old=types.ModuleType('world._ring_baseline_objects');old.__package__='world'
     exec(compile((pinned/'map_objects.py').read_text(),str(pinned/'map_objects.py'),'exec'),old.__dict__)
     authored=[item(id='default'),item(id='ordinary',kind='polygon',points=rect(-1,-1,2,2),angle=31,flip=True,shear_x=12),drawing(id='cubic')]
