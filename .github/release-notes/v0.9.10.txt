@@ -3,12 +3,13 @@ CartoVox Delta V9 — in development
 Delta V9 is the ninth Delta release and is still being built, so this note
 grows as the work lands. Everything below is new or changed since Delta V8,
 which was shared with invited testers on 12 October 2026. Worlds made with
-Delta V8 open as they are. The generator changed four times in this build,
-for open grasslands, for rain on built-up ground, for language families and
-for where inland seas sit, so Library offers Update to this version for
-Delta V8 worlds. Updating or rebuilding may change ecology, settlements and
-languages anywhere, gulfs and inland seas, and rivers and lakes near
-built-up ground you described, such as a city and its walls.
+Delta V8 open as they are. The generator changed five times in this build,
+for open grasslands, rain on built-up ground, language families, where
+inland seas sit and how cold a placed cold country gets, so Library offers
+Update to this version for Delta V8 worlds. Updating or rebuilding may
+change ecology, settlements and languages anywhere, gulfs and inland seas,
+placed cold countries, and rivers and lakes near built-up ground you
+described, such as a city and its walls.
 
 ## Highlights
 
@@ -148,6 +149,12 @@ built-up ground you described, such as a city and its walls.
   card treated its coasts as far inland, so its winters ran a few degrees
   colder and a cold zone looked frostier on the card than it came out.
 
+- **A cold country you place turns cold wherever it sits,** even on the
+  equator: its winters go below freezing across the zone, so near the
+  equator it becomes tundra with some ice instead of a cooler forest, and
+  the card shows it as the built world has it. Placed on ground that was
+  already colder, it no longer warms it, and its check now asks for the
+  same 60% as a placed desert.
 ## Imported and drawn worlds
 
 - **Bringing in your own map now takes one page per decision.** The single
