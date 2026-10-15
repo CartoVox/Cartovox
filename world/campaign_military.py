@@ -80,8 +80,40 @@ def clean_source(value):
     return result
 
 
+# Every campaign load and command reads the catalog, and building it parses
+# the whole lore and summary: keep the last one per world while its files'
+# stat is unchanged. Callers treat the answer as read-only.
+_CATALOGS: dict = {}
+_CATALOG_WORLDS = 8
+
+
+def _stamp(world_dir):
+    stamp = []
+    for name in ('world.json', 'world_lore.json', 'world_summary.json'):
+        try:
+            info = os.stat(os.path.join(world_dir, name))
+            stamp.append((info.st_mtime_ns, info.st_size, info.st_ino))
+        except OSError:
+            stamp.append(None)
+    return tuple(stamp)
+
+
 def catalog(world_dir):
     """Read actual saved military rows and saved station coordinates, never derive them."""
+    folder = os.path.realpath(world_dir)
+    stamp = _stamp(folder)
+    held = _CATALOGS.get(folder)
+    if held is not None and held[0] == stamp:
+        return held[1]
+    result = _catalog(world_dir)
+    _CATALOGS.pop(folder, None)
+    while len(_CATALOGS) >= _CATALOG_WORLDS:
+        _CATALOGS.pop(next(iter(_CATALOGS)), None)
+    _CATALOGS[folder] = (stamp, result)
+    return result
+
+
+def _catalog(world_dir):
     origin = identity(world_dir)
     lore = _json(os.path.join(world_dir, 'world_lore.json'))
     summary = _json(os.path.join(world_dir, 'world_summary.json'))
@@ -162,7 +194,6 @@ def place(world_dir, command, available=None):
         position = row['position']
         if position is None:
             raise ValueError('The saved station has no coordinates. Choose placement on the campaign map.')
-    source = row['source']
-    source['captured_at'] = int(time.time())
+    source = {**row['source'], 'captured_at': int(time.time())}
     return {'name': row['name'], 'kind': row['kind'], **position,
             'player_visible': False, 'military_source': source}

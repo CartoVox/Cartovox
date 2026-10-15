@@ -257,3 +257,22 @@ def test_malformed_source_kind_is_omitted_without_breaking_campaign_read(militar
     data = campaign.load_campaigns(str(military_world))
     assert [row['id'] for row in data['military_sources']] == ['fleet_1']
     assert 'omitted' in data['military_sources_notice']
+
+
+def test_campaign_reads_reuse_the_catalog_until_its_files_change(military_world, monkeypatch):
+    """A campaign load or command parses lore and summary only when they
+    changed, and placing a force never edits the kept catalog."""
+    calls = []
+    campaign_military._CATALOGS.clear()
+    original = campaign_military._catalog
+    monkeypatch.setattr(campaign_military, '_catalog', lambda world: calls.append(world) or original(world))
+    first = campaign_military.catalog(str(military_world))
+    kept = copy.deepcopy(first)
+    campaign.update_campaigns(str(military_world), placement(military_world))
+    campaign.load_campaigns(str(military_world))
+    assert len(calls) == 1 and first == kept
+    lore = json.loads((military_world / 'world_lore.json').read_text())
+    lore['regiments'][0]['name'] = 'Renamed Banner'
+    atomic_write_json(str(military_world / 'world_lore.json'), lore)
+    assert campaign.load_campaigns(str(military_world))['military_sources'][0]['name'] == 'Renamed Banner'
+    assert len(calls) == 2
