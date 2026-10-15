@@ -198,10 +198,11 @@ class NeutralityTests(unittest.TestCase):
         # basins became points on the sphere, the same at every grid, and the
         # nearest-seed distances became exact: 3,974 -> 4,039. And again
         # (epoch 19) when water the sea cannot reach became land holding a
-        # lake (world/sea_basins.py): 4,039 -> 4,053.
+        # lake (world/sea_basins.py): 4,039 -> 4,053; and (A-29) when an
+        # orogen's mean height was held near Tibet's: 4,053 -> 4,050.
         _grid, tectonics = build(None, seed=60613)
         self.assertAlmostEqual(float(tectonics.land.mean()),
-                               4053 / 16200, delta=2.0 / (180 * 90))
+                               4050 / 16200, delta=2.0 / (180 * 90))
         self.assertIsNone(tectonics.intent)
         self.assertIsNone(tectonics.intent_report)
 

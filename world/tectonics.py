@@ -120,6 +120,19 @@ def isolated_zones(tec):
 # speckle. Four gives a crest, two flanks, and a valley beside it.
 CELLS_PER_LANDFORM = 4.0
 
+#: The mean height an orogen's crust can hold, metres of uplift. Below the
+#: knee a belt stands as high as its collision pays for; above it the excess
+#: is held towards the limit, which is about where Tibet and the Altiplano sit
+#: (4.5-5 km above the sea on a 400 m continental base). Only the belt's mean
+#: is held: the crests of its ranges stand above it at full height.
+#: Scaled by ``relief_scale``. Evidence: hypsometry-earth-checks-2026-10-15.
+OROGEN_MEAN_KNEE_M = 2000.0
+OROGEN_MEAN_LIMIT_M = 4000.0
+#: How far above the belt a range must rise, as a share of the belt's own
+#: height, before its crest keeps the full height the hold took from the
+#: mean. Lower crests keep less of it, by the cube of how close they come.
+SUMMIT_CREST_SHARE = 0.4
+
 #: Points tried for each interior basin before it is left out: enough that a
 #: deep interior covering a thousandth of the planet still finds one 98 times
 #: in 100.
@@ -2008,10 +2021,11 @@ class Tectonics:
                                 227.0, share)
         belt = np.exp(-((d_col / (cfg.collision_reach_km * 0.42)) ** 1.7))
         plateau = 0.42 * np.exp(-((d_col / cfg.collision_reach_km) ** 2))
-        collision = (cfg.max_orogeny_m * cfg.relief_scale * col_int
-                     * (belt * fabric * comb + plateau) * (signed > -220))
-        elev += collision
-        orogen = collision
+        # Kept apart as the belt's mean (`col_mean`) and its ranges about that
+        # mean (`col_ranges`), because only the first is held below.
+        on_crust = (signed > -220) * cfg.max_orogeny_m * cfg.relief_scale * col_int
+        col_mean = on_crust * (belt * fabric + plateau)
+        col_ranges = on_crust * belt * fabric * (comb - 1.0)
 
         # --- subduction: arc/cordillera on the overriding plate, trench on the
         # descending one, plus a small outer rise seaward of the trench.
@@ -2023,14 +2037,45 @@ class Tectonics:
         # slightly tighter spacing because the belt itself is narrower.
         arc_comb = self._range_comb(
             SUBDUCT, d_sub, cfg.range_spacing_km * 0.78, 401.0, share)
-        cordillera_m = np.where(
-            on_over,
-            5100.0 * cfg.relief_scale * sub_int
-            * (cordillera * fabric * arc_comb + backarc),
-            0.0,
-        )
-        elev += cordillera_m
-        orogen = orogen + cordillera_m
+        arc_m = np.where(on_over, 5100.0 * cfg.relief_scale * sub_int, 0.0)
+        cord_mean = arc_m * (cordillera * fabric + backarc)
+        cord_ranges = arc_m * cordillera * fabric * (arc_comb - 1.0)
+
+        # --- how high an orogen's crust can stand ---------------------------
+        #
+        # Belt, plateau, cordillera and back-arc used to stack linearly with
+        # convergence, so every fast collision raised a Tibet: about 2.5% of
+        # the land stood above 5 km, five times Earth's share, and the crest
+        # band of every belt sat there for its whole length. Earth's crust
+        # cannot hold a mean much above Tibet's: thickened crust spreads under
+        # its own weight, which is why the highest plateaus are flat at
+        # 4.5-5 km whatever the convergence beneath them. So the *mean* of an
+        # orogen is held past a knee, smoothly, towards that limit. What
+        # stands above the mean are the ranges themselves, carried by the
+        # strength of the plate: the floors between them are held with the
+        # mean so no basin opens below it, and their crests keep their full
+        # height above the held mean. The highest crests, where a range is
+        # within reach of its own top, also keep what the hold took from the
+        # mean, so a belt's summits stand as tall as the collision paid for:
+        # the Himalaya's peaks rise four kilometres above Tibet's mean, and
+        # it is the mean, not the peaks, that the crust cannot hold.
+        knee = OROGEN_MEAN_KNEE_M * cfg.relief_scale
+        span = max((OROGEN_MEAN_LIMIT_M - OROGEN_MEAN_KNEE_M) * cfg.relief_scale, 1.0)
+        mean = col_mean + cord_mean
+        held = np.where(mean > knee,
+                        knee + span * -np.expm1(-(mean - knee) / span), mean)
+        hold = np.where(mean > knee, held / np.maximum(mean, 1.0), 1.0)
+
+        def standing(mean_m, ranges_m, crest_m):
+            summit = np.clip(ranges_m / np.maximum(SUMMIT_CREST_SHARE * crest_m, 1.0),
+                             0.0, 1.0) ** 3
+            return (mean_m * hold + mean_m * (1.0 - hold) * summit
+                    + np.where(ranges_m > 0.0, ranges_m, ranges_m * hold))
+
+        collision = standing(col_mean, col_ranges, on_crust * belt * fabric)
+        cordillera_m = standing(cord_mean, cord_ranges, arc_m * cordillera * fabric)
+        elev += collision + cordillera_m
+        orogen = collision + cordillera_m
         trench = cfg.trench_depth_m * np.exp(-((d_sub / cfg.trench_reach_km) ** 2))
         outer_rise = 380.0 * np.exp(-(((d_sub - 420.0) / 200.0) ** 2))
         elev += np.where(~on_over & ocean, trench * sub_int + outer_rise, 0.0)
