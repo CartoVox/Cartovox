@@ -179,3 +179,122 @@ def test_the_pipeline_places_the_zones_and_hydrology_honours_sealed_ground():
     # Built ground drains into the routing (tests/test_sealed_runoff.py measures
     # it); only a hollow mostly under built ground is kept dry.
     assert "contributes = land\n" in settled and "_built_hollow(" in settled
+
+
+def _cooled(zone, annual_c, coldest_c, size="large"):
+    """A uniform climate with ``zone`` applied; the zone's confidence too."""
+    grid, land = _continent()
+    shape = land.shape
+    climate = SimpleNamespace(precip_annual=np.full(shape, 800.0),
+                              temp_annual=np.full(shape, float(annual_c)),
+                              temp_coldest=np.full(shape, float(coldest_c)),
+                              temp_warmest=np.full(shape, float(annual_c) + 2.0),
+                              precip_warm_half_share=np.full(shape, 0.5),
+                              seasons={"djf": {"temperature": np.full(shape, float(coldest_c))}})
+    zones = [{"climate": zone, "where": "centre", "size": size}]
+    apply_zones(climate, grid, land, zones, cfg=CONFIG)
+    confidence = zone_fields(grid, land, zones)["confidence"][0]
+    return climate, land, confidence
+
+
+def test_a_cold_zone_on_the_equator_is_frozen_in_winter():
+    # The ten-degree pull took a 24 °C winter to 14 °C and left the zone's
+    # check failing within about 18° of the equator (2026-10-15).
+    from world.climate_zones import COLD_LINE_C, COLD_MARGIN_C, CORE_CONFIDENCE
+    climate, land, confidence = _cooled("cold", 26.0, 24.0)
+    core = (confidence > CORE_CONFIDENCE) & land
+    assert core.any()
+    np.testing.assert_allclose(climate.temp_coldest[core], COLD_LINE_C - COLD_MARGIN_C)
+    # Every temperature moves by the one shift, so the seasons stay the model's.
+    shift = climate.temp_coldest - 24.0
+    np.testing.assert_allclose(climate.temp_annual - 26.0, shift)
+    np.testing.assert_allclose(climate.seasons["djf"]["temperature"] - 24.0, shift)
+    assert (shift[~land] == 0.0).all()                   # the sea is the model's
+
+
+def test_a_cold_zone_cools_by_no_more_than_its_limit():
+    from world.climate_zones import COLD_LIMIT_C, CORE_CONFIDENCE
+    climate, land, confidence = _cooled("cold", 42.0, 40.0)
+    shift = climate.temp_coldest - 40.0
+    assert shift.min() >= -COLD_LIMIT_C - 1e-9
+    core = (confidence > CORE_CONFIDENCE) & land
+    np.testing.assert_allclose(shift[core], -COLD_LIMIT_C)
+
+
+def test_a_cold_zone_never_warms_anything():
+    # Pulled toward its -8 °C year, a cold zone used to warm a polar zone
+    # colder than that by up to eight degrees.
+    for annual, coldest in ((-25.0, -40.0), (-9.0, -20.0), (0.0, -4.0), (30.0, 25.0)):
+        climate, _land, _conf = _cooled("cold", annual, coldest)
+        assert (climate.temp_coldest <= coldest).all(), (annual, coldest)
+        assert (climate.temp_annual <= annual).all(), (annual, coldest)
+
+
+def test_a_cold_zone_cools_only_as_far_as_it_needs_to():
+    from world.climate_zones import CORE_CONFIDENCE, TEMP_STEER
+    from world.map_intent import TEMP_LIMIT_C
+    # Already colder than the aim and the year below -8 °C: left as it was.
+    climate, _land, _conf = _cooled("cold", -12.0, -25.0)
+    np.testing.assert_array_equal(climate.temp_coldest, np.full((90, 180), -25.0))
+    # Where the ordinary pull already reaches under the line it is the pull,
+    # no colder: a 2 °C year is pulled 8 degrees, the winter to -12 °C.
+    climate, land, confidence = _cooled("cold", 2.0, -4.0)
+    core = (confidence > 0.99) & land
+    pull = np.clip((-8.0 - 2.0) * TEMP_STEER * confidence, -TEMP_LIMIT_C, 0.0)
+    np.testing.assert_allclose(climate.temp_coldest[core], (-4.0 + pull)[core])
+    # Where the pull falls short, just enough to reach the aim.
+    climate, land, confidence = _cooled("cold", 20.0, 12.0)
+    core = (confidence > CORE_CONFIDENCE) & land
+    np.testing.assert_allclose(climate.temp_coldest[core], -5.0)
+
+
+def test_a_cold_zones_edge_eases_out_without_a_step():
+    from world.climate_zones import CORE_CONFIDENCE
+    for size in ("small", "large"):
+        climate, land, confidence = _cooled("cold", 26.0, 24.0, size=size)
+        shift = climate.temp_coldest - 24.0
+        both_ns, both_ew = land[1:] & land[:-1], land[:, 1:] & land[:, :-1]
+        steps = np.concatenate([np.abs(np.diff(shift, axis=0))[both_ns],
+                                np.abs(np.diff(shift, axis=1))[both_ew]])
+        eased = np.concatenate([np.abs(np.diff(confidence, axis=0))[both_ns],
+                                np.abs(np.diff(confidence, axis=1))[both_ew]])
+        # The shift follows the zone's own soft edge, a smoothstep over its
+        # outer half (steepest 1.5 / CORE_CONFIDENCE per unit of
+        # confidence): no step beyond what the edge itself has.
+        need = 24.0 + 5.0
+        assert (steps <= need * 1.5 / CORE_CONFIDENCE * eased + 1e-9).all(), size
+        # Beyond the zone's edge nothing moves, and between it and the core
+        # the shift passes through every degree on the way.
+        assert (shift[land & (confidence == 0.0)] == 0.0).all()
+        between = -shift[land & (confidence > 0.0) & (confidence < CORE_CONFIDENCE)]
+        assert ((between > 0.25 * need) & (between < 0.75 * need)).any(), size
+
+
+def test_the_cooling_reaches_a_desert_inside_a_cold_zone():
+    # A cold zone over a desert lowers the dryness line the desert aims under,
+    # by the same shift the temperatures are given.
+    from world.climate_zones import cooling_targets, dryness_targets
+    grid, land = _continent()
+    shape = land.shape
+    climate = SimpleNamespace(precip_annual=np.full(shape, 900.0),
+                              temp_annual=np.full(shape, 26.0),
+                              temp_coldest=np.full(shape, 24.0),
+                              precip_warm_half_share=np.full(shape, 0.5), seasons={})
+    zones = [{"climate": "desert", "where": "centre", "size": "large"},
+             {"climate": "cold", "where": "centre", "size": "large"}]
+    fields = zone_fields(grid, land, zones)
+    plain = dryness_targets(CONFIG, climate, fields, land)
+    fields["temperature_cooling_c"] = cooling_targets(climate, fields, land)
+    cooled = dryness_targets(CONFIG, climate, fields, land)
+    assert cooled[45, 90] < plain[45, 90]
+
+
+def test_zones_without_cold_carry_no_cooling():
+    from world.climate_zones import cooling_targets
+    grid, land = _continent()
+    climate = SimpleNamespace(temp_annual=np.full(land.shape, 26.0),
+                              temp_coldest=np.full(land.shape, 24.0))
+    for zone in ("desert", "dry", "wet", "warm"):
+        fields = zone_fields(grid, land, [{"climate": zone, "where": "centre",
+                                           "size": "large"}])
+        assert cooling_targets(climate, fields, land) is None, zone

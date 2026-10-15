@@ -457,6 +457,13 @@ def temperature_shift(base_temp, fields: Mapping[str, Any], land: np.ndarray,
 
     Returns ``(delta, steered)``: degrees per cell, and where an intent had
     an opinion.
+
+    ``fields`` may carry ``temperature_cooling_c``: the cooling a cell needs
+    to reach an aim of its own (NaN where there is none). A placed cold zone
+    uses it to bring its winters under Köppen's line where the ten-degree
+    pull cannot (`world.climate_zones.cooling_targets`); such a cell takes
+    the colder of the two and is never warmed. A map's painted classes
+    never carry it.
     """
     land = np.asarray(land, dtype=bool)
     temperature = np.asarray(fields["temperature"], dtype=np.float64)
@@ -468,6 +475,12 @@ def temperature_shift(base_temp, fields: Mapping[str, Any], land: np.ndarray,
         target_t = temperature_target_c(np.where(has_t, temperature, 0.5))
         raw_delta = (target_t - base_temp) * temp_steer * t_conf
         delta = np.where(has_t, np.clip(raw_delta, -TEMP_LIMIT_C, TEMP_LIMIT_C), 0.0)
+        cooling = fields.get("temperature_cooling_c")
+        if cooling is not None:
+            cooling = np.asarray(cooling, dtype=np.float64)
+            aimed = has_t & ~np.isnan(cooling)
+            delta = np.where(aimed, np.minimum(np.minimum(delta, 0.0),
+                                               np.where(aimed, cooling, 0.0)), delta)
     return delta, has_t
 
 

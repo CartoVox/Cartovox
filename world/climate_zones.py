@@ -18,7 +18,9 @@ most of the way toward what the climate implies, with a soft edge, so the
 winds, the rain shadows and the rivers that follow are still the model's.
 A desert's rainfall is aimed under Köppen's dryness line where it lies, the
 line the biome map draws deserts by, so it is a desert on a cool continent
-as well as a hot one.
+as well as a hot one. A cold country's winter is aimed under Köppen's line
+for snowy winters the same way (:func:`cooling_targets`), so it is cold on
+the equator as well as in the north.
 
 A region described after the world is built ("desert" written in a drawn
 circle) becomes a zone with the drawn shape instead of a resolved place.
@@ -32,13 +34,33 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+#: Köppen's line for snowy winters: a coldest month under -3 °C, the test a
+#: cold zone's check reads (:func:`climate_holds`).
+COLD_LINE_C = -3.0
+#: How far under that line a cold zone's coldest month aims, so a build a
+#: degree or two warmer than its card still holds it.
+COLD_MARGIN_C = 2.0
+#: The most a cold zone may cool a cell, on every season alike. The ten
+#: degrees a painted class may move (`map_intent.TEMP_LIMIT_C`) took a zone
+#: within about 18° of the equator from a 19 °C winter to 9 °C and no
+#: further (61 of 74 cards within 18° failed their check, 2026-10-15). The
+#: warmest winter in any zone's measured core was 31 °C on the 240 cards
+#: measured, so 35 degrees takes every one of them under the line; 30 left
+#: equatorial lowlands at 0 °C and one small zone 13% frozen
+#: (docs/scientific-evidence/cold-zone-aim-2026-10-15).
+COLD_LIMIT_C = 35.0
+
 #: What each climate asks of the ground, on the same 0..1 scales the map
-#: reader uses for painted classes (see `world.map_intent`).
+#: reader uses for painted classes (see `world.map_intent`). A cold zone's
+#: coldest month also aims under Köppen's line (``coldest_c``,
+#: :func:`cooling_targets`), as a desert's rainfall aims under his dryness
+#: line (``aridity``, :func:`dryness_targets`).
 ZONE_CLIMATES: Dict[str, Dict[str, Any]] = {
     "desert": {"moisture": 0.0, "aridity": 0.25, "label": "desert"},
     "dry": {"moisture": 0.2, "aridity": 0.75, "label": "dry steppe"},
     "wet": {"moisture": 0.95, "label": "wet, green country"},
-    "cold": {"temperature": 0.1, "label": "cold country"},
+    "cold": {"temperature": 0.1, "coldest_c": COLD_LINE_C - COLD_MARGIN_C,
+             "label": "cold country"},
     "warm": {"temperature": 0.85, "label": "warm country"},
 }
 
@@ -298,6 +320,7 @@ def zone_fields(grid, land: np.ndarray, zones: Sequence[Mapping[str, Any]],
     moisture = np.full(shape, np.nan)
     moisture_conf = np.zeros(shape)
     aim = np.full(shape, np.nan)
+    coldest_aim = np.full(shape, np.nan)
     temperature = np.full(shape, np.nan)
     temperature_conf = np.zeros(shape)
     placed: List[Dict[str, Any]] = []
@@ -313,6 +336,8 @@ def zone_fields(grid, land: np.ndarray, zones: Sequence[Mapping[str, Any]],
             field[stronger] = spec[key]
             if key == "moisture":
                 aim[stronger] = spec.get("aridity", np.nan)
+            else:
+                coldest_aim[stronger] = spec.get("coldest_c", np.nan)
             conf[stronger] = confidence[stronger]
 
     noise = PortableNoise(int(seed) & 0x7FFFFFFF)
@@ -364,7 +389,7 @@ def zone_fields(grid, land: np.ndarray, zones: Sequence[Mapping[str, Any]],
         placed.append({"climate": climate, "where": "drawn",
                        "land_km2": round(float(grid.cell_area_km2[mask & land].sum()), 0)})
     return {"moisture": moisture, "moisture_confidence": moisture_conf,
-            "aridity_aim": aim,
+            "aridity_aim": aim, "coldest_aim_c": coldest_aim,
             "temperature": temperature, "temperature_confidence": temperature_conf,
             "placed": placed,
             "confidence": each or [np.zeros(shape) for _zone in zones]}
@@ -373,6 +398,33 @@ def zone_fields(grid, land: np.ndarray, zones: Sequence[Mapping[str, Any]],
 def _smooth(x):
     t = np.clip(x, 0.0, 1.0)
     return t * t * (3.0 - 2.0 * t)
+
+
+def cooling_targets(climate, fields: Mapping[str, Any], land) -> Optional[np.ndarray]:
+    """How far each cold cell is cooled to bring its winter under the line.
+
+    Degrees, zero or less, NaN where no cold zone leads, or None if none
+    does. A cell aims at ``coldest_c``, :data:`COLD_MARGIN_C` under
+    Köppen's line, by only as much as its coldest month needs (ground
+    already that cold needs nothing) and never by more than
+    :data:`COLD_LIMIT_C`. Over the land a zone's check measures, where its
+    confidence is over :data:`CORE_CONFIDENCE`, the aim is met in full; it
+    eases out over the soft edge beyond, so the shift has no step.
+    `map_intent.temperature_shift` cools a cell by this or by the zone's
+    ordinary pull, whichever is colder, and never warms it.
+    """
+    land = np.asarray(land, dtype=bool)
+    aim = np.asarray(fields["coldest_aim_c"], dtype=np.float64)
+    has = ~np.isnan(aim) & land
+    if not has.any():
+        return None
+    coldest = getattr(climate, "temp_coldest", None)
+    coldest = np.asarray(climate.temp_annual if coldest is None else coldest,
+                         dtype=np.float64)
+    edge = _smooth(np.asarray(fields["temperature_confidence"], dtype=np.float64)
+                   / CORE_CONFIDENCE)
+    need = np.minimum(np.where(has, aim, 0.0) - coldest, 0.0) * edge
+    return np.where(has, np.maximum(need, -COLD_LIMIT_C), np.nan)
 
 
 def dryness_targets(cfg, climate, fields: Mapping[str, Any], land) -> Optional[np.ndarray]:
@@ -419,10 +471,13 @@ def apply_zones(climate, grid, land, zones: Sequence[Mapping[str, Any]], *,
     from .map_intent import apply_climate_intent
     fields = zone_fields(grid, land, zones, masks=masks,
                          mask_climates=mask_climates, seed=seed, anchors=anchors)
+    fields["temperature_cooling_c"] = cooling_targets(climate, fields, land)
     fields["precip_target_mm"] = dryness_targets(cfg, climate, fields, land)
     report = apply_climate_intent(
         climate, fields, land, precip_steer=PRECIP_STEER,
         temp_steer=TEMP_STEER, precip_floor=PRECIP_FLOOR)
+    if fields["temperature_cooling_c"] is not None:
+        report["bounds"]["cold_zone_cooling_c"] = COLD_LIMIT_C
     report["zones"] = fields["placed"]
     return report
 
@@ -455,13 +510,19 @@ def apply_zones(climate, grid, land, zones: Sequence[Mapping[str, Any]], *,
 #: 16.4, so at 60% every card passes with room for its build. Before the
 #: aim, 7 of 32 cards were under 15% and the same builds held 1-81% (median
 #: 43%): a desert on a cool continent was steered to 150 mm, which there is
-#: steppe. Cold passed 12 of 14 cards at 30%, wet all 14 at 60%. Warm is not
-#: proposed by any phrase yet.
+#: steppe. Wet held all 14 cards at 60%. Cold was held to 30% while the
+#: ten-degree pull could not freeze a zone within about 18° of the equator
+#: (61 of 74 such cards under 30%); aimed under the line
+#: (:func:`cooling_targets`) every one of 240 cards across ten zone
+#: placements and four land shapes, and all 16 Sketch builds from the
+#: equator to 64°, was 100% frozen in winter (2026-10-15), so it shares the
+#: 60% the other placed climates ask for. Warm is not proposed by any phrase
+#: yet.
 ZONE_TESTS: Dict[str, Dict[str, Any]] = {
     "desert": {"is": "desert", "floor": 60, "ceiling": 25},
     "dry": {"is": "steppe or desert", "floor": 60, "ceiling": 40},
     "wet": {"is": "neither steppe nor desert", "floor": 60, "ceiling": 40},
-    "cold": {"is": "frozen in winter", "floor": 30, "ceiling": 30},
+    "cold": {"is": "frozen in winter", "floor": 60, "ceiling": 30},
     "warm": {"is": "warm all year", "floor": 50, "ceiling": 30},
 }
 #: The part of a zone its check measures: where its confidence is over half,
@@ -478,7 +539,7 @@ def climate_holds(climate: str, *, aridity, temp_annual, temp_coldest) -> np.nda
     if climate == "wet":
         return np.asarray(aridity) >= 1.0
     if climate == "cold":
-        return np.asarray(temp_coldest) < -3.0
+        return np.asarray(temp_coldest) < COLD_LINE_C
     return np.asarray(temp_annual) >= 18.0
 
 
