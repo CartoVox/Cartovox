@@ -58,6 +58,26 @@ def test_unsupported_geometry_is_refused(a,b):
     assert 'error' in js('booleanRings',a,b,'union')
 
 
+def test_a_result_wider_than_four_to_one_is_encoded_and_kept_exactly():
+    # Two 300 x 20 sheet-unit bars: their union is 400 x 20.
+    bar=lambda identity,x:item(id=identity,kind='polygon',x=x,y=5,size=7.5,aspect=4,
+                              points=[[-1,-10/37.5],[1,-10/37.5],[1,10/37.5],[-1,10/37.5]])
+    a,b=bar('a',40),bar('b',50)
+    union=js('booleanObjects',[a,b],'union',500)['result']
+    assert len(union)==1 and union[0]['aspect']==4
+    union[0]['id']='union'
+    cleaned=objects.clean_objects(union)[0]
+    corners=objects.transform_points(cleaned,cleaned['points'],1000,500)
+    assert np.allclose(sorted(map(tuple,np.round(corners,6))),[(250,15),(250,35),(650,15),(650,35)])
+
+
+@pytest.mark.parametrize('operation,offset',[('intersection',60),('subtract',20)])
+def test_an_empty_result_is_refused_and_keeps_both_originals(operation,offset):
+    square=lambda identity,x,size:item(id=identity,kind='polygon',x=x,y=50,size=size,points=rect(-1,-1,2,2))
+    result=js('booleanObjects',[square('a',20,2),square('b',offset,5)],operation,500)
+    assert 'The originals were kept' in result['error']
+
+
 def test_frames_multipart_schema_and_no_mutation():
     a=item(kind='polygon',points=rect(-1,-1,2,2),size=20,angle=37,shear_x=12,flip=True)
     b={**a,'id':'second','x':80,'angle':-23}

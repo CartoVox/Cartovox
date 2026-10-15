@@ -338,10 +338,15 @@
     }
     const input=items.map(item=>(item.rings?.length?item.rings:[sample(item,129)]).map(r=>r.map(p=>{const q=transforms.toSheet(item,p,height);return [q.x,q.y];})));
     const rings=booleanRings(...input,operation);
+    // Replacing two shapes with nothing would read as a deletion.
+    if(!rings.length)throw Error(operation==='intersection'
+      ?'These shapes do not overlap, so their intersection is empty. The originals were kept.'
+      :'Subtracting this shape leaves nothing. The originals were kept.');
     const compound=rings.some(r=>signedArea(r)<0);
     return (compound?[rings]:rings.map(r=>[r])).map((parts,i)=>{
       const all=parts.flat(),xs=all.map(p=>p[0]),ys=all.map(p=>p[1]),left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys),cx=(left+right)/2,cy=(top+bottom)/2;
-      const scale=Math.max((bottom-top)/2,.25*5),aspect=Math.max(.25,(right-left)/(2*scale));
+      // Wider than 4:1, the frame grows past the height so aspect stays within 4.
+      const scale=Math.max((bottom-top)/2,(right-left)/8,.25*5),aspect=Math.max(.25,(right-left)/(2*scale));
       if(scale>500||aspect>4||cx<0||cx>1000||cy<0||cy>height)throw Error('Boolean result exceeds the drawing frame limits. Move or resize the originals first.');
       const local=parts.map(r=>r.map(p=>[clamp((p[0]-cx)/(scale*aspect)),clamp((p[1]-cy)/scale)]));
       const result={...items[0],name:`${operation} ${i+1}`,x:cx/10,y:cy*100/height,size:scale/5,aspect,angle:0,flip:false,shear_x:0,shear_y:0,handles:[],points:compound?[]:local[0]};
