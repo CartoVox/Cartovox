@@ -506,6 +506,8 @@ walls.
   window's change; an edit to the same entry is not saved, and the editor
   says so and offers to load the latest lore, keeping what you typed.
 
+- **Fixed: the arrow on Chronicle's "Event views" no longer sits on top of
+  its words.**
 ## Campaigns and the tabletop
 
 - **Bring regiments and fleets onto the campaign map.** In Tokens, expand
@@ -517,6 +519,8 @@ walls.
   interface language you chose: English, German, French, Spanish, Portuguese
   or Polish.
 
+- **Fixed: Open tabletop keeps its full size in the campaign panel** while
+  the profile form scrolls above it; it had been squeezed flat.
 ## The living world
 
 - **Tilt a planet past 90°, as far over as Uranus or Venus.** Axial tilt
