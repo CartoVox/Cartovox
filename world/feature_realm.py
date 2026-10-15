@@ -60,7 +60,43 @@ def realm_seat(world_dir: str, summary: Mapping[str, Any], realm_id: int):
     try:
         return float(point[0]), float(point[1])
     except (TypeError, ValueError, IndexError):
+        return _seat_from_lore(world_dir, summary, realm_id)
+
+
+def _seat_from_lore(world_dir: str, summary: Mapping[str, Any], realm_id: int):
+    """A provincial realm's seat in a world saved before realm seats were
+    kept: its lore names the capital, and the name registry says which
+    regional centre (``s<n>``) or town (``t<n>``) carries that name."""
+    lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
+    capital = None
+    for row in lore.get("realms") or []:
+        if not isinstance(row, Mapping):
+            continue
+        owner = (row.get("provenance") or {}).get("realm_owner_id")
+        if not (isinstance(owner, int) and not isinstance(owner, bool)):
+            number = str(row.get("id") or "").rsplit("_", 1)[-1]
+            owner = int(number) - 1 if number.isdigit() else None
+        if owner == realm_id and isinstance(row.get("capital"), str):
+            capital = row["capital"].strip().casefold()
+            break
+    if not capital:
         return None
+    cities = ((summary.get("names") or {}).get("cities") or {})
+    groups = {"s": summary.get("secondary_centres") or [], "t": summary.get("towns") or []}
+    for key, name in cities.items():
+        if str(name).strip().casefold() != capital:
+            continue
+        match = re.fullmatch(r"([st])(\d+)", str(key))
+        if not match:
+            continue
+        rows = groups[match.group(1)]
+        index = int(match.group(2)) - 1
+        if 0 <= index < len(rows) and isinstance(rows[index], Mapping):
+            try:
+                return float(rows[index]["lat"]), float(rows[index]["lon"])
+            except (KeyError, TypeError, ValueError):
+                return None
+    return None
 
 
 def _removal(world_dir: str, feature_id: str, realm_id: int, row: int, col: int,

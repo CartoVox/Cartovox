@@ -189,6 +189,27 @@ def test_every_nation_is_listed_with_its_capital_colour_and_origin(tmp_path):
     assert listing["waiting"] == [] and listing["capital_spacing_km"] == 1400.0
 
 
+def test_a_world_saved_before_realm_seats_finds_its_capital_by_its_lore_name(tmp_path):
+    """Worlds saved before name_sites.json kept realm seats name a provincial
+    realm's capital only in their lore; the panel finds it by that name."""
+    from world.feature_realm import realm_seat
+    world = _world(tmp_path)
+    (world / "name_sites.json").unlink()
+    lore = json.loads((world / "world_lore.json").read_text())
+    lore["realms"][2]["capital"] = "Duskford"
+    (world / "world_lore.json").write_text(json.dumps(lore))
+    summary = json.loads((world / "world_summary.json").read_text())
+    assert realm_seat(str(world), summary, 2) == pytest.approx((_lat(9), _lon(25)))
+    dusk = nations.nation_rows(str(world))["nations"][2]
+    assert dusk["capital"]["id"] == "cities:t1" and dusk["capital"]["name"] == "Duskford"
+    assert dusk["feature_id"] == "settlement:realm:2:9-25"
+    # A lore capital that names no saved place leaves the seat unknown.
+    lore["realms"][2]["capital"] = "Nowhere"
+    (world / "world_lore.json").write_text(json.dumps(lore))
+    assert realm_seat(str(world), summary, 2) is None
+    assert nations.nation_rows(str(world))["nations"][2]["capital"]["name"] == "Nowhere"
+
+
 def test_a_roster_nation_not_yet_founded_is_waiting(tmp_path):
     world = _world(tmp_path)
     roster = json.loads((world / "nation_brief.json").read_text())

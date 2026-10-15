@@ -404,11 +404,14 @@ def nation_rows(world_dir: str) -> Dict[str, Any]:
               if isinstance(row, Mapping)} if isinstance(recipe, Mapping) else set()
     lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
     lore_ids = {}
+    lore_capitals = {}
     for row in lore.get("realms") or []:
         if isinstance(row, Mapping) and row.get("id"):
             owner = _owner_of(row)
             if owner is not None:
                 lore_ids.setdefault(owner, str(row["id"]))
+                if isinstance(row.get("capital"), str) and row["capital"].strip():
+                    lore_capitals.setdefault(owner, row["capital"].strip())
     overrides = read_json(os.path.join(world_dir, "lore_overrides.json"), {}) or {}
     own_colours = {}
     for key, fields in ((overrides.get("realms") or {}) if isinstance(overrides, Mapping) else {}).items():
@@ -417,6 +420,17 @@ def nation_rows(world_dir: str) -> Dict[str, Any]:
             if value is not None:
                 own_colours[value] = str(fields["colour"]).lower()
     capitals = _capital_ids(summary, seats, height, width)
+    # A world saved before its realm seats were kept (no name_sites.json)
+    # still names each capital in its lore: find that city by its name, so
+    # the panel shows it and a rename reaches it.
+    city_by_name = {}
+    for city_id, city_name in city_names.items():
+        city_by_name.setdefault(str(city_name).strip().casefold(), str(city_id))
+    for value, capital_name in lore_capitals.items():
+        if value not in capitals:
+            found = city_by_name.get(capital_name.casefold())
+            if found:
+                capitals[value] = found
 
     areas = _cell_areas(height, width, radius)[:, None] * np.ones((1, width))
     land_km2 = float(areas[land].sum()) or 1.0
@@ -461,7 +475,8 @@ def nation_rows(world_dir: str) -> Dict[str, Any]:
             "name": str(realm_names.get(key) or f"Realm {value + 1}"),
             "capital": {
                 "id": f"cities:{capital_id}" if capital_id else None,
-                "name": str(city_names.get(capital_id) or "") if capital_id else "",
+                "name": (str(city_names.get(capital_id) or "") if capital_id
+                         else lore_capitals.get(value, "")),
                 "lat": round(seat[0], 4) if seat else None,
                 "lon": round(seat[1], 4) if seat else None,
             },
