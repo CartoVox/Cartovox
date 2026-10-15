@@ -22,64 +22,134 @@ SEMANTICS = ("Directions refer to the whole map: north/south = latitude ±45°, 
              "and move each area before applying; these are approximate areas, "
              "not promises about an eventual continent.")
 _FEATURE = r"mountain ranges?|mountains?|highlands?|hills?|forests?|woodlands?|deserts?|rainforests?|jungles?|steppes?|tundra|volcanoes?|swamps?|marshes|wetlands?|plains?"
-_DIRECTION = r"north[ -]?west|north[ -]?east|south[ -]?west|south[ -]?east|north(?:ern)?|south(?:ern)?|east(?:ern)?|west(?:ern)?|cent(?:re|er)|middle|central"
+_DIAGONAL = r"north[ -]?west|north[ -]?east|south[ -]?west|south[ -]?east"
+_DIRECTION = rf"(?:{_DIAGONAL})(?:ern)?|north(?:ern)?|south(?:ern)?|east(?:ern)?|west(?:ern)?|cent(?:re|er)|middle|central"
 _PATTERN = re.compile(
     rf"\b(?:(?P<size>small|large|vast|medium)\s+)?(?P<feature>{_FEATURE})\b"
     rf"\s+(?:(?:should|must)\s+be\s+|(?:lie|lies|sit|sits)\s+)?"
     rf"(?:in|to|across|at|on)\s+(?:the\s+)?(?P<where>{_DIRECTION})\b", re.I)
-_NEGATIVE = re.compile(r"\b(?:no|not|without|avoid|never|don't|do not|few|less)\b", re.I)
+#: "Northern mountains", "vast south-eastern forests".
+_ADJECTIVE_PATTERN = re.compile(
+    rf"\b(?:(?P<size>small|large|vast|medium)\s+)?(?P<where>(?:{_DIAGONAL})(?:ern)?|"
+    rf"northern|southern|eastern|western|central)\s+(?P<feature>{_FEATURE})\b", re.I)
+#: Where one placed feature ends and the next begins inside a clause.
+_JOIN = re.compile(r"\b(?:and|then|but|while|whereas)\b", re.I)
 _UNCERTAIN = re.compile(r"\b(?:maybe|perhaps|possibly|might|could|either|or)\b", re.I)
+#: A negation of the feature itself, just before it: "no desert in the
+#: south", "not a jungle in the east", "few deserts in the north".
+_FEATURE_NEGATION = re.compile(
+    r"\b(?:(?:no|not|never|without|avoid|avoiding|few|fewer|less|hardly any|"
+    r"scarcely any|barely any|lacks?|lacking|free of|none of the)|"
+    r"(?:don't|do not|doesn't|does not|won't|will not)(?:\s+[a-z]+)?)"
+    r"\s+(?:(?:a|an|any|the|some)\s+)?$", re.I)
+
+
+def negates_feature(text, start):
+    """Whether the words just before ``start`` negate the feature there."""
+    return bool(_FEATURE_NEGATION.search(text[max(0, start - 40):start]))
+
+
+def _matches(text):
+    """Every placed feature in ``text``, in order, overlaps dropped."""
+    found = sorted([*_PATTERN.finditer(text), *_ADJECTIVE_PATTERN.finditer(text)],
+                   key=lambda match: (match.start(), -match.end()))
+    kept = []
+    for match in found:
+        if not kept or match.start() >= kept[-1].end():
+            kept.append(match)
+    return kept
+
+
+def _direction(word):
+    word = re.sub(r"[ -]", "", word.lower())
+    if word.endswith("ern") and word[:-3] in ANCHORS:
+        word = word[:-3]
+    return {"center": "centre", "middle": "centre", "central": "centre"}.get(word, word)
+
+
+def _singular(feature):
+    """One identity for "forest" and "forests", "marsh" and "marshes"."""
+    if feature.endswith("es") and feature[:-2].endswith(("sh", "ch", "o", "x")):
+        return feature[:-2]
+    return feature[:-1] if feature.endswith("s") else feature
+
+
+def _segments(clause):
+    """A clause cut at "and"/"then" between two placed features.
+
+    "Mountains in the northwest and forests in the south" is two requests;
+    "mountains and forests in the north" stays one, and is left for the
+    author because it gives two features one place.
+    """
+    matches = _matches(clause)
+    pieces, at = [], 0
+    for before, after in zip(matches, matches[1:]):
+        join = _JOIN.search(clause, before.end(), after.start())
+        if join:
+            pieces.append((at, clause[at:join.start()]))
+            at = join.end()
+    pieces.append((at, clause[at:]))
+    return pieces
 
 
 def read_places(text: Any, *, legacy_spans=()) -> dict:
     """Return proposals and visible leftovers; never mutate authored input.
 
-    One clause at a time bounds negation and uncertainty. A place relative
-    to a town, a named landmass, or several competing directions is not
-    guessed. Existing legacy climate phrases remain in their old pipeline.
+    One clause at a time bounds uncertainty; clauses are cut at commas and
+    at "and" between two placed features. A place relative to a town, a
+    named landmass, or several competing directions is not guessed. Words
+    the placed-climate reader already read (``legacy_spans``) are its own:
+    they are neither proposed again nor reported as left over.
+
+    An area's id is its feature and direction, never where the words sit,
+    so editing earlier prose does not re-offer an area already applied.
     """
     source = str(text or "")[:12000]
-    proposals, leftovers, spans = [], [], []
+    proposals, leftovers, spans, seen = [], [], [], {}
+    feature_word = re.compile(rf"\b(?:{_FEATURE})\b", re.I)
     for clause_match in re.finditer(r"[^,;.!?]+", source):
-        clause = clause_match.group(0).strip()
-        matches = list(_PATTERN.finditer(clause))
-        if not matches:
-            if re.search(rf"\b(?:{_FEATURE})\b", clause, re.I):
-                leftovers.append({"text": clause, "reason": "No supported map direction; place this area manually."})
-            continue
-        reason = ("Negative requests do not add a feature." if _NEGATIVE.search(clause)
-                  else "Uncertain or competing locations need your choice." if _UNCERTAIN.search(clause) or len(list(re.finditer(rf"\b(?:{_DIRECTION})\b", clause, re.I))) > 1
-                  else "Relative or named locations need manual placement." if re.search(r"\b(?:of|near|beside|beyond|between)\b", clause, re.I)
-                  else "Several features in one clause need separate locations." if len(matches) > 1 or len(list(re.finditer(rf"\b(?:{_FEATURE})\b", clause, re.I))) > 1
-                  else "")
-        if reason:
-            for match in matches:
-                start = clause_match.start() + clause_match.group(0).find(clause) + match.start()
-                spans.append((start, start + len(match.group(0))))
-            leftovers.append({"text": clause, "reason": reason})
-            continue
-        match = matches[0]
-        start = clause_match.start() + clause_match.group(0).find(clause) + match.start()
-        end = start + len(match.group(0))
-        if any(start < span[1] and span[0] < end for span in legacy_spans):
-            continue
-        if len(proposals) >= MAX_PLACES:
-            leftovers.append({"text": clause, "reason": "Eight proposed areas is the limit; place additional areas manually."})
-            continue
-        direction = re.sub(r"[ -]", "", match.group("where").lower())
-        direction = {"northern": "north", "southern": "south", "eastern": "east", "western": "west", "center": "centre", "middle": "centre", "central": "centre"}.get(direction, direction)
-        feature = match.group("feature").lower()
-        size = match.group("size") or "medium"
-        lat, lon = ANCHORS[direction]
-        from .region_briefs import normalise_region, read_description, explain
-        region = normalise_region({"id": f"edit_thesis_{start:08d}_{hashlib.sha256((feature + direction + size).encode()).hexdigest()[:8]}", "shape": "circle", "name": f"{feature.capitalize()} · {direction}", "text": feature, "lat": lat, "lon": lon, "radius_km": RADII[size]})
-        proposals.append({"id": region["id"], "at": start, "evidence": clause,
-                          "feature": feature, "where": direction, "size": size,
-                          "region": region, "reading": explain(read_description(feature), region)})
-        spans.append((start, end))
-        tail = clause[match.end():].strip()
-        if tail:
-            leftovers.append({"text": tail, "reason": "This extra detail was not interpreted; retain it as your description."})
+        for offset, piece in _segments(clause_match.group(0)):
+            base = clause_match.start() + offset
+            visible = "".join(" " if any(start <= base + index < end for start, end in legacy_spans)
+                              else char for index, char in enumerate(piece))
+            words = piece.strip()
+            matches = _matches(visible)
+            if not matches:
+                if feature_word.search(visible):
+                    leftovers.append({"text": words, "reason": "No supported map direction; place this area manually."})
+                continue
+            reason = ("Negative requests do not add a feature." if any(negates_feature(visible, match.start()) for match in matches)
+                      else "Uncertain or competing locations need your choice." if _UNCERTAIN.search(visible) or len(list(re.finditer(rf"\b(?:{_DIRECTION})\b", visible, re.I))) > 1
+                      else "Relative or named locations need manual placement." if re.search(r"\b(?:of|near|beside|beyond|between)\b", visible, re.I)
+                      else "Several features in one clause need separate locations." if len(matches) > 1 or len(feature_word.findall(visible)) > 1
+                      else "")
+            if reason:
+                spans.extend((base + match.start(), base + match.end()) for match in matches)
+                leftovers.append({"text": words, "reason": reason})
+                continue
+            match = matches[0]
+            start, end = base + match.start(), base + match.end()
+            if len(proposals) >= MAX_PLACES:
+                leftovers.append({"text": words, "reason": "Eight proposed areas is the limit; place additional areas manually."})
+                continue
+            direction = _direction(match.group("where"))
+            feature = match.group("feature").lower()
+            size = (match.group("size") or "medium").lower()
+            key = f"{_singular(feature)}|{direction}"
+            seen[key] = seen.get(key, 0) + 1
+            identity = hashlib.sha256(key.encode()).hexdigest()[:12]
+            lat, lon = ANCHORS[direction]
+            from .region_briefs import normalise_region, read_description, explain
+            region = normalise_region({"id": f"edit_thesis_{identity}" + (f"_{seen[key]}" if seen[key] > 1 else ""),
+                                       "shape": "circle", "name": f"{feature.capitalize()} · {direction}", "text": feature,
+                                       "lat": lat, "lon": lon, "radius_km": RADII[size]})
+            proposals.append({"id": region["id"], "at": start, "evidence": words,
+                              "feature": feature, "where": direction, "size": size,
+                              "region": region, "reading": explain(read_description(feature), region)})
+            spans.append((start, end))
+            tail = visible[match.end():].strip()
+            if tail:
+                leftovers.append({"text": tail, "reason": "This extra detail was not interpreted; retain it as your description."})
     return {"proposals": proposals, "leftovers": leftovers, "note": SEMANTICS,
             "max_places": MAX_PLACES, "spans": spans}
 
@@ -170,18 +240,6 @@ def preview_places(cfg, grid, elevation, land, regions):
                         'land_cells': int(mask.sum()), 'climate_compatible_cells': int(kept.sum()),
                         'note': 'Approximate authored area; forest remains conditional on climate.'})
     return ground, ground_land, (colour, alpha) if alpha.any() else None, reports
-
-
-#: A negation of the feature itself, just before it: "no desert in the
-#: south", "not a jungle in the east", "few deserts in the north".
-_FEATURE_NEGATION = re.compile(
-    r"\b(?:no|not|never|without|few|fewer|less|hardly any|scarcely any|"
-    r"barely any|lacks?|lacking|free of|none of the)\s+(?:(?:a|an|any|the)\s+)?$", re.I)
-
-
-def negates_feature(text, start):
-    """Whether the words just before ``start`` negate the feature there."""
-    return bool(_FEATURE_NEGATION.search(text[max(0, start - 40):start]))
 
 
 def affirmative_zones(text, zones):

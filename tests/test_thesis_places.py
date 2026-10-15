@@ -220,3 +220,36 @@ def test_exported_recipe_retains_current_edits_and_deletions(tmp_path):
     assert recipe['brief']['region_briefs'][0]['lon'] == -70
     loaded = normalise_recipe(recipe)
     assert loaded['recipe']['brief']['region_briefs'] == recipe['brief']['region_briefs']
+
+
+def test_features_joined_by_and_are_placed_separately():
+    result = read_places('Mountains in the northwest and forests in the south')
+    assert [(p['feature'], p['where']) for p in result['proposals']] == [('mountains', 'northwest'), ('forests', 'south')]
+    assert not result['leftovers']
+    # One feature with two places, or two features with one, is still the author's.
+    assert not read_places('mountains and forests in the north')['proposals']
+
+
+@pytest.mark.parametrize('text,where', [('Northern mountains', 'north'), ('Vast south-eastern forests', 'southeast'),
+                                        ('Central highlands', 'centre')])
+def test_a_direction_written_before_the_feature_places_it(text, where):
+    proposal, = read_places(text)['proposals']
+    assert proposal['where'] == where
+
+
+@pytest.mark.parametrize('feature', ['mountains', 'mountain range', 'mountain ranges', 'highlands', 'hills',
+                                     'forests', 'woodlands', 'deserts', 'rainforest', 'rainforests', 'jungles',
+                                     'steppes', 'tundra', 'volcanoes', 'swamps', 'marshes', 'wetlands', 'plains'])
+def test_every_proposed_feature_is_one_the_area_reader_acts_on(feature):
+    proposal, = read_places(f'{feature} to the south')['proposals']
+    reading = read_description(proposal['region']['text'])
+    assert not reading['unread']
+    assert any(reading.get(key) for key in ('terrain', 'climate', 'vegetation', 'wetland'))
+
+
+def test_an_area_keeps_its_id_when_earlier_prose_changes():
+    first = read_places('Mountains in the north.')['proposals'][0]['id']
+    edited = read_places('An old world, worn low. Mountains in the north.')['proposals'][0]['id']
+    assert first == edited
+    twice = [p['id'] for p in read_places('Hills in the north, hills in the north')['proposals']]
+    assert len(set(twice)) == 2
