@@ -9,7 +9,12 @@ could from it. Guide layers let the main map set the coastline while
   heightmap, a hypsometric colour map, or a grid in metres), and
 * a **biome guide** says where forest, grassland, desert, wetland, tundra and
   ice go. It steers the climate the way a colour map's classes always have
-  and, with ``follow_biomes`` on, sets those biomes outright.
+  and, with ``follow_biomes`` on, sets those biomes outright,
+* a **Köppen guide** is a climate map in the standard Köppen-Geiger colours
+  (world/koppen_guide.py): read colour by colour rather than guessed, each
+  zone sets cover the way a biome guide's class does and leans the climate
+  toward that zone's own warmth and rainfall, and
+* a **tectonic guide** draws the plates (world/tectonic_guide.py).
 
 A guide is fitted to the main map, not placed on its own: it is stretched to
 the main map's full sheet, then given the same crop, turns, flips and seam
@@ -25,8 +30,16 @@ from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 import numpy as np
 from PIL import Image
 
-GUIDE_KINDS = ("height", "biome", "tectonic")
-GUIDE_LABELS = {"height": "Heightmap", "biome": "Biome or colour map", "tectonic": "Tectonic plate map"}
+GUIDE_KINDS = ("height", "biome", "koppen", "tectonic")
+GUIDE_LABELS = {"height": "Heightmap", "biome": "Biome or colour map",
+                "koppen": "Köppen climate map", "tectonic": "Tectonic plate map"}
+#: Guides whose colours say what grows where. Two would contradict each
+#: other, so only the first of these present is used.
+COVER_GUIDES = ("koppen", "biome")
+#: Guides whose colours are codes: fitted by nearest neighbour, never blended.
+CATEGORICAL_GUIDES = ("biome", "koppen")
+#: How wide the review's picture of a read guide is drawn.
+THUMBNAIL_WIDTH = 480
 #: The cleanup steps that move pixels about. Tone steps (invert, threshold,
 #: smooth, ink removal) belong to the main map's own reading and are not
 #: repeated on a guide.
@@ -83,13 +96,16 @@ def read_guide(data: bytes, filename: str, main_source: Mapping[str, Any],
     try:
         source = read_source(data, filename,
                              max_source_bytes=max_source_bytes or MAX_SOURCE_BYTES,
-                             crop_frame=crop_frame)
+                             crop_frame=crop_frame, categorical=(kind == "koppen"))
     except (OSError, ValueError) as exc:
         reason = str(exc).split(": cannot identify")[0].split(" <_io.")[0]
-        raise ValueError(f"The {label.lower()} guide could not be read ({reason}).") from exc
+        raise ValueError(f"The {label_in_sentence(label)} guide could not be read ({reason}).") from exc
     if kind == "biome" and source.get("rgb") is None:
         raise ValueError("The biome guide must be a colour picture: its colours are "
                          "what say forest, desert or ice.")
+    if kind == "koppen" and source.get("rgb") is None:
+        raise ValueError("The Köppen guide must be a colour picture in the standard "
+                         "Köppen-Geiger colours; download the colour key to check yours.")
     main_field = np.asarray(main_source["field"])
     height, width = main_field.shape
     guide_shape = np.asarray(source["field"]).shape
@@ -98,7 +114,8 @@ def read_guide(data: bytes, filename: str, main_source: Mapping[str, Any],
     if source.get("rgb") is not None:
         channels = np.asarray(source["rgb"], dtype=float)
         # Colours are classes for a biome guide: never blend two into a third.
-        rgb = np.dstack([_fit(channels[..., c], height, width, nearest=(kind == "biome"))
+        rgb = np.dstack([_fit(channels[..., c], height, width,
+                              nearest=(kind in CATEGORICAL_GUIDES))
                          for c in range(3)])
     fitted = {"field": field, "rgb": rgb, "alpha": None}
     moved = [dict(step) for step in operations or []
@@ -107,7 +124,7 @@ def read_guide(data: bytes, filename: str, main_source: Mapping[str, Any],
     main_ratio = width / max(1, height)
     guide_ratio = guide_shape[1] / max(1, guide_shape[0])
     notes = []
-    if abs(np.log(guide_ratio / main_ratio)) > np.log(1.08):
+    if abs(np.log(guide_ratio / main_ratio)) > np.log(PROPORTION_WARNING):
         notes.append(f"Its proportions ({guide_ratio:.2f}:1) differ from the main "
                      f"map's ({main_ratio:.2f}:1); it was stretched to cover the "
                      "same area.")
@@ -125,7 +142,9 @@ def read_guide(data: bytes, filename: str, main_source: Mapping[str, Any],
             "kind": kind,
             "label": label,
             "filename": str(filename or ""),
-            "shape": [int(v) for v in guide_shape],
+            "file_bytes": len(data or b""),
+            # The picture's own pixels, as the author drew it.
+            "shape": [int(v) for v in (source.get("shape") or guide_shape)],
             "read_as": detected.get("kind"),
             "units": source.get("units"),
             "fitted_to": [int(height), int(width)],
@@ -209,8 +228,88 @@ def biome_reading(land: np.ndarray, guide: Mapping[str, Any],
                   legend: Optional[Sequence[Mapping[str, Any]]] = None) -> Dict[str, Any]:
     """The classes a biome guide carries, read as a colour map is read."""
     from .import_workshop import read_map_meaning
-    return read_map_meaning({"rgb": guide["rgb"]}, np.asarray(land, dtype=bool),
-                            "colour-map", legend)
+    reading = read_map_meaning({"rgb": guide["rgb"]}, np.asarray(land, dtype=bool),
+                               "colour-map", legend)
+    index = reading.get("_class_index")
+    if index is not None:
+        reading["preview_data_url"] = class_picture(
+            index, reading_land(land, np.shape(index)))
+    return reading
+
+
+def reading_land(land: np.ndarray, shape: Sequence[int]) -> np.ndarray:
+    """The main map's land at a reading's size."""
+    land = np.asarray(land, dtype=bool)
+    if land.shape == tuple(int(v) for v in shape):
+        return land
+    return np.asarray(Image.fromarray(land.astype(np.uint8) * 255).resize(
+        (int(shape[1]), int(shape[0])), Image.Resampling.NEAREST)) > 127
+
+
+def koppen_reading(land: np.ndarray, guide: Mapping[str, Any],
+                   legend: Optional[Sequence[Mapping[str, Any]]] = None) -> Dict[str, Any]:
+    """The zones a Köppen guide carries, matched to the standard palette at
+    the size a colour map is read at (world/koppen_guide.py)."""
+    from . import koppen_guide
+    from .import_workshop import _reading_shape
+    land = np.asarray(land, dtype=bool)
+    height, width = _reading_shape(land.shape)
+    rgb = np.dstack([_fit(np.asarray(guide["rgb"])[..., c], height, width, nearest=True)
+                     for c in range(3)])
+    small_land = reading_land(land, (height, width))
+    reading = koppen_guide.read(rgb, small_land, legend)
+    codes = reading.pop("_codes")
+    reading["reading_shape"] = [int(height), int(width)]
+    reading["preview_data_url"] = koppen_guide.picture(codes, small_land,
+                                                       width=THUMBNAIL_WIDTH)
+    # "What the colours mean" lays this over the guide itself.
+    reading["overlay_data_url"] = koppen_guide.picture(codes, small_land, width=width,
+                                                       alpha=200)
+    return reading
+
+
+def class_picture(class_index: np.ndarray, land: np.ndarray) -> str:
+    """A biome guide as it was read: each class in its colour over a dark sea,
+    unclassed land checkered grey (it is left to the simulation)."""
+    from .koppen_guide import UNKNOWN_RGB, SEA_RGB, png_data_url
+    from .map_reading import CLASS_IDS, CLASSES
+    index = np.asarray(class_index)
+    land = np.asarray(land, dtype=bool)
+    rgba = np.zeros((*index.shape, 4), dtype=np.uint8)
+    rgba[...] = (*SEA_RGB, 255)
+    yy, xx = np.mgrid[0:index.shape[0], 0:index.shape[1]]
+    checker = ((yy // 3 + xx // 3) % 2).astype(bool)
+    for position, class_id in enumerate(CLASS_IDS):
+        cells = land & (index == position)
+        if class_id == "unknown":
+            rgba[cells & checker] = (*UNKNOWN_RGB[0], 255)
+            rgba[cells & ~checker] = (*UNKNOWN_RGB[1], 255)
+        else:
+            rgba[cells] = (*CLASSES[class_id]["colour"], 255)
+    return png_data_url(rgba, THUMBNAIL_WIDTH)
+
+
+def height_picture(field: np.ndarray, land: np.ndarray) -> str:
+    """A height guide as it was composed: the land grey with white highest,
+    inside the main map's coastline; the sea blue, darker deeper."""
+    from .koppen_guide import png_data_url
+    values = np.asarray(field, dtype=float)
+    land = np.asarray(land, dtype=bool)
+    rgba = np.zeros((*values.shape, 4), dtype=np.uint8)
+    rgba[..., 3] = 255
+    if land.any():
+        low = float(np.percentile(values[land], 1))
+        high = float(np.percentile(values[land], 99.5))
+        tone = (70 + 185 * np.clip((values - low) / max(high - low, 1e-9), 0.0, 1.0))
+        rgba[land, :3] = tone[land, None].astype(np.uint8)
+    if (~land).any():
+        under = values[~land]
+        low, high = float(under.min()), float(under.max())
+        depth = np.clip((values - low) / max(high - low, 1e-9), 0.0, 1.0)[~land]
+        rgba[~land, 0] = (18 + 20 * depth).astype(np.uint8)
+        rgba[~land, 1] = (32 + 40 * depth).astype(np.uint8)
+        rgba[~land, 2] = (60 + 70 * depth).astype(np.uint8)
+    return png_data_url(rgba, THUMBNAIL_WIDTH)
 
 
 def guide_summary(reports: Mapping[str, Mapping[str, Any]], follow_biomes: bool) -> str:
@@ -222,6 +321,10 @@ def guide_summary(reports: Mapping[str, Mapping[str, Any]], follow_biomes: bool)
     if "biome" in reports:
         parts.append(("biomes follow " if follow_biomes else "the climate leans toward ")
                      + (reports["biome"].get("filename") or "the biome map"))
+    if "koppen" in reports:
+        parts.append(("cover follows the Köppen zones of " if follow_biomes
+                      else "the climate leans toward the Köppen zones of ")
+                     + (reports["koppen"].get("filename") or "the Köppen map"))
     if "tectonic" in reports:
         parts.append(f"plate geometry follows {reports['tectonic'].get('filename') or 'the tectonic map'}; motion is simulated")
     if not parts:
@@ -229,6 +332,50 @@ def guide_summary(reports: Mapping[str, Mapping[str, Any]], follow_biomes: bool)
     text = "; ".join(parts)
     # Only the first letter: the rest holds the author's own file names.
     return text[0].upper() + text[1:] + "."
+
+
+#: A guide whose proportions differ from the main map's by more than this
+#: is still stretched over the same area, and the review says so.
+PROPORTION_WARNING = 1.08
+
+
+def guide_keys() -> Dict[str, Any]:
+    """What the review shows before a guide is uploaded, from the readers'
+    own tables: the Köppen palette and what each zone becomes, the biome
+    classes with the colour to paint each and the rule that reads it."""
+    from . import koppen_guide
+    from .map_reading import CLASS_RULES, CLASSES, READING_STEPS, class_spec
+    from .map_intent import moisture_target_mm, temperature_target_c
+
+    def typical(class_id: str) -> Dict[str, Any]:
+        spec = class_spec(class_id)
+        out: Dict[str, Any] = {}
+        if spec.get("moisture") is not None:
+            out["typical_mm"] = round(float(moisture_target_mm(spec["moisture"])))
+        if spec.get("temperature") is not None:
+            out["typical_c"] = round(float(temperature_target_c(spec["temperature"])))
+        return out
+
+    biome = []
+    for class_id in ("forest", "grassland", "desert", "wetland", "tundra", "ice",
+                     "mountains", "water"):
+        rgb = [int(v) for v in CLASSES[class_id]["colour"]]
+        biome.append({"id": class_id, "label": CLASSES[class_id]["label"],
+                      "hex": "#%02x%02x%02x" % tuple(rgb), "rgb": rgb,
+                      "rule": CLASS_RULES[class_id], **typical(class_id)})
+    return {
+        "schema_version": 1,
+        "kinds": {kind: GUIDE_LABELS[kind] for kind in GUIDE_KINDS},
+        "proportion_warning": PROPORTION_WARNING,
+        "koppen": koppen_guide.guide_key(),
+        "biome": {"classes": biome, "steps": list(READING_STEPS),
+                  "plain": CLASS_RULES["unknown"]},
+    }
+
+
+def label_in_sentence(label: str) -> str:
+    """A guide's label inside a sentence: lower case, but Köppen is a name."""
+    return label.lower().replace("köppen", "Köppen")
 
 
 def guide_filename(kind: str, filename: str) -> str:
@@ -255,7 +402,7 @@ def decode_guides(raw: Any, max_bytes: int) -> Tuple[Dict[str, Dict[str, Any]], 
         entry = raw.get(kind)
         if not isinstance(entry, Mapping) or not entry.get("data_url"):
             continue
-        label = GUIDE_LABELS[kind].lower()
+        label = label_in_sentence(GUIDE_LABELS[kind])
         header, _, encoded = str(entry.get("data_url") or "").partition(",")
         if not header.startswith("data:") or not header.endswith(";base64"):
             raise ValueError(f"The {label} guide must be sent as base64 file data")

@@ -296,9 +296,12 @@ PAINTED_WOODLAND = {"forest": 3.0, "wetland": 1.2, "grassland": 0.45,
 def painted_woodland(classes, class_ids):
     """A woodland multiplier from a biome guide's classes (1 where it says
     nothing), so painted forest closes its canopy and painted desert opens it."""
+    from .map_reading import cover_class
     raster = np.asarray(classes)
     factor = np.ones(raster.shape, dtype=float)
     for index, name in enumerate(class_ids or ()):
+        # A Köppen guide's zone thickens or thins the canopy as its cover does.
+        name = cover_class(name)
         if name in PAINTED_WOODLAND:
             factor[raster == index] = PAINTED_WOODLAND[name]
     return factor
@@ -313,6 +316,7 @@ def follow_painted(out, mutable, classes, class_ids, *, t_ann, t_hot, t_cold,
     temperate rainforest, Mediterranean woodland or broadleaf forest between.
     Mountains, water and unclassed land are left to the simulation.
     """
+    from .map_reading import cover_class
     raster = np.asarray(classes)
     polar = t_hot < POLAR_WARMEST_C
     boreal = ~polar & (t_cold < BOREAL_COLDEST_C)
@@ -323,6 +327,8 @@ def follow_painted(out, mutable, classes, class_ids, *, t_ann, t_hot, t_cold,
         cells = mutable & (raster == index)
         if not cells.any():
             continue
+        # A Köppen guide's zone ("koppen:Dfb") is followed as its cover.
+        name = cover_class(name)
         if name == "ice":
             chosen = np.full(out.shape, idx["ice_cap"])
         elif name == "tundra":

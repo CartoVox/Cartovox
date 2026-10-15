@@ -34,7 +34,8 @@ def post_usage(body: Mapping[str, Any]) -> JsonResponse:
 from studio_routes.read import (
     get_app_info, get_app_state, get_build_history, get_erosion_lab_catalog,
     get_generation_activity, get_health, get_render_studio_catalog,
-    get_import_limits, get_showcase_cohort, get_tectonic_director_catalog,
+    get_import_guide_keys, get_import_limits, get_showcase_cohort,
+    get_tectonic_director_catalog,
     get_tester_report_catalog,
     get_legal, get_release_notes,
 )
@@ -98,6 +99,7 @@ EXACT_ROUTES = (
     ExactRoute("GET", "/api/release-notes", get_release_notes),
     ExactRoute("GET", "/api/legal", get_legal, "query"),
     ExactRoute("GET", "/api/import-workshop/limits", get_import_limits),
+    ExactRoute("GET", "/api/import-workshop/guide-keys", get_import_guide_keys),
     ExactRoute("GET", "/api/generate/active", get_generation_activity,
                "context", "generation_activity"),
     ExactRoute("GET", "/api/build-history", get_build_history),

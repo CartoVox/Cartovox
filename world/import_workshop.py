@@ -207,11 +207,14 @@ def _crs_record(found: Mapping[str, Any], *,
 
 def read_source(data: bytes, filename: str = "", *,
                 max_source_bytes: int = MAX_SOURCE_BYTES,
-                crop_frame: bool = True) -> Dict[str, Any]:
+                crop_frame: bool = True,
+                categorical: bool = False) -> Dict[str, Any]:
     """Decode an uploaded file into a normalised working field.
 
     Returns the field scaled to 0..1 for images, or metres for numeric data,
-    with enough about the original to describe it honestly.
+    with enough about the original to describe it honestly. A
+    ``categorical`` picture (a Köppen map, whose colours are codes) is
+    shrunk by nearest neighbour, so no two zones blend into a third colour.
     """
     if not data:
         raise ValueError("No file was supplied")
@@ -457,8 +460,12 @@ def read_source(data: bytes, filename: str = "", *,
             # its transparency is "no section here", not a land silhouette.
             from .import_mosaic import read_marker
             mosaic = read_marker(image.info)
-            image.thumbnail((MAX_WORKING_WIDTH, MAX_WORKING_HEIGHT),
-                            Image.Resampling.LANCZOS)
+            if categorical:
+                image.thumbnail((MAX_WORKING_WIDTH, MAX_WORKING_HEIGHT),
+                                Image.Resampling.NEAREST, reducing_gap=None)
+            else:
+                image.thumbnail((MAX_WORKING_WIDTH, MAX_WORKING_HEIGHT),
+                                Image.Resampling.LANCZOS)
             working = ImageOps.exif_transpose(image).convert("RGBA")
             if image.getexif().get(274) in {5, 6, 7, 8}:
                 shape.reverse()
@@ -1944,7 +1951,7 @@ def inspect(data: bytes, filename: str = "",
     reading.pop("_class_index", None)
     result["reading"] = reading
     if guided["reports"] or guided["errors"]:
-        follow = bool(follow_biomes) and "biome" in guided["reports"]
+        follow = bool(follow_biomes) and _cover_guided(guided)
         result["guides"] = {"layers": guided["reports"], "errors": guided["errors"],
                             "follow_biomes": follow,
                             "summary": guided["summary"](bool(follow_biomes))}
@@ -2095,7 +2102,8 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
         for note in layer.get("notes") or ():
             uncertain.append(row(f"{layer.get('label', 'Guide')} guide", note))
     for layer, reason in (guides.get("errors") or {}).items():
-        label = {"height": "Heightmap", "biome": "Biome map", "tectonic": "Tectonic plate map"}.get(layer, "Guide")
+        label = {"height": "Heightmap", "biome": "Biome map", "koppen": "Köppen climate map",
+                 "tectonic": "Tectonic plate map"}.get(layer, "Guide")
         dropped.append(row(f"{label} guide", reason))
     if "biome" in layers:
         preserved.append(row("Biomes" if guides.get("follow_biomes") else "Climate leanings", (
@@ -2105,6 +2113,27 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
                if guides.get("follow_biomes") else
                "its classes lean the rainfall and warmth; the biomes follow the "
                "climate that results."))))
+    if "koppen" in layers:
+        zones = layers["koppen"].get("codes") or []
+        unread = float(layers["koppen"].get("unrecognised") or 0)
+        preserved.append(row("Köppen zones" if guides.get("follow_biomes") else "Climate leanings", (
+            f"From the Köppen guide {layers['koppen'].get('filename') or ''}: "
+            f"{len(zones)} zone{'' if len(zones) == 1 else 's'} matched to the standard "
+            "palette. " + ("Each zone's cover (forest, grassland, desert, tundra or ice) "
+                           "becomes the biome, the kind chosen by the simulated climate, "
+                           if guides.get("follow_biomes") else
+                           "Each zone's cover leans the canopy and its typical warmth and "
+                           "rainfall lean the climate; the biomes follow the climate, ")
+            + "and the climate is pulled part of the way toward each zone's typical "
+              "annual warmth and rainfall.")))
+        if unread >= 0.005:
+            uncertain.append(row("Köppen guide", (
+                f"{unread:.0%} of your land matched no Köppen colour (lettering, borders "
+                "or colours outside the standard palette) and is left to the simulation.")))
+        dropped.append(row("Köppen months and seasons", (
+            "A zone sets cover and leans the yearly warmth and rainfall; it does not set "
+            "monthly temperatures or the season rain falls in, so the world's own "
+            "Köppen map, read from its simulated climate, can differ.")))
     if "tectonic" in layers:
         preserved.append(row("Plate geometry", (
             f"{layers['tectonic'].get('plate_count', 0)} plate regions from the tectonic guide; "
@@ -2791,6 +2820,13 @@ def preview_world_placement(land, regional, fraction, latitude, fill,
             "preview_data_url": "data:image/png;base64," + base64.b64encode(output.getvalue()).decode("ascii")}
 
 
+def _cover_guided(guided: Mapping[str, Any]) -> bool:
+    """Whether a guide that says what grows where (a biome or Köppen map)
+    was read, which is what "follow" can follow."""
+    reports = guided.get("reports") or {}
+    return "biome" in reports or "koppen" in reports
+
+
 def apply_guides(source: Mapping[str, Any], cleaned: Mapping[str, Any],
                  land: np.ndarray, resolved: str, sea_level: float,
                  operations: Sequence[Mapping[str, Any]], guides: Any, *,
@@ -2806,23 +2842,29 @@ def apply_guides(source: Mapping[str, Any], cleaned: Mapping[str, Any],
     the main map's own, so nothing changes. ``strict`` False (the preview)
     reports a guide that cannot be read under ``errors`` instead of refusing
     the whole reading."""
-    from .import_guides import (biome_reading, compose_heights, guide_filename,
-                                guide_summary, normalise_guides, read_guide)
+    from .import_guides import (COVER_GUIDES, biome_reading, compose_heights,
+                                guide_filename, guide_summary, height_picture,
+                                koppen_reading, normalise_guides, read_guide)
     inputs = normalise_guides(guides)
     result: Dict[str, Any] = {"kind": resolved, "cleaned": cleaned,
                               "sea_level": float(sea_level), "reading": None,
                               "reports": {}, "files": [], "errors": {}}
-    for layer in ("height", "biome", "tectonic"):
+    for layer in ("height", "koppen", "biome", "tectonic"):
         if layer not in inputs:
             continue
         entry = inputs[layer]
         try:
+            if layer in COVER_GUIDES and result["reading"] is not None:
+                # A Köppen map and a biome map both say what grows where.
+                raise ValueError("Not used: the Köppen climate map already says what "
+                                 "grows where. Remove one of the two.")
             if layer == "tectonic":
                 from .tectonic_guide import read, preview as plate_preview
                 tectonic = read(entry["data"], entry["filename"], source, operations,
                                 format=entry["format"], max_source_bytes=max_source_bytes)
                 result["tectonic_guide"] = tectonic
                 result["reports"][layer] = {**tectonic["report"],
+                    "file_bytes": len(entry["data"]),
                     "preview_data_url": plate_preview(tectonic["plate_id"], land)}
                 result["files"].append((guide_filename(layer, entry["filename"]), entry["data"]))
                 continue
@@ -2833,7 +2875,29 @@ def apply_guides(source: Mapping[str, Any], cleaned: Mapping[str, Any],
                 field, kind, level, composed = compose_heights(land, guide)
                 result.update(kind=kind, cleaned={**cleaned, "field": field, "rgb": None},
                               sea_level=level)
-                result["reports"]["height"] = {**guide["report"], **composed}
+                result["reports"]["height"] = {
+                    **guide["report"], **composed,
+                    "preview_data_url": height_picture(field, land)}
+            elif layer == "koppen":
+                reading = koppen_reading(land, guide, legend)
+                from .koppen_guide import MIN_RECOGNISED
+                unread = float(reading.get("unrecognised", 1.0))
+                if not reading.get("readable") or 1.0 - unread < MIN_RECOGNISED:
+                    raise ValueError(
+                        "No Köppen colours were recognised on most of your land: "
+                        f"{unread:.0%} of it matched no colour of the standard "
+                        "Köppen-Geiger palette. Download the colour key to check the "
+                        "colours, or add the map as a biome or colour map instead.")
+                result["reading"] = reading
+                result["reports"]["koppen"] = {
+                    **guide["report"], "read_as": "Köppen zones",
+                    "classes": dict(reading.get("classes") or {}),
+                    "codes": list(reading.get("codes") or []),
+                    "unrecognised": reading.get("unrecognised", 0.0),
+                    "seams_filled": reading.get("seams_filled", 0.0),
+                    "palette": reading.get("palette"),
+                    "summary": reading.get("summary", ""),
+                    "preview_data_url": reading.get("preview_data_url", "")}
             else:
                 reading = biome_reading(land, guide, legend)
                 if not reading.get("readable"):
@@ -2842,7 +2906,9 @@ def apply_guides(source: Mapping[str, Any], cleaned: Mapping[str, Any],
                 result["reading"] = reading
                 result["reports"]["biome"] = {**guide["report"],
                                               "classes": dict(reading.get("classes") or {}),
-                                              "summary": reading.get("summary", "")}
+                                              "summary": reading.get("summary", ""),
+                                              "preview_data_url": reading.get(
+                                                  "preview_data_url", "")}
         except ValueError as exc:
             if strict:
                 raise
@@ -2937,8 +3003,9 @@ def prepare_generation(data: bytes, filename: str = "",
     guided = apply_guides(source, cleaned, land, resolved, sea_level, operations,
                           guides, legend=legend, crop_frame=crop_frame,
                           max_source_bytes=max_source_bytes)
-    if "tectonic" in guided["reports"]:
-        guided["reports"]["tectonic"].pop("preview_data_url", None)
+    # The review's pictures of each read guide are not kept in the record.
+    for layer_report in guided["reports"].values():
+        layer_report.pop("preview_data_url", None)
     guide_land = land.copy()
     output_kind, output_cleaned = guided["kind"], guided["cleaned"]
     geojson_geometry = _geojson_summary(data, filename)
@@ -2954,6 +3021,9 @@ def prepare_generation(data: bytes, filename: str = "",
                else read_map_meaning(cleaned, land, resolved, legend))
     class_index = reading.pop("_class_index", None)
     reading.pop("overlay_data_url", None)
+    reading.pop("preview_data_url", None)
+    # A Köppen guide's raster names zones as well as cover classes.
+    class_ids = reading.get("class_ids")
     # The interview's answers, resolved against the questions this map was
     # actually asked, so the record says what was chosen and what was left.
     from .import_interview import build_interview, resolve_answers
@@ -3097,18 +3167,20 @@ def prepare_generation(data: bytes, filename: str = "",
         # so the reader must not run again and reach a second opinion.
         "terrain_sea_level_auto": False,
         "class_index": class_index,
+        # The raster's vocabulary when it is not map_reading's own.
+        "class_ids": list(class_ids) if class_ids else None,
         # How the build treats the class raster: a height guide's heights are
         # kept (no ranges raised from the colours), and a biome guide's
         # classes may be followed as biomes.
         "class_flags": {"keep_heights": "height" in guided["reports"],
-                        "follow_biomes": bool(follow_biomes) and "biome" in guided["reports"]},
+                        "follow_biomes": bool(follow_biomes) and _cover_guided(guided)},
         # The guides' own files, kept in the world folder for recipes.
         "guide_files": guided["files"],
         **({"tectonic_guide": tectonic_guide} if tectonic_guide is not None else {}),
         "report": {
             "reading": reading,
             "guides": ({"layers": guided["reports"],
-                        "follow_biomes": bool(follow_biomes) and "biome" in guided["reports"],
+                        "follow_biomes": bool(follow_biomes) and _cover_guided(guided),
                         "summary": guided["summary"](bool(follow_biomes))}
                        if guided["reports"] else None),
             "schema_version": SCHEMA_VERSION,
@@ -3175,7 +3247,7 @@ def prepare_generation(data: bytes, filename: str = "",
                 "merak": source.get("merak"),
                 "outcome": outcome_record,
                 "guides": {"layers": guided["reports"], "errors": {},
-                           "follow_biomes": bool(follow_biomes) and "biome" in guided["reports"]},
+                           "follow_biomes": bool(follow_biomes) and _cover_guided(guided)},
                 **({"mosaic": _mosaic_record(cleaned, known, unknown_gaps, completion_fill)}
                    if cleaned.get("mosaic") else {}),
             }),

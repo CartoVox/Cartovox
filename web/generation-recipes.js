@@ -250,14 +250,17 @@
           if (guides && dataUrl) {
             let room = MAX_STORED_TERRAIN_BYTES - dataUrl.length;
             const kept = { follow_biomes: guides.follow_biomes !== false };
-            ['height', 'biome'].forEach((kind) => {
+            // Every guide kind the import reads (world/import_guides.py).
+            const kinds = ['height', 'biome', 'koppen', 'tectonic'];
+            kinds.forEach((kind) => {
               const url = typeof guides[kind]?.data_url === 'string' ? guides[kind].data_url : '';
               if (url && url.length <= room) {
-                kept[kind] = { name: String(guides[kind].name || ''), size: url.length, data_url: url };
+                kept[kind] = { name: String(guides[kind].name || ''), size: url.length, data_url: url,
+                  ...(kind === 'tectonic' ? { format: guides[kind].format || 'boundary-lines' } : {}) };
                 room -= url.length;
               }
             });
-            if (kept.height || kept.biome) out.terrain_import.guides = kept;
+            if (kinds.some(kind => kept[kind])) out.terrain_import.guides = kept;
           }
         }
         return out;

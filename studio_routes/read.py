@@ -53,6 +53,15 @@ def get_import_limits() -> JsonResponse:
     return JsonResponse(import_limit(worlds_root()))
 
 
+def get_import_guide_keys() -> JsonResponse:
+    """How each guide layer's colours are read, before anything is uploaded:
+    the Köppen palette and the biome classes the review prints and the
+    downloadable colour keys draw."""
+
+    from world.import_guides import guide_keys
+    return JsonResponse(guide_keys())
+
+
 def get_release_notes() -> JsonResponse:
     return JsonResponse(release_history())
 

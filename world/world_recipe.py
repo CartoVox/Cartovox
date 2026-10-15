@@ -308,7 +308,7 @@ def _guides_from_world(world_dir: str, report: Mapping[str, Any], notes: List[st
                        embed: bool, room: int) -> Optional[Dict[str, Any]]:
     """The guide layers (world/import_guides.py) the foundation was built
     with, as the upload carries them, within ``room`` bytes of embedding."""
-    from .import_guides import GUIDE_KINDS, GUIDE_LABELS
+    from .import_guides import GUIDE_KINDS, GUIDE_LABELS, label_in_sentence
     guides: Dict[str, Any] = {}
     recorded = report.get("guides") if isinstance(report.get("guides"), Mapping) else {}
     layers = recorded.get("layers") if isinstance(recorded.get("layers"), Mapping) else {}
@@ -321,7 +321,7 @@ def _guides_from_world(world_dir: str, report: Mapping[str, Any], notes: List[st
         path = _find_file(world_dir, f"source_guide_{kind}")
         if path is None:
             if kind in layers:
-                notes.append(f"The {GUIDE_LABELS[kind].lower()} guide this world was built "
+                notes.append(f"The {label_in_sentence(GUIDE_LABELS[kind])} guide this world was built "
                              "with is no longer in its folder, so the recipe leaves it out.")
             continue
         size = os.path.getsize(path)
@@ -333,7 +333,7 @@ def _guides_from_world(world_dir: str, report: Mapping[str, Any], notes: List[st
             entry["data_url"] = ""
             entry["file"] = os.path.basename(path)
         elif size > room:
-            notes.append(f"The {GUIDE_LABELS[kind].lower()} guide is too large to embed "
+            notes.append(f"The {label_in_sentence(GUIDE_LABELS[kind])} guide is too large to embed "
                          "beside the foundation map; share a project backup to carry it.")
             continue
         else:
@@ -654,7 +654,7 @@ def _normalise_mosaic(raw: Any, notes: List[str], max_bytes: int) -> Optional[Di
 def _normalise_guides(raw: Any, problems: List[str], max_bytes: int
                       ) -> Optional[Dict[str, Any]]:
     """Guide layers a recipe carries, each a checked base64 data URL."""
-    from .import_guides import GUIDE_KINDS, GUIDE_LABELS
+    from .import_guides import GUIDE_KINDS, GUIDE_LABELS, label_in_sentence
     if not isinstance(raw, Mapping):
         return None
     guides: Dict[str, Any] = {}
@@ -662,7 +662,7 @@ def _normalise_guides(raw: Any, problems: List[str], max_bytes: int
         entry = raw.get(kind)
         if not isinstance(entry, Mapping) or not entry.get("data_url"):
             continue
-        label = GUIDE_LABELS[kind].lower()
+        label = label_in_sentence(GUIDE_LABELS[kind])
         data_url = str(entry["data_url"])
         header, _, encoded = data_url.partition(",")
         if not header.startswith("data:") or not header.endswith(";base64"):

@@ -60,6 +60,32 @@ CLASS_IDS: Tuple[str, ...] = tuple(CLASSES)
 QUANTISE_COLOURS = 24
 
 
+def class_spec(class_id: Any) -> Dict[str, Any]:
+    """What one class id in a class raster leans toward.
+
+    A raster's vocabulary is these classes, or -- for a Köppen climate map
+    guide -- these plus one id per zone ("koppen:Cfb", world/koppen_guide.py),
+    whose leanings are that zone's own and whose cover is one of these.
+    """
+    name = str(class_id)
+    if name in CLASSES:
+        return CLASSES[name]
+    if name.startswith("koppen:"):
+        from .koppen_guide import zone_spec
+        spec = zone_spec(name[len("koppen:"):])
+        if spec is not None:
+            return spec
+    return CLASSES["unknown"]
+
+
+def cover_class(class_id: Any) -> str:
+    """The cover class an id stands for: itself, or a Köppen zone's cover."""
+    name = str(class_id)
+    if name in CLASSES:
+        return name
+    return str(class_spec(name).get("cover") or "unknown")
+
+
 # ---------------------------------------------------------------------------
 # Colour helpers
 # ---------------------------------------------------------------------------
@@ -246,6 +272,38 @@ def guess_class(centre: Sequence[float], *, land_share: float = 1.0,
     if (light < 0.5 and chroma < 0.2) or (10 <= hue < 45 and light < 0.42):
         return "mountains", 0.6, "dark brown or grey"
     return "unknown", 0.3, "no natural-map convention matches this colour"
+
+
+#: `guess_class` in plain words, one line per class, for the review to show
+#: before a biome map is uploaded. Keep in step with the rules above.
+CLASS_RULES: Dict[str, str] = {
+    "forest": ("Green darker than the rest of your land (hue 70–170°), dark olive "
+               "or khaki canopy stamps, and pink or magenta blossom."),
+    "grassland": "Lighter green and yellow-green with some colour (hue 62–170°).",
+    "desert": ("Tan, yellow and orange with real colour, lighter than half "
+               "(hue 22–62°); hatched, the same tan is drawn mountains."),
+    "mountains": ("Warm brown darker than tan, dark grey-brown, bare grey with no "
+                  "tint, and any colour drawn with strong hatching."),
+    "wetland": "Teal and blue-green at mid lightness (hue 150–200°).",
+    "tundra": "Pale grey with a faint tint, lighter than 60%.",
+    "ice": "Near-white with almost no colour, lighter than 86%.",
+    "water": ("Blue inside your land (hue 195–250°), or the sea's own colour: "
+              "a lake or a river. Outside your coastline everything is water."),
+    "unknown": ("Pale cream or parchment, and any colour no rule matches: plain "
+                "land, left to the simulation."),
+}
+#: How a biome map is read, step by step, in the review's words.
+READING_STEPS = (
+    "Only the land inside your main map's coastline is read; outside it is water.",
+    f"Your land's colours are grouped into {QUANTISE_COLOURS} colours (median cut), "
+    "so a painted texture counts as one colour.",
+    "Each group is given the class its hue, saturation and lightness match, judged "
+    "against how light the rest of your land is.",
+    "Where one colour could be two things -- the dark ink of hatching and of tree "
+    "stamps -- the colours around it decide.",
+    "Classes are then smoothed by majority at the size of a stamp, so a forest of "
+    "drawn trees reads as one forest.",
+)
 
 
 def _normalise_legend(legend: Optional[Iterable[Mapping[str, Any]]]

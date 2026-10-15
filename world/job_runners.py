@@ -192,6 +192,7 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
             # honour them; without this file the world is built as before.
             from .map_intent import sidecar_path, write_sidecar
             write_sidecar(sidecar_path(terrain_path), class_raster,
+                          class_ids=terrain_preparation.get("class_ids"),
                           flags=terrain_preparation.get("class_flags"))
         # Guide layers (a heightmap, a biome map) as the author supplied
         # them: their effect is already in the foundation and the sidecar,

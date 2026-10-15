@@ -27,7 +27,7 @@ from typing import Any, Dict, Mapping, Optional
 
 import numpy as np
 
-from .map_reading import CLASS_IDS, CLASSES
+from .map_reading import CLASS_IDS, CLASSES, class_spec
 
 SIDECAR_SUFFIX = ".classes.npz"
 NO_READING = 255
@@ -109,8 +109,8 @@ def resize_classes(class_index: np.ndarray, width: int, height: int) -> np.ndarr
 # ---------------------------------------------------------------------------
 
 def _class_lookup(class_ids) -> Dict[int, Dict[str, Any]]:
-    return {index: CLASSES.get(str(cid), CLASSES["unknown"])
-            for index, cid in enumerate(class_ids)}
+    # A Köppen guide's zones lean toward their own warmth and rainfall.
+    return {index: class_spec(cid) for index, cid in enumerate(class_ids)}
 
 
 def _drop_specks(mask: np.ndarray, minimum_neighbours: int = 2) -> np.ndarray:

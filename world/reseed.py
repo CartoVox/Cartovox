@@ -125,6 +125,8 @@ def _terrain_from_world(world_dir: str, saved: Mapping[str, Any],
             # the author has been working on since.
             "terrain_sea_level_auto": False,
             "class_index": sidecar["class_index"] if sidecar else None,
+            # A Köppen guide's zones keep their own names in the raster.
+            "class_ids": sidecar["class_ids"] if sidecar else None,
             # Kept heights and followed biomes hold through a reseed.
             "class_flags": (sidecar or {}).get("flags") or {},
             "guide_files": _guide_files(world_dir),
