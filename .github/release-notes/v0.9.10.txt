@@ -540,6 +540,10 @@ built-up ground you described, such as a city and its walls.
   counties and building its Compendium do less repeated work. App Settings
   loads the first time you open it, and the interface fonts are smaller.
 
+- **Opening a world and finishing a new one take much less memory on a
+  Mac.** Large world files were read in a way macOS held on to afterwards. A
+  Low memory world now builds and opens in about 3.2 GB on the reference
+  Mac, inside its 4 GB promise again, and Create shows that figure.
 ## Saving, updating and the Library
 
 - **Fixed: opening a world as the app starts showed two "Still opening"
