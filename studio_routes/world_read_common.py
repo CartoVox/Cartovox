@@ -25,7 +25,8 @@ def document_snapshot_read(adapter: RouteAdapter) -> RouteAdapter:
     first-open political document completion. No edit-session claim is made.
     """
     @wraps(adapter)
-    def read(world_id, world_dir, query, params):
+    def read(world_id: str, world_dir: str, query: Query,
+             params: Mapping[str, str]) -> RouteResponse:
         from world.document_lock import document_lock
         with document_lock(world_dir, timeout=None):
             return adapter(world_id, world_dir, query, params)
