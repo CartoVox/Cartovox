@@ -421,10 +421,14 @@ async function persist(control, saved = () => {}) {
                 detail: 'The lore is being reapplied to the world; the map and Compendium refresh when it finishes.' },
     });
     if (status) {
-      status.textContent = result.merged ? 'saved & reapplied, with the changes made elsewhere kept'
+      const said = result.merged ? 'saved & reapplied, with the changes made elsewhere kept'
         : 'saved & reapplied';
+      status.textContent = said;
       status.style.color = 'var(--ok)';
-      schedule(() => { status.textContent = 'survives regeneration'; status.style.color = ''; }, 2500);
+      // Back to the resting line, unless a later save has said something since.
+      schedule(() => {
+        if (status.textContent === said) { status.textContent = 'survives regeneration'; status.style.color = ''; }
+      }, 2500);
     }
     return result;
   } catch (e) {
