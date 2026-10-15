@@ -14,6 +14,7 @@ from studio_routes.parsers import (
     BinaryResponse, FileResponse, JsonResponse, RouteResponse, error_text, query_flag,
 )
 from studio_routes.request import resolve_world_directory
+from world.world_ids import export_stem as _stem
 from world.manifest import load_manifest
 
 
@@ -166,7 +167,7 @@ def get_projection(world_id: str, world_dir: str, query: Query,
     except (OSError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     return FileResponse(
-        output_path, download_name=f"{world_id}_{output_name}")
+        output_path, download_name=f"{_stem(world_dir)}_{output_name}")
 
 
 def get_heightmap(world_id: str, world_dir: str, query: Query,
@@ -180,7 +181,7 @@ def get_heightmap(world_id: str, world_dir: str, query: Query,
     except (OSError, ValueError, KeyError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     bits = result["scale"]["bits"]
-    return FileResponse(result["path"], download_name=f"{world_id}_heightmap_{bits}bit.png",
+    return FileResponse(result["path"], download_name=f"{_stem(world_dir)}_heightmap_{bits}bit.png",
                         content_type="image/png")
 
 
@@ -218,7 +219,7 @@ def get_svg(world_id: str, world_dir: str, _query: Query,
         if key is not None:
             return BinaryResponse(append_svg_key(body, key), "image/svg+xml", body_etag=True)
     return FileResponse(
-        svg_path, download_name=f"{world_id}_world_map.svg",
+        svg_path, download_name=f"{_stem(world_dir)}_world_map.svg",
         content_type="image/svg+xml")
 
 
@@ -247,7 +248,7 @@ def get_vector_map(world_id: str, world_dir: str, query: Query,
     except (OSError, ValueError, KeyError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     return FileResponse(
-        result["path"], download_name=f"{world_id}_vector_map.{fmt}",
+        result["path"], download_name=f"{_stem(world_dir)}_vector_map.{fmt}",
         content_type=result["content_type"])
 
 
@@ -306,13 +307,13 @@ def get_geojson(world_id: str, world_dir: str, _query: Query,
             finally:
                 if os.path.exists(temporary):
                     os.unlink(temporary)
-            return FileResponse(target, download_name=f"{world_id}_features.geojson",
+            return FileResponse(target, download_name=f"{_stem(world_dir)}_features.geojson",
                                 content_type="application/geo+json")
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             return JsonResponse({"error": f"Could not export GeoJSON: {exc}"}, 400)
     return _saved_file(
         world_id, world_dir, "world_features.geojson",
-        download_name=f"{world_id}_features.geojson",
+        download_name=f"{_stem(world_dir)}_features.geojson",
         content_type="application/geo+json", missing_message="GeoJSON not found")
 
 
@@ -332,7 +333,7 @@ def get_geopackage(world_id: str, world_dir: str, _query: Query,
               world_name=str(manifest.get("name") or world_id))
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return JsonResponse({"error": f"Could not export the GeoPackage: {exc}"}, 400)
-    return FileResponse(target, download_name=f"{world_id}_features.gpkg",
+    return FileResponse(target, download_name=f"{_stem(world_dir)}_features.gpkg",
                         content_type="application/geopackage+sqlite3")
 
 
@@ -360,7 +361,7 @@ def get_foundry_module(world_id: str, world_dir: str, _query: Query,
         return JsonResponse({'error': f'A saved Foundry source is unavailable: {exc}'}, 404)
     except (OSError, ValueError, TypeError, KeyError) as exc:
         return JsonResponse({'error': f'Could not export the Foundry module: {error_text(exc)}'}, 400)
-    return FileResponse(path, download_name=f'{world_id}_foundry_module.zip', content_type='application/zip')
+    return FileResponse(path, download_name=f'{_stem(world_dir)}_foundry_module.zip', content_type='application/zip')
 
 
 def get_free_reader(_world_id: str, world_dir: str, _query: Query,
@@ -397,7 +398,7 @@ def get_reader_packet(world_id: str, world_dir: str, query: Query,
         os.replace(target + ".tmp", target)
     except (OSError, ValueError, TypeError, KeyError) as exc:
         return JsonResponse({"error": f"Could not write the companion: {error_text(exc)}"}, 400)
-    return FileResponse(target, download_name=f"{world_id}_reader_companion.zip",
+    return FileResponse(target, download_name=f"{_stem(world_dir)}_reader_companion.zip",
                         content_type="application/zip")
 
 
@@ -420,7 +421,7 @@ def get_player_vault(world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError, TypeError) as exc:
         return JsonResponse({"error": f"Could not build the player vault: {exc}"}, 400)
-    return FileResponse(target, download_name=f"{world_id}_player_vault.zip",
+    return FileResponse(target, download_name=f"{_stem(world_dir)}_player_vault.zip",
                         content_type="application/zip")
 
 
@@ -452,7 +453,7 @@ def get_player_atlas(world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": f"Could not bind the player atlas: {exc}"}, 400)
     return FileResponse(
         result["path"],
-        download_name=f"{world_id}_player_atlas_{page}{atlas_file_suffix(True, edges)}.pdf",
+        download_name=f"{_stem(world_dir)}_player_atlas_{page}{atlas_file_suffix(True, edges)}.pdf",
         content_type="application/pdf")
 
 
@@ -474,7 +475,7 @@ def get_token_sheet(world_id: str, world_dir: str, query: Query,
     except (OSError, ValueError, TypeError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     return FileResponse(result["path"],
-                        download_name=f"{world_id}_tokens_{page}{'_every_character' if every else ''}.pdf",
+                        download_name=f"{_stem(world_dir)}_tokens_{page}{'_every_character' if every else ''}.pdf",
                         content_type="application/pdf")
 
 
@@ -506,7 +507,7 @@ def get_mesh(world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
     name = os.path.splitext(os.path.basename(path))[0].replace("-", "_")
     types = {"stl": "model/stl", "glb": "model/gltf-binary"}
-    return FileResponse(path, download_name=f"{world_id}_{name}.{kind}",
+    return FileResponse(path, download_name=f"{_stem(world_dir)}_{name}.{kind}",
                         content_type=types.get(kind, "text/plain"))
 
 
@@ -530,7 +531,7 @@ def get_kml(world_id: str, world_dir: str, _query: Query,
                 os.unlink(temporary)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return JsonResponse({"error": f"Could not export KML: {exc}"}, 400)
-    return FileResponse(target, download_name=f"{world_id}_places.kml",
+    return FileResponse(target, download_name=f"{_stem(world_dir)}_places.kml",
                         content_type="application/vnd.google-earth.kml+xml")
 
 
@@ -554,7 +555,7 @@ def get_lexicon_export(world_id: str, world_dir: str, query: Query,
                 os.unlink(temporary)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return JsonResponse({"error": f"Could not export the lexicon: {exc}"}, 400)
-    return FileResponse(target, download_name=f"{world_id}_lexicon.{extension}",
+    return FileResponse(target, download_name=f"{_stem(world_dir)}_lexicon.{extension}",
                         content_type="text/csv" if extension == "csv" else "text/markdown")
 
 
@@ -582,7 +583,7 @@ def get_interactive(world_id: str, world_dir: str, query: Query,
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return JsonResponse({"error": f"Could not build the interactive map: {exc}"}, 400)
     # Sent as a download (attachment), never shown inside the app's origin.
-    return FileResponse(target, download_name=f"{world_id}_interactive_map.html",
+    return FileResponse(target, download_name=f"{_stem(world_dir)}_interactive_map.html",
                         content_type="text/html; charset=utf-8")
 
 
@@ -612,7 +613,7 @@ def get_player_handout(world_id: str, world_dir: str, query: Query,
     except (OSError, ValueError, TypeError) as exc:
         return JsonResponse({"error": f"Could not build the player handout: {exc}"}, 400)
     # Sent as a download (attachment), never shown inside the app's origin.
-    return FileResponse(target, download_name=f"{world_id}_player_handout.html",
+    return FileResponse(target, download_name=f"{_stem(world_dir)}_player_handout.html",
                         content_type="text/html; charset=utf-8")
 
 
@@ -638,7 +639,7 @@ def get_mbtiles(world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return JsonResponse({"error": f"Could not build the tiles: {exc}"}, 400)
-    return FileResponse(target, download_name=f"{world_id}_{source}.mbtiles",
+    return FileResponse(target, download_name=f"{_stem(world_dir)}_{source}.mbtiles",
                         content_type="application/x-sqlite3")
 
 
@@ -659,7 +660,7 @@ def get_vtt_map(world_id: str, world_dir: str, query: Query,
             pin_names=query_flag(query, 'pin_names', True), players=query_flag(query, 'players', False))
         path, _meta = vtt_maps.export(world_dir, kind, float(_query_value(query, 'size_km', '100')), bounds,
             project_id=_query_value(query, 'project', ''), reference=query_flag(query, 'reference', False), options=options)
-        return FileResponse(path, download_name=f'{world_id}.atlas-collection.zip' if kind == 'atlas' else f'{world_id}_{kind}_map.zip', content_type='application/zip')
+        return FileResponse(path, download_name=f'{_stem(world_dir)}.atlas-collection.zip' if kind == 'atlas' else f'{_stem(world_dir)}_{kind}_map.zip', content_type='application/zip')
     except vtt_maps.NotReady as exc:
         return JsonResponse({'error': str(exc), 'reason':'vtt_not_ready'}, 409)
     except MemoryError:
@@ -703,7 +704,7 @@ def get_hexcrawl(world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
-    return FileResponse(target, download_name=f"{world_id}_hexcrawl_{size:g}km.zip",
+    return FileResponse(target, download_name=f"{_stem(world_dir)}_hexcrawl_{size:g}km.zip",
                         content_type="application/zip")
 
 
@@ -748,7 +749,7 @@ def _hex_map(world_id: str, world_dir: str, query: Query, size: float,
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
-    return FileResponse(target, download_name=f"{world_id}_hexmap_{size:g}km.png",
+    return FileResponse(target, download_name=f"{_stem(world_dir)}_hexmap_{size:g}km.png",
                         content_type="image/png")
 
 
@@ -789,7 +790,7 @@ def get_pdf_atlas(world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
     return FileResponse(
         result["path"],
-        download_name=f"{world_id}_atlas_{page}{atlas_file_suffix(labelled, edges)}.pdf",
+        download_name=f"{_stem(world_dir)}_atlas_{page}{atlas_file_suffix(labelled, edges)}.pdf",
         content_type="application/pdf")
 
 
@@ -813,7 +814,7 @@ def get_vector_zip(world_id: str, world_dir: str, _query: Query,
                    _params: Mapping[str, str]) -> RouteResponse:
     return _saved_file(
         world_id, world_dir, "vectors_bundle.zip",
-        download_name=f"{world_id}_vectors_bundle.zip",
+        download_name=f"{_stem(world_dir)}_vectors_bundle.zip",
         content_type="application/zip",
         missing_message="Vector bundle zip not found")
 
@@ -846,7 +847,7 @@ def get_project_backup(world_id: str, world_dir: str, query: Query,
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     return FileResponse(
-        backup_path, download_name=f"{world_id}_project.cartovox",
+        backup_path, download_name=f"{_stem(world_dir)}_project.cartovox",
         content_type="application/zip")
 
 
@@ -874,14 +875,14 @@ def get_scientific_zip(world_id: str, world_dir: str, _query: Query,
     except (OSError, KeyError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     return FileResponse(
-        zip_path, download_name=f"{world_id}_scientific_data.zip")
+        zip_path, download_name=f"{_stem(world_dir)}_scientific_data.zip")
 
 
 def get_handbooks_zip(world_id: str, world_dir: str, _query: Query,
                       _params: Mapping[str, str]) -> RouteResponse:
     return _saved_file(
         world_id, world_dir, "realm_handbooks.zip",
-        download_name=f"{world_id}_realm_handbooks.zip",
+        download_name=f"{_stem(world_dir)}_realm_handbooks.zip",
         content_type="application/zip",
         missing_message="Realm handbooks not found")
 
@@ -896,7 +897,7 @@ def _writing_export(world_id: str, world_dir: str, target: str
     except (OSError, TypeError, ValueError, zipfile.BadZipFile) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     return FileResponse(
-        zip_path, download_name=f"{world_id}_{target}_transfer.zip",
+        zip_path, download_name=f"{_stem(world_dir)}_{target}_transfer.zip",
         content_type="application/zip")
 
 
@@ -923,7 +924,7 @@ def get_codex_zip(world_id: str, world_dir: str, _query: Query,
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     return FileResponse(
-        path, download_name=f"{world_id}_obsidian_vault.zip",
+        path, download_name=f"{_stem(world_dir)}_obsidian_vault.zip",
         content_type="application/zip")
 
 

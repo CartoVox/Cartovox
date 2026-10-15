@@ -124,7 +124,8 @@ def get_render_download(world_id: str, world_dir: str, query: Query,
         render_studio.archive(bundle, target)
     except OSError as exc:
         return JsonResponse({"error": str(exc)}, 400)
-    return FileResponse(target, download_name=f"{world_id}_{name}.zip")
+    from world.world_ids import export_stem
+    return FileResponse(target, download_name=f"{export_stem(world_dir)}_{name}.zip")
 
 
 def get_tester_reports(_world_id: str, world_dir: str, _query: Query,

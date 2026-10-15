@@ -47,7 +47,8 @@ def test_names_are_escaped_and_the_route_serves_the_file(tmp_path):
     response = dispatch_world_export_route(f"/api/worlds/{world_path.name}/export/kml", query={},
                                            worlds_root=str(world_path.parent))
     assert isinstance(response, FileResponse)
-    assert response.download_name == f"{world_path.name}_places.kml"
+    # Named for the world (world_ids.export_stem), not its folder id.
+    assert response.download_name == "testland_places.kml"
     assert response.content_type == "application/vnd.google-earth.kml+xml"
     assert open(response.path, encoding="utf-8").read() == kml
 

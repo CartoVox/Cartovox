@@ -111,3 +111,19 @@ def named_world_id(world_id: str, name: object) -> str:
 def matches_name(world_id: str, name: object) -> bool:
     """Whether a folder is already named for ``name``."""
     return named_world_id(world_id, name) == world_id
+
+
+def export_stem(world_dir: str) -> str:
+    """What a file exported from a world is called: its name, made safe.
+
+    ``ashen-reach_project.cartovox`` rather than the folder's id; the id
+    when the name has no Latin letters to make a stem of (``world`` would
+    say nothing about which world).
+    """
+    import os
+    from .manifest import load_manifest
+    name = str((load_manifest(world_dir) or {}).get("name") or "").strip()
+    slug = world_slug(name)
+    if slug == FALLBACK_SLUG and name.lower() != FALLBACK_SLUG:
+        return os.path.basename(os.path.normpath(world_dir))
+    return slug

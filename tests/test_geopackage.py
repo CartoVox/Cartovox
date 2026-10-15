@@ -187,7 +187,8 @@ def test_the_route_serves_the_saved_worlds_features(tmp_path):
     (world / "world.json").write_text(json.dumps({"name": "Hanahara"}), encoding="utf-8")
     response = dispatch_world_export_route("/api/worlds/world_gpkg/export/gpkg", query={},
                                            worlds_root=str(root))
-    assert response.download_name == "world_gpkg_features.gpkg"
+    # Named for the world (world_ids.export_stem), not its folder id.
+    assert response.download_name == "hanahara_features.gpkg"
     connection = sqlite3.connect(world / "exports" / "world_features.gpkg")
     assert {row[0] for row in connection.execute("SELECT table_name FROM gpkg_contents")} == {
         "land", "capital_city"}
