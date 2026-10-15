@@ -1324,6 +1324,8 @@ class Settlements:
                 if cut_off is not None and zone_of[a] != zone_of[b] and (
                         cut_off[zone_of[a]] or cut_off[zone_of[b]]):
                     continue
+                if self._out_of_contact(ports[a][1], ports[b][1]):
+                    continue
                 # Sparse slots belong to reachable, permitted destinations.
                 # Nearer ports on another water body must not hide a valid
                 # neighbour, and an authored removal must not consume a slot.
@@ -1382,6 +1384,16 @@ class Settlements:
         self._port_sea_lanes(ports + harbours, marine, cost, water, removed_seen,
                              zone_of_point, dearest)
         return self.sea_lanes
+
+    def _out_of_contact(self, a, b):
+        """Whether the author keeps the two places' worlds out of contact.
+
+        An ocean at least contact.DIVIDE_GAP_KM wide between two inhabited
+        worlds, with Contact between continents set to out of contact: no
+        generated lane crosses it (the author's own lanes still do).
+        """
+        contact = getattr(self.civ, "contact", None)
+        return bool(contact is not None and contact.unreachable(a, b))
 
     def _sea_lane_path(self, quays_a, quays_b, change, marine, cost, water, dearest,
                        *, sails=False):
@@ -1480,6 +1492,11 @@ class Settlements:
             zones = np.array([zone(c) for _q, c, _r in harbours])
             closed = np.asarray(cut_off, dtype=bool)[zones]
             allowed &= (zones[:, None] == zones[None, :]) | ~(closed[:, None] | closed[None, :])
+        contact = getattr(self.civ, "contact", None)
+        if contact is not None and contact.mode == "out_of_contact" and contact.divided:
+            worlds = np.array([contact.world_at(c["row"], c["col"]) for _q, c, _r in harbours])
+            allowed &= ((worlds[:, None] == worlds[None, :])
+                        | (worlds[:, None] < 0) | (worlds[None, :] < 0))
         # A lane the author removed is not laid; the removal is counted once
         # where it decided something, between a waiting port and a harbour
         # it could have sailed to.
@@ -1574,6 +1591,8 @@ class Settlements:
                             continue
                         if cut_off is not None and zone(ca) != zone(cb) and (
                                 cut_off[zone(ca)] or cut_off[zone(cb)]):
+                            continue
+                        if self._out_of_contact(ca, cb):
                             continue
                         pb = xyz[cb["row"], cb["col"]]
                         distance = float(np.arccos(np.clip(np.dot(pa, pb), -1, 1)) * g.radius_km)

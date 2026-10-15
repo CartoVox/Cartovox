@@ -1927,6 +1927,9 @@ def _people_section(world: _World, realm_fid: Optional[str]) -> Tuple[Optional[d
         related.append({"id": f"tongues:{language}", "name": str(language).title(), "kind": "tongues", "relation": "tongue"})
     if lore.get("neighbours"):
         facts.append(_fact("Mapped neighbours", ", ".join(map(str, lore["neighbours"])), MEASURED))
+    if lore.get("known_world"):
+        # The ocean the author kept between worlds (world/contact.py).
+        facts.append(_fact("Known world", str(lore["known_world"]), DERIVED))
     if lore.get("relations"):
         facts.extend((_relations_section(lore) or {}).get("facts") or [])
     else:
@@ -2443,6 +2446,12 @@ def _relations_section(lore: Mapping[str, Any]) -> Dict[str, Any]:
         facts.append(_fact("Vassals", ", ".join(map(str, lore["vassals"])), AUTHORED))
     grouped: Dict[str, List[Mapping[str, Any]]] = {}
     for item in lore.get("relations") or []:
+        # The realms an ocean keeps out of contact are said once, in Known
+        # world, as diplomacy.notable says them (an author's own No contact
+        # is still listed).
+        if isinstance(item, Mapping) and item.get("stance") == "no contact" \
+                and not item.get("authored") and lore.get("known_world"):
+            continue
         if isinstance(item, Mapping) and item.get("stance") not in (None, "neutral"):
             grouped.setdefault(str(item["stance"]), []).append(item)
     for stance in STANCES:

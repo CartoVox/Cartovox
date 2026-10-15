@@ -67,7 +67,11 @@ from typing import Any, Dict, Mapping, Optional
 #: 14 -- Delta V9: sealed built ground supplies liquid to existing drain/culvert
 #:       routes with no infiltration; its native hollows stay dry. Rebuilding
 #:       built worlds may change downstream water, ecology and settlements.
-GENERATOR_EPOCH = 14
+#: 15 -- Delta V9: language families follow the land: each shore or far-apart
+#:       region with people grows its own (two to six by default), a
+#:       continent with no founding hearth speaks its own tongue, and the
+#:       peoples' names there change on a rebuild that does not keep them.
+GENERATOR_EPOCH = 15
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -117,6 +121,9 @@ GENERATOR_CHANGES = (
     (14, "Delta V9",
      "Built ground drains its rain and melt; hollows mostly under it stay dry. "
      "Rebuilding may change rivers and lakes downstream."),
+    (15, "Delta V9",
+     "Language families follow the land, so a far continent speaks its own; "
+     "rebuilding may change which family names its places."),
 )
 
 

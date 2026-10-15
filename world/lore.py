@@ -694,6 +694,8 @@ class LoreForge:
                     realms[own]["disputes"].append(
                         f"{realms[other]['name']}: possible disagreement over border access; not established")
 
+        apart = self._contact_notes(realms, seats)
+
         # One suggested alliance: shared language is a prompt, not treaty evidence.
         langs = self.names.get("languages") or {}
         by_fam = {}
@@ -703,11 +705,58 @@ class LoreForge:
             if fam is None or len(ids) < 2:
                 continue
             a, b = ids[0], ids[1]
-            if b not in adj.get(a, set()):
+            if b not in adj.get(a, set()) and (a, b) not in apart:
                 realms[a]["allies"].append(realms[b]["name"])
                 realms[b]["allies"].append(realms[a]["name"])
                 break
         return realms
+
+    def _contact_notes(self, realms: List[Dict[str, Any]],
+                       seats: List[Dict[str, Any]]) -> set:
+        """Say, realm by realm, which peoples lie beyond an ocean it cannot cross.
+
+        Only where the author kept a divide (``continent_contact`` distant or
+        out of contact, world/contact.py) and people live on both sides.
+        Each such realm gets ``world`` (which inhabited world it is on, 0 the
+        largest), ``known_world`` (one sentence for the dossiers) and, out of
+        contact, ``out_of_contact_ids``, which the relations table reads as
+        No contact. Returns the ``(i, j)`` index pairs that are out of reach
+        of each other, both ways round.
+        """
+        contact = getattr(self.civ, "contact", None)
+        if contact is None or not contact.divided:
+            return set()
+        world_of = []
+        for seat in seats[:len(realms)]:
+            row, col = seat.get("row"), seat.get("col")
+            world_of.append(contact.world_at(int(row), int(col))
+                            if row is not None and col is not None else -1)
+        out_of_contact = contact.mode == "out_of_contact"
+        apart = set()
+        for i, realm in enumerate(realms):
+            if world_of[i] < 0:
+                continue
+            others = [j for j in range(len(realms))
+                      if world_of[j] >= 0 and world_of[j] != world_of[i]]
+            realm["world"] = int(world_of[i])
+            if not others:
+                continue
+            listed = [realms[j]["name"] for j in others[:4]]
+            more = len(others) - len(listed)
+            names = ", ".join(listed) + (f" and {more} more" if more else "")
+            count = f"{len(others)} realm{'s' if len(others) != 1 else ''}"
+            if out_of_contact:
+                realm["known_world"] = (
+                    f"Knows nothing of the {count} beyond the open ocean ({names}); "
+                    "no ship has crossed it either way.")
+                realm["out_of_contact_ids"] = [realms[j]["id"] for j in others]
+                apart.update((i, j) for j in others)
+                apart.update((j, i) for j in others)
+            else:
+                realm["known_world"] = (
+                    f"Knows the {count} beyond the open ocean ({names}) only by "
+                    "rumour and the rare long voyage; their tongues are strange to it.")
+        return apart
 
     def _generate_religions(
             self, realms: List[Dict[str, Any]], trade: Dict[str, Any],

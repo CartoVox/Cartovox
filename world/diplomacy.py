@@ -86,6 +86,15 @@ def generated(realms: List[Mapping[str, Any]]) -> Dict[str, str]:
             other = by_name.get(str(name))
             if own and other and other != own:
                 table[pair_key(own, other)] = "alliance"
+    # Peoples an ocean keeps out of contact (world/contact.py) have no
+    # relation at all, whatever else was suggested.
+    known = set(ids)
+    for row in realms:
+        own = str(row.get("id") or "")
+        for other in row.get("out_of_contact_ids") or []:
+            other = str(other)
+            if own and other in known and other != own:
+                table[pair_key(own, other)] = "no contact"
     return table
 
 
@@ -114,7 +123,9 @@ def apply(lore: Dict[str, Any], overrides: Any) -> Dict[str, Any]:
                     if other and other != str(row["id"]):
                         authored_pairs.add(pair_key(row["id"], other))
     if lore.get("generated_lore") == "none":
-        table = {key: stance if key in authored_pairs else "neutral" for key, stance in table.items()}
+        # An ocean the author keeps out of contact is not invented lore.
+        table = {key: stance if key in authored_pairs or stance == "no contact" else "neutral"
+                 for key, stance in table.items()}
     table.update(mine["pairs"])
     rank = {stance: index for index, stance in enumerate(STANCES)}
     for row in realms:
@@ -150,9 +161,17 @@ def apply(lore: Dict[str, Any], overrides: Any) -> Dict[str, Any]:
 
 
 def notable(realm: Mapping[str, Any]) -> List[Tuple[str, List[str]]]:
-    """A realm's relations worth saying: every stance but neutral, in order."""
+    """A realm's relations worth saying: every stance but neutral, in order.
+
+    The realms an ocean keeps out of contact are said once, in the realm's
+    ``known_world`` sentence, not listed pair by pair; one the author set to
+    No contact is still listed.
+    """
     grouped = {}
     for item in realm.get("relations") or []:
+        if item.get("stance") == "no contact" and not item.get("authored") \
+                and realm.get("known_world"):
+            continue
         if item.get("stance") != "neutral":
             grouped.setdefault((item["stance"], bool(item.get("authored"))), []).append(item["name"])
     return [(LABELS[stance] + ("" if authored else " (suggested)"), grouped[stance, authored])

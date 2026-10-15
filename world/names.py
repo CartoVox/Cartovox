@@ -1548,6 +1548,12 @@ def family_catalog():
 # fifty-word dictionary; four stops reading as a language.
 _HEAD_CAP = 3
 
+# Hearths on one shore nearer each other than this are one language region
+# and speak kindred tongues; further apart, or across open sea, each region
+# grows a family of its own while the World Brief's range allows. About the
+# width of Europe: neighbours sound related, a continent away does not.
+REGION_KM = 4200.0
+
 
 class Language:
     """
@@ -1993,9 +1999,48 @@ class NameForge:
         extra = [(j, place) for j, place in enumerate(secondary)
                  if place.get("realm_generated")]
         hearths = cradles + [place for _j, place in extra]
+        hearth_ids = ([f"C{i + 1}" for i in range(len(cradles))]
+                      + [f"s{j + 1}" for j, _place in extra])
+        # Who can reach whom across the sea (world/contact.py). A build sets
+        # it on the civilisation before the sea lanes; a NameForge made on
+        # its own reads it from the land.
+        self.contact = getattr(civ, "contact", None)
+        if self.contact is None and getattr(civ, "land", None) is not None:
+            from .contact import build_contact
+            self.contact = build_contact(grid, civ.land, cfg, civ)
+        # A shore of its own -- a continent and the islands off it -- with
+        # nobody's hearth on it grows its own tongue, from its best seat,
+        # rather than speaking whatever the nearest hearth across the ocean
+        # speaks. A small island does so only when the author's divide cuts
+        # it off from every hearth; otherwise it is settled from the nearest.
+        if self.contact is not None:
+            contact = self.contact
+            minimum = float(getattr(cfg, "settled_landmass_min_km2", 1.0e6))
+            held_shores = {contact.shore_at(p["row"], p["col"]) for p in hearths}
+            held_worlds = {contact.world_at(p["row"], p["col"]) for p in hearths}
+            taken = {j for j, _place in extra}
+            pool = sorted(((j, place, "s") for j, place in enumerate(secondary)
+                           if j not in taken),
+                          key=lambda row: (not row[1].get("landmass_seat", False),
+                                           -float(row[1].get("suitability", 0.0)), row[0]))
+            pool += [(j, place, "t") for j, place in
+                     enumerate(getattr(civ, "towns", None) or [])]
+            for j, place, prefix in pool:
+                shore = contact.shore_at(place["row"], place["col"])
+                world = contact.world_at(place["row"], place["col"])
+                if shore < 0 or shore in held_shores:
+                    continue
+                large = (prefix == "s"
+                         and contact.shore_area_km2[shore] >= minimum)
+                cut_off = contact.divided and world not in held_worlds
+                if not (large or cut_off):
+                    continue
+                hearths.append(place)
+                hearth_ids.append(f"{prefix}{j + 1}")
+                held_shores.add(shore)
+                held_worlds.add(world)
         self._hearths = hearths
-        self.hearth_ids = ([f"C{i + 1}" for i in range(len(cradles))]
-                           + [f"s{j + 1}" for j, _place in extra])
+        self.hearth_ids = hearth_ids
         brief_realms = [realm for realm in
                         ((nation_brief or {}).get("realms") or [])
                         if isinstance(realm, dict)]
@@ -2081,14 +2126,43 @@ class NameForge:
             lo, hi = min(lo, len(hearths)), min(hi, len(hearths))
         if relation == "one_family":
             lo = hi = 1
+
+        # The land proposes how many families there are; the World Brief's
+        # range bounds it. A language region is the hearths of one shore
+        # that lie within REGION_KM of each other: a cut-off continent grows
+        # a family of its own, a great continent may hold several, and a
+        # world with one compact heartland keeps few. A divide the author
+        # keeps (distant or out of contact) asks for one family per world
+        # at least, so no family is spoken on both sides of it.
+        contact = self.contact
+        divided = bool(contact is not None and contact.divided)
+        self._hearth_shore = [contact.shore_at(p["row"], p["col"]) if contact is not None
+                              else 0 for p in hearths]
+        self._hearth_world = [contact.world_at(p["row"], p["col"]) if divided
+                              else 0 for p in hearths]
+        points = np.array([grid.xyz[p["row"], p["col"]] for p in hearths],
+                          dtype=float).reshape(-1, 3)
+
+        def km(i, j):
+            return float(np.arccos(np.clip(points[i] @ points[j], -1.0, 1.0))
+                         * grid.radius_km)
+
+        from .contact import groups_of
+        regions = groups_of(len(hearths), (
+            (i, j) for i in range(len(hearths)) for j in range(i + 1, len(hearths))
+            if self._hearth_shore[i] == self._hearth_shore[j]
+            and self._hearth_world[i] == self._hearth_world[j]
+            and km(i, j) < REGION_KM)).tolist()
+        region_count = len(set(regions))
+        world_count = len(set(self._hearth_world)) if hearths else 0
+        geographic = max(region_count, world_count, 1)
+
         shuffled = list(available)
         rng.shuffle(shuffled)
         if relation == "varied_world":
             target = hi
-        elif hi > lo:
-            target = int(rng.integers(lo, hi + 1))
         else:
-            target = lo
+            target = int(min(max(geographic, lo), hi))
         target = max(target, len(locked))
         selected = []
         for family in locked + preferred + shuffled:
@@ -2103,50 +2177,116 @@ class NameForge:
                             "family maximum; all explicit locks were kept."),
                 "resolution": "review_language_intent",
             })
+        if divided and len(selected) < world_count and relation != "one_family":
+            intent_warnings.append({
+                "code": "divide_shares_family",
+                "message": ("There are more worlds out of reach of one another "
+                            "than families to give them, so some families are "
+                            "spoken on both sides of an ocean no one crosses."),
+                "resolution": "review_language_intent",
+            })
 
-        # Hearths within this distance of one already assigned inherit its
-        # family: neighbours should sound related, a continent away should not.
-        SHARE_KM = 4200.0
-        share_chance = {"one_family": 1.0, "related_cluster": 0.7,
-                        "varied_world": 0.25}[relation]
-        xyz = grid.xyz
+        requests = []
+        for realm in realm_constraints:
+            requested = str((realm or {}).get("language_family") or "").lower()
+            mode = str((realm or {}).get("language_family_mode") or "prefer").lower()
+            requests.append((realm, requested, mode))
+        worlds_speaking = {}
+
+        def free(world, family):
+            """Whether a family is not yet spoken across the divide."""
+            return not divided or worlds_speaking.get(family, {world}) <= {world}
+
+        def speak(world, family):
+            worlds_speaking.setdefault(family, set()).add(world)
+
+        # Each region's family, in the order of its first hearth (the
+        # cradles' own order, best ground first). A region holding a realm
+        # locked to a family speaks it.
+        head = {}
+        for i, region in enumerate(regions):
+            head.setdefault(region, i)
+        region_family = {}
+        for i, (_realm, requested, mode) in enumerate(requests):
+            if mode == "lock" and requested in family_order():
+                region_family.setdefault(regions[i], requested)
+                speak(self._hearth_world[i], requested)
+        # Every world's first region chooses before any world's second, so
+        # a family is left for each side of a divide while there are enough.
+        opening = {}
+        for region, first in head.items():
+            opening.setdefault(self._hearth_world[first], region)
+        firsts = set(opening.values())
+        for region, first in sorted(head.items(),
+                                    key=lambda item: (item[0] not in firsts, item[1])):
+            if region in region_family:
+                continue
+            world = self._hearth_world[first]
+            fresh = [key for key in selected if key not in region_family.values()
+                     and free(world, key)]
+            if fresh:
+                family = fresh[0]
+            else:
+                # More regions than families: the nearest region already
+                # speaking one, on this side of any divide, lends it.
+                near = sorted((km(head[other], first), key)
+                              for other, key in region_family.items()
+                              if self._hearth_world[head[other]] == world)
+                usable = [key for key in selected if free(world, key)] or selected
+                family = near[0][1] if near else usable[0]
+            region_family[region] = family
+            speak(world, family)
+
+        families = [None] * len(hearths)
+        inherited = [False] * len(hearths)
+        held = [False] * len(hearths)
+        for i, (_realm, requested, mode) in enumerate(requests):
+            region, world = regions[i], self._hearth_world[i]
+            if mode == "lock" and requested in family_order():
+                families[i], held[i] = requested, True
+            elif mode == "prefer" and requested in selected and rng.random() < 0.7:
+                families[i], held[i] = requested, True
+            elif i == head[region]:
+                families[i] = region_family[region]
+            elif relation == "varied_world":
+                unspoken = [key for key in selected if key not in families
+                            and free(world, key)]
+                if unspoken and rng.random() < 0.75:
+                    families[i] = unspoken[0]
+                else:
+                    families[i], inherited[i] = region_family[region], True
+            else:
+                families[i], inherited[i] = region_family[region], True
+            speak(world, families[i])
+        # Every selected family is spoken somewhere: the hearth furthest from
+        # its region's first takes one up, so a great continent's far end
+        # speaks a family of its own before a family goes unspoken.
+        for key in [key for key in selected if key not in families]:
+            spare = [(km(i, head[regions[i]]), i) for i in range(len(hearths))
+                     if inherited[i] and not held[i]
+                     and free(self._hearth_world[i], key)]
+            if not spare:
+                continue
+            _far, i = max(spare)
+            families[i], inherited[i] = key, False
+            speak(self._hearth_world[i], key)
+
         self.hearth_lang = []
         assignments = []
         for i, c in enumerate(hearths):
-            fam, loan, inherited = None, None, False
-            realm = realm_constraints[i]
-            requested = str((realm or {}).get("language_family") or "").lower()
-            mode = str((realm or {}).get("language_family_mode") or "prefer").lower()
-            pi = xyz[c["row"], c["col"]]
-            nearby = None
-            for j in range(i):
-                pj = xyz[hearths[j]["row"], hearths[j]["col"]]
-                dist = float(np.arccos(np.clip(np.dot(pi, pj), -1, 1)) * grid.radius_km)
-                if dist < SHARE_KM and rng.random() < share_chance:
-                    nearby = self.hearth_lang[j].key
-                    break
-
-            spoken = {language.key for language in self.hearth_lang}
-            missing = [key for key in selected if key not in spoken]
-            remaining_slots = len(hearths) - i
-            must_introduce = missing and len(missing) >= remaining_slots
-            if mode == "lock" and requested in family_order():
-                fam = requested
-            elif must_introduce:
-                fam = missing[0]
-            elif mode == "prefer" and requested in selected and (
-                    nearby is None or rng.random() < 0.7):
-                fam = requested
-            elif nearby is not None:
-                fam, inherited = nearby, True
-            else:
-                fam = selected[i % len(selected)]
-
-            if inherited:
+            realm, requested, mode = requests[i]
+            fam, loan = families[i], None
+            if inherited[i]:
                 # A daughter speech keeps its parent's dictionary and picks up
-                # a handful of words from another selected family, so the two
-                # hearths read as kin rather than as a copy-paste.
-                loan = next((key for key in selected if key != fam), None)
+                # a handful of words from the nearest hearth speaking another
+                # family on its side of any divide, so the two read as kin
+                # rather than as a copy-paste.
+                nearest = sorted((km(i, j), families[j]) for j in range(len(hearths))
+                                 if families[j] != fam
+                                 and self._hearth_world[j] == self._hearth_world[i])
+                loan = nearest[0][1] if nearest else next(
+                    (key for key in selected if key != fam
+                     and free(self._hearth_world[i], key)), None)
             self.hearth_lang.append(
                 Language(fam, self.seed + 1000 * i + _stable_hash(fam) % 997,
                          loan_from=loan))
@@ -2157,8 +2297,10 @@ class NameForge:
                 "requested_family": requested or None,
                 "request_mode": mode if requested else None,
                 "family": fam,
-                "inherited_geographically": inherited,
+                "inherited_geographically": inherited[i],
                 "loan_from": loan,
+                "region": int(regions[i]),
+                **({"world": int(self._hearth_world[i])} if divided else {}),
             })
 
         spoken = [key for key in family_order()
@@ -2170,9 +2312,15 @@ class NameForge:
             "available_families": available,
             "selected_families": selected,
             "spoken_families": spoken,
+            # How many families the land asked for: one per language region,
+            # and one per world the author's divide keeps apart.
+            "geographic_target": geographic,
+            "language_regions": region_count,
             "assignments": assignments,
             "warnings": intent_warnings,
         }
+        if contact is not None:
+            self.language_intent["contact"] = contact.summary()
 
         # The old tongue obeys the same allow/forbid contract. Khorash remains
         # the default when selected; otherwise another selected family fills
@@ -2311,12 +2459,31 @@ class NameForge:
         return roots[0]["form"].lower() if roots else ""
 
     def lang_at(self, row, col):
-        """The language of the nearest hearth to this cell."""
+        """The language of the nearest hearth to this cell.
+
+        Nearest on the same shore when that shore has a hearth: an island
+        off a continent speaks the continent's tongue, not the tongue of a
+        nearer coast across open sea. Off every hearth's shore, nearest on
+        the same side of a divide the author keeps; then nearest of all.
+        """
         if not self.hearth_lang:
             return self.ancient
         p = self.g.xyz[row, col]
+        candidates = range(len(self._hearths))
+        contact = getattr(self, "contact", None)
+        if contact is not None and getattr(self, "_hearth_shore", None):
+            shore = contact.shore_at(row, col)
+            same = [i for i in candidates if self._hearth_shore[i] == shore]
+            if shore >= 0 and same:
+                candidates = same
+            elif contact.divided:
+                world = contact.world_at(row, col)
+                same = [i for i in candidates if self._hearth_world[i] == world]
+                if world >= 0 and same:
+                    candidates = same
         best, bi = 1e18, 0
-        for i, c in enumerate(self._hearths):
+        for i in candidates:
+            c = self._hearths[i]
             q = self.g.xyz[c["row"], c["col"]]
             d = 1.0 - float(np.dot(p, q))
             if d < best:

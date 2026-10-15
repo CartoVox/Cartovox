@@ -114,7 +114,7 @@ READ: Dict[str, frozenset] = {
     "SurfaceGeology": frozenset({"fertility", "soil_depth_m", "drainage", "rockiness"}),
     "GeologicalResources": frozenset({"development_potential"}),
     "Tides": frozenset({"stats"}),
-    "Civilization": frozenset({"suitability", "towns", "secondary", "cradles"}),
+    "Civilization": frozenset({"suitability", "towns", "secondary", "cradles", "contact"}),
     "Fantasy": frozenset({"id_map", "intensity", "leylines", "regions"}),
     "Settlements": frozenset({"land", "realm", "realm_seats", "roads", "road_ends",
                               "road_class", "road_kind", "railways", "sea_lanes",
@@ -1343,6 +1343,7 @@ CIVILISATION_FIELDS = frozenset({
     "build_realms", "realm_reach_km", "wilderness_share", "n_minor_realms",
     "drawn_realm_hold", "pass_min_elev_m", "pass_min_climb_m", "pass_min_separation_km",
     "build_sea_lanes", "drawn_sea_lanes", "port_max_coast_km", "port_share", "sea_lane_max_km",
+    "continent_contact",
 })
 
 #: Feature edits the peoples replay: settlements, roads, sea lanes and realms,

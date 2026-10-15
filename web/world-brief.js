@@ -20,6 +20,7 @@
       'brief-thesis', 'brief-story-frame', 'brief-geology-age', 'brief-coasts',
       'brief-land', 'brief-mountains', 'brief-temperature', 'brief-wetness',
       'brief-seasons', 'brief-rivers', 'brief-forests', 'brief-density', 'brief-lore', 'brief-maritime',
+      'brief-contact', 'brief-ocean-divide',
       'brief-magic', 'brief-magic-source', 'brief-magic-cost',
       'brief-name-length', 'brief-apostrophes', 'brief-family-relation',
       'brief-family-min', 'brief-family-max', 'brief-family-allowed',
@@ -37,6 +38,7 @@
       'brief-geology-age': ['geology.age'],
       'brief-coasts': ['geology.coasts'],
       'brief-land': ['topology.land_fraction'],
+      'brief-ocean-divide': ['topology.ocean_divide'],
       'brief-mountains': ['geology.mountains'],
       'brief-temperature': ['climate.temperature'],
       'brief-wetness': ['climate.wetness'],
@@ -46,6 +48,7 @@
       'brief-density': ['civilisation.density', 'civilisation.realms'],
       'brief-lore': ['civilisation.lore'],
       'brief-maritime': ['civilisation.maritime'],
+      'brief-contact': ['civilisation.overseas_contact'],
       'brief-domestication-hearths': ['civilisation.use_domestication_hearths'],
       'brief-magic': ['magic.prevalence'],
       'brief-magic-source': ['magic.source'],
@@ -101,10 +104,11 @@
        out what the brief currently asks for; these read the answers back on
        the summary line, so the whole brief is legible closed. */
     const BRIEF_SUMMARIES = Object.freeze({
-      land: ['brief-geology-age', 'brief-coasts', 'brief-land', 'brief-mountains'],
+      land: ['brief-geology-age', 'brief-coasts', 'brief-land', 'brief-ocean-divide',
+        'brief-mountains'],
       climate: ['brief-temperature', 'brief-wetness', 'brief-seasons',
         'brief-rivers', 'brief-forests'],
-      peoples: ['brief-lore', 'brief-maritime', 'brief-magic',
+      peoples: ['brief-lore', 'brief-maritime', 'brief-contact', 'brief-magic',
         'brief-magic-source', 'brief-magic-cost'],
       languages: ['brief-family-relation', 'brief-family-min',
         'brief-family-max', 'brief-name-length', 'brief-apostrophes'],
@@ -409,7 +413,7 @@
       function syncFamilyRange() {
         const relation = doc.getElementById?.('brief-family-relation');
         const oneFamily = relation?.value === 'one_family';
-        [['brief-family-min', '2'], ['brief-family-max', '4']]
+        [['brief-family-min', '2'], ['brief-family-max', '6']]
           .forEach(([id, fallback]) => {
             const node = doc.getElementById?.(id);
             if (!node) return;
@@ -680,6 +684,8 @@
           : density);
         set('brief-lore', brief.civilisation?.lore || 'suggestions');
         set('brief-maritime', brief.civilisation?.maritime || 'mixed');
+        set('brief-contact', brief.civilisation?.overseas_contact || 'connected');
+        set('brief-ocean-divide', brief.topology?.ocean_divide || 'none');
         const domestication = doc.getElementById?.(
           'brief-domestication-hearths');
         if (domestication) {
@@ -694,11 +700,11 @@
         set('brief-magic-cost', brief.magic?.cost || 'high');
         set('brief-name-length', String(brief.naming?.max_syllables || 4));
         set('brief-apostrophes', brief.naming?.apostrophes || 'rare');
-        const familyCount = brief.naming?.family_count || [2, 4];
+        const familyCount = brief.naming?.family_count || [2, 6];
         set('brief-family-relation', brief.naming?.family_relation
           || 'related_cluster');
         set('brief-family-min', String(familyCount[0] || 2));
-        set('brief-family-max', String(familyCount[1] || 4));
+        set('brief-family-max', String(familyCount[1] || 6));
         setMany('brief-family-allowed', brief.naming?.allowed_families || []);
         setMany('brief-family-forbidden', brief.naming?.forbidden_families || []);
         syncFamilyRange();
@@ -831,6 +837,7 @@
             archetype: state.activePreset,
             // A band is a target; its default asks for no share at all.
             land_fraction: land ? (keptLand ? [...previousLand] : [...land]) : null,
+            ocean_divide: val('brief-ocean-divide') || 'none',
           },
           geology: {
             age: val('brief-geology-age'),
@@ -851,6 +858,7 @@
             realms: val('brief-density').split(':')[1] === 'authored' ? 'authored' : 'generated',
             lore: val('brief-lore') || 'suggestions',
             maritime: val('brief-maritime'),
+            overseas_contact: val('brief-contact'),
             use_domestication_hearths:
               !!doc.getElementById?.('brief-domestication-hearths')?.checked,
           },
@@ -867,7 +875,7 @@
             family_count: val('brief-family-relation') === 'one_family'
               ? [1, 1]
               : [parseInt(val('brief-family-min') || '2', 10),
-                 parseInt(val('brief-family-max') || '4', 10)],
+                 parseInt(val('brief-family-max') || '6', 10)],
             allowed_families: selected('brief-family-allowed'),
             forbidden_families: selected('brief-family-forbidden'),
           },

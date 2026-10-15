@@ -835,6 +835,10 @@
                       <small id="brief-land-source-note" role="status">Land coverage follows the land shape and planet.</small>
                       <button type="button" id="btn-brief-land-auto" class="text-btn" hidden>Use land shape &amp; planet</button>
                     </div>
+                    <label class="brief-field"
+                           title="Two worlds keeps a wide, islandless ocean between two groups of continents."><span>Ocean divide</span>
+                      <select id="brief-ocean-divide"><option value="none" selected>One world</option><option value="wide">Two worlds across a wide ocean</option></select>
+                    </label>
                     <label class="brief-field"><span>Mountains</span>
                       <select id="brief-mountains"><option value="flat">None: flat land to sculpt</option><option value="subtle">Old and subtle</option><option value="auto" selected>From the world</option><option value="towering">Towering</option></select>
                     </label>
@@ -880,6 +884,10 @@
                       <label class="brief-field"><span>Maritime life</span>
                         <select id="brief-maritime"><option value="inland">Mostly inland</option><option value="mixed" selected>Mixed</option><option value="dominant">Sea-dominant</option></select>
                       </label>
+                      <label class="brief-field"
+                             title="Across an ocean over 1,200 km wide: shared routes, own languages, or no contact at all."><span>Contact between continents</span>
+                        <select id="brief-contact"><option value="connected" selected>Connected</option><option value="distant">Distant: languages of their own</option><option value="out_of_contact">Out of contact</option></select>
+                      </label>
                       <label class="brief-field"><span>Magic</span>
                         <select id="brief-magic"><option value="absent">Absent</option><option value="whispered">Whispered</option><option value="rare" selected>Rare and costly</option><option value="regional">Regional power</option><option value="common">Common</option><option value="world_defining">World-defining</option></select>
                       </label>
@@ -920,11 +928,13 @@
                   <label class="brief-field"><span>Relationship</span>
                     <select id="brief-family-relation"><option value="one_family">One family</option><option value="related_cluster" selected>Related cluster</option><option value="varied_world">Varied world</option></select>
                   </label>
-                  <label class="brief-field"><span>Minimum families</span>
+                  <label class="brief-field"
+                         title="The land picks the count in this range; cut-off continents get their own."><span>Minimum families</span>
                     <select id="brief-family-min"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option></select>
                   </label>
-                  <label class="brief-field"><span>Maximum families</span>
-                    <select id="brief-family-max"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4" selected>4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option></select>
+                  <label class="brief-field"
+                         title="The land picks the count in this range; cut-off continents get their own."><span>Maximum families</span>
+                    <select id="brief-family-max"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6" selected>6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option></select>
                   </label>
                   <label class="brief-field"><span>Name length</span>
                     <select id="brief-name-length"><option value="3">Short</option><option value="4" selected>Novel-friendly</option><option value="5">Ceremonial</option></select>

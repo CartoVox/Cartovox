@@ -478,6 +478,8 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
         lines.append("## Foreign relations")
         if r.get("neighbours"):
             lines.append(f"- **Mapped neighbours**: {', '.join(f'[[{name}]]' for name in r['neighbours'])}")
+        if r.get("known_world"):
+            lines.append(f"- **Known world**: {r['known_world']}")
         if r.get("relations"):
             from .diplomacy import notable
             for label, names in notable(r):

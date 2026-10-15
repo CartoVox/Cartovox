@@ -933,11 +933,16 @@ def _write_diplomacy(codex_dir: str, world_name: str, lore: dict,
                 lines.append(f"- [[{names[row['vassal']]}]] is a vassal of [[{names[row['overlord']]}]]")
         lines.append("")
     pairs = table.get("pairs") or []
+    # The pairs an ocean keeps out of contact (world/contact.py) are counted,
+    # not listed: every realm's page names them in its Known world.
+    beyond = sum(1 for row in pairs if row.get("stance") == "no contact"
+                 and not row.get("authored"))
     for stance in STANCES:
         if stance == "neutral":
             continue
         rows = [row for row in pairs if row.get("stance") == stance
-                and row.get("a") in names and row.get("b") in names]
+                and row.get("a") in names and row.get("b") in names
+                and (stance != "no contact" or row.get("authored"))]
         if not rows:
             continue
         lines.extend([f"## {LABELS[stance]}", ""])
@@ -945,6 +950,10 @@ def _write_diplomacy(codex_dir: str, world_name: str, lore: dict,
             mark = " *(author)*" if row.get("authored") else " *(suggested)*"
             lines.append(f"- [[{names[row['a']]}]] and [[{names[row['b']]}]]{mark}")
         lines.append("")
+    if beyond:
+        lines.extend([f"{beyond} pair{'s' if beyond != 1 else ''} of realms "
+                      f"{'are' if beyond != 1 else 'is'} out of contact across the "
+                      "open ocean; each realm's page says who lies beyond it.", ""])
     neutral = sum(1 for row in pairs if row.get("stance") == "neutral")
     if neutral:
         lines.extend([f"{neutral} further pair{'s are' if neutral != 1 else ' is'} neutral.", ""])
@@ -1105,6 +1114,8 @@ def _write_realm_file(realms_dir: str, realm: dict, lore: dict,
         lines.append(f"- **Overlord**: [[{realm['overlord']}]]")
     if realm.get("neighbours"):
         lines.append(f"- **Mapped neighbours**: {', '.join('[[' + name + ']]' for name in realm['neighbours'])}")
+    if realm.get("known_world"):
+        lines.append(f"- **Known world**: {realm['known_world']}")
     if realm.get("vassals"):
         lines.append(f"- **Vassals**: {', '.join('[[' + v + ']]' for v in realm['vassals'])}")
     if realm.get("relations"):

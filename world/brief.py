@@ -26,6 +26,13 @@ AUTO = "auto"
 LANGUAGE_FAMILIES = tuple(FAMILY_ORDER)
 LANGUAGE_RELATIONS = ("one_family", "related_cluster", "varied_world")
 
+#: The open sea "Two worlds across a wide ocean" keeps between the two zones
+#: of continents. Land may reach 300 km into it (tectonics.ISOLATION_SLACK_KM)
+#: on either side, so the coasts stand at least about 2,000 km apart: wider
+#: than contact.DIVIDE_GAP_KM, the ocean that divides one world's peoples
+#: from another's.
+OCEAN_DIVIDE_GAP_KM = 2600.0
+
 ARCHETYPE_NAMES = {
     "balanced": "Balanced Continents",
     "pangaea": "One Great Continent",
@@ -167,6 +174,14 @@ BRIEF_SCHEMA: Tuple[BriefField, ...] = (
                "that wins over the land shape and planet; the default asks "
                "for nothing and leaves their share",
                LAND_BAND_OPTIONS, control="brief-land", graded=True),
+    # Not graded: "One world" asks for nothing and leaves the land shape's
+    # own arrangement; "Two worlds" lays the continents in two zones with
+    # OCEAN_DIVIDE_GAP_KM of open, islandless ocean between them.
+    BriefField("topology.ocean_divide", "enum", "none", "Ocean divide",
+               "continent_zones and continent_zone_gap_km: two zones of "
+               "continents a wide ocean apart; one world asks for nothing",
+               (("none", "One world"), ("wide", "Two worlds across a wide ocean")),
+               control="brief-ocean-divide"),
     BriefField("geology.age", "enum", AUTO, "Geological age",
                "steps relief_scale, erosion_strength, erosion_passes and "
                "volcanism from the land shape and planet",
@@ -228,6 +243,11 @@ BRIEF_SCHEMA: Tuple[BriefField, ...] = (
                "build_sea_lanes, port_share, sea_lane_max_km",
                (("inland", "Mostly inland"), ("mixed", "Mixed"),
                 ("dominant", "Sea-dominant")), control="brief-maritime"),
+    BriefField("civilisation.overseas_contact", "enum", "connected",
+               "Contact between continents", "continent_contact",
+               (("connected", "Connected"),
+                ("distant", "Distant: languages of their own"),
+                ("out_of_contact", "Out of contact")), control="brief-contact"),
     BriefField("civilisation.use_domestication_hearths", "flag", False,
                "Let crops shape the first civilizations",
                "nothing here: the page sends it as the use_domestication_hearths "
@@ -262,7 +282,7 @@ BRIEF_SCHEMA: Tuple[BriefField, ...] = (
     BriefField("naming.tongues", "tongues", [], "Tongues",
                "language families of the author's own, installed for the run "
                "(world/tongues.py)", control="brief-tongues"),
-    BriefField("naming.family_count", "family_count", [2, 4],
+    BriefField("naming.family_count", "family_count", [2, 6],
                "Minimum and maximum families", "name_family_min, name_family_max",
                FAMILY_COUNT_OPTIONS, control="brief-family-min"),
     BriefField("naming.allowed_families", "families", [], "Families it may name in",
@@ -452,6 +472,14 @@ THESIS_CUES = (
     (r"\b(twin continents?|two continents|two great continents|two worlds|"
      r"paired continents|facing continents|two hemispheres)\b",
      "topology.archetype", "twin_hemispheres", "twin continents"),
+    # An old world and a new one: a wide, islandless ocean between two
+    # zones of continents, whatever the silhouette.
+    (r"\b(old worlds? and (?:the |a )?new worlds?|the new world|"
+     r"an? (?:undiscovered|unknown|uncharted|unfound|lost|hidden) continents?|"
+     r"continents? (?:no one|nobody) has (?:found|reached|crossed to)|"
+     r"across an? (?:vast|wide|great|endless|uncrossed|uncrossable|trackless) oceans?|"
+     r"beyond the (?:great|endless|western|eastern|outer|trackless) ocean)\b",
+     "topology.ocean_divide", "wide", "two worlds across a wide ocean"),
     # --- how much of the world is land -----------------------------------
     (r"\b(ocean world|water world|world of water|mostly (ocean|sea|water)|"
      r"little land|scattered land|endless ocean|sea-?covered)\b",
@@ -554,6 +582,18 @@ THESIS_CUES = (
     (r"\b(landlocked|caravans?|steppes?|overland|horse ?lords|"
      r"interior peoples?|no ships|inland empires?|river traffic only)\b",
      "civilisation.maritime", "inland", "an inland civilisation"),
+    # What that ocean means to the peoples on either side of it.
+    (r"\b(out of contact|no contact|never (?:met|been in contact)|uncontacted|"
+     r"unaware of (?:each other|one another|the other)|"
+     r"know nothing of (?:each other|one another|the other)|"
+     r"an? (?:undiscovered|unknown|uncharted|unfound|lost|hidden) continents?|"
+     r"undiscovered (?:lands?|peoples?|shores?)|first contact|"
+     r"cut off from (?:each other|one another|the rest)|isolated peoples?)\b",
+     "civilisation.overseas_contact", "out_of_contact", "peoples out of contact across the ocean"),
+    (r"\b(only (?:by )?rumou?rs? of|known only (?:by|through) rumou?r|"
+     r"rare (?:ocean )?voyages?|half-?legendary (?:lands?|shores?|peoples?)|"
+     r"distant cousins across|far-?off peoples?)\b",
+     "civilisation.overseas_contact", "distant", "distant peoples known by rumour"),
     (r"\b(empires?|crowded|dense (cities|heartland|old world|river)|"
      r"old kingdoms|ancient cities|teeming|packed with cities|"
      r"city-?states?|old and settled|long-?settled|one empire|"
@@ -1121,6 +1161,8 @@ THESIS_FIELD_CONTROLS = {
     "geology.mountains": "brief-mountains",
     "geology.coasts": "brief-coasts",
     "civilisation.maritime": "brief-maritime",
+    "civilisation.overseas_contact": "brief-contact",
+    "topology.ocean_divide": "brief-ocean-divide",
     "civilisation.density": "brief-density",
     "civilisation.lore": "brief-lore",
     "hydrology.great_rivers": "brief-rivers",
@@ -2470,6 +2512,12 @@ def compile_choices(brief: Dict[str, Any], baseline: Any
                 "target_land_fraction": (float(land[0]) + float(land[1])) / 2.0})
         except (TypeError, ValueError):
             pass
+    # Two worlds: the continents in two zones with a wide, islandless ocean
+    # between them (tectonics._build_counted_continents), however many
+    # continents the land shape or a Must-have count makes.
+    if brief["topology"].get("ocean_divide") == "wide":
+        put("topology.ocean_divide", {"continent_zones": 2,
+                                      "continent_zone_gap_km": OCEAN_DIVIDE_GAP_KM})
     # A continent count the search measures is one the geography aims at
     # too: the same Must-have line lays that many continents down.
     from .story_contract import MAX_CONTINENTS, band_target, continent_band
@@ -2534,6 +2582,11 @@ def compile_choices(brief: Dict[str, Any], baseline: Any
     # density asks for and grows only the realms the author draws.
     if civilisation.get("realms") == "authored" and density != "none":
         put("civilisation.realms", {"realm_source": "authored"})
+    # What a wide ocean means to the peoples either side of it. Connected
+    # asks for nothing, so an Advanced choice still stands.
+    if civilisation.get("overseas_contact") in ("distant", "out_of_contact"):
+        put("civilisation.overseas_contact",
+            {"continent_contact": civilisation["overseas_contact"]})
     maritime = civilisation.get("maritime")
     if maritime == "dominant":
         put("civilisation.maritime", {"build_sea_lanes": True, "port_share": 0.78,
@@ -2564,7 +2617,7 @@ def compile_choices(brief: Dict[str, Any], baseline: Any
     put("magic.cost", {"magic_cost": str(magic.get("cost") or "high")})
 
     naming = brief.get("naming", {})
-    count = naming.get("family_count") or [2, 4]
+    count = naming.get("family_count") or [2, 6]
     put("naming.max_syllables",
         {"name_max_syllables": int(naming.get("max_syllables") or 4)})
     put("naming.apostrophes",

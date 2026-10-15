@@ -61,7 +61,11 @@ def graph(world_dir: str) -> Dict[str, Any]:
         for relation in realm.get("relations") or []:
             stance = relation.get("stance")
             other = lore_to_node.get(str(relation.get("id")))
-            if other and stance and stance != "neutral":
+            # Peoples an ocean keeps apart are no relation to draw: each
+            # realm says so once, in its Known world (world/contact.py).
+            divided = (stance == "no contact" and not relation.get("authored")
+                       and realm.get("known_world"))
+            if other and stance and stance != "neutral" and not divided:
                 edge(own, other, "stance", LABELS.get(stance, stance)
                      + (" (your canon)" if relation.get("authored") else " (suggested)"),
                      COLOURS.get(stance, ""))

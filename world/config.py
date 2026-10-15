@@ -174,6 +174,11 @@ class PlanetConfig:
     continent_zones: int = 0
     continent_cold_zones: int = 0
     continent_isolated_zones: int = 0
+    # The open sea kept between two zones that can still reach each other.
+    # The World Brief's "Two worlds across a wide ocean" widens it, so an old
+    # world and a new one have an ocean between them no coaster crosses, and
+    # nothing stands in it: no island arc, no volcanic stepping stone.
+    continent_zone_gap_km: float = 900.0
 
     # --- how ragged the shores are -----------------------------------------
     # Every coast is warped at three scales -- gulfs, peninsulas, a fringe of
@@ -641,6 +646,13 @@ class PlanetConfig:
     port_max_coast_km: float = 160.0           # a settlement this near the sea can be a port
     port_share: float = 0.5                    # of those, the better-sheltered share
     sea_lane_max_km: float = 3200.0
+    # What the open ocean between worlds means to their peoples
+    # (world/contact.py): "connected" lets lanes, trade and wars cross it as
+    # reach allows; "distant" gives each world language families of its own;
+    # "out of contact" also lets no sea lane, trade or relation cross it, so
+    # each side is unaware of the other. An ocean is a divide where it is at
+    # least contact.DIVIDE_GAP_KM wide.
+    continent_contact: str = "connected"
 
     # ================================================================
     # NAMING
@@ -651,8 +663,11 @@ class PlanetConfig:
     # A range instead of one fixed number lets seed search keep some variation
     # while avoiding the old default where a large world inevitably used every
     # family in the catalogue.
+    # The land decides how many families inside the range: one per language
+    # region -- the hearths of one shore within names.REGION_KM of each
+    # other -- so a cut-off continent grows its own family (names.NameForge).
     name_family_min: int = 2
-    name_family_max: int = 4
+    name_family_max: int = 6
     name_family_relation: str = "related_cluster"  # one_family, related_cluster, varied_world
     name_allowed_families: tuple = ()           # empty means classic families plus authored tongues
     name_forbidden_families: tuple = ()         # removed after the allow-list is applied
@@ -812,6 +827,11 @@ SETTING_CHOICES = {
         ("suggestions", "Suggest lore for me"),
         ("none", "None: I bring my own lore"),
     ),
+    "continent_contact": (
+        ("connected", "Connected"),
+        ("distant", "Distant"),
+        ("out_of_contact", "Out of contact"),
+    ),
     "name_family_relation": (
         ("one_family", "One family"),
         ("related_cluster", "Related cluster"),
@@ -916,6 +936,7 @@ LIMITS = {
     "continent_zones": (0, 12),
     "continent_cold_zones": (0, 12),
     "continent_isolated_zones": (0, 12),
+    "continent_zone_gap_km": (420.0, 4000.0),
     "coast_raggedness": (0.0, 2.0),
     "coastal_erosion": (0.0, 2.0),
     "n_igneous_provinces": (0, 12),
@@ -1328,7 +1349,10 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    world: the seasons solved side by side hold the same numbers as one at a
 #:    time. A world saved with it still loads; the migration report names it
 #:    under `unknown_fields`.
-CONFIG_SCHEMA_VERSION = 30
+#: 31 adds continent_zone_gap_km (900 keeps the sea between zones as it was)
+#:    and continent_contact ("connected" lets routes cross every ocean as
+#:    before; "distant" and "out_of_contact" keep worlds apart).
+CONFIG_SCHEMA_VERSION = 31
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

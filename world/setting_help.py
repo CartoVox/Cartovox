@@ -190,6 +190,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     # same layer, so they answer to the same system.
     "region_briefs": "fantasy",
     "settlement": "settlement",
+    # Who can reach whom across the sea: read by the sea lanes and the names.
+    "contact": "settlement",
     "travel": "settlement",
     "held_passes": "settlement",
     # Which roads a world built from an import gets: generated roads follow
@@ -1093,6 +1095,12 @@ DEFINITIONS: Dict[str, str] = {
     "continent_isolated_zones": "How many zones nobody can reach: 1,800 km "
                                 "of open ocean around each and no sea lane "
                                 "in or out. Cold zones are cut off first.",
+    "continent_zone_gap_km": "The open sea kept between two zones that can "
+                             "still reach each other. Wider than 900 km, the "
+                             "ocean between them is also kept clear of islands, "
+                             "so an old world and a new one have nothing to "
+                             "hop across. Two worlds across a wide ocean in "
+                             "the World Brief sets it.",
     "craton_shape_spread": "How much continents differ from one another in "
                            "temperament. 0 makes every landmass the same kind "
                            "of shape; higher lets one come out wildly lobed.",
@@ -1315,14 +1323,16 @@ DEFINITIONS: Dict[str, str] = {
 
     # --- naming ---
     "name_family_min": "The fewest distinct language families CartoVox should "
-                       "select for the founding hearths. The available "
+                       "select for the founding hearths. Inside the range "
+                       "the land decides: each shore or far-apart region "
+                       "with people grows its own family. The available "
                        "family pool and number of hearths can lower this "
                        "floor, while one-family mode fixes it at one.",
     "name_family_max": "The most distinct language families CartoVox should "
                        "select for the founding hearths. Related-cluster "
-                       "worlds choose within the minimum-to-maximum range; "
-                       "varied worlds aim for this ceiling, and explicit "
-                       "realm locks may exceed it.",
+                       "worlds take one family per language region within "
+                       "the minimum-to-maximum range; varied worlds aim for "
+                       "this ceiling, and explicit realm locks may exceed it.",
 
     # --- civilisation ---
     "settled_landmass_min_km2": "Every landmass at least this big gets a named "
@@ -1393,6 +1403,13 @@ DEFINITIONS: Dict[str, str] = {
                        "lanes under Sea lanes.",
     "sea_lane_max_km": "The longest single open-water crossing a sea lane may "
                        "make.",
+    "continent_contact": "What an ocean at least 1,200 km wide means to the "
+                         "peoples on either side. Connected lets lanes, trade "
+                         "and wars cross it as reach allows. Distant gives "
+                         "each side language families of its own. Out of "
+                         "contact also lets no sea lane, trade route or "
+                         "relation cross it: each side is unaware of the "
+                         "other.",
 
     # --- output ---
     "hillshade_exaggeration": "How much vertical relief is exaggerated in the "
@@ -1488,6 +1505,7 @@ HINTS: Dict[str, str] = {
     "continent_zones": "Groups continents with wider sea between groups; 0 or 1 is one group.",
     "continent_cold_zones": "Zones toward the poles; the first two take the poles.",
     "continent_isolated_zones": "Zones ringed by 1,800 km of ocean with no sea lanes.",
+    "continent_zone_gap_km": "Sea between reachable zones; wider keeps its ocean clear of islands.",
     "coast_raggedness": "0 smooth, 1 the default, 2 doubles every bay.",
     "coast_margin_typing": "Trench-facing coasts stay straight, rifted ones bayed, showing plate motion.",
     "coastal_erosion": "Wind-facing soft capes retreat, bays deepen, hard rock stands as cliffs.",
@@ -1683,10 +1701,11 @@ HINTS: Dict[str, str] = {
     "build_sea_lanes": "Off still lays the sea lanes you draw or import.",
     "port_max_coast_km": "A settlement this near the sea can be a port.",
     "port_share": "Share of those, the most sheltered, that become ports.",
+    "continent_contact": "Whether peoples across a wide ocean meet, hear rumours, or never know.",
     # --- naming ---
     "name_apostrophe_policy": "Rare keeps each language's rules; Forbid removes apostrophes.",
-    "name_family_min": "Fewest language families for the founding hearths; one-family mode fixes one.",
-    "name_family_max": "Most language families; realm locks may exceed it.",
+    "name_family_min": "Fewest language families; the land picks the count within the range.",
+    "name_family_max": "Most language families; cut-off shores get their own within this.",
     "name_allowed_families": "Empty allows every installed family.",
     "name_forbidden_families": "Removed after the allowed list is applied.",
     # --- output ---
@@ -1955,6 +1974,8 @@ LABEL_OVERRIDES = {
     "name_family_min": "Minimum language families",
     "name_family_max": "Maximum language families",
     "name_family_relation": "Language-family relationship",
+    "continent_contact": "Contact between continents",
+    "continent_zone_gap_km": "Sea between zones",
     "name_allowed_families": "Allowed language families",
     "name_forbidden_families": "Forbidden language families",
     "n_secondary": "Number of secondary hearths",
@@ -2046,6 +2067,8 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "terrain_sea_floor": 19,
     "terrain_ground": 22,
     "rotation_direction": 21,
+    "continent_zone_gap_km": 31,
+    "continent_contact": 31,
 }
 
 _POOL_SOLVER_RETIRED = ("Read only by the pre-graph lake and salt-pan solver, "

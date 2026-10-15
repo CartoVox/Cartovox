@@ -1544,6 +1544,17 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
     if settlement_order:
         step(f"  settlements kept their numbers: {settlement_order['kept']} "
              f"of {settlement_order['of']}")
+    # Who can reach whom across the sea: the shores whose peoples grow their
+    # own tongues, and the worlds an ocean divides. The sea lanes, the names
+    # and the lore all read this one map (world/contact.py).
+    from .contact import build_contact
+    civ.contact = build_contact(grid, land, cfg, civ)
+    if civ.contact.mode != "connected":
+        divide = civ.contact.narrowest_divide_km()
+        step(f"  contact between continents: {civ.contact.mode.replace('_', ' ')}; "
+             + (f"{civ.contact.worlds} inhabited worlds, at least {divide:,.0f} km of "
+                f"ocean apart" if civ.contact.divided else
+                "no ocean here is wide enough to divide the peoples, so all are in contact"))
 
     fant = None
     if cfg.fantasy_enabled:
@@ -1904,6 +1915,8 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     stats["ridge_skeleton"] = published["ridge_skeleton"]
     stats["frame"] = frame_record
     stats["names"] = named
+    if getattr(civ, "contact", None) is not None:
+        stats["contact"] = civ.contact.summary()
     stats["name_registry"] = name_registry
     stats["generation_intent"] = {
         "magic_source": cfg.magic_source,

@@ -1166,9 +1166,12 @@ class Tectonics:
         # first `isolated` of them are the ones cut off.
         centres = self._zone_centres(plan, lim_deg)
         isolated = np.arange(zones) < plan["isolated"]
-        gaps = np.full((zones, zones), ZONE_GAP_KM)
-        gaps[isolated, :] = ISOLATION_GAP_KM
-        gaps[:, isolated] = ISOLATION_GAP_KM
+        # The sea between zones that can still reach each other: the default
+        # strait-and-sea width, or an ocean an author asked to be wide.
+        zone_gap = max(ZONE_GAP_KM, float(getattr(cfg, "continent_zone_gap_km", ZONE_GAP_KM)))
+        gaps = np.full((zones, zones), zone_gap)
+        gaps[isolated, :] = max(ISOLATION_GAP_KM, zone_gap)
+        gaps[:, isolated] = max(ISOLATION_GAP_KM, zone_gap)
         self.continent_zone_centres = centres
         self.continent_zone_cold = np.arange(zones) < plan["cold"]
         self.continent_zone_isolated = isolated
@@ -1320,7 +1323,11 @@ class Tectonics:
                          np.minimum(split, -CONTINENT_GAP_KM / 2.0), split)
         self.craton_field = np.minimum(crust, split)
         self.continent_split = split
-        self.isolation_split = (isolated_split if isolated.any() else None)
+        # A moat wider than the reachable-zone sea is kept clear of islands,
+        # whether its zone is cut off or only a wide ocean away: one volcanic
+        # stepping stone would make the ocean crossable.
+        self.isolation_split = (isolated_split
+                                if isolated.any() or zone_gap > ZONE_GAP_KM else None)
         self.continental_mask = self.craton_field > 0.0
         self._report(0.35)
 
