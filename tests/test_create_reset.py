@@ -88,7 +88,14 @@ def test_reset_does_not_discard_create_inputs_when_a_drawing_cannot_save():
       services.nationBriefDomain={payload:()=>({realms:[]})};
       services.tectonicDirectorDomain={payload:()=>null};
       services.worldCanvasDomain={flushDraft:async()=>false};
+      // app.js composes the recipes domain at boot; Create's status line is its.
+      const status=[];services.generationRecipesDomain={setRecipeStatus:message=>status.push(message)};
       const reset=await section.resetAllCreateInputs();
-      return {reset,calls,seed:elements.headerSeedInput.value};
+      return {reset,calls,seed:elements.headerSeedInput.value,status};
     """)
+    status = result.pop('status')
     assert result == {'reset': False, 'calls': [], 'seed': '7'}
+    # Reset says why it did nothing, and how to get past it.
+    assert len(status) == 1
+    assert status[0].startswith('Create inputs were not reset')
+    assert 'drawing could not be saved' in status[0] and 'Drawings & drafts' in status[0]
