@@ -18,6 +18,8 @@
       ? require('./world-canvas-math.js') : globalThis.AtlasWorldCanvasMath;
     const {fromBase64, deserializeDraft} = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-draft-codec.js') : globalThis.AtlasWorldCanvasDraftCodec;
+    const MIB = 1024 * 1024;
+    const DRAFT_LIMIT_BYTES = 96 * MIB;
     function create(environment) {
       const {
         FileReaderClass, ImageClass, actions, context, createCanvas, doc, node, onApply, session,
@@ -59,11 +61,26 @@
       }
 
 
+      /* A traced draft carries the reference image and the exact drawing
+         from before tracing, and both must fit one 96 MiB autosave. Each
+         full copy of a drawing is about 8 bytes a cell (heights, exact
+         heights and cover, base64), so a large canvas leaves less room. */
+      function referenceLimitBytes() {
+        const room = DRAFT_LIMIT_BYTES - 16 * state.width * state.height - 4 * MIB;
+        return Math.max(0, Math.min(32 * MIB, Math.floor(room * 3 / 4)));
+      }
+
+
       function openTraceFile(file) {
         const Reader = FileReaderClass || win?.FileReader;
         const Picture = ImageClass || win?.Image;
         if (!file || !Reader || !Picture) return Promise.resolve(false);
-        if (file.size > 32 * 1024 * 1024) { actions.notice('Choose a reference image smaller than 32 MB.'); return Promise.resolve(false); }
+        const limit = referenceLimitBytes();
+        if (file.size > limit) {
+          actions.notice(`Choose a reference image smaller than ${Math.floor(limit / MIB)} MB${limit < 32 * MIB
+            ? ' for a canvas this large, or start the drawing on a smaller canvas' : ''}.`);
+          return Promise.resolve(false);
+        }
         const loadId = ++session.traceLoadId;
         return changeTrace(async () => {
           if (loadId !== session.traceLoadId) return false;
@@ -127,13 +144,7 @@
         session.traceLoadId += 1;
         return changeTrace(async () => {
           const previous = state.drawingBeforeTrace;
-          if (!previous) {
-            state.trace = null; state.traceEdges = null;
-            await session.coastline?.setReference(null);
-            actions.requestDraw(); actions.saveDraft();
-            return true;
-          }
-          if (!deserializeDraft(previous, false) || !await keepBeforeTraceChange()) return false;
+          if (!previous || !deserializeDraft(previous, false) || !await keepBeforeTraceChange()) return false;
           if (!await newTraceCanvas()) return false;
           actions.restoreDraft(previous);
           if (returnHistory?.text === previous) {

@@ -81,16 +81,133 @@ def test_changed_disk_draft_sets_history_aside_without_replacing_authority(chang
     assert result['cover'] == result['expectedCover']
 
 
-def test_older_browser_cache_does_not_consume_matching_disk_history():
+def test_a_disk_draft_saved_since_elsewhere_wins_and_the_browser_version_is_kept_once():
     result = _run(RECOVERY + """
+      // Another window saved this drawing again after this browser's copy.
+      disk.revision+=1;
       const older=JSON.parse(stored.get(canvasModule.DRAFT_KEY));older.strokes+=9;
       stored.set(canvasModule.DRAFT_KEY,JSON.stringify(older));
       const reopened=canvasModule.create(setup);reopened.open();await reopened.flushDraft();
-      process.stdout.write(JSON.stringify({undo:reopened.state.history.length,redo:reopened.state.future.length,
-        height:reopened.state.field[7],expected:s.field[7],copies:saves.filter(row=>row.kind==='saved').length}));
+      const first={undo:reopened.state.history.length,redo:reopened.state.future.length,
+        height:reopened.state.field[7],strokes:reopened.state.strokes,status:node('drawing-drafts-status').textContent};
+      const again=canvasModule.create(setup);again.open();await again.flushDraft();
+      const copies=saves.filter(row=>row.kind!=='draft');
+      process.stdout.write(JSON.stringify({first,expected:s.field[7],expectedStrokes:s.strokes,
+        copies:copies.map(row=>row.name),copiedStrokes:copies.map(row=>JSON.parse(row.text).strokes)}));
     """)
-    assert result == {'undo': 1, 'redo': 1, 'height': result['expected'],
-                      'expected': result['expected'], 'copies': 1}
+    first = result['first']
+    assert first['height'] == result['expected'] and first['strokes'] == result['expectedStrokes']
+    assert first['undo'] == first['redo'] == 1
+    assert 'newer version saved on disk' in first['status']
+    # Filed once, not again on the next launch.
+    assert result['copies'] == ['Recovered browser draft']
+    assert result['copiedStrokes'] == [result['expectedStrokes'] + 9]
+
+
+def test_newer_browser_edits_win_over_the_older_disk_draft_after_a_failed_save():
+    result = _run(RECOVERY + """
+      s.trace={src:'data:image/png;base64,AAAA'};s.drawingBeforeTrace=canvasModule.serializeDraft(
+        new Float32Array(512).fill(.2),32,16,{lossless:true});
+      await original.flushDraft();const diskBefore=records.get(identity.id).revision;
+      class Picture {set src(value){this.source=value;queueMicrotask(()=>this.onload());}get src(){return this.source;}}
+      setup.Image=Picture;
+      const realFetch=setup.fetch;let failSaves=true;
+      const failing={...setup,fetch:async(url,options)=>{const body=JSON.parse(options.body);
+        if(body.action==='save'&&failSaves)return {ok:false,status:500,json:async()=>({error:'Check free space'})};
+        return realFetch(url,options);}};
+      const session=canvasModule.create(failing);session.open();await session.flushDraft();
+      session.state.field[5]=.95;session.state.labels.push({x:3,y:3,text:'Newest name',kind:'place'});
+      session.saveDraft();await session.flushDraft();const newest=session.draftText();
+      failSaves=false;
+      const reopened=canvasModule.create(setup);reopened.open();await reopened.flushDraft();
+      const saved=JSON.parse(records.get(identity.id).text);
+      process.stdout.write(JSON.stringify({shows:reopened.draftText()===newest,
+        labels:reopened.state.labels.map(label=>label.text),diskBefore,diskAfter:records.get(identity.id).revision,
+        savedLabels:saved.labels.map(label=>label.text),reference:saved.reference,
+        beforeTrace:typeof saved.drawing_before_trace,copies:saves.filter(row=>row.kind!=='draft').length,
+        status:node('drawing-drafts-status').textContent}));
+    """)
+    assert result['shows'] and result['labels'] == ['Harbour', 'Newest name']
+    # Saved over the older draft, keeping its reference and its original.
+    assert result['diskAfter'] == result['diskBefore'] + 1
+    assert result['savedLabels'] == ['Harbour', 'Newest name']
+    assert result['reference'] == 'data:image/png;base64,AAAA' and result['beforeTrace'] == 'string'
+    assert result['copies'] == 0 and 'saved' in result['status'].lower()
+
+
+@pytest.mark.parametrize('failure', ['missing', 'transient'])
+def test_a_missing_or_briefly_unreadable_disk_draft_is_not_a_conflict(failure):
+    result = _run(RECOVERY + """
+      const realFetch=setup.fetch;let failures=FAILURE==='transient'?1:0;
+      if(FAILURE==='missing')records.clear();
+      const notices=[];
+      const flaky={...setup,notifySaveFailure:message=>notices.push(message),
+        fetch:async(url,options)=>{const body=JSON.parse(options.body);
+          if(body.action==='read'&&!records.has(body.id))
+            return {ok:false,status:404,json:async()=>({error:'That drawing is no longer available'})};
+          if(body.action==='read'&&failures>0){failures-=1;
+            return {ok:false,status:500,json:async()=>({error:'Could not read'})};}
+          return realFetch(url,options);}};
+      const reopened=canvasModule.create(flaky);reopened.open();
+      const savesBefore=saves.length;
+      reopened.state.field[3]=.9;reopened.state.strokes+=1;reopened.saveDraft();
+      const flushed=await reopened.flushDraft();
+      const closed=await reopened.flushBeforeClose();
+      const now=JSON.parse(stored.get('cartovox.worldCanvasDraft.identity'));
+      process.stdout.write(JSON.stringify({flushed,closed,notices,newSaves:saves.length-savesBefore,
+        height:canvasModule.deserializeDraft(records.get(now.id).text).field[3],expected:reopened.state.field[3],
+        status:node('drawing-drafts-status').textContent}));
+    """.replace('FAILURE', repr(failure)))
+    assert result['flushed'] is True and result['closed'] is True and result['notices'] == []
+    assert result['newSaves'] >= 1 and result['height'] == result['expected']
+    assert 'another version' not in result['status']
+
+
+def test_an_unreadable_disk_draft_is_kept_and_the_canvas_saves_beside_it():
+    result = _run(RECOVERY + """
+      const realFetch=setup.fetch;const held=disk.text;
+      const broken={...setup,fetch:async(url,options)=>{const body=JSON.parse(options.body);
+        if(body.action==='read')return {ok:false,status:500,json:async()=>({error:'Could not read'})};
+        return realFetch(url,options);}};
+      const reopened=canvasModule.create(broken);reopened.open();await reopened.flushDraft();
+      reopened.state.field[3]=.9;reopened.state.strokes+=1;reopened.saveDraft();
+      const flushed=await reopened.flushDraft();
+      const now=JSON.parse(stored.get('cartovox.worldCanvasDraft.identity'));
+      process.stdout.write(JSON.stringify({flushed,forked:now.id!==identity.id,untouched:records.get(identity.id).text===held,
+        saved:Boolean(records.get(now.id)),notice:reopened.state.notice?.text||''}));
+    """)
+    assert result['flushed'] and result['forked'] and result['untouched'] and result['saved']
+    assert 'Could not read saved drawings' in result['notice'] and 'separate draft' in result['notice']
+
+
+def test_a_drawing_too_large_for_the_browser_keeps_undo_and_files_no_stale_copies():
+    result = _run(RECOVERY.replace("const setup={...base,keptHistory,durableDrafts:true,",
+        "let quota=Infinity;const small={...storage,setItem(key,value){"
+        "if(key===canvasModule.DRAFT_KEY&&value.length>quota)throw Error('QuotaExceededError');stored.set(key,value);}};\n"
+        "  const setup={...base,storage:small,keptHistory,durableDrafts:true,") + """
+      quota=stored.get(canvasModule.DRAFT_KEY).length-1;
+      const traced=canvasModule.create(setup);traced.open();await traced.flushDraft();
+      traced.scatterContinents(31);traced.state.field[9]=.77;traced.saveDraft();await traced.flushDraft();
+      const expected=traced.draftText(true);const cacheLeft=stored.has(canvasModule.DRAFT_KEY);
+      const launches=[];
+      for(let i=0;i<3;i++){
+        const again=canvasModule.create(setup);again.open();await again.flushDraft();
+        launches.push({exact:again.draftText(true)===expected,undo:again.state.history.length});
+      }
+      process.stdout.write(JSON.stringify({cacheLeft,launches,copies:saves.filter(row=>row.kind!=='draft').length}));
+    """)
+    assert result['cacheLeft'] is False
+    assert all(launch['exact'] and launch['undo'] >= 1 for launch in result['launches'])
+    assert result['copies'] == 0
+
+
+def test_the_browser_copy_leaves_out_the_drawing_before_tracing():
+    result = _run(RECOVERY + """
+      s.drawingBeforeTrace=canvasModule.serializeDraft(new Float32Array(512).fill(.2),32,16,{lossless:true});
+      process.stdout.write(JSON.stringify({browser:'drawing_before_trace' in JSON.parse(original.draftText()),
+        disk:'drawing_before_trace' in JSON.parse(original.draftText(true))}));
+    """)
+    assert result == {'browser': False, 'disk': True}
 
 
 @pytest.mark.parametrize('action', ['edit', 'replace', 'clear', 'dispose'])

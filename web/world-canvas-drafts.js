@@ -51,10 +51,22 @@
         if (!response.ok || data.error) {
           const error = new Error(data.error || 'Could not save the drawing');
           error.conflict = response.status === 409;
+          error.missing = response.status === 404;
           throw error;
         }
         return data;
       } finally { if (timeout) environment.cancel(timeout); }
+    }
+    // One failed read must not decide which drawing an author gets back.
+    async function retried(body) {
+      for (let attempt = 1; ; attempt += 1) {
+        try { return await api(body); }
+        catch (error) { if (error.conflict || error.missing || attempt >= 3) throw error; }
+      }
+    }
+    async function readDraft(draftId) {
+      try { return (await retried({action: 'read', id: draftId})).draft; }
+      catch (error) { if (error.missing) return null; throw error; }
     }
     function dirty() { return desired !== null && desired !== savedText; }
     async function flush() {
@@ -69,7 +81,14 @@
       status('Saving drawing draft…');
       task = (async () => {
         try {
-          const data = await api({action: 'save', id: saveId, revision, name, kind: 'draft', text});
+          let data;
+          try { data = await api({action: 'save', id: saveId, revision, name, kind: 'draft', text}); }
+          catch (error) {
+            // Deleted on disk since it was opened: nothing newer exists there.
+            if (!error.missing || saveId !== id) throw error;
+            revision = 0;
+            data = await api({action: 'save', id: saveId, revision, name, kind: 'draft', text});
+          }
           revision = data.revision; savedText = text; conflict = false; remember();
           status('Draft saved in Drawings & drafts');
           return true;
@@ -110,10 +129,14 @@
       const currentRestore = () => loadId === environment.session.traceLoadId
         && draftLoadId === environment.session.draftLoadId;
       const restored = actions.draftText();
-      id = row.kind === 'saved' ? uuid() : row.id;
-      revision = row.kind === 'saved' ? 0 : row.revision;
+      // Copies stay as they were saved; editing one starts its own draft.
+      id = row.kind === 'draft' ? row.id : uuid();
+      revision = row.kind === 'draft' ? row.revision : 0;
       name = row.name || 'Untitled drawing'; savedText = text; desired = text; conflict = false;
       remember();
+      // The browser copy follows the drawing now open, or a relaunch would
+      // read the drawing it replaced as newer edits to this one.
+      actions.cacheDraft();
       actions.open();
       const parsed = JSON.parse(text);
       if (parsed.reference && environment.ImageClass) {
@@ -146,59 +169,79 @@
       let recoveryDraftId = environment.session.draftLoadId || 0;
       const currentRecovery = () => recoveryLoadId === environment.session.traceLoadId
         && recoveryDraftId === (environment.session.draftLoadId || 0);
+      async function restoreRow(row, message) {
+        recoveryLoadId += 1;
+        recoveryDraftId += 1;
+        recovering = true;
+        try { await restore(row, true); } finally { recovering = false; }
+        status(message);
+      }
       ready = (async () => {
         try {
           if (hadLocal) {
-            // The browser cache is quantized and can omit the reference image.
-            // Prefer the matching disk version rather than overwriting its
-            // exact heights with the lower precision recovery cache.
+            // The browser copy is quantized and leaves out the reference
+            // image, so a matching disk version is what reopens. When they
+            // differ the newer one wins and the other is kept.
             let row = null;
-            if (revision > 0) row = (await api({action: 'read', id})).draft;
+            if (revision > 0) row = await readDraft(id);
             else {
-              const recent = (await api({action: 'list'})).drafts.find(item => item.kind === 'draft');
-              if (recent) row = (await api({action: 'read', id: recent.id})).draft;
+              const recent = (await retried({action: 'list'})).drafts.find(item => item.kind === 'draft');
+              if (recent) row = await readDraft(recent.id);
             }
             if (!currentRecovery()) return;
-            if (row) {
-              if (initial !== actions.draftText(true)) { forkOpenDrawing(); return; }
-              const comparable = text => {
-                const value = JSON.parse(text); delete value.field_float32; value.reference = null; value.detection = null;
-                return JSON.stringify(value);
-              };
-              if (comparable(initial) !== comparable(row.text)) {
-                // A quota failure can leave an older browser cache next to a
-                // newer disk draft. Preserve both; never autosave the stale
-                // cache over the newer drawing.
-                conflict = true;
-                await api({action: 'save', id: uuid(), revision: 0, kind: 'saved',
-                  name: 'Recovered browser draft', text: initial});
+            if (initial !== actions.draftText(true)) { forkOpenDrawing(); return; }
+            const comparable = text => {
+              const value = JSON.parse(text); delete value.field_float32; delete value.drawing_before_trace;
+              value.reference = null; value.detection = null;
+              return JSON.stringify(value);
+            };
+            if (row && comparable(initial) === comparable(row.text)) {
+              await restoreRow(row, 'Previous drawing restored; saving its draft on disk…');
+            } else if (row && row.id === id && row.revision > revision) {
+              // Saved since in another window: the disk is newer. Keep this
+              // browser's version as its own copy, once.
+              await api({action: 'save', id: uuid(), revision: 0, kind: 'backup',
+                name: 'Recovered browser draft', text: initial});
+              if (!currentRecovery() || initial !== actions.draftText(true)) { forkOpenDrawing(); return; }
+              await restoreRow(row, 'Opened the newer version saved on disk. The version this browser held is kept as Recovered browser draft.');
+            } else if (row && row.id === id) {
+              // A disk save failed before the app closed: these edits are
+              // newer. The reference image and the drawing before tracing
+              // never change within one draft, so they come from disk.
+              const value = JSON.parse(initial), disk = JSON.parse(row.text);
+              delete value.field_float32;
+              for (const key of ['reference', 'detection', 'drawing_before_trace']) {
+                if (disk[key] != null) value[key] = disk[key];
               }
-              if (!currentRecovery()) return;
-              if (initial !== actions.draftText(true)) { forkOpenDrawing(); return; }
-              recoveryLoadId += 1;
-              recoveryDraftId += 1;
-              recovering = true;
-              try { await restore(row, true); } finally { recovering = false; }
+              await restoreRow({...row, text: JSON.stringify(value)}, 'Latest edits restored; saving them on disk…');
+              savedText = null;
+            } else {
+              // Never saved, or its disk draft was deleted: the browser copy
+              // is the only one. Another drawing's draft stays as it is.
+              if (revision > 0 && !row) { revision = 0; remember(); }
+              await actions.restoreKeptHistory(actions.draftText());
+              status('Latest edits restored; saving them on disk…');
             }
-            else if (initial === actions.draftText(true)) await actions.restoreKeptHistory(actions.draftText());
-            status('Previous drawing restored; saving its draft on disk…'); return;
+            return;
           }
-          const data = await api({action: 'list'});
+          const data = await retried({action: 'list'});
           if (!currentRecovery()) return;
           const recent = data.drafts.find(row => row.kind === 'draft');
-          // Never replace drawing strokes made while the disk read was pending.
-          if (recent && initial === actions.draftText(true)) {
-            const row = (await api({action: 'read', id: recent.id})).draft;
-            if (!currentRecovery() || initial !== actions.draftText(true)) return;
-            recoveryLoadId += 1;
-            recoveryDraftId += 1;
-            recovering = true;
-            try { await restore(row, true); } finally { recovering = false; }
-          }
+          if (!recent) return;
+          const row = initial === actions.draftText(true) ? await readDraft(recent.id) : null;
+          if (!currentRecovery()) return;
+          // Never replace drawing strokes made while the disk read was
+          // pending, nor save them over the drawing that was not read.
+          if (!row || initial !== actions.draftText(true)) { if (revision > 0) forkOpenDrawing(); return; }
+          await restoreRow(row, `Opened ${row.name || 'Untitled drawing'}. Edits are kept as a draft.`);
         } catch (error) {
           if (!currentRecovery()) return;
-          if (hadLocal && revision > 0) conflict = true;
-          status(`Could not check saved drawings: ${error.message}. Open Drawings & drafts to retry.`);
+          // The disk copy could not be read, so it is never overwritten:
+          // this canvas saves as a draft of its own.
+          if (revision > 0) forkOpenDrawing();
+          const text = `Could not read saved drawings: ${error.message}. This canvas is saved as a separate draft; the copy on disk is kept in Drawings & drafts.`;
+          status(text);
+          actions.notice?.(text, 15000);
         }
       })();
       // Migrate a recoverable browser draft even if its cache has no identity.
@@ -213,8 +256,11 @@
       const text = supplied || actions.draftText(true);
       if (!text) return false;
       const title = label || node('drawing-draft-name')?.value?.trim() || name;
+      // Copies the app takes on its own (before clearing or tracing, beside
+      // an export) are backups, of which only the newest few are kept.
+      const kind = label || supplied ? 'backup' : 'saved';
       try {
-        await api({action: 'save', id: uuid(), revision: 0, kind: 'saved', name: title, text});
+        await api({action: 'save', id: uuid(), revision: 0, kind, name: title, text});
         if (conflict) { id = uuid(); revision = 0; savedText = null; conflict = false; }
         if (!label) name = title;
         desired = actions.draftText(true); remember();
@@ -241,7 +287,24 @@
         savedText = null; return flushDraft();
       } catch (error) { status(`Could not open draft backup: ${error.message}`); return false; }
     }
-    async function openDrawingLibrary() {
+    const KIND_LABELS = {draft: 'Draft', saved: 'Saved drawing', backup: 'Automatic copy'};
+    async function deleteDrawing(row) {
+      const kind = KIND_LABELS[row.kind] || 'Drawing';
+      // The confirmation opens beneath this shelf, so the shelf steps aside.
+      node('drawing-drafts-modal')?.classList.add('hidden');
+      const confirmed = context.requestConfirmation ? await context.requestConfirmation({
+        eyebrow: 'Drawings & drafts', title: `Delete ${row.name}?`,
+        description: `${kind} saved ${new Date(row.saved_at).toLocaleString()}. It is removed from this computer and cannot be restored. Your other drawings and copies are kept.`,
+        confirmLabel: 'Delete drawing',
+      }) : true;
+      let note = '';
+      if (confirmed) {
+        try { await api({action: 'delete', id: row.id}); note = `Deleted ${row.name}.`; }
+        catch (error) { note = error.missing ? `${row.name} was already deleted.` : `Could not delete ${row.name}: ${error.message}.`; }
+      }
+      await openDrawingLibrary(note);
+    }
+    async function openDrawingLibrary(note = '') {
       initDrawingLibrary();
       const modal = node('drawing-drafts-modal'), list = node('drawing-drafts-list');
       modal?.classList.remove('hidden'); list?.replaceChildren();
@@ -253,14 +316,16 @@
       const settled = await flushDraft();
       try {
         const data = await api({action: 'list'});
-        status(`${settled ? '' : 'Your open edits are not saved on disk. '}${data.damaged
+        status(`${note ? `${note} ` : ''}${settled ? '' : 'Your open edits are not saved on disk. '}${data.damaged
           ? `${data.damaged} unreadable drawing file(s) were preserved. ` : ''}${data.drafts.length
           ? 'Choose a drawing to continue. Saved copies keep the complete editable drawing.'
           : 'No saved drawings yet. Draw on the canvas to start an automatic draft.'}`);
         for (const row of data.drafts) {
+          const item = doc.createElement('div');
+          item.className = 'drawing-draft-item';
           const button = doc.createElement('button');
           button.type = 'button'; button.className = 'btn btn-ghost tracing-draft-row';
-          button.textContent = `${row.name} · ${row.kind === 'saved' ? 'Saved drawing' : 'Draft'} · ${new Date(row.saved_at).toLocaleString()} · ${row.width} × ${row.height}`;
+          button.textContent = `${row.name} · ${KIND_LABELS[row.kind] || 'Drawing'} · ${new Date(row.saved_at).toLocaleString()} · ${row.width} × ${row.height}`;
           button.addEventListener('click', async () => {
             button.disabled = true;
             try {
@@ -269,7 +334,17 @@
             } catch (error) { status(`Could not open drawing: ${error.message}. Your current drawing was kept.`); }
             finally { button.disabled = false; }
           });
-          list.appendChild(button);
+          item.appendChild(button);
+          // The drawing open now keeps its draft; it is saving into it.
+          if (row.kind !== 'draft' || row.id !== id) {
+            const remove = doc.createElement('button');
+            remove.type = 'button'; remove.className = 'btn btn-ghost btn-sm drawing-draft-delete';
+            remove.textContent = 'Delete';
+            remove.setAttribute('aria-label', `Delete ${row.name} (${KIND_LABELS[row.kind] || 'Drawing'})`);
+            remove.addEventListener('click', () => { void deleteDrawing(row); });
+            item.appendChild(remove);
+          }
+          list.appendChild(item);
         }
       } catch (error) { status(`Could not list drawings: ${error.message}. You can download or open a draft backup below.`); }
       node('drawing-drafts-close')?.focus();
@@ -297,6 +372,7 @@
       });
       node('drawing-draft-save')?.addEventListener('click', async () => { if (await saveDrawingCopy()) await openDrawingLibrary(); });
       node('drawing-draft-backup')?.addEventListener('click', backup);
+      node('drawing-draft-open')?.addEventListener('click', () => node('drawing-draft-file')?.click());
       node('drawing-draft-file')?.addEventListener('change', event => { void loadFile(event.target.files?.[0]); event.target.value = ''; });
       node('drawing-draft-new')?.addEventListener('click', async () => {
         if (!await resetDrawingDraft()) return;

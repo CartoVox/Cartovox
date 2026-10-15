@@ -9840,6 +9840,8 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .world-canvas-keep-coast { align-items: center; gap: var(--space-1); font-size: var(--text-xs); color: var(--ink-2); white-space: nowrap; }
 .wc-brush select { max-width: 9.5rem; }
 .drawing-drafts-list { display: grid; gap: var(--space-2); max-height: 40vh; overflow-y: auto; }
+.drawing-draft-item { display: flex; align-items: stretch; gap: var(--space-2); }
+.drawing-draft-item > .tracing-draft-row { flex: 1 1 auto; min-width: 0; }
 .drawing-draft-actions { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
 .drawing-draft-actions > label:not(.btn) { display: grid; gap: var(--space-1); flex: 1 1 180px; }
 #drawing-drafts-modal { z-index: 410; }

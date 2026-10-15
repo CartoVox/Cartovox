@@ -121,6 +121,11 @@
         });
         listen(node('world-canvas-apply'), 'click', actions.apply);
         listen(node('world-canvas-download'), 'click', actions.download);
+        listen(node('world-canvas-export-close'), 'click', () => {
+          const message = node('world-canvas-export-message');
+          if (message) message.hidden = true;
+          node('world-canvas-download')?.focus?.();
+        });
         listen(node('world-canvas-save-png'), 'click', () => {
           node('world-canvas-save-format').value = 'png';
           actions.download();
@@ -189,9 +194,7 @@
         listen(node('world-canvas-trace-clear'), 'click', () => actions.confirmThen({
           eyebrow: 'Draw your world',
           title: 'Remove the reference picture?',
-          description: state.drawingBeforeTrace
-            ? 'Your traced drawing will be kept in Drawings & drafts, and your previous drawing will return.'
-            : 'The picture is only a guide under the canvas; nothing drawn changes. Choose it again to bring it back.',
+          description: 'Your traced drawing will be kept in Drawings & drafts, and your previous drawing will return.',
           confirmLabel: 'Remove picture',
         }, actions.removeTrace));
         // A picture dropped on the canvas becomes the reference to trace over.

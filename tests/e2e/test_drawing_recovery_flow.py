@@ -39,7 +39,7 @@ def test_drawing_export_keeps_editable_copy_and_recovers_without_browser_cache(a
     page.locator('#world-canvas-close').click()
     atlas_page.open_workspace('home', 'archive')
     page.locator('#library-actions [data-open-drawing-drafts]').click()
-    page.locator('#drawing-drafts-list button').filter(has_text='Saved drawing').first.wait_for()
+    page.locator('#drawing-drafts-list button').filter(has_text='Automatic copy').first.wait_for()
     page.locator('#drawing-drafts-list button').filter(has_text='Draft').first.wait_for()
     page.screenshot(path=str(tmp_path / 'drawing-shelf.png'))
     page.locator('#drawing-drafts-close').click()
@@ -47,7 +47,7 @@ def test_drawing_export_keeps_editable_copy_and_recovers_without_browser_cache(a
     page.evaluate("localStorage.removeItem('cartovox.worldCanvasDraft'); localStorage.removeItem('cartovox.worldCanvasDraft.identity')")
     atlas_page.reload()
     page.locator('#library-actions [data-open-drawing-drafts]').click()
-    page.locator('#drawing-drafts-list button').filter(has_text='Saved drawing').first.click()
+    page.locator('#drawing-drafts-list button').filter(has_text='Automatic copy').first.click()
     page.locator('#world-canvas').wait_for(state='visible')
     actual = page.evaluate('JSON.parse(worldCanvasDomain.draftText(true))')
     assert actual == expected
@@ -59,7 +59,21 @@ def test_drawing_export_keeps_editable_copy_and_recovers_without_browser_cache(a
     page.locator('#world-canvas-stage').click(position={'x': 95, 'y': 95})
     assert page.evaluate('worldCanvasDomain.flushDraft()')
     page.locator('#world-canvas-open').click()
-    page.wait_for_function("document.querySelectorAll('#drawing-drafts-list button').length >= 3")
+    page.wait_for_function("document.querySelectorAll('#drawing-drafts-list .tracing-draft-row').length >= 3")
+    # Every drawing but the open one can be deleted from the shelf.
+    rows = page.locator('#drawing-drafts-list .drawing-draft-item')
+    assert page.locator('#drawing-drafts-list .drawing-draft-delete').count() == rows.count() - 1
+    rows.filter(has_text='Automatic copy').first.locator('.drawing-draft-delete').click()
+    page.locator('#text-input-submit').click()
+    page.wait_for_function(
+        "document.querySelector('#drawing-drafts-status').textContent.startsWith('Deleted ')")
+    assert page.locator('#drawing-drafts-modal').is_visible()
+    assert rows.filter(has_text='Automatic copy').count() == 0
+    # Open draft backup is a real button: the keyboard reaches and presses it.
+    page.locator('#drawing-draft-open').focus()
+    with page.expect_file_chooser() as chooser:
+        page.keyboard.press('Enter')
+    assert chooser.value.element.get_attribute('id') == 'drawing-draft-file'
 
 
 @pytest.mark.parametrize('kind', ['stl', 'obj'])
@@ -94,6 +108,11 @@ def test_mesh_download_and_triangle_failure_offer_png_recovery(atlas_page, tmp_p
     assert 'file was not saved' in message.inner_text()
     assert 'Heightmap PNG' in message.inner_text()
     assert downloads == []
+    # The message can be dismissed and comes back with the next failure.
+    page.locator('#world-canvas-export-close').click()
+    message.wait_for(state='hidden')
+    page.locator('#world-canvas-download').click()
+    message.wait_for(state='visible')
     for selector in ('#world-canvas-save-png', '#world-canvas-download', '#world-canvas-apply'):
         box = page.locator(selector).bounding_box()
         assert box and box['y'] >= 0 and box['y'] + box['height'] <= atlas_page.viewport['height'], selector

@@ -188,10 +188,9 @@
         }
         const traceClear = node('world-canvas-trace-clear');
         if (traceClear) {
-          traceClear.disabled = !state.trace;
-          traceClear.title = state.drawingBeforeTrace
-            ? 'Remove the trace image and return to your previous drawing'
-            : 'Remove the reference image';
+          // Tracing always starts on a fresh canvas beside the drawing it set aside.
+          traceClear.disabled = !state.trace || !state.drawingBeforeTrace;
+          traceClear.title = 'Remove the trace image and return to your previous drawing';
           traceClear.setAttribute('data-tip', traceClear.title);
         }
         const regionBadge = node('world-canvas-region-count');

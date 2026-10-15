@@ -180,8 +180,9 @@ STATE_OWNERSHIP = {
         "explicitly"),
     "cartovox.worldCanvasDraft.identity": (
         "world-canvas-drafts.js", RETAIN,
-        "which saved drawing the canvas is editing and at what revision; "
-        "clearing it would save the open drawing as a new copy"),
+        "which disk draft the open drawing saves into, at which revision: "
+        "without it a relaunch cannot tell newer browser edits from a "
+        "drawing saved since in another window"),
     "fantasymap.activeWorldId": (
         "app-startup.js", RETAIN, "which world is open, not how the app looks"),
     "fantasymap.candidateWorkspace": (

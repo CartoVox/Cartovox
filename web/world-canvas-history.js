@@ -287,13 +287,24 @@
         // The disk save is independent of the small browser cache. A full
         // drawing can exceed localStorage's quota and still be kept on disk.
         actions.durableChanged?.(draftText(true));
+        const text = draftText();
+        // Undo steps are kept apart from the browser copy, so a drawing too
+        // large for the browser's quota still keeps them.
+        keepHistory(text, state.hd ? actions.foldCurrent() : state);
+        return cacheDraft(text);
+      }
+
+
+      /* The small browser copy of the open drawing. When it cannot be
+         written, the older one is removed rather than left to be read as
+         this drawing's latest edits. */
+      function cacheDraft(text = draftText()) {
+        if (!text || !storage?.setItem) return false;
         try {
-          if (!storage?.setItem) return false;
-          const text = draftText();
           storage.setItem(DRAFT_KEY, text);
-          keepHistory(text, state.hd ? actions.foldCurrent() : state);
           return true;
         } catch (_error) {
+          try { storage.removeItem?.(DRAFT_KEY); } catch (_ignored) { /* only a stale cache */ }
           return false;
         }
       }
@@ -411,7 +422,7 @@
       return {
         cloneVectors, snapshot, restore, pushHistory, undo, redo, clear, scatterContinents,
         encodeKeptSteps, decodeKeptSteps, keepHistory, restoreKeptHistory, cancelHistoryRestore, saveDraft,
-        draftText, scheduleDraft, restoreDraft, clearDraft, hasDraft, listenForHistoryClears,
+        cacheDraft, draftText, scheduleDraft, restoreDraft, clearDraft, hasDraft, listenForHistoryClears,
       };
     }
     return { create, DRAFT_KEY };

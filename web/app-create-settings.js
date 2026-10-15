@@ -265,7 +265,10 @@
         });
         if (!confirmed) return false;
 
-        if (!await services.worldCanvasDomain.flushDraft()) return false;
+        if (!await services.worldCanvasDomain.flushDraft()) {
+          setRecipeStatus('Create inputs were not reset: the open drawing could not be saved. Open Drawings & drafts to save a copy or download a draft backup, then reset again.');
+          return false;
+        }
 
         // The preset's schema and the planet's composition come back from the
         // server, so the button says so rather than sitting still under the

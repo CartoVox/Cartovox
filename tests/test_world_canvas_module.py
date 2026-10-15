@@ -247,7 +247,7 @@ def test_tracing_uses_fresh_terrain_and_restores_the_original_after_replacing_im
       const sameOriginal=s.drawingBeforeTrace===original;
       s.field[11]=.85;s.strokes=1;
       const restored=await controller.removeTrace();await controller.flushBeforeClose();
-      const copies=[...records.values()].filter(row=>row.kind==='saved');
+      const copies=[...records.values()].filter(row=>row.kind==='backup');
       process.stdout.write(JSON.stringify({started,fresh,replaced,secondFresh,sameOriginal,restored,
         exact:controller.draftText(true)===original,trace:s.trace,undo:s.history.length,
         copies:copies.map(row=>({name:row.name,text:row.text}))}));
@@ -279,7 +279,7 @@ def test_trace_switch_captures_edits_made_while_the_original_save_finishes():
     result = _run(TRACE_FIXTURE + """
       let draftSaves=0;
       onSave=body=>{
-        if(body.kind==='saved')s.field[5]=.72;
+        if(body.kind==='backup')s.field[5]=.72;
         if(body.kind==='draft'&&++draftSaves===2)queueMicrotask(()=>{
           s.field[6]=.82;controller.saveDraft();});
       };
@@ -316,8 +316,35 @@ def test_failed_save_when_removing_trace_keeps_both_drawings_available():
     assert result == {'refused': False, 'kept': True, 'restored': True, 'exact': True}
 
 
+def test_a_trace_is_only_removed_by_returning_to_the_drawing_it_set_aside():
+    result = _run(TRACE_FIXTURE + """
+      s.trace={src:'data:image/png;base64,Zmlyc3Q='};s.drawingBeforeTrace=null;
+      const before=controller.draftText(true);
+      const removed=await controller.removeTrace();
+      process.stdout.write(JSON.stringify({removed,kept:Boolean(s.trace),same:controller.draftText(true)===before}));
+    """)
+    assert result == {'removed': False, 'kept': True, 'same': True}
+
+
+def test_a_large_canvas_leaves_room_in_its_autosave_for_the_reference_image():
+    result = _run(TRACE_FIXTURE + """
+      const image={size:20*1024*1024,data:'data:image/png;base64,Zmlyc3Q='};
+      const small=await controller.openTraceFile(image);
+      const oversized=await controller.openTraceFile({...image,size:33*1024*1024});
+      const smallNotice=s.notice?.text||'';
+      // A traced draft holds the drawing twice; at full size that leaves
+      // about 15 MB of the 96 MB autosave for the image.
+      s.width=3072;s.height=1536;
+      const large=await controller.openTraceFile(image);
+      process.stdout.write(JSON.stringify({small,oversized,smallNotice,large,notice:s.notice?.text||''}));
+    """)
+    assert result['small'] is True and result['oversized'] is False and result['large'] is False
+    assert result['smallNotice'] == 'Choose a reference image smaller than 32 MB.'
+    assert result['notice'].startswith('Choose a reference image smaller than 15 MB for a canvas this large')
+
+
 @pytest.mark.parametrize('edit_during_restore', [False, True])
-def test_a_stale_browser_cache_cannot_replace_newer_disk_progress(edit_during_restore):
+def test_a_browser_copy_that_cannot_be_written_never_stays_behind_as_stale(edit_during_restore):
     result = _run("""
       const records=new Map();let quota=false;
       const cache={...storage,setItem(key,text){
@@ -339,22 +366,26 @@ def test_a_stale_browser_cache_cannot_replace_newer_disk_progress(edit_during_re
       first.state.field[3]=0.612345;first.state.strokes=1;await first.flushDraft();
       const originalId=[...records.keys()][0];
       quota=true;first.state.field[3]=0.712345;await first.flushDraft();
-      const expected=first.state.field[3];
+      const expected=first.state.field[3];const cacheLeft=stored.has(canvasModule.DRAFT_KEY);
       const second=canvasModule.create(setup);second.open();
-      if(EDIT_DURING_RESTORE)second.state.field[3]=0.812345;
+      if(EDIT_DURING_RESTORE){second.state.field[3]=0.812345;second.state.strokes=1;}
       const foreground=second.state.field[3];await second.flushDraft();
       const original=canvasModule.deserializeDraft(records.get(originalId).text);
-      const copies=[...records.values()].filter(row=>row.kind==='saved');
-      process.stdout.write(JSON.stringify({height:second.state.field[3],expected,foreground,
-        disk:original.field[3],copies:copies.map(row=>({name:row.name,height:canvasModule.deserializeDraft(row.text).field[3]}))}));
+      const copies=[...records.values()].filter(row=>row.kind!=='draft');
+      process.stdout.write(JSON.stringify({height:second.state.field[3],expected,foreground,cacheLeft,
+        disk:original.field[3],drafts:[...records.values()].filter(row=>row.kind==='draft').length,
+        copies:copies.map(row=>row.name)}));
     """.replace('EDIT_DURING_RESTORE', json.dumps(edit_during_restore)))
+    # The older browser copy is removed when the newer one cannot be written,
+    # so the newer disk draft is what comes back and nothing is filed twice.
+    assert result['cacheLeft'] is False and result['copies'] == []
     assert result['disk'] == result['expected']
     if edit_during_restore:
+        # Strokes made while the disk read was pending become their own draft.
         assert result['height'] == result['foreground'] and result['height'] > result['disk']
+        assert result['drafts'] == 2
     else:
-        assert result['height'] == result['disk']
-        assert len(result['copies']) == 1 and result['copies'][0]['name'] == 'Recovered browser draft'
-        assert result['copies'][0]['height'] < result['disk']
+        assert result['height'] == result['disk'] and result['drafts'] == 1
 
 
 def test_the_land_brush_raises_ocean_to_lowland_and_wraps_across_the_seam():

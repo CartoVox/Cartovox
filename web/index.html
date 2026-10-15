@@ -7009,23 +7009,24 @@
     <div id="drawing-drafts-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="drawing-drafts-title">
       <div class="modal-content">
         <header class="modal-head"><h2 id="drawing-drafts-title">Drawings &amp; drafts</h2>
-          <button type="button" id="drawing-drafts-close" class="close-modal" aria-label="Close drawings and drafts">&times;</button>
+          <button type="button" id="drawing-drafts-close" class="close-modal" data-panel-close aria-label="Close drawings and drafts">&times;</button>
         </header>
-        <p class="side-note">Drawing drafts save automatically on this computer. Save drawing also keeps an editable copy here; downloaded files are separate.</p>
-        <p id="drawing-drafts-status" class="side-note" role="status" aria-live="polite"></p>
-        <div id="drawing-drafts-list" class="drawing-drafts-list"></div>
-        <div class="drawing-draft-actions">
-          <label>Drawing name <input id="drawing-draft-name" type="text" maxlength="200" placeholder="Untitled drawing"></label>
-          <button type="button" id="drawing-draft-save" class="btn btn-secondary btn-sm">Save a copy in app</button>
-          <button type="button" id="drawing-draft-new" class="btn btn-ghost btn-sm">New drawing</button>
-        </div>
-        <div class="drawing-draft-actions">
-          <button type="button" id="drawing-draft-backup" class="btn btn-ghost btn-sm">Download editable draft backup</button>
-          <button type="button" id="drawing-open-image" class="btn btn-ghost btn-sm">Open drawing file</button>
-          <label class="btn btn-ghost btn-sm" for="drawing-draft-file">Open draft backup
-            <input type="file" id="drawing-draft-file" accept=".cartovox-drawing.json,application/json" hidden>
-          </label>
-          <button type="button" id="drawing-open-tracing" class="text-btn" data-open-tracing-drafts>Open tracing drafts</button>
+        <div class="modal-body">
+          <p class="side-note">Drawing drafts save automatically on this computer. Save drawing also keeps an editable copy here; downloaded files are separate. The five newest automatic copies are kept; delete any drawing you no longer need.</p>
+          <p id="drawing-drafts-status" class="side-note" role="status" aria-live="polite"></p>
+          <div id="drawing-drafts-list" class="drawing-drafts-list"></div>
+          <div class="drawing-draft-actions">
+            <label>Drawing name <input id="drawing-draft-name" type="text" maxlength="200" placeholder="Untitled drawing"></label>
+            <button type="button" id="drawing-draft-save" class="btn btn-secondary btn-sm">Save a copy in app</button>
+            <button type="button" id="drawing-draft-new" class="btn btn-ghost btn-sm">New drawing</button>
+          </div>
+          <div class="drawing-draft-actions">
+            <button type="button" id="drawing-draft-backup" class="btn btn-ghost btn-sm">Download editable draft backup</button>
+            <button type="button" id="drawing-open-image" class="btn btn-ghost btn-sm">Open drawing file</button>
+            <button type="button" id="drawing-draft-open" class="btn btn-ghost btn-sm">Open draft backup</button>
+            <input type="file" id="drawing-draft-file" accept=".cartovox-drawing.json,application/json" aria-label="Draft backup file" hidden>
+            <button type="button" id="drawing-open-tracing" class="text-btn" data-open-tracing-drafts>Open tracing drafts</button>
+          </div>
         </div>
       </div>
     </div>
@@ -7292,6 +7293,7 @@
           <div id="world-canvas-export-message" class="world-canvas-export-message" role="alert" hidden>
             <span id="world-canvas-export-text"></span>
             <button type="button" id="world-canvas-save-png" class="btn btn-secondary btn-sm">Save Heightmap PNG</button>
+            <button type="button" id="world-canvas-export-close" class="btn btn-ghost btn-sm" aria-label="Dismiss export message">&times;</button>
           </div>
         </div>
         <div class="modal-foot world-canvas-foot">

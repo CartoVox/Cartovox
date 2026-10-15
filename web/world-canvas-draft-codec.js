@@ -68,7 +68,9 @@
         reference: extra.lossless ? extra.reference || null : null,
         trace_opacity: extra.traceOpacity ?? 0.5,
         detection: extra.lossless ? extra.detection || null : null,
-        ...(extra.drawingBeforeTrace ? {drawing_before_trace: extra.drawingBeforeTrace} : {}),
+        // The exact drawing before tracing is as large as the drawing itself:
+        // it is kept on disk, never in the small browser copy.
+        ...(extra.lossless && extra.drawingBeforeTrace ? {drawing_before_trace: extra.drawingBeforeTrace} : {}),
       });
     }
 
