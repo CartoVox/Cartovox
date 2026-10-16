@@ -1420,7 +1420,7 @@
                 ? `<em>${upload.drawn.rivers?.length
                   ? (upload.drawn.rivers_mode === 'generated'
                     ? 'Rivers kept as a record. '
-                    : 'Rivers cut in as channels. ')
+                    : 'Rivers held as river lines. ')
                   : ''}${upload.drawn.labels?.length ? 'Labels return as an overlay.' : ''}</em> `
                 : ''}
               ${upload.drawn.restored

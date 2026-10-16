@@ -595,13 +595,20 @@ def generate_world(cfg: PlanetConfig, atlas_enabled: bool = False,
     from .live_preview import emitter as _preview_emitter
     # The roads drawn on the blank canvas or carried by an imported map are
     # the world's first edits: the Road tool's records, laid as drawn.
-    from . import recipe_roads
+    from . import recipe_roads, recipe_rivers
+    from .terrain_import import ground_as_supplied
     overrides_data, adopted_roads = recipe_roads.adopt(out_dir, get_world_overrides(out_dir))
+    # So are its rivers: the River line tool's records (world/recipe_rivers.py).
+    overrides_data, adopted_rivers = recipe_rivers.adopt(
+        out_dir, overrides_data, ground_kept=ground_as_supplied(cfg))
 
     def _write_author_edits() -> None:
-        if adopted_roads:
+        if adopted_roads or adopted_rivers:
             save_world_overrides(out_dir, overrides_data)
+        if adopted_roads:
             recipe_roads.mark_adopted(out_dir)
+        if adopted_rivers:
+            recipe_rivers.mark_adopted(out_dir)
 
     ctx = SimpleNamespace(
         generation=True, world_id=os.path.basename(os.path.realpath(out_dir)),
@@ -633,6 +640,8 @@ def generate_world(cfg: PlanetConfig, atlas_enabled: bool = False,
         step(f"  story seed {ctx.story_seed} for places of power, names and lore")
     if adopted_roads:
         step(recipe_roads.describe(adopted_roads))
+    if adopted_rivers:
+        step(recipe_rivers.describe(adopted_rivers))
     from . import publication
     publication.begin(out_dir)
     ctx.commit_callback = lambda: publication.writing(out_dir)
@@ -788,8 +797,11 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         reuse_checkpoint = False
     # A world made before roads from a drawing or an imported map were real
     # roads gets them now, once: they join its edits as the Road tool's records.
-    from . import recipe_roads
+    from . import recipe_roads, recipe_rivers
+    from .terrain_import import ground_as_supplied
     overrides_data, adopted_roads = recipe_roads.adopt(out_dir, overrides_data)
+    overrides_data, adopted_rivers = recipe_rivers.adopt(
+        out_dir, overrides_data, ground_kept=ground_as_supplied(cfg))
     # Read before this rebuild restamps the world: which build made the
     # ground the edits were drawn on (world/build_stamp.py).
     from .build_stamp import log_line as _generator_line, world_generator_notice
@@ -826,6 +838,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                               datum_migration.record)
         if adopted_roads:
             recipe_roads.mark_adopted(out_dir)
+        if adopted_rivers:
+            recipe_rivers.mark_adopted(out_dir)
 
     ctx = SimpleNamespace(
         generation=False, atlas_request=_rebuild_atlas_request(out_dir, previous_summary),
@@ -882,6 +896,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         step(note)
     if adopted_roads:
         step(recipe_roads.describe(adopted_roads))
+    if adopted_rivers:
+        step(recipe_rivers.describe(adopted_rivers))
     if generator_line and resumed is None and terrain is None and influence is None:
         step(generator_line)
 
@@ -1214,32 +1230,6 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     # 4. Hydrology Cascade
     step("hydrology: depression filling, flow routing, rivers, erosion",
          phase="hydrology")
-    if terrain_import is not None:
-        # The author's own rivers, drawn on the canvas or read off their map,
-        # are cut into the surface as descending channels before anything is
-        # solved on it, as the first build cut them. A rebuild used to skip
-        # this, so the first sculpt or story pin let the author's rivers go.
-        # Preserved ground keeps the channel it was saved with rather than
-        # being cut again on every rebuild. Ground the author asked for as
-        # supplied is not cut at all: a channel is a reshaping, and the
-        # promise was their heights as they are.
-        from .author_rivers import (author_rivers_from_recipe, force_channels,
-                                    forced_rivers)
-        author_rivers = forced_rivers(author_rivers_from_recipe(
-            out_dir, ground_kept=kept_ground is not None))
-        if author_rivers:
-            within = getattr(terrain_import, "coverage", None)
-            if terrain_protection is not None:
-                within = (np.ones(land.shape, dtype=bool) if within is None
-                          else np.asarray(within, dtype=bool)) & ~terrain_protection.mask
-            forced = force_channels(
-                elev, land, author_rivers, sea_level_m=float(cfg.sea_level_m),
-                within=within)
-            terrain_import.report["forced_rivers"] = forced
-            if forced["forced"]:
-                step(f"  author rivers forced: {forced['count']} lines cut "
-                     f"into {forced['cells']} channel cells, "
-                     f"mean {forced['mean_cut_m']:.0f} m deep")
     feature_removals = overrides_data.get("feature_removals", [])
     from .region_briefs import delta_requests as _region_deltas
     delta_requests = _region_deltas(grid, region_briefs)
@@ -1264,6 +1254,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     hyd = make_hydrology(elev, clim).run(water=False)
     eroded = hyd.elev
     erosion_flow_model_version = getattr(hyd, 'erosion_flow_model_version', None)
+    line_valley_cut = getattr(hyd, 'line_valley_cut_m', None)
     repair_before = np.asarray(hyd.elev, dtype=np.float32).copy()
     from .drainage_terrain import repair as repair_drainage_terrain, MODEL_VERSION as DRAINAGE_REPAIR_VERSION
     repair_protected = np.zeros(land.shape, dtype=bool)
@@ -1349,6 +1340,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         grid, coupling_change, elev, land, clim, recomputed=recalculate_climate)
     if erosion_flow_model_version is not None:
         hyd.erosion_flow_model_version = erosion_flow_model_version
+    if line_valley_cut is not None:
+        hyd.line_valley_cut_m = line_valley_cut
     hyd.terrain_repair_model_version = DRAINAGE_REPAIR_VERSION
     hyd.terrain_repair_delta_m = repair_delta
     hyd.terrain_repair_before_m = repair_before
@@ -1369,7 +1362,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         # author is told rather than left to assume the line is canon.
         from .drawn_rivers import evaluate_from_recipe
         drawn_rivers = evaluate_from_recipe(out_dir, hyd,
-                                            ground_kept=kept_ground is not None)
+                                            ground_kept=kept_ground is not None,
+                                            edits=feature_removals)
         if drawn_rivers is not None:
             terrain_import.report["drawn_rivers"] = drawn_rivers
             atomic_write_json(os.path.join(out_dir, "terrain_import.json"),

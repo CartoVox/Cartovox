@@ -1400,7 +1400,10 @@ CIVILISATION_RECIPE_PARTS = (("drawn_canvas", "cities"), ("drawn_canvas", "realm
 #: (world/recipe_roads.py), which every key already holds, and the mark that
 #: says so. Handing them over must not read as the recipe changing.
 RECIPE_ROAD_PARTS = (("drawn_canvas", "roads"), ("drawn_canvas", "sea_lanes"),
-                     ("drawn_canvas", "roads_adopted"))
+                     ("drawn_canvas", "roads_adopted"),
+                     # The mark that its rivers are the world's river lines
+                     # now (world/recipe_rivers.py): the edits hold them.
+                     ("drawn_canvas", "rivers_adopted"), ("map_rivers", "rivers_adopted"))
 
 
 def _terrain_config(cfg: Any) -> Dict[str, Any]:

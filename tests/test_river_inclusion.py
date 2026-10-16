@@ -200,3 +200,105 @@ def test_route_lines_points_each_cell_at_the_next_cell_toward_the_lowest():
     cells = _cells()
     assert lines.outlet[cells[-1]] and lines.outlet.sum() == 1
     assert [int(native.receiver.reshape(-1)[a]) for a in cells[:-1]] == [int(b) for b in cells[1:]]
+
+
+# ---------------------------------------------------------------------------
+# The valley a held line cuts in the erosion passes (carve_valleys)
+# ---------------------------------------------------------------------------
+
+def _line_mask():
+    mask = np.zeros(H * W, dtype=bool)
+    mask[_cells()] = True
+    return mask.reshape(H, W)
+
+
+def _grow(flat):
+    grid = flat.reshape(H, W)
+    out = grid.copy()
+    for dr in (-1, 0, 1):
+        for dc in (-1, 0, 1):
+            shifted = np.roll(grid, dc, axis=1)
+            if dr > 0:
+                out[dr:] |= shifted[:-dr]
+            elif dr < 0:
+                out[:dr] |= shifted[-dr:]
+            else:
+                out |= shifted
+    return out.reshape(-1)
+
+
+def test_a_valley_pass_cuts_down_the_line_and_never_raises_or_opens_a_hollow():
+    from world.river_inclusion import (VALLEY_CELLS, VALLEY_DEPTH_M, VALLEY_MAX_CUT_M,
+                                       carve_valleys)
+    z = _terrain(bump=True)
+    carved = carve_valleys(GRID, z, z > 0., _line_mask())
+    cut = z - carved
+    assert cut.min() >= 0. and cut.max() <= VALLEY_MAX_CUT_M + 1e-9
+    cells = _cells()
+    flat = carved.reshape(-1)
+    # The lowest cell, where the line hands its water on, keeps its height.
+    assert flat[cells[-1]] == z.reshape(-1)[cells[-1]]
+    # The hill on the line is cut by the most a pass allows, and every other
+    # cell by the pass's depth (the one above the mouth to just above it) --
+    # except the cell behind the hill, which is not deepened into a hollow
+    # while the hill stands higher.
+    assert cut[8, 11] == pytest.approx(VALLEY_MAX_CUT_M)
+    assert cut[7, 12] == 0.
+    others = [cell for cell in cells[:-1] if cell not in (8 * W + 11, 7 * W + 12)]
+    assert (cut.reshape(-1)[others] >= VALLEY_DEPTH_M - 1.).all()
+    # No cut cell is left below the channel downstream of it.
+    for here, below in zip(cells, cells[1:]):
+        if flat[here] < z.reshape(-1)[here]:
+            assert flat[here] > flat[below]
+    # The banks come down too, and nothing beyond the valley moves.
+    beside = _grow(_line_mask().reshape(-1)) & ~_line_mask().reshape(-1)
+    assert (cut.reshape(-1)[beside & (z.reshape(-1) > 0.)] > 0.).any()
+    near = _line_mask().reshape(-1)
+    for _ring in range(VALLEY_CELLS):
+        near = _grow(near)
+    assert (cut.reshape(-1)[~near] == 0.).all()
+    # The sea and land at or below the datum are never cut.
+    assert (cut[z <= 0.] == 0.).all()
+
+
+def test_without_a_line_a_valley_pass_changes_nothing():
+    from world.river_inclusion import carve_valleys
+    z = _terrain(bump=True)
+    np.testing.assert_array_equal(carve_valleys(GRID, z, z > 0., np.zeros((H, W), bool)), z)
+
+
+def test_the_erosion_passes_wear_a_hill_on_the_line_away_so_the_water_follows_it():
+    """The climb the routing alone reports is cut through by two passes."""
+    eroding = replace(CFG, erosion_passes=2)
+    z = _terrain(bump=True)
+    hyd = Hydrology(GRID, eroding, z, z > 0., np.full(z.shape, 900.), np.full(z.shape, 15.))
+    configure_hydrology_feature_removals(GRID, hyd, [LINE])
+    hyd.run()
+    (row,) = apply_hydrology_feature_removals(GRID, hyd, [LINE])
+    assert row["status"] == "applied", row
+    assert row["blocked"] == {"climbs": 0, "flat": 0, "pit": 0}
+    assert row["valley_cut_m"]["max"] >= 300.
+    assert row["valley_cut_m"]["mean"] > 30.
+    assert hyd.elev[8, 11] < hyd.elev[7, 12]
+    assert hyd.is_river.reshape(-1)[_cells()].all()
+    assert _audit(hyd).status == "pass"
+    # Without the line the same passes leave the hill standing.
+    plain = Hydrology(GRID, eroding, z, z > 0., np.full(z.shape, 900.), np.full(z.shape, 15.))
+    configure_hydrology_feature_removals(GRID, plain, [])
+    plain.run()
+    assert plain.elev[8, 11] > plain.elev[7, 12]
+    assert getattr(plain, "line_valley_cut_m", None) is None
+
+
+def test_kept_ground_on_a_line_is_not_cut():
+    from world.terrain_protection import TerrainProtection
+    eroding = replace(CFG, erosion_passes=2)
+    z = _terrain(bump=True)
+    kept = np.zeros((H, W), dtype=bool)
+    kept[8, 11] = True
+    hyd = Hydrology(GRID, eroding, z, z > 0., np.full(z.shape, 900.), np.full(z.shape, 15.),
+                    terrain_protection=TerrainProtection(kept, z[kept].copy()))
+    configure_hydrology_feature_removals(GRID, hyd, [LINE])
+    hyd.run()
+    assert hyd.elev[8, 11] == z[8, 11]
+    assert hyd.line_valley_cut_m[8, 11] == 0.

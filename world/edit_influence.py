@@ -184,8 +184,12 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
         if not any(row["code"] == code for row in blockers):
             blockers.append({"code": code, "reason": text})
 
-    if str(read_json(os.path.join(world_dir, "world_config.json"), {}).get(
-            "terrain_heightmap_path") or "").strip():
+    saved_config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    try:
+        erosion_passes = int(saved_config.get("erosion_passes", 2) or 0)
+    except (TypeError, ValueError):
+        erosion_passes = 2
+    if str(saved_config.get("terrain_heightmap_path") or "").strip():
         block("imported", "an imported map's land, rivers and biome guide are read from its "
                           "sheet on every rebuild")
     for bucket in ("elevation_nudges", "region_briefs"):
@@ -231,6 +235,16 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
                 cells.reshape(-1)[course_cells(op["replaces"]["points"], grid.w, grid.h)] = True
             water_seeds |= cells
             reasons["water"].append("a river line")
+            # A line cuts its valley in the erosion passes
+            # (world/river_inclusion.carve_valleys), which only a full
+            # rebuild runs; a renamed line cuts the same valley.
+            earlier = next((row for row in stored.get("feature_removals") or []
+                            if isinstance(row, Mapping) and row.get("id") == op.get("id")), None)
+            if (erosion_passes and (earlier is None or op in removals["removed"]
+                                    or earlier.get("points") != op.get("points")
+                                    or earlier.get("enabled", True) != op.get("enabled", True))):
+                block("valley", "a river line cuts its valley in the erosion passes, which "
+                                "only a full rebuild runs")
             continue
         try:
             mask, _evidence, _exact = _mask_for_operation(world_dir, grid, op)

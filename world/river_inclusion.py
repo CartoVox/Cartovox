@@ -160,6 +160,37 @@ class LineRouting:
         return cells, self.target[cells]
 
 
+def _line_components(adjacent, line, height, rank):
+    """Each connected line as ``(mouth, cells by distance, distance)``.
+
+    A line drains toward its lowest cell; on equal ground, toward the one
+    latest in the native order (nearest the flat's own exit). Cells are
+    numbered by their distance from it along the line.
+    """
+    seen = np.zeros(line.size, dtype=bool)
+    for start in np.flatnonzero(line):
+        if seen[start]:
+            continue
+        seen[start] = True
+        component = [int(start)]
+        for cell in component:
+            for other in adjacent[:, cell]:
+                other = int(other)
+                if line[other] and not seen[other]:
+                    seen[other] = True
+                    component.append(other)
+        mouth = min(component, key=lambda cell: (height[cell], -rank[cell]))
+        distance = {mouth: 0}
+        queue = [mouth]
+        for cell in queue:
+            for other in adjacent[:, cell]:
+                other = int(other)
+                if line[other] and other not in distance:
+                    distance[other] = distance[cell] + 1
+                    queue.append(other)
+        yield mouth, queue, distance
+
+
 def route_lines(grid, heads, land, native, mask):
     """The native forest with line cells pointed along their lines.
 
@@ -183,30 +214,8 @@ def route_lines(grid, heads, land, native, mask):
     target = np.full(count, -1, dtype=np.int64)
     outlet = np.zeros(count, dtype=bool)
     blocked = np.zeros(count, dtype=np.int8)
-    seen = np.zeros(count, dtype=bool)
-    for start in np.flatnonzero(line):
-        if seen[start]:
-            continue
-        seen[start] = True
-        component = [int(start)]
-        for cell in component:
-            for other in adjacent[:, cell]:
-                other = int(other)
-                if line[other] and not seen[other]:
-                    seen[other] = True
-                    component.append(other)
-        # A line drains toward its lowest cell; on equal ground, toward the
-        # one latest in the native order (nearest the flat's own exit).
-        mouth = min(component, key=lambda cell: (height[cell], -rank[cell]))
+    for mouth, queue, distance in _line_components(adjacent, line, height, rank):
         outlet[mouth] = True
-        distance = {mouth: 0}
-        queue = [mouth]
-        for cell in queue:
-            for other in adjacent[:, cell]:
-                other = int(other)
-                if line[other] and other not in distance:
-                    distance[other] = distance[cell] + 1
-                    queue.append(other)
         for cell in queue[1:]:
             closer = {int(other) for other in adjacent[:, cell]
                       if distance.get(int(other), -1) == distance[cell] - 1}
@@ -230,6 +239,114 @@ def route_lines(grid, heads, land, native, mask):
         array.setflags(write=False)
     routed.setflags(write=False)
     return replace(native, receiver=routed), LineRouting(line, toward, target, outlet, blocked)
+
+
+#: A held river's valley, cut in every erosion pass (:func:`carve_valleys`).
+#: Per pass the channel goes this far below its ground, and never more than
+#: ``VALLEY_MAX_CUT_M`` anywhere; the banks come down to ``VALLEY_BANK_M``
+#: above the channel in the first ring and climb ``VALLEY_BANK_SLOPE_M`` a
+#: ring for ``VALLEY_CELLS`` rings. Two passes (the default) give the valley
+#: the cut author rivers had before they were held to a line: 60 m channel,
+#: banks to 26 / 81 / 136 m above it, 400 m at most.
+VALLEY_DEPTH_M = 30.0
+VALLEY_MAX_CUT_M = 200.0
+VALLEY_CELLS = 3
+VALLEY_BANK_M = 26.0
+VALLEY_BANK_SLOPE_M = 55.0
+#: The fall per cell along a cut channel: only enough to beat a flat's
+#: tie-breaking, and less on a long line so the whole fall stays under
+#: ``VALLEY_MAX_PROFILE_M``.
+VALLEY_STEP_M = 0.4
+VALLEY_MAX_PROFILE_M = 450.0
+
+
+def carve_valleys(grid, elevation, land, mask):
+    """One erosion pass of the author's held rivers cutting their valleys.
+
+    A river the author holds to a line has run there while the ground
+    formed, so the erosion passes cut its valley along the line wherever
+    the line runs. Each pass lowers every line cell but the lowest
+    (``VALLEY_DEPTH_M`` below its ground) and cuts on down the line from its
+    head, so a sill across the line is worn toward the level of the channel
+    above it, by at most ``VALLEY_MAX_CUT_M`` a pass. No cell is cut below
+    the channel downstream of it: a cut never opens a hollow on the line
+    that was not there, and the lowest cell, where the line hands its water
+    to the ground's own route, keeps its height. The ground beside the line
+    is brought down toward the channel over ``VALLEY_CELLS`` rings, so the
+    cut is a valley rather than a slot. Land above the datum stays above it.
+    Nothing is raised. Returns the carved elevation (a copy).
+    """
+    from .map_rivers import _dilate
+    from .surface_topology import neighbours
+    z = np.asarray(elevation, dtype=float)
+    land = np.asarray(land, dtype=bool)
+    line = np.asarray(mask, dtype=bool).ravel() & land.ravel()
+    out = z.ravel().copy()
+    if not line.any():
+        return out.reshape(z.shape)
+    original = z.ravel()
+    # Land above the datum stays at least a metre above it, as the erosion
+    # kernel keeps it (world/hydrology.erosion_increment).
+    floor = np.maximum(original - VALLEY_MAX_CUT_M,
+                       np.where(land.ravel() & (original > 0.), 1., -np.inf))
+    floor = np.minimum(floor, original)
+    adjacent = neighbours(grid)
+    order = np.arange(line.size)
+    for mouth, queue, distance in _line_components(adjacent, line, original, -order):
+        step = min(VALLEY_STEP_M, VALLEY_MAX_PROFILE_M / max(len(queue) - 1, 1))
+        toward = {}
+        for cell in queue[1:]:
+            closer = [int(other) for other in adjacent[:, cell]
+                      if distance.get(int(other), -1) == distance[cell] - 1]
+            toward[cell] = min(closer, key=lambda other: (original[other], other))
+        # Down the line from its heads: below its own ground, and below the
+        # channel above it.
+        above = {}
+        for cell in reversed(queue[1:]):
+            want = original[cell] - VALLEY_DEPTH_M
+            if cell in above:
+                want = min(want, above[cell] - step)
+            out[cell] = max(want, floor[cell])
+            below = toward[cell]
+            above[below] = min(above.get(below, np.inf), out[cell])
+        # Up the line from its lowest cell: never below the channel
+        # downstream, never above the ground.
+        for cell in queue[1:]:
+            out[cell] = min(original[cell], max(out[cell], out[toward[cell]] + step))
+    # The banks, toward the channel level, a ring at a time.
+    channel = line.reshape(z.shape)
+    level = np.where(channel, out.reshape(z.shape), np.inf)
+    frontier = channel.copy()
+    reached = channel.copy()
+    carved = out.reshape(z.shape)
+    floor = floor.reshape(z.shape)
+    for ring in range(1, VALLEY_CELLS + 1):
+        frontier = _dilate(frontier, 1, True) & land
+        band = frontier & ~reached
+        if not band.any():
+            break
+        level = _lowest_beside(level)
+        ceiling = level + VALLEY_BANK_M + VALLEY_BANK_SLOPE_M * (ring - 1)
+        carved[band] = np.maximum(floor[band], np.minimum(z[band], ceiling[band]))
+        reached |= band
+    return carved
+
+
+def _lowest_beside(values: np.ndarray) -> np.ndarray:
+    """Each cell takes the lowest value among itself and its eight
+    neighbours (longitude wraps; nothing beyond a pole)."""
+    out = values.copy()
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if not (dy or dx):
+                continue
+            shifted = np.roll(values, (dy, dx), axis=(0, 1))
+            if dy > 0:
+                shifted[:dy, :] = np.inf
+            elif dy < 0:
+                shifted[dy:, :] = np.inf
+            out = np.minimum(out, shifted)
+    return out
 
 
 def _place(grid, cell: int) -> Dict[str, float]:
@@ -292,6 +409,12 @@ def report(grid, hydrology, operation: Mapping[str, Any],
         "blocked": counts,
         "blocked_cells": listed,
     }
+    cut = getattr(hydrology, "line_valley_cut_m", None)
+    if cut is not None:
+        # How deep the erosion passes cut its valley (:func:`carve_valleys`).
+        along = np.asarray(cut, dtype=float).reshape(-1)[on_land]
+        row["valley_cut_m"] = {"max": round(float(along.max()), 1),
+                               "mean": round(float(along.mean()), 1)}
     if open_cells.size:
         mouth = int(open_cells[np.argmax(drain[open_cells])])
         basin_id = _field(hydrology, "drainage_basin_id", np.int64)

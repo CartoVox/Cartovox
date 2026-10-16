@@ -167,3 +167,19 @@ def test_living_history_is_marked_out_of_date_not_run(world):
     (world / "history_run.json").write_text("{}")
     result = _influence(world, _hill(27, 45, radius=60.0))
     assert result.report["components"]["living_history"]["out_of_date"] is True
+
+
+def test_a_river_line_cuts_its_valley_so_only_a_full_rebuild_carries_it(world):
+    line = {"id": "edit_line_0001", "domain": "hydrology", "action": "draw",
+            "feature_type": "river", "points": [[_lon(60), _lat(20)], [_lon(60), _lat(36)]]}
+    blocked = _influence(world, {"feature_removals": [line]})
+    assert "valley" in {row["code"] for row in blocked.report["blockers"]}
+    # A renamed line cuts the same valley; with no erosion passes there is none.
+    renamed = analyse(str(world), {"feature_removals": [line]},
+                      {"feature_removals": [dict(line, feature_name="Silverrun")]},
+                      check_saved_ground=False)
+    assert "valley" not in {row["code"] for row in renamed.report.get("blockers", [])}
+    config = json.loads((world / "world_config.json").read_text())
+    (world / "world_config.json").write_text(json.dumps(dict(config, erosion_passes=0)))
+    still = _influence(world, {"feature_removals": [line]})
+    assert "valley" not in {row["code"] for row in still.report.get("blockers", [])}

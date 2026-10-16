@@ -1771,9 +1771,20 @@ class Hydrology:
         self.elev = erosion_increment(
             self.g, self.elev, self.land, drainage, self.max_slope,
             self.cfg, strength=strength)["elevation"]
+        lines = getattr(self, "channel_inclusion_mask", None)
+        if lines is not None and np.any(lines):
+            # A river the author holds to a line cuts its valley along it
+            # (world/river_inclusion.carve_valleys).
+            from .river_inclusion import carve_valleys
+            before = self.elev
+            self.elev = carve_valleys(self.g, self.elev, self.land, lines)
         self.erosion_flow_model_version = MODEL_VERSION
         if self.terrain_protection is not None:
             self.terrain_protection.restore(self.elev)
+        if lines is not None and np.any(lines):
+            # What the valleys took, after any kept ground is put back.
+            self.line_valley_cut_m = (np.maximum(before - self.elev, 0.)
+                                      + getattr(self, "line_valley_cut_m", 0.))
         return self.elev
 
     # ------------------------------------------------------------------

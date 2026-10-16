@@ -2255,7 +2255,8 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
         preserved.append(row("Features in the file", "; ".join(
             counted(geo["carried"][key], one, many) for key, one, many in carried_rows)
             + (". Rivers are kept as a record over your heights, which are not cut"
-               if ground_kept else ". Rivers are cut into the ground")
+               if ground_kept else ". Rivers are held as river lines that cut their valleys "
+               "(yours to edit in the Sculptor's River line tool)")
             + ", settlements are seated where they "
               "stand, realms are seeded inside their borders, roads and sea lanes are laid as drawn "
               "(your roads, to edit in the Sculptor like any you draw there), and names "

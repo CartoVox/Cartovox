@@ -226,12 +226,13 @@ def evaluate(rivers: Sequence[Mapping[str, Any]],
 #: was cut must not present the agreement as a happy accident.
 _FORCED_NOTE = (
     "Every author river here -- drawn on the canvas or read off an imported "
-    "map -- was cut into the surface as a strictly descending channel, so the "
-    "solved ground has one lowest path and it is the author's line. The "
-    "solver was not overruled: it routed water downhill as always. These "
-    "shares are the check on that, not a hope; a line that comes back short "
-    "is one the forcing could not carry, and the world says so rather than "
-    "claiming it.")
+    "map -- is held as a river line, like one drawn with the Sculptor's River "
+    "line tool: the erosion passes cut its valley along it, and the water "
+    "solve carries the river's water along the line wherever the ground lets "
+    "it run downhill. The solver was not overruled: water never climbs. "
+    "These shares are the check on that, not a hope; a line that comes back "
+    "short crosses ground the river could not cut through, and the River "
+    "line tool marks where.")
 _SIMULATED_NOTE = (
     "The author asked CartoVox to decide where the water runs, so nothing "
     "was cut to carry these lines. They were lifted out of the coastline so "
@@ -240,14 +241,15 @@ _SIMULATED_NOTE = (
     "is a measurement rather than a promise.")
 _KEPT_NOTE = (
     "The author asked for their land and heights as they are, so nothing was "
-    "cut to carry these lines: cutting a channel would have reshaped the "
+    "cut to carry these lines: cutting a valley would have reshaped the "
     "ground they kept. Water runs where their heights send it, and these "
     "shares say how near it came to the rivers on their map.")
 _MIXED_NOTE = (
     "This world carries author rivers of both kinds. The ones marked forced "
-    "were cut into the surface as descending channels; the rest were left to "
-    "the simulation and are measured against what it decided on its own. "
-    "Each row says which it was.")
+    "are held as river lines, their valleys cut by the erosion passes; the "
+    "rest were left to the simulation (or their river line was deleted) and "
+    "are measured against what it decided on its own. Each row says which "
+    "it was.")
 
 
 def _follow_note(any_forced: bool, any_simulated: bool) -> str:
@@ -257,12 +259,23 @@ def _follow_note(any_forced: bool, any_simulated: bool) -> str:
 
 
 def evaluate_from_recipe(world_dir: str, hydrology: Any, *,
-                         ground_kept: bool = False) -> Dict[str, Any] | None:
-    """Evaluate every author river this world was given, drawn or read."""
-    from .author_rivers import author_rivers_from_recipe
-    rivers = author_rivers_from_recipe(world_dir, ground_kept=ground_kept)
+                         ground_kept: bool = False,
+                         edits: Sequence[Mapping[str, Any]] = ()) -> Dict[str, Any] | None:
+    """Evaluate every author river this world was given, drawn or read.
+
+    A river counts as forced while the river line it was handed over as
+    (world/recipe_rivers.py) is among the build's ``edits`` and switched on;
+    one the author deleted is measured as a record only."""
+    from .edit_schema import enabled_operations
+    from .recipe_rivers import recorded
+    from .river_inclusion import is_line
+    rivers = recorded(world_dir, ground_kept=ground_kept)
     if not rivers:
         return None
+    held = {str(operation.get("id")) for operation in enabled_operations(edits)
+            if is_line(operation)}
+    rivers = [{**river, "forced": river["forced"] and river["id"] in held}
+              for river in rivers]
     is_river = getattr(hydrology, "is_river", None)
     if is_river is None:
         return None
