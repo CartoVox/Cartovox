@@ -742,6 +742,16 @@ walls.
   lake's evaporation and seepage, and splits only across a delta. Many
   rivers carry a little more than before, the biggest rivers keep their
   places, and lakes on a watershed may change.
+- **Worlds with permanent day and night read their ground properly.** The
+  cell inspector shows the day side, twilight band or night side, how high
+  the star stands, the one steady ground temperature (no daily swing, only
+  clear against cloud), and whether frost and dew ever form; frozen
+  night-side ground is a cold trap where ice gathers. Dossiers describe the
+  fixed star instead of a noon sun, and journeys give one ground temperature
+  for each day ashore.
+- **Deep Time runs for worlds with permanent day and night.** Its climate
+  history warms the point under the star instead of the equator, and ice
+  sheets gather on the night side.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½
@@ -850,6 +860,8 @@ walls.
   columns.
 - **The welcome guide's pictures show the current Create steps.**
 
+- **Fixed: readings that round to zero show as "0", not "-0"** (for
+  example "-0 °C" in the cell inspector).
 ## Known limits
 
 - A copy of CartoVox without the faster climate step, such as a Windows
