@@ -114,7 +114,10 @@ UPWELLING_DEEP_C = 4.0
 UPWELLING_TILT_KM = 6000.0
 UPWELLING_BARRIER_KM = 500.0
 UPWELLING_SPREAD_KM = 250.0
-UPWELLING_STABLE_C = 3.5
+# 5 °C rather than 3.5: half the stable-air effect keeps equatorial land near
+# Earth's (about 1,950 mm) and land rain nearer Earth's 0.69 of sea rain, at an
+# ITCZ of about 2,680 mm (docs/scientific-evidence/equatorial-upwelling-2026-10-15).
+UPWELLING_STABLE_C = 5.0
 
 #: The air starts dry: this share of the moisture steps fills it and is not
 #: counted as climate, so the saved rain is the settled pattern rather than an

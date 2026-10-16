@@ -786,6 +786,11 @@ walls.
   steppe are about twice as common, Mediterranean climates appear on west
   coasts, and savanna and boreal forest shrink a little. Worlds on other
   planets, such as a steeply tilted one, change most.
+- **Cold water wells up where the wind pushes the sea apart.** Cold tongues
+  along the equator and cold seas off subtropical west coasts now cool the
+  air above them, so the equatorial rain belt is less extreme, equatorial
+  land gets Earth-like rain, coastal deserts on western shores stay dry, and
+  the Fisheries map is richest where the cold water rises.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½
