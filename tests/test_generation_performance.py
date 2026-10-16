@@ -90,21 +90,26 @@ def test_workers_are_limited_by_cpu_spare_memory_and_processor(monkeypatch):
     assert not hasattr(CONFIG, 'climate_workers')
 
 
-def test_the_transport_kernels_grouped_flows_are_in_the_memory_estimate(monkeypatch):
-    """Six cached flows of about 32 MB each per Full season, when the kernel runs."""
+def test_the_transport_kernels_grouped_flows_are_counted_once(monkeypatch):
+    """Six cached flows of about 32 MB each per Full season, when the kernel
+    runs. The measured peaks ran with it, so it is not added on top; an
+    installation without it leaves one season's flows out per season."""
     from world import transport_kernel
-    from world.generation_performance import KERNEL_BYTES_PER_CELL, kernel_memory
-    from world.generation_preflight import memory_estimate
+    from world.generation_performance import KERNEL_BYTES_PER_CELL
+    from world.generation_preflight import MEASURED_PEAK_BYTES, PEAK_MEMORY_MARGIN, memory_estimate
     cfg = replace(CONFIG, width=1440, height=720)
-    monkeypatch.setattr(transport_kernel, 'available', lambda: False)
-    plain_serial = memory_estimate(cfg, workers=1)['estimate_bytes']
-    assert kernel_memory(cfg) == 0
-    assert extra_memory(cfg, 4) == 3 * 1440 * 720 * 768
+    cells, serial, together = MEASURED_PEAK_BYTES[-1]
+    assert cells == 1440 * 720
     monkeypatch.setattr(transport_kernel, 'available', lambda: True)
+    assert memory_estimate(cfg, workers=1)['estimate_bytes'] == int(serial * PEAK_MEMORY_MARGIN)
+    assert memory_estimate(cfg, workers=4)['estimate_bytes'] == int(together * PEAK_MEMORY_MARGIN)
+    assert extra_memory(cfg, 4) == 3 * 1440 * 720 * (768 + KERNEL_BYTES_PER_CELL)
+    monkeypatch.setattr(transport_kernel, 'available', lambda: False)
     per_season = 1440 * 720 * KERNEL_BYTES_PER_CELL
     assert 180 * 1024**2 < per_season < 220 * 1024**2
-    assert memory_estimate(cfg, workers=1)['estimate_bytes'] == plain_serial + per_season
-    assert extra_memory(cfg, 4) == 3 * 1440 * 720 * (768 + KERNEL_BYTES_PER_CELL)
+    assert memory_estimate(cfg, workers=1)['estimate_bytes'] == int(serial * PEAK_MEMORY_MARGIN) - per_season
+    assert memory_estimate(cfg, workers=4)['estimate_bytes'] == int(together * PEAK_MEMORY_MARGIN) - 4 * per_season
+    assert extra_memory(cfg, 4) == 3 * 1440 * 720 * 768
 
 
 def test_preflight_quotes_the_seasons_this_machine_would_solve_at_once(monkeypatch, tmp_path):
@@ -117,7 +122,12 @@ def test_preflight_quotes_the_seasons_this_machine_would_solve_at_once(monkeypat
     grid = report['shape']['grid']
     full = replace(CONFIG, width=grid['width'], height=grid['height'])
     serial = memory_estimate(full, workers=1)['estimate_bytes']
-    assert report['memory']['estimate_bytes'] == serial + extra_memory(full, 4)
+    together = memory_estimate(full, workers=4)['estimate_bytes']
+    assert report['memory']['estimate_bytes'] == together
+    # Four seasons add what they were measured to add, which at Full is less
+    # than the allowance they are admitted with.
+    assert serial < together < serial + extra_memory(full, 4)
+    assert serial < memory_estimate(full, workers=2)['estimate_bytes'] < together
     choices = make_choices(cfg=CONFIG, storage_path=tmp_path)
     assert choices['full']['memory'] == report['memory']['estimate_text']
     low = preflight(cfg=CONFIG, tier='quick', atlas=False, memory_profile='low_memory',

@@ -130,54 +130,70 @@ BASE_DURATION_SECONDS_WITHOUT_KERNEL = {
 PUBLICATION_REFERENCE_SECONDS = (720, 1380)
 
 
-# Peak resident memory of the simulation alone, measured with `time -l` on an
-# Apple Silicon Mac on 2026-09-22 (seed 991 at every tier; seeds 20260914 and 7
-# at Quick peaked within 2.4% of it). Plates are not in these numbers: each
+# Peak resident memory of a whole build without plates, measured with
+# `time -l` on REFERENCE_MACHINE on 2026-10-16 (epoch 61; seed 991 at every
+# tier through scripts/benchmark_generation.py, so Studio's starter brief and
+# quality rules, with the compiled transport kernel): the climate seasons
+# solved one at a time, and four at once, which that machine chose by default.
+# The 22 September figures (0.89 / 1.70 / 3.81 GB, one season at a time)
+# predated the kernel and parallel seasons. Seed 20260914 peaked at 1.01 /
+# 2.00 / 6.37 GB with four at once. Plates are not in these numbers: each
 # plate is sized to the memory free when it is drawn, and deferred if even the
 # smallest does not fit, so a run with an atlas peaks no higher than this plus
 # what the plate budget allows.
 MEASURED_PEAK_BYTES = (
-    (360 * 180, 893_845_504),        # Sketch
-    (720 * 360, 1_698_054_144),      # Quick
-    (1440 * 720, 3_807_264_768),     # Full
+    # cells, one season at a time, MEASURED_SEASONS at once
+    (360 * 180, 948_273_152, 1_157_496_832),       # Sketch
+    (720 * 360, 1_726_382_080, 2_641_018_880),     # Quick
+    (1440 * 720, 4_835_721_216, 6_129_401_856),    # Full
 )
+MEASURED_SEASONS = 4
 # Headroom over the measurement for other seeds, presets and imported terrain.
 PEAK_MEMORY_MARGIN = 1.15
+
+
+def _measured_peak(cells: int, column: int) -> float:
+    """One column of MEASURED_PEAK_BYTES at ``cells``: a straight line between
+    the measured tiers, and the last measured slope past Full."""
+    points = [(row[0], row[column]) for row in MEASURED_PEAK_BYTES]
+    if cells <= points[0][0]:
+        (c0, b0), (c1, b1) = points[0], points[1]
+    else:
+        pairs = list(zip(points, points[1:]))
+        (c0, b0), (c1, b1) = next(((a, b) for a, b in pairs if cells <= b[0]), pairs[-1])
+    return max(points[0][1] * 0.8, b0 + (b1 - b0) * (cells - c0) / (c1 - c0))
 
 
 def memory_estimate(cfg: Any, *, workers: Optional[int] = None) -> Dict[str, Any]:
     """The simulation's peak memory for this grid, against the machine now.
 
     Interpolated in grid cells between the measured tiers, and extended along
-    the last measured slope for a grid larger than Full. The measurements
-    solved one climate season at a time; the seasons a run on this machine
-    would solve beside it now (``workers``, decided here when not given) add
-    their scratch memory, which they only take when it is spare.
+    the last measured slope for a grid larger than Full. The seasons a run on
+    this machine would solve side by side now (``workers``, decided here when
+    not given) move it in a straight line from the one-season peak to the
+    measured four-season one. That rise is measured, not the per-season
+    allowance ``workers_for`` admits seasons with: at Full the one-season build
+    peaks later, in its maps, so four seasons add 1.3 GB, not the allowance's
+    3.0 GB. The measurements ran with the transport kernel; an installation
+    without it does not hold the kernel's grouped flows for each season.
     """
     cells = max(1, int(getattr(cfg, "width", 0)) * int(getattr(cfg, "height", 0)))
-    points = MEASURED_PEAK_BYTES
-    if cells <= points[0][0]:
-        (c0, b0), (c1, b1) = points[0], points[1]
-    else:
-        pairs = list(zip(points, points[1:]))
-        (c0, b0), (c1, b1) = next(((a, b) for a, b in pairs if cells <= b[0]), pairs[-1])
-    measured = b0 + (b1 - b0) * (cells - c0) / (c1 - c0)
-    estimate = int(max(points[0][1] * 0.8, measured) * PEAK_MEMORY_MARGIN)
-    # The measurements predate the transport kernel, whose grouped copy of the
-    # cached flows the first season holds as well.
-    from .generation_performance import kernel_memory
-    estimate += kernel_memory(cfg)
+    serial = _measured_peak(cells, 1) * PEAK_MEMORY_MARGIN
+    together = _measured_peak(cells, 2) * PEAK_MEMORY_MARGIN
+    from .generation_performance import KERNEL_BYTES_PER_CELL, workers_for
+    from .transport_kernel import available as kernel_available
+    unheld = 0 if kernel_available() else cells * KERNEL_BYTES_PER_CELL
     try:
         from world.plate_memory import machine_memory
         available, total = machine_memory()
     except Exception:  # noqa: BLE001 - platform readers are best-effort by design
         available, total = 0, 0
-    from .generation_performance import extra_memory, workers_for
     if workers is None:
-        workers = workers_for(cfg, memory={"estimate_bytes": estimate,
+        workers = workers_for(cfg, memory={"estimate_bytes": int(serial) - unheld,
                                            "available_bytes": available})
     workers = max(1, int(workers))
-    estimate += extra_memory(cfg, workers)
+    share = (workers - 1) / (MEASURED_SEASONS - 1)
+    estimate = int(serial + (together - serial) * share) - workers * unheld
     fits = (estimate <= available) if total and available else None
     return {
         "climate_workers": workers,
@@ -188,7 +204,7 @@ def memory_estimate(cfg: Any, *, workers: Optional[int] = None) -> Dict[str, Any
         "available_text": (f"{_format_bytes(available)} free of {_format_bytes(total)}"
                            if total else "Unavailable"),
         "fits": fits,
-        "source": ("the simulation's measured peak for this grid, with 15% headroom; "
+        "source": ("the build's measured peak for this grid, with 15% headroom; "
                    "plates are sized to the memory free when each is drawn"),
     }
 

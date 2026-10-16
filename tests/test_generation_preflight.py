@@ -406,12 +406,11 @@ def test_memory_is_estimated_from_the_measured_tiers_and_warns_when_tight(monkey
     monkeypatch.setattr(plate_memory, "machine_memory", lambda: (16 * 1024 ** 3, 32 * 1024 ** 3))
     estimates = {tier: preflight(cfg=CONFIG, tier=tier)["memory"]["estimate_bytes"]
                  for tier in ("sketch", "quick", "full")}
-    from world.generation_performance import KERNEL_BYTES_PER_CELL
-    for (cells, measured), tier in zip(gp.MEASURED_PEAK_BYTES, ("sketch", "quick", "full")):
-        # The measured peaks predate the transport kernel; its grouped flows
-        # for the season being solved come on top.
-        assert estimates[tier] == int(measured * gp.PEAK_MEMORY_MARGIN) + cells * KERNEL_BYTES_PER_CELL
-    bigger = gp.memory_estimate(replace(CONFIG, width=2880, height=1440))["estimate_bytes"]
+    for (_cells, serial, _together), tier in zip(gp.MEASURED_PEAK_BYTES, ("sketch", "quick", "full")):
+        # One season at a time (the fixture), with the transport kernel,
+        # whose grouped flows are in the measured figure already.
+        assert estimates[tier] == int(serial * gp.PEAK_MEMORY_MARGIN)
+    bigger = gp.memory_estimate(replace(CONFIG, width=2880, height=1440), workers=1)["estimate_bytes"]
     assert bigger > estimates["full"], "a grid past Full follows the last measured slope"
     assert not any(w["id"] == "low-memory" for w in preflight(cfg=CONFIG, tier="full")["warnings"])
 
@@ -419,7 +418,7 @@ def test_memory_is_estimated_from_the_measured_tiers_and_warns_when_tight(monkey
     tight = preflight(cfg=CONFIG, tier="full")
     assert tight["memory"]["fits"] is False
     warning = next(w for w in tight["warnings"] if w["id"] == "low-memory")
-    assert "about 4.3 GiB" in warning["text"] and "or choose Quick" in warning["text"]
+    assert "about 5.2 GiB" in warning["text"] and "or choose Quick" in warning["text"]
     assert not any(w["id"] == "low-memory" for w in preflight(cfg=CONFIG, tier="sketch")["warnings"])
 
     monkeypatch.setattr(plate_memory, "machine_memory", lambda: (0, 0))

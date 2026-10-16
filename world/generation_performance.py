@@ -50,14 +50,6 @@ def season_bytes_per_cell() -> int:
     return EXTRA_BYTES_PER_CELL + (KERNEL_BYTES_PER_CELL if available() else 0)
 
 
-def kernel_memory(cfg):
-    """The transport kernel's grouped flows for one season; 0 without the kernel."""
-    from .transport_kernel import available
-    if not available():
-        return 0
-    return int(getattr(cfg, 'width', 0)) * int(getattr(cfg, 'height', 0)) * KERNEL_BYTES_PER_CELL
-
-
 def extra_memory(cfg, workers):
     """Memory the seasons beyond the first take, on ``cfg``'s grid."""
     return max(0, int(workers) - 1) * int(cfg.width) * int(cfg.height) * season_bytes_per_cell()
