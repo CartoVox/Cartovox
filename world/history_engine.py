@@ -353,6 +353,7 @@ class Engine:
         # Roads: each a chain of parcels; an edge between two parcels on one.
         self.roads: List[Dict[str, Any]] = []
         self.road_edges: Dict[Tuple[int, int], int] = {}
+        self._road_cache: Dict[str, Any] = {}
         for row in roads:
             self._add_road(row.get("name") or "an old road", row.get("parcels") or [], None,
                            row.get("line") or [], kind=row.get("kind") or "road", source=row.get("id"),
@@ -545,26 +546,46 @@ class Engine:
 
     def _road_components(self) -> np.ndarray:
         if self._road_comp is None or not np.array_equal(self._road_owner, self.owner):
-            parent = list(range(self.P))
-
-            def find(x):
-                while parent[x] != x:
-                    parent[x] = parent[parent[x]]
-                    x = parent[x]
-                return x
-            for a, b in sorted(self.road_edges):
-                if self.owner[a] < 0 or self.owner[a] != self.owner[b]:
-                    continue
-                ra, rb = find(a), find(b)
-                if ra != rb:
-                    parent[max(ra, rb)] = min(ra, rb)
-            on_road = np.zeros(self.P, bool)
-            for a, b in self.road_edges:
-                on_road[a] = on_road[b] = True
-            comp = np.asarray([find(x) for x in range(self.P)], np.int64)
-            self._road_comp = np.where(on_road, comp, -1 - np.arange(self.P))
+            from .history_food import lowest_parcels
+            pairs = self._road_pairs()
+            comp = lowest_parcels(self.owner, pairs).astype(np.int64)
+            self._road_comp = np.where(self._on_road(), comp, -1 - np.arange(self.P))
             self._road_owner = self.owner.copy()
         return self._road_comp
+
+    def _road_key(self) -> Tuple[int, int]:
+        # Roads are only ever added, so the count of their edges names the set.
+        return id(self.road_edges), len(self.road_edges)
+
+    def _road_pairs(self) -> np.ndarray:
+        """The road edges as an array of parcel pairs, made again only when a road is built."""
+        if self._road_cache.get("pairs_key") != self._road_key():
+            self._road_cache["pairs"] = np.asarray(list(self.road_edges), np.int64).reshape(-1, 2)
+            self._road_cache["pairs_key"] = self._road_key()
+        return self._road_cache["pairs"]
+
+    def _on_road(self) -> np.ndarray:
+        """Whether a road touches each parcel."""
+        if self._road_cache.get("on_road_key") != self._road_key():
+            on_road = np.zeros(self.P, bool)
+            pairs = self._road_pairs()
+            on_road[pairs[:, 0]] = on_road[pairs[:, 1]] = True
+            self._road_cache["on_road"] = on_road
+            self._road_cache["on_road_key"] = self._road_key()
+        return self._road_cache["on_road"]
+
+    def _food_edges(self) -> Tuple[np.ndarray, List[Set[int]]]:
+        """The land and road edges food is pooled along, sorted, and each
+        parcel's neighbours along them: the same every year until a road is built."""
+        if self._road_cache.get("food_key") != self._road_key():
+            edges = sorted(set(self.g.edge_cells) | set(self.road_edges))
+            links: List[Set[int]] = [set() for _ in range(self.P)]
+            for a, b in edges:
+                links[a].add(b)
+                links[b].add(a)
+            self._road_cache["food"] = (np.asarray(edges, np.int64).reshape(-1, 2), links)
+            self._road_cache["food_key"] = self._road_key()
+        return self._road_cache["food"]
 
     def _network(self):
         if self._reach_graph is None:
@@ -646,9 +667,7 @@ class Engine:
         }
 
     def trade_now(self) -> np.ndarray:
-        road = np.zeros(self.P)
-        for a, b in self.road_edges:
-            road[a] = road[b] = 1.0
+        road = self._on_road().astype(np.float64)
         return self.g.trade_inland + HARBOUR_TRADE * self.harbour + 0.3 * road
 
     def strength(self, r: int, sums: Mapping[str, np.ndarray], *, population=None) -> float:
@@ -799,7 +818,7 @@ class Engine:
         farmed = np.maximum(normal, 1e-9)
         realm_rain = np.bincount(o, weights=(self.rain * farmed)[owned], minlength=R) / np.maximum(
             np.bincount(o, weights=farmed[owned], minlength=R), 1e-9)
-        edges = sorted(set(self.g.edge_cells) | set(self.road_edges))
+        edges, self.food_links = self._food_edges()
         groups = regions(self.owner, edges)
         opening = self.food_store
         ledger = balance(need, production, opening, groups, GRANARY_YEARS * cap)
@@ -816,10 +835,6 @@ class Engine:
         short = np.maximum(np.bincount(groups, weights=need, minlength=size)
                            - np.bincount(groups, weights=opening + production - extra, minlength=size), 0.0)
         spared = np.minimum(short, np.bincount(groups, weights=extra, minlength=size))
-        self.food_links = [set() for _ in range(self.P)]
-        for a, b in edges:
-            self.food_links[a].add(b)
-            self.food_links[b].add(a)
         # A receiver cannot promise the same spare harvest to multiple migrations.
         self.migration_room = np.maximum(np.bincount(groups, weights=surplus), 0.0)
         group_unmet = np.bincount(groups, weights=ledger['unmet'])
@@ -2218,7 +2233,7 @@ class Engine:
         from .history_food import regions
         prospective = self.owner.copy()
         prospective[target] = realm
-        groups = regions(prospective, sorted(set(self.g.edge_cells) | set(self.road_edges)))
+        groups = regions(prospective, self._food_edges()[0])
         members = np.flatnonzero(groups == groups[target])
         source = members[self.owner[members] == realm]
         total = float(self.pop[source].sum())
@@ -2854,6 +2869,7 @@ class Engine:
         self._set_harbours()
         self.roads = state["roads"]
         self.road_edges = {(int(a), int(b)): int(i) for a, b, i in state["road_edges"]}
+        self._road_cache = {}
         self.changes = state["changes"]
         self.capitals = state["capitals"]
         self.events = state["events"]

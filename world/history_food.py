@@ -19,23 +19,41 @@ MODEL = {
 }
 
 
+def lowest_parcels(owners, edges):
+    """Each parcel's region named by its lowest parcel, joining only equal
+    nonnegative owners: the root a union-find that hangs the larger root under
+    the smaller arrives at.
+
+    Each edge's labels are hooked to the lower and pointers jumped until no
+    edge joins two labels: array steps rather than a Python step per edge,
+    which every year of a history took for each of its regions.
+    """
+    owners = np.asarray(owners)
+    label = np.arange(len(owners))
+    pairs = np.asarray(edges, dtype=np.int64).reshape(-1, 2)
+    if not len(pairs):
+        return label
+    a, b = pairs[:, 0], pairs[:, 1]
+    keep = (owners[a] >= 0) & (owners[a] == owners[b])
+    a, b = a[keep], b[keep]
+    while True:
+        la, lb = label[a], label[b]
+        joined = la != lb
+        if not joined.any():
+            return label
+        low = np.minimum(la[joined], lb[joined])
+        np.minimum.at(label, la[joined], low)
+        np.minimum.at(label, lb[joined], low)
+        while True:
+            jumped = label[label]
+            if np.array_equal(jumped, label):
+                break
+            label = jumped
+
+
 def regions(owners, edges):
     """Dense component IDs, joining only equal nonnegative owners."""
-    owners = np.asarray(owners)
-    parent = list(range(len(owners)))
-
-    def find(p):
-        while parent[p] != p:
-            parent[p] = parent[parent[p]]
-            p = parent[p]
-        return p
-
-    for a, b in edges:
-        if owners[a] >= 0 and owners[a] == owners[b]:
-            aa, bb = find(a), find(b)
-            if aa != bb:
-                parent[max(aa, bb)] = min(aa, bb)
-    return np.unique([find(p) for p in range(len(owners))], return_inverse=True)[1]
+    return np.unique(lowest_parcels(owners, edges), return_inverse=True)[1]
 
 
 def balance(need, production, opening, groups, storage_capacity):
