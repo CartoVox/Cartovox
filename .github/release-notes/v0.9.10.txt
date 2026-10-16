@@ -635,6 +635,11 @@ walls.
   show at your desk, ping the map and, if you allow it, move the token you
   give them. Nothing is shared until you press Start inviting, and Revoke or
   leaving the desk ends it. It works on your local network only.
+- **Campaign board links and quests follow their places across a rebuild.**
+  A linked town, river, pin or realm that moved keeps its link; one the
+  rebuild did not find stays on the card marked as not found, never pointing
+  at whatever holds that number now, and is listed with the rebuild's
+  released records.
 ## The living world
 
 - **Fixed: small inland waters had ocean tides of several metres.** Water
