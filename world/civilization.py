@@ -30,6 +30,24 @@ from .biomes import BIOME_INDEX, BIOME_NAMES, POLAR_CLASSES, POLAR_WARMEST_C
 #: capitals moved.
 RELIABLE_WATER_SHARE = 0.15
 
+#: What an oasis or spring in the desert adds to a town site's score (the
+#: suitability runs 0 to 1). Desert sources farm too little to draw a
+#: settlement on farming alone, yet real deserts have their oasis towns,
+#: watering and trading stops (Siwa, Kharga, Palmyra, Ghadames). Only the
+#: town tier reads it: a capital or regional centre is chosen exactly as
+#: before. In full it lifts a typical desert oasis to where a world's
+#: weakest towns score, so the better ones gain a town and the rest stay
+#: springs: on two desert-heavy 360x180 worlds 15 and 14 towns stood at
+#: desert oases (from 0 and 1) and 4% of towns moved; on Earth-like ones
+#: one or two did.
+OASIS_TOWN_BONUS = 0.25
+#: Desert, not steppe: the bonus is full on ground drier than this Köppen
+#: aridity and gone by ``OASIS_TOWN_STEPPE_ARIDITY``, either side of the
+#: desert line at 0.5. A spring in grassland is a well, not a stop the
+#: road has to make; across the semi-arid band it moved a town in four.
+OASIS_TOWN_DESERT_ARIDITY = 0.4
+OASIS_TOWN_STEPPE_ARIDITY = 0.6
+
 
 CRADLE_TYPES = [
     "river-valley irrigation",
@@ -462,8 +480,8 @@ class Civilization:
         placed.extend(anchored)
         placed.extend(pinned_secondary)
 
-        def take(n, min_sep_km, diversify_types=False):
-            work = base.copy()
+        def take(n, min_sep_km, diversify_types=False, score=None):
+            work = (base if score is None else score).copy()
             for idx in placed:
                 exclude(work, idx, min_sep_km)
             out = []
@@ -585,7 +603,7 @@ class Civilization:
         # ones there are most of.
         town_idx = [] if authored else take(
             max(0, cfg.n_towns - len(anchored) - len(pinned_secondary)),
-            cfg.town_min_separation_km)
+            cfg.town_min_separation_km, score=self._town_score())
 
         # Anchored sites lead the cradle list, so a briefed realm is a
         # founding hearth rather than an afterthought.
@@ -940,16 +958,42 @@ class Civilization:
             fields["aridity"] = np.asarray(self.aridity, dtype=np.float32)
         return fields
 
-    def _irrigation_credit(self):
-        """``decision_maps.irrigation_credit`` over the whole grid, read from
+    def _irrigation_classes(self):
+        """``decision_maps.irrigation_classes`` over the whole grid, read from
         ``_irrigation_fields``; computed once. None without them."""
         if not hasattr(self, "_irrigation"):
             fields = self._irrigation_fields()
             self._irrigation = None
             if fields is not None:
-                from .decision_maps import irrigation_credit
-                self._irrigation = irrigation_credit(fields, radius_km=float(self.g.radius_km))
+                from .decision_maps import irrigation_classes
+                self._irrigation = irrigation_classes(fields, radius_km=float(self.g.radius_km))
         return self._irrigation
+
+    def _irrigation_credit(self):
+        """``decision_maps.irrigation_credit`` over the whole grid (the
+        credit of each cell's ``_irrigation_classes``). None without them."""
+        classes = self._irrigation_classes()
+        if classes is None:
+            return None
+        from .decision_maps import IRRIGATION_CREDITS
+        credits = np.array([IRRIGATION_CREDITS[key] for key in sorted(IRRIGATION_CREDITS)],
+                           dtype=np.float32)
+        return credits[classes]
+
+    def _town_score(self):
+        """The town tier's site score, flat: the suitability, plus
+        ``OASIS_TOWN_BONUS`` on desert an oasis or spring waters (its
+        irrigation class, 2) rather than a river or lake, fading out across
+        the desert's edge (``OASIS_TOWN_DESERT_ARIDITY`` to
+        ``OASIS_TOWN_STEPPE_ARIDITY``)."""
+        score = self.suitability.reshape(-1)
+        classes = self._irrigation_classes()
+        if classes is None:
+            return score
+        desert = smoothstep(OASIS_TOWN_STEPPE_ARIDITY, OASIS_TOWN_DESERT_ARIDITY,
+                            np.asarray(self.aridity, dtype=float))
+        oasis = np.where((np.asarray(classes) == 2) & self.land, desert, 0.0)
+        return score + OASIS_TOWN_BONUS * oasis.reshape(-1)
 
     def _describe(self, idx, primary):
         g = self.g

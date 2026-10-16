@@ -202,3 +202,42 @@ def test_settlement_suitability_prefers_water_drawn_on_all_year():
     np.testing.assert_array_equal(civ.components["reliable_water"][:, 10], 1.0)
     assert not civ.components["reliable_water"][:, 25].any()
     assert float(suitability[:, 10].mean()) > float(suitability[:, 25].mean())
+
+
+def _oasis_civilization(groundwater=True, aridity=None):
+    from world.civilization import Civilization
+    f = dry_world()
+    if aridity is not None:
+        f["aridity"][:] = aridity
+    hydro = SimpleNamespace(
+        is_river=f["is_river"], lake=f["lake"], discharge_min_m3s=f["discharge_min_m3s"],
+        channel_regime_id=f["channel_regime_id"], salt_pan=f["salt_pan"],
+        discharge_peak_m3s=f["discharge_peak_m3s"])
+    civ = Civilization.__new__(Civilization)
+    civ.g = SimpleNamespace(radius_km=6100.0)
+    civ.land, civ.hydro, civ.aridity = f["land"], hydro, f["aridity"]
+    civ.groundwater = ({"depth_to_water_m": f["depth_to_water_m"],
+                        "saturated_thickness_m": f["aquifer_thickness_m"]}
+                       if groundwater else None)
+    civ.suitability = np.full(f["land"].shape, 0.3)
+    return civ
+
+
+def test_a_desert_oasis_lifts_only_the_town_tier_score():
+    from world.civilization import OASIS_TOWN_BONUS
+    civ = _oasis_civilization()
+    score = civ._town_score()
+    oasis = OASIS[0] * civ.land.shape[1] + OASIS[1]
+    assert OASIS_TOWN_BONUS > 0 and score[oasis] == pytest.approx(0.3 + OASIS_TOWN_BONUS)
+    # Only the oasis: not the flooding river, not the plain; and the
+    # suitability the capitals and regional centres are chosen on is untouched.
+    assert np.count_nonzero(score > 0.3) == 1
+    assert (civ.suitability == 0.3).all()
+    # Without the aquifers there is no oasis to stop at.
+    assert (_oasis_civilization(groundwater=False)._town_score() == 0.3).all()
+    # A spring in the steppe is a well, not a stop: the bonus fades out
+    # across the desert's edge, half on Köppen's desert line.
+    for aridity, share in ((0.4, 1.0), (0.5, 0.5), (0.6, 0.0), (0.9, 0.0)):
+        civ = _oasis_civilization(aridity=aridity)
+        assert civ._irrigation_classes()[OASIS] == 2
+        assert civ._town_score()[oasis] == pytest.approx(0.3 + share * OASIS_TOWN_BONUS)
