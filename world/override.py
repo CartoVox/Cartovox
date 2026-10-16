@@ -2563,7 +2563,10 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
             depth=divisions.depth_of(political_settings),
             size=provinces.clean_overrides(political_settings)["size"],
             names=named, specs=installed_specs(),
-            realm_depths=divisions.realm_depths_of(political_settings))
+            realm_depths=divisions.realm_depths_of(political_settings),
+            # Manors that still seat their divisions keep their names, as
+            # towns keep theirs (world/divisions.divide).
+            saved=divisions.read(out_dir) if continuing else None)
         divisions.write(out_dir, division_geometry, division_rasters)
     else:
         divisions.remove(out_dir)

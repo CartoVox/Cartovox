@@ -497,3 +497,41 @@ process.stdout.write(JSON.stringify([own,same,back,kept]));"""
     assert same == {"size": "balanced", "depth": 3, "edits": {}}
     assert back == {"size": "balanced", "depth": 1, "edits": {}}
     assert kept == own
+
+
+def test_a_manor_that_still_seats_its_division_keeps_its_name():
+    realm, elevation, summary, lore = world()
+    geometry, raster = provinces.divide(realm, elevation, None, summary, lore, radius_km=6100.0, seed=7,
+                                        size="more")
+
+    def divide(saved=None):
+        return divisions.divide(raster, geometry["provinces"], elevation, None, summary,
+                                radius_km=6100.0, seed=7, depth=4, saved=saved)[0]
+
+    whole = divide()
+    # Divided again over its own saved divisions: the same, byte for byte.
+    assert json.dumps(divide(whole)) == json.dumps(whole)
+    manors = [row for row in divisions.rows_of(whole) if row.get("manor")]
+    assert len(manors) >= 3
+    near, far, other = manors[0], manors[1], manors[2]
+    # The near manor is new (an edit seated it) and draws first the name the
+    # far one was given: the far manor keeps it and the new one draws another
+    # (local-rebuilds-4: a far manor Wicefjordr became Knarreford).
+    saved = json.loads(json.dumps(whole))
+    for row in divisions.rows_of(saved):
+        if row["id"] == near["id"]:
+            row["id"], row["seat"] = "d2_gone", "Elsewhere"
+        elif row["id"] == far["id"]:
+            row["seat"] = near["seat"]
+        elif row["id"] == other["id"]:
+            row["seat"] = "Town3"            # a town bears it now, so it is drawn again
+    again = {row["id"]: row for row in divisions.rows_of(divide(saved))}
+    assert again[far["id"]]["seat"] == near["seat"]
+    assert again[near["id"]]["seat"] not in (near["seat"], "Elsewhere")
+    assert again[other["id"]]["seat"] != "Town3"
+    # Every other division is as it was, and no two manors share a name.
+    moved = {near["seat_id"], far["seat_id"], other["seat_id"]}
+    assert all(again[row["id"]] == row for row in divisions.rows_of(whole)
+               if row["seat_id"] not in moved)
+    assert len({again[row["id"]]["seat"] for row in manors}) == len(
+        {row["seat_id"] for row in manors})

@@ -412,7 +412,8 @@ def divide(province_raster: np.ndarray, province_rows: Sequence[Mapping[str, Any
            radius_km: float, seed: int, depth: int, size: str = "balanced",
            names: Optional[Mapping[str, Any]] = None,
            specs: Optional[Mapping[str, Mapping[str, Any]]] = None,
-           realm_depths: Optional[Mapping[str, int]] = None
+           realm_depths: Optional[Mapping[str, int]] = None,
+           saved: Optional[Mapping[str, Any]] = None
            ) -> Tuple[Dict[str, Any], Dict[str, np.ndarray]]:
     """Divide every province ``depth - 1`` levels further; returns (geometry, rasters).
 
@@ -420,6 +421,17 @@ def divide(province_raster: np.ndarray, province_rows: Sequence[Mapping[str, Any
     ``depth``, deeper or shallower. ``geometry`` is what ``divisions.json``
     holds; ``rasters["level<n>"]`` says which division of level n (an index
     into that level's rows) each cell is in.
+
+    ``saved`` is the geometry the world was last divided into, for a world
+    divided again with the same names (a rebuild that continues them, a new
+    depth): a manor that still seats its division keeps the name it was
+    given. Manor names are drawn in turn, each avoiding every town's name
+    and every manor's before it, so a name freed or taken anywhere -- a town
+    near an edit named again, a manor seated afresh -- renamed manors on the
+    far side of the world (local-rebuilds-4: a far hundred's seat Wicefjordr
+    became Knarreford, the name of a town placed again near the edit). The
+    name is drawn from the seat alone, so a seat that stands is the test; a
+    held name a town now bears is drawn again.
     """
     province_raster = np.asarray(province_raster)
     h, w = province_raster.shape
@@ -439,6 +451,14 @@ def divide(province_raster: np.ndarray, province_rows: Sequence[Mapping[str, Any
     places = {row["id"]: row for row in provinces.settlements(summary, names)}
     manors = _Manors(seed, specs, [row["name"] for row in places.values()],
                      spoken=list(dict.fromkeys(languages.values())))
+    kept: Dict[str, str] = {}
+    if saved and list(saved.get("shape") or []) == [h, w]:
+        for row in rows_of(saved):
+            name = str(row.get("seat") or "").strip() if row.get("manor") else ""
+            if name and name.casefold() not in manors.taken:
+                kept[str(row.get("id"))] = name
+        # Reserved first, so no manor seated afresh draws one of them.
+        manors.taken.update(name.casefold() for name in kept.values())
     capitals = {str(row.get("realm_id")): row.get("seat_id") for row in province_rows if row.get("capital")}
     realm_keys = {str(row.get("realm_id")): str(row.get("realm_key") or "") for row in province_rows}
     terms = {}
@@ -528,7 +548,8 @@ def divide(province_raster: np.ndarray, province_rows: Sequence[Mapping[str, Any
                 manor = bool(seat.get("manor"))
                 key = seat["id"]
                 if manor and not seat.get("name"):
-                    seat["name"] = manors.name(languages.get(realm_key), f"{level}:{key}")
+                    seat["name"] = (kept.get(f"d{level}_{key}")
+                                    or manors.name(languages.get(realm_key), f"{level}:{key}"))
                 inside = [sid for sid, cell in held.items() if labels[cell] == seat_index]
                 seat_name = str(seat.get("name") or key)
                 # Kept lean, since a world four levels deep has thousands:
@@ -729,7 +750,8 @@ def geometry_for(world_dir: str, overrides: Any, province_geometry: Optional[Map
             raster, rows, elevation, drainage, summary,
             radius_km=float(config.get("radius_km") or 6100.0), seed=int(config.get("seed") or 0),
             depth=depth, size=size, names=summary.get("names") or {},
-            specs=specs_from_world_dir(world_dir), realm_depths=realm_depths)
+            specs=specs_from_world_dir(world_dir), realm_depths=realm_depths,
+            saved=geometry)
         write(world_dir, geometry, rasters)
     return geometry
 
