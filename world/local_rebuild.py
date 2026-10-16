@@ -103,7 +103,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     if wear_protection is not None:
         protected |= wear_protection.mask
     if sealed is not None:
-        protected |= np.asarray(sealed, dtype=bool)
+        # Built ground on the land the repair reads, as a full rebuild keeps it.
+        protected |= np.asarray(sealed, dtype=bool) & land & ~fan
     repaired, repair_delta, terrain_repair = repair(
         grid, cfg, before, land & ~fan, protected=protected)
     # At the archive's precision, as a full rebuild routes its final ground.

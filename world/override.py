@@ -1267,7 +1267,9 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     if wear_protection is not None:
         repair_protected |= wear_protection.mask
     if sealed_ground is not None:
-        repair_protected |= np.asarray(sealed_ground, dtype=bool)
+        # Built ground is land; where its shape reaches over the sea it keeps
+        # no water from the delta its river builds there.
+        repair_protected |= np.asarray(sealed_ground, dtype=bool) & land
     # Authored land remains land without an automatic channel cut through it.
     if terrain_import is not None:
         repair_protected |= np.asarray(terrain_import.authored_land, dtype=bool)
@@ -1286,7 +1288,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     # and water then see the new coast, and wetlands, soils and towns follow
     # it. The repair's own record is unchanged: the fans are saved as their
     # own ground (``delta_built_ground``). An imported map keeps the coast it
-    # was drawn with; kept areas and built ground are never filled.
+    # was drawn with; kept areas are never filled.
     delta_building = None
     request_outcomes = {}
     if terrain_import is None:

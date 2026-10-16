@@ -92,7 +92,7 @@ REACH_LIMIT = 2.5
 #: larger river's fan already on that coast, or a shore too low to build under.
 REFUSALS = {
     "edge": "its mouth is too near a pole to build on",
-    "blocked": "the coast at its mouth is kept as it is (a kept area or built-over ground)",
+    "blocked": "the coast at its mouth is kept as it is (a kept area)",
     "beside": "a larger river's delta already fills the coast at its mouth",
     "deep": "the sea at its mouth is deeper than the shelf a delta builds on",
     "closed": "a fan at its mouth would close off a bay or join another shore",
