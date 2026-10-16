@@ -29,7 +29,51 @@ def test_key_preserves_map_pixels_and_positioned_scale():
     with Image.open(io.BytesIO(result)) as image:
         assert image.width == 480 and image.height > 240
         assert image.crop((0, 0, 480, 240)).tobytes() == Image.open(io.BytesIO(png())).tobytes()
-        assert image.getpixel((22 + 348, 240 + 22 + 34 + 8))[1] > 240
+        band = image.crop((0, 240, 480, image.height)).convert('RGB')
+        pixels = [(x, band.getpixel((x, y))) for y in range(band.height) for x in range(480)]
+        dark = [x for x, (r, g, b) in pixels if r + g + b < 6]
+        green = [x for x, (r, g, b) in pixels if g > 240 and r < 12 and b < 12]
+        light = [x for x, (r, g, b) in pixels if min(r, g, b) > 250]
+        # The ramp runs black, then the 80% green stop, then white.
+        assert dark and green and light
+        span = max(light) - min(dark)
+        assert abs((min(green) - min(dark)) / span - 0.8) < 0.05
+
+
+def _sheet(size, mode='RGB'):
+    out = io.BytesIO()
+    Image.new(mode, size, (40, 70, 110)).save(out, 'PNG')
+    return out.getvalue()
+
+
+MANY = [(f'Temperate broadleaf forest {index}', '#%02x%02x%02x' % (index * 8, 90, 40)) for index in range(31)]
+
+
+def test_a_wide_world_sheet_keeps_its_key_to_a_small_band():
+    # The owner (16 October 2026): the key took about 30% of the image.
+    keyed = append_key(_sheet((2048, 1024)), {'title': 'Biomes', 'swatches': MANY, 'note': ''})
+    with Image.open(io.BytesIO(keyed)) as image:
+        assert image.width == 2048
+        share = 1 - 1024 / image.height
+    assert share <= 0.18, share
+
+
+def test_a_square_or_tall_sheet_carries_its_key_at_its_side():
+    keyed = append_key(_sheet((1600, 1600)), {'title': 'Realms', 'swatches': MANY, 'note': 'Borders in the third age.'})
+    with Image.open(io.BytesIO(keyed)) as image:
+        assert image.height == 1600 and image.width > 1600
+        assert image.crop((0, 0, 1600, 1600)).tobytes() == Image.open(io.BytesIO(_sheet((1600, 1600)))).tobytes()
+        share = 1 - 1600 / image.width
+    assert share <= 0.2, share
+
+
+def test_key_type_reads_at_full_size_and_drops_a_caption_the_title_already_says():
+    from world.map_key import _caption, type_size
+    assert type_size(2048, 1024) >= 15 and type_size(1024, 512) == 12 and type_size(48, 24) == 12
+    assert type_size(4096, 2048) > type_size(2048, 1024)
+    assert _caption('Annual temperature', {'label': 'Annual mean temperature'}) == ''
+    assert _caption('Physical relief', {'label': 'Elevation, sea floor to summit'}) == 'Elevation, sea floor to summit'
+    assert _caption('River flow', {'label': 'Flow', 'log': True}) == 'logarithmic'
 
 
 def test_file_key_is_opt_in_and_source_untouched(tmp_path):

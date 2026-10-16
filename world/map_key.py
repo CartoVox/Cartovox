@@ -3,10 +3,11 @@
 A tester wanted a separate map for each species "and a key toggle to just
 turn on for the downloaded image". The key on screen lives in the map panel,
 so a saved PNG carried no idea what its colours meant. With ``key=1`` a
-dynamic map's download gains a band beneath it: the map's title, the choices
-it was drawn with (the species, the season, the property), then either its
-colour scale with the ends labelled or a swatch for each class shown, and one
-line saying what it is. The map itself is untouched above the band.
+dynamic map's download gains its key: the map's title, the choices it was
+drawn with (the species, the season, the property), then either its colour
+scale with the ends labelled or a swatch for each class shown, and one line
+saying what it is -- in a band beneath a wide sheet, or a panel beside a tall
+one. The map itself is untouched.
 """
 
 from __future__ import annotations
@@ -146,105 +147,218 @@ def describe(spec: Mapping[str, Any], title: str, *, variant: Optional[str] = No
             "scale": scale, "swatches": swatches}
 
 
+def type_size(width: int, height: int) -> int:
+    """The key's body type in pixels: about 17 px on a 2048 px sheet, which
+    reads at 100%, never under 12 px, and in step with larger prints."""
+    return max(12, round(max(width, height) * 0.0085))
+
+
+def _caption(title: Any, scale: Mapping[str, Any]) -> str:
+    """What the colour scale measures, unless the title already says it
+    ("Annual temperature" over "Annual mean temperature")."""
+    label = str(scale.get("label") or "")
+    said = set(str(title or "").lower().replace(",", " ").split())
+    words = set(label.lower().replace(",", " ").split())
+    caption = "" if not label or (said and (said <= words or words <= said)) else label
+    if scale.get("log"):
+        caption = (caption + " · " if caption else "") + "logarithmic"
+    return caption
+
+
+def _gradient(draw: ImageDraw.ImageDraw, box: Tuple[int, int, int, int], raw_stops: Sequence[str]) -> None:
+    left, top, width, height = box
+    stops = [_hex(value) for value in raw_stops] or [(255, 255, 255), (0, 0, 0)]
+    positions = []
+    for index, value in enumerate(raw_stops):
+        parts = str(value).split()
+        positions.append(float(parts[-1].rstrip("%")) / 100.0
+                         if len(parts) > 1 and parts[-1].endswith("%")
+                         else index / max(1, len(raw_stops) - 1))
+    if not positions:
+        positions = [0.0, 1.0]
+    for x in range(width):
+        t = x / max(1, width - 1)
+        i = next((index for index in range(len(stops) - 1)
+                  if t <= positions[index + 1]), max(0, len(stops) - 2))
+        j = min(i + 1, len(stops) - 1)
+        f = max(0.0, min(1.0, (t - positions[i]) /
+                        max(1e-12, positions[j] - positions[i])))
+        a, b = stops[i], stops[j]
+        colour = tuple(int(a[c] + (b[c] - a[c]) * f) for c in range(3))
+        draw.line([(left + x, top), (left + x, top + height)], fill=colour)
+    draw.rectangle([left, top, left + width, top + height], outline=RULE)
+
+
+def _plan(draw: ImageDraw.ImageDraw, key: Mapping[str, Any], size: int, available: int,
+          max_height: Optional[int] = None) -> Tuple[list, int, int]:
+    """Lay the key out in a box ``available`` wide: the drawing operations,
+    relative to the box's corner, and the width and height they use.
+
+    One heading line carries the title with the choices and the scale's
+    caption after it. A colour scale is one row -- low end, ramp, high end --
+    with the note beside it when there is room. Classes are packed into
+    columns, reading down, in the fewest rows the width allows (or, beside
+    a tall picture, as many rows as its height allows). The note closes it.
+    """
+    ops: list = []
+    line = round(size * 1.4)
+    gap = max(4, round(size * 0.45))
+    swatch = max(9, round(size * 0.8))
+    spacing = round(size * 1.6)
+    body, small = _font(size), _font(max(12, round(size * 0.9)))
+    bold = _font(round(size * 1.15), bold=True)
+    title_line = round(size * 1.15 * 1.4)
+    used = 0
+    y = 0
+
+    def text(x, middle, words, font, fill=INK):
+        nonlocal used
+        ops.append(("text", x, middle, words, font, fill))
+        used = max(used, int(x + draw_width(draw, words, font) + 1))
+
+    title = str(key.get("title") or "Map")
+    scale = key.get("scale")
+    extras = [str(part) for part in key.get("choices") or []]
+    if scale and _caption(title, scale):
+        extras.append(_caption(title, scale))
+    rest = " · ".join(extras)
+    title_w = draw_width(draw, title, bold)
+    lead = draw_width(draw, "   ", body)
+    if rest and title_w + lead + draw_width(draw, rest, body) <= available:
+        text(0, y + title_line / 2, title, bold)
+        text(title_w + lead, y + title_line / 2, rest, body, QUIET)
+        y += title_line
+    else:
+        for words in _wrap(draw, title, bold, available):
+            text(0, y + title_line / 2, words, bold)
+            y += title_line
+        for words in _wrap(draw, rest, body, available):
+            text(0, y + line / 2, words, body, QUIET)
+            y += line
+    note = str(key.get("note") or "")
+    if scale:
+        unit = str(scale.get("unit") or "")
+        ends = [_number(scale.get(end)) + (f" {unit}" if unit else "") for end in ("minimum", "maximum")]
+        low_w, high_w = (draw_width(draw, end, small) for end in ends)
+        bar_w = int(max(size * 6, min(size * 36, available - low_w - high_w - 2 * gap)))
+        middle = y + line / 2
+        text(0, middle, ends[0], small, QUIET)
+        ops.append(("ramp", int(low_w + gap), int(middle - swatch / 2), bar_w, swatch,
+                    list(scale.get("gradient") or [])))
+        text(low_w + gap + bar_w + gap, middle, ends[1], small, QUIET)
+        row_w = int(low_w + bar_w + high_w + 2 * gap)
+        room = available - row_w - spacing
+        if note and room >= size * 16:
+            lines = _wrap(draw, note, small, int(room))
+            for index, words in enumerate(lines):
+                text(row_w + spacing, middle + index * line, words, small, QUIET)
+            y += max(1, len(lines)) * line
+            note = ""
+        else:
+            y += line
+    note_lines = _wrap(draw, note, small, available) if note else []
+    swatches = list(key.get("swatches") or [])
+    if swatches:
+        count = len(swatches)
+        widths = [draw_width(draw, label, body) for label, _ in swatches]
+        limit = max(size * 4, available - swatch - gap)
+
+        def columns(rows):
+            return [int(swatch + gap + min(limit, max(widths[start:start + rows])))
+                    for start in range(0, count, rows)]
+        if max_height is not None:
+            rows = max(1, min(count, (max_height - y - len(note_lines) * line) // line))
+        else:
+            rows = next((rows for rows in range(1, count + 1)
+                         if sum(columns(rows)) + spacing * (-(-count // rows) - 1) <= available), count)
+        cells = columns(rows)
+        between = spacing
+        if len(cells) > 1 and max_height is None:
+            # A band nearly full spreads its columns to both edges; a short
+            # list keeps its own spacing rather than scattering.
+            between = min(spacing * 2.5, (available - sum(cells)) / (len(cells) - 1))
+            between = max(spacing, between)
+        wrapped = [_wrap(draw, label, body, cells[index // rows] - swatch - gap) or [""]
+                   for index, (label, _) in enumerate(swatches)]
+        heights = [max(len(wrapped[column * rows + row]) for column in range(len(cells))
+                       if column * rows + row < count) * line for row in range(rows)]
+        x = 0.0
+        for column, cell in enumerate(cells):
+            top = y
+            for row in range(rows):
+                index = column * rows + row
+                if index >= count:
+                    break
+                middle = top + line / 2
+                ops.append(("swatch", int(x), int(middle - swatch / 2), swatch, swatches[index][1]))
+                for offset, words in enumerate(wrapped[index]):
+                    text(x + swatch + gap, middle + offset * line, words, body)
+                top += heights[row]
+            x += cell + between
+        y += sum(heights)
+    for words in note_lines:
+        text(0, y + line / 2, words, small, QUIET)
+        y += line
+    return ops, used, y
+
+
+def _render(draw: ImageDraw.ImageDraw, ops: list, left: int, top: int) -> None:
+    for op in ops:
+        if op[0] == "text":
+            _, x, middle, words, font, fill = op
+            draw.text((left + x, top + middle), words, font=font, fill=fill, anchor="lm")
+        elif op[0] == "swatch":
+            _, x, y, side, colour = op
+            draw.rectangle([left + x, top + y, left + x + side, top + y + side],
+                           fill=_hex(colour), outline=RULE)
+        else:
+            _, x, y, width, height, stops = op
+            _gradient(draw, (left + x, top + y, width, height), stops)
+
+
 def append_key(png: bytes, key: Mapping[str, Any]) -> bytes:
-    """The picture with its key drawn in a band beneath it."""
+    """The picture with its key beside it: a band beneath a wide sheet, a
+    narrow panel to the right of a tall or square one.
+
+    The key once took about a third of a downloaded world map (the owner,
+    16 October 2026). Its type is sized to the sheet, not to a fixed
+    1440 px frame, its classes run in as many columns as fit, and a sheet
+    that is not wide keeps its key at its side, so the key is roughly an
+    eighth of a 2048 px world map instead.
+    """
     with Image.open(io.BytesIO(png)) as source:
         # A projected sheet is transparent outside the globe's outline; it
-        # stays so above the band rather than turning black. An opaque one
+        # stays so beside the key rather than turning black. An opaque one
         # is keyed as it always was.
         picture = source.convert("RGBA" if source.has_transparency_data else "RGB")
     if picture.mode == "RGBA" and picture.getchannel("A").getextrema()[0] == 255:
         picture = picture.convert("RGB")
-    # Tiny scientific rasters keep every source pixel at its original
-    # position; only the surrounding paper widens to make the key readable.
-    width = max(360, picture.width)
-    unit = max(1.0, width / 1440.0)
-    pad = int(22 * unit)
-    available = width - 2 * pad
-    title_font = _font(int(24 * unit), bold=True)
-    body_font = _font(int(16 * unit))
-    small_font = _font(int(14 * unit))
+    size = type_size(picture.width, picture.height)
+    pad = round(size * 1.1)
     scratch = ImageDraw.Draw(picture)
-    heading = str(key.get("title") or "Map")
-    if key.get("choices"):
-        heading += " · " + " · ".join(key["choices"])
-    heading_lines = _wrap(scratch, heading, title_font, available)
-    note_lines = _wrap(scratch, key.get("note") or "", body_font, available)
-    swatches = key.get("swatches") or []
-    swatch = int(18 * unit)
-    gap = int(8 * unit)
-    longest = max([draw_width(scratch, label, body_font) for label, _ in swatches] or [0])
-    desired = int(longest + swatch + 30 * unit)
-    columns = max(1, available // max(1, desired))
-    column_w = available // columns
-    rows = []
-    for start in range(0, len(swatches), columns):
-        entries = [(colour, _wrap(scratch, label, body_font, column_w - swatch - gap))
-                   for label, colour in swatches[start:start + columns]]
-        rows.append((entries, max([len(lines) for _, lines in entries] or [1]) * int(22 * unit) + gap))
-    scale = key.get("scale")
-    caption_lines = []
-    if scale:
-        caption = " · ".join(str(part) for part in (scale.get("label"), scale.get("unit")) if part)
-        if scale.get("log"):
-            caption += " · logarithmic"
-        caption_lines = _wrap(scratch, caption, body_font, available)
-    title_height = len(heading_lines) * int(34 * unit)
-    scale_height = len(caption_lines) * int(22 * unit) + int(58 * unit) if scale else 0
-    height = pad + title_height + scale_height + sum(row_height for _, row_height in rows) + len(note_lines) * int(22 * unit) + pad
-    sheet = Image.new(picture.mode, (width, picture.height + height), PAPER)
-    sheet.paste(picture, (0, 0))
-    draw = ImageDraw.Draw(sheet)
-    top = picture.height
-    draw.line([(0, top), (width, top)], fill=RULE, width=max(1, int(unit)))
-    y = top + pad
-    for line in heading_lines:
-        draw.text((pad, y), line, font=title_font, fill=INK)
-        y += int(34 * unit)
-    if scale:
-        for line in caption_lines:
-            draw.text((pad, y), line, font=body_font, fill=INK)
-            y += int(22 * unit)
-        bar_w = min(available, int(620 * unit))
-        bar_h = int(16 * unit)
-        raw_stops = scale.get("gradient") or []
-        stops = [_hex(value) for value in raw_stops] or [(255, 255, 255), (0, 0, 0)]
-        positions = []
-        for index, value in enumerate(raw_stops):
-            parts = str(value).split()
-            positions.append(float(parts[-1].rstrip("%")) / 100.0
-                             if len(parts) > 1 and parts[-1].endswith("%")
-                             else index / max(1, len(raw_stops) - 1))
-        if not positions:
-            positions = [0.0, 1.0]
-        for x in range(bar_w):
-            t = x / max(1, bar_w - 1)
-            i = next((index for index in range(len(stops) - 1)
-                      if t <= positions[index + 1]), max(0, len(stops) - 2))
-            j = min(i + 1, len(stops) - 1)
-            f = max(0.0, min(1.0, (t - positions[i]) /
-                            max(1e-12, positions[j] - positions[i])))
-            a, b = stops[i], stops[j]
-            colour = tuple(int(a[c] + (b[c] - a[c]) * f) for c in range(3))
-            draw.line([(pad + x, y), (pad + x, y + bar_h)], fill=colour)
-        draw.rectangle([pad, y, pad + bar_w, y + bar_h], outline=RULE)
-        low = _number(scale.get("minimum"))
-        high = _number(scale.get("maximum"))
-        draw.text((pad, y + bar_h + int(6 * unit)), low, font=small_font, fill=QUIET)
-        draw.text((pad + bar_w - draw.textlength(high, font=small_font), y + bar_h + int(6 * unit)),
-                  high, font=small_font, fill=QUIET)
-        y += int(58 * unit)
-    for entries, row_height in rows:
-        for column, (colour, label_lines) in enumerate(entries):
-            x = pad + column * column_w
-            draw.rectangle([x, y, x + swatch, y + swatch], fill=_hex(colour), outline=RULE)
-            for line_index, line in enumerate(label_lines):
-                draw.text((x + swatch + gap, y + line_index * int(22 * unit)),
-                          line, font=body_font, fill=INK)
-        y += row_height
-    for line in note_lines:
-        draw.text((pad, y), line, font=body_font, fill=QUIET)
-        y += int(22 * unit)
+    if picture.width >= picture.height * 1.25:
+        # Tiny scientific rasters keep every source pixel at its original
+        # position; only the surrounding paper widens to make the key readable.
+        width = max(360, picture.width)
+        ops, _used, height = _plan(scratch, key, size, width - 2 * pad)
+        sheet = Image.new(picture.mode, (width, picture.height + height + 2 * pad), PAPER)
+        sheet.paste(picture, (0, 0))
+        draw = ImageDraw.Draw(sheet)
+        draw.line([(0, picture.height), (width, picture.height)], fill=RULE, width=max(1, size // 12))
+        _render(draw, ops, pad, picture.height + pad)
+    else:
+        room = max(round(picture.width * 0.16), size * 14) - 2 * pad
+        tall = max(picture.height, size * 20) - 2 * pad
+        ops, used, height = _plan(scratch, key, size, room, max_height=tall)
+        if used > room:
+            # More classes than one column holds: the panel widens to them.
+            ops, used, height = _plan(scratch, key, size, used, max_height=tall)
+        panel = max(room, used) + 2 * pad
+        sheet = Image.new(picture.mode, (picture.width + panel, max(picture.height, height + 2 * pad)), PAPER)
+        sheet.paste(picture, (0, 0))
+        draw = ImageDraw.Draw(sheet)
+        draw.line([(picture.width, 0), (picture.width, sheet.height)], fill=RULE, width=max(1, size // 12))
+        _render(draw, ops, picture.width + pad, pad)
     out = io.BytesIO()
     sheet.save(out, format="PNG", optimize=False)
     return out.getvalue()
@@ -334,6 +448,11 @@ def catalog_key(world_dir: str, identity: str, options: Mapping[str, Any] | None
     return key
 
 
+def _symbol_width(kind: str, size: float) -> float:
+    """A vector key symbol and the space before its label."""
+    return (size * 2 if kind == 'line' else size) + size * 0.6
+
+
 def append_svg_key(svg: bytes, key: Mapping[str, Any]) -> bytes:
     """Keep a vector drawing vector, adding its descriptive key below it.
 
@@ -362,12 +481,15 @@ def append_svg_key(svg: bytes, key: Mapping[str, Any]) -> bytes:
         x, y, width, height = 0.0, 0.0, length(root.get('width')), length(root.get('height'))
     if not start or not end or not width or not height or width <= 0 or height <= 0:
         return svg
-    size = max(8.0, width / 90.0)
+    # The raster key's type scale, and its symbols in a row rather than a
+    # line each, so the band stays a small share of the sheet.
+    size = max(8.0, max(width, height) * 0.0085)
     scratch = ImageDraw.Draw(Image.new('RGB', (1, 1)))
     # Measure with the same readable fallback font used for raster keys.
     font = _font(max(1, int(size)))
-    lines = _wrap(scratch, str(key.get('title') or 'Map'), font, int(width - 2 * size))
-    lines += _wrap(scratch, str(key.get('note') or ''), font, int(width - 2 * size))
+    room = int(width - 2 * size)
+    lines = _wrap(scratch, str(key.get('title') or 'Map'), font, room)
+    notes = _wrap(scratch, str(key.get('note') or ''), font, room)
     css = ' '.join(element.text or '' for element in root.iter(ns + 'style'))
     present = {part for element in root.iter() for part in element.get('class', '').split()}
     symbols = []
@@ -381,37 +503,52 @@ def append_svg_key(svg: bytes, key: Mapping[str, Any]) -> bytes:
         match = re.search(r'\.' + re.escape(klass) + r'\s*\{([^}]+)\}', css)
         if klass in present and match:
             symbols.append((label, kind, match.group(1)))
-    band = size * ((len(lines) + len(symbols)) * 1.5 + 2)
+    # Symbols run left to right, onto another row only when the sheet is
+    # too narrow for them all.
+    placed, row, left = [], 0, 0.0
+    for label, kind, style in symbols:
+        span = _symbol_width(kind, size) + draw_width(scratch, label, font)
+        if left and left + span > room:
+            row, left = row + 1, 0.0
+        placed.append((label, kind, style, x + size + left, row))
+        left += span + size * 2
+    rows = row + 1 if symbols else 0
+    band = size * ((len(lines) + rows + len(notes)) * 1.5 + 1.5)
     # Unqualified, these inherit the drawing's default SVG namespace.
     added = ET.Element('key')
     ET.SubElement(added, 'rect', {'x': str(x), 'y': str(y + height),
         'width': str(width), 'height': str(band), 'fill': '#f4efe4'})
-    baseline = y + height + size * 2
-    def text_line(line, left):
-        element = ET.SubElement(added, 'text', {'x': str(left),
-            'y': str(baseline), 'font-size': str(size),
-            'font-family': 'sans-serif', 'fill': '#22201c'})
-        element.text = line
+    baseline = y + height + size * 1.75
+
+    def text_line(line, left, at, weight=None):
+        attrs = {'x': str(left), 'y': str(at), 'font-size': str(size),
+                 'font-family': 'sans-serif', 'fill': '#22201c'}
+        if weight:
+            attrs['font-weight'] = weight
+        ET.SubElement(added, 'text', attrs).text = line
     for line in lines:
-        text_line(line, x + size)
+        text_line(line, x + size, baseline, '600')
         baseline += size * 1.5
-    for label, kind, style in symbols:
-        left = x + size
+    for label, kind, style, left, row in placed:
+        at = baseline + row * size * 1.5
         attrs = {'style': style}
         if kind == 'line':
             attrs.update({'x1': str(left), 'x2': str(left + size * 2),
-                          'y1': str(baseline - size / 3), 'y2': str(baseline - size / 3)})
+                          'y1': str(at - size / 3), 'y2': str(at - size / 3)})
             ET.SubElement(added, 'line', attrs)
         elif kind == 'circle':
-            attrs.update({'cx': str(left + size / 2), 'cy': str(baseline - size / 3), 'r': str(size / 3)})
+            attrs.update({'cx': str(left + size / 2), 'cy': str(at - size / 3), 'r': str(size / 3)})
             ET.SubElement(added, 'circle', attrs)
         elif kind == 'triangle':
-            attrs['points'] = f'{left},{baseline} {left + size},{baseline} {left + size / 2},{baseline - size}'
+            attrs['points'] = f'{left},{at} {left + size},{at} {left + size / 2},{at - size}'
             ET.SubElement(added, 'polygon', attrs)
         else:
-            attrs.update({'x': str(left), 'y': str(baseline - size), 'width': str(size), 'height': str(size)})
+            attrs.update({'x': str(left), 'y': str(at - size), 'width': str(size), 'height': str(size)})
             ET.SubElement(added, 'rect', attrs)
-        text_line(label, left + size * 3)
+        text_line(label, left + _symbol_width(kind, size), at)
+    baseline += rows * size * 1.5
+    for line in notes:
+        text_line(line, x + size, baseline)
         baseline += size * 1.5
 
     def number(value):
