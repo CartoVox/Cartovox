@@ -314,6 +314,11 @@ walls.
   moved onto WGS 84 with the published EPSG transformations (accurate to a
   few metres), instead of sitting 100–500 m off. The import review names the
   shift it applied.
+- Rivers you draw on the blank canvas or bring in from a map file are now
+  river lines like the ones the River line tool draws: they cut their
+  valleys the same way and you can edit, rename or delete them in the
+  Sculptor afterwards. Some imports whose drawn rivers ran to the sea failed
+  to build; they build now.
 ## Editing a built world
 
 - **Edit and create nations from one Nations panel.** Every nation is
@@ -407,6 +412,16 @@ walls.
   with "Rebuild the whole world instead" beside Apply. Edits that move a
   coast, change ice or a placed climate, or reach more than 15% of the land
   still rebuild everything.
+- The River line tool can now add a branch to a river or take one away.
+  Choose Add a branch and draw it down to the river it joins; choose Remove
+  a branch and click a tributary: its channel goes, but its water still runs
+  down the same valley into the river, so nothing downstream changes.
+- A river you hold with a river line now cuts its own valley as the world
+  erodes, so a drawn river runs in a valley instead of a flat channel, and
+  can wear through a low ridge in its way.
+- If you sculpt the ground after moving a river's course, the next rebuild
+  finds where the old course runs now and dries that, instead of the cells
+  it ran through before; the tool draws and says so.
 ## Render Studio
 
 - **Combine shapes.** Select two polygons and use Union, Intersection or
