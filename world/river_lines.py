@@ -244,9 +244,12 @@ def old_course(world_dir: str, graph: Mapping[str, Any], cells: np.ndarray,
 
 
 def check_line(world_dir: str, points: Any, *, keep_valley: bool = False,
+               branch: bool = False,
                expected_revision: str | None = None) -> Dict[str, Any]:
     """The basins a line passes through on the saved world, and the divide
-    warning when it crosses one; with ``keep_valley``, the valley keep."""
+    warning when it crosses one; with ``keep_valley``, the valley keep; with
+    ``branch`` (the tool's Add a branch), the river its end joins
+    (world/river_branches.check_join) as ``join``."""
     from .catchments import path_basins
     from .river_inclusion import line_cells
 
@@ -305,6 +308,9 @@ def check_line(world_dir: str, points: Any, *, keep_valley: bool = False,
         result["course"] = course
     if keep_valley and on_land.size:
         result["keep_operation"] = _valley_keep(world_dir, manifest, land, on_land, revision)
+    if branch:
+        from .river_branches import check_join
+        result["join"] = check_join(world_dir, points)
     return result
 
 
@@ -325,7 +331,8 @@ def _valley_keep(world_dir: str, manifest: Mapping[str, Any], land: np.ndarray,
 
 
 def outcomes(world_dir: str) -> Dict[str, Any]:
-    """Each river line's row of the last build's hydrology edit report."""
+    """Each river line's and branch removal's row of the last build's
+    hydrology edit report."""
     manifest = load_manifest(world_dir) or {}
     path = os.path.join(world_dir, "world_summary.json")
     try:
@@ -338,7 +345,7 @@ def outcomes(world_dir: str) -> Dict[str, Any]:
     lines = []
     for row in report:
         if (not isinstance(row, Mapping) or row.get("feature_type") != "river"
-                or row.get("action") != "draw"):
+                or row.get("action") not in ("draw", "remove_branch")):
             continue
         lines.append({**row, "outcome": outcome(row)})
     return {"active_revision": str(manifest.get("active_revision") or "legacy"),
@@ -348,7 +355,10 @@ def outcomes(world_dir: str) -> Dict[str, Any]:
 def outcome(row: Mapping[str, Any]) -> str:
     """``river`` (water all along it, as river or lake), ``partial`` (a river
     with stretches the water could not follow or too dry to hold one),
-    ``dry`` (no river or lake on it) or ``sea`` (no land under it)."""
+    ``dry`` (no river or lake on it) or ``sea`` (no land under it). A branch
+    removal is ``removed`` or ``unmatched`` (world/river_branches.py)."""
+    if row.get("action") == "remove_branch":
+        return "removed" if row.get("status") == "applied" else "unmatched"
     if not row.get("affected_cells"):
         return "sea"
     if not row.get("river_cells") and not row.get("under_water"):

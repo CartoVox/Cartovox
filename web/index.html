@@ -2534,6 +2534,14 @@
                         <!-- A river the author lays along a line
                              (world/river_inclusion.py): saved as an applied
                              edit, honoured in the water solve on every rebuild. -->
+                        <!-- A branch is a line that ends on a river; taking
+                             one away is world/river_branches.py. -->
+                        <label for="editor-river-line-mode" data-i18n="Action">Action</label>
+                        <select id="editor-river-line-mode">
+                          <option value="line" data-i18n="Draw a river line">Draw a river line</option>
+                          <option value="add-branch" data-i18n="Add a branch">Add a branch</option>
+                          <option value="remove-branch" data-i18n="Remove a branch">Remove a branch</option>
+                        </select>
                         <label for="editor-river-line-name" data-i18n="Name">Name</label>
                         <input id="editor-river-line-name" type="text" maxlength="120"
                                placeholder="How your list calls it" data-i18n-attrs="placeholder">

@@ -47,6 +47,33 @@
       && operation.feature_type === 'river' && operation.action === 'draw');
   }
 
+  /** A branch taken away from a river (world/river_branches.py). */
+  function isBranchRemoval(operation) {
+    return Boolean(operation && operation.domain === 'hydrology'
+      && operation.feature_type === 'river' && operation.action === 'remove_branch');
+  }
+
+  /** What the tool's Action menu does: draw a line, add a branch (a line that
+      ends on a river) or take a branch away. */
+  const MODES = Object.freeze(['line', 'add-branch', 'remove-branch']);
+
+  /** The hint for an action before anything is drawn. */
+  function modeText(mode) {
+    if (mode === 'add-branch') {
+      return t('Draw the branch from where it rises to the river it joins; its end joins that river.');
+    }
+    if (mode === 'remove-branch') {
+      return t('Click a tributary to take it away. Its water still runs down the same valley, without a channel.');
+    }
+    return '';
+  }
+
+  /** Where a branch being drawn joins a river (the check's `join`), or why
+      it does not yet. */
+  function joinText(check) {
+    return check?.join ? String(check.join.message || '') : '';
+  }
+
   /** The Keep its valley edit staged or applied with a line. */
   function keepOf(operations, lineId) {
     return (operations || []).find(operation => operation
@@ -64,6 +91,7 @@
   function outcome(row) {
     if (!row) return '';
     if (row.outcome) return row.outcome;
+    if (row.action === 'remove_branch') return row.status === 'applied' ? 'removed' : 'unmatched';
     if (!row.affected_cells) return 'sea';
     if (!row.river_cells && !row.under_water) return 'dry';
     return row.status === 'applied' ? 'river' : 'partial';
@@ -104,6 +132,16 @@
       + (reasons.length ? ` The water leaves the line where ${reasons.join('; ')}; those cells are marked on the map.` : '');
   }
 
+  /** What became of a branch removal after the rebuild, in a sentence. */
+  function removalText(row, river = 'the river') {
+    const kind = outcome(row);
+    if (!kind) return t('Waiting for the next rebuild.');
+    if (kind === 'unmatched') return `Nothing taken away: ${row.reason || 'no branch runs there now.'}`;
+    const cells = Number(row.affected_cells) || 0;
+    return `Taken away: ${plural(cells, 'cell', 'cells')} of channel. `
+      + `Its water still runs into ${river} down the same valley.`;
+  }
+
   /** What became of the old course a line replaced (the report row's
       `replaced`, world/river_inclusion.replaced_report), in a sentence;
       '' when the line replaces none. */
@@ -112,6 +150,9 @@
     if (!old) return '';
     const cells = Number(old.cells) || 0;
     if (!cells) return 'Its old course is under water or under the line, so nothing went dry.';
+    // Read again on the rebuilt ground (world/river_inclusion.current_course).
+    const moved = Number(old.moved_cells) > 0
+      ? ' A later edit moved it; the dashed stretch is where it runs now.' : '';
     const fed = old.fed_by || {};
     const why = [];
     if (Number(fed.line) > 0) why.push('the water could not leave along the line');
@@ -122,12 +163,12 @@
     if (old.status === 'dry') {
       const local = Number(old.dry_discharge_max_m3s) > 0
         ? ` Only its valley's own water crosses it now, at most ${discharge(Number(old.dry_discharge_max_m3s))}, with no channel.` : '';
-      return `Its old course is dry (${plural(cells, 'cell', 'cells')}).${local}${still}`;
+      return `Its old course is dry (${plural(cells, 'cell', 'cells')}).${local}${still}${moved}`;
     }
     const reason = why.length ? `, because ${why.join('; ')}` : '';
-    if (old.status === 'kept') return `Its old course still carries a river${reason}.${still}`;
+    if (old.status === 'kept') return `Its old course still carries a river${reason}.${still}${moved}`;
     return `Its old course is dry for ${Number(old.dry_cells) || 0} of ${plural(cells, 'cell', 'cells')}; `
-      + `below that it still carries a river${reason}.${still}`;
+      + `below that it still carries a river${reason}.${still}${moved}`;
   }
 
   /** The offer to replace the old course, for the hint, or ''. */
@@ -164,6 +205,11 @@
     SKETCH_STEP_PX,
     BLOCKED_WORDS,
     isLine,
+    isBranchRemoval,
+    MODES,
+    modeText,
+    joinText,
+    removalText,
     keepOf,
     label,
     outcome,

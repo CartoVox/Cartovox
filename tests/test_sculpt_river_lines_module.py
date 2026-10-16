@@ -124,3 +124,23 @@ def test_the_offer_and_the_record_come_from_the_check():
         course["message"],
         {key: course[key] for key in ("points", "ends", "river", "label", "leaves", "meets")},
         "", None]
+
+
+def test_a_branch_removal_is_its_own_record_and_says_what_it_took():
+    assert run("""return [
+      api.isBranchRemoval({domain: 'hydrology', action: 'remove_branch', feature_type: 'river'}),
+      api.isLine({domain: 'hydrology', action: 'remove_branch', feature_type: 'river'}),
+      api.outcome({action: 'remove_branch', status: 'applied', affected_cells: 4}),
+      api.outcome({action: 'remove_branch', status: 'unmatched'}),
+      api.removalText({action: 'remove_branch', status: 'applied', affected_cells: 4}, 'the Ash'),
+      api.MODES, api.modeText('line')];""") == [
+        True, False, "removed", "unmatched",
+        "Taken away: 4 cells of channel. Its water still runs into the Ash down the same valley.",
+        ["line", "add-branch", "remove-branch"], ""]
+
+
+def test_an_old_course_a_later_edit_moved_is_said_so():
+    text = run("""return api.replacedText({replaced: {status: 'dry', cells: 6, dry_cells: 6,
+      fed_by: {}, lakes: [], moved_cells: 2}});""")
+    assert text.startswith("Its old course is dry (6 cells).")
+    assert "A later edit moved it" in text

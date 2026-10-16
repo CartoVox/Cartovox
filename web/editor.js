@@ -875,6 +875,15 @@ class MapEditor {
       this.renderRiverLineHint();
       this.refreshImmediatePreview();
     });
+    // Draw a river line, add a branch, or take one away: a line being drawn
+    // is dropped when the action changes.
+    this.listen(document.getElementById('editor-river-line-mode'), 'change', () => {
+      if (this.gesture?.tool === 'river-line') this.endGesture();
+      this.riverBranchCheck = null;
+      this.renderRiverLineMode();
+      this.renderRiverLineHint();
+      this.refreshImmediatePreview();
+    });
   }
 
   refreshUnitLabels() {
@@ -931,6 +940,7 @@ class MapEditor {
     // Whose roads it has heads the Road tool.
     if (tool === 'realm' || tool === 'road') window.AtlasEditorBridge?.realms?.render?.();
     if (tool === 'river-line') {
+      this.renderRiverLineMode();
       this.renderRiverLines();
       this.renderRiverLineHint();
       this.loadRiverLineOutcomes();
@@ -2128,6 +2138,10 @@ class MapEditor {
       if (!point) return;
       event.preventDefault();
       event.stopPropagation();
+      if (this.riverLineMode() === 'remove-branch') {
+        this.removeRiverBranchAt(point);
+        return;
+      }
       this.capturePointer(event);
       this.addRiverLinePoint(event, point);
       return;
@@ -6521,13 +6535,88 @@ class MapEditor {
   riverLines() {
     const api = this.riverLineApi();
     if (!api) return [];
+    const shown = operation => api.isLine(operation) || api.isBranchRemoval(operation);
     const pending = (this.pendingEdits.feature_removals || [])
       .map((operation, index) => ({ operation, index, applied: false }))
-      .filter(row => api.isLine(row.operation));
+      .filter(row => shown(row.operation));
     const applied = this.appliedEdits
-      .filter(operation => api.isLine(operation))
+      .filter(operation => shown(operation))
       .map(operation => ({ operation, index: -1, applied: true }));
     return [...applied, ...pending];
+  }
+
+  /** The River line tool's action: `line`, `add-branch` or `remove-branch`. */
+  riverLineMode() {
+    const value = document.getElementById('editor-river-line-mode')?.value;
+    return this.riverLineApi()?.MODES.includes(value) ? value : 'line';
+  }
+
+  /** Taking a branch away needs no name, valley or old course. */
+  renderRiverLineMode() {
+    const removing = this.riverLineMode() === 'remove-branch';
+    for (const id of ['editor-river-line-name']) {
+      const input = document.getElementById(id);
+      if (input) input.hidden = removing;
+      const label = document.querySelector(`label[for="${id}"]`);
+      if (label) label.hidden = removing;
+    }
+    const keep = document.querySelector('label[for="editor-river-line-keep"]');
+    if (keep) keep.hidden = removing;
+  }
+
+  /** Take one branch of a river away (world/river_branches.py): the saved
+      world says which branch the click is on, and it is staged with its
+      channels drawn dashed. The main stem is not a branch. */
+  async removeRiverBranchAt(point) {
+    if (!this.currentWorldId) {
+      this.flashFeedback('Open a saved world to edit its rivers.');
+      return;
+    }
+    const lifecycle = this._lifecycleEpoch;
+    const worldId = this.currentWorldId;
+    let check;
+    try {
+      const response = await this.request(
+        `/api/worlds/${encodeURIComponent(worldId)}/river-branch-check`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lon: Number(point.lon.toFixed(4)), lat: Number(point.lat.toFixed(4)) }),
+        });
+      check = await response.json();
+      if (!this.isCurrent(lifecycle) || worldId !== this.currentWorldId) return;
+      if (!response.ok) throw new Error(check.error || 'The branch could not be read');
+    } catch (error) {
+      if (!this.isCurrent(lifecycle) || error?.name === 'AbortError') return;
+      this.flashProblem(error.message || 'The branch could not be read');
+      return;
+    }
+    this.riverBranchCheck = check;
+    this.renderRiverLineHint();
+    if (!check.found) {
+      this.flashFeedback(check.message);
+      return;
+    }
+    const api = this.riverLineApi();
+    const twice = this.riverLines().find(row => api.isBranchRemoval(row.operation)
+      && row.operation.lon === check.lon && row.operation.lat === check.lat);
+    if (twice) {
+      this.flashFeedback(`${twice.operation.feature_name} is already taken away.`);
+      return;
+    }
+    const label = `Branch of ${check.river}`;
+    const id = String(this.recordOperation('feature_removals', {
+      domain: 'hydrology', feature_type: 'river', action: 'remove_branch',
+      feature_name: label, feature_action_label: `Remove a branch of ${check.river}`,
+      lon: check.lon, lat: check.lat, river: check.river, paths: check.paths,
+      geometry: { type: 'Point', coordinates: [check.lon, check.lat] },
+    }).id);
+    this.selectedRiverLineId = id;
+    this.updateToolControls();
+    this.renderPendingList?.();
+    this.updateEditsBadge();
+    this.renderRiverLines();
+    this.refreshImmediatePreview();
+    this.flashFeedback(`Staged: ${check.message} Apply re-runs the water and everything after it.`);
   }
 
   /** The Keep its valley edit that goes with a line, staged or applied. */
@@ -6666,6 +6755,7 @@ class MapEditor {
           body: JSON.stringify({
             points: points.map(point => [point.lon, point.lat]),
             keep_valley: keepValley,
+            branch: this.riverLineMode() === 'add-branch',
             active_revision: String(
               editorAppBridge().state?.activeWorldData?.active_revision || 'legacy'),
           }),
@@ -6706,6 +6796,16 @@ class MapEditor {
     gesture.check = check;
     this.renderRiverLineHint();
     this.refreshImmediatePreview();
+    if (this.riverLineMode() === 'add-branch') {
+      const join = check.join?.joins;
+      if (!join) {
+        this.flashFeedback(check.join?.message || 'A branch has to end on a river');
+        return;
+      }
+      gesture.points[check.join.end === 'first' ? 0 : gesture.points.length - 1] = {
+        lat: Number(join.lat), lon: Number(join.lon) };
+      gesture.branch = { joins: join, river: check.join.river };
+    }
     if (check.crosses_divide) {
       const replacing = this.riverLineReplacement(check)
         ? ` Replacing the old course hands ${check.course.label || 'the river'}'s water to the other side.` : '';
@@ -6734,7 +6834,8 @@ class MapEditor {
     const rows = this.riverLines();
     const replaced = gesture.replaces
       ? rows.find(row => String(row.operation.id) === gesture.replaces) : null;
-    const label = api.label(name, replaced ? rows.indexOf(replaced) + 1 : rows.length + 1);
+    const label = name || (gesture.branch ? `Branch of ${gesture.branch.river}`
+      : api.label(name, replaced ? rows.indexOf(replaced) + 1 : rows.length + 1));
     const points = gesture.points.map(point => [point.lon, point.lat]);
     const middle = gesture.points[Math.floor((gesture.points.length - 1) / 2)];
     const record = {
@@ -6744,8 +6845,9 @@ class MapEditor {
       geometry: { type: 'Point', coordinates: [middle.lon, middle.lat] },
     };
     if (name) record.name = name;
+    if (gesture.branch) record.branch = gesture.branch;
     // The old course it replaces, as the check read it for these points.
-    const course = this.riverLineReplacement(check);
+    const course = gesture.branch ? null : this.riverLineReplacement(check);
     if (course) record.replaces = course;
     this.gesture = null;
     let id;
@@ -6753,7 +6855,7 @@ class MapEditor {
       // An applied line keeps its identity: its points change in place, and
       // its old valley keep and old course go with the old points.
       id = String(replaced.operation.id);
-      const { name: _old, replaces: _course, ...kept } = replaced.operation;
+      const { name: _old, replaces: _course, branch: _branch, ...kept } = replaced.operation;
       this.updateAppliedDraft(this.appliedEdits
         .filter(operation => String(operation.source_line_id || '') !== id)
         .map(operation => (String(operation.id) === id
@@ -6795,10 +6897,13 @@ class MapEditor {
       extend or take back; Enter saves it in place of the old one. */
   editRiverLine(id) {
     const row = this.riverLines().find(item => String(item.operation.id) === String(id));
-    if (!row) return;
+    if (!row || !this.riverLineApi().isLine(row.operation)) return;
     if (this.activeTool !== 'river-line') this.selectTool('river-line');
     else if (this.gesture) this.endGesture();
     const operation = row.operation;
+    const mode = document.getElementById('editor-river-line-mode');
+    if (mode) mode.value = operation.branch ? 'add-branch' : 'line';
+    this.renderRiverLineMode();
     this.gesture = {
       tool: 'river-line', phase: 'road', replaces: String(operation.id), current: null,
       points: this.routePath(operation.points).map(point => ({
@@ -6839,7 +6944,8 @@ class MapEditor {
     const worldId = this.currentWorldId;
     const revision = String(this.appliedRevision || 'legacy');
     if (!worldId || this._riverLineOutcomeRevision === `${worldId}:${revision}`) return;
-    if (!this.appliedBaseline.some(operation => this.riverLineApi()?.isLine(operation))) {
+    if (!this.appliedBaseline.some(operation => this.riverLineApi()?.isLine(operation)
+        || this.riverLineApi()?.isBranchRemoval(operation))) {
       this.riverLineOutcomes = new Map();
       this._riverLineOutcomeRevision = `${worldId}:${revision}`;
       this.renderRiverLines();
@@ -6865,7 +6971,8 @@ class MapEditor {
           counts[kind] = (counts[kind] || 0) + 1;
         }
         const words = { river: 'kept as a river', partial: 'partly dry', dry: 'dry',
-          sea: 'with no land under it' };
+          sea: 'with no land under it', removed: 'branch taken away',
+          unmatched: 'branch removal with nothing to take' };
         this.flashFeedback(`River lines after the rebuild: ${Object.entries(counts)
           .map(([kind, count]) => `${count} ${words[kind] || kind}`).join(', ')}. `
           + 'The River line tool lists each.');
@@ -6905,14 +7012,19 @@ class MapEditor {
       warning && replacing
         ? `${warning} Replacing the old course hands its water across the divide.` : warning,
     ].filter(Boolean);
-    hint.textContent = parts.join(' ') || api?.basinText(check)
-      || (check && !check.land_cells ? check.message : '');
+    const mode = this.riverLineMode();
+    if (mode === 'add-branch' && check) parts.unshift(api.joinText(check));
+    if (offer && mode !== 'line') offer.hidden = true;
+    const removal = mode === 'remove-branch' && this.riverBranchCheck ? this.riverBranchCheck.message : '';
+    hint.textContent = removal || parts.filter(Boolean).join(' ') || api?.basinText(check)
+      || (check && !check.land_cells ? check.message : '') || api?.modeText(mode) || '';
     hint.classList.toggle('is-warning', Boolean(warning));
   }
 
   /** The old course a line being drawn would replace, when it is ticked. */
   riverLineReplacement(check) {
-    if (!document.getElementById('editor-river-line-replace')?.checked) return null;
+    if (this.riverLineMode() !== 'line'
+        || !document.getElementById('editor-river-line-replace')?.checked) return null;
     return this.riverLineApi()?.replacesOf(check) || null;
   }
 
@@ -6944,14 +7056,20 @@ class MapEditor {
       select.title = 'Show this line on the map';
       const state = document.createElement('small');
       state.className = 'river-line-state';
+      const removal = api.isBranchRemoval(operation);
       const keep = this.riverLineKeep(id) ? ' Its valley keeps its saved heights.' : '';
       const old = result ? api.replacedText(result, discharge)
         : operation.replaces ? `It replaces the old course of ${operation.replaces.label || 'the river'}, dashed on the map.` : '';
       const course = old ? ` ${old}` : '';
-      state.textContent = !row.applied ? `Waiting to be applied.${course}${keep}`
-        : operation.enabled === false ? 'Switched off: the next rebuild leaves it out.'
-          : result ? `${api.outcomeText(result, discharge)}${course}${keep}`
-            : `Changed: the next rebuild applies it.${course}${keep}`;
+      const river = operation.river || 'the river';
+      state.textContent = removal
+        ? (!row.applied ? `Waiting to be applied: takes this branch of ${river} away, dashed on the map.`
+          : operation.enabled === false ? 'Switched off: the next rebuild leaves it out.'
+            : result ? api.removalText(result, river) : 'Changed: the next rebuild applies it.')
+        : !row.applied ? `Waiting to be applied.${course}${keep}`
+          : operation.enabled === false ? 'Switched off: the next rebuild leaves it out.'
+            : result ? `${api.outcomeText(result, discharge)}${course}${keep}`
+              : `Changed: the next rebuild applies it.${course}${keep}`;
       const actions = document.createElement('div');
       actions.className = 'river-line-actions';
       const edit = document.createElement('button');
@@ -6968,7 +7086,9 @@ class MapEditor {
       remove.textContent = 'Delete';
       remove.dataset.i18n = 'Delete';
       remove.setAttribute('aria-label', `Delete ${name}`);
-      actions.append(edit, remove);
+      // A removal has no points to edit: delete it to give the branch back.
+      if (removal) actions.append(remove);
+      else actions.append(edit, remove);
       item.append(select, state, actions);
       return item;
     }));
@@ -7022,9 +7142,17 @@ class MapEditor {
     }).map(row => {
       const id = String(row.operation.id);
       const result = row.applied ? this.riverLineOutcome(row.operation) : null;
+      if (api.isBranchRemoval(row.operation)) {
+        // The branch taken away, dashed: as the last rebuild read it, or as
+        // the saved world showed it when it was staged.
+        return (result?.paths || row.operation.paths || [])
+          .map(points => oldCourse({ points })).join('');
+      }
       const blocked = result && (tool || this.selectedRiverLineId === id)
         ? (result.blocked_cells || []).map(cell => dot(cell, 'sculpt-river-blocked', 4.5)).join('') : '';
-      return oldCourse(row.operation.replaces) + line(row.operation.points, {
+      // The old course as the last rebuild read it again, where it has one.
+      const replaced = result?.replaced?.points ? { points: result.replaced.points } : row.operation.replaces;
+      return oldCourse(replaced) + line(row.operation.points, {
         label: row.operation.feature_name, disabled: row.operation.enabled === false,
         selected: this.selectedRiverLineId === id,
         outcome: result ? api.outcome(result) : '', extra: blocked });

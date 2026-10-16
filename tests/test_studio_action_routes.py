@@ -49,8 +49,9 @@ def test_registries_are_unique_governed_and_match_examples():
     # could come back; 31 adds durable geology, 32 sync safety, 33 cave scenes.
     # Flag-artwork preview is 34; named map views 35; place shortlists 36;
     # the Nations panel's staged nation operation 37; the River line tool's
-    # divide check 38.
-    assert len(world_patterns) == len(set(world_patterns)) == 38
+    # divide check 38; 40 with its branch check.
+    assert len(world_patterns) == len(set(world_patterns)) == 40
+    assert "/api/worlds/{world_id}/river-branch-check" in world_patterns
     assert "/api/worlds/{world_id}/nation-operation" in world_patterns
     assert "/api/worlds/{world_id}/river-line-check" in world_patterns
     assert "/api/worlds/{world_id}/map-views" in world_patterns

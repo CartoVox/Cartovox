@@ -859,8 +859,19 @@ def post_river_line_check(_world_id: str, world_dir: str, body: Body,
         world_dir,
         body.get("points"),
         keep_valley=body.get("keep_valley") is True,
+        branch=body.get("branch") is True,
         expected_revision=body.get("active_revision"),
     ))
+
+
+def post_river_branch_check(_world_id: str, world_dir: str, body: Body,
+                            _context: Context) -> JsonResponse:
+    """The branch of a river a click would take away, read off the saved
+    world; nothing is written (world/river_branches.py)."""
+    from world.river_branches import check_removal
+
+    return _feature_operation(lambda: check_removal(
+        world_dir, body.get("lon"), body.get("lat")))
 
 
 def post_feature_terrain_operation(_world_id: str, world_dir: str,
@@ -1048,6 +1059,8 @@ WORLD_ACTION_ROUTES = (
                  "feature-keep-operation", post_feature_keep_operation),
     _world_route("/api/worlds/{world_id}/river-line-check",
                  "river-line-check", post_river_line_check),
+    _world_route("/api/worlds/{world_id}/river-branch-check",
+                 "river-branch-check", post_river_branch_check),
     _world_route("/api/worlds/{world_id}/sculpt-review", "sculpt-review",
                  post_sculpt_review),
     _world_route("/api/worlds/{world_id}/sculpt-preview", "sculpt-preview",

@@ -61,6 +61,12 @@ from __future__ import annotations
 # home; it shows only when the check offers an old course. POST
 # /river-line-check answers an optional `course` (the stretch a line would
 # replace); the route is unchanged and nothing is renamed or removed.
+# Branches: #editor-river-line-mode (Draw a river line / Add a branch /
+# Remove a branch) joins the River line settings in the same grid, so it
+# takes the Sculptor's mode home. One read-only route is added: POST
+# /river-branch-check reads the branch a click would take away off the saved
+# world (world/river_branches.py); nothing is written. POST /river-line-check
+# gains an optional `branch` flag that answers `join`. Nothing is renamed.
 
 # Delta V9 hex map pins: #hexcrawl-pins and #hexcrawl-pin-names join the
 # existing illustrated-hex-map toggles inside #hexcrawl-illustrated in the

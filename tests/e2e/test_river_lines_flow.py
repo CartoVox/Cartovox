@@ -462,3 +462,134 @@ def test_a_river_line_replaces_the_old_course_and_gives_it_back(atlas_page):
       window.mapEditor.appliedOverrideTemplate, window.mapEditor.appliedEdits,
       window.mapEditor.pendingEdits)""")
     assert not [row for row in sent["feature_removals"] if row.get("id") == line["id"]]
+
+
+def _branch(world_dir, page):
+    """A tributary of a large river, at least four cells long, whose middle
+    cell is on the open sheet; the route's own check finds it a branch."""
+    from world.river_branches import check_removal, read
+    with np.load(world_dir / "world_data.npz") as saved:
+        river = np.asarray(saved["is_river"], dtype=bool).reshape(-1)
+        down = np.asarray(saved["channel_receiver"]).reshape(-1)
+        flow = np.asarray(saved["discharge_mean_m3s"], dtype=float).reshape(-1)
+        height, width = np.asarray(saved["land"]).shape
+    cells = np.flatnonzero(river)
+    shown = page.evaluate("""places => {
+      const img = document.getElementById('active-map-img');
+      const rect = AtlasMapGeometry.geoRectForImage(img, AtlasEditorBridge.currentGeoFrame());
+      const map = document.getElementById('map-container');
+      return places.map(([lat, lon]) => {
+        const at = AtlasMapGeometry.latLonToPoint(rect, lat, lon);
+        if (!at) return null;
+        const el = document.elementFromPoint(at.x, at.y);
+        return Boolean(el) && (el === img || (Boolean(el.closest?.('svg')) && map.contains(el)));
+      });
+    }""", [[place["lat"], place["lon"]] for place in (_centre(cell, width, height) for cell in cells)])
+    for cell, visible in zip(cells, shown):
+        if not visible:
+            continue
+        branch = read(river, down, flow, int(cell))
+        if "reason" in branch or branch["cells"].size < 4 or int(cell) != branch["root"]:
+            continue
+        place = _centre(cell, width, height)
+        check = check_removal(str(world_dir), place["lon"], place["lat"])
+        if check["found"] and check["cells"] == branch["cells"].size:
+            return place, check
+    raise AssertionError("no branch to take away on the open sheet")
+
+
+def test_a_branch_is_added_and_another_taken_away(atlas_page):
+    if atlas_page.viewport["name"] != "desktop":
+        pytest.skip("a real rebuild is the point; the controls are covered elsewhere")
+    page = atlas_page.page
+    world_dir = _build_world()
+    atlas_page.reload()
+    page.get_by_role("button", name="Open River Lines Journey", exact=True).click()
+    page.locator("#tab-studio.active").wait_for(state="visible", timeout=240_000)
+    page.wait_for_function(
+        "document.getElementById('active-world-title')?.textContent?.includes('River Lines Journey')")
+    raise_sculptor(page)
+    page.get_by_label("Sculpt tool", exact=True).select_option("river-line")
+    page.locator("#editor-river-line-control").wait_for(state="visible")
+    action = page.get_by_label("Action", exact=True)
+    assert action.input_value() == "line"
+    page.locator("#btn-minimize-sculptor").click()
+    _crossing, tributary = _lines(world_dir, page)
+    place, check = _branch(world_dir, page)
+
+    # 1. Take a branch away: one click on it, staged with its channels dashed.
+    page.locator("#btn-minimize-sculptor").click()
+    action.select_option("remove-branch")
+    hint = page.locator("#editor-river-line-hint")
+    assert hint.inner_text().startswith("Click a tributary to take it away.")
+    assert page.locator("#editor-river-line-name").is_hidden()
+    page.locator("#btn-minimize-sculptor").click()
+    _click(page, [place])
+    page.wait_for_function("""() => window.mapEditor.pendingEdits.feature_removals
+      .some(row => row.action === 'remove_branch')""")
+    removal = page.evaluate("""() => window.mapEditor.pendingEdits.feature_removals
+      .find(row => row.action === 'remove_branch')""")
+    assert (removal["domain"], removal["feature_type"]) == ("hydrology", "river")
+    assert removal["paths"] == check["paths"] and removal["feature_name"].startswith("Branch of ")
+    page.locator("#sculpt-map-overlay .sculpt-river-old-course").first.wait_for(state="attached")
+    page.locator("#btn-minimize-sculptor").click()
+    gone = page.locator(f'#editor-river-line-list [data-river-line="{removal["id"]}"]')
+    gone.filter(has_text="Waiting to be applied: takes this branch").wait_for()
+    assert gone.get_by_role("button", name=f"Delete {removal['feature_name']}").count() == 1
+    assert gone.get_by_role("button", name=f"Edit the points of {removal['feature_name']}").count() == 0
+
+    # 2. Add a branch: drawn down to a river, it is staged as a line that
+    #    says which river it joins, its end on the river's own cell.
+    action.select_option("add-branch")
+    page.locator("#btn-minimize-sculptor").click()
+    _click(page, tributary)
+    page.keyboard.press("Enter")
+    page.wait_for_function("""() => window.mapEditor.pendingEdits.feature_removals
+      .some(row => row.action === 'draw' && row.branch)""")
+    branch = page.evaluate("""() => window.mapEditor.pendingEdits.feature_removals
+      .find(row => row.action === 'draw' && row.branch)""")
+    end = tributary[-1]
+    assert branch["points"][-1] == [round(end["lon"], 4), round(end["lat"], 4)]
+    assert branch["branch"]["joins"] == {"lon": round(end["lon"], 4), "lat": round(end["lat"], 4)}
+    assert branch["feature_name"].startswith("Branch of ")
+
+    # 3. Applied: the rebuild takes the branch away and holds the new one.
+    page.locator("#btn-minimize-sculptor").click()
+    page.locator("#btn-apply-resimulate").click()
+    page.locator("#text-input-modal:not(.hidden)").wait_for(state="visible", timeout=180_000)
+    page.locator("#text-input-submit").click()
+
+    def reported():
+        summary = json.loads((world_dir / "world_summary.json").read_text())
+        rows = {row.get("id"): row for row in summary["feature_edits"]["hydrology"]}
+        return rows if removal["id"] in rows and branch["id"] in rows else None
+
+    _wait_for(reported, "the branches' report")
+    page.wait_for_function(
+        "() => typeof state !== 'undefined' && !state.isGenerating", timeout=600_000)
+    view = page.locator("#btn-view-generated-world")
+    if view.is_visible():
+        view.click()
+    rows = reported()
+    assert rows[removal["id"]]["status"] == "applied" and rows[removal["id"]]["affected_cells"] >= 4
+    assert rows[branch["id"]]["affected_cells"] > 0
+    with np.load(world_dir / "world_data.npz") as saved:
+        river = np.asarray(saved["is_river"], dtype=bool)
+        height, width = river.shape
+    row = int((90.0 - place["lat"]) / 180.0 * height)
+    col = int((place["lon"] + 180.0) / 360.0 * width)
+    assert not river[row, col]
+    raise_sculptor(page)
+    page.get_by_label("Sculpt tool", exact=True).select_option("river-line")
+    page.wait_for_function(f"""() => window.mapEditor.riverLineOutcomes?.has({json.dumps(removal['id'])})""",
+                           timeout=60_000)
+    assert gone.locator(".river-line-state").inner_text().startswith("Taken away: ")
+    assert gone.get_attribute("data-outcome") == "removed"
+
+    # 4. Deleted: the branch comes back on the next rebuild.
+    gone.get_by_role("button", name=f"Delete {removal['feature_name']}").click()
+    gone.wait_for(state="detached")
+    sent = page.evaluate("""() => AtlasSculptPreview.replacementOverrides(
+      window.mapEditor.appliedOverrideTemplate, window.mapEditor.appliedEdits,
+      window.mapEditor.pendingEdits)""")
+    assert not [row for row in sent["feature_removals"] if row.get("id") == removal["id"]]

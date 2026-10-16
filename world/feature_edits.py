@@ -163,6 +163,7 @@ def apply_hydrology_feature_removals(
     reported here, after the last trace, cell by cell, with the old course
     it replaces when it replaces one.
     """
+    from . import river_branches as branches
     from .river_inclusion import (is_line, replaces_course, report as line_report,
                                   retire_courses)
     reports: list[dict] = []
@@ -178,6 +179,15 @@ def apply_hydrology_feature_removals(
         if is_line(operation):
             lines.append((len(reports), operation))
             reports.append({})
+            continue
+        if branches.is_removal(operation):
+            # One tributary, read off the channels just traced
+            # (world/river_branches.py); its water still runs where it did.
+            row, selected = branches.apply(grid, hydrology, operation, exclusion)
+            reports.append(row)
+            if selected is not None:
+                exclusion |= selected
+                changed = True
             continue
         kind = str(operation.get("feature_type") or "")
         try:
