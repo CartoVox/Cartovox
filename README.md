@@ -158,7 +158,7 @@ workflow.
   finish, and sheet set, and the simulation's peak memory against what the
   machine has free. It learns from completed builds of the same shape on
   this machine; until then, the current reference bands are 45–100 MiB for
-  Quick, 180–360 MiB for Full without illustrated plates, and 337–883 MiB for
+  Quick, 180–360 MiB for Full without illustrated plates, and 298–752 MiB for
   Full with every publication plate selected. CartoVox warns above 500 MiB and
   when the upper estimate plus a 1 GiB safety reserve will not fit. Rebuildable
   2×–4× display caches have a separate 512 MiB per-world ceiling. Finished

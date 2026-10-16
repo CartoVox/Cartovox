@@ -668,11 +668,13 @@ def storage_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any
     else:
         low, high = BASE_OUTPUT_BYTES[shape["tier"]]
         pixels = _plate_output_pixels(cfg, shape)
-        # Illustrated PNGs measured in this renderer usually land well below
-        # raw RGBA.  The wide 0.6--2.0 byte/pixel band covers sparse parchment
-        # and dense labels without pretending the generated crop is known.
-        low += pixels * .6
-        high += pixels * 2.0
+        # Illustrated sheets measured in this renderer usually land well below
+        # raw RGBA.  The wide 0.45--1.5 byte/pixel band covers sparse parchment
+        # and dense labels without pretending the generated crop is known: the
+        # 0.6--2.0 measured for PNG, times the 0.71--0.76 lossless WebP keeps
+        # of it (world/sheet_files.py, measured on a Full world, October 2026).
+        low += pixels * .45
+        high += pixels * 1.5
         source = ("CartoVox reference output sizes plus the delivered pixels of "
                   "the selected plate ceiling")
     values = [int(low), int(max(low, high))]
