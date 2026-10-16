@@ -176,6 +176,8 @@ def test_every_tool_says_what_it_operates_on():
     ]
     assert result["unknown"] is None
     # Every tool the dock adopts sits in exactly one task group.
-    # Includes saved child maps, the Nations panel and World facts.
-    assert result["grouped"] == result["tools"] == 17
+    # Includes saved child maps, the Nations panel and World facts, and
+    # Political hierarchy, which joined Peoples when it left Map appearance
+    # (0ded011b, the owner on 16 October 2026).
+    assert result["grouped"] == result["tools"] == 18
     assert result["groups"] == ["Inspect", "Geography", "Peoples", "Simulation", "Artwork"]
