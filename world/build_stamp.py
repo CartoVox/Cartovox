@@ -74,7 +74,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 58
+GENERATOR_EPOCH = 59
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -256,6 +256,9 @@ GENERATOR_CHANGES = (
     (58, "Delta V9",
      "Rulers, deposits and places of power draw their own seeds, so a local "
      "rebuild leaves far realms' lore as written."),
+    (59, "Delta V9",
+     "Placed deserts and dry country are steered in full across their zone; "
+     "drawn climate regions ease in over 100 km."),
 )
 
 

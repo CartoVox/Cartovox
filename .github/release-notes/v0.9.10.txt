@@ -200,6 +200,11 @@ walls.
 - A candidate card's climate now counts its rain once more of the sea's
   moisture has reached the continent's interior, so the dry land a card
   shows outside a placed climate is closer to the built world's.
+- A desert or dry country you place on a candidate card now covers the whole
+  zone the card measures, and the built world matches the card: the card's
+  promise and the finished world agree to within about a point. A climate
+  written into a drawn region now fades in over the same 100 km at its rim
+  on the card and in every build.
 ## Imported and drawn worlds
 
 - **Use your drawing as a guide.** After you draw a map, a third choice sits
