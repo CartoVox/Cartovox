@@ -114,3 +114,20 @@ def test_the_brief_is_saved_once_and_every_revision_carries_it(tmp_path):
     (world / "world_brief.json").write_text("{", encoding="utf-8")
     assert mf.load_world_brief(str(world)) is None
     assert mf.load_world_brief(str(tmp_path / "nowhere")) is None
+
+
+def test_a_copied_world_leaves_its_revision_copies_as_they_were_captured(tmp_path):
+    from world.rebuild_drafts import _relocate_config
+
+    world = _world(tmp_path)
+    (world / "world_config.json").write_text(
+        json.dumps({"seed": 1, "out_dir": str(world)}), encoding="utf-8")
+    # A revision folder written before the store keeps its own copy.
+    folder = world / "revisions" / "r0001"
+    folder.mkdir(parents=True)
+    (folder / "world_config.json").write_bytes((world / "world_config.json").read_bytes())
+    captured = (folder / "world_config.json").read_bytes()
+    _relocate_config(str(world), str(world), str(tmp_path / "elsewhere"))
+    assert json.loads((world / "world_config.json").read_text())["out_dir"] == str(
+        tmp_path / "elsewhere")
+    assert (folder / "world_config.json").read_bytes() == captured

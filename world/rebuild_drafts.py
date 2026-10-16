@@ -397,7 +397,11 @@ def cell(folder, state, payload):
 
 def _relocate_config(directory, old_root, new_root):
     # These paths are recipe inputs, not arbitrary author text or external scene links.
-    files = list(Path(directory).rglob("world_config.json")) + [Path(directory) / "atlas_source.json"]
+    # A revision's copy is history with a recorded digest: rewriting it made
+    # every restore of that revision refuse it as changed.
+    files = [path for path in Path(directory).rglob("world_config.json")
+             if "revisions" not in path.relative_to(directory).parts[:1]]
+    files.append(Path(directory) / "atlas_source.json")
     for file in files:
         if not file.is_file():
             continue
