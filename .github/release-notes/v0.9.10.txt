@@ -180,6 +180,14 @@ walls.
   dioxide: in an ice age the polar continents ice over and the seas fall,
   and the history's frames say so and draw the coast where that era's sea
   stood. A world kept from an ice-age era starts glacial.
+- **Deep Time plates are moved by the mantle beneath them.** A supercontinent
+  slowly warms the mantle under it until the heat breaks it apart, and the
+  pieces drift until they gather again, so supercontinents come and go on
+  their own schedule (every three to five hundred million years, as on
+  Earth). Hotspots come and go too: a new one arrives with a burst of flood
+  basalt, leaves a chain of volcanoes on the plate above, and can split a
+  supercontinent. A world built from a Deep Time era places its flood-basalt
+  plains and hotspots where the history put them.
 ## Imported and drawn worlds
 
 - **Use your drawing as a guide.** After you draw a map, a third choice sits
@@ -557,6 +565,9 @@ walls.
   planet and voxel views look as they did, with a library about a tenth
   smaller, and a device without WebGL 2 is told so plainly instead of the
   view failing.
+- **Fixed: a world's flood-basalt provinces are recorded where they appear
+  on the map.** Their saved longitude used to miss by however far the map
+  had been turned to keep land off its edge.
 ## Writing, lore and history
 
 - **Collect books in one omnibus.** Choose Omnibus in the book export menu,
