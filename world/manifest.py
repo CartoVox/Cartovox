@@ -185,6 +185,62 @@ def atomic_savez_compressed(path: str, **arrays: Any) -> None:
         raise
 
 
+#: Levels of containers :func:`write_json` lays out itself; everything
+#: deeper is one call of the compiled encoder.
+_JSON_PIECE_DEPTH = 2
+
+
+def _json_pieces(value: Any, encode, indent: Optional[str], level: int, depth: int):
+    """The text ``json.dump`` writes for ``value``, a piece at a time.
+
+    The two outer levels of dicts and lists of containers are laid out here,
+    exactly as the encoder lays them out, and what they hold is encoded whole
+    by the compiled encoder. ``json.dump`` itself always takes the pure-Python
+    encoder, a generator step per value, which was most of the cost of writing
+    a world summary; one ``dumps`` of the whole document is fast but holds the
+    whole text at once.
+    """
+    if depth and value and (type(value) is dict and all(type(key) is str for key in value)
+                            or type(value) in (list, tuple) and type(value[0]) in (dict, list, tuple)):
+        is_dict = type(value) is dict
+        inner = "\n" + indent * (level + 1) if indent is not None else ""
+        yield "{" if is_dict else "["
+        for index, item in enumerate(value.items() if is_dict else value):
+            separator = inner if not index else "," + inner
+            if is_dict:
+                yield separator + encode(item[0]) + (": " if indent is not None else ":")
+                item = item[1]
+            else:
+                yield separator
+            yield from _json_pieces(item, encode, indent, level + 1, depth - 1)
+        yield ("\n" + indent * level if indent is not None else "") + ("}" if is_dict else "]")
+        return
+    text = encode(value)
+    yield text.replace("\n", "\n" + indent * level) if indent is not None and level else text
+
+
+def write_json(handle, data: Any, *, compact: bool = False) -> None:
+    """Write ``data`` as :func:`atomic_write_json` lays it out, byte for byte
+    what ``json.dump(json_safe(data), ...)`` wrote.
+
+    ``json_safe`` copies the whole document to turn non-finite floats into
+    null; most documents hold none, so it runs only when the encoder, which
+    refuses them, says one is there.
+    """
+    indent = None if compact else "  "
+    encoder = json.JSONEncoder(separators=(",", ":") if compact else (",", ": "),
+                               indent=indent, ensure_ascii=False, default=str, allow_nan=False)
+    start = handle.tell()
+    try:
+        for piece in _json_pieces(data, encoder.encode, indent, 0, _JSON_PIECE_DEPTH):
+            handle.write(piece)
+    except ValueError:
+        handle.seek(start)
+        handle.truncate()
+        for piece in _json_pieces(json_safe(data), encoder.encode, indent, 0, _JSON_PIECE_DEPTH):
+            handle.write(piece)
+
+
 def atomic_write_json(path: str, data: Any, *, compact: bool = False) -> None:
     """Write JSON atomically without leaving a half-written project file.
 
@@ -195,16 +251,10 @@ def atomic_write_json(path: str, data: Any, *, compact: bool = False) -> None:
     """
     parent = os.path.dirname(os.path.abspath(path))
     os.makedirs(parent, exist_ok=True)
-    data = json_safe(data)
     fd, tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".json", dir=parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            if compact:
-                json.dump(data, handle, separators=(",", ":"), ensure_ascii=False,
-                          default=str, allow_nan=False)
-            else:
-                json.dump(data, handle, indent=2, ensure_ascii=False,
-                          default=str, allow_nan=False)
+            write_json(handle, data, compact=compact)
             handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
@@ -480,8 +530,7 @@ def store_json_object(world_dir: str, data: Any) -> str:
     fd, temporary = tempfile.mkstemp(prefix=".tmp-", dir=folder)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(json_safe(data), handle, indent=2, ensure_ascii=False,
-                      default=str, allow_nan=False)
+            write_json(handle, data)
             handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
