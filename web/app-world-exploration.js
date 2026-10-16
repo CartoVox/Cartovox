@@ -36,7 +36,7 @@
           syncMapMeasurementOverlay: actions.syncMapMeasurementOverlay,
           syncEditorOverlay: () => {
             window.mapEditor?.syncPreviewOverlay();
-            services.nationsPanel.sync();
+            services.nationsPanel?.sync?.();
           },
           // In Sculpt the landmarks stay on the map as the Sculptor's targets.
           sculptLandmarks: () => Boolean(window.mapEditor?.landmarksVisible?.()),
