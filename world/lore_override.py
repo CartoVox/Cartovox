@@ -1260,7 +1260,9 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
                                                   summary.get("names") or {})
     from .markets import generated as generated_markets
     # What each place makes is read from the saved world itself (its species
-    # ranges and worked deposits), the same reading a build ends with.
+    # ranges and worked deposits), the same reading a build ends with, and
+    # counted as the saved text was (world/markets.held_counts).
+    lore["market_counts"] = (summary.get("lore") or {}).get("market_counts")
     lore["markets"] = generated_markets(lore, summary, division.get("realms") or {}, summary.get("names") or {},
                                         _planet_radius_km(world_dir), world_dir=world_dir)
     generated_for_subs = copy.deepcopy(lore)

@@ -27,12 +27,24 @@ GEOJSON_FILENAME = "ridge_skeleton.geojson"
 
 
 def _normalise(field: np.ndarray, mask: np.ndarray,
-               low: float = 20.0, high: float = 92.0) -> np.ndarray:
+               low: float = 20.0, high: float = 92.0, *, scales: dict | None = None,
+               name: str = "", held: Mapping[str, Any] | None = None) -> np.ndarray:
+    """The field between two percentiles of it over ``mask``, clipped to 0..1.
+
+    The two cut points are recorded in ``scales`` under ``name``; with
+    ``held`` (a local rebuild) the saved ones are used, so the ground away
+    from an edit reads as it did.
+    """
     values = np.asarray(field, dtype=float)
-    sample = values[mask & np.isfinite(values)]
-    if sample.size == 0:
-        return np.zeros_like(values)
-    lo, hi = np.percentile(sample, (low, high))
+    if held is not None and name in held:
+        lo, hi = (float(value) for value in held[name])
+    else:
+        sample = values[mask & np.isfinite(values)]
+        if sample.size == 0:
+            return np.zeros_like(values)
+        lo, hi = (float(value) for value in np.percentile(sample, (low, high)))
+    if scales is not None:
+        scales[name] = [lo, hi]
     return np.clip((values - lo) / max(float(hi - lo), 1e-9), 0.0, 1.0)
 
 
@@ -199,8 +211,19 @@ def build_ridge_skeleton(
         grid: Grid, elevation: np.ndarray, land: np.ndarray,
         boundary_type: np.ndarray | None = None,
         boundary_intensity: np.ndarray | None = None,
-        igneous_intensity: np.ndarray | None = None) -> Dict[str, Any]:
-    """Derive ridge evidence, topology, and named-system geometry."""
+        igneous_intensity: np.ndarray | None = None,
+        held: Mapping[str, Any] | None = None) -> Dict[str, Any]:
+    """Derive ridge evidence, topology, and named-system geometry.
+
+    The evidence is each measure scaled between percentiles of it over the
+    whole world's land, and the cut is a percentile of the evidence; all are
+    recorded in the report's ``scales``. ``held`` (a local rebuild,
+    world/local_rebuild.py) gives the saved ``scales`` and ``skeleton_id``:
+    the ground away from the edit is read on the saved scales, and a system
+    that is still the same line keeps its saved number.
+    """
+    scales: Dict[str, Any] = {}
+    held_scales = (held or {}).get("scales")
     elevation = np.asarray(elevation, dtype=float)
     land = np.asarray(land, dtype=bool)
     boundary_type = (np.zeros(elevation.shape, dtype=np.int8)
@@ -221,24 +244,32 @@ def build_ridge_skeleton(
         boundary_near = np.exp(-((distance / 420.0) ** 2))
     else:
         boundary_near = np.zeros(elevation.shape)
+    scale = dict(scales=scales, held=held_scales)
     boundary_signal = boundary_near * (
-        0.55 + 0.45 * _normalise(boundary_intensity, geological | land))
+        0.55 + 0.45 * _normalise(boundary_intensity, geological | land,
+                                 name="boundary_intensity", **scale))
 
     evidence = land * np.clip(
-        0.34 * _normalise(crest, land)
-        + 0.28 * _normalise(relief, land)
-        + 0.20 * _normalise(surface, land, 45.0, 95.0)
+        0.34 * _normalise(crest, land, name="crest", **scale)
+        + 0.28 * _normalise(relief, land, name="relief", **scale)
+        + 0.20 * _normalise(surface, land, 45.0, 95.0, name="surface", **scale)
         + 0.18 * boundary_signal,
         0.0, 1.0)
     if igneous is not None:
-        evidence = np.clip(evidence + 0.10 * land * _normalise(igneous, land),
+        evidence = np.clip(evidence + 0.10 * land * _normalise(igneous, land, name="igneous",
+                                                               **scale),
                            0.0, 1.0)
 
-    land_values = evidence[land]
-    threshold = max(0.38, float(np.percentile(land_values, 68.0))
-                    if land_values.size else 1.0)
-    height_floor = max(450.0, float(np.percentile(surface[land], 48.0))
-                       if land.any() else 450.0)
+    if held_scales is not None and {"threshold", "height_floor_m"} <= set(held_scales):
+        threshold = float(held_scales["threshold"])
+        height_floor = float(held_scales["height_floor_m"])
+    else:
+        land_values = evidence[land]
+        threshold = max(0.38, float(np.percentile(land_values, 68.0))
+                        if land_values.size else 1.0)
+        height_floor = max(450.0, float(np.percentile(surface[land], 48.0))
+                           if land.any() else 450.0)
+    scales.update(threshold=threshold, height_floor_m=height_floor)
     candidate = land & (evidence >= threshold) & (
         (surface >= height_floor) | (boundary_signal >= 0.62))
     labels, components = label_components(
@@ -290,6 +321,16 @@ def build_ridge_skeleton(
     order = sorted(range(len(systems)),
                    key=lambda index: (-systems[index]["length_km"],
                                       -systems[index]["area_km2"]))
+    saved_id = (held or {}).get("skeleton_id")
+    if saved_id is not None and np.shape(saved_id) == elevation.shape and order:
+        # Numbered by length over the world: a system that is still the same
+        # line keeps its saved number (world/name_continuity.overlap_slots).
+        from .name_continuity import overlap_slots
+        now = np.full(elevation.shape, -1, dtype=np.int64)
+        for position, index in enumerate(order):
+            now[runtime_systems[index]["skeleton_mask"]] = position
+        slots, _pairs = overlap_slots(now, np.asarray(saved_id, dtype=np.int64) - 1, len(order))
+        order = [order[slot - 1] for slot in slots]
     skeleton_id = np.zeros(elevation.shape, dtype=np.int16)
     ordered, ordered_runtime = [], []
     for rank, index in enumerate(order, 1):
@@ -304,6 +345,9 @@ def build_ridge_skeleton(
         "method": "terrain evidence plus topology-preserving thinning",
         "evidence_threshold": round(threshold, 6),
         "height_floor_m": round(height_floor, 2),
+        # The cut points the evidence was scaled and cut on, unrounded, so a
+        # local rebuild reads the ground away from its edit the same way.
+        "scales": scales,
         "system_count": len(ordered),
         "systems": ordered,
         "checks": {

@@ -128,7 +128,8 @@ def check_saved_economy(world_dir):
                                                 for price in (row.get("prices") or {}).values())
         expected = copy.deepcopy(markets)
         _craft_markets(expected, radius)
-        reckon(expected, radius)
+        # Ordered by the counts the text was written with (markets.held_counts).
+        reckon(expected, radius, (lore.get("market_counts") or {}).get("markets"))
         for actual, fresh in zip(markets, expected):
             for field in ("supply", "prices", "sells", "staples", "buys"):
                 if actual.get(field) != fresh.get(field):

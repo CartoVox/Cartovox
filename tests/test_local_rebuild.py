@@ -372,3 +372,103 @@ def test_lore_of_realms_away_from_the_edit_reads_as_it_did(worlds):
         assert words(local[index]) == words(saved[index]), saved[index]["name"]
         assert abs(local[index]["territory_share_pct"]
                    - saved[index]["territory_share_pct"]) <= 0.1 + 1e-9
+
+
+def _near(worlds, length_km):
+    """The footprint grown by a reading's reach on the ground, in cells."""
+    from world.edit_influence import _dilate
+    footprint = worlds.influence.masks["ground"]
+    cell_km = np.pi * 6371.0 / footprint.shape[0]
+    return _dilate(footprint, max(1, int(round(length_km / cell_km))))
+
+
+def test_natural_regions_away_from_the_edit_keep_their_ground_numbers_and_names(worlds):
+    saved, local = (_fields(world, "physiographic_region")["physiographic_region"]
+                    for world in (worlds.built, worlds.local))
+    # Relief, which the regions are classed by, reads 120 km round each cell.
+    near = _near(worlds, 2 * 120.0)
+    away = sorted(set(np.unique(saved).tolist()) - set(np.unique(saved[near]).tolist()) - {-1})
+    assert away
+    assert np.array_equal(np.isin(saved, away), np.isin(local, away))
+    assert np.array_equal(saved[np.isin(saved, away)], local[np.isin(saved, away)])
+    regions = {name: {row["id"]: row for row in json.loads(
+        (world / "physiography.json").read_text())["regions"]}
+        for name, world in (("saved", worlds.built), ("local", worlds.local))}
+    for index in away:
+        ident = f"phys_{index:04d}"
+        before, after = regions["saved"][ident], regions["local"][ident]
+        # Every measure of the region, and its name; only a neighbour divided
+        # again beside it can change its list of neighbours.
+        assert ({key: value for key, value in before.items() if key != "neighbours"}
+                == {key: value for key, value in after.items() if key != "neighbours"}), ident
+    record = json.loads((worlds.local / "world_summary.json").read_text())["physiography"]
+    assert record["local_rebuild"]["regions_kept"] > 0
+    assert record["local_rebuild"]["regions_divided_again"] > 0
+    assert "natural regions divided again around the edit" in worlds.local_log
+
+
+def test_ridges_crop_cradles_and_aquifers_away_from_the_edit_keep_their_numbers(worlds):
+    names = ("ridge_evidence", "ridge_skeleton_id", "aquifer_id")
+    saved, local = _fields(worlds.built, *names), _fields(worlds.local, *names)
+    # Ridge evidence is scaled on the saved world's percentiles: away from
+    # the crest smoothing (2 x 180 km) and the relief window it is the saved.
+    near = _near(worlds, 2 * 180.0 + 120.0)
+    assert np.array_equal(saved["ridge_evidence"][~near], local["ridge_evidence"][~near])
+    ridges = saved["ridge_skeleton_id"]
+    away = set(np.unique(ridges).tolist()) - set(np.unique(ridges[near]).tolist()) - {0}
+    for number in away:
+        assert np.array_equal(ridges == number, local["ridge_skeleton_id"] == number), number
+    # Aquifer bodies: the same ground under the same number outside the footprint.
+    outside = ~worlds.influence.masks["ground"]
+    assert np.array_equal(saved["aquifer_id"][outside], local["aquifer_id"][outside])
+    # The first farmers' centres away from the edit keep their cells and numbers.
+    region = _region(worlds)
+    centres = {name: json.loads((world / "domestication.json").read_text())["centres"]
+               for name, world in (("saved", worlds.built), ("local", worlds.local))}
+    kept = [row for row in centres["saved"] if not region[row["row"], row["column"]]]
+    assert kept
+    after = {row["id"]: row for row in centres["local"]}
+    keys = ("row", "column", "package_strength", "habitat_mosaic")
+    for row in kept:
+        assert {key: after[row["id"]][key] for key in keys} == {key: row[key] for key in keys}
+
+
+def test_the_world_counts_of_makers_and_markets_hold_the_saved_text(worlds):
+    from world.markets import held_counts
+    fresh = {"rum": 41, "pearls": 3, "salt": 110, "silk": 10, "tea": 4, "jade": 1}
+    saved = {"rum": 40, "pearls": 1, "salt": 131, "silk": 7, "tea": 2, "amber": 3}
+    # Within a tenth of the saved count, or two places, the text reads the
+    # saved count; past it, the world's. A good the saved text never counted
+    # is counted afresh, and none is held without a saved count.
+    assert held_counts(fresh, saved) == {"rum": 40, "pearls": 1, "salt": 110, "silk": 10,
+                                         "tea": 2, "jade": 1}
+    assert held_counts(fresh, None) == fresh
+    # The rebuilt world keeps the counts it was written with, and the
+    # economic check reads its markets by them.
+    lore = json.loads((worlds.local / "world_lore.json").read_text())
+    assert set(lore["market_counts"]) == {"makers", "markets"}
+    from world.economic_validation import check_saved_economy
+    assert check_saved_economy(worlds.local).status == "pass"
+
+
+def test_a_crop_cradle_lost_near_the_edit_is_replaced_in_its_own_number():
+    from world.domestication import _held_centres
+    grid = SimpleNamespace(radius_km=6371.0, h=90, w=180)
+    score = np.zeros((90, 180))
+    land = np.ones((90, 180), dtype=bool)
+    for row, column, value in ((10, 10, 0.9), (40, 60, 0.8), (70, 150, 0.7), (45, 100, 0.95)):
+        score[row, column] = value
+    region = np.zeros((90, 180), dtype=bool)
+    region[35:46, 55:66] = True
+    # The saved second centre stood in the region; the edit made it poorer
+    # than a cell far away (45, 100), which a greedy choice over the world
+    # would now rank first. The others keep their cells and numbers, and the
+    # region's best cell takes the lost one's number.
+    score[40, 60] = 0.0
+    score[42, 62] = 0.5
+    held = {"centres": [(10, 10), (40, 60), (70, 150)], "region": region}
+    assert _held_centres(grid, score, land, held) == [(10, 10), (42, 62), (70, 150)]
+    # With nothing left in the region, the best cell anywhere, apart from
+    # the standing centres, takes the number.
+    score[42, 62] = 0.0
+    assert _held_centres(grid, score, land, held) == [(10, 10), (45, 100), (70, 150)]

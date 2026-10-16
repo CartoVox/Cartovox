@@ -227,6 +227,40 @@ def _previous_region_map(world_dir: str) -> Optional[Any]:
         return None
 
 
+def overlap_slots(now: Any, before: Any, count: int) -> Tuple[List[int], Dict[int, int]]:
+    """Which of ``count`` labelled areas keeps a previous number.
+
+    ``now`` labels the areas 0..count-1 and ``before`` the previous ones
+    (negative: none). An area is the same as a previous one when more than
+    :data:`REGION_OVERLAP` of the smaller of the two lies on the same cells;
+    the largest shared ground is paired first. Returns :func:`_slots`'s order
+    (1-based positions, one per number) and the pairing (position -> previous
+    number, both 1-based).
+    """
+    import numpy as np
+    old = np.asarray(before, dtype=np.int64)
+    new = np.asarray(now, dtype=np.int64)
+    wanted: Dict[int, int] = {}
+    if count <= 0 or not (old >= 0).any():
+        return _slots(count, wanted), wanted
+    old_count = int(old.max()) + 1
+    both = (old >= 0) & (new >= 0) & (new < count)
+    codes, overlap = np.unique(old[both] * count + new[both], return_counts=True)
+    old_size = np.bincount(old[old >= 0], minlength=old_count)
+    new_size = np.bincount(new[(new >= 0) & (new < count)], minlength=count)
+    # Largest shared ground first; ties in a fixed order.
+    ranked = sorted(zip((-overlap).tolist(), (codes // count).tolist(), (codes % count).tolist()))
+    taken_old = set()
+    for negative, previous, after in ranked:
+        if after + 1 in wanted or previous in taken_old:
+            continue
+        if -negative <= REGION_OVERLAP * min(int(old_size[previous]), int(new_size[after])):
+            continue
+        wanted[after + 1] = previous + 1
+        taken_old.add(previous)
+    return _slots(count, wanted), wanted
+
+
 def keep_regions(world_dir: str, physiography: Dict[str, Any]) -> Dict[str, Any]:
     """Give each natural region that is still the same ground its old number.
 
@@ -251,27 +285,11 @@ def keep_regions(world_dir: str, physiography: Dict[str, Any]) -> Dict[str, Any]
             or np.shape(previous) != np.shape(now):
         return empty
     old = np.asarray(previous, dtype=np.int64)
-    new = np.asarray(now, dtype=np.int64)
     count = len(regions)
     if not (old >= 0).any():
         return empty
     old_count = int(old.max()) + 1
-    both = (old >= 0) & (new >= 0) & (new < count)
-    codes, overlap = np.unique(old[both] * count + new[both], return_counts=True)
-    old_size = np.bincount(old[old >= 0], minlength=old_count)
-    new_size = np.bincount(new[(new >= 0) & (new < count)], minlength=count)
-    # Largest shared ground first; ties in a fixed order.
-    ranked = sorted(zip((-overlap).tolist(), (codes // count).tolist(), (codes % count).tolist()))
-    wanted: Dict[int, int] = {}
-    taken_old = set()
-    for negative, before, after in ranked:
-        if after + 1 in wanted or before in taken_old:
-            continue
-        if -negative <= REGION_OVERLAP * min(int(old_size[before]), int(new_size[after])):
-            continue
-        wanted[after + 1] = before + 1
-        taken_old.add(before)
-    slots = _slots(count, wanted)
+    slots, wanted = overlap_slots(now, old, count)
     pairs = {f"phys_{slot - 1:04d}": f"phys_{wanted[index] - 1:04d}"
              for slot, index in enumerate(slots, 1) if index in wanted}
     result = {"pairs": pairs, "kept": sum(1 for new_id, old_id in pairs.items() if new_id == old_id),

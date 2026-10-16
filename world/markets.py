@@ -1324,6 +1324,12 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
     for made, _why in made_by.values():
         for good in made:
             makers[good] = makers.get(good, 0) + 1
+    # Read as the saved text was written (``held_counts``), and kept with
+    # the lore for the next rebuild.
+    counts = _market_counts(lore)
+    makers = counts["makers"] = dict(sorted(held_counts(makers, counts.get("makers")).items()))
+    if isinstance(lore, dict):
+        lore["market_counts"] = counts
     # What the sea gives is landed on the coast: an inland market collects
     # none of it (17 inland seats of the compact test world listed pearls,
     # coral or murex their ports brought), and a coastal town trading there
@@ -1488,11 +1494,13 @@ def _price_word(distance: Optional[float]) -> str:
     return word
 
 
-def reckon(rows: List[Dict[str, Any]], radius_km: float = 6100.0) -> None:
+def reckon(rows: List[Dict[str, Any]], radius_km: float = 6100.0,
+           held: Optional[Mapping[str, Any]] = None) -> Dict[str, int]:
     """Every market's prices, and what it sells and buys, from all markets' goods.
 
     ``sells`` is what sets the market apart, its common goods are ``staples``
-    (``_distinctive``).
+    (``_distinctive``), by how many markets hold each good as
+    :func:`held_counts` reads it against ``held``; returns those counts.
 
     A good costs the cheapest way from this market's seat to where it is made,
     within ``REACH_KM``: through its own towns (``_local_ways``), or straight
@@ -1517,7 +1525,7 @@ def reckon(rows: List[Dict[str, Any]], radius_km: float = 6100.0) -> None:
             for good in catch or []:
                 carried.setdefault((other, good), []).append(key)
     goods = sorted({good for ways in local for good in ways} | {good for _other, good in carried})
-    held, common = _common(rows)
+    held, common = _common(rows, held)
     sellers = {good: [other for other, row in enumerate(rows)
                       if (row.get("supply") or {}).get(good) or (other, good) in carried]
                for good in goods}
@@ -1599,6 +1607,7 @@ def reckon(rows: List[Dict[str, Any]], radius_km: float = 6100.0) -> None:
         row["generated_famous_for"] = (best["name"] if best else label(valued[0]) if valued else "")
         famous = best.get("good") if best and best.get("good") in supply else valued[0] if valued else None
         row["sells"], row["staples"] = _distinctive(supply, held, common, famous)
+    return held
 
 
 #: A good at least this share of the world's markets hold (and at least three)
@@ -1606,15 +1615,55 @@ def reckon(rows: List[Dict[str, Any]], radius_km: float = 6100.0) -> None:
 #: staple, and what the market has that few others do is listed instead.
 COMMON_SHARE = 0.5
 
+#: How far the world's count of a good's makers or markets may move from the
+#: count the text was written with before the text follows it: a tenth of
+#: it, and at least two places (``held_counts``). Two, because a local
+#: rebuild places a few towns again: on world 991 a 1,500 m ridge took rice
+#: wine from 12 towns to 10 and rescored every rice-wine town of the world.
+COUNT_HOLD_SHARE = 0.1
+COUNT_HOLD_PLACES = 2
 
-def _common(rows: List[Mapping[str, Any]]) -> Tuple[Dict[str, int], frozenset]:
-    """How many markets hold each good, and the goods most of them hold."""
-    held: Dict[str, int] = {}
+
+def _market_counts(lore: Mapping[str, Any]) -> Dict[str, Any]:
+    """The counts of makers and markets the lore's text was written with."""
+    counts = lore.get("market_counts") if isinstance(lore, Mapping) else None
+    return dict(counts) if isinstance(counts, Mapping) else {}
+
+
+def held_counts(fresh: Mapping[str, int], held: Optional[Mapping[str, Any]]) -> Dict[str, int]:
+    """The world's counts of each good's makers or markets, as the text reads them.
+
+    A good's rarity is the world's: how many towns make it, how many markets
+    hold it, and nothing nearer says how rare it is. But read exactly, one
+    town placed again near an edit moved a count by one and reordered the
+    specialties and goods of markets on the far side of the planet. ``held``
+    is the count the saved text was written with (``lore["market_counts"]``):
+    it stands while the world's count stays within :data:`COUNT_HOLD_SHARE`
+    of it, or :data:`COUNT_HOLD_PLACES`; past that the text follows the
+    world. A full rebuild counts afresh.
+    """
+    if not isinstance(held, Mapping):
+        return dict(fresh)
+    out: Dict[str, int] = {}
+    for good, count in fresh.items():
+        saved = held.get(good)
+        keep = (isinstance(saved, int) and not isinstance(saved, bool) and saved > 0
+                and abs(count - saved) <= max(COUNT_HOLD_PLACES, COUNT_HOLD_SHARE * saved))
+        out[good] = saved if keep else count
+    return out
+
+
+def _common(rows: List[Mapping[str, Any]], held: Optional[Mapping[str, Any]] = None
+            ) -> Tuple[Dict[str, int], frozenset]:
+    """How many markets hold each good (as :func:`held_counts` reads them),
+    and the goods most of them hold."""
+    fresh: Dict[str, int] = {}
     for row in rows:
         for good in row.get("supply") or {}:
-            held[good] = held.get(good, 0) + 1
+            fresh[good] = fresh.get(good, 0) + 1
+    counts = held_counts(fresh, held)
     floor = max(3.0, COMMON_SHARE * len(rows))
-    return held, frozenset(good for good, count in held.items() if count >= floor)
+    return counts, frozenset(good for good, count in counts.items() if count >= floor)
 
 
 def _distinctive(supply: Mapping[str, int], held: Mapping[str, int], common: Iterable[str],
@@ -1829,7 +1878,9 @@ def apply(lore: Dict[str, Any], overrides: Any, names: Optional[Mapping[str, Any
                                "supply": "mixed" if row["added"] or row["removed"] else "modelled",
                                "specialties": "generated_suggestion", "prices": "modelled"}
         row["_famous"] = edit.get("famous_for") or ""
-    reckon(rows, radius_km)
+    # The counts the text was written with go with the lore (``held_counts``).
+    counts = lore["market_counts"] = _market_counts(lore)
+    counts["markets"] = dict(sorted(reckon(rows, radius_km, counts.get("markets")).items()))
     for row in rows:
         row["famous_for"] = row.pop("_famous") or row.get("generated_famous_for") or ""
     present_prices(rows, cleaned.get("currency"))

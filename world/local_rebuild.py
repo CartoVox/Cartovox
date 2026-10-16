@@ -19,7 +19,10 @@ a small part of the land, :func:`rebuild_ground` starts from the saved ground
 4. **Ground.** Ridges, biomes, soils, resources, dunes, wild life, crops,
    natural regions and aquifers are read off again over the whole world by the
    same code as a full rebuild (``override._finish_ground``); they are cheap,
-   and outside the footprint they read the same inputs.
+   and outside the footprint they read the same inputs. What is found by
+   percentiles or ranks of the whole world is held (:func:`held_ground`):
+   natural regions away from the edit keep their cells, and ridge systems,
+   crop cradles and aquifers their numbers.
 
 The peoples are placed against the saved world's (world/local_peoples.py):
 towns, roads and realms outside the area stay where they stand. Names, lore,
@@ -60,6 +63,51 @@ def saved_ground(ctx: SimpleNamespace, stored: Mapping[str, Any]) -> SimpleNames
     if terrain is None:
         raise LocalUnavailable(f"the saved ground cannot be read back: {reason}")
     return terrain
+
+
+def held_ground(world_dir: str, published: Mapping[str, Any],
+                footprint: np.ndarray) -> Dict[str, Any]:
+    """What the ground's readings hold from the saved world, outside the edit.
+
+    Natural regions, ridge systems, the first farmers' centres and aquifer
+    bodies are each found over the whole world, by percentiles of it or by
+    rank across it, and numbered by size; read again from scratch, an edit
+    redrew regions and renumbered ridges, crop cradles and aquifers on the
+    far side of the planet. The ground stages
+    (``override._finish_ground``) take these back: the saved natural regions
+    with their cut points, the ridge scales and numbers, the centres with
+    their relief reference, and the aquifers' numbers. A reading the saved
+    world does not have is measured afresh.
+    """
+    from .edit_influence import SETTLEMENT_MARGIN_CELLS, _dilate
+    from .manifest import read_json
+    footprint = np.asarray(footprint, dtype=bool)
+    saved: Dict[str, np.ndarray] = {}
+    try:
+        with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+            for key in ("physiographic_region", "ridge_skeleton_id", "aquifer_id"):
+                if key in data.files and data[key].shape == footprint.shape:
+                    saved[key] = np.asarray(data[key])
+    except (OSError, ValueError):
+        pass
+    held: Dict[str, Any] = {}
+    thresholds = (published.get("physiography") or {}).get("landform_thresholds")
+    if "physiographic_region" in saved and thresholds:
+        held["held_regions"] = {"region_map": saved["physiographic_region"],
+                                "thresholds": thresholds, "footprint": footprint}
+    ridges = {"scales": (published.get("ridge_skeleton") or {}).get("scales"),
+              "skeleton_id": saved.get("ridge_skeleton_id")}
+    if any(value is not None for value in ridges.values()):
+        held["held_ridges"] = ridges
+    crops = read_json(os.path.join(world_dir, "domestication.json"), {}) or {}
+    if isinstance(crops.get("centres"), list):
+        held["held_crops"] = {
+            "centres": [(row["row"], row["column"]) for row in crops["centres"]],
+            "region": _dilate(footprint, SETTLEMENT_MARGIN_CELLS),
+            "relief_reference_m": crops.get("mosaic_relief_reference_m")}
+    if "aquifer_id" in saved:
+        held["held_aquifer_ids"] = saved["aquifer_id"]
+    return held
 
 
 def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> SimpleNamespace:
@@ -165,7 +213,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         "components": {key: {name: value for name, value in row.items() if name != "places"}
                        for key, row in (influence.report.get("components") or {}).items()},
         "water_routed": "whole world, no erosion",
-        "ground_read": "whole world",
+        "ground_read": "whole world; natural regions, ridges, crop cradles and aquifers held",
     })
     terrain = _finish_ground(ctx, SimpleNamespace(
         tec=saved.tec, clim=clim, glacial=saved.glacial, hyd=hyd, elev=elev, land=land,
@@ -177,7 +225,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         coastal_erosion_report=published.get("coastal_erosion"),
         delta_report=published.get("delta_building"),
         aquifer_storage_scale_mm=(published.get("aquifers") or {}).get("storage_scale_mm"),
-        frame_record=saved.frame_record, seam_shift=saved.seam_shift))
+        frame_record=saved.frame_record, seam_shift=saved.seam_shift,
+        **held_ground(ctx.out_dir, published, masks["ground"])))
     record["seconds"] = round(time.perf_counter() - started, 2)
     history = list((published.get("local_rebuild") or {}).get("solves") or [])
     history.append(record)

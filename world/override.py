@@ -1433,7 +1433,8 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
     ridge_analysis = build_ridge_skeleton(
         grid, elev, land, boundary_type=tec.btype,
         boundary_intensity=tec.b_intensity,
-        igneous_intensity=getattr(tec, "igneous_province_intensity", None))
+        igneous_intensity=getattr(tec, "igneous_province_intensity", None),
+        held=getattr(ground, "held_ridges", None))
     tec.ridge_analysis = ridge_analysis
     tec.ridge_skeleton_mask = ridge_analysis["skeleton"]
     write_ridge_skeleton(out_dir, ridge_analysis)
@@ -1541,7 +1542,8 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
         temp_coldest=clim.temp_coldest, precip_mm=clim.precip_annual,
         moisture=aridity, elevation=elev, biome_id=biome_id,
         soil_fertility=getattr(surface, "fertility", None),
-        slope=getattr(hyd, "max_slope", None), biogeography=biogeography)
+        slope=getattr(hyd, "max_slope", None), biogeography=biogeography,
+        held=getattr(ground, "held_crops", None))
 
     step("physiography: the world's natural regions")
     from world.physiography import build_physiography
@@ -1552,7 +1554,13 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
         drainage_km2=getattr(hyd, "drainage_km2", None),
         is_river=getattr(hyd, "is_river", None),
         dune_type=dunes["dune_type_id"], dune_drift=dunes["dune_drift_deg"],
-        dune_height=dunes["dune_height_m"])
+        dune_height=dunes["dune_height_m"],
+        # A local rebuild divides again only the regions its edit reaches.
+        held=getattr(ground, "held_regions", None))
+    if physiography.get("local_rebuild"):
+        step(f"  natural regions divided again around the edit: "
+             f"{physiography['local_rebuild']['regions_divided_again']}; "
+             f"kept as they were: {physiography['local_rebuild']['regions_kept']}")
 
     step("aquifers: water-bearing bodies and their geometry")
     from world.aquifers import build_aquifers
@@ -1569,7 +1577,8 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
         surface_water=(np.asarray(hyd.is_river, dtype=bool)
                        | np.asarray(hyd.lake, dtype=bool)),
         # A local rebuild holds the saved world's storage scale (world/local_rebuild.py).
-        storage_scale_mm=getattr(ground, "aquifer_storage_scale_mm", None))
+        storage_scale_mm=getattr(ground, "aquifer_storage_scale_mm", None),
+        held_ids=getattr(ground, "held_aquifer_ids", None))
 
     # What the rebuild reports about the simulated ground. None of it reads a
     # story pin, a name, the peoples or the written world, so it is measured
@@ -2302,6 +2311,9 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     lore_data["realm_settlements"] = regiment_stations(province_geometry["realms"], stats, named)
     from .markets import generated as generated_markets
     from .transport_facts import transport_records
+    # A local rebuild reads the world's counts of makers and markets as the
+    # saved text was written (world/markets.held_counts).
+    lore_data["market_counts"] = _held_market_counts(ctx)
     lore_data["markets"] = generated_markets(lore_data, stats, province_geometry["realms"], named,
                                              float(cfg.radius_km), transport=transport_records(settle, named, grid=grid))
     lore_data = apply_lore_overrides(lore_data, author_lore, names=named,
@@ -2632,7 +2644,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     if cfg.save_json and cfg.save_npz:
         step("reckoning the markets' goods from the finished world")
         if _reckon_goods(out_dir, lore_data, stats, province_geometry["realms"], named,
-                         author_lore, float(cfg.radius_km)):
+                         author_lore, float(cfg.radius_km), _held_market_counts(ctx)):
             build_codex_vault(out_dir, lore_data, stats)
             build_handbooks(out_dir, lore_data, stats)
             atomic_write_json(f"{o}/world_summary.json", stats)
@@ -3186,18 +3198,34 @@ def _finish_generation(ctx: SimpleNamespace, stats: Dict[str, Any],
 
 def _reckon_goods(out_dir: str, lore_data: Dict[str, Any], stats: Dict[str, Any],
                   realms: Mapping[str, List[str]], named: Mapping[str, Any],
-                  author_lore: Mapping[str, Any], radius_km: float) -> bool:
+                  author_lore: Mapping[str, Any], radius_km: float,
+                  held_counts: Optional[Dict[str, Any]] = None) -> bool:
     """The markets again, read from the saved world (world/goods.py) with the
     author's changes in. Failure stops publication instead of keeping stale
-    summary-word goods beside a newly written numerical archive."""
+    summary-word goods beside a newly written numerical archive.
+
+    ``held_counts`` are the saved counts a local rebuild reads the world's
+    against (:func:`_held_market_counts`), not the summary words' counts."""
     from .markets import apply as apply_markets, generated as generated_markets
-    before = json.dumps(lore_data.get("markets"), sort_keys=True, default=str)
+    keys = ("markets", "market_counts")
+    before = json.dumps({key: lore_data.get(key) for key in keys}, sort_keys=True, default=str)
+    lore_data["market_counts"] = held_counts
     rows = generated_markets(lore_data, stats, realms, named, radius_km,
                              world_dir=out_dir, strict_ground=True)
     lore_data["markets"] = rows
     apply_markets(lore_data, author_lore.get("markets"), named)
     stats["lore"] = lore_data
-    return json.dumps(lore_data["markets"], sort_keys=True, default=str) != before
+    return json.dumps({key: lore_data.get(key) for key in keys}, sort_keys=True, default=str) != before
+
+
+def _held_market_counts(ctx: SimpleNamespace) -> Optional[Dict[str, Any]]:
+    """The counts of makers and markets the saved lore was written with, for
+    a local rebuild that holds the peoples (world/local_peoples.py); None
+    otherwise, and a full rebuild counts afresh."""
+    if getattr(ctx, "held_peoples", None) is None:
+        return None
+    counts = ((ctx.previous_summary or {}).get("lore") or {}).get("market_counts")
+    return json.loads(json.dumps(counts)) if isinstance(counts, Mapping) else None
 
 
 def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None:

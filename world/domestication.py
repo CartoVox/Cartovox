@@ -183,13 +183,19 @@ def crop_envelope(crop: Mapping[str, Any], *, land, temp_annual=None,
     return np.where(land, np.clip(score, 0.0, 1.0), 0.0)
 
 
-def habitat_mosaic(grid, land, elevation=None, biome_id=None) -> np.ndarray:
+def habitat_mosaic(grid, land, elevation=None, biome_id=None, *,
+                   reference: Optional[float] = None,
+                   record: Optional[Dict[str, Any]] = None) -> np.ndarray:
     """How varied a cell's surroundings are, 0 to 1.
 
     Relief variety and vegetation variety within a forager's range. This is
     the term that keeps the model stingy: a uniform plain can grow one grass
     superbly and still never begin anything, because nobody there met a
     second plant worth planting beside it.
+
+    Relief is read against the world's eightieth percentile of it, recorded
+    in ``record`` as ``relief_reference_m``; a local rebuild hands the saved
+    one back as ``reference``.
     """
     land = np.asarray(land, dtype=bool)
     km_per_cell = float(np.pi * grid.radius_km / max(grid.h, 1))
@@ -199,8 +205,11 @@ def habitat_mosaic(grid, land, elevation=None, biome_id=None) -> np.ndarray:
     if elevation is not None:
         from .physiography import local_relief
         relief = local_relief(grid, elevation)
-        reference = (float(np.percentile(relief[land], 80))
-                     if land.any() else 1.0)
+        if reference is None:
+            reference = (float(np.percentile(relief[land], 80))
+                         if land.any() else 1.0)
+        if record is not None:
+            record["relief_reference_m"] = float(reference)
         # Some relief is variety; a cliff is an obstacle. Peaks near the
         # eightieth percentile and falls away above it.
         scaled = relief / max(reference, 1e-6)
@@ -247,6 +256,46 @@ def _greedy_centres(grid, score, land, separation_km, limit):
     return chosen
 
 
+def _held_centres(grid, score, land, held: Mapping[str, Any]):
+    """A local rebuild's centres: the saved ones away from the edit, in their
+    saved places and numbers, and as many again inside the region as stood
+    there.
+
+    The centres are the world's best cells taken greedily, so one cell the
+    edit improved could take a number ahead of every centre after it, and
+    each cell farmed from one of those changed its origin, far from the
+    edit. A new centre takes the number of one the region lost, the best
+    first, kept :data:`CENTRE_SEPARATION_KM` from every standing centre; where
+    the region has no cell left that could be one, the best cell anywhere,
+    as the greedy choice over the world would take it.
+    """
+    km_per_cell = float(np.pi * grid.radius_km / max(grid.h, 1))
+    radius = max(1, int(round(CENTRE_SEPARATION_KM / max(km_per_cell, 1e-6))))
+    region = np.asarray(held["region"], dtype=bool)
+    saved = [(int(row), int(column)) for row, column in held["centres"]]
+    kept = {slot: site for slot, site in enumerate(saved) if not region[site]}
+    anywhere = np.where(land, score, -1.0)
+    inside = np.where(region, anywhere, -1.0)
+
+    def clear(row, column):
+        rows = np.arange(max(0, row - radius), min(grid.h, row + radius + 1))
+        columns = (np.arange(column - radius, column + radius + 1) % grid.w)
+        for working in (inside, anywhere):
+            working[np.ix_(rows, columns)] = -1.0
+
+    for site in kept.values():
+        clear(*site)
+    placed = dict(kept)
+    for slot in [slot for slot in range(len(saved)) if slot not in kept]:
+        for working in (inside, anywhere):
+            index = int(np.argmax(working))
+            if working.reshape(-1)[index] > 0.0:
+                placed[slot] = divmod(index, grid.w)
+                clear(*placed[slot])
+                break
+    return [placed[slot] for slot in sorted(placed)]
+
+
 def _great_circle_km(grid, row: int, column: int) -> np.ndarray:
     """Distance from one cell to every other, in kilometres.
 
@@ -266,12 +315,17 @@ def _great_circle_km(grid, row: int, column: int) -> np.ndarray:
 def build_domestication(grid, land, *, temp_annual=None, temp_coldest=None,
                         precip_mm=None, moisture=None, elevation=None,
                         summer_dryness=None, soil_fertility=None, slope=None,
-                        biome_id=None, biogeography=None) -> Dict[str, Any]:
+                        biome_id=None, biogeography=None,
+                        held: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Wild stands, domestication centres, and the reach of each package.
 
     With ``biogeography`` (world/biogeography.build_realms), a package
     spreads within its cradle's realm and the realms joined to it by land
-    first, and then across seas no wider than ``SEA_CROSSING_KM``."""
+    first, and then across seas no wider than ``SEA_CROSSING_KM``.
+
+    ``held`` (a local rebuild, world/local_rebuild.py): the saved
+    ``centres`` (row, column, in order), the ``region`` around the edit and
+    the saved ``relief_reference_m``; see :func:`_held_centres`."""
     land = np.asarray(land, dtype=bool)
     area = np.asarray(grid.cell_area_km2, dtype=float)
 
@@ -295,7 +349,9 @@ def build_domestication(grid, land, *, temp_annual=None, temp_coldest=None,
     for members in roles.values():
         role_count += stand_stack[members].any(axis=0)
 
-    mosaic = habitat_mosaic(grid, land, elevation, biome_id)
+    scale: Dict[str, Any] = {}
+    mosaic = habitat_mosaic(grid, land, elevation, biome_id, record=scale,
+                            reference=(held or {}).get("relief_reference_m"))
 
     # A cradle needs a package, a mosaic, and stands that are actually good
     # rather than merely present.
@@ -313,8 +369,10 @@ def build_domestication(grid, land, *, temp_annual=None, temp_coldest=None,
     cradle_score = np.where(eligible, package_strength * mosaic, 0.0)
 
     centres = []
-    for order, (row, column) in enumerate(_greedy_centres(
-            grid, cradle_score, eligible, CENTRE_SEPARATION_KM, MAX_CENTRES)):
+    sites = (_held_centres(grid, cradle_score, eligible, held)
+             if held is not None and held.get("centres") is not None
+             else _greedy_centres(grid, cradle_score, eligible, CENTRE_SEPARATION_KM, MAX_CENTRES))
+    for order, (row, column) in enumerate(sites):
         founders = [CROPS[index]["id"] for index in range(len(CROPS))
                     if stand_stack[index, row, column]]
         centres.append({
@@ -371,6 +429,8 @@ def build_domestication(grid, land, *, temp_annual=None, temp_coldest=None,
         },
         "eligible_cradle_land_share": round(
             float(area[eligible].sum() / land_area), 5),
+        # The relief the mosaic was read against, unrounded, for a local rebuild.
+        "mosaic_relief_reference_m": scale.get("relief_reference_m"),
         "stand_count": stand_count.astype(np.int16),
         "wild_stands": stand_stack,
         "farming_potential": np.where(land, package_strength, 0.0),

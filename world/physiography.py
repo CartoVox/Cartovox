@@ -303,7 +303,8 @@ def _neighbour_pairs(labels: np.ndarray):
 
 
 def _merge_small_regions(grid, labels: np.ndarray, areas: Dict[int, float],
-                         minimum_km2: float, target_count: int):
+                         minimum_km2: float, target_count: int,
+                         fixed: frozenset = frozenset()):
     """Merge regions until the map is something an author could refer to.
 
     Two rules, applied together. A region under `minimum_km2` is always
@@ -318,6 +319,10 @@ def _merge_small_regions(grid, labels: np.ndarray, areas: Dict[int, float],
 
     Chained merges resolve through union-find, so a sliver joining a sliver
     joining a continent all end up as the continent.
+
+    ``fixed`` regions (a local rebuild's, held as saved) never merge into
+    anything and do not count against the target; a region beside them
+    joins one only when it touches nothing else.
     """
     labels = labels.copy()
     areas = dict(areas)
@@ -332,7 +337,8 @@ def _merge_small_regions(grid, labels: np.ndarray, areas: Dict[int, float],
             adjacency.setdefault(low, {})[high] = count
             adjacency.setdefault(high, {})[low] = count
 
-        mergeable = [region for region in areas if adjacency.get(region)]
+        mergeable = [region for region in areas
+                     if adjacency.get(region) and region not in fixed]
         undersized = [region for region in mergeable
                       if areas[region] < minimum_km2]
         excess = max(0, len(mergeable) - int(target_count))
@@ -365,6 +371,9 @@ def _merge_small_regions(grid, labels: np.ndarray, areas: Dict[int, float],
                 candidates[root] = candidates.get(root, 0) + border
             if not candidates:
                 continue
+            free = {root: border for root, border in candidates.items()
+                    if root not in fixed}
+            candidates = free or candidates
             # Longest shared border wins; ties go to the larger region so a
             # sliver joins the substantial ground beside it.
             target = max(candidates.items(),
@@ -387,6 +396,34 @@ def _merge_small_regions(grid, labels: np.ndarray, areas: Dict[int, float],
             labels[positive] = lookup[labels[positive]]
 
     return labels, areas, merged
+
+
+def _held_labels(grid, held: Mapping[str, Any], land: np.ndarray,
+                 area: np.ndarray, reach: int):
+    """The saved regions a local rebuild keeps, and the ground it divides again.
+
+    A saved region is divided again when any of its cells lies within the
+    relief window (``reach`` cells, the square :func:`local_relief` reads) of
+    the edit's footprint: outside that, every input of the classification is
+    the saved world's. The rest keep their saved labels and are ``fixed``.
+    The ground divided again is merged down to as many regions as it held
+    (those with a land neighbour; an island is never merged), so the count
+    the world was divided to stands.
+    """
+    saved = np.asarray(held["region_map"], dtype=np.int64)
+    footprint = np.asarray(held["footprint"], dtype=float)
+    near = _sweep(footprint, reach, 0, "edge", np.maximum)
+    near = _sweep(near, reach, 1, "wrap", np.maximum) > 0.0
+    touched = np.unique(saved[near & land & (saved >= 0)])
+    redivide = land & (np.isin(saved, touched) | (saved < 0))
+    labels = np.where(land & ~redivide, saved, -1).astype(np.int32)
+    kept = labels.reshape(-1) >= 0
+    sizes = np.bincount(labels.reshape(-1)[kept], weights=area.reshape(-1)[kept])
+    areas = {int(region): float(size) for region, size in enumerate(sizes) if size > 0.0}
+    neighboured = {region for pair in _neighbour_pairs(np.where(land, saved, -1))
+                   for region in pair}
+    target = sum(1 for region in touched.tolist() if region in neighboured)
+    return labels, areas, frozenset(areas), redivide, target, int(touched.size)
 
 
 def _dominant(values: np.ndarray) -> Optional[int]:
@@ -429,9 +466,16 @@ def build_physiography(grid, elevation, land, *, moisture=None,
                        drainage_km2=None, is_river=None,
                        dune_type=None, dune_drift=None, dune_height=None,
                        minimum_km2: float = None,
-                       target_count: int = TARGET_REGION_COUNT
+                       target_count: int = TARGET_REGION_COUNT,
+                       held: Optional[Mapping[str, Any]] = None
                        ) -> Dict[str, Any]:
-    """Segment the land into natural regions and describe each one."""
+    """Segment the land into natural regions and describe each one.
+
+    ``held`` (a local rebuild, world/local_rebuild.py) is the saved world's
+    ``region_map`` and ``thresholds`` and the edit's ``footprint``: only the
+    saved regions the footprint reaches are divided again (:func:`_held_labels`);
+    every other region keeps its cells.
+    """
     elevation = np.asarray(elevation, dtype=float)
     land = np.asarray(land, dtype=bool)
     area = np.asarray(grid.cell_area_km2, dtype=float)
@@ -441,7 +485,11 @@ def build_physiography(grid, elevation, land, *, moisture=None,
 
     relief = local_relief(grid, elevation)
     coast_km, _seed = jump_flood_distance(grid, ~land)
-    thresholds = landform_thresholds(elevation, land, relief)
+    # The cut points are percentiles of the whole world's relief and heights:
+    # a local rebuild reads them as the saved world measured them, so the
+    # ground away from the edit is classed as it was.
+    thresholds = (dict(held["thresholds"]) if held is not None
+                  else landform_thresholds(elevation, land, relief))
     landform = classify_landform(grid, elevation, land, relief, coast_km,
                                  thresholds)
     character = classify_character(land, moisture, temperature)
@@ -464,6 +512,13 @@ def build_physiography(grid, elevation, land, *, moisture=None,
     labels = np.full(land.shape, -1, dtype=np.int32)
     areas: Dict[int, float] = {}
     next_label = 0
+    fixed: frozenset = frozenset()
+    redivided, merge_target = None, target_count
+    if held is not None:
+        labels, areas, fixed, redivide, merge_target, redivided = _held_labels(
+            grid, held, land, area, _window_radius(grid))
+        next_label = int(labels.max()) + 1 if labels.size else 0
+        classes = np.where(redivide, classes, -1)
     for value in np.unique(classes[classes >= 0]):
         mask = classes == value
         component_map, components = label_components(grid, mask)
@@ -483,7 +538,7 @@ def build_physiography(grid, elevation, land, *, moisture=None,
         labels[mask] = written
 
     labels, areas, merged = _merge_small_regions(
-        grid, labels, areas, minimum_km2, target_count)
+        grid, labels, areas, minimum_km2, merge_target, fixed)
 
     # Which landmass each region sits on, and how big that landmass is.
     #
@@ -642,6 +697,9 @@ def build_physiography(grid, elevation, land, *, moisture=None,
             if value is not None),
         "regions": regions,
         "region_map": published,
+        **({"local_rebuild": {"regions_divided_again": redivided,
+                              "regions_kept": len(fixed)}}
+           if held is not None else {}),
     }
 
 

@@ -163,7 +163,7 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
             "plan": estimate_plan,
             "scope": ("Apply starts at the names: terrain, climate, water, biomes, settlements, routes and borders are kept from the last rebuild, and names, lore and maps are drawn again."
                       if estimate_plan["applied_via"] == "resume" else
-                      f"Apply rebuilds the area around your edit: {local_share_text(local_share)} of the world. Its climate, water and ground are solved again there with the rest of the world held as it is; away from it, settlements, routes, borders, places of power, names and lore stay as they were, and the maps are drawn again."
+                      f"Apply rebuilds the area around your edit: {local_share_text(local_share)} of the world. Its climate, water and ground are solved again there with the rest of the world held as it is; away from it, settlements, routes, borders, places of power, natural regions, names and lore stay as they were, and the maps are drawn again."
                       if estimate_plan["applied_via"] == "local" else
                       "Apply runs the full world rebuild. Rivers, lakes, climate, biomes, settlements, routes, names, lore and maps can change outside and inside preservation boundaries."),
             # Only a full re-simulation reaches the ground: made by another

@@ -202,11 +202,13 @@ def build_aquifers(grid, elevation, land, *, permeability=None,
                    storage_mm=None, bedrock_id=None, bedrock_index=None,
                    recharge_mm=None, recharge_field=None, moisture=None, surface_water=None,
                    minimum_km2: float = MIN_AQUIFER_KM2,
-                   storage_scale_mm: Optional[float] = None) -> Dict[str, Any]:
+                   storage_scale_mm: Optional[float] = None,
+                   held_ids: Optional[np.ndarray] = None) -> Dict[str, Any]:
     """Find aquifer bodies and describe each one.
 
     ``storage_scale_mm`` holds the storage scale (:func:`productivity`); by
-    default it is measured on this world's land.
+    default it is measured on this world's land. ``held_ids`` (a local
+    rebuild) is the saved ``aquifer_id``, whose numbers the same bodies keep.
     """
     elevation = np.asarray(elevation, dtype=float)
     land = np.asarray(land, dtype=bool)
@@ -320,6 +322,19 @@ def build_aquifers(grid, elevation, land, *, permeability=None,
             sorted(components, key=lambda row: -row["area_km2"])):
         if order < len(bodies) and component["area_km2"] >= minimum_km2:
             published[(label_map == component["id"]) & mask] = order
+    if held_ids is not None and np.shape(held_ids) == land.shape and bodies:
+        # Numbered by area over the world: in a local rebuild a body that is
+        # still the same ground keeps its saved number
+        # (world/name_continuity.overlap_slots).
+        from .name_continuity import overlap_slots
+        slots, _pairs = overlap_slots(published, held_ids, len(bodies))
+        lookup = np.full(len(bodies), -1, dtype=np.int32)
+        reordered = []
+        for slot, index in enumerate(slots):
+            lookup[index - 1] = slot
+            reordered.append(dict(bodies[index - 1], id=f"aq_{slot:04d}"))
+        bodies = reordered
+        published = np.where(published >= 0, lookup[np.maximum(published, 0)], -1).astype(np.int32)
 
     fossil = [row for row in bodies if row["renewable"] is False]
     desert = [row for row in bodies if row["supports_arid_settlement"]]
