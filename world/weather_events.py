@@ -49,9 +49,12 @@ CYCLONE_BASE_COUNT = 80.0
 CYCLONE_REFERENCE_POTENTIAL = 0.14
 
 #: Frontal storms a year at the reference frontal potential; several a week
-#: somewhere in each hemisphere's storm track.
+#: somewhere in each hemisphere's storm track. The reference is the
+#: potential measured on Earth-like CartoVox worlds, re-measured when the
+#: westerlies took Earth's strength (0.075 with the old, weaker winds;
+#: docs/scientific-evidence/surface-wind-speeds-2026-10-16).
 FRONTAL_BASE_COUNT = 220.0
-FRONTAL_REFERENCE_POTENTIAL = 0.075
+FRONTAL_REFERENCE_POTENTIAL = 0.13
 
 #: Track physics, in metres a second and days.
 STEERING_SHARE = 0.75

@@ -44,6 +44,47 @@ RHO_SW = 1027.0
 CD = 1.5e-3
 CURRENT_RELAXATION = 0.80  # Damped Jacobi solver constant, independent of the planet.
 
+#: Surface winds (packet docs/scientific-evidence/surface-wind-speeds-2026-10-16).
+#: The zonal pressure bands, hPa at one bar, are Earth's zonal-mean sea-level
+#: pressure: about 1,011 hPa at the equator, 1,017-1,019 under the
+#: subtropical highs, about 1,009 at 60° N and 985 at 65° S (Peixoto & Oort
+#: 1992, Physics of Climate, ch. 7). The Hadley contrast, trough to ridge, is
+#: some 7 hPa and the ridge-to-subpolar-trough drop some 20 (the mean of the
+#: two hemispheres'). The trough's poleward flank is broad, so the polar
+#: easterlies stay weaker than the westerlies.
+EQUATORIAL_TROUGH_HPA = 6.0
+SUBTROPICAL_RIDGE_HPA = 6.5
+SUBPOLAR_TROUGH_HPA = 19.0
+POLAR_HIGH_HPA = 3.0
+SUBPOLAR_TROUGH_EQUATORWARD_DEG = 15.0
+SUBPOLAR_TROUGH_POLEWARD_DEG = 22.0
+#: The subpolar trough deepens with the season's temperature drop from the
+#: subtropical ridge to the trough, as the westerlies follow the meridional
+#: temperature gradient (thermal wind): strongest in winter, as on Earth.
+#: Bounded to half and 1.6 times the year's depth.
+SUBPOLAR_SEASONAL_LIMITS = (0.5, 1.6)
+#: Share of the wind turned straight down the pressure gradient by surface
+#: friction (the rest is geostrophic). At 35-55° that turns the wind 13-16°
+#: across the isobars over the sea and 28-34° over land: Earth's 10-20° over
+#: the ocean and 25-45° over land (Wallace & Hobbs 2006, Atmospheric Science,
+#: ch. 7). Toward the equator, where rotation fades, the share rises, out to
+#: 21°, which keeps the trade-wind belt diverging under the subtropical dry
+#: belt.
+WIND_FRICTION_SEA = 0.14
+WIND_FRICTION_LAND = 0.28
+WIND_FRICTION_TROPICS = 0.63
+TROPICAL_FRICTION_EDGE_DEG = 21.0
+#: The solved wind is the wind 10 m above the sea. Over land the rougher
+#: ground slows the 10 m wind: measured at stations to about half the sea's
+#: (Archer & Jacobson 2005, J. Geophys. Res. 110:D12110: 3.3 m/s on land
+#: against 6.6 at sea), less over open desert and steppe than among trees and
+#: towns, so 0.7 over the land as a whole.
+SURFACE_WIND_LAND = 0.7
+#: The column's moisture rides the lower troposphere, not the 10 m wind: over
+#: the sea the 10 m wind is about 0.7 of the wind above the surface layer, so
+#: the moisture moves 1.4 times as fast as the saved surface wind.
+MOISTURE_CARRIER_GAIN = 1.4
+
 #: Land ice cover by warmest-season temperature, °C: none at the first value,
 #: complete at the second. The ramp starts just above a glacier's equilibrium
 #: line (summer mean near 0 °C; Ohmura, Kasser & Funk 1992, J. Glaciology
@@ -70,7 +111,9 @@ RAINOUT_EFFICIENCY = 2.0
 SUBSIDENCE_REFERENCE_SHARE = 0.25
 
 #: Frontal lift in the storm tracks, per unit of convergence gain, where the
-#: surface westerlies reach ``STORM_TRACK_WESTERLY_MS`` and the air is at
+#: surface westerlies reach ``STORM_TRACK_WESTERLY_MS`` (12 m/s since the
+#: westerlies took Earth's strength; 8 against the old, weaker ones, so the
+#: storm tracks keep the rain they were set to) and the air is at
 #: least ``STORM_TRACK_SATURATION`` of the way to saturation. Set so that, as
 #: on Earth, the storm tracks near 40-55° are the second wettest belt and
 #: wetter than the subtropics on their own side (GPCP; Adler et al. 2018,
@@ -78,7 +121,7 @@ SUBSIDENCE_REFERENCE_SHARE = 0.25
 #: precipitation rises steeply with the column's relative humidity
 #: (Bretherton, Peters & Back 2004, J. Climate 17:1517-1528).
 STORM_TRACK_LIFT = 0.16
-STORM_TRACK_WESTERLY_MS = 8.0
+STORM_TRACK_WESTERLY_MS = 12.0
 STORM_TRACK_SMOOTHING_KM = 900.0
 STORM_TRACK_SATURATION = 0.5
 
@@ -165,6 +208,24 @@ def _area_quantile(field, cell_area_km2, share):
     cumulative = np.cumsum(weights[order])
     index = int(np.searchsorted(cumulative, share * cumulative[-1]))
     return float(values[order][min(index, values.size - 1)])
+
+
+def stress_equivalent_wind(weights, u, v):
+    """The steady wind whose stress is the seasons' mean stress.
+
+    Stress goes with the square of the wind, so the year's stress is the
+    mean of each season's |U| U, not the stress of the year's mean wind:
+    winds that turn or weaken through the year still push the sea in every
+    season they blow. Returned as a wind so the currents and the upwelling
+    read it as they read any wind.
+    """
+    speed = np.hypot(u, v)
+    tau_e = np.tensordot(weights, speed * u, axes=(0, 0))
+    tau_n = np.tensordot(weights, speed * v, axes=(0, 0))
+    magnitude = np.sqrt(np.hypot(tau_e, tau_n))
+    scale = np.divide(1.0, magnitude, out=np.zeros_like(magnitude),
+                      where=magnitude > 0)
+    return tau_e * scale, tau_n * scale
 
 
 def magnus_qsat(t_c):
@@ -443,11 +504,20 @@ class Climate:
         y = lat - itcz_line
 
         he, fe = cfg.hadley_edge_deg, cfg.ferrel_edge_deg
+        # Travelling storms deepen the subpolar trough, and a slowly turning
+        # planet has few: its Hadley cells reach toward the poles (Held & Hou
+        # 1980, J. Atmos. Sci. 37:515-533). Zero below 48 hours, as in
+        # ``_wind_constants``.
+        slow = smoothstep(48.0, 480.0, float(cfg.day_length_hours))
+        subpolar = (SUBPOLAR_TROUGH_HPA * (1.0 - 0.5 * slow)
+                    * self._westerly_season_strength(temp))
         p = (
-            -11.0 * np.exp(-((y / 11.0) ** 2))                       # equatorial trough
-            + 9.0 * np.exp(-(((np.abs(y) - he) / 13.0) ** 2))        # subtropical ridge
-            - 10.0 * np.exp(-(((np.abs(lat) - fe) / 11.0) ** 2))     # subpolar trough
-            + 7.0 * smoothstep(72.0, 90.0, np.abs(lat))              # polar high
+            -EQUATORIAL_TROUGH_HPA * np.exp(-((y / 11.0) ** 2))
+            + SUBTROPICAL_RIDGE_HPA * np.exp(-(((np.abs(y) - he) / 13.0) ** 2))
+            - subpolar * np.exp(-(((np.abs(lat) - fe) / np.where(
+                np.abs(lat) < fe, SUBPOLAR_TROUGH_EQUATORWARD_DEG,
+                SUBPOLAR_TROUGH_POLEWARD_DEG)) ** 2))
+            + POLAR_HIGH_HPA * smoothstep(72.0, 90.0, np.abs(lat))
         )
 
         # Thermal anomaly: warm surface -> low pressure. Strongest over land.
@@ -480,12 +550,41 @@ class Climate:
 
         return g.smooth(p, passes=6, weight=0.5)
 
+    def _westerly_season_strength(self, temp):
+        """Each hemisphere's subpolar trough depth this season, as a share of
+        the year's: the temperature drop from the subtropical ridge to the
+        subpolar trough this season over the drop in the annual mean."""
+        g, cfg = self.g, self.cfg
+        lat = g.lat2d_deg
+        sea_level = temp + self.elev_km * cfg.lapse_rate_c_per_km
+        area = np.broadcast_to(g.cell_area_km2, lat.shape)
+        he, fe = cfg.hadley_edge_deg, cfg.ferrel_edge_deg
+
+        def drop(field, sign):
+            ridge = (sign * lat >= he - 5.0) & (sign * lat <= he + 5.0)
+            trough = (sign * lat >= fe - 5.0) & (sign * lat <= fe + 5.0)
+            if not ridge.any() or not trough.any():
+                return None
+            return (np.average(field[ridge], weights=area[ridge])
+                    - np.average(field[trough], weights=area[trough]))
+
+        lo, hi = SUBPOLAR_SEASONAL_LIMITS
+        strength = np.ones(lat.shape)
+        for sign in (1.0, -1.0):
+            now, year = drop(sea_level, sign), drop(self._annual_mean_raw, sign)
+            if now is None or year is None or year <= 1e-6:
+                continue
+            ratio = np.clip(max(now, 0.0) / year, lo, hi)
+            strength = np.where(sign * lat > 0.0, ratio, strength)
+        return strength
+
     def _thermal_pressure_weight(self):
         return np.where(self.land, 1.0, 0.28) * smoothstep(
             78.0, 45.0, np.abs(self.g.lat2d_deg))
 
     def winds(self, pressure, *, _constants=None):
-        """Balance of pressure gradient, Coriolis and surface friction."""
+        """Balance of pressure gradient, Coriolis and surface friction: the
+        wind 10 m above the sea. ``surface_wind`` slows it over land."""
         g = self.g
         # Pressure in Pa per km -> per m
         dpe, dpn = g.gradient(pressure * 100.0)
@@ -523,6 +622,15 @@ class Climate:
         v = g.smooth(v, passes=3, weight=0.5)
         return u, v
 
+    def surface_wind(self, u, v, *, _ratio=None):
+        """The 10 m wind over the ground: ``winds`` solves it over the sea,
+        and rough land slows it (``SURFACE_WIND_LAND``)."""
+        ratio = _ratio if _ratio is not None else self._surface_wind_ratio()
+        return u * ratio, v * ratio
+
+    def _surface_wind_ratio(self):
+        return np.where(self.land, SURFACE_WIND_LAND, 1.0)
+
     def _wind_constants(self):
         """Rotation and terrain terms shared by samples within one run."""
         lat = self.g.lat2d_deg
@@ -537,8 +645,9 @@ class Climate:
 
         # Friction is stronger over rough land, and the tropics are nearly
         # frictional/down-gradient because f vanishes there.
-        k = np.where(self.land, 0.36, 0.22)
-        k = np.clip(k + smoothstep(18.0, 4.0, np.abs(lat)) * 0.55, 0.0, 0.95)
+        k = np.where(self.land, WIND_FRICTION_LAND, WIND_FRICTION_SEA)
+        k = np.clip(k + smoothstep(TROPICAL_FRICTION_EDGE_DEG, 4.0, np.abs(lat))
+                    * WIND_FRICTION_TROPICS, 0.0, 0.95)
 
         # Geostrophic balance assumes rotation dominates the flow. It does not
         # on a slow rotator: the Rossby number grows, the balance stops
@@ -1026,6 +1135,9 @@ class Climate:
         speed: a caller that omits them gets the silence it always got.
         """
         g, cfg = self.g, self.cfg
+        surface_u = u
+        u = u * MOISTURE_CARRIER_GAIN
+        v = v * MOISTURE_CARRIER_GAIN
         q = np.zeros(self.elev.shape)
         precip = np.zeros(self.elev.shape)
         source_q = {
@@ -1101,7 +1213,7 @@ class Climate:
         # westerlies, read with the planet's own spin so a retrograde world's
         # storms run along its easterlies, and sinking air holds it back like
         # every other lift.
-        westerly = g.smooth_km(u * self.spin, STORM_TRACK_SMOOTHING_KM)
+        westerly = g.smooth_km(surface_u * self.spin, STORM_TRACK_SMOOTHING_KM)
         storm = np.clip(westerly / STORM_TRACK_WESTERLY_MS, 0.0, 1.0)
 
         qsat_sea = magnus_qsat(np.clip(sst, -2.0, 34.0))
@@ -1304,6 +1416,7 @@ class Climate:
         land_pull = g.smooth(self.land.astype(float), passes=10, weight=0.6)
         thermal_weight = self._thermal_pressure_weight()
         wind_constants = self._wind_constants()
+        surface_ratio = self._surface_wind_ratio()
         terrain_gradient = self._rain_terrain_gradient()
 
         # Pass 1: temperature and winds without ocean currents, so we can build
@@ -1317,15 +1430,14 @@ class Climate:
             t = self.base_temperature(decl, ph, _damping=damping)
             p = self.pressure_field(t, decl, _land_pull=land_pull,
                                     _thermal_weight=thermal_weight)
-            uu, vv = self.winds(p, _constants=wind_constants)
+            uu, vv = self.surface_wind(
+                *self.winds(p, _constants=wind_constants), _ratio=surface_ratio)
             prelim_u.append(uu)
             prelim_v.append(vv)
             beat(i + 1)
 
-        u_ann = np.tensordot(
-            season_weights, np.stack(prelim_u), axes=(0, 0))
-        v_ann = np.tensordot(
-            season_weights, np.stack(prelim_v), axes=(0, 0))
+        u_ann, v_ann = stress_equivalent_wind(
+            season_weights, np.stack(prelim_u), np.stack(prelim_v))
         self.current_u, self.current_v = self.ocean_currents(u_ann, v_ann)
 
         t_ref = self._annual_mean_raw
@@ -1472,6 +1584,7 @@ class Climate:
                 p = worker.pressure_field(t, decl, _land_pull=land_pull,
                                          _thermal_weight=thermal_weight)
                 uu, vv = worker.winds(p, _constants=wind_constants)
+                su, sv = worker.surface_wind(uu, vv, _ratio=surface_ratio)
                 # Land is 0, not NaN: `precipitation` clips this into
                 # magnus_qsat, and a NaN there would propagate into the
                 # evaporation term for every cell the wind touches.
@@ -1525,8 +1638,8 @@ class Climate:
                             self.orbit, ph)),
                         "temperature": t,
                         "pressure": p,
-                        "wind_u": uu,
-                        "wind_v": vv,
+                        "wind_u": su,
+                        "wind_v": sv,
                     }
             season["transport_execution"] = transport_execution
             season["precip_raw"] = rainfall
