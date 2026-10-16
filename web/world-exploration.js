@@ -390,10 +390,24 @@
         // the line leaves one edge for the other (the seam of a turned
         // sheet, the gap between a butterfly's lobes) instead of crossing
         // the whole map to get there.
+        // A long straight step is walked in short geographic steps first, so
+        // only a real seam or lobe gap makes the line jump and break.
+        const walked = [];
+        for (const point of segment) {
+          const last = walked[walked.length - 1];
+          const lon = Number(point[0]), lat = Number(point[1]);
+          if (last && Number.isFinite(lon) && Number.isFinite(lat)) {
+            let dLon = lon - last[0];
+            if (dLon > 180) dLon -= 360; else if (dLon < -180) dLon += 360;
+            const steps = Math.min(64, Math.ceil(Math.max(Math.abs(dLon), Math.abs(lat - last[1])) / 2));
+            for (let k = 1; k < steps; k += 1) walked.push([last[0] + dLon * k / steps, last[1] + (lat - last[1]) * k / steps]);
+          }
+          walked.push([lon, lat]);
+        }
         let d = '';
         let previous = null;
-        for (const point of segment) {
-          const fraction = mapGeometry.latLonToFraction?.(Number(point[1]), Number(point[0]));
+        for (const point of walked) {
+          const fraction = mapGeometry.latLonToFraction?.(Number(point[1]), ((Number(point[0]) + 540) % 360) - 180);
           if (!fraction || !Number.isFinite(fraction.x) || !Number.isFinite(fraction.y)) { previous = null; continue; }
           const broken = !previous || Math.abs(fraction.x - previous.x) > 0.25 || Math.abs(fraction.y - previous.y) > 0.25;
           d += `${broken ? 'M' : 'L'}${(fraction.x * plate.width).toFixed(2)},${(fraction.y * plate.height).toFixed(2)}`;
