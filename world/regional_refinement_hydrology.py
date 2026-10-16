@@ -348,6 +348,30 @@ def _entry_cell(shape, source, target) -> Tuple[int, int]:
     return int(min(max(ty, 0), height - 1)), int(min(max(tx, 0), width - 1))
 
 
+def world_neighbours(row: int, col: int, height: int, width: int):
+    """A parent cell's eight neighbours as the world routes between them
+    (world/sphere.py, neighbors8): longitude wraps, and past a pole the
+    neighbour is on the same row half way round the world."""
+    half = width // 2
+    for dy, dx in _OFFSETS:
+        r = row + dy
+        if r < 0 or r >= height:
+            yield row, (col + dx - half) % width
+        else:
+            yield r, (col + dx) % width
+
+
+def crosses_pole(index: int, target: int, width: int, height: int) -> bool:
+    """Whether a parent link runs over a pole: both ends on the first (or the
+    last) row, more than one column apart. Such a link leaves the child map at
+    its pole edge, whichever column it comes down on."""
+    row, col = divmod(int(index), width)
+    t_row, t_col = divmod(int(target), width)
+    if row != t_row or row not in (0, height - 1):
+        return False
+    return abs((t_col - col + width // 2) % width - width // 2) > 1
+
+
 def lake_release(fields, row: int, col: int, cell_area_km2: float) -> float:
     """Catchment a parent cell gathers that none of its neighbours sends it, km2.
 
@@ -362,10 +386,9 @@ def lake_release(fields, row: int, col: int, cell_area_km2: float) -> float:
     if fields.get("channel_receiver") is not None:
         receiver = _channel_receivers(fields)
         arriving = 0.0
-        for dy, dx in _OFFSETS:
-            r = row + dy
-            if 0 <= r < height and int(receiver[r, (col + dx) % width]) == index:
-                arriving += float(drainage[r, (col + dx) % width])
+        for r, c in set(world_neighbours(row, col, height, width)):
+            if int(receiver[r, c]) == index:
+                arriving += float(drainage[r, c])
         return max(0.0, float(drainage[row, col]) - arriving - cell_area_km2)
     receiver_a = fields.get("flow_receiver_a")
     if receiver_a is None:
@@ -374,11 +397,7 @@ def lake_release(fields, row: int, col: int, cell_area_km2: float) -> float:
     share_a = fields.get("flow_fraction_a")
     share_b = fields.get("flow_fraction_b")
     arriving = 0.0
-    for dy, dx in _OFFSETS:
-        r = row + dy
-        if not 0 <= r < height:
-            continue
-        c = (col + dx) % width
+    for r, c in set(world_neighbours(row, col, height, width)):
         if int(receiver_a[r, c]) == index:
             arriving += float(drainage[r, c]) * (1.0 if share_a is None else float(share_a[r, c]))
         if share_b is not None and int(receiver_b[r, c]) == index:
@@ -401,6 +420,12 @@ def parent_boundary(fields, window, coarse_land, cell_area) -> Dict[str, Any]:
       every parent cell outside the window that drains into it, injected
       where its channel crosses the rim, and of every lake the world lets
       out at an outlet in the window, injected there.
+
+    A child map whose window reaches a pole has that pole for its edge. The
+    world's water crosses it from the first row to the same row half way
+    round the world, so a link over the pole leaves at the pole edge above
+    the cell it starts from, and comes back in (with its catchment) at the
+    pole edge above the cell it reaches, wherever the two lie.
     """
     height, width = fields["elevation"].shape
     factor = window["factor"]
@@ -415,6 +440,17 @@ def parent_boundary(fields, window, coarse_land, cell_area) -> Dict[str, Any]:
 
     def centre(local_row, local_col):
         return ((local_row + 0.5) * factor, (local_col + 0.5) * factor)
+
+    polar = "source_origin" not in window
+    rows_window = window["row1"] - window["row0"]
+    pole_rows = [row for row, at_edge in ((0, window["row0"] == 0),
+                                          (height - 1, window["row1"] == height))
+                 if polar and at_edge]
+
+    def over_pole(local_row, local_col):
+        """The point on the pole edge above (or below) a cell, in fine cells."""
+        y = 0.0 if local_row == 0 else float(rows_window * factor)
+        return (y, (local_col + 0.5) * factor)
 
     def link_weight(global_row, global_col, local_row):
         if rivers[global_row, global_col]:
@@ -458,6 +494,8 @@ def parent_boundary(fields, window, coarse_land, cell_area) -> Dict[str, Any]:
                 # cell once the fine terrain exists).
                 sinks.append((local_row, local_col))
                 continue
+            if polar and crosses_pole(global_row * width + global_col, target, width, height):
+                continue        # over the pole: below, with the links coming back
             target_row, target_col, inside = _local(target, window, width)
             there = centre(target_row, target_col)
             weight = link_weight(global_row, global_col, local_row)
@@ -490,7 +528,7 @@ def parent_boundary(fields, window, coarse_land, cell_area) -> Dict[str, Any]:
         if not land[global_row, global_col]:
             continue
         target = int(receiver[global_row, global_col])
-        if target < 0:
+        if target < 0 or (polar and crosses_pole(global_row * width + global_col, target, width, height)):
             continue
         target_row, target_col, inside = _local(target, window, width)
         if not inside:
@@ -508,6 +546,34 @@ def parent_boundary(fields, window, coarse_land, cell_area) -> Dict[str, Any]:
         x = int(min(max(there[1], 0), shape[1] - 1))
         inflow_area[y, x] += float(drainage[global_row, global_col])
         inflow_discharge[y, x] += float(discharge[global_row, global_col])
+    # Over the pole: out at the pole edge above the cell a link starts from,
+    # back in at the pole edge above the cell it reaches.
+    for pole_row in pole_rows:
+        for global_col in range(width):
+            if not land[pole_row, global_col]:
+                continue
+            source = pole_row * width + global_col
+            target = int(receiver[pole_row, global_col])
+            if target < 0 or not crosses_pole(source, target, width, height):
+                continue
+            weight = link_weight(pole_row, global_col, pole_row - window["row0"])
+            local_row, local_col, inside = _local(source, window, width)
+            if inside:
+                here = centre(local_row, local_col)
+                edge = over_pole(local_row, local_col)
+                if weight:
+                    segments.append((here, edge, weight))
+                y, x = _entry_cell(shape, (edge[0] - 0.5 if local_row == 0 else edge[0] + 0.5, edge[1]), here)
+                exits[y, x] = True
+            target_row, target_col, inside = _local(target, window, width)
+            if inside:
+                there = centre(target_row, target_col)
+                if weight:
+                    segments.append((over_pole(target_row, target_col), there, weight))
+                y = int(min(max(there[0], 0), shape[0] - 1))
+                x = int(min(max(there[1], 0), shape[1] - 1))
+                inflow_area[y, x] += float(drainage[pole_row, global_col])
+                inflow_discharge[y, x] += float(discharge[pole_row, global_col])
     return {"segments": segments, "exits": exits, "sinks": sinks,
             "inflow_area": inflow_area, "inflow_discharge": inflow_discharge}
 

@@ -240,3 +240,105 @@ def test_a_lake_lets_its_water_out_at_its_outlet(tmp_path):
     assert block.max() >= 0.67 * fields["drainage_km2"][outlet]
     centre = (int((local_row + 0.5) * factor), int((local_col + 0.5) * factor))
     assert result["boundary"]["inflow_area"][centre] == pytest.approx(released, rel=0.02)
+
+
+# ---------------------------------------------------------------------------
+# The pole row: the world's water crosses a pole from the first row to the
+# same row half way round (world/sphere.py, neighbors8).
+# ---------------------------------------------------------------------------
+
+def test_the_worlds_neighbours_cross_the_pole_half_way_round():
+    north = set(hydrology.world_neighbours(0, 5, HEIGHT, WIDTH))
+    assert {(0, 184), (0, 185), (0, 186), (0, 4), (0, 6), (1, 4), (1, 5), (1, 6)} == north
+    south = set(hydrology.world_neighbours(HEIGHT - 1, 359, HEIGHT, WIDTH))
+    assert {(HEIGHT - 1, 178), (HEIGHT - 1, 179), (HEIGHT - 1, 180)} <= south
+    assert set(hydrology.world_neighbours(90, 0, HEIGHT, WIDTH)) == {
+        (89, 359), (89, 0), (89, 1), (90, 359), (90, 1), (91, 359), (91, 0), (91, 1)}
+    assert hydrology.crosses_pole(5, 185, WIDTH, HEIGHT)
+    assert hydrology.crosses_pole((HEIGHT - 1) * WIDTH + 2, (HEIGHT - 1) * WIDTH + 181, WIDTH, HEIGHT)
+    # Along the row, or off it, is not over the pole; the seam is not either.
+    assert not hydrology.crosses_pole(5, 6, WIDTH, HEIGHT)
+    assert not hydrology.crosses_pole(0, 359, WIDTH, HEIGHT)
+    assert not hydrology.crosses_pole(WIDTH + 5, WIDTH + 185, WIDTH, HEIGHT)
+
+
+def _over_the_pole():
+    """A polar cap whose river runs north along 0 E, over the pole, and down
+    180 E: the channel receivers a generated world's routing gives it."""
+    fields = _polar_fields(84.0)
+    land = np.zeros((HEIGHT, WIDTH), bool)
+    land[:12] = True
+    receiver = np.full((HEIGHT, WIDTH), -1, np.int64)
+    rows, cols = np.indices((HEIGHT, WIDTH))
+    receiver[:12] = (rows[:12] - 1) * WIDTH + cols[:12]          # north, up the meridian
+    receiver[0] = (cols[0] + WIDTH // 2) % WIDTH                # over the pole
+    far = (cols < 90) | (cols >= 270)               # the far side, round 180 E
+    receiver[:12][far[:12]] = ((rows[:12] + 1) * WIDTH + cols[:12])[far[:12]]   # south, down the far side
+    receiver[11][far[11]] = -1
+    drainage = np.zeros((HEIGHT, WIDTH))
+    step = math.pi * RADIUS_KM / HEIGHT
+    area = step * 2 * math.pi * RADIUS_KM / WIDTH * np.cos(np.deg2rad(90.0 - (rows + 0.5)))
+    order = sorted(((r, c) for r in range(12) for c in range(WIDTH)),
+                   key=lambda rc: (1, rc[0]) if far[rc] else (0, -rc[0]))   # upstream first
+    for r, c in order:
+        drainage[r, c] += area[r, c]
+        t = int(receiver[r, c])
+        if t >= 0:
+            drainage[divmod(t, WIDTH)] += drainage[r, c]
+    elevation = np.where(land, 600.0 + 40.0 * rows - 30.0 * far, -3000.0)
+    fields.update(elevation=elevation.astype(np.float32), land=land, channel_receiver=receiver.astype(np.int32),
+                  drainage_km2=drainage.astype(np.float32), is_river=land & (drainage > 3 * step * step),
+                  discharge_mean_m3s=(drainage * 0.01).astype(np.float32))
+    return fields
+
+
+def test_water_over_the_pole_leaves_at_the_pole_edge_and_comes_back_where_it_lands():
+    fields = _over_the_pole()
+    width = WIDTH
+    near = geometry._window(_bounds(86.0, 0.5, 300), HEIGHT, WIDTH, 2)
+    assert near["row0"] == 0
+    coarse_land = geometry._take(fields, "land", near, bool)
+    cell = (2 * math.pi * RADIUS_KM / WIDTH) * np.cos(np.deg2rad(90 - (near["rows"] + 0.5))) * math.pi * RADIUS_KM / HEIGHT
+    boundary = hydrology.parent_boundary(fields, near, coarse_land, cell)
+    exits = boundary["exits"]
+    # Every land cell of the first row hands its water over the pole: an exit
+    # on the pole edge above it, and none on the rims beside it.
+    columns = np.flatnonzero(exits[0])
+    assert len(columns) == near["col1"] - near["col0"]
+    assert not exits[1:, 0].any() and not exits[1:, -1].any()
+    # No corridor is laid across the map to the cell half way round the world.
+    for (ay, ax), (by, bx), _weight in boundary["segments"]:
+        assert min(ay, by) >= 0.0 and abs(ax - bx) <= 2.0 * near["factor"]
+    # On the far side, the water comes back in with its whole catchment.
+    far = geometry._window(_bounds(86.0, 180.5, 300), HEIGHT, WIDTH, 2)
+    coarse_land = geometry._take(fields, "land", far, bool)
+    boundary = hydrology.parent_boundary(fields, far, coarse_land, cell)
+    factor = far["factor"]
+    for local_col, global_col in enumerate(far["cols"]):
+        source = (int(global_col) + width // 2) % width
+        block = boundary["inflow_area"][:factor, local_col * factor:(local_col + 1) * factor]
+        assert block.sum() == pytest.approx(float(fields["drainage_km2"][0, source]), rel=1e-6)
+
+
+def test_a_lake_outlet_on_the_pole_row_counts_what_crosses_to_it():
+    fields = _over_the_pole()
+    # A far-side cell of the first row (3 = 178.5 W) gets its water from 2.5 E,
+    # over the pole, and from nowhere else: as a lake outlet it releases only
+    # what that cell does not bring, which is nothing.
+    own = math.pi * RADIUS_KM / HEIGHT * 2 * math.pi * RADIUS_KM / WIDTH * math.cos(math.radians(89.5))
+    assert fields["drainage_km2"][0, 3] > 100.0 * own
+    assert hydrology.lake_release(fields, 0, 3, own) == pytest.approx(0.0, abs=1e-3 * own)
+
+
+def test_the_cells_round_a_pole_hold_their_parents_area():
+    for factor in (2, 4, 8):
+        window = geometry._window(_bounds(88.0, 0.0, 200), HEIGHT, WIDTH, factor)
+        dy_km, dx_km, lat = geometry._grid_geometry(window, RADIUS_KM, HEIGHT)
+        fine = geometry.fine_cell_area_km2(window, dy_km, dx_km, lat)
+        parent = math.pi * RADIUS_KM / HEIGHT * 2 * math.pi * RADIUS_KM / WIDTH * np.cos(
+            np.deg2rad(90.0 - (np.arange(window["row0"], window["row1"]) + 0.5)))
+        blocks = fine.reshape(-1, factor).sum(axis=1) * factor
+        assert np.allclose(blocks, parent, rtol=2e-3)
+        # Away from the pole the area is the slope geometry's own, to the bit.
+        held = dx_km > dy_km * 0.02
+        assert np.array_equal(fine[held], dy_km * dx_km[held])

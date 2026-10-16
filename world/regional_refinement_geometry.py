@@ -185,6 +185,16 @@ def _grid_geometry(window, planet_radius_km: float, height: int):
     return dy_km, np.maximum(dx_km, dy_km * 0.02), lat
 
 
+def fine_cell_area_km2(window, dy_km: float, dx_km: np.ndarray, lat: np.ndarray) -> np.ndarray:
+    """Each fine row's cell area. The east-west step is held above a fiftieth
+    of a cell's height for the slopes (`_grid_geometry`), but the cells round
+    a pole converge: there the area takes the true width, so the polar row
+    gathers no more ground than its parent cells hold. Elsewhere it is
+    ``dy_km * dx_km``, to the bit."""
+    true_dx = dy_km * (window["dlon"] / window["dlat"]) * np.cos(np.deg2rad(lat))
+    return dy_km * np.where(dx_km > dy_km * 0.02, dx_km, true_dx)
+
+
 def ground_spread(dy_km: float, dx_km: np.ndarray) -> np.ndarray:
     """Per fine row, how far apart east-west generated features are drawn.
 

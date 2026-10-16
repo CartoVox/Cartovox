@@ -16,6 +16,7 @@ from world.regional_refinement_geometry import (
     _take,
     _window,
     conserve,
+    fine_cell_area_km2,
     fit_factor,
     ground_spread,
     on_ground,
@@ -74,7 +75,8 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     dy_km, dx_km, fine_lat = _grid_geometry(window, radius_km, height)
     shape = window["shape"]
     steps = _steps_km(shape, dy_km, dx_km)
-    area = np.broadcast_to((dy_km * dx_km).reshape(-1, 1), shape).copy()
+    area = np.broadcast_to(fine_cell_area_km2(window, dy_km, dx_km, fine_lat).reshape(-1, 1),
+                           shape).copy()
     rng = _rng(seed, bounds, factor)
     spread = ground_spread(dy_km, dx_km)
 

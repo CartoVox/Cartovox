@@ -18,7 +18,11 @@ SCHEMA_VERSION = 1
 #: cut at the date line is routed as one path. Elsewhere the same bytes.
 #: Also: a lake the world lets out at its outlet is let out there, so the
 #: river below it keeps its catchment (child maps with a lake outlet).
-ALGORITHM = "cartovox-regional-refinement-v5"
+#: v6 (16 October 2026): a child map reaching a pole has the pole for its
+#: edge. The world's water crossing it leaves there and comes back, with its
+#: catchment, where it lands, and the converging cells round the pole hold
+#: their true areas. Child maps away from the pole row are the same bytes.
+ALGORITHM = "cartovox-regional-refinement-v6"
 
 
 #: Refinement factors an author may choose. Sixteen is the county lens's:

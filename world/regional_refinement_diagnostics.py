@@ -8,7 +8,7 @@ import numpy as np
 
 from . import downscale as ds
 from world.regional_refinement_geometry import _neighbourhood, _take
-from world.regional_refinement_hydrology import _channel_receivers, _local
+from world.regional_refinement_hydrology import _channel_receivers, _local, crosses_pole
 
 
 # ---------------------------------------------------------------------------
@@ -88,7 +88,9 @@ def measure(result: Mapping[str, Any], fields: Mapping[str, np.ndarray]) -> Dict
         cols_w = window["col1"] - window["col0"]
         for (row, col) in zip(*np.nonzero(coarse_rivers)):
             target = int(receiver_global[row, col])
-            if target < 0:
+            # A link over a pole leaves at the pole edge, not across the map.
+            if target < 0 or ("source_origin" not in window and crosses_pole(
+                    int(window["rows"][row]) * width + int(window["cols"][col]), target, width, height)):
                 continue
             t_row, t_col, inside = _local(target, window, width)
             t_row, t_col = int(round(t_row)), int(round(t_col))
