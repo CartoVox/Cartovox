@@ -223,6 +223,11 @@ edited by hand keeps your edits; a rebuild reports what moved.
   promise and the finished world agree to within about a point. A climate
   written into a drawn region now fades in over the same 100 km at its rim
   on the card and in every build.
+- The finish of a world built without an atlas now names the tier it was
+  built at (Sketch, Quick or Full) instead of always saying "Quick world
+  ready".
+- The example world's progress window now says "Quick simulation · Draft
+  atlas", the finish it really uses, instead of "Publication atlas".
 ## Imported and drawn worlds
 
 - **Use your drawing as a guide.** After you draw a map, a third choice sits
@@ -535,6 +540,12 @@ edited by hand keeps your edits; a rebuild reports what moved.
   barony, a township) now keep their names when the world is rebuilt or
   divided again, for as long as their seat stands. Before, renaming a town
   near an edit could rename a manor on the far side of the world.
+- When an Apply rebuilds only the area around your edit, the finish now says
+  so ("the area around your edit was rebuilt; the rest of the world is as it
+  was") instead of claiming every layer was rebuilt. If a local rebuild was
+  not possible and the whole world was rebuilt, it still says that.
+- A river's drawn bends no longer change because a river somewhere else was
+  added or lost; each river's wiggle now depends only on where it runs.
 ## Render Studio
 
 - **Combine shapes.** Select two polygons and use Union, Intersection or
@@ -1202,6 +1213,11 @@ edited by hand keeps your edits; a rebuild reports what moved.
 - Build times round half-minutes up, so a Full world quotes "3 min–5 min"
   around its typical 3 minutes instead of "2 min–4 min", and Create's own
   build notes and the update estimate round the same way.
+- Applying a small sculpt now keeps every illustrated atlas plate the edit
+  cannot reach, instead of redrawing all of them. On the example world a
+  valley in Garheim keeps 7 of its 12 plates (the world sheet and the plates
+  around the valley are drawn again), and the Apply took about 53 seconds
+  instead of 80 in our measurement.
 ## Saving, updating and the Library
 
 - **Fixed: opening a world as the app starts showed two "Still opening"
