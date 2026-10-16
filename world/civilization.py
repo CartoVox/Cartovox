@@ -15,7 +15,7 @@ but it produces broad settlement rather than a hearth.
 
 import numpy as np
 
-from .sphere import jump_flood_distance, smoothstep, normalize
+from .sphere import jump_flood_distance, smoothstep
 from .biomes import BIOME_INDEX, BIOME_NAMES, POLAR_CLASSES, POLAR_WARMEST_C
 
 #: The share of the water weight (``w_water``) a place within reach of water
@@ -177,6 +177,15 @@ def lives_by_the_sea(place) -> bool:
 HARBOUR_REACH_KM = 220.0
 
 
+def _scaled(values, scale):
+    """``values`` on a 0..1 scale from ``scale``'s (min, max), as
+    :func:`world.sphere.normalize` scales a field by its own."""
+    lo, hi = scale
+    if hi - lo < 1e-12:
+        return np.full_like(values, 0.5)
+    return (values - lo) / (hi - lo)
+
+
 def shore_distance_km(grid, land, coast_dist, nearest_sea):
     """Distance from each land cell's centre to the edge of the sea.
 
@@ -214,7 +223,7 @@ def shore_distance_km(grid, land, coast_dist, nearest_sea):
 class Civilization:
     def __init__(self, grid, cfg, elev, land, climate, hydro, biome_id, canopy,
                  aridity, surface=None, resources=None, farming=None,
-                 anchors=None, adopt=None, groundwater=None):
+                 anchors=None, adopt=None, groundwater=None, held=None):
         self.g = grid
         self.cfg = cfg
         self.elev = elev
@@ -241,6 +250,9 @@ class Civilization:
         # lies and how much rock holds it, which find the oases and springs
         # (decision_maps.groundwater_sources). None: no oasis waters a field.
         self.groundwater = groundwater
+        # The saved world's peoples, held outside the area a local rebuild
+        # reaches (world/local_peoples.py): its suitability scale and sites.
+        self.held = held
 
     # ------------------------------------------------------------------
 
@@ -267,8 +279,13 @@ class Civilization:
 
         # -- water ---------------------------------------------------------
         disch = self.hydro.discharge_m3yr
-        river = normalize(np.log10(np.maximum(disch, 1.0)))
-        river = smoothstep(0.55, 0.95, river)
+        # Scaled by the world's own range of rivers, or by the saved world's
+        # where a local rebuild holds it, so an edit's river does not rescale
+        # every other one.
+        river_log = np.log10(np.maximum(disch, 1.0))
+        river_scale = (self.held.scale["river"] if self.held is not None
+                       else (float(np.min(river_log)), float(np.max(river_log))))
+        river = smoothstep(0.55, 0.95, _scaled(river_log, river_scale))
         rain_ok = smoothstep(0.55, 1.25, self.aridity) * smoothstep(3.6, 2.2, self.aridity)
 
         # The hydraulic-civilisation term: a big river through dry warm country.
@@ -394,7 +411,14 @@ class Civilization:
             "soil_workability": soil_workability * L,
             "resource_development": resource_development * L,
         }
-        self.suitability = np.clip(normalize(raw) * L, 0.0, 1.0)
+        raw_scale = (self.held.scale["raw"] if self.held is not None
+                     else (float(np.min(raw)), float(np.max(raw))))
+        self.scale = {"river": river_scale, "raw": raw_scale}
+        self.suitability = np.clip(_scaled(raw, raw_scale) * L, 0.0, 1.0)
+        if self.held is not None:
+            # Outside the area the edit reaches the ground scores as it did.
+            self.suitability = np.where(self.held.region, self.suitability,
+                                        self.held.suitability)
         return self.suitability
 
     def _distance_to_relief(self):
@@ -407,6 +431,30 @@ class Civilization:
         return self._drelief
 
     # ------------------------------------------------------------------
+
+    def _exclude(self, work, idx, min_sep_km):
+        """Zero the score within `min_sep_km` of one site."""
+        g = self.g
+        h, w = g.h, g.w
+        dlat_km = np.pi * g.radius_km / h
+        j, i = divmod(int(idx), w)
+        dj = int(np.ceil(min_sep_km / max(dlat_km, 1e-6))) + 1
+        lat = np.deg2rad(g.lat2d_deg[j, i])
+        dlon_km = max(2 * np.pi * g.radius_km * np.cos(lat) / w, 1e-6)
+        di = int(np.ceil(min_sep_km / dlon_km)) + 1
+        # Only the cells within the radius can be affected, so the test runs
+        # on a window rather than on the whole sphere. At several hundred
+        # sites a full-globe arccos per pick is most of the run.
+        if di >= w // 2 or dj >= h // 2:
+            d = np.arccos(np.clip(g.xyz.reshape(-1, 3) @ g.xyz[j, i], -1, 1))
+            work[d * g.radius_km < min_sep_km] = 0.0
+            return
+        rows = np.arange(max(0, j - dj), min(h, j + dj + 1))
+        cols = np.mod(np.arange(i - di, i + di + 1), w)
+        sel = np.ix_(rows, cols)
+        dd = np.arccos(np.clip(g.xyz[sel] @ g.xyz[j, i], -1, 1)) * g.radius_km
+        blk = work.reshape(h, w)
+        blk[sel] = np.where(dd < min_sep_km, 0.0, blk[sel])
 
     def pick_centres(self):
         """
@@ -422,9 +470,8 @@ class Civilization:
         ground there is.
         """
         g, cfg = self.g, self.cfg
-        h, w = g.h, g.w
+        w = g.w
         base = self.suitability.reshape(-1)
-        dlat_km = np.pi * g.radius_km / h
         # "Don't add towns" has to mean none. The counts below only ever
         # displaced invented places one for one, so an author who pinned
         # three towns and asked for nothing more still got seven hearths.
@@ -432,27 +479,7 @@ class Civilization:
         if mode == "none":
             self.cradles, self.secondary, self.towns = [], [], []
             return self.cradles, self.secondary
-
-        def exclude(work, idx, min_sep_km):
-            """Zero the score within `min_sep_km` of one site."""
-            j, i = divmod(int(idx), w)
-            dj = int(np.ceil(min_sep_km / max(dlat_km, 1e-6))) + 1
-            lat = np.deg2rad(g.lat2d_deg[j, i])
-            dlon_km = max(2 * np.pi * g.radius_km * np.cos(lat) / w, 1e-6)
-            di = int(np.ceil(min_sep_km / dlon_km)) + 1
-            # Only the cells within the radius can be affected, so the test runs
-            # on a window rather than on the whole sphere. At several hundred
-            # sites a full-globe arccos per pick is most of the run.
-            if di >= w // 2 or dj >= h // 2:
-                d = np.arccos(np.clip(g.xyz.reshape(-1, 3) @ g.xyz[j, i], -1, 1))
-                work[d * g.radius_km < min_sep_km] = 0.0
-                return
-            rows = np.arange(max(0, j - dj), min(h, j + dj + 1))
-            cols = np.mod(np.arange(i - di, i + di + 1), w)
-            sel = np.ix_(rows, cols)
-            dd = np.arccos(np.clip(g.xyz[sel] @ g.xyz[j, i], -1, 1)) * g.radius_km
-            blk = work.reshape(h, w)
-            blk[sel] = np.where(dd < min_sep_km, 0.0, blk[sel])
+        exclude = self._exclude
 
         placed = []
         # Author anchors first. They are not scored against each other or
@@ -558,6 +585,8 @@ class Civilization:
             return out
 
         authored = mode == "authored"
+        if self.held is not None and not authored:
+            return self._pick_held(anchored, pinned_secondary, anchor_by_index)
         # An anchored realm fills a cradle slot rather than adding one. The
         # author pinned where a founding hearth goes, not that the world
         # should have one more of them; the brief's own realm count is the
@@ -610,6 +639,19 @@ class Civilization:
         cradle_idx = anchored + [i for i in cradle_idx if i not in anchored]
         self.cradles = [self._describe(i, True) for i in cradle_idx]
         self.secondary = [self._describe(i, False) for i in second_idx]
+        self._mark_anchors(anchor_by_index)
+        # A landmass seat is the only city on its continent, so it has to
+        # outrank the realm-seat cut however modest its farmland is. Without
+        # this a continent gains a city and stays 100% wilderness -- a named
+        # dot on ground nobody rules.
+        seeded_set = set(seeded)
+        for rec, idx in zip(self.secondary, second_idx):
+            rec["landmass_seat"] = idx in seeded_set
+        self.towns = [self._describe(i, False) for i in town_idx]
+        self._mark_ports()
+        return self.cradles, self.secondary
+
+    def _mark_anchors(self, anchor_by_index):
         # Preserve the stable realm roster identity on the hearth it pinned,
         # and the author's own name on a site they placed by hand. Naming can
         # then apply a realm-level language lock without guessing from
@@ -633,16 +675,110 @@ class Civilization:
         for record, realm in zip(free, self.adopt):
             record["nation_realm_id"] = realm.get("id")
             record["nation_realm_name"] = realm.get("realm")
-        # A landmass seat is the only city on its continent, so it has to
-        # outrank the realm-seat cut however modest its farmland is. Without
-        # this a continent gains a city and stays 100% wilderness -- a named
-        # dot on ground nobody rules.
-        seeded_set = set(seeded)
-        for rec, idx in zip(self.secondary, second_idx):
-            rec["landmass_seat"] = idx in seeded_set
-        self.towns = [self._describe(i, False) for i in town_idx]
-        self._mark_ports()
+
+    def _pick_held(self, anchored, pinned_secondary, anchor_by_index):
+        """The saved world's sites, chosen again only inside the held region.
+
+        A local rebuild (world/local_peoples.py) keeps every hearth, centre
+        and town that stands outside the area its edit reaches, record and
+        all. Each tier then takes back as many sites inside that area as it
+        held there, best first by the same scores, apart from every site it
+        keeps by the separation of the later tier of the two (as a full
+        placement leaves them), and each new site takes the slot of the
+        nearest one it replaces, so the lists keep their order.
+        """
+        held, cfg = self.held, self.cfg
+        region = np.asarray(held.region, dtype=bool).reshape(-1)
+        sec_sep = cfg.cradle_min_separation_km * 0.42
+        tiers = (("cradles", cfg.cradle_min_separation_km, self.suitability.reshape(-1), True),
+                 ("secondary", sec_sep, self.suitability.reshape(-1), False),
+                 ("towns", cfg.town_min_separation_km, self._town_score(), False))
+        separation = [sep for _name, sep, _score, _primary in tiers]
+        authored = set(anchor_by_index)
+
+        def kept_record(rec):
+            row = dict(rec)
+            for key in ("nation_realm_id", "nation_realm_name", "pinned_name",
+                        "pinned_site", "pinned_moved_km"):
+                row.pop(key, None)
+            return row
+
+        # An author's site is placed as an anchor again, wherever it now lands.
+        saved = {name: [rec for rec in held.sites.get(name) or []
+                        if not any(key in rec for key in ("pinned_name", "pinned_site"))
+                        and int(rec["index"]) not in authored]
+                 for name, *_rest in tiers}
+        standing = [(0 if index in anchored else 1, index)
+                    for index in list(anchored) + list(pinned_secondary)]
+        standing += [(tier, int(rec["index"])) for tier, (name, *_rest) in enumerate(tiers)
+                     for rec in saved[name] if not region[int(rec["index"])]]
+        lists = {}
+        for tier, (name, sep, score, primary) in enumerate(tiers):
+            inside = [rec for rec in saved[name] if region[int(rec["index"])]]
+            picks = []
+            if inside:
+                work = np.where(region, score, 0.0)
+                for other, index in standing:
+                    self._exclude(work, index, separation[max(tier, other)])
+                for _ in range(len(inside)):
+                    idx = int(np.argmax(work))
+                    if work[idx] <= 0.02:
+                        break
+                    picks.append(idx)
+                    self._exclude(work, idx, sep)
+                standing += [(tier, idx) for idx in picks]
+            # Each new site takes the slot of the nearest site it replaces.
+            free = list(picks)
+            rows = []
+            for rec in saved[name]:
+                index = int(rec["index"])
+                if not region[index]:
+                    rows.append(kept_record(rec))
+                    continue
+                if not free:
+                    continue
+                here = self.g.xyz.reshape(-1, 3)[index]
+                nearest = max(free, key=lambda idx: float(self.g.xyz.reshape(-1, 3)[idx] @ here))
+                free.remove(nearest)
+                row = self._describe(nearest, primary)
+                if "landmass_seat" in rec:
+                    row["landmass_seat"] = bool(rec["landmass_seat"])
+                row["held_new"] = True
+                rows.append(row)
+            lists[name] = rows
+        # An author's sites are placed afresh, as anchors always are.
+        authors = [self._describe(i, True) for i in anchored]
+        pinned = [self._describe(i, False) for i in pinned_secondary]
+        for rec in authors + pinned:
+            rec["held_new"] = True
+        self.cradles = authors + lists["cradles"]
+        self.secondary = pinned + lists["secondary"]
+        self.towns = lists["towns"]
+        self._mark_anchors(anchor_by_index)
+        for rec in pinned:
+            rec["landmass_seat"] = False
+        self._mark_held_ports()
         return self.cradles, self.secondary
+
+    def _mark_held_ports(self):
+        """Ports among the sites a local rebuild placed again.
+
+        The sites it kept keep their saved port; a new one is a port where
+        its harbour is as good as the saved world's poorest port's and a ship
+        can leave its water, the cut :meth:`_mark_ports` made over all of them.
+        """
+        everyone = list(self.cradles) + list(self.secondary) + list(self.towns)
+        new = [rec for rec in everyone if rec.pop("held_new", False)]
+        for rec in new:
+            rec["port"] = False
+        if new:
+            sails = self._open_water(everyone)
+            leaves = {id(rec): sail for rec, sail in zip(everyone, sails)}
+            for rec in new:
+                if (rec["coast_distance_km"] < self.cfg.port_max_coast_km
+                        and rec["harbour"] > 0.0 and rec["harbour"] >= self.held.port_harbour):
+                    rec["port"] = leaves[id(rec)]
+                rec["coastal"] = lives_by_the_sea(rec)
 
     def _mark_ports(self):
         """

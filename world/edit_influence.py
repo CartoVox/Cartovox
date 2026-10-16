@@ -19,8 +19,9 @@ can carry it:
 * **Ground, ecology and soils** are the union of the two.
 * **Settlements, roads and realms** are the towns standing in that footprint
   or within :data:`SETTLEMENT_MARGIN_CELLS` of it, whose sites can score
-  differently. The peoples are placed again over the whole world, as every
-  rebuild places them, because their ranks and roads are connected graphs.
+  differently. A local rebuild places those again and holds every other
+  town, the roads between held towns and the realms the area does not touch
+  as the saved world has them (world/local_peoples.py).
 * **Living History** is marked out of date, not run.
 
 The decision is "local" when the footprint covers less than
@@ -409,7 +410,7 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
                        "method": "biomes, soils, resources, dunes and aquifers: the union of the climate and water footprints"},
             "settlements": {"towns": len(towns), "places": towns[:64],
                             "margin_cells": SETTLEMENT_MARGIN_CELLS,
-                            "method": "towns in the footprint or within its margin can score differently; ranks, roads and realms are placed again over the whole world"},
+                            "method": "towns in the footprint or within its margin are placed again; every other town, the roads between them and the realms the area does not touch are held as saved"},
             "living_history": {"out_of_date": history,
                                "method": "never run again by a rebuild; a run reads as out of date until the author runs it"},
         },

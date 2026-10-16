@@ -928,6 +928,12 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         except (local_rebuild.LocalUnavailable, stage_checkpoint.CheckpointMiss) as exc:
             step(f"  a local rebuild was not possible ({exc}); simulating the whole world")
         else:
+            # The towns, roads and realms outside the area stay where they
+            # stand (world/local_peoples.py).
+            from . import local_peoples
+            ctx.held_peoples, why_not = local_peoples.hold(out_dir, influence, (grid.h, grid.w))
+            if why_not:
+                step(f"  towns, roads and realms are placed again over the whole world: {why_not}")
             return _publish_world(ctx, _simulate_peoples(ctx, _hold_terrain(ctx, ground)))
     elif influence_note:
         step(f"  simulating the whole world: {influence_note}")
@@ -1686,10 +1692,11 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
         if realm.get("border") and str(realm.get("name") or "").strip().lower() not in traced]
     brief_anchors = []
     ground = None
+    held = getattr(ctx, "held_peoples", None)
     if nation_brief.get("realms") or drawn_cities:
         pre_civ = Civilization(
             grid, cfg, elev, land, clim, hyd, biome_id, canopy, aridity,
-            surface=surface, resources=resources, groundwater=terrain.aquifers)
+            surface=surface, resources=resources, groundwater=terrain.aquifers, held=held)
         pre_civ.score()
         ground = NationGround(
             grid, land, suitability=pre_civ.suitability,
@@ -1716,7 +1723,7 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
         # anything, and duplicating that gate here is how the two paths drift.
         farming=domestication["farming_potential"],
         anchors=brief_anchors,
-        adopt=_unhomed_realms(nation_brief, brief_anchors)).run()
+        adopt=_unhomed_realms(nation_brief, brief_anchors), held=held).run()
     if (getattr(cfg, "civilisation", "full") == "none"
             and (nation_brief.get("realms") or drawn_cities)):
         # "No peoples at all" promises to leave out what was drawn; it must
@@ -1787,6 +1794,7 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
                          fantasy=fant, surface=surface,
                          drawn_realms=drawn_realms,
                          zones=isolated_zones(tec))
+    settle.held = held
     configure_route_feature_changes(grid, settle, feature_removals)
     # The roads the author drew with the Sculptor's Road tool: author canon,
     # built as drawn on every rebuild, with generated roads or without.
@@ -1819,6 +1827,15 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
         if kept and not getattr(cfg, switch, True):
             step(f"  {setting}, so your {len(kept)} {noun}{'s' if len(kept) != 1 else ''} "
                  f"{'were' if len(kept) != 1 else 'was'} left out")
+    if held is not None:
+        kept = held.report(civ, settle)
+        step(f"  outside the area around the edit {kept['settlements_kept']} settlements, "
+             f"{kept['roads_kept']} roads and {kept['realms'] - kept['realms_redrawn']} of "
+             f"{kept['realms']} realms stand as they were; {kept['settlements_placed_again']} "
+             f"settlements were placed again")
+        solves = ((terrain.published.get("local_rebuild") or {}).get("solves") or [])
+        if solves:
+            solves[-1]["peoples"] = kept
     from .domestication import summarise as _summarise_domestication
     published: Dict[str, Any] = {
         "domestication": {key: value for key, value in dict(
@@ -2151,6 +2168,10 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     stats["names"] = named
     if getattr(civ, "contact", None) is not None:
         stats["contact"] = civ.contact.summary()
+    # How the ground was scored for the towns, which a local rebuild holds
+    # (world/local_peoples.py).
+    if getattr(civ, "scale", None):
+        stats["suitability_scale"] = {key: list(value) for key, value in civ.scale.items()}
     stats["name_registry"] = name_registry
     stats["generation_intent"] = {
         "magic_source": cfg.magic_source,

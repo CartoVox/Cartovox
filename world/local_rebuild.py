@@ -21,8 +21,11 @@ a small part of the land, :func:`rebuild_ground` starts from the saved ground
    same code as a full rebuild (``override._finish_ground``); they are cheap,
    and outside the footprint they read the same inputs.
 
-The peoples, names, lore, maps and every check then run as after any rebuild,
-so every saved file is written by the code that always writes it. What was
+The peoples are placed against the saved world's (world/local_peoples.py):
+towns, roads and realms outside the area stay where they stand. Names, lore,
+maps and every check then run as after any rebuild, so every saved file is
+written by the code that always writes it; a city plan or data map whose
+inputs did not change is kept. What was
 solved locally is recorded in the world (``local_rebuild`` in the summary and
 the moisture provenance), and cleared by the next full rebuild.
 """

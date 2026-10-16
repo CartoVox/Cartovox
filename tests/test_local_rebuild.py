@@ -11,6 +11,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 from types import SimpleNamespace
@@ -180,3 +181,86 @@ def test_a_window_solved_on_unchanged_ground_is_the_saved_climate(worlds):
     assert record["changed_cells"] == 0
     for name in ("precip_annual", "temp_annual", "precip_warm_half_share"):
         assert np.array_equal(getattr(climate, name), getattr(ground.clim, name)), name
+
+
+def _region(worlds):
+    from world.edit_influence import SETTLEMENT_MARGIN_CELLS, _dilate
+    return _dilate(worlds.influence.masks["ground"], SETTLEMENT_MARGIN_CELLS)
+
+
+def _places(world: Path):
+    summary = json.loads((world / "world_summary.json").read_text())
+    return {f"{prefix}{index}": (int(rec["row"]), int(rec["col"]))
+            for prefix, key in (("C", "cradles"), ("s", "secondary_centres"), ("t", "towns"))
+            for index, rec in enumerate(summary.get(key) or [], 1)}
+
+
+def test_towns_roads_and_realms_outside_the_edit_stay_where_they_stand(worlds):
+    region = _region(worlds)
+    saved, local = _places(worlds.built), _places(worlds.local)
+    outside = {key: cell for key, cell in saved.items() if not region[cell]}
+    assert outside
+    # Every town outside the area keeps its cell and its number.
+    assert {key: local.get(key) for key in outside} == outside
+    assert "stand as they were" in worlds.local_log
+
+    def roads(world):
+        data = json.loads((world / "transport_source.json").read_text())["settlement"]
+        return {tuple(sorted(ends)): [tuple(cell) for cell in path]
+                for ends, path in zip(data["road_ends"], data["roads"])}
+
+    before, after = roads(worlds.built), roads(worlds.local)
+    kept = {key: path for key, path in before.items()
+            if not any(region[cell] for cell in path)}
+    assert kept and all(after.get(key) == path for key, path in kept.items())
+
+    # A realm the area does not touch keeps its ground, cell for cell.
+    realm = {name: _fields(world, "realm", "land")
+             for name, world in (("saved", worlds.built), ("local", worlds.local))}
+    land = realm["saved"]["land"].astype(bool)
+    touched = (set(np.unique(realm["saved"]["realm"][region & land]))
+               | set(np.unique(realm["local"]["realm"][region & land]))) - {-1}
+    untouched = (~np.isin(realm["saved"]["realm"], list(touched))
+                 & ~np.isin(realm["local"]["realm"], list(touched)) & ~region)
+    assert untouched.any()
+    assert np.array_equal(realm["saved"]["realm"][untouched], realm["local"]["realm"][untouched])
+    summary = json.loads((worlds.local / "world_summary.json").read_text())
+    peoples = summary["local_rebuild"]["solves"][-1]["peoples"]
+    assert peoples["settlements_kept"] == len(outside)
+    assert peoples["realms_redrawn"] == len(touched)
+
+
+def test_names_outside_the_edit_stay_as_they_were(worlds):
+    region = _region(worlds)
+    saved = json.loads((worlds.built / "world_names.generated.json").read_text())
+    local = json.loads((worlds.local / "world_names.generated.json").read_text())
+    outside = [key for key, cell in _places(worlds.built).items() if not region[cell]]
+    assert all(saved["cities"].get(key) == local["cities"].get(key) for key in outside)
+    for bucket in ("realms", "continents", "oceans"):
+        assert saved.get(bucket) == local.get(bucket), bucket
+
+
+def test_city_plans_are_drawn_again_only_where_their_town_changed(worlds):
+    region = _region(worlds)
+    places = _places(worlds.built)
+    said = re.findall(r"\b(drawing|kept) ([Cst][0-9]+):", worlds.local_log)
+    drawn = {key for verb, key in said if verb == "drawing" and key in places}
+    kept = {key for verb, key in said if verb == "kept" and key in places}
+    assert kept, "no city plan was kept"
+    assert all(region[places[key]] for key in drawn), drawn
+    plans = json.loads((worlds.local / "city_plans" / "city_plans.json").read_text())["plans"]
+    assert {row["key"] for row in plans} >= kept
+
+
+def test_rounding_to_the_archive_leaves_the_grid_alone():
+    from world.sphere import Grid
+    from world.stage_checkpoint import round_ground
+    grid = Grid(64, 32, 6371.0)
+    lat = grid.lat2d.copy()
+    stage = SimpleNamespace(field=np.full((32, 64), 0.1), lat=grid.lat2d, small=np.full(4, 0.1),
+                            seasons={"spring": {"temperature": np.full((32, 64), 1.0 / 3.0)}})
+    round_ground(grid, stage)
+    assert stage.field[0, 0] == float(np.float32(0.1))
+    assert stage.seasons["spring"]["temperature"][0, 0] == float(np.float32(1.0 / 3.0))
+    assert stage.small[0] == 0.1
+    assert np.array_equal(grid.lat2d, lat)

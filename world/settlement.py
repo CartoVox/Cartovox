@@ -324,6 +324,9 @@ class Settlements:
         self.road_kind = []
         # Drawn route edit id -> how it was built, for the rebuild's report.
         self.author_road_results = {}
+        # The saved world's roads and realms, held outside the area a local
+        # rebuild reaches (world/local_peoples.py). Set by that rebuild only.
+        self.held = None
 
     @staticmethod
     def _place_roles(civilization):
@@ -703,8 +706,11 @@ class Settlements:
         for a, b in pairs:
             seen_pairs.add((a, b))
             change = self._route_change("road", roles[a], roles[b])
-            edited_cost = self._edited_route_cost(cost, change, 1, pts[a], pts[b], ground)
-            path = router.solve(edited_cost, pts[a], pts[b])
+            path = (self.held.road(roles[a], pts[a], roles[b], pts[b])
+                    if self.held is not None and change is None else None)
+            if path is None:
+                edited_cost = self._edited_route_cost(cost, change, 1, pts[a], pts[b], ground)
+                path = router.solve(edited_cost, pts[a], pts[b])
             if path and len(path) > 1:
                 self.roads.append(np.asarray(path, dtype=int))
                 self.road_ends.append([roles[a], roles[b]])
@@ -904,6 +910,8 @@ class Settlements:
         occupied = {cell_of(c) for c in cradles}
         seeds = [(c, True) for c in cradles]
         seated = set()
+        # A local rebuild seats the saved realms, in their saved order.
+        held_seats = (self.held.seat_records(self.civ) if self.held is not None else None)
 
         def seat(indices, limit):
             """Raise a flag over the first `limit` of these, skipping doubles."""
@@ -918,7 +926,10 @@ class Settlements:
                 seeds.append((pool[index], False))
                 limit -= 1
 
-        seat(range(len(pool)), opening)
+        if held_seats is not None:
+            seeds = [(c, index < len(cradles)) for index, c in enumerate(held_seats)]
+        else:
+            seat(range(len(pool)), opening)
         # The drawn-border reading below keys on the seat list, and the seat
         # list grows as the flood learns how much ground it left unruled.
         # Publishing it here keeps the claims and the indices they name in
@@ -1044,9 +1055,13 @@ class Settlements:
         # between neighbours are identical either way, because a frontier is
         # decided by which capital is cheaper and not by any ceiling; all the
         # ceiling does is say where the far edge of the last one falls.
-        owner, dist, _absorbed = flood(None)
-        rates = self._cost_per_km(owner, dist, seeds, k, land_c, walk_km)
-        reach = walk_km * rates
+        if held_seats is not None:
+            reach = np.asarray(self.held.seat_reach, dtype=float)
+            rates = reach / max(walk_km, 1e-9)
+        else:
+            owner, dist, _absorbed = flood(None)
+            rates = self._cost_per_km(owner, dist, seeds, k, land_c, walk_km)
+            reach = walk_km * rates
 
         # Then enough capitals to rule the share the author asked for.
         #
@@ -1061,8 +1076,10 @@ class Settlements:
         area_c = self._coarse(g.cell_area_km2, k)
         ruled_target = 1.0 - float(np.clip(cfg.wilderness_share, 0.0, 0.9))
         land_area = float(area_c[land_c].sum())
-        for _ in range(REALM_SEAT_PASSES):
+        for _ in range(1 if held_seats is not None else REALM_SEAT_PASSES):
             owner, dist, absorbed = flood(reach)
+            if held_seats is not None:
+                break
             held = (owner >= 0) & land_c
             ruled = float(area_c[held].sum()) / max(land_area, 1e-9)
             room = minor_limit - (len(seeds) - len(cradles))
@@ -1117,7 +1134,12 @@ class Settlements:
         # wilderness is mostly in the far north and south, so counting cells
         # delivered 19% of a world's ground where 28% was asked for.
         share = float(np.clip(cfg.wilderness_share, 0.0, 0.9))
-        if share > 0 and land_c.any():
+        cut = None
+        if held_seats is not None:
+            cut = self.held.wilderness_cut
+            if cut is not None:
+                owner = np.where(dist > cut, np.int16(-1), owner)
+        elif share > 0 and land_c.any():
             area = self._coarse(self.g.cell_area_km2, k) * land_c
             far = np.where(land_c, dist, np.inf)[land_c]
             weight = area[land_c]
@@ -1178,16 +1200,24 @@ class Settlements:
             row, col = min(int(seat["row"]), H - 1), min(int(seat["col"]), W - 1)
             if index not in folded and self.land[row, col]:
                 realm[row, col] = np.int16(index)
-        if self.previous_seats is not None:
+        seat_reach = np.asarray(reach, dtype=float)
+        if self.previous_seats is not None and held_seats is None:
             realm, seeds, absorbed = self._keep_seat_numbers(realm, seeds, absorbed, len(cradles))
             self.realm_seats = [c for c, _ in seeds]
             self.absorbed_seats = absorbed
+            if self.seat_renumbering["order"] is not None:
+                seat_reach = seat_reach[self.seat_renumbering["order"]]
         else:
-            # A new world numbers its seats as they fall; kept so it can ask
-            # whether its first rebuild would number them the same way.
+            # A new world numbers its seats as they fall, and held seats are
+            # already in their saved order; kept so a rebuild can ask whether
+            # the next one would number them the same way.
             self.seat_renumbering = {"natural": [seat for seat, _ in seeds], "order": None}
         self.realm = realm.astype(np.int16)
         self.realm_growth_km = self._reach_grid(reach_c, k)
+        if held_seats is not None:
+            # Only the realms the edit's region touches take their new borders.
+            self.realm, self.realm_growth_km = self.held.compose_realms(
+                self.realm, self.realm_growth_km, self.land)
 
         actual_ruled = float(
             g.cell_area_km2[(self.realm >= 0) & self.land].sum()
@@ -1198,6 +1228,11 @@ class Settlements:
             "cradles": len(cradles),
             "ruled_share": round(actual_ruled, 4),
             "requested_ruled_share": round(ruled_target, 4),
+            # What a local rebuild holds the realms to (world/local_peoples.py):
+            # each seat's reach in travel cost, in seat order, and the
+            # wilderness line.
+            "seat_reach": [float(value) for value in seat_reach],
+            "wilderness_cut": None if cut is None else float(cut),
         }
         if claims is not None:
             self.realm_reach["drawn_border_mode"] = (
