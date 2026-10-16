@@ -51,8 +51,21 @@ def _edit(path: Path, old: str, new: str):
     path.write_text(text.replace(old, new, 1), encoding="utf-8")
 
 
+def _digest(path: Path) -> str:
+    """A file's content; an archive's by its members, not its clock.
+
+    A rebuild writes realm_handbooks.zip again, and each entry carries the
+    time its page was written, to two seconds: under load an undo that
+    changed nothing crossed one and the archive's bytes moved."""
+    if path.suffix == ".zip":
+        with zipfile.ZipFile(path) as archive:
+            members = sorted((info.filename, archive.read(info)) for info in archive.infolist())
+        return hashlib.sha256(repr(members).encode()).hexdigest()
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 def _files(world) -> dict:
-    return {path.relative_to(world).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+    return {path.relative_to(world).as_posix(): _digest(path)
             for path in sorted(Path(world).rglob("*")) if path.is_file()}
 
 
