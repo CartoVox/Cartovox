@@ -901,6 +901,11 @@ walls.
   fixed count, the final climate starts from the first pass's air, and more
   of the work runs compiled. Quick worlds, which never fully settled
   before, come out a little wetter and closer to a Full world's climate.
+- **The rest of a build is faster too,** with every world coming out exactly
+  as before: checking a Full world before it is saved takes 9 seconds
+  instead of 46, Living History runs about a third faster, a large city's
+  plan is drawn in two thirds of the time, and saved files are written
+  faster.
 ## Saving, updating and the Library
 
 - **Fixed: opening a world as the app starts showed two "Still opening"
