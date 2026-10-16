@@ -441,7 +441,7 @@ class PlanetConfig:
     bank_cohesion_scale: float = 1.0           # vegetation/substrate resistance to migration
     floodplain_development: float = 1.0        # scales estimated active floodplain width
     channel_meander_scale: float = 1.0         # scales physically eligible channel curvature
-    channel_braiding_threshold: float = 0.62   # sediment load needed for a braided reach
+    channel_braiding_threshold: float = 0.62   # sediment per m³ of flow to braid (0.62: 1 kg/m³)
     lake_evaporation_scale: float = 1.0        # open/closed lake water-balance loss
     lake_seepage_mm_yr: float = 90.0           # annual leakage through lake beds
     lake_closed_salinity_aridity: float = 0.48 # aridity threshold for saline closed lakes

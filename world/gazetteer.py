@@ -1349,6 +1349,8 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
         width = hydrology.get("bankfull_width_m")
         depth = hydrology.get("bankfull_depth_m")
         facts.append(_fact("River here", f"{hydrology.get('river_regime') or 'river'}, {hydrology.get('channel_morphology') or ''} channel {_m(width)} wide and {_fmt(depth, 1)} m deep at bankfull".replace(",  channel", " channel")))
+        if hydrology.get("channel_form_note"):
+            facts.append(_fact("Channel", hydrology["channel_form_note"]))
         seasonal = hydrology.get("seasonal_discharge_m3s") or {}
         if seasonal:
             peak = max(seasonal, key=lambda key: _num(seasonal[key]) or 0.0)
@@ -1694,7 +1696,9 @@ def _senses(world: _World, cell: Optional[dict], fallback: Mapping[str, Any],
             out["sight"].append("a stream a horse can ford in most seasons")
         morph = str(hydrology.get("channel_morphology") or "")
         if morph == "braided":
-            out["sight"].append("gravel bars and shifting channels; last year's ford is this year's island")
+            note = str(hydrology.get("channel_form_note")
+                       or "A braided river: its channels shift between gravel bars each spring melt.")
+            out["sight"].append(note[:1].lower() + note[1:].rstrip("."))
         seasonal = hydrology.get("seasonal_discharge_m3s") or {}
         if seasonal:
             values = [v for v in (_num(x) for x in seasonal.values()) if v is not None]

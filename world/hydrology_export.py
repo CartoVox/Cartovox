@@ -138,6 +138,9 @@ def build_hydrology_graph(hydrology: Any) -> dict:
                 reach.get("sinuosity_target", 1.0)), 6),
             "sediment_supply": round(float(
                 reach.get("sediment_supply", 0.0)), 6),
+            "sediment_concentration_kg_m3": round(float(
+                reach.get("sediment_concentration_kg_m3", 0.0)), 6),
+            "channel_gradient": round(float(reach.get("channel_gradient", 0.0)), 8),
             "bank_cohesion": round(float(
                 reach.get("bank_cohesion", 0.0)), 6),
             "confinement": round(float(reach.get("confinement", 0.0)), 6),

@@ -72,6 +72,21 @@ CHANNEL_MORPHOLOGY_NAMES = {
 }
 
 
+def channel_form_note(morphology: str, snowmelt_fraction: Any = None,
+                      seasonal_discharge: Mapping[str, Any] | None = None) -> str | None:
+    """One sentence on a river's form, for the inspector and the gazetteer,
+    or None. A braided reach's bars move in its flood season: the spring
+    melt where snow feeds it, else the rains (world/hydrology.py)."""
+    if morphology != "braided":
+        return None
+    flows = {key: float(value) for key, value in (seasonal_discharge or {}).items()
+             if isinstance(value, (int, float)) and math.isfinite(float(value))}
+    peak = max(flows, key=flows.get) if flows else None
+    melt = isinstance(snowmelt_fraction, (int, float)) and float(snowmelt_fraction) >= 0.1
+    season = "each spring melt" if melt or peak == "spring" else "each flood season"
+    return f"A braided river: its channels shift between gravel bars {season}."
+
+
 def _saved_water_facts(world_dir: str) -> Mapping[str, Any]:
     try:
         from .lake_facts import saved_facts
@@ -1315,6 +1330,10 @@ def inspect_world_cell(world_dir: str, latitude: float,
             for field in ("tidal_range_m", "coastal_tidal_range_m",
                           "intertidal_fraction"):
                 result["hydrology"][field] = None
+        hydrology = result["hydrology"]
+        hydrology["channel_form_note"] = channel_form_note(
+            hydrology.get("channel_morphology") if hydrology.get("river") else None,
+            hydrology.get("snowmelt_fraction"), hydrology.get("seasonal_discharge_m3s"))
         try:
             from .hazard_maps import cell_hazards
             result["hazards"] = cell_hazards(world_dir, row, col)

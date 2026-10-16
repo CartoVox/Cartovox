@@ -16,6 +16,8 @@ Endorheic basins are kept separate: a basin whose outlet is above sea level and
 whose inflow cannot balance evaporation becomes a salt pan rather than a lake.
 """
 
+import math
+
 import numpy as np
 
 from .hydrography import LakeNode, condition_terrain
@@ -130,6 +132,67 @@ def channel_tree(down: np.ndarray, order: np.ndarray, land_flat: np.ndarray,
         if path[destination] <= path[idx]:
             path[destination] = path[idx] + 1
     return tree, path
+
+
+#: Braiding (van den Berg 1995): a reach braids where its potential specific
+#: stream power, 2.1 S sqrt(Qbf) kW/m² (Qbf bankfull m³/s, S its gradient),
+#: passes 0.9 D50^0.42 kW/m² for its bed (D50 in m): fine gravel here.
+BRAID_BED_D50_M = 0.010
+#: Suspended sediment, kg per m³ of mean flow, that braids a reach at the
+#: default ``channel_braiding_threshold`` (0.62). The Brahmaputra and the Ganges
+#: carry about 1, the Mississippi about 0.7 (it meanders), the Amazon 0.2.
+BRAID_CONCENTRATION_KG_M3 = 1.0
+
+
+def braiding_concentration(threshold):
+    """The sediment concentration (kg/m³) that braids a reach for a setting
+    of ``channel_braiding_threshold``: 1 kg/m³ at 0.62, ten times less or
+    more for every third of the range below or above it."""
+    return BRAID_CONCENTRATION_KG_M3 * 10.0 ** (3.0 * (float(threshold) - 0.62))
+
+
+def braiding_gradient(bankfull_m3s):
+    """The least channel gradient at which a reach of this bankfull flow
+    braids on a fine-gravel bed (van den Berg 1995)."""
+    return (0.9 * BRAID_BED_D50_M ** 0.42
+            / (2.1 * math.sqrt(max(float(bankfull_m3s), 0.01))))
+
+
+def upstream_catchment(reaches, elevation, temperature, ice):
+    """For each reach id: the highest channel ground above its lower end (m),
+    the mean temperature and the mean ice cover of the channel cells feeding
+    it, along the reach graph. A lake on the way traps what comes down to it
+    (BQART's trapping term), so the walk stops at a lake."""
+    by_id = {int(reach["id"]): reach for reach in reaches}
+    out = {}
+    for start in by_id:
+        if start in out:
+            continue
+        stack = [(start, False)]
+        while stack:
+            rid, ready = stack.pop()
+            if rid in out:
+                continue
+            upstream = [int(u) for u in by_id[rid]["upstream_reaches"] if int(u) in by_id]
+            if not ready:
+                stack.append((rid, True))
+                stack.extend((u, False) for u in upstream if u not in out)
+                continue
+            cells = np.asarray(by_id[rid]["path"], dtype=np.int64)
+            top = float(np.max(elevation[cells]))
+            heat = float(np.sum(temperature[cells]))
+            cover = float(np.sum(ice[cells]))
+            count = int(cells.size)
+            for u in upstream:
+                u_top, u_heat, u_cover, u_count = out[u]
+                top = max(top, u_top)
+                heat += u_heat
+                cover += u_cover
+                count += u_count
+            out[rid] = (top, heat, cover, count)
+    return {rid: {"relief_m": max(top, 0.0), "temperature_c": heat / max(count, 1),
+                  "ice_share": cover / max(count, 1)}
+            for rid, (top, heat, cover, count) in out.items()}
 
 
 def strahler_orders(reaches, lake_links=None):
@@ -1315,6 +1378,21 @@ class Hydrology:
             getattr(self.glaciation, "erosion_m", np.zeros(self.land.shape)),
             dtype=float).reshape(-1)
         max_glacial = max(float(getattr(cfg, "glacial_max_erosion_m", 185.0)), 1.0)
+        # What each reach carries: BQART (Syvitski and Milliman 2007, as the
+        # deltas use it, world/delta_building.py) from the channel ground
+        # above it, with its glaciers' share of the basin raising the load.
+        from .delta_building import sediment_load_mt_yr
+        routing = np.asarray(
+            getattr(self, "routing_elevation", self.elev), dtype=float).reshape(-1)
+        ice_cover = np.asarray(
+            getattr(self.glaciation, "intensity", np.zeros(self.land.shape)),
+            dtype=float).reshape(-1)
+        catchment = upstream_catchment(
+            reaches, routing, np.asarray(self.temp, dtype=float).reshape(-1), ice_cover)
+        tree_km2 = np.asarray(
+            getattr(self, "channel_drainage_km2", self.drainage_km2), dtype=float).reshape(-1)
+        step_km = np.asarray(self.channel_step_km, dtype=float).reshape(-1)
+        braid_concentration = braiding_concentration(cfg.channel_braiding_threshold)
 
         for reach in reaches:
             path = full_path = np.asarray(reach["path"], dtype=np.int64)
@@ -1345,12 +1423,25 @@ class Hydrology:
             maturity = float(np.clip(
                 np.log1p(float(cfg.landscape_erosional_age_myr)) / np.log(81.0),
                 0.0, 1.0))
+            # A braided reach: a flood season (peak well above the mean), a
+            # channel steep enough for its flood to braid a gravel bed, and
+            # more sediment in each cubic metre than one thread can carry.
+            above = catchment[int(reach["id"])]
+            mean_km3_yr = mean_q * 365.25 * 86400.0 / 1e9
+            load_mt_yr = sediment_load_mt_yr(
+                mean_km3_yr, float(np.nanmax(tree_km2[sample])),
+                above["relief_m"] / 1000.0, above["temperature_c"],
+                float(cfg.sediment_supply_scale) * (1.0 + 9.0 * above["ice_share"]))
+            concentration = load_mt_yr / max(mean_km3_yr, 1e-9)
+            run_km = float(np.sum(step_km[sample[:-1]])) if sample.size > 1 else 0.0
+            gradient = (max(float(routing[sample[0]] - routing[sample[-1]]), 0.0)
+                        / (run_km * 1000.0) if run_km > 0.0 else slope)
 
             if slope > 0.010 or confinement > 0.78:
                 morphology = "confined"
                 sinuosity = 1.04
-            elif (sediment >= float(cfg.channel_braiding_threshold)
-                  and variability > 1.55 and slope > 0.0007):
+            elif (variability > 1.55 and concentration >= braid_concentration
+                  and gradient >= braiding_gradient(max(peak_q, mean_q))):
                 morphology = "braided"
                 sinuosity = 1.10
             elif (slope < 0.00035 and cohesion > 0.62 and sediment < 0.45
@@ -1393,6 +1484,8 @@ class Hydrology:
                 "slope": slope,
                 "confinement": confinement,
                 "sediment_supply": sediment,
+                "sediment_concentration_kg_m3": concentration,
+                "channel_gradient": gradient,
                 "bank_cohesion": cohesion,
                 "morphology": morphology,
                 "sinuosity_target": sinuosity,

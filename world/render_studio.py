@@ -513,6 +513,7 @@ class Source:
             self.drainage = field("drainage_km2")
             self.is_river = field("is_river")
             self.flow_receiver = field("flow_receiver_a")
+            self.channel_morphology = field("channel_morphology_id")
             self.canopy = field("canopy")
             self.biome_id = field("biome_id")
             self.realm = field("realm")
@@ -533,6 +534,8 @@ class Source:
             self.drainage = np.zeros(shape, dtype=np.float32)
         if self.is_river is None:
             self.is_river = np.zeros(shape, dtype=bool)
+        if self.channel_morphology is None:
+            self.channel_morphology = np.zeros(shape, dtype=np.int8)
         if self.biome_id is None:
             self.biome_id = np.zeros(shape, dtype=np.int16)
         if self.realm is None:
@@ -1598,6 +1601,12 @@ def trace_channels(source: Source) -> List[Dict[str, Any]]:
     flat_receiver = np.asarray(receiver, dtype=np.int64).reshape(-1)
     flat_river = river.reshape(-1)
     flat_drainage = np.asarray(source.drainage, dtype=np.float64).reshape(-1)
+    # A braided reach (world/hydrology.py) is drawn as threads between bars
+    # on an illustrated sheet; its cells are flagged along the chain.
+    from .hydrology import CHANNEL_MORPHOLOGY_IDS
+    flat_braided = flat_river & (np.asarray(
+        getattr(source, "channel_morphology", np.zeros(river.shape)),
+        dtype=np.int64).reshape(-1) == CHANNEL_MORPHOLOGY_IDS["braided"])
     total = flat_river.size
 
     indegree = np.zeros(total, dtype=np.int32)
@@ -1613,9 +1622,11 @@ def trace_channels(source: Source) -> List[Dict[str, Any]]:
         cell = start
         path: List[Tuple[float, float]] = []
         flows: List[float] = []
+        braided: List[bool] = []
         while True:
             path.append((float(cell % columns), float(cell // columns)))
             flows.append(flat_drainage[cell])
+            braided.append(bool(flat_braided[cell]))
             visited[cell] = True
             nxt = int(flat_receiver[cell])
             if nxt < 0 or nxt >= total:
@@ -1625,15 +1636,18 @@ def trace_channels(source: Source) -> List[Dict[str, Any]]:
                 # water it drains into rather than stopping a cell short.
                 path.append((float(nxt % columns), float(nxt // columns)))
                 flows.append(flat_drainage[nxt])
+                braided.append(False)
                 break
             if visited[nxt]:
                 path.append((float(nxt % columns), float(nxt // columns)))
                 flows.append(flat_drainage[nxt])
+                braided.append(bool(flat_braided[nxt]))
                 break
             cell = nxt
         if len(path) >= 2:
             chains.append({"points": np.asarray(path, dtype=np.float64),
-                           "drainage": np.asarray(flows, dtype=np.float64)})
+                           "drainage": np.asarray(flows, dtype=np.float64),
+                           "braided": np.asarray(braided, dtype=bool)})
 
     headwaters = np.nonzero(flat_river & (indegree == 0))[0]
     for cell in headwaters:
@@ -1691,16 +1705,26 @@ def _channel_runs(chain: Dict[str, Any], threshold_km2: float, weight: float
     return runs
 
 
-def river_buckets(source: "Source", plan_data: Dict[str, Any],
-                  cache: Dict[str, Any]) -> Dict[float, List[np.ndarray]]:
-    """River runs in cell units, grouped by their stroke width in sheet pixels."""
-    buckets = cache.get("river_buckets")
-    if buckets is None:
+def _drawn_channels(source: "Source", plan_data: Dict[str, Any],
+                    cache: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The channels a sheet of this density draws, traced once per sheet."""
+    chains = cache.get("drawn_channels")
+    if chains is None:
         # Pixels per source cell, which on a regional sheet is far more than
         # the whole-world figure -- and is why a window used to arrive with
         # every river thinned away as too small to draw.
         chains, _dropped = visible_channels(
             trace_channels(source), sheet_factors(plan_data)[0])
+        cache["drawn_channels"] = chains
+    return chains
+
+
+def river_buckets(source: "Source", plan_data: Dict[str, Any],
+                  cache: Dict[str, Any]) -> Dict[float, List[np.ndarray]]:
+    """River runs in cell units, grouped by their stroke width in sheet pixels."""
+    buckets = cache.get("river_buckets")
+    if buckets is None:
+        chains = _drawn_channels(source, plan_data, cache)
         weight = stroke_weight(plan_data["resolution"]["width"]) * cartography.style(plan_data, "rivers").get("width", 1)
         threshold = float(getattr(
             source.cfg, "river_threshold_km2", 20000.0) or 20000.0)
@@ -1710,6 +1734,48 @@ def river_buckets(source: "Source", plan_data: Dict[str, Any],
                 buckets.setdefault(width_px, []).append(piece)
         cache["river_buckets"] = buckets
     return buckets
+
+
+def braid_runs(source: "Source", plan_data: Dict[str, Any],
+               cache: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The braided stretches of the drawn rivers (world/hydrology.py), in cell
+    units: ``{"width", "corridor", "threads", "thread_width"}`` per stretch,
+    widths in sheet pixels."""
+    runs = cache.get("braid_runs")
+    if runs is not None:
+        return runs
+    from .render import _chaikin
+
+    runs = []
+    weight = stroke_weight(plan_data["resolution"]["width"]) * cartography.style(plan_data, "rivers").get("width", 1)
+    threshold = float(getattr(source.cfg, "river_threshold_km2", 20000.0) or 20000.0)
+    fx, fy, x0, y0 = sheet_factors(plan_data)
+    for chain in _drawn_channels(source, plan_data, cache):
+        flags = chain.get("braided")
+        if flags is None or not flags.any():
+            continue
+        strength = np.clip(
+            (np.log10(np.maximum(chain["drainage"], 1.0))
+             - math.log10(max(threshold, 1.0))) / 2.2, 0.06, 1.0)
+        widths = weight * (0.55 + 3.0 * strength)
+        edges = np.diff(np.concatenate([[0], flags.astype(np.int8), [0]]))
+        for start, stop in zip(np.flatnonzero(edges == 1), np.flatnonzero(edges == -1)):
+            # One cell either side, so the stretch meets the single channel.
+            a, b = max(start - 1, 0), min(stop + 1, len(flags))
+            points = chain["points"][a:b]
+            if len(points) < 2 or np.any(np.abs(np.diff(points[:, 0])) > source.columns * 0.5):
+                continue
+            corridor = _chaikin(points, rounds=2) if len(points) >= 3 else points
+            width = float(widths[a:b].max())
+            px = np.column_stack([(corridor[:, 0] - x0) * fx, (corridor[:, 1] - y0) * fy])
+            seed = (int(source.seed) * 1_000_003 + int(points[0, 1]) * source.columns
+                    + int(points[0, 0])) & 0x7FFFFFFF
+            threads = [np.column_stack([t[:, 0] / fx + x0, t[:, 1] / fy + y0])
+                       for t in map_illustration.braid_threads(px, width, seed)]
+            runs.append({"width": width * map_illustration.BRAID_CORRIDOR, "corridor": corridor,
+                         "threads": threads, "thread_width": max(1.0, width * map_illustration.BRAID_THREAD_SHARE)})
+    cache["braid_runs"] = runs
+    return runs
 
 
 def _layer_rivers(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
@@ -1731,6 +1797,17 @@ def _layer_rivers(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
     for stroke in sorted(buckets):
         image = Image.alpha_composite(image, _draw_polylines(
             window, buckets[stroke], inks["river"] + (255,), stroke))
+    if map_illustration.illustrated_sheet(window.plan):
+        # A braided reach: bare gravel between its banks, and the river in
+        # threads that part and rejoin across it round the bars.
+        gravel = tuple(int(v) for v in map_illustration.look_colours(window.plan)["gravel_bar"])
+        for run in braid_runs(window.source, window.plan, cache):
+            image = Image.alpha_composite(image, _draw_polylines(
+                window, [run["corridor"]], inks["river_casing"] + (190,), run["width"] + casing))
+            image = Image.alpha_composite(image, _draw_polylines(
+                window, [run["corridor"]], gravel + (255,), run["width"]))
+            image = Image.alpha_composite(image, _draw_polylines(
+                window, run["threads"], inks["river"] + (255,), run["thread_width"]))
     return np.asarray(image)
 
 

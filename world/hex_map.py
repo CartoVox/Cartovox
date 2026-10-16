@@ -119,6 +119,9 @@ INK_SUPERSAMPLE = 2
 TEXTURE_STREAM = 505
 STAMP_STREAM = 506
 RIVER_STREAM = 507
+#: A braided river's gravel bed on the hex map, as a multiple of its stroke:
+#: wider than on a sheet, so its threads read at a hex's scale.
+HEX_BRAID_CORRIDOR = 2.6
 
 PAPER = (241, 234, 214)
 FRAME_INK = (74, 62, 46)
@@ -367,6 +370,7 @@ class Reading:
             if self.refined is not None else None
         self.sheet = hexcrawl.build(world_dir, size_km, bounds, refined=self.refined, sites=self.sites)
         self._rivers: Optional[List[Dict[str, Any]]] = None
+        self._braided: Optional[set] = None
         sheet = self.sheet
         self.size_km = float(size_km)
         self.columns, self.rows = sheet["columns"], sheet["rows"]
@@ -597,25 +601,8 @@ class Reading:
         reaches = graph.get("river_reaches") or []
         if not reaches:
             return []
-        height, width = self.grid_shape
         by_id = {int(reach["id"]): reach for reach in reaches if "id" in reach}
-
-        def path_of(reach):
-            flat = np.asarray(reach.get("cells") or [], dtype=np.int64)
-            if not flat.size:
-                return []
-            rr, cc = flat // width, flat % width
-            lats = 90.0 - (rr + 0.5) * 180.0 / height
-            lons = -180.0 + (cc + 0.5) * 360.0 / width
-            inside = (lats <= self.north) & (lats >= self.south) & ((lons - self.west) % 360 <= self.east - self.west)
-            columns, rows = self.hex_of(lats, lons)
-            out: List[Optional[Tuple[int, int]]] = []
-            for ok, column, row in zip(inside, columns, rows):
-                key = (int(column), int(row)) if ok and self.inside(int(column), int(row)) else None
-                if not out or out[-1] != key:
-                    out.append(key)
-            return out
-
+        path_of = self._reach_hexes
         paths = {}
         for rid, reach in by_id.items():
             paths[rid] = path_of(reach)
@@ -670,6 +657,48 @@ class Reading:
                 path = path + [paths[nxt][0]]
             segments.append((path, q))
         return segments
+
+    def _reach_hexes(self, reach: Mapping[str, Any]) -> List[Optional[Tuple[int, int]]]:
+        """A graph reach's cells as the hexes it runs through, in order, with
+        None where it is off the sheet."""
+        height, width = self.grid_shape
+        flat = np.asarray(reach.get("cells") or [], dtype=np.int64)
+        if not flat.size:
+            return []
+        rr, cc = flat // width, flat % width
+        lats = 90.0 - (rr + 0.5) * 180.0 / height
+        lons = -180.0 + (cc + 0.5) * 360.0 / width
+        inside = (lats <= self.north) & (lats >= self.south) & ((lons - self.west) % 360 <= self.east - self.west)
+        columns, rows = self.hex_of(lats, lons)
+        out: List[Optional[Tuple[int, int]]] = []
+        for ok, column, row in zip(inside, columns, rows):
+            key = (int(column), int(row)) if ok and self.inside(int(column), int(row)) else None
+            if not out or out[-1] != key:
+                out.append(key)
+        return out
+
+    def braided_hexes(self) -> set:
+        """The hexes a braided reach of the world's river graph runs through
+        (world/hydrology.py): the hex map draws its river there as threads
+        between gravel bars. A refined child map's rivers follow the same
+        valleys, so they take the world's reaches too."""
+        if self._braided is None:
+            from .manifest import read_json
+
+            graph = read_json(os.path.join(self.world_dir, "hydrology_graph.json"), {}) or {}
+            braided: set = set()
+            for reach in graph.get("river_reaches") or []:
+                if reach.get("morphology") != "braided":
+                    continue
+                # Hexes smaller than the world's cells: the hexes between one
+                # cell's hex and the next are the same reach.
+                previous = None
+                for key in self._reach_hexes(reach):
+                    if key is not None:
+                        braided.update(hex_line(previous, key) if previous is not None else [key])
+                    previous = key
+            self._braided = braided
+        return self._braided
 
     def _landmasses(self) -> Tuple[Dict[Tuple[int, int], int], Dict[int, int]]:
         """Each land hex's landmass (hexes joined edge to edge), and each
@@ -1094,6 +1123,7 @@ def colours(plan: Dict[str, Any]) -> Dict[str, Any]:
     river = _mix(sea(RIVER_DEPTH_M), (46, 136, 186), 0.35)
     out = {name: tuple(land(value) for value in trio) for name, trio in PALETTE.items()}
     out.update({"lake": lake, "river": river, "river_bank": _mix(river, (14, 20, 26), 0.6),
+                "river_bar": land(ill.GRAVEL_BAR),
                 "surf": _mix(open_sea, (240, 246, 244), 0.45), "coast": _mix(open_sea, (14, 16, 18), 0.75),
                 "outline": _mix(open_sea, (16, 18, 20), 0.72), "rings": rings})
     return out
@@ -1643,11 +1673,14 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
     rivers = read.rivers()
     river_points: Dict[Tuple[int, int], List[Tuple[float, float]]] = {}
     if rivers:
+        from . import map_illustration as ill
         top = max(max(r["flow"]) for r in rivers)
         low = min(min(f for f in r["flow"] if f > 0) if any(f > 0 for f in r["flow"]) else top for r in rivers)
         span = max(math.log1p(top) - math.log1p(low), 1e-6)
         bank = _Ink(paint["river_bank"], 220)
         water = _Ink(paint["river"], 255)
+        bars = _Ink(paint["river_bar"], 255)
+        braided_hexes = read.braided_hexes()
 
         def wander(key):
             rng = _rng(seed, RIVER_STREAM, key[0], key[1])
@@ -1655,7 +1688,7 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
 
         for river in rivers:
             hexes = river["hexes"]
-            pts, widths = [], []
+            pts, widths, braided = [], [], []
             for i, key in enumerate(hexes):
                 cx, cy = centre(*key)
                 t = (math.log1p(max(river["flow"][i], 0.0)) - math.log1p(low)) / span
@@ -1666,6 +1699,7 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
                     nx, ny = centre(*hexes[1])
                     pts.append((cx + (nx - cx) * 0.42, cy + (ny - cy) * 0.42))
                     widths.append(width)
+                    braided.append(0.0)
                     continue
                 if i > 0:
                     # Through the middle of the edge the two hexes share,
@@ -1678,6 +1712,7 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
                     edge = (mx + ex / norm * shift * radius, my + ey / norm * shift * radius)
                     pts.append(edge)
                     widths.append(width)
+                    braided.append(float(hexes[i - 1] in braided_hexes and key in braided_hexes))
                     # Stamps keep off the river on both sides of the edge.
                     for other, (ox, oy) in ((hexes[i - 1], (px, py)), (key, (cx, cy))):
                         for share in (0.0, 0.25, 0.5, 0.75):
@@ -1688,18 +1723,43 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
                     x0, y0 = pts[-1]
                     pts.append((x0 + (cx - x0) * 0.15, y0 + (cy - y0) * 0.15))
                     widths.append(width)
+                    braided.append(0.0)
                     break
                 dx, dy = wander(key)
                 pts.append((cx + dx, cy + dy))
                 widths.append(width)
+                braided.append(float(key in braided_hexes))
                 river_points.setdefault(key, []).append((dx, dy))
             if len(pts) < 2:
                 continue
             smooth = _chaikin(np.asarray(pts), 3)
-            w = np.interp(np.linspace(0, len(widths) - 1, len(smooth)), np.arange(len(widths)), widths)
-            bank.add(smooth, w + max(1.0, hex_w * 0.03))
-            water.add(smooth, w)
+            along = np.linspace(0, len(widths) - 1, len(smooth))
+            w = np.interp(along, np.arange(len(widths)), widths)
+            share = np.interp(along, np.arange(len(braided)), braided) if any(braided) else None
+            if share is None:
+                bank.add(smooth, w + max(1.0, hex_w * 0.03))
+                water.add(smooth, w)
+                continue
+            # A braided stretch: a wider bed of bare gravel, and the river in
+            # threads that part and rejoin across it round the bars.
+            corridor = w * (1.0 + (HEX_BRAID_CORRIDOR - 1.0) * share)
+            bank.add(smooth, corridor + max(1.0, hex_w * 0.03))
+            flags = np.concatenate([[False], share >= 0.5, [False]])
+            starts = np.flatnonzero(~flags[:-1] & flags[1:])
+            stops = np.flatnonzero(flags[:-1] & ~flags[1:])
+            single = 0
+            for start, stop in zip(starts, stops):
+                water.add(smooth[single:start + 1], w[single:start + 1])
+                run = smooth[start:stop]
+                bars.add(run, corridor[start:stop])
+                width = float(w[start:stop].mean())
+                for thread in ill.braid_threads(run, width, int(_rng(seed, RIVER_STREAM, *hexes[0], int(start)).integers(1 << 30)),
+                                                corridor=HEX_BRAID_CORRIDOR):
+                    water.add(thread, max(1.0, width * ill.BRAID_THREAD_SHARE))
+                single = stop - 1
+            water.add(smooth[single:], w[single:])
         bank.lay(image)
+        bars.lay(image)
         water.lay(image)
 
     # -- stamps -------------------------------------------------------------

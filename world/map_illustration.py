@@ -17,7 +17,7 @@ from __future__ import annotations
 import functools
 import json
 import math
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -183,6 +183,8 @@ HILL_SHADE = (130, 158, 84)
 HILL_INK = (70, 92, 52)
 CLOUD = (250, 251, 248)
 SEA_ICE = (238, 244, 246)
+#: The bare gravel of a braided river's bars, between its threads.
+GRAVEL_BAR = (214, 204, 178)
 SHORE_GLOW = (176, 242, 236)
 WATER_WASH = (222, 250, 246)
 FOREST_FLOOR = np.array([52, 96, 44], dtype=np.float64)
@@ -201,7 +203,7 @@ NATIVE_LOOK = "illustrated"
 _LAND_COLOURS = ("UPLAND", "ROCK", "FOREST_FLOOR", "SNOW", "ASH", "EMBER", "CRACK",
                  "ROCK_LIT", "ROCK_SHADE", "ROCK_FOOT", "SNOW_LIT", "SNOW_SHADE", "ROCK_INK",
                  "HILL_LIT", "HILL_SHADE", "HILL_INK", "VOLCANO_LIT", "VOLCANO_SHADE",
-                 "VOLCANO_INK", "SMOKE", "CLOUD", "SEA_ICE")
+                 "VOLCANO_INK", "SMOKE", "CLOUD", "SEA_ICE", "GRAVEL_BAR")
 _SEA_COLOURS = ("WATER_WASH", "SHORE_GLOW", "REEF")
 DEFAULT_COLOURS: Dict[str, Any] = {
     **{name.lower(): globals()[name] for name in _LAND_COLOURS + _SEA_COLOURS},
@@ -335,6 +337,51 @@ def _moved_ink(style: str, custom_key: str) -> Dict[str, Any]:
     water = {"lake": ImageColor.getrgb(move(native_water["lake"], "sea", True))[:3],
              "river": ImageColor.getrgb(river)[:3], "river_casing": ImageColor.getrgb(casing)[:3]}
     return {"ink": ink, "water": water}
+
+
+#: A braided river on an illustrated sheet or a hex map: a gravel corridor
+#: this many times the river's stroke, with this many threads wandering
+#: across it, each this share of the stroke wide.
+BRAID_CORRIDOR = 1.8
+BRAID_THREADS = 3
+BRAID_THREAD_SHARE = 0.45
+
+
+def braid_threads(corridor_px: np.ndarray, width: float, seed: int,
+                  corridor: float = BRAID_CORRIDOR) -> List[np.ndarray]:
+    """Threads across a braided corridor (sheet pixels): each swings from bank
+    to bank over its own wavelength, crossing the others between the bars,
+    and they gather into the one channel at both ends of the stretch."""
+    steps = np.hypot(*np.diff(corridor_px, axis=0).T)
+    along = np.concatenate([[0.0], np.cumsum(steps)])
+    length = float(along[-1])
+    if length < 4.0:
+        return []
+    spacing = max(1.0, width * 0.4)
+    s = np.linspace(0.0, length, max(int(length / spacing) + 1, 4))
+    x = np.interp(s, along, corridor_px[:, 0])
+    y = np.interp(s, along, corridor_px[:, 1])
+    tx, ty = np.gradient(x), np.gradient(y)
+    norm = np.hypot(tx, ty)
+    norm[norm == 0] = 1.0
+    nx, ny = -ty / norm, tx / norm
+    wave = max(10.0, width * 6.0)
+    taper = np.clip(np.minimum(s, length - s) / wave, 0.0, 1.0)
+    reach = width * corridor * 0.5 * 0.7
+    rng = np.random.default_rng(seed)
+    threads = []
+    for index in range(BRAID_THREADS):
+        phase = rng.uniform(0.0, 2.0 * math.pi)
+        wavelength = wave * (0.8 + 0.37 * index) * rng.uniform(0.85, 1.15)
+        swing = reach * rng.uniform(0.6, 1.0)
+        offset = swing * taper * np.sin(2.0 * math.pi * s / wavelength + phase)
+        threads.append(np.column_stack([x + nx * offset, y + ny * offset]))
+    return threads
+
+
+def illustrated_sheet(plan) -> bool:
+    """Whether a sheet carries illustrated artwork (any of ARTWORK_LAYERS)."""
+    return bool(ARTWORK_LAYERS.intersection((plan or {}).get("layer_ids") or ()))
 
 
 def _sheet_ink(plan) -> Optional[Dict[str, Any]]:
