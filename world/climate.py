@@ -52,6 +52,15 @@ CURRENT_RELAXATION = 0.80  # Damped Jacobi solver constant, independent of the p
 #: already calls an ice cap.
 LAND_ICE_WARM_SEASON_C = (2.0, -6.0)
 
+#: Rain-out per 30000 s transport step, as a multiple of the lift terms. At 1
+#: the column's moisture lasted about 17 days between evaporation and rain,
+#: twice Earth's 8.9 ± 0.4 days (van der Ent & Tuinenburg 2017, HESS
+#: 21:779-790), so vapour from land travelled twice as far and most of it
+#: rained over the sea. At 2 it lasts about 9 days and the share of land rain
+#: that land evaporated rises toward Earth's (packet
+#: docs/scientific-evidence/moisture-recycling-2026-10-15).
+RAINOUT_EFFICIENCY = 2.0
+
 #: The air starts dry: this share of the moisture steps fills it and is not
 #: counted as climate, so the saved rain is the settled pattern rather than an
 #: average that includes the first days of a world with no water in its air.
@@ -924,7 +933,7 @@ class Climate:
             + cfg.orographic_gain * upslope * 3.0e-3
             + cfg.convergence_gain * conv_n * 0.02
             + cfg.convective_gain * convective * 0.012
-        ) * suppress
+        ) * suppress * RAINOUT_EFFICIENCY
         recycle = cfg.land_recycle * np.clip((temp - 2.0) / 22.0, 0.0, 1.0)
         land_recycle = np.where(self.land, recycle, 0.0)
         mixing_offsets = eddy_offsets(g, cfg.eddy_length_km)
