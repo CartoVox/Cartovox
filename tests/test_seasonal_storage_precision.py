@@ -119,7 +119,14 @@ def test_real_supplied_import_keeps_promoted_rain_and_food_source_on_rebuild(tmp
     from world.manifest import read_json
     from world.population import saved_reference
     monkeypatch.setenv('CARTOVOX_DATA_DIR',str(tmp_path/'application-data'))
-    y,x=np.indices((90,180));land=((y-45)/30)**2+((x-90)/56)**2<1
+    # A supercontinent over three fifths of the planet: its equatorial heart
+    # is a desert whose seasonal rain falls below float16's smallest step, so
+    # the save promotes those frames. This depends on today's rain: with the
+    # 2026-10-16 model (db0b580d) the driest boxes hold about 2e-10 in every
+    # season, a hundred times under the floor. A smaller continent (h/3 by
+    # w*56/180, the case until then) bottoms out near 7e-8 and promotes
+    # nothing; if a rain change lifts this one too, find a drier world.
+    y,x=np.indices((90,180));land=((y-45)/38)**2+((x-90)/85)**2<1
     source=tmp_path/'source.png'
     Image.fromarray(np.where(land,190+50*np.sin(x/6)**2,35).astype(np.uint8)).save(source)
     root=Path(manager.worlds_dir())/'world_precise_rain'
@@ -128,7 +135,11 @@ def test_real_supplied_import_keeps_promoted_rain_and_food_source_on_rebuild(tmp
         terrain_sea_level_auto=False,terrain_ground='as_supplied',erosion_passes=3)
     build_world(cfg,atlas_enabled=False,prepare_deferred_atlas=False)
     with np.load(root/'world_data.npz') as data:before=dict(data)
-    assert any(before[f'season_{s}_precip_raw'].dtype==np.float32 for s in SEASONS)
+    promoted=[before[f'season_{s}_precip_raw'] for s in SEASONS
+              if before[f'season_{s}_precip_raw'].dtype==np.float32]
+    assert promoted
+    # Real rain that float16 would have saved as none.
+    assert all(((saved>0)&(saved.astype(np.float16)==0)).any() for saved in promoted)
     assert publication.verify(root)['verified']
     assert not before['drainage_terrain_delta_m'].any()
     assert before['drainage_terrain_protected'][before['land']].all()
