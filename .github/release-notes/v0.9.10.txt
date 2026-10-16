@@ -463,6 +463,11 @@ walls.
   pooling or running off sideways. The ground right round the pole no longer
   counts for more than it is, so polar rivers keep their size. Refined child
   maps are refined again; only those that reach a pole change.
+- A city you describe on a river's delta now stands on the delta. Describing
+  a stone city around a town at a river mouth used to wash the delta it
+  stood on back into sea, so the town's own ground became water and the city
+  was never recorded; the delta now grows as before and the city is built on
+  it.
 ## Render Studio
 
 - **Combine shapes.** Select two polygons and use Union, Intersection or
@@ -972,6 +977,10 @@ walls.
   ground could give, and the year's water shortfall and surplus; the Climate
   Lab's seasonal scrubber has a Soil water layer; and the scientific export
   carries the year's totals.
+- A town at the outlet of a lake now carries the lake's river under its
+  streets in a culvert. Its page, the river's page and the town plan name
+  the river, where before they said only that rain ran off its streets
+  although the whole lake drained through them.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½
