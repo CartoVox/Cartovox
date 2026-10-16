@@ -65,6 +65,23 @@ def test_wet_ground_in_the_core_is_desert_whatever_rain_the_solve_gave_it():
     assert (climate.precip_annual[land & (confidence == 0.0)] == 1700.0).all()
 
 
+def test_a_desert_on_wet_cold_uplands_is_held_by_its_aim_not_a_floor():
+    # At -6 °C Köppen's line is 60 mm; 650 mm is aridity 11. Held at 5% of
+    # the solve the core came out at 0.54, steppe; the aim alone bounds it.
+    grid, land = _continent()
+    shape = land.shape
+    climate = SimpleNamespace(precip_annual=np.full(shape, 650.0),
+                              temp_annual=np.full(shape, -6.0),
+                              precip_warm_half_share=np.full(shape, 0.5), seasons={})
+    apply_zones(climate, grid, land, LARGE_DESERT, cfg=CONFIG)
+    confidence = zone_fields(grid, land, LARGE_DESERT)["confidence"][0]
+    core = land & (confidence > CORE_CONFIDENCE)
+    aridity = climate.precip_annual / 60.0
+    assert (aridity[core] < 0.5).all()
+    # and never below the desert's aim, a quarter of the line.
+    assert (aridity[land] >= 0.25 - 1e-9).all()
+
+
 def test_a_cold_zone_keeps_its_own_edge():
     grid, land = _continent()
     zones = [{"climate": "cold", "where": "centre", "size": "large"}]

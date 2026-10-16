@@ -82,8 +82,13 @@ PRECIP_STEER = 0.9
 TEMP_STEER = 0.8
 #: A desert has to be allowed to be far drier than the solve; the painted
 #: class floor (40% of the solved rain) keeps a forest-green map honest and
-#: would stop a desert at steppe.
-PRECIP_FLOOR = 0.05
+#: would stop a desert at steppe. A zone has none: every zone that dries its
+#: ground aims under Köppen's line in ratio (:data:`DESERT_LINE`), which can
+#: never take it below its aim. The 5% floor it had stopped cold uplands, where
+#: the line is 60 mm and 600 mm falls, at aridity 0.5: 7-13% of two cards'
+#: cores sat on the desert's edge, on one side on the card and the other in
+#: the build (placed-zone-steering-2026-10-16).
+PRECIP_FLOOR = 0.0
 #: Köppen's aridity (rain over his dryness line, `biomes.classify`) below
 #: which ground is desert. A desert or dry zone aims at a share of that line
 #: (``aridity`` in `ZONE_CLIMATES`) where the rainfall its moisture implies
