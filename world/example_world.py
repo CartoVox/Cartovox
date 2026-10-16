@@ -17,14 +17,15 @@ Why it is generated rather than shipped
 ---------------------------------------
 
 The obvious alternative is to put a finished world in the installer. Measured,
-this recipe produces **179 MB**; the macOS disk image is currently 96.9 MB in
-total, so bundling one would nearly triple every download to carry a world most
-people will replace within the hour. Downloading it on first run instead would
-mean the app reaching out to a server, which it otherwise never does.
+this recipe produces **238 MB**; the macOS disk image is currently 96.9 MB in
+total, so bundling one would more than triple every download to carry a world
+most people will replace within the hour. Downloading it on first run instead
+would mean the app reaching out to a server, which it otherwise never does.
 Generating it locally keeps both properties: no installer weight, and no
-network. It took **112.5 seconds** and saved 262 MiB when built from the Library
-on 14 October 2026, on an Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory,
-macOS 27.0.1). It had measured 83.9 seconds on an earlier generator.
+network. It took **101.8 seconds** and saved 227 MiB (238 MB) when built from
+the Library on 16 October 2026 (generator epoch 61), on an Apple M5 Pro MacBook
+Pro (18-core CPU, 48 GB memory, macOS 27.0.1). It had measured 112.5 seconds
+and 262 MiB on 14 October, and 83.9 seconds on an earlier generator.
 
 The cost is disclosed and the build is started by the author, never silently.
 """
@@ -57,19 +58,20 @@ RECIPE: Dict[str, Any] = {
     "atlas_options": {"quality": "draft"},
 }
 
-#: Measured by the app's own build history on macOS arm64, Python 3.14.3, on a
-#: fast Apple Silicon development Mac: **83.9 seconds and 179.4 MB** for this
-#: exact recipe. Stated as a range because a slower machine is the common case,
-#: and a number without a machine attached is a promise rather than an estimate.
+#: Measured by building it from the Library of a sandbox Studio on macOS arm64,
+#: Python 3.14.8, on the reference Mac below: the job finished in **101.8
+#: seconds** and the saved world holds **238,271,201 bytes** for this exact
+#: recipe. Stated as a range because a slower machine is the common case, and a
+#: number without a machine attached is a promise rather than an estimate.
 #: The upper bound is deliberately generous: being early is forgivable here,
 #: being late is what makes someone think the app has hung.
 COST: Dict[str, Any] = {
-    "seconds": [112, 360],
-    "bytes": [262 * 1024 * 1024, 305 * 1024 * 1024],
-    "text": ("about 2 minutes on an M5 Pro Mac, up to 6 on slower machines, "
-             "and about 275 MB of disk"),
+    "seconds": [102, 360],
+    "bytes": [227 * 1024 * 1024, 264 * 1024 * 1024],
+    "text": ("about 1¾ minutes on an M5 Pro Mac, up to 6 on slower machines, "
+             "and about 240 MB of disk"),
     "measured_on": ("Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, "
-                    "macOS 27.0.1), 14 October 2026"),
+                    "macOS 27.0.1), 16 October 2026"),
 }
 
 #: What the fixed recipe actually names the world. Generation is deterministic,

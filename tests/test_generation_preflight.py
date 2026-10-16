@@ -78,7 +78,7 @@ def test_publication_preflight_resolves_every_cost_lever(tmp_path):
 
     timing = result["time"]
     assert timing['known'] is False and timing['range_text'] == 'Not measured'
-    assert timing["reference_range_seconds"] == [10 * 60, 18 * 60]
+    assert timing["reference_range_seconds"] == [12 * 60, 23 * 60]
     assert timing["reference_machine"] == (
         "Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, macOS 27.0.1)")
     assert timing["reference_range_seconds"][1] > LONG_PUBLICATION_SECONDS
@@ -460,9 +460,9 @@ def test_an_installation_without_the_transport_kernel_quotes_the_run_without_it(
     assert without["time"]["reference_range_seconds"] == list(BASE_DURATION_SECONDS_WITHOUT_KERNEL["full"])
     assert without["reference_note"] == REFERENCE_NOTE_WITHOUT_KERNEL
     assert REFERENCE_NOTE_WITHOUT_KERNEL in without["time"]["text"]
-    # 743.9 s measured without the kernel: inside its own band, past the other.
+    # 337.6 s measured without the kernel: inside its own band, past the other.
     low, high = BASE_DURATION_SECONDS_WITHOUT_KERNEL["full"]
-    assert low < 743.9 < high and 743.9 > BASE_DURATION_SECONDS["full"][1]
+    assert low < 337.6 < high and 337.6 > BASE_DURATION_SECONDS["full"][1]
     # The plate stage was measured with the kernel either way; only the
     # simulation part of a publication quote moves, by the same amount.
     shift = [b - a for a, b in zip(BASE_DURATION_SECONDS["full"], BASE_DURATION_SECONDS_WITHOUT_KERNEL["full"])]

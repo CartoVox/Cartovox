@@ -163,7 +163,7 @@
         consequence: paper
           ? t('Saved world + selected illustrated plates + bound {paper} atlas', { paper })
           : t('Saved world + selected illustrated plates'),
-        note: t('Saves the world, then draws the plates you picked: about 12 min for every plate on an M5 Pro Mac; slower machines take longer.')
+        note: t('Saves the world, then draws the plates you picked: about 15 min for every plate on an M5 Pro Mac; slower machines take longer.')
           + (paper ? ` ${paper === 'Letter' ? t('Then bound into a {paper} book in seconds.', { paper })
             : t('Then bound into an {paper} book in seconds.', { paper })}` : ''),
       };
@@ -173,7 +173,7 @@
         id: 'sketch-world',
         label: t('Create Sketch world'),
         consequence: t('Saved quarter-resolution world · add illustrated plates later'),
-        note: t('360 × 180 grid · about 37 seconds on an M5 Pro Mac · rebuild finer later.'),
+        note: t('360 × 180 grid · about 35 seconds on an M5 Pro Mac · rebuild finer later.'),
       };
     }
     if (tier === 'quick') {
@@ -181,14 +181,14 @@
         id: 'quick-world',
         label: t('Create Quick world'),
         consequence: t('Saved half-resolution world · add illustrated plates later'),
-        note: t('720 × 360 grid or finer · about 80 seconds on an M5 Pro Mac · plates later.'),
+        note: t('720 × 360 grid or finer · about 55 seconds on an M5 Pro Mac · plates later.'),
       };
     }
     return {
       id: 'full-world',
       label: t('Create full-resolution world'),
       consequence: t('Saved full-resolution world · add illustrated plates later'),
-      note: t('1440 × 720 grid or finer · about 6½ minutes on an M5 Pro Mac · plates later.'),
+      note: t('1440 × 720 grid or finer · about 3 minutes on an M5 Pro Mac · plates later.'),
     };
   }
 

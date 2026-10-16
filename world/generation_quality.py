@@ -34,8 +34,8 @@ QUICK_MINIMUMS = {
 }
 
 # A Sketch is a fixed, deliberately cheap look at a seed: a quarter of Quick's
-# cells and reduced solver budgets, measured at about 37 seconds against
-# Quick's 80 on an Apple M5 Pro (world/generation_preflight.py).  Its numbers
+# cells and reduced solver budgets, measured at about 34 seconds against
+# Quick's 56 on an Apple M5 Pro (world/generation_preflight.py).  Its numbers
 # are pinned rather than derived from the request, because the whole promise of
 # the tier is that its cost does not depend on what the author typed.
 SKETCH_MINIMUMS = {
