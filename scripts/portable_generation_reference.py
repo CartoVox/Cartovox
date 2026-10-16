@@ -811,6 +811,9 @@ def _bind(module, names):
         original = globals()[name]
         namespace[name] = FunctionType(original.__code__, namespace, name,
                                        original.__defaults__)
+        # Keyword-only defaults (condition_terrain's propose_repairs) are
+        # not part of the code object; without them every caller must pass one.
+        namespace[name].__kwdefaults__ = original.__kwdefaults__
     return namespace[names[-1]]
 
 
