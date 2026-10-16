@@ -536,6 +536,10 @@ walls.
   buildings, and names sit beside the pictures instead of under them. The new
   places are also in Render Studio's stamp list for painting by hand, and in
   the painted artwork pack.
+- **Towns on steep ground show how their terraces were made:** each terrace
+  is cut into the hill on its uphill side and built up with the spoil below,
+  drawn in shadow and pale under the plots, and the town's summary says how
+  much earth was moved. Towns on level ground are unchanged.
 ## Writing, lore and history
 
 - **Collect books in one omnibus.** Choose Omnibus in the book export menu,
@@ -701,6 +705,12 @@ walls.
   the surface is land, how high that land stands, where rain peaks and dips
   by latitude, and how much land is dry, each beside Earth's own figure. It
   is information only and never lowers the score.
+- **Rivers braid where they should.** A river with a strong flood season, a
+  steep enough bed and a heavy load of sediment, such as a glacier-fed
+  outwash river or a monsoon river leaving the mountains, splits into
+  several channels between gravel bars. The inspector and the gazetteer say
+  so, towns on these rivers get their bars, and illustrated maps and hex maps
+  draw them as threads across a bed of gravel.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½
