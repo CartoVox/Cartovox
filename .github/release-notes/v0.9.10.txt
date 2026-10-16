@@ -516,6 +516,15 @@ walls.
   an ice sheet; only ranges that rise through the ice keep them.
 - On painted Illustrated sheets, coastal dune belts now carry a row of
   painted dunes just inland of the shore, turned to the onshore wind.
+- On Illustrated sheets (inked and painted) and every other Render Studio
+  sheet, the inked coastline now sits on the edge of the painted land
+  instead of half a cell to the north-west of it. Rivers, contours and realm
+  borders moved with it, so rivers now reach the sea they drain into, and
+  the tilted camera and the exported geography.svg show the same.
+- Towns, painted places and their names now stand at the middle of their map
+  cell, so ports sit on the shore rather than in the sea.
+- A regional sheet now draws its towns where they are; it used to place them
+  as if the sheet showed the whole world.
 ## Maps and exports
 
 - **Every record and statistic of a world in one World facts panel.** Open
@@ -659,6 +668,8 @@ walls.
   and the printable globe now show the top of an ice sheet rather than the
   ground under it. A new "Under the ice" heightmap gives the ground beneath
   the ice, and the heightmap's own notes say which one it is.
+- Rivers on the World map now run down the middle of their valleys and meet
+  the coast, instead of sitting half a cell to the south-east.
 ## Writing, lore and history
 
 - **Collect books in one omnibus.** Choose Omnibus in the book export menu,
