@@ -30,6 +30,6 @@
   "golden_anchor": {
     "seed": 60613,
     "golden_path": "tests/golden/seed-60613.json",
-    "required_plate": "00-world.png"
+    "required_plate": "00-world.webp"
   }
 }
