@@ -116,3 +116,74 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
   .campaign-board-body:has(> .campaign-board-editor:not(.hidden)) { grid-template-columns: minmax(0, 1fr); }
 }
 }
+
+/* The battle simulator (web/campaign-battle.js) takes the map's place in the
+   stage like the board: the setup beside the result, or above it on a
+   narrower screen, and the battle log under both. While a place is picked
+   it steps aside so the map can be clicked. */
+@layer workspaces {
+#campaign-workspace.campaign-battle-open #campaign-map,
+#campaign-workspace.campaign-battle-open .campaign-player-footer { display: none; }
+.campaign-battle { display: grid; gap: var(--space-3); min-width: 0; }
+.campaign-battle-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.campaign-battle-head h2 { margin: 0; font-size: var(--text-xl); }
+.campaign-battle > .side-note { margin: 0; }
+#campaign-battle-status:empty { display: none; }
+#campaign-battle-status.is-error { color: var(--danger); }
+.campaign-battle-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-items: start; }
+.campaign-battle-body:has(> .campaign-battle-result:not(.hidden)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.campaign-battle-setup, .campaign-battle-result { display: grid; gap: var(--space-3); min-width: 0; align-content: start; }
+.campaign-battle-setup[hidden] { display: none; }
+.campaign-battle-sides { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-3); }
+.campaign-battle-side, .campaign-battle-fields, .campaign-battle-result { padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-raised); }
+.campaign-battle-side { display: grid; gap: var(--space-2); min-width: 0; align-content: start; }
+.campaign-battle-side-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.campaign-battle-side-head input { flex: 1 1 140px; min-width: 0; font-weight: 600; }
+.campaign-battle-side-head select { flex: 0 1 auto; min-width: 0; }
+.campaign-battle-forces, .campaign-battle-modifiers, .campaign-battle-log { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.campaign-battle-force { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg-panel); }
+.campaign-battle-force-text { display: grid; flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.campaign-battle-force-text small, .campaign-battle-modifiers small, .campaign-battle-log small,
+.campaign-battle-losses small { display: block; font-size: var(--text-xs); color: var(--ink-3); overflow-wrap: anywhere; }
+.campaign-battle-none { font-size: var(--text-sm); color: var(--ink-3); }
+.campaign-battle-add { display: grid; gap: var(--space-2); }
+.campaign-battle-add select { width: 100%; min-width: 0; }
+.campaign-battle-quick > summary { list-style: none; cursor: pointer; }
+.campaign-battle-quick > summary::-webkit-details-marker { display: none; }
+.campaign-battle-quick-body { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
+.campaign-battle-quick-body label { display: grid; gap: var(--space-1); flex: 1 1 90px; min-width: 0; font-size: var(--text-sm); }
+.campaign-battle-quick-body label[hidden] { display: none; }
+.campaign-battle-quick-body input, .campaign-battle-quick-body select { width: 100%; min-width: 0; }
+.campaign-battle-fields { display: grid; gap: var(--space-2); min-width: 0; margin: 0; }
+.campaign-battle-fields legend { padding: 0 var(--space-1); font-weight: 600; }
+.campaign-battle-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
+.campaign-battle-row > .travel-field { flex: 1 1 120px; min-width: 0; }
+.campaign-battle-row > select { flex: 1 1 180px; min-width: 0; }
+.campaign-battle-row :is(input:not([type="checkbox"]), select) { width: 100%; min-width: 0; }
+.campaign-battle-check { display: inline-flex; align-items: center; gap: var(--space-2); }
+#campaign-battle-place { margin: 0; overflow-wrap: anywhere; }
+#campaign-battle-fight { justify-self: start; }
+.campaign-battle-result-head h3 { margin: 0; font-size: var(--text-lg); }
+.campaign-battle-narrative { margin: 0; overflow-wrap: anywhere; }
+.campaign-battle-losses { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.campaign-battle-losses caption { text-align: left; font-weight: 600; padding-bottom: var(--space-1); }
+.campaign-battle-losses :is(th, td) { padding: var(--space-1) var(--space-2); border-top: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.campaign-battle-losses ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
+.campaign-battle-why { display: grid; gap: var(--space-2); }
+.campaign-battle-why h4 { margin: 0; font-size: var(--text-md); }
+.campaign-battle-why .side-note { margin: 0; overflow-wrap: anywhere; }
+.campaign-battle-modifiers li { overflow-wrap: anywhere; }
+.campaign-battle-rounds summary { cursor: pointer; font-weight: 600; }
+.campaign-battle-rounds ol { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; padding-left: var(--space-4); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.campaign-battle-result-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.campaign-battle-result-actions .btn, .campaign-battle-entry .btn { height: auto; white-space: normal; text-align: left; }
+.campaign-battle-share { display: inline-flex; align-items: center; gap: var(--space-2); }
+.campaign-battle-log-wrap { display: grid; gap: var(--space-2); }
+.campaign-battle-log-wrap h3 { margin: 0; font-size: var(--text-md); }
+.campaign-battle-entry { display: grid; gap: var(--space-1); justify-items: start; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-panel); overflow-wrap: anywhere; }
+.campaign-battle-entry.is-shown { border-color: var(--accent-line); }
+.campaign-battle-entry p { margin: 0; }
+@media (max-width: 1099px) {
+  .campaign-battle-body:has(> .campaign-battle-result:not(.hidden)) { grid-template-columns: minmax(0, 1fr); }
+}
+}

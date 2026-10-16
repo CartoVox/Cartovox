@@ -79,6 +79,7 @@ def patch_roll_tables(_world_id: str, world_dir: str, body: Body,
 
 def patch_campaigns(_world_id: str, world_dir: str, body: Body,
                     _params: Mapping[str, str]) -> JsonResponse:
+    from world.campaign_battles import BattleConflict
     from world.campaign_board import BoardConflict
     from world.document_lock import DocumentBusy
     try:
@@ -92,6 +93,10 @@ def patch_campaigns(_world_id: str, world_dir: str, body: Body,
         # board as it now stands goes back so the change can be put on it.
         return JsonResponse({"error": str(exc),
                              "conflict": {"board": exc.board, "revision": exc.revision}}, 409)
+    except BattleConflict as exc:
+        # A battle-log change made from an older read: nothing is written.
+        return JsonResponse({"error": str(exc),
+                             "conflict": {"battles": exc.battles, "revision": exc.revision}}, 409)
     except DocumentBusy as exc:
         return JsonResponse({"error": str(exc)}, 409)
     except KeyError as exc:

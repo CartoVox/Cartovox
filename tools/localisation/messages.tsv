@@ -673,3 +673,33 @@ Connection lost. Trying again…	Verbindung verloren. Neuer Versuch…	Connexion
 Joining the table…	Tisch wird betreten…	Connexion à la table…	Uniéndote a la mesa…	A entrar na mesa…	Dołączanie do stołu…
 Tap the map to ping a place.	Tippen Sie auf die Karte, um einen Ort zu zeigen.	Touchez la carte pour signaler un endroit.	Toca el mapa para señalar un lugar.	Toque no mapa para assinalar um local.	Dotknij mapy, aby wskazać miejsce.
 Ping sent.	Hinweis gesendet.	Signal envoyé.	Señal enviada.	Sinal enviado.	Wskazanie wysłane.
+Battle simulator	Schlachtsimulator	Simulateur de bataille	Simulador de batallas	Simulador de batalhas	Symulator bitew
+Resolve a clash between saved forces	Einen Zusammenstoß gespeicherter Streitkräfte auswerten	Résoudre un affrontement entre forces enregistrées	Resolver un choque entre fuerzas guardadas	Resolver um confronto entre forças guardadas	Rozstrzygnij starcie zapisanych sił
+Resolve a clash	Einen Zusammenstoß auswerten	Résoudre un affrontement	Resolver un choque	Resolver um confronto	Rozstrzygnij starcie
+Close Battle simulator	Schlachtsimulator schließen	Fermer le simulateur de bataille	Cerrar el simulador de batallas	Fechar o simulador de batalhas	Zamknij symulator bitew
+Choose the sides, the place and the day, then fight. Every modifier is shown with its reason; the same setup and seed always give the same battle.	Wähle die Seiten, den Ort und den Tag, dann kämpfe. Jeder Modifikator wird mit seinem Grund gezeigt; dieselbe Aufstellung und derselbe Seed ergeben immer dieselbe Schlacht.	Choisissez les camps, le lieu et le jour, puis combattez. Chaque modificateur est affiché avec sa raison ; la même préparation et la même graine donnent toujours la même bataille.	Elige los bandos, el lugar y el día, y luego combate. Cada modificador se muestra con su motivo; la misma preparación y la misma semilla dan siempre la misma batalla.	Escolha os lados, o lugar e o dia, e depois combata. Cada modificador é mostrado com o seu motivo; a mesma preparação e a mesma semente dão sempre a mesma batalha.	Wybierz strony, miejsce i dzień, a potem walcz. Każdy modyfikator jest pokazany z powodem; te same ustawienia i to samo ziarno zawsze dają tę samą bitwę.
+Battle setup	Aufstellung der Schlacht	Préparation de la bataille	Preparación de la batalla	Preparação da batalha	Ustawienia bitwy
+Add a side	Seite hinzufügen	Ajouter un camp	Añadir un bando	Adicionar um lado	Dodaj stronę
+Where and when	Wo und wann	Où et quand	Dónde y cuándo	Onde e quando	Gdzie i kiedy
+Campaign day	Kampagnentag	Jour de campagne	Día de campaña	Dia da campanha	Dzień kampanii
+Pick on the map	Auf der Karte wählen	Choisir sur la carte	Elegir en el mapa	Escolher no mapa	Wybierz na mapie
+Fight where a token stands	Dort kämpfen, wo eine Spielfigur steht	Combattre là où se trouve un pion	Combatir donde está una ficha	Combater onde está uma peça	Walcz tam, gdzie stoi żeton
+Battle options	Schlachtoptionen	Options de la bataille	Opciones de la batalla	Opções da batalha	Opcje bitwy
+Defenders hold a ford	Verteidiger halten eine Furt	Les défenseurs tiennent un gué	Los defensores mantienen un vado	Os defensores seguram um vau	Obrońcy trzymają bród
+At night	Bei Nacht	De nuit	De noche	À noite	Nocą
+Fortification	Befestigung	Fortification	Fortificación	Fortificação	Umocnienia
+No fortification	Keine Befestigung	Aucune fortification	Sin fortificación	Sem fortificação	Brak umocnień
+Field works	Feldbefestigungen	Retranchements	Obras de campaña	Obras de campanha	Umocnienia polowe
+Town walls	Stadtmauern	Remparts de la ville	Murallas de la ciudad	Muralhas da cidade	Mury miejskie
+A castle	Eine Burg	Un château	Un castillo	Um castelo	Zamek
+From the weather year	Aus dem Wetterjahr	D’après l’année météo	Del año meteorológico	Do ano meteorológico	Z roku pogodowego
+Clear skies	Klarer Himmel	Ciel dégagé	Cielo despejado	Céu limpo	Bezchmurnie
+Rain	Regen	Pluie	Lluvia	Chuva	Deszcz
+Storm	Sturm	Tempête	Tormenta	Tempestade	Burza
+Snow	Schnee	Neige	Nieve	Neve	Śnieg
+Fog	Nebel	Brouillard	Niebla	Nevoeiro	Mgła
+Heat	Hitze	Chaleur	Calor	Calor	Upał
+Ambush	Hinterhalt	Embuscade	Emboscada	Emboscada	Zasadzka
+Fight	Kämpfen	Combattre	Combatir	Combater	Walcz
+Battle result	Ergebnis der Schlacht	Résultat de la bataille	Resultado de la batalla	Resultado da batalha	Wynik bitwy
+Battle log	Schlachtenbuch	Journal des batailles	Registro de batallas	Registo de batalhas	Dziennik bitew

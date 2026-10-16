@@ -14,6 +14,8 @@ app's player mode already applies:
   operation arrows and quests (by the words written for players);
 * the campaign board's cards marked as shown to players are listed (title,
   kind, date and notes; never their links, never a card kept for the GM);
+* battles shown to players are listed by their player summary (who met where
+  and when, who held the field, how costly; never numbers, modifiers or dice);
 * with the campaign's fog on, the map is fogged where the party has not
   been, and a place under the fog is not in the page at all;
 * the page is titled with the campaign's player title and says its player
@@ -30,7 +32,7 @@ import html
 import math
 from typing import Any, Dict, List, Mapping, Optional
 
-from . import campaign_board, campaign_fog
+from . import campaign_battles, campaign_board, campaign_fog
 from .campaign import clock_label, load_campaigns, territory_in_force, world_calendar, world_realms
 from .interactive_map import SOURCES, _sheet, render_page
 from .lore_map import build_lore_overlay
@@ -232,7 +234,10 @@ def build(world_dir: str, campaign_id: Optional[str] = None) -> Dict[str, Any]:
         campaign.get("board"), lambda day: clock_label(calendar, {"day": day, "start_day_of_year": start}))
     if board:
         data["board"] = board
+    battles = campaign_battles.player_battles(campaign)
+    if battles:
+        data["battles"] = battles
     page = render_page(title, sheet, data, _overlay(campaign, sheet.width, sheet.height, radius, realms))
     return {"html": page, "places": len(rows), "source": relative, "campaign": campaign.get("id"),
-            "board_cards": len(board),
+            "board_cards": len(board), "battles": len(battles),
             "size": [sheet.width, sheet.height], "bytes": len(page.encode("utf-8"))}

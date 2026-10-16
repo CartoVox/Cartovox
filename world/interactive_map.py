@@ -401,11 +401,11 @@ TEMPLATE = """<!doctype html>
   .zoom { position: absolute; right: 10px; top: 10px; display: grid; gap: 4px; }
   .zoom button { width: 32px; height: 32px; font: 600 18px/1 system-ui; color: #1f2328; background: #fffc; border: 1px solid #0004; cursor: pointer; }
   footer { padding: 8px 14px; border-top: 1px solid var(--line); }
-  #board { flex: 0 1 auto; min-height: 0; max-height: 40%; overflow: auto; padding: 12px 14px; border-bottom: 1px solid var(--line); }
-  #board summary { cursor: pointer; font-weight: 600; }
-  #board h3 { margin: 10px 0 0; font-size: .95rem; }
+  #board, #battles { flex: 0 1 auto; min-height: 0; max-height: 40%; overflow: auto; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  #board summary, #battles summary { cursor: pointer; font-weight: 600; }
+  #board h3, #battles h3 { margin: 10px 0 0; font-size: .95rem; }
   #board small { opacity: .75; }
-  #board p { margin: 4px 0 0; font-size: .85rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #board p, #battles p { margin: 4px 0 0; font-size: .85rem; white-space: pre-wrap; overflow-wrap: anywhere; }
   @media (max-width: 720px) { body { grid-template-columns: 1fr; grid-template-rows: 60% 40%; } aside { border-left: 0; border-top: 1px solid var(--line); } }
 </style>
 </head>
@@ -418,6 +418,7 @@ TEMPLATE = """<!doctype html>
   <header><h1 id="title"></h1><p id="subtitle"></p></header>
   <section id="detail" aria-live="polite"><h2>Click a place</h2><p>Every pin on the map is a named place. Pick one, or search below.</p></section>
   <details id="board" hidden><summary>Campaign board</summary></details>
+  <details id="battles" hidden><summary>Battles</summary></details>
   <section id="filters"><input type="search" id="search" placeholder="Search places" aria-label="Search places"><div id="groups"></div></section>
   <ul id="list"></ul>
   <footer>Made with CartoVox. Positions are this world's own latitude and longitude.</footer>
@@ -448,6 +449,19 @@ TEMPLATE = """<!doctype html>
       board.appendChild(item);
     });
     board.hidden = false;
+  }
+  // Battles shown to players: their summaries only, written as text.
+  if (data.battles && data.battles.length) {
+    var battles = document.getElementById('battles');
+    data.battles.forEach(function (battle) {
+      var item = document.createElement('article'), heading = document.createElement('h3');
+      var body = document.createElement('p');
+      heading.textContent = battle.title;
+      body.textContent = battle.summary || '';
+      item.appendChild(heading); item.appendChild(body);
+      battles.appendChild(item);
+    });
+    battles.hidden = false;
   }
   sheet.width = data.width; sheet.height = data.height;
   function place(p) {

@@ -216,6 +216,7 @@ SERVICE_OWNER_RULES = (
     ("/tectonic-intent", "world.tectonic_intent"),
     ("/geologic-histor", "world.geologic_history"),
     ("/travel/", "world.travel"),
+    ("/campaign-battle", "world.battle_sim"),
     ("/campaigns", "world.campaign"),
     ("/hotspots", "world.world_hotspots"),
     ("/regional-projects", "world.regional_projects"),
@@ -392,7 +393,7 @@ READ_COMPUTE_POSTS = frozenset({
     "/api/world-canvas/export",
 })
 READ_COMPUTE_SUFFIXES = (
-    "/climate-compare", "/erosion-lab/preview",
+    "/campaign-battle", "/climate-compare", "/erosion-lab/preview",
     "/feature-civilization-operation", "/feature-class-operation",
     "/feature-fantasy-operation", "/feature-realm-operation",
     "/feature-route-operation", "/feature-terrain-operation",

@@ -391,6 +391,31 @@ def post_weather_route(_world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def post_campaign_battle(_world_id: str, world_dir: str, body: Body,
+                         _context: Context) -> JsonResponse:
+    """Fight a battle as set up, without keeping it: the simulator's answer.
+
+    With ``read: "place"`` it only reads the place and the day's weather, so
+    the setup can suggest a ford or walls before anything is fought.
+    """
+    from world.campaign import _find, load_campaigns, world_calendar
+    from world.campaign_battles import fight, read
+
+    try:
+        data = load_campaigns(world_dir)
+        campaign = _find(data, str(body.get("campaign_id") or data.get("active_id") or ""))
+        if body.get("read") == "place":
+            return JsonResponse(read(world_dir, campaign, body.get("place"), body.get("day")))
+        return JsonResponse(fight(world_dir, campaign, body.get("setup"), body.get("seed"),
+                                  calendar=world_calendar(world_dir)))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except KeyError as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def post_nation_brief_check(_world_id: str, world_dir: str, body: Body,
                             _context: Context) -> JsonResponse:
     from world.names import installed_tongues
@@ -973,6 +998,8 @@ WORLD_ACTION_ROUTES = (
                  post_travel_route),
     _world_route("/api/worlds/{world_id}/weather-year/route",
                  "weather-year/route", post_weather_route),
+    _world_route("/api/worlds/{world_id}/campaign-battle",
+                 "campaign-battle", post_campaign_battle),
     _world_route("/api/worlds/{world_id}/nation-brief/check",
                  "nation-brief/check", post_nation_brief_check),
     _world_route("/api/worlds/{world_id}/nation-brief", "nation-brief",

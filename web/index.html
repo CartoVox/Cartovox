@@ -5056,6 +5056,9 @@
                 <button type="button" id="campaign-board-open" class="btn btn-secondary" aria-expanded="false"
                         aria-controls="campaign-board" title="Plan sessions and arcs on lanes of cards"
                         data-i18n-attrs="title"><span data-i18n="Campaign board">Campaign board</span></button>
+                <button type="button" id="campaign-battle-open" class="btn btn-secondary" aria-expanded="false"
+                        aria-controls="campaign-battle" title="Resolve a clash between saved forces"
+                        data-i18n-attrs="title"><span data-i18n="Battle simulator">Battle simulator</span></button>
                 <button type="button" id="campaign-present" class="btn btn-primary" disabled>Present player view</button>
                 <details class="campaign-export-menu">
                   <summary class="btn btn-ghost">Player exports</summary>
@@ -5100,6 +5103,72 @@
                 <aside id="campaign-board-editor" class="campaign-board-editor hidden" aria-label="Card"></aside>
               </div>
               <p id="campaign-board-status" class="side-note" role="status" data-panel-status></p>
+            </section>
+            <!-- The battle simulator (web/campaign-battle.js): in the map's
+                 place while it is open, like the board. -->
+            <section id="campaign-battle" class="campaign-battle hidden" aria-labelledby="campaign-battle-heading">
+              <div class="campaign-battle-head">
+                <div>
+                  <span class="eyebrow" data-i18n="Battle simulator">Battle simulator</span>
+                  <h2 id="campaign-battle-heading" tabindex="-1" data-i18n="Resolve a clash">Resolve a clash</h2>
+                </div>
+                <button type="button" id="campaign-battle-close" class="icon-btn" data-panel-close
+                        aria-label="Close Battle simulator" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+              </div>
+              <p id="campaign-battle-hint" class="side-note" data-i18n="Choose the sides, the place and the day, then fight. Every modifier is shown with its reason; the same setup and seed always give the same battle.">Choose the sides, the place and the day, then fight. Every modifier is shown with its reason; the same setup and seed always give the same battle.</p>
+              <div class="campaign-battle-body">
+                <section id="campaign-battle-setup" class="campaign-battle-setup" aria-label="Battle setup" data-i18n-attrs="aria-label">
+                  <div id="campaign-battle-sides" class="campaign-battle-sides"></div>
+                  <button type="button" id="campaign-battle-add-side" class="btn btn-ghost btn-sm" data-i18n="Add a side">Add a side</button>
+                  <fieldset class="campaign-battle-fields">
+                    <legend data-i18n="Where and when">Where and when</legend>
+                    <div class="campaign-battle-row">
+                      <label class="travel-field"><span data-i18n="Latitude">Latitude</span><input id="campaign-battle-lat" type="number" min="-90" max="90" step="0.01" inputmode="decimal"></label>
+                      <label class="travel-field"><span data-i18n="Longitude">Longitude</span><input id="campaign-battle-lon" type="number" min="-180" max="180" step="0.01" inputmode="decimal"></label>
+                      <label class="travel-field"><span data-i18n="Campaign day">Campaign day</span><input id="campaign-battle-day" type="number" min="1" step="1" inputmode="numeric"></label>
+                    </div>
+                    <div class="campaign-battle-row">
+                      <button type="button" id="campaign-battle-pick" class="btn btn-ghost btn-sm" data-i18n="Pick on the map">Pick on the map</button>
+                      <select id="campaign-battle-token" aria-label="Fight where a token stands" data-i18n-attrs="aria-label"></select>
+                    </div>
+                    <p id="campaign-battle-place" class="side-note" role="status"></p>
+                  </fieldset>
+                  <fieldset class="campaign-battle-fields">
+                    <legend data-i18n="Battle options">Battle options</legend>
+                    <div class="campaign-battle-row">
+                      <label class="campaign-battle-check"><input type="checkbox" id="campaign-battle-ford"><span data-i18n="Defenders hold a ford">Defenders hold a ford</span></label>
+                      <label class="campaign-battle-check"><input type="checkbox" id="campaign-battle-night"><span data-i18n="At night">At night</span></label>
+                    </div>
+                    <div class="campaign-battle-row">
+                      <label class="travel-field"><span data-i18n="Fortification">Fortification</span>
+                        <select id="campaign-battle-fortification">
+                          <option value="none" data-i18n="No fortification">No fortification</option>
+                          <option value="field" data-i18n="Field works">Field works</option>
+                          <option value="town" data-i18n="Town walls">Town walls</option>
+                          <option value="castle" data-i18n="A castle">A castle</option>
+                        </select></label>
+                      <label class="travel-field"><span data-i18n="Weather">Weather</span>
+                        <select id="campaign-battle-weather">
+                          <option value="auto" data-i18n="From the weather year">From the weather year</option>
+                          <option value="clear" data-i18n="Clear skies">Clear skies</option>
+                          <option value="rain" data-i18n="Rain">Rain</option>
+                          <option value="storm" data-i18n="Storm">Storm</option>
+                          <option value="snow" data-i18n="Snow">Snow</option>
+                          <option value="fog" data-i18n="Fog">Fog</option>
+                          <option value="heat" data-i18n="Heat">Heat</option>
+                        </select></label>
+                      <label class="travel-field"><span data-i18n="Ambush">Ambush</span><select id="campaign-battle-ambush"></select></label>
+                    </div>
+                  </fieldset>
+                  <button type="button" id="campaign-battle-fight" class="btn btn-primary" data-i18n="Fight">Fight</button>
+                </section>
+                <section id="campaign-battle-result" class="campaign-battle-result hidden" aria-label="Battle result" data-i18n-attrs="aria-label"></section>
+              </div>
+              <section class="campaign-battle-log-wrap" aria-labelledby="campaign-battle-log-heading">
+                <h3 id="campaign-battle-log-heading" data-i18n="Battle log">Battle log</h3>
+                <ol id="campaign-battle-log" class="campaign-battle-log"></ol>
+              </section>
+              <p id="campaign-battle-status" class="side-note" role="status" data-panel-status></p>
             </section>
             <div id="campaign-map" class="campaign-map" data-map-surface
                  data-map-label="Campaign map">
@@ -8195,6 +8264,7 @@
   <script src="roll-tables.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="campaign-table.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="campaign-board.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="campaign-battle.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="chronicle-history.js" defer type="application/x-cartovox-workspace" data-workspace-asset="chronicle"></script>
   <script src="chronicle-views.js" defer type="application/x-cartovox-workspace" data-workspace-asset="chronicle"></script>
   <script src="chronicle-connections.js" defer type="application/x-cartovox-workspace" data-workspace-asset="chronicle"></script>

@@ -92,6 +92,18 @@
         });
       }
 
+      // The battle simulator: its forces are the campaign's saved ones.
+      function composeCampaignBattleDomain() {
+        return window.AtlasCampaignBattle.create({
+          document,
+          state,
+          campaign: services.campaignDomain,
+          fetch: (...args) => window.fetch(...args),
+          escapeHtml: actions.escapeHtml,
+          requestConfirmation: actions.requestConfirmation,
+        });
+      }
+
       function composeRegionalProjectsDomain() {
         return window.AtlasRegionalProjects.create({
           document,
@@ -215,6 +227,7 @@
         composeCampaignDomain,
         composeCampaignTableDomain,
         composeCampaignBoardDomain,
+        composeCampaignBattleDomain,
         composeRegionalProjectsDomain,
         travelElements,
         resetTravelLab,

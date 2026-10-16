@@ -138,6 +138,7 @@ Object.defineProperties(appServices, {
   campaignDomain: { get: () => campaignDomain },
   campaignTableDomain: { get: () => campaignTableDomain },
   campaignBoardDomain: { get: () => campaignBoardDomain },
+  campaignBattleDomain: { get: () => campaignBattleDomain },
   chronicleDomain: { get: () => chronicleDomain },
   manuscriptDomain: { get: () => manuscriptDomain },
   regionalProjectsDomain: { get: () => regionalProjectsDomain },
@@ -295,6 +296,9 @@ const campaignTableDomain = workspaceAssets.defer('world', () => appActions.comp
 
 // The campaign board: lanes of cards for planning sessions and arcs.
 const campaignBoardDomain = workspaceAssets.defer('world', () => appActions.composeCampaignBoardDomain());
+
+// The battle simulator: two or more saved forces meet at a place on a day.
+const campaignBattleDomain = workspaceAssets.defer('world', () => appActions.composeCampaignBattleDomain());
 
 const chronicleDomain = appActions.composeChronicleDomain();
 

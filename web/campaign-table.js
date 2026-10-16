@@ -186,9 +186,13 @@
       const source = token.military_source;
       if (!source) return '';
       const row = source.snapshot;
+      // What the force has left after the battles applied in this campaign
+      // (world/campaign_battles.py force_states).
+      const held = active()?.force_states?.[source.source_id];
       return `<details class="campaign-token-source"><summary>Copied saved force · GM only</summary>
         <p>${escapeHtml(row.name)}${row.realm_name ? ' · ' + escapeHtml(row.realm_name) : ''}${row.station_name ? ' · ' + escapeHtml(row.station_name) : ''}</p>
         <p>${escapeHtml(militaryNumbers(row))}</p>
+        ${held ? `<p>Left after ${held.battles.length} applied battle${held.battles.length === 1 ? '' : 's'} (Battle simulator): ${escapeHtml(militaryNumbers({units: held.left}))}${held.routed ? ' · routed' : ''}</p>` : ''}
         <p>${escapeHtml(token.military_source_status?.detail || 'Saved campaign copy; source availability has not been checked.')}</p>
         <small>Source ${escapeHtml(source.source_id)} · ${escapeHtml(source.world_id)} · ${escapeHtml(source.captured_revision || 'no revision recorded')}</small>
         ${row.notes ? `<p>Source notes · GM only: ${escapeHtml(row.notes)}</p>` : ''}

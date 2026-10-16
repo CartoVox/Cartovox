@@ -543,6 +543,7 @@
     "POST /api/worlds/{world_id}/atlas/render-deferred": {"service": "world.plates", "side_effect": "background-job-and-world-write"},
     "POST /api/worlds/{world_id}/atlas/render-unlabelled": {"service": "world.plates", "side_effect": "background-job-and-world-write"},
     "POST /api/worlds/{world_id}/atlas/render-variants": {"service": "world.plates", "side_effect": "background-job-and-world-write"},
+    "POST /api/worlds/{world_id}/campaign-battle": {"service": "world.battle_sim", "side_effect": "read-only-computation"},
     "POST /api/worlds/{world_id}/cave-scene": {"service": "world.cave_scenes", "side_effect": "local-project-mutation"},
     "POST /api/worlds/{world_id}/checkpoint": {"service": "world.manifest", "side_effect": "local-project-mutation"},
     "POST /api/worlds/{world_id}/city-plans/render": {"service": "world.city_plans", "side_effect": "local-project-mutation"},

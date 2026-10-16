@@ -14,6 +14,7 @@ import time
 from typing import Any, Dict, Mapping
 
 from . import annotations as anno
+from . import campaign_battles
 from . import campaign_board
 from . import campaign_fog
 from . import discovery
@@ -74,6 +75,8 @@ def _new_campaign(name: str = "First campaign") -> Dict[str, Any]:
         "territory": [],
         # The game master's plans for sessions and arcs (world/campaign_board.py).
         "board": campaign_board.empty(),
+        # Battles fought with the simulator and kept (world/campaign_battles.py).
+        "battles": [],
         "created_at": now,
         "updated_at": now,
     }
@@ -119,6 +122,7 @@ def _normalise_campaign(value: Mapping[str, Any]) -> Dict[str, Any]:
     campaign["territory"] = anno.normalise_children(
         value.get("territory"), _normalise_territory, MAX_TERRITORY)
     campaign["board"] = campaign_board.clean(value.get("board"))
+    campaign["battles"] = campaign_battles.clean(value.get("battles"))
     campaign["created_at"] = int(value.get("created_at") or campaign["created_at"])
     campaign["updated_at"] = int(value.get("updated_at") or campaign["updated_at"])
     return campaign
@@ -567,6 +571,13 @@ def _with_clock_labels(world_dir: str, result: Dict[str, Any]) -> Dict[str, Any]
         for token in campaign.get('tokens') or []:
             if token.get('military_source'):
                 token['military_source_status'] = source_status(token['military_source'], military)
+        # The battle log's revision, each battle's date, and what each saved
+        # force has left after the applied battles: computed, never stored.
+        campaign['battles_revision'] = campaign_battles.revision(campaign.get('battles'))
+        start = (campaign.get('clock') or {}).get('start_day_of_year') or 0.0
+        for battle in campaign.get('battles') or []:
+            battle['date_label'] = clock_label(calendar, {'day': battle['day'], 'start_day_of_year': start})
+        campaign['force_states'] = campaign_battles.force_states(campaign, military['sources'])
     return result
 
 
@@ -623,6 +634,10 @@ def _save_campaigns(world_dir: str, data: Mapping[str, Any]) -> Dict[str, Any]:
     for campaign in campaigns:
         campaign.pop("clock_label", None)
         campaign.pop("board_revision", None)
+        campaign.pop("battles_revision", None)
+        campaign.pop("force_states", None)
+        for battle in campaign.get("battles") or []:
+            battle.pop("date_label", None)
     atomic_write_json(os.path.join(world_dir, CAMPAIGN_FILE), result)
     return _with_clock_labels(world_dir, {**result, "skipped_records": skipped})
 
@@ -692,8 +707,10 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             report = {"template": save_template(campaign, command.get("title") or campaign.get("name"))}
         elif action == "update":
             updates = copy.deepcopy(dict(command.get("updates") or {}))
-            # The board is saved only by save_board, which checks its revision.
+            # The board is saved only by save_board, and the battle log only by
+            # the battle commands, which check their revisions.
             updates.pop("board", None)
+            updates.pop("battles", None)
             if 'tokens' in updates:
                 old_tokens = {row['id']: row for row in campaign['tokens']}
                 rows = updates['tokens'] if isinstance(updates['tokens'], list) else []
@@ -858,6 +875,19 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             campaign["territory"] = [row for row in campaign["territory"] if row["id"] != territory_id]
         elif action == "save_board":
             campaign_board.save(campaign, command.get("board"), command.get("revision"))
+        elif action == "record_battle":
+            battle = campaign_battles.record(world_dir, campaign, command.get("setup"), command.get("seed"),
+                                             command.get("revision"), calendar=world_calendar(world_dir))
+            report = {"battle_id": battle["id"]}
+        elif action == "apply_battle":
+            campaign_battles.apply(campaign, command.get("battle_id"), command.get("revision"))
+        elif action == "undo_battle":
+            campaign_battles.undo(campaign, command.get("battle_id"), command.get("revision"))
+        elif action == "share_battle":
+            campaign_battles.share(campaign, command.get("battle_id"), command.get("shown"),
+                                   command.get("revision"))
+        elif action == "delete_battle":
+            campaign_battles.delete(campaign, command.get("battle_id"), command.get("revision"))
         elif action == "capture_snapshot":
             snapshot = discovery.capture(campaign,
                                          command.get("label") or "",
@@ -889,6 +919,8 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
     result = save_campaigns(world_dir, data)
     if report is not None and "template" in report:
         result["template"] = report["template"]
+    elif report is not None and "battle_id" in report:
+        result["battle_id"] = report["battle_id"]
     elif report is not None:
         result["snapshot_report"] = report
     return result
