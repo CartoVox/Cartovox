@@ -102,6 +102,13 @@ def link_culverts(hydrology, reaches: List[Dict[str, Any]], river: np.ndarray,
     Its water still runs under the town, so it gets a culvert too, after
     the others, with ``inlet_reach`` -1 and its ``inlet_cell``; the town
     names the river the culvert comes out into.
+
+    A lake whose outflow runs straight into built ground (the town stands at
+    its outlet) has no reach between them either: the channel stops at the
+    shore and its outflow is never drawn. Its water runs under the town as
+    well, so it gets a culvert last of all, with ``inlet_lake`` and the
+    lake-shore ``inlet_cell``; the town names the river that runs through
+    the lake.
     """
     sealed = getattr(hydrology, "sealed", None)
     if getattr(hydrology, "sealed_runoff_schema", None) != 1 or sealed is None:
@@ -130,7 +137,19 @@ def link_culverts(hydrology, reaches: List[Dict[str, Any]], river: np.ndarray,
     drawn = set(starts) | set(interior)
     inlets += [(None, int(cell)) for cell in np.flatnonzero(river & ~sealed & (downstream >= 0))
                if int(cell) not in drawn and sealed[downstream[cell]]]
-    for reach, end in inlets:
+    # A lake's outflow, followed from the shore over ground too small to draw
+    # a channel on, to the town it runs into.
+    lakes = {}
+    for node in sorted(getattr(hydrology, "lake_nodes", None) or [], key=lambda node: int(node.id)):
+        shore, cursor, seen = int(node.spill_cell), int(node.outlet_cell), set()
+        while 0 <= cursor and land[cursor] and not sealed[cursor] and not water[cursor] \
+                and not river[cursor] and cursor not in seen:
+            seen.add(cursor)
+            shore, cursor = cursor, int(downstream[cursor])
+        if 0 <= shore and 0 <= cursor and sealed[cursor] and int(downstream[shore]) == cursor:
+            lakes[len(inlets)] = int(node.id)
+            inlets.append((None, shore))
+    for index, (reach, end) in enumerate(inlets):
         cursor = int(downstream[end])
         if cursor < 0 or not sealed[cursor]:
             continue
@@ -166,6 +185,8 @@ def link_culverts(hydrology, reaches: List[Dict[str, Any]], river: np.ndarray,
             cursor = int(downstream[cursor])
         if reach is None:
             record["inlet_cell"] = end
+            if index in lakes:
+                record["inlet_lake"] = lakes[index]
             culverts.append(record)
             continue
         reach["culvert"] = record["id"]
@@ -280,6 +301,10 @@ def summary_records(hydrology, river_numbers: Dict[int, int]) -> List[Dict[str, 
         return []
     reaches = {int(reach["id"]): reach for reach in getattr(hydrology, "river_reaches", None) or []}
     culverts = {int(row["id"]): row for row in drains["culverts"]}
+    # The river a lake's outflow continues: the course that runs through it.
+    from .river_courses import river_courses
+    through = {int(lake): place for place, course in enumerate(river_courses(hydrology))
+               for lake in course.get("through_lakes") or ()}
     out = []
     def number(reach_id):
         found = river_numbers.get(int(reaches.get(int(reach_id), {}).get("course", -1)))
@@ -289,9 +314,15 @@ def summary_records(hydrology, river_numbers: Dict[int, int]) -> List[Dict[str, 
         for culvert in (culverts[value] for value in area["culverts"]):
             length = max(length, float(culvert["length_km"]))
             # A river drawn for one cell above the town is named for the
-            # reach its culvert comes out into.
+            # reach its culvert comes out into, a lake's outflow for the river
+            # that runs through the lake.
             inlet = int(culvert["inlet_reach"])
-            key = number(inlet if inlet >= 0 else culvert["outlet_reach"])
+            key = None
+            if "inlet_lake" in culvert:
+                found = river_numbers.get(through.get(int(culvert["inlet_lake"]), -1))
+                key = None if found is None else f"R{found}"
+            if key is None:
+                key = number(inlet if inlet >= 0 else culvert["outlet_reach"])
             if key is not None and key not in rivers:
                 rivers.append(key)
         # Rivers that send some of their water through its drains without

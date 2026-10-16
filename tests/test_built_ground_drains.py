@@ -17,14 +17,17 @@ from world.sphere import Grid
 H, W = 13, 24
 
 
-def valley(sealed=None, rain=6000.):
+def valley(sealed=None, rain=6000., lake=False, coast=0):
     """A valley draining west to the sea, its trunk along row 6; ``sealed``
-    is a town's built ground."""
+    is a town's built ground. ``lake`` sinks a hollow at columns 10-13 that
+    fills to a lake spilling west at (6, 9); ``coast`` columns are sea."""
     cfg = replace(CONFIG, width=W, height=H, radius_km=20., erosion_passes=0,
                   lake_evaporation_scale=0., lake_seepage_mm_yr=0., river_threshold_km2=60.)
     rows, cols = np.mgrid[0:H, 0:W]
     z = cols * 20. + np.abs(rows - 6) * 30. + 5.
-    z[:, 0] = -10.
+    if lake:
+        z[5:8, 10:14] -= 150.
+    z[:, :max(coast, 1)] = -10.
     return Hydrology(Grid(W, H, cfg.radius_km), cfg, z, z > 0., np.full(z.shape, rain),
                      np.full(z.shape, 15.), sealed=sealed).run()
 
@@ -140,3 +143,39 @@ def test_without_built_ground_the_graph_has_no_drains_or_culverts():
         graph = build_hydrology_graph(plain)
         assert "built_ground" not in graph
         assert not any(key.startswith("culvert") for row in graph["river_reaches"] for key in row)
+
+
+@pytest.mark.parametrize("coast", [0, 9])
+def test_a_town_at_a_lakes_outlet_carries_the_lakes_river_in_a_culvert(coast):
+    # Arniceleb stood at a lake's outlet on the coast: the lake's outflow ran
+    # straight into the town, no reach lay between them, so no culvert was
+    # linked and the town named no river although the lake's whole outflow
+    # passed through its drains.
+    (node,) = valley(lake=True, coast=coast).lake_nodes
+    assert node.outlet_cell == 6 * W + 9 and node.spill_cell == 5 * W + 10
+    built = valley(town(((6, 9),)), lake=True, coast=coast)
+    (culvert,) = built.built_ground_drains["culverts"]
+    assert culvert["inlet_reach"] == -1 and culvert["inlet_lake"] == 0
+    assert culvert["inlet_cell"] == node.spill_cell and culvert["cells"] == [6 * W + 9]
+    assert culvert["outlet_kind"] == ("sea" if coast else "reach")
+    q = built.discharge_mean_m3s.reshape(-1)
+    assert culvert["inflow_m3s"] == pytest.approx(q[node.spill_cell]) and culvert["inflow_m3s"] > 0.
+    (area,) = built.built_ground_drains["areas"]
+    assert area["culverts"] == [culvert["id"]]
+    # The town names the river that runs through the lake.
+    from world.river_courses import river_courses
+    (place,) = [index for index, course in enumerate(river_courses(built))
+                if 0 in (course.get("through_lakes") or ())]
+    (record,) = built_ground.summary_records(built, {place: 3})
+    assert record["rivers"] == ["R3"] and record["culverts"] == 1
+    graph = build_hydrology_graph(built)
+    assert graph["built_ground"]["culverts"][0]["inlet_lake"] == 0
+
+
+def test_a_lake_whose_river_reaches_the_town_links_by_its_reach_alone():
+    # Below the outlet the lake's river is drawn first and its own reach
+    # carries the culvert; the lake adds no second one.
+    built = valley(town(((6, 4),)), lake=True)
+    culverts = built.built_ground_drains["culverts"]
+    assert [c.get("inlet_lake") for c in culverts] == [None]
+    assert culverts[0]["inlet_reach"] >= 0
