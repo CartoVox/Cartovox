@@ -5,9 +5,26 @@ ATLAS_PORTABLE_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ATLAS_BINARY="$ATLAS_PORTABLE_DIR/CartoVox/CartoVox"
 ATLAS_INTERNAL="$ATLAS_PORTABLE_DIR/CartoVox/_internal"
 
+ATLAS_GLIBC_FLOOR="2.34"
+ATLAS_DISTRIBUTIONS="Ubuntu 22.04, Debian 12, Fedora 35, RHEL/Rocky/AlmaLinux 9 or newer, or a current Arch"
+
 echo "CartoVox portable Linux runtime check"
 if command -v getconf >/dev/null 2>&1; then
-  echo "System: $(getconf GNU_LIBC_VERSION 2>/dev/null || echo 'glibc version unknown')"
+  ATLAS_LIBC=$(getconf GNU_LIBC_VERSION 2>/dev/null || true)
+  echo "System: ${ATLAS_LIBC:-glibc version unknown}"
+  # Qt 6.10 and later are built for glibc 2.34. On an older system every Qt
+  # library fails to load, which ldd below reports as dozens of missing
+  # GLIBC_2.3x versions; say the one thing that actually helps instead.
+  ATLAS_LIBC_VERSION=${ATLAS_LIBC#glibc }
+  if [ -n "$ATLAS_LIBC" ] && [ "$ATLAS_LIBC_VERSION" != "$ATLAS_LIBC" ]; then
+    ATLAS_OLDEST=$(printf '%s\n%s\n' "$ATLAS_GLIBC_FLOOR" "$ATLAS_LIBC_VERSION" | sort -t. -k1,1n -k2,2n | head -n 1)
+    if [ "$ATLAS_OLDEST" != "$ATLAS_GLIBC_FLOOR" ]; then
+      echo "ERROR: CartoVox needs glibc $ATLAS_GLIBC_FLOOR or newer; this system has $ATLAS_LIBC_VERSION." >&2
+      echo "It runs on $ATLAS_DISTRIBUTIONS." >&2
+      echo "Older systems such as Ubuntu 20.04, Debian 11 and RHEL 8 are no longer supported." >&2
+      exit 1
+    fi
+  fi
 fi
 echo "Executable: $ATLAS_BINARY"
 
@@ -21,10 +38,10 @@ if ! command -v ldd >/dev/null 2>&1; then
 fi
 
 ATLAS_PYTHON=$(find "$ATLAS_INTERNAL" -maxdepth 1 -name 'libpython*.so*' -print 2>/dev/null | sort || true)
-ATLAS_PYTHON_PINNED=$(find "$ATLAS_INTERNAL" -maxdepth 1 -name 'libpython3.13.so*' -print -quit 2>/dev/null || true)
-ATLAS_OTHER_PYTHON=$(printf '%s\n' "$ATLAS_PYTHON" | sed '/\/libpython3\.13\.so/d; /^$/d')
+ATLAS_PYTHON_PINNED=$(find "$ATLAS_INTERNAL" -maxdepth 1 -name 'libpython3.14.so*' -print -quit 2>/dev/null || true)
+ATLAS_OTHER_PYTHON=$(printf '%s\n' "$ATLAS_PYTHON" | sed '/\/libpython3\.14\.so/d; /^$/d')
 if [ -z "$ATLAS_PYTHON_PINNED" ] || [ -n "$ATLAS_OTHER_PYTHON" ]; then
-  echo "ERROR: This bundle does not contain the supported CPython 3.13 runtime." >&2
+  echo "ERROR: This bundle does not contain the supported CPython 3.14 runtime." >&2
   echo "Found: ${ATLAS_PYTHON:-no embedded libpython}" >&2
   echo "Download a corrected CartoVox release; reinstalling this archive will not repair it." >&2
   exit 1
@@ -44,7 +61,9 @@ atlas_hint() {
     libdrm.so*) echo "libdrm, the kernel graphics interface (often packaged as libdrm or libdrm2)" ;;
     libxshmfence.so*) echo "libxshmfence, used by Mesa (often packaged as libxshmfence or libxshmfence1)" ;;
     libstdc++.so*|libgcc_s.so*)
-      echo "the GCC C++ runtime (often packaged as gcc-libs, libstdc++6 and libgcc-s1, or libstdc++ and libgcc)" ;;
+      echo "the GCC C++ runtime, from GCC 11 or newer (often packaged as gcc-libs, libstdc++6 and libgcc-s1, or libstdc++ and libgcc)" ;;
+    libc.so*|libm.so*|ld-linux*.so*)
+      echo "glibc, the system C library; CartoVox needs glibc $ATLAS_GLIBC_FLOOR or newer ($ATLAS_DISTRIBUTIONS)" ;;
     libfontconfig.so*) echo "Fontconfig (often packaged as fontconfig or libfontconfig1)" ;;
     libfreetype.so*) echo "FreeType (often packaged as freetype2, freetype or libfreetype6)" ;;
     libexpat.so*) echo "Expat (often packaged as expat or libexpat1)" ;;
@@ -54,6 +73,8 @@ atlas_hint() {
     libnss3.so*|libnssutil3.so*|libsmime3.so*) echo "NSS (often packaged as nss or libnss3)" ;;
     libnspr4.so*|libplc4.so*|libplds4.so*) echo "NSPR (often packaged as nspr or libnspr4)" ;;
     libasound.so*) echo "the ALSA sound library (often packaged as alsa-lib or libasound2)" ;;
+    libudev.so*) echo "libudev, which Qt WebEngine uses to find input devices (often packaged as systemd-libs, libudev1 or eudev)" ;;
+    libxcb-cursor.so*) echo "the XCB cursor library Qt 6.5 and later need (often packaged as xcb-util-cursor or libxcb-cursor0)" ;;
     libxcb*.so*) echo "the XCB libraries (often packaged as libxcb, or libxcb1 and the matching libxcb-* packages)" ;;
     libxkbcommon*.so*|libxkbfile.so*) echo "the X keyboard libraries (often packaged as libxkbcommon, libxkbcommon-x11 or libxkbfile)" ;;
     libX*.so*) echo "the X11 client libraries (often packaged as libx11, libxext, libxrandr, libxcomposite and similar)" ;;

@@ -253,11 +253,11 @@ def test_linux_installer_architecture_names_are_explicit():
         linux_architecture_tags("riscv64")
 
 
-def test_linux_release_runtime_is_pinned_to_python_313():
-    assert LINUX_PYTHON_VERSION == (3, 13)
-    validate_linux_build_python((3, 13, 16))
-    with pytest.raises(RuntimeError, match="must be frozen with CPython 3.13"):
-        validate_linux_build_python((3, 12, 14))
+def test_linux_release_runtime_is_pinned_to_python_314():
+    assert LINUX_PYTHON_VERSION == (3, 14)
+    validate_linux_build_python((3, 14, 8))
+    with pytest.raises(RuntimeError, match="must be frozen with CPython 3.14"):
+        validate_linux_build_python((3, 13, 16))
 
 
 def test_frozen_linux_runtime_rejects_other_python_versions(tmp_path):
@@ -265,13 +265,13 @@ def test_frozen_linux_runtime_rejects_other_python_versions(tmp_path):
     internal = executable.parent / "_internal"
     internal.mkdir(parents=True)
     executable.write_bytes(b"binary")
-    expected = internal / "libpython3.13.so.1.0"
-    expected.write_bytes(b"python 3.13")
+    expected = internal / "libpython3.14.so.1.0"
+    expected.write_bytes(b"python 3.14")
     assert verify_frozen_linux_python(executable) == expected
 
     expected.unlink()
-    (internal / "libpython3.12.so.1.0").write_bytes(b"python 3.12")
-    with pytest.raises(RuntimeError, match="expected only libpython3.13.so"):
+    (internal / "libpython3.13.so.1.0").write_bytes(b"python 3.13")
+    with pytest.raises(RuntimeError, match="expected only libpython3.14.so"):
         verify_frozen_linux_python(executable)
 
 
@@ -317,6 +317,9 @@ def test_linux_package_tree_has_native_launcher_metadata(tmp_path, monkeypatch):
         "libglib2.0-0", "libxshmfence1",
     ):
         assert dependency in depends, dependency
+    # Qt 6.10+ wheels are built for glibc 2.34 and GCC 11's libstdc++.
+    assert f"libc6 (>= {LINUX_PORTABLE_GLIBC})" in control
+    assert "libstdc++6 (>= 11)" in control
     # Windows filesystems do not expose POSIX execute bits even after chmod.
     # The real Linux build validates them again inside the staged .deb.
     if os.name != "nt":
@@ -345,7 +348,7 @@ def test_linux_portable_bundle_is_relocatable_and_documents_compatibility(
     assert 'ATLAS_PORTABLE_DIR/CartoVox/CartoVox' in launcher.read_text()
     diagnostic_text = diagnostic.read_text(encoding="utf-8")
     assert "libqxcb.so" in diagnostic_text
-    assert "libpython3.13.so" in diagnostic_text
+    assert "libpython3.14.so" in diagnostic_text
     assert "QtWebEngineProcess" in diagnostic_text
     assert "LD_LIBRARY_PATH" in diagnostic_text
     assert f"glibc {LINUX_PORTABLE_GLIBC}" in readme
@@ -399,7 +402,7 @@ def test_the_linux_freeze_leaves_the_system_stack_to_the_system():
          "pillow.libs/libfreetype-9fc94c80.so.6.20.6", "SYMLINK"),
         ("libxcb-cursor.so.0", "/usr/lib64/libxcb-cursor.so.0", "BINARY"),
         ("PySide6/Qt/lib/libQt6Core.so.6", "site/libQt6Core.so.6", "BINARY"),
-        ("libpython3.13.so.1.0", "/opt/python/lib/libpython3.13.so.1.0", "BINARY"),
+        ("libpython3.14.so.1.0", "/opt/python/lib/libpython3.14.so.1.0", "BINARY"),
     ]
     kept, dropped = drop_system_libraries(toc)
     assert [entry[0] for entry in dropped] == [
@@ -407,7 +410,7 @@ def test_the_linux_freeze_leaves_the_system_stack_to_the_system():
         ".libgnutls.so.30.hmac"]
     assert [entry[0] for entry in kept] == [
         "libfreetype-9fc94c80.so.6.20.6", "libxcb-cursor.so.0",
-        "PySide6/Qt/lib/libQt6Core.so.6", "libpython3.13.so.1.0"]
+        "PySide6/Qt/lib/libQt6Core.so.6", "libpython3.14.so.1.0"]
     # The libraries Qt's XCB plugin is given explicitly must never be on it.
     portable_script = (ROOT / "scripts" / "build_linux_portable.sh").read_text()
     for explicit in ("libxcb-cursor.so.0", "libxcb-icccm.so.4",
@@ -471,7 +474,7 @@ def _fake_portable(root: Path, ldd_output: str) -> Path:
     internal = bundle / "CartoVox" / "_internal"
     (internal / "PySide6" / "Qt" / "plugins" / "platforms").mkdir(parents=True)
     (internal / "PySide6" / "Qt" / "libexec").mkdir(parents=True)
-    (internal / "libpython3.13.so.1.0").write_bytes(b"cpython")
+    (internal / "libpython3.14.so.1.0").write_bytes(b"cpython")
     (internal / "PySide6" / "Qt" / "plugins" / "platforms" / "libqxcb.so").write_bytes(b"qxcb")
     (internal / "PySide6" / "Qt" / "libexec" / "QtWebEngineProcess").write_bytes(b"chromium")
     binary = bundle / "CartoVox" / "CartoVox"
@@ -528,6 +531,28 @@ def test_check_runtime_reports_missing_and_outdated_system_libraries(tmp_path):
     assert "GCC C++ runtime" in outdated.stderr
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the runtime check is a POSIX shell script")
+@pytest.mark.parametrize("glibc, supported", [
+    ("2.31", False), ("2.33", False), ("2.34", True), ("2.35", True), ("2.41", True)])
+def test_check_runtime_names_the_glibc_floor_on_an_older_system(
+        tmp_path, glibc, supported):
+    """Qt 6.10+ needs glibc 2.34; an older system hears that, not a list of
+    every Qt library ldd could not load."""
+    bundle = _fake_portable(tmp_path, "\tlibEGL.so.1 => /usr/lib/libEGL.so.1 (0x1)\n")
+    getconf = tmp_path / "tools" / "getconf"
+    getconf.write_text(f"#!/bin/sh\necho 'glibc {glibc}'\n")
+    getconf.chmod(0o755)
+    result = _run_check_runtime(bundle)
+    assert f"System: glibc {glibc}" in result.stdout
+    if supported:
+        assert result.returncode == 0, result.stderr
+    else:
+        assert result.returncode == 1
+        assert f"needs glibc {LINUX_PORTABLE_GLIBC} or newer" in result.stderr
+        assert "Ubuntu 22.04, Debian 12" in result.stderr
+        assert "no longer supported" in result.stderr
+
+
 def test_linux_freeze_uses_bundled_qt_backend():
     root = Path(__file__).resolve().parents[1]
     requirements = (root / "desktop" / "requirements.txt").read_text(encoding="utf-8")
@@ -535,14 +560,16 @@ def test_linux_freeze_uses_bundled_qt_backend():
         encoding="utf-8"
     )
     launcher = (root / "desktop" / "launcher.py").read_text(encoding="utf-8")
-    constraints = (root / "desktop" / "build" / "constraints-py313.txt").read_text(
+    constraints = (root / "desktop" / "build" / "constraints-py314.txt").read_text(
         encoding="utf-8"
     )
     assert 'pywebview[pyside6]>=5.4,<7; sys_platform == "linux"' in requirements
-    assert 'PySide6==6.9.3; sys_platform == "linux"' in requirements
+    assert 'PySide6==6.12.0; sys_platform == "linux"' in requirements
     assert "PyQt6" not in requirements
     for package in ("PySide6", "PySide6-Addons", "PySide6-Essentials", "shiboken6"):
-        assert f'{package}==6.9.3; sys_platform == "linux"' in constraints
+        assert f'{package}==6.12.0; sys_platform == "linux"' in constraints
+    for package in ("PySide6-WebEngine", "PySide6-Pdf"):
+        assert f'{package}==6.12.0.140; sys_platform == "linux"' in constraints
     assert 'PLATFORM_IMPORTS = ["webview.platforms.qt"] if IS_LINUX else []' in spec
     assert 'PLATFORM_DATA += copy_metadata(distribution)' in spec
     assert '"third-party-licenses/qt"' in spec
@@ -986,7 +1013,7 @@ def test_verifying_the_linux_package_checks_what_a_user_installs(
 
     assert shell.ran("libqxcb.so"), "Qt's platform plugin was never resolved"
     assert shell.ran("desktop-file-validate"), "the menu entry was not validated"
-    assert any("libpython3.13.so.1.0" in check for check in report.checks), (
+    assert any("libpython3.14.so.1.0" in check for check in report.checks), (
         "the package was not held to the pinned CPython")
 
     # The application is verified by still being there when the clock runs
@@ -1032,7 +1059,7 @@ def test_the_portable_bundle_is_held_to_its_advertised_glibc_ceiling(
     _report, shell = verification_run("portable", tmp_path, monkeypatch)
 
     (compatibility,) = shell.ran("verify_linux_compat.py")
-    assert compatibility[compatibility.index("--max-glibc") + 1] == "2.28"
+    assert compatibility[compatibility.index("--max-glibc") + 1] == "2.34"
     assert Path(compatibility[2]).name == APP_DISPLAY_NAME, (
         "the ceiling was checked against the build tree, not the archive")
     assert shell.ran("check-runtime.sh"), "the shipped runtime check never ran"

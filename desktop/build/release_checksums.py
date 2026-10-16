@@ -30,7 +30,7 @@ def desktop_matrix_names(version: str = APP_VERSION) -> set[str]:
 
 
 def portable_linux_name(version: str = APP_VERSION) -> str:
-    return f"{installer_stem(version)}-Linux-x64-glibc2.28-portable.tar.gz"
+    return f"{installer_stem(version)}-Linux-x64-glibc2.34-portable.tar.gz"
 
 
 def _file_sha256(path: Path) -> str:

@@ -5,7 +5,7 @@
 # This is the hosted `Build portable Linux compatibility bundle` workflow,
 # moved to the desk it was always really running from. The Ubuntu runner
 # was never what made the bundle: the freeze happens inside a pinned
-# manylinux container so the result is tied to glibc 2.28 rather than to
+# manylinux container so the result is tied to glibc 2.34 rather than to
 # whatever the host happened to be, and a container runs here as readily as
 # it ran there. The runner contributed one thing the host must now supply --
 # a Linux userland to unpack the archive and start the application in -- and
@@ -29,11 +29,13 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-# manylinux 2026.09.26-1: AlmaLinux 8 with its security updates to that date.
-MANYLINUX="quay.io/pypa/manylinux_2_28_x86_64@sha256:407f771c51a2c3e83ebe5a7970b4289ead3a6db21d9b9c089168775cad11d328"
+# manylinux_2_34 2026.10.10-1: AlmaLinux 9 with its security updates to that
+# date. PySide6 6.10 and later publish only manylinux_2_34 wheels, so glibc
+# 2.34 (Ubuntu 22.04, Debian 12, Fedora 35, RHEL 9) is the Linux floor.
+MANYLINUX="quay.io/pypa/manylinux_2_34_x86_64@sha256:3cb61cd981757b4ed54bc658f8bd0f4e829af49372cf8cf6c237268dacf168d0"
 UBUNTU="ubuntu:24.04"
-PYTHON_VERSION=3.13.16
-PYTHON_SHA256=cfac63bddf956deafb1172ca131ae5dcaafd6f95056086e233fca205593ed427
+PYTHON_VERSION=3.14.8
+PYTHON_SHA256=a65b20a728f169f4e66ae143f40b1bd3d33c38d770251663f627c9767b79b210
 
 SKIP_VERIFY=0
 RELEASE_TAG=""
@@ -73,7 +75,7 @@ if [[ -n "$RELEASE_TAG" ]]; then
   python3 desktop/build/build.py --check-release-tag "$RELEASE_TAG"
 fi
 
-echo "==> Stage 1/2: freezing on the manylinux glibc 2.28 baseline (make -j$JOBS)"
+echo "==> Stage 1/2: freezing on the manylinux glibc 2.34 baseline (make -j$JOBS)"
 docker run --rm --platform linux/amd64 \
   --env HOME=/tmp/atlas-home \
   --env ATLAS_HOST_UID="$(id -u)" \
@@ -98,10 +100,14 @@ docker run --rm --platform linux/amd64 \
     }
     trap restore_owner EXIT
     PYTHON_PREFIX=/opt/atlas-python
+    # libXfixes is one of the X11 extension libraries the bundle carries
+    # (desktop/build/linux_system_libraries.py). The manylinux_2_28 image had
+    # it already; manylinux_2_34 does not, and without it Qt WebEngine looks
+    # for the system copy that a minimal desktop may lack.
     dnf install -y \
       libffi-devel libxkbcommon-x11 openssl-devel xcb-util \
       xcb-util-cursor xcb-util-image xcb-util-keysyms \
-      xcb-util-renderutil xcb-util-wm
+      xcb-util-renderutil xcb-util-wm libXfixes
     cd /tmp
     curl --fail --location --silent --show-error \
       --output "Python-$PYTHON_VERSION.tgz" \
@@ -113,8 +119,8 @@ docker run --rm --platform linux/amd64 \
     make -j"$ATLAS_MAKE_JOBS"
     make install
     export LD_LIBRARY_PATH="$PYTHON_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-    PYTHON="$PYTHON_PREFIX/bin/python3.13"
-    "$PYTHON" -c "import ssl, sys, sysconfig; assert sys.version_info[:2] == (3, 13); assert sysconfig.get_config_var(\"Py_ENABLE_SHARED\") == 1"
+    PYTHON="$PYTHON_PREFIX/bin/python3.14"
+    "$PYTHON" -c "import ssl, sys, sysconfig; assert sys.version_info[:2] == (3, 14); assert sysconfig.get_config_var(\"Py_ENABLE_SHARED\") == 1"
     cd /workspace
     VENV=/workspace/desktop/.build/linux-compat-venv
     # A release build must resolve only the current pinned inputs. Reusing an
@@ -141,7 +147,7 @@ docker run --rm --platform linux/amd64 \
       cp -L "/usr/lib64/$LIBRARY" "$INTERNAL/"
     done
     "$VENV/bin/python" desktop/build/build.py --linux-portable --skip-freeze
-    test -f "desktop/dist/app/CartoVox/_internal/libpython3.13.so.1.0"
+    test -f "desktop/dist/app/CartoVox/_internal/libpython3.14.so.1.0"
   '
 
 if [[ "$SKIP_VERIFY" -eq 1 ]]; then

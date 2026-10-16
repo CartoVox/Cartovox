@@ -174,22 +174,22 @@ def test_release_dependencies_and_provenance_are_reviewable_repo_contracts():
     root = Path(__file__).resolve().parents[1]
     requirements = (root / "desktop/build/requirements.txt").read_text()
     runtime_requirements = (root / "requirements.txt").read_text()
-    constraints = (root / "desktop/build/constraints-py313.txt").read_text()
+    constraints = (root / "desktop/build/constraints-py314.txt").read_text()
     spec = (root / "desktop/build/cartovox.spec").read_text()
     build_script = (root / "desktop/build/build.py").read_text()
     portable_script = (root / "scripts/build_linux_portable.sh").read_text()
     readme = (root / "README.md").read_text()
 
     assert "--require-hashes" in requirements
-    assert "-r lock-py313.txt" in requirements
-    assert "-c constraints-py313.txt" in (root / "desktop/build/requirements.in").read_text()
+    assert "-r lock-py314.txt" in requirements
+    assert "-c constraints-py314.txt" in (root / "desktop/build/requirements.in").read_text()
     assert any(line.startswith("pypdf")
                for line in runtime_requirements.splitlines())
     assert ("pypdf", "runtime") in provenance.DEPENDENCIES
     for dependency in (
         "matplotlib", "numpy", "Pillow", "pypdf", "pywebview",
         "PyInstaller", "PySide6", "PySide6-Addons",
-        "PySide6-Essentials", "shiboken6",
+        "PySide6-Essentials", "PySide6-WebEngine", "PySide6-Pdf", "shiboken6",
     ):
         assert any(line.startswith(f"{dependency}==")
                    for line in constraints.splitlines())
@@ -268,8 +268,8 @@ def test_the_sbom_carries_each_component_licence(monkeypatch):
 def _platform_environment(sys_platform):
     from packaging.markers import default_environment
     environment = dict(default_environment())
-    environment.update({"sys_platform": sys_platform, "python_version": "3.13",
-                        "python_full_version": "3.13.16",
+    environment.update({"sys_platform": sys_platform, "python_version": "3.14",
+                        "python_full_version": "3.14.8",
                         "implementation_name": "cpython",
                         "platform_system": {"darwin": "Darwin", "win32": "Windows",
                                             "linux": "Linux"}[sys_platform]})
@@ -282,7 +282,7 @@ def test_the_lock_holds_every_reviewed_pin_on_every_platform(sys_platform):
     root = Path(__file__).resolve().parents[1]
     environment = _platform_environment(sys_platform)
     locked = provenance.locked_versions(environment=environment)
-    constraints = (root / "desktop/build/constraints-py313.txt").read_text()
+    constraints = (root / "desktop/build/constraints-py314.txt").read_text()
     reviewed = 0
     for raw in constraints.splitlines():
         line = raw.split("#", 1)[0].strip()
@@ -306,7 +306,7 @@ def test_the_lock_holds_every_reviewed_pin_on_every_platform(sys_platform):
 def test_a_build_refuses_an_environment_that_differs_from_the_lock(tmp_path):
     from importlib import metadata
     installed = metadata.version("pytest")
-    lock = tmp_path / "lock-py313.txt"
+    lock = tmp_path / "lock-py314.txt"
     lock.write_text(f"pytest=={installed}\n", encoding="utf-8")
     assert provenance.verify_locked_environment(lock) == {"pytest": installed}
 
@@ -328,4 +328,4 @@ def test_every_freeze_checks_the_lock_before_recording_provenance():
     source = inspect.getsource(desktop_build.freeze)
     assert source.index("verify_locked_environment()") < source.index("write_build_provenance(")
     root = Path(__file__).resolve().parents[1]
-    assert "-r lock-py313.txt" in (root / "desktop/build/requirements.txt").read_text()
+    assert "-r lock-py314.txt" in (root / "desktop/build/requirements.txt").read_text()

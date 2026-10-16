@@ -1,12 +1,11 @@
 -r ../requirements.txt
 pywebview>=5.4,<7; sys_platform != "linux"
 pywebview[pyside6]>=5.4,<7; sys_platform == "linux"
-# PySide6 6.9.3 publishes x86_64 manylinux_2_28 wheels for the binding,
-# Essentials, Addons and shiboken6. Keep the Linux shell on that reviewed
-# LGPL-compatible line so the portable bundle preserves its glibc 2.28 floor.
-# 6.9.3 is the last release that does: PySide6 6.10 and later publish only
-# manylinux_2_34 wheels (and 6.9 supports CPython 3.12-3.13, not 3.14).
-PySide6==6.9.3; sys_platform == "linux"
+# PySide6 6.12.0 publishes x86_64 manylinux_2_34 wheels for the binding,
+# Essentials, Addons and shiboken6, and supports CPython 3.10-3.15. Its
+# glibc 2.34 wheels set the Linux floor: the portable bundle and the .deb
+# need glibc 2.34 (Ubuntu 22.04, Debian 12, RHEL 9 and newer).
+PySide6==6.12.0; sys_platform == "linux"
 # Windows' own text reader, for reading the names written on an imported map
 # (world/map_text.py). Windows builds only; macOS uses Apple Vision through
 # the pyobjc pywebview already brings, and Linux uses Tesseract if present.

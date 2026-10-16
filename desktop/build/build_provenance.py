@@ -234,7 +234,7 @@ def _artifact_names(version: str, system: str, machine: str) -> list[str]:
     if system_key == "linux":
         return [
             f"{installer_stem(version)}-Linux-x64.deb",
-            f"{installer_stem(version)}-Linux-x64-glibc2.28-portable.tar.gz",
+            f"{installer_stem(version)}-Linux-x64-glibc2.34-portable.tar.gz",
         ]
     return []
 
@@ -376,7 +376,7 @@ def build_documents(*, system: str | None = None,
     return sbom, record
 
 
-LOCK_FILE = ROOT / "desktop" / "build" / "lock-py313.txt"
+LOCK_FILE = ROOT / "desktop" / "build" / "lock-py314.txt"
 
 
 def locked_requirements(lock: Path = LOCK_FILE) -> list[tuple[Requirement, tuple[str, ...]]]:
@@ -454,7 +454,7 @@ def verify_locked_environment(lock: Path = LOCK_FILE) -> dict[str, str]:
             wrong.append(f"{name} {installed} (lock: {version})")
     if wrong:
         raise RuntimeError(
-            "The build environment does not match desktop/build/lock-py313.txt: "
+            "The build environment does not match desktop/build/lock-py314.txt: "
             + "; ".join(wrong)
             + ". Install it with: python -m pip install -r desktop/build/requirements.txt")
     return pins

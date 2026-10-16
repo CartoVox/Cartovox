@@ -2,11 +2,12 @@
 """Fail when an ELF bundle requires a newer glibc or libstdc++ than advertised.
 
 The bundle carries neither: glibc never ships, and libstdc++/libgcc_s come
-from the system since the build host's GCC 8 copies were found to stop the
+from the system since the build host's copies were found to stop the
 system's Mesa loading (desktop/build/linux_system_libraries.py). So the
 ceiling is the oldest runtime of each that a supported system has -- glibc
-2.28, and GCC 8's libstdc++ (GLIBCXX_3.4.25, CXXABI_1.3.11) as on RHEL 8 and
-Debian 10 -- and nothing in the bundle may ask for more.
+2.34, and GCC 11's libstdc++ (GLIBCXX_3.4.29, CXXABI_1.3.13) as on RHEL 9 and
+Fedora 35 -- and nothing in the bundle may ask for more. PySide6 6.10 and
+later publish only manylinux_2_34 wheels, which set that floor.
 """
 
 from __future__ import annotations
@@ -21,9 +22,9 @@ from pathlib import Path
 GLIBC_VERSION_RE = re.compile(r"\bGLIBC_(\d+)\.(\d+)(?:\.(\d+))?\b")
 #: A C++ runtime version an object *needs*, from readelf's version-needs list.
 NEEDED_CXX_VERSION_RE = re.compile(r"Name: (GLIBCXX|CXXABI)_(\d+)\.(\d+)(?:\.(\d+))?\b")
-#: GCC 8's libstdc++, the oldest a glibc 2.28 system carries.
-DEFAULT_MAX_GLIBCXX = "3.4.25"
-DEFAULT_MAX_CXXABI = "1.3.11"
+#: GCC 11's libstdc++, the oldest a glibc 2.34 system carries.
+DEFAULT_MAX_GLIBCXX = "3.4.29"
+DEFAULT_MAX_CXXABI = "1.3.13"
 
 
 def version_tuple(value: str) -> tuple[int, int, int]:
@@ -135,7 +136,7 @@ def verify_bundle(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path)
-    parser.add_argument("--max-glibc", default="2.28")
+    parser.add_argument("--max-glibc", default="2.34")
     parser.add_argument("--max-glibcxx", default=DEFAULT_MAX_GLIBCXX)
     parser.add_argument("--max-cxxabi", default=DEFAULT_MAX_CXXABI)
     args = parser.parse_args()

@@ -85,8 +85,8 @@ than its number.
 | --- | --- |
 | macOS (Apple Silicon) | `Cartovox-Delta-V9-macOS-arm64.dmg` (upcoming) |
 | Windows x64 | `Cartovox-Delta-V9-Windows-Setup.exe` (upcoming) |
-| Debian / Ubuntu x64 | `Cartovox-Delta-V9-Linux-x64.deb` (upcoming) |
-| Other glibc 2.28 x86-64 | `Cartovox-Delta-V9-Linux-x64-glibc2.28-portable.tar.gz` (upcoming) |
+| Debian 12+ / Ubuntu 22.04+ x64 | `Cartovox-Delta-V9-Linux-x64.deb` (upcoming) |
+| Other glibc 2.34+ x86-64 | `Cartovox-Delta-V9-Linux-x64-glibc2.34-portable.tar.gz` (upcoming) |
 
 For scale, the retained **Delta V8 (0.9.9)** installers measure: macOS disk
 image **104.6 MB**, Windows setup **75.9 MB**, Debian package **257.8 MB** and
@@ -94,6 +94,12 @@ portable Linux archive **332.5 MB** (decimal MB). Their hashes match the local
 release's checksum file. These are download sizes; installed size and world
 storage are additional. Delta V9 installers have not been measured yet. The
 Linux builds carry their own Qt web engine.
+
+From Delta V9, Linux needs **glibc 2.34 or newer**: Ubuntu 22.04 or later,
+Debian 12 or later, Fedora 35 or later, RHEL, Rocky Linux or AlmaLinux 9 or
+later, or a current Arch. The Qt release CartoVox now uses is built for that
+floor, so RHEL 8 and its relatives, Debian 11, Ubuntu 20.04 and Slackware 15.0
+are no longer supported.
 
 Intel (`x64`) macOS is not a supported target. Installers are currently unsigned,
 so macOS Gatekeeper and Windows SmartScreen will warn you. Each release
@@ -122,8 +128,9 @@ desktop display with a keyboard and a precise pointer. The responsive mobile
 layout is for reviewing a world and light navigation, not the primary authoring
 workflow.
 
-- **Operating system** — macOS 14 or later (Apple Silicon), Windows 10/11 x64, or a
-  modern glibc Linux desktop.
+- **Operating system** — macOS 14 or later (Apple Silicon), Windows 10/11 x64, or an
+  x86-64 Linux desktop with glibc 2.34 or newer (Ubuntu 22.04+, Debian 12+,
+  Fedora 35+, RHEL/Rocky/AlmaLinux 9+, Arch).
 - **Memory** — 8 GB minimum. Plates size themselves to the memory that is free:
   a full build with every publication plate peaks at about 11 GiB on a 48 GB Mac,
   where plates now come out at the full publication finish.
@@ -139,7 +146,7 @@ workflow.
 - **Fast previews, deliberate full builds.** Candidate previews are lightweight.
   Measured on 14 October 2026 on an Apple M5 Pro MacBook Pro (18-core CPU,
   48 GB memory, macOS 27.0.1) from the starter brief, running from source with
-  Python 3.14 (the app runs Python 3.13 and has not been timed itself): without
+  Python 3.14 (the packaged app has not been timed itself): without
   plates, a Sketch world took about 37 seconds, Quick about 80 seconds and Full
   about 6½ minutes; a Full world with every publication plate took about
   12 minutes. A build without the compiled climate kernel takes about twice as

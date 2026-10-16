@@ -44,11 +44,11 @@ ARTIFACT_NAMES = {
     "windows": f"{installer_stem()}-Windows-Setup.exe",
     "linux": f"{installer_stem()}-Linux-{_RELEASE_ARCH}.deb",
     "portable": (
-        f"{installer_stem()}-Linux-{_RELEASE_ARCH}-glibc2.28-portable.tar.gz"
+        f"{installer_stem()}-Linux-{_RELEASE_ARCH}-glibc2.34-portable.tar.gz"
     ),
 }
 PORTABLE_BUNDLE_NAME = ARTIFACT_NAMES["portable"].removesuffix(".tar.gz")
-PINNED_LINUX_RUNTIME = "libpython3.13.so.1.0"
+PINNED_LINUX_RUNTIME = "libpython3.14.so.1.0"
 
 
 def bundled_payload(internal: Path, *, linux_qt: bool = False) -> Path:

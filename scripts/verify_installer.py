@@ -884,7 +884,7 @@ def verify_linux_portable(archive: Path, *, scratch: Path) -> Report:
     report.passed("the archive unpacked to one bundle with its launcher")
 
     # The glibc ceiling is checked against what shipped, not against the build
-    # tree it came from: the archive is the thing a Slackware desktop unpacks.
+    # tree it came from: the archive is the thing a Fedora or Arch desktop unpacks.
     run(
         report,
         [
@@ -897,7 +897,7 @@ def verify_linux_portable(archive: Path, *, scratch: Path) -> Report:
     )
     report.passed(
         f"nothing in the bundle needs glibc newer than {LINUX_PORTABLE_GLIBC}"
-        " or a libstdc++ newer than GCC 8's"
+        " or a libstdc++ newer than GCC 11's"
     )
     verify_system_libraries_left_out(
         report, bundle / APP_DISPLAY_NAME / APP_DISPLAY_NAME)

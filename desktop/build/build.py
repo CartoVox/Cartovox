@@ -36,8 +36,8 @@ INSTALLER_DIST = DESKTOP / "dist" / "installers"
 SPEC = Path(__file__).with_name("cartovox.spec")
 NSIS_SCRIPT = DESKTOP / "installer" / "windows" / "cartovox.nsi"
 LINUX_INSTALLER = DESKTOP / "installer" / "linux"
-LINUX_PORTABLE_GLIBC = "2.28"
-LINUX_PYTHON_VERSION = (3, 13)
+LINUX_PORTABLE_GLIBC = "2.34"
+LINUX_PYTHON_VERSION = (3, 14)
 QT_LICENSE_ROOT = DESKTOP / "legal" / "qt"
 QT_LICENSE_FILES = ("GPL-3.0.txt", "LGPL-3.0.txt")
 
@@ -1042,8 +1042,9 @@ def stage_linux_portable(source: Path, staging: Path) -> Path:
 
     The Debian package remains the convenient choice on Debian-family
     desktops.  This bundle deliberately avoids package-manager assumptions so
-    Slackware and other glibc distributions can extract it anywhere and run
-    CartoVox without installing or replacing the system C library.
+    Fedora, RHEL 9, Arch and other glibc distributions can extract it
+    anywhere and run CartoVox without installing or replacing the system C
+    library.
     """
     if staging.exists():
         shutil.rmtree(staging)

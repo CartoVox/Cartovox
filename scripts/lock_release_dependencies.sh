@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
 # Re-resolve every package a CartoVox release installs, for macOS, Windows and
-# Linux at once, into desktop/build/lock-py313.txt.
+# Linux at once, into desktop/build/lock-py314.txt.
 #
-# desktop/build/constraints-py313.txt names the reviewed direct inputs
+# desktop/build/constraints-py314.txt names the reviewed direct inputs
 # (numpy, Pillow, matplotlib, pywebview, PySide6 ...). Everything those pull
 # in -- pyobjc on macOS, pythonnet and pywinrt on Windows, Qt on Linux,
 # contourpy, fonttools and the rest -- used to float to whatever was newest on
@@ -11,7 +11,7 @@
 # libraries from one tag. The lock pins them all, and build.py refuses to
 # freeze when the installed environment differs from it.
 #
-# To update a dependency: change its pin in constraints-py313.txt (or the
+# To update a dependency: change its pin in constraints-py314.txt (or the
 # range in requirements.txt), run this script, and review the diff.
 #
 # uv keeps every version already in the lock that still satisfies the inputs;
@@ -24,15 +24,15 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # Resolve reviewed inputs, not the hash-enforced installation entrypoint.
 uv pip compile desktop/build/requirements.in \
   --universal \
-  --python-version 3.13 \
+  --python-version 3.14 \
   --generate-hashes \
   --no-annotate \
   --custom-compile-command "scripts/lock_release_dependencies.sh" \
-  --output-file desktop/build/lock-py313.txt \
+  --output-file desktop/build/lock-py314.txt \
   "$@"
 
 # pip's hash mode is all-or-nothing. Source/test installs use this version-only
 # companion as a constraint; release installs always consume the hashed lock.
-{ printf '# Version-only source/test constraints; generated from lock-py313.txt.\n';
-  awk '/^[[:alnum:]]/ { sub(/[[:space:]]+\\$/, ""); print }' desktop/build/lock-py313.txt;
-} > desktop/build/versions-py313.txt
+{ printf '# Version-only source/test constraints; generated from lock-py314.txt.\n';
+  awk '/^[[:alnum:]]/ { sub(/[[:space:]]+\\$/, ""); print }' desktop/build/lock-py314.txt;
+} > desktop/build/versions-py314.txt

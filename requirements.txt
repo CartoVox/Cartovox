@@ -1,8 +1,8 @@
 # Running CartoVox from source. The ranges are the versions the release is
 # tested and frozen with; the exact release inputs are pinned in
-# desktop/build/constraints-py313.txt and the whole resolved set, for macOS,
-# Windows and Linux, in desktop/build/lock-py313.txt. Install with
-#   pip install -r requirements.txt -c desktop/build/constraints-py313.txt
+# desktop/build/constraints-py314.txt and the whole resolved set, for macOS,
+# Windows and Linux, in desktop/build/lock-py314.txt. Install with
+#   pip install -r requirements.txt -c desktop/build/constraints-py314.txt
 # to test exactly what ships (Pillow and matplotlib patch releases have
 # changed how maps draw and how charts are measured).
 numpy>=2.5.4,<3

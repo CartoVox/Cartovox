@@ -38,10 +38,10 @@ relicense, or sublicense any of them.
 | pywebview | 5.4–6.x (6.2.1 in the build inputs) | BSD-3-Clause | `_internal/webview/` |
 | pywinrt: winrt-runtime, winrt-Windows.Media.Ocr, winrt-Windows.Graphics.Imaging, winrt-Windows.Storage.Streams, winrt-Windows.Globalization, winrt-Windows.Foundation, winrt-Windows.Foundation.Collections | 3.2.1 (pinned), Windows builds only | MIT (Copyright (c) Microsoft Corporation; Copyright (c) 2021-2025 David Lechner) | `_internal/winrt/` |
 | typing_extensions (required by winrt-runtime) | 4.12 or later, Windows builds only | PSF-2.0 | `_internal/` |
-| CPython standard library | 3.13 (3.13.16 in the build inputs) | PSF-2.0 | `_internal/` |
+| CPython standard library | 3.14 (3.14.8 in the build inputs) | PSF-2.0 | `_internal/` |
 
 Source-development requirements include version ranges. Release builds use the
-exact platform-marked pins in `desktop/build/lock-py313.txt`; the build refuses
+exact platform-marked pins in `desktop/build/lock-py314.txt`; the build refuses
 to freeze an environment whose installed versions differ from that lock.
 The exact version of every component in an installed copy is recorded in the
 CycloneDX software bill of materials that ships with it at
@@ -111,9 +111,9 @@ run only when a build is made and are not part of the installed application.
 
 | Component | Version | Licence | Where |
 |---|---|---|---|
-| PySide6, Essentials, Addons and shiboken6 | 6.9.3 | LGPL-3.0-only, GPL-2.0-only, GPL-3.0-only, or commercial from The Qt Company | `_internal/PySide6/` and matching `_internal/*.dist-info/` |
-| Qt 6 | 6.9.3 | LGPL-3.0-only, GPL-2.0-only, GPL-3.0-only, or commercial from The Qt Company | `_internal/PySide6/Qt/` |
-| Qt WebEngine's Chromium code | Qt 6.9.3 bundle | BSD and other licences; the most restrictive bundled Chromium component is LGPL-2.1 | `_internal/PySide6/Qt/` |
+| PySide6, Essentials, Addons, WebEngine, Pdf and shiboken6 | 6.12.0 (WebEngine and Pdf 6.12.0.140) | LGPL-3.0-only, GPL-2.0-only, GPL-3.0-only, or commercial from The Qt Company | `_internal/PySide6/` and matching `_internal/*.dist-info/` |
+| Qt 6 | 6.12.0 | LGPL-3.0-only, GPL-2.0-only, GPL-3.0-only, or commercial from The Qt Company | `_internal/PySide6/Qt/` |
+| Qt WebEngine's Chromium code | Qt 6.12.0 bundle | BSD and other licences; the most restrictive bundled Chromium component is LGPL-2.1 | `_internal/PySide6/Qt/` |
 
 macOS and Windows builds use the operating system's own web view and do **not**
 include PySide6, PyQt6 or Qt. The frozen-build and installed-artifact checks reject

@@ -9,10 +9,9 @@
 # The hosted job froze the application on an `ubuntu-22.04` runner and wrapped
 # that freeze in a `.deb`, which ties the package to the runner's glibc. This
 # script wraps the freeze `build_linux_portable.sh` has already made on
-# manylinux instead, whose baseline is glibc 2.28 -- older than any Ubuntu the
-# package will meet. The result installs everywhere the hosted one did and on
-# a good deal more besides, and it does not pay for a second emulated freeze.
-# It is also what 0.8.3 actually shipped.
+# manylinux instead, whose baseline is glibc 2.34 -- older than Ubuntu 22.04's
+# 2.35 and Debian 12's 2.36, the oldest the package supports. It does not pay
+# for a second emulated freeze, and it is what 0.8.3 actually shipped.
 #
 # So run the portable build first. This script refuses to invent a freeze it
 # cannot find, rather than quietly packaging a stale one.
@@ -86,7 +85,7 @@ docker run --rm --platform linux/amd64 \
     add-apt-repository -y ppa:deadsnakes/ppa >/dev/null
     apt-get update -qq
 
-    # python3.13 is the runtime releases are frozen against, and the scripts
+    # python3.14 is the runtime releases are frozen against, and the scripts
     # here are written for it; 22.04 ships 3.10. dpkg-dev carries dpkg-deb,
     # which build.py refuses to run without, and binutils carries readelf.
     #
@@ -98,7 +97,7 @@ docker run --rm --platform linux/amd64 \
     # these PySide6 will not import at all -- pywebview then reports that no
     # GUI toolkit is installed, which is true and deeply misleading.
     apt-get install -y -qq --no-install-recommends \
-      python3.13 python3.13-venv dpkg-dev binutils desktop-file-utils \
+      python3.14 python3.14-venv dpkg-dev binutils desktop-file-utils \
       libasound2 libatomic1 libdbus-1-3 libegl1 libfontconfig1 libfreetype6 \
       libgbm1 libgl1 libgl1-mesa-dri libglib2.0-0 libice6 libnspr4 libnss3 \
       libpulse0 libsm6 libx11-xcb1 libxcb-cursor0 libxcb-glx0 libxcb-icccm4 \
@@ -109,14 +108,14 @@ docker run --rm --platform linux/amd64 \
       libxrandr2 libxrender1 libxshmfence1 libxtst6 libwayland-server0 \
       xauth xvfb >/dev/null
 
-    python3.13 -c "import sys; assert sys.version_info[:2] == (3, 13), sys.version"
+    python3.14 -c "import sys; assert sys.version_info[:2] == (3, 14), sys.version"
 
     # The verification drives the application from outside it, but the world
     # it opens has to be written first, and writing one needs the same
     # numerical stack the application ships. PyInstaller is deliberately not
     # installed: nothing here freezes anything.
     VENV=/tmp/atlas-deb-venv
-    python3.13 -m venv "$VENV"
+    python3.14 -m venv "$VENV"
     "$VENV/bin/python" -m pip install --disable-pip-version-check --quiet \
       --upgrade pip
     "$VENV/bin/python" -m pip install --disable-pip-version-check --quiet \

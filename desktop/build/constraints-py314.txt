@@ -1,0 +1,28 @@
+# Reviewed direct release inputs for the supported CPython 3.14 builders.
+# Transitive installed contents and exact file-record fingerprints are captured
+# in each artifact's build-record.json and CycloneDX SBOM.
+matplotlib==3.11.2
+numpy==2.5.4
+Pillow==12.3.0
+opencv-python-headless==4.14.0.94
+pypdf==6.20.1
+pywebview==6.2.1
+PyInstaller==6.22.3
+PySide6==6.12.0; sys_platform == "linux"
+PySide6-Addons==6.12.0; sys_platform == "linux"
+PySide6-Essentials==6.12.0; sys_platform == "linux"
+shiboken6==6.12.0; sys_platform == "linux"
+# From 6.12, Qt WebEngine and Qt PDF ship in wheels of their own.
+PySide6-WebEngine==6.12.0.140; sys_platform == "linux"
+PySide6-Pdf==6.12.0.140; sys_platform == "linux"
+# pywinrt 3.2.1: Windows' text reader for map names (desktop/requirements.txt).
+winrt-runtime==3.2.1; sys_platform == "win32"
+winrt-Windows.Media.Ocr==3.2.1; sys_platform == "win32"
+winrt-Windows.Graphics.Imaging==3.2.1; sys_platform == "win32"
+winrt-Windows.Storage.Streams==3.2.1; sys_platform == "win32"
+winrt-Windows.Globalization==3.2.1; sys_platform == "win32"
+winrt-Windows.Foundation==3.2.1; sys_platform == "win32"
+winrt-Windows.Foundation.Collections==3.2.1; sys_platform == "win32"
+
+uharfbuzz==0.56.3
+python-bidi==0.6.11

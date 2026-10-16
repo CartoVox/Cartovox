@@ -16,11 +16,11 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.mark.parametrize('platform', ['darwin', 'win32', 'linux'])
 def test_hash_lock_and_source_constraints_have_same_platform_pins(platform):
     environment = dict(default_environment(), sys_platform=platform,
-                       python_version='3.13', python_full_version='3.13.16')
+                       python_version='3.14', python_full_version='3.14.8')
     build = ROOT / 'desktop/build'
-    assert locked_versions(build/'lock-py313.txt', environment=environment) == locked_versions(
-        build/'versions-py313.txt', environment=environment)
-    records = locked_requirements(build/'lock-py313.txt')
+    assert locked_versions(build/'lock-py314.txt', environment=environment) == locked_versions(
+        build/'versions-py314.txt', environment=environment)
+    records = locked_requirements(build/'lock-py314.txt')
     assert records and all(hashes for _requirement, hashes in records)
     assert all(len(h) == 64 for _requirement, hashes in records for h in hashes)
 
@@ -53,8 +53,8 @@ def test_release_entrypoint_enforces_hashes_and_resolver_keeps_reviewed_inputs()
     build = ROOT/'desktop/build'
     lines = [s.strip() for s in (build/'requirements.txt').read_text().splitlines()
              if s.strip() and not s.lstrip().startswith('#')]
-    assert lines == ['--require-hashes', '-r lock-py313.txt']
-    assert '-c constraints-py313.txt' in (build/'requirements.in').read_text()
+    assert lines == ['--require-hashes', '-r lock-py314.txt']
+    assert '-c constraints-py314.txt' in (build/'requirements.in').read_text()
     script = (ROOT/'scripts/lock_release_dependencies.sh').read_text()
     assert '--generate-hashes' in script and 'requirements.in' in script
 

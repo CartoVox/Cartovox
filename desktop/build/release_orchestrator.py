@@ -516,7 +516,7 @@ def build_current_platform(
                 ROOT / "desktop" / "build" / "verify_linux_compat.py",
                 ROOT / "desktop" / "dist" / "app" / "CartoVox",
                 "--max-glibc",
-                "2.28",
+                "2.34",
             ],
             mutating=False,
         )

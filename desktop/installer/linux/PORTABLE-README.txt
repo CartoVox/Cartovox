@@ -1,9 +1,12 @@
 CartoVox @VERSION@ - portable Linux x86-64 build
 =====================================================
 
-This archive is for Slackware 15.0 and other non-Debian x86-64 Linux systems.
-It is built against a glibc @GLIBC_BASELINE@ compatibility baseline. Do not
-replace your system glibc and do not add a private glibc just for CartoVox.
+This archive is for non-Debian x86-64 Linux systems: Fedora 35 or newer,
+RHEL, Rocky Linux or AlmaLinux 9 or newer, Arch, openSUSE Tumbleweed and other
+current distributions. It is built against a glibc @GLIBC_BASELINE@
+compatibility baseline, so it does not run on RHEL 8 and its relatives,
+Slackware 15.0, Debian 11 or Ubuntu 20.04. Do not replace your system glibc
+and do not add a private glibc just for CartoVox.
 
 Run it
 ------
@@ -23,7 +26,7 @@ System requirements
 
 - 64-bit x86 Linux with glibc @GLIBC_BASELINE@ or newer
 - X11/XCB, libxkbcommon, fontconfig, FreeType, D-Bus, GLib, OpenGL/EGL with
-  Mesa's GBM (or your GPU driver's equivalent), the GCC C++ runtime (GCC 8 or
+  Mesa's GBM (or your GPU driver's equivalent), the GCC C++ runtime (GCC 11 or
   newer), and the usual desktop graphics libraries
 - Enough free memory and disk space for the selected world resolution
 
@@ -31,9 +34,9 @@ CartoVox uses your system's own graphics, font, C++ runtime and desktop
 libraries rather than carrying copies of them, so that they always match your
 graphics driver and font configuration.
 
-Slackware package names do not match Debian dependency names exactly. If the
-runtime check reports a missing library, install the corresponding official
-Slackware package rather than downloading individual .so files from the web.
+Package names differ between distributions. If the runtime check reports a
+missing library, install your distribution's package that provides it rather
+than downloading individual .so files from the web.
 
 What it changes
 ---------------

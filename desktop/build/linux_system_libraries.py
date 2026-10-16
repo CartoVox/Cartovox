@@ -1,10 +1,11 @@
 """The shared libraries a Linux CartoVox takes from the system it runs on.
 
 PyInstaller collects every shared library the frozen application links,
-wherever it finds one. The Linux freeze runs on the manylinux_2_28 image
-(AlmaLinux 8), so besides the libraries CartoVox genuinely has to carry it
-used to pick up that host's graphics driver stack, font stack, C++ runtime
-and desktop session libraries -- copies from 2018-era AlmaLinux 8. The
+wherever it finds one. The Linux freeze runs on a manylinux image (AlmaLinux
+9 on manylinux_2_34 since Delta V9; AlmaLinux 8 on manylinux_2_28 before
+that), so besides the libraries CartoVox genuinely has to carry it used to
+pick up that host's graphics driver stack, font stack, C++ runtime and
+desktop session libraries -- in Delta V7, copies from 2018-era AlmaLinux 8. The
 bootloader puts ``_internal`` first on ``LD_LIBRARY_PATH``, so each of those
 copies was found before the system's own, for the application *and for every
 system library loaded into it afterwards*. That second half is the failure:
@@ -40,8 +41,9 @@ What stays bundled, deliberately:
   The build host's are as old as the oldest system the bundle supports, so
   they only ever run on the same or a newer ``libxcb`` -- the safe direction.
   ``libX11`` itself is not among them: Chromium needs a thread-safe Xlib
-  (1.8 or later), the build host's is 1.6, and an Arch tester on an AMD GPU
-  saw "Xlib is not thread-safe" with it in place.
+  (1.8 or later), AlmaLinux 8's was 1.6, and an Arch tester on an AMD GPU
+  saw "Xlib is not thread-safe" with it in place. It stays the system's
+  even now that the build host's is 1.8.
 * zlib, zstd and libatomic: plain, stable, needed by Qt, and not part of any
   desktop's configuration.
 
@@ -64,7 +66,7 @@ GROUPS = {
     "compiler-runtime": (
         "the GCC runtime: every system library loaded into the process (Mesa "
         "and LLVM first) needs a libstdc++ at least as new as the one it was "
-        "built with, and the bundle needs only GCC 8's (GLIBCXX_3.4.25)"
+        "built with, and the bundle needs only GCC 11's (GLIBCXX_3.4.29)"
     ),
     "fonts": (
         "the font stack: fontconfig reads the system's configuration and "
@@ -77,7 +79,7 @@ GROUPS = {
     ),
     "display": (
         "the X11 client library: Chromium needs a thread-safe Xlib (1.8 or "
-        "later), the build host's is 1.6, and every desktop with X11 or "
+        "later), AlmaLinux 8's was 1.6, and every desktop with X11 or "
         "XWayland has the system's"
     ),
     "dependency": (
@@ -154,6 +156,11 @@ SYSTEM_LIBRARIES = {
     "libtasn1.so.6": "dependency",
     "libidn2.so.0": "dependency",
     "libunistring.so.2": "dependency",
+    # Needed only by AlmaLinux 9's fontconfig (libxml2) and HarfBuzz
+    # (graphite2). libxml2 versions its symbols, so an older copy found first
+    # would stop a newer system library that needs a newer one.
+    "libxml2.so.2": "dependency",
+    "libgraphite2.so.3": "dependency",
 }
 
 #: The ones a frozen CartoVox links directly, so a system without them
