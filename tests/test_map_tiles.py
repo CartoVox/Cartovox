@@ -212,3 +212,14 @@ def test_projected_course_cache_keeps_the_eastern_hemisphere(world):
         courses = map_tiles._projected_runs(source, 'equal-earth')
     assert courses
     assert all(np.min(points[:,0]) > .5 for points, *_ in courses)
+
+
+def test_a_saved_course_is_drawn_where_it_was_saved(world):
+    # A reach's course is already in sheet cell units, its cells' centres at
+    # +0.5 (world/river_course.py). Adding another half cell put every river
+    # on the World map half a cell south-east of its valley.
+    with map_tiles._LOCK:
+        source = map_tiles._source(str(world), map_tiles.revision(str(world)))
+    # Split where it crosses the lake, so it arrives as two runs.
+    first, last = source.runs[0][0], source.runs[-1][0]
+    assert tuple(first[0]) == (17.5, 18.5) and tuple(last[-1]) == (36.5, 29.5)

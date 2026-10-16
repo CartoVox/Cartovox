@@ -100,13 +100,17 @@ def _source(world_dir: str, stamp: str):
                              plain=plain_mask(grid, hydro, land, z) & ground,
                              blocked=~ground)
     blocked = hydro.lake | hydro.salt_pan
+    # Runs are in sheet cell units, cell i across [i, i + 1) as the fills
+    # sample it. A reach's course and a delta's arms are drawn that way
+    # already (world/river_course.py, world/deltas.py); only a traced channel
+    # sits on cell centres at whole numbers and moves half a cell.
     source.runs = []
     for reach in _visible_river_reaches(hydro.river_reaches, grid.w):
         q = max(float(reach.get("mean_discharge_m3s", 0)), 0.01)
         order = max(int(reach.get("stream_order", 1)), 1)
         weight = float(np.clip(0.48 + 0.18 * order + 0.16 * np.log10(q + 1), 0.62, 2.8))
         for points in _split_wrapped_geometry(reach["geometry_xy"], grid.w, excluded=blocked):
-            source.runs.append((np.asarray(points) + 0.5, weight))
+            source.runs.append((np.asarray(points, dtype=float), weight))
     if not source.runs and np.any(source.is_river):
         # Older archives without a reach graph still carry a routed channel
         # mask. Render Studio traces that saved network without inventing it.
@@ -116,7 +120,7 @@ def _source(world_dir: str, stamp: str):
                 source.runs.append((np.asarray(points) + 0.5, 0.8))
     for site in drawing_sites(grid, hydro):
         for points in distributaries(grid, land, site, blocked=blocked):
-            source.runs.append((np.asarray(points) + 0.5, 0.8))
+            source.runs.append((np.asarray(points, dtype=float), 0.8))
     # Keep one world only: native fields can be large on ordinary laptops.
     _SOURCES.clear()
     _SOURCES[key] = source
