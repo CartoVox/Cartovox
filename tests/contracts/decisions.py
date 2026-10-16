@@ -408,6 +408,12 @@ CREATE = {
 #: `id:<id>` are the same control. Renaming the visible label of a control
 #: with no id changes its identity (`label:<tag>:<text>`), so it lands here.
 RENAMED: dict[str, tuple[str, str]] = {
+    "00-world.png": (
+        "00-world.webp",
+        "Delta V9 saves atlas plates as lossless WebP (owner, 15 October 2026): the same pixels at about a quarter less disk."),
+    "00-world-unlabelled.png": (
+        "00-world-unlabelled.webp",
+        "Delta V9 saves atlas plates as lossless WebP (owner, 15 October 2026): the same pixels at about a quarter less disk."),
     "data:button:data-side-tab=trash": (
         "id:manuscript-trash-open",
         "V7 consolidates the sidebar shortcut and visible Trash tab into one control with its count."),

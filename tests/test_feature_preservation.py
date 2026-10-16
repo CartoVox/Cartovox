@@ -253,6 +253,7 @@ def _every_identity_today() -> set[str]:
     found = {row["identity"] for row in current["html"]["controls"]}
     found |= {row["name"] for row in current["config"]["fields"]}
     found |= set(current["storage_keys"]) | set(current["desktop_bridge_methods"])
+    found |= set(current["maps"]["canonical_atlas_files"])
     found |= {row["identity"] for row in current["api_routes"]}
     found |= {row["identity"] for row in current["cli_flags"]}
     found |= {row["identity"] for row in current["persistence"]["schema_constants"]}
