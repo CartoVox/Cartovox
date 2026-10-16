@@ -120,13 +120,27 @@ def wander_amplitude(attributes: Mapping[str, Any], *, meander_scale: float = 1.
                          0.0, MAX_SWING_CELLS * max(float(meander_scale), 0.0)))
 
 
+def course_seed(path_cells: Sequence[int]) -> int:
+    """A reach's own seed: its first and last cells.
+
+    It was the reach's id, which is its place in the world's list: a reach
+    gained or lost anywhere renumbered the rest and redrew every river after
+    it, so a local rebuild moved the bends of rivers a continent away.
+    """
+    cells = np.asarray(path_cells, dtype=np.int64).ravel()
+    if not cells.size:
+        return 0
+    return int(cells[0]) * 1_000_003 + int(cells[-1])
+
+
 def _wander(distance: np.ndarray, amplitude: float, confinement: float,
             seed: int) -> np.ndarray:
     """A deterministic, organic offset along the course.
 
     Three wavelengths that are not multiples of one another: the valley's
     long swing, the bend within it, and a little ripple, each seeded from
-    the reach's id so the same river is the same river on every sheet.
+    where the reach runs (:func:`course_seed`) so the same river is the same
+    river on every sheet, and after any rebuild that leaves it where it was.
     """
     if amplitude <= 0.0 or distance.size == 0:
         return np.zeros_like(distance)
@@ -225,8 +239,7 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
             direction = np.gradient(points, axis=0)
             norms = np.maximum(np.linalg.norm(direction, axis=1), 1e-9)
             normal = np.column_stack((-direction[:, 1] / norms, direction[:, 0] / norms))
-            offset = _wander(distance, amplitude, confinement,
-                             int(attributes.get("id", 0) or 0))
+            offset = _wander(distance, amplitude, confinement, course_seed(path_cells))
             # Pinned at both ends: the course leaves and arrives on the
             # routed cell centres the network is built from.
             ease = min(1.5, total * 0.25)
