@@ -224,9 +224,10 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
         assert row.locator(".export-item-title").inner_text() == title
         assert row.locator(".export-badge").inner_text() == badge
     # 30 with the two heightmaps and Universal VTT bundle, 32 since Save this
-    # view and the Stretched chip (Delta V9); the greyscale toggle is a
-    # checkbox item and the SVG chip shows only on a view that has a vector layer.
-    assert menu.get_by_role("menuitem").count() == 32
+    # view and the Stretched chip (Delta V9), 31 since Save this view moved to
+    # the View menu only; the greyscale toggle is a checkbox item and the SVG
+    # chip shows only on a view that has a vector layer.
+    assert menu.get_by_role("menuitem").count() == 31
     assert menu.get_by_role("menuitemcheckbox", name="Greyscale").get_attribute(
         "aria-checked") == "false"
     assert not page.locator("#btn-dl-view-svg").is_visible()
