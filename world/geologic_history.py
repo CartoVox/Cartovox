@@ -60,7 +60,7 @@ EVENT_NAMES = {
 
 HISTORY_FRAME_RENDER_SCALE = 5
 HISTORY_FRAME_BANNER_HEIGHT = 64
-HISTORY_FRAME_RENDER_VERSION = "2"
+HISTORY_FRAME_RENDER_VERSION = "3"
 PAINTED_INITIAL_SPEED_MAX_DEG_MYR = 2.0
 
 
@@ -3161,6 +3161,12 @@ def _snapshot_colours(snapshot: GeologicSnapshot, *, boundaries: bool = True) ->
     image[..., 0] = np.where(ocean, 14 + 15 * ocean_age, 0)
     image[..., 1] = np.where(ocean, 69 + 36 * (1.0 - ocean_age), 0)
     image[..., 2] = np.where(ocean, 122 + 70 * (1.0 - ocean_age), 0)
+    # The coast is where the era's sea stands, not where its crust changes:
+    # a drowned margin is shelf sea, and an ice age's lowered sea leaves
+    # its shelves dry, as the land counts beside the frame already say.
+    land = _land_mask(state)
+    shelf = ~ocean & ~land
+    image[shelf] = (44.0, 122.0, 158.0)
 
     cold = np.clip((8.0 - temperature) / 28.0, 0.0, 1.0)
     wet = np.clip((precipitation - 250.0) / 1700.0, 0.0, 1.0)
@@ -3169,7 +3175,6 @@ def _snapshot_colours(snapshot: GeologicSnapshot, *, boundaries: bool = True) ->
     land_r = 174.0 - wet * 78.0 + high * 55.0 + cold * 42.0
     land_g = 145.0 + wet * 68.0 - high * 54.0 + cold * 30.0
     land_b = 83.0 + wet * 22.0 + high * 32.0 + cold * 105.0
-    land = ~ocean
     image[..., 0] = np.where(land, land_r, image[..., 0])
     image[..., 1] = np.where(land, land_g, image[..., 1])
     image[..., 2] = np.where(land, land_b, image[..., 2])
@@ -3254,10 +3259,12 @@ def render_snapshot(snapshot: GeologicSnapshot, output_path: str,
                              metrics["continental_components"]))
     largest = float(metrics.get("largest_land_component_share",
                                 metrics["largest_continental_component_share"]))
+    icehouse = (metrics.get("glacial_epoch") or {}).get("state") == "icehouse"
     draw.text((18, 18),
               f"{snapshot.age_myr:.0f} Myr  |  "
               f"{bodies} landmass{'' if bodies == 1 else 'es'}  |  "
-              f"largest {largest:.0%}",
+              f"largest {largest:.0%}"
+              + ("  |  ice age" if icehouse else ""),
               fill="#e8edf3", font=_history_frame_font())
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     metadata = PngInfo()

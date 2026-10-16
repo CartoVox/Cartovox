@@ -639,7 +639,7 @@ class GeologicHistoryTests(unittest.TestCase):
             legacy_pixels.save(frame_path)
             ensure_saved_history_frame(root, frame_name)
             with Image.open(frame_path) as upgraded:
-                self.assertEqual(upgraded.info['cartovox-history-render'], '2')
+                self.assertEqual(upgraded.info['cartovox-history-render'], '3')
                 np.testing.assert_array_equal(np.asarray(upgraded), expected)
 
     def test_cycle_is_deterministic_and_records_real_boundary_events(self):
