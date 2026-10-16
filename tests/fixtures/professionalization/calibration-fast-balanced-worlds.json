@@ -19,52 +19,52 @@
       "robust_low": 0.0
     },
     "basin_count": {
-      "material_tolerance": 86.45,
-      "median": 789.5,
-      "robust_high": 914.5,
-      "robust_low": 667.5
+      "material_tolerance": 94.5,
+      "median": 810.0,
+      "robust_high": 943.5,
+      "robust_low": 673.5
     },
     "bifurcation_ratio_basin_median": {
-      "material_tolerance": 0.068384,
-      "median": 2.279472,
-      "robust_high": 2.314195,
-      "robust_low": 2.244749
+      "material_tolerance": 0.06,
+      "median": 2.0,
+      "robust_high": 2.0,
+      "robust_low": 2.0
     },
     "bifurcation_ratio_mean": {
-      "material_tolerance": 1.214562,
-      "median": 11.0,
-      "robust_high": 12.837413,
-      "robust_low": 9.367236
+      "material_tolerance": 0.851894,
+      "median": 10.565476,
+      "robust_high": 11.136364,
+      "robust_low": 8.702381
     },
     "build_seconds": {
-      "material_tolerance": 2.033087,
-      "median": 16.68153,
-      "robust_high": 20.768493,
-      "robust_low": 14.959673
+      "material_tolerance": 2.852709,
+      "median": 29.696208,
+      "robust_high": 35.879702,
+      "robust_low": 27.729106
     },
     "canonical_bytes": {
-      "material_tolerance": 1171884.35,
-      "median": 33408827.0,
-      "robust_high": 36098721.5,
-      "robust_low": 32750480.5
+      "material_tolerance": 1297857.575,
+      "median": 34508285.0,
+      "robust_high": 37542969.5,
+      "robust_low": 33834805.0
     },
     "closed_basin_share": {
-      "material_tolerance": 0.001508,
-      "median": 0.006002,
-      "robust_high": 0.007524,
-      "robust_low": 0.003216
+      "material_tolerance": 0.005731,
+      "median": 0.02485,
+      "robust_high": 0.031184,
+      "robust_low": 0.014809
     },
     "coast_complexity": {
-      "material_tolerance": 2.082264,
-      "median": 20.194128,
-      "robust_high": 23.096538,
-      "robust_low": 17.147212
+      "material_tolerance": 2.042839,
+      "median": 19.015291,
+      "robust_high": 21.325393,
+      "robust_low": 15.48871
     },
     "cold_share": {
-      "material_tolerance": 0.006456,
-      "median": 0.014693,
-      "robust_high": 0.024251,
-      "robust_low": 0.005804
+      "material_tolerance": 0.0054,
+      "median": 0.008244,
+      "robust_high": 0.018206,
+      "robust_low": 0.002778
     },
     "convergent_boundary_share": {
       "material_tolerance": 0.036169,
@@ -73,10 +73,10 @@
       "robust_low": 0.184637
     },
     "convergent_elevation_response_m": {
-      "material_tolerance": 301.397583,
-      "median": 809.514918,
-      "robust_high": 1262.755938,
-      "robust_low": 401.619986
+      "material_tolerance": 238.355204,
+      "median": 500.684542,
+      "robust_high": 817.485943,
+      "robust_low": 136.471074
     },
     "cradle_count": {
       "material_tolerance": 0.21,
@@ -85,16 +85,16 @@
       "robust_low": 7.0
     },
     "current_neighbor_opposition_share": {
-      "material_tolerance": 0.00106,
-      "median": 0.01712,
-      "robust_high": 0.018551,
-      "robust_low": 0.015522
+      "material_tolerance": 0.00108,
+      "median": 0.013937,
+      "robust_high": 0.015507,
+      "robust_low": 0.01242
     },
     "current_speed_p98": {
-      "material_tolerance": 0.028765,
-      "median": 0.958828,
-      "robust_high": 0.963119,
-      "robust_low": 0.946841
+      "material_tolerance": 0.029033,
+      "median": 0.967771,
+      "robust_high": 0.972519,
+      "robust_low": 0.963212
     },
     "deferred_plate_count": {
       "material_tolerance": 0.0,
@@ -103,16 +103,16 @@
       "robust_low": 0.0
     },
     "delta_count": {
-      "material_tolerance": 2.8,
-      "median": 10.5,
-      "robust_high": 14.5,
-      "robust_low": 6.5
+      "material_tolerance": 2.625,
+      "median": 7.0,
+      "robust_high": 12.0,
+      "robust_low": 4.5
     },
     "desert_share": {
-      "material_tolerance": 0.008183,
-      "median": 0.031396,
-      "robust_high": 0.049976,
-      "robust_low": 0.026595
+      "material_tolerance": 0.005522,
+      "median": 0.065478,
+      "robust_high": 0.070776,
+      "robust_low": 0.055
     },
     "divergent_boundary_share": {
       "material_tolerance": 0.013259,
@@ -121,34 +121,34 @@
       "robust_low": 0.140865
     },
     "drainage_density_km_per_km2": {
-      "material_tolerance": 4.4e-05,
-      "median": 0.00046,
-      "robust_high": 0.00052,
-      "robust_low": 0.000394
+      "material_tolerance": 3.7e-05,
+      "median": 0.000446,
+      "robust_high": 0.000496,
+      "robust_low": 0.000389
     },
     "forest_share": {
-      "material_tolerance": 0.007381,
-      "median": 0.107276,
-      "robust_high": 0.116463,
-      "robust_low": 0.095374
+      "material_tolerance": 0.010019,
+      "median": 0.107718,
+      "robust_high": 0.120131,
+      "robust_low": 0.091505
     },
     "glacial_land_share": {
-      "material_tolerance": 0.014007,
-      "median": 0.080714,
-      "robust_high": 0.094537,
-      "robust_low": 0.054518
+      "material_tolerance": 0.032861,
+      "median": 0.108245,
+      "robust_high": 0.15237,
+      "robust_low": 0.058481
     },
     "grass_share": {
-      "material_tolerance": 0.005238,
-      "median": 0.10777,
-      "robust_high": 0.112692,
-      "robust_low": 0.097727
+      "material_tolerance": 0.006514,
+      "median": 0.082113,
+      "robust_high": 0.098104,
+      "robust_low": 0.079492
     },
     "hack_exponent": {
-      "material_tolerance": 0.20234,
-      "median": 0.477721,
-      "robust_high": 0.876125,
-      "robust_low": 0.298012
+      "material_tolerance": 0.158285,
+      "median": 0.684349,
+      "robust_high": 0.836949,
+      "robust_low": 0.384706
     },
     "health_error_count": {
       "material_tolerance": 0.0,
@@ -158,93 +158,93 @@
     },
     "health_score": {
       "material_tolerance": 2.625,
-      "median": 85.0,
+      "median": 87.5,
       "robust_high": 90.0,
-      "robust_low": 82.5
+      "robust_low": 85.0
     },
     "health_warning_count": {
-      "material_tolerance": 0.525,
-      "median": 3.0,
-      "robust_high": 3.5,
+      "material_tolerance": 0.35,
+      "median": 2.5,
+      "robust_high": 3.0,
       "robust_low": 2.0
     },
     "hypsometric_integral_mean": {
-      "material_tolerance": 0.017457,
-      "median": 0.271906,
-      "robust_high": 0.290847,
-      "robust_low": 0.24097
+      "material_tolerance": 0.018094,
+      "median": 0.308041,
+      "robust_high": 0.338471,
+      "robust_low": 0.286775
     },
     "lake_area_km2": {
-      "material_tolerance": 515734.045657,
-      "median": 1314838.446071,
-      "robust_high": 2221623.581292,
-      "robust_low": 748097.736557
+      "material_tolerance": 690290.184187,
+      "median": 2470989.493477,
+      "robust_high": 3287096.115176,
+      "robust_low": 1314838.446071
     },
     "lake_count": {
-      "material_tolerance": 3.15,
-      "median": 9.5,
-      "robust_high": 15.5,
-      "robust_low": 6.5
+      "material_tolerance": 5.425,
+      "median": 17.0,
+      "robust_high": 27.5,
+      "robust_low": 12.0
     },
     "land_aridity_mean": {
-      "material_tolerance": 0.224084,
-      "median": 1.787985,
-      "robust_high": 2.364229,
-      "robust_low": 1.72399
+      "material_tolerance": 0.165387,
+      "median": 2.227141,
+      "robust_high": 2.400463,
+      "robust_low": 1.92793
     },
     "land_component_count": {
-      "material_tolerance": 13.475,
-      "median": 46.0,
-      "robust_high": 69.5,
-      "robust_low": 31.0
+      "material_tolerance": 14.175,
+      "median": 47.5,
+      "robust_high": 70.0,
+      "robust_low": 29.5
     },
     "land_elevation_p50_m": {
-      "material_tolerance": 49.076279,
-      "median": 429.73703,
-      "robust_high": 509.118271,
-      "robust_low": 368.90033
+      "material_tolerance": 37.151585,
+      "median": 617.652863,
+      "robust_high": 648.554596,
+      "robust_low": 542.407211
     },
     "land_elevation_p90_m": {
-      "material_tolerance": 544.670026,
-      "median": 2990.822876,
-      "robust_high": 3479.272949,
-      "robust_low": 1923.072876
+      "material_tolerance": 347.089941,
+      "median": 2435.751465,
+      "robust_high": 2806.797852,
+      "robust_low": 1815.112305
     },
     "land_fraction": {
-      "material_tolerance": 0.009,
-      "median": 0.300013,
-      "robust_high": 0.300053,
-      "robust_low": 0.29996
+      "material_tolerance": 0.009038,
+      "median": 0.301274,
+      "robust_high": 0.301705,
+      "robust_low": 0.300849
     },
     "land_precipitation_mean_mm": {
-      "material_tolerance": 74.819697,
-      "median": 884.621176,
-      "robust_high": 986.828227,
-      "robust_low": 773.057664
+      "material_tolerance": 54.563848,
+      "median": 863.018071,
+      "robust_high": 927.142795,
+      "robust_low": 771.246087
     },
     "land_relief_p90_p10_m": {
-      "material_tolerance": 547.613046,
-      "median": 2914.902954,
-      "robust_high": 3414.648682,
-      "robust_low": 1850.039978
+      "material_tolerance": 349.248068,
+      "median": 2324.271484,
+      "robust_high": 2717.464966,
+      "robust_low": 1719.613342
     },
     "land_runoff_mean_mm": {
-      "material_tolerance": 27.416989,
-      "median": 518.229659,
-      "robust_high": 558.370167,
-      "robust_low": 480.035912
+      "material_tolerance": 24.964391,
+      "median": 235.392643,
+      "robust_high": 276.028857,
+      "robust_low": 204.702025
     },
     "land_seasonality_mean_c": {
-      "material_tolerance": 1.375099,
-      "median": 15.770595,
-      "robust_high": 17.922662,
-      "robust_low": 13.993809
+      "material_tolerance": 1.608801,
+      "median": 15.917671,
+      "robust_high": 19.1525,
+      "robust_low": 14.555926
     },
     "land_temperature_mean_c": {
-      "material_tolerance": 0.951593,
-      "median": 14.867698,
-      "robust_high": 16.702585,
-      "robust_low": 13.983749
+      "material_tolerance": 1.036617,
+      "median": 14.50781,
+      "robust_high": 16.877943,
+      "robust_low": 13.91618
     },
     "lore_open_question_count": {
       "material_tolerance": 0.84,
@@ -253,28 +253,28 @@
       "robust_low": 28.0
     },
     "max_stream_order": {
-      "material_tolerance": 0.35,
+      "material_tolerance": 0.175,
       "median": 2.0,
-      "robust_high": 3.0,
+      "robust_high": 2.5,
       "robust_low": 2.0
     },
     "mean_basin_area_km2": {
-      "material_tolerance": 21271.773347,
-      "median": 177678.485635,
-      "robust_high": 214462.945718,
-      "robust_low": 153686.45044
+      "material_tolerance": 22090.996373,
+      "median": 173953.649184,
+      "robust_high": 213323.537179,
+      "robust_low": 150206.404685
     },
     "mean_crust_age_myr": {
-      "material_tolerance": 36.684646,
-      "median": 496.568063,
-      "robust_high": 571.584935,
-      "robust_low": 466.771662
+      "material_tolerance": 36.652279,
+      "median": 494.777077,
+      "robust_high": 574.23079,
+      "robust_low": 469.509992
     },
     "mean_land_slope_m_per_km": {
-      "material_tolerance": 0.477704,
-      "median": 3.366767,
-      "robust_high": 3.75615,
-      "robust_low": 2.391281
+      "material_tolerance": 0.390486,
+      "median": 3.198204,
+      "robust_high": 3.526029,
+      "robust_low": 2.410354
     },
     "mean_plate_speed": {
       "material_tolerance": 0.003303,
@@ -283,10 +283,10 @@
       "robust_low": 0.028248
     },
     "mean_river_length_km": {
-      "material_tolerance": 20.019037,
-      "median": 534.972492,
-      "robust_high": 560.415578,
-      "robust_low": 503.21833
+      "material_tolerance": 16.006727,
+      "median": 533.557577,
+      "robust_high": 547.345868,
+      "robust_low": 502.087671
     },
     "moisture_closure_relative": {
       "material_tolerance": 0.0,
@@ -295,34 +295,34 @@
       "robust_low": 0.0
     },
     "moisture_ocean_share": {
-      "material_tolerance": 0.027174,
-      "median": 0.905784,
-      "robust_high": 0.916784,
-      "robust_low": 0.877861
+      "material_tolerance": 0.026087,
+      "median": 0.869583,
+      "robust_high": 0.891089,
+      "robust_low": 0.856278
     },
     "moisture_recycled_share": {
-      "material_tolerance": 0.008124,
-      "median": 0.08233,
-      "robust_high": 0.094474,
-      "robust_low": 0.071264
+      "material_tolerance": 0.012184,
+      "median": 0.130417,
+      "robust_high": 0.143722,
+      "robust_low": 0.108911
     },
     "moisture_unresolved_share": {
-      "material_tolerance": 0.009284,
-      "median": 0.014199,
-      "robust_high": 0.031915,
-      "robust_low": 0.00539
+      "material_tolerance": 0.0,
+      "median": 0.0,
+      "robust_high": 0.0,
+      "robust_low": 0.0
     },
     "mountain_cell_share": {
-      "material_tolerance": 0.041926,
-      "median": 0.239712,
-      "robust_high": 0.261098,
-      "robust_low": 0.141309
+      "material_tolerance": 0.031952,
+      "median": 0.221009,
+      "robust_high": 0.257317,
+      "robust_low": 0.166025
     },
     "mountain_neighbour_relief_p90_m": {
-      "material_tolerance": 1164.666784,
-      "median": 7157.994629,
-      "robust_high": 8022.497314,
-      "robust_low": 4694.87793
+      "material_tolerance": 1027.867328,
+      "median": 5769.438965,
+      "robust_high": 6579.79541,
+      "robust_low": 3643.031616
     },
     "naming_uniqueness": {
       "material_tolerance": 0.03,
@@ -331,28 +331,28 @@
       "robust_low": 1.0
     },
     "ocean_outlet_share": {
-      "material_tolerance": 0.035647,
-      "median": 1.0,
+      "material_tolerance": 0.029423,
+      "median": 0.98075,
       "robust_high": 1.0,
-      "robust_low": 0.89815
+      "robust_low": 0.9167
     },
     "ocean_temperature_mean_c": {
-      "material_tolerance": 0.506802,
-      "median": 16.893388,
-      "robust_high": 17.307229,
-      "robust_low": 15.941883
+      "material_tolerance": 0.582051,
+      "median": 16.770284,
+      "robust_high": 17.417552,
+      "robust_low": 15.754548
     },
     "output_bytes": {
-      "material_tolerance": 2612014.475,
-      "median": 61950434.5,
-      "robust_high": 67864796.0,
-      "robust_low": 60401897.5
+      "material_tolerance": 2616598.6,
+      "median": 65909575.0,
+      "robust_high": 72001726.0,
+      "robust_low": 64525730.0
     },
     "peak_rss_mb": {
-      "material_tolerance": 25.082422,
-      "median": 804.3125,
-      "robust_high": 847.40625,
-      "robust_low": 775.742188
+      "material_tolerance": 18.991172,
+      "median": 633.039062,
+      "robust_high": 646.460938,
+      "robust_low": 630.234375
     },
     "plate_count": {
       "material_tolerance": 0.45,
@@ -361,10 +361,10 @@
       "robust_low": 15.0
     },
     "polar_land_share": {
-      "material_tolerance": 0.01317,
-      "median": 0.019184,
-      "robust_high": 0.042602,
-      "robust_low": 0.004972
+      "material_tolerance": 0.014915,
+      "median": 0.02073,
+      "robust_high": 0.04602,
+      "robust_low": 0.003405
     },
     "reach_uphill_share": {
       "material_tolerance": 0.0,
@@ -373,34 +373,34 @@
       "robust_low": 0.0
     },
     "realm_balance": {
-      "material_tolerance": 0.034512,
-      "median": 0.473624,
-      "robust_high": 0.51547,
-      "robust_low": 0.416864
+      "material_tolerance": 0.029518,
+      "median": 0.425537,
+      "robust_high": 0.49213,
+      "robust_low": 0.407793
     },
     "realm_count": {
-      "material_tolerance": 9.275,
-      "median": 33.5,
-      "robust_high": 52.5,
-      "robust_low": 26.0
+      "material_tolerance": 7.0,
+      "median": 32.5,
+      "robust_high": 50.0,
+      "robust_low": 30.0
     },
     "resource_prospectivity_mean": {
-      "material_tolerance": 0.015686,
-      "median": 0.522872,
-      "robust_high": 0.543224,
-      "robust_low": 0.505541
+      "material_tolerance": 0.016405,
+      "median": 0.519062,
+      "robust_high": 0.544315,
+      "robust_low": 0.497444
     },
     "river_cell_share": {
-      "material_tolerance": 0.009368,
-      "median": 0.097851,
-      "robust_high": 0.110756,
-      "robust_low": 0.08399
+      "material_tolerance": 0.007988,
+      "median": 0.094881,
+      "robust_high": 0.105622,
+      "robust_low": 0.0828
     },
     "route_reachability": {
-      "material_tolerance": 0.054508,
-      "median": 0.512881,
-      "robust_high": 0.571429,
-      "robust_low": 0.415691
+      "material_tolerance": 0.14918,
+      "median": 0.466042,
+      "robust_high": 0.822014,
+      "robust_low": 0.395785
     },
     "seasonal_flow_closure": {
       "material_tolerance": 0.0,
@@ -409,28 +409,28 @@
       "robust_low": 0.0
     },
     "settlement_spacing_km": {
-      "material_tolerance": 7.023157,
-      "median": 234.105237,
-      "robust_high": 242.664443,
-      "robust_low": 224.061638
+      "material_tolerance": 7.223967,
+      "median": 240.798901,
+      "robust_high": 246.881182,
+      "robust_low": 229.67794
     },
     "soil_fertility_mean": {
-      "material_tolerance": 0.0248,
-      "median": 0.347587,
-      "robust_high": 0.370264,
-      "robust_low": 0.299408
+      "material_tolerance": 0.020431,
+      "median": 0.338592,
+      "robust_high": 0.352321,
+      "robust_low": 0.293948
     },
     "sst_anomaly_abs_p97_c": {
-      "material_tolerance": 0.040958,
-      "median": 0.805681,
-      "robust_high": 0.869804,
-      "robust_low": 0.75278
+      "material_tolerance": 0.089393,
+      "median": 1.738891,
+      "robust_high": 1.880589,
+      "robust_low": 1.625181
     },
     "sst_anomaly_zonal_mean_max_c": {
-      "material_tolerance": 0.0,
-      "median": 0.0,
-      "robust_high": 0.0,
-      "robust_low": 0.0
+      "material_tolerance": 0.257679,
+      "median": 1.32782,
+      "robust_high": 1.729037,
+      "robust_low": 0.992811
     },
     "town_count": {
       "material_tolerance": 12.6,
@@ -439,16 +439,16 @@
       "robust_low": 420.0
     },
     "water_balance_ratio": {
-      "material_tolerance": 0.029583,
-      "median": 0.986112,
-      "robust_high": 0.992946,
-      "robust_low": 0.971007
+      "material_tolerance": 0.029502,
+      "median": 0.9834,
+      "robust_high": 0.987301,
+      "robust_low": 0.963634
     },
     "wild_crop_mean": {
-      "material_tolerance": 0.073656,
-      "median": 0.895708,
-      "robust_high": 1.007392,
-      "robust_low": 0.796945
+      "material_tolerance": 0.066408,
+      "median": 0.620075,
+      "robust_high": 0.762723,
+      "robust_low": 0.572986
     }
   },
   "preset": "balanced",
@@ -464,12 +464,12 @@
   "source": {
     "branch": "",
     "changes": [],
-    "commit": "fad850cbda652ec8fc779757f2032fd920e728e0",
+    "commit": "bf0b7860a3bfeb1c2efed140cdd262095bf03386",
     "dirty": false,
     "tag": null,
     "tag_commit": null,
     "tag_object_type": null,
-    "tree": "c9453b6992b85c893b1b6244ce35d734ab292e92",
+    "tree": "7c23764d8bd76652285c4bc7e992357f137cef67",
     "upstream": null,
     "upstream_commit": null
   }
