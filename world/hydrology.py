@@ -709,6 +709,9 @@ class Hydrology:
         # using the diagonal everywhere inflates every river by up to 41%.
         seg_len = np.asarray(self.channel_step_km, dtype=float).reshape(-1)
         rivers = []
+        # Channels too short to trace that end at the sea, by last land cell:
+        # below a lake near the coast, the stretch a river runs on to its mouth.
+        short_to_sea = {}
         visited_main = np.zeros(h * w, dtype=bool)
 
         for head in heads:
@@ -746,21 +749,25 @@ class Hydrology:
                 if sea_flat[cur]:
                     terminal_kind = "ocean"
                     break
-            if len(path) < 6:
+            if len(path) < 6 and not (terminal_kind == "ocean" and len(path) > 1):
                 continue
             last_land = int(path[-1]) if land_flat[int(path[-1])] else int(path[-2])
-            rivers.append(
-                {
-                    "path": np.array(path, dtype=np.int64),
-                    "length_km": float(length),
-                    "mouth": int(path[-1]),
-                    "discharge_m3yr": float(
-                        self.discharge_m3yr.reshape(-1)[last_land]),
-                    "drainage_km2": float(drain_flat[last_land]),
-                    "terminal_kind": terminal_kind,
-                    "terminal_lake_id": terminal_lake_id,
-                }
-            )
+            record = {
+                "path": np.array(path, dtype=np.int64),
+                "length_km": float(length),
+                "mouth": int(path[-1]),
+                "discharge_m3yr": float(
+                    self.discharge_m3yr.reshape(-1)[last_land]),
+                "drainage_km2": float(drain_flat[last_land]),
+                "terminal_kind": terminal_kind,
+                "terminal_lake_id": terminal_lake_id,
+            }
+            if len(path) < 6:
+                kept = short_to_sea.get(last_land)
+                if kept is None or len(path) > len(kept["path"]):
+                    short_to_sea[last_land] = record
+                continue
+            rivers.append(record)
 
         # Preserve every headwater path for cartography. The public ``rivers``
         # list below remains one record per drainage basin, which is the useful
@@ -818,7 +825,12 @@ class Hydrology:
         self._label_drainage_basins()
         self.effective_river_threshold_km2 = effective_threshold
         self.effective_major_river_threshold_km2 = effective_major_threshold
-        self.deltas = self.find_deltas(rivers)
+        # A river that runs through a lake a few cells from the coast reaches
+        # the sea below it, though that stretch is too short to trace: its
+        # mouth can build a delta like any other, largest river first.
+        mouths = rivers + self._past_lake_mouths(short_to_sea)
+        mouths.sort(key=lambda r: -r["drainage_km2"])
+        self.deltas = self.find_deltas(mouths)
         branch_lengths = [float(r["length_km"]) for r in self.river_branches]
         outlet_count = sum(
             bool(sea_flat[int(r["path"][-1])]) for r in self.river_branches)
@@ -1583,6 +1595,26 @@ class Hydrology:
             meander_scale=float(self.cfg.channel_meander_scale))
 
     # ------------------------------------------------------------------
+
+    def _past_lake_mouths(self, short_to_sea):
+        """The stretches below lakes by which named rivers reach the sea.
+
+        A course runs on through a lake to the sea with no traced river below
+        it (world/river_courses.py) where the stretch from the lake's outlet
+        to the coast is shorter than a traced river. That stretch is the
+        river's lowest reach, ending at its mouth.
+        """
+        out = []
+        for course in getattr(self, "river_courses", None) or []:
+            members = course.get("members") or []
+            if course.get("terminal_kind") != "ocean" or not members:
+                continue
+            if self.rivers[members[-1]].get("terminal_kind") != "lake":
+                continue
+            stretch = short_to_sea.get(int(course["key"]))
+            if stretch is not None:
+                out.append(stretch)
+        return out
 
     def find_deltas(self, rivers):
         """

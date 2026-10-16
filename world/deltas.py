@@ -111,7 +111,7 @@ def sites(grid: Any, hydro: Any) -> List[Dict[str, Any]]:
     deltas = list(getattr(hydro, "deltas", None) or [])
     if not deltas:
         return []
-    from .river_courses import ranked
+    from .river_courses import ranked, river_courses
     rivers = list(getattr(hydro, "rivers", None) or [])
     rank_of = {index: rank for rank, index in enumerate(ranked(rivers))}
     by_mouth = {}
@@ -120,6 +120,13 @@ def sites(grid: Any, hydro: Any) -> List[Dict[str, Any]]:
         if path is None or len(path) < 2:
             continue
         by_mouth.setdefault(int(path[-1]), (rank_of[index], river))
+    # A river reaching the sea a few cells below a lake has no traced river
+    # at its mouth: its course runs on past the lake, under its number.
+    for course in river_courses(hydro):
+        members = course.get("members") or []
+        if (course.get("terminal_kind") == "ocean" and members
+                and 0 <= members[-1] < len(rivers)):
+            by_mouth.setdefault(int(course["mouth"]), (rank_of[members[-1]], None))
     out = []
     for delta in deltas:
         row, col = int(delta["row"]), int(delta["col"])

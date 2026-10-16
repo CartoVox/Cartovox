@@ -64,6 +64,17 @@ LOBE = 1.0
 #: How far a fan may reach from its apex, as a multiple of its own
 #: half-disc radius (it stops earlier when its load runs out).
 REACH_LIMIT = 2.5
+#: Why a described region's delta was not built: ``grow_fan``'s reasons, a
+#: larger river's fan already on that coast, or a shore too low to build under.
+REFUSALS = {
+    "edge": "its mouth is too near a pole to build on",
+    "blocked": "the coast at its mouth is kept as it is (a kept area or built-over ground)",
+    "beside": "a larger river's delta already fills the coast at its mouth",
+    "deep": "the sea at its mouth is deeper than the shelf a delta builds on",
+    "closed": "a fan at its mouth would close off a bay or join another shore",
+    "small": "its river carries too little load to build on",
+    "low": "the shore beside its mouth is too low to build under",
+}
 #: Total distributaries a fan of this many cells is split into.
 ARM_COUNTS = ((12, 4), (6, 3), (3, 2), (0, 1))
 #: Least angle, seen from the apex, between the mouths of two arms.
@@ -211,6 +222,9 @@ def grow_fan(grid: Any, elev: np.ndarray, land: np.ndarray, apex: int, mouth: in
     enters. Returns the cells (flat indices, in the order they filled) and
     the volume they took. ``at_least_one`` fills the mouth whatever the load
     (an author asked for a delta there), where the water is shallow enough.
+    With no cells, ``reason`` says why: the mouth is ``"edge"`` (by a pole),
+    ``"blocked"``, ``"deep"`` (off the shelf), ``"closed"`` (filling it
+    would close a bay or join another shore) or the load is ``"small"``.
     """
     from .surface_topology import neighbours
     h, w = grid.h, grid.w
@@ -224,7 +238,9 @@ def grow_fan(grid: Any, elev: np.ndarray, land: np.ndarray, apex: int, mouth: in
     stop[(h - 2) * w:] = True
     area_m2 = np.broadcast_to(np.asarray(grid.cell_area_km2, dtype=float), (h, w)).reshape(-1) * 1e6
     if is_land[mouth] or stop[mouth] or not -SHELF_DEPTH_M <= z[mouth] <= 0.0:
-        return {"cells": [], "volume_m3": 0.0}
+        edge = mouth < 2 * w or mouth >= (h - 2) * w
+        reason = ("edge" if edge else "blocked" if is_land[mouth] or stop[mouth] else "deep")
+        return {"cells": [], "volume_m3": 0.0, "reason": reason}
 
     def cost(cell):
         return area_m2[cell] * (max(-z[cell], 0.0) + TOP_M)
@@ -289,6 +305,9 @@ def grow_fan(grid: Any, elev: np.ndarray, land: np.ndarray, apex: int, mouth: in
             if other not in queued and not is_land[other]:
                 queued.add(other)
                 heapq.heappush(heap, (priority(other), other))
+    if not fan:
+        return {"cells": fan, "volume_m3": used,
+                "reason": "small" if eligible(mouth) else "closed"}
     return {"cells": fan, "volume_m3": used}
 
 
@@ -358,6 +377,7 @@ def build_deltas(grid: Any, hydro: Any, elev: np.ndarray, land: np.ndarray, *,
     old_land = np.asarray(land, dtype=bool)
     is_land = old_land.copy()
     stop = np.zeros(shape, dtype=bool) if blocked is None else np.asarray(blocked, dtype=bool).copy()
+    fanned = np.zeros(shape, dtype=bool)
     area = np.broadcast_to(np.asarray(grid.cell_area_km2, dtype=float), shape).reshape(-1)
     fans: List[Dict[str, Any]] = []
     requests = dict(getattr(hydro, "delta_request_outcomes", None) or {})
@@ -370,16 +390,20 @@ def build_deltas(grid: Any, hydro: Any, elev: np.ndarray, land: np.ndarray, *,
         heights = fan_heights(grid, z, is_land, cells, adjacent=adjacent) if cells else None
         if heights is None:
             if requested:
+                why = grown.get("reason", "low")
+                if why == "blocked" and fanned.reshape(-1)[mouth]:
+                    why = "beside"
                 requests[requested] = {
                     "built": False, "river_drainage_km2": round(float(record["drainage_km2"]), 1),
-                    "reason": ("the sea at its mouth is too deep, or the coast too "
-                               "closed in, to build on")}
+                    "reason": REFUSALS[why]}
             continue
         flat[cells] = heights
         is_land.reshape(-1)[cells] = True
         # Ground beside a fan is never filled by the next one: fans stay apart.
         ring = np.unique(adjacent[:, cells].ravel())
         stop.reshape(-1)[ring] = True
+        fanned.reshape(-1)[ring] = True
+        fanned.reshape(-1)[cells] = True
         fan_area = float(area[cells].sum())
         fans.append({
             "apex": apex, "mouth": mouth, "cells": [int(c) for c in cells],

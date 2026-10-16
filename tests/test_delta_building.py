@@ -208,3 +208,71 @@ def test_region_words_ask_for_a_delta_and_the_reading_says_what_came_of_it():
     assert "was built" in delta_sentence({"built": True, "area_km2": 12000.0})
     assert "No delta was built: too deep" in delta_sentence({"built": False, "reason": "too deep"})
     assert delta_sentence(None) == ""
+
+
+def _coastal_lake_valley(requests=()):
+    """A valley down to the sea with a lake on its axis two cells from the coast."""
+    from dataclasses import replace
+    width, height = 72, 36
+    coast, axis = height // 2 - 1, width // 2
+    rows, cols = np.mgrid[0:height, 0:width]
+    land = rows <= coast
+    across = np.minimum(np.abs(cols - axis), width - np.abs(cols - axis))
+    elev = np.where(land, 50.0 + (coast - rows) * 100.0 + across * 30.0, -20.0)
+    elev[coast - 2, axis] = 100.0  # the hollow the lake stands in
+    cfg = replace(CONFIG, width=width, height=height, erosion_passes=0)
+    model = Hydrology(Grid(width, height, cfg.radius_km), cfg, elev, land,
+                      np.full(land.shape, 1500.0), np.full(land.shape, 15.0))
+    model.delta_requests = list(requests)
+    return model.run(erosion_passes=0), (coast, axis)
+
+
+def test_a_river_leaving_a_coastal_lake_reaches_the_sea_and_can_build_its_delta():
+    # Seeds 22 and 33 asked for "a great delta": the largest flow in each
+    # region left a lake a few cells from the coast, a stretch too short to
+    # trace as a river, and the reading said no river reached the sea there.
+    from world.deltas import sites
+    from world.river_courses import ranked
+    mask = np.zeros((36, 72), dtype=bool)
+    mask[14:21, 33:40] = True
+    model, (coast, axis) = _coastal_lake_valley([{"id": "r1", "mask": mask}])
+    width = model.land.shape[1]
+    lake = model.lake_id[coast - 2, axis]
+    assert lake >= 0
+    main = model.rivers[0]
+    assert main["terminal_kind"] == "lake" and main["terminal_lake_id"] == lake
+    course = model.river_courses[0]
+    assert course["members"] == [0] and course["terminal_kind"] == "ocean"
+    assert not any(int(r["path"][-1]) == course["mouth"] for r in model.rivers)
+    # The course runs on past the lake to the sea, and its mouth is a delta.
+    (found,) = [d for d in model.deltas if d["row"] * width + d["col"] == course["mouth"]]
+    assert found["requested"] == "r1" and found["drainage_km2"] == pytest.approx(course["drainage_km2"])
+    assert "r1" not in model.delta_request_outcomes
+    # It is named under the river that runs through the lake.
+    (site,) = [s for s in sites(model.g, model) if s["row"] * width + s["col"] == course["mouth"]]
+    assert site["river_rank"] == ranked(model.rivers).index(0)
+    built = db.build_deltas(model.g, model, model.elev, model.land)
+    assert built["requests"]["r1"]["built"]
+    # Unasked, the mouth is judged like any other.
+    model, _ = _coastal_lake_valley()
+    assert any(d["row"] * width + d["col"] == course["mouth"] for d in model.deltas)
+
+
+def test_an_unbuilt_described_delta_says_why():
+    assert db.grow_fan(*_coast(200.0), _flat(APEX), _flat(MOUTH), 1e12)["reason"] == "deep"
+    grid, elev, land = _coast(20.0)
+    assert db.grow_fan(grid, elev, land, _flat(APEX), _flat(MOUTH), 1.0)["reason"] == "small"
+    mask = np.zeros((H, W), dtype=bool)
+    mask[85:95, 175:186] = True
+    grid, hydro, rivers = _hydrology(200.0, [{"id": "r1", "mask": mask}])
+    found = hydro.find_deltas(rivers)
+    built = db.build_deltas(grid, SimpleNamespace(deltas=found, delta_request_outcomes={}),
+                            hydro.elev, hydro.land)
+    assert built["requests"]["r1"] == {"built": False, "river_drainage_km2": 20000.0,
+                                       "reason": db.REFUSALS["deep"]}
+    # A river whose mouth a larger river's fan already fills is told so.
+    grid, elev, land = _coast(20.0)
+    first = dict(found[0], requested=None, volume_m3=1e13)
+    built = db.build_deltas(grid, SimpleNamespace(deltas=[first, dict(found[0], requested="r2")],
+                                                  delta_request_outcomes={}), elev, land)
+    assert built["requests"]["r2"]["reason"] == db.REFUSALS["beside"]
