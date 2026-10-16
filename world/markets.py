@@ -1090,8 +1090,21 @@ def _bought(row: Mapping[str, Any], other: Mapping[str, Any], good: str,
     if good in _CRAFTS:
         way = (made() if made is not None else {}).get(good)
         return dict(way, basis="maker_path_cost") if way and way.get("cost_km") is not None else None
-    return _cheapest(dict(paths[key], basis="maker_path_cost", origin=key)
-                     for key, _weight in _sources(other, good) if key in paths)
+    # ``_cheapest`` of the paths to the makers, ranked as it ranks them, with
+    # only the cheapest copied: this runs for every market, good and other
+    # market, and copying every path first was most of a reckoning.
+    best, rank = None, None
+    for key, _weight in _sources(other, good):
+        if key not in paths:
+            continue
+        path = paths[key]
+        cost = path.get("cost_km")
+        if cost is None:
+            continue
+        candidate = (cost, path["distance_km"], str(key))
+        if rank is None or candidate < rank:
+            best, rank = key, candidate
+    return None if best is None else dict(paths[best], basis="maker_path_cost", origin=best)
 
 
 def _carried(row: Mapping[str, Any], other: Mapping[str, Any], key: str,
@@ -1505,6 +1518,9 @@ def reckon(rows: List[Dict[str, Any]], radius_km: float = 6100.0) -> None:
                 carried.setdefault((other, good), []).append(key)
     goods = sorted({good for ways in local for good in ways} | {good for _other, good in carried})
     held, common = _common(rows)
+    sellers = {good: [other for other, row in enumerate(rows)
+                      if (row.get("supply") or {}).get(good) or (other, good) in carried]
+               for good in goods}
     for index, row in enumerate(rows):
         prices: Dict[str, Dict[str, Any]] = {}
         links = [None if other is row else _between(row, other, radius_km) for other in rows]
@@ -1517,11 +1533,12 @@ def reckon(rows: List[Dict[str, Any]], radius_km: float = 6100.0) -> None:
             if other not in seen:
                 seen[other] = _local_ways(rows[other], rows, radius_km, reach)
             return seen[other]
-        # Its own goods first: on an equal cost the market's own maker stands.
-        order = [index] + [other for other in range(len(rows)) if other != index]
         for good in goods:
             best, source, inland = None, None, False
-            for other in order:
+            # Its own goods first: on an equal cost the market's own maker
+            # stands. Only markets that hold the good, or buy a catch carried
+            # inland, can sell it; the rest give no way and are passed over.
+            for other in [index] + [other for other in sellers[good] if other != index]:
                 way = local[index].get(good) if other == index else _bought(
                     row, rows[other], good, links[other], local[other].get(good), partial(made, other))
                 ways = [(way, False)] + [(_carried(row, rows[other], key, links[other]), True)
