@@ -14,6 +14,7 @@ import time
 from typing import Any, Dict, Mapping
 
 from . import annotations as anno
+from . import campaign_board
 from . import campaign_fog
 from . import discovery
 from .manifest import atomic_write_json, read_json
@@ -71,6 +72,8 @@ def _new_campaign(name: str = "First campaign") -> Dict[str, Any]:
         "operations": [],
         "fog": campaign_fog.empty(),
         "territory": [],
+        # The game master's plans for sessions and arcs (world/campaign_board.py).
+        "board": campaign_board.empty(),
         "created_at": now,
         "updated_at": now,
     }
@@ -115,6 +118,7 @@ def _normalise_campaign(value: Mapping[str, Any]) -> Dict[str, Any]:
     campaign["fog"] = campaign_fog.clean(value.get("fog"))
     campaign["territory"] = anno.normalise_children(
         value.get("territory"), _normalise_territory, MAX_TERRITORY)
+    campaign["board"] = campaign_board.clean(value.get("board"))
     campaign["created_at"] = int(value.get("created_at") or campaign["created_at"])
     campaign["updated_at"] = int(value.get("updated_at") or campaign["updated_at"])
     return campaign
@@ -530,6 +534,13 @@ def _with_clock_labels(world_dir: str, result: Dict[str, Any]) -> Dict[str, Any]
     calendar = world_calendar(world_dir)
     for campaign in result.get("campaigns") or []:
         campaign["clock_label"] = clock_label(calendar, campaign.get("clock") or {})
+        # The revision a board save names, then each card's date in the
+        # world's calendar: both computed on read, never stored.
+        campaign["board_revision"] = campaign_board.revision(campaign.get("board"))
+        start = (campaign.get("clock") or {}).get("start_day_of_year") or 0.0
+        for card in (campaign.get("board") or {}).get("cards") or []:
+            if card.get("day") is not None:
+                card["date_label"] = clock_label(calendar, {"day": card["day"], "start_day_of_year": start})
     # What a territory change can be given to, and in which colour.
     result["realms"] = world_realms(world_dir)
     # Campaign setups kept to start from, shared by every world.
@@ -607,6 +618,7 @@ def _save_campaigns(world_dir: str, data: Mapping[str, Any]) -> Dict[str, Any]:
               "active_id": active, "campaigns": campaigns}
     for campaign in campaigns:
         campaign.pop("clock_label", None)
+        campaign.pop("board_revision", None)
     atomic_write_json(os.path.join(world_dir, CAMPAIGN_FILE), result)
     return _with_clock_labels(world_dir, {**result, "skipped_records": skipped})
 
@@ -676,6 +688,8 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             report = {"template": save_template(campaign, command.get("title") or campaign.get("name"))}
         elif action == "update":
             updates = copy.deepcopy(dict(command.get("updates") or {}))
+            # The board is saved only by save_board, which checks its revision.
+            updates.pop("board", None)
             if 'tokens' in updates:
                 old_tokens = {row['id']: row for row in campaign['tokens']}
                 rows = updates['tokens'] if isinstance(updates['tokens'], list) else []
@@ -838,6 +852,8 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
         elif action == "delete_territory":
             territory_id = str(command.get("territory_id") or "")
             campaign["territory"] = [row for row in campaign["territory"] if row["id"] != territory_id]
+        elif action == "save_board":
+            campaign_board.save(campaign, command.get("board"), command.get("revision"))
         elif action == "capture_snapshot":
             snapshot = discovery.capture(campaign,
                                          command.get("label") or "",
@@ -903,3 +919,16 @@ def compare_snapshots(world_dir: str, campaign_id: Any,
                   else {"id": None, "label": "Now"}),
         "changes": discovery.compare(before, after),
     }
+
+
+def board_markdown(world_dir: str, campaign_id: Any = None) -> Dict[str, Any]:
+    """One campaign's board as the game master's Markdown page."""
+    data = load_campaigns(world_dir)
+    campaign = _find(data, _text(campaign_id, 80) or _text(data.get("active_id"), 80))
+    calendar = world_calendar(world_dir)
+    start = campaign["clock"]["start_day_of_year"]
+    from .manifest import load_manifest
+    world_name = str((load_manifest(world_dir) or {}).get("name") or "")
+    text = campaign_board.markdown(
+        campaign, lambda day: clock_label(calendar, {"day": day, "start_day_of_year": start}), world_name)
+    return {"campaign": campaign["id"], "name": campaign["name"], "markdown": text}

@@ -617,6 +617,32 @@ def get_player_handout(world_id: str, world_dir: str, query: Query,
                         content_type="text/html; charset=utf-8")
 
 
+def get_campaign_board(world_id: str, world_dir: str, query: Query,
+                       _params: Mapping[str, str]) -> RouteResponse:
+    """One campaign's board as the game master's Markdown: every card, hidden ones too."""
+    import tempfile
+    from world.campaign import board_markdown
+    try:
+        built = board_markdown(world_dir, _query_value(query, "campaign", "") or None)
+        directory = os.path.join(world_dir, "exports")
+        os.makedirs(directory, exist_ok=True)
+        target = os.path.join(directory, f"campaign-board-{built['campaign']}.md")
+        fd, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as stream:
+                stream.write(built["markdown"])
+            os.replace(temporary, target)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+    except KeyError as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except (OSError, ValueError, TypeError) as exc:
+        return JsonResponse({"error": f"Could not export the campaign board: {exc}"}, 400)
+    return FileResponse(target, download_name=f"{_stem(world_dir)}_campaign_board.md",
+                        content_type="text/markdown")
+
+
 def get_mbtiles(world_id: str, world_dir: str, query: Query,
                 _params: Mapping[str, str]) -> RouteResponse:
     """A saved whole-world sheet as an MBTiles pyramid for GIS and map apps."""
@@ -956,6 +982,8 @@ WORLD_EXPORT_ROUTES = (
                  get_interactive),
     _world_route("/api/worlds/{world_id}/export/player-handout", "export/player-handout",
                  get_player_handout),
+    _world_route("/api/worlds/{world_id}/export/campaign-board", "export/campaign-board",
+                 get_campaign_board),
     _world_route("/api/worlds/{world_id}/export/player-vault", "export/player-vault",
                  get_player_vault),
     _world_route("/api/worlds/{world_id}/export/player-atlas", "export/player-atlas",

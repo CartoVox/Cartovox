@@ -115,3 +115,20 @@ def test_the_tables_tokens_arrows_and_quests_reach_players_only_when_shown(tmp_p
         assert hidden not in page, hidden
     assert data["intro"].endswith("Quests: Find the ferryman (done): He waits at the salt stairs.")
     assert "· Day 34 · year 1" in data["subtitle"]
+
+
+def test_only_the_campaign_board_cards_shown_to_players_reach_the_handout(tmp_path, monkeypatch):
+    board = {"lanes": [{"id": "lane_play", "title": "In play"}], "cards": [
+        {"id": "a", "lane": "lane_play", "kind": "quest", "title": "The ferry toll", "body": "Pay in salt.",
+         "day": 2, "player_visible": True, "links": [{"kind": "pin", "id": "pin_1", "label": "Hidden Door"}]},
+        {"id": "b", "lane": "lane_play", "kind": "threat", "title": "The lich wakes", "body": "GM ONLY: soon"}]}
+    page = player_handout.build(str(_world(tmp_path, monkeypatch, board=board)))["html"]
+    [card] = _data(page)["board"]
+    assert {key: card[key] for key in ("lane", "title", "kind", "body")} == {
+        "lane": "In play", "title": "The ferry toll", "kind": "Quest or hook", "body": "Pay in salt."}
+    assert card["date"].startswith("Day 3")
+    for hidden in ("The lich wakes", "GM ONLY", "Hidden Door"):
+        assert hidden not in page, hidden
+    # Without a shown card the page has no board at all.
+    page = player_handout.build(str(_world(tmp_path / "again", monkeypatch)))["html"]
+    assert "board" not in _data(page)

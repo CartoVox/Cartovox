@@ -454,7 +454,14 @@ async function campaignCommand(command, options = {}) {
     return { response: answer, result: await answer.json() };
   };
   const { response, result } = options.busy ? await trackWork(send, options.busy) : await send();
-  if (!response.ok) throw new Error(result.error || 'Could not update the campaign');
+  if (!response.ok) {
+    // A stale board save answers 409 with the board as it stands
+    // (web/campaign-board.js puts its change back on top of it).
+    const error = new Error(result.error || 'Could not update the campaign');
+    error.status = response.status;
+    error.conflict = result.conflict || null;
+    throw error;
+  }
   result.worldId = worldId;
   if (state.activeWorldId !== worldId || view !== campaignViewVersion) {
     throw new Error('The campaign change was saved in an earlier view. Reload that campaign to see it.');

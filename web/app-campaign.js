@@ -54,6 +54,44 @@
         });
       }
 
+      // The campaign board: its links open where the linked thing lives.
+      function composeCampaignBoardDomain() {
+        return window.AtlasCampaignBoard.create({
+          document,
+          state,
+          campaign: services.campaignDomain,
+          fetch: (...args) => window.fetch(...args),
+          escapeHtml: actions.escapeHtml,
+          requestConfirmation: actions.requestConfirmation,
+          open: {
+            gazetteer: id => services.gazetteerDomain.show(id),
+            map: (latitude, longitude, label) => actions.focusWorldMapCoordinate(
+              latitude, longitude, 'relief', false, { label, glyph: '◆' }),
+            loreFeature: id => actions.openLoreFeature(id),
+            chronicleEvent: async (id, branch) => {
+              const worldId = state.activeWorldId;
+              await services.workspaceAssets.ensure('chronicle');
+              if (state.activeWorldId !== worldId) return false;
+              const opened = await services.chronicleDomain.openEvent(id, branch);
+              if (opened && state.activeWorldId === worldId) await actions.switchTab('chronicle');
+              return opened;
+            },
+            scene: async scene => {
+              const worldId = state.activeWorldId;
+              await services.workspaceAssets.ensure('manuscript');
+              if (state.activeWorldId !== worldId || !await services.manuscriptDomain.flush()) return false;
+              if (!await services.manuscriptDomain.load({ force: true }) || state.activeWorldId !== worldId) return false;
+              if (!await services.manuscriptDomain.openChapter(scene.book, scene.chapter) || state.activeWorldId !== worldId) return false;
+              if (!services.manuscriptDomain.selectScene(scene.scene, { reveal: true })) {
+                throw new Error('This manuscript scene is no longer in the book. Remove the link, or link the scene again.');
+              }
+              await actions.switchTab('manuscript');
+              return true;
+            },
+          },
+        });
+      }
+
       function composeRegionalProjectsDomain() {
         return window.AtlasRegionalProjects.create({
           document,
@@ -176,6 +214,7 @@
         composeTravelDomain,
         composeCampaignDomain,
         composeCampaignTableDomain,
+        composeCampaignBoardDomain,
         composeRegionalProjectsDomain,
         travelElements,
         resetTravelLab,

@@ -401,6 +401,11 @@ TEMPLATE = """<!doctype html>
   .zoom { position: absolute; right: 10px; top: 10px; display: grid; gap: 4px; }
   .zoom button { width: 32px; height: 32px; font: 600 18px/1 system-ui; color: #1f2328; background: #fffc; border: 1px solid #0004; cursor: pointer; }
   footer { padding: 8px 14px; border-top: 1px solid var(--line); }
+  #board { flex: 0 1 auto; min-height: 0; max-height: 40%; overflow: auto; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  #board summary { cursor: pointer; font-weight: 600; }
+  #board h3 { margin: 10px 0 0; font-size: .95rem; }
+  #board small { opacity: .75; }
+  #board p { margin: 4px 0 0; font-size: .85rem; white-space: pre-wrap; overflow-wrap: anywhere; }
   @media (max-width: 720px) { body { grid-template-columns: 1fr; grid-template-rows: 60% 40%; } aside { border-left: 0; border-top: 1px solid var(--line); } }
 </style>
 </head>
@@ -412,6 +417,7 @@ TEMPLATE = """<!doctype html>
 <aside>
   <header><h1 id="title"></h1><p id="subtitle"></p></header>
   <section id="detail" aria-live="polite"><h2>Click a place</h2><p>Every pin on the map is a named place. Pick one, or search below.</p></section>
+  <details id="board" hidden><summary>Campaign board</summary></details>
   <section id="filters"><input type="search" id="search" placeholder="Search places" aria-label="Search places"><div id="groups"></div></section>
   <ul id="list"></ul>
   <footer>Made with CartoVox. Positions are this world's own latitude and longitude.</footer>
@@ -428,6 +434,21 @@ TEMPLATE = """<!doctype html>
   document.getElementById('title').textContent = data.world;
   document.getElementById('subtitle').textContent = data.subtitle || (data.map + ' · ' + data.places.length + ' places');
   if (data.intro) detail.querySelector('p').textContent = data.intro;
+  // A player handout's campaign-board cards: written as text, never markup.
+  if (data.board && data.board.length) {
+    var board = document.getElementById('board');
+    data.board.forEach(function (card) {
+      var item = document.createElement('article'), heading = document.createElement('h3');
+      var meta = document.createElement('small'), body = document.createElement('p');
+      heading.textContent = card.title;
+      meta.textContent = [card.lane, card.kind, card.date].filter(Boolean).join(' · ');
+      body.textContent = card.body || '';
+      item.appendChild(heading); item.appendChild(meta);
+      if (card.body) item.appendChild(body);
+      board.appendChild(item);
+    });
+    board.hidden = false;
+  }
   sheet.width = data.width; sheet.height = data.height;
   function place(p) {
     return { x: (p.lon + 180) / 360 * data.width, y: (90 - p.lat) / 180 * data.height };

@@ -343,6 +343,7 @@
     "GET /api/worlds/{world_id}/erosion-lab/overlay": {"service": "world.erosion_lab", "side_effect": "derived-artifact-write"},
     "GET /api/worlds/{world_id}/export/atlas_pdf": {"service": "world.export", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/export/atlas_pdf/plan": {"service": "world.export", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/export/campaign-board": {"service": "world.export", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/export/ellipsus": {"service": "world.export", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/export/foundry-module": {"service": "world.foundry_module", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/export/free-reader": {"service": "world.free_reader", "side_effect": "read-only"},

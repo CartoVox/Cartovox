@@ -1,0 +1,206 @@
+"""The campaign board: a game master's plans for sessions and arcs.
+
+A campaign keeps one board: lanes ("Ideas", "Next session", "In play",
+"Done", renamed or added to as the game master likes) holding cards for
+sessions, scenes, quests and hooks, people and threats. A card has its
+notes, a campaign day, links to things in the world (places, story pins,
+realms, regiments and fleets, journeys, Chronicle events, manuscript scenes)
+and whether the players are shown it. Players never see a card that is not
+shown to them: player mode and the player handout read `player_cards`.
+
+The board is saved whole, inside the campaign (campaigns.json), and every
+save names the revision it was made from, the way the lore overrides are
+saved: a save made from an older read is refused with the board as it now
+stands, so two windows never overwrite each other's plans.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any, Dict, Iterable, List, Mapping, Optional
+
+from . import annotations as anno
+
+MAX_LANES = 12
+MAX_CARDS = 400
+MAX_LINKS = 24
+MAX_BODY = 8000
+MAX_DAY = 1_000_000
+CARD_KINDS = ("session", "scene", "quest", "npc", "threat")
+KIND_LABELS = {"session": "Session", "scene": "Scene", "quest": "Quest or hook",
+               "npc": "Person", "threat": "Threat"}
+#: What a card can point at, and what each is called on the page.
+LINK_KINDS = {"place": "Place", "pin": "Story pin", "realm": "Realm", "force": "Regiment or fleet",
+              "journey": "Journey", "event": "Chronicle event", "scene": "Manuscript scene"}
+DEFAULT_LANES = (("lane_ideas", "Ideas"), ("lane_next", "Next session"),
+                 ("lane_play", "In play"), ("lane_done", "Done"))
+
+_text = anno.text
+
+
+class BoardConflict(Exception):
+    """A save made from an older read of the board than the one saved now."""
+
+    def __init__(self, board: Mapping[str, Any], held: str):
+        super().__init__("The campaign board changed in another window since this one read it.")
+        self.board = board
+        self.revision = held
+
+
+def empty() -> Dict[str, Any]:
+    return {"lanes": [{"id": key, "title": title} for key, title in DEFAULT_LANES], "cards": []}
+
+
+def _day(value: Any) -> Optional[int]:
+    if value is None or value == "" or isinstance(value, bool):
+        return None
+    try:
+        return max(0, min(MAX_DAY, int(value)))
+    except (TypeError, ValueError):
+        return None
+
+
+def _link(value: Any) -> Optional[Dict[str, Any]]:
+    if not isinstance(value, Mapping):
+        return None
+    kind, ident = _text(value.get("kind"), 20), _text(value.get("id"), 160)
+    if kind not in LINK_KINDS or not ident:
+        return None
+    link = {"kind": kind, "id": ident, "label": _text(value.get("label"), 160) or ident}
+    if kind == "event":
+        link["branch"] = _text(value.get("branch"), 80) or "canon"
+    if kind == "scene":
+        link["book"] = _text(value.get("book"), 200)
+        link["chapter"] = _text(value.get("chapter"), 200)
+        if not link["book"] or not link["chapter"]:
+            return None
+    return link
+
+
+def _links(values: Any) -> List[Dict[str, Any]]:
+    out, seen = [], set()
+    for value in values if isinstance(values, list) else []:
+        link = _link(value)
+        key = link and (link["kind"], link["id"], link.get("book"), link.get("chapter"))
+        if link and key not in seen:
+            seen.add(key)
+            out.append(link)
+        if len(out) >= MAX_LINKS:
+            break
+    return out
+
+
+def _card(value: Mapping[str, Any], lanes: Iterable[str]) -> Dict[str, Any]:
+    kind = _text(value.get("kind"), 20)
+    lane = _text(value.get("lane"), 80)
+    lanes = list(lanes)
+    return {
+        "id": _text(value.get("id"), 80) or anno.identifier("card"),
+        # A card whose lane was removed waits in the first one.
+        "lane": lane if lane in lanes else lanes[0],
+        "kind": kind if kind in CARD_KINDS else "scene",
+        "title": _text(value.get("title"), 160) or "Untitled card",
+        # The game master's notes, plain text or Markdown as the notes are
+        # everywhere else; players read them only on a card shown to them.
+        "body": str(value.get("body") or "").replace("\r\n", "\n").strip()[:MAX_BODY],
+        # A campaign day, as the clock counts them (0 is the first day).
+        "day": _day(value.get("day")),
+        "player_visible": bool(value.get("player_visible", False)),
+        "links": _links(value.get("links")),
+    }
+
+
+def clean(value: Any) -> Dict[str, Any]:
+    """The board as saved: bounded, every card in a lane that exists."""
+    if not isinstance(value, Mapping):
+        return empty()
+    lanes, seen = [], set()
+    for row in value.get("lanes") if isinstance(value.get("lanes"), list) else []:
+        if not isinstance(row, Mapping):
+            continue
+        lane_id = _text(row.get("id"), 80) or anno.identifier("lane")
+        if lane_id in seen:
+            continue
+        seen.add(lane_id)
+        lanes.append({"id": lane_id, "title": _text(row.get("title"), 60) or "Lane"})
+        if len(lanes) >= MAX_LANES:
+            break
+    if not lanes:
+        lanes = empty()["lanes"]
+    ids = [lane["id"] for lane in lanes]
+    cards, seen = [], set()
+    for row in value.get("cards") if isinstance(value.get("cards"), list) else []:
+        if not isinstance(row, Mapping):
+            continue
+        card = _card(row, ids)
+        if card["id"] in seen:
+            continue
+        seen.add(card["id"])
+        cards.append(card)
+        if len(cards) >= MAX_CARDS:
+            break
+    # Cards are kept lane by lane, in each lane's order.
+    cards.sort(key=lambda card: ids.index(card["lane"]))
+    return {"lanes": lanes, "cards": cards}
+
+
+def revision(board: Any) -> str:
+    """What a save names: the hash of the board as it would be saved."""
+    text = json.dumps(clean(board), sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def save(campaign: Dict[str, Any], board: Any, made_from: Any) -> None:
+    """Replace the campaign's board, if the save was made from the board saved now."""
+    if not isinstance(made_from, str) or not made_from:
+        raise ValueError("This save did not say which saved board it changes. "
+                         "Reload the campaign and make the change again.")
+    held = revision(campaign.get("board"))
+    if made_from != held:
+        raise BoardConflict(clean(campaign.get("board")), held)
+    if not isinstance(board, Mapping):
+        raise ValueError("Send the whole board")
+    campaign["board"] = clean(board)
+
+
+def _date(card_day: Optional[int], date_label) -> str:
+    if card_day is None:
+        return ""
+    return date_label(card_day) if date_label else f"Day {card_day + 1}"
+
+
+def player_cards(board: Any, date_label=None) -> List[Dict[str, Any]]:
+    """The cards the players are shown, lane by lane: no links, no hidden card."""
+    board = clean(board)
+    titles = {lane["id"]: lane["title"] for lane in board["lanes"]}
+    return [{"lane": titles[card["lane"]], "title": card["title"], "kind": KIND_LABELS[card["kind"]],
+             "date": _date(card["day"], date_label), "body": card["body"]}
+            for card in board["cards"] if card["player_visible"]]
+
+
+def markdown(campaign: Mapping[str, Any], date_label=None, world_name: str = "") -> str:
+    """The whole board for the game master, as a Markdown page."""
+    board = clean(campaign.get("board"))
+    name = str(campaign.get("name") or "Campaign")
+    lines = [f"# {name}: campaign board", ""]
+    about = [part for part in (world_name, str(campaign.get("clock_label") or "")) if part]
+    if about:
+        lines += [" · ".join(about), ""]
+    lines += ["Game master's copy: every card, including the ones players are not shown.", ""]
+    for lane in board["lanes"]:
+        cards = [card for card in board["cards"] if card["lane"] == lane["id"]]
+        lines += [f"## {lane['title']}", ""]
+        if not cards:
+            lines += ["No cards.", ""]
+        for card in cards:
+            facts = [KIND_LABELS[card["kind"]], _date(card["day"], date_label),
+                     "shown to players" if card["player_visible"] else "GM only"]
+            lines += [f"### {card['title']}", "", "*" + " · ".join(fact for fact in facts if fact) + "*", ""]
+            if card["body"]:
+                lines += [card["body"], ""]
+            if card["links"]:
+                lines += ["Linked:", ""]
+                lines += [f"- {LINK_KINDS[link['kind']]}: {link['label']}" for link in card["links"]]
+                lines.append("")
+    return "\n".join(lines).rstrip() + "\n"

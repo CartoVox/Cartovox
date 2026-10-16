@@ -79,6 +79,7 @@ def patch_roll_tables(_world_id: str, world_dir: str, body: Body,
 
 def patch_campaigns(_world_id: str, world_dir: str, body: Body,
                     _params: Mapping[str, str]) -> JsonResponse:
+    from world.campaign_board import BoardConflict
     from world.document_lock import DocumentBusy
     try:
         from world.campaign import update_campaigns
@@ -86,6 +87,11 @@ def patch_campaigns(_world_id: str, world_dir: str, body: Body,
         result = update_campaigns(world_dir, body)
         invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
         return JsonResponse(result)
+    except BoardConflict as exc:
+        # A board save made from an older read: nothing is written, and the
+        # board as it now stands goes back so the change can be put on it.
+        return JsonResponse({"error": str(exc),
+                             "conflict": {"board": exc.board, "revision": exc.revision}}, 409)
     except DocumentBusy as exc:
         return JsonResponse({"error": str(exc)}, 409)
     except KeyError as exc:

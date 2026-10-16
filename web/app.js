@@ -137,6 +137,7 @@ Object.defineProperties(appServices, {
   travelDomain: { get: () => travelDomain },
   campaignDomain: { get: () => campaignDomain },
   campaignTableDomain: { get: () => campaignTableDomain },
+  campaignBoardDomain: { get: () => campaignBoardDomain },
   chronicleDomain: { get: () => chronicleDomain },
   manuscriptDomain: { get: () => manuscriptDomain },
   regionalProjectsDomain: { get: () => regionalProjectsDomain },
@@ -291,6 +292,9 @@ const campaignDomain = workspaceAssets.defer('world', () => appActions.composeCa
 
 // The campaign table: clock, sessions, tokens, quests and operation arrows.
 const campaignTableDomain = workspaceAssets.defer('world', () => appActions.composeCampaignTableDomain());
+
+// The campaign board: lanes of cards for planning sessions and arcs.
+const campaignBoardDomain = workspaceAssets.defer('world', () => appActions.composeCampaignBoardDomain());
 
 const chronicleDomain = appActions.composeChronicleDomain();
 

@@ -55,3 +55,61 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 .campaign-token-source p { margin: var(--space-2) 0; }
 .campaign-token-source small { display: block; color: var(--ink-3); }
 }
+
+/* The campaign board (web/campaign-board.js) takes the map's place in the
+   stage: lanes side by side, wrapping onto another row when more than fit
+   (a sideways scroll would leave a lane half cut at the edge), and the open
+   card's editor beside them, or under them on a narrower screen. */
+@layer workspaces {
+#campaign-workspace.campaign-board-open #campaign-map,
+#campaign-workspace.campaign-board-open .campaign-player-footer { display: none; }
+.campaign-board { display: grid; gap: var(--space-3); min-width: 0; }
+.campaign-board-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.campaign-board-head h2 { margin: 0; font-size: var(--text-xl); }
+.campaign-board-actions { flex-wrap: wrap; align-items: center; }
+.campaign-board > .side-note { margin: 0; }
+#campaign-board-status:empty { display: none; }
+#campaign-board-status.is-error { color: var(--danger); }
+.campaign-board-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-items: start; }
+.campaign-board-body:has(> .campaign-board-editor:not(.hidden)) { grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); }
+.campaign-board-lanes { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-3); align-items: start; }
+.campaign-board-lane { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-raised); }
+.campaign-board-lane-head { display: flex; align-items: center; gap: var(--space-2); }
+.campaign-board-lane-head h3 { flex: 1 1 auto; margin: 0; font-size: var(--text-md); overflow-wrap: anywhere; }
+.campaign-board-lane-title { flex: 1 1 auto; min-width: 0; font-weight: 600; }
+.campaign-board-count { flex: none; min-width: 2em; text-align: center; font-size: var(--text-sm); color: var(--ink-3); }
+.campaign-board-cards { display: grid; gap: var(--space-2); min-height: 48px; margin: 0; padding: var(--space-1); list-style: none; border-radius: var(--r-sm); }
+.campaign-board-cards.is-drop-target { background: var(--bg-hover); outline: 1px dashed var(--accent-line); }
+.campaign-board-card { display: grid; gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--line-strong); border-left: 3px solid var(--ink-3); border-radius: var(--r-sm); background: var(--bg-panel); cursor: pointer; overflow-wrap: anywhere; }
+.campaign-board-card[draggable="true"] { cursor: grab; }
+.campaign-board-card.is-shown { border-left-color: var(--accent); }
+.campaign-board-card:hover { background: var(--bg-hover); }
+.campaign-board-card:focus-visible,
+.campaign-board-card.is-editing { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+.campaign-board-card.is-dragging { opacity: .5; }
+.campaign-board-card.is-drop-before { box-shadow: 0 -3px 0 var(--accent-hi); }
+.campaign-board-card-kind,
+.campaign-board-card-meta { font-size: var(--text-xs); color: var(--ink-3); }
+.campaign-board-lane-foot { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); }
+.campaign-board-lane-menu > summary { list-style: none; cursor: pointer; }
+.campaign-board-lane-menu > summary::-webkit-details-marker { display: none; }
+.campaign-board-lane-options { display: grid; gap: var(--space-1); margin-top: var(--space-1); }
+.campaign-board-editor { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg-panel); }
+.campaign-board-editor-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); overflow-wrap: anywhere; }
+.campaign-board-editor-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
+.campaign-board-editor-row > * { flex: 1 1 120px; min-width: 0; }
+.campaign-board-editor-row > .btn { flex: 0 0 auto; }
+.campaign-board-editor :is(textarea, select, input:not([type="checkbox"])) { width: 100%; min-width: 0; }
+.campaign-board-links { display: grid; gap: var(--space-2); }
+.campaign-board-links ul,
+.campaign-board-link-results { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.campaign-board-link { display: flex; align-items: flex-start; gap: var(--space-1); }
+.campaign-board-link-open { flex: 1 1 auto; justify-content: flex-start; min-width: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.campaign-board-link-results .btn { display: grid; justify-items: start; width: 100%; height: auto; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.campaign-board-link-results small { color: var(--ink-3); }
+.campaign-board-editor-moves { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.campaign-board-body-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 1099px) {
+  .campaign-board-body:has(> .campaign-board-editor:not(.hidden)) { grid-template-columns: minmax(0, 1fr); }
+}
+}
