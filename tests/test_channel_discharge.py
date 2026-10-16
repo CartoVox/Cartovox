@@ -314,6 +314,50 @@ def test_overflow_reaching_a_lake_at_its_brim_lets_lakes_at_one_level_agree(seed
         assert check_lake_routing(fields, forged, radius_km=cfg.radius_km).status != "pass"
 
 
+def two_hollows_at_one_saddle(runoff_a=1e10, runoff_b=1e10):
+    """Two hollows whose overflow meets on one crest that runs on to the sea.
+
+    Each hollow's nearest way out is the other; the crest's far end drops
+    down a valley to the sea. Runoff falls on the wall above each hollow.
+    """
+    height, width = 12, 24
+    z = np.full((height, width), 1000.)
+    z[:, 0] = -50.
+    z[4, 11] = z[4, 13] = 50.
+    z[5:8, 12] = 100.
+    z[8, 1:13] = np.linspace(10., 90., 12)
+    geometry = StorageGeometry(Grid(width, height, 300.), z, z > 0)
+    runoff = np.zeros(z.size)
+    runoff[3 * width + 11], runoff[3 * width + 13] = runoff_a, runoff_b
+    return geometry, AnnualForcing(runoff, np.zeros(z.size), np.full(z.size, .5), np.zeros(z.size))
+
+
+def test_one_spill_path_can_carry_overflow_to_two_lakes():
+    # Stepped terrain 261 on main: a lake's overflow went first to where the
+    # drawn course took it, a hollow that then filled and overflowed back
+    # into the lake, and after that down the path to its own end. Both were
+    # added up as one transfer to the last lake reached, whose budget took
+    # in water that never reached it, and settling the water failed.
+    geometry, forcing = two_hollows_at_one_saddle(runoff_a=3e10, runoff_b=0.)
+    height, width = geometry.elevation.shape
+    z = np.array(geometry.elevation)
+    z[6, 10], z[5, 10] = 600., 700.  # a higher hollow that overflows into the first
+    geometry = StorageGeometry(Grid(width, height, 300.), z, z > 0)
+    owner = geometry.hierarchy.owner
+    a, b, high = int(owner[4, 11]), int(owner[4, 13]), int(owner[6, 10])
+    path = geometry.spill_routes(a)[0]
+    routes = geometry.spill_routes
+    geometry.spill_routes = lambda node: (path,) if node == a else routes(node)
+    result = solve_equilibrium(geometry, forcing, spill_targets={path.cells: 6 * width + 10})
+    sent = {transfer.receiving: transfer.rate_m3 for transfer in result.transfers
+            if transfer.source == a}
+    assert set(sent) == {b, high} and all(transfer.cells == path.cells for transfer in result.transfers
+                                          if transfer.source == a)
+    for pool in result.pools:
+        if pool.node in (b, high):  # no runoff of their own: all they hold came over
+            assert pool.runoff_in_m3 == pytest.approx(0., abs=1e-3)
+
+
 def test_lakes_that_cannot_agree_record_the_difference_as_storage(monkeypatch):
     import world.settled_water as settled_water
     monkeypatch.setattr(settled_water, "ROUTING_ROUNDS", 1)

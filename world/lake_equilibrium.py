@@ -352,7 +352,9 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
         target_pool = 0 if receiving == 0 else int(pool_of[receiving])
         if source_pool == target_pool:
             continue
-        key = (source_pool, tuple(path.cells))
+        # One path can carry overflow to two pools: to where the given
+        # routing ends while that leads somewhere new, then to its own end.
+        key = (source_pool, tuple(path.cells), target_pool)
         transfer_rate[key] = transfer_rate.get(key, 0.) + rate
         transfer_path[key] = (path, target_pool, target)
     transfers = []
