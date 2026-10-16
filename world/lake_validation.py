@@ -309,8 +309,10 @@ def check_settled_lakes(fields, graph, model, *, radius_km, liquid_source=None):
         # The overflow leaves its outlet entry and runs on with the channel,
         # past other lakes' entries, to the water it was sent to, the sea, a
         # dry hollow, or where the outflow of the pool it was sent to starts
-        # (one brimming at the same saddle, which carries it on).
+        # (one brimming at the same saddle, which carries it on) or where it
+        # joined that pool at its brim (``joins_at``).
         joins=(starts.get(int(record.get('receiving_hierarchy_node',-1)),set())
+               |{int(record.get('joins_at',-1))}
                if record.get('joins_outflow') else set())
         end=int(cells[1]);steps=0;part=1.;arms=[];mouths=[]
         if end not in joins and source_lake>=0 and delivery.get(end)==source_lake:

@@ -286,6 +286,34 @@ def test_lakes_at_one_level_sharing_saddles_still_route_and_conserve(seed):
     assert check_lake_routing(fields, graph, radius_km=cfg.radius_km).status == "pass"
 
 
+@pytest.mark.parametrize("seed", [12, 29, 44])
+def test_overflow_reaching_a_lake_at_its_brim_lets_lakes_at_one_level_agree(seed):
+    # Seeds 106 and 108 kept at their 420 Myr ice ages: on flat, lowered
+    # polar ground, overflow sent into a lake crossed the ground at that
+    # lake's level its own outflow runs over, and ran on with it. The lake
+    # it should have filled dried, gave up its crest and took it back on the
+    # next solve, so the lakes never agreed, and a lake that nothing reached
+    # drained 5.5 km3/yr from storage. These stepped terrains did the same.
+    import copy
+    import world.settled_water as settled_water
+    model, fields, graph, cfg = terraced_world(seed)
+    routing = model.lake_routing["channel_routing"]
+    assert routing["agreed"] and routing["solves"] > settled_water.ROUTING_ROUNDS
+    assert not routing["storage_change_lakes"]
+    for node in model.lake_nodes:
+        scale = max(node.inflow_m3yr + node.precipitation_m3yr, 1.)
+        assert abs(node.storage_change_m3yr) <= 1e-9 * scale
+    assert discharge_continuity(fields, graph).status == "pass"
+    assert check_lake_routing(fields, graph, radius_km=cfg.radius_km).status == "pass"
+    joined = [record for record in graph["lake_routing"]["transfers"] if "joins_at" in record]
+    if joined:
+        # Followed on past the brim, the overflow never reaches its lake.
+        forged = copy.deepcopy(graph)
+        for record in forged["lake_routing"]["transfers"]:
+            record.pop("joins_at", None)
+        assert check_lake_routing(fields, forged, radius_km=cfg.radius_km).status != "pass"
+
+
 def test_lakes_that_cannot_agree_record_the_difference_as_storage(monkeypatch):
     import world.settled_water as settled_water
     monkeypatch.setattr(settled_water, "ROUTING_ROUNDS", 1)

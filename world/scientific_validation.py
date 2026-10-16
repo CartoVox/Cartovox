@@ -980,6 +980,10 @@ def discharge_continuity(archive: Mapping[str, Any], graph: Mapping[str, Any]) -
         cells = record.get("cells") or []
         if len(cells) > 1 and int(record.get("source_lake", -1)) >= 0:
             leaving.setdefault(int(cells[1]), set()).add(int(record["source_lake"]))
+        if "joins_at" in record:
+            # Overflow that joined a lake at its brim leaves with that lake's
+            # outflow across the cell where it joined.
+            leaving.setdefault(int(record["joins_at"]), set()).add(int(record.get("receiving_lake", -1)))
     entry_loss = {}
     for item in model.get("outlet_entries") or []:
         cell = int(item.get("cell", -1))

@@ -30,6 +30,7 @@ from .hydrography import LakeNode
 MODEL_VERSION = 2
 OUTFLOW_SEASON_SHARE = 0.62  # unchanged buffering heuristic from model 1
 ROUTING_ROUNDS = 8  # lake solves on the channel forest before giving up
+BRIM_M = 1e-3  # ground this close to a lake's level is its surface at no depth
 REGIME_IDS = {"open": 1, "closed_fresh": 2, "closed_saline": 3,
               "small_freshwater_lake": 4}
 SALT_PAN_REGIME_ID = 5
@@ -419,7 +420,7 @@ def _outlet_entries(result, down, land, adjacent, previous, order):
     return entries
 
 
-def _overflow_course(transfer, down, ends, entries, starts, splits=None):
+def _overflow_course(transfer, down, ends, entries, starts, splits=None, joins=None):
     """The cells a lake's overflow runs through on the forest, and its stop.
 
     It leaves its own outlet entry, passes other lakes' entries and stops at
@@ -429,10 +430,12 @@ def _overflow_course(transfer, down, ends, entries, starts, splits=None):
     (arm head, share)) the arm takes its share down to its own mouth.
     Returns the cells with the share of the overflow each carries, the stop,
     whether it joined that outflow, and each arm's mouth with its share.
+    ``joins`` replaces the cells where it meets the receiving pool's outflow.
     """
     splits = splits or {}
     cell = int(transfer.cells[1])
-    joins = starts.get(transfer.receiving, ())
+    if joins is None:
+        joins = starts.get(transfer.receiving, ())
     cells, shares, arms = [], [], []
     share = 1.
     if cell not in joins and entries.get(cell, (None,))[0] == transfer.source:
@@ -473,6 +476,70 @@ def _overflow_starts(result):
     for transfer in result.transfers:
         starts.setdefault(int(transfer.source), set()).add(int(transfer.cells[1]))
     return starts
+
+
+def _overflow_courses(result, down, ends, entries, splits, z=None):
+    """Every overflow's course (``_overflow_course``), by transfer.
+
+    With ``z``, overflow sent to a full pool also joins that pool's outflow
+    where it first reaches the pool's brim: the cells its own outflow runs
+    over at its level, its surface at no depth. Lakes brimming at one level
+    can share a crest, or a flat their outflows all run along; overflow
+    sent to one of them reaches it there, not at its outflow's first cell.
+    Followed on past it, that overflow left the lake it filled, which dried
+    or gave up the crest and took it back on the next solve, so the lakes
+    never agreed. The pool's outflow carries the water on from its start,
+    so a join is taken only where none of it already ran there: no
+    overflow feeding the joining lake ran over the brim before that cell,
+    and every cell up to it is an outlet entry of another lake (runoff
+    reaching it joins that lake, not the joining one).
+    """
+    starts = _overflow_starts(result)
+    courses = {transfer: _overflow_course(transfer, down, ends, entries, starts, splits)
+               for transfer in result.transfers}
+    if z is None:
+        return courses
+    levels = {pool.node: pool.level_m for pool in result.pools}
+    brims: dict[int, dict] = {}  # pool node -> brim cell -> cells its outflow ran before it
+    carried: dict[tuple, set] = {}  # (pool node, receiving) -> cells that overflow runs over
+    routes: dict[int, list] = {}
+    feeders: dict[int, set] = {}
+    for transfer, (cells, _shares, _end, _joined, _mouths) in courses.items():
+        carried.setdefault((transfer.source, transfer.receiving), set()).update(cells.tolist())
+        routes.setdefault(transfer.source, []).append(cells.tolist())
+        if transfer.receiving:
+            feeders.setdefault(transfer.receiving, set()).add(transfer.source)
+        brim = brims.setdefault(transfer.source, {})
+        before = []
+        for cell in cells.tolist():
+            if abs(z[cell] - levels[transfer.source]) > BRIM_M:
+                break
+            brim.setdefault(cell, frozenset(before))
+            before.append(cell)
+    for transfer, (cells, _shares, _end, joined, _mouths) in list(courses.items()):
+        brim = brims.get(transfer.receiving)
+        if joined or not brim:
+            continue
+        cell = next((cell for cell in cells.tolist() if cell in brim), None)
+        if cell is None:
+            continue
+        upstream, pending = {transfer.source}, [transfer.source]
+        while pending:
+            for node in feeders.get(pending.pop(), ()):
+                if node not in upstream:
+                    upstream.add(node)
+                    pending.append(node)
+        ran = set().union(*(path for (node, receiving), path in carried.items()
+                            if receiving in upstream and node != transfer.source))
+        for route in routes[transfer.source]:
+            # The joining lake's own overflow runs on from where it joins.
+            ran.update(route[:route.index(cell)] if cell in route else route)
+        over = brim[cell] | {cell}
+        if over & ran or any(entries.get(other, (None,))[0] in upstream | {None} for other in over):
+            continue
+        joins = set(starts.get(transfer.receiving, ())) | {cell}
+        courses[transfer] = _overflow_course(transfer, down, ends, entries, starts, splits, joins)
+    return courses
 
 
 def forest_drainage(down, land, area_km2, lake):
@@ -584,52 +651,58 @@ def settle(hydrology):
                     np.array([arm for arm, _share in splits.values()], dtype=np.int64),
                     np.array([share for _arm, share in splits.values()]))
     owner = geometry.hierarchy.owner.ravel()
-    routing = dry
-    entries: dict = {}
-    targets: dict = {}
-    for rounds in range(1, ROUTING_ROUNDS + 1):
-        result, authored = solve_with_author_constraints(
-            hydrology, geometry, forcing, receiver=routing, spill_targets=targets)
-        down, outlets, overrides, conflicts, entries = _channel_forest(
-            result, dry, land, z, adjacent, entries, owner, delta_cells)
-        pool_node = result.pool_node.ravel()
-        # Standing water (and a surface ended above) keeps its dry receivers
-        # for the solve: water reaching a lake ends in it either way.
-        settled = np.where((pool_node > 0) | (down < 0), dry, down)
-        for cell, (_node, inside) in entries.items():
-            settled[cell] = inside
-        # Overflow goes where the forest takes it: where a drawn course
-        # carries it to other water than its native spill path's end, the
-        # lakes are solved again with it sent there.
-        ends = (pool_node > 0) | ~land | (down < 0)
-        starts = _overflow_starts(result)
-        moved_targets = dict(targets)
-        consistent = True
-        for transfer in result.transfers:
-            _cells, _shares, end, joined, mouths = _overflow_course(
-                transfer, down, ends, entries, starts, splits)
-            pool = (transfer.receiving if joined else int(pool_node[end]) if pool_node[end] > 0
-                    else int(result.node_pool[owner[end]]) if land[end] else 0)
-            if any(land[mouth] for mouth, _part in mouths):
+    solves = 0
+    # Where lakes and channels never agree, they are solved again from the
+    # start with overflow also joining a lake at its brim (``_overflow_courses``).
+    for brims in (None, z):
+        routing = dry
+        entries: dict = {}
+        targets: dict = {}
+        for _round in range(ROUTING_ROUNDS):
+            solves += 1
+            result, authored = solve_with_author_constraints(
+                hydrology, geometry, forcing, receiver=routing, spill_targets=targets)
+            down, outlets, overrides, conflicts, entries = _channel_forest(
+                result, dry, land, z, adjacent, entries, owner, delta_cells)
+            pool_node = result.pool_node.ravel()
+            # Standing water (and a surface ended above) keeps its dry receivers
+            # for the solve: water reaching a lake ends in it either way.
+            settled = np.where((pool_node > 0) | (down < 0), dry, down)
+            for cell, (_node, inside) in entries.items():
+                settled[cell] = inside
+            # Overflow goes where the forest takes it: where a drawn course
+            # carries it to other water than its native spill path's end, the
+            # lakes are solved again with it sent there.
+            ends = (pool_node > 0) | ~land | (down < 0)
+            courses = _overflow_courses(result, down, ends, entries, splits, brims)
+            moved_targets = dict(targets)
+            consistent = True
+            for transfer in result.transfers:
+                _cells, _shares, end, joined, mouths = courses[transfer]
+                pool = (transfer.receiving if joined else int(pool_node[end]) if pool_node[end] > 0
+                        else int(result.node_pool[owner[end]]) if land[end] else 0)
+                if any(land[mouth] for mouth, _part in mouths):
+                    consistent = False
+                if pool == transfer.receiving:
+                    continue
                 consistent = False
-            if pool == transfer.receiving:
-                continue
-            consistent = False
-            if pool == transfer.source:
-                # A course back into its own lake is no way out: keep the path.
-                moved_targets.pop(transfer.cells, None)
-            else:
-                # Sent to the native pit the water there drains to: lakes fill
-                # from their hollows' pits, never from a cell above them.
-                moved_targets[transfer.cells] = int(geometry.terminal[end]) if land[end] else end
-        agreed = consistent and np.array_equal(settled, routing) and moved_targets == targets
+                if pool == transfer.source:
+                    # A course back into its own lake is no way out: keep the path.
+                    moved_targets.pop(transfer.cells, None)
+                else:
+                    # Sent to the native pit the water there drains to: lakes fill
+                    # from their hollows' pits, never from a cell above them.
+                    moved_targets[transfer.cells] = int(geometry.terminal[end]) if land[end] else end
+            agreed = consistent and np.array_equal(settled, routing) and moved_targets == targets
+            if agreed:
+                break
+            routing, targets = settled, moved_targets
         if agreed:
             break
-        routing, targets = settled, moved_targets
     # Rarely the solve and the forest keep trading a saddle between lakes at
-    # one level. The last solve then stands, everything is still routed on
-    # the forest, and each lake's difference between what reaches it and
-    # what its level was solved for is recorded as its storage change.
+    # one level even so. The last solve then stands, everything is still
+    # routed on the forest, and each lake's difference between what reaches
+    # it and what its level was solved for is recorded as its storage change.
     names, seasonal = seasonal_forcing(cycle)
     seasons = len(names)
     weights = np.asarray(hydrology.discharge_season_weights, dtype=float)
@@ -696,11 +769,15 @@ def settle(hydrology):
     # Where each overflow runs on the forest and the pool it reaches. Where
     # the lakes never agreed, overflow simply runs on to standing water, a
     # pit or the sea, wherever that is.
-    courses = {}
     ends = painted | pits | ~land
+    routed = courses
+    if not agreed:
+        routed = {transfer: _overflow_course(transfer, down, ends, entries, {}, splits)
+                  for transfer in result.transfers}
+    starts = _overflow_starts(result)
+    courses = {}
     for transfer in result.transfers:
-        cells, shares, end, joined, mouths = _overflow_course(
-            transfer, down, ends, entries, starts if agreed else {}, splits)
+        cells, shares, end, joined, mouths = routed[transfer]
         reached = transfer.receiving if joined else int(stop_pool[end])
         if agreed and reached != transfer.receiving:
             raise ValueError("Lake overflow leaves the channel forest for other water "
@@ -888,6 +965,9 @@ def settle(hydrology):
         "receiving_lake": lake_of.get(int(courses[transfer][4]), -1),
         "to_ocean": not courses[transfer][4],
         "joins_outflow": bool(courses[transfer][3]),
+        # Where overflow joined a lake at its brim, not its outflow's start.
+        **({"joins_at": int(courses[transfer][2])} if courses[transfer][3] and int(courses[transfer][2])
+           not in starts.get(transfer.receiving, ()) else {}),
         "rate_m3yr": float(transfer.rate_m3),
         "seasonal_m3": [float(value) for value in amount],
         "crest_end": int(transfer.crest_end),
@@ -979,7 +1059,7 @@ def settle(hydrology):
                      "its runoff goes straight to the sea. Seabed above datum is held at the sea surface."},
         "channel_overrides": overrides, "channel_override_conflicts": conflicts,
         "channel_routing": {
-            "solves": rounds, "agreed": bool(agreed),
+            "solves": solves, "agreed": bool(agreed),
             "storage_change_lakes": ([] if agreed else
                                      [int(item.id) for item in nodes if abs(item.storage_change_m3yr) > 1.]),
             "scope": ("Lakes solved on the channel forest the rivers follow, repeated until the "
