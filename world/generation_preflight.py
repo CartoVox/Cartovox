@@ -90,16 +90,16 @@ def reference_note() -> str:
     return REFERENCE_NOTE if available() else REFERENCE_NOTE_WITHOUT_KERNEL
 
 
-# Broad empirical base ranges.  A full saved world occupied 187--340 MB in the
-# review set; rounding outward prevents those two files masquerading as a
-# precise prediction.  Quick uses one quarter of the simulation cells, and
-# Sketch one quarter of Quick's.  The Sketch band is anchored on a measured
-# 83 MB world whose atlas and lore vault were included; without an atlas the
-# same tier lands near the bottom of the band.
+# Broad empirical base ranges for a saved world without illustrated plates,
+# about 0.8x below to 1.5x above the 16 October 2026 reference builds (the
+# starter brief, seed 20260914, at GENERATOR_EPOCH 61): Sketch 91.6 MiB, Quick
+# 156.3 MiB (seed 991 on the balanced preset: 161.7 MiB) and Full 393.4 MiB,
+# each with the deferred atlas source Studio prepares.  The earlier bands
+# (25-60, 45-100 and 180-360 MiB) were from worlds that saved far less.
 BASE_OUTPUT_BYTES = {
-    "sketch": (25 * MIB, 60 * MIB),
-    "quick": (45 * MIB, 100 * MIB),
-    "full": (180 * MIB, 360 * MIB),
+    "sketch": (70 * MIB, 140 * MIB),
+    "quick": (120 * MIB, 240 * MIB),
+    "full": (310 * MIB, 590 * MIB),
 }
 
 # Simulation-only wall clock, before any plate rendering is added.  Each band
