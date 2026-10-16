@@ -174,7 +174,7 @@ def _own_groups(hierarchy, z, demand):
 
 def solve_equilibrium(geometry, forcing: AnnualForcing, *,
                       pass_through=(), receiver=None, spill_targets=None,
-                      memo=None) -> LakeEquilibrium:
+                      memo=None, prefer=()) -> LakeEquilibrium:
     """Steady annual pools reached from dry on a prepared StorageGeometry.
 
     Demand of a wet cell is (evaporation + seepage - liquid) x area, plus the
@@ -197,6 +197,10 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
     ``memo`` is a dict a caller keeps while it re-solves one geometry and one
     forcing on other routings: the height groups and node demands depend on
     neither routing nor spill targets, so they are worked out once.
+
+    ``prefer`` holds (source, receiving) pools of an earlier solve that
+    brimmed at one saddle; where both ways are possible, overflow between
+    them takes that direction.
     """
     runoff, liquid, evaporation, seepage = _check_forcing(geometry, forcing)
     hierarchy = geometry.hierarchy
@@ -275,10 +279,28 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
             received[node_id] += value
             node_id = nodes[node_id - 1].parent
 
-    for leaf in np.flatnonzero(direct):
-        current = int(leaf)
-        volume = float(direct[leaf])
-        visited = set()
+    # Lakes brimming at one saddle (an equal head) can each overflow into the
+    # other; which does is set by which fills first, so by the order their
+    # water arrives. To keep a direction in ``prefer``, a full pool's
+    # overflow into the neighbour that should overflow into it, while that
+    # neighbour is still filling, waits until every catchment has been
+    # poured. If the neighbour fills on its own, its overflow comes this way
+    # even though this pool is full, and the waiting water then leaves by a
+    # lower side; if not, the waiting water fills it after all.
+    prefer = set(prefer)
+    passing = set()
+    waiting = []
+
+    def held_back(target_pool, current):
+        node_id = target_pool
+        while node_id > 0:
+            if (node_id, current) in prefer:
+                return node_id
+            node_id = nodes[node_id - 1].parent
+        return 0
+
+    def pour(current, volume, visited, resumed=False):
+        nonlocal ocean_spill
         while volume > 0:
             current = active_pool(current)
             if not full[current]:
@@ -313,7 +335,16 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
                             and nodes[target_pool - 1].junction == nodes[current - 1].junction):
                         # A full neighbour brims at this same saddle: equal
                         # head, so the overflow continues to a lower side.
-                        continue
+                        if (current, target_pool) not in passing:
+                            continue
+                    elif prefer and not full[target_pool] and target_pool not in visited:
+                        source = held_back(target_pool, current)
+                        if source and not resumed:
+                            waiting.append((current, volume, visited))
+                            passing.add((source, current))
+                            return
+                        prefer.discard((source, current))
+                        passing.discard((source, current))
                     if target_pool not in visited:
                         events.append((current, path, volume, target_pool, target))
                         destination = target_pool
@@ -325,6 +356,11 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
             if destination is None:
                 raise ValueError('A full pool has no reachable unvisited spill destination')
             current = destination
+
+    for leaf in np.flatnonzero(direct):
+        pour(int(leaf), float(direct[leaf]), set())
+    for current, volume, visited in waiting:
+        pour(current, volume, visited, resumed=True)
 
     # Final pools: the highest active node on every root-to-leaf path.
     active = []

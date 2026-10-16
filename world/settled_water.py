@@ -62,7 +62,7 @@ def _built_hollow(pool, sealed, areas):
 
 
 def solve_with_author_constraints(hydrology, geometry, forcing, receiver=None, spill_targets=None,
-                                  memo=None):
+                                  memo=None, prefer=()):
     """Equilibrium where authored dry ground or removed lakes hold no water.
 
     Like the model 1 veto replay, a hollow whose standing water would cover a
@@ -80,7 +80,7 @@ def solve_with_author_constraints(hydrology, geometry, forcing, receiver=None, s
     width = geometry.land.shape[1]
     for _ in range(len(geometry.hierarchy.nodes) + 1):
         result = solve_equilibrium(geometry, forcing, pass_through=pass_through, receiver=receiver,
-                                   spill_targets=spill_targets, memo=memo)
+                                   spill_targets=spill_targets, memo=memo, prefer=prefer)
         hits = set()
         for pool in result.pools:
             if pool.pass_through:
@@ -197,6 +197,22 @@ def _path_order(result, owner, land):
                    int(result.node_pool[owner[end]]) if land[end] else 0)
         edges.append((transfer.source, reached))
     return _topological_pools(result, edges)
+
+
+def _level_spills(result, hierarchy):
+    """(source, receiving) of each overflow between full lakes at one saddle.
+
+    Which of two such lakes (an equal head) overflows into the other is set
+    by which fills first, so by where the water on the ground between them
+    goes, and that follows the outflow courses drawn for the direction the
+    solve before took. Two such lakes could trade the direction, and their
+    crest, for ever; ``settle`` holds it once it has turned round.
+    """
+    pools = {pool.node: pool for pool in result.pools}
+    nodes = hierarchy.nodes
+    return {(transfer.source, transfer.receiving) for transfer in result.transfers
+            if transfer.receiving and pools[transfer.receiving].full
+            and nodes[transfer.source - 1].junction == nodes[transfer.receiving - 1].junction}
 
 
 def _dry_channels(flow, runoff_m3, land):
@@ -327,7 +343,69 @@ def _channel_forest(result, dry, land, z, adjacent, previous, owner, fixed=None)
         if reached != pool.cells.size:
             raise ValueError("A lake's standing water must be one connected surface")
     overrides += _free_outlets(down, outlets, result.transfers, result.pool_node.ravel(), land)
-    return down, outlets, overrides, conflicts, _outlet_entries(result, down, land, adjacent, previous, order)
+    entries = _outlet_entries(result, down, land, adjacent, previous, order)
+    # Ground at a full lake's level is its surface at no depth, also where
+    # it touches only the lake's brim: the crossing courses' claims can cut
+    # it off from the lake's own cells. It runs onto the brim and joins the
+    # lake there. Left on its dry receivers it ran off the brim, the lake
+    # fell short and gave up its outflow, and in the next solve, with no
+    # course across it, the same ground drained into the lake again. Ground
+    # that a brim's water itself runs on over (through lakes and down their
+    # outflows) keeps its way, or that water would come round to it again.
+    levels = {pool.node: pool.level_m for pool in result.pools}
+    below = np.zeros(n, dtype=bool)
+    for brim in entries:
+        cell = int(down[brim])
+        while cell >= 0 and not below[cell]:
+            below[cell] = True
+            cell = int(down[cell])
+    for brim, (node, _inside) in list(entries.items()):
+        queue = [brim]
+        for cell in queue:
+            for other in adjacent[:, cell].tolist():
+                if (surface_claimed[other] or not open_ground[other] or below[other]
+                        or z[other] != levels[node]):
+                    continue
+                surface_claimed[other] = True
+                down[other] = cell
+                queue.append(other)
+    _end_cycles(down, outlets)
+    return down, outlets, overrides, conflicts, entries
+
+
+def _end_cycles(down, outlets):
+    """End the surface of a lake whose outflow comes round to it again.
+
+    Lakes at one level can trade crests until one lake's outflow runs
+    through others and back into it, a loop that ``_free_outlets`` does not
+    see, as it follows each course only to the next water. The lake on the
+    loop with the lowest node ends its surface there, as a lake whose own
+    course returns does: its overflow is then followed on the forest like
+    any other water.
+    """
+    valid = down >= 0
+    indegree = np.bincount(down[valid], minlength=down.size)
+    left = np.ones(down.size, dtype=bool)
+    frontier = np.flatnonzero(indegree == 0)
+    while frontier.size:
+        left[frontier] = False
+        targets = down[frontier]
+        targets = targets[targets >= 0]
+        np.subtract.at(indegree, targets, 1)
+        targets = np.unique(targets)
+        frontier = targets[indegree[targets] == 0]
+    if not left.any():
+        return
+    roots = {int(transfer.cells[0]): node for node, transfer in outlets.items()}
+    for node, root in sorted((node, root) for root, node in roots.items()):
+        if left[root]:
+            cell = root
+            while left[cell]:
+                left[cell] = False
+                cell = int(down[cell])
+            down[root] = -1
+    if left.any():
+        raise ValueError("Channel routing contains a cycle")
 
 
 def _free_outlets(down, outlets, transfers, pool_node, land):
@@ -389,7 +467,8 @@ def _outlet_entries(result, down, land, adjacent, previous, order):
     only by water arriving at its own saddle would flip between full and dry
     as its outlet claimed and released that saddle. A crest stays with the
     lake that held it in the ``previous`` solve while that lake still
-    overflows there.
+    overflows there; the lake that lake overflows into still takes the rest
+    of its own crest beyond it.
     """
     pool_node = result.pool_node.ravel()
     entries = {}
@@ -401,21 +480,33 @@ def _outlet_entries(result, down, land, adjacent, previous, order):
     ordered = [transfer for node in reversed(order) for transfer in by_source.get(node, [])]
     held = {cell: node for cell, (node, _inside) in previous.items()}
     ordered.sort(key=lambda transfer: held.get(int(transfer.cells[1])) != transfer.source)
+    feeds = {(transfer.source, transfer.receiving) for transfer in result.transfers}
     for transfer in ordered:
         node = int(transfer.source)
-        before = None
+        before = last = None
         for cell in transfer.cells[1:transfer.crest_end + 1]:
             cell = int(cell)
             if not land[cell] or pool_node[cell] > 0 or down[cell] < 0:
                 break
-            if before is not None and pool_node[before] <= 0 and down[before] != cell:
+            if last is not None and down[last] != cell:
                 # The drawn course leaves the crest here: the rest of it
                 # carries no outflow, so it is not the lake's brim.
                 break
+            last = cell
             if cell in entries:
-                if entries[cell][0] != node:
+                if entries[cell][0] == node:
+                    before = cell
+                    continue
+                if (entries[cell][0], node) not in feeds:
                     break
-                before = cell
+                # The crest a lake overflowing into this one keeps. This
+                # lake's crest beyond it is still its brim, where a cell of
+                # the lake lies beside it: ground at the level there (and
+                # all that drains onto it) is cut off from both lakes'
+                # surfaces by the crossing courses, so left out it drained
+                # off the brim, the lake fell short, gave up its outflow and
+                # took it back in the next solve.
+                before = None
                 continue
             if before is None:
                 inside = [int(other) for other in adjacent[:, cell] if pool_node[other] == node]
@@ -666,10 +757,13 @@ def settle(hydrology):
         routing = dry
         entries: dict = {}
         targets: dict = {}
+        prefer: set = set()
+        spills: set = set()
         for _round in range(ROUTING_ROUNDS):
             solves += 1
             result, authored = solve_with_author_constraints(
-                hydrology, geometry, forcing, receiver=routing, spill_targets=targets, memo=memo)
+                hydrology, geometry, forcing, receiver=routing, spill_targets=targets, memo=memo,
+                prefer=prefer)
             down, outlets, overrides, conflicts, entries = _channel_forest(
                 result, dry, land, z, adjacent, entries, owner, delta_cells)
             pool_node = result.pool_node.ravel()
@@ -705,6 +799,13 @@ def settle(hydrology):
             if agreed:
                 break
             routing, targets = settled, moved_targets
+            # Lakes brimming at one saddle whose overflow between them turned
+            # round from one solve to the next go back to the way it first went,
+            # and keep the way it then goes (``solve_equilibrium``: ``prefer``).
+            last, spills = spills, _level_spills(result, geometry.hierarchy)
+            held = {frozenset(pair) for pair in prefer}
+            prefer = ({pair for pair in spills if frozenset(pair) in held}
+                      | {pair for pair in last if pair[::-1] in spills and frozenset(pair) not in held})
         if agreed:
             break
     # Rarely the solve and the forest keep trading a saddle between lakes at

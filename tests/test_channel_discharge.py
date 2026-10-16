@@ -332,6 +332,50 @@ def two_hollows_at_one_saddle(runoff_a=1e10, runoff_b=1e10):
     return geometry, AnnualForcing(runoff, np.zeros(z.size), np.full(z.size, .5), np.zeros(z.size))
 
 
+def test_lakes_at_one_saddle_overflow_the_way_asked_where_both_can():
+    geometry, forcing = two_hollows_at_one_saddle()
+    a, b = (node.id for node in geometry.hierarchy.nodes)
+    assert geometry.hierarchy.nodes[a - 1].junction == geometry.hierarchy.nodes[b - 1].junction
+
+    def ways(result):
+        assert all(pool.full for pool in result.pools)
+        return {(transfer.source, transfer.receiving) for transfer in result.transfers}
+    # The one that fills first overflows into the other, whose overflow
+    # leaves for the sea; either way round the same water reaches the sea.
+    first = solve_equilibrium(geometry, forcing)
+    turned = solve_equilibrium(geometry, forcing, prefer={(b, a)})
+    assert ways(first) == {(a, b), (b, 0)} and ways(turned) == {(b, a), (a, 0)}
+    assert turned.ocean_spill_m3 == pytest.approx(first.ocean_spill_m3, rel=1e-12)
+    # A hollow that cannot fill on its own is filled by the other, whatever
+    # direction is asked for.
+    geometry, forcing = two_hollows_at_one_saddle(runoff_a=1e9)
+    assert ways(solve_equilibrium(geometry, forcing, prefer={(a, b)})) == {(b, a), (a, 0)}
+
+
+@pytest.mark.parametrize("seed", [157, 187, 442])
+def test_lakes_at_one_level_stop_trading_their_saddle(seed, monkeypatch):
+    # On main before 16 October these took the storage fallback after 16
+    # solves. Which of two lakes at one saddle overflows into the other was
+    # set by which filled first, so by the water on the ground between them,
+    # and that went to whichever lake's outflow crossed it: the direction
+    # turned round every solve. The solve now keeps the direction once it
+    # has turned. In seed 442 the receiving lake's crest also ran on past
+    # the crest the other lake keeps, over ground at their level.
+    import world.settled_water as settled_water
+    model, fields, graph, cfg = terraced_world(seed)
+    routing = model.lake_routing["channel_routing"]
+    assert routing["agreed"] and not routing["storage_change_lakes"]
+    for node in model.lake_nodes:
+        scale = max(node.inflow_m3yr + node.precipitation_m3yr, 1.)
+        assert abs(node.storage_change_m3yr) <= 1e-9 * scale
+    assert discharge_continuity(fields, graph).status == "pass"
+    assert check_lake_routing(fields, graph, radius_km=cfg.radius_km).status == "pass"
+    # Without the kept direction they still trade it.
+    monkeypatch.setattr(settled_water, "_level_spills", lambda result, hierarchy: set())
+    model = terraced_world(seed)[0]
+    assert not model.lake_routing["channel_routing"]["agreed"]
+
+
 def test_one_spill_path_can_carry_overflow_to_two_lakes():
     # Stepped terrain 261 on main: a lake's overflow went first to where the
     # drawn course took it, a hollow that then filled and overflowed back
