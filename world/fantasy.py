@@ -20,6 +20,14 @@ but it does not scatter them at random. Each kind knows what it wants to sit on:
 
 So a reader who asks "why is the blight *here*" gets an answer, the same way
 they do for the deserts. The magic is arbitrary; its placement is not.
+
+Every draw a place took (its themes, its site, its size and the two noise
+offsets of its shape) is recorded in :attr:`Fantasy.layout`, saved in the
+summary as ``impossible_layer``. A local rebuild (world/local_peoples.py)
+hands it back as ``held``: a place whose site lies outside the area around the
+edit is drawn again from its own record, cell for cell as it was, and only a
+place sited inside that area (or anchored on a seat that moved) is sited
+again, by its own score, inside the area first.
 """
 
 import numpy as np
@@ -49,7 +57,7 @@ FANTASY_COLOR = {i + 1: c for i, (_, _, c, _) in enumerate(FANTASY_TYPES)}
 
 class Fantasy:
     def __init__(self, grid, cfg, elev, land, climate, hydro, biome_id, canopy,
-                 aridity, civ, rng, tec=None):
+                 aridity, civ, rng, tec=None, held=None):
         self.g = grid
         self.cfg = cfg
         self.elev = elev
@@ -63,11 +71,13 @@ class Fantasy:
         self.rng = rng
         self.tec = tec
         self.noise = Noise3D(cfg.seed + 7717)
+        # (region mask, saved layout) of a local rebuild, or None.
+        self.held = held
 
     # ------------------------------------------------------------------
 
     def _blob(self, anchor_xyz, radius_km, warp_km=420.0, wind=None, stretch=1.0,
-              offset_km=0.0, octaves=4, freq=3.0):
+              offset_km=0.0, octaves=4, freq=3.0, noise_offset=None):
         """
         A noise-warped region on the sphere.
 
@@ -106,24 +116,31 @@ class Fantasy:
                 de, dn = along / stretch, across
 
         dist = np.hypot(de, dn)
+        if noise_offset is None:
+            noise_offset = self.rng.uniform(0, 500)
         dist = dist + self.noise.fbm(g.xyz, octaves, freq, 2.0, 0.55,
-                                     offset=self.rng.uniform(0, 500)) * warp_km
+                                     offset=noise_offset) * warp_km
         return smoothstep(radius_km, radius_km * 0.35, dist)
 
     def _wind_at(self, j, i):
         return (float(self.clim.wind_u_annual[j, i]), float(self.clim.wind_v_annual[j, i]))
 
-    def _pick(self, score, exclude_radius_km=0.0, taken=None):
-        """Choose a site by sampling the score field, not by taking its maximum."""
+    def _pick(self, score, exclude_radius_km=0.0, taken=None, rng=None, within=None):
+        """Choose a site by sampling the score field, not by taking its maximum.
+
+        ``within`` (a mask) is tried first, the whole field after it.
+        """
         g = self.g
         s = np.where(np.isfinite(score), np.maximum(score, 0.0), 0.0)
         if taken is not None:
             s = s * taken
+        if within is not None and (s * within).sum() > 1e-9:
+            s = s * within
         tot = s.sum()
         if tot <= 1e-9:
             return None
         flat = (s / tot).reshape(-1)
-        idx = int(self.rng.choice(flat.size, p=flat))
+        idx = int((rng if rng is not None else self.rng).choice(flat.size, p=flat))
         j, i = divmod(idx, g.w)
         return j, i
 
@@ -168,28 +185,62 @@ class Fantasy:
         self.themes = []
         free_land = L.astype(float)
         free_sea = (~L).astype(float)
+        # Every draw, kind by kind (each kind is placed at most once), so a
+        # local rebuild can place each again as it was.
+        self.layout = {"schema_version": 1, "themes": [], "places": {}, "blight_cradle": None}
+        held_region = held_places = None
+        if self.held is not None:
+            held_region = np.asarray(self.held[0], dtype=bool)
+            held_places = dict(self.held[1].get("places") or {})
+        self.resited = []
 
         def emit(key, score, radius, *, wind_stretch=1.0, offset=0.0,
                  marine=False, warp=None, note="", theme=None, at=None):
             nonlocal idx, inten, free_land, free_sea
             fid = FANTASY_INDEX[key]
-            if at is None:
-                pick = self._pick(score, taken=(free_sea if marine else free_land))
+            rng = self.rng
+            saved = None
+            if held_places is not None:
+                saved = held_places.get(key)
+                anchor = tuple(saved["anchor"]) if saved and saved.get("anchor") else None
+                if saved is not None and anchor is None:
+                    return None  # no site anywhere the last time; nothing to hold
+                if (saved is None or held_region[anchor]
+                        or (at is not None and tuple(int(v) for v in at) != anchor)):
+                    # Sited again by its own draws, inside the area first.
+                    saved = None
+                    rng = np.random.default_rng([int(self.cfg.seed), 4242, fid])
+                    self.resited.append(key)
+            record = {"anchor": None, "radius_km": None, "offsets": [None, None]}
+            self.layout["places"][key] = record
+            if saved is not None:
+                j, i = (int(v) for v in saved["anchor"])
+            elif at is None:
+                pick = self._pick(score, taken=(free_sea if marine else free_land), rng=rng,
+                                  within=held_region)
                 if pick is None:
                     return None
                 j, i = pick
             else:
                 j, i = at
+            record["anchor"] = [int(j), int(i)]
             wind = self._wind_at(j, i) if (wind_stretch != 1.0 or offset) else None
-            r = radius * self.rng.uniform(0.78, 1.28)
+            r = (float(saved["radius_km"]) if saved is not None
+                 else radius * rng.uniform(0.78, 1.28))
+            first = saved["offsets"][0] if saved is not None else rng.uniform(0, 500)
+            record["radius_km"], record["offsets"][0] = float(r), float(first)
             blob = self._blob(g.xyz[j, i], r, warp_km=(warp if warp else r * 0.55),
-                              wind=wind, stretch=wind_stretch, offset_km=offset)
+                              wind=wind, stretch=wind_stretch, offset_km=offset,
+                              noise_offset=first)
             mask = (blob > 0.30) & (~L if marine else L)
             if mask.sum() < 4:
                 return None
             idx = np.where(mask & (blob > inten), fid, idx)
             inten = np.maximum(inten, np.where(mask, blob, 0.0))
-            near = self._blob(g.xyz[j, i], r * 2.0, warp_km=r * 0.4)
+            second = (saved["offsets"][1] if saved is not None and saved["offsets"][1] is not None
+                      else rng.uniform(0, 500))
+            record["offsets"][1] = float(second)
+            near = self._blob(g.xyz[j, i], r * 2.0, warp_km=r * 0.4, noise_offset=second)
             if marine:
                 free_sea = free_sea * (1.0 - near)
             else:
@@ -240,6 +291,11 @@ class Fantasy:
         n_pick = min(len(offers), max(1, int(getattr(cfg, "n_themes", 3))))
         chosen = set()
         weights = np.array([w for _, w in offers], dtype=float)
+        if held_places is not None:
+            # The themes are the world's, not the area's: a local rebuild keeps them.
+            chosen = {theme for theme in self.held[1].get("themes") or []
+                      if theme in {name for name, _ in offers}}
+            n_pick = 0
         for _ in range(n_pick):
             tot = float(weights.sum())
             if tot <= 0:
@@ -247,6 +303,7 @@ class Fantasy:
             pick = int(self.rng.choice(len(offers), p=weights / tot))
             chosen.add(offers[pick][0])
             weights[pick] = 0.0
+        self.layout["themes"] = sorted(chosen)
 
         # ---- theme 1: a volcanic chain -------------------------------
         if "volcanic" in chosen:
@@ -265,7 +322,11 @@ class Fantasy:
 
         # ---- theme 2: a blight on a specific realm --------------------
         if "blight" in chosen and self.civ.cradles:
-            c = self.civ.cradles[int(self.rng.integers(len(self.civ.cradles)))]
+            saved = (self.held[1].get("blight_cradle") if held_places is not None else None)
+            which = (int(saved) if saved is not None and int(saved) < len(self.civ.cradles)
+                     else int(self.rng.integers(len(self.civ.cradles))))
+            self.layout["blight_cradle"] = which
+            c = self.civ.cradles[which]
             seat = emit("blightland", None, R * 1.05, wind_stretch=2.0,
                         offset=R * 0.7, at=(c["row"], c["col"]), theme="blight",
                         note="risen inside a settled realm and spreading downwind "

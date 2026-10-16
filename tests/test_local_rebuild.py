@@ -271,3 +271,104 @@ def test_rounding_to_the_archive_leaves_the_grid_alone():
     assert stage.seasons["spring"]["temperature"][0, 0] == float(np.float32(1.0 / 3.0))
     assert stage.small[0] == 0.1
     assert np.array_equal(grid.lat2d, lat)
+
+
+def test_slots_keep_each_key_at_its_saved_number():
+    from world.local_peoples import slots
+    saved = ["a", "b", "c", "d"]
+    # "c" is gone and "x" is new: "x" takes the number "c" left.
+    keys = ["b", "x", "a", "d"]
+    assert [keys[index] for index in slots(saved, keys)] == ["a", "b", "x", "d"]
+    keys = ["d", "c", "b", "a", "y"]
+    assert [keys[index] for index in slots(saved, keys)] == ["a", "b", "c", "d", "y"]
+    # Shorter: a key whose number falls past the end takes a free one.
+    keys = ["d", "a"]
+    assert [keys[index] for index in slots(saved, keys)] == ["a", "d"]
+
+
+def _transport(world: Path):
+    return json.loads((world / "transport_source.json").read_text())["settlement"]
+
+
+def test_roads_and_sea_lanes_away_from_the_edit_keep_their_courses_and_numbers(worlds):
+    region = _region(worlds)
+    saved, local = _transport(worlds.built), _transport(worlds.local)
+    places_saved, places_local = saved["route_places"], local["route_places"]
+
+    def stood(role):
+        return (role in places_saved and not region[tuple(places_saved[role])]
+                and places_local.get(role) == places_saved[role])
+
+    for paths, ends in (("roads", "road_ends"), ("sea_lanes", "sea_lane_roles")):
+        away = [(index, sorted(pair), path) for index, (path, pair)
+                in enumerate(zip(saved[paths], saved[ends]))
+                if not any(region[tuple(cell)] for cell in path) and all(map(stood, pair))]
+        assert away or paths == "sea_lanes"
+        for index, pair, path in away:
+            assert sorted(local[ends][index]) == pair, (paths, index)
+            assert local[paths][index] == path, (paths, index)
+    # The lore's routes are numbered as the map's are, so they read as before.
+    lore = {name: {row["id"]: row for row in json.loads(
+        (world / "world_lore.generated.json").read_text())["trade"]["routes"]}
+        for name, world in (("saved", worlds.built), ("local", worlds.local))}
+    kept = [key for key, row in lore["saved"].items()
+            if key.startswith("trade_road_") and all(map(stood, row["endpoint_ids"]))
+            and not any(region[tuple(cell)] for cell in
+                        saved["roads"][int(key.rsplit("_", 1)[1]) - 1])]
+    assert kept and all(lore["local"].get(key) == lore["saved"][key] for key in kept)
+
+
+def test_places_of_power_away_from_the_edit_stand_as_they_were(worlds):
+    region = _region(worlds)
+    summary = json.loads((worlds.local / "world_summary.json").read_text())
+    assert json.loads((worlds.built / "world_summary.json").read_text())["impossible_layer"]["places"]
+    assert summary["local_rebuild"]["solves"][-1]["peoples"]["places_of_power_sited_again"] is not None
+    saved = _fields(worlds.built, "fantasy_id", "fantasy_intensity")
+    local = _fields(worlds.local, "fantasy_id", "fantasy_intensity")
+    for name in saved:
+        assert np.array_equal(saved[name][~region], local[name][~region]), name
+    assert "places of power outside the area" in worlds.local_log
+
+
+def test_aquifers_away_from_the_edit_are_as_thick_as_they_were(worlds):
+    outside = ~worlds.influence.masks["ground"]
+    saved = _fields(worlds.built, "aquifer_thickness_m")["aquifer_thickness_m"]
+    local = _fields(worlds.local, "aquifer_thickness_m")["aquifer_thickness_m"]
+    assert np.array_equal(saved[outside], local[outside])
+    scale = {name: json.loads((world / "world_summary.json").read_text())["aquifers"]["storage_scale_mm"]
+             for name, world in (("saved", worlds.built), ("local", worlds.local))}
+    assert scale["saved"] is not None and scale["saved"] == scale["local"]
+
+
+def test_lore_of_realms_away_from_the_edit_reads_as_it_did(worlds):
+    region = _region(worlds)
+    saved = json.loads((worlds.built / "world_lore.generated.json").read_text())["realms"]
+    local = json.loads((worlds.local / "world_lore.generated.json").read_text())["realms"]
+    realm = {name: _fields(world, "realm")["realm"]
+             for name, world in (("saved", worlds.built), ("local", worlds.local))}
+    touched = set(np.unique(realm["saved"][realm["saved"] != realm["local"]]).tolist()) - {-1}
+    renamed = {row["name"] for row, now in zip(saved, local) if row["name"] != now["name"]}
+    h, w = region.shape
+
+    def away(index, row):
+        seat = row["provenance"]["seat"]
+        cell = (min(h - 1, int((90.0 - seat["lat"]) * h / 180.0)),
+                int((seat["lon"] + 180.0) * w / 360.0) % w)
+        return (index not in touched and not region[cell]
+                and not (realm["saved"][worlds.influence.masks["ground"]] == index).any()
+                and not renamed & set(row.get("neighbours") or []))
+
+    kept = [index for index, row in enumerate(saved) if away(index, row)]
+    assert kept
+
+    def words(row):
+        # A realm's share is of the world's land outside lakes: a lake the
+        # edit fills or drains elsewhere moves its last decimal, and only that.
+        return {key: value for key, value in row.items()
+                if key not in ("territory_share_pct", "strategic_strength")}
+
+    # Ruler, government, borders, rivals: every word of an untouched realm.
+    for index in kept:
+        assert words(local[index]) == words(saved[index]), saved[index]["name"]
+        assert abs(local[index]["territory_share_pct"]
+                   - saved[index]["territory_share_pct"]) <= 0.1 + 1e-9

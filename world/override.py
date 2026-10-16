@@ -1794,8 +1794,18 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
     fant = None
     if cfg.fantasy_enabled:
         step("the impossible layer", phase="fantasy")
+        # A local rebuild places each place of power outside the area again
+        # from its saved draws (world/local_peoples.py).
+        layout = getattr(held, "fantasy_layout", None) if held is not None else None
         fant = Fantasy(grid, story_cfg, elev, land, clim, hyd, biome_id, canopy,
-                       aridity, civ, np.random.default_rng(story_seed + 4242), tec=tec).run()
+                       aridity, civ, np.random.default_rng(story_seed + 4242), tec=tec,
+                       held=(held.region, layout) if layout else None).run()
+        if held is not None:
+            step(f"  places of power outside the area around the edit stand as they were; "
+                 f"{len(fant.resited)} sited again" if layout else
+                 "  places of power are sited again over the whole world: the saved world "
+                 "does not record how they were drawn")
+            held.resited_places = list(fant.resited) if layout else None
     feature_edit_report["fantasy"] = apply_fantasy_feature_changes(
         grid, land, fant, feature_removals)
 
@@ -2001,8 +2011,13 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     step("naming the world", phase="names")
     from .manifest import load_manifest
     creation_key = (load_manifest(out_dir) or {}).get("creation_name_key", 0)
+    # A local rebuild: every hearth keeps the tongue it spoke
+    # (world/local_peoples.py).
+    held_peoples = getattr(ctx, "held_peoples", None)
     forge = NameForge(grid, cfg, civ, story_seed, nation_brief=nation_brief,
-                      world_key=creation_key)
+                      world_key=creation_key,
+                      held_languages=(held_peoples.languages()
+                                      if held_peoples is not None else None))
     from world.physiography import name_regions
     # A natural region that is still the same ground keeps its number and its
     # name, as a settlement does (world/name_continuity.keep_regions).
@@ -2182,6 +2197,9 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     # (world/local_peoples.py).
     if getattr(civ, "scale", None):
         stats["suitability_scale"] = {key: list(value) for key, value in civ.scale.items()}
+    # Every draw the places of power took, which a local rebuild holds.
+    if getattr(fant, "layout", None):
+        stats["impossible_layer"] = fant.layout
     stats["name_registry"] = name_registry
     stats["generation_intent"] = {
         "magic_source": cfg.magic_source,

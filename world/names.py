@@ -1996,7 +1996,13 @@ class NameForge:
     whichever hearth is nearest.
     """
 
-    def __init__(self, grid, cfg, civ, seed, nation_brief=None, *, world_key=0):
+    def __init__(self, grid, cfg, civ, seed, nation_brief=None, *, world_key=0,
+                 held_languages=None):
+        """``held_languages`` (a local rebuild, world/local_peoples.py) maps a
+        hearth id to its saved assignment (``family``, ``loan_from``,
+        ``inherited_geographically``): the hearth keeps it, and only a hearth
+        without one is given a tongue by the land. ``"selected"`` holds the
+        saved families."""
         self.g = grid
         self.cfg = cfg
         self.civ = civ
@@ -2287,12 +2293,25 @@ class NameForge:
             families[i], inherited[i] = key, False
             speak(self._hearth_world[i], key)
 
+        # A local rebuild: a hearth keeps the tongue it spoke, whatever the
+        # language regions the land draws now.
+        held_languages = dict(held_languages or {})
+        kept = {}
+        for i, hearth_id in enumerate(self.hearth_ids):
+            saved = held_languages.get(hearth_id)
+            if saved and saved.get("family") in family_order():
+                families[i], inherited[i] = saved["family"], bool(saved.get("inherited_geographically"))
+                kept[i] = saved.get("loan_from")
+        if kept and held_languages.get("selected"):
+            selected = [key for key in held_languages["selected"] if key in family_order()] or selected
         self.hearth_lang = []
         assignments = []
         for i, c in enumerate(hearths):
             realm, requested, mode = requests[i]
             fam, loan = families[i], None
-            if inherited[i]:
+            if i in kept:
+                loan = kept[i]
+            elif inherited[i]:
                 # A daughter speech keeps its parent's dictionary and picks up
                 # a handful of words from the nearest hearth speaking another
                 # family on its side of any divide, so the two read as kin

@@ -738,6 +738,9 @@ class Settlements:
                 self.road_ends.append([roles[a], roles[b]])
                 self._record_route_edit(change)
                 self.road_class.append(rank(a, b))
+        if self.held is not None:
+            # A local rebuild: every road keeps its number (world/local_peoples.py).
+            self.held.number_roads(self)
         return self.roads
 
     # ------------------------------------------------------------------
@@ -1418,6 +1421,10 @@ class Settlements:
                                zone_of_point, dearest)
         self._port_sea_lanes(ports + harbours, marine, cost, water, removed_seen,
                              zone_of_point, dearest)
+        if self.held is not None:
+            # A local rebuild: the saved lanes away from the edit stand
+            # (world/local_peoples.py).
+            self.held.hold_sea_lanes(self, self.civ)
         return self.sea_lanes
 
     def _out_of_contact(self, a, b):

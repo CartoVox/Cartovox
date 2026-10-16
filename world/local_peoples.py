@@ -23,6 +23,18 @@ roads and realms, and the peoples are placed against them:
   saved reach and cut at the saved wilderness line. Only the realms whose
   towns were placed on other cells take their new borders; every other realm
   keeps its saved ground, cell for cell.
+* **Sea lanes.** A generated lane whose two harbours kept their sites, and
+  whose saved course stays out of the region, is the saved lane; the lanes
+  the network lays now are taken only where they reach the region.
+* **Numbers.** Roads and sea lanes are numbered by their place in the list
+  (``road_12``, the lore's ``trade_road_12``): each keeps its saved number,
+  and a new one takes a number one that is gone left free (:func:`slots`).
+* **Tongues.** Every hearth keeps the family it spoke (:meth:`HeldPeoples.languages`):
+  the language regions are drawn over the whole world, and one hearth sited
+  again in another region renumbered the regions' families after it.
+* **Places of power.** Placed again from their saved draws
+  (``impossible_layer`` in the summary, world/fantasy.py); only those sited
+  inside the region are sited again.
 """
 
 from __future__ import annotations
@@ -40,6 +52,32 @@ from .manifest import read_json
 MARGIN_CELLS = SETTLEMENT_MARGIN_CELLS
 
 
+def slots(saved: List[Any], keys: List[Any]) -> List[int]:
+    """The order that keeps each key at its saved position: ``order[slot]`` is
+    the index into ``keys`` that goes there.
+
+    A key that was at a saved position inside the new list's length stays
+    there; the rest, in their own order, fill the positions left free, so
+    only a new key (or one whose number fell past the new list's end) takes a
+    number another key had.
+    """
+    saved_at: Dict[Any, int] = {}
+    for position, key in enumerate(saved):
+        saved_at.setdefault(key, position)
+    order: List[Optional[int]] = [None] * len(keys)
+    rest = []
+    for index, key in enumerate(keys):
+        slot = saved_at.get(key)
+        if slot is not None and slot < len(keys) and order[slot] is None:
+            order[slot] = index
+        else:
+            rest.append(index)
+    free = [slot for slot, index in enumerate(order) if index is None]
+    for slot, index in zip(free, rest):
+        order[slot] = index
+    return [int(index) for index in order]
+
+
 class HeldPeoples:
     """What the saved world's peoples were placed against, and where they stand."""
 
@@ -48,7 +86,11 @@ class HeldPeoples:
                  port_harbour: float, seat_roles: List[str], seat_reach: List[float],
                  wilderness_cut: Optional[float], realm: np.ndarray, realm_growth: np.ndarray,
                  roads: Mapping[Tuple[str, str], Tuple[List[str], np.ndarray]],
-                 places: Mapping[str, Tuple[int, int]]):
+                 places: Mapping[str, Tuple[int, int]],
+                 road_order: List[Tuple[str, str]] = (),
+                 sea_lanes: Optional[List[Tuple[List[str], np.ndarray, Any]]] = None,
+                 fantasy_layout: Optional[Mapping[str, Any]] = None,
+                 language_intent: Optional[Mapping[str, Any]] = None):
         self.region = region
         self.suitability = suitability
         self.scale = {key: (float(lo), float(hi)) for key, (lo, hi) in scale.items()}
@@ -61,7 +103,13 @@ class HeldPeoples:
         self.realm_growth = realm_growth
         self.roads = roads
         self.places = places
+        self.road_order = list(road_order)
+        self.sea_lanes = None if sea_lanes is None else list(sea_lanes)
+        self.fantasy_layout = fantasy_layout
+        self.language_intent = dict(language_intent or {})
         self.kept_roads = 0
+        self.kept_lanes = 0
+        self.resited_places: Optional[List[str]] = None
         self.touched_realms: List[int] = []
 
     def road(self, first: str, first_cell, second: str, second_cell) -> Optional[List[Tuple[int, int]]]:
@@ -76,6 +124,90 @@ class HeldPeoples:
         self.kept_roads += 1
         cells = path if list(ends) == [str(first), str(second)] else path[::-1]
         return [tuple(cell) for cell in cells.tolist()]
+
+    def number_roads(self, settle: Any) -> None:
+        """The generated roads in their saved numbers (see :func:`slots`)."""
+        keys = [tuple(sorted(str(end) for end in ends)) for ends in settle.road_ends]
+        order = slots(self.road_order, keys)
+        for name in ("roads", "road_ends", "road_class"):
+            rows = list(getattr(settle, name))
+            setattr(settle, name, [rows[index] for index in order])
+
+    def hold_sea_lanes(self, settle: Any, civ: Any) -> None:
+        """The saved generated lanes away from the region, the new ones that reach it.
+
+        A saved lane is kept when its two harbours stand where they stood,
+        neither inside the region, its course stays out of the region and the
+        author has not edited it. A lane laid now is taken when it ends inside
+        the region, crosses it, joins a harbour that moved or carries an edit;
+        one laid now between two harbours away from the region that the saved
+        world did not have is the network's drift and is left out. Each lane
+        keeps its saved number.
+        """
+        if self.sea_lanes is None:
+            return
+        region = self.region
+        records = {f"{prefix}{index}": rec for prefix, rows in
+                   (("C", civ.cradles), ("s", civ.secondary),
+                    ("t", getattr(civ, "towns", None) or []))
+                   for index, rec in enumerate(rows, 1)}
+
+        def cell(role):
+            rec = records.get(str(role))
+            return None if rec is None else (int(rec["row"]), int(rec["col"]))
+
+        def away(ends, path):
+            cells = np.asarray(path, dtype=int).reshape(-1, 2)
+            if len(cells) and region[cells[:, 0], cells[:, 1]].any():
+                return False
+            if settle._route_change("sea_lane", ends[0], ends[1]) is not None:
+                return False
+            return all(cell(end) is not None and not region[cell(end)] for end in ends)
+
+        kept, kept_keys = [], set()
+        for ends, path, access in self.sea_lanes:
+            if not away(ends, path) or any(
+                    tuple(self.places.get(str(end)) or ()) != cell(end) for end in ends):
+                continue
+            first, second = (records[str(end)] for end in ends)
+            g = settle.g
+            km = float(np.arccos(np.clip(np.dot(g.xyz[cell(ends[0])], g.xyz[cell(ends[1])]),
+                                         -1, 1)) * g.radius_km)
+            kept.append((np.asarray(path, dtype=int), access, list(ends), (first, second, km)))
+            kept_keys.add(tuple(sorted(ends)))
+        laid = [(path, access, list(ends), record) for path, access, ends, record in
+                zip(settle.sea_lanes, settle.sea_lane_access, settle.sea_lane_roles,
+                    settle.sea_lane_ends)
+                if tuple(sorted(ends)) not in kept_keys and not away(ends, path)]
+        lanes = kept + laid
+        order = slots([tuple(sorted(ends)) for ends, _path, _access in self.sea_lanes],
+                      [tuple(sorted(lane[2])) for lane in lanes])
+        lanes = [lanes[index] for index in order]
+        settle.sea_lanes = [lane[0] for lane in lanes]
+        settle.sea_lane_access = [lane[1] for lane in lanes]
+        settle.sea_lane_roles = [lane[2] for lane in lanes]
+        settle.sea_lane_ends = [lane[3] for lane in lanes]
+        self.kept_lanes = len(kept)
+
+    def languages(self) -> Dict[str, Any]:
+        """The saved tongue of every hearth, for :class:`world.names.NameForge`,
+        with the saved families as ``"selected"``.
+
+        A hearth sited again inside the region keeps its people's tongue as it
+        keeps its number: given the tongue of the language region it lands in,
+        the family it spoke could go unspoken, and every name in it, near the
+        edit or not, would be drawn again. A hearth whose tongue the author
+        asked for is given it as always.
+        """
+        held: Dict[str, Any] = {}
+        for row in self.language_intent.get("assignments") or []:
+            hearth = str(row.get("hearth_id") or "")
+            if hearth and not row.get("requested_family"):
+                held[hearth] = {key: row.get(key) for key in
+                                ("family", "loan_from", "inherited_geographically")}
+        if held:
+            held["selected"] = list(self.language_intent.get("selected_families") or [])
+        return held
 
     def seat_records(self, civ: Any) -> Optional[List[dict]]:
         """The saved seats, by the slots their places hold now; None if one is gone."""
@@ -124,6 +256,11 @@ class HeldPeoples:
             "roads_routed": max(0, len(getattr(settle, "roads", []) or []) - int(self.kept_roads)),
             "realms_redrawn": len(self.touched_realms),
             "realms": int(len(self.seat_roles)),
+            "sea_lanes_kept": int(self.kept_lanes),
+            "sea_lanes_laid": max(0, sum(1 for key in getattr(settle, "sea_lane_drawn", []) or []
+                                         if not key) - int(self.kept_lanes)),
+            "places_of_power_sited_again": (None if self.resited_places is None
+                                            else list(self.resited_places)),
         }
 
 
@@ -176,16 +313,26 @@ def hold(world_dir: str, influence: Any, shape: Tuple[int, int]
         return None, "the saved world is on a different grid"
     transport = read_json(os.path.join(world_dir, "transport_source.json"), {}) or {}
     settled = transport.get("settlement") or {}
-    roads = {}
+    roads, road_order = {}, []
     region = _dilate(np.asarray(influence.masks["ground"], dtype=bool), MARGIN_CELLS)
     for path, ends, drawn in zip(settled.get("roads") or [], settled.get("road_ends") or [],
                                  settled.get("road_drawn") or []):
         cells = np.asarray(path, dtype=int).reshape(-1, 2)
         if drawn or len(ends) != 2 or not len(cells):
             continue
+        road_order.append(tuple(sorted(str(end) for end in ends)))
         if region[cells[:, 0], cells[:, 1]].any():
             continue
         roads[tuple(sorted(str(end) for end in ends))] = ([str(end) for end in ends], cells)
+    # The generated lanes, in their saved order; drawn ones are laid as drawn.
+    lanes = [([str(end) for end in ends], np.asarray(path, dtype=int).reshape(-1, 2),
+              list(access) if access is not None else None)
+             for path, ends, drawn, access in zip(
+                 settled.get("sea_lanes") or [], settled.get("sea_lane_roles") or [],
+                 settled.get("sea_lane_drawn") or [], settled.get("sea_lane_access") or [])
+             if not drawn and len(ends) == 2 and len(path)]
+    if "sea_lanes" not in settled:
+        lanes = None
     sites = {"cradles": list(summary.get("cradles") or []),
              "secondary": list(summary.get("secondary_centres") or []),
              "towns": list(summary.get("towns") or [])}
@@ -196,4 +343,7 @@ def hold(world_dir: str, influence: Any, shape: Tuple[int, int]
         port_harbour=min(harbours) if harbours else float("inf"),
         seat_roles=seat_roles, seat_reach=[float(value) for value in reach.get("seat_reach") or []],
         wilderness_cut=reach.get("wilderness_cut"), realm=realm, realm_growth=growth,
-        roads=roads, places=places), ""
+        roads=roads, places=places, road_order=road_order, sea_lanes=lanes,
+        fantasy_layout=summary.get("impossible_layer") or None,
+        language_intent=(read_json(os.path.join(world_dir, "world_names.generated.json"), {})
+                         or {}).get("language_intent")), ""
