@@ -148,6 +148,7 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
                  elevation: Optional[np.ndarray] = None,
                  diagnostics: Optional[Dict[str, Any]] = None,
                  _terrain=None,
+                 _blocked=False,
                  flow_angle: Optional[np.ndarray] = None,
                  dlon_km: Optional[np.ndarray] = None,
                  dlat_km: float = 1.0,
@@ -196,6 +197,12 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
         samples = max(3, samples)
     points = _catmull_rom(centres, samples, entry=entry, exit_=exit_)
     points = _ease_ends(points, samples, entry=entry, exit_=exit_)
+    # Sea and standing water, as one mask: ``courses_for_reaches`` builds it
+    # once for every reach it draws.
+    blocked = None
+    if land is not None or water is not None:
+        blocked = (_blocked_mask(width, height, land, water) if _blocked is False
+                   else _blocked)
     if land is not None or water is not None:
         # A spline through two diagonal cells can cut the corner through the
         # sea; where it does, that stretch follows the straight leg instead.
@@ -203,7 +210,7 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
             centres[i] + (centres[i + 1] - centres[i]) * np.linspace(0.0, 1.0, samples + 1)[1:, None]
             for i in range(len(centres) - 1)])])
         if chord.shape == points.shape:
-            points = _prefer_dry(points, chord, width, height, land, water)
+            points = _prefer_dry(points, chord, width, height, blocked)
 
     if len(points) >= 4:
         segments = np.linalg.norm(np.diff(points, axis=0), axis=1)
@@ -225,7 +232,7 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
             taper = taper * taper * (3.0 - 2.0 * taper)
             offset = offset * taper
             if land is not None or water is not None:
-                offset = _keep_on_land(points, normal, offset, width, height, land, water)
+                offset = _keep_on_land(points, normal, offset, width, height, blocked)
             points = points + normal * offset[:, None]
 
     if elevation is not None:
@@ -332,17 +339,22 @@ def _terrain_fields(elevation, land, water):
 
 def _course_climbs_prepared(points, z, ground, wet):
     h, w = z.shape
-    points = np.asarray(points, dtype=float).copy()
+    points = np.asarray(points, dtype=float)
     if points.ndim != 2 or points.shape[1] != 2 or not np.isfinite(points).all():
         raise ValueError("River artwork needs finite (x, y) points")
+    # Every reach leg is checked here, so the walk runs on Python floats:
+    # the same arithmetic, without a NumPy scalar per sample.
+    xs, ys = points[:, 0].tolist(), points[:, 1].tolist()
     # Accept wrapped saved geometry as well as the unwrapped live spline.
-    for i in range(1, len(points)):
-        dx = points[i, 0]-points[i-1, 0]
-        if dx > w/2: points[i:, 0] -= w
-        elif dx < -w/2: points[i:, 0] += w
+    for i in range(1, len(xs)):
+        dx = xs[i]-xs[i-1]
+        if dx > w/2:
+            for j in range(i, len(xs)): xs[j] -= w
+        elif dx < -w/2:
+            for j in range(i, len(xs)): xs[j] += w
     previous = None
-    def cell(point):
-        return (min(h-1, max(0, int(np.floor(point[1])))), int(np.floor(point[0])) % w)
+    def cell(x, y):
+        return (min(h-1, max(0, math.floor(y))), math.floor(x) % w)
     def climbs(current):
         nonlocal previous
         rising = (previous is not None and ground[previous] and ground[current]
@@ -350,32 +362,33 @@ def _course_climbs_prepared(points, z, ground, wet):
                   and float(z[current])-float(z[previous]) > .001)
         previous = current
         return rising
-    if len(points) and climbs(cell(points[0])): return True
-    for a, b in zip(points[:-1], points[1:]):
+    if len(xs) and climbs(cell(xs[0], ys[0])): return True
+    for ax, ay, bx, by in zip(xs[:-1], ys[:-1], xs[1:], ys[1:]):
         # A segment on a pole is one physical point, not a trip through the
         # neighbouring latitude row. Preserve the previous head across it.
-        if a[1] == b[1] and a[1] in (0., float(h)):
+        if ay == by and ay in (0., float(h)):
             continue
-        delta = b-a
+        dx, dy = bx-ax, by-ay
         times = [0., 1.]
-        for axis in (0, 1):
-            if abs(delta[axis]) < 1e-14: continue
-            low, high = sorted((a[axis], b[axis]))
-            for boundary in range(int(np.floor(low))+1, int(np.ceil(high))):
-                t = (boundary-a[axis])/delta[axis]
-                if 0 < t < 1: times.append(float(t))
+        for start, stop, step in ((ax, bx, dx), (ay, by, dy)):
+            if abs(step) < 1e-14: continue
+            low, high = sorted((start, stop))
+            for boundary in range(math.floor(low)+1, math.ceil(high)):
+                t = (boundary-start)/step
+                if 0 < t < 1: times.append(t)
         # Coalesce only floating-point corner slivers within coordinate ULPs.
         times = sorted(times)
         unique = [times[0]]
         # Coordinate-ULP bound, not a metre-height exemption. Intersections
         # closer than representable coordinate precision share one corner.
-        tolerance = 4*np.spacing(max(1., float(np.max(np.abs([a, b]))))) / max(float(np.max(np.abs(delta))), 1e-14)
+        tolerance = 4*math.ulp(max(1., abs(ax), abs(ay), abs(bx), abs(by))) / max(abs(dx), abs(dy), 1e-14)
         for value in times[1:]:
             if value-unique[-1] > tolerance: unique.append(value)
         times = unique
         for left, right in zip(times[:-1], times[1:]):
-            if climbs(cell(a+delta*((left+right)/2))): return True
-    if len(points) and climbs(cell(points[-1])): return True
+            middle = (left+right)/2
+            if climbs(cell(ax+dx*middle, ay+dy*middle)): return True
+    if len(xs) and climbs(cell(xs[-1], ys[-1])): return True
     return False
 
 
@@ -455,9 +468,8 @@ def _cells_under(points: np.ndarray, width: int, height: int) -> Tuple[np.ndarra
 
 
 def _prefer_dry(points: np.ndarray, chord: np.ndarray, width: int, height: int,
-                land: Optional[np.ndarray], water: Optional[np.ndarray]) -> np.ndarray:
+                blocked: Optional[np.ndarray]) -> np.ndarray:
     """Spline samples that landed on sea or a lake take the chord's place."""
-    blocked = _blocked_mask(width, height, land, water)
     if blocked is None or len(points) < 3:
         return points
     rows, cols = _cells_under(points, width, height)
@@ -471,10 +483,8 @@ def _prefer_dry(points: np.ndarray, chord: np.ndarray, width: int, height: int,
 
 
 def _keep_on_land(points: np.ndarray, normal: np.ndarray, offset: np.ndarray,
-                  width: int, height: int, land: Optional[np.ndarray],
-                  water: Optional[np.ndarray]) -> np.ndarray:
+                  width: int, height: int, blocked: Optional[np.ndarray]) -> np.ndarray:
     """Shrink any swing that would carry the channel into sea or a lake."""
-    blocked = _blocked_mask(width, height, land, water)
     if blocked is None:
         return offset
     out = offset.copy()
@@ -532,6 +542,7 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
             raise ValueError("River artwork terrain must match its native grid")
         if flow_angle is not None: flow_angle = np.asarray(flow_angle, dtype=np.float32)
     by_id = {int(reach.get("id", index)): reach for index, reach in enumerate(rows)}
+    blocked = _blocked_mask(width, height, land, water)
     count = 0
     for reach in rows:
         path = reach.get("path")
@@ -552,7 +563,7 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
         diagnostics = {}
         course = reach_course(
             path, width, height, attributes=reach, land=land, water=water, lake=lake,
-            elevation=elevation, diagnostics=diagnostics, _terrain=terrain,
+            elevation=elevation, diagnostics=diagnostics, _terrain=terrain, _blocked=blocked,
             flow_angle=flow_angle, dlon_km=dlon_km, dlat_km=dlat_km,
             meander_scale=meander_scale, entry_tangent=entry_tangent,
             exit_tangent=exit_tangent, samples_per_cell=samples_per_cell)
