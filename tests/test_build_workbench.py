@@ -199,12 +199,16 @@ def _same(a: Path, b: Path) -> bool:
 #: Not part of the comparison: the pictures and fields themselves, the derived
 #: checkpoint (keyed by folder path), summaries filed under the clock time, and
 #: the publication record of this particular build (its id, times and hashes).
+#: Since dfeccf6a a summary snapshot's content lives in revisions/objects under
+#: its hash, and the summary carries the clock time, so the store is left out
+#: with snapshots/.
 _UNCOMPARED = {PREVIEW_DIRNAME, ".stage-cache", "snapshots", "publication_state.json"}
 
 
 def _saved_files(root: Path):
     return {str(path.relative_to(root)) for path in root.rglob("*")
-            if path.is_file() and not _UNCOMPARED & set(path.relative_to(root).parts)}
+            if path.is_file() and not _UNCOMPARED & set(path.relative_to(root).parts)
+            and path.relative_to(root).parts[:2] != ("revisions", "objects")}
 
 
 def test_a_build_handing_over_its_fields_saves_exactly_what_an_unwatched_one_does(tmp_path):
