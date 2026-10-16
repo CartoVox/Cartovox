@@ -38,11 +38,13 @@ import numpy as np
 from .tongue_sounds import describe as _describe_sounds
 
 
-_HEARTH_ID = re.compile(r"^C(\d+)$")
+#: A hearth's feature id: a cradle (``C``), or a secondary centre (``s``) or
+#: town (``t``) that seats a tongue of its own (NameForge below).
+_HEARTH_ID = re.compile(r"^[Cst](\d+)$")
 
 
 def resolve_hearth_display_names(named, tongue_meta, name_registry=None):
-    """Resolve tongue hearth references without exposing internal ``C#`` IDs.
+    """Resolve tongue hearth references without exposing internal hearth IDs.
 
     Current worlds store stable feature IDs and a display-name snapshot in
     separate fields. Older worlds stored IDs directly in ``hearths``. The

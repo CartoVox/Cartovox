@@ -89,9 +89,11 @@ def test_updated_review_seed_runs_the_compact_current_pipeline(tmp_path):
     for tongue in summary["names"]["tongues"].values():
         assert "hearths" not in tongue
         assert len(tongue["hearth_ids"]) == len(tongue["hearth_names"])
-        assert all(re.fullmatch(r"C\d+", value)
+        # A hearth is a cradle (C), or a secondary centre (s) or town (t)
+        # whose own shore grows its own tongue (cdb8f0da).
+        assert all(re.fullmatch(r"[Cst]\d+", value)
                    for value in tongue["hearth_ids"])
-        assert not any(re.fullmatch(r"C\d+", value)
+        assert not any(re.fullmatch(r"[Cst]\d+", value)
                        for value in tongue["hearth_names"])
     assert health["score"] >= 0
     assert not (tmp_path / "plates").exists()

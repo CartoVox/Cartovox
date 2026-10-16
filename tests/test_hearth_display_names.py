@@ -67,6 +67,17 @@ def test_resolver_uses_canonical_registry_names_for_legacy_ids():
     assert not any(re.fullmatch(r"C\d+", value) for value in resolved)
 
 
+def test_resolver_names_secondary_centre_and_town_hearths():
+    # A shore of its own seats its tongue at a secondary centre or a town
+    # (cdb8f0da); their ids are as internal as a cradle's.
+    names = {"cities": {"C1": "Capital", "s4": "Nimabrith", "t2": "Harrowmere"}}
+    current = {"hearth_ids": ["C1", "s4", "t2", "s9"],
+               "hearth_names": ["Capital", "s4", "t2", "s9"]}
+
+    assert resolve_hearth_display_names(names, current) == [
+        "Capital", "Nimabrith", "Harrowmere", "Hearth 9"]
+
+
 def test_resolver_prefers_current_canonical_names_over_stored_display_snapshot():
     names = {"cities": {"C1": "Renamed Capital", "C2": "Lakehold"}}
     current = {
