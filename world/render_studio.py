@@ -1394,6 +1394,11 @@ def _layer_graticule(window: _Window) -> np.ndarray:
 
 # -- ink layers traced from vectors ----------------------------------------
 
+#: Where a cell's centre sits in the sheet's cell units: cell ``i`` covers
+#: ``[i, i + 1)``, as every fill samples it.
+CELL_CENTRE = 0.5
+
+
 def stroke_weight(width: int) -> float:
     """Ink weight for a sheet of this width, in pixels.
 
@@ -1429,8 +1434,17 @@ def contour_polylines(field: np.ndarray, level: float) -> List[np.ndarray]:
 
 def _draw_polylines(window: _Window, polylines: Iterable[np.ndarray],
                     colour: Tuple[int, int, int, int], width_px: float,
-                    *, cell_units: bool = True) -> Image.Image:
-    """Ink polylines onto a tile, splitting anything that crosses the seam."""
+                    *, cell_units: bool = True,
+                    centres: bool = True) -> Image.Image:
+    """Ink polylines onto a tile, splitting anything that crosses the seam.
+
+    ``centres``: the points sit on the grid's own lattice, a cell's centre at
+    whole numbers, which is what marching squares and the channel traces
+    give. Every fill samples cell ``i`` across ``[i, i + 1)``, so those
+    points move half a cell to meet it; drawn where they are, a coast lies
+    half a cell west and north of its land. Lines converted from degrees
+    (``cartography._cell_lines``) are on the fills' lattice already.
+    """
     image = Image.new("RGBA", window.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(image, "RGBA")
     sheet_width = window.plan["resolution"]["width"]
@@ -1439,6 +1453,9 @@ def _draw_polylines(window: _Window, polylines: Iterable[np.ndarray],
     wx0 = wy0 = 0.0
     if cell_units:
         fx, fy, wx0, wy0 = sheet_factors(window.plan)
+        if centres:
+            wx0 -= CELL_CENTRE
+            wy0 -= CELL_CENTRE
     else:
         fx = fy = 1.0
     stroke = max(1, int(round(width_px)))
@@ -1451,9 +1468,11 @@ def _draw_polylines(window: _Window, polylines: Iterable[np.ndarray],
         if len(points) < 2:
             continue
         # Quantize in sheet coordinates: truncating negative tile-local floats
-        # otherwise shifts strokes at tile boundaries.
-        xs = np.rint((points[:, 0] - wx0) * fx)
-        ys = np.rint((points[:, 1] - wy0) * fy)
+        # otherwise shifts strokes at tile boundaries. PIL inks pixel k for a
+        # point at k, and pixel k spans [k, k + 1) of the sheet, hence the
+        # half pixel.
+        xs = np.rint((points[:, 0] - wx0) * fx - 0.5)
+        ys = np.rint((points[:, 1] - wy0) * fy - 0.5)
         # Split where the path jumps more than half the sheet: that is the
         # antimeridian, not a real segment.
         # A regional sheet can magnify an ordinary segment past half its

@@ -285,6 +285,36 @@ def test_the_coastline_base_leaves_the_sheet_transparent(world, tmp_path):
     assert 0.0 < covered < 0.2, "a coastline sheet is a line, not a fill"
 
 
+def test_the_coastline_is_inked_on_the_edge_of_the_land_fill(world, tmp_path):
+    # A straight north-south coast exactly on a cell edge: land from column 32.
+    # The fill samples cell i across [i, i + 1) and so turns to land at sheet
+    # x = 32 cells; the marching-squares line puts the same edge at 31.5 on
+    # the grid's own lattice. Inked as traced, the coast fell half a cell
+    # west and north of the land it outlines.
+    directory = tmp_path / "edge"
+    directory.mkdir()
+    for name in ("world_config.json", "world_summary.json"):
+        (directory / name).write_bytes((Path(world) / name).read_bytes())
+    fields = _synthetic_fields()
+    elevation = np.full((ROWS, COLUMNS), -500.0, dtype=np.float32)
+    elevation[:, 32:64] = 500.0
+    fields.update(elevation=elevation, land=elevation > 0.0,
+                  is_river=np.zeros_like(fields["is_river"]),
+                  lake=np.zeros_like(fields["lake"]))
+    np.savez_compressed(str(directory / "world_data.npz"), **fields)
+    width = COLUMNS * 16
+    source = rs.Source(str(directory))
+    plan_data = rs.plan(str(directory), resolution=width, layers=["land", "coastline"])
+    tile = {"x": 0, "y": 0, "width": width, "height": width // 2}
+    land = rs._Window(source, plan_data, tile, None).land
+    ink = rs.render_tile(source, plan_data, "coastline", tile, cache={})[..., 3] > 0
+    for row in range(width // 8, width // 2 - width // 8, 37):
+        assert np.flatnonzero(land[row])[0] == 32 * 16
+        inked = np.flatnonzero(ink[row, : width // 2])
+        # Pixel k spans [k, k + 1): a line on x = 512 inks pixels 511 and 512.
+        assert abs((inked.min() + inked.max() + 1) / 2.0 - 32 * 16) <= 0.5, inked
+
+
 # ---------------------------------------------------------------------------
 # Textures
 # ---------------------------------------------------------------------------

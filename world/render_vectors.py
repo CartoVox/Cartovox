@@ -32,9 +32,15 @@ def _hex(colour: Sequence[int]) -> str:
 
 def _paths(polylines: Iterable[np.ndarray], plan_data: Dict[str, Any], *,
            closed: bool = False) -> List[str]:
-    """SVG path data for polylines in cell units, in sheet pixels."""
-    from .render_studio import sheet_factors
+    """SVG path data for polylines in cell units, in sheet pixels.
+
+    Every line here is traced on the grid's own lattice, a cell's centre at
+    whole numbers; the PNG fills under it sample cell ``i`` across
+    ``[i, i + 1)``, so the points move half a cell to land on them.
+    """
+    from .render_studio import CELL_CENTRE, sheet_factors
     fx, fy, x0, y0 = sheet_factors(plan_data)
+    x0, y0 = x0 - CELL_CENTRE, y0 - CELL_CENTRE
     width = plan_data["resolution"]["width"]
     height = plan_data["resolution"]["height"]
     out = []

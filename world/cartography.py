@@ -987,7 +987,8 @@ def routes(window, cache, layer):
             segment for record in lore_records(window.source, layer) for segment in record["segments"]))
     image = _draw_polylines(window, cache[key],
         (142, 92, 52, 220) if layer == "roads" else DIVISION_INK,
-        stroke_weight(window.plan["resolution"]["width"]) * style(window.plan, layer).get("width", 1))
+        stroke_weight(window.plan["resolution"]["width"]) * style(window.plan, layer).get("width", 1),
+        centres=False)
     if layer == "roads":
         # The author's railways ride with the roads, in a dark ink.
         rails = ("saved_routes", "railways")
@@ -999,7 +1000,7 @@ def routes(window, cache, layer):
             image = Image.alpha_composite(image, _draw_polylines(
                 window, cache[rails], (36, 32, 28, 235),
                 stroke_weight(window.plan["resolution"]["width"])
-                * style(window.plan, layer).get("width", 1) * 0.8))
+                * style(window.plan, layer).get("width", 1) * 0.8, centres=False))
     return np.asarray(image)
 
 
@@ -1029,14 +1030,15 @@ def _styled_divisions(window, cache):
     if key not in cache:
         cache[key] = _cell_lines(window.source, (
             segment for record in lore_records(window.source, "divisions") for segment in record["segments"]))
-    image = _draw_polylines(window, cache[key], ink, width)
+    image = _draw_polylines(window, cache[key], ink, width, centres=False)
     hidden = {ident for ident, spec in styles.items() if spec.get("visible") is False}
     restyled = {ident for ident, spec in styles.items()
                 if ident not in hidden and ("color" in spec or "width" in spec)}
     owned = [(owners, lines) for owners, lines in _division_lines(window, cache)
              if owners & (hidden | restyled)]
     if owned:
-        taken = _draw_polylines(window, [line for _owners, lines in owned for line in lines], ink, width)
+        taken = _draw_polylines(window, [line for _owners, lines in owned for line in lines], ink, width,
+                                centres=False)
         pixels = np.array(image)
         pixels[np.asarray(taken)[..., 3] > 0] = 0
         image = Image.fromarray(pixels, "RGBA")
@@ -1051,7 +1053,8 @@ def _styled_divisions(window, cache):
                       if spec.get("color") else ink)
             looks.setdefault((colour, weight * spec.get("width", layer_style.get("width", 1))), []).extend(lines)
         for (colour, stroke), lines in looks.items():
-            image = Image.alpha_composite(image, _draw_polylines(window, lines, colour, stroke))
+            image = Image.alpha_composite(image, _draw_polylines(window, lines, colour, stroke,
+                                                                 centres=False))
     # The interiors, under the boundaries: a fill that covered its own outline
     # would erase the division it describes.
     fills = division_fills(window, cache)
