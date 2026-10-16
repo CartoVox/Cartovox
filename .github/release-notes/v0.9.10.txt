@@ -791,6 +791,14 @@ walls.
   air above them, so the equatorial rain belt is less extreme, equatorial
   land gets Earth-like rain, coastal deserts on western shores stay dry, and
   the Fisheries map is richest where the cold water rises.
+- **Every world has biogeographic realms.** Land is grouped into realms by
+  how long it has been cut off by sea, mountains, desert or ice, with
+  island realms for far archipelagos; long-isolated realms have mostly
+  their own wildlife. Wild beasts and plants that cannot cross the sea keep
+  to the realms their kind could reach, farming spreads within its home
+  realm first, and the cell inspector and dossiers say which realm a place
+  belongs to. On Deep Time worlds a realm's isolation comes from its
+  continents' history.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½
