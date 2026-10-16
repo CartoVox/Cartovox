@@ -53,9 +53,11 @@ CIRCLE = [{'id': 'ring', 'lat': 0, 'lon': 0, 'radius_km': 1500, 'shape': 'circle
 #: Recorded from the parent revision of the change that added them, by rendering
 #: these same three windows with the pre-fill `world/cartography.py`. A
 #: deliberate change to the unstyled sheet must update these on purpose.
+#: 690e55ff did: traced lines sit on the fills' lattice and PNG ink loses PIL's
+#: half-pixel, so the whole-world and regional sheets' borders moved with them.
 PRE_FILL_DIGESTS = {
-    'whole-world': 'bb031cbe715f144013ab46b4158c472da6cbc2e8c948d4788ad115b1d60c04d0',
-    'regional': '11e4ab557b3f8e20c1d8b1ae8e596e67c068d53c118bb38695fd79cede2369d0',
+    'whole-world': 'a63176ef71066035ce26d12be6d606b606e0a64ff7d116a072a4d6c13e1b67d7',
+    'regional': '02bb7f8c9e6f061986080fa3d150619c96ac079366349e399b622022b5e06c82',
     'polar band': '3d00ed86b663cd1b8ac82b105257cd109412f92dca442048532439f920a7f645',
 }
 
