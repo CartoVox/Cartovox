@@ -48,6 +48,20 @@ class UnitConversionTests(unittest.TestCase):
             "metricDistance": "12.5 km",
         })
 
+    def test_a_value_that_rounds_to_zero_has_no_minus_sign(self):
+        result = _run_units("""
+            process.stdout.write(JSON.stringify({
+              whole: units.format('temperature-c', -0.3, {digits: 0}),
+              tenth: units.format('temperature-c', -0.04, {digits: 1}),
+              range: units.range('temperature-c', [-0.4, 10], {digits: 0, separator: ' / '}),
+              kept: units.format('temperature-c', -0.6, {digits: 0}),
+              half: units.format('temperature-c', -0.5, {digits: 0}),
+            }));
+        """)
+        self.assertEqual(result, {"whole": "0 °C", "tenth": "0 °C",
+                                  "range": "0 / 10 °C", "kept": "-1 °C",
+                                  "half": "-1 °C"})
+
     def test_core_imperial_conversions_are_numerically_correct(self):
         result = _run_units("""
             const imperial = 'imperial';

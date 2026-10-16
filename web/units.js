@@ -95,11 +95,14 @@
   function number(kind, value, options = {}) {
     if (!['number', 'string'].includes(typeof value)
         || (typeof value === 'string' && !value.trim())) return '—';
-    const amount = convert(kind, value, options.system);
+    let amount = convert(kind, value, options.system);
     if (!Number.isFinite(amount)) return '—';
     const item = definition(kind);
     const digits = Number.isInteger(options.digits)
       ? Math.max(0, options.digits) : item.digits;
+    // A value that rounds to zero is zero: -0.3 °C at whole degrees reads
+    // "0", never "-0".
+    if (Math.abs(amount) * 10 ** digits < 0.5) amount = 0;
     return (Formatting || globalThis.AtlasFormatting).number(amount, {
       minimumFractionDigits: options.fixed ? digits : 0,
       maximumFractionDigits: digits,
