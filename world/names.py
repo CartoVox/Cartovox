@@ -1742,10 +1742,26 @@ class Language:
         Everything the world knows about one name: the name, what it is built
         from, what it means, how to say it, and what the neighbours call it.
         """
+        return self.record(kind, self.draft(rng, kind))
+
+    def draft(self, rng, kind):
+        """The part of :meth:`compose` that draws on ``rng``: the name, its
+        stem, its roots and their gloss, as ``(name, stem, parts, gloss)``.
+
+        A caller that may turn the name down (a repeat, one too like another)
+        drafts it, and asks :meth:`record` for the rest only for the one it
+        keeps: saying a name and finding its exonym took most of the time
+        spent on the many drafts a world turns down.
+        """
         base_kind = kind if kind in PRIMARY_DOMAINS else "continent"
         stem, parts = self.stem(rng, base_kind)
         gloss = _compose_gloss(parts)
         name = self._decorate(rng, stem, gloss, kind)
+        return name, stem, parts, gloss
+
+    def record(self, kind, draft):
+        """Everything :meth:`compose` returns for a drafted name."""
+        name, stem, parts, gloss = draft
         # Say the name, not the English scaffolding around it: the reader needs
         # `STAYN-borg`, not `BUL-wark-of-stayn-borg`.
         readable, ipa = self.say(stem)
@@ -1833,17 +1849,17 @@ class Language:
 
     def place(self, rng, kind):
         """A full place name. The string form of `compose`."""
-        return self.compose(rng, kind)["name"]
+        return self.draft(rng, kind)[0]
 
     def city(self, rng):
-        return self.compose(rng, "city")["name"]
+        return self.draft(rng, "city")[0]
 
     def person(self, rng):
         """
         A given name — the roots a people uses for its own children, which is
         blood, rank and the sacred, not geography.
         """
-        return self.compose(rng, "person")["name"]
+        return self.draft(rng, "person")[0]
 
     @staticmethod
     def _demonym_source(name):
@@ -2377,9 +2393,17 @@ class NameForge:
         came out `Karak'Skell`.
         """
         best, best_score = None, None
+        # Drafts are scored on their name, stem and lead root; the one kept
+        # is recorded in full below.
+        drafting = hasattr(lang, "draft") and hasattr(lang, "record")
         for salt in range(tries):
             rng = self._rng_for(key if salt == 0 else (key, salt))
-            rec = lang.compose(rng, kind)
+            if drafting:
+                draft = lang.draft(rng, kind)
+                rec = {"name": draft[0], "stem": draft[1], "draft": draft,
+                       "roots": [{"form": _title(draft[2][0]["form"])}] if draft[2] else []}
+            else:
+                rec = lang.compose(rng, kind)
             spine, opening = self._shape(rec)
             head = self._lead_root(rec)
             seen_heads = self._heads.get(head, 0)
@@ -2404,7 +2428,7 @@ class NameForge:
             if best_score is None or score < best_score:
                 best, best_score = rec, score
         if best:
-            best = dict(best)
+            best = lang.record(kind, best["draft"]) if drafting else dict(best)
             max_syllables = max(2, int(getattr(self.cfg, "name_max_syllables", 4)))
             old_stem = str(best.get("stem") or "")
             stem_syllables = (lang.syllables(old_stem) if hasattr(lang, "syllables")

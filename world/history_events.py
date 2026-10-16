@@ -256,12 +256,12 @@ class HistoryNamer:
                 if gens:
                     return f"{gens[int(rng.integers(0, len(gens)))]} of {seat}"
                 return seat
-            return language.compose(rng, "realm")["name"]
+            return language.draft(rng, "realm")[0]
         return self._fresh(make, f"realm/{key}", f"Realm of {seat or 'the New Lands'}")
 
     def town(self, family: Optional[str], key: str) -> str:
         language = self._language(family)
-        return self._fresh(lambda rng: language.compose(rng, "city")["name"], f"town/{key}", "Newtown")
+        return self._fresh(lambda rng: language.draft(rng, "city")[0], f"town/{key}", "Newtown")
 
     def plague(self, family: Optional[str], key: str, place: str) -> str:
         rng = self._rng(f"plague/{key}")

@@ -310,10 +310,12 @@ def _alternative_records(entity_id: str, etymology: Dict[str, Any], seed: int,
     for index in range(count * 4):
         import numpy as np
         rng = np.random.default_rng(int(seed) + identity_seed + index * 7919)
-        candidate = generator.compose(rng, kind)
-        name = candidate.get("name") or ""
+        # Drafted, and recorded in full only when it is kept.
+        draft = generator.draft(rng, kind)
+        name = draft[0] or ""
         if not name or name in used or screen.any_similar(name, 0.78):
             continue
+        candidate = generator.record(kind, draft)
         used.add(name)
         screen.add(name)
         output.append({

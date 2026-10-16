@@ -240,7 +240,7 @@ class _Manors:
                     chosen, zlib.crc32(f"{self.seed}:manors:{chosen}".encode()))
             name = ""
             for _ in range(8):
-                name = str(language.compose(rng, "city").get("stem") or "").strip()
+                name = str(language.draft(rng, "city")[1] or "").strip()
                 if name and name.casefold() not in self.taken:
                     break
         name = name or f"Manor {key}"
