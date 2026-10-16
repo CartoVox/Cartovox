@@ -467,11 +467,20 @@ def build_physiography(grid, elevation, land, *, moisture=None,
     for value in np.unique(classes[classes >= 0]):
         mask = classes == value
         component_map, components = label_components(grid, mask)
+        # Each component's region, numbered in the order the components come,
+        # written in one pass rather than a raster comparison per component.
+        region_of = np.full(max([int(component["id"]) for component in components] + [-1])
+                            + 2, -1, dtype=np.int32)
         for component in components:
             region = next_label
             next_label += 1
-            labels[(component_map == component["id"]) & mask] = region
+            region_of[int(component["id"])] = region
             areas[region] = float(component["area_km2"])
+        in_mask = component_map[mask]
+        known = (in_mask >= 0) & (in_mask < len(region_of) - 1)
+        written = labels[mask]
+        written[known] = region_of[in_mask[known]]
+        labels[mask] = written
 
     labels, areas, merged = _merge_small_regions(
         grid, labels, areas, minimum_km2, target_count)
@@ -492,27 +501,47 @@ def build_physiography(grid, elevation, land, *, moisture=None,
         adjacency.setdefault(low, set()).add(high)
         adjacency.setdefault(high, set()).add(low)
 
+    # Each region's cells, in raster order (what a boolean mask selects), from
+    # one stable sort of the labels: a raster comparison per region, and one
+    # per field read, was most of the cost of describing the regions.
+    flat_labels = labels.ravel()
+    by_label = np.argsort(flat_labels, kind="stable")
+    sorted_labels = flat_labels[by_label]
+    width = labels.shape[1]
+
+    def cells_of(region):
+        return by_label[np.searchsorted(sorted_labels, region, "left"):
+                        np.searchsorted(sorted_labels, region, "right")]
+
+    def flat(values):
+        return np.asarray(values).reshape(-1)
+
+    cell_areas, landforms, characters, corridors = flat(area), flat(landform), flat(character), flat(corridor)
+    lats, lons, heights, reliefs = flat(grid.lat2d), flat(grid.lon2d), flat(elevation), flat(relief)
+    landmasses_at, coasts = flat(landmass_map), flat(coast_km)
+    land_total = max(area[land].sum(), 1.0)
+
     regions = []
     for order, region in enumerate(sorted(areas, key=lambda r: -areas[r])):
-        mask = labels == region
-        if not mask.any():
+        cells = cells_of(region)
+        if not cells.size:
             continue
-        cell_area = area[mask]
-        form_index = _dominant(landform[mask])
-        tone_index = _dominant(character[mask])
-        is_corridor = bool(corridor[mask].mean() > 0.5)
+        cell_area = cell_areas[cells]
+        form_index = _dominant(landforms[cells])
+        tone_index = _dominant(characters[cells])
+        is_corridor = bool(corridors[cells].mean() > 0.5)
         form = (LANDFORMS[form_index]
                 if form_index is not None and 0 <= form_index < len(LANDFORMS)
                 else "plain")
         tone = (CHARACTERS[tone_index]
                 if tone_index is not None and 0 <= tone_index < len(CHARACTERS)
                 else "temperate")
-        rows, columns = np.nonzero(mask)
-        latitudes = np.rad2deg(grid.lat2d[mask])
+        rows = cells // width
+        latitudes = np.rad2deg(lats[cells])
         # Longitude is circular, so a mean is only meaningful through the
         # unit circle; a region straddling the seam would otherwise report a
         # centroid on the far side of the planet.
-        longitudes = grid.lon2d[mask]
+        longitudes = lons[cells]
         centre_lon = float(np.rad2deg(np.arctan2(
             np.average(np.sin(longitudes), weights=cell_area),
             np.average(np.cos(longitudes), weights=cell_area))))
@@ -525,9 +554,8 @@ def build_physiography(grid, elevation, land, *, moisture=None,
                             else NAMING_KINDS.get((form, tone),
                                                   DEFAULT_NAMING_KIND)),
             "area_km2": round(float(areas[region]), 1),
-            "area_share": round(float(cell_area.sum()
-                                      / max(area[land].sum(), 1.0)), 5),
-            "cells": int(mask.sum()),
+            "area_share": round(float(cell_area.sum() / land_total), 5),
+            "cells": int(cells.size),
             "centroid": {
                 "latitude_deg": round(float(np.average(latitudes,
                                                        weights=cell_area)), 3),
@@ -535,25 +563,25 @@ def build_physiography(grid, elevation, land, *, moisture=None,
             },
             "row_span": [int(rows.min()), int(rows.max())],
             "elevation_m": {
-                "median": round(float(np.median(elevation[mask])), 1),
-                "min": round(float(elevation[mask].min()), 1),
-                "max": round(float(elevation[mask].max()), 1),
+                "median": round(float(np.median(heights[cells])), 1),
+                "min": round(float(heights[cells].min()), 1),
+                "max": round(float(heights[cells].max()), 1),
             },
-            "relief_m": round(float(np.median(relief[mask])), 1),
+            "relief_m": round(float(np.median(reliefs[cells])), 1),
             "landmass_km2": round(float(landmass_area.get(
-                _dominant(landmass_map[mask]), 0.0)), 1),
-            "coast_distance_km": round(float(np.median(coast_km[mask])), 1),
+                _dominant(landmasses_at[cells]), 0.0)), 1),
+            "coast_distance_km": round(float(np.median(coasts[cells])), 1),
             "neighbours": sorted(adjacency.get(region, set())),
         }
         if moisture is not None:
             entry["moisture_index"] = round(
-                float(np.median(np.asarray(moisture)[mask])), 3)
+                float(np.median(flat(moisture)[cells])), 3)
         if temperature is not None:
             entry["temperature_c"] = round(
-                float(np.median(np.asarray(temperature)[mask])), 2)
+                float(np.median(flat(temperature)[cells])), 2)
         if biome_id is not None:
-            entry["dominant_biome_id"] = _dominant(np.asarray(biome_id)[mask])
-            wetland = _wetland_character(np.asarray(biome_id)[mask], cell_area)
+            entry["dominant_biome_id"] = _dominant(flat(biome_id)[cells])
+            wetland = _wetland_character(flat(biome_id)[cells], cell_area)
             if wetland is not None and not is_corridor:
                 entry["wetland"] = wetland
                 if wetland["share"] >= WETLAND_REGION_SHARE:
@@ -562,6 +590,8 @@ def build_physiography(grid, elevation, land, *, moisture=None,
                         form, WETLAND_LABELS[wetland["naming_kind"]])
         if dune_type is not None and dune_drift is not None and not is_corridor:
             from .dune_fields import field_summary
+            mask = np.zeros(labels.shape, dtype=bool)
+            mask.reshape(-1)[cells] = True
             erg = field_summary(dune_type, dune_drift, mask, area)
             if erg is not None:
                 entry["erg"] = erg
@@ -571,7 +601,7 @@ def build_physiography(grid, elevation, land, *, moisture=None,
                     entry["label"] = _label_for(form, "sandy")
         if bedrock_id is not None:
             entry["dominant_bedrock_id"] = _dominant(
-                np.asarray(bedrock_id)[mask])
+                flat(bedrock_id)[cells])
         entry["isolated"] = entry["landmass_km2"] < minimum_km2
         entry["_label_index"] = region
         regions.append(entry)
@@ -584,9 +614,9 @@ def build_physiography(grid, elevation, land, *, moisture=None,
         entry.pop("_label_index")
 
     published = np.full(land.shape, -1, dtype=np.int32)
-    for order, entry in enumerate(regions):
-        published[labels == [key for key, value in rename.items()
-                             if value == entry["id"]][0]] = order
+    order_of = {entry["id"]: order for order, entry in enumerate(regions)}
+    for label, region_id in rename.items():
+        published.reshape(-1)[cells_of(label)] = order_of[region_id]
 
     major = [row for row in regions if row["area_km2"] >= minimum_km2]
     return {
