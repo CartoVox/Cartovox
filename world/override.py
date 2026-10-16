@@ -1321,12 +1321,18 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     # read the heights, plates and ice at the precision the world saves them,
     # so routing the saved ground again finds the same rivers.
     from .stage_checkpoint import round_ground
+    # The ground the climate was solved on, at the archive's precision and
+    # copied before the rounding below: clim.elev can be the plates' own
+    # array, which round_ground rounds in place. Rounding alone is not a
+    # change of ground, so it never costs a second climate solve.
+    climate_ground = np.asarray(clim.elev, dtype=np.float32).astype(np.float64)
     elev = np.asarray(elev, dtype=np.float32).astype(np.float64)
     hyd.elev = elev
     round_ground(grid, tec, glacial)
     from .climate_coupling import terrain_change, report as coupling_report
-    coupling_change = terrain_change(grid, clim.elev, elev, land, cfg.lapse_rate_c_per_km)
-    recalculate_climate = not np.array_equal(clim.elev, elev)
+    coupling_change = terrain_change(grid, climate_ground, elev, land, cfg.lapse_rate_c_per_km)
+    recalculate_climate = not np.array_equal(climate_ground, elev)
+    climate_ground = None
     if recalculate_climate:
         step("climate: reconciling winds and rainfall with the finished terrain",
              phase="climate_final")

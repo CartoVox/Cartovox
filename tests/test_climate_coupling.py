@@ -117,8 +117,17 @@ def test_final_climate_and_water_use_finished_ground_without_a_second_erosion(tm
     reference = as_saved(ctx, climate_run(Climate(ctx.grid, ctx.cfg, terrain.elev, terrain.land,
                                                   orbital_state=terrain.clim.orbital_state),
                                            warm_start=warm))
-    np.testing.assert_array_equal(reference.temp_annual, terrain.clim.temp_annual)
-    np.testing.assert_array_equal(reference.precip_annual, terrain.clim.precip_annual)
+    if changed:
+        np.testing.assert_array_equal(reference.temp_annual, terrain.clim.temp_annual)
+        np.testing.assert_array_equal(reference.precip_annual, terrain.clim.precip_annual)
+    else:
+        # Unchanged ground is solved once, on the heights before they were
+        # rounded to the archive's precision; rounding is not a change of
+        # ground worth a second solve, so the two agree to a float32 step.
+        np.testing.assert_allclose(reference.temp_annual, terrain.clim.temp_annual,
+                                   rtol=4e-7, atol=1e-6)
+        np.testing.assert_allclose(reference.precip_annual, terrain.clim.precip_annual,
+                                   rtol=4e-7, atol=1e-4)
     if changed:
         assert all(season["moisture_solve"][0]["warm_start"]
                    for season in terrain.clim.seasons.values())
