@@ -414,6 +414,8 @@ walls.
   combining shapes or saving a clipping mask from a curved compound now
   work: the curves are traced as fine straight edges (within a quarter of a
   pixel on a 1000-pixel sheet), and the status line says so.
+- **Render Studio draws rivers down the channels shown on the map,** with
+  no strokes wandering off them.
 ## Maps and exports
 
 - **Every record and statistic of a world in one World facts panel.** Open
@@ -762,6 +764,10 @@ walls.
 - **Deep Time runs for worlds with permanent day and night.** Its climate
   history warms the point under the star instead of the equator, and ice
   sheets gather on the night side.
+- **Gold and tin placers, waterfalls and town drain reports follow the
+  rivers as drawn.** Placers sit on drawn rivers and run down a delta's
+  arms, waterfalls stand where a drawn river drops, and a town's drain report
+  names only rivers that really run through it.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½
