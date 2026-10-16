@@ -62,6 +62,25 @@ def test_a_river_under_a_town_is_one_channel_through_a_culvert():
     assert below["stream_order"] >= above["stream_order"]
 
 
+def test_a_river_drawn_one_cell_above_a_town_is_named_by_its_drains():
+    # The river begins one cell above the town: a one-cell stretch forms no
+    # reach, so no culvert was linked and the town named no river although
+    # the whole river ran under it.
+    source = int(np.flatnonzero(valley().is_river[6]).max())
+    built = valley(town(((6, source - 1),)))
+    reaches = built.river_reaches
+    assert not any(6 * W + source in set(int(c) for c in reach["path"]) for reach in reaches)
+    (culvert,) = built.built_ground_drains["culverts"]
+    assert culvert["inlet_reach"] == -1 and culvert["inlet_cell"] == 6 * W + source
+    assert culvert["cells"] == [6 * W + source - 1] and culvert["outlet_kind"] == "reach"
+    below = reaches[culvert["outlet_reach"]]
+    assert int(built.channel_downstream.reshape(-1)[culvert["cells"][-1]]) == below["start"]
+    assert "culvert_inflow_reaches" not in below and culvert["outflow_m3s"] > 0.
+    numbers = {int(below["course"]): 4}
+    (record,) = built_ground.summary_records(built, numbers)
+    assert record["rivers"] == ["R4"] and record["culverts"] == 1
+
+
 def test_drains_overflow_when_the_river_outgrows_them_and_the_water_stays_in_the_channel(monkeypatch):
     built = valley(town())
     (area,) = built.built_ground_drains["areas"]
