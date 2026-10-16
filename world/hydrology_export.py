@@ -25,7 +25,9 @@ REACH_DISCHARGE_BASIS = (
     "Per reach, mean_discharge_m3s is the largest mean discharge anywhere along it, "
     "minimum_discharge_m3s the lowest seasonal low and peak_discharge_m3s the highest "
     "peak (the envelope that sizes its channel); end_mean_discharge_m3s is the mean "
-    "discharge at its last land cell, the value quoted at a river's mouth.")
+    "discharge at its last land cell, the value quoted at a river's mouth. A reach's "
+    "cells run on to the confluence it ends at, which is the next reach's first cell; "
+    "its figures are read above it, on its own water.")
 
 def _location(hydrology: Any, cell: int) -> dict | None:
     if cell is None or int(cell) < 0:

@@ -155,10 +155,17 @@ def _course_steps(graph: Mapping[str, Any]) -> tuple[Dict[int, int], Dict[int, i
                if isinstance(row, Mapping) and row.get("cells")}
     steps: Dict[int, int] = {}
     ranks: Dict[int, int] = {}
+    confluences: Dict[int, int] = {}
     for reach in reaches.values():
         cells = [int(cell) for cell in reach["cells"]]
         rank = int(reach.get("river_course") or 0)
-        for cell in cells:
+        # A confluence is the reach below's first cell, so its river's.
+        own = cells
+        if int(reach.get("downstream_reach", -1)) in reaches:
+            own = cells[:-1]
+            if rank:
+                confluences.setdefault(cells[-1], rank)
+        for cell in own:
             if rank and not ranks.get(cell):
                 ranks[cell] = rank
         for here, there in zip(cells, cells[1:]):
@@ -171,6 +178,9 @@ def _course_steps(graph: Mapping[str, Any]) -> tuple[Dict[int, int], Dict[int, i
             following = run[1] if len(run) > 1 and run[0] == cells[-1] else run[0]
             if following != cells[-1]:
                 steps.setdefault(cells[-1], following)
+    for cell, rank in confluences.items():
+        if not ranks.get(cell):
+            ranks[cell] = rank
     return steps, ranks
 
 

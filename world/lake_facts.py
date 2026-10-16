@@ -73,13 +73,19 @@ def _index(path: str, stamp: tuple, fallback_year: float) -> Mapping[str, Any]:
                 hollows[cell] = facts
     # Which named river each channel cell runs in (world/river_courses), by
     # its measured rank; a reader numbers it with the names' feature order.
-    river_cells = {}
+    # A reach's last cell is the confluence it ends at, the first cell of the
+    # reach below: that river's, not the tributary's.
+    river_cells, confluences = {}, {}
     for reach in graph.get("river_reaches") or []:
         rank = reach.get("river_course")
         if isinstance(rank, int) and rank > 0:
-            for cell in reach.get("cells") or []:
-                if isinstance(cell, int):
-                    river_cells.setdefault(cell, rank)
+            cells = [cell for cell in reach.get("cells") or [] if isinstance(cell, int)]
+            if cells and int(reach.get("downstream_reach", -1)) >= 0:
+                confluences.setdefault(cells.pop(), rank)
+            for cell in cells:
+                river_cells.setdefault(cell, rank)
+    for cell, rank in confluences.items():
+        river_cells.setdefault(cell, rank)
     return {"lakes": lakes, "hollows": hollows, "river_cells": river_cells}
 
 

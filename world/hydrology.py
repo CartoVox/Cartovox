@@ -219,12 +219,43 @@ def braiding_gradient(bankfull_m3s, bed="gravel"):
             / (power * math.sqrt(max(float(bankfull_m3s), 0.01))))
 
 
+def own_paths(reaches):
+    """Each reach's own cells, by id: its path without the confluence it ends
+    at, and a delta arm's without the trunk's branch cell it leaves from.
+
+    A reach runs from junction to junction, so its last cell is the next
+    reach's first, where the water of every reach meeting there has already
+    joined: measured there, a tributary would carry the trunk's flow. A reach
+    that ends anywhere else (a mouth, a lake shore, the edge of built ground)
+    keeps its last cell."""
+    paths = {int(reach["id"]): np.asarray(reach["path"], dtype=np.int64).reshape(-1)
+             for reach in reaches}
+    starts, ends = {}, {}
+    for rid, path in paths.items():
+        if path.size:
+            starts.setdefault(int(path[0]), set()).add(rid)
+            ends[int(path[-1])] = ends.get(int(path[-1]), 0) + 1
+    own = {}
+    for reach in reaches:
+        rid = int(reach["id"])
+        path = paths[rid]
+        end = int(path[-1]) if path.size else -1
+        if reach.get("distributary_of") is not None and path.size > 1:
+            path = path[1:]
+        if path.size > 1 and (starts.get(end, set()) - {rid} or ends.get(end, 0) > 1):
+            path = path[:-1]
+        own[rid] = path
+    return own
+
+
 def upstream_catchment(reaches, elevation, temperature, ice):
     """For each reach id: the highest channel ground above its lower end (m),
     the mean temperature and the mean ice cover of the channel cells feeding
     it, along the reach graph. A lake on the way traps what comes down to it
-    (BQART's trapping term), so the walk stops at a lake."""
+    (BQART's trapping term), so the walk stops at a lake. Each cell counts
+    once, in the reach it belongs to (``own_paths``)."""
     by_id = {int(reach["id"]): reach for reach in reaches}
+    own = own_paths(reaches)
     out = {}
     for start in by_id:
         if start in out:
@@ -239,7 +270,7 @@ def upstream_catchment(reaches, elevation, temperature, ice):
                 stack.append((rid, True))
                 stack.extend((u, False) for u in upstream if u not in out)
                 continue
-            cells = np.asarray(by_id[rid]["path"], dtype=np.int64)
+            cells = own[rid]
             top = float(np.max(elevation[cells]))
             heat = float(np.sum(temperature[cells]))
             cover = float(np.sum(ice[cells]))
@@ -1475,17 +1506,24 @@ class Hydrology:
             getattr(self, "channel_drainage_km2", self.drainage_km2), dtype=float).reshape(-1)
         step_km = np.asarray(self.channel_step_km, dtype=float).reshape(-1)
         braid_concentration = braiding_concentration(cfg.channel_braiding_threshold)
+        owned = own_paths(reaches)
+        land_flat = self.land.reshape(-1)
 
         for reach in reaches:
             path = full_path = np.asarray(reach["path"], dtype=np.int64)
             if reach.get("distributary_of") is not None:
                 # Measured on its own cells, not on the trunk's branch cell.
                 path = path[1:]
-            land_path = path[self.land.reshape(-1)[path]]
+            land_path = path[land_flat[path]]
             sample = land_path if land_path.size else path[:1]
-            mean_q = float(np.nanmax(q_mean[sample]))
-            minimum_q = float(np.nanmin(q_min[sample]))
-            peak_q = float(np.nanmax(q_peak[sample]))
+            # Its flow is read on its own cells: the confluence it ends at
+            # already carries the water of every reach meeting there.
+            own = owned[int(reach["id"])]
+            own = own[land_flat[own]]
+            flow = own if own.size else sample
+            mean_q = float(np.nanmax(q_mean[flow]))
+            minimum_q = float(np.nanmin(q_min[flow]))
+            peak_q = float(np.nanmax(q_peak[flow]))
             slope = float(np.nanmedian(np.maximum(slope_field[sample], 0.0)))
             variability = peak_q / max(mean_q, 1e-6)
             permanence = minimum_q / max(mean_q, 1e-6)
@@ -1512,7 +1550,7 @@ class Hydrology:
             above = catchment[int(reach["id"])]
             mean_km3_yr = mean_q * 365.25 * 86400.0 / 1e9
             load_mt_yr = sediment_load_mt_yr(
-                mean_km3_yr, float(np.nanmax(tree_km2[sample])),
+                mean_km3_yr, float(np.nanmax(tree_km2[flow])),
                 above["relief_m"] / 1000.0, above["temperature_c"],
                 float(cfg.sediment_supply_scale) * (1.0 + 9.0 * above["ice_share"]))
             concentration = load_mt_yr / max(mean_km3_yr, 1e-9)
@@ -1522,7 +1560,7 @@ class Hydrology:
             bankfull = max(peak_q, mean_q, 0.01)
             depth_m = float(np.clip(0.42 * bankfull ** 0.30, 0.18, 45.0))
             bed = channel_bed(gradient, depth_m,
-                              float(np.max(ground_top[sample])) - float(routing[sample[-1]]))
+                              float(np.max(ground_top[flow])) - float(routing[sample[-1]]))
 
             if slope > 0.010 or confinement > 0.78:
                 morphology = "confined"
@@ -1557,9 +1595,9 @@ class Hydrology:
 
             # The reach's own envelope (largest mean, lowest low, highest peak
             # anywhere along it) sizes the channel; where it ends -- a river
-            # mouth, a lake shore, a confluence -- is the downstream cell's own
+            # mouth, a lake shore, above a confluence -- is its last own cell's
             # flow, which a split or a lake upstream can leave smaller.
-            end_q = float(q_mean[sample[-1]])
+            end_q = float(q_mean[flow[-1]])
             reach.update({
                 "end_mean_discharge_m3s": end_q,
                 "mean_discharge_m3s": mean_q,
