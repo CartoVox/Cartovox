@@ -175,6 +175,11 @@ walls.
   cold bites hardest near the poles while the tropics stay warm; and the
   land is drier, with grass and cold steppe taking over from forest around
   the ice.
+- **Deep Time has ice ages.** Each era is an ice age or a greenhouse,
+  decided by whether a continent sits over a pole and by the run's carbon
+  dioxide: in an ice age the polar continents ice over and the seas fall,
+  and the history's frames say so and draw the coast where that era's sea
+  stood. A world kept from an ice-age era starts glacial.
 ## Imported and drawn worlds
 
 - **Use your drawing as a guide.** After you draw a map, a third choice sits
