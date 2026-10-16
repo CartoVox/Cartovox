@@ -11,8 +11,9 @@ A card's climate is the build's own model (:class:`world.climate.Climate`),
 solved small: on a copy of the card's ground averaged down to
 :data:`CARD_CLIMATE_WIDTH` cells around (a 240 x 120 card is solved at
 120 x 60), with the Sketch tier's solver budgets
-(``generation_quality.SKETCH_MINIMUMS``). A full-budget solve at the card's
-own size took 6.6 s a seed; this takes about half a second. The answer is
+(``generation_quality.SKETCH_MINIMUMS``), its rain counted late
+(:data:`CARD_COUNTED_STEPS`). A full-budget solve at the card's own size took
+6.6 s a seed; this takes about half a second. The answer is
 carried back onto the card's grid, temperatures corrected to the card's own
 heights by the model's lapse rate, and then the placed climates are applied
 to it by the same ``apply_zones`` the build calls, at the same seed. What a
@@ -33,6 +34,16 @@ import numpy as np
 
 #: How many cells around the card's climate is solved at.
 CARD_CLIMATE_WIDTH = 120
+
+#: The steps at the end of the card's moisture solve that it counts rain
+#: over: two whole cycles of the storm wander. From dry air the air over a
+#: card's continents settles in some 130-160 steps, more than a card can pay
+#: for, so the solve stops at the Sketch tier's 80 unsettled. Counted over the
+#: model's usual last 36 it counted from step 44, before the moisture had
+#: crossed the interiors: the land got 4% less rain than the settled solve,
+#: its driest tenth 18% less. Counted over the last 12, for the same steps,
+#: 2% and 10% (packet docs/scientific-evidence/card-climate-2026-10-16).
+CARD_COUNTED_STEPS = 12
 
 #: The fields a placed climate steers and its checks read, carried back
 #: onto the card's grid.
@@ -130,7 +141,8 @@ def solve(cfg, grid, elevation: np.ndarray, land: np.ndarray) -> SimpleNamespace
     from .generation_performance import worker_limit
     with worker_limit(1):
         solved = Climate(small_grid, small_cfg, small_elev, small_land,
-                         sea_distance_km=sea_km).run()
+                         sea_distance_km=sea_km,
+                         counted_steps=CARD_COUNTED_STEPS).run()
     out = SimpleNamespace()
     out.illumination_mode = cfg.illumination_mode
     out.substellar_lat_deg = float(cfg.substellar_lat_deg)

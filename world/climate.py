@@ -353,8 +353,12 @@ def ocean_freezing_onset_c(salinity_ppt):
 
 class Climate:
     def __init__(self, grid: Grid, cfg, elevation, land, orbital_state=None,
-                 sea_distance_km=None):
+                 sea_distance_km=None, counted_steps=None):
         self.g = grid
+        # Steps a moisture solve counts rain over; None is
+        # ``moisture_average_steps``. A candidate card's short solve counts
+        # fewer, later (world/card_climate.py).
+        self.counted_steps = counted_steps
         self.cfg = cfg
         self.elev = elevation
         self.land = land
@@ -1521,7 +1525,8 @@ class Climate:
                           else {'pace': pace_transport})
 
         cycle = len(wander) if wander else 1
-        average_steps = moisture_average_steps(iterations)
+        average_steps = (moisture_average_steps(iterations) if self.counted_steps is None
+                         else max(1, min(int(self.counted_steps), iterations)))
         settle_by = iterations - average_steps
         counting_from = None
         settled_at = None
