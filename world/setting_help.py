@@ -154,6 +154,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "orbit": "orbit",
     "climate": "climate",
     "climate_zones": "climate",
+    # The height of the land ice the climate keeps, which its air reads.
+    "ice_sheets": "climate",
     "world_update_job_runners": "climate",
     "tides": "tides",
     "glaciation": "glaciation",
@@ -170,6 +172,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "finite_water_state": "hydrology",
     # A river course's mean flow at its end is its yearly volume over the world's year.
     "hydrology_export": "hydrology",
+    # The soil's seasons in order: the hydrology solves them, and the rivers
+    # run on what the soil passes on.
+    "soil_water": "hydrology",
     # The heightfield datum and its recorded migrations belong to the import.
     "terrain_datum": "terrain_import",
     "terrain_datum_migration": "terrain_import",
