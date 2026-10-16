@@ -36,7 +36,7 @@
         'btn-region-lens', 'btn-saved-child-maps', 'btn-turn-world', 'btn-open-voxels',
         'btn-report-map',
         'btn-director-audit', 'btn-erosion-lab',
-        'btn-nations',
+        'btn-nations', 'btn-political-hierarchy',
         'btn-climate-lab', 'btn-weather-year', 'btn-planet-advisor',
         'btn-open-render', 'btn-add-hotspot',
       ]),
@@ -50,13 +50,16 @@
        Each group is a column of the popover, so no group leaves a ragged
        half-row. What a tool changes is said in the line under its header.
        Peoples is the nations on the ground: every one listed, renamed,
-       recoloured, added and reshaped in one panel (nations.js). World facts
+       recoloured, added and reshaped in one panel (nations.js), and the
+       political hierarchy that divides them into states and counties. Both
+       were once buttons in Map appearance's Borders and places; that menu
+       only changes how the map looks (the owner, 16 October 2026). World facts
        reads the whole map at once, its records and statistics in tables
        (world-facts.js), so it sits with the other readings in Inspect. */
     const TOOL_GROUPS = Object.freeze([
       Object.freeze({ title: 'Inspect', count: 9 }),
       Object.freeze({ title: 'Geography', count: 2 }),
-      Object.freeze({ title: 'Peoples', count: 1 }),
+      Object.freeze({ title: 'Peoples', count: 2 }),
       Object.freeze({ title: 'Simulation', count: 3 }),
       Object.freeze({ title: 'Artwork', count: 2 }),
     ]);

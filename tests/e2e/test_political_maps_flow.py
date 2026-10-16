@@ -3,7 +3,7 @@ import json
 import pytest
 from playwright.sync_api import expect
 
-from test_divisions_flow import open_view_menu
+from test_divisions_flow import open_political_hierarchy, open_view_menu
 from test_provinces_flow import WORLD_ID, open_and_divide, province_page  # noqa: F401
 
 pytestmark = pytest.mark.e2e
@@ -37,8 +37,7 @@ def test_states_and_counties_are_discoverable_distinct_maps(province_page, tmp_p
     show_layer(province_page, "states")
     page.locator('.lore-route.is-provinces').first.wait_for(state='attached')
     expect(page.locator('.lore-route.is-divisions_2')).to_have_count(0)
-    open_view_menu(page)
-    page.locator('[data-political-edit]').click()
+    open_political_hierarchy(page)
     page.locator('#le-hierarchy-preset').select_option('modern')
     page.locator('#le-provinces-keep').click()
     page.locator('#le-provinces-status').filter(has_text='2 levels deep').wait_for()

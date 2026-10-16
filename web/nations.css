@@ -6,6 +6,7 @@
 @layer workspaces {
 
 #app #btn-nations { --icn: var(--icn-flag); }
+#app #btn-political-hierarchy { --icn: var(--icn-hierarchy); }
 
 /* The tint and the brush, over the sheet like the Sculptor's overlays. */
 #map-container .nations-map-overlay {

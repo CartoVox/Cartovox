@@ -606,6 +606,7 @@
     "id:btn-pivot-selection": "button",
     "id:btn-place-finder": "button",
     "id:btn-planet-advisor": "button",
+    "id:btn-political-hierarchy": "button",
     "id:btn-print-stl-cancel": "button",
     "id:btn-print-stl-close": "button",
     "id:btn-print-stl-export": "button",

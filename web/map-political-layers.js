@@ -7,7 +7,10 @@
    sheet's projection and turn. A tester looked for them among the map's own
    choices, to see a realm's borders over the biomes or the relief, so they
    are offered in the View menu too: ticking one there shows the overlay with
-   that layer on, and the Landmarks panel's own boxes follow. */
+   that layer on, and the Landmarks panel's own boxes follow. Editing the
+   nations and their hierarchy are Tools (the owner, 16 October 2026: Map
+   appearance only changes how the map looks); this module still answers
+   the Tools grid's Political hierarchy button. */
 (function attachAtlasPoliticalLayers(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -26,7 +29,7 @@
   }
 
   function create({ document: doc, state, escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])),
-    load = async () => {}, setLayer = () => {}, openHierarchy = null, openNations = null,
+    load = async () => {}, setLayer = () => {}, openHierarchy = null,
     enabled = () => state.loreOverlayEnabled, categories = () => state.loreOverlayCategories }) {
     let host = null;
     // Folded by default: the boxes are a choice made now and then, not
@@ -49,8 +52,6 @@
             <span>${escapeHtml(row.label)}</span>
           </label>`).join('')}</div>`
           : `<p class="side-note">${state.activeWorldId ? 'Reading the world’s borders…' : 'Open a world to lay its borders and settlements over the map.'}</p>`}
-        ${openNations && state.activeWorldId ? '<button type="button" class="btn btn-ghost btn-sm" data-political-nations data-i18n="Edit nations">Edit nations</button>' : ''}
-        ${openHierarchy && state.activeWorldId ? '<button type="button" class="btn btn-ghost btn-sm" data-political-edit>Political hierarchy…</button>' : ''}
         </details>`;
     }
 
@@ -84,10 +85,7 @@
         setLayer(input.dataset.politicalLayer, input.checked);
         render();
       });
-      host.addEventListener('click', event => {
-        if (event.target.closest?.('[data-political-edit]')) openHierarchy?.();
-        if (event.target.closest?.('[data-political-nations]')) openNations?.();
-      });
+      doc.getElementById('btn-political-hierarchy')?.addEventListener('click', () => openHierarchy?.());
       // The View menu is built by the dock after this runs; its opening is
       // when the choices are read again.
       doc.addEventListener('toggle', event => {

@@ -90,7 +90,6 @@
           categories: () => services.worldExplorationDomain.overlayCategories(),
           setLayer: (id, on) => services.worldExplorationDomain.setCategory(id, on),
           openHierarchy: () => actions.openPoliticalDivisions(),
-          openNations: () => actions.openNationsPanel(),
         });
       }
 

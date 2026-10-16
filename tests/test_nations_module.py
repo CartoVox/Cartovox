@@ -157,16 +157,16 @@ def test_the_panel_is_placed_in_the_world_surface_and_reached_from_every_door():
     focus = re.search(r'id="btn-focus-map"[^>]*aria-controls="([^"]+)"', index, re.S)
     assert focus and "nations-panel" in focus.group(1).split()
     shell = (WEB / "world-workspace.js").read_text(encoding="utf-8")
-    assert "'btn-nations'" in shell and "title: 'Peoples', count: 1" in shell
+    assert "'btn-nations', 'btn-political-hierarchy'" in shell and "title: 'Peoples', count: 2" in shell
     assert "'nations-panel': 'tools'" in shell
     manager = (WEB / "world-panel-manager.js").read_text(encoding="utf-8")
     assert "'nations-panel': 'btn-nations'" in manager
     assert "'btn-nations': 'nations-panel'" in (WEB / "dashboard-shell.js").read_text(encoding="utf-8")
     assert "['btn-nations', 'Nations: rename, recolour, add or reshape'" in (
         WEB / "atlas-command.js").read_text(encoding="utf-8")
-    # Borders and places, Realms & settlements (dashboard, Sculptor, Lore
-    # editor) each open it.
-    assert "data-political-nations" in (WEB / "map-political-layers.js").read_text(encoding="utf-8")
+    # The Tools grid and Realms & settlements (dashboard, Sculptor, Lore
+    # editor) each open it; Map appearance only changes how the map looks.
+    assert "data-political-nations" not in (WEB / "map-political-layers.js").read_text(encoding="utf-8")
     realms = (WEB / "realms-control.js").read_text(encoding="utf-8")
     assert realms.count("${nationsButton()}") == 3 and "context.openNations?.()" in realms
     world = (WEB / "app-world.js").read_text(encoding="utf-8")

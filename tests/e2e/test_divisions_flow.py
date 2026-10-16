@@ -47,6 +47,15 @@ def open_view_menu(page):
     page.locator("#map-political-layers .map-political-list").wait_for(state="visible")
 
 
+def open_political_hierarchy(page):
+    """Political hierarchy edits the world, so it is a Tools button, not a
+    choice in Map appearance (the owner, 16 October 2026)."""
+    if page.locator("#map-view-menu").get_attribute("open") is not None:
+        page.locator("#map-view-menu > summary").click()
+    page.locator("#map-tools-menu > summary").click()
+    page.locator("#map-tools-menu > .map-dock-popover > #btn-political-hierarchy").click()
+
+
 def test_counties_nest_in_their_duchies_and_open_as_child_maps(province_page, tmp_path):
     page = province_page.page
     open_and_divide(province_page)
@@ -122,7 +131,9 @@ def test_political_hierarchy_is_reachable_from_the_territory_map(province_page, 
     page.locator('.lore-marker[data-lore-feature="t1"]').wait_for(state="visible")
     expect(page.locator("#lore-overlay-panel")).not_to_be_visible()
     open_view_menu(page)
-    page.locator('[data-political-edit]').click()
+    # Borders and places only changes how the map looks.
+    expect(page.locator("#map-political-layers button")).to_have_count(0)
+    open_political_hierarchy(page)
     expect(page.locator('#le-provinces')).to_be_visible()
     expect(page.locator('#le-provinces-realm')).to_have_value('realm_0')
     page.locator('#le-hierarchy-preset').select_option('modern')

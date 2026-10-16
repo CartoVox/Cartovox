@@ -109,7 +109,7 @@
       }
 
       /* Open the Nations panel on the World map, from wherever it is asked
-         for: the dashboard row, Borders and places, the Sculptor, the Lore
+         for: the dashboard row, the Tools grid, the Sculptor, the Lore
          editor or the command palette. */
       async function openNationsPanel() {
         if (!state.activeWorldId) {

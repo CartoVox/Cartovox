@@ -76,6 +76,8 @@
     ['btn-planet-advisor', 'Planet Advisor', 'a'],
     ['btn-nations', 'Nations: rename, recolour, add or reshape', null,
       'realms kingdoms countries states empires borders territory paint colour color add a nation merge'],
+    ['btn-political-hierarchy', 'Political hierarchy: states, counties and their names', null,
+      'provinces divisions counties baronies duchies hierarchy titles subdivide divide realm'],
     ['btn-world-facts', 'World facts: records and statistics', null,
       'statistics stats records tallest highest prominent peaks mountains longest rivers discharge flow basins '
       + 'watersheds lakes deepest biomes climate koppen hottest coldest wettest driest windiest population '
