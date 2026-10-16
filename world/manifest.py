@@ -185,12 +185,12 @@ def atomic_savez_compressed(path: str, **arrays: Any) -> None:
         raise
 
 
-#: Levels of containers :func:`write_json` lays out itself; everything
+#: Levels of containers :func:`dump_json` lays out itself; everything
 #: deeper is one call of the compiled encoder.
 _JSON_PIECE_DEPTH = 2
 
 
-def _json_pieces(value: Any, encode, indent: Optional[str], level: int, depth: int):
+def _json_pieces(value: Any, encoder: json.JSONEncoder, indent: Optional[str], level: int, depth: int):
     """The text ``json.dump`` writes for ``value``, a piece at a time.
 
     The two outer levels of dicts and lists of containers are laid out here,
@@ -205,18 +205,30 @@ def _json_pieces(value: Any, encode, indent: Optional[str], level: int, depth: i
         is_dict = type(value) is dict
         inner = "\n" + indent * (level + 1) if indent is not None else ""
         yield "{" if is_dict else "["
-        for index, item in enumerate(value.items() if is_dict else value):
-            separator = inner if not index else "," + inner
+        items = (sorted(value.items()) if encoder.sort_keys else value.items()) if is_dict else value
+        for index, item in enumerate(items):
+            separator = inner if not index else encoder.item_separator + inner
             if is_dict:
-                yield separator + encode(item[0]) + (": " if indent is not None else ":")
+                yield separator + encoder.encode(item[0]) + encoder.key_separator
                 item = item[1]
             else:
                 yield separator
-            yield from _json_pieces(item, encode, indent, level + 1, depth - 1)
+            yield from _json_pieces(item, encoder, indent, level + 1, depth - 1)
         yield ("\n" + indent * level if indent is not None else "") + ("}" if is_dict else "]")
         return
-    text = encode(value)
+    text = encoder.encode(value)
     yield text.replace("\n", "\n" + indent * level) if indent is not None and level else text
+
+
+def dump_json(handle, data: Any, **options: Any) -> None:
+    """``json.dump(data, handle, **options)``, byte for byte, through the
+    compiled encoder a piece at a time (see ``_json_pieces``)."""
+    encoder = json.JSONEncoder(**options)
+    indent = encoder.indent
+    if indent is not None and not isinstance(indent, str):
+        indent = " " * indent
+    for piece in _json_pieces(data, encoder, indent, 0, _JSON_PIECE_DEPTH):
+        handle.write(piece)
 
 
 def write_json(handle, data: Any, *, compact: bool = False) -> None:
@@ -227,18 +239,15 @@ def write_json(handle, data: Any, *, compact: bool = False) -> None:
     null; most documents hold none, so it runs only when the encoder, which
     refuses them, says one is there.
     """
-    indent = None if compact else "  "
-    encoder = json.JSONEncoder(separators=(",", ":") if compact else (",", ": "),
-                               indent=indent, ensure_ascii=False, default=str, allow_nan=False)
+    options = dict(separators=(",", ":"), ensure_ascii=False, default=str, allow_nan=False) if compact \
+        else dict(indent=2, ensure_ascii=False, default=str, allow_nan=False)
     start = handle.tell()
     try:
-        for piece in _json_pieces(data, encoder.encode, indent, 0, _JSON_PIECE_DEPTH):
-            handle.write(piece)
+        dump_json(handle, data, **options)
     except ValueError:
         handle.seek(start)
         handle.truncate()
-        for piece in _json_pieces(json_safe(data), encoder.encode, indent, 0, _JSON_PIECE_DEPTH):
-            handle.write(piece)
+        dump_json(handle, json_safe(data), **options)
 
 
 def atomic_write_json(path: str, data: Any, *, compact: bool = False) -> None:

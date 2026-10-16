@@ -6,7 +6,7 @@ import random
 import numpy as np
 import pytest
 
-from world.manifest import atomic_write_json, json_safe, write_json
+from world.manifest import atomic_write_json, dump_json, json_safe, write_json
 
 
 def _dumped(data, compact):
@@ -49,3 +49,18 @@ def test_a_non_finite_number_is_written_as_null(tmp_path):
     path = tmp_path / "doc.json"
     atomic_write_json(str(path), {"rows": [{"a": float("nan"), "b": [1.5, float("inf")]}]})
     assert json.loads(path.read_text()) == {"rows": [{"a": None, "b": [1.5, None]}]}
+
+
+@pytest.mark.parametrize("options", [dict(), dict(separators=(",", ":")), dict(indent=4, sort_keys=True),
+                                     dict(indent="\t", ensure_ascii=False), dict(indent=2, default=str)])
+def test_dump_json_writes_what_json_dump_writes(options):
+    rng = random.Random(11)
+    for _ in range(300):
+        data = json_safe(_document(rng, rng.randint(0, 5)))
+        expected, written = io.StringIO(), io.StringIO()
+        try:
+            json.dump(data, expected, **options)
+        except TypeError:
+            continue
+        dump_json(written, data, **options)
+        assert written.getvalue() == expected.getvalue()
