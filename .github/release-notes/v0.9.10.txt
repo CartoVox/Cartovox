@@ -20,8 +20,8 @@ walls.
   standard palette.
 - **A Nations panel** lists every nation to rename, recolour, add, paint,
   remove or merge, and a nation is the same colour on every map.
-- **Save this view** saves exactly the map on screen, exports carry no grid
-  you did not turn on, and a Rivers button hides the rivers.
+- **Exports carry no grid you did not turn on,** a Rivers button hides the
+  rivers, and a downloaded map's key takes far less of the sheet.
 - **Each continent speaks its own languages,** and an ocean can keep an old
   world and a new world out of contact.
 - **Tilt a planet past 90°, as Uranus is,** and find each world's folder by
@@ -459,13 +459,6 @@ walls.
 - **Fixed: a stray arrow sat behind the map library's Download icon.**
   The fold arrow every collapsible section draws was drawn under that
   button's own icon; buttons that carry an icon no longer get one.
-- **Save exactly the map you are looking at.** Save this view is the first
-  item in the Export menu and also sits in Map appearance. Its label says
-  what it will save, such as "Biomes · Stretched · 10° grid", and the file
-  keeps the map, projection, turn, look, rivers and filters on screen, the
-  Grid only when it is on, and the borders and places that are showing. It
-  is drawn at least twice the simulation grid and named after your world.
-  Measuring lines and edits in progress are left out.
 - **Fixed: picture exports carried a grid you never turned on.** The
   whole-map exports had a faint 30° grid that the map on screen did not
   show. No map drawing includes it now, so the Grid over the map is the only
@@ -568,6 +561,14 @@ walls.
 - **Fixed: a world's flood-basalt provinces are recorded where they appear
   on the map.** Their saved longitude used to miss by however far the map
   had been turned to keep land off its edge.
+- **A downloaded map's key takes about an eighth of the sheet** instead of
+  over a quarter: its type scales with the sheet, classes run in columns,
+  a colour scale fits on one row, and square or tall sheets get a side panel.
+- **Map aids are a grid of nine icons** in Map appearance, with each aid's
+  name shown when you point at it or reach it with the keyboard.
+- **Editing lives in Tools.** Political hierarchy moved from Map appearance
+  to Tools › Peoples beside Nations, so Map appearance only changes how the
+  map looks. The Export menu fits without scrolling on a laptop.
 ## Writing, lore and history
 
 - **Collect books in one omnibus.** Choose Omnibus in the book export menu,
