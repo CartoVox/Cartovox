@@ -10,7 +10,13 @@ can carry it:
   downstream through open lakes to the sea, a lake with no outlet or a closed
   hollow (``drainage_basin_id``, world/catchments.py), plus every lake or
   hollow whose depression the edit touches, plus the basins under the
-  climate's footprint, whose rain changes.
+  climate's footprint, whose rain changes. A river the edit turns into
+  another channel (a capture) can leave those basins; where it runs is
+  known only once the edited ground is routed, so the local rebuild widens
+  the footprint then by the old and new courses of every channel that turned,
+  with the lakes and river reaches along them (:func:`captured_courses`,
+  :meth:`Influence.widen`), and rebuilds the whole world if that takes it
+  past the threshold below.
 * **Climate** is bounded: the temperature of the changed cells (the lapse
   rate, spread two cells by the seasons' smoothing), and orographic rain and
   its shadow along each season's wind, out to :data:`CLIMATE_DECAY_KM`, fanned
@@ -151,6 +157,77 @@ def _area(grid, mask: np.ndarray, land: np.ndarray) -> Dict[str, Any]:
             "share_of_land": round(float(grid.cell_area_km2[mask & land].sum()) / land_area, 5)}
 
 
+def _downstream(receiver: np.ndarray, start: np.ndarray) -> np.ndarray:
+    """``start`` and every cell its channels run on to along ``receiver``."""
+    receiver = np.asarray(receiver, dtype=np.int64).reshape(-1)
+    reached = np.asarray(start, dtype=bool).reshape(-1).copy()
+    frontier = np.nonzero(reached)[0]
+    while frontier.size:
+        onward = receiver[frontier]
+        onward = onward[(onward >= 0) & (onward < reached.size)]
+        onward = np.unique(onward[~reached[onward]])
+        reached[onward] = True
+        frontier = onward
+    return reached.reshape(np.shape(start))
+
+
+def captured_courses(saved_receiver: np.ndarray, receiver: np.ndarray,
+                     lake_ids: Iterable[np.ndarray] = (),
+                     reaches: Iterable[Iterable[Mapping[str, Any]]] = ()) -> np.ndarray:
+    """Every course a channel the edit turned another way runs along.
+
+    A cell whose channel now runs on to another cell than the saved world's
+    (``channel_receiver``) can carry its river into a neighbouring basin the
+    footprint never held: a capture. Its new course down to the sea or a
+    closed lake is where the river now runs, its old course where it no
+    longer does. Each lake either crosses (``lake_ids``, saved and rebuilt)
+    is taken whole, and so is each river reach on them (``reaches``, saved and
+    rebuilt ``river_reaches``): a channel is sized by the largest flow along
+    its reach, down to the confluence it ends at, so a tributary meeting the
+    captured river is widened along its whole length. Known only once the
+    rebuild has routed the edited ground.
+    """
+    saved_receiver = np.asarray(saved_receiver, dtype=np.int64)
+    receiver = np.asarray(receiver, dtype=np.int64).reshape(saved_receiver.shape)
+    turned = saved_receiver != receiver
+    courses = _downstream(saved_receiver, turned) | _downstream(receiver, turned)
+    if not courses.any():
+        return courses
+    for ids in lake_ids:
+        ids = np.asarray(ids, dtype=np.int64).reshape(courses.shape)
+        crossed = np.unique(ids[courses])
+        crossed = crossed[crossed > 0]
+        if len(crossed):
+            courses |= np.isin(ids, crossed)
+    flat = courses.reshape(-1)
+    along = np.zeros(flat.shape, dtype=bool)
+    for rows in reaches:
+        for reach in rows or ():
+            path = np.asarray(reach.get("path", ()), dtype=np.int64).reshape(-1)
+            path = path[(path >= 0) & (path < flat.size)]
+            if path.size and flat[path].any():
+                along[path] = True
+    return courses | along.reshape(courses.shape)
+
+
+def _towns(world_dir: str, ground: np.ndarray) -> List[Dict[str, Any]]:
+    """The settlements standing in ``ground`` or within the settlement margin."""
+    from .manifest import read_json
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    reach = _dilate(ground, SETTLEMENT_MARGIN_CELLS)
+    towns = []
+    for key in ("cradles", "secondary_centres", "towns"):
+        for town in summary.get(key) or []:
+            try:
+                row, col = int(town["row"]), int(town["col"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if 0 <= row < reach.shape[0] and 0 <= col < reach.shape[1] and reach[row, col]:
+                towns.append({"kind": key, "row": row, "col": col,
+                              "lat": town.get("lat"), "lon": town.get("lon")})
+    return towns
+
+
 class Influence:
     """The analysis: masks for the rebuild, and a report for the author."""
 
@@ -163,6 +240,32 @@ class Influence:
     @property
     def local(self) -> bool:
         return self.report.get("decision") == "local"
+
+    def widen(self, world_dir: str, grid, land: np.ndarray, cells: np.ndarray) -> np.ndarray:
+        """Take ``cells`` (a captured river's courses, :func:`captured_courses`)
+        into the water and ground footprints, so the peoples, the roads and the
+        ground's held readings beside them are read again; returns the cells
+        added. The report's shares and towns follow."""
+        cells = np.asarray(cells, dtype=bool)
+        added = cells & ~self.masks["ground"]
+        if not added.any():
+            return added
+        land = np.asarray(land, dtype=bool)
+        self.masks["water"] = self.masks["water"] | cells
+        self.masks["ground"] = ground = self.masks["ground"] | cells
+        components = self.report["components"]
+        components["water"].update(_area(grid, self.masks["water"], land))
+        components["water"]["reasons"].append(
+            "a river the edit turns into another channel, along its old and new course "
+            "and the lakes and river reaches on them")
+        components["water"]["captured"] = _area(grid, added, land)
+        components["ground"].update(_area(grid, ground, land))
+        towns = _towns(world_dir, ground)
+        components["settlements"].update({"towns": len(towns), "places": towns[:64]})
+        self.report["share_of_land"] = components["ground"]["share_of_land"]
+        self.report["share_of_world"] = round(
+            float(grid.cell_area_km2[ground].sum() / grid.total_area_km2), 5)
+        return added
 
 
 def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, Any], *,
@@ -339,16 +442,7 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
     water |= _dilate(water, 1) & ~land
     receiver = fields.get("channel_receiver")
     if receiver is not None:
-        receiver = np.asarray(receiver, dtype=np.int64).reshape(-1)
-        reached = water.reshape(-1).copy()
-        frontier = np.nonzero(reached)[0]
-        while frontier.size:
-            onward = receiver[frontier]
-            onward = onward[(onward >= 0) & (onward < reached.size)]
-            onward = np.unique(onward[~reached[onward]])
-            reached[onward] = True
-            frontier = onward
-        water = reached.reshape(shape)
+        water = _downstream(receiver, water)
     for name in ("lake_id", "depression_id"):
         ids = fields.get(name)
         if ids is None:
@@ -367,18 +461,7 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
     reasons["ground"].append("the union of the climate and water footprints")
 
     # Settlements standing in it, or near enough to score differently.
-    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
-    reach = _dilate(ground, SETTLEMENT_MARGIN_CELLS)
-    towns = []
-    for key in ("cradles", "secondary_centres", "towns"):
-        for town in summary.get(key) or []:
-            try:
-                row, col = int(town["row"]), int(town["col"])
-            except (KeyError, TypeError, ValueError):
-                continue
-            if 0 <= row < shape[0] and 0 <= col < shape[1] and reach[row, col]:
-                towns.append({"kind": key, "row": row, "col": col,
-                              "lat": town.get("lat"), "lon": town.get("lon")})
+    towns = _towns(world_dir, ground)
     history = os.path.isfile(os.path.join(world_dir, "history_run.json"))
 
     share = _area(grid, ground, land)["share_of_land"]

@@ -15,7 +15,11 @@ a small part of the land, :func:`rebuild_ground` starts from the saved ground
    step of every full rebuild routes it. Outside the basins the edit reaches
    the routing, rivers, lakes and basins come out as they were; the routing is
    cheap next to the climate, and rivers, lakes and their names are graphs that
-   cannot be cut at a window's edge.
+   cannot be cut at a window's edge. A river the edit turns into another
+   channel can run out of those basins: the footprint takes in the old and
+   new course of every channel that turned, with the lakes and river reaches
+   along them (:func:`world.edit_influence.captured_courses`), and the
+   rebuild runs in full if that carries it past the local threshold.
 4. **Ground.** Ridges, biomes, soils, resources, dunes, wild life, crops,
    natural regions and aquifers are read off again over the whole world by the
    same code as a full rebuild (``override._finish_ground``); they are cheap,
@@ -39,7 +43,7 @@ import copy
 import os
 import time
 from types import SimpleNamespace
-from typing import Any, Dict, Mapping, Optional
+from typing import Any, Dict, Mapping, Optional, Tuple
 
 import numpy as np
 
@@ -110,6 +114,18 @@ def held_ground(world_dir: str, published: Mapping[str, Any],
     return held
 
 
+def _saved_routing(world_dir: str, shape) -> Tuple[np.ndarray, np.ndarray]:
+    """The saved world's channels (``channel_receiver``) and lakes."""
+    try:
+        with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+            receiver, lakes = np.asarray(data["channel_receiver"]), np.asarray(data["lake_id"])
+    except (OSError, KeyError, ValueError) as exc:
+        raise LocalUnavailable(f"the saved channels cannot be read back ({exc})") from exc
+    if receiver.shape != tuple(shape) or lakes.shape != tuple(shape):
+        raise LocalUnavailable("the saved channels are on a different grid")
+    return receiver, lakes
+
+
 def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> SimpleNamespace:
     """The ground of the edited world, solved again where the edit reaches."""
     from .drainage_terrain import repair, MODEL_VERSION as DRAINAGE_REPAIR_VERSION
@@ -121,6 +137,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     from .override import _finish_ground
     from .region_briefs import delta_requests, sealed_mask, terrain_operations
     from .climate_coupling import report as coupling_report
+    from .edit_influence import LOCAL_LAND_SHARE, captured_courses
     from .stage_checkpoint import round_ground
 
     cfg, grid, step = ctx.cfg, ctx.grid, ctx.step
@@ -201,6 +218,20 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         "ecology": [],
     }
     terrain_repair.update(reach_elevation_report(elev, hyd.river_reaches))
+    # A river the edit turned into another channel runs where the footprint
+    # did not reach: its old and new courses join it, so the ground's held
+    # readings and the peoples beside them are read again.
+    saved_receiver, saved_lakes = _saved_routing(ctx.out_dir, land.shape)
+    widened = influence.widen(ctx.out_dir, grid, land, captured_courses(
+        saved_receiver, hyd.channel_downstream, (saved_lakes, hyd.lake_id),
+        (getattr(hyd_saved, "river_reaches", None), hyd.river_reaches)))
+    if widened.any():
+        share = influence.report["share_of_land"]
+        step(f"  a river the edit turns runs through {int(widened.sum())} more cells; the "
+             f"area solved again is now {share:.1%} of the land")
+        if share >= LOCAL_LAND_SHARE:
+            raise LocalUnavailable(
+                f"a river the edit turns takes its reach to {share:.0%} of the land")
     published = saved.published or {}
     coupling = coupling_report(
         grid, (published.get("climate_coupling") or {}).get("terrain_change") or {},

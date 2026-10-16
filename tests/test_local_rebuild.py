@@ -44,6 +44,46 @@ def _ridge_site(world: Path):
     return 90.0 - (row + 0.5) * 180.0 / h, -180.0 + (col + 0.5) * 360.0 / w
 
 
+def _rebuild(built: Path, target: Path, edits, local, *, courses=None, log=None):
+    """``built`` copied to ``target`` and rebuilt with ``edits``: (world, log,
+    the captured courses the local rebuild widened its footprint by).
+
+    ``courses`` replaces the captured courses the rebuild finds, given the
+    ones it found."""
+    from world import edit_influence
+    from world.override import resimulate_with_overrides
+    shutil.copytree(built, target)
+    log = [] if log is None else log
+    recorded = []
+    widen, find = edit_influence.Influence.widen, edit_influence.captured_courses
+
+    def record(self, world_dir, grid, land, cells):
+        recorded.append(np.asarray(cells, dtype=bool).copy())
+        return widen(self, world_dir, grid, land, cells)
+
+    seed = int(json.loads((target / "world_config.json").read_text())["seed"])
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(edit_influence.Influence, "widen", record)
+        if courses is not None:
+            patch.setattr(edit_influence, "captured_courses",
+                          lambda *args, **kwargs: courses(find(*args, **kwargs)))
+        resimulate_with_overrides("probe", seed, "balanced", edits, output_dir=str(target),
+                                  register=False, name_continuity=True,
+                                  log_callback=log.append, local=local)
+    return target, "\n".join(log), (recorded[0] if recorded else None)
+
+
+def _footprint(built: Path, edits, captured):
+    from world.edit_influence import analyse
+    from world.sphere import Grid
+    influence = analyse(str(built), {}, edits, check_saved_ground=False)
+    if captured is not None:
+        land = _fields(built, "land")["land"].astype(bool)
+        radius = float(json.loads((built / "world_config.json").read_text()).get("radius_km", 6371.0))
+        influence.widen(str(built), Grid(land.shape[1], land.shape[0], radius), land, captured)
+    return influence
+
+
 @pytest.fixture(scope="module")
 def worlds(tmp_path_factory):
     root = tmp_path_factory.mktemp("local-rebuild")
@@ -51,7 +91,6 @@ def worlds(tmp_path_factory):
     os.environ["CARTOVOX_DATA_DIR"] = str(root / "data")
     try:
         from generate import build_world
-        from world.override import resimulate_with_overrides
         built = root / "built"
         build_world(dataclasses.replace(
             CONFIG, seed=7, width=192, height=96, out_dir=str(built), moisture_iterations=40,
@@ -63,22 +102,14 @@ def worlds(tmp_path_factory):
             "mode": "delta", "delta_m": 1200.0, "strength": 1.0, "aspect": 2.0,
             "bearing_deg": 0.0}]}
 
-        def rebuild(name, local):
-            target = root / name
-            shutil.copytree(built, target)
-            log = []
-            seed = int(json.loads((target / "world_config.json").read_text())["seed"])
-            resimulate_with_overrides("probe", seed, "balanced", edits, output_dir=str(target),
-                                      register=False, name_continuity=True,
-                                      log_callback=log.append, local=local)
-            return target, "\n".join(log)
-
-        local, local_log = rebuild("local", True)
-        full, full_log = rebuild("full", False)
-        from world.edit_influence import analyse
-        influence = analyse(str(built), {}, edits, check_saved_ground=False)
+        local, local_log, captured = _rebuild(built, root / "local", edits, True)
+        full, full_log, _captured = _rebuild(built, root / "full", edits, False)
+        # The footprint the local rebuild used: the analysis's, widened by
+        # any river the edit turned into another channel.
+        influence = _footprint(built, edits, captured)
         yield SimpleNamespace(root=root, built=built, local=local, local_log=local_log,
-                              full=full, full_log=full_log, edits=edits, influence=influence)
+                              full=full, full_log=full_log, edits=edits, influence=influence,
+                              captured=captured)
     finally:
         if previous is None:
             os.environ.pop("CARTOVOX_DATA_DIR", None)
@@ -472,3 +503,65 @@ def test_a_crop_cradle_lost_near_the_edit_is_replaced_in_its_own_number():
     # the standing centres, takes the number.
     score[42, 62] = 0.0
     assert _held_centres(grid, score, land, held) == [(10, 10), (45, 100), (70, 150)]
+
+
+def test_a_captured_river_widens_the_area_its_towns_and_ground_are_read_again(worlds):
+    """A river the edit turns into another channel runs where the analysis did
+    not reach (local-rebuilds-4: 2024 ridge B carried a 20,600 m3/s river over 500 km
+    outside it). Its course joins the footprint once the ground is routed, and
+    the peoples and the ground's held readings beside it are read again.
+    Made here by adding a course through a far town to whatever the rebuild
+    found."""
+    from world.edit_influence import SETTLEMENT_MARGIN_CELLS, _dilate
+    land = _fields(worlds.built, "land")["land"].astype(bool)
+    region = _region(worlds)
+    places = _places(worlds.built)
+    far = next(key for key, (row, col) in places.items()
+               if not _dilate(region, 3)[row, col])
+    row, col = places[far]
+    course = np.zeros(land.shape, dtype=bool)
+    course[row, [(col + step) % land.shape[1] for step in range(-2, 3)]] = True
+    course &= land
+    world, log, captured = _rebuild(worlds.built, worlds.root / "captured", worlds.edits, True,
+                                    courses=lambda found: found | course)
+    assert "not possible" not in log
+    assert re.search(r"a river the edit turns runs through \d+ more cells", log)
+    footprint = _footprint(worlds.built, worlds.edits, captured)
+    assert footprint.masks["ground"][course].all()
+    reach = _dilate(footprint.masks["ground"], SETTLEMENT_MARGIN_CELLS)
+    solve = json.loads((world / "world_summary.json").read_text())["local_rebuild"]["solves"][-1]
+    # The rebuild records the widened area, and places again the towns beside
+    # the course: the far town is no longer one of those it holds.
+    analysed = _footprint(worlds.built, worlds.edits, None).masks["ground"]
+    assert solve["components"]["water"]["captured"]["cells"] == int((captured & ~analysed).sum())
+    assert solve["share_of_land"] == footprint.report["share_of_land"]
+    peoples = solve["peoples"]
+    assert peoples["region_cells"] == int(reach.sum())
+    outside = {key for key, cell in places.items() if not reach[cell]}
+    assert far not in outside
+    assert peoples["settlements_kept"] == len(outside)
+    # Outside the widened area the world is still the saved world.
+    names = ("elevation", "discharge_mean_m3s", "channel_receiver", "biome_id")
+    saved, local = _fields(worlds.built, *names), _fields(world, *names)
+    for name in names:
+        assert np.array_equal(saved[name][~footprint.masks["ground"]],
+                              local[name][~footprint.masks["ground"]]), name
+
+
+def test_a_capture_past_the_local_share_rebuilds_the_whole_world(worlds, tmp_path, monkeypatch):
+    from world import override
+
+    class Full(Exception):
+        pass
+
+    def whole_world(ctx):
+        raise Full()
+
+    monkeypatch.setattr(override, "_simulate_world", whole_world)
+    log = []
+    with pytest.raises(Full):
+        _rebuild(worlds.built, tmp_path / "wide", worlds.edits, True, log=log,
+                 courses=lambda found: np.ones_like(found))
+    said = "\n".join(log)
+    assert re.search(r"a local rebuild was not possible \(a river the edit turns takes its "
+                     r"reach to \d+% of the land\); simulating the whole world", said), said

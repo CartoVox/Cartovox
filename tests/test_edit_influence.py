@@ -183,3 +183,60 @@ def test_a_river_line_cuts_its_valley_so_only_a_full_rebuild_carries_it(world):
     (world / "world_config.json").write_text(json.dumps(dict(config, erosion_passes=0)))
     still = _influence(world, {"feature_removals": [line]})
     assert "valley" not in {row["code"] for row in still.report.get("blockers", [])}
+
+
+def test_a_captured_river_brings_in_its_old_and_new_course_and_the_lakes_on_them():
+    from world.edit_influence import captured_courses
+    shape = (6, 8)
+    index = np.arange(48).reshape(shape)
+    # Two rivers run east to the sea, in rows 1 and 4; a lake lies on row 4.
+    saved = np.full(shape, -1, dtype=np.int64)
+    for row in (1, 4):
+        saved[row, :-1] = index[row, 1:]
+    lakes = np.zeros(shape, dtype=np.int64)
+    lakes[4, 5:7] = lakes[5, 6] = 3
+    # The edit turns the first river south at column 2, into the second.
+    rebuilt = saved.copy()
+    rebuilt[1, 2], rebuilt[2, 2], rebuilt[3, 2] = index[2, 2], index[3, 2], index[4, 2]
+    courses = captured_courses(saved, rebuilt, (lakes, lakes))
+    expected = np.zeros(shape, dtype=bool)
+    expected[1, 2:] = True                   # the old course, down to the sea
+    expected[2:4, 2] = True                  # the new channel
+    expected[4, 2:] = True                   # and on down the river it joined
+    expected[5, 6] = True                    # the whole lake on it
+    assert np.array_equal(courses, expected)
+    # Upstream of the turn, and the second river above the join, are not reached.
+    assert not courses[1, :2].any() and not courses[4, :2].any()
+    # A tributary sized down to its confluence on the captured river is taken
+    # whole; a reach elsewhere is not.
+    tributary = {"path": np.array([index[5, 0], index[5, 1], index[4, 2]])}
+    elsewhere = {"path": np.array([index[0, 0], index[0, 1]])}
+    with_reaches = captured_courses(saved, rebuilt, (lakes, lakes), ([elsewhere], [tributary]))
+    assert np.array_equal(with_reaches & ~expected, np.isin(index, tributary["path"]) & ~expected)
+    assert with_reaches[5, 0] and with_reaches[5, 1] and not with_reaches[0, :2].any()
+    # Nothing turned, nothing captured.
+    assert not captured_courses(saved, saved, (lakes, lakes), ([tributary],)).any()
+
+
+def test_a_captured_course_widens_the_footprint_and_its_towns(world):
+    result = _influence(world, _hill(27, 45, radius=80.0))
+    land, _basin = _basins(world)
+    grid = Grid(W, H, RADIUS)
+    before = {key: mask.copy() for key, mask in result.masks.items()}
+    share = result.report["share_of_land"]
+    # Nothing new: nothing changes.
+    assert not result.widen(str(world), grid, land, before["ground"]).any()
+    assert result.report["share_of_land"] == share
+    course = np.zeros((H, W), dtype=bool)
+    course[27, 95:110] = True                # a river turned into the far basin
+    added = result.widen(str(world), grid, land, course)
+    assert np.array_equal(added, course & ~before["ground"]) and added.any()
+    for key in ("water", "ground"):
+        assert np.array_equal(result.masks[key], before[key] | course), key
+    assert np.array_equal(result.masks["climate"], before["climate"])
+    report = result.report
+    assert report["share_of_land"] > share
+    assert report["share_of_land"] == report["components"]["ground"]["share_of_land"]
+    assert report["components"]["water"]["captured"]["cells"] == int(added.sum())
+    towns = report["components"]["settlements"]["places"]
+    assert [(town["row"], town["col"]) for town in towns] == [(27, 50), (27, 100)]
