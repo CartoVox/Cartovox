@@ -799,6 +799,14 @@ walls.
   realm first, and the cell inspector and dossiers say which realm a place
   belongs to. On Deep Time worlds a realm's isolation comes from its
   continents' history.
+- **Deserts have sand seas with real dunes.** Where the wind can pile sand
+  from dry river beds, salt flats, dry coasts and sandstone, a sand sea
+  forms, its dunes shaped by how steady the winds are: crescent, transverse,
+  linear, star or (half-grown with plants) parabolic, their crests set by
+  the seasonal winds. A new "Sand seas & dunes" map shows them, the cell
+  inspector names them ("a field of linear dunes running NNE–SSW"), painted
+  maps line their dunes up along the crests, and a large one may give its
+  desert region a name such as "The Aelion Erg".
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½

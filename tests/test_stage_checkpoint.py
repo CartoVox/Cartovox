@@ -154,8 +154,11 @@ def _strip(value):
 
 
 def _files(root: Path):
+    # Revision objects are the content store of each build's own bookkeeping
+    # (world/revision_objects): two builds name them by their own records.
     return {path.relative_to(root).as_posix() for path in root.rglob("*")
-            if path.is_file() and path.relative_to(root).parts[0] not in {"snapshots", ".stage-cache"}}
+            if path.is_file() and path.relative_to(root).parts[0] not in {"snapshots", ".stage-cache"}
+            and path.relative_to(root).parts[:2] != ("revisions", "objects")}
 
 
 def _differences(a: Path, b: Path):
