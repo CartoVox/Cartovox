@@ -74,7 +74,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 37
+GENERATOR_EPOCH = 38
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -193,6 +193,9 @@ GENERATOR_CHANGES = (
     (37, "Delta V9",
      "Deserts gain wind-driven sand seas with typed, oriented dunes; desert "
      "regions may be renamed as ergs."),
+    (38, "Delta V9",
+     "Continents gain broad 1–2 km uplands and swells; less land above 2 km, "
+     "nearer Earth's height curve."),
 )
 
 

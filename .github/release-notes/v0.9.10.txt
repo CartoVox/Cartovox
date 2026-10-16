@@ -807,6 +807,11 @@ walls.
   inspector names them ("a field of linear dunes running NNE–SSW"), painted
   maps line their dunes up along the crests, and a large one may give its
   desert region a name such as "The Aelion Erg".
+- **Continents have broad uplands one to two kilometres up,** like southern
+  Africa or the Colorado Plateau, instead of climbing straight from coastal
+  plains into mountain ranges. An Earth-like world's land now stands about
+  as high as Earth's: nearly a third above 1 km and about a tenth above
+  2 km. The uplands rise inland and leave the coastline where it was.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½
