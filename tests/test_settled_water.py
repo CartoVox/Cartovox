@@ -147,9 +147,27 @@ def bowl_with_side_pit(rain_mm, temperature_c, evaporation_scale=1.):
     return cfg, grid, z, land, np.full(z.shape, rain_mm), np.full(z.shape, temperature_c)
 
 
+def winter_wet(cfg, land, rain_mm, temperature_c):
+    """A desert whose year's rain falls in a cool midwinter (8 C), as the
+    Great Basin's does, and the rest of the year at ``temperature_c``.
+
+    Since a9df3f70 the rivers run on the soil's Thornthwaite-Mather balance,
+    which passes nothing on in a month whose rain the demand can take, so
+    the same rain spread evenly through a hot year runs nothing off and no
+    hollow holds water. A cool wet season fills the hollows; the hot rest
+    of the year evaporates them.
+    """
+    rates = (rain_mm / .25, 0., 0., 0.)
+    temperatures = (8., temperature_c, temperature_c, temperature_c)
+    return SimpleNamespace(season_weights=np.full(4, .25), seasons={
+        name: {'precip_mm': np.full(land.shape, rate), 'temperature': np.full(land.shape, t)}
+        for name, rate, t in zip(cfg.seasons, rates, temperatures)})
+
+
 def test_dry_rim_of_a_closed_lake_drains_down_to_it_never_over_the_saddle():
     cfg, grid, z, land, rain, temp = bowl_with_side_pit(120., 28.)
-    model = Hydrology(grid, cfg, z, land, rain, temp).run()
+    model = Hydrology(grid, cfg, z, land, rain, temp,
+                      climate=winter_wet(cfg, land, 120., 28.)).run()
     closed = [n for n in model.lake_nodes if not n.hydrologically_open]
     assert closed, 'arid hollow should hold a closed lake'
     graph = build_hydrology_graph(model)
@@ -174,7 +192,8 @@ def test_side_pit_fills_and_spills_in_wet_climates_and_holds_its_own_water_in_dr
     side = int(wet.lake_id[10, 13])
     assert side >= 0 and wet.lake_nodes[side].hydrologically_open
     dry_cfg, grid, z, land, rain, temp = bowl_with_side_pit(60., 35., evaporation_scale=3.)
-    dry = Hydrology(grid, dry_cfg, z, land, rain, temp).run()
+    dry = Hydrology(grid, dry_cfg, z, land, rain, temp,
+                    climate=winter_wet(dry_cfg, land, 60., 35.)).run()
     pit = 10 * 40 + 13
     side_records = [r for r in dry.lake_routing['terminal_hollow_records'] if r['pit'] == pit]
     side_lakes = [n for n in dry.lake_nodes if n.pit == pit]
@@ -187,7 +206,8 @@ def test_side_pit_fills_and_spills_in_wet_climates_and_holds_its_own_water_in_dr
 
 def test_an_arid_hollow_that_evaporates_its_water_shows_a_playa_not_a_lake():
     cfg, grid, z, land, rain, temp = bowl_with_side_pit(30., 35., evaporation_scale=4.)
-    model = Hydrology(grid, cfg, z, land, rain, temp).run()
+    model = Hydrology(grid, cfg, z, land, rain, temp,
+                      climate=winter_wet(cfg, land, 30., 35.)).run()
     playas = [r for r in model.lake_routing['terminal_hollow_records'] if r['kind'] == 'playa']
     assert playas
     floor = np.asarray(playas[0]['shoreline_cells'])
