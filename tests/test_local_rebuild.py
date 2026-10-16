@@ -214,16 +214,16 @@ def test_towns_roads_and_realms_outside_the_edit_stay_where_they_stand(worlds):
             if not any(region[cell] for cell in path)}
     assert kept and all(after.get(key) == path for key, path in kept.items())
 
-    # A realm the area does not touch keeps its ground, cell for cell.
-    realm = {name: _fields(world, "realm", "land")
+    # A realm none of whose towns moved keeps its ground, cell for cell.
+    realm = {name: _fields(world, "realm")["realm"]
              for name, world in (("saved", worlds.built), ("local", worlds.local))}
-    land = realm["saved"]["land"].astype(bool)
-    touched = (set(np.unique(realm["saved"]["realm"][region & land]))
-               | set(np.unique(realm["local"]["realm"][region & land]))) - {-1}
-    untouched = (~np.isin(realm["saved"]["realm"], list(touched))
-                 & ~np.isin(realm["local"]["realm"], list(touched)) & ~region)
+    before, now = set(saved.values()), set(local.values())
+    touched = ({int(realm["saved"][cell]) for cell in before - now}
+               | {int(realm["local"][cell]) for cell in now - before}) - {-1}
+    untouched = (~np.isin(realm["saved"], list(touched))
+                 & ~np.isin(realm["local"], list(touched)))
     assert untouched.any()
-    assert np.array_equal(realm["saved"]["realm"][untouched], realm["local"]["realm"][untouched])
+    assert np.array_equal(realm["saved"][untouched], realm["local"][untouched])
     summary = json.loads((worlds.local / "world_summary.json").read_text())
     peoples = summary["local_rebuild"]["solves"][-1]["peoples"]
     assert peoples["settlements_kept"] == len(outside)

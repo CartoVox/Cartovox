@@ -20,9 +20,9 @@ roads and realms, and the peoples are placed against them:
 * **Roads.** A road whose two places kept their sites and whose saved path
   stays out of the region is laid on its saved path; the rest are routed.
 * **Realms.** Seated on the saved seats, in the saved order, grown at the
-  saved reach and cut at the saved wilderness line. Only the realms the
-  region touches take their new borders; every other realm keeps its saved
-  ground, cell for cell.
+  saved reach and cut at the saved wilderness line. Only the realms whose
+  towns were placed on other cells take their new borders; every other realm
+  keeps its saved ground, cell for cell.
 """
 
 from __future__ import annotations
@@ -90,14 +90,22 @@ class HeldPeoples:
             seats.append(rows[index])
         return seats
 
-    def compose_realms(self, realm: np.ndarray, growth: np.ndarray, land: np.ndarray
+    def compose_realms(self, realm: np.ndarray, growth: np.ndarray, civ: Any
                        ) -> Tuple[np.ndarray, np.ndarray]:
-        """The new borders of the realms the region touches; the saved ones elsewhere."""
-        region = self.region & land
-        touched = np.union1d(np.unique(self.realm[region]), np.unique(realm[region]))
-        touched = touched[touched >= 0]
-        redrawn = region | np.isin(self.realm, touched) | np.isin(realm, touched)
-        self.touched_realms = [int(index) for index in touched]
+        """New borders for the realms whose towns changed; the saved ones elsewhere.
+
+        A realm keeps its saved ground unless one of its towns was placed on
+        another cell, or a new town was placed on its ground: then its whole
+        territory, as it was and as it is now, is drawn again.
+        """
+        before = {(int(rec["row"]), int(rec["col"])) for rows in self.sites.values() for rec in rows}
+        now = {(int(rec["row"]), int(rec["col"])) for rec in
+               list(civ.cradles) + list(civ.secondary) + list(getattr(civ, "towns", None) or [])}
+        touched = ({int(self.realm[cell]) for cell in before - now}
+                   | {int(realm[cell]) for cell in now - before}) - {-1}
+        touched = sorted(touched)
+        redrawn = np.isin(self.realm, touched) | np.isin(realm, touched)
+        self.touched_realms = touched
         return (np.where(redrawn, realm, self.realm).astype(np.int16),
                 np.where(redrawn, growth, self.realm_growth).astype(np.float32))
 

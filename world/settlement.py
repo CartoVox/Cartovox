@@ -1215,9 +1215,9 @@ class Settlements:
         self.realm = realm.astype(np.int16)
         self.realm_growth_km = self._reach_grid(reach_c, k)
         if held_seats is not None:
-            # Only the realms the edit's region touches take their new borders.
+            # Only the realms whose towns changed take their new borders.
             self.realm, self.realm_growth_km = self.held.compose_realms(
-                self.realm, self.realm_growth_km, self.land)
+                self.realm, self.realm_growth_km, self.civ)
 
         actual_ruled = float(
             g.cell_area_km2[(self.realm >= 0) & self.land].sum()
