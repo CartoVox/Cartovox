@@ -146,7 +146,7 @@ def set_story_pin_players(world_dir: str, pin_id: Any, shown: Any) -> Dict[str, 
 
     The box is read only by players' copies and player mode
     (``hex_map.STORY_PIN_PLAYERS``), never by the simulation, so it is saved
-    straight away rather than waiting for Apply & re-simulate.
+    straight away rather than waiting for Review & re-simulate.
     """
     from .hex_map import STORY_PIN_PLAYERS
 
