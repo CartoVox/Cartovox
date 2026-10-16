@@ -853,5 +853,12 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
                  + ("These legacy frames use a cropped extent. Re-simulate for full coverage."
                     if year.legacy_cropped_extent else "The cell inspector reads the full grid.")),
     }
+    if year.orbit.get("illumination_mode") == "fixed":
+        # The steps are moments of the year, never hours of a day: under a
+        # star that never moves there is no day and night to step through.
+        payload["diurnal_cycle"] = False
+        payload["note"] += (" The star never moves over this world, so no step "
+                            "has a day or a night: the lit side, the twilight "
+                            "band and the dark side stay where they are all year.")
     assert_year_current(year)
     return payload

@@ -539,7 +539,7 @@ def _cell_distance_km(a: tuple[int, int], b: tuple[int, int],
 
 
 def _ground_heat(data: Any, read: Any, world_dir: str, row: int, col: int,
-                 shape: tuple[int, int], latitude: float, biome_id: int,
+                 shape: tuple[int, int], latitude: float, longitude: float, biome_id: int,
                  land: bool, water_body: Optional[str]) -> tuple[Optional[dict[str, Any]], dict[str, Any]]:
     """Midday and pre-dawn ground on open, dry land (``world.desert_ground``).
 
@@ -566,9 +566,20 @@ def _ground_heat(data: Any, read: Any, world_dir: str, row: int, col: int,
     try:
         config, _ = load_saved_config(read(os.path.join(world_dir, "world_config.json")))
         from .orbit import saved_illumination
-        if saved_illumination(data)["illumination_mode"] == "fixed":
-            return None, ground_status('fixed_illumination')
+        light = saved_illumination(data)
         forcing = saved_ground_forcing(config, data, orbit)
+        if light["illumination_mode"] == "fixed":
+            # No day to cycle through: one steady ground under the fixed star.
+            from .fixed_light_ground import cell_ground as fixed_cell_ground
+            ground = fixed_cell_ground(
+                surface_id=surface_id, biome_key=biome_key,
+                latitude_deg=latitude, longitude_deg=longitude,
+                substellar_lat_deg=light["substellar_lat_deg"],
+                substellar_lon_deg=light["substellar_lon_deg"],
+                warmest_c=warm, coldest_c=cold,
+                elevation_m=float(_cell(data, "elevation", row, col, shape, 0.0) or 0.0),
+                aridity=_cell(data, "aridity", row, col, shape), forcing=forcing)
+            return ground, ground_status('available')
         ground = cell_ground(
             surface_id=surface_id,
             biome_key=biome_key, latitude_deg=latitude,
@@ -581,6 +592,45 @@ def _ground_heat(data: Any, read: Any, world_dir: str, row: int, col: int,
         return None, ground_status('nonconverged')
     except (TypeError, ValueError):
         return None, ground_status('invalid_inputs')
+
+
+def _fixed_light(data: Any, read: Any, world_dir: str, row: int, col: int,
+                 shape: tuple[int, int], latitude: float, longitude: float,
+                 biome_id: int, land: bool) -> Optional[dict[str, Any]]:
+    """The light band, steady ground, frost and dew of a fixed-light world.
+
+    None on a rotating world, where the daily cycle says all of this.
+    """
+    from .orbit import saved_illumination
+    light = saved_illumination(data)
+    if light["illumination_mode"] != "fixed":
+        return None
+    from .biomes import BIOMES
+    from .fixed_light_ground import cell_reading
+    forcing = None
+    if land:
+        try:
+            from .config import load_saved_config
+            from .ground_forcing import saved_ground_forcing
+            config, _ = load_saved_config(read(os.path.join(world_dir, "world_config.json")))
+            orbit = (read(os.path.join(world_dir, "orbital_forcing.json")).get("orbital_state")
+                     or {})
+            forcing = saved_ground_forcing(config, data, orbit)
+        except (TypeError, ValueError):
+            forcing = None
+    return cell_reading(
+        latitude_deg=latitude, longitude_deg=longitude,
+        substellar_lat_deg=light["substellar_lat_deg"],
+        substellar_lon_deg=light["substellar_lon_deg"],
+        radius_km=_planet_radius_km(read, world_dir), land=land,
+        surface_id=int(_cell(data, "ground_surface", row, col, shape, 0) or 0),
+        biome_key=BIOMES[biome_id][0] if 0 <= biome_id < len(BIOMES) else "",
+        warmest_c=_cell(data, "temp_warmest", row, col, shape),
+        coldest_c=_cell(data, "temp_coldest", row, col, shape),
+        elevation_m=float(_cell(data, "elevation", row, col, shape, 0.0) or 0.0),
+        aridity=_cell(data, "aridity", row, col, shape),
+        ice_fraction=_cell(data, "ice_fraction", row, col, shape),
+        forcing=forcing)
 
 
 def inspect_world_cell(world_dir: str, latitude: float,
@@ -1043,8 +1093,11 @@ def inspect_world_cell(world_dir: str, latitude: float,
         })
 
         ground, ground_reading_status = _ground_heat(
-            data, read, world_dir, row, col, shape, center_lat,
+            data, read, world_dir, row, col, shape, center_lat, center_lon,
             biome_id, land, water_body)
+        fixed_light = _fixed_light(data, read, world_dir, row, col, shape,
+                                   center_lat, center_lon, biome_id,
+                                   land and not water_body)
         result = {
             "schema_version": CELL_RESPONSE_SCHEMA_VERSION,
             "coordinates": {
@@ -1115,6 +1168,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     data, "sst_anomaly", row, col, shape), 2),
                 "ground": ground,
                 "ground_status": ground_reading_status,
+                "fixed_light": fixed_light,
             },
             "hydrology": {
                 "terrain_repair_model": (int(np.asarray(data.saved["drainage_terrain_schema"]).item())

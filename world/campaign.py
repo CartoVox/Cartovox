@@ -205,6 +205,8 @@ def _ground_evidence(value):
     for key in ('hottest_ground', 'underfoot'):
         if isinstance(value.get(key), str):
             result[key] = _text(value[key], 120)
+    if value.get('ground_light') == 'fixed':
+        result['ground_light'] = 'fixed'
     forcing = value.get('ground_forcing')
     if isinstance(forcing, Mapping):
         bounds = {'reading_version': (1, 1000), 'obliquity_deg': (0, 180),
@@ -266,13 +268,15 @@ def _normalise_weather(value: Any) -> Dict[str, Any] | None:
             "temperature_c": _number(row.get("temperature_c"), -150, 150),
             "flags": _texts(row.get("flags"), WEATHER_FLAG_LIMIT, 60),
             **_finite_readings(row, {'ground_midday_c': (-273.15, 10000),
-                'ground_predawn_c': (-273.15, 10000),
+                'ground_predawn_c': (-273.15, 10000), 'ground_c': (-273.15, 10000),
                 'ground_stellar_flux_wm2': (0, 1e12), 'ground_declination_deg': (-90, 90),
                 'ground_pressure_bar': (0, 20),
                 'ground_energy_residual_wm2': (-.1, .1), 'ground_cycle_change_c': (0, .05),
                 'ground_spinup_days': (3, 60),
                 'lat': (-90, 90), 'lon': (-180, 180), 'day_of_year': (0, 100000)}),
             **({'ground': _text(row['ground'], 120)} if isinstance(row.get('ground'), str) else {}),
+            **({'ground_light': row['ground_light']}
+               if row.get('ground_light') in ('day', 'twilight', 'night') else {}),
         })
     encounters = []
     for row in (value.get("encounters") or [])[:WEATHER_ENCOUNTER_LIMIT]:

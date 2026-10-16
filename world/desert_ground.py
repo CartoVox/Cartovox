@@ -662,15 +662,19 @@ def cell_ground(*, surface_id: int, biome_key: str, latitude_deg: float,
     }
 
 
-def underfoot_words(midday_c: float) -> str:
-    """What a traveller feels on this ground at midday."""
+def underfoot_words(midday_c: float, when: str = "at midday") -> str:
+    """What a traveller feels on this ground at midday.
+
+    ``when`` names the hour; a star that never moves has no midday, and its
+    ground reads the same at every hour (fixed_light_ground).
+    """
     if midday_c >= 65.0:
-        return "too hot to walk on at midday; burns bare skin in seconds"
+        return f"too hot to walk on {when}; burns bare skin in seconds"
     if midday_c >= 55.0:
-        return "punishing at midday; boots and rest in the shade"
+        return f"punishing {when}; boots and rest in the shade"
     if midday_c >= 45.0:
-        return "hot underfoot at midday"
-    return "walkable at midday, even barefoot"
+        return f"hot underfoot {when}"
+    return f"walkable {when}, even barefoot"
 
 
 # ---------------------------------------------------------------------------
@@ -699,6 +703,7 @@ def annotate_journey(world_dir: str, timeline: List[Dict[str, Any]],
     # A missing/failed replacement must not leave earlier temperatures behind.
     for row in timeline:
         for key in ('ground', 'ground_midday_c', 'ground_predawn_c',
+                    'ground_c', 'ground_light',
                     'ground_stellar_flux_wm2', 'ground_declination_deg',
                     'ground_pressure_bar', 'ground_energy_residual_wm2',
                     'ground_cycle_change_c', 'ground_spinup_days'):
@@ -719,15 +724,15 @@ def annotate_journey(world_dir: str, timeline: List[Dict[str, Any]],
         from .ground_forcing import saved_ground_forcing, GROUND_READING_VERSION
         config, _ = load_saved_config(read_json(os.path.join(world_dir, "world_config.json"), {}) or {})
         from .orbit import saved_illumination
-        if saved_illumination(data)["illumination_mode"] == "fixed":
-            from .ground_forcing import ground_status
-            return {'ground_status': ground_status('fixed_illumination')}
+        light = saved_illumination(data)
         report = read_json(os.path.join(world_dir, "orbital_forcing.json"), {})
         legacy = report.get('orbital_state') if isinstance(report, dict) else None
         forcing = saved_ground_forcing(config, data, legacy)
     day_hours = config.day_length_hours
+    fixed = light["illumination_mode"] == "fixed"
 
     chosen, materials, lats, airs, decls, heights, dryness, fluxes = [], [], [], [], [], [], [], []
+    lons = []
     for row in ashore:
         r = min(height - 1, max(0, int((90.0 - float(row["lat"])) / 180.0 * height)))
         c = min(width - 1, max(0, int((float(row["lon"]) + 180.0) / 360.0 * width)))
@@ -739,6 +744,7 @@ def annotate_journey(world_dir: str, timeline: List[Dict[str, Any]],
         chosen.append(row)
         materials.append(found or REFERENCE)
         lats.append(float(row["lat"]))
+        lons.append(float(row["lon"]))
         airs.append(float(row["temperature_c"]))
         decls.append(float(forcing.declination_deg(phase)))
         fluxes.append(float(forcing.flux(phase)))
@@ -748,6 +754,9 @@ def annotate_journey(world_dir: str, timeline: List[Dict[str, Any]],
     if not chosen:
         return None
     from .ground_forcing import ground_status
+    if fixed:
+        return _annotate_fixed_journey(chosen, materials, lats, lons, airs, heights,
+                                       dryness, fluxes, light, forcing)
     try:
         result = ground_day_night(materials, np.array(lats), np.array(airs),
                                   declination_deg=np.array(decls),
@@ -786,6 +795,52 @@ def annotate_journey(world_dir: str, timeline: List[Dict[str, Any]],
         "hottest_ground_c": round(hottest, 0),
         "hottest_ground": worst["ground"],
         "underfoot": underfoot_words(hottest),
+    }
+
+
+#: The hour a fixed star's ground is read at: all of them.
+FIXED_LIGHT_HOUR = "at every hour"
+
+
+def _annotate_fixed_journey(chosen, materials, lats, lons, airs, heights,
+                            dryness, fluxes, light, forcing) -> Dict[str, Any]:
+    """A journey's ground under a star that never moves (fixed_light_ground).
+
+    Each day ashore gets the one steady ground temperature of its place under
+    clear skies, and the band of light it walks in; there is no midday and
+    no pre-dawn to report.
+    """
+    from .fixed_light_ground import light_band, stellar_elevation_deg, steady_ground
+    from .ground_forcing import ground_status, GROUND_READING_VERSION
+    elevation = stellar_elevation_deg(np.array(lats), np.array(lons),
+                                      light["substellar_lat_deg"], light["substellar_lon_deg"])
+    result = steady_ground(materials, elevation, np.array(airs),
+                           stellar_flux_wm2=np.array(fluxes), elevation_m=np.array(heights),
+                           dryness=np.array(dryness),
+                           surface_pressure_bar=forcing.surface_pressure_bar,
+                           gravity_ms2=forcing.gravity_ms2)
+    scorching = 0
+    for index, row in enumerate(chosen):
+        ground = float(result["ground_c"][index])
+        row["ground_c"] = round(ground, 0)
+        row["ground_light"] = light_band(float(elevation[index]))
+        row["ground"] = materials[index].label
+        row['ground_stellar_flux_wm2'] = fluxes[index]
+        row['ground_pressure_bar'] = float(result['local_pressure_bar'][index])
+        if ground >= SCORCHING_GROUND_C:
+            scorching += 1
+    hottest = float(result["ground_c"].max())
+    worst = chosen[int(result["ground_c"].argmax())]
+    return {
+        'ground_status': ground_status('available'),
+        'ground_reading_version': GROUND_READING_VERSION,
+        'ground_forcing': forcing.evidence(),
+        "ground_light": "fixed",
+        "ground_days": len(chosen),
+        "scorching_ground_days": scorching,
+        "hottest_ground_c": round(hottest, 0),
+        "hottest_ground": worst["ground"],
+        "underfoot": underfoot_words(hottest, FIXED_LIGHT_HOUR),
     }
 
 

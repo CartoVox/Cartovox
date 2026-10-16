@@ -213,4 +213,5 @@ def test_a_world_without_saved_fixed_light_is_read_as_rotating(tmp_path):
     config['illumination_mode'] = 'fixed'
     path.write_text(json.dumps(config))
     climate = inspect_world_cell(str(tmp_path), 11.25, 11.25)['climate']
-    assert climate.get('ground_status') != ground_status('fixed_illumination')
+    assert climate.get('ground_status') == ground_status('available')
+    assert climate['fixed_light'] is None and 'summer' in climate['ground']

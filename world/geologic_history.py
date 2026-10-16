@@ -32,7 +32,7 @@ from .analysis import label_components
 from .manifest import atomic_savez_compressed, atomic_write_json
 from .orbit import (OrbitalState, REFERENCE_SOLAR_CONSTANT_WM2,
                     annual_insolation_by_latitude, annual_mean_stellar_flux,
-                    milankovitch_state)
+                    fixed_stellar_insolation, milankovitch_state)
 from .sphere import Grid, Noise3D, jump_flood_distance, normalize
 
 
@@ -90,7 +90,12 @@ class CycleConfig:
     """
 
     seed: int = 60613
+    # "fixed" is a star that never moves in the sky (Permanent day/night):
+    # the thermal history then warms the point under the star, not the
+    # equator (``_climate``). The point is in degrees north and east.
     illumination_mode: str = "rotating"
+    substellar_lat_deg: float = 0.0
+    substellar_lon_deg: float = 0.0
     width: int = 240
     height: int = 120
     radius_km: float = 6100.0
@@ -296,8 +301,11 @@ class CycleConfig:
     albedo_global_cooling_c: float = 10.0
 
     def validate(self) -> "CycleConfig":
-        if self.illumination_mode != "rotating":
-            raise ValueError("Deep Time climate history is unavailable for permanent illumination; the thermal-history proxy assumes rotating stellar forcing.")
+        if self.illumination_mode not in ("rotating", "fixed"):
+            raise ValueError("illumination_mode must be rotating or fixed")
+        if not (-90.0 <= self.substellar_lat_deg <= 90.0
+                and -180.0 <= self.substellar_lon_deg <= 180.0):
+            raise ValueError("the point under the star must be a latitude and longitude in degrees")
         if self.width < 24 or self.height < 12:
             raise ValueError("history grid must be at least 24 by 12")
         if self.width != self.height * 2:
@@ -2319,7 +2327,22 @@ class GeologicCycle:
         co2 = cfg.co2_start_ppm * (cfg.co2_end_ppm / cfg.co2_start_ppm) ** progress
         greenhouse = 3.0 * np.log2(max(co2, 1.0) / 280.0)
         latitude = np.abs(g.lat2d_deg)
-        temperature = 30.0 - 42.0 * np.sin(np.deg2rad(latitude)) ** 1.35
+        fixed = cfg.illumination_mode == "fixed"
+        if fixed:
+            # A star that never moves warms the point beneath it, not a band
+            # of latitude: the same 30 to -12 degree span, laid out by the
+            # star's fixed height. The square root of the beam's projection
+            # follows the finished-world climate's own fixed-light profile
+            # (its annual temperature against the star's angle; see
+            # docs/scientific-evidence/fixed-light-cycles-2026-10-15), and the
+            # whole night side sits at the cold end, where ice can gather.
+            beam = fixed_stellar_insolation(
+                g.lat2d, g.lon2d, cfg.substellar_lat_deg,
+                cfg.substellar_lon_deg, 1.0)
+            pattern = 30.0 - 42.0 * (1.0 - np.sqrt(beam))
+        else:
+            pattern = 30.0 - 42.0 * np.sin(np.deg2rad(latitude)) ** 1.35
+        temperature = pattern.copy()
 
         # Luminosity, orbital distance, and eccentricity now change the heat
         # budget rather than cancelling during normalisation. Obliquity changes
@@ -2346,6 +2369,10 @@ class GeologicCycle:
         q_reference /= max(float(np.average(
             q_reference, weights=g.cell_area_km2)), 1e-9)
         latitude_pattern = np.clip((q_orbit - q_reference) * 11.0, -7.0, 7.0)
+        if fixed:
+            # Tilt and precession do not move a star that stands still; its
+            # luminosity, distance and eccentricity still set the heat budget.
+            latitude_pattern = 0.0
         temperature += (greenhouse + radiative_delta + latitude_pattern
                         - np.maximum(elevation_m, 0.0) * 0.0060)
 
@@ -2360,8 +2387,7 @@ class GeologicCycle:
         precipitation *= np.where(land, 0.38 + 0.62 * moisture_reach, 1.0)
         precipitation += np.maximum(elevation_m, 0.0) / 3000.0 * 180.0
         precipitation *= np.clip(
-            1.0 + (temperature - (30.0 - 42.0 * np.sin(
-                np.deg2rad(latitude)) ** 1.35)) * 0.012,
+            1.0 + (temperature - pattern) * 0.012,
             0.72, 1.35)
         return temperature, np.clip(precipitation, 40.0, 3600.0)
 
@@ -2544,8 +2570,6 @@ class GeologicCycle:
             } if self.cfg.plate_initial_speeds else None))
 
     def run(self, *, progress_callback=None, cancel_callback=None) -> GeologicHistory:
-        if self.cfg.illumination_mode != "rotating":
-            raise ValueError("Deep Time climate history is unavailable for permanent illumination; its geological thermal proxy assumes rotating stellar forcing. Final world generation supports the approximate fixed scenario.")
         if cancel_callback is not None:
             cancel_callback()
         history = GeologicHistory(self.cfg)
@@ -3043,9 +3067,13 @@ def ensure_saved_history_frame(history_dir: str, filename: str) -> str:
 
 
 def _config_dict(config: CycleConfig) -> Dict[str, object]:
+    # The star's point is recorded only for a fixed star, so a rotating
+    # history's manifest reads as it always has.
+    fixed = config.illumination_mode == "fixed"
     result = {field.name: getattr(config, field.name)
               for field in dataclasses.fields(config)
-              if field.name != "plate_initial_speeds" or config.plate_initial_speeds}
+              if (field.name != "plate_initial_speeds" or config.plate_initial_speeds)
+              and (fixed or field.name not in ("substellar_lat_deg", "substellar_lon_deg"))}
     if config.plate_initial_speeds:
         result["plate_initial_speeds"] = tuple(
             (int(number), float(speed)) for number, speed in config.plate_initial_speeds)
@@ -3202,9 +3230,15 @@ def save_history(history: GeologicHistory, output_dir: str,
     manifest = {
         "schema_version": 1,
         "kind": "geologic-cycle-history",
-        "climate_forcing": {"illumination_mode": history.config.illumination_mode,
-                            "fixed_illumination_supported": False,
-                            "scope": "Rotating terrestrial thermal-history proxy; not qualification of fixed-illumination climate history."},
+        "climate_forcing": ({"illumination_mode": "fixed",
+                             "fixed_illumination_supported": True,
+                             "substellar_lat_deg": history.config.substellar_lat_deg,
+                             "substellar_lon_deg": history.config.substellar_lon_deg,
+                             "scope": "Fixed-star thermal-history proxy: warmth laid out by the star's fixed height, the night side at the cold end; not a tidally locked circulation model."}
+                            if history.config.illumination_mode == "fixed" else
+                            {"illumination_mode": history.config.illumination_mode,
+                             "fixed_illumination_supported": False,
+                             "scope": "Rotating terrestrial thermal-history proxy; not qualification of fixed-illumination climate history."}),
         "config": _config_dict(history.config),
         **({"painted_plate_motion": history.snapshots[0].painted_plate_motion}
            if history.snapshots[0].painted_plate_motion else {}),

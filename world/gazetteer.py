@@ -1325,7 +1325,15 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
             facts.append(_fact(label, str(hazards[key]), DERIVED))
     ground = climate.get("ground") or {}
     summer = ground.get("summer") or {}
-    if summer.get("midday_c") is not None:
+    warmest = ground.get("warmest") or {}
+    if ground.get("mode") == "fixed" and warmest.get("clear_c") is not None:
+        # A star that never moves: one steady ground (world/fixed_light_ground.py).
+        text = (f"{ground.get('label')}: about {_fmt(warmest['clear_c'], 0)} °C under clear "
+                f"skies and {_fmt(warmest.get('overcast_c'), 0)} °C under cloud, day and night alike")
+        if ground.get("described") and warmest.get("ordinary_clear_c") is not None:
+            text += f" (ordinary desert ground here: {_fmt(warmest['ordinary_clear_c'], 0)} °C)"
+        facts.append(_fact("Ground underfoot", f"{text}; {ground.get('underfoot')}", DERIVED))
+    elif summer.get("midday_c") is not None:
         # Open, dry ground by day and night (world/desert_ground.py).
         text = (f"{ground.get('label')}: about {_fmt(summer['midday_c'], 0)} °C at midday "
                 f"in summer, {_fmt(summer.get('predawn_c'), 0)} °C before dawn")
@@ -1525,6 +1533,9 @@ def _seasons(world: _World, lat: Any, lon: Any, cell: Optional[dict]) -> List[di
         if temp is not None:
             if temp <= -10:
                 notes.append("deep cold; rivers and lakes frozen")
+            elif temp <= 0 and fixed is not None:
+                # No nights to freeze in: the cold is steady (fixed_light_ground).
+                notes.append("frost that does not lift; standing water freezes")
             elif temp <= 0:
                 notes.append("frost most nights; standing water freezes")
             elif temp >= 30:
@@ -1608,7 +1619,16 @@ def _sky(world: _World, lat: Any, cell: Optional[dict]) -> Optional[dict]:
                if turned is not None and turned > 90.0 else
                "the planet spins against its orbit")
         facts.append(_fact("Sunrise", f"in the west: {why}", DERIVED))
-    if tilt is not None and la is not None and abs(la) + tilt >= 90.0:
+    light = ((cell or {}).get("climate") or {}).get("fixed_light") or {}
+    if light:
+        # The star stands still: its height here, not a noon that moves.
+        height = _num(light.get("stellar_elevation_deg"))
+        where = {"day": f"{_fmt(height, 0)}° above the horizon, never moving",
+                 "twilight": f"just below the horizon ({_fmt(height, 1)}°), a permanent twilight",
+                 "night": "never rises here"}.get(str(light.get("band")))
+        if where:
+            facts.append(_fact("The star", f"{where}; the terminator is {_fmt(light.get('terminator_distance_km'), 0)} km away", DERIVED))
+    elif tilt is not None and la is not None and abs(la) + tilt >= 90.0:
         facts.append(_fact("Midnight sun", "this far poleward the sun neither sets in high summer nor rises in deep winter", DERIVED))
     elif tilt is not None and la is not None:
         summer = 90.0 - abs(abs(la) - tilt)
@@ -1656,7 +1676,18 @@ def _senses(world: _World, cell: Optional[dict], fallback: Mapping[str, Any],
     cold = _num(climate.get("temperature_coldest_c", fallback.get("temp_coldest_c")))
     warm = _num(climate.get("temperature_warmest_c", fallback.get("temp_warmest_c")))
     rain = _num(climate.get("precipitation_annual_mm", fallback.get("precip_mm")))
-    if cold is not None and cold < -5:
+    light = climate.get("fixed_light") or {}
+    if light:
+        # No winters, mornings or dawns under a star that never moves.
+        if light.get("frost") == "always":
+            out["touch"].append("frost that never melts; ice on every bucket")
+        elif light.get("frost") == "with the weather":
+            out["touch"].append("frost whenever the sky clears; breath always visible")
+        if light.get("band") == "twilight":
+            out["sight"].append("a sky that never brightens past dawn, the star's glow fixed on one horizon")
+        elif light.get("band") == "night":
+            out["sight"].append("a night that never ends; stars and aurora, no sunrise ever")
+    elif cold is not None and cold < -5:
         out["touch"].append("winters that kill the unprepared; ice on every bucket by morning")
     elif cold is not None and cold < 5:
         out["touch"].append("frosts in the cold months; breath visible at dawn")

@@ -314,8 +314,14 @@
         setHistoryStageMode(false);
         const forcingNote = doc.getElementById('history-stage-copy');
         if (forcingNote && history.climate_forcing?.scope) {
-          forcingNote.textContent = 'This history uses rotating sunlight. Its climate history does not model permanent day/night.';
-          forcingNote.hidden = state.settingsValues?.illumination_mode !== 'fixed';
+          // Say which sun the history ran under when it differs from the
+          // world's, or when it is the fixed star (its own kind of climate).
+          const ranFixed = history.climate_forcing.illumination_mode === 'fixed';
+          const worldFixed = state.settingsValues?.illumination_mode === 'fixed';
+          forcingNote.textContent = ranFixed
+            ? 'This history ran under a star that never moves: warmth spreads from the point beneath it, and ice gathers on the night side.'
+            : 'This history ran under a rotating sun. Run it again to follow Permanent day/night.';
+          forcingNote.hidden = !ranFixed && !worldFixed;
         }
         elements.historyEditorClosed.classList.add('hidden');
         elements.historyEmpty.classList.add('hidden');
@@ -1506,6 +1512,8 @@
             continental_fraction: Number(
               doc.getElementById('history-land-fraction').value || 0.36),
             illumination_mode: state.settingsValues?.illumination_mode || 'rotating',
+            substellar_lat_deg: Number(state.settingsValues?.substellar_lat_deg) || 0,
+            substellar_lon_deg: Number(state.settingsValues?.substellar_lon_deg) || 0,
             star_luminosity_solar: Number(
               doc.getElementById('history-star-luminosity').value || 1),
             orbital_distance_au: Number(

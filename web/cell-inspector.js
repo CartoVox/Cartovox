@@ -162,6 +162,22 @@
       function groundRows(ground) {
         const about = value => value == null
           ? cellValue(null) : `about ${cellMeasurement('temperature-c', value, 0)}`;
+        if (ground.mode === 'fixed') {
+          // The star never moves: one steady ground, clear or overcast,
+          // with no midday or pre-dawn (world/fixed_light_ground.py).
+          const warmest = ground.warmest || {};
+          const coldest = ground.coldest || {};
+          const ordinaryFixed = ground.described && warmest.ordinary_clear_c != null
+            ? ` <small>ordinary desert ground here: ${about(warmest.ordinary_clear_c)}</small>` : '';
+          return [
+            ['Ground', cellValue(ground.label)],
+            ['Ground under clear skies', `${about(warmest.clear_c)}${ordinaryFixed}`],
+            ['Ground under cloud', about(warmest.overcast_c)],
+            ...(coldest.clear_c !== warmest.clear_c ? [['Ground in the coldest air, clear / cloud', cellMeasurementRange('temperature-c', [coldest.clear_c, coldest.overcast_c], 0)]] : []),
+            ['Daily swing', cellValue('none: there is no day or night here')],
+            ['Underfoot', cellValue(ground.underfoot)],
+          ];
+        }
         const summer = ground.summer || {};
         const winter = ground.winter || {};
         const ordinary = ground.described && summer.ordinary_midday_c != null
@@ -179,6 +195,29 @@
               ? cellValue(`${summer.atmosphere.local_pressure_bar.toFixed(3)} bar`) : cellValue(null)],
           ] : []),
         ];
+      }
+
+      // A world whose star never moves: which band of light this place lies
+      // in, and on land the frost and dew its steady ground keeps.
+      function fixedLightRows(light, groundShown) {
+        const band = { day: 'Day side', twilight: 'Twilight band', night: 'Night side' }[light.band];
+        const rows = [
+          ['Light', cellValue(band ? `${band}: ${light.note}` : light.note)],
+          ['Star above the horizon', cellValue(light.stellar_elevation_deg, '°', 1)],
+          ['From the terminator', cellMeasurement('distance-km', light.terminator_distance_km, 0)],
+        ];
+        if (light.frost_words) {
+          // Open, dry ground has its own rows below (groundRows).
+          if (!groundShown) {
+            rows.push(['Ground, clear sky', cellMeasurement('temperature-c', light.ground_c, 0)]);
+            rows.push(['Ground with the weather', cellMeasurementRange('temperature-c', light.weather_range_c, 0)]);
+          }
+          rows.push(['Frost and dew', cellValue(light.frost_words)]);
+          if (light.trapped_ice_fraction != null) {
+            rows.push(['Trapped ice', cellValue(light.trapped_ice_fraction * 100, '%', 0)]);
+          }
+        }
+        return rows;
       }
 
       /* Hazard and weather-climate readings, only the ones that apply here. */
@@ -667,6 +706,7 @@
             ['Annual rain', cellMeasurement('precipitation-mm', c.precipitation_annual_mm, currentUnits() === 'imperial' ? 1 : 0)],
             ['Ice cover', cellValue(c.ice_fraction == null ? null : c.ice_fraction * 100, '%', 1)],
             ...(!isWater ? [['Canopy', cellValue(e.canopy_fraction == null ? null : e.canopy_fraction * 100, '%', 0)]] : []),
+            ...(c.fixed_light ? fixedLightRows(c.fixed_light, !isWater && Boolean(c.ground)) : []),
             ...(!isWater && c.ground ? groundRows(c.ground) : []),
             ...(!isWater && c.ground_status?.status === 'unavailable' ? [['Ground underfoot', cellValue(c.ground_status.note)]] : []),
           ])}${isWater ? '<p class="cell-grid-note">This is a water surface. Land climate classes and forest canopy do not apply.</p>' : ''}${!isWater && c.ground?.note ? `<p class="cell-grid-note">${escapeHtml(c.ground.note)}</p>` : ''}${!isWater && e.grassland?.why ? `<p class="cell-grid-note" data-cell-grassland="${escapeHtml(e.grassland.kind)}">${escapeHtml(e.grassland.why)}</p>` : ''}${!isWater && e.wetland?.why ? `<p class="cell-grid-note" data-cell-wetland="${escapeHtml(e.wetland.kind)}">${escapeHtml(e.wetland.why)}</p>` : ''}</section>

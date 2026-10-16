@@ -80,3 +80,31 @@ def test_failed_ground_cycle_preserves_weather_and_saved_reason(atlas_page, tmp_
     atlas_page.open_tab('campaign')
     page.locator('.campaign-track-weather > summary').last.click()
     expect(page.locator('[data-campaign-ground-unavailable]').last).to_contain_text('daily heat cycle did not settle')
+
+
+def test_fixed_light_inspector_reads_one_steady_ground_and_its_band(atlas_page, tmp_path):
+    from test_environment_atlas_flow import _environment_fields
+    from world.biomes import BIOME_INDEX
+    directory=atlas_page.server.world_dir
+    _environment_fields(directory)
+    with np.load(directory/'world_data.npz') as archive:
+        fields={key:archive[key] for key in archive.files}
+    fields['biome_id'][:]=BIOME_INDEX['hot_desert']
+    fields['aridity']=np.full(fields['land'].shape,.1)
+    fields.update(illumination_model_version=np.array([1],dtype=np.int16),
+                  illumination_fixed=np.array([1],dtype=np.uint8),
+                  substellar_lat_deg=np.array([0.],dtype=np.float32),
+                  substellar_lon_deg=np.array([0.],dtype=np.float32))
+    np.savez_compressed(directory/'world_data.npz',**fields)
+    page=atlas_page.page
+    lat,lon=90-10.5*180/fields['land'].shape[0],-180+10.5*360/fields['land'].shape[1]
+    atlas_page.open_fixture_world()
+    page.evaluate('([lat,lon])=>inspectMapCell(lat,lon)',[lat,lon])
+    section=page.locator('#cell-section-climate')
+    expect(section).to_contain_text('From the terminator')
+    expect(section).to_contain_text('Frost and dew')
+    expect(section).to_contain_text('no day or night here')
+    expect(section).not_to_contain_text('at midday in summer')
+    expect(section).not_to_contain_text('unavailable under permanent illumination')
+    section.get_by_text('Frost and dew',exact=True).scroll_into_view_if_needed()
+    page.screenshot(path=str(tmp_path/'fixed-light-inspector.png'),full_page=True)

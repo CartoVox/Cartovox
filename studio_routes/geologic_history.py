@@ -309,8 +309,11 @@ def post_history_run(worlds_root: str, _query: Query,
     from world.geologic_history_jobs import HistorySpec, launch_history
 
     try:
-        if body.get("illumination_mode", "rotating") != "rotating":
-            raise ValueError("Deep Time climate history is unavailable for permanent illumination; its thermal proxy assumes rotating stellar forcing. Turn off Permanent day/night to run Deep Time.")
+        illumination = str(body.get("illumination_mode") or "rotating")
+        if illumination not in ("rotating", "fixed"):
+            raise ValueError("Permanent day/night is either on or off; this run asked for neither.")
+        substellar_lat = max(-90.0, min(90.0, float(body.get("substellar_lat_deg", 0.0))))
+        substellar_lon = max(-180.0, min(180.0, float(body.get("substellar_lon_deg", 0.0))))
         seed = int(body.get("seed", 60613))
         height = max(48, min(180, int(body.get("height", 120))))
         duration = max(100.0, min(800.0, float(body.get("duration_myr", 420))))
@@ -344,6 +347,10 @@ def post_history_run(worlds_root: str, _query: Query,
                 body.get("milankovitch_enabled", True)),
             breakup_end_myr=duration * 0.36,
             convergence_start_myr=duration * 0.46)
+        if illumination == "fixed":
+            cfg = dataclasses.replace(
+                cfg, illumination_mode="fixed", substellar_lat_deg=substellar_lat,
+                substellar_lon_deg=substellar_lon)
         cfg = with_tectonic_tempo(
             cfg, str(body.get("tectonic_tempo", "measured")))
         feedback_model = str(body.get("feedback_model") or "ice_isostasy_v1").strip()

@@ -12,7 +12,6 @@ from .orbit import OrbitalState, fixed_orbital_state, orbital_distance_au, stell
 
 GROUND_READING_VERSION = 3
 GROUND_STATUS_NOTES = {
-    'fixed_illumination': 'Daily midday/pre-dawn ground estimates are unavailable under permanent illumination; the daily-cycle solver does not model this scenario.',
     'available': 'Ground temperature estimate available.',
     'water_surface': 'The dry-ground temperature model does not apply to water.',
     'shaded_or_wet': 'The temperature model applies to open, dry ground; this surface is outside its scope.',

@@ -10,11 +10,14 @@
   /* --- a journey's weather, as the campaign keeps it -----------------------
      The Travel tab reads the weather day by day; the campaign keeps a
      compact copy so the table can see what the party sailed into. */
-  const groundRowKeys = ['ground_midday_c', 'ground_predawn_c', 'ground',
+  const groundRowKeys = ['ground_midday_c', 'ground_predawn_c', 'ground_c', 'ground_light', 'ground',
     'ground_stellar_flux_wm2', 'ground_declination_deg', 'ground_pressure_bar',
     'ground_energy_residual_wm2', 'ground_cycle_change_c', 'ground_spinup_days', 'lat', 'lon', 'day_of_year'];
   const groundSummaryKeys = ['ground_reading_version', 'ground_days',
-    'scorching_ground_days', 'hottest_ground_c', 'hottest_ground', 'underfoot'];
+    'scorching_ground_days', 'hottest_ground_c', 'hottest_ground', 'underfoot', 'ground_light'];
+  // A world whose star never moves has one steady ground per place, not a
+  // midday and a pre-dawn (world/fixed_light_ground.py).
+  const groundLightWords = { day: 'the star never sets', twilight: 'permanent twilight', night: 'permanent night' };
   const supplied = (value, keys) => Object.fromEntries(keys.filter(key =>
     Object.prototype.hasOwnProperty.call(value, key)).map(key => [key, value[key]]));
 
@@ -41,6 +44,8 @@
     const parts = [];
     if (Number.isFinite(row.ground_midday_c)) parts.push(`midday ground ${row.ground_midday_c} °C`);
     if (Number.isFinite(row.ground_predawn_c)) parts.push(`predawn ground ${row.ground_predawn_c} °C`);
+    if (Number.isFinite(row.ground_c)) parts.push(`ground ${row.ground_c} °C day and night`);
+    if (groundLightWords[row.ground_light]) parts.push(groundLightWords[row.ground_light]);
     if (row.ground) parts.push(row.ground);
     return parts.join(' · ');
   }
