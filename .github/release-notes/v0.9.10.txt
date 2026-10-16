@@ -660,6 +660,13 @@ walls.
   banks. The Agricultural calendar has an Irrigation layer, the cell
   inspector and a town's page name the source ("Seasonal flood farming on
   the Y"), and towns favour water they can draw on all year.
+- **Cold, dry open country reads as cold steppe,** as Köppen draws it:
+  ground too dry for forest with a winter month below −3 °C, or with no
+  month reaching 18 °C (Patagonia's cool summers), is cold steppe instead of
+  short-grass prairie. The cell inspector and the biome's page say why.
+- **Small towns settle at desert oases.** On a dry world a dozen or more
+  towns now stand at springs and oases in the desert; capitals and regional
+  centres stay where they were.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½
