@@ -591,6 +591,8 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    "btn-dl-this-view": "Owner request (Delta V9): the Export menu's copy of Save this view is removed so the menu fits without scrolling; Save this view stays in the View menu (btn-view-save-picture).",
+    "id:btn-dl-this-view": "Owner request (Delta V9): the Export menu's copy of Save this view is removed so the menu fits without scrolling; Save this view stays in the View menu (btn-view-save-picture).",
     "btn-settings-generate": "User-requested V7 consolidation: Advanced edits settings; step 3 Build owns world generation and validation.",
     "id:btn-settings-generate": "User-requested V7 consolidation: Advanced edits settings; step 3 Build owns world generation and validation.",
     "btn-create-seed-shortcut": "The Describe footer is removed; step 3 Build opens directly to enter a seed.",

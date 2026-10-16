@@ -28,7 +28,7 @@ def _run(script):
           removeEventListener(name,handler){{listeners.get(name)?.delete(handler);}},
           click(){{this.clicked=true;}}}};}}
       const ids=['btn-export-dropdown','export-dropdown-menu','btn-dl-mercator',
-        'btn-dl-stretched','btn-dl-this-view','btn-view-save-picture','export-this-view-note',
+        'btn-dl-stretched','btn-view-save-picture',
         'map-view-save-note',
         'btn-dl-equal-earth','btn-dl-mollweide','btn-dl-robinson','btn-dl-gott',
         'btn-dl-tectonics','btn-dl-orbit','btn-dl-health','btn-dl-svg',
@@ -250,21 +250,21 @@ def test_save_this_view_says_what_it_holds_and_saves_from_either_place():
       const viewMenu=control('map-view-menu');viewMenu.open=true;nodes.set('map-view-menu',viewMenu);
       const controller=exportsModule.create({...base,viewPicture});controller.init();
       controller.offerThisView();
-      const labels=['btn-dl-this-view','btn-view-save-picture'].map(id=>nodes.get(id).attributes.get('aria-label'));
-      const notes=['export-this-view-note','map-view-save-note'].map(id=>nodes.get(id).textContent);
-      await [...nodes.get('btn-dl-this-view').listeners.get('click')][0]({preventDefault(){}});
+      const labels=['btn-view-save-picture'].map(id=>nodes.get(id).attributes.get('aria-label'));
+      const notes=['map-view-save-note'].map(id=>nodes.get(id).textContent);
       await [...nodes.get('btn-view-save-picture').listeners.get('click')][0]({preventDefault(){}});
       const empty=exportsModule.create({...base,viewPicture:{describe:()=>null}});
       empty.saveThisView({preventDefault(){}});
       process.stdout.write(JSON.stringify({labels,notes,saved,menuOpen:viewMenu.open,
         announced:calls.filter(row=>row[0]==='announce').map(row=>[row[1],row[2]])}));
     """)
-    assert result["labels"] == ["Save this view · Biomes · Stretched · 10° grid"] * 2
-    assert result["notes"] == ["Biomes · Stretched · 10° grid"] * 2
-    assert result["saved"] == ["save", "save"]
+    # Save this view lives in the View menu only (the Export menu's copy was
+    # removed so that menu fits without scrolling).
+    assert result["labels"] == ["Save this view · Biomes · Stretched · 10° grid"]
+    assert result["notes"] == ["Biomes · Stretched · 10° grid"]
+    assert result["saved"] == ["save"]
     assert result["menuOpen"] is False
     assert result["announced"] == [
-        ["completed", "Saved Runwaldestad - Biomes - Stretched.png"],
         ["completed", "Saved Runwaldestad - Biomes - Stretched.png"],
         ["unavailable", "There is no map on screen to save"]]
 

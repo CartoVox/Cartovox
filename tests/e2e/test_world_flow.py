@@ -201,8 +201,6 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
         # sheet, not the 3:2 Mercator on screen; Stretched joined the chips.
         ("btn-dl-mercator", "Current map as a Web Mercator PNG, a square sheet to 85 degrees"),
         ("btn-dl-stretched", "Current map as a Stretched PNG (the simulation’s own sheet)"),
-        # Save this view names what it holds; the fixture opens on its relief.
-        ("btn-dl-this-view", "Save this view · Physical relief · Equal Earth"),
         ("btn-dl-tectonics", "Tectonic provenance (JSON)"),
         ("btn-dl-orbit", "Orbit & tides provenance (JSON)"),
         ("btn-dl-health", "Simulation health & repair outcomes (JSON)"),
@@ -216,7 +214,7 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
         # Renamed with the export itself: its polygons now enclose land rather
         # than tracing the line between land and sea.
         ("btn-dl-geojson", "Coastlines and GIS features", "GeoJSON"),
-        ("btn-dl-kml", "Places and roads", "KML"),
+        ("btn-dl-kml", "Places, roads and deposits", "KML"),
         ("btn-dl-print-stl", "Printable terrain or globe", "STL"),
         ("btn-dl-vector-zip", "Vector bundle", "ZIP"),
         ("btn-dl-scientific-zip", "Scientific rasters and metadata", "ZIP"),

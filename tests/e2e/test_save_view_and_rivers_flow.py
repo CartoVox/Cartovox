@@ -107,9 +107,9 @@ def test_a_picture_saved_with_the_grid_off_has_no_grid_in_it(atlas_page, tmp_pat
     assert name.endswith("_stretched.png")
     # Save this view, the grid off.
     page.evaluate("document.getElementById('btn-export-dropdown').click()")
-    label = page.locator("#btn-dl-this-view").get_attribute("aria-label")
+    label = page.locator("#btn-view-save-picture").get_attribute("aria-label")
     assert label == "Save this view · Physical relief · Stretched", label
-    name, viewed = _download(page, "btn-dl-this-view", tmp_path)
+    name, viewed = _download(page, "btn-view-save-picture", tmp_path)
     assert name == "Meridian Test World - Physical relief - Stretched.png"
     # The same measure reads about 20 on this fixture's 1x relief as drawn
     # before Delta V9, when the 30 degree graticule was ruled into it.
@@ -120,8 +120,8 @@ def test_a_picture_saved_with_the_grid_off_has_no_grid_in_it(atlas_page, tmp_pat
     # squares, saved because they are on.
     page.evaluate("AtlasMapExtras.instance.applyGrid({mode: 'square', size: {square: '30', hex: '1000'}})")
     page.evaluate("document.getElementById('btn-export-dropdown').click()")
-    assert page.locator("#export-this-view-note").inner_text() == "Physical relief · Stretched · 30° grid"
-    _name, gridded = _download(page, "btn-dl-this-view", tmp_path)
+    assert page.locator("#map-view-save-note").text_content() == "Physical relief · Stretched · 30° grid"
+    _name, gridded = _download(page, "btn-view-save-picture", tmp_path)
     assert gridded.shape == viewed.shape
     assert _grid_lift(gridded) > 12, _grid_lift(gridded)
     # Off the lines, the picture is the one saved without the grid.
@@ -145,8 +145,8 @@ def test_save_this_view_keeps_the_turn_and_the_projection_on_screen(atlas_page, 
             if "/scaled-map?" in request.url or "/file/" in request.url else None)
     page.evaluate('AtlasMapProjection.setCentre(90); document.dispatchEvent(new CustomEvent("cartovox:map-turned"))')
     page.evaluate("document.getElementById('btn-export-dropdown').click()")
-    assert "centred on 90° E" in page.locator("#btn-dl-this-view").get_attribute("aria-label")
-    _name, turned = _download(page, "btn-dl-this-view", tmp_path)
+    assert "centred on 90° E" in page.locator("#btn-view-save-picture").get_attribute("aria-label")
+    _name, turned = _download(page, "btn-view-save-picture", tmp_path)
     saved_from = [url for url in asked if "centre_lon=90" in url]
     assert saved_from, asked
     address = saved_from[-1][len(atlas_page.server.url.rstrip("/")):]
@@ -159,7 +159,7 @@ def test_save_this_view_keeps_the_turn_and_the_projection_on_screen(atlas_page, 
     _choose_projection(page, "robinson")
     page.evaluate("document.getElementById('btn-export-dropdown').click()")
     assert page.locator("#btn-dl-robinson").get_attribute("aria-current") == "true"
-    name, robinson = _download(page, "btn-dl-this-view", tmp_path)
+    name, robinson = _download(page, "btn-view-save-picture", tmp_path)
     assert name == "Meridian Test World - Physical relief - Robinson.png"
     with Image.open(tmp_path / name) as image:
         alpha = np.asarray(image.convert("RGBA"))[..., 3]

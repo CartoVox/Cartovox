@@ -234,7 +234,6 @@
         listen(node('btn-vector-map-export'), 'click', startVectorDownload);
         listen(node('btn-vector-map-close'), 'click', closeVectorSetup);
         listen(node('btn-vector-map-cancel'), 'click', closeVectorSetup);
-        listen(node('btn-dl-this-view'), 'click', saveThisView);
         listen(node('btn-view-save-picture'), 'click', saveThisView);
         // The View menu says what Save this view holds each time it opens.
         listen(doc, 'toggle', onMenuToggle, true);
@@ -573,12 +572,11 @@
         });
       }
 
-      /* The two ways to Save this view say what it will hold: the map, its
+      /* Save this view (in the View menu) says what it will hold: the map, its
          projection, its turn, the grid, the rivers left off, the borders. */
       function offerThisView() {
         const described = viewPicture()?.describe?.() || null;
-        for (const [id, noteId] of [['btn-dl-this-view', 'export-this-view-note'],
-          ['btn-view-save-picture', 'map-view-save-note']]) {
+        for (const [id, noteId] of [['btn-view-save-picture', 'map-view-save-note']]) {
           const control = node(id);
           if (!control) continue;
           const note = node(noteId);
