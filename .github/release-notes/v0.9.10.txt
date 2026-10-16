@@ -721,6 +721,10 @@ walls.
   elsewhere on the map, and the towns far away keep what they are known for.
   The first rebuild after this update places and names the world's deposits
   once afresh.
+- The Köppen, calendar, snow, monsoon, storm, biodiversity, species and
+  realm maps now redraw when what they read changes, instead of showing an
+  older drawing after a rebuild; deposits and the Bronze and Iron Age maps
+  follow a delta's arms after its rivers are routed again.
 ## Writing, lore and history
 
 - **Collect books in one omnibus.** Choose Omnibus in the book export menu,
@@ -784,6 +788,8 @@ walls.
   rebuild after this update gives rulers new names (an author's own ruler
   names stay as written), and many realms now name a nearer, smaller river
   in their notes.
+- Languages spoken from a secondary town now name that town in the lore
+  and the Compendium, instead of a code such as "s4".
 ## Campaigns and the tabletop
 
 - **Bring regiments and fleets onto the campaign map.** In Tokens, expand
