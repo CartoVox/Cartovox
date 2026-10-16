@@ -10,6 +10,11 @@ ground out into the sea, then splits the river across it.
   with ``w`` 0.0006 for megatonnes a year. It gives the Mississippi about
   330 Mt a year, the Rhône about 30 and the Nile about 400 (before their dams:
   400, 30-60 and 120-230).
+* **Lakes trap it.** A lake keeps most of what its inflow carries: Lake
+  Geneva keeps the Upper Rhône's, a reservoir most of its river's. BQART
+  carries that as its trapping term, ``(1 - TE)``; here each lake's ``TE``
+  is Brune's (1953) curve from its residence time, and it holds back that
+  share of its catchment's part of the load (``lake_trapped_share``).
 * **The fan** holds the share of that load a delta traps since the sea
   reached its present level (``HOLOCENE_YEARS``), at a sediment's bulk
   density. It grows from the mouth into the cheapest water, a cell at a
@@ -98,6 +103,97 @@ def sediment_load_mt_yr(discharge_km3_yr: float, area_km2: float, relief_km: flo
     return float(base * t if t >= 2.0 else 2.0 * base)
 
 
+def trap_efficiency(residence_years: float) -> float:
+    """The share of its inflow's sediment a lake keeps: Brune's (1953) median
+    curve for normally ponded reservoirs, in Dendy's (1974) fit
+    ``0.97 ** (0.19 ** log10(C/I))`` of capacity over annual inflow (years).
+    About 43% at a hundredth of a year, 85% at a tenth, 97% at one, 99.4% at
+    ten: a lake that holds a year of its river keeps nearly all its load."""
+    tau = float(residence_years)
+    if not tau > 0.0:
+        return 0.0
+    return float(0.97 ** (0.19 ** math.log10(max(tau, 1e-12))))
+
+
+def _lake_passage(hydro: Any) -> Dict[str, Any]:
+    """Where each open lake's water reaches the sea, and how much of the
+    sediment reaching it leaves it.
+
+    A lake's outflow is followed from its outlet down the channel receivers.
+    It either reaches the sea (the lake is a lowest lake there: every cell
+    it passes is recorded), or enters another lake (a chain), or ends in a
+    closed one. A lake passes on ``(1 - TE)`` of what reaches it, and what
+    reaches it is its catchment's load less what the lakes above it kept,
+    each weighted by its share of the catchment (drainage at its outlet).
+    """
+    solved = getattr(hydro, "lake_nodes", None) or []
+    cached = getattr(hydro, "_delta_lake_passage", None)
+    if cached is not None and cached["nodes"] is solved:
+        return cached
+    nodes = {int(node.id): node for node in solved if int(node.outlet_cell) >= 0}
+    through: Dict[int, list] = {}
+    passes: Dict[int, float] = {}
+    if nodes:
+        down = np.asarray(hydro.channel_downstream, dtype=np.int64).reshape(-1)
+        land = np.asarray(getattr(hydro, "routing_land", hydro.land), dtype=bool).reshape(-1)
+        water = np.asarray(hydro.water, dtype=bool).reshape(-1)
+        lake_id = np.asarray(hydro.lake_id, dtype=np.int64).reshape(-1)
+        drainage = getattr(hydro, "channel_drainage_km2", None)
+        drainage = np.asarray(hydro.drainage_km2 if drainage is None else drainage,
+                              dtype=float).reshape(-1)
+        feeders: Dict[int, List[int]] = {}
+        for lake, node in nodes.items():
+            cursor, walked = int(node.outlet_cell), []
+            seen = set()
+            while cursor >= 0 and cursor not in seen:
+                seen.add(cursor)
+                if not land[cursor]:
+                    for cell in walked:
+                        through.setdefault(cell, []).append(lake)
+                    break
+                other = int(lake_id[cursor])
+                if water[cursor] and other != lake:
+                    if other in nodes:
+                        feeders.setdefault(other, []).append(lake)
+                    break
+                walked.append(cursor)
+                cursor = int(down[cursor])
+        catchment = {lake: float(drainage[int(node.outlet_cell)]) for lake, node in nodes.items()}
+
+        # Feeders before the lakes they feed, without recursion: a chain of
+        # lakes can be long. A feeder still open is a ring on one brim and
+        # counts for nothing.
+        for start in nodes:
+            stack, open_ = [(start, False)], set()
+            while stack:
+                lake, ready = stack.pop()
+                if lake in passes:
+                    continue
+                if not ready:
+                    open_.add(lake)
+                    stack.append((lake, True))
+                    stack.extend((f, False) for f in feeders.get(lake, ())
+                                 if f not in passes and f not in open_)
+                    continue
+                kept = sum(min(catchment[f] / max(catchment[lake], 1e-9), 1.0)
+                           * (1.0 - passes[f]) for f in feeders.get(lake, ()) if f in passes)
+                open_.discard(lake)
+                passes[lake] = ((1.0 - trap_efficiency(nodes[lake].residence_time_years))
+                                * max(1.0 - kept, 0.0))
+        through = {cell: [(lake, catchment[lake]) for lake in lakes]
+                   for cell, lakes in through.items()}
+    hydro._delta_lake_passage = {"through": through, "passes": passes, "nodes": solved}
+    return hydro._delta_lake_passage
+
+
+def lake_trapped_share(hydro: Any, last_land: int, drainage_km2: float) -> float:
+    """The share of a river's load the lakes on its way keep, at its last land cell."""
+    passage = _lake_passage(hydro)
+    kept = sum(min(area / max(float(drainage_km2), 1e-9), 1.0) * (1.0 - passage["passes"][lake])
+               for lake, area in passage["through"].get(int(last_land), ()))
+    return float(min(kept, 1.0))
+
+
 def fan_volume_m3(load_mt_yr: float) -> float:
     """The volume of ground a delta built from this load since the stillstand."""
     return float(load_mt_yr) * 1e6 * HOLOCENE_YEARS * TRAPPED_SHARE / BULK_DENSITY_T_M3
@@ -142,9 +238,12 @@ def river_load(hydro: Any, river: Mapping[str, Any], last_land: int) -> Dict[str
     discharge = float(river.get("discharge_m3yr", 0.0)) / 1e9
     load = sediment_load_mt_yr(discharge, float(river["drainage_km2"]), relief_m / 1000.0,
                                temperature, float(getattr(hydro.cfg, "sediment_supply_scale", 1.0)))
+    # BQART's trapping term: what the lakes on the way keep never reaches the sea.
+    trapped = lake_trapped_share(hydro, last_land, float(river["drainage_km2"]))
+    load *= 1.0 - trapped
     return {"sediment_mt_yr": load, "volume_m3": fan_volume_m3(load),
             "relief_m": relief_m, "basin_temperature_c": temperature,
-            "discharge_km3_yr": discharge}
+            "discharge_km3_yr": discharge, "lake_trapped_share": trapped}
 
 
 # ---------------------------------------------------------------------------
@@ -424,8 +523,9 @@ def build_deltas(grid: Any, hydro: Any, elev: np.ndarray, land: np.ndarray, *,
     return {
         "elevation": z, "land": is_land, "fans": fans, "requests": requests,
         "report": {
-            "model": ("BQART load (Syvitski and Milliman 2007) over the stillstand, "
-                      "half trapped; fans fill the cheapest shelf water first"),
+            "model": ("BQART load (Syvitski and Milliman 2007) less what lakes upstream "
+                      "trap (Brune 1953), over the stillstand, half trapped; fans fill "
+                      "the cheapest shelf water first"),
             "fans": len(fans), "area_km2": round(added, 1),
             "land_share_added": round(added / max(land_km2, 1e-9), 6),
             "requests": requests,

@@ -258,6 +258,58 @@ def test_a_river_leaving_a_coastal_lake_reaches_the_sea_and_can_build_its_delta(
     assert any(d["row"] * width + d["col"] == course["mouth"] for d in model.deltas)
 
 
+def test_a_lake_upstream_traps_its_catchments_load_and_shrinks_the_fan(monkeypatch):
+    # Brune's (1953) curve: a lake holding a year of its inflow keeps ~97%.
+    assert db.trap_efficiency(0.0) == 0.0
+    assert 0.4 < db.trap_efficiency(0.01) < 0.5
+    assert 0.8 < db.trap_efficiency(0.1) < 0.9
+    assert 0.96 < db.trap_efficiency(1.0) < db.trap_efficiency(10.0) < 1.0
+
+    def mouths(model):
+        return {d["apex"]: d for d in model.deltas}
+
+    model, _ = _coastal_lake_valley()
+    (lake,) = model.lake_nodes
+    below = max(model.deltas, key=lambda d: d["drainage_km2"])
+    share = model.channel_drainage_km2.reshape(-1)[lake.outlet_cell] / below["drainage_km2"]
+    assert 0.9 < share < 1.0
+    assert db.lake_trapped_share(model, below["apex"], below["drainage_km2"]) == pytest.approx(
+        share * db.trap_efficiency(lake.residence_time_years))
+    trapped = db.build_deltas(model.g, model, model.elev, model.land)["fans"]
+
+    monkeypatch.setattr(db, "trap_efficiency", lambda years: 0.0)
+    untrapped, _ = _coastal_lake_valley()
+    free = db.build_deltas(untrapped.g, untrapped, untrapped.elev, untrapped.land)["fans"]
+    # The river below the lake carries a twentieth of what its whole basin
+    # would, and its fan shrinks (here to nothing); rivers with no lake on
+    # their way carry exactly what they did.
+    before, after = mouths(untrapped), mouths(model)
+    assert after[below["apex"]]["sediment_mt_yr"] < 0.06 * before[below["apex"]]["sediment_mt_yr"]
+    assert all(after[apex]["sediment_mt_yr"] == before[apex]["sediment_mt_yr"]
+               for apex in before if apex != below["apex"])
+    area = {f["apex"]: f["area_km2"] for f in trapped}
+    assert area.get(below["apex"], 0.0) < {f["apex"]: f["area_km2"] for f in free}[below["apex"]]
+
+
+def test_a_chain_of_lakes_passes_on_only_what_each_lets_through():
+    # Sea at cell 9. Lake A (cell 1) spills at 2 into lake B (cell 4), which
+    # spills at 5 and runs on to the coast at 8.
+    lake = lambda id_, outlet, years: SimpleNamespace(
+        id=id_, outlet_cell=outlet, residence_time_years=years)
+    hydro = SimpleNamespace(
+        lake_nodes=[lake(0, 2, 1.0), lake(1, 5, 10.0)],
+        channel_downstream=np.array([1, 2, 3, 4, 5, 6, 7, 8, 9, -1]),
+        routing_land=np.arange(10) < 9, land=np.arange(10) < 9,
+        water=np.isin(np.arange(10), [1, 4]),
+        lake_id=np.array([-1, 0, -1, -1, 1, -1, -1, -1, -1, -1]),
+        channel_drainage_km2=np.array([10, 90, 100, 110, 390, 400, 500, 600, 1000, 0.0]))
+    te_a, te_b = db.trap_efficiency(1.0), db.trap_efficiency(10.0)
+    leaves_b = (1.0 - te_b) * (1.0 - 0.25 * te_a)
+    assert db.lake_trapped_share(hydro, 8, 1000.0) == pytest.approx(0.4 * (1.0 - leaves_b))
+    # Above lake B nothing on the coast is trapped by it.
+    assert db.lake_trapped_share(hydro, 3, 110.0) == 0.0
+
+
 def test_an_unbuilt_described_delta_says_why():
     assert db.grow_fan(*_coast(200.0), _flat(APEX), _flat(MOUTH), 1e12)["reason"] == "deep"
     grid, elev, land = _coast(20.0)
