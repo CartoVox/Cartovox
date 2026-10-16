@@ -244,11 +244,14 @@ def check_settled_lakes(fields, graph, model, *, radius_km, liquid_source=None):
             raise ValueError('A lake outlet entry is not on its lake')
     entry=np.zeros(n,dtype=bool);entry[list(delivery)]=True
     active&=~entry
-    # A delta's branches: the one place water splits, into exact shares.
+    # A delta's branches: the one place water splits, into exact shares. A
+    # branch can lie on a lake's outlet crest (a lake brimming at the delta's
+    # apex): water reaching it joins the lake, and the overflow leaving the
+    # lake divides there.
     split={}
     for record in model.get('distributary_splits') or []:
         cell=int(record.get('cell',-1));arm=int(record.get('arm',-1));share=float(record.get('share',-1))
-        if (not 0<=cell<n or not 0<=arm<n or not active[cell] or not 0.<share<1.
+        if (not 0<=cell<n or not 0<=arm<n or not (active[cell] or entry[cell]) or not 0.<share<1.
                 or not np.any(adjacent[:,cell]==arm) or arm==receiver[cell] or cell in split):
             raise ValueError('A delta distributary split is invalid')
         split[cell]=(arm,share)
@@ -298,7 +301,10 @@ def check_settled_lakes(fields, graph, model, *, radius_km, liquid_source=None):
                if record.get('joins_outflow') else set())
         end=int(cells[1]);steps=0;part=1.;arms=[];mouths=[]
         if end not in joins and source_lake>=0 and delivery.get(end)==source_lake:
-            spilled[:,end]+=amount;end=int(receiver[end])
+            spilled[:,end]+=amount
+            if end in split:
+                arms.append((split[end][0],split[end][1]));part=1.-split[end][1]
+            end=int(receiver[end])
         while (end not in joins and flat_land[end] and not wet[end] and receiver[end]>=0 and steps<=n):
             spilled[:,end]+=amount*part
             if end in split:
@@ -319,7 +325,8 @@ def check_settled_lakes(fields, graph, model, *, radius_km, liquid_source=None):
         amount=amount*part
         ends.append((index,record,end,amount,end in joins))
     indegree=np.bincount(receiver[active],minlength=n)
-    for arm,_share in split.values():indegree[arm]+=1
+    for cell,(arm,_share) in split.items():
+        if active[cell]:indegree[arm]+=1
     ready=np.flatnonzero(indegree==0).tolist();visited=0
     while ready:
         cell=ready.pop();visited+=1

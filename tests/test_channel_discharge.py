@@ -219,6 +219,45 @@ def test_a_built_delta_splits_its_river_by_its_shares_and_loses_nothing():
     assert check_lake_routing(fields, graph, radius_km=cfg.radius_km).status == "pass"
 
 
+@pytest.mark.parametrize("above", [1, 4])
+def test_a_lake_brimming_at_a_delta_apex_overflows_down_the_split(above):
+    # Seed 12 at 360x180: a lake's overflow crossed its crest at lake level
+    # right down to the delta's apex, so the apex was the lake's outlet
+    # entry, and its spill path turned the apex down an arm instead of the
+    # trunk. The world failed publication with an invalid split.
+    from world import delta_building as db
+    from test_delta_building import APEX, _built_world
+    grid, built = _built_world()
+    elev, land = np.array(built["elevation"], dtype=float), built["land"]
+    row, col = APEX
+    level = elev[APEX]
+    elev[row - above + 1:row, col] = level  # a crest at lake level down to the apex
+    elev[row - above, col] = level - 10.  # the hollow the lake stands in
+    elev[row, col - 1] = elev[row, col + 1] = level + 5.  # the crest runs through the apex
+    height, width = land.shape
+    cfg = replace(CONFIG, width=width, height=height, radius_km=6371., erosion_passes=0)
+    model = Hydrology(grid, cfg, elev, land, np.full(land.shape, 900.), np.full(land.shape, 15.))
+    model.built_deltas = built["fans"]
+    model.run()
+    fields = model.export_fields() | {"land": land, "elevation": np.asarray(elev, dtype=np.float32)}
+    graph = build_hydrology_graph(model)
+    apex = row * width + col
+    routing = model.lake_routing
+    assert apex in {item["cell"] for item in routing["outlet_entries"]}
+    split = {item["cell"]: item for item in routing["distributary_splits"]}[apex]
+    plan = model.delta_routing
+    trunk = plan["arms"][0]["cells"]
+    assert trunk[0] == apex
+    down = fields["channel_receiver"].reshape(-1)
+    assert down[apex] == trunk[1] != split["arm"]
+    assert db.check_distributaries(model, plan)["problems"] == []
+    # The overflow leaving the lake divides at the apex by the recorded share.
+    q = model.discharge_m3yr.reshape(-1)
+    assert q[split["arm"]] >= q[apex] * split["share"] * (1 - 1e-9)
+    assert discharge_continuity(fields, graph).status == "pass"
+    assert check_lake_routing(fields, graph, radius_km=cfg.radius_km).status == "pass"
+
+
 def terraced_world(seed):
     """Ground in 50 m steps: many lakes at one level sharing saddles."""
     rng = np.random.default_rng(seed)

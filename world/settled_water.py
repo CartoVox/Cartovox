@@ -221,12 +221,13 @@ def _dry_channels(flow, runoff_m3, land):
     return down
 
 
-def _channel_forest(result, dry, land, z, adjacent, previous, owner):
+def _channel_forest(result, dry, land, z, adjacent, previous, owner, fixed=None):
     """The channel forest over settled lakes: one receiver per cell.
 
     Dry ground keeps its ``dry`` receiver except along spill paths, which
     carry a lake's overflow down its native course; a lake's surface runs to
-    its outlet over standing water. Returns the forest, each painted lake's
+    its outlet over standing water. A built delta's channels (``fixed``) keep
+    theirs: overflow reaching one runs on down the delta to the sea. Returns the forest, each painted lake's
     outlet transfer, the override and conflict counts and the lakes' outlet
     entries (``_outlet_entries``).
     """
@@ -238,6 +239,8 @@ def _channel_forest(result, dry, land, z, adjacent, previous, owner):
         out_transfers.setdefault(transfer.source, []).append(transfer)
     down = dry.copy()
     down[painted] = -1
+    if fixed is None:
+        fixed = np.zeros(n, dtype=bool)
     overrides = conflicts = 0
     claimed: dict[int, int] = {}
     outlets = {}
@@ -255,7 +258,7 @@ def _channel_forest(result, dry, land, z, adjacent, previous, owner):
                       else None)
             for index in range(1, len(path) - 1):
                 cell, nxt = path[index], path[index + 1]
-                if painted[cell] or not land[cell]:
+                if painted[cell] or not land[cell] or fixed[cell]:
                     break
                 # Water at the receiving lake's level has arrived: a neck of
                 # ground exactly at that level is the lake's own surface,
@@ -280,7 +283,7 @@ def _channel_forest(result, dry, land, z, adjacent, previous, owner):
         # Parts of one full lake can meet only at ground exactly at its level
         # (a zero-depth neck). Their shared surface crosses that brim; the
         # lake's own outlet course is never folded back into it.
-        brim = land & ~painted & (z == pool.level_m) & ~surface_claimed
+        brim = land & ~painted & (z == pool.level_m) & ~surface_claimed & ~fixed
         if claimed:
             brim[np.fromiter(claimed, dtype=np.int64)] = False
         if not (member[root] or brim[root]):
@@ -295,7 +298,8 @@ def _channel_forest(result, dry, land, z, adjacent, previous, owner):
         path = transfer.cells
         for index in range(1, len(path) - 1):
             cell, nxt = path[index], path[index + 1]
-            if painted[cell] or not land[cell] or cell in claimed or surface_claimed[cell]:
+            if (painted[cell] or not land[cell] or cell in claimed or surface_claimed[cell]
+                    or fixed[cell]):
                 break
             surface_claimed[cell] = True
             if down[cell] != nxt:
@@ -430,11 +434,15 @@ def _overflow_course(transfer, down, ends, entries, starts, splits=None):
     cell = int(transfer.cells[1])
     joins = starts.get(transfer.receiving, ())
     cells, shares, arms = [], [], []
+    share = 1.
     if cell not in joins and entries.get(cell, (None,))[0] == transfer.source:
         cells.append(cell)
         shares.append(1.)
+        if cell in splits:
+            head, part = splits[cell]
+            arms.append((head, part))
+            share = 1. - part
         cell = int(down[cell])
-    share = 1.
     while not (cell in joins or ends[cell]):
         cells.append(cell)
         shares.append(share)
@@ -561,10 +569,12 @@ def settle(hydrology):
     # branch also sends its arm an exact share, the one place water splits.
     delta = getattr(hydrology, "delta_routing", None) or {}
     splits = {}
+    delta_cells = np.zeros(n, dtype=bool)
     if len(delta.get("cells", ())):
         forced = np.asarray(delta["cells"], dtype=np.int64)
         on_land = land[forced]
         dry[forced[on_land]] = np.asarray(delta["receiver_a"], dtype=np.int64)[on_land]
+        delta_cells[forced[on_land]] = True
         for cell, arm, share in zip(forced, delta["receiver_b"], delta["fraction_b"]):
             if land[cell] and arm >= 0 and share > 0.:
                 splits[int(cell)] = (int(arm), float(share))
@@ -581,7 +591,7 @@ def settle(hydrology):
         result, authored = solve_with_author_constraints(
             hydrology, geometry, forcing, receiver=routing, spill_targets=targets)
         down, outlets, overrides, conflicts, entries = _channel_forest(
-            result, dry, land, z, adjacent, entries, owner)
+            result, dry, land, z, adjacent, entries, owner, delta_cells)
         pool_node = result.pool_node.ravel()
         # Standing water (and a surface ended above) keeps its dry receivers
         # for the solve: water reaching a lake ends in it either way.
