@@ -516,6 +516,16 @@ walls.
   map, a river flowing out of a lake now carries the lake's water. Each
   refined child map asks to be refined again once; away from the poles, and
   where no lake drains into the map, it comes out exactly as before.
+- **Painted towns, castles and ports.** With painted stamps, every settlement
+  on the map is now drawn as a small painting in the same light and brushwork
+  as the painted mountains and trees: hamlets among their fields, villages
+  round a chapel, towns with a church spire, ports with a quay, lighthouse and
+  ship, open cities with a cathedral or dome, walled cities, hill castles and
+  capitals with a palace above their walls. Bigger places are drawn bigger,
+  each place keeps its own drawing on every sheet, trees make way for the
+  buildings, and names sit beside the pictures instead of under them. The new
+  places are also in Render Studio's stamp list for painting by hand, and in
+  the painted artwork pack.
 ## Writing, lore and history
 
 - **Collect books in one omnibus.** Choose Omnibus in the book export menu,
