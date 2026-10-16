@@ -1,19 +1,37 @@
 CartoVox Delta V9 — in development
 
-Delta V9 is the ninth Delta release and is still being built, so this note
-grows as the work lands. Everything below is new or changed since Delta V8,
-which was shared with invited testers on 12 October 2026. Worlds made with
-Delta V8 open as they are. The generator changed several times in this
-build: open grasslands, rain on built-up ground, language families, where
-inland seas sit, how cold a placed cold country gets, and exact distances to
-coasts and boundaries. So Library offers Update to this version for Delta V8
-worlds. Updating or rebuilding may change ecology, settlements, realm borders
-and languages anywhere, gulfs and inland seas, placed cold countries, and
-rivers and lakes near built-up ground you described, such as a city and its
-walls.
+Delta V9 is the ninth Delta release. Everything below is new or changed
+since Delta V8, which was shared with invited testers on 12 October 2026.
+Worlds made with Delta V8 open as they are, but the generator changed a
+great deal in this release, so Library offers Update to this version for
+every Delta V8 world. Updating or rebuilding changes almost everything a
+world derives from its ground: rain belts sit where Earth's do, rivers carry
+an Earth-like share of the rain, soil water carries rain from season to
+season, lakes settle with their rivers, ice sheets stand above the ground,
+deltas, dunes and braided rivers take new forms, and so biomes, rivers,
+lakes, towns, realm borders, names and lore can all move. A world you have
+edited by hand keeps your edits; a rebuild reports what moved.
 
 ## Highlights
 
+- **Sculpting rebuilds only the part of the world your edit reaches.** Rain,
+  rivers, towns, roads, realms, names and lore away from the edit stay
+  exactly as they were, and a small edit on a Quick world rebuilds in about
+  half a minute.
+- **Rain falls where it does on Earth.** Deserts sit in the subtropics, the
+  tropics and the storm tracks get Earth's rain, frozen seas no longer
+  drizzle, and rivers carry about the share of the rain Earth's do, flooding
+  in spring where the ground thaws.
+- **Soil water carries rain between seasons,** so a dry-summer Mediterranean
+  coast grows open woodland and a monsoon coast with the same rain grows
+  closed forest.
+- **Ice sheets rise as domes, deltas take river, wave or tide shapes, dunes
+  read the wind, and rivers braid with their floods,** on every map and
+  export.
+- **Add or remove a river's branch, and drawn or imported rivers are river
+  lines** that cut their own valleys and can be edited afterwards.
+- **CartoVox speaks German, French, Spanish, Portuguese and Polish almost
+  everywhere,** server messages and tooltips included.
 - **Bring in your own map one decision at a time:** Coastline, On the
   planet, Guide layers and Details are pages of their own, every guide says
   it arrived and how it was read, and a Köppen climate map reads by the
