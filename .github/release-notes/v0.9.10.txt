@@ -1094,6 +1094,12 @@ walls.
   reach a little further toward the subtropics. Land is now drier than the
   sea by about Earth's margin, deserts hold their ground, and the climate
   stage is about a tenth faster.
+- A stream that joins a bigger river is now as wide as its own water makes
+  it. Before, every stream was sized by the river it flows into, so a small
+  tributary could be drawn hundreds of metres wide, with a broad floodplain,
+  a braided bed or gravel it never carried. Floodplain wetlands shrink a
+  little to match, and on a rebuild a few towns, realms and biomes beside
+  those streams may shift.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½
