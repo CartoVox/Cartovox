@@ -468,6 +468,9 @@ walls.
   stood on back into sea, so the town's own ground became water and the city
   was never recorded; the delta now grows as before and the city is built on
   it.
+- Quick look no longer turns the middle of a large continent into desert.
+  Its rain now matches the full simulation, and a look takes about a second
+  longer than before.
 ## Render Studio
 
 - **Combine shapes.** Select two polygons and use Union, Intersection or
@@ -981,6 +984,16 @@ walls.
   streets in a culvert. Its page, the river's page and the town plan name
   the river, where before they said only that rain ran off its streets
   although the whole lake drained through them.
+- Frozen seas no longer act as a source of rain: sea ice now stops the sea
+  evaporating, so polar seas stop feeding a fake drizzle. Storms carry on
+  past the subpolar low, and cold lands give back more of their summer rain.
+  Together these bring more rain to high latitudes, and the far north and
+  south are less like deserts. Ice-age worlds get drier near the poles, as
+  glacial worlds were.
+- The mid-latitude rain belt is a little flatter and spreads further
+  poleward. The ocean's rain belt now runs about a month behind the sun, so
+  the wet season reaches further from the equator. Rebuilt worlds will show
+  changed rain and biomes.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½
