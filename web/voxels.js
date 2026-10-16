@@ -21,7 +21,7 @@
     let generation = 0, frame = 0, debounce = 0, lastTime = 0, disposed = false, contextLost = false;
     let lookOffset = 0;
     let theta = -.5, phi = .82, distance = 220, target = null, fitDistance = 220;
-    let gesture = null, supportsEdges = true;
+    let gesture = null;
     const pointers = new Map(), listeners = [], canvasBindings = [];
     const legends = {
       natural: '',
@@ -53,8 +53,7 @@
     }
     function options() {
       return {surface: $('surface').value, smoothness: Number($('smoothing').value) / 100, mode: $('mode').value, step: Number($('step').value), relief: Number($('relief').value),
-        seafloor: $('seafloor').checked, inland: $('inland').checked,
-        indexed: renderer.capabilities.isWebGL2 || renderer.extensions.has('OES_element_index_uint')};
+        seafloor: $('seafloor').checked, inland: $('inland').checked};
     }
     function dropWorker() {
       worker?.terminate(); worker = null; workerBusy = false; workerData = null;
@@ -70,7 +69,9 @@
         child.geometry?.dispose();
         const materials = Array.isArray(child.material) ? child.material : [child.material];
         materials.filter(Boolean).forEach(material => {
-          Object.values(material).forEach(value => { if (value?.isTexture) value.dispose(); });
+          // Textures sit on the material or, as uniforms, in its userData.
+          [...Object.values(material), ...Object.values(material.userData).map(uniform => uniform?.value)]
+            .forEach(value => { if (value?.isTexture) value.dispose(); });
           material.dispose();
         });
       });
@@ -227,15 +228,17 @@
       if (!sun) return;
       const mode = $('light').value, planet = $('surface').value === 'planet';
       const angle = Number($('sun').value) * Math.PI / 180;
-      sun.color.set(mode === 'sunset' ? 0xffcd9a : 0xfff3e0);
-      sun.intensity = mode === 'studio' ? .8 : 1.65;
+      // Colours are sRGB as shown; intensities are three.js's physical light
+      // units, π times the old r128 numbers they were tuned as.
+      sun.color.set(mode === 'sunset' ? 0xffe8cc : 0xfffaf1);
+      sun.intensity = Math.PI * (mode === 'studio' ? .8 : 1.65);
       sun.position.set(Math.sin(angle) * 130, mode === 'sunset' ? 45 : 145, Math.cos(angle) * 130);
-      ambient.intensity = mode === 'studio' ? .85 : planet ? .25 : .55;
+      ambient.intensity = Math.PI * (mode === 'studio' ? .85 : planet ? .25 : .55);
       scene.background.set(planet ? 0x060f1c : mode === 'sunset' ? 0x343943 : mode === 'studio' ? 0x73868e : 0x243c48);
       renderer.shadowMap.enabled = $('shadows').checked;
       sun.castShadow = $('shadows').checked;
       atmosphere?.material.uniforms.sunDirection.value.copy(sun.position).normalize();
-      // Switching shadow defines requires material recompilation in Three r128.
+      // Switching shadows on or off changes shader defines: recompile.
       group?.traverse(child => { if (child.material) child.material.needsUpdate = true; });
       invalidate();
     }
@@ -244,22 +247,18 @@
       if (!T?.WebGLRenderer) throw new Error('The bundled 3D renderer is unavailable. Restart CartoVox.');
       if (contextLost) replaceLostCanvas();
       contextLost = false;
-      renderer = new T.WebGLRenderer({canvas, antialias: true, alpha: false});
+      try { renderer = new T.WebGLRenderer({canvas, antialias: true, alpha: false}); }
+      catch (_) { throw new Error('This graphics device cannot draw 3D terrain: it needs WebGL 2.'); }
       renderer.setPixelRatio(Math.min(root.devicePixelRatio || 1, 2));
-      renderer.outputEncoding = T.sRGBEncoding;
+      renderer.outputColorSpace = T.SRGBColorSpace;
       renderer.toneMapping = T.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1;
-      renderer.shadowMap.type = T.PCFSoftShadowMap;
-      supportsEdges = renderer.capabilities.isWebGL2 || renderer.extensions.has('OES_standard_derivatives');
-      $('grid').disabled = !supportsEdges;
-      $('texture').disabled = !supportsEdges;
-      $('texture').title = supportsEdges ? '' : 'Surface finish is unavailable on this graphics device.';
-      if (!supportsEdges) $('grid').checked = false;
+      renderer.shadowMap.type = T.PCFShadowMap;
       scene = new T.Scene(); scene.background = new T.Color(0x111e2c);
       target = new T.Vector3();
       setCamera();
-      ambient = new T.HemisphereLight(0xe1efff, 0x6e6452, .65);
-      sun = new T.DirectionalLight(0xfff3dd, 2.4);
+      ambient = new T.HemisphereLight(0xf1f8ff, 0xafa89a);
+      sun = new T.DirectionalLight(0xfffaf1);
       sun.shadow.mapSize.set(2048, 2048);
       Object.assign(sun.shadow.camera, {left: -110, right: 110, top: 110, bottom: -110, near: 1, far: 500});
       sun.shadow.bias = -.0004; sun.shadow.normalBias = .18; sun.shadow.radius = 2;
@@ -314,9 +313,6 @@
       for (const [key, values] of Object.entries(buffers)) {
         if (key === 'index') {
           const small = buffers.position.length / 3 < 65536;
-          if (!small && !renderer.capabilities.isWebGL2 && !renderer.extensions.has('OES_element_index_uint')) {
-            g.dispose(); throw new Error('This graphics device supports Low or Balanced terrain detail. Choose a lower detail and reload.');
-          }
           if (!indexCache.has(values)) indexCache.set(values, new T.BufferAttribute(small && !(values instanceof Uint16Array) ? new Uint16Array(values) : values, 1));
           g.setIndex(indexCache.get(values));
         } else {
@@ -333,7 +329,7 @@
       group = new T.Group(); scene.add(group); marker = null;
       meshData = result;
       const indexCache = new Map();
-      const terrain = new T.Mesh(bufferGeometry(result.terrain, indexCache), root.AtlasTerrainMaterials.terrain(T, result, {derivatives: supportsEdges, maxTextureSize: renderer.capabilities.maxTextureSize, mipmaps: renderer.capabilities.isWebGL2, anisotropy: Math.min(8,renderer.capabilities.getMaxAnisotropy()), grid: $('grid').checked, texture: Number($('texture').value) / 100, atmosphere: $('atmosphere').checked}));
+      const terrain = new T.Mesh(bufferGeometry(result.terrain, indexCache), root.AtlasTerrainMaterials.terrain(T, result, {maxTextureSize: renderer.capabilities.maxTextureSize, anisotropy: Math.min(8,renderer.capabilities.getMaxAnisotropy()), grid: $('grid').checked, texture: Number($('texture').value) / 100, atmosphere: $('atmosphere').checked}));
       terrain.name = 'voxel-terrain'; terrain.castShadow = true; terrain.receiveShadow = true; group.add(terrain);
       water = new T.Mesh(bufferGeometry(result.water, indexCache), new T.MeshStandardMaterial({
         roughness: .3, metalness: .12, vertexColors: true, transparent: true, opacity: Number($('opacity').value) / 100,
@@ -354,7 +350,7 @@
           skirt.castShadow = true; skirt.receiveShadow = true; group.add(skirt);
         }
         const base = new T.Mesh(new T.BoxGeometry(result.width, result.quantum, result.depth),
-          new T.MeshStandardMaterial({color: 0x504a43, roughness: 1}));
+          new T.MeshStandardMaterial({color: 0x98938c, roughness: 1}));
         base.position.y = result.base - result.quantum / 2; base.receiveShadow = true; group.add(base);
       }
       lighting();
@@ -466,7 +462,7 @@
       disposeObject(marker);
       const size = isPlanet() ? Math.max(.22, Math.PI * meshData.radius / data.width * .7) : Math.max(.25, meshData.cell * .55);
       marker = new T.Mesh(new T.RingGeometry(size * .65, size, 40),
-        new T.MeshBasicMaterial({color: 0xffdc82, depthTest: isPlanet(), transparent: true, opacity: .95, side: T.DoubleSide}));
+        new T.MeshBasicMaterial({color: 0xffefbd, depthTest: isPlanet(), transparent: true, opacity: .95, side: T.DoubleSide}));
       marker.renderOrder = 10;
       const node = cell.z * (data.width + 1) + cell.x;
       const displayHeight = meshData.nodeHeights

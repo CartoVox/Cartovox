@@ -152,22 +152,31 @@ assert.ok(range.far>220&&range.near>0);
 """)
 
 
-def test_colour_material_filters_shader_variants_and_device_fallback():
+def test_colour_material_filters_shader_variants_and_texture_limit():
     run("""
 const T=require('./web/vendor/three.min.js');require('./web/terrain-materials.js');
 const d=globe(Array(48).fill(100),8,6), globeMesh=terrain.build(d,{surface:'planet',mode:'biomes'});
-const settings={derivatives:true,mipmaps:true,maxTextureSize:4096,anisotropy:8,texture:.5};
-const a=AtlasTerrainMaterials.terrain(T,globeMesh,settings);
-assert.equal(a.vertexColors,false);assert.equal(a.map.magFilter,T.NearestFilter);
-assert.equal(a.map.minFilter,T.LinearMipmapLinearFilter);assert.equal(a.map.anisotropy,8);
-assert.equal(a.map.image.data,globeMesh.surfaceColour.pixels);
+const settings={maxTextureSize:4096,anisotropy:8,texture:.5};
+const a=AtlasTerrainMaterials.terrain(T,globeMesh,settings), plate=a.userData.colourPlate.value;
+assert.equal(a.vertexColors,false);assert.equal(plate.magFilter,T.NearestFilter);
+assert.equal(plate.minFilter,T.LinearMipmapLinearFilter);assert.equal(plate.anisotropy,8);
+assert.equal(plate.colorSpace,T.SRGBColorSpace,'the sampler decodes the plate to linear');
+assert.equal(plate.image.data,globeMesh.surfaceColour.pixels);
+// Not material.map: three.js would copy it onto the shared shadow material.
+assert.equal(a.map,null);
 const b=AtlasTerrainMaterials.terrain(T,terrain.build(d),settings);
 assert.notEqual(a.customProgramCacheKey(),b.customProgramCacheKey(),'flat and spherical UV programs must not alias');
-const simple=AtlasTerrainMaterials.terrain(T,globeMesh,{...settings,derivatives:false,mipmaps:false});
+// The chunks it patches must still exist in the bundled three.js.
+const bundle=require('fs').readFileSync('./web/vendor/three.min.js','utf8');
+for(const chunk of ['begin_vertex','map_fragment','color_fragment','dithering_fragment'])
+ assert.ok(bundle.includes(`#include <${chunk}>`),chunk);
 const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <map_fragment>\\n#include <color_fragment>\\n#include <dithering_fragment>'};
-simple.onBeforeCompile(shader);
-assert.ok(shader.fragmentShader.includes('mapTexelToLinear'));
-assert.ok(!shader.fragmentShader.includes('fwidth('),'old graphics devices need no derivative extension');
+a.onBeforeCompile(shader);
+assert.equal(shader.uniforms.terrainColour.value,plate);
+assert.ok(shader.fragmentShader.includes('textureGrad(terrainColour'));
+assert.ok(!shader.fragmentShader.includes('mapTexelToLinear'),'removed in three.js r152');
+assert.ok(!shader.fragmentShader.includes('#include <map_fragment>'));
+assert.ok(shader.fragmentShader.includes('fwidth('));
 const low=AtlasTerrainMaterials.terrain(T,globeMesh,{...settings,maxTextureSize:8});
-assert.equal(low.map,null);assert.equal(low.vertexColors,true);
+assert.equal(low.userData.colourPlate.value,null);assert.equal(low.vertexColors,true);
 """)

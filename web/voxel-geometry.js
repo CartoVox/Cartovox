@@ -147,27 +147,23 @@
       for (const [dx, dz] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) if (y > neighbor(x + dx, z + dz)) faces++;
       if (wet(i)) waterCount++;
     }
-    const indexed = options.indexed !== false;
     function buffers(n) {
-      const vertices = n * (indexed ? 4 : 6);
+      const vertices = n * 4;
       // Share each quad's corners, preserving hard edges between adjacent faces.
       // Axis normals are exact in signed bytes; 16-bit linear colors retain
       // smooth dark-water gradients while halving the old float-only allocation.
       const result = {position: new Float32Array(vertices * 3), normal: new Int8Array(vertices * 3), color: new Uint16Array(vertices * 3)};
-      if (indexed) result.index = vertices < 65536 ? new Uint16Array(n * 6) : new Uint32Array(n * 6);
+      result.index = vertices < 65536 ? new Uint16Array(n * 6) : new Uint32Array(n * 6);
       return result;
     }
     const terrain = buffers(faces), water = buffers(waterCount);
     let tOffset = 0, wOffset = 0;
-    const order = indexed ? [0, 1, 2, 3] : [0, 1, 2, 0, 2, 3];
     function quad(buffer, offset, corners, normal, rgb) {
-      if (indexed) {
-        const vertex = offset / 3;
-        buffer.index.set([vertex, vertex + 1, vertex + 2, vertex, vertex + 2, vertex + 3], offset / 2);
-      }
+      const vertex = offset / 3;
+      buffer.index.set([vertex, vertex + 1, vertex + 2, vertex, vertex + 2, vertex + 3], offset / 2);
       const linearRgb = rgb.map(v => Math.round(clamp(linear(v / 255), 0, 1) * 65535));
       const packedNormal = normal.map(v => v * 127);
-      for (const k of order) {
+      for (let k = 0; k < 4; k++) {
         buffer.position.set(corners[k], offset);
         buffer.normal.set(packedNormal, offset);
         buffer.color.set(linearRgb, offset);

@@ -240,29 +240,24 @@ def test_surface_switches_release_gpu_resources_and_preserve_detail(atlas_page):
             page.locator('#voxel-reset').click()
             expect(page.locator('#voxel-detail')).to_have_value('2048')
             assert not page.locator('#voxel-detail option[value="2048"]').evaluate('(option) => option.disabled')
-    # Every old scene is disposed; current surface colour and shadow map remain.
+    # Every old scene is disposed. What remains: the current surface colour,
+    # the shadow map's colour and depth, and three.js's own 16x16 lighting
+    # lookup (one per renderer, shared by every lit material, never freed).
     assert page.evaluate('terrainTestRenderer.info.memory.geometries') <= 5
-    assert page.evaluate('terrainTestRenderer.info.memory.textures') <= 2
+    assert page.evaluate('terrainTestRenderer.info.memory.textures') <= 4
     page.locator('#voxel-close').click()
     assert page.evaluate('terrainTestRenderer.info.memory.geometries') == 0
-    assert page.evaluate('terrainTestRenderer.info.memory.textures') == 0
+    assert page.evaluate('terrainTestRenderer.info.memory.textures') <= 1
 
 
-def test_terrain_without_worker_or_derivatives_remains_usable(atlas_page):
+def test_terrain_without_worker_remains_usable(atlas_page):
     if atlas_page.viewport['name'] != 'desktop':
         pytest.skip('Capability fallback is independent of viewport')
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    page.evaluate('''() => {
-      window.Worker = undefined;
-      const Renderer = THREE.WebGLRenderer;
-      THREE.WebGLRenderer = function(options) {
-        const r = new Renderer({...options, context: options.canvas.getContext('webgl', {antialias:true})});
-        const has = r.extensions.has.bind(r.extensions);
-        r.extensions.has = key => ['OES_standard_derivatives', 'OES_element_index_uint'].includes(key) ? false : has(key);
-        return r;
-      };
-    }''')
+    # three.js r163+ draws only on WebGL2, which has every extension the
+    # WebGL1 fallback used to probe for; only the worker can be missing.
+    page.evaluate('() => { window.Worker = undefined; }')
     atlas_page.open_world_tool('#btn-open-voxels')
     ready(page)
     for surface in ['voxel', 'planet']:

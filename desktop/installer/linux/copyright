@@ -78,7 +78,7 @@ Copyright: 2014-2025, Roman Ishchenko and contributors
 License: BSD-3-Clause
 
 Files: opt/cartovox/_internal/web/vendor/three.min.js
-Copyright: 2010-2021 Three.js Authors
+Copyright: 2010-2026 three.js authors
 License: MIT
 
 Files: opt/cartovox/_internal/web/vendor/marked.min.js

@@ -159,7 +159,7 @@ claim that an unverified installer passed those platform checks.
 
 | Component | Version | Licence | Where |
 |---|---|---|---|
-| three.js | r128 (2021) | MIT | `web/vendor/three.min.js` |
+| three.js | r186 (0.186.1) | MIT | `web/vendor/three.min.js` |
 | marked | 15.0.12 | MIT | `web/vendor/marked.min.js` |
 | ProseMirror (model, state, view, markdown, keymap, commands, history, inputrules, schema-list, dropcursor, gapcursor, transform) with orderedmap, rope-sequence and w3c-keyname | bundled | MIT | `web/vendor/atlas-editor.min.js` |
 | markdown-it | 15.0.2 | MIT | `web/vendor/atlas-editor.min.js` |
@@ -171,6 +171,11 @@ claim that an unverified installer passed those platform checks.
 esbuild; `tools/atlas-editor/package-lock.json` pins every bundled version, and the
 bundle's first line names the main ones. `tools/atlas-editor/NOTICE.txt` records the
 same attribution.
+
+`web/vendor/three.min.js` is built the same way from `tools/three-bundle/entry.js`
+(only the parts of three.js the 3D views use); `tools/three-bundle/package-lock.json`
+pins the version, which the bundle's first line names, and
+`tools/three-bundle/NOTICE.txt` records the attribution.
 
 ---
 
@@ -273,7 +278,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-Copyright notices: three.js © 2010–2021 Three.js Authors · marked © 2011–2025
+Copyright notices: three.js © 2010–2026 three.js authors · marked © 2011–2025
 Christopher Jeffrey · ProseMirror, orderedmap, rope-sequence and w3c-keyname © Marijn
 Haverbeke and others · markdown-it and mdurl © Vitaly Puzrin and Alex Kocharin ·
 linkify-it © Vitaly Puzrin · uc.micro and punycode.js © Mathias Bynens.

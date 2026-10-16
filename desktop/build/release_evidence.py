@@ -85,6 +85,7 @@ DEPENDENCY_INPUTS = (
     Path("desktop/build/lock-py312.txt"),
     Path("desktop/build/versions-py312.txt"),
     Path("tools/atlas-editor/package-lock.json"),
+    Path("tools/three-bundle/package-lock.json"),
 )
 
 

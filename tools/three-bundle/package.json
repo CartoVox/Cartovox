@@ -1,0 +1,14 @@
+{
+  "name": "three-bundle",
+  "private": true,
+  "description": "Build recipe (tools/three-bundle) for web/vendor/three.min.js: three.js as one classic script that sets window.THREE, for the planet globe and the 3D terrain viewer.",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "three": "0.186.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

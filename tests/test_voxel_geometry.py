@@ -122,22 +122,18 @@ assert.ok(r.terrain.position.every(Number.isFinite));
 ''', timeout=90)
 
 
-def test_packed_attributes_keep_exact_normals_and_nonindexed_fallback_matches():
+def test_packed_attributes_keep_exact_normals_on_shared_quad_corners():
     run('''
 const d=data([250,-500,750,1000],2,2);
-const indexed=geometry.build(d),fallback=geometry.build(d,{indexed:false});
-assert.equal(indexed.faces,fallback.faces);
+const built=geometry.build(d);
 for(const name of ['terrain','water']) {
- const mesh=indexed[name],plain=fallback[name];
+ const mesh=built[name];
  assert.ok(mesh.normal instanceof Int8Array);
  assert.ok(mesh.color instanceof Uint16Array);
  assert.ok(mesh.normal.every(v=>[-127,0,127].includes(v)));
- assert.equal(plain.index,undefined);
- for(const attr of ['position','normal','color']) {
-  for(let i=0;i<mesh.index.length;i++)for(let c=0;c<3;c++) {
-   assert.equal(mesh[attr][mesh.index[i]*3+c],plain[attr][i*3+c]);
-  }
- }
+ // Four corners per quad, two triangles over them, every corner used.
+ assert.equal(mesh.index.length,mesh.position.length/3*6/4);
+ assert.equal(new Set(mesh.index).size,mesh.position.length/3);
 }
 ''')
 

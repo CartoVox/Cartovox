@@ -72,25 +72,32 @@ class PlanetGlobe {
     this.camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000);
     this.camera.position.z = 2.45;
 
-    this.renderer = new THREE.WebGLRenderer({
-      canvas: this.canvas,
-      antialias: true,
-      alpha: true,
-    });
+    try {
+      this.renderer = new THREE.WebGLRenderer({
+        canvas: this.canvas,
+        antialias: true,
+        alpha: true,
+      });
+    } catch (_) {
+      // three.js draws on WebGL2 only. The map and every other tool still work.
+      this.renderer = null;
+      this._showStatus('This graphics device cannot draw the globe: it needs WebGL 2.');
+      return;
+    }
     this.renderer.setSize(width, height);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    if (THREE.sRGBEncoding !== undefined) {
-      this.renderer.outputEncoding = THREE.sRGBEncoding;
-    }
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.55));
-    const dir = new THREE.DirectionalLight(0xfff4dd, 1.05);
+    // Colours are sRGB as shown; intensities are physical light units, π
+    // times the r128 numbers they were tuned as.
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.55 * Math.PI));
+    const dir = new THREE.DirectionalLight(0xfffaef, 1.05 * Math.PI);
     dir.position.set(-4, 2.4, 6);
     this.scene.add(dir);
 
     const geometry = new THREE.SphereGeometry(0.92, 72, 72);
     this.material = new THREE.MeshStandardMaterial({
-      color: 0x1a3348,
+      color: 0x5a7c91,
       roughness: 0.82,
       metalness: 0.08,
     });
@@ -104,7 +111,7 @@ class PlanetGlobe {
     const atmos = new THREE.Mesh(
       new THREE.SphereGeometry(0.97, 48, 48),
       new THREE.MeshBasicMaterial({
-        color: 0x93c5fd,
+        color: 0xc8e4fe,
         transparent: true,
         opacity: 0.13,
         side: THREE.BackSide,
@@ -191,6 +198,7 @@ class PlanetGlobe {
           float rim = smoothstep(1.0 - 3.0 * pixel, 1.0 - pixel, r);
           color = mix(color, rimColor, rim * 0.5);
           gl_FragColor = vec4(color, cover);
+          #include <colorspace_fragment>
         }
       `,
     });
@@ -569,7 +577,7 @@ class PlanetGlobe {
       const texture = this._cropToFrame(loaded, frame);
       texture.wrapS = THREE.RepeatWrapping;
       texture.wrapT = THREE.ClampToEdgeWrapping;
-      if (THREE.sRGBEncoding !== undefined) texture.encoding = THREE.sRGBEncoding;
+      texture.colorSpace = THREE.SRGBColorSpace;
       this.material.map = texture;
       this.material.color.setHex(0xffffff);
       this.material.needsUpdate = true;
@@ -627,8 +635,9 @@ class PlanetGlobe {
   /* The disks read the same image through their own sampler: no mipmaps,
      because longitude jumps a whole turn at the antimeridian and at the disk
      centres, and a mip chain chosen from that jump draws a blurred seam. The
-     shader writes the texture's own sRGB bytes straight out, so it carries
-     no encoding for the renderer to convert. */
+     clone keeps the sRGB colour space: the sampler decodes it and the
+     shader's colorspace_fragment encodes it again, so the map's own colours
+     come back out, and the base and rim colours read as the hex they say. */
   _applyDiskTexture(texture) {
     if (!this.diskMaterial) return;
     const own = texture.clone();
@@ -637,7 +646,6 @@ class PlanetGlobe {
     own.generateMipmaps = false;
     own.minFilter = THREE.LinearFilter;
     own.magFilter = THREE.LinearFilter;
-    if (THREE.LinearEncoding !== undefined) own.encoding = THREE.LinearEncoding;
     own.needsUpdate = true;
     const previous = this.diskMaterial.uniforms.map.value;
     this.diskMaterial.uniforms.map.value = own;

@@ -1,0 +1,6 @@
+web/vendor/three.min.js is built from entry.js in this folder with
+`npm ci && npm run build` (esbuild; versions pinned in package-lock.json).
+It bundles the parts of three.js (https://threejs.org, MIT licence,
+copyright 2010-2026 three.js authors) that the planet globe and the 3D
+terrain viewer use. The licence text ships in node_modules/three/LICENSE
+after an install and in THIRD-PARTY-NOTICES.md.
