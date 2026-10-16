@@ -35,11 +35,11 @@
           </button>
           <div class="saved-map-entry-actions">
             ${deleting === view.id ? `<span>Delete this view?</span>
-              <button type="button" class="btn btn-ghost btn-sm" data-view-action="confirm-delete" ${busy ? 'disabled' : ''}>Delete</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-view-action="cancel-delete">Cancel</button>` : `
-              <button type="button" class="btn btn-ghost btn-sm" data-view-action="rename" ${busy ? 'disabled' : ''}>Rename</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-view-action="confirm-delete" ${busy ? 'disabled' : ''} data-i18n="Delete">Delete</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-view-action="cancel-delete" data-i18n="Cancel">Cancel</button>` : `
+              <button type="button" class="btn btn-ghost btn-sm" data-view-action="rename" ${busy ? 'disabled' : ''} data-i18n="Rename">Rename</button>
               <button type="button" class="btn btn-ghost btn-sm" data-view-action="replace" ${busy ? 'disabled' : ''} title="Replace with the map currently on screen">Replace</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-view-action="delete" ${busy ? 'disabled' : ''}>Delete</button>`}
+              <button type="button" class="btn btn-ghost btn-sm" data-view-action="delete" ${busy ? 'disabled' : ''} data-i18n="Delete">Delete</button>`}
           </div>
         </article>`).join('') || `<p class="saved-map-empty">Keep a coastline, a kingdom, a place to begin.<br>Name the view on your map to find it here again.</p>`;
     }

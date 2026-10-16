@@ -8,6 +8,9 @@
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const placeLabels = typeof module !== 'undefined' && module.exports ? require('./render-place-labels.js') : globalThis.AtlasRenderPlaceLabels;
   const lettering = typeof module !== 'undefined' && module.exports ? require('./render-lettering.js') : globalThis.AtlasRenderLettering;
   const featureLetteringTools = typeof module !== 'undefined' && module.exports ? require('./render-feature-lettering.js') : globalThis.AtlasRenderFeatureLettering;
@@ -427,6 +430,7 @@
       directionEditor.render(); showcaseEditor.render(); featureLetteringEditor.render(); renderLayers(); renderCaptions(); placeEditor.render(); objectEditor.render(); rampEditor.render();
     }
     let landmarkCatalog = [];
+    const symbols = () => [['default', t('Default')], ['circle', t('Circle')], ['square', t('Square')], ['diamond', t('Diamond')], ['triangle', t('Triangle')], ['star', t('Star')]];
     /* The described regions and political divisions an author can tint one at
        a time. Filled from the plan, like the landmark catalogue beside it, and
        only those the server says can actually be drawn. */
@@ -443,7 +447,7 @@
       for (const record of divisionCatalog) {
         /* Grouped under the world's own word for each level (States,
            Counties), as its gazetteer names them. */
-        const title = record.group || globalThis.__atlasInterfaceLanguage?.t?.('Described regions') || 'Described regions';
+        const title = record.group || t('Described regions');
         if (!group || group.label !== title) { group = doc.createElement('optgroup'); group.label = title; picker.append(group); }
         option(group, record.id, record.name);
       }
@@ -466,13 +470,14 @@
         for (const [direction, text, delta] of [['up', '↑', 1], ['down', '↓', -1]]) {
           const button = doc.createElement('button'); button.type = 'button'; button.textContent = text;
           button.className = 'btn btn-ghost btn-sm'; button.dataset.moveLayer = id; button.dataset.delta = delta;
-          button.setAttribute('aria-label', `Move ${layer.label} ${direction}`);
+          button.setAttribute('aria-label', direction === 'up' ? t('Move {layer} up', {layer: layer.label}) : t('Move {layer} down', {layer: layer.label}));
           button.disabled = direction === 'up' ? position === 0 : position === order.length - 1;
-          if (button.disabled) button.dataset.disabledReason = `${layer.label} is already the ${direction === 'up' ? 'top' : 'bottom'} layer.`;
+          if (button.disabled) button.dataset.disabledReason = direction === 'up' ? t('{layer} is already the top layer.', {layer: layer.label})
+            : t('{layer} is already the bottom layer.', {layer: layer.label});
           row.append(button);
         }
         const details = doc.createElement('details'); details.className = 'render-layer-style'; details.open = openedStyles.has(id);
-        const summary = doc.createElement('summary'); summary.textContent = 'Style'; details.append(summary);
+        const summary = doc.createElement('summary'); summary.textContent = t('Style'); details.append(summary);
         const spec = studio.appearance.layer_styles[id] || {};
         const controls = doc.createElement('div'); controls.className = 'render-style-fields';
         const keys = ['opacity'];
@@ -484,12 +489,12 @@
         if (['settlements', 'landmarks'].includes(id)) keys.push('symbol');
         if (['compass', 'scale_bar'].includes(id)) keys.push('x', 'y');
         keys.forEach(key => {
-          const field = doc.createElement('label'); field.textContent = {opacity: 'Opacity', color: 'Color override', width: 'Line width', size: 'Size', density: 'Density', halo_color: 'Halo color', halo_width: 'Halo width', font: 'Typeface', symbol: 'Symbol', x: 'Horizontal position (%)', y: 'Vertical position (%)'}[key];
+          const field = doc.createElement('label'); field.textContent = {opacity: t('Opacity'), color: t('Color override'), width: t('Line width'), size: t('Size'), density: t('Density'), halo_color: t('Halo color'), halo_width: t('Halo width'), font: t('Typeface'), symbol: t('Symbol'), x: t('Horizontal position (%)'), y: t('Vertical position (%)')}[key];
           const input = doc.createElement(['font', 'symbol'].includes(key) ? 'select' : 'input'); input.dataset.layerStyle = id; input.dataset.styleKey = key;
           input.setAttribute('aria-label', `${layer.label} ${field.textContent.toLowerCase()}`);
           if (key === 'font' || key === 'symbol') {
-            const choices = key === 'font' ? [['serif', 'Serif'], ['italic', 'Italic serif'], ['display', 'Display capitals']]
-              : ['default', 'circle', 'square', 'diamond', 'triangle', 'star'].map(x => [x, x[0].toUpperCase()+x.slice(1)]);
+            const choices = key === 'font' ? [['serif', t('Serif')], ['italic', t('Italic serif')], ['display', t('Display capitals')]]
+              : symbols();
             choices.forEach(([value, text]) => option(input, value, text));
             input.value = spec[key] || (key === 'symbol' ? 'default' : id === 'captions' ? 'display' : 'serif');
           } else {
@@ -505,8 +510,8 @@
           field.append(input); controls.append(field);
         });
         if (id === 'landmarks' && landmarkCatalog.length) {
-          const pickerLabel = doc.createElement('label'); pickerLabel.textContent = 'Individual landmark';
-          const picker = doc.createElement('select'); picker.setAttribute('aria-label', 'Individual landmark');
+          const pickerLabel = doc.createElement('label'); pickerLabel.textContent = t('Individual landmark');
+          const picker = doc.createElement('select'); picker.setAttribute('aria-label', t('Individual landmark'));
           for (const record of landmarkCatalog) option(picker, record.id, record.name);
           if (!landmarkCatalog.some(record => record.id === selectedLandmark)) selectedLandmark = landmarkCatalog[0].id;
           picker.value = selectedLandmark;
@@ -516,13 +521,13 @@
             const group = doc.createElement('fieldset');
             const legend = doc.createElement('legend'); legend.textContent = record.name; group.append(legend);
             const individual = Object.hasOwn(studio.appearance.landmark_styles || {}, record.id) ? studio.appearance.landmark_styles[record.id] : {};
-            for (const key of ['visible', 'color', 'size', 'symbol']) {
-              const label = doc.createElement('label'); label.textContent = key;
+            for (const [key, text] of [['visible', t('Visible')], ['color', t('Color')], ['size', t('Size')], ['symbol', t('Symbol')]]) {
+              const label = doc.createElement('label'); label.textContent = text;
               const input = doc.createElement(key === 'symbol' ? 'select' : 'input');
               input.dataset.landmarkStyle = record.id; input.dataset.styleKey = key;
-              input.setAttribute('aria-label', `${record.name} ${key}`);
+              input.setAttribute('aria-label', `${record.name} ${text.toLowerCase()}`);
               if (key === 'symbol') {
-                for (const value of ['default','circle','square','diamond','triangle','star']) option(input, value, value);
+                for (const [value, name] of symbols()) option(input, value, name);
                 input.value = individual.symbol ?? spec.symbol ?? 'default';
               } else {
                 input.type = key === 'visible' ? 'checkbox' : key === 'size' ? 'number' : 'color';
@@ -532,7 +537,7 @@
               }
               label.append(input); group.append(label);
             }
-            const resetOne = doc.createElement('button'); resetOne.type = 'button'; resetOne.textContent = 'Use layer style';
+            const resetOne = doc.createElement('button'); resetOne.type = 'button'; resetOne.textContent = t('Use layer style');
             resetOne.addEventListener('click', () => { const before = settings(); delete studio.appearance.landmark_styles[record.id]; history.record('reset landmark style', before, settings()); renderLayers(); update(); });
             group.append(resetOne); controls.append(group);
           }
@@ -554,7 +559,7 @@
               const label = doc.createElement('label'); label.textContent = text; label.dataset.i18n = text;
               const input = doc.createElement('input');
               input.dataset.divisionStyle = record.id; input.dataset.styleKey = key;
-              input.setAttribute('aria-label', `${record.name} ${text.toLowerCase()}`);
+              input.setAttribute('aria-label', `${record.name} ${t(text).toLowerCase()}`);
               input.type = key === 'visible' ? 'checkbox' : key === 'opacity' || key === 'width' ? 'number' : 'color';
               if (key === 'visible') input.checked = individual.visible !== false;
               else if (key === 'opacity') { input.min = 0; input.max = 1; input.step = .05; input.value = individual.opacity ?? .35; }
@@ -572,11 +577,11 @@
           }
         }
         const reset = doc.createElement('button'); reset.type = 'button'; reset.className = 'text-btn';
-        reset.dataset.resetLayer = id; reset.textContent = 'Reset style'; controls.append(reset);
+        reset.dataset.resetLayer = id; reset.textContent = t('Reset style'); controls.append(reset);
         const hint = doc.createElement('small');
-        hint.textContent = spec.color ? `Custom color ${spec.color}` : 'Original colors; choose a color to override.';
-        if (id === 'objects') hint.textContent += ' A layer color also flattens imported art and textures into one-color silhouettes; tint individual objects instead to keep their artwork.';
-        if (id === 'mountains' || id === 'forests') hint.textContent += ' Size scales each glyph; density changes how many stand on the same land. A layer color flattens the artwork into one-color silhouettes.';
+        hint.textContent = spec.color ? t('Custom color {color}', {color: spec.color}) : t('Original colors; choose a color to override.');
+        if (id === 'objects') hint.textContent += ' ' + t('A layer color also flattens imported art and textures into one-color silhouettes; tint individual objects instead to keep their artwork.');
+        if (id === 'mountains' || id === 'forests') hint.textContent += ' ' + t('Size scales each glyph; density changes how many stand on the same land. A layer color flattens the artwork into one-color silhouettes.');
         controls.append(hint); details.append(controls); row.append(details); host.append(row);
       });
     }
@@ -741,6 +746,8 @@
     }
     function init() {
       alive = true; placeEditor.init(); objectEditor.init(); directionEditor.init(); showcaseEditor.init(); featureLetteringEditor.init(); rampEditor.init();
+      // The layer styles' labels follow a change of interface language.
+      listen(doc.defaultView, 'atlas:interface-language-changed', () => { if (studio.catalog && node('render-layers')) renderLayers(); });
       listen(node('btn-render-add-caption'), 'click', () => {
         if (!studio.appearance) return;
         if (studio.appearance.page_labels.length >= 50) { message('A composition can contain up to 50 captions.'); return; }

@@ -690,24 +690,24 @@
       if (!host || node('render-curve-handle-fields')) return;
       const ringLabel = doc.createElement('label');
       ringLabel.id = 'render-curve-ring-label'; ringLabel.hidden = true;
-      ringLabel.innerHTML = 'Active ring <select id="render-curve-ring" aria-label="Active ring"></select>';
+      ringLabel.innerHTML = 'Active ring <select id="render-curve-ring" aria-label="Active ring" data-i18n-attrs="aria-label"></select>';
       host.insertAdjacentElement('beforebegin', ringLabel);
       const panel = doc.createElement('fieldset');
       panel.id = 'render-curve-handle-fields';
       panel.className = 'render-curve-handle-fields';
-      panel.innerHTML = `<legend>Cubic handles · local coordinates</legend>
+      panel.innerHTML = `<legend data-i18n="Cubic handles · local coordinates">Cubic handles · local coordinates</legend>
         <div class="render-curve-handle-pair">
-          <label>Incoming X <input id="render-handle-in-x" aria-label="Incoming handle X" type="number" min="-1" max="1" step="any"></label>
-          <label>Incoming Y <input id="render-handle-in-y" aria-label="Incoming handle Y" type="number" min="-1" max="1" step="any"></label>
-          <button id="btn-handle-in-apply" type="button" class="btn btn-ghost btn-sm">Apply incoming</button>
+          <label>Incoming X <input id="render-handle-in-x" aria-label="Incoming handle X" type="number" min="-1" max="1" step="any" data-i18n-attrs="aria-label"></label>
+          <label>Incoming Y <input id="render-handle-in-y" aria-label="Incoming handle Y" type="number" min="-1" max="1" step="any" data-i18n-attrs="aria-label"></label>
+          <button id="btn-handle-in-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply incoming">Apply incoming</button>
         </div>
         <div class="render-curve-handle-pair">
-          <label>Outgoing X <input id="render-handle-out-x" aria-label="Outgoing handle X" type="number" min="-1" max="1" step="any"></label>
-          <label>Outgoing Y <input id="render-handle-out-y" aria-label="Outgoing handle Y" type="number" min="-1" max="1" step="any"></label>
-          <button id="btn-handle-out-apply" type="button" class="btn btn-ghost btn-sm">Apply outgoing</button>
+          <label>Outgoing X <input id="render-handle-out-x" aria-label="Outgoing handle X" type="number" min="-1" max="1" step="any" data-i18n-attrs="aria-label"></label>
+          <label>Outgoing Y <input id="render-handle-out-y" aria-label="Outgoing handle Y" type="number" min="-1" max="1" step="any" data-i18n-attrs="aria-label"></label>
+          <button id="btn-handle-out-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply outgoing">Apply outgoing</button>
         </div>
         <label class="render-curve-link"><input id="render-handle-link" type="checkbox">Link future handle moves</label>
-        <small>Coordinates −1 to 1 in this drawing’s own frame. Linking keeps the opposite handle’s length. Zero-length moves leave the opposite handle unchanged. Open paths do not use their first incoming or last outgoing handle.</small>`;
+        <small data-i18n="Coordinates −1 to 1 in this drawing’s own frame. Linking keeps the opposite handle’s length. Zero-length moves leave the opposite handle unchanged. Open paths do not use their first incoming or last outgoing handle.">Coordinates −1 to 1 in this drawing’s own frame. Linking keeps the opposite handle’s length. Zero-length moves leave the opposite handle unchanged. Open paths do not use their first incoming or last outgoing handle.</small>`;
       host.insertAdjacentElement('afterend', panel);
     }
 

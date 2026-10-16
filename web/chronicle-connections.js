@@ -30,9 +30,9 @@
       if (!selected) return;
       const event = data?.event;
       const title = event?.title || 'Places & writing';
-      const heading = `<div class="chronicle-connection-head"><h2 id="chronicle-connection-heading" tabindex="-1">${esc(title)}</h2><button type="button" class="btn btn-ghost btn-sm" data-connection-close aria-label="Close event connections">Close</button></div>`;
+      const heading = `<div class="chronicle-connection-head"><h2 id="chronicle-connection-heading" tabindex="-1">${esc(title)}</h2><button type="button" class="btn btn-ghost btn-sm" data-connection-close aria-label="Close event connections" data-i18n="Close">Close</button></div>`;
       if (error || !data) {
-        box.innerHTML = heading + `<p role="status">${esc(error || 'Reading event connections…')}</p>${error ? '<button type="button" class="btn btn-ghost btn-sm" data-connection-retry>Retry</button>' : ''}`;
+        box.innerHTML = heading + `<p role="status">${esc(error || 'Reading event connections…')}</p>${error ? '<button type="button" class="btn btn-ghost btn-sm" data-connection-retry data-i18n="Retry">Retry</button>' : ''}`;
         return;
       }
       const named = data.places.filter(row => row.relation);

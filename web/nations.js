@@ -1062,7 +1062,7 @@
     function explainer() {
       return `<p class="nations-explainer">Names and colours change at once. New nations, painted ground,
         removals and merges wait in a list until you apply them together.</p>
-        <details class="nations-why"><summary>Why do some edits wait?</summary>
+        <details class="nations-why"><summary data-i18n="Why do some edits wait?">Why do some edits wait?</summary>
           <p>A nation is the ground its capital’s people reach, so CartoVox grows every nation again
           from its capital, with its roads, towns, names and lore. That is a rebuild of the peoples only:
           the terrain, climate and rivers are kept from the last build.</p></details>${settingNote()}`;
@@ -1079,28 +1079,28 @@
           ? 'Realm borders are off for this world, so no nation holds ground.' : '';
       if (!off) return '';
       return `<p class="nations-warning" role="note">${escape(off)}
-        <button type="button" class="btn btn-ghost btn-sm" data-nations-action="realms">Change in Realms &amp; settlements</button></p>`;
+        <button type="button" class="btn btn-ghost btn-sm" data-nations-action="realms" data-i18n="Change in Realms &amp; settlements">Change in Realms &amp; settlements</button></p>`;
     }
 
     function targetOptions(selected) {
       return nations().map(row => `<option value="${row.value}"${row.value === selected ? ' selected' : ''}>${escape(row.name)}</option>`).join('')
-        + `<option value="${WILDERNESS}"${selected === WILDERNESS ? ' selected' : ''}>Wilderness (no nation)</option>`;
+        + `<option value="${WILDERNESS}"${selected === WILDERNESS ? ' selected' : ''} data-i18n="Wilderness (no nation)">Wilderness (no nation)</option>`;
     }
 
     function modeMarkup() {
       if (ui.mode === 'add') {
-        return `<div class="nations-mode" role="group" aria-label="Adding a nation">
-          <p>Click the map where the new nation’s capital stands.</p>
-          <button type="button" class="btn btn-ghost btn-sm" data-nations-action="cancel">Cancel</button></div>`;
+        return `<div class="nations-mode" role="group" aria-label="Adding a nation" data-i18n-attrs="aria-label">
+          <p data-i18n="Click the map where the new nation’s capital stands.">Click the map where the new nation’s capital stands.</p>
+          <button type="button" class="btn btn-ghost btn-sm" data-nations-action="cancel" data-i18n="Cancel">Cancel</button></div>`;
       }
       if (ui.mode === 'add-form' || ui.mode === 'border') {
         const adding = ui.adding || {};
         const drawing = ui.mode === 'border';
-        return `<div class="nations-mode nations-new" role="group" aria-label="New nation">
+        return `<div class="nations-mode nations-new" role="group" aria-label="New nation" data-i18n-attrs="aria-label">
           <p class="nations-new-where">Capital at ${Math.abs(adding.lat).toFixed(1)}°${adding.lat >= 0 ? 'N' : 'S'},
             ${Math.abs(adding.lon).toFixed(1)}°${adding.lon >= 0 ? 'E' : 'W'}</p>
           <label>Nation name <input id="nations-new-name" type="text" maxlength="120" value="${escape(adding.name)}" autocomplete="off"></label>
-          <label>Capital name <input id="nations-new-capital" type="text" maxlength="120" value="${escape(adding.capital)}" placeholder="Let the world name it" autocomplete="off"></label>
+          <label>Capital name <input id="nations-new-capital" type="text" maxlength="120" value="${escape(adding.capital)}" placeholder="Let the world name it" autocomplete="off" data-i18n-attrs="placeholder"></label>
           <label class="nations-colour-field">Colour <input id="nations-new-colour" type="color" value="${escape(adding.colour)}"></label>
           <p class="side-note">${drawing ? 'Drag round its land on the map; let go to finish.'
             : adding.border ? `Border drawn with ${adding.border.length} points. It holds exactly the land inside it.`
@@ -1109,28 +1109,28 @@
             ${escape(adding.crowded.name)}, is ${kmText(adding.crowded.km)} away. Founding capitals stand at least
             ${kmText(ui.data?.capital_spacing_km)} apart, so the new nation would take
             ${escape(adding.crowded.name)}’s place. Cancel and click further away to keep both.</p>`
-            : '<p class="side-note">A nation you add takes one of the world’s founding places, so on a world of generated nations the founding nation that would have come last steps down to a smaller realm or a town.</p>'}
+            : '<p class="side-note" data-i18n="A nation you add takes one of the world’s founding places, so on a world of generated nations the founding nation that would have come last steps down to a smaller realm or a town.">A nation you add takes one of the world’s founding places, so on a world of generated nations the founding nation that would have come last steps down to a smaller realm or a town.</p>'}
           <div class="nations-row-buttons">
             <button type="button" class="btn btn-ghost btn-sm" data-nations-action="${drawing ? 'cancel-border' : 'border'}">${drawing ? 'Stop drawing' : adding.border ? 'Draw the border again' : 'Draw its border'}</button>
-            ${adding.border && !drawing ? '<button type="button" class="btn btn-ghost btn-sm" data-nations-action="clear-border">Clear the border</button>' : ''}
-            <button type="button" class="btn btn-primary btn-sm" data-nations-action="save-new"${ui.busy || drawing ? ' disabled' : ''}>Add the nation</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="cancel">Cancel</button>
+            ${adding.border && !drawing ? '<button type="button" class="btn btn-ghost btn-sm" data-nations-action="clear-border" data-i18n="Clear the border">Clear the border</button>' : ''}
+            <button type="button" class="btn btn-primary btn-sm" data-nations-action="save-new"${ui.busy || drawing ? ' disabled' : ''} data-i18n="Add the nation">Add the nation</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="cancel" data-i18n="Cancel">Cancel</button>
           </div></div>`;
       }
       if (ui.mode === 'paint') {
         const target = ui.paint.target;
-        return `<div class="nations-mode nations-paint" role="group" aria-label="Painting ground">
+        return `<div class="nations-mode nations-paint" role="group" aria-label="Painting ground" data-i18n-attrs="aria-label">
           <label>Give ground to <select id="nations-paint-target" data-nations-field="target">${targetOptions(target)}</select></label>
-          <div class="nations-shape" role="radiogroup" aria-label="How to paint">
-            <button type="button" class="btn btn-ghost btn-sm" role="radio" aria-checked="${ui.paint.shape === 'brush'}" data-nations-action="shape" data-shape="brush">Brush</button>
-            <button type="button" class="btn btn-ghost btn-sm" role="radio" aria-checked="${ui.paint.shape === 'lasso'}" data-nations-action="shape" data-shape="lasso">Lasso</button>
+          <div class="nations-shape" role="radiogroup" aria-label="How to paint" data-i18n-attrs="aria-label">
+            <button type="button" class="btn btn-ghost btn-sm" role="radio" aria-checked="${ui.paint.shape === 'brush'}" data-nations-action="shape" data-shape="brush" data-i18n="Brush">Brush</button>
+            <button type="button" class="btn btn-ghost btn-sm" role="radio" aria-checked="${ui.paint.shape === 'lasso'}" data-nations-action="shape" data-shape="lasso" data-i18n="Lasso">Lasso</button>
           </div>
           ${ui.paint.shape === 'brush' ? `<label class="nations-brush">Brush size
             <input id="nations-brush-size" type="range" min="${MIN_BRUSH_KM}" max="${MAX_BRUSH_KM}" step="25" value="${ui.paint.radiusKm}" data-nations-field="radius">
             <output for="nations-brush-size">${escape(kmText(ui.paint.radiusKm))}</output></label>`
-            : '<p class="side-note">Drag round the ground; everything inside goes to the nation.</p>'}
-          <p class="side-note">Drag on the map. Capitals keep their own ground and the sea is never painted.</p>
-          <button type="button" class="btn btn-primary btn-sm" data-nations-action="cancel">Done painting</button></div>`;
+            : '<p class="side-note" data-i18n="Drag round the ground; everything inside goes to the nation.">Drag round the ground; everything inside goes to the nation.</p>'}
+          <p class="side-note" data-i18n="Drag on the map. Capitals keep their own ground and the sea is never painted.">Drag on the map. Capitals keep their own ground and the sea is never painted.</p>
+          <button type="button" class="btn btn-primary btn-sm" data-nations-action="cancel" data-i18n="Done painting">Done painting</button></div>`;
       }
       return '';
     }
@@ -1148,19 +1148,19 @@
         </button>
         ${selected ? `<div class="nations-row-actions">
           <div class="nations-row-buttons">
-            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="rename" data-nation="${row.value}">Rename</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="rename-capital" data-nation="${row.value}"${row.capital?.id ? '' : ' disabled'}>Rename the capital</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="rename" data-nation="${row.value}" data-i18n="Rename">Rename</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="rename-capital" data-nation="${row.value}"${row.capital?.id ? '' : ' disabled'} data-i18n="Rename the capital">Rename the capital</button>
             <label class="nations-colour-field">Colour <input type="color" value="${escape(row.colour)}" data-nations-field="colour" data-nation="${row.value}" aria-label="Colour of ${escape(row.name)}"></label>
-            ${row.author_colour ? `<button type="button" class="btn btn-ghost btn-sm" data-nations-action="reset-colour" data-nation="${row.value}">Map colour</button>` : ''}
-            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="describe" data-nation="${row.value}">Describe</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="show" data-nation="${row.value}">Show on the map</button>
+            ${row.author_colour ? `<button type="button" class="btn btn-ghost btn-sm" data-nations-action="reset-colour" data-nation="${row.value}" data-i18n="Map colour">Map colour</button>` : ''}
+            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="describe" data-nation="${row.value}" data-i18n="Describe">Describe</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="show" data-nation="${row.value}" data-i18n="Show on the map">Show on the map</button>
           </div>
-          <p class="nations-row-group">Waits for the rebuild</p>
+          <p class="nations-row-group" data-i18n="Waits for the rebuild">Waits for the rebuild</p>
           <div class="nations-row-buttons">
-            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="paint" data-nation="${row.value}">Paint its ground</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="paint" data-nation="${row.value}" data-i18n="Paint its ground">Paint its ground</button>
             ${merges ? `<label class="nations-merge">Merge into <select data-nations-field="merge" data-nation="${row.value}">${merges}</select></label>
-            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="merge" data-nation="${row.value}"${ui.busy ? ' disabled' : ''}>Merge</button>` : ''}
-            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="remove" data-nation="${row.value}"${ui.busy ? ' disabled' : ''}>Remove</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="merge" data-nation="${row.value}"${ui.busy ? ' disabled' : ''} data-i18n="Merge">Merge</button>` : ''}
+            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="remove" data-nation="${row.value}"${ui.busy ? ' disabled' : ''} data-i18n="Remove">Remove</button>
           </div></div>` : ''}
       </li>`;
     }
@@ -1178,15 +1178,15 @@
         const label = stagedLabel(lead.operation);
         const cells = Number(lead.operation.feature_changed_cells) || 0;
         return `<li><span>${escape(label)}<small>${cells ? `${cells} cell${cells === 1 ? '' : 's'}` : 'whole nation'}</small></span>
-          <button type="button" class="btn btn-ghost btn-sm" data-nations-action="undo" data-group="${escape(key)}">Undo</button></li>`;
+          <button type="button" class="btn btn-ghost btn-sm" data-nations-action="undo" data-group="${escape(key)}" data-i18n="Undo">Undo</button></li>`;
       });
       const founded = waiting.map(row => `<li><span>${swatch(row.colour || '#999999')}Found ${escape(row.name)}
           <small>${escape(row.capital ? `capital ${row.capital}` : 'capital named by the world')}${row.border ? ' · with its border' : ''}</small></span>
-          <button type="button" class="btn btn-ghost btn-sm" data-nations-action="remove-waiting" data-name="${escape(row.name)}">Remove</button></li>`);
+          <button type="button" class="btn btn-ghost btn-sm" data-nations-action="remove-waiting" data-name="${escape(row.name)}" data-i18n="Remove">Remove</button></li>`);
       if (!items.length && !founded.length) {
-        return '<p class="side-note nations-empty">No nation edits are waiting; the edits below are other Sculpt changes.</p>';
+        return '<p class="side-note nations-empty" data-i18n="No nation edits are waiting; the edits below are other Sculpt changes.">No nation edits are waiting; the edits below are other Sculpt changes.</p>';
       }
-      return `<ol class="nations-staged" aria-label="Waiting for the rebuild">${founded.join('')}${items.join('')}</ol>`;
+      return `<ol class="nations-staged" aria-label="Waiting for the rebuild" data-i18n-attrs="aria-label">${founded.join('')}${items.join('')}</ol>`;
     }
 
     function applyMarkup() {
@@ -1196,7 +1196,7 @@
       return `<div class="nations-apply">
         <button type="button" class="btn btn-primary nations-apply-button" data-nations-action="apply"${total && !ui.busy ? '' : ' disabled'}>${escape(words.label)}</button>
         ${words.note ? `<p class="side-note">${escape(words.note)}</p>` : ''}
-        ${cost.nationEdits ? '<button type="button" class="btn btn-ghost btn-sm" data-nations-action="discard">Discard the waiting edits</button>' : ''}
+        ${cost.nationEdits ? '<button type="button" class="btn btn-ghost btn-sm" data-nations-action="discard" data-i18n="Discard the waiting edits">Discard the waiting edits</button>' : ''}
       </div>`;
     }
 
@@ -1205,8 +1205,8 @@
     function waitingMarkup() {
       const cost = costSummary();
       if (!cost.nationEdits && !cost.waiting && !cost.otherEdits) return '';
-      return `<section class="nations-section nations-waiting" aria-label="Waiting for the rebuild">
-          <h4>Waiting for the rebuild</h4>${stagedMarkup()}${applyMarkup()}</section>`;
+      return `<section class="nations-section nations-waiting" aria-label="Waiting for the rebuild" data-i18n-attrs="aria-label">
+          <h4 data-i18n="Waiting for the rebuild">Waiting for the rebuild</h4>${stagedMarkup()}${applyMarkup()}</section>`;
     }
 
     function listMarkup() {
@@ -1215,12 +1215,12 @@
         .filter(row => !filter || row.name.toLowerCase().includes(filter)
           || String(row.capital?.name || '').toLowerCase().includes(filter));
       const search = nations().length > 8
-        ? `<input type="search" class="nations-filter" data-nations-field="filter" value="${escape(ui.filter)}" placeholder="Find a nation or capital" aria-label="Find a nation">` : '';
+        ? `<input type="search" class="nations-filter" data-nations-field="filter" value="${escape(ui.filter)}" placeholder="Find a nation or capital" aria-label="Find a nation" data-i18n-attrs="placeholder aria-label">` : '';
       if (!nations().length) {
-        return `<p class="side-note nations-empty">This world has no nations yet. Add one: click where its capital stands and name it.</p>`;
+        return `<p class="side-note nations-empty" data-i18n="This world has no nations yet. Add one: click where its capital stands and name it.">This world has no nations yet. Add one: click where its capital stands and name it.</p>`;
       }
-      return `${search}<ul class="nations-list" aria-label="Nations on this world">${rows.map(rowMarkup).join('')}</ul>
-        ${rows.length ? '' : '<p class="side-note">No nation or capital matches that.</p>'}
+      return `${search}<ul class="nations-list" aria-label="Nations on this world" data-i18n-attrs="aria-label">${rows.map(rowMarkup).join('')}</ul>
+        ${rows.length ? '' : '<p class="side-note" data-i18n="No nation or capital matches that.">No nation or capital matches that.</p>'}
         <p class="side-note nations-wild">${swatch('#767a6c')}Wilderness · ${escape(shareText(ui.data?.wilderness?.share))}</p>`;
     }
 
@@ -1230,18 +1230,18 @@
       // What is typed into a new nation's form survives a redraw.
       if (ui.adding && node('nations-new-name')) readAddForm();
       if (!worldId()) {
-        host.innerHTML = '<p class="side-note nations-empty">Open a saved world to see and edit its nations.</p>';
+        host.innerHTML = '<p class="side-note nations-empty" data-i18n="Open a saved world to see and edit its nations.">Open a saved world to see and edit its nations.</p>';
         syncButtons();
         return;
       }
       if (ui.error && !ui.data) {
         host.innerHTML = `<p class="side-note nations-empty">${escape(ui.error)}</p>
-          <button type="button" class="btn btn-ghost btn-sm" data-nations-action="reload">Try again</button>`;
+          <button type="button" class="btn btn-ghost btn-sm" data-nations-action="reload" data-i18n="Try again">Try again</button>`;
         syncButtons();
         return;
       }
       if (!ui.data) {
-        host.innerHTML = '<p class="side-note nations-empty">Reading this world’s nations…</p>';
+        host.innerHTML = '<p class="side-note nations-empty" data-i18n="Reading this world’s nations…">Reading this world’s nations…</p>';
         syncButtons();
         return;
       }
@@ -1249,13 +1249,13 @@
       const focusKey = focused ? (focused.id || focused.dataset?.nationsField || focused.dataset?.nationsAction) : null;
       host.innerHTML = `${explainer()}
         <div class="nations-tools">
-          <button type="button" class="btn btn-primary btn-sm" data-nations-action="add"${ui.busy ? ' disabled' : ''}>Add a nation</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-nations-action="paint"${nations().length ? '' : ' disabled'}>Paint ground</button>
-          ${ui.undo.length ? '<button type="button" class="btn btn-ghost btn-sm" data-nations-action="undo-colour">Undo colour</button>' : ''}
+          <button type="button" class="btn btn-primary btn-sm" data-nations-action="add"${ui.busy ? ' disabled' : ''} data-i18n="Add a nation">Add a nation</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-nations-action="paint"${nations().length ? '' : ' disabled'} data-i18n="Paint ground">Paint ground</button>
+          ${ui.undo.length ? '<button type="button" class="btn btn-ghost btn-sm" data-nations-action="undo-colour" data-i18n="Undo colour">Undo colour</button>' : ''}
         </div>
         ${modeMarkup()}
         ${waitingMarkup()}
-        <section class="nations-section" aria-label="Nations">${listMarkup()}</section>`;
+        <section class="nations-section" aria-label="Nations" data-i18n-attrs="aria-label">${listMarkup()}</section>`;
       if (focusKey) {
         const again = node(focusKey) || host.querySelector?.(`[data-nations-field="${focusKey}"]`);
         again?.focus?.();

@@ -235,7 +235,7 @@
       if (!rows.length && !measurements(interview).length) return '';
       const open = options.open !== false;
       return `<details class="import-interview" data-import-interview ${open ? 'open' : ''}>
-          <summary><span>What your map doesn't say</span>
+          <summary><span data-i18n="What your map doesn&#x27;t say">What your map doesn't say</span>
             <b data-import-interview-summary>${escapeHtml(summary(interview, answers, options.measured))}</b></summary>
           <p class="side-note import-interview-note">${escapeHtml(interview.note
             || 'Each answer is an ordinary Advanced setting.')}</p>

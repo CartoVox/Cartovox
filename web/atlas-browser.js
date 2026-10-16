@@ -204,7 +204,7 @@
             <span>Region border</span>
             <select id="deferred-atlas-region-outline">
               <option value="drawn" ${regionOutline ? 'selected' : ''}>Drawn</option>
-              <option value="none" ${regionOutline ? '' : 'selected'}>None</option>
+              <option value="none" ${regionOutline ? '' : 'selected'} data-i18n="None">None</option>
             </select>
           </label>` : ''}
           <div class="btn-row">${buttons}</div>

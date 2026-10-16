@@ -103,7 +103,7 @@
   function isSoleContent(note) {
     const parent = note.parentElement;
     if (!parent) return false;
-    // The parent's own words ("How did you get there? <span>optional</span>",
+    // The parent's own words ("How did you get there?" before an "optional" note,
     // a button's label) make the note an aside to them.
     const ownText = Array.from(parent.childNodes).some(node =>
       node.nodeType === 3 && node.textContent.trim());

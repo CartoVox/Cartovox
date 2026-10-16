@@ -223,7 +223,7 @@
             <input type="range" class="import-range" min="0" max="1" step="0.05"
                    style="--range-fill:${rangeFill(value, 0, 1)}"
                    data-import-guide-strength value="${value}">
-            <span class="import-guide-ends" aria-hidden="true"><small>Loosely</small><small>Closely</small></span>
+            <span class="import-guide-ends" aria-hidden="true"><small data-i18n="Loosely">Loosely</small><small data-i18n="Closely">Closely</small></span>
             <small>Your coastline stays, and so does where your map is high and low;
               the ridges, valleys and peak heights are CartoVox's own.</small>
           </label>`;
@@ -964,14 +964,14 @@
         if (kind === 'koppen') {
           const rows = keys?.koppen?.codes || [];
           const tolerance = Number(keys?.koppen?.tolerance) || 32;
-          const table = rows.length ? `<div class="import-key-table" role="list" aria-label="Köppen colours and what each becomes">${rows.map(row => `
+          const table = rows.length ? `<div class="import-key-table" role="list" aria-label="Köppen colours and what each becomes" data-i18n-attrs="aria-label">${rows.map(row => `
             <div class="import-key-row" role="listitem">
               ${swatch(row.hex)}<span class="import-key-code">${escapeHtml(row.code)}</span>
               <span class="import-key-name">${escapeHtml(row.name)}${row.shares_colour_with
                 ? ` <em>(shares ${escapeHtml(row.shares_colour_with)}'s colour)</em>` : ''}</span>
               <span class="import-key-hex">${escapeHtml(row.hex)}</span>
               <span class="import-key-cover">→ ${escapeHtml(row.cover_label)} · ${escapeHtml(String(row.typical_c))} °C, ${escapeHtml(Number(row.typical_mm).toLocaleString('en'))} mm</span>
-            </div>`).join('')}</div>` : '<p class="side-note" data-keep-note>The colour table is loading.</p>';
+            </div>`).join('')}</div>` : '<p class="side-note" data-keep-note data-i18n="The colour table is loading.">The colour table is loading.</p>';
           return `<ul class="import-guide-rule-list">
             <li><strong>Matched, not guessed:</strong> every pixel is matched to the nearest colour of the standard Köppen–Geiger palette (Beck et al. 2018, the colours most published Köppen maps use). Within ${escapeHtml(String(tolerance))} of that colour (straight-line RGB distance, about ${Math.round(tolerance / Math.sqrt(3))} per channel) it counts as that zone.</li>
             <li><strong>Not recognised:</strong> thin seams between two zones and thin lettering take their neighbours' zone first. Any other colour (borders, labels, a legend box, a colour outside the palette) is left to the simulation, and its share is reported. If most of your land matches no zone, the map is refused.</li>
@@ -981,8 +981,8 @@
           </ul>
           ${table}
           <div class="import-guide-keys">
-            <button type="button" class="btn btn-ghost btn-sm" data-import-key-download="koppen" data-key-format="png">Download colour key</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-import-key-download="koppen" data-key-format="gpl">Palette for GIMP or Krita</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-import-key-download="koppen" data-key-format="png" data-i18n="Download colour key">Download colour key</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-import-key-download="koppen" data-key-format="gpl" data-i18n="Palette for GIMP or Krita">Palette for GIMP or Krita</button>
           </div>`;
         }
         if (kind === 'biome') {
@@ -990,15 +990,15 @@
           const classes = keys?.biome?.classes || [];
           return `<ol class="import-guide-rule-list">${steps.map(step => `<li>${escapeHtml(step)}</li>`).join('')
             || '<li>Your land\'s colours are grouped and each group is given a class by its hue, saturation and lightness.</li>'}</ol>
-          ${classes.length ? `<div class="import-key-table is-classes" role="list" aria-label="Colours and the class each reads as">${classes.map(row => `
+          ${classes.length ? `<div class="import-key-table is-classes" role="list" aria-label="Colours and the class each reads as" data-i18n-attrs="aria-label">${classes.map(row => `
             <div class="import-key-row" role="listitem">
               ${swatch(row.hex)}<span class="import-key-code">${escapeHtml(row.label)}</span>
               <span class="import-key-name">${escapeHtml(row.rule)}</span>
             </div>`).join('')}</div>` : ''}
           <p class="side-note" data-keep-note>${escapeHtml(keys?.biome?.plain || '')} Every colour group can be corrected in "What the colours mean" once the map is added; the swatches above are colours each rule reads safely.</p>
           <div class="import-guide-keys">
-            <button type="button" class="btn btn-ghost btn-sm" data-import-key-download="biome" data-key-format="png">Download colour key</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-import-key-download="biome" data-key-format="gpl">Palette for GIMP or Krita</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-import-key-download="biome" data-key-format="png" data-i18n="Download colour key">Download colour key</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-import-key-download="biome" data-key-format="gpl" data-i18n="Palette for GIMP or Krita">Palette for GIMP or Krita</button>
           </div>`;
         }
         return `<ul class="import-guide-rule-list">
@@ -1040,7 +1040,7 @@
         }
         const notes = (read.notes || []).map(note => `<li>${escapeHtml(note)}</li>`).join('');
         return `<div class="import-guide-status is-read" data-import-guide-status role="status">
-            <p><strong>Added</strong> ${escapeHtml(facts)}</p>
+            <p><strong data-i18n="Added">Added</strong> ${escapeHtml(facts)}</p>
             <p>${detail}</p>
             ${notes ? `<ul class="import-guide-notes">${notes}</ul>` : ''}
           </div>`;
@@ -1076,11 +1076,11 @@
                 ${chosen ? `<button type="button" class="btn btn-ghost btn-sm" data-import-guide-remove="${kind}" data-i18n="Remove">Remove</button>` : ''}
                 ${kind === 'tectonic' ? `<label class="import-tectonic-format">Read tectonic map as
                   <select data-import-tectonic-format>
-                    <option value="boundary-lines" ${guides.tectonic?.format !== 'plate-colors' ? 'selected' : ''}>Boundary lines</option>
-                    <option value="plate-colors" ${guides.tectonic?.format === 'plate-colors' ? 'selected' : ''}>Plate colours</option>
+                    <option value="boundary-lines" ${guides.tectonic?.format !== 'plate-colors' ? 'selected' : ''} data-i18n="Boundary lines">Boundary lines</option>
+                    <option value="plate-colors" ${guides.tectonic?.format === 'plate-colors' ? 'selected' : ''} data-i18n="Plate colours">Plate colours</option>
                   </select></label>
-                  <button type="button" class="btn btn-ghost btn-sm" data-import-tectonic-example>Download example PNG</button>` : ''}
-                <button type="button" class="text-btn" data-import-guide-explain="${kind}">How it is read</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-import-tectonic-example data-i18n="Download example PNG">Download example PNG</button>` : ''}
+                <button type="button" class="text-btn" data-import-guide-explain="${kind}" data-i18n="How it is read">How it is read</button>
               </div>
             </div>
           </article>`;
@@ -1090,13 +1090,13 @@
          file is chosen, and each section one click from its card. */
       function renderGuideExplanations() {
         return `<section class="import-guide-explain" aria-labelledby="import-guide-explain-title">
-            <h6 id="import-guide-explain-title">How each guide is read</h6>
+            <h6 id="import-guide-explain-title" data-i18n="How each guide is read">How each guide is read</h6>
             ${GUIDE_CARDS.map(card => `<details class="import-guide-how import-guide-how-${card.kind}" data-import-guide-how="${card.kind}" open>
                 <summary>${escapeHtml(card.title)}</summary>
                 <p class="import-guide-formats">${escapeHtml(card.formats)}</p>
                 <div class="import-guide-rules">${guideRules(card.kind)}</div>
-                ${card.kind === 'tectonic' ? `<p class="import-tectonic-scope">Geometry guides generated relief. Speed, direction and boundary types remain simulated. A height guide keeps priority over generated relief.</p>
-                  <p class="side-note" data-keep-note>Opaque PNG, 2–16 connected plates. Thin closed black lines on white, or exact solid colours without outlines or labels. Every plate covers at least 1% of the sheet. Left and right edges join; maps cover the same area. The example uses the selected format: redraw its two plate regions to match your map.</p>` : ''}
+                ${card.kind === 'tectonic' ? `<p class="import-tectonic-scope" data-i18n="Geometry guides generated relief. Speed, direction and boundary types remain simulated. A height guide keeps priority over generated relief.">Geometry guides generated relief. Speed, direction and boundary types remain simulated. A height guide keeps priority over generated relief.</p>
+                  <p class="side-note" data-keep-note data-i18n="Opaque PNG, 2–16 connected plates. Thin closed black lines on white, or exact solid colours without outlines or labels. Every plate covers at least 1% of the sheet. Left and right edges join; maps cover the same area. The example uses the selected format: redraw its two plate regions to match your map.">Opaque PNG, 2–16 connected plates. Thin closed black lines on white, or exact solid colours without outlines or labels. Every plate covers at least 1% of the sheet. Left and right edges join; maps cover the same area. The example uses the selected format: redraw its two plate regions to match your map.</p>` : ''}
               </details>`).join('')}
           </section>`;
       }
@@ -1118,20 +1118,20 @@
           ${renderGuideExplanations()}
           <input type="file" class="hidden" data-import-guide-file
                  accept="${escapeHtml(GUIDE_CARDS[0].accept)}"
-                 aria-label="Choose a guide layer file">`;
+                 aria-label="Choose a guide layer file" data-i18n-attrs="aria-label">`;
         const side = `<fieldset class="import-guides" data-import-guides>
-            <legend data-tip="Guide layers are extra maps of the same area. Each is stretched to cover your main map's whole sheet and given the same crop, turns and flips; if its proportions differ from the main map's by more than ${warning}% it is still stretched, and its card says so. The main map keeps the coastline: outside it everything is water, and a guide never moves land or sea. A colour a guide cannot read is left to the simulation.">Guide layers <small>optional</small></legend>
-            <p class="import-guide-intro" data-keep-note>Add separate height, climate, biome and plate maps to combine them with your main map. Every guide must show the same area as the main map.</p>
+            <legend data-tip="Guide layers are extra maps of the same area. Each is stretched to cover your main map's whole sheet and given the same crop, turns and flips; if its proportions differ from the main map's by more than ${warning}% it is still stretched, and its card says so. The main map keeps the coastline: outside it everything is water, and a guide never moves land or sea. A colour a guide cannot read is left to the simulation.">Guide layers <small data-i18n="optional">optional</small></legend>
+            <p class="import-guide-intro" data-keep-note data-i18n="Add separate height, climate, biome and plate maps to combine them with your main map. Every guide must show the same area as the main map.">Add separate height, climate, biome and plate maps to combine them with your main map. Every guide must show the same area as the main map.</p>
             <ul class="import-guide-shared">
-              <li><strong>Same area, same sheet.</strong> Each guide is stretched to cover your main map's whole sheet, then given the same crop, turns and flips. If its proportions differ by more than ${warning}% it is still stretched, and its card says so.</li>
-              <li><strong>Your main map keeps the coastline.</strong> Outside it everything is water; a guide never moves land or sea.</li>
+              <li><strong data-i18n="Same area, same sheet.">Same area, same sheet.</strong> Each guide is stretched to cover your main map's whole sheet, then given the same crop, turns and flips. If its proportions differ by more than ${warning}% it is still stretched, and its card says so.</li>
+              <li><strong data-i18n="Your main map keeps the coastline.">Your main map keeps the coastline.</strong> Outside it everything is water; a guide never moves land or sea.</li>
               <li><strong>Unreadable colours are left to the simulation,</strong> and each card says how much of your land that was.</li>
               <li><strong>One map says what grows where:</strong> a Köppen map or a biome map, not both. Adding one replaces the other.</li>
               <li>Each guide is read as soon as you add it. Nothing is simulated until Build.</li>
             </ul>
             <label class="switch import-guide-follow ${cover ? '' : 'hidden'}">
               <input type="checkbox" data-import-guide-follow ${guides.follow_biomes !== false ? 'checked' : ''}>
-              <span>Follow the ${escapeHtml(coverLabel)} <small>On, its cover becomes the biomes, the kind chosen by the simulated climate. Off, it only leans rainfall and warmth.</small></span>
+              <span>Follow the ${escapeHtml(coverLabel)} <small data-i18n="On, its cover becomes the biomes, the kind chosen by the simulated climate. Off, it only leans rainfall and warmth.">On, its cover becomes the biomes, the kind chosen by the simulated climate. Off, it only leans rainfall and warmth.</small></span>
             </label>
             ${report?.summary ? `<p class="import-guide-summary" data-keep-note>${escapeHtml(report.summary)}</p>` : ''}
           </fieldset>`;
@@ -1325,8 +1325,8 @@
               : 'The coastline is not confirmed yet. Build waits for it.')}${blocked
               ? ' A guide layer could not be read: remove or replace it first.' : ''}</p>
             <div class="import-reconfirm-actions">
-              ${blocked ? '' : '<button type="button" class="btn btn-ghost btn-sm" data-import-reconfirm>Confirm the coastline</button>'}
-              <button type="button" class="text-btn" data-create-go="review">Look at the coastline</button>
+              ${blocked ? '' : '<button type="button" class="btn btn-ghost btn-sm" data-import-reconfirm data-i18n="Confirm the coastline">Confirm the coastline</button>'}
+              <button type="button" class="text-btn" data-create-go="review" data-i18n="Look at the coastline">Look at the coastline</button>
             </div>
           </div>`;
       }
@@ -1395,7 +1395,7 @@
           </div>
           <div class="import-preview-pair">
             <figure><img data-import-original data-import-zoom alt="${
-              upload?.drawn ? 'Your drawing' : 'The uploaded map'}" title="Zoom in">${
+              upload?.drawn ? 'Your drawing' : 'The uploaded map'}" title="Zoom in" data-i18n-attrs="title">${
               data.map_rivers?.overlay_data_url && riverMode() !== 'water'
                 ? `<img class="import-river-overlay" data-import-river-overlay alt=""
                        aria-hidden="true" src="${data.map_rivers.overlay_data_url}">` : ''}<figcaption>${
@@ -1405,7 +1405,7 @@
                  zoom-in cursor without the handle to go with it, so it
                  offered a zoom it could not do; the inspector shows the
                  source with this interpretation over it either way. -->
-            <figure><img src="${data.placement?.preview_data_url || data.preview_data_url || ''}" alt="Coastline positioned on the world" title="Zoom in" data-world-placement data-import-zoom><figcaption>${cleanup.complete_world ? 'Your map within the world' : 'Interpreted whole-world coastline'}</figcaption></figure>
+            <figure><img src="${data.placement?.preview_data_url || data.preview_data_url || ''}" alt="Coastline positioned on the world" title="Zoom in" data-world-placement data-import-zoom data-i18n-attrs="title"><figcaption>${cleanup.complete_world ? 'Your map within the world' : 'Interpreted whole-world coastline'}</figcaption></figure>
           </div>
           ${upload?.drawn
             ? `<p class="import-trace-note"><strong>Drawn on the blank canvas</strong> · ${
@@ -1449,18 +1449,18 @@
           </div>
           ${coverGuide
             ? `<p class="import-reading-moved side-note" data-keep-note>What grows where is read from your ${
-              coverGuide === 'koppen' ? 'Köppen map' : 'biome map'} on <button type="button" class="text-btn" data-create-go="guides">Guide layers</button>, not from this map's colours.</p>`
+              coverGuide === 'koppen' ? 'Köppen map' : 'biome map'} on <button type="button" class="text-btn" data-create-go="guides" data-i18n="Guide layers">Guide layers</button>, not from this map's colours.</p>`
             : renderReading(data.reading)}
           </div>
           <div class="import-controls" role="region" aria-label="Coastline options" tabindex="0">
           ${upload?.drawn ? `<label class="composer-field"><span>Terrain inside your coastline</span>
             <select data-import-relief>
-              <option value="land-water" ${reliefChoice() === 'land-water' ? 'selected' : ''}>Generate mountains, valleys and sea depths</option>
-              <option value="guide" ${reliefChoice() === 'guide' ? 'selected' : ''}>Use my drawing as a guide</option>
-              <option value="heightfield" ${reliefChoice() === 'heightfield' ? 'selected' : ''}>Keep my elevations</option>
+              <option value="land-water" ${reliefChoice() === 'land-water' ? 'selected' : ''} data-i18n="Generate mountains, valleys and sea depths">Generate mountains, valleys and sea depths</option>
+              <option value="guide" ${reliefChoice() === 'guide' ? 'selected' : ''} data-i18n="Use my drawing as a guide">Use my drawing as a guide</option>
+              <option value="heightfield" ${reliefChoice() === 'heightfield' ? 'selected' : ''} data-i18n="Keep my elevations">Keep my elevations</option>
             </select>
           </label>
-          ${renderGuideStrength()}` : `<label class="composer-field import-kind"><span>How should CartoVox read it?</span>
+          ${renderGuideStrength()}` : `<label class="composer-field import-kind"><span data-i18n="How should CartoVox read it?">How should CartoVox read it?</span>
             <select data-import-kind>
               <option value="auto" ${cleanup.kind === 'auto' ? 'selected' : ''}>Auto-detect (recommended)</option>
               <option value="colour-map" ${cleanup.kind === 'colour-map' ? 'selected' : ''}>Finished colour / political map</option>
@@ -1512,25 +1512,25 @@
             coverGuide && data.guides.follow_biomes ? 'the biomes you did not paint' : 'biomes'},
             settlements, realms, names and lore${
             data.reading?.readable ? ', steered toward the classes you confirm' : ''}.</p>
-          <details class="import-corrections"><summary>Adjust coastline detection</summary>
-          <h5>Correct the reading</h5>
+          <details class="import-corrections"><summary data-i18n="Adjust coastline detection">Adjust coastline detection</summary>
+          <h5 data-i18n="Correct the reading">Correct the reading</h5>
           <label class="switch"><input type="checkbox" data-import-op="invert"
             ${cleanup.invert ? 'checked' : ''}>
-            <span class="switch-text"><strong>Invert</strong></span></label>
+            <span class="switch-text"><strong data-i18n="Invert">Invert</strong></span></label>
           ${data.source?.vector
             /* A GeoJSON or shapefile has no stray marks: the cleanup took a
                thin continent for a pen stroke, so the server never runs it
                on one (world/import_workshop.py VECTOR_OUTLINES_KEPT). */
-            ? `<p class="side-note" data-keep-note data-import-vector-kept>Every polygon in the file is kept as drawn, however thin or small.</p>`
+            ? `<p class="side-note" data-keep-note data-import-vector-kept data-i18n="Every polygon in the file is kept as drawn, however thin or small.">Every polygon in the file is kept as drawn, however thin or small.</p>`
             : `<label class="switch"><input type="checkbox" data-import-op="despeckle"
             ${cleanup.despeckle ? 'checked' : ''}>
-            <span class="switch-text"><strong>Remove small artifacts</strong></span></label>`}
+            <span class="switch-text"><strong data-i18n="Remove small artifacts">Remove small artifacts</strong></span></label>`}
           ${usesOceanPalette
             ? `<label class="composer-field"><span>Ocean colour tolerance · ${
               Math.round(cleanup.ocean_sensitivity * 100)}%</span>
                 <input type="range" min="0.08" max="0.45" step="0.01"
                        data-import-ocean value="${cleanup.ocean_sensitivity}">
-                <small>Raise if water is missing; lower if land turns to sea.</small></label>`
+                <small data-i18n="Raise if water is missing; lower if land turns to sea.">Raise if water is missing; lower if land turns to sea.</small></label>`
             : `<label class="composer-field"><span>Sea level · ${
               Math.round(seaLevel * 100)}%${
                 seaSource && seaSource.method !== 'author' ? ' · read from your map' : ''}</span>
@@ -1542,7 +1542,7 @@
               escapeHtml(step.op)).join(', ')}.</p>` : ''}
           </details>
           ${renderImportReport(data.report, data.source)}
-          <details class="import-guidance"><summary>Which files work best?</summary>
+          <details class="import-guidance"><summary data-i18n="Which files work best?">Which files work best?</summary>
             <ul>
               <li><strong>Colour maps:</strong> labels, borders and decorative relief are mostly ignored.</li>
               <li><strong>Land/water masks:</strong> one clear colour for each.</li>
@@ -1559,13 +1559,13 @@
                preview takes the whole main area. -->
           <div class="import-review-layout import-page" data-import-page="placement">
           <div class="import-visuals import-placement-visuals">
-            <figure class="import-placement-figure"><img src="${data.placement?.preview_data_url || data.preview_data_url || ''}" alt="Your coastline placed on the world" title="Zoom in" data-import-zoom data-import-placement-preview><figcaption>${cleanup.complete_world
+            <figure class="import-placement-figure"><img src="${data.placement?.preview_data_url || data.preview_data_url || ''}" alt="Your coastline placed on the world" title="Zoom in" data-import-zoom data-import-placement-preview data-i18n-attrs="title"><figcaption>${cleanup.complete_world
               ? (cleanup.completion_fill === 'generated'
                 ? 'Your map within the world · purple: land CartoVox will generate around it'
                 : 'Your map within the world · ocean all around it')
               : 'Your map as the whole planet · left and right edges meet, top and bottom are the poles'}</figcaption></figure>
           </div>
-          <div class="import-controls" role="region" aria-label="Placement options" tabindex="0">
+          <div class="import-controls" role="region" aria-label="Placement options" tabindex="0" data-i18n-attrs="aria-label">
           <!-- Where the map stands now, before what changes it. -->
           <div class="import-placement-facts">
             ${data.placement ? `<p class="import-placement-summary" data-import-world-share>
@@ -1584,7 +1584,7 @@
             <label class="import-extent-choice ${cleanup.complete_world ? 'is-selected' : ''}">
               <input type="radio" name="import-extent" value="region" data-import-extent
                 ${cleanup.complete_world ? 'checked' : ''}>
-              <span class="import-extent-copy"><strong>A region of a larger planet</strong>
+              <span class="import-extent-copy"><strong data-i18n="A region of a larger planet">A region of a larger planet</strong>
                 <em>CartoVox places it on a globe and builds the rest of the world around it.</em></span>
             </label>
             <label class="import-extent-choice ${cleanup.complete_world ? '' : 'is-selected'}">
@@ -1631,17 +1631,17 @@
           <!-- Page 3, guide layers: a card per kind, each saying how its
                file is read before it is chosen and what was read after. -->
           <div class="import-review-layout import-page" data-import-page="guides">
-          <div class="import-visuals" role="region" aria-label="Guide layer files" tabindex="0">${guidePage.main}</div>
-          <div class="import-controls" role="region" aria-label="How guide layers fit" tabindex="0">${guidePage.side}</div>
+          <div class="import-visuals" role="region" aria-label="Guide layer files" tabindex="0" data-i18n-attrs="aria-label">${guidePage.main}</div>
+          <div class="import-controls" role="region" aria-label="How guide layers fit" tabindex="0" data-i18n-attrs="aria-label">${guidePage.side}</div>
           </div>
           <!-- Page 4, the map's details: the questions the map leaves open in
                the main area, what the author wants from it and its names
                beside them. -->
           <div class="import-review-layout import-page" data-import-page="details">
-          <div class="import-visuals import-details-main" role="region" aria-label="What your map doesn't say" tabindex="0">
-          ${interview || '<p class="side-note" data-keep-note>This map leaves nothing open to ask about: everything it does not say is left to CartoVox.</p>'}
+          <div class="import-visuals import-details-main" role="region" aria-label="What your map doesn't say" tabindex="0" data-i18n-attrs="aria-label">
+          ${interview || '<p class="side-note" data-keep-note data-i18n="This map leaves nothing open to ask about: everything it does not say is left to CartoVox.">This map leaves nothing open to ask about: everything it does not say is left to CartoVox.</p>'}
           </div>
-          <div class="import-controls" role="region" aria-label="Map details" tabindex="0">
+          <div class="import-controls" role="region" aria-label="Map details" tabindex="0" data-i18n-attrs="aria-label">
           ${renderOutcomes(data.outcomes)}
           ${renderMapNames(data.label_reading)}
           </div>
@@ -1752,7 +1752,7 @@
               <h5>${escapeHtml(title)}</h5>
               <label class="switch import-reading-toggle"><input type="checkbox" data-import-show-reading ${overlayOn ? 'checked' : ''}>
                 <span class="switch-track"><span class="switch-thumb"></span></span>
-                <span class="switch-text"><strong>Show on the map</strong></span></label>
+                <span class="switch-text"><strong data-i18n="Show on the map">Show on the map</strong></span></label>
             </div>
             <div class="import-reading-figure">
               <img src="${escapeHtml(options.base || upload?.data_url || '')}" alt="">
@@ -1763,7 +1763,7 @@
             ${reading.readable ? '' : '<p class="import-reading-summary"><em>Fewer than two land classes read.</em></p>'}
             <div class="import-class-chips">${classChips}</div>
             <details class="import-legend" data-import-legend ${cleanup.legend_open || rows.some(row => row.from_legend) ? 'open' : ''}>
-              <summary><strong>Legend</strong><span class="side-note" data-keep-note>${koppen
+              <summary><strong data-i18n="Legend">Legend</strong><span class="side-note" data-keep-note>${koppen
                 ? `${rows.length} zones · give any zone another cover` : `${rows.length} colours · correct any guess`}</span></summary>
               <div class="import-legend-rows">${legendRows}</div>
               <button type="button" class="text-btn" data-import-legend-reset>Reset to CartoVox's ${koppen ? 'covers' : 'guesses'}</button>

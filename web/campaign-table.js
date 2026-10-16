@@ -84,16 +84,16 @@
         </div>
         <details class="campaign-disclosure"><summary>Sessions</summary>
           <div id="campaign-sessions" class="campaign-table-list"></div></details>
-        <details class="campaign-disclosure" open><summary>Tokens</summary>
+        <details class="campaign-disclosure" open><summary data-i18n="Tokens">Tokens</summary>
           <button type="button" id="campaign-token-add" class="btn btn-ghost btn-sm" aria-pressed="false"
                   data-tip="Drag it on the map; each day's move is kept as a trail">Place a token</button>
-          <details id="campaign-military-controls" class="campaign-disclosure"><summary>Saved regiments & fleets</summary>
-            <label>Saved force<select id="campaign-military-source" aria-label="Saved regiment or fleet"></select></label>
+          <details id="campaign-military-controls" class="campaign-disclosure"><summary data-i18n="Saved regiments &amp; fleets">Saved regiments & fleets</summary>
+            <label>Saved force<select id="campaign-military-source" aria-label="Saved regiment or fleet" data-i18n-attrs="aria-label"></select></label>
             <p id="campaign-military-summary" class="campaign-source-note" role="status"></p>
-            <div class="btn-row"><button type="button" id="campaign-military-station" class="btn btn-ghost btn-sm">Place at saved station</button>
-              <button type="button" id="campaign-military-map" class="btn btn-ghost btn-sm" aria-pressed="false">Choose position on map</button>
-              <button type="button" id="campaign-military-reload" class="btn btn-ghost btn-sm">Reload saved sources</button></div>
-            <p class="campaign-source-note">Copies a saved force into this campaign, private until you share it. Moving or editing the token changes the campaign copy. The world's military records stay as saved.</p>
+            <div class="btn-row"><button type="button" id="campaign-military-station" class="btn btn-ghost btn-sm" data-i18n="Place at saved station">Place at saved station</button>
+              <button type="button" id="campaign-military-map" class="btn btn-ghost btn-sm" aria-pressed="false" data-i18n="Choose position on map">Choose position on map</button>
+              <button type="button" id="campaign-military-reload" class="btn btn-ghost btn-sm" data-i18n="Reload saved sources">Reload saved sources</button></div>
+            <p class="campaign-source-note" data-i18n="Copies a saved force into this campaign, private until you share it. Moving or editing the token changes the campaign copy. The world&#x27;s military records stay as saved.">Copies a saved force into this campaign, private until you share it. Moving or editing the token changes the campaign copy. The world's military records stay as saved.</p>
           </details>
           <div id="campaign-tokens" class="campaign-table-list"></div></details>
         <details class="campaign-disclosure"><summary>Quests</summary>
@@ -164,7 +164,7 @@
       const select = node('campaign-military-source');
       if (!select) return;
       const chosen = select.value, rows = militarySources();
-      select.innerHTML = '<option value="">Choose a saved regiment or fleet</option>' + rows.map(row =>
+      select.innerHTML = '<option value="" data-i18n="Choose a saved regiment or fleet">Choose a saved regiment or fleet</option>' + rows.map(row =>
         `<option value="${escapeHtml(row.id)}">${escapeHtml(row.name)} · ${row.kind === 'fleet' ? 'fleet' : 'regiment'}${row.realm_name ? ' · ' + escapeHtml(row.realm_name) : ''}</option>`).join('');
       if (rows.some(row => row.id === chosen)) select.value = chosen;
       node('campaign-military-controls').hidden = playerMode();
@@ -191,7 +191,7 @@
       const held = active()?.force_states?.[source.source_id];
       // Its quality, read from its type and its realm's Living History, never saved.
       const quality = militarySources().find(item => item.id === source.source_id)?.quality;
-      return `<details class="campaign-token-source"><summary>Copied saved force · GM only</summary>
+      return `<details class="campaign-token-source"><summary data-i18n="Copied saved force · GM only">Copied saved force · GM only</summary>
         <p>${escapeHtml(row.name)}${row.realm_name ? ' · ' + escapeHtml(row.realm_name) : ''}${row.station_name ? ' · ' + escapeHtml(row.station_name) : ''}</p>
         <p>${escapeHtml(militaryNumbers(row))}</p>
         ${quality ? `<p data-military-quality>Quality: ${escapeHtml(quality.text)}${quality.note ? `<small>${escapeHtml(quality.note)}</small>` : ''}</p>` : ''}

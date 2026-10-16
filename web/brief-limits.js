@@ -93,7 +93,7 @@
         const note = spec ? `<small class="side-note" data-keep-note>${escape(spec.scored ? 'Target: ' + spec.target : 'Author review: ' + (spec.unmeasured || 'This request is not measured by candidate search.'))}</small>` : '';
         return `<li class="brief-limit-row"><span><strong>${escape(MODES[mode])}</strong> ${escape(words(rule))}${note}</span>
           <button type="button" class="btn btn-ghost btn-sm" data-limit-remove="${mode}" data-limit-index="${index}"
-            aria-label="Remove ${escape(MODES[mode])}: ${escape(words(rule))}">Remove</button></li>`;
+            aria-label="Remove ${escape(MODES[mode])}: ${escape(words(rule))}" data-i18n="Remove">Remove</button></li>`;
       }));
       host.innerHTML = rows.length ? rows.join('') : '<li class="side-note">No additional checks yet. The selected land shape and planet still supply their own checks.</li>';
     }

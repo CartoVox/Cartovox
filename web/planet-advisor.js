@@ -153,7 +153,7 @@
           actions.push(`<button type="button" class="advisor-action" data-advisor="focus" data-latitude="${Number(location.latitude)}" data-longitude="${Number(location.longitude)}" data-layer="${escapeHtml(location.layer || 'relief')}">Show me</button>`);
         }
         if (location && check.repair) {
-          actions.push(`<button type="button" class="advisor-action" data-advisor="repair" data-check-id="${escapeHtml(check.id)}">Prepare repair</button>`);
+          actions.push(`<button type="button" class="advisor-action" data-advisor="repair" data-check-id="${escapeHtml(check.id)}" data-i18n="Prepare repair">Prepare repair</button>`);
         }
         const detail = check.expectation || check.suggested_action || check.recommended_action || '';
         return `<li class="advisor-finding is-${escapeHtml(check.status)}">

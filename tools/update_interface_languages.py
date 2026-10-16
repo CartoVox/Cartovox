@@ -41,9 +41,42 @@ def mark(source,keys):
     def opening(match):
         tag=match.group(0)
         if 'data-i18n-attrs=' in tag or 'data-i18n-ignore' in tag:return tag
+        # A '>' inside a template expression (`${a >= b}`) ends the match early.
+        if tag.count('{')!=tag.count('}'):return tag
         attrs=[row.group(1) for row in ATTR.finditer(tag) if html.unescape(row.group(2)) in keys]
         return tag[:-1]+' data-i18n-attrs="'+' '.join(attrs)+'">' if attrs else tag
     return re.sub(r'<[a-zA-Z][^>]*>',opening,source)
+
+
+# Text a script renders goes through t('…') (web/interface-language.js), and
+# markup names its message in data-i18n="…" or dataset.i18n = '…'. A literal
+# key that is not a catalog message would stay English in every language.
+CALL=re.compile(r"(?<![\w$])t(?:\?\.)?\(\s*(?:'((?:[^'\\\n]|\\.)*)'|\"((?:[^\"\\\n]|\\.)*)\"|`([^`$\\]*)`)")
+MARKED=re.compile(r"""data-i18n="([^"$]*)"|\.dataset\.i18n\s*=\s*'([^'\\]*)'""")
+OPENING=re.compile(r'<[a-zA-Z][^<>]*\bdata-i18n-attrs="([^"$]*)"[^<>]*>')
+
+
+def marked_keys(source):
+    """Every literal message key a source names, as (kind, key)."""
+    keys=[]
+    for match in CALL.finditer(source):
+        key=next(group for group in match.groups() if group is not None)
+        keys.append(('t()',re.sub(r"\\(['\"\\])",r'\1',key)))
+    keys+=[('data-i18n',html.unescape(a or b)) for a,b in MARKED.findall(source)]
+    for match in OPENING.finditer(source):
+        for name in match.group(1).split():
+            value=re.search(r'\b'+re.escape(name)+r'="([^"]*)"',match.group(0))
+            if value and '${' not in value.group(1):keys.append((name,html.unescape(value.group(1))))
+    return [(kind,key) for kind,key in keys if key.strip()]
+
+
+def missing_keys(messages):
+    missing=[]
+    for path in sorted((ROOT/'web').glob('*')):
+        if path.suffix not in ('.js','.html') or path.name=='interface-language.js':continue
+        for kind,key in marked_keys(path.read_text(encoding='utf-8')):
+            if key not in messages:missing.append(f'{path.relative_to(ROOT)}: {kind} {key!r}')
+    return sorted(set(missing))
 
 
 def main():
@@ -66,7 +99,9 @@ def main():
                 changed.append(str(path.relative_to(ROOT)))
                 if not args.check:path.write_text(body,encoding='utf-8')
     print(f'{len(values["en"])} messages in {len(LANGUAGES)} catalogs; {len(changed)} files '+('would change' if args.check else 'updated'))
-    if args.check and changed:raise SystemExit(1)
+    missing=missing_keys(values['en'])
+    for row in missing:print('Not in tools/localisation/messages.tsv: '+row)
+    if missing or (args.check and changed):raise SystemExit(1)
 
 
 if __name__=='__main__':main()

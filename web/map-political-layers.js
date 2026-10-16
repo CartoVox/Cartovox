@@ -49,7 +49,7 @@
             <span>${escapeHtml(row.label)}</span>
           </label>`).join('')}</div>`
           : `<p class="side-note">${state.activeWorldId ? 'Reading the world’s borders…' : 'Open a world to lay its borders and settlements over the map.'}</p>`}
-        ${openNations && state.activeWorldId ? '<button type="button" class="btn btn-ghost btn-sm" data-political-nations>Edit nations</button>' : ''}
+        ${openNations && state.activeWorldId ? '<button type="button" class="btn btn-ghost btn-sm" data-political-nations data-i18n="Edit nations">Edit nations</button>' : ''}
         ${openHierarchy && state.activeWorldId ? '<button type="button" class="btn btn-ghost btn-sm" data-political-edit>Political hierarchy…</button>' : ''}
         </details>`;
     }

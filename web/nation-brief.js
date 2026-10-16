@@ -104,7 +104,7 @@
 
       function governmentOptions(rows, selected) {
         const known = (rows || []).map(row => `<option value="${escapeHtml(row.id)}" ${selected === row.id ? 'selected' : ''} title="${escapeHtml(row.description)}">${escapeHtml(row.label)}</option>`).join('');
-        return `<option value="">Let CartoVox choose</option>${known}`
+        return `<option value="" data-i18n="Let CartoVox choose">Let CartoVox choose</option>${known}`
           + (selected && !(rows || []).some(row => row.id === selected) ? `<option selected value="${escapeHtml(selected)}">${escapeHtml(selected)} (saved choice)</option>` : '');
       }
 
@@ -119,15 +119,15 @@
         return `<details class="nation-government" ${view.open || realm.government_error ? 'open' : ''}>
           <summary>Government <span class="side-note">${realm.government_error ? 'Saved choices need attention' : input.origin || input.authority || input.values?.length || input.pillars?.length || input.origin_story ? 'Your choices' : 'Optional'}</span></summary>
           ${realm.government_error ? `<p class="cell-error" data-government-error role="alert">Saved government choices could not be read: ${escapeHtml(realm.government_error)} Select new choices or clear this notice.</p>` : ''}
-          <p class="nation-government-help">Describe how this society began, what it values, and who holds power. These are your worldbuilding choices; they do not predict a society from its language or land.</p>
+          <p class="nation-government-help" data-i18n="Describe how this society began, what it values, and who holds power. These are your worldbuilding choices; they do not predict a society from its language or land.">Describe how this society began, what it values, and who holds power. These are your worldbuilding choices; they do not predict a society from its language or land.</p>
           ${governmentCatalog ? `<div class="nation-government-grid">
-            <label>Origin<select data-government-field="origin" aria-label="Government origin">${governmentOptions(governmentCatalog.origins, input.origin)}</select></label>
-            <label>Authority<select data-government-field="authority" aria-label="Government authority">${governmentOptions(governmentCatalog.authorities, input.authority)}</select></label>
+            <label>Origin<select data-government-field="origin" aria-label="Government origin" data-i18n-attrs="aria-label">${governmentOptions(governmentCatalog.origins, input.origin)}</select></label>
+            <label>Authority<select data-government-field="authority" aria-label="Government authority" data-i18n-attrs="aria-label">${governmentOptions(governmentCatalog.authorities, input.authority)}</select></label>
           </div>
-          <label class="nation-government-story">Origin story (optional)<textarea data-government-field="origin_story" aria-label="Government origin story" maxlength="${governmentCatalog.limits.origin_story}" rows="3" placeholder="Tell the founders’ story in your own words…">${escapeHtml(realm.government?.origin_story || '')}</textarea><small>Up to ${governmentCatalog.limits.origin_story} characters. Add detail to an origin, or choose Author’s origin.</small></label>
-          <div class="nation-government-grid">${governmentChecks('values', governmentCatalog.values, input.values)}${governmentChecks('pillars', governmentCatalog.pillars, input.pillars)}</div>` : `<p class="nation-government-help">${escapeHtml(catalogError || 'Loading government choices…')}</p>${catalogError ? '<button type="button" class="text-btn" data-government-retry>Retry government choices</button>' : ''}`}
-          <div class="nation-government-preview" data-government-preview aria-live="polite">${view.html || '<p class="nation-government-help">Leave these choices empty to use the existing government generator. With choices, authority is inferred unless you select it.</p>'}</div>
-          <button type="button" class="text-btn" data-government-clear>Clear government choices</button>
+          <label class="nation-government-story">Origin story (optional)<textarea data-government-field="origin_story" aria-label="Government origin story" maxlength="${governmentCatalog.limits.origin_story}" rows="3" placeholder="Tell the founders’ story in your own words…" data-i18n-attrs="aria-label placeholder">${escapeHtml(realm.government?.origin_story || '')}</textarea><small>Up to ${governmentCatalog.limits.origin_story} characters. Add detail to an origin, or choose Author’s origin.</small></label>
+          <div class="nation-government-grid">${governmentChecks('values', governmentCatalog.values, input.values)}${governmentChecks('pillars', governmentCatalog.pillars, input.pillars)}</div>` : `<p class="nation-government-help">${escapeHtml(catalogError || 'Loading government choices…')}</p>${catalogError ? '<button type="button" class="text-btn" data-government-retry data-i18n="Retry government choices">Retry government choices</button>' : ''}`}
+          <div class="nation-government-preview" data-government-preview aria-live="polite">${view.html || '<p class="nation-government-help" data-i18n="Leave these choices empty to use the existing government generator. With choices, authority is inferred unless you select it.">Leave these choices empty to use the existing government generator. With choices, authority is inferred unless you select it.</p>'}</div>
+          <button type="button" class="text-btn" data-government-clear data-i18n="Clear government choices">Clear government choices</button>
         </details>`;
       }
 
@@ -145,7 +145,7 @@
         view.stamp = stamp;
         const token = ++view.token;
         clearTimeout(view.timer);
-        view.html = input ? '<p class="side-note">Reading your government choices…</p>' : realm.government_error ? '<p class="nation-government-help">The unreadable saved design is not applied. Choose new fields to describe a government, or clear to use the existing generator.</p>' : '<p class="nation-government-help">Leave these choices empty to use the existing government generator. With choices, authority is inferred unless you select it.</p>';
+        view.html = input ? '<p class="side-note" data-i18n="Reading your government choices…">Reading your government choices…</p>' : realm.government_error ? '<p class="nation-government-help" data-i18n="The unreadable saved design is not applied. Choose new fields to describe a government, or clear to use the existing generator.">The unreadable saved design is not applied. Choose new fields to describe a government, or clear to use the existing generator.</p>' : '<p class="nation-government-help" data-i18n="Leave these choices empty to use the existing government generator. With choices, authority is inferred unless you select it.">Leave these choices empty to use the existing government generator. With choices, authority is inferred unless you select it.</p>';
         publishGovernment(realm);
         if (!input) return;
         view.timer = setTimeout(async () => {
@@ -158,7 +158,7 @@
             view.html = result ? `<strong>${escapeHtml(result.government_type)}</strong><p>${escapeHtml(result.government_desc)}</p><small>${escapeHtml(result.ruler_title)} · Authority ${result.authority_source === 'chosen' ? 'chosen by you' : 'inferred from your choices'}. Authored worldbuilding.</small>${(result.warnings || []).map(warning => `<p class="nation-government-help">${escapeHtml(warning)}</p>`).join('')}` : '';
           } catch (error) {
             if (!initialized || !roster.realms.includes(realm) || token !== view.token) return;
-            view.html = `<p class="cell-error">${escapeHtml(error.message)}</p><button type="button" class="text-btn" data-government-preview-retry>Retry government preview</button>`;
+            view.html = `<p class="cell-error">${escapeHtml(error.message)}</p><button type="button" class="text-btn" data-government-preview-retry data-i18n="Retry government preview">Retry government preview</button>`;
           }
           publishGovernment(realm);
         }, delay);

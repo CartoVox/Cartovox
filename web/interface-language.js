@@ -114,5 +114,10 @@
     const api=Object.freeze({set,t:(key,values)=>message(messages,key,values),language:()=>language});
     win.__atlasInterfaceLanguage=api;void set(read());return api;
   }
-  return Object.freeze({LANGUAGES,normalize,catalog,message,install});
+  // Text a script renders (a status line, an option, a count): the active
+  // catalog's message once the page installed one, English otherwise. Keys
+  // are literal t('…') calls, which tools/update_interface_languages.py checks.
+  const EMPTY=Object.freeze(Object.create(null));
+  const t=(key,values={})=>{const live=globalThis.__atlasInterfaceLanguage;return live?live.t(key,values):message(EMPTY,key,values);};
+  return Object.freeze({LANGUAGES,normalize,catalog,message,install,t});
 }));

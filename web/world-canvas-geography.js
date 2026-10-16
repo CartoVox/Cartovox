@@ -81,7 +81,7 @@
           ${count ? `<ol>${geoResult.notes.map((note, index) => `
             <li class="is-${note.kind}"><span class="geo-kind">${note.kind === 'mistake' ? 'Mistake' : 'Tip'}</span>
               <strong>${escape(note.title)}</strong><p>${escape(note.detail)}</p>
-              <button type="button" class="text-btn" data-geo-show="${index}">Show on the map</button></li>`).join('')}</ol>`
+              <button type="button" class="text-btn" data-geo-show="${index}" data-i18n="Show on the map">Show on the map</button></li>`).join('')}</ol>`
             : '<p class="side-note">Nothing to flag: rivers run downhill to one sea, and the ranges and coasts read as grown rather than drawn.</p>'}`;
       }
 

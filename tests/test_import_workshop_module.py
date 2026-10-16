@@ -358,7 +358,7 @@ def test_a_drawing_can_be_followed_as_a_guide_between_generating_and_keeping():
       process.stdout.write(JSON.stringify({kept,guided,strength,requests:guided.requests,
         afterStrength,back}));
     """.replace("INTERVIEW", json.dumps((WEB / "import-interview.js").as_posix())))
-    assert '<option value="guide" >Use my drawing as a guide</option>' in result["kept"]
+    assert '<option value="guide" ' in result["kept"] and 'data-i18n="Use my drawing as a guide">Use my drawing as a guide</option>' in result["kept"]
     order = [result["kept"].index(f'<option value="{value}"')
              for value in ("land-water", "guide", "heightfield")]
     assert order == sorted(order), "the guide sits between the two existing choices"
@@ -903,7 +903,7 @@ def test_each_guide_card_says_what_was_read_or_why_not():
     html = result["html"]
     koppen = html[html.index('data-import-guide-row="koppen"'):html.index('data-import-guide-row="biome"')]
     assert 'data-guide-state="read"' in koppen
-    assert "<strong>Added</strong> zones.png · 9 KB · 1,440 × 720 px" in koppen
+    assert "<strong data-i18n=\"Added\">Added</strong> zones.png · 9 KB · 1,440 × 720 px" in koppen
     assert "Read 2 Köppen zones: BWh 60%, Cfb 38%; 2% not recognised." in koppen
     assert 'src="data:image/png;base64,ZZZZ"' in koppen
     assert 'role="status"' in koppen

@@ -1455,7 +1455,7 @@
     button.type = 'button';
     button.className = 'map-fullscreen-toggle';
     button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-expand"></use></svg>'
-      + '<span>Fullscreen</span>';
+      + '<span data-i18n="Fullscreen">Fullscreen</span>';
     button.addEventListener('click', event => {
       event.preventDefault();
       event.stopPropagation();

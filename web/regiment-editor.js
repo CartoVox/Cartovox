@@ -126,7 +126,7 @@
                    data-added="${added ? 'true' : 'false'}" data-removed="false">
         <div class="le-regiment-head">
           <span class="le-regiment-kind">${row.kind === 'fleet' ? 'Fleet' : 'Regiment'}</span>
-          ${row.authored ? '<span class="le-regiment-meta">Your canon</span>' : '<span class="le-regiment-meta">Suggested</span>'}
+          ${row.authored ? '<span class="le-regiment-meta" data-i18n="Your canon">Your canon</span>' : '<span class="le-regiment-meta">Suggested</span>'}
           <button type="button" class="btn btn-ghost btn-sm" data-regiment-remove>Disband</button>
         </div>
         <label class="lore-card-name">${row.kind === 'fleet' ? 'Fleet name' : 'Regiment name'}

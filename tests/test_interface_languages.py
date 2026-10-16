@@ -54,6 +54,33 @@ def test_catalog_build_is_reproducible_and_marker_keeps_interpolated_author_data
     subprocess.run(['python3','tools/update_interface_languages.py','--check'],cwd=ROOT,check=True,capture_output=True)
 
 
+def test_scripted_messages_are_checked_and_follow_the_active_catalog():
+    # The tool's check names a literal t('…') key or marker that no catalog has.
+    spec=importlib.util.spec_from_file_location('languages',ROOT/'tools/update_interface_languages.py')
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    found=module.marked_keys('''t('Saved.'); x.t?.("Open {name}",{name}); t(`Done`); t(`A ${b}`); t(key);
+      el.dataset.i18n = 'Lane'; <b data-i18n="Card">Card</b><i title="Seed" aria-label="${x}" data-i18n-attrs="title aria-label">''')
+    assert found==[('t()','Saved.'),('t()','Open {name}'),('t()','Done'),('data-i18n','Lane'),('data-i18n','Card'),('title','Seed')]
+    assert module.missing_keys(module.catalogs()['en'])==[]
+    # Scripts read the installed catalog, fill values, and fall back to
+    # English (with values) before a page installs one.
+    result=node("""
+      const ui=require('./web/interface-language.js');
+      const before=ui.t('Day {day}',{day:3});
+      globalThis.__atlasInterfaceLanguage={t:(key,values)=>ui.message({'Day {day}':'Tag {day}'},key,values)};
+      process.stdout.write(JSON.stringify([before,ui.t('Day {day}',{day:3}),ui.t('Unknown {x}',{x:1})]));
+    """)
+    assert result==['Day 3','Tag 3','Unknown 1']
+    # Labels the campaign board and battle simulator translate from their
+    # tables (t(label)) are catalog messages too.
+    tables=node("""
+      const board=require('./web/campaign-board.js'),battle=require('./web/campaign-battle.js');
+      process.stdout.write(JSON.stringify([...board.CARD_KINDS,...board.LINK_KINDS,...battle.ARMY,...battle.FLEET,...battle.QUALITY].map(row=>row[1])));
+    """)
+    messages=json.loads((ROOT/'web/locales/de.json').read_text())['messages']
+    assert set(tables)|{'Attacks','Defends','foot','siege crews','marines'}<=messages.keys()
+
+
 def test_sealed_installer_assets_include_offline_language_catalogs(tmp_path):
     from desktop.build.web_pack import build_pack
     from world.web_assets import WebAssets

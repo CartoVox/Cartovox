@@ -180,7 +180,7 @@
       /* Every nation in one list (nations.js): the first door an author
          who wants to change a nation needs, so it leads each variant. */
       const nationsButton = () => context.openNations
-        ? '<button type="button" class="btn btn-primary btn-sm" data-realms-action="nations" title="Rename, recolour, add, remove, merge and paint the ground of every nation">Edit nations</button>' : '';
+        ? '<button type="button" class="btn btn-primary btn-sm" data-realms-action="nations" title="Rename, recolour, add, remove, merge and paint the ground of every nation" data-i18n="Edit nations" data-i18n-attrs="title">Edit nations</button>' : '';
       const state = {
         world: null, applied: null, draft: null, price: null, priceKey: '',
         pending: false, open: false, status: '', statusWorld: null,

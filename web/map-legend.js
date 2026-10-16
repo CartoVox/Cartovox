@@ -417,7 +417,7 @@
                     ${(parameter.options || []).map(option => `<option value="${escape(option.key)}"
                       ${option.key === (filter.parameters?.[parameter.key] || parameter.default) ? 'selected' : ''}>${escape(option.label)}</option>`).join('')}
                   </select></label>`).join('')}
-              ${view.id === 'species_ranges' ? '<p class="map-species-note">Compare habitat envelopes from the same saved world. Shared suitability is the lower of both values; difference is first minus second. Scores are indices, not area percentages. These are not observed distributions, history or counts. Land and sea habitats are incomparable; marine envelopes exclude lake surfaces. Wetland species use land-cell envelopes.</p>' : ''}
+              ${view.id === 'species_ranges' ? '<p class="map-species-note" data-i18n="Compare habitat envelopes from the same saved world. Shared suitability is the lower of both values; difference is first minus second. Scores are indices, not area percentages. These are not observed distributions, history or counts. Land and sea habitats are incomparable; marine envelopes exclude lake surfaces. Wetland species use land-cell envelopes.">Compare habitat envelopes from the same saved world. Shared suitability is the lower of both values; difference is first minus second. Scores are indices, not area percentages. These are not observed distributions, history or counts. Land and sea habitats are incomparable; marine envelopes exclude lake surfaces. Wetland species use land-cell envelopes.</p>' : ''}
               ${variants.length > 1 ? `
                 <div class="map-property-options" role="radiogroup"
                      aria-label="${escape(view.title)} property shown">

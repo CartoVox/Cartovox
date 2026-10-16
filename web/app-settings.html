@@ -11,7 +11,7 @@
       </header>
 
       <div class="app-settings-body">
-        <nav class="app-settings-rail" aria-label="Settings sections">
+        <nav class="app-settings-rail" aria-label="Settings sections" data-i18n-attrs="aria-label">
           <button type="button" class="app-settings-tab is-current"
                   data-settings-section="appearance"
                   aria-controls="settings-panel-appearance" aria-current="page" data-i18n="Appearance">
@@ -175,7 +175,7 @@
                 <button type="button" class="btn btn-ghost btn-sm"
                         data-theme-action="import" data-i18n="Import">Import</button>
                 <input type="file" id="custom-theme-file" accept="application/json,.json"
-                       aria-label="Choose a theme file to import" hidden>
+                       aria-label="Choose a theme file to import" hidden data-i18n-attrs="aria-label">
               </div>
               <p id="custom-theme-report" class="settings-hint custom-theme-report"
                  role="status" aria-live="polite"></p>
@@ -192,12 +192,12 @@
               </div>
               <div id="custom-theme-fields" class="custom-theme-fields"></div>
               <div id="custom-theme-picker" class="custom-theme-picker" role="dialog"
-                   aria-label="Choose a colour" hidden>
+                   aria-label="Choose a colour" hidden data-i18n-attrs="aria-label">
                 <div class="custom-theme-picker-head">
                   <span id="custom-theme-picker-preview" class="custom-theme-picker-preview" aria-hidden="true"></span>
                   <span class="custom-theme-picker-title">Colour for <b id="custom-theme-picker-token"></b></span>
                   <button type="button" class="close-modal custom-theme-picker-close"
-                          data-theme-picker-close data-panel-close aria-label="Close colour picker">&times;</button>
+                          data-theme-picker-close data-panel-close aria-label="Close colour picker" data-i18n-attrs="aria-label">&times;</button>
                 </div>
                 <label class="custom-theme-picker-row">
                   <span data-i18n="Hue">Hue</span>
@@ -215,12 +215,12 @@
                          data-theme-picker-slider min="0" max="100" step="1" value="0">
                 </label>
                 <div id="custom-theme-picker-presets" class="custom-theme-picker-presets"
-                     role="group" aria-label="Preset colours"></div>
+                     role="group" aria-label="Preset colours" data-i18n-attrs="aria-label"></div>
                 <div class="custom-theme-picker-foot">
                   <input type="text" id="custom-theme-picker-hex" class="custom-theme-hex"
-                         maxlength="7" spellcheck="false" placeholder="#rrggbb" aria-label="Hex value">
+                         maxlength="7" spellcheck="false" placeholder="#rrggbb" aria-label="Hex value" data-i18n-attrs="aria-label">
                   <button type="button" class="btn btn-ghost btn-sm" data-theme-picker-system
-                          title="Your system's colour dialog" data-i18n="System picker">System picker</button>
+                          title="Your system's colour dialog" data-i18n="System picker" data-i18n-attrs="title">System picker</button>
                 </div>
               </div>
               <div class="settings-options">
@@ -358,8 +358,8 @@
             </p>
 
             <fieldset class="settings-field">
-              <legend>First build</legend>
-              <p class="settings-hint">A coarser world can be rebuilt finer later.</p>
+              <legend data-i18n="First build">First build</legend>
+              <p class="settings-hint" data-i18n="A coarser world can be rebuilt finer later.">A coarser world can be rebuilt finer later.</p>
               <div class="settings-options">
                 <label class="settings-option">
                   <span data-i18n="Simulation detail">Simulation detail</span>
@@ -370,7 +370,7 @@
                   </select>
                 </label>
                 <label class="settings-option">
-                  <input type="checkbox" name="gen-atlas"><span>Illustrated atlas</span>
+                  <input type="checkbox" name="gen-atlas"><span data-i18n="Illustrated atlas">Illustrated atlas</span>
                 </label>
               </div>
               <p class="settings-hint" id="settings-generation-cost" data-keep-note></p>
@@ -380,10 +380,10 @@
               <legend data-i18n="Atlas plates">Atlas plates</legend>
               <div class="settings-options">
                 <label class="settings-option">
-                  <input type="checkbox" name="gen-atlas-world"><span>World plate</span>
+                  <input type="checkbox" name="gen-atlas-world"><span data-i18n="World plate">World plate</span>
                 </label>
                 <label class="settings-option">
-                  <input type="checkbox" name="gen-atlas-continents"><span>Continents</span>
+                  <input type="checkbox" name="gen-atlas-continents"><span data-i18n="Continents">Continents</span>
                 </label>
                 <label class="settings-option">
                   <input type="checkbox" name="gen-atlas-regions"><span data-i18n="Regions">Regions</span>
@@ -400,11 +400,11 @@
               </select>
             </fieldset>
             <fieldset class="settings-field">
-              <legend>World atlas formats</legend>
-              <select name="gen-atlas-world-format" aria-label="World atlas formats">
-                <option value="projected">Current map projection</option>
-                <option value="rectangular">Stretched rectangle</option>
-                <option value="both">Both world formats</option>
+              <legend data-i18n="World atlas formats">World atlas formats</legend>
+              <select name="gen-atlas-world-format" aria-label="World atlas formats" data-i18n-attrs="aria-label">
+                <option value="projected" data-i18n="Current map projection">Current map projection</option>
+                <option value="rectangular" data-i18n="Stretched rectangle">Stretched rectangle</option>
+                <option value="both" data-i18n="Both world formats">Both world formats</option>
               </select>
             </fieldset>
 
@@ -414,7 +414,7 @@
                 <option value="cpu" data-i18n="CPU · reproducible default">CPU · reproducible default</option>
                 <option value="metal" data-i18n="Metal · experimental">Metal · experimental</option>
               </select>
-              <p class="settings-hint" id="settings-gpu-note" data-keep-note>CPU is the default. Checking this computer's acceleration…</p>
+              <p class="settings-hint" id="settings-gpu-note" data-keep-note data-i18n="CPU is the default. Checking this computer&#x27;s acceleration…">CPU is the default. Checking this computer's acceleration…</p>
             </fieldset>
 
             <fieldset class="settings-field" id="settings-memory">
@@ -434,7 +434,7 @@
                    aria-labelledby="settings-heading-data" hidden>
             <h3 id="settings-heading-data" data-i18n="Data &amp; privacy">Data &amp; privacy</h3>
             <p class="settings-hint app-settings-callout" data-keep-note>
-              <strong>Your work stays on this computer.</strong> Worlds, maps,
+              <strong data-i18n="Your work stays on this computer.">Your work stays on this computer.</strong> Worlds, maps,
               lore and manuscripts never leave it. As part of the Delta programme
               the installed app sends a usage report tied to your access code:
               sessions, the tools and exports you use, errors, and how long work
@@ -459,7 +459,7 @@
 
             <details id="storage-disclosure" class="settings-field storage-disclosure">
               <summary data-i18n="Storage and display cache">Storage and display cache</summary>
-              <p class="settings-hint" data-keep-note>Only the rebuildable display cache can be removed.</p>
+              <p class="settings-hint" data-keep-note data-i18n="Only the rebuildable display cache can be removed.">Only the rebuildable display cache can be removed.</p>
               <p id="storage-library-total" class="settings-hint" data-keep-note></p>
               <div id="storage-breakdown" class="settings-paths"></div>
               <p id="storage-cache-note" class="settings-hint" data-keep-note></p>
@@ -476,12 +476,12 @@
                 <label class="settings-option">
                   <span data-i18n="Keep at most">Keep at most</span>
                   <input type="number" id="storage-cache-max-mb" min="64"
-                         max="65536" step="64" inputmode="numeric"> <span>MB of display cache</span>
+                         max="65536" step="64" inputmode="numeric"> <span data-i18n="MB of display cache">MB of display cache</span>
                 </label>
                 <label class="settings-option">
                   <span data-i18n="Discard cache older than">Discard cache older than</span>
                   <input type="number" id="storage-cache-max-age" min="1"
-                         max="3650" inputmode="numeric"> <span>days</span>
+                         max="3650" inputmode="numeric"> <span data-i18n="days">days</span>
                 </label>
                 <label class="settings-option">
                   <input type="checkbox" id="storage-auto-evict" checked>
@@ -512,7 +512,7 @@
 
             <fieldset class="settings-field">
               <legend data-i18n="Optional local diagnostics">Optional local diagnostics</legend>
-              <p class="settings-hint"><strong>Off by default.</strong> Up to 500
+              <p class="settings-hint"><strong data-i18n="Off by default.">Off by default.</strong> Up to 500
                 events for 14 days in this browser: control IDs, timings, job
                 states and error types. Never names, seeds, prose or paths.
                 Nothing is sent anywhere automatically.</p>
@@ -559,7 +559,7 @@
             <code id="desktop-worlds-path"></code>
           </div>
           <div id="desktop-beta-row" class="desktop-path-row hidden">
-            <span>Delta tester</span>
+            <span data-i18n="Delta tester">Delta tester</span>
             <code id="desktop-beta-id"></code>
           </div>
           <!-- CartoVox does not poll for updates. New builds are announced and
@@ -568,7 +568,7 @@
           <div class="desktop-update-row">
             <div>
               <span class="eyebrow" data-i18n="Application updates">Application updates</span>
-              <p id="desktop-update-summary">New builds are announced on Discord.</p>
+              <p id="desktop-update-summary" data-i18n="New builds are announced on Discord.">New builds are announced on Discord.</p>
             </div>
             <div class="desktop-update-actions">
               <button type="button" id="btn-desktop-updates-discord" class="btn btn-ghost btn-sm" data-i18n="Open Discord">Open Discord</button>
@@ -597,7 +597,7 @@
                       data-open-app-settings-section="releases" data-i18n="Read release notes">Read release notes</button>
               <button type="button" class="btn btn-ghost btn-sm"
                       data-settings-copy-app-info data-i18n="Copy app info">Copy app info</button>
-              <p class="settings-hint">Version and platform only, for a bug report.</p>
+              <p class="settings-hint" data-i18n="Version and platform only, for a bug report.">Version and platform only, for a bug report.</p>
             </fieldset>
 
             <!-- The terms a tester accepted before the app would start. An
@@ -648,7 +648,7 @@
             <div class="release-notes-toolbar">
               <label for="release-notes-version" data-i18n="Version">Version</label>
               <select id="release-notes-version" disabled>
-                <option>Loading versions…</option>
+                <option data-i18n="Loading versions…">Loading versions…</option>
               </select>
               <div class="settings-options">
                 <button type="button" id="release-notes-newer"

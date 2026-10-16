@@ -193,23 +193,23 @@
       group.innerHTML = `
         <label>Markets of the chosen realm</label>
         <p class="side-note">Relative price estimates follow available routes. Production and demand are not measured.</p>
-        <details class="le-market"><summary>World currency for suggested prices</summary>
-          <p class="side-note">Author calibration of relative route estimates, not a monetary economy. Your currency lore stays separate. Define a lot for each good before its suggested amount is available.</p>
-          <label>Currency unit name<input id="le-currency-name" maxlength="60" placeholder="e.g. silver crowns"></label>
+        <details class="le-market"><summary data-i18n="World currency for suggested prices">World currency for suggested prices</summary>
+          <p class="side-note" data-i18n="Author calibration of relative route estimates, not a monetary economy. Your currency lore stays separate. Define a lot for each good before its suggested amount is available.">Author calibration of relative route estimates, not a monetary economy. Your currency lore stays separate. Define a lot for each good before its suggested amount is available.</p>
+          <label>Currency unit name<input id="le-currency-name" maxlength="60" placeholder="e.g. silver crowns" data-i18n-attrs="placeholder"></label>
           <label>Currency units per relative index<input id="le-currency-scale" type="number" min="0.0001" max="1000000" step="any" value="1"></label>
-          <p class="side-note">Leave the currency name blank to return to relative indices. Changing a lot label does not model quantity conversion.</p>
-          <details><summary>Per-good price lots</summary><div id="le-currency-bases"></div></details>
+          <p class="side-note" data-i18n="Leave the currency name blank to return to relative indices. Changing a lot label does not model quantity conversion.">Leave the currency name blank to return to relative indices. Changing a lot label does not model quantity conversion.</p>
+          <details><summary data-i18n="Per-good price lots">Per-good price lots</summary><div id="le-currency-bases"></div></details>
         </details>
         <div id="le-markets-rows" class="le-markets-rows"></div>
         <details open class="le-market" id="le-town-specialties">
-          <summary>Town specialties</summary>
-          <p class="side-note">Author narrative. Goods, production, sea catch and routes keep their modelled evidence.</p>
-          <label>Town<select id="le-specialty-town" aria-label="Town specialty settlement"></select></label>
+          <summary data-i18n="Town specialties">Town specialties</summary>
+          <p class="side-note" data-i18n="Author narrative. Goods, production, sea catch and routes keep their modelled evidence.">Author narrative. Goods, production, sea catch and routes keep their modelled evidence.</p>
+          <label>Town<select id="le-specialty-town" aria-label="Town specialty settlement" data-i18n-attrs="aria-label"></select></label>
           <div id="le-specialty-fields"></div>
         </details>
         <div class="lore-section-footer">
           <div class="btn-row">
-            <button type="button" id="le-markets-keep" class="btn btn-primary btn-sm" disabled>Keep markets and specialties</button>
+            <button type="button" id="le-markets-keep" class="btn btn-primary btn-sm" disabled data-i18n="Keep markets and specialties">Keep markets and specialties</button>
             <button type="button" id="le-markets-world" class="btn btn-ghost btn-sm">Use the world's markets</button>
           </div>
           <p id="le-markets-status" class="side-note" role="status"></p>
@@ -296,13 +296,13 @@
     }
     function renderTown() {
       const fields = node('le-specialty-fields'), entry = townDrafts[currentTown] || {};
-      if (!currentTown) { fields.innerHTML = '<p class="side-note">No settlements are recorded.</p>'; return; }
+      if (!currentTown) { fields.innerHTML = '<p class="side-note" data-i18n="No settlements are recorded.">No settlements are recorded.</p>'; return; }
       const generated = (lore()?.markets || []).flatMap(row => row.specialties || []).find(item => item.settlement === currentTown);
       const caught = generated ? catchNote(generated, lore()?.markets || []) : '';
       fields.innerHTML = `<p class="side-note">Generated suggestion: ${escapeHtml(generated?.name || 'None recorded')}${caught ? ` (${escapeHtml(caught)})` : ''}</p>
-        <label>Authored specialty<input type="text" maxlength="200" data-town-specialty-name aria-label="Authored town specialty" value="${escapeHtml(entry.name || '')}" placeholder="Leave blank to use the generated suggestion"></label>
-        <label>Description<textarea rows="2" maxlength="2000" data-town-specialty-description aria-label="Town specialty description">${escapeHtml(entry.description || '')}</textarea></label>
-        <button type="button" class="btn btn-ghost btn-sm" data-specialty-default>Use generated specialty</button>`;
+        <label>Authored specialty<input type="text" maxlength="200" data-town-specialty-name aria-label="Authored town specialty" value="${escapeHtml(entry.name || '')}" placeholder="Leave blank to use the generated suggestion" data-i18n-attrs="aria-label placeholder"></label>
+        <label>Description<textarea rows="2" maxlength="2000" data-town-specialty-description aria-label="Town specialty description" data-i18n-attrs="aria-label">${escapeHtml(entry.description || '')}</textarea></label>
+        <button type="button" class="btn btn-ghost btn-sm" data-specialty-default data-i18n="Use generated specialty">Use generated specialty</button>`;
     }
 
     /* Unkept currency and town-specialty edits, when there are any. */
@@ -322,7 +322,7 @@
       const currency = drafts?.currency || state.loreOverrides?.markets?.currency || {};
       node('le-currency-name').value = currency.name || '';
       node('le-currency-scale').value = currency.per_index || 1;
-      node('le-currency-bases').innerHTML = GOODS.map(([good, label]) => `<label>${escapeHtml(label)} · price per<input data-currency-basis="${good}" maxlength="100" aria-label="Price basis for ${escapeHtml(label)}" value="${escapeHtml(currency.bases?.[good] || '')}" placeholder="e.g. 1 kg, 1 animal, 1 roll of 10 m"></label>`).join('');
+      node('le-currency-bases').innerHTML = GOODS.map(([good, label]) => `<label>${escapeHtml(label)} · price per<input data-currency-basis="${good}" maxlength="100" aria-label="Price basis for ${escapeHtml(label)}" value="${escapeHtml(currency.bases?.[good] || '')}" placeholder="e.g. 1 kg, 1 animal, 1 roll of 10 m" data-i18n-attrs="placeholder"></label>`).join('');
       townDrafts = drafts ? drafts.towns : JSON.parse(JSON.stringify(state.loreOverrides?.markets?.town_specialties || {}));
       const names = state.activeWorldData?.summary?.names?.cities || {};
       const ids = [...new Set([...Object.keys(names), ...(lore()?.markets || []).flatMap(row => [row.settlement, ...(row.towns || [])]), ...Object.keys(townDrafts)])].filter(Boolean);
@@ -359,7 +359,7 @@
             <label>Add a good<select data-market-add aria-label="Add a good to ${escapeHtml(row.name)}"><option value="">Add a good</option>${picker(goods)}</select></label>
           </fieldset>
           <details class="le-market-meta"><summary>${row.currency ? 'Suggested prices in your currency' : 'Relative price indices'}</summary>
-            <p>Author calibration of route estimates; output, demand and monetary prices are not measured.</p>
+            <p data-i18n="Author calibration of route estimates; output, demand and monetary prices are not measured.">Author calibration of route estimates; output, demand and monetary prices are not measured.</p>
             ${(Object.entries(row.prices || {})).map(([good, price]) => `<p>${escapeHtml(priceText(good, price))}</p>`).join('')}
           </details>
           <details class="le-market-meta"><summary>Evidence and assumptions</summary>

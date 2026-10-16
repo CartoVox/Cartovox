@@ -30,6 +30,14 @@
   const QUALITY = [['raw', 'Raw levies'], ['regular', 'Regulars'], ['veteran', 'Veterans'], ['elite', 'Elite']];
   const ROLES = [['attack', 'Attacks'], ['defend', 'Defends']];
   const MAX_SIDES = 4, MAX_CONTINGENTS = 12;
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  // A unit's name inside a sentence ("foot 1,560"): its own message, since
+  // only English writes it by lowering the label's first letter.
+  const UNIT_WORDS = {infantry: 'foot', archers: 'archers', cavalry: 'horse', siege: 'siege crews',
+    warships: 'warships', transports: 'transports', crew: 'crew', marines: 'marines'};
+  const unitWord = key => (UNIT_WORDS[key] ? t(UNIT_WORDS[key]) : key);
   const count = value => Math.round(Number(value) || 0).toLocaleString('en');
   const percent = value => `${(Number(value || 0) * 100).toFixed(1)}%`;
   const clone = value => JSON.parse(JSON.stringify(value));
@@ -51,14 +59,14 @@
     const rows = (kind === 'fleet' ? FLEET : ARMY).filter(([key]) => Number(units?.[key]) > 0);
     if (kind === 'fleet') {
       const ships = Number(units?.warships || 0) + Number(units?.transports || 0);
-      return `${count(ships)} ship${ships === 1 ? '' : 's'}: ` + rows.map(([key, label]) => `${label.toLowerCase()} ${count(units[key])}`).join(' · ');
+      return `${ships === 1 ? t('1 ship') : t('{count} ships', {count: count(ships)})}: ` + rows.map(([key]) => `${unitWord(key)} ${count(units[key])}`).join(' · ');
     }
     const heads = rows.reduce((sum, [key]) => sum + Number(units[key]), 0);
-    return `${count(heads)}: ` + rows.map(([key, label]) => `${label.toLowerCase()} ${count(units[key])}`).join(' · ');
+    return `${count(heads)}: ` + rows.map(([key]) => `${unitWord(key)} ${count(units[key])}`).join(' · ');
   }
 
   function options(rows, chosen) {
-    return rows.map(([value, label]) => `<option value="${value}"${value === chosen ? ' selected' : ''}>${label}</option>`).join('');
+    return rows.map(([value, label]) => `<option value="${value}"${value === chosen ? ' selected' : ''}>${t(label)}</option>`).join('');
   }
 
   function create({document: doc, state, campaign, escapeHtml, requestConfirmation, fetch: request}) {
@@ -132,21 +140,22 @@
       const name = saved ? saved.name : item.name;
       let detail = '', quality = '';
       if (item.source === 'saved') {
-        if (!saved) detail = 'No longer in the saved military lore.';
+        if (!saved) detail = t('No longer in the saved military lore.');
         else {
           const now = forceNow(saved);
           detail = unitWords(now.units, saved.kind);
-          if (now.state) detail += ` · after ${now.state.battles.length} applied battle${now.state.battles.length === 1 ? '' : 's'}${now.state.routed ? ', routed' : ''}`;
+          const fought = now.state?.battles.length;
+          if (now.state) detail += ` · ${fought === 1 ? t('after 1 applied battle') : t('after {count} applied battles', {count: fought})}${now.state.routed ? `, ${t('routed')}` : ''}`;
           // Read from its type and its realm's Living History (world/force_quality.py);
           // the quality chosen beside it is what this battle fights with.
           quality = qualityWords(saved);
         }
-      } else detail = `Quick ${item.kind === 'fleet' ? 'fleet' : 'force'} · ${unitWords(item.units, item.kind)}`;
+      } else detail = `${item.kind === 'fleet' ? t('Quick fleet') : t('Quick force')} · ${unitWords(item.units, item.kind)}`;
       return `<li class="campaign-battle-force" data-force="${index}">
         <div class="campaign-battle-force-text"><strong>${escapeHtml(name)}</strong><small>${escapeHtml(detail)}</small>${quality ? `<small data-force-derived="${index}">${escapeHtml(quality)}</small>` : ''}</div>
-        <select data-force-quality="${index}" aria-label="Quality of ${escapeHtml(name)}">${options(QUALITY, item.quality || 'regular')}</select>
+        <select data-force-quality="${index}" aria-label="${escapeHtml(t('Quality of {name}', {name}))}">${options(QUALITY, item.quality || 'regular')}</select>
         <button type="button" class="icon-btn" data-force-remove="${index}" data-ui-action="battle-remove-force"
-                aria-label="Remove ${escapeHtml(name)}">×</button>
+                aria-label="${escapeHtml(t('Remove {name}', {name}))}">×</button>
       </li>`;
     }
 
@@ -157,26 +166,26 @@
         const label = `${row.name}${row.realm_name ? ` (${row.realm_name})` : ''} · ${unitWords(now.units, row.kind)}`;
         return `<option value="${escapeHtml(row.id)}"${used.has(row.id) ? ' disabled' : ''}>${escapeHtml(label)}</option>`;
       }).join('');
-      const label = `Side ${index + 1}`;
+      const number = index + 1, label = escapeHtml(t('Side {number}', {number}));
       return `<section class="campaign-battle-side" data-side="${escapeHtml(side.id)}" aria-label="${label}">
         <div class="campaign-battle-side-head">
-          <input data-side-name="${index}" maxlength="80" value="${escapeHtml(side.name)}" placeholder="${label}" aria-label="${label} name">
-          <select data-side-role="${index}" aria-label="${label} stance">${options(ROLES, side.role)}</select>
-          ${setup.sides.length > 2 ? `<button type="button" class="icon-btn" data-side-remove="${index}" data-ui-action="battle-remove-side" aria-label="Remove ${label}">×</button>` : ''}
+          <input data-side-name="${index}" maxlength="80" value="${escapeHtml(side.name)}" placeholder="${label}" aria-label="${escapeHtml(t('Side {number} name', {number}))}">
+          <select data-side-role="${index}" aria-label="${escapeHtml(t('Side {number} stance', {number}))}">${options(ROLES, side.role)}</select>
+          ${setup.sides.length > 2 ? `<button type="button" class="icon-btn" data-side-remove="${index}" data-ui-action="battle-remove-side" aria-label="${escapeHtml(t('Remove side {number}', {number}))}">×</button>` : ''}
         </div>
         <ul class="campaign-battle-forces">${side.contingents.map((item, at) => forceMarkup(side, item, `${index}:${at}`)).join('')
-          || '<li class="campaign-battle-none">No forces yet.</li>'}</ul>
+          || `<li class="campaign-battle-none">${t('No forces yet.')}</li>`}</ul>
         <div class="campaign-battle-add">
-          <select data-add-saved="${index}" aria-label="Add a saved regiment or fleet to ${label}">
-            <option value="">${sources().length ? 'Add a saved regiment or fleet' : 'No saved regiments or fleets'}</option>${available}</select>
+          <select data-add-saved="${index}" aria-label="${escapeHtml(t('Add a saved regiment or fleet to side {number}', {number}))}">
+            <option value="">${sources().length ? t('Add a saved regiment or fleet') : t('No saved regiments or fleets')}</option>${available}</select>
           <details class="campaign-battle-quick">
-            <summary class="btn btn-ghost btn-sm" data-ui-action="battle-quick-force">Add a quick force</summary>
+            <summary class="btn btn-ghost btn-sm" data-ui-action="battle-quick-force" data-i18n="Add a quick force">Add a quick force</summary>
             <div class="campaign-battle-quick-body" data-quick="${index}">
-              <label>Kind<select data-quick-kind><option value="army">Army</option><option value="fleet">Ships</option></select></label>
-              ${ARMY.map(([key, word]) => `<label data-quick-for="army">${word}<input type="number" min="0" step="1" value="0" data-quick-unit="${key}"></label>`).join('')}
-              ${FLEET.filter(([key]) => key !== 'crew').map(([key, word]) => `<label data-quick-for="fleet" hidden>${word}<input type="number" min="0" step="1" value="0" data-quick-unit="${key}"></label>`).join('')}
-              <label>Quality<select data-quick-quality>${options(QUALITY, 'regular')}</select></label>
-              <button type="button" class="btn btn-ghost btn-sm" data-quick-add="${index}" data-ui-action="battle-add-quick">Add to ${label}</button>
+              <label>${t('Kind')}<select data-quick-kind><option value="army" data-i18n="Army">Army</option><option value="fleet" data-i18n="Ships">Ships</option></select></label>
+              ${ARMY.map(([key, word]) => `<label data-quick-for="army">${t(word)}<input type="number" min="0" step="1" value="0" data-quick-unit="${key}"></label>`).join('')}
+              ${FLEET.filter(([key]) => key !== 'crew').map(([key, word]) => `<label data-quick-for="fleet" hidden>${t(word)}<input type="number" min="0" step="1" value="0" data-quick-unit="${key}"></label>`).join('')}
+              <label>${t('Quality')}<select data-quick-quality>${options(QUALITY, 'regular')}</select></label>
+              <button type="button" class="btn btn-ghost btn-sm" data-quick-add="${index}" data-ui-action="battle-add-quick">${escapeHtml(t('Add to side {number}', {number}))}</button>
             </div>
           </details>
         </div>
@@ -188,8 +197,8 @@
       node('campaign-battle-sides').innerHTML = setup.sides.map(sideMarkup).join('');
       node('campaign-battle-add-side').disabled = setup.sides.length >= MAX_SIDES;
       const ambush = node('campaign-battle-ambush');
-      ambush.innerHTML = `<option value="">No ambush</option>` + setup.sides.map((side, index) =>
-        `<option value="${escapeHtml(side.id)}"${setup.options.ambush === side.id ? ' selected' : ''}>${escapeHtml(side.name || `Side ${index + 1}`)} lies in ambush</option>`).join('');
+      ambush.innerHTML = `<option value="" data-i18n="No ambush">No ambush</option>` + setup.sides.map((side, index) =>
+        `<option value="${escapeHtml(side.id)}"${setup.options.ambush === side.id ? ' selected' : ''}>${escapeHtml(t('{side} lies in ambush', {side: side.name || t('Side {number}', {number: index + 1})}))}</option>`).join('');
       node('campaign-battle-ford').checked = setup.options.ford;
       node('campaign-battle-night').checked = setup.options.night;
       node('campaign-battle-fortification').value = setup.options.fortification;
@@ -200,30 +209,30 @@
         node('campaign-battle-lon').value = String(setup.place.lon);
       }
       const tokens = active()?.tokens || [];
-      node('campaign-battle-token').innerHTML = `<option value="">${tokens.length ? 'Fight where a token stands' : 'No tokens on the map'}</option>`
+      node('campaign-battle-token').innerHTML = `<option value="">${tokens.length ? t('Fight where a token stands') : t('No tokens on the map')}</option>`
         + tokens.map(token => `<option value="${escapeHtml(token.id)}">${escapeHtml(token.name)}</option>`).join('');
       renderReading();
     }
 
     function weatherWords(weather) {
       if (!weather) return '';
-      if (weather.source === 'none') return weather.note || 'No weather year: clear weather is assumed.';
-      if (weather.source === 'chosen') return `Weather chosen: ${weather.condition}.`;
+      if (weather.source === 'none') return weather.note || t('No weather year: clear weather is assumed.');
+      if (weather.source === 'chosen') return t('Weather chosen: {condition}.', {condition: weather.condition});
       const parts = [`${weather.date ? `${weather.date}: ` : ''}${weather.condition}`,
         weather.temperature_c != null ? `${weather.temperature_c} °C` : '',
-        weather.wind_ms != null ? `wind ${weather.wind_ms} m/s` : ''];
-      if (weather.storms?.length) parts.push(`storm near: ${weather.storms.join(', ')}`);
-      return `Weather from the weather year, ${parts.filter(Boolean).join(', ')}.`;
+        weather.wind_ms != null ? t('wind {speed} m/s', {speed: weather.wind_ms}) : ''];
+      if (weather.storms?.length) parts.push(t('storm near: {places}', {places: weather.storms.join(', ')}));
+      return t('Weather from the weather year, {details}.', {details: parts.filter(Boolean).join(', ')});
     }
 
     function renderReading() {
       const line = node('campaign-battle-place');
       if (!line) return;
-      if (!setup.place) { line.textContent = 'Pick the place on the campaign map, choose a token, or type its latitude and longitude.'; return; }
-      if (!reading) { line.textContent = 'Reading the ground…'; return; }
+      if (!setup.place) { line.textContent = t('Pick the place on the campaign map, choose a token, or type its latitude and longitude.'); return; }
+      if (!reading) { line.textContent = t('Reading the ground…'); return; }
       const place = reading.place;
-      const sea = place.at_sea ? ` Sea state: ${reading.weather?.sea_state || 'moderate'}. Only fleets fight here.` : '';
-      line.textContent = `Here: ${place.label}.${sea} ${weatherWords(reading.weather)}`;
+      const sea = place.at_sea ? ` ${t('Sea state: {state}. Only fleets fight here.', {state: reading.weather?.sea_state || 'moderate'})}` : '';
+      line.textContent = `${t('Here: {place}.', {place: place.label})}${sea} ${weatherWords(reading.weather)}`;
     }
 
     async function post(body) {
@@ -233,8 +242,8 @@
         body: JSON.stringify({campaign_id: current?.id, ...body}),
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || 'The battle could not be fought.');
-      if (state.activeWorldId !== worldId || active()?.id !== current?.id) throw new Error('The campaign changed while the battle was being read.');
+      if (!response.ok) throw new Error(result.error || t('The battle could not be fought.'));
+      if (state.activeWorldId !== worldId || active()?.id !== current?.id) throw new Error(t('The campaign changed while the battle was being read.'));
       return result;
     }
 
@@ -289,16 +298,20 @@
     const newSeed = () => 1 + Math.floor(Math.random() * 2147483646);
 
     async function fight(control) {
-      if (!setup.place) { status('Choose where the battle is fought first.', true); return; }
+      if (!setup.place) { status(t('Choose where the battle is fought first.'), true); return; }
       const empty = setup.sides.findIndex(side => !side.contingents.length);
-      if (empty >= 0) { status(`Give ${setup.sides[empty].name || `side ${empty + 1}`} at least one force.`, true); return; }
+      if (empty >= 0) {
+        status(setup.sides[empty].name ? t('Give {side} at least one force.', {side: setup.sides[empty].name})
+          : t('Give side {number} at least one force.', {number: empty + 1}), true);
+        return;
+      }
       const body = {setup: payload(), seed: newSeed()};
       try {
         const task = () => post(body);
         const battle = globalThis.AtlasHelpers?.trackWork
-          ? await globalThis.AtlasHelpers.trackWork(task, {control, working: 'Fighting…'}) : await task();
+          ? await globalThis.AtlasHelpers.trackWork(task, {control, working: t('Fighting…')}) : await task();
         shown = {battle, setup: body.setup};
-        status(`Fought with seed ${battle.seed}. Keep it in the log to apply its losses or show it to the players.`);
+        status(t('Fought with seed {seed}. Keep it in the log to apply its losses or show it to the players.', {seed: battle.seed}));
         render();
         node('campaign-battle-result')?.scrollIntoView?.({block: 'nearest'});
         node('campaign-battle-result-heading')?.focus?.();
@@ -311,7 +324,7 @@
       if (!current || playerMode()) return null;
       try {
         const result = await campaign.command({campaign_id: current.id, revision: current.battles_revision, ...body},
-          control ? {busy: {control, working: 'Saving…'}} : {});
+          control ? {busy: {control, working: t('Saving…')}} : {});
         if (done) status(done);
         return result;
       } catch (error) {
@@ -337,50 +350,55 @@
 
     function resultMarkup(battle, kept) {
       const result = battle.result;
-      const headline = result.outcome === 'victory' ? `${sideName(battle, result.winner)} held the field` : 'Neither side carried the day';
+      const headline = result.outcome === 'victory' ? t('{side} held the field', {side: sideName(battle, result.winner)}) : t('Neither side carried the day');
       const contingents = Object.fromEntries((battle.setup?.sides || []).flatMap(side => side.contingents.map(item => [item.id, item])));
       const lossRows = result.sides.map(row => {
         const forces = row.contingents.map(item => {
-          const lost = Object.entries(item.lost || {}).map(([key, value]) => `${(ARMY.concat(FLEET).find(pair => pair[0] === key) || [key, key])[1].toLowerCase()} ${count(value)}`);
-          return `<li>${escapeHtml(contingents[item.id]?.name || 'Force')}: ${escapeHtml(lost.join(' · ') || 'no losses')}</li>`;
+          const lost = Object.entries(item.lost || {}).map(([key, value]) => `${unitWord(key)} ${count(value)}`);
+          return `<li>${escapeHtml(contingents[item.id]?.name || t('Force'))}: ${escapeHtml(lost.join(' · ') || t('no losses'))}</li>`;
         }).join('');
-        const ships = row.start_ships ? ` and ${count(row.lost_ships)} of ${count(row.start_ships)} ships` : '';
-        const fate = row.routed ? 'Broke and routed' : row.broken ? 'Broke' : result.winner === row.side ? 'Held the field' : 'Held';
-        return `<tr><th scope="row">${escapeHtml(row.name)}<small>${row.role === 'defend' ? 'Defended' : 'Attacked'}</small></th>
-          <td>${count(row.lost_people)} of ${count(row.start_people)}${ships}<small>${percent(row.lost_share)} of its strength${row.rout_loss ? `, ${percent(row.rout_loss)} of what was left in the rout` : ''}</small><ul>${forces}</ul></td>
+        const people = t('{lost} of {start}', {lost: count(row.lost_people), start: count(row.start_people)});
+        const ships = row.start_ships ? ` ${t('and {lost} of {start} ships', {lost: count(row.lost_ships), start: count(row.start_ships)})}` : '';
+        const share = t('{share} of its strength', {share: percent(row.lost_share)})
+          + (row.rout_loss ? `, ${t('{share} of what was left in the rout', {share: percent(row.rout_loss)})}` : '');
+        const fate = row.routed ? t('Broke and routed') : row.broken ? t('Broke') : result.winner === row.side ? t('Held the field') : t('Held');
+        return `<tr><th scope="row">${escapeHtml(row.name)}<small>${row.role === 'defend' ? t('Defended') : t('Attacked')}</small></th>
+          <td>${escapeHtml(people + ships)}<small>${escapeHtml(share)}</small><ul>${forces}</ul></td>
           <td>${fate}</td></tr>`;
       }).join('');
       const modifiers = result.modifiers.map(row => {
-        const who = row.sides?.length ? row.sides.map(id => sideName(battle, id)).join(', ') : 'Everyone';
+        const who = row.sides?.length ? row.sides.map(id => sideName(battle, id)).join(', ') : t('Everyone');
         return `<li><strong>${escapeHtml(row.text)}</strong><small>${escapeHtml(who)}. ${escapeHtml(row.why)}</small></li>`;
-      }).join('') || '<li>No modifiers: an even field on a clear day.</li>';
-      const rounds = result.rounds.map(entry => `<li><strong>${result.naval ? 'Round' : 'Hour'} ${entry.round}</strong> ${entry.sides.map(row => {
-        const test = row.test ? ` Tested its nerve: rolled ${row.test.dice.join(' + ')} = ${row.test.dice[0] + row.test.dice[1]} against ${row.test.target} (${row.test.why}): ${row.test.held ? 'held' : 'broke'}.` : '';
-        return `${escapeHtml(sideName(battle, row.side))} lost ${percent(row.lost)} (${percent(row.lost_total)} in all).${escapeHtml(test)}`;
+      }).join('') || `<li>${t('No modifiers: an even field on a clear day.')}</li>`;
+      const rounds = result.rounds.map(entry => `<li><strong>${escapeHtml(result.naval ? t('Round {number}', {number: entry.round}) : t('Hour {number}', {number: entry.round}))}</strong> ${entry.sides.map(row => {
+        const roll = row.test && {dice: row.test.dice.join(' + '), total: row.test.dice[0] + row.test.dice[1], target: row.test.target, why: row.test.why};
+        const test = !row.test ? '' : ` ${row.test.held ? t('Tested its nerve: rolled {dice} = {total} against {target} ({why}): held.', roll)
+          : t('Tested its nerve: rolled {dice} = {total} against {target} ({why}): broke.', roll)}`;
+        return escapeHtml(t('{side} lost {share} ({total} in all).', {side: sideName(battle, row.side), share: percent(row.lost), total: percent(row.lost_total)}) + test);
       }).join(' ')}</li>`).join('');
       const actions = kept
-        ? `<label class="campaign-battle-share"><input type="checkbox" data-battle-share="${escapeHtml(battle.id)}" data-ui-action="battle-share"${battle.player_visible ? ' checked' : ''}> Players see this battle</label>
+        ? `<label class="campaign-battle-share"><input type="checkbox" data-battle-share="${escapeHtml(battle.id)}" data-ui-action="battle-share"${battle.player_visible ? ' checked' : ''}> <span data-i18n="Players see this battle">Players see this battle</span></label>
            ${battle.applied
-             ? `<button type="button" class="btn btn-ghost btn-sm" data-battle-undo="${escapeHtml(battle.id)}" data-ui-action="battle-undo">Undo its losses</button>`
-             : `<button type="button" class="btn btn-secondary btn-sm" data-battle-apply="${escapeHtml(battle.id)}" data-ui-action="battle-apply">Apply losses to the forces</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-battle-delete="${escapeHtml(battle.id)}" data-ui-action="battle-delete">Remove from the log</button>`}`
-        : `<button type="button" class="btn btn-primary btn-sm" data-battle-keep data-ui-action="battle-keep">Keep in the log</button>
-           <button type="button" class="btn btn-ghost btn-sm" data-battle-again data-ui-action="battle-fight-again">Fight again</button>`;
+             ? `<button type="button" class="btn btn-ghost btn-sm" data-battle-undo="${escapeHtml(battle.id)}" data-ui-action="battle-undo" data-i18n="Undo its losses">Undo its losses</button>`
+             : `<button type="button" class="btn btn-secondary btn-sm" data-battle-apply="${escapeHtml(battle.id)}" data-ui-action="battle-apply" data-i18n="Apply losses to the forces">Apply losses to the forces</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-battle-delete="${escapeHtml(battle.id)}" data-ui-action="battle-delete" data-i18n="Remove from the log">Remove from the log</button>`}`
+        : `<button type="button" class="btn btn-primary btn-sm" data-battle-keep data-ui-action="battle-keep" data-i18n="Keep in the log">Keep in the log</button>
+           <button type="button" class="btn btn-ghost btn-sm" data-battle-again data-ui-action="battle-fight-again" data-i18n="Fight again">Fight again</button>`;
       return `<div class="campaign-battle-result-head">
-          <span class="eyebrow">${escapeHtml(battle.title)}${battle.date_label ? ` · ${escapeHtml(battle.date_label)}` : ''}${kept ? (battle.applied ? ' · losses applied' : ' · kept') : ' · not kept'}</span>
+          <span class="eyebrow">${escapeHtml(battle.title)}${battle.date_label ? ` · ${escapeHtml(battle.date_label)}` : ''}${` · ${kept ? (battle.applied ? t('losses applied') : t('kept')) : t('not kept')}`}</span>
           <h3 id="campaign-battle-result-heading" tabindex="-1">${escapeHtml(headline)}</h3>
         </div>
         <p class="campaign-battle-narrative">${escapeHtml(result.narrative)}</p>
-        <table class="campaign-battle-losses"><caption>Losses</caption>
-          <thead><tr><th scope="col">Side</th><th scope="col">Lost</th><th scope="col">Outcome</th></tr></thead>
+        <table class="campaign-battle-losses"><caption>${t('Losses')}</caption>
+          <thead><tr><th scope="col">${t('Side')}</th><th scope="col">${t('Lost')}</th><th scope="col">${t('Outcome')}</th></tr></thead>
           <tbody>${lossRows}</tbody></table>
         <section class="campaign-battle-why" aria-labelledby="campaign-battle-why-heading">
-          <h4 id="campaign-battle-why-heading">Every modifier, and why</h4>
+          <h4 id="campaign-battle-why-heading" data-i18n="Every modifier, and why">Every modifier, and why</h4>
           <ul class="campaign-battle-modifiers">${modifiers}</ul>
-          <p class="side-note">Ground: ${escapeHtml(battle.place?.label || '')}. ${escapeHtml(weatherWords(battle.weather))}</p>
+          <p class="side-note">${escapeHtml(t('Ground: {place}.', {place: battle.place?.label || ''}))} ${escapeHtml(weatherWords(battle.weather))}</p>
         </section>
-        <details class="campaign-battle-rounds"><summary data-ui-action="battle-rounds">${result.naval ? 'Round by round' : 'Hour by hour'}</summary><ol>${rounds}</ol></details>
-        <p class="side-note">Seed ${escapeHtml(String(battle.seed))}: the same setup and seed always give this battle.</p>
+        <details class="campaign-battle-rounds"><summary data-ui-action="battle-rounds">${result.naval ? t('Round by round') : t('Hour by hour')}</summary><ol>${rounds}</ol></details>
+        <p class="side-note">${escapeHtml(t('Seed {seed}: the same setup and seed always give this battle.', {seed: battle.seed}))}</p>
         <div class="campaign-battle-result-actions">${actions}</div>`;
     }
 
@@ -388,16 +406,16 @@
       if (!author) {
         const rows = playerBattles(current);
         return rows.length ? rows.map(row => `<li class="campaign-battle-entry"><strong>${escapeHtml(row.title)}</strong><p>${escapeHtml(row.summary)}</p></li>`).join('')
-          : '<li class="campaign-battle-none">No battles have been shared with the players.</li>';
+          : `<li class="campaign-battle-none">${t('No battles have been shared with the players.')}</li>`;
       }
       const rows = current.battles || [];
       return rows.length ? rows.slice().reverse().map(row => {
-        const outcome = row.result.outcome === 'victory' ? `${sideName(row, row.result.winner)} won` : 'Stalemate';
-        const facts = [row.date_label, outcome, row.applied ? 'Losses applied' : 'Losses not applied', row.player_visible ? 'Shown to players' : 'GM only'];
+        const outcome = row.result.outcome === 'victory' ? t('{side} won', {side: sideName(row, row.result.winner)}) : t('Stalemate');
+        const facts = [row.date_label, outcome, row.applied ? t('Losses applied') : t('Losses not applied'), row.player_visible ? t('Shown to players') : t('GM only')];
         return `<li class="campaign-battle-entry${shown?.id === row.id ? ' is-shown' : ''}">
           <button type="button" class="btn btn-ghost btn-sm" data-battle-show="${escapeHtml(row.id)}" data-ui-action="battle-show">${escapeHtml(row.title)}</button>
           <small>${escapeHtml(facts.filter(Boolean).join(' · '))}</small></li>`;
-      }).join('') : '<li class="campaign-battle-none">No battles kept yet. Fight one, then keep it in the log.</li>';
+      }).join('') : `<li class="campaign-battle-none">${t('No battles kept yet. Fight one, then keep it in the log.')}</li>`;
     }
 
     function render() {
@@ -411,7 +429,7 @@
       if (!isOpen() || !current) return;
       node('campaign-battle-setup').hidden = !author;
       node('campaign-battle-hint').hidden = !author;
-      node('campaign-battle-log-heading').textContent = author ? 'Battle log' : 'Battles';
+      node('campaign-battle-log-heading').textContent = author ? t('Battle log') : t('Battles');
       node('campaign-battle-log').innerHTML = logMarkup(current, author);
       const battle = author ? battleOnShow() : null;
       const host = node('campaign-battle-result');
@@ -449,11 +467,11 @@
         const [lon, lat] = unproject(x, y);
         cancelPick('');
         setPlace(lat, lon);
-        status('Place chosen on the map.');
+        status(t('Place chosen on the map.'));
       };
       map.addEventListener('click', picking, true);
       const line = node('campaign-table-status') || node('campaign-status');
-      if (line) line.textContent = 'Click the campaign map where the battle is fought. Escape cancels.';
+      if (line) line.textContent = t('Click the campaign map where the battle is fought. Escape cancels.');
     }
 
     function wire() {
@@ -463,7 +481,7 @@
       // The board takes the stage when it opens.
       node('campaign-board-open')?.addEventListener('click', () => { if (isOpen()) setOpen(false, {focus: false}); });
       doc.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && picking) { event.preventDefault(); cancelPick('Picking a place cancelled.'); }
+        if (event.key === 'Escape' && picking) { event.preventDefault(); cancelPick(t('Picking a place cancelled.')); }
       });
       panel.addEventListener('keydown', event => {
         if (event.key !== 'Escape' || event.defaultPrevented) return;
@@ -483,13 +501,13 @@
       node('campaign-battle-pick').addEventListener('click', startPick);
       node('campaign-battle-token').addEventListener('change', event => {
         const token = active()?.tokens?.find(row => row.id === event.target.value);
-        if (token) setPlace(token.lat, token.lon).then(() => status(`The battle is fought where ${token.name} stands.`));
+        if (token) setPlace(token.lat, token.lon).then(() => status(t('The battle is fought where {name} stands.', {name: token.name})));
       });
       for (const id of ['campaign-battle-lat', 'campaign-battle-lon']) {
         node(id).addEventListener('change', () => {
           const lat = Number(node('campaign-battle-lat').value), lon = Number(node('campaign-battle-lon').value);
           if (node('campaign-battle-lat').value === '' || node('campaign-battle-lon').value === '') return;
-          if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90) { status('Latitude runs from -90 to 90.', true); return; }
+          if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90) { status(t('Latitude runs from -90 to 90.'), true); return; }
           setPlace(lat, lon);
         });
       }
@@ -511,7 +529,7 @@
         if (target.matches('[data-side-name]')) {
           side(target.dataset.sideName).name = target.value.trim();
           const ambush = node('campaign-battle-ambush'), index = Number(target.dataset.sideName);
-          if (ambush.options[index + 1]) ambush.options[index + 1].textContent = `${target.value.trim() || `Side ${index + 1}`} lies in ambush`;
+          if (ambush.options[index + 1]) ambush.options[index + 1].textContent = t('{side} lies in ambush', {side: target.value.trim() || t('Side {number}', {number: index + 1})});
           return;
         }
         if (target.matches('[data-side-role]')) { side(target.dataset.sideRole).role = target.value; return; }
@@ -523,11 +541,11 @@
         if (target.matches('[data-add-saved]')) {
           const row = source(target.value), host = side(target.dataset.addSaved);
           if (!row || !host) return;
-          if (host.contingents.length >= MAX_CONTINGENTS) { status(`A side has at most ${MAX_CONTINGENTS} forces.`, true); return; }
+          if (host.contingents.length >= MAX_CONTINGENTS) { status(t('A side has at most {count} forces.', {count: MAX_CONTINGENTS}), true); return; }
           host.contingents.push({source: 'saved', source_id: row.id, quality: row.quality?.quality || 'regular'});
           if (!host.name) host.name = row.name;
           renderSetup();
-          status(`${row.name} joins ${host.name}.`);
+          status(t('{force} joins {side}.', {force: row.name, side: host.name}));
           sidesHost.querySelector(`[data-add-saved="${target.dataset.addSaved}"]`)?.focus();
           return;
         }
@@ -542,7 +560,7 @@
           const [s, c] = remove.dataset.forceRemove.split(':').map(Number);
           setup.sides[s].contingents.splice(c, 1);
           renderSetup();
-          status('Force removed from the battle.');
+          status(t('Force removed from the battle.'));
           return;
         }
         const drop = event.target.closest('[data-side-remove]');
@@ -550,7 +568,7 @@
           const gone = setup.sides.splice(Number(drop.dataset.sideRemove), 1)[0];
           if (setup.options.ambush === gone?.id) setup.options.ambush = '';
           renderSetup();
-          status('Side removed.');
+          status(t('Side removed.'));
           return;
         }
         const quick = event.target.closest('[data-quick-add]');
@@ -561,13 +579,13 @@
           body.querySelectorAll(`[data-quick-for="${kind}"] [data-quick-unit]`).forEach(input => {
             units[input.dataset.quickUnit] = Math.max(0, Math.round(Number(input.value) || 0));
           });
-          if (!Object.values(units).some(Boolean)) { status('Give the quick force some troops or ships.', true); return; }
-          if (host.contingents.length >= MAX_CONTINGENTS) { status(`A side has at most ${MAX_CONTINGENTS} forces.`, true); return; }
-          const name = kind === 'fleet' ? 'Quick fleet' : 'Quick force';
+          if (!Object.values(units).some(Boolean)) { status(t('Give the quick force some troops or ships.'), true); return; }
+          if (host.contingents.length >= MAX_CONTINGENTS) { status(t('A side has at most {count} forces.', {count: MAX_CONTINGENTS}), true); return; }
+          const name = kind === 'fleet' ? t('Quick fleet') : t('Quick force');
           host.contingents.push({source: 'custom', name, kind, units, quality: body.querySelector('[data-quick-quality]').value});
-          if (!host.name) host.name = `Side ${Number(quick.dataset.quickAdd) + 1}`;
+          if (!host.name) host.name = t('Side {number}', {number: Number(quick.dataset.quickAdd) + 1});
           renderSetup();
-          status(`${name} added to ${host.name}.`);
+          status(t('{force} added to {side}.', {force: name, side: host.name}));
         }
       });
 
@@ -584,7 +602,7 @@
         const share = event.target.closest('[data-battle-share]');
         if (!share) return;
         await logCommand({action: 'share_battle', battle_id: share.dataset.battleShare, shown: share.checked},
-          share.checked ? 'Players see this battle now: its summary only, never the numbers or the dice.' : 'This battle is kept from the players.');
+          share.checked ? t('Players see this battle now: its summary only, never the numbers or the dice.') : t('This battle is kept from the players.'));
         render();
       });
       result.addEventListener('click', async event => {
@@ -592,7 +610,7 @@
         const keep = event.target.closest('[data-battle-keep]');
         if (keep && shown?.battle) {
           const saved = await logCommand({action: 'record_battle', setup: shown.setup, seed: shown.battle.seed},
-            'Kept in the battle log. Only you see it until you tick Players see this battle.', keep);
+            t('Kept in the battle log. Only you see it until you tick Players see this battle.'), keep);
           if (saved?.battle_id) { shown = {id: saved.battle_id}; render(); node('campaign-battle-result-heading')?.focus?.(); }
           return;
         }
@@ -601,27 +619,31 @@
           const battle = (active()?.battles || []).find(row => row.id === apply.dataset.battleApply);
           if (!battle) return;
           const saved = battle.setup.sides.flatMap(side => side.contingents.filter(item => item.source === 'saved'));
-          const losses = battle.result.sides.map(row => `${row.name} loses ${count(row.lost_people)}${row.lost_ships ? ` and ${count(row.lost_ships)} ships` : ''}${row.routed ? ' and is routed' : ''}`).join('; ');
-          const ok = await requestConfirmation({eyebrow: 'Battle simulator', title: 'Apply this battle’s losses?',
-            description: `${losses}. ${saved.length ? `The ${saved.length === 1 ? 'saved force' : `${saved.length} saved forces`} in it fight on with what they have left in this campaign; the world’s military lore is not changed.` : 'Only quick forces fought, so nothing saved changes.'} You can undo this.`,
-            confirmLabel: 'Apply losses'});
+          const losses = battle.result.sides.map(row => t('{side} loses {count}', {side: row.name, count: count(row.lost_people)})
+            + (row.lost_ships ? ` ${t('and {count} ships', {count: count(row.lost_ships)})}` : '') + (row.routed ? ` ${t('and is routed')}` : '')).join('; ');
+          const fight = !saved.length ? t('Only quick forces fought, so nothing saved changes.')
+            : saved.length === 1 ? t('The saved force in it fights on with what it has left in this campaign; the world’s military lore is not changed.')
+              : t('The {count} saved forces in it fight on with what they have left in this campaign; the world’s military lore is not changed.', {count: saved.length});
+          const ok = await requestConfirmation({eyebrow: t('Battle simulator'), title: t('Apply this battle’s losses?'),
+            description: `${losses}. ${fight} ${t('You can undo this.')}`,
+            confirmLabel: t('Apply losses')});
           if (!ok) return;
-          await logCommand({action: 'apply_battle', battle_id: battle.id}, 'Losses applied. Undo them from this battle at any time.', apply);
+          await logCommand({action: 'apply_battle', battle_id: battle.id}, t('Losses applied. Undo them from this battle at any time.'), apply);
           render();
           return;
         }
         const undo = event.target.closest('[data-battle-undo]');
         if (undo) {
-          await logCommand({action: 'undo_battle', battle_id: undo.dataset.battleUndo}, 'Losses undone: the forces are as they were before this battle.', undo);
+          await logCommand({action: 'undo_battle', battle_id: undo.dataset.battleUndo}, t('Losses undone: the forces are as they were before this battle.'), undo);
           render();
           return;
         }
         const remove = event.target.closest('[data-battle-delete]');
         if (remove) {
           const battle = (active()?.battles || []).find(row => row.id === remove.dataset.battleDelete);
-          if (!battle || !await requestConfirmation({eyebrow: 'Battle simulator', title: `Remove “${battle.title}” from the log?`,
-            description: 'It leaves the battle log. No force changes.', confirmLabel: 'Remove'})) return;
-          if (await logCommand({action: 'delete_battle', battle_id: battle.id}, `${battle.title} removed from the log.`)) shown = null;
+          if (!battle || !await requestConfirmation({eyebrow: t('Battle simulator'), title: t('Remove “{battle}” from the log?', {battle: battle.title}),
+            description: t('It leaves the battle log. No force changes.'), confirmLabel: t('Remove')})) return;
+          if (await logCommand({action: 'delete_battle', battle_id: battle.id}, t('{battle} removed from the log.', {battle: battle.title}))) shown = null;
           render();
         }
       });
@@ -635,6 +657,8 @@
       if (!doc.activeElement?.closest?.('#campaign-battle-setup')) renderSetup();
       render();
     });
+    // Text drawn here follows a change of interface language at once.
+    doc.defaultView?.addEventListener('atlas:interface-language-changed', () => { renderSetup(); render(); });
     return Object.freeze({mount, render, open: () => setOpen(true), close: () => setOpen(false)});
   }
 

@@ -108,7 +108,7 @@
       if (doc.activeElement !== el('chronicle-calendar-year')) el('chronicle-calendar-year').value = chosenYear;
       if (calendar && el('chronicle-event-day')) el('chronicle-event-day').max = Math.ceil(calendar.year.days);
       host.innerHTML = view === 'calendar' ? (calendar ? calendarMarkup(list,{...calendar,pageOffset},chosenYear,block)
-        : `<p class="side-note" role="status">${esc(error || 'Reading world calendar…')}</p>${error ? '<button type="button" data-calendar-retry>Retry</button>' : ''}`)
+        : `<p class="side-note" role="status">${esc(error || 'Reading world calendar…')}</p>${error ? '<button type="button" data-calendar-retry data-i18n="Retry">Retry</button>' : ''}`)
         : view === 'gantt' ? gantt(list) : timeline(list);
     }
     function init() {

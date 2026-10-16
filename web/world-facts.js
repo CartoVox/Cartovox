@@ -255,7 +255,7 @@
           const value = formatValue(kind, row[column.key], unitSystem(), { bare: column.kind !== 'measure' });
           // A narrow drawer lays each row out as a card; the cell's label
           // stands in for its column heading there.
-          return `<td class="${kind === 'text' ? '' : 'is-number'}" data-label="${escapeHtml(labels[at])}">${value ? escapeHtml(value) : '<span class="world-facts-blank" aria-label="none">—</span>'}</td>`;
+          return `<td class="${kind === 'text' ? '' : 'is-number'}" data-label="${escapeHtml(labels[at])}">${value ? escapeHtml(value) : '<span class="world-facts-blank" aria-label="none" data-i18n-attrs="aria-label">—</span>'}</td>`;
         }).join('');
         const place = finite(row.lat) && finite(row.lon)
           ? `<button type="button" class="world-facts-locate" data-facts="focus" data-latitude="${row.lat}" data-longitude="${row.lon}"
@@ -284,13 +284,13 @@
         <header>
           <h4>${escapeHtml(table.title)}<span class="world-facts-count">${total ? grouped(total) : ''}</span></h4>
           ${total ? `<select class="world-facts-sort-picker" data-facts-sort-picker data-table="${escapeHtml(table.key)}"
-            aria-label="${escapeHtml(`Sort ${table.title}`)}">${sortColumn ? '' : '<option value="" selected>As listed</option>'}${choices}</select>` : ''}
+            aria-label="${escapeHtml(`Sort ${table.title}`)}">${sortColumn ? '' : '<option value="" selected data-i18n="As listed">As listed</option>'}${choices}</select>` : ''}
           ${total ? `<button type="button" class="world-facts-download" data-facts="csv" data-table="${escapeHtml(table.key)}"
             aria-label="${escapeHtml(`Download ${table.title} as CSV`)}">CSV</button>` : ''}
         </header>
         ${table.note ? `<p class="world-facts-note">${escapeHtml(prose(table.note, unitSystem()))}</p>` : ''}
         ${empty || `<div class="world-facts-scroll" tabindex="0" role="region" aria-label="${escapeHtml(table.title)}">
-          <table><thead><tr>${head}${located ? '<th scope="col" class="world-facts-place"><span class="sr-only">Map</span></th>' : ''}</tr></thead>
+          <table><thead><tr>${head}${located ? '<th scope="col" class="world-facts-place"><span class="sr-only" data-i18n="Map">Map</span></th>' : ''}</tr></thead>
           <tbody>${body}</tbody></table></div>${more}`}
       </section>`;
     }
@@ -309,9 +309,9 @@
       const notes = (current?.notes || []).map(note => `<p class="world-facts-note">${escapeHtml(prose(note, unitSystem()))}</p>`).join('');
       host.innerHTML = `
         <div class="world-facts-bar">
-          <div class="world-facts-tabs" role="tablist" aria-label="World facts sections">${tabs}</div>
+          <div class="world-facts-tabs" role="tablist" aria-label="World facts sections" data-i18n-attrs="aria-label">${tabs}</div>
           <button type="button" class="world-facts-download" data-facts="json"
-            aria-label="Download every World facts table as JSON">All as JSON</button>
+            aria-label="Download every World facts table as JSON" data-i18n-attrs="aria-label">All as JSON</button>
         </div>
         <div id="world-facts-section" class="world-facts-section" role="tabpanel"
              aria-labelledby="world-facts-tab-${escapeHtml(section)}">

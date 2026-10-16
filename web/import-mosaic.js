@@ -311,9 +311,9 @@
               <button type="button" class="btn btn-ghost btn-sm" data-mosaic-coordinates disabled>Place by latitude and longitude</button>
               <label class="import-mosaic-check"><input type="checkbox" data-mosaic-snap checked> Snap edges</label>
               <span class="import-mosaic-zoom" role="group" aria-label="Zoom">
-                <button type="button" class="btn btn-ghost btn-sm" data-mosaic-zoom="out" aria-label="Zoom out">&minus;</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-mosaic-zoom="out" aria-label="Zoom out" data-i18n-attrs="aria-label">&minus;</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-mosaic-zoom="fit">Fit</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-mosaic-zoom="in" aria-label="Zoom in">+</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-mosaic-zoom="in" aria-label="Zoom in" data-i18n-attrs="aria-label">+</button>
               </span>
               <label class="btn btn-ghost btn-sm import-mosaic-add">Add files…
                 <input type="file" multiple hidden data-mosaic-add

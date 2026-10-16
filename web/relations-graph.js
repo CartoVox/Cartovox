@@ -155,13 +155,13 @@
       const names = (data.nodes || []).filter(node => everyone.has(node.id))
         .sort((a, b) => String(a.name).localeCompare(String(b.name)));
       const focusControl = `<label>Focus on <select id="relations-focus" aria-label="Focus the web on one name">
-          <option value="">Everyone</option>${names.map(node => `<option value="${escapeHtml(node.id)}"${node.id === focus ? ' selected' : ''}>${
+          <option value="" data-i18n="Everyone">Everyone</option>${names.map(node => `<option value="${escapeHtml(node.id)}"${node.id === focus ? ' selected' : ''}>${
             escapeHtml(node.name)} · ${escapeHtml(node.kind_label)}</option>`).join('')}</select></label>
         <label>Ties away <select id="relations-steps" aria-label="How many ties away to show"${focus ? '' : ' disabled'}>
           ${[1, 2, 3].map(n => `<option value="${n}"${n === steps ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
         <span class="relations-zoom" role="group" aria-label="Zoom the web">
-          <button type="button" class="btn btn-ghost btn-sm" data-relations-zoom="in" aria-label="Zoom in">+</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-relations-zoom="out" aria-label="Zoom out">−</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-relations-zoom="in" aria-label="Zoom in" data-i18n-attrs="aria-label">+</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-relations-zoom="out" aria-label="Zoom out" data-i18n-attrs="aria-label">−</button>
           <button type="button" class="btn btn-ghost btn-sm" data-relations-zoom="reset">Whole web</button></span>`;
       const kinds = (data.kinds || []).map(kind =>
         `<label><input type="checkbox" data-relations-kind="${escapeHtml(kind.id)}"${shown.has(kind.id) ? ' checked' : ''}> ${escapeHtml(kind.label)}</label>`).join('');

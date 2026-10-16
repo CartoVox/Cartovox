@@ -198,7 +198,7 @@ class FeedbackImprovementTests(unittest.TestCase):
         with open("web/atlas-browser.js", "r", encoding="utf-8") as handle:
             script += handle.read()
         for kind in ("range", "river", "lake", "water", "desert"):
-            self.assertIn(f'<option value="{kind}">', markup)
+            self.assertIn(f'<option value="{kind}"', markup)
         for bucket in ("ranges", "rivers", "lakes", "waters", "deserts"):
             self.assertIn(bucket, script)
         self.assertIn("refreshAtlasLabels", script)

@@ -157,8 +157,8 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 .campaign-battle-fields { display: grid; gap: var(--space-2); min-width: 0; margin: 0; }
 .campaign-battle-fields legend { padding: 0 var(--space-1); font-weight: 600; }
 .campaign-battle-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
-.campaign-battle-row > .travel-field { flex: 1 1 120px; min-width: 0; }
-.campaign-battle-row > select { flex: 1 1 180px; min-width: 0; }
+.campaign-battle-row > .travel-field { flex: 1 1 180px; min-width: 0; }
+.campaign-battle-row > select { flex: 1 1 240px; min-width: 0; }
 .campaign-battle-row :is(input:not([type="checkbox"]), select) { width: 100%; min-width: 0; }
 .campaign-battle-check { display: inline-flex; align-items: center; gap: var(--space-2); }
 #campaign-battle-place { margin: 0; overflow-wrap: anywhere; }

@@ -105,7 +105,7 @@ def test_the_editor_and_lands_pages_reach_every_named_thing():
     kinds = index.split('id="le-rename-kind"', 1)[1].split('</select>', 1)[0]
     for kind in ('realm', 'city', 'town', 'power', 'culture', 'religion', 'continent',
                  'ocean', 'range', 'river', 'lake', 'water', 'desert', 'region'):
-        assert f'<option value="{kind}">' in kinds, kind
+        assert f'<option value="{kind}"' in kinds, kind
     editor = (WEB / 'lore-editor.js').read_text(encoding='utf-8')
     assert "town: 'cities'" in editor and "region: 'regions'" in editor
     lands = (WEB / 'lands-browser.js').read_text(encoding='utf-8')

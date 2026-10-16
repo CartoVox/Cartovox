@@ -10,6 +10,10 @@
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
     function create(context = {}) {
       const doc = context.document || {};
       const state = context.state || {};
@@ -107,7 +111,7 @@
           ${finding.detail ? `<span class="world-meaning-detail">${escapeHtml(finding.detail)}</span>` : ''}
           <span class="world-meaning-actions">
             <button type="button" class="world-meaning-open" data-meaning-open="${id}"
-                    title="Open ${escapeHtml(mapLabel)} at ${escapeHtml(place.name || 'this place')}">Show on the map</button>
+                    title="Open ${escapeHtml(mapLabel)} at ${escapeHtml(place.name || 'this place')}" data-i18n="Show on the map">Show on the map</button>
             <button type="button" class="world-meaning-why" data-meaning-why="${id}"
                     title="Open the cell inspector at ${escapeHtml(place.name || 'this place')}">${escapeHtml(why.label || 'Why here?')}</button>
           </span>
@@ -229,10 +233,10 @@
              rivers, the hottest places, each realm's ground and residents --
              is in the World facts panel (world-facts.js opens it). */
           + `<button type="button" class="stat-cell stat-cell-locate" data-open-world-facts
-                     title="Every record and statistic of this world, in tables">
-               <span class="figure-label">More records</span>
-               <span class="figure-value">World facts</span>
-               <span class="figure-action">Open the tables</span>
+                     title="Every record and statistic of this world, in tables" data-i18n-attrs="title">
+               <span class="figure-label" data-i18n="More records">More records</span>
+               <span class="figure-value" data-i18n="World facts">World facts</span>
+               <span class="figure-action" data-i18n="Open the tables">Open the tables</span>
              </button>`;
       }
 
@@ -412,7 +416,7 @@
           ${(preview.contract?.checks || []).some(check => check.scored === false)
             ? `<ul class="preview-story-checks">${preview.contract.checks
                 .filter(check => check.scored === false).map(check =>
-                  `<li><strong>Left to you:</strong> ${escapeHtml(check.label)}. ${escapeHtml(check.unmeasured || check.target)}</li>`)
+                  `<li><strong data-i18n="Left to you:">Left to you:</strong> ${escapeHtml(check.label)}. ${escapeHtml(check.unmeasured || check.target)}</li>`)
                 .join('')}</ul>` : ''}
           <ul class="dashboard-facts">${facts.slice(0, 3).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
           ${renderVersionUpdate(versionUpdate)}
@@ -482,7 +486,7 @@
         const resolution = promise.resolution;
         const cardGrid = Array.isArray(resolution) && resolution.length === 2
           ? ` Card grid: ${Number(resolution[0])} × ${Number(resolution[1])}.` : '';
-        return `<li class="${tone}"><strong>Chosen card:</strong>
+        return `<li class="${tone}"><strong data-i18n="Chosen card:">Chosen card:</strong>
           ${measured}${inputs}${review}${cardGrid}${basis}</li>`;
       }
 
@@ -1179,7 +1183,7 @@
       function renderHealth(report, canLoad, reviewFindings = []) {
         if (!report) {
           return canLoad
-            ? '<div class="simulation-health is-loading"><span class="health-kicker">Simulation health</span><p>Reading saved numerical fields…</p></div>'
+            ? `<div class="simulation-health is-loading"><span class="health-kicker">${t('Simulation health')}</span><p>${t('Reading saved numerical fields…')}</p></div>`
             : '';
         }
         const counts = report.counts || {};
@@ -1197,18 +1201,18 @@
         const independentQuestions = reviewFindings.filter(finding =>
           finding.category === 'question_to_inspect'
             || finding.severity === 'question').length;
-        const statusLabel = report.status === 'attention' ? 'Needs attention'
-          : report.status === 'review' ? 'Review suggested'
-            : independentQuestions ? 'No flagged issues · questions remain' : 'No flagged issues';
+        const statusLabel = report.status === 'attention' ? t('Needs attention')
+          : report.status === 'review' ? t('Review suggested')
+            : independentQuestions ? t('No flagged issues · questions remain') : t('No flagged issues');
 
         const checkButton = check => {
           const location = check.location || null;
           const actions = [];
           if (location) {
-            actions.push(`<button type="button" class="health-action" data-ui-action="health-focus" data-check-id="${escapeHtml(check.id)}" data-latitude="${Number(location.latitude)}" data-longitude="${Number(location.longitude)}" data-layer="${escapeHtml(location.layer || 'relief')}">View</button>`);
+            actions.push(`<button type="button" class="health-action" data-ui-action="health-focus" data-check-id="${escapeHtml(check.id)}" data-latitude="${Number(location.latitude)}" data-longitude="${Number(location.longitude)}" data-layer="${escapeHtml(location.layer || 'relief')}">${t('View')}</button>`);
           }
           if (location && check.repair) {
-            actions.push(`<button type="button" class="health-action health-action-repair" data-ui-action="health-repair" data-check-id="${escapeHtml(check.id)}">Prepare repair</button>`);
+            actions.push(`<button type="button" class="health-action health-action-repair" data-ui-action="health-repair" data-check-id="${escapeHtml(check.id)}">${t('Prepare repair')}</button>`);
           }
           return `<div class="health-check health-${escapeHtml(check.status)}">
             <span class="health-check-icon">${check.status === 'error' ? '!' : check.status === 'warning' ? '△' : check.status === 'pass' ? '✓' : 'i'}</span>
@@ -1219,37 +1223,38 @@
 
         return `<details class="simulation-health health-${escapeHtml(report.status || 'healthy')}" ${findings.length ? 'open' : ''}>
           <summary>
-            <span><span class="health-kicker">Simulation health</span><strong>${escapeHtml(statusLabel)}</strong></span>
-            <span class="health-score" aria-label="Check score: ${value(report.score)} out of 100">${value(report.score)}<small>/100 · check score</small></span>
+            <span><span class="health-kicker">${t('Simulation health')}</span><strong>${escapeHtml(statusLabel)}</strong></span>
+            <span class="health-score" aria-label="${escapeHtml(t('Check score: {score} out of 100', {score: value(report.score)}))}">${value(report.score)}<small>/100 · ${t('check score')}</small></span>
           </summary>
           <p>${escapeHtml(report.summary || '')}</p>
-          <p class="health-score-scope">The score summarizes the available checks for this save. Physical accuracy requires independent calibration.</p>
+          <p class="health-score-scope">${t('The score summarizes the available checks for this save. Physical accuracy requires independent calibration.')}</p>
           <div class="health-counts">
-            <span>${value(counts.errors || 0)} errors</span>
-            <span>${value(counts.warnings || 0)} warnings</span>
-            <span>${value(counts.passed || 0)} passed</span>
+            <span>${escapeHtml(t('{count} errors', {count: value(counts.errors || 0)}))}</span>
+            <span>${escapeHtml(t('{count} warnings', {count: value(counts.warnings || 0)}))}</span>
+            <span>${escapeHtml(t('{count} passed', {count: value(counts.passed || 0)}))}</span>
           </div>
           ${comparison ? `<div class="health-comparison">
             <div class="health-comparison-heading">
-              <span>Since previous revision</span>
-              <strong class="${Number(comparison.score_delta) > 0 ? 'is-positive' : Number(comparison.score_delta) < 0 ? 'is-negative' : ''}">${Number(comparison.score_delta) > 0 ? '+' : ''}${value(comparison.score_delta || 0)} points</strong>
+              <span>${t('Since previous revision')}</span>
+              <strong class="${Number(comparison.score_delta) > 0 ? 'is-positive' : Number(comparison.score_delta) < 0 ? 'is-negative' : ''}">${escapeHtml(t('{change} points', {change: `${Number(comparison.score_delta) > 0 ? '+' : ''}${value(comparison.score_delta || 0)}`}))}</strong>
             </div>
             <div class="health-comparison-counts">
-              <span><strong>${value(comparison.resolved?.length || 0)}</strong> resolved</span>
-              <span><strong>${value(comparison.persistent?.length || 0)}</strong> persistent</span>
-              <span><strong>${value(comparison.introduced?.length || 0)}</strong> new</span>
+              <span><strong>${value(comparison.resolved?.length || 0)}</strong> ${t('resolved')}</span>
+              <span><strong>${value(comparison.persistent?.length || 0)}</strong> ${t('persistent')}</span>
+              <span><strong>${value(comparison.introduced?.length || 0)}</strong> ${t('new')}</span>
             </div>
-            ${comparison.resolved?.length ? `<small class="health-comparison-detail is-positive">Resolved: ${comparison.resolved.map(item => escapeHtml(item.title || item.id)).join(', ')}</small>` : ''}
-            ${comparison.introduced?.length ? `<small class="health-comparison-detail is-negative">New: ${comparison.introduced.map(item => escapeHtml(item.title || item.id)).join(', ')}</small>` : ''}
+            ${comparison.resolved?.length ? `<small class="health-comparison-detail is-positive">${escapeHtml(t('Resolved: {checks}', {checks: comparison.resolved.map(item => item.title || item.id).join(', ')}))}</small>` : ''}
+            ${comparison.introduced?.length ? `<small class="health-comparison-detail is-negative">${escapeHtml(t('New: {checks}', {checks: comparison.introduced.map(item => item.title || item.id).join(', ')}))}</small>` : ''}
             ${comparison.attempted_repairs?.length ? `<div class="health-repair-outcomes">${comparison.attempted_repairs.map(item => `<span class="is-${escapeHtml(item.outcome || 'unchanged')}"><strong>${escapeHtml(item.title || item.check_id)}</strong> ${escapeHtml(item.outcome || 'unchanged')}</span>`).join('')}</div>` : ''}
           </div>` : ''}
           ${findings.length ? `<div class="health-checks">${findings.map(checkButton).join('')}</div>`
-            : `<p class="health-clear">No blocking or review-level anomalies detected.${independentQuestions
-              ? ` ${independentQuestions} independent plausibility question${independentQuestions === 1 ? '' : 's'} ${independentQuestions === 1 ? 'remains' : 'remain'}; ${independentQuestions === 1 ? 'it does' : 'they do'} not affect this score.`
+            : `<p class="health-clear">${t('No blocking or review-level anomalies detected.')}${independentQuestions
+              ? ` ${independentQuestions === 1 ? t('1 independent plausibility question remains; it does not affect this score.')
+                : escapeHtml(t('{count} independent plausibility questions remain; they do not affect this score.', {count: independentQuestions}))}`
               : ''}</p>`}
-          ${earthRows.length ? `<details class="health-more"><summary>Compared with Earth (${earthRows.length})</summary><div>${earthRows.map(checkButton).join('')}</div></details>` : ''}
-          ${informational.length ? `<details class="health-more"><summary>Model limits &amp; unavailable checks (${informational.length})</summary><div>${informational.map(checkButton).join('')}</div></details>` : ''}
-          ${passed.length ? `<details class="health-more"><summary>Passed checks (${passed.length})</summary><div>${passed.map(checkButton).join('')}</div></details>` : ''}
+          ${earthRows.length ? `<details class="health-more"><summary>${escapeHtml(t('Compared with Earth ({count})', {count: earthRows.length}))}</summary><div>${earthRows.map(checkButton).join('')}</div></details>` : ''}
+          ${informational.length ? `<details class="health-more"><summary>${escapeHtml(t('Model limits & unavailable checks ({count})', {count: informational.length}))}</summary><div>${informational.map(checkButton).join('')}</div></details>` : ''}
+          ${passed.length ? `<details class="health-more"><summary>${escapeHtml(t('Passed checks ({count})', {count: passed.length}))}</summary><div>${passed.map(checkButton).join('')}</div></details>` : ''}
         </details>`;
       }
 

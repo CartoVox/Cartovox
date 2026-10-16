@@ -558,7 +558,7 @@
             <ol class="create-steps-list" data-steps-for="search">
               <li data-create-step="describe"><button type="button" id="create-step-describe"
                   class="create-step" data-create-go="describe"><span class="create-step-num">1</span><span
-                  class="create-step-name">Describe</span></button></li>
+                  class="create-step-name" data-i18n="Describe">Describe</span></button></li>
               <li data-create-step="candidates"><button type="button" id="create-step-candidates"
                   class="create-step" data-create-go="candidates"><span class="create-step-num">2</span><span
                   class="create-step-name">Candidates</span></button></li>
@@ -581,10 +581,10 @@
                   class="create-step-name">On the planet</span></button></li>
               <li data-create-step="guides" data-step-optional><button type="button" id="create-step-guides"
                   class="create-step" data-create-go="guides"><span class="create-step-num">4</span><span
-                  class="create-step-name">Guide layers <span class="create-step-note" data-create-step-note>optional</span></span></button></li>
+                  class="create-step-name">Guide layers <span class="create-step-note" data-create-step-note data-i18n="optional">optional</span></span></button></li>
               <li data-create-step="details" data-step-optional><button type="button" id="create-step-details"
                   class="create-step" data-create-go="details"><span class="create-step-num">5</span><span
-                  class="create-step-name">Details <span class="create-step-note">optional</span></span></button></li>
+                  class="create-step-name">Details <span class="create-step-note" data-i18n="optional">optional</span></span></button></li>
               <li data-create-step="build"><button type="button" id="create-step-own-build"
                   class="create-step" data-create-go="build"><span class="create-step-num">6</span><span
                   class="create-step-name" data-i18n="Build">Build</span></button></li>
@@ -645,7 +645,7 @@
               <span class="brief-index-heading" aria-hidden="true">Refine as needed</span>
               <button type="button" role="tab" id="brief-tab-peoples" class="brief-index-tab"
                       data-brief-section="peoples" aria-controls="brief-section-peoples"
-                      aria-selected="false" tabindex="-1"><svg class="icon brief-index-icon" aria-hidden="true" focusable="false"><use href="#i-brief-peoples"/></svg><span class="brief-index-name">Peoples</span><span
+                      aria-selected="false" tabindex="-1"><svg class="icon brief-index-icon" aria-hidden="true" focusable="false"><use href="#i-brief-peoples"/></svg><span class="brief-index-name" data-i18n="Peoples">Peoples</span><span
                       class="brief-index-state" data-brief-state="peoples"></span></button>
               <button type="button" role="tab" id="brief-tab-tongues" class="brief-index-tab"
                       data-brief-section="tongues" aria-controls="brief-section-tongues"
@@ -737,22 +737,22 @@
                   </div>
                   <div id="planet-class-card" class="planet-class-card"></div>
                   <fieldset id="permanent-light" class="celestial-group permanent-light">
-                    <legend>Light &amp; dark sides</legend>
+                    <legend data-i18n="Light &amp; dark sides">Light &amp; dark sides</legend>
                     <label class="celestial-switch">
                       <input id="permanent-light-toggle" type="checkbox">
-                      <span><strong>Permanent day/night</strong></span>
+                      <span><strong data-i18n="Permanent day/night">Permanent day/night</strong></span>
                     </label>
                     <p class="side-note">Keep one side facing the star. This changes generated climate,
                       winds, rainfall and terrain shaped by water.</p>
                     <div id="permanent-light-placement" hidden>
                       <div class="celestial-field-grid">
-                        <label class="celestial-field"><span>Star-facing latitude (°)</span>
+                        <label class="celestial-field"><span data-i18n="Star-facing latitude (°)">Star-facing latitude (°)</span>
                           <input id="permanent-light-lat" type="number" min="-90" max="90" step="1" value="0"></label>
-                        <label class="celestial-field"><span>Star-facing longitude (°)</span>
+                        <label class="celestial-field"><span data-i18n="Star-facing longitude (°)">Star-facing longitude (°)</span>
                           <input id="permanent-light-lon" type="number" min="-180" max="180" step="1" value="0"></label>
                       </div>
                       <canvas id="permanent-light-map" width="720" height="360"
-                        role="img" aria-label="Permanent light and dark hemispheres on a world coordinate map"></canvas>
+                        role="img" aria-label="Permanent light and dark hemispheres on a world coordinate map" data-i18n-attrs="aria-label"></canvas>
                       <p id="permanent-light-status" class="side-note" aria-live="polite"></p>
                       <p class="side-note">Click the map or enter coordinates to move the star-facing point.
                         Gold is day, blue is night; their boundary is the horizon.
@@ -834,16 +834,16 @@
                       <select id="brief-coasts"><option value="auto" selected>From the world</option><option value="broken">Broken</option><option value="fjorded">Fjorded</option><option value="drowned">Drowned</option><option value="smooth">Broad and smooth</option></select>
                     </label>
                     <div class="brief-field" id="brief-land-field">
-                      <label for="brief-land"><span>Land coverage</span></label>
-                      <select id="brief-land" aria-describedby="brief-land-source-note"><option value="auto" selected>From land shape &amp; planet</option><option value="low">Oceanic</option><option value="balanced">Balanced</option><option value="high">Land-rich</option><option value="inland">Inland seas only</option><option value="dry">No oceans: a dry world</option></select>
-                      <small id="brief-land-source-note" role="status">Land coverage follows the land shape and planet.</small>
-                      <button type="button" id="btn-brief-land-auto" class="text-btn" hidden>Use land shape &amp; planet</button>
+                      <label for="brief-land"><span data-i18n="Land coverage">Land coverage</span></label>
+                      <select id="brief-land" aria-describedby="brief-land-source-note"><option value="auto" selected data-i18n="From land shape &amp; planet">From land shape &amp; planet</option><option value="low" data-i18n="Oceanic">Oceanic</option><option value="balanced" data-i18n="Balanced">Balanced</option><option value="high" data-i18n="Land-rich">Land-rich</option><option value="inland" data-i18n="Inland seas only">Inland seas only</option><option value="dry" data-i18n="No oceans: a dry world">No oceans: a dry world</option></select>
+                      <small id="brief-land-source-note" role="status" data-i18n="Land coverage follows the land shape and planet.">Land coverage follows the land shape and planet.</small>
+                      <button type="button" id="btn-brief-land-auto" class="text-btn" hidden data-i18n="Use land shape &amp; planet">Use land shape &amp; planet</button>
                     </div>
                     <label class="brief-field"
-                           title="Two worlds keeps a wide, islandless ocean between two groups of continents."><span>Ocean divide</span>
-                      <select id="brief-ocean-divide"><option value="none" selected>One world</option><option value="wide">Two worlds across a wide ocean</option></select>
+                           title="Two worlds keeps a wide, islandless ocean between two groups of continents." data-i18n-attrs="title"><span data-i18n="Ocean divide">Ocean divide</span>
+                      <select id="brief-ocean-divide"><option value="none" selected data-i18n="One world">One world</option><option value="wide" data-i18n="Two worlds across a wide ocean">Two worlds across a wide ocean</option></select>
                     </label>
-                    <label class="brief-field"><span>Mountains</span>
+                    <label class="brief-field"><span data-i18n="Mountains">Mountains</span>
                       <select id="brief-mountains"><option value="flat">None: flat land to sculpt</option><option value="subtle">Old and subtle</option><option value="auto" selected>From the world</option><option value="towering">Towering</option></select>
                     </label>
                   </div>
@@ -889,8 +889,8 @@
                         <select id="brief-maritime"><option value="inland">Mostly inland</option><option value="mixed" selected>Mixed</option><option value="dominant">Sea-dominant</option></select>
                       </label>
                       <label class="brief-field"
-                             title="Across an ocean over 1,200 km wide: shared routes, own languages, or no contact at all."><span>Contact between continents</span>
-                        <select id="brief-contact"><option value="connected" selected>Connected</option><option value="distant">Distant: languages of their own</option><option value="out_of_contact">Out of contact</option></select>
+                             title="Across an ocean over 1,200 km wide: shared routes, own languages, or no contact at all." data-i18n-attrs="title"><span data-i18n="Contact between continents">Contact between continents</span>
+                        <select id="brief-contact"><option value="connected" selected data-i18n="Connected">Connected</option><option value="distant" data-i18n="Distant: languages of their own">Distant: languages of their own</option><option value="out_of_contact" data-i18n="Out of contact">Out of contact</option></select>
                       </label>
                       <label class="brief-field"><span>Magic</span>
                         <select id="brief-magic"><option value="absent">Absent</option><option value="whispered">Whispered</option><option value="rare" selected>Rare and costly</option><option value="regional">Regional power</option><option value="common">Common</option><option value="world_defining">World-defining</option></select>
@@ -933,11 +933,11 @@
                     <select id="brief-family-relation"><option value="one_family">One family</option><option value="related_cluster" selected>Related cluster</option><option value="varied_world">Varied world</option></select>
                   </label>
                   <label class="brief-field"
-                         title="The land picks the count in this range; cut-off continents get their own."><span>Minimum families</span>
+                         title="The land picks the count in this range; cut-off continents get their own." data-i18n-attrs="title"><span data-i18n="Minimum families">Minimum families</span>
                     <select id="brief-family-min"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option></select>
                   </label>
                   <label class="brief-field"
-                         title="The land picks the count in this range; cut-off continents get their own."><span>Maximum families</span>
+                         title="The land picks the count in this range; cut-off continents get their own." data-i18n-attrs="title"><span data-i18n="Maximum families">Maximum families</span>
                     <select id="brief-family-max"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6" selected>6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option></select>
                   </label>
                   <label class="brief-field"><span>Name length</span>
@@ -953,16 +953,16 @@
                        rows (family-rules.js). -->
                   <div class="brief-field family-rules-field">
                     <span id="brief-family-rules-label">Families it may name in</span>
-                    <small class="side-note">Automatic uses the six classic families. Choose Allowed below, or set a realm’s family, to use the new optional styles.</small>
+                    <small class="side-note" data-i18n="Automatic uses the six classic families. Choose Allowed below, or set a realm’s family, to use the new optional styles.">Automatic uses the six classic families. Choose Allowed below, or set a realm’s family, to use the new optional styles.</small>
                     <div id="brief-family-rules" class="family-rules-host"
                          aria-labelledby="brief-family-rules-label"></div>
                     <select id="brief-family-allowed" class="brief-family-select" multiple hidden
                             aria-label="Allowed language families">
-                      <option value="" selected>Classic families (automatic)</option><option value="vahlen">Vahlen</option><option value="aeloria">Aeloria</option><option value="qadir">Qadir</option><option value="shen">Shen</option><option value="motu">Motu</option><option value="khorash">Khorash</option><option value="malay" data-optional="true">Malay-inspired</option><option value="tagalog" data-optional="true">Filipino / Tagalog-inspired</option><option value="thai" data-optional="true">Thai-inspired</option><option value="playful" data-optional="true">Playful invented</option><option value="eldritch" data-optional="true">Eldritch invented</option>
+                      <option value="" selected data-i18n="Classic families (automatic)">Classic families (automatic)</option><option value="vahlen">Vahlen</option><option value="aeloria">Aeloria</option><option value="qadir">Qadir</option><option value="shen">Shen</option><option value="motu">Motu</option><option value="khorash">Khorash</option><option value="malay" data-optional="true" data-i18n="Malay-inspired">Malay-inspired</option><option value="tagalog" data-optional="true" data-i18n="Filipino / Tagalog-inspired">Filipino / Tagalog-inspired</option><option value="thai" data-optional="true" data-i18n="Thai-inspired">Thai-inspired</option><option value="playful" data-optional="true" data-i18n="Playful invented">Playful invented</option><option value="eldritch" data-optional="true" data-i18n="Eldritch invented">Eldritch invented</option>
                     </select>
                     <select id="brief-family-forbidden" class="brief-family-select" multiple hidden
                             aria-label="Forbidden language families">
-                      <option value="" selected>No forbidden families</option><option value="vahlen">Vahlen</option><option value="aeloria">Aeloria</option><option value="qadir">Qadir</option><option value="shen">Shen</option><option value="motu">Motu</option><option value="khorash">Khorash</option><option value="malay" data-optional="true">Malay-inspired</option><option value="tagalog" data-optional="true">Filipino / Tagalog-inspired</option><option value="thai" data-optional="true">Thai-inspired</option><option value="playful" data-optional="true">Playful invented</option><option value="eldritch" data-optional="true">Eldritch invented</option>
+                      <option value="" selected data-i18n="No forbidden families">No forbidden families</option><option value="vahlen">Vahlen</option><option value="aeloria">Aeloria</option><option value="qadir">Qadir</option><option value="shen">Shen</option><option value="motu">Motu</option><option value="khorash">Khorash</option><option value="malay" data-optional="true" data-i18n="Malay-inspired">Malay-inspired</option><option value="tagalog" data-optional="true" data-i18n="Filipino / Tagalog-inspired">Filipino / Tagalog-inspired</option><option value="thai" data-optional="true" data-i18n="Thai-inspired">Thai-inspired</option><option value="playful" data-optional="true" data-i18n="Playful invented">Playful invented</option><option value="eldritch" data-optional="true" data-i18n="Eldritch invented">Eldritch invented</option>
                     </select>
                   </div>
                 <!-- Blend the sounds of real languages, add words you like,
@@ -1045,46 +1045,46 @@
               <p class="side-note" data-keep-note>Set the checks that matter to you. Must have and Avoid affect candidate fit; Prefer helps rank candidates.
                 Tight limits may leave no matching world. Preview measurements can change at finer detail; the finished world's checks show what held.
                 Imported or drawn maps keep your supplied geography; these checks do not reshape it.</p>
-              <section class="brief-limits-editor" aria-label="Supported generation limits">
-                <div class="brief-limit-presets" id="brief-limit-presets" aria-label="Suggested combinations"></div>
+              <section class="brief-limits-editor" aria-label="Supported generation limits" data-i18n-attrs="aria-label">
+                <div class="brief-limit-presets" id="brief-limit-presets" aria-label="Suggested combinations" data-i18n-attrs="aria-label"></div>
                 <div class="brief-limit-tools">
                   <section class="brief-limit-tool" aria-labelledby="brief-limit-feature-title">
-                    <h3 id="brief-limit-feature-title">Choose a feature</h3>
-                    <label class="brief-field"><span>Feature</span><select id="brief-limit-feature"><option>Open Limits to load choices</option></select></label>
-                    <label class="brief-field"><span>How important?</span><select id="brief-limit-feature-mode">
-                      <option value="must_have">Must have</option><option value="prefer" selected>Prefer</option><option value="avoid">Avoid</option></select></label>
+                    <h3 id="brief-limit-feature-title" data-i18n="Choose a feature">Choose a feature</h3>
+                    <label class="brief-field"><span data-i18n="Feature">Feature</span><select id="brief-limit-feature"><option data-i18n="Open Limits to load choices">Open Limits to load choices</option></select></label>
+                    <label class="brief-field"><span data-i18n="How important?">How important?</span><select id="brief-limit-feature-mode">
+                      <option value="must_have" data-i18n="Must have">Must have</option><option value="prefer" selected data-i18n="Prefer">Prefer</option><option value="avoid" data-i18n="Avoid">Avoid</option></select></label>
                     <p class="side-note" id="brief-limit-feature-note" data-keep-note></p>
-                    <button type="button" id="brief-limit-add-feature" class="btn btn-ghost btn-sm" disabled>Add feature check</button>
+                    <button type="button" id="brief-limit-add-feature" class="btn btn-ghost btn-sm" disabled data-i18n="Add feature check">Add feature check</button>
                   </section>
                   <section class="brief-limit-tool" aria-labelledby="brief-limit-range-title">
-                    <h3 id="brief-limit-range-title">Set a measured range</h3>
-                    <label class="brief-field"><span>Measure</span><select id="brief-limit-metric"><option>Open Limits to load choices</option></select></label>
+                    <h3 id="brief-limit-range-title" data-i18n="Set a measured range">Set a measured range</h3>
+                    <label class="brief-field"><span data-i18n="Measure">Measure</span><select id="brief-limit-metric"><option data-i18n="Open Limits to load choices">Open Limits to load choices</option></select></label>
                     <p class="side-note" id="brief-limit-metric-note" data-keep-note></p>
                     <div class="brief-limit-bounds">
-                      <label class="brief-field"><span>Minimum</span><input type="number" id="brief-limit-min" inputmode="decimal"></label>
-                      <label class="brief-field"><span>Maximum</span><input type="number" id="brief-limit-max" inputmode="decimal"></label>
+                      <label class="brief-field"><span data-i18n="Minimum">Minimum</span><input type="number" id="brief-limit-min" inputmode="decimal"></label>
+                      <label class="brief-field"><span data-i18n="Maximum">Maximum</span><input type="number" id="brief-limit-max" inputmode="decimal"></label>
                     </div>
-                    <label class="brief-field"><span>How important?</span><select id="brief-limit-range-mode">
-                      <option value="must_have">Must have this range</option><option value="prefer" selected>Prefer this range</option></select></label>
-                    <button type="button" id="brief-limit-add-range" class="btn btn-ghost btn-sm" disabled>Add range check</button>
+                    <label class="brief-field"><span data-i18n="How important?">How important?</span><select id="brief-limit-range-mode">
+                      <option value="must_have" data-i18n="Must have this range">Must have this range</option><option value="prefer" selected data-i18n="Prefer this range">Prefer this range</option></select></label>
+                    <button type="button" id="brief-limit-add-range" class="btn btn-ghost btn-sm" disabled data-i18n="Add range check">Add range check</button>
                   </section>
                 </div>
                 <p id="brief-limits-status" class="side-note" role="status" aria-live="polite" data-keep-note></p>
-                <button type="button" id="brief-limit-retry" class="text-btn" hidden>Retry choices</button>
-                <h3>Your added checks</h3>
+                <button type="button" id="brief-limit-retry" class="text-btn" hidden data-i18n="Retry choices">Retry choices</button>
+                <h3 data-i18n="Your added checks">Your added checks</h3>
                 <ul id="brief-limit-list" class="brief-limit-list"></ul>
                 <ul id="brief-limit-conflicts" class="brief-messages error" role="alert" hidden></ul>
-                <button type="button" id="brief-limit-refresh" class="text-btn" hidden>Retry checks</button>
+                <button type="button" id="brief-limit-refresh" class="text-btn" hidden data-i18n="Retry checks">Retry checks</button>
               </section>
-              <h3>Write your own requests</h3>
+              <h3 data-i18n="Write your own requests">Write your own requests</h3>
               <div class="brief-columns">
-                <label class="brief-field"><span>Must have</span>
+                <label class="brief-field"><span data-i18n="Must have">Must have</span>
                   <input id="brief-must-have" type="text" placeholder="critical land bridge, northern frontier">
                 </label>
-                <label class="brief-field" title="Raises a world's match score; a world without it is still offered."><span>Prefer</span>
+                <label class="brief-field" title="Raises a world's match score; a world without it is still offered."><span data-i18n="Prefer">Prefer</span>
                   <input id="brief-prefer" type="text" placeholder="many islands, high mountains">
                 </label>
-                <label class="brief-field"><span>Avoid</span>
+                <label class="brief-field"><span data-i18n="Avoid">Avoid</span>
                   <input id="brief-avoid" type="text" placeholder="deserts, one round blob, too much polar land">
                 </label>
               </div>
@@ -1177,7 +1177,7 @@
                       data-brief-go="planet" aria-label="Planet type"><img
                       id="brief-reading-planet-img" alt="" width="160" height="160" decoding="async"></button>
             </div>
-            <p class="side-note brief-reading-preview-note" data-keep-note>Land shape and planet examples. Search finds worlds for your settings.</p>
+            <p class="side-note brief-reading-preview-note" data-keep-note data-i18n="Land shape and planet examples. Search finds worlds for your settings.">Land shape and planet examples. Search finds worlds for your settings.</p>
             <p class="brief-reading-shape">
               <button type="button" id="header-preset-open"
                       class="composer-button" data-i18n="Loading…">Loading…</button>
@@ -1217,7 +1217,7 @@
               </figure>
               <div class="advanced-changes">
                 <span class="eyebrow">Changed <span id="advanced-changes-count" class="advanced-changes-count"></span></span>
-                <ul id="advanced-changes" class="advanced-changes-list create-frame-pane" tabindex="0" aria-label="Changed from the starting values"></ul>
+                <ul id="advanced-changes" class="advanced-changes-list create-frame-pane" tabindex="0" aria-label="Changed from the starting values" data-i18n-attrs="aria-label"></ul>
               </div>
             </section>
           </aside>
@@ -1277,7 +1277,7 @@
                 <strong>Draw a world from scratch</strong>
                 <button type="button" class="btn btn-ghost btn-sm btn-block"
                         id="btn-draw-world">Open the blank canvas</button>
-                <button type="button" class="text-btn" data-open-drawing-drafts>Resume a drawing or draft</button>
+                <button type="button" class="text-btn" data-open-drawing-drafts data-i18n="Resume a drawing or draft">Resume a drawing or draft</button>
               </div>
               <section id="import-workshop" class="import-workshop hidden" aria-label="Map interpretation" tabindex="-1"></section>
             </div>
@@ -1285,7 +1285,7 @@
               <h2 id="create-candidates-title" tabindex="-1">Candidates</h2>
               <p id="candidate-search-summary" class="candidate-rail-count" role="status"></p>
               <p id="candidate-search-seed" class="candidate-rail-count" hidden
-                 title="The seed used to find this shortlist. Repeating it also needs the same world settings, search depth and taste preferences."></p>
+                 title="The seed used to find this shortlist. Repeating it also needs the same world settings, search depth and taste preferences." data-i18n-attrs="title"></p>
               <button type="button" id="btn-candidates-back" class="text-btn candidate-view-back"
                       hidden>← Back to the 12</button>
               <details id="candidate-view-options" class="candidate-view-options" open>
@@ -1311,7 +1311,7 @@
                   <select id="candidate-taste-influence">
                     <option value="off" data-i18n="Off">Off</option>
                     <option value="gentle">Gentle</option>
-                    <option value="balanced" selected>Balanced</option>
+                    <option value="balanced" selected data-i18n="Balanced">Balanced</option>
                     <option value="strong">Strong</option>
                   </select>
                 </label>
@@ -1366,7 +1366,7 @@
                 </figure>
                 <div class="candidate-rail-group candidate-rail-actions">
                   <button type="button" id="btn-roll-similar" class="text-btn candidate-rail-action"
-                          data-tip="Keep this world's seed and plate layout, try small changes to its coasts and relief, and show the 24 closest variations. Each choice keeps its own settings · about 30 s"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg> <span id="candidate-variations-label">Find 24 variations</span></button>
+                          data-tip="Keep this world's seed and plate layout, try small changes to its coasts and relief, and show the 24 closest variations. Each choice keeps its own settings · about 30 s"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg> <span id="candidate-variations-label" data-i18n="Find 24 variations">Find 24 variations</span></button>
                   <button type="button" id="btn-open-compare" class="text-btn candidate-rail-action"
                           aria-controls="candidate-compare" aria-expanded="false">Compare <span class="candidate-compare-count" id="compare-count">0</span></button>
                   <span class="candidate-controls" id="candidate-controls" role="group" aria-label="Shortlist">
@@ -1481,7 +1481,7 @@
                             aria-label="Copy the seed" data-i18n="Copy">Copy</button>
                   </div>
                 </div>
-                <small id="create-chosen-settings-note" hidden>This variation builds with its own coast and relief settings. Copying the seed alone does not repeat it.</small>
+                <small id="create-chosen-settings-note" hidden data-i18n="This variation builds with its own coast and relief settings. Copying the seed alone does not repeat it.">This variation builds with its own coast and relief settings. Copying the seed alone does not repeat it.</small>
                 <dl id="create-choose-figures" class="create-choose-figures"></dl>
                 <div class="create-build-main">
                   <!-- What to make: one choice. The tier radios and the atlas
@@ -1495,7 +1495,7 @@
                       <span class="create-make-art"><img src="assets/create/make-sketch.webp" alt="" width="400" height="200" loading="lazy"><img class="is-light" src="assets/create/make-sketch-light.webp" alt="" width="400" height="200" loading="lazy"></span>
                       <strong>Sketch world</strong>
                       <span>Quarter resolution</span>
-                      <span class="create-make-cost" data-make-cost="sketch">about 40 s</span>
+                      <span class="create-make-cost" data-make-cost="sketch" data-i18n="about 40 s">about 40 s</span>
                       <span class="create-make-memory" data-make-memory="sketch"></span>
                     </label>
                     <label class="create-make-option">
@@ -1503,7 +1503,7 @@
                       <span class="create-make-art"><img src="assets/create/make-quick.webp" alt="" width="400" height="200" loading="lazy"><img class="is-light" src="assets/create/make-quick-light.webp" alt="" width="400" height="200" loading="lazy"></span>
                       <strong>Quick world</strong>
                       <span>Half resolution</span>
-                      <span class="create-make-cost" data-make-cost="quick">about 80 s</span>
+                      <span class="create-make-cost" data-make-cost="quick" data-i18n="about 80 s">about 80 s</span>
                       <span class="create-make-memory" data-make-memory="quick"></span>
                     </label>
                     <label class="create-make-option">
@@ -1519,7 +1519,7 @@
                       <span class="create-make-art"><img src="assets/create/make-atlas.webp" alt="" width="400" height="200" loading="lazy"></span>
                       <strong>Publication atlas</strong>
                       <span>World + illustrated plates</span>
-                      <span class="create-make-cost" data-make-cost="atlas">about 12 min</span>
+                      <span class="create-make-cost" data-make-cost="atlas" data-i18n="about 12 min">about 12 min</span>
                       <span class="create-make-memory" data-make-memory="atlas"></span>
                     </label>
                   </fieldset>
@@ -1556,7 +1556,7 @@
                     <fieldset class="create-plates">
                       <legend>Plates</legend>
                       <label class="create-plate"><input id="header-atlas-world" type="checkbox" checked>
-                        <img src="assets/create/plate-world.webp" alt="" width="300" height="150" loading="lazy"><span>World plate</span></label>
+                        <img src="assets/create/plate-world.webp" alt="" width="300" height="150" loading="lazy"><span data-i18n="World plate">World plate</span></label>
                       <label class="create-plate"><input id="header-atlas-continents" type="checkbox" checked>
                         <img src="assets/create/plate-continents.webp" alt="" width="300" height="150" loading="lazy"><span>Continent plates</span></label>
                       <label class="create-plate"><input id="header-atlas-regions" type="checkbox" checked>
@@ -1569,9 +1569,9 @@
                       <label>
                         <span>World formats</span>
                         <select id="header-atlas-world-format">
-                          <option value="projected">Current map projection</option>
-                          <option value="rectangular">Stretched rectangle</option>
-                          <option value="both">Both world formats</option>
+                          <option value="projected" data-i18n="Current map projection">Current map projection</option>
+                          <option value="rectangular" data-i18n="Stretched rectangle">Stretched rectangle</option>
+                          <option value="both" data-i18n="Both world formats">Both world formats</option>
                         </select>
                       </label>
 
@@ -1594,7 +1594,7 @@
                         <span>Label detail</span>
                         <select id="header-atlas-label-profile">
                           <option value="quiet">Quiet · overview</option>
-                          <option value="balanced" selected>Balanced</option>
+                          <option value="balanced" selected data-i18n="Balanced">Balanced</option>
                           <option value="reference">Reference · dense</option>
                         </select>
                       </label>
@@ -1609,7 +1609,7 @@
                         <span>Region border</span>
                         <select id="header-atlas-region-outline">
                           <option value="drawn" selected>Drawn</option>
-                          <option value="none">None</option>
+                          <option value="none" data-i18n="None">None</option>
                         </select>
                       </label>
                       <label data-tip="Binds the drawn plates into a print-ready PDF book">
@@ -1684,7 +1684,7 @@
                     <label class="switch create-make-mirror" hidden>
                       <input type="checkbox" id="header-atlas" checked>
                       <span class="switch-track"><span class="switch-thumb"></span></span>
-                      <span class="switch-text"><strong>Illustrated atlas</strong></span>
+                      <span class="switch-text"><strong data-i18n="Illustrated atlas">Illustrated atlas</strong></span>
                     </label>
                     <button type="button" class="popover-help" data-open-manual>
                       <span>Manual &amp; app support</span>
@@ -1821,7 +1821,7 @@
               Simulate the cycle
             </button>
             <progress id="history-job-progress" max="100" value="0" hidden
-                      aria-label="Deep Time progress"></progress>
+                      aria-label="Deep Time progress" data-i18n-attrs="aria-label"></progress>
             <button id="btn-cancel-history" class="btn btn-ghost" type="button" hidden>
               Cancel cycle
             </button>
@@ -1896,11 +1896,11 @@
               <div id="history-plate-tools" class="history-plate-tools hidden" role="group" aria-label="Plate painting">
                 <div id="history-plate-swatches" class="history-plate-swatches" role="radiogroup" aria-label="Plate to paint"></div>
                 <label class="history-brush-control" for="history-plate-speed">
-                  <span id="history-plate-speed-label">Plate 1 · starting speed (°/Myr)</span>
+                  <span id="history-plate-speed-label" data-i18n="Plate 1 · starting speed (°/Myr)">Plate 1 · starting speed (°/Myr)</span>
                   <input id="history-plate-speed" type="number" min="0" max="2" step="any"
-                         placeholder="Use the run's tempo" disabled aria-describedby="history-plate-speed-note">
+                         placeholder="Use the run's tempo" disabled aria-describedby="history-plate-speed-note" data-i18n-attrs="placeholder">
                 </label>
-                <small id="history-plate-speed-note" class="hint">Paint a plate, then set its starting angular speed. Blank uses the run's tempo; later steering, welding and rifting can change it.</small>
+                <small id="history-plate-speed-note" class="hint" data-i18n="Paint a plate, then set its starting angular speed. Blank uses the run&#x27;s tempo; later steering, welding and rifting can change it.">Paint a plate, then set its starting angular speed. Blank uses the run's tempo; later steering, welding and rifting can change it.</small>
                 <button id="history-plate-fill" class="editor-tool-btn" type="button" aria-pressed="false"
                         title="Gives a whole area the chosen plate.">Fill region</button>
                 <button id="history-plate-clear" class="editor-tool-btn" type="button">Clear plates</button>
@@ -1929,8 +1929,8 @@
               <div class="history-mask-audit" aria-live="polite">
                 <div><span>Painted crust</span><strong id="history-land-share">—</strong></div>
                 <div><span>Landmasses</span><strong id="history-landmasses">—</strong></div>
-                <div><span>Plates placed</span><strong id="history-plate-count">none</strong></div>
-                <div><span>Plates painted</span><strong id="history-plates-painted">none</strong></div>
+                <div><span>Plates placed</span><strong id="history-plate-count" data-i18n="none">none</strong></div>
+                <div><span>Plates painted</span><strong id="history-plates-painted" data-i18n="none">none</strong></div>
                 <p id="history-mask-guidance">Draw continental crust to begin.</p>
               </div>
             </div>
@@ -2024,7 +2024,7 @@
           <aside id="world-context-panel" class="globe-panel" data-panel="ambient" data-collapsible
                  data-collapse-label="World details">
             <div class="world-overview-head">
-              <strong>World overview</strong>
+              <strong data-i18n="World overview">World overview</strong>
               <button id="btn-close-world-overview" type="button" class="icon-btn"
                       data-panel-close aria-label="Close world overview"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
             </div>
@@ -2050,7 +2050,7 @@
                         class="btn btn-ghost btn-sm hud-action map-focus-action map-focus-header"
                         type="button" aria-pressed="false"
                         aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-lab-panel weather-year-panel director-audit-panel erosion-lab-panel planet-advisor-panel nations-panel world-facts-panel map-measure-panel"
-                        title="Temporarily put panels away without losing their state">
+                        title="Temporarily put panels away without losing their state" data-i18n="Fullscreen">
                   Fullscreen
                 </button>
               </div>
@@ -2151,7 +2151,7 @@
                   <span class="eyebrow">Generated views</span>
                   <strong id="active-map-view-title">Physical relief</strong>
                   <button type="button" id="map-key-toggle" class="map-key-toggle"
-                          aria-pressed="false" disabled title="Show the key inside the map">Key</button>
+                          aria-pressed="false" disabled title="Show the key inside the map" data-i18n-attrs="title">Key</button>
                   <p id="active-map-view-description">Open a generated world to browse every rendered map.</p>
                   <button id="btn-close-map-library" type="button" class="icon-btn"
                           data-panel-close aria-label="Close map layers"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
@@ -2192,7 +2192,7 @@
                 <input id="map-layer-search" type="search" aria-label="Search map layers"
                        placeholder="Search all map layers" autocomplete="off">
                 <div class="map-discovery-actions" role="group" aria-label="Map layer lists">
-                  <button id="map-list-all" type="button" class="btn btn-ghost btn-sm" data-map-list="all" aria-pressed="true">All</button>
+                  <button id="map-list-all" type="button" class="btn btn-ghost btn-sm" data-map-list="all" aria-pressed="true" data-i18n="All">All</button>
                   <button id="map-list-favourites" type="button" class="btn btn-ghost btn-sm" data-map-list="favourites" aria-pressed="false">Favourites</button>
                   <button id="map-list-recent" type="button" class="btn btn-ghost btn-sm" data-map-list="recent" aria-pressed="false">Recent</button>
                   <button id="map-discovery-reset" type="button" class="btn btn-ghost btn-sm" hidden>Reset filters</button>
@@ -2279,17 +2279,17 @@
               </summary>
               <div class="sculptor-body">
                 <div class="sculpt-tool-picker">
-                  <label for="sculpt-tool-select">Tool</label>
+                  <label for="sculpt-tool-select" data-i18n="Tool">Tool</label>
                   <select id="sculpt-tool-select" aria-label="Sculpt tool"></select>
                   <button id="sculpt-browse-tools" type="button" class="btn btn-ghost btn-sm"
                           aria-controls="sculpt-tool-catalogue" aria-expanded="false">Browse tools</button>
                 </div>
                 <nav class="sculpt-task-nav" aria-label="Sculpt tasks">
-                  <button id="sculpt-open-settings" type="button" class="btn btn-ghost btn-sm">Settings</button>
-                  <button id="sculpt-open-preview" type="button" class="btn btn-ghost btn-sm">Preview</button>
+                  <button id="sculpt-open-settings" type="button" class="btn btn-ghost btn-sm" data-i18n="Settings">Settings</button>
+                  <button id="sculpt-open-preview" type="button" class="btn btn-ghost btn-sm" data-i18n="Preview">Preview</button>
                   <button id="sculpt-open-edits" type="button" class="btn btn-ghost btn-sm">Edits</button>
-                  <button id="sculpt-open-compare" type="button" class="btn btn-ghost btn-sm">Compare</button>
-                  <button id="sculpt-open-help" type="button" class="btn btn-ghost btn-sm">Help</button>
+                  <button id="sculpt-open-compare" type="button" class="btn btn-ghost btn-sm" data-i18n="Compare">Compare</button>
+                  <button id="sculpt-open-help" type="button" class="btn btn-ghost btn-sm" data-i18n="Help">Help</button>
                 </nav>
                 <p id="sculpt-status" class="sculpt-status" role="status" hidden></p>
                 <div class="sculpt-workbench">
@@ -2308,14 +2308,14 @@
                         <button class="editor-tool-btn" data-tool="lower" title="Lower ground under the brush (4). Hold Alt to raise."><svg class="icon"><use href="#i-sc-lower"/></svg><span>Lower</span></button>
                         <button class="editor-tool-btn" data-tool="smooth" title="Soften relief under the brush (5)"><svg class="icon"><use href="#i-sc-smooth"/></svg><span>Smooth</span></button>
                         <button class="editor-tool-btn" data-tool="flatten" title="Flatten to one height (6). Ctrl-click samples the height."><svg class="icon"><use href="#i-sc-flatten"/></svg><span>Flatten</span></button>
-                        <button class="editor-tool-btn" data-tool="mountains" title="Paint rugged mountains and hills (H)"><svg class="icon"><use href="#i-sc-mountains"/></svg><span>Mountains</span></button>
+                        <button class="editor-tool-btn" data-tool="mountains" title="Paint rugged mountains and hills (H)"><svg class="icon"><use href="#i-sc-mountains"/></svg><span data-i18n="Mountains">Mountains</span></button>
                         <button class="editor-tool-btn" data-tool="roughen" title="Add small-scale relief (R)"><svg class="icon"><use href="#i-sc-roughen"/></svg><span>Roughen</span></button>
                         <button class="editor-tool-btn" data-tool="terrace" title="Step slopes into terraces (T)"><svg class="icon"><use href="#i-sc-terrace"/></svg><span>Terrace</span></button>
                         <button class="editor-tool-btn" data-tool="cliff" title="Raise one side of a drawn line into a tableland with a sharp scarp (K). Hold Alt to raise the other side."><svg class="icon"><use href="#i-sc-cliff"/></svg><span>Cliff</span></button>
                         <button class="editor-tool-btn" data-tool="paint-land" title="Paint new land up to a height (1). Hold Alt to paint sea."><svg class="icon"><use href="#i-sc-land"/></svg><span data-i18n="Land">Land</span></button>
                         <button class="editor-tool-btn" data-tool="paint-sea" title="Paint sea down to a depth: straits, bays, lakes-to-be (2). Hold Alt to paint land."><svg class="icon"><use href="#i-sc-sea"/></svg><span>Sea</span></button>
                         <button class="editor-tool-btn" data-tool="coast" title="Pull ground toward sea level to reshape a shore (C)"><svg class="icon"><use href="#i-sc-coast"/></svg><span>Coast</span></button>
-                        <button class="editor-tool-btn" data-tool="forest" title="Plant forest where the climate allows it (F). The ground does not move; the map hatches what you paint in green and Quick look shows the trees. Hold Alt to clear."><svg class="icon"><use href="#i-sc-forest"/></svg><span>Forest</span></button>
+                        <button class="editor-tool-btn" data-tool="forest" title="Plant forest where the climate allows it (F). The ground does not move; the map hatches what you paint in green and Quick look shows the trees. Hold Alt to clear."><svg class="icon"><use href="#i-sc-forest"/></svg><span data-i18n="Forest">Forest</span></button>
                         <button class="editor-tool-btn" data-tool="clearing" title="Clear forest to open country (X). The ground does not move; the map hatches what you clear in brown and Quick look shows the open country. Hold Alt to plant."><svg class="icon"><use href="#i-sc-clearing"/></svg><span>Clearing</span></button>
                         <button class="editor-tool-btn" data-tool="canyon" title="Cut a canyon with a narrow floor and steep walls; preserve the coast"><svg class="icon"><use href="#i-sc-canyon"/></svg><span>Canyon</span></button>
                         <button class="editor-tool-btn" data-tool="mesa" title="Create a flat tableland with a steep rim at the target height"><svg class="icon"><use href="#i-sc-plateau"/></svg><span>Mesa</span></button>
@@ -2349,11 +2349,11 @@
                       <span data-i18n="Story">Story</span>
                       <div class="tool-group" role="group" aria-label="Add authored places">
                         <button class="editor-tool-btn" data-tool="settlement" title="Place a settlement before realms are rebuilt"><svg class="icon"><use href="#i-sc-settlement"/></svg><span>Settlement</span></button>
-                        <button class="editor-tool-btn" data-tool="pin" title="A named landmark"><svg class="icon"><use href="#i-sc-pin"/></svg><span>Story pin</span></button>
+                        <button class="editor-tool-btn" data-tool="pin" title="A named landmark"><svg class="icon"><use href="#i-sc-pin"/></svg><span data-i18n="Story pin">Story pin</span></button>
                         <button class="editor-tool-btn" data-tool="region" title="Drag out an area and say what is there"><svg class="icon"><use href="#i-sc-region"/></svg><span>Describe a region</span></button>
-                        <button class="editor-tool-btn" data-tool="realm" title="Trace a realm's border, name it and place its capital. It is founded from the peoples onward; the terrain stays as it is."><svg class="icon"><use href="#i-sc-realm"/></svg><span>Realm</span></button>
+                        <button class="editor-tool-btn" data-tool="realm" title="Trace a realm's border, name it and place its capital. It is founded from the peoples onward; the terrain stays as it is."><svg class="icon"><use href="#i-sc-realm"/></svg><span data-i18n="Realm">Realm</span></button>
                         <button class="editor-tool-btn" data-tool="road" title="Road, railway or sea lane (W): ends beside a town join it"><svg class="icon"><use href="#i-sc-road"/></svg><span>Road</span></button>
-                        <button class="editor-tool-btn" data-tool="river-line" title="Lay a river along a line you draw: every rebuild keeps it a river wherever the water can follow it"><svg class="icon"><use href="#i-sc-river-line"/></svg><span data-i18n="River line">River line</span></button>
+                        <button class="editor-tool-btn" data-tool="river-line" title="Lay a river along a line you draw: every rebuild keeps it a river wherever the water can follow it" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-river-line"/></svg><span data-i18n="River line">River line</span></button>
                       </div>
                     </div>
                   </section>
@@ -2381,7 +2381,7 @@
                         <span title="Paint freehand, drag a straight line, drag out a polygon from its centre, or click the corners of a freeform polygon; the brush fills a polygon with a hard edge">Stroke</span>
                         <select id="editor-stroke-shape">
                           <option value="freehand">Freehand</option>
-                          <option value="line">Straight line</option>
+                          <option value="line" data-i18n="Straight line">Straight line</option>
                           <option value="sided" data-i18n="Polygon">Polygon</option>
                           <option value="polygon" data-i18n="Freeform polygon">Freeform polygon</option>
                         </select>
@@ -2506,7 +2506,7 @@
                         <label for="editor-road-name" data-i18n="Name">Name</label>
                         <input id="editor-road-name" type="text" maxlength="120"
                                placeholder="Named after the towns it joins">
-                        <label for="editor-road-class">Kind</label>
+                        <label for="editor-road-class" data-i18n="Kind">Kind</label>
                         <select id="editor-road-class" title="Sets its map symbol and travel pace">
                           <optgroup label="Roads">
                             <option value="royal">Royal road</option>
@@ -2538,7 +2538,7 @@
                         <input id="editor-river-line-name" type="text" maxlength="120"
                                placeholder="How your list calls it" data-i18n-attrs="placeholder">
                         <label class="sculpt-inline-check" for="editor-river-line-keep"
-                               title="Keep the line's ground and one cell either side at their saved heights through every rebuild, so a later sculpt cannot raise ground over the river">
+                               title="Keep the line's ground and one cell either side at their saved heights through every rebuild, so a later sculpt cannot raise ground over the river" data-i18n-attrs="title">
                           <input id="editor-river-line-keep" type="checkbox">
                           <span data-i18n="Keep its valley">Keep its valley</span>
                         </label>
@@ -2547,7 +2547,7 @@
                              goes dry on the next rebuild. -->
                         <label class="sculpt-inline-check" for="editor-river-line-replace"
                                id="editor-river-line-replace-label" hidden
-                               title="Let the old course between where this line leaves the river and where it rejoins it go dry; the dashed stretch on the map">
+                               title="Let the old course between where this line leaves the river and where it rejoins it go dry; the dashed stretch on the map" data-i18n-attrs="title">
                           <input id="editor-river-line-replace" type="checkbox">
                           <span data-i18n="Replace the old course">Replace the old course</span>
                         </label>
@@ -2596,7 +2596,7 @@
                       <header class="object-panel-head feature-selection-head">
                         <div class="object-panel-heading">
                           <span class="eyebrow object-panel-type" data-i18n="Selected feature">Selected feature</span>
-                          <strong id="feature-selection-name" class="object-panel-name" tabindex="-1">Choose a feature</strong>
+                          <strong id="feature-selection-name" class="object-panel-name" tabindex="-1" data-i18n-ignore>Choose a feature</strong>
                           <small id="feature-selection-detail" class="object-panel-detail"></small>
                         </div>
                         <button type="button" id="feature-selection-clear"
@@ -2607,7 +2607,7 @@
                            role="group" aria-label="Features at the selected location"></div>
                       <section id="feature-selection-reshape-actions"
                            class="object-panel-group feature-selection-reshape-actions" hidden>
-                        <span class="object-panel-group-title">Reshape exact footprint</span>
+                        <span class="object-panel-group-title" data-i18n="Reshape exact footprint">Reshape exact footprint</span>
                         <div role="group" aria-label="Reshape selected feature">
                           <button type="button" id="feature-selection-raise"
                                   class="btn btn-secondary btn-sm">Raise</button>
@@ -2619,7 +2619,7 @@
                       </section>
                       <section id="feature-selection-biome-actions"
                            class="object-panel-group feature-selection-reshape-actions" hidden>
-                        <span id="feature-selection-boundary-label" class="object-panel-group-title">Reshape classification boundary</span>
+                        <span id="feature-selection-boundary-label" class="object-panel-group-title" data-i18n="Reshape classification boundary">Reshape classification boundary</span>
                         <div role="group" aria-label="Reshape selected boundary">
                           <button type="button" id="feature-selection-expand"
                                   class="btn btn-secondary btn-sm">Expand one band</button>
@@ -2629,7 +2629,7 @@
                       </section>
                       <section id="feature-selection-route-actions"
                            class="object-panel-group feature-selection-reshape-actions" hidden>
-                        <span class="object-panel-group-title">Re-solve generated route</span>
+                        <span class="object-panel-group-title" data-i18n="Re-solve generated route">Re-solve generated route</span>
                         <div role="group" aria-label="Reroute selected route">
                           <button type="button" id="feature-selection-reroute"
                                   class="btn btn-secondary btn-sm">Reroute around here</button>
@@ -2637,7 +2637,7 @@
                       </section>
                       <section id="feature-selection-civilization-actions"
                            class="object-panel-group feature-selection-reshape-actions" hidden>
-                        <span class="object-panel-group-title">Relocate generated settlement</span>
+                        <span class="object-panel-group-title" data-i18n="Relocate generated settlement">Relocate generated settlement</span>
                         <div role="group" aria-label="Move selected settlement">
                           <button type="button" id="feature-selection-move"
                                   class="btn btn-secondary btn-sm">Choose new location</button>
@@ -2645,21 +2645,21 @@
                       </section>
                       <section id="feature-selection-keep-actions"
                            class="object-panel-group feature-selection-reshape-actions" hidden>
-                        <span class="object-panel-group-title">Through every rebuild</span>
+                        <span class="object-panel-group-title" data-i18n="Through every rebuild">Through every rebuild</span>
                         <div role="group" aria-label="Keep selected feature">
                           <button type="button" id="feature-selection-keep"
                                   class="btn btn-secondary btn-sm"
-                                  title="Every rebuild keeps it: a settlement on its cell, a road on its line unless the sea takes it, a river's valley or lake's basin at its saved heights; water supply still rebuilds">Keep in place</button>
+                                  title="Every rebuild keeps it: a settlement on its cell, a road on its line unless the sea takes it, a river's valley or lake's basin at its saved heights; water supply still rebuilds" data-i18n-attrs="title">Keep in place</button>
                         </div>
                       </section>
                       <section id="feature-selection-players-actions"
                            class="object-panel-group feature-selection-reshape-actions" hidden>
-                        <span class="object-panel-group-title">Players' copies</span>
+                        <span class="object-panel-group-title" data-i18n="Players&#x27; copies">Players' copies</span>
                         <label data-tip="Ticked, players' copies of the hex map and player mode show this story pin before your campaign reveals it. Unticked, your campaign's reveals decide."><input type="checkbox" id="feature-selection-players"> Players</label>
                       </section>
                       <section id="feature-selection-naming-actions"
                            class="object-panel-group feature-selection-reshape-actions" hidden>
-                        <span class="object-panel-group-title">Canonical name</span>
+                        <span class="object-panel-group-title" data-i18n="Canonical name">Canonical name</span>
                         <div role="group" aria-label="Rename selected feature">
                           <button type="button" id="feature-selection-rename"
                                   class="btn btn-secondary btn-sm">Rename everywhere</button>
@@ -2668,7 +2668,7 @@
                       <div class="object-panel-actions" role="group" aria-label="Selected feature actions" data-i18n-attrs="aria-label">
                         <button type="button" id="feature-selection-clear-realms"
                                 class="btn btn-ghost btn-sm" hidden
-                                title="Every generated realm goes; the towns, roads and ports stay, and only the realms you draw are founded. The terrain stays as it is.">Remove all generated realms</button>
+                                title="Every generated realm goes; the towns, roads and ports stay, and only the realms you draw are founded. The terrain stays as it is." data-i18n-attrs="title">Remove all generated realms</button>
                         <button type="button" id="feature-selection-remove" data-object-action="delete"
                                 class="btn btn-danger btn-sm" hidden>Remove feature</button>
                       </div>
@@ -2982,7 +2982,7 @@
                     </div>
                     <div id="render-paint-stamp-options" hidden>
                       <div class="render-row">
-                        <label>Stamp <select id="render-paint-stamp"><option value="range">Mountain range</option><option value="forest">Forest</option><option value="mountain">Mountains</option><option value="hill">Hills</option><option value="volcano">Volcanoes</option><option value="pine">Pines</option><option value="broadleaf">Broadleaf trees</option><option value="tropical">Tropical trees</option><option value="dead">Dead trees</option><option value="reeds">Reeds</option><option value="swamp">Swamp trees (painted)</option><option value="grass">Grass tufts (painted)</option><option value="dune">Dunes (painted)</option><option value="town">Towns (painted)</option><option value="city">Cities (painted)</option><option value="castle">Castles (painted)</option><option value="ruins">Ruins (painted)</option><option value="hamlet">Hamlets (painted)</option><option value="village">Villages (painted)</option><option value="port">Ports (painted)</option><option value="open_city">Open cities (painted)</option><option value="capital">Capitals (painted)</option><option value="art">Your artwork</option></select></label>
+                        <label>Stamp <select id="render-paint-stamp"><option value="range" data-i18n="Mountain range">Mountain range</option><option value="forest" data-i18n="Forest">Forest</option><option value="mountain" data-i18n="Mountains">Mountains</option><option value="hill" data-i18n="Hills">Hills</option><option value="volcano" data-i18n="Volcanoes">Volcanoes</option><option value="pine" data-i18n="Pines">Pines</option><option value="broadleaf" data-i18n="Broadleaf trees">Broadleaf trees</option><option value="tropical" data-i18n="Tropical trees">Tropical trees</option><option value="dead" data-i18n="Dead trees">Dead trees</option><option value="reeds" data-i18n="Reeds">Reeds</option><option value="swamp" data-i18n="Swamp trees (painted)">Swamp trees (painted)</option><option value="grass" data-i18n="Grass tufts (painted)">Grass tufts (painted)</option><option value="dune" data-i18n="Dunes (painted)">Dunes (painted)</option><option value="town" data-i18n="Towns (painted)">Towns (painted)</option><option value="city" data-i18n="Cities (painted)">Cities (painted)</option><option value="castle" data-i18n="Castles (painted)">Castles (painted)</option><option value="ruins" data-i18n="Ruins (painted)">Ruins (painted)</option><option value="hamlet" data-i18n="Hamlets (painted)">Hamlets (painted)</option><option value="village" data-i18n="Villages (painted)">Villages (painted)</option><option value="port" data-i18n="Ports (painted)">Ports (painted)</option><option value="open_city" data-i18n="Open cities (painted)">Open cities (painted)</option><option value="capital" data-i18n="Capitals (painted)">Capitals (painted)</option><option value="art" data-i18n="Your artwork">Your artwork</option></select></label>
                         <label id="render-paint-art-row" hidden>Artwork <select id="render-paint-art"></select></label>
                         <label>Stamp size (% of sheet width) <input id="render-paint-stamp-size" type="number" min="0.05" max="25" step="0.05" value="1.5"></label>
                         <label>Snow <select id="render-paint-snow"><option value="0" data-i18n="None">None</option><option value="1">Dusting</option><option value="2">Caps</option><option value="3">Deep</option></select></label>
@@ -3008,7 +3008,7 @@
                       <label>Canvas proportions <select id="render-scene-canvas"><option value="wide">Wide 2:1</option><option value="landscape">Landscape 3:2</option><option value="square">Square 1:1</option><option value="portrait">Portrait 2:3</option><option value="tall">Tall 1:2</option><option value="custom">Other proportions</option></select></label>
                       <label id="render-scene-ratio-label" hidden>Width to height <input id="render-scene-ratio" type="text" inputmode="numeric" placeholder="16:9" pattern="[1-9][0-9]?:[1-9][0-9]?" title="Two whole numbers, width first, between 1:2 and 2:1 — such as 16:9, 4:3 or 5:4"></label>
                       <label>Coordinates <select id="render-scene-space"><option value="auto">Follow map layers</option><option value="local">Local scene units</option></select></label>
-                      <label>Grid <select id="render-scene-grid"><option value="square">Square</option><option value="hex">Hex</option><option value="none" data-i18n="None">None</option></select></label>
+                      <label>Grid <select id="render-scene-grid"><option value="square" data-i18n="Square">Square</option><option value="hex">Hex</option><option value="none" data-i18n="None">None</option></select></label>
                       <label>Columns <input id="render-scene-columns" type="number" min="10" max="100" step="1" value="40"></label>
                       <label>Grid ink <input id="render-scene-color" type="color" value="#6f6657"></label>
                       <label>Grid opacity <input id="render-scene-opacity" type="number" min="0" max="1" step="0.05" value="0.3"></label>
@@ -3092,9 +3092,9 @@
                   </details>
                   <div class="render-row">
                     <div id="render-object-view-controls" class="map-view-controls" role="group" aria-label="Canvas view">
-                      <button id="btn-object-zoom-out" type="button" aria-label="Zoom out" title="Zoom out of the drawing" disabled>−</button>
+                      <button id="btn-object-zoom-out" type="button" aria-label="Zoom out" title="Zoom out of the drawing" disabled data-i18n-attrs="aria-label">−</button>
                       <button id="btn-object-zoom-fit" type="button" title="Fit the drawing to the canvas width and return to its top-left">Fit width</button>
-                      <button id="btn-object-zoom-in" type="button" aria-label="Zoom in" title="Zoom into the drawing">+</button>
+                      <button id="btn-object-zoom-in" type="button" aria-label="Zoom in" title="Zoom into the drawing" data-i18n-attrs="aria-label">+</button>
                       <label>Canvas zoom <select id="render-object-zoom" title="Scale relative to the canvas width"><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option></select></label>
                     </div>
                     <label>Snap (% of sheet width) <input id="render-object-snap" type="number" min="0" max="10" step="0.5" value="0"></label>
@@ -3132,10 +3132,10 @@
                       <button id="btn-curve-remove" type="button" class="text-btn">Remove anchor</button>
                     </div>
                     <div class="render-row">
-                      <label>Boolean shape <select id="render-boolean-op"><option value="union">Union</option><option value="intersection">Intersection</option><option value="subtract">Subtract second from first</option></select></label>
-                      <button id="btn-boolean-shapes" type="button" class="btn btn-ghost btn-sm">Replace two polygons</button>
+                      <label>Boolean shape <select id="render-boolean-op"><option value="union" data-i18n="Union">Union</option><option value="intersection" data-i18n="Intersection">Intersection</option><option value="subtract" data-i18n="Subtract second from first">Subtract second from first</option></select></label>
+                      <button id="btn-boolean-shapes" type="button" class="btn btn-ghost btn-sm" data-i18n="Replace two polygons">Replace two polygons</button>
                     </div>
-                    <p class="side-note">Select two polygon drawings. First = lower in the object list; its style is kept. Curves become straight edges (up to 128 samples). Separate parts remain separate drawings. Holes and ambiguous touching boundaries are refused.</p>
+                    <p class="side-note" data-i18n="Select two polygon drawings. First = lower in the object list; its style is kept. Curves become straight edges (up to 128 samples). Separate parts remain separate drawings. Holes and ambiguous touching boundaries are refused.">Select two polygon drawings. First = lower in the object list; its style is kept. Curves become straight edges (up to 128 samples). Separate parts remain separate drawings. Holes and ambiguous touching boundaries are refused.</p>
                     <p id="render-curve-status" class="side-note" role="status"></p>
                   </details>
                   <div class="btn-row">
@@ -3578,7 +3578,7 @@
                     </div>
                     <div class="render-row">
                       <label>Line pattern <select id="render-object-dash"><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option></select></label>
-                      <label>Line ends <select id="render-object-cap"><option value="auto" data-i18n="Automatic">Automatic</option><option value="round">Round</option><option value="butt">Flat</option><option value="square">Square</option></select></label>
+                      <label>Line ends <select id="render-object-cap"><option value="auto" data-i18n="Automatic">Automatic</option><option value="round">Round</option><option value="butt">Flat</option><option value="square" data-i18n="Square">Square</option></select></label>
                       <label>Corners <select id="render-object-join"><option value="round">Round</option><option value="miter">Sharp</option><option value="bevel">Bevelled</option></select></label>
                       <label hidden>Door <select id="render-object-door_state"><option value="closed">Closed</option><option value="open" data-i18n="Open">Open</option><option value="locked">Locked</option><option value="secret">Secret</option></select></label>
                       <label>Texture for drawing <select id="render-object-texture"><option value="" data-i18n="None">None</option></select></label>
@@ -3620,7 +3620,7 @@
                   <fieldset id="render-place-fields" disabled>
                     <div class="render-row">
                       <label>Display text <input id="render-place-text" type="text" maxlength="160" required></label>
-                      <label>Typeface <select id="render-place-font"><option value="">Use layer typeface</option><option value="serif">Serif</option><option value="italic">Italic serif</option><option value="display">Display capitals</option></select></label>
+                      <label>Typeface <select id="render-place-font"><option value="">Use layer typeface</option><option value="serif" data-i18n="Serif">Serif</option><option value="italic" data-i18n="Italic serif">Italic serif</option><option value="display" data-i18n="Display capitals">Display capitals</option></select></label>
                       <label>Relative text size <input id="render-place-size" type="number" min="0.25" max="4" step="0.05" value="1" required></label>
                       <label>Label hierarchy <select id="render-place-priority"><option value="">Automatic from place type</option><option value="primary">Primary — largest and placed first</option><option value="secondary">Secondary — medium importance</option><option value="supporting">Supporting — smallest and placed last</option></select></label>
                       <label>Placement <select id="render-place-position"><option value="auto">Automatic collision-aware position</option><option value="manual">Exact text center</option></select></label>
@@ -4040,7 +4040,7 @@
               <aside id="lore-feature-card" data-panel="floating" class="lore-feature-card hidden world-tool-drawer" aria-live="polite">
                 <div class="explorer-panel-head">
                   <div><span id="lore-feature-kind" class="eyebrow">Mapped lore</span>
-                    <strong id="lore-feature-name">Feature</strong></div>
+                    <strong id="lore-feature-name" data-i18n-ignore>Feature</strong></div>
                   <button id="btn-close-lore-feature" class="icon-btn" type="button" data-panel-close
                           aria-label="Close lore card">×</button>
                 </div>
@@ -4092,7 +4092,7 @@
                 <div class="world-drawer-body">
                   <div class="region-controls">
                     <label><span>Named region</span><select id="region-preset"><option value="">Choose on map</option></select></label>
-                    <label><span>Radius</span><select id="region-radius"></select></label>
+                    <label><span data-i18n="Radius">Radius</span><select id="region-radius"></select></label>
                     <label><span data-i18n="Map">Map</span><select id="region-view"></select></label>
                   </div>
                   <div class="region-map-frame"><img id="region-map-image" alt="Regional map crop"></div>
@@ -4121,22 +4121,22 @@
               <!-- A world's records and statistics, a section at a time
                    (world-facts.js): sortable tables, Show on map, CSV. -->
               <aside id="world-facts-panel" data-panel="floating" class="world-facts-panel hidden world-tool-drawer"
-                     aria-label="World facts">
+                     aria-label="World facts" data-i18n-attrs="aria-label">
                 <div class="explorer-panel-head">
-                  <div><span class="eyebrow">Records and statistics</span><strong id="world-facts-title">World facts</strong></div>
+                  <div><span class="eyebrow" data-i18n="Records and statistics">Records and statistics</span><strong id="world-facts-title" data-i18n="World facts">World facts</strong></div>
                   <button id="btn-close-world-facts" class="icon-btn" type="button" data-panel-close
-                          aria-label="Close World facts">×</button>
+                          aria-label="Close World facts" data-i18n-attrs="aria-label">×</button>
                 </div>
                 <div id="world-facts-body" class="world-facts-body world-drawer-body"></div>
                 <p id="world-facts-status" class="side-note world-facts-status" role="status"
                    aria-live="polite" data-panel-status></p>
               </aside>
               <aside id="nations-panel" data-panel="floating" class="nations-panel hidden world-tool-drawer"
-                     aria-label="Nations">
+                     aria-label="Nations" data-i18n-attrs="aria-label">
                 <div class="explorer-panel-head">
-                  <div><span class="eyebrow">Peoples</span><strong id="nations-title">Nations</strong></div>
+                  <div><span class="eyebrow" data-i18n="Peoples">Peoples</span><strong id="nations-title" data-i18n="Nations">Nations</strong></div>
                   <button id="btn-close-nations" class="icon-btn" type="button" data-panel-close
-                          aria-label="Close Nations">×</button>
+                          aria-label="Close Nations" data-i18n-attrs="aria-label">×</button>
                 </div>
                 <div id="nations-body" class="nations-body world-drawer-body"></div>
                 <p id="nations-status" class="side-note nations-status" role="status"
@@ -4175,9 +4175,9 @@
                       aria-label="Measurements on this map"></ol>
                 </div>
                 <div id="map-measure-recovery" class="map-measure-actions" hidden>
-                  <button id="btn-measure-retry" type="button" class="btn btn-ghost btn-sm">Retry save</button>
-                  <button id="btn-measure-reload" type="button" class="btn btn-ghost btn-sm">Reload world list</button>
-                  <button id="btn-measure-recover" type="button" class="btn btn-ghost btn-sm" hidden>Use browser copy</button>
+                  <button id="btn-measure-retry" type="button" class="btn btn-ghost btn-sm" data-i18n="Retry save">Retry save</button>
+                  <button id="btn-measure-reload" type="button" class="btn btn-ghost btn-sm" data-i18n="Reload world list">Reload world list</button>
+                  <button id="btn-measure-recover" type="button" class="btn btn-ghost btn-sm" hidden data-i18n="Use browser copy">Use browser copy</button>
                 </div>
               </section>
               <div id="map-editor-feedback" class="map-editor-feedback"
@@ -4222,13 +4222,13 @@
                               <h3 class="export-group-title" id="export-group-pictures" role="presentation">Pictures</h3>
                               <div class="export-item export-chooser" role="none">
                                 <span class="export-item-text">
-                                  <span class="export-item-title">Current map in a projection</span>
+                                  <span class="export-item-title" data-i18n="Current map in a projection">Current map in a projection</span>
                                 </span>
                                 <span class="export-badge">PNG</span>
                                 <span class="export-chips" role="none">
                                   <a href="#" id="btn-dl-stretched" class="export-chip" role="menuitem"
                                      data-projection="equirectangular"
-                                     aria-label="Current map as a Stretched PNG (the simulation’s own sheet)">Stretched</a>
+                                     aria-label="Current map as a Stretched PNG (the simulation’s own sheet)" data-i18n-attrs="aria-label">Stretched</a>
                                   <a href="#" id="btn-dl-equal-earth" class="export-chip" role="menuitem"
                                      data-projection="equal-earth"
                                      aria-label="Current map as an Equal Earth PNG (equal-area)">Equal Earth</a>
@@ -4241,7 +4241,7 @@
                                   <a href="#" id="btn-dl-mercator" class="export-chip" role="menuitem"
                                      data-projection="web-mercator"
                                      aria-label="Current map as a Web Mercator PNG, a square sheet to 85 degrees"
-                                     data-tip="The square sheet web maps use, to 85°. The Mercator on screen is a 3:2 sheet to 76°; Save this view in the View menu saves that one.">Web Mercator (square)</a>
+                                     data-tip="The square sheet web maps use, to 85°. The Mercator on screen is a 3:2 sheet to 76°; Save this view in the View menu saves that one." data-i18n-attrs="aria-label">Web Mercator (square)</a>
                                   <a href="#" id="btn-dl-gott" class="export-chip" role="menuitem"
                                      data-projection="gott"
                                      aria-label="Current map as a Gott double disk PNG (two hemispheres)">Gott disks</a>
@@ -4368,7 +4368,7 @@
                               </a>
                               <a href="#" id="btn-dl-kml" class="export-item" role="menuitem">
                                 <span class="export-item-text">
-                                  <span class="export-item-title">Places, roads and deposits</span>
+                                  <span class="export-item-title" data-i18n="Places, roads and deposits">Places, roads and deposits</span>
                                 </span>
                                 <span class="export-badge">KML</span>
                               </a>
@@ -4398,7 +4398,7 @@
                                   <a href="#" id="btn-dl-orbit" class="export-chip" role="menuitem"
                                      aria-label="Orbit &amp; tides provenance (JSON)">Orbit &amp; tides</a>
                                   <a href="#" id="btn-dl-health" class="export-chip" role="menuitem"
-                                     aria-label="Simulation health &amp; repair outcomes (JSON)">Simulation health</a>
+                                     aria-label="Simulation health &amp; repair outcomes (JSON)" data-i18n="Simulation health">Simulation health</a>
                                 </span>
                               </div>
                               <a href="#" id="btn-dl-project-backup" class="export-item" role="menuitem">
@@ -4466,8 +4466,8 @@
                        below the map aids. -->
                   <button type="button" id="btn-view-save-picture" class="map-view-save"
                           aria-label="Save this view"
-                          title="The map as you see it: its projection and turn, its look and filters, the grid and the borders and places when they are on. Measuring lines and edits in progress are left out.">
-                    <span class="map-view-save-title">Save this view</span>
+                          title="The map as you see it: its projection and turn, its look and filters, the grid and the borders and places when they are on. Measuring lines and edits in progress are left out." data-i18n-attrs="aria-label title">
+                    <span class="map-view-save-title" data-i18n="Save this view">Save this view</span>
                     <span class="map-view-save-note" id="map-view-save-note"></span>
                   </button>
                   <!-- Realm borders, division levels and settlements over this sheet (map-political-layers.js). -->
@@ -4475,7 +4475,7 @@
                 </div>
                 <div class="map-hud-tools" id="map-hud-tools">
                   <button id="btn-map-measure" class="hud-action" type="button"
-                          aria-pressed="false" title="Measure great-circle distances">Measure</button>
+                          aria-pressed="false" title="Measure great-circle distances" data-i18n="Measure">Measure</button>
                   <button id="btn-lore-overlay" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="lore-overlay-panel"
                           title="Roads, settlements, passes and landmarks">Landmarks</button>
@@ -4509,19 +4509,19 @@
                           title="Could this world exist? Plates, rivers and climate cross-checked">Advisor</button>
                   <button id="btn-world-facts" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="world-facts-panel"
-                          title="Records and statistics: peaks, rivers, climates, realms, trade">World facts</button>
+                          title="Records and statistics: peaks, rivers, climates, realms, trade" data-i18n="World facts" data-i18n-attrs="title">World facts</button>
                   <button id="btn-nations" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="nations-panel"
-                          title="Every nation on this world: rename, recolour, add, paint its ground">Nations</button>
+                          title="Every nation on this world: rename, recolour, add, paint its ground" data-i18n="Nations" data-i18n-attrs="title">Nations</button>
                   <button id="btn-report-map" class="hud-action" type="button"
                           title="Report something wrong with this map">Report</button>
                   <button id="btn-turn-world" class="hud-action" type="button"
                           aria-pressed="false"
                           title="Drag sideways to move where the sheet is cut">Turn world</button>
                   <div class="zoom-controls">
-                    <button id="btn-zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+                    <button id="btn-zoom-out" title="Zoom out" aria-label="Zoom out" data-i18n-attrs="title aria-label">−</button>
                     <button id="btn-zoom-reset" title="Fit the world and restore its original meridian (0)" aria-label="Fit and recentre the world">Fit</button>
-                    <button id="btn-zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+                    <button id="btn-zoom-in" title="Zoom in" aria-label="Zoom in" data-i18n-attrs="title aria-label">+</button>
                   </div>
                 </div>
               </div>
@@ -4662,7 +4662,7 @@
             <!-- The sheets lead: choose one by scale, find one by name. The
                  reading desks are an optional collection further down. -->
             <div class="side-head">
-              <span class="eyebrow">Illustrated atlas</span>
+              <span class="eyebrow" data-i18n="Illustrated atlas">Illustrated atlas</span>
               <h2 data-i18n="Atlas">Atlas</h2>
             </div>
             <div id="atlas-collections" class="atlas-collections" role="tablist" aria-label="Atlas collections">
@@ -4691,20 +4691,20 @@
                 <label data-tip="Outline each regional plate's own region and fade the land beyond it">Region border
                   <select id="atlas-generate-region-outline" disabled>
                     <option value="drawn" selected>Drawn</option>
-                    <option value="none">None</option>
+                    <option value="none" data-i18n="None">None</option>
                   </select>
                 </label>
                 <label>World formats
                   <select id="atlas-generate-world-format">
                     <option value="projected">Projected world</option>
-                    <option value="rectangular">Stretched rectangle</option>
-                    <option value="both" selected>Both world formats</option>
+                    <option value="rectangular" data-i18n="Stretched rectangle">Stretched rectangle</option>
+                    <option value="both" selected data-i18n="Both world formats">Both world formats</option>
                   </select>
                 </label>
                 <label>Lettering
                   <select id="atlas-generate-lettering">
                     <option value="both">Labeled + no labels</option>
-                    <option value="named">Labeled only</option>
+                    <option value="named" data-i18n="Labeled only">Labeled only</option>
                     <option value="unlabelled">No labels only</option>
                   </select>
                 </label>
@@ -4785,9 +4785,9 @@
               </div>
               </div>
               <div class="map-view-controls" role="group" aria-label="Atlas map view">
-                <button type="button" id="atlas-zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+                <button type="button" id="atlas-zoom-out" title="Zoom out" aria-label="Zoom out" data-i18n-attrs="title aria-label">−</button>
                 <button type="button" id="atlas-zoom-fit" title="Fit the whole plate" aria-label="Fit">Fit</button>
-                <button type="button" id="atlas-zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+                <button type="button" id="atlas-zoom-in" title="Zoom in" aria-label="Zoom in" data-i18n-attrs="title aria-label">+</button>
                 <span id="atlas-zoom-label" class="map-view-scale" aria-live="polite">Fit</span>
               </div>
             </div>
@@ -4809,7 +4809,7 @@
             <div class="travel-endpoint">
               <div class="travel-endpoint-head"><label for="travel-start" data-i18n="From">From</label>
                 <button type="button" id="travel-pick-start" class="text-btn travel-pick"
-                        aria-pressed="false" aria-controls="travel-map" disabled>Pick on map</button>
+                        aria-pressed="false" aria-controls="travel-map" disabled data-i18n="Pick on map">Pick on map</button>
               </div>
               <div class="travel-field">
                 <select id="travel-start" disabled data-picker-threshold="12"><option value="">Open a world first</option></select>
@@ -4822,7 +4822,7 @@
             <div class="travel-endpoint">
               <div class="travel-endpoint-head"><label for="travel-end" data-i18n="To">To</label>
                 <button type="button" id="travel-pick-end" class="text-btn travel-pick"
-                        aria-pressed="false" aria-controls="travel-map" disabled>Pick on map</button>
+                        aria-pressed="false" aria-controls="travel-map" disabled data-i18n="Pick on map">Pick on map</button>
               </div>
               <div class="travel-field">
                 <select id="travel-end" disabled data-picker-threshold="12"><option value="">Open a world first</option></select>
@@ -4903,14 +4903,14 @@
               <div id="travel-map-empty" class="travel-map-empty">Open a world to plan a journey.</div>
               </div>
               <div class="map-view-controls" role="group" aria-label="Journey map view">
-                <label class="travel-map-choice"><span>Map</span>
+                <label class="travel-map-choice"><span data-i18n="Map">Map</span>
                   <select id="travel-map-view" aria-label="Map beneath the route" disabled>
                     <option value="01_relief">Physical relief</option>
                   </select>
                 </label>
-                <button type="button" id="travel-zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+                <button type="button" id="travel-zoom-out" title="Zoom out" aria-label="Zoom out" data-i18n-attrs="title aria-label">−</button>
                 <button type="button" id="travel-zoom-fit" title="Fit the whole world, or the route when one is drawn" aria-label="Fit">Fit</button>
-                <button type="button" id="travel-zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+                <button type="button" id="travel-zoom-in" title="Zoom in" aria-label="Zoom in" data-i18n-attrs="title aria-label">+</button>
               </div>
             </div>
             <div id="travel-report" class="travel-report"></div>
@@ -5039,7 +5039,7 @@
             <header class="page-head compact campaign-head">
               <div>
                 <span class="eyebrow">Player atlas</span>
-                <h1 id="campaign-title">No campaign selected</h1>
+                <h1 id="campaign-title" data-i18n-ignore>No campaign selected</h1>
                 <p id="campaign-summary"></p>
               </div>
               <div id="campaign-player-controls" class="btn-row hidden">
@@ -5091,7 +5091,7 @@
               <p id="campaign-board-empty" class="side-note" data-keep-note hidden></p>
               <div class="campaign-board-body">
                 <div id="campaign-board-lanes" class="campaign-board-lanes" role="list" aria-label="Board lanes" data-i18n-attrs="aria-label"></div>
-                <aside id="campaign-board-editor" class="campaign-board-editor hidden" aria-label="Card"></aside>
+                <aside id="campaign-board-editor" class="campaign-board-editor hidden" aria-label="Card" data-i18n-attrs="aria-label"></aside>
               </div>
               <p id="campaign-board-status" class="side-note" role="status" data-panel-status></p>
             </section>
@@ -5263,7 +5263,7 @@
                   <div id="chronicle-history-pins" class="chronicle-pin-list"></div>
                   <div id="chronicle-pin-form" class="chronicle-pin-form">
                     <label class="travel-field"><span>Pin</span><select id="chronicle-pin-kind"></select></label>
-                    <label class="travel-field" data-pin-field="realm"><span>Realm</span><select id="chronicle-pin-realm"></select></label>
+                    <label class="travel-field" data-pin-field="realm"><span data-i18n="Realm">Realm</span><select id="chronicle-pin-realm"></select></label>
                     <label class="travel-field" data-pin-field="other"><span>Other realm</span><select id="chronicle-pin-other"></select></label>
                     <label class="travel-field" data-pin-field="settlement"><span>Settlement</span><select id="chronicle-pin-settlement"></select></label>
                     <label class="travel-field" data-pin-field="name"><span>New realm’s name</span><input id="chronicle-pin-name" maxlength="120"></label>
@@ -5474,7 +5474,7 @@
                   <li><a href="#" class="codex-nav-link" data-view="realms">Realms &amp; geopolitics</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="cultures" data-i18n="Cultures">Cultures</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="charts">World charts</a></li>
-                  <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-world-facts" data-open-world-facts>World facts</button></li>
+                  <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-world-facts" data-open-world-facts data-i18n="World facts">World facts</button></li>
                   <li><a href="#" class="codex-nav-link" data-view="timeline" data-i18n="History">History</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="religions">Faith questions</a></li>
                   <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-lineages">Religion &amp; language trees</button></li>
@@ -5553,7 +5553,7 @@
                 <div class="le-group">
                   <label>Rename one thing</label>
                   <select id="le-rename-kind">
-                    <option value="realm">Realm</option>
+                    <option value="realm" data-i18n="Realm">Realm</option>
                     <option value="city">City (capital)</option>
                     <option value="town">Town or city (any settlement)</option>
                     <option value="power">Place of power</option>
@@ -5561,7 +5561,7 @@
                     <option value="religion">Religion</option>
                     <option value="continent">Continent</option>
                     <option value="ocean">Ocean</option>
-                    <option value="range">Mountain range</option>
+                    <option value="range" data-i18n="Mountain range">Mountain range</option>
                     <option value="river">River</option>
                     <option value="lake">Lake</option>
                     <option value="water">Sea or bay</option>
@@ -5619,10 +5619,10 @@
                   <div class="lore-record-form">
                     <p class="side-note">Keep a story possibility in the world for when you need it.</p>
                     <div class="lore-form-grid">
-                      <label><span data-i18n="Title">Title</span><input id="le-hook-title" type="text" aria-label="Title" placeholder="e.g. The missing harbour bell"></label>
+                      <label><span data-i18n="Title">Title</span><input id="le-hook-title" type="text" aria-label="Title" placeholder="e.g. The missing harbour bell" data-i18n-attrs="aria-label"></label>
                       <label>Category <input id="le-hook-category" type="text" aria-label="Category" placeholder="Optional · e.g. Intrigue"></label>
                     </div>
-                    <label><span data-i18n="Synopsis">Synopsis</span><textarea id="le-hook-synopsis" rows="3" aria-label="Synopsis" placeholder="The situation, the stakes, and an opening"></textarea></label>
+                    <label><span data-i18n="Synopsis">Synopsis</span><textarea id="le-hook-synopsis" rows="3" aria-label="Synopsis" placeholder="The situation, the stakes, and an opening" data-i18n-attrs="aria-label"></textarea></label>
                     <div class="btn-row"><button id="le-apply-hook" class="btn btn-primary btn-sm">Add hook</button></div>
                   </div>
                   <details class="lore-records" open>
@@ -5757,10 +5757,10 @@
                 <option value="scrivener">Scrivener package (.zip)</option>
                 <option value="html">Web page (.html)</option>
                 <option value="epub">E-book (.epub)</option>
-                <option value="omnibus-docx">Omnibus Word (.docx)</option>
-                <option value="omnibus-markdown">Omnibus Markdown (.md)</option>
-                <option value="omnibus-html">Omnibus HTML (.html)</option>
-                <option value="omnibus-epub">Omnibus EPUB (.epub)</option>
+                <option value="omnibus-docx" data-i18n="Omnibus Word (.docx)">Omnibus Word (.docx)</option>
+                <option value="omnibus-markdown" data-i18n="Omnibus Markdown (.md)">Omnibus Markdown (.md)</option>
+                <option value="omnibus-html" data-i18n="Omnibus HTML (.html)">Omnibus HTML (.html)</option>
+                <option value="omnibus-epub" data-i18n="Omnibus EPUB (.epub)">Omnibus EPUB (.epub)</option>
               </select>
             </div>
             <p class="manuscript-book-words" id="manuscript-book-words" aria-live="polite"></p>
@@ -5900,10 +5900,10 @@
                   <div id="manuscript-brew-tools" class="ms-brew-tools hidden">
                     <span class="eyebrow">Brew · Markdown + preview</span>
                     <button type="button" id="manuscript-brew-view" class="btn btn-ghost btn-sm ms-brew-view" aria-pressed="false">Show preview</button>
-                    <label>Insert <select id="manuscript-brew-snippet" aria-label="Brew snippet"><option value="">Choose a snippet</option><option value="adventure">Adventure starter</option><option value="creature">Creature stat block</option><option value="spell">Spell</option><option value="item">Magic item</option><option value="note">GM note</option><option value="table">Roll table</option><option value="pagebreak">Page break</option></select></label>
+                    <label>Insert <select id="manuscript-brew-snippet" aria-label="Brew snippet"><option value="">Choose a snippet</option><option value="adventure">Adventure starter</option><option value="creature">Creature stat block</option><option value="spell">Spell</option><option value="item">Magic item</option><option value="note">GM note</option><option value="table" data-i18n="Roll table">Roll table</option><option value="pagebreak">Page break</option></select></label>
                     <label>Paper <select id="manuscript-brew-theme" aria-label="Brew paper"><option value="parchment">Parchment</option><option value="paper">Plain paper</option><option value="ink">Ink friendly</option></select></label>
                     <label>Map <select id="manuscript-brew-map" aria-label="Insert world map in brew"><option value="">Choose a map</option></select></label>
-                    <button type="button" id="manuscript-brew-print" class="btn btn-ghost btn-sm">Print / PDF</button>
+                    <button type="button" id="manuscript-brew-print" class="btn btn-ghost btn-sm" data-i18n="Print / PDF">Print / PDF</button>
                     <button type="button" id="manuscript-brew-close" class="btn btn-ghost btn-sm">Close preview</button>
                     <details class="ms-brew-help"><summary>Writing guide</summary><p>Use # headings, **bold**, *italics*, &gt; notes and Markdown tables. Snippets insert at the caret without replacing your text. Maps use ![[map.png|Caption]]. Rulebook layout and paper save with the book; Print / PDF prints the whole book. The preview flows continuously; the print dialog creates pages. Homebrewery's custom CSS and {{blocks}} are not supported.</p></details>
                   </div>
@@ -5984,21 +5984,21 @@
                         <label><span>Point of view</span><input id="manuscript-scene-pov" type="text" maxlength="160" placeholder="Whose eyes"></label>
                         <label><span data-i18n="Plotlines">Plotlines</span><input id="manuscript-scene-plotlines" type="text" maxlength="1310" title="Up to 16 names, 80 characters each" placeholder="Names separated by commas"></label>
                         <label><span>Characters in this scene</span><input id="manuscript-scene-characters" type="text" maxlength="1310" title="Up to 16 names, 80 characters each" placeholder="Names separated by commas"></label>
-                        <label class="manuscript-scene-place"><span>Place</span>
+                        <label class="manuscript-scene-place"><span data-i18n="Place">Place</span>
                           <input id="manuscript-scene-location" type="text" maxlength="160" placeholder="Search the world, or type a place" autocomplete="off">
                           <ul id="manuscript-scene-place-results" class="manuscript-scene-place-results hidden" role="listbox" aria-label="Places in the world"></ul>
                         </label>
                         <div class="manuscript-plan-row manuscript-scene-when-row">
                           <label><span>Day of year</span><input id="manuscript-scene-day" type="number" min="1" step="1" inputmode="numeric" placeholder="1–365"></label>
                           <label><span>Hour</span><input id="manuscript-scene-hour" type="number" min="0" max="47" step="1" inputmode="numeric" placeholder="0–23"></label>
-                          <label><span data-i18n="Year">Year</span><input id="manuscript-scene-year" type="number" step="1" inputmode="numeric" placeholder="optional"></label>
+                          <label><span data-i18n="Year">Year</span><input id="manuscript-scene-year" type="number" step="1" inputmode="numeric" placeholder="optional" data-i18n-attrs="placeholder"></label>
                         </div>
                         <label><span data-i18n="History">History</span><select id="manuscript-scene-history-branch"><option value="canon">Canon</option></select></label>
                         <p class="side-note">A year selects this history's dated settlements, routes and borders. Blank years use the current world. Physical weather and ground remain estimates from the saved world.</p>
                         <label><span>When, in words</span><input id="manuscript-scene-when" type="text" maxlength="160" placeholder="The morning after the festival"></label>
                         <label><span>Chronology</span><select id="manuscript-scene-chronology"><option value="">Presentation order; dates are advisory</option><option value="continuous">Continuous for this viewpoint</option><option value="flashback">Flashback</option><option value="parallel">Parallel scene</option></select></label>
                         <label><span>Incoming journey</span><select id="manuscript-scene-travel-mode"><option value="">Choose a mode to measure it</option></select></label>
-                        <label><span>Journey preference</span><select id="manuscript-scene-travel-profile"><option value="balanced">Balanced</option><option value="fastest">Fastest</option><option value="safer">Safer</option><option value="trade">Trade road</option></select></label>
+                        <label><span>Journey preference</span><select id="manuscript-scene-travel-profile"><option value="balanced" data-i18n="Balanced">Balanced</option><option value="fastest">Fastest</option><option value="safer">Safer</option><option value="trade">Trade road</option></select></label>
                         <div class="manuscript-plan-row">
                           <label><span>Travellers</span><input id="manuscript-scene-travel-party-size" type="number" min="1" max="50" step="1" value="4" inputmode="numeric"></label>
                           <label><span>Journey season</span><select id="manuscript-scene-travel-season"><option value="">From departure date</option><option value="annual">Typical year</option><option value="midwinter">Midwinter</option><option value="spring" data-i18n="Spring">Spring</option><option value="midsummer">Midsummer</option><option value="autumn" data-i18n="Autumn">Autumn</option></select></label>
@@ -6019,7 +6019,7 @@
                       <ol id="manuscript-versions-list"></ol>
                     </section>
                     <div class="manuscript-plan-actions">
-                      <button type="button" id="manuscript-move-up" class="btn btn-ghost btn-sm">Move up</button>
+                      <button type="button" id="manuscript-move-up" class="btn btn-ghost btn-sm" data-i18n="Move up">Move up</button>
                       <button type="button" id="manuscript-move-down" class="btn btn-ghost btn-sm">Move down</button>
                       <button type="button" id="manuscript-rename-chapter" class="btn btn-ghost btn-sm" data-i18n="Rename">Rename</button>
                       <button type="button" id="manuscript-duplicate-chapter" class="btn btn-ghost btn-sm" data-i18n="Duplicate">Duplicate</button>
@@ -6034,7 +6034,7 @@
                     <div class="manuscript-side-groups" id="manuscript-side-groups" role="group" aria-label="Narrow the search">
                       <button type="button" data-group="" class="active" aria-pressed="true" data-i18n="All">All</button>
                       <button type="button" data-group="places" aria-pressed="false" data-i18n="Places">Places</button>
-                      <button type="button" data-group="peoples" aria-pressed="false">Peoples</button>
+                      <button type="button" data-group="peoples" aria-pressed="false" data-i18n="Peoples">Peoples</button>
                       <button type="button" data-group="lands" aria-pressed="false">Lands</button>
                       <button type="button" data-group="waters" aria-pressed="false">Waters</button>
                       <button type="button" data-group="pages" aria-pressed="false">Pages</button>
@@ -6051,8 +6051,8 @@
                       <p class="manuscript-side-subtitle hidden" id="manuscript-side-subtitle"></p>
                       <div class="manuscript-side-page-actions">
                         <button type="button" id="manuscript-side-insert" class="btn btn-primary btn-sm" >Insert link</button>
-                        <button type="button" id="manuscript-side-pin" class="btn btn-ghost btn-sm" title="Adds this summary to the chapter's private notes">Pin to notes</button>
-                        <button type="button" id="manuscript-side-brief" class="btn btn-ghost btn-sm" title="Copy the summary as Markdown">Copy summary</button>
+                        <button type="button" id="manuscript-side-pin" class="btn btn-ghost btn-sm" title="Adds this summary to the chapter's private notes" data-i18n="Pin to notes" data-i18n-attrs="title">Pin to notes</button>
+                        <button type="button" id="manuscript-side-brief" class="btn btn-ghost btn-sm" title="Copy the summary as Markdown" data-i18n="Copy summary" data-i18n-attrs="title">Copy summary</button>
                         <button type="button" id="manuscript-side-map" class="btn btn-ghost btn-sm" >Show on map</button>
                         <button type="button" id="manuscript-side-open" class="btn btn-ghost btn-sm">Open in Compendium</button>
                       </div>
@@ -6087,9 +6087,9 @@
                       <div class="manuscript-zoom-row">
                         <span>Editor zoom</span>
                         <div class="manuscript-zoom-controls" role="group" aria-label="Editor zoom">
-                          <button type="button" id="manuscript-zoom-out" class="btn btn-ghost btn-sm" aria-label="Zoom out">−</button>
+                          <button type="button" id="manuscript-zoom-out" class="btn btn-ghost btn-sm" aria-label="Zoom out" data-i18n-attrs="aria-label">−</button>
                           <output id="manuscript-zoom-value" aria-live="polite">100%</output>
-                          <button type="button" id="manuscript-zoom-in" class="btn btn-ghost btn-sm" aria-label="Zoom in">+</button>
+                          <button type="button" id="manuscript-zoom-in" class="btn btn-ghost btn-sm" aria-label="Zoom in" data-i18n-attrs="aria-label">+</button>
                           <button type="button" id="manuscript-zoom-reset" class="btn btn-ghost btn-sm" data-i18n="Reset">Reset</button>
                         </div>
                       </div>
@@ -6236,8 +6236,8 @@
                   <button type="button" id="manuscript-insights-close" class="btn btn-ghost btn-sm manuscript-view-back"><span class="manuscript-view-back-mark" aria-hidden="true">←</span>Back to writing</button>
                   <div id="manuscript-insights-scope-view" class="manuscript-insights-scope" role="group" aria-label="Insights scope"></div>
                   <span class="manuscript-insights-info" id="manuscript-insights-info" role="status" aria-live="polite"></span>
-                  <button type="button" id="manuscript-insights-save" class="btn btn-primary btn-sm" title="Report files in the world folder" disabled>Save report</button>
-                  <button type="button" id="manuscript-insights-xlsx" class="btn btn-sm" disabled>Export .xlsx</button>
+                  <button type="button" id="manuscript-insights-save" class="btn btn-primary btn-sm" title="Report files in the world folder" disabled data-i18n="Save report" data-i18n-attrs="title">Save report</button>
+                  <button type="button" id="manuscript-insights-xlsx" class="btn btn-sm" disabled data-i18n="Export .xlsx">Export .xlsx</button>
                 </div>
                 <div class="manuscript-insights-view" id="manuscript-insights-view"></div>
               </div>
@@ -6360,9 +6360,9 @@
             <!-- Below Continue when there is a world to continue (library.js). -->
             <div class="btn-row library-actions" id="library-actions">
               <a class="btn btn-ghost" href="/scene-studio.html"><svg class="icon" aria-hidden="true"><use href="#i-wc-territory"/></svg><span data-i18n="Scene maps and settlements">Scene maps and settlements</span></a>
-              <button class="btn btn-ghost" type="button" id="library-open-tabletop" data-open-tabletop=""><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg><span>Tabletop</span></button>
+              <button class="btn btn-ghost" type="button" id="library-open-tabletop" data-open-tabletop=""><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg><span data-i18n="Tabletop">Tabletop</span></button>
               <button id="btn-open-gallery" type="button" class="btn btn-ghost"><svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg><span>Map gallery</span></button>
-              <button type="button" class="btn btn-ghost" data-open-drawing-drafts><svg class="icon" aria-hidden="true"><use href="#i-sculpt"/></svg><span>Drawings &amp; drafts</span></button>
+              <button type="button" class="btn btn-ghost" data-open-drawing-drafts><svg class="icon" aria-hidden="true"><use href="#i-sculpt"/></svg><span data-i18n="Drawings &amp; drafts">Drawings &amp; drafts</span></button>
               <button id="btn-import-project" type="button" class="btn btn-ghost"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Import project backup</span></button>
               <input id="project-backup-file" class="hidden" type="file" accept=".cartovox,.zip,application/zip">
             </div>
@@ -6495,7 +6495,7 @@
           <div class="make-body">
             <div class="make-context">
               <p id="make-intro"></p>
-              <div id="make-prerequisite"><p>Open or create a saved world to begin. These guides use its existing maps and books.</p><div class="make-step-actions"><button type="button" class="btn btn-ghost btn-sm" data-make-action="library">Open the Library</button><button type="button" class="text-btn" data-make-action="create">Create a world</button></div></div>
+              <div id="make-prerequisite"><p>Open or create a saved world to begin. These guides use its existing maps and books.</p><div class="make-step-actions"><button type="button" class="btn btn-ghost btn-sm" data-make-action="library">Open the Library</button><button type="button" class="text-btn" data-make-action="create" data-i18n="Create a world">Create a world</button></div></div>
             </div>
             <ol id="make-steps"></ol>
           </div>
@@ -6539,7 +6539,7 @@
 
     <div id="scene-start-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="scene-start-heading">
       <div class="modal-content scene-start-content">
-        <div class="modal-head"><div><span class="eyebrow">Manuscript scene</span><h2 id="scene-start-heading">Write a scene here</h2></div>
+        <div class="modal-head"><div><span class="eyebrow" data-i18n="Manuscript scene">Manuscript scene</span><h2 id="scene-start-heading">Write a scene here</h2></div>
           <button type="button" id="scene-start-close" class="close-modal" data-panel-close aria-label="Close scene destination">&times;</button></div>
         <div class="modal-body scene-start-body">
           <p id="scene-start-place"></p>
@@ -6555,7 +6555,7 @@
             <label>Incoming journey mode<select id="scene-start-travel-mode"><option value="">Not chosen</option></select></label>
           </div>
           <div class="scene-start-fields">
-            <label>Journey preference<select id="scene-start-travel-profile"><option value="balanced">Balanced</option><option value="fastest">Fastest</option><option value="safer">Safer</option><option value="trade">Trade road</option></select></label>
+            <label>Journey preference<select id="scene-start-travel-profile"><option value="balanced" data-i18n="Balanced">Balanced</option><option value="fastest">Fastest</option><option value="safer">Safer</option><option value="trade">Trade road</option></select></label>
             <label>Travellers<input id="scene-start-travel-party-size" type="number" min="1" max="50" step="1" value="4"></label>
             <label>Journey season<select id="scene-start-travel-season"><option value="">From departure date</option><option value="annual">Typical year</option><option value="midwinter">Midwinter</option><option value="spring" data-i18n="Spring">Spring</option><option value="midsummer">Midsummer</option><option value="autumn" data-i18n="Autumn">Autumn</option></select></label>
           </div>
@@ -7015,13 +7015,13 @@
             <div class="build-workbench-side">
               <div class="build-workbench-tools" role="group" aria-label="Workbench tools">
                 <button type="button" class="btn btn-ghost btn-sm" data-workbench-tool="inspect" aria-pressed="true">Inspect</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-workbench-tool="measure" aria-pressed="false">Measure</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-workbench-tool="measure" aria-pressed="false" data-i18n="Measure">Measure</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-workbench-tool="raise" aria-pressed="false">Raise</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-workbench-tool="lower" aria-pressed="false">Lower</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-workbench-tool="plateau" aria-pressed="false">Plateau</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-workbench-tool="ridge" aria-pressed="false">Ridge</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-workbench-tool="island" aria-pressed="false">Island</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-workbench-tool="pin" aria-pressed="false">Story pin</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-workbench-tool="pin" aria-pressed="false" data-i18n="Story pin">Story pin</button>
               </div>
               <div id="build-workbench-terrain-controls" class="build-workbench-controls" hidden>
                 <label for="build-workbench-radius">Size <output id="build-workbench-radius-value">300 km</output></label>
@@ -7037,7 +7037,7 @@
                 <label for="build-workbench-pin-name">Pin name</label>
                 <input type="text" id="build-workbench-pin-name" maxlength="80" value="Unnamed landmark">
               </div>
-              <label for="build-workbench-view">View</label>
+              <label for="build-workbench-view" data-i18n="View">View</label>
               <select id="build-workbench-view">
                 <option value="terrain">Relief with your edits</option>
                 <option value="change">Your change over the relief</option>
@@ -7088,9 +7088,9 @@
         </div>
         <div class="import-viewer-toolbar">
           <div class="import-viewer-group" role="group" aria-label="Zoom">
-            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-zoom-out" aria-label="Zoom out" title="Zoom out (-)">&minus;</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-zoom-out" aria-label="Zoom out" title="Zoom out (-)" data-i18n-attrs="aria-label">&minus;</button>
             <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-zoom-fit" title="Fit to window (0)">Fit</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-zoom-in" aria-label="Zoom in" title="Zoom in (+)">+</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-zoom-in" aria-label="Zoom in" title="Zoom in (+)" data-i18n-attrs="aria-label">+</button>
             <span id="import-viewer-zoom-label" class="import-viewer-zoom">100%</span>
           </div>
           <label class="import-viewer-group import-viewer-opacity-field">
@@ -7109,7 +7109,7 @@
           <div class="import-viewer-group hidden" id="import-viewer-trace-tools" role="group" aria-label="Tracing tools">
             <button type="button" class="btn btn-ghost btn-sm" id="import-coast-run">Detect coastline</button>
             <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-auto-trace" disabled title="Outline the coastline CartoVox read; replaces what is drawn">Auto trace</button>
-            <label>Trace smoothing <select id="import-viewer-detail"><option value="0.25">Fine</option><option value="0.75" selected>Balanced</option><option value="2">Smooth</option></select></label>
+            <label>Trace smoothing <select id="import-viewer-detail"><option value="0.25">Fine</option><option value="0.75" selected data-i18n="Balanced">Balanced</option><option value="2">Smooth</option></select></label>
             <label>Minimum island area <input type="number" id="import-viewer-min-area" min="1" max="1000" value="1" style="width:5em"></label>
             <label><input type="checkbox" id="import-viewer-magnetic">Magnetic tracing</label>
             <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-tool-pan" aria-pressed="false" title="Pan (P): an outline in progress waits">Pan</button>
@@ -7241,24 +7241,24 @@
     <!-- Blank canvas: an empty ocean the author raises land out of. -->
     <div id="drawing-drafts-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="drawing-drafts-title">
       <div class="modal-content">
-        <header class="modal-head"><h2 id="drawing-drafts-title">Drawings &amp; drafts</h2>
-          <button type="button" id="drawing-drafts-close" class="close-modal" data-panel-close aria-label="Close drawings and drafts">&times;</button>
+        <header class="modal-head"><h2 id="drawing-drafts-title" data-i18n="Drawings &amp; drafts">Drawings &amp; drafts</h2>
+          <button type="button" id="drawing-drafts-close" class="close-modal" data-panel-close aria-label="Close drawings and drafts" data-i18n-attrs="aria-label">&times;</button>
         </header>
         <div class="modal-body">
-          <p class="side-note">Drawing drafts save automatically on this computer. Save drawing also keeps an editable copy here; downloaded files are separate. The five newest automatic copies are kept; delete any drawing you no longer need.</p>
+          <p class="side-note" data-i18n="Drawing drafts save automatically on this computer. Save drawing also keeps an editable copy here; downloaded files are separate. The five newest automatic copies are kept; delete any drawing you no longer need.">Drawing drafts save automatically on this computer. Save drawing also keeps an editable copy here; downloaded files are separate. The five newest automatic copies are kept; delete any drawing you no longer need.</p>
           <p id="drawing-drafts-status" class="side-note" role="status" aria-live="polite"></p>
           <div id="drawing-drafts-list" class="drawing-drafts-list"></div>
           <div class="drawing-draft-actions">
-            <label>Drawing name <input id="drawing-draft-name" type="text" maxlength="200" placeholder="Untitled drawing"></label>
-            <button type="button" id="drawing-draft-save" class="btn btn-secondary btn-sm">Save a copy in app</button>
-            <button type="button" id="drawing-draft-new" class="btn btn-ghost btn-sm">New drawing</button>
+            <label>Drawing name <input id="drawing-draft-name" type="text" maxlength="200" placeholder="Untitled drawing" data-i18n-attrs="placeholder"></label>
+            <button type="button" id="drawing-draft-save" class="btn btn-secondary btn-sm" data-i18n="Save a copy in app">Save a copy in app</button>
+            <button type="button" id="drawing-draft-new" class="btn btn-ghost btn-sm" data-i18n="New drawing">New drawing</button>
           </div>
           <div class="drawing-draft-actions">
-            <button type="button" id="drawing-draft-backup" class="btn btn-ghost btn-sm">Download editable draft backup</button>
-            <button type="button" id="drawing-open-image" class="btn btn-ghost btn-sm">Open drawing file</button>
-            <button type="button" id="drawing-draft-open" class="btn btn-ghost btn-sm">Open draft backup</button>
-            <input type="file" id="drawing-draft-file" accept=".cartovox-drawing.json,application/json" aria-label="Draft backup file" hidden>
-            <button type="button" id="drawing-open-tracing" class="text-btn" data-open-tracing-drafts>Open tracing drafts</button>
+            <button type="button" id="drawing-draft-backup" class="btn btn-ghost btn-sm" data-i18n="Download editable draft backup">Download editable draft backup</button>
+            <button type="button" id="drawing-open-image" class="btn btn-ghost btn-sm" data-i18n="Open drawing file">Open drawing file</button>
+            <button type="button" id="drawing-draft-open" class="btn btn-ghost btn-sm" data-i18n="Open draft backup">Open draft backup</button>
+            <input type="file" id="drawing-draft-file" accept=".cartovox-drawing.json,application/json" aria-label="Draft backup file" hidden data-i18n-attrs="aria-label">
+            <button type="button" id="drawing-open-tracing" class="text-btn" data-open-tracing-drafts data-i18n="Open tracing drafts">Open tracing drafts</button>
           </div>
         </div>
       </div>
@@ -7271,7 +7271,7 @@
             <span class="eyebrow">Blank canvas · before any simulation</span>
             <h2 id="world-canvas-title">Draw your world</h2>
           </div>
-          <button type="button" class="text-btn" data-open-drawing-drafts>Saved drawings</button>
+          <button type="button" class="text-btn" data-open-drawing-drafts data-i18n="Saved drawings">Saved drawings</button>
           <button type="button" class="close-modal" id="world-canvas-close-head" data-panel-close aria-label="Close canvas">&times;</button>
         </div>
         <div class="wc-body">
@@ -7293,9 +7293,9 @@
             <span class="wc-strip-title">Draw your world</span>
             <div class="wc-strip-group" id="world-canvas-strip-navigate" data-wc-group="navigate" role="group" aria-label="Navigate">
               <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-pan" aria-pressed="false" title="Pan (P): drag to move; right-drag or hold Space with any tool">Pan</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-out" aria-label="Zoom out" title="Zoom out (-)">&minus;</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-out" aria-label="Zoom out" title="Zoom out (-)" data-i18n-attrs="aria-label">&minus;</button>
               <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-fit" title="Fit the whole world (0)">Fit</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-in" aria-label="Zoom in" title="Zoom in (+)">+</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-in" aria-label="Zoom in" title="Zoom in (+)" data-i18n-attrs="aria-label">+</button>
               <span id="world-canvas-zoom-label" class="world-canvas-zoom">100%</span>
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-land" data-wc-group="land" role="group" aria-label="Land" data-i18n-attrs="aria-label">
@@ -7303,14 +7303,14 @@
               <span class="wc-strip-label">Outline</span> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-outline" id="world-canvas-tool-outline" aria-pressed="false" title="Outline (9): trace a coast, then fill it">Outline <b id="world-canvas-outline-count" class="world-canvas-count" hidden></b></button> <button type="button" class="btn btn-primary btn-sm" id="world-canvas-fill-land" disabled title="Fill every closed outline with land">Fill land</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-fill-water" disabled title="Cut every closed outline to water">Cut water</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-outline-clear" disabled title="Discard the drawn outlines without filling them">Discard</button>
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-relief" data-wc-group="relief" role="group" aria-label="Relief">
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-raise" aria-pressed="false" title="Raise (3): build hills; keep painting to go higher">Raise</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-lower" aria-pressed="false" title="Lower (4): carve valleys and basins">Lower</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-smooth" aria-pressed="false" title="Smooth (5): soften relief">Smooth</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-flatten" aria-pressed="false" title="Flatten (6): level ground to the height where the stroke began">Flatten</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-mountains" aria-pressed="false" title="Mountains (U): paint rugged, ridged high ground; keep painting to build it higher">Mountains</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-roughen" aria-pressed="false" title="Roughen (Y): break smooth ground into knolls and hollows">Roughen</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-range" id="world-canvas-tool-range" aria-pressed="false" title="Range (M): draw a range's spine; size sets breadth, strength height">Range <b id="world-canvas-range-count" class="world-canvas-count" hidden></b></button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-raise" aria-pressed="false" title="Raise (3): build hills; keep painting to go higher">Raise</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-lower" aria-pressed="false" title="Lower (4): carve valleys and basins">Lower</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-smooth" aria-pressed="false" title="Smooth (5): soften relief">Smooth</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-flatten" aria-pressed="false" title="Flatten (6): level ground to the height where the stroke began">Flatten</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-mountains" aria-pressed="false" title="Mountains (U): paint rugged, ridged high ground; keep painting to build it higher" data-i18n="Mountains">Mountains</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-roughen" aria-pressed="false" title="Roughen (Y): break smooth ground into knolls and hollows">Roughen</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-range" id="world-canvas-tool-range" aria-pressed="false" title="Range (M): draw a range's spine; size sets breadth, strength height">Range <b id="world-canvas-range-count" class="world-canvas-count" hidden></b></button>
               <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-bake-ranges" disabled title="Fold ranges into the ground so brushes can edit them">Bake ranges</button>
               <span class="wc-strip-label">Whole coast</span> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-roughen" title="Break straight coasts into inlets and headlands">Roughen coasts</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-weather" title="Slopes shed into valleys: foothills form, painted edges soften" data-i18n="Weather">Weather</button>
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-cover" data-wc-group="cover" role="group" aria-label="Cover">
               <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-forest" aria-pressed="false" title="Forest (F): a leaning the simulation honours"><i class="wc-tool-swatch" style="background:#286e3a"></i>Forest</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-grassland" aria-pressed="false" title="Grassland (G): a leaning the simulation honours"><i class="wc-tool-swatch" style="background:#96ba58"></i>Grassland</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-desert" aria-pressed="false" title="Desert (D): a leaning the simulation honours"><i class="wc-tool-swatch" style="background:#deba6e"></i>Desert</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-wetland" aria-pressed="false" title="Wetland (W): a leaning the simulation honours"><i class="wc-tool-swatch" style="background:#48968c"></i>Wetland</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-tundra" aria-pressed="false" title="Tundra (T): a leaning the simulation honours"><i class="wc-tool-swatch" style="background:#acbab0"></i>Tundra</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-ice" aria-pressed="false" title="Ice (N): a leaning the simulation honours"><i class="wc-tool-swatch" style="background:#ecf4fa"></i>Ice</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-uncover" aria-pressed="false" title="Clear cover (X): erase painted cover so the simulation decides what grows here" data-i18n="Clear">Clear</button>
               <span class="wc-strip-label">Region</span> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-region" id="world-canvas-tool-region" aria-pressed="false" title="Region (B): outline an area of the cover chosen beside it">Region <b id="world-canvas-region-count" class="world-canvas-count" hidden></b></button> <select id="world-canvas-region-cover" aria-label="Cover for regions" title="The cover a new region takes; changes the selected region too">
-                <option value="forest">Forest</option>
+                <option value="forest" data-i18n="Forest">Forest</option>
                 <option value="grassland">Grassland</option>
                 <option value="desert">Desert</option>
                 <option value="wetland">Wetland</option>
@@ -7356,7 +7356,7 @@
             <div class="wc-strip-group" id="world-canvas-strip-reference" data-wc-group="reference" role="group" aria-label="Reference">
               <div class="world-canvas-group world-canvas-trace" role="group" aria-label="Reference image">
               <label class="btn btn-ghost btn-sm" for="world-canvas-trace-file"
-                     title="Trace on a fresh canvas; your previous drawing is kept and returns when you remove the image">Trace image
+                     title="Trace on a fresh canvas; your previous drawing is kept and returns when you remove the image" data-i18n-attrs="title">Trace image
                 <input type="file" id="world-canvas-trace-file" accept="image/*" hidden></label>
               <input type="range" id="world-canvas-trace-opacity" min="0" max="1" step="0.05" value="0.5" aria-label="Reference image opacity">
               <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-trace-clear" disabled title="Remove the reference image" data-i18n="Clear">Clear</button>
@@ -7481,10 +7481,10 @@
             <input type="text" id="world-canvas-label-text" maxlength="80" placeholder="Name"
                    aria-label="Name" autocomplete="off" data-i18n-attrs="placeholder aria-label">
             <select id="world-canvas-label-kind" aria-label="Label kind">
-              <option value="place">Place</option>
+              <option value="place" data-i18n="Place">Place</option>
               <option value="region">Region or realm</option>
               <option value="water">Sea or lake</option>
-              <option value="range">Mountains</option>
+              <option value="range" data-i18n="Mountains">Mountains</option>
               <option value="river">River</option>
               <option value="landmark">Landmark</option>
             </select>
@@ -7525,8 +7525,8 @@
           </form>
           <div id="world-canvas-export-message" class="world-canvas-export-message" role="alert" hidden>
             <span id="world-canvas-export-text"></span>
-            <button type="button" id="world-canvas-save-png" class="btn btn-secondary btn-sm">Save Heightmap PNG</button>
-            <button type="button" id="world-canvas-export-close" class="btn btn-ghost btn-sm" aria-label="Dismiss export message">&times;</button>
+            <button type="button" id="world-canvas-save-png" class="btn btn-secondary btn-sm" data-i18n="Save Heightmap PNG">Save Heightmap PNG</button>
+            <button type="button" id="world-canvas-export-close" class="btn btn-ghost btn-sm" aria-label="Dismiss export message" data-i18n-attrs="aria-label">&times;</button>
           </div>
         </div>
         <div class="modal-foot world-canvas-foot">
@@ -7535,7 +7535,7 @@
           <p id="world-canvas-save-status" class="side-note" role="status" aria-live="polite"></p>
           <p id="world-canvas-readout" class="world-canvas-readout" aria-live="off"></p>
           <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-check" aria-expanded="false" aria-controls="world-canvas-checks" title="Find rivers that run uphill and other unlikely geography">Geography</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-open" title="Resume a saved drawing or draft, or open a drawing file">Drawings &amp; drafts</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-open" title="Resume a saved drawing or draft, or open a drawing file" data-i18n="Drawings &amp; drafts" data-i18n-attrs="title">Drawings &amp; drafts</button>
           <input type="file" id="world-canvas-file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Choose a saved drawing">
           <select id="world-canvas-save-format" aria-label="Save drawing format">
             <option value="png">Heightmap PNG</option><option value="geojson">Outlines GeoJSON</option>
@@ -7621,7 +7621,7 @@
             <label class="travel-field" hidden><span>Language family</span><select id="name-meaning-language"><option value="">World language</option></select></label>
             <label class="travel-field"><span>Starts with (optional)</span><input id="name-meaning-starts" maxlength="12" autocomplete="off" placeholder="e.g. Va"></label>
             <label class="travel-field"><span>Name length</span>
-              <select id="name-meaning-style"><option value="balanced">Balanced</option><option value="short">Shorter names</option></select></label>
+              <select id="name-meaning-style"><option value="balanced" data-i18n="Balanced">Balanced</option><option value="short">Shorter names</option></select></label>
             <button type="button" id="name-meaning-generate" class="btn btn-ghost btn-sm">Suggest names</button>
           </div>
           <form id="name-meaning-form" class="name-meaning-ask">
@@ -7660,11 +7660,11 @@
           <textarea id="report-observed" rows="2"
                     placeholder="Desert right up to the ridgeline, on both sides"></textarea>
 
-          <label for="report-steps">How did you get there? <span class="side-note">optional</span></label>
+          <label for="report-steps">How did you get there? <span class="side-note" data-i18n="optional">optional</span></label>
           <textarea id="report-steps" rows="2"
                     placeholder="1. Opened the world&#10;2. Switched to 07 precipitation"></textarea>
 
-          <label for="report-checklist">Checklist <span class="side-note">optional</span></label>
+          <label for="report-checklist">Checklist <span class="side-note" data-i18n="optional">optional</span></label>
           <select id="report-checklist"></select>
           <p id="report-checklist-note" class="side-note"></p>
           <div id="report-checklist-items" class="report-checklist"></div>
@@ -7793,7 +7793,7 @@
                  against your brief; nothing is saved. Click a candidate to choose it, or
                  compare two to six side by side. Brief constraints decide eligibility;
                  favourites and rejection reasons gently guide later searches.
-                 <strong>Find 24 variations</strong> keeps the chosen world's seed and
+                 <strong data-i18n="Find 24 variations">Find 24 variations</strong> keeps the chosen world's seed and
                  plate layout, tries small changes to its coasts and relief, and
                  shows the closest candidates. Each variation keeps its own settings
                  through comparison, preview, reload and build.
@@ -7801,7 +7801,7 @@
                  choosing a card does not change what it finds, and
                  <strong>Recent searches</strong> keeps the last ten sets.
                  Build combines its large preview, seed and statistics
-                 with the output choices and estimates. Open <strong>Build</strong>
+                 with the output choices and estimates. Open <strong data-i18n="Build">Build</strong>
                  to enter a seed without searching: <strong>Preview this seed</strong> evaluates that one
                  seed, and building it makes the saved world.</p>
               <p>Use <strong>Advanced settings</strong> for exact planet, climate, tectonic,
@@ -8008,12 +8008,12 @@
     <div id="review-sources" role="group" aria-label="Review sources">
       <button type="button" id="review-source-atlas" data-review-source="atlas" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg><span>Atlas sheets<small id="review-source-atlas-count">Not read</small></span></button><button type="button" id="review-source-naming" data-review-source="naming" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-lore"/></svg><span>Names<small id="review-source-naming-count">Not read</small></span></button><button type="button" id="review-source-continuity" data-review-source="continuity" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-chronicle"/></svg><span>Continuity<small id="review-source-continuity-count">Not read</small></span></button><button type="button" id="review-source-questions" data-review-source="questions" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Author questions<small id="review-source-questions-count">Not read</small></span></button>
     </div>
-    <div class="review-toolbar"><button type="button" id="review-all" class="btn btn-ghost btn-sm" aria-pressed="true">All</button>
+    <div class="review-toolbar"><button type="button" id="review-all" class="btn btn-ghost btn-sm" aria-pressed="true" data-i18n="All">All</button>
       <p id="review-status" role="status"></p><button type="button" id="review-reload" class="btn btn-ghost btn-sm">Refresh reports</button></div>
     <input type="search" id="review-search" aria-label="Find a review item" placeholder="Find a name, sheet, question, or passage…">
     <p id="review-notice" role="alert"></p>
     <div class="review-scroll"><div id="review-results"></div><div id="review-coverage" aria-label="Report coverage"></div></div>
-    <div id="review-pagination" hidden><button type="button" id="review-previous" class="btn btn-ghost btn-sm">Previous</button><span id="review-page"></span><button type="button" id="review-next" class="btn btn-ghost btn-sm">Next</button></div>
+    <div id="review-pagination" hidden><button type="button" id="review-previous" class="btn btn-ghost btn-sm" data-i18n="Previous">Previous</button><span id="review-page"></span><button type="button" id="review-next" class="btn btn-ghost btn-sm" data-i18n="Next">Next</button></div>
   </dialog>
 
   <dialog id="place-finder" aria-labelledby="finder-title">
@@ -8034,7 +8034,7 @@
         <div id="finder-ranges"></div>
         <label>Saved port status<select id="finder-port" data-criterion="port"><option value="">Either</option><option value="yes">Port</option><option value="no">Not a port</option></select></label>
         <p class="finder-evidence-note">Population, port status and distance to sea come from saved settlement summaries. Missing evidence stays unknown.</p>
-        <div class="finder-filter-actions"><button id="finder-search" type="submit" class="btn btn-primary btn-sm">Find places</button><button id="finder-clear" type="button" class="btn btn-ghost btn-sm">Clear</button></div>
+        <div class="finder-filter-actions"><button id="finder-search" type="submit" class="btn btn-primary btn-sm">Find places</button><button id="finder-clear" type="button" class="btn btn-ghost btn-sm" data-i18n="Clear">Clear</button></div>
       </form>
       <section class="finder-notebook" aria-label="Places and shortlists">
         <div class="finder-tabs"><button type="button" id="finder-results-tab" aria-pressed="true">Matches</button><button type="button" id="finder-shortlist-tab" aria-pressed="false">Shortlist · 0</button></div>
@@ -8042,12 +8042,12 @@
           <label>Saved shortlists<select id="finder-saved"><option value="">Unsaved selection</option></select></label>
           <div class="finder-list-name"><label>Name this shortlist<input id="finder-name" maxlength="80" placeholder="Towns for the opening chapter"/></label><button id="finder-save-new" type="button" class="btn btn-primary btn-sm">Save new list</button></div>
           <div class="finder-list-actions"><button id="finder-update" type="button" class="btn btn-ghost btn-sm">Update list</button><button id="finder-restore-criteria" type="button" class="btn btn-ghost btn-sm">Restore filters</button><button id="finder-delete" type="button" class="btn btn-ghost btn-sm">Delete list</button><button id="finder-reload-lists" type="button" class="btn btn-ghost btn-sm">Reload saved lists</button></div>
-          <div id="finder-confirm-delete" hidden>Delete this saved list? <button type="button" id="finder-confirm-delete-button" class="btn btn-ghost btn-sm">Delete</button><button type="button" id="finder-cancel-delete" class="btn btn-ghost btn-sm">Cancel</button></div>
+          <div id="finder-confirm-delete" hidden>Delete this saved list? <button type="button" id="finder-confirm-delete-button" class="btn btn-ghost btn-sm" data-i18n="Delete">Delete</button><button type="button" id="finder-cancel-delete" class="btn btn-ghost btn-sm" data-i18n="Cancel">Cancel</button></div>
           <p id="finder-save-status" role="status"></p><div class="finder-list-actions"><p id="finder-selection-count"></p><button id="finder-clear-selection" type="button" class="btn btn-ghost btn-sm">Clear selection</button></div>
         </div>
         <p id="finder-count" tabindex="-1" aria-live="polite"></p>
         <div id="finder-results"></div>
-        <nav id="finder-pagination" aria-label="Place result pages" hidden><button type="button" id="finder-previous" class="btn btn-ghost btn-sm">Previous</button><span id="finder-page"></span><button type="button" id="finder-next" class="btn btn-ghost btn-sm">Next</button></nav>
+        <nav id="finder-pagination" aria-label="Place result pages" hidden><button type="button" id="finder-previous" class="btn btn-ghost btn-sm" data-i18n="Previous">Previous</button><span id="finder-page"></span><button type="button" id="finder-next" class="btn btn-ghost btn-sm" data-i18n="Next">Next</button></nav>
       </section>
     </div>
   </dialog>
@@ -8063,8 +8063,8 @@
       <label for="saved-map-name">Name this view</label>
       <div class="saved-map-form-row">
         <input id="saved-map-name" maxlength="80" placeholder="The northern kingdoms" required autocomplete="off"/>
-        <button id="saved-map-save" class="btn btn-primary btn-sm" type="submit">Save this view</button>
-        <button id="saved-map-cancel" class="btn btn-ghost btn-sm" type="button" hidden>Cancel</button>
+        <button id="saved-map-save" class="btn btn-primary btn-sm" type="submit" data-i18n="Save this view">Save this view</button>
+        <button id="saved-map-cancel" class="btn btn-ghost btn-sm" type="button" hidden data-i18n="Cancel">Cancel</button>
       </div>
     </form>
     <div class="saved-map-status-row"><p id="saved-map-status" role="status"></p>
@@ -8090,7 +8090,7 @@
         <label for="oblique-height">Relief height <output id="oblique-height-value" for="oblique-height">1×</output><input id="oblique-height" type="range" min="0" max="4" step="0.25" value="1" aria-describedby="oblique-height-note"></label>
         <p class="oblique-note" id="oblique-height-note">1× uses the automatic height for this sheet. Lower it for gentle relief, or raise it for dramatic peaks.</p>
         <label for="oblique-shade">Side shading <output id="oblique-shade-value" for="oblique-shade">38%</output><input id="oblique-shade" type="range" min="0" max="100" step="1" value="38"></label>
-        <div class="btn-row"><button type="button" id="oblique-update" class="btn btn-primary btn-sm">Update preview</button><button type="button" id="oblique-reset" class="btn btn-ghost btn-sm">Reset</button></div>
+        <div class="btn-row"><button type="button" id="oblique-update" class="btn btn-primary btn-sm">Update preview</button><button type="button" id="oblique-reset" class="btn btn-ghost btn-sm" data-i18n="Reset">Reset</button></div>
         <p class="oblique-note">Uses this saved bundle's colours and layers. Change the artwork in Render Studio and draw a new bundle to use a different look.</p>
       </aside>
     </div>

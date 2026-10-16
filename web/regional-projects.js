@@ -996,7 +996,7 @@ function renderProjectLibrary(project) {
     seen.add(parent.id); ancestors.unshift(parent);
     parent = projects.find(row => row.id === parent.parent_project_id);
   }
-  document.getElementById('region-project-breadcrumbs').innerHTML = '<button type="button" class="btn btn-ghost btn-sm" data-child-map-world>World</button>'
+  document.getElementById('region-project-breadcrumbs').innerHTML = '<button type="button" class="btn btn-ghost btn-sm" data-child-map-world data-i18n="World">World</button>'
     + ancestors.map(row => link(row)).join('') + (project ? link(project, true) : '<span>Child maps</span>');
 }
 

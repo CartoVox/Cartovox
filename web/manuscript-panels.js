@@ -604,7 +604,7 @@
       const coverage = report.coverage;
       if (coverage) {
         const missing = (coverage.checks || []).filter(row => ['unavailable', 'failed'].includes(row.status));
-        parts.push(`<p class="manuscript-checks-status" role="status"><strong>${coverage.complete ? 'Checks completed' : 'Checks are incomplete'}</strong>${missing.length ? ` · ${plural(missing.length, 'check')} could not run. <button type="button" class="ms-check-action" data-check-retry>Retry checks</button>` : ''}</p>`);
+        parts.push(`<p class="manuscript-checks-status" role="status"><strong>${coverage.complete ? 'Checks completed' : 'Checks are incomplete'}</strong>${missing.length ? ` · ${plural(missing.length, 'check')} could not run. <button type="button" class="ms-check-action" data-check-retry data-i18n="Retry checks">Retry checks</button>` : ''}</p>`);
         const status = { checked: 'Checked', not_applicable: 'Nothing eligible', unavailable: 'Not checked', failed: 'Failed' };
         parts.push(`<details class="manuscript-checks-kept"${missing.length ? ' open' : ''}><summary>Check coverage</summary>${(coverage.checks || []).map(row => `<p class="manuscript-checks-item"><strong>${escapeHtml(row.label)}</strong> · ${escapeHtml(status[row.status] || row.status)}${row.checked ? ` · ${Number(row.checked).toLocaleString()} examined` : ''}${row.reason ? `<br>${escapeHtml(row.reason)}` : ''}</p>`).join('')}</details>`);
       }

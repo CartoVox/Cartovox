@@ -93,8 +93,8 @@
       return `<div class="family-rule is-${state}" role="group"
                    aria-label="${escape(row.label)}" data-family-row="${escape(row.id)}">
           <span class="family-rule-name">${escape(row.label)}${row.custom
-            ? '<span class="family-rule-note">your tongue</span>' : row.optional
-              ? '<span class="family-rule-note">choose Allowed to use</span>' : ''}</span>
+            ? '<span class="family-rule-note" data-i18n="your tongue">your tongue</span>' : row.optional
+              ? '<span class="family-rule-note" data-i18n="choose Allowed to use">choose Allowed to use</span>' : ''}</span>
           <span class="family-rule-states">${STATES.map(each => `
             <button type="button" class="family-rule-state is-${each}"
                     data-family-rule="${escape(row.id)}" data-rule="${each}"

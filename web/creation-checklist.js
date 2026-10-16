@@ -245,7 +245,7 @@
                 ? escapeHtml(checklist.error)
                 : ''}</span>
               ${failed
-                ? '<button type="button" id="btn-retry-checklist" class="btn btn-ghost btn-sm">Try again</button>'
+                ? '<button type="button" id="btn-retry-checklist" class="btn btn-ghost btn-sm" data-i18n="Try again">Try again</button>'
                 : ''}
             </li>`;
           wireChecklistStep(list);
@@ -611,7 +611,7 @@
         if (checklist.error) {
           host.innerHTML = `<p role="alert">Run details could not be refreshed.
             ${escapeHtml(checklist.error)}</p><button type="button"
-            id="btn-retry-build-review" class="text-btn">Try again</button>`;
+            id="btn-retry-build-review" class="text-btn" data-i18n="Try again">Try again</button>`;
           host.querySelector?.('#btn-retry-build-review')?.addEventListener(
             'click', loadCreationChecklist);
           return;

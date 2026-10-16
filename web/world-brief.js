@@ -509,7 +509,7 @@
         return `<div class="thesis-place-fields">
           <label>Latitude (°)<input type="number" data-place-field="lat" value="${escapeHtml(String(region.lat))}" min="-90" max="90" step="1" ${circle ? '' : 'disabled'}></label>
           <label>Longitude (°)<input type="number" data-place-field="lon" value="${escapeHtml(String(region.lon))}" min="-180" max="180" step="1" ${circle ? '' : 'disabled'}></label>
-          ${circle ? `<label>Radius (km)<input type="number" data-place-field="radius_km" value="${escapeHtml(String(region.radius_km))}" min="10" max="2500" step="10"></label>` : '<span>Saved shaped area</span>'}
+          ${circle ? `<label>Radius (km)<input type="number" data-place-field="radius_km" value="${escapeHtml(String(region.radius_km))}" min="10" max="2500" step="10"></label>` : '<span data-i18n="Saved shaped area">Saved shaped area</span>'}
         </div>${applied ? `<label class="side-note">Area description<textarea class="thesis-place-description" data-place-field="text" maxlength="4000">${escapeHtml(region.text || '')}</textarea></label>` : ''}`;
       }
 
@@ -527,11 +527,11 @@
           const radius = Math.max(4, Math.min(90, Number(region.radius_km || 500) / planetRadius * 720 / (Math.PI * 2)));
           return `<g><circle cx="${x}" cy="${y}" r="${radius}" fill="${applied ? '#67915e40' : '#d9a44830'}" stroke="${applied ? '#476f42' : '#a37b2b'}" ${applied ? '' : 'stroke-dasharray="4 3"'}/><text x="${x + 5}" y="${y - 5}" font-size="18" fill="currentColor">${index + 1}</text></g>`;
         }).join('');
-        host.innerHTML = `<section class="thesis-places"><strong>Place your key features</strong>
+        host.innerHTML = `<section class="thesis-places"><strong data-i18n="Place your key features">Place your key features</strong>
           <p class="side-note">Directions are approximate positions on the whole world map, not a named continent.
             Review each area, move it, then Apply. Areas affect land; an area over ocean may do nothing.
             The system fills the surrounding terrain. Forests still need a suitable climate.</p>
-          ${rows.length ? `<svg class="thesis-place-map" data-place-map viewBox="0 0 720 360" role="img" aria-label="Proposed and applied feature positions on the world coordinate map">
+          ${rows.length ? `<svg class="thesis-place-map" data-place-map viewBox="0 0 720 360" role="img" aria-label="Proposed and applied feature positions on the world coordinate map" data-i18n-attrs="aria-label">
             <path d="M0 180H720 M360 0V360 M180 0V360 M540 0V360 M0 90H720 M0 270H720" fill="none" stroke="currentColor" opacity=".15"/>
             <text x="6" y="20" font-size="16" fill="currentColor">90°N</text><text x="6" y="350" font-size="16" fill="currentColor">90°S · 180°W</text><text x="628" y="350" font-size="16" fill="currentColor">180°E</text>${markers}</svg>
             <p class="side-note" role="status">${placePicking ? 'Click the map to move the selected area, or enter coordinates below.' : 'Numbered outlines show approximate area positions; dashed areas are waiting for Apply.'}</p>` : ''}
@@ -539,10 +539,10 @@
             <strong>${index + 1}. ${escapeHtml(region.name || region.text || 'Area')}</strong>
             <p class="side-note">${escapeHtml(applied ? 'Applied to generation. You can edit or remove this area.' : `From “${evidence}”. ${reading || ''}`)}</p>
             ${placeFields(region, applied)}
-            <div class="thesis-place-actions">${region.shape === 'circle' ? `<button type="button" class="text-btn" data-place-pick="${escapeHtml(region.id)}">Pick on map</button>` : '<span class="side-note">Edit this outline in the world’s area tools.</span>'}
+            <div class="thesis-place-actions">${region.shape === 'circle' ? `<button type="button" class="text-btn" data-place-pick="${escapeHtml(region.id)}" data-i18n="Pick on map">Pick on map</button>` : '<span class="side-note" data-i18n="Edit this outline in the world’s area tools.">Edit this outline in the world’s area tools.</span>'}
               ${applied ? `<button type="button" class="text-btn" data-place-remove="${escapeHtml(region.id)}"
                 aria-label="Remove ${escapeHtml(region.name || region.text || 'area')}" data-i18n="Remove">Remove</button>` : `<button type="button" class="btn btn-sm" data-place-apply="${escapeHtml(region.id)}" ${(state.activeBrief?.region_briefs || []).length >= 8 ? 'disabled' : ''}>Apply area</button>`}</div></div>`).join('')}
-          ${leftovers.length ? `<details><summary>Details left for you to place</summary><ul>${leftovers.map(row => `<li>${escapeHtml(row.text)} — ${escapeHtml(row.reason)}</li>`).join('')}</ul></details>` : ''}
+          ${leftovers.length ? `<details><summary data-i18n="Details left for you to place">Details left for you to place</summary><ul>${leftovers.map(row => `<li>${escapeHtml(row.text)} — ${escapeHtml(row.reason)}</li>`).join('')}</ul></details>` : ''}
           <p class="side-note">Up to eight areas. Saved recipes keep their exact positions and descriptions.
             Non-circular saved outlines retain their shape; this overview shows their centres.</p></section>`;
       }

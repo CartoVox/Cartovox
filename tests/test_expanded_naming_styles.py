@@ -259,7 +259,7 @@ console.log(JSON.stringify({automatic:R.summary(rows,[],[]),empty:R.summary(rows
     assert not result["conflict"]["ok"] and result["conflict"]["pool"] == []
     assert result["all"]["pool"] == [row["id"] for row in rows]
     assert [row["id"] for row in result["read"]["families"] if row.get("optional")] == list(STYLES)
-    assert result["html"].count("choose Allowed to use") == 5
+    assert result["html"].count(">choose Allowed to use<") == 5
 
 
 def test_saved_lexicon_controller_preserves_optional_catalogue_flags():
@@ -274,7 +274,7 @@ console.log(JSON.stringify({before,after:slot.innerHTML,chosen:controller.state(
 """.replace("ROWS", json.dumps(names.family_catalog()))
     result = json.loads(subprocess.check_output(["node", "-e", script], cwd=ROOT, text=True))
     assert "Classic families (automatic)." in result["before"]
-    assert result["before"].count("choose Allowed to use") == 5
+    assert result["before"].count(">choose Allowed to use<") == 5
     assert "Names only in Thai-inspired." in result["after"]
     assert result["chosen"] == ["thai"]
 

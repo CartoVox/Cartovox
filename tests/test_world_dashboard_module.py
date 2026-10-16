@@ -338,7 +338,7 @@ def test_rift_review_is_separate_from_measured_saved_promises(measured):
     """.replace('MEASURED', json.dumps(measured)))
     assert '1 left for you to judge: Rift valleys and flooded grabens &lt;author&gt;.' in result['html']
     assert ('1 of 1 of its measured promises held' in result['html']) is measured
-    assert '<li class="review"><strong>Chosen card:</strong>' in result['html']
+    assert '<li class="review"><strong data-i18n="Chosen card:">Chosen card:</strong>' in result['html']
     assert 'The Old Empire calls this the Rift.' in result['html']
 
 

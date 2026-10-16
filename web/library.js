@@ -566,7 +566,7 @@
         <div class="empty-state" role="alert">
           <p>Your worlds could not be listed just now${error?.message ? `: ${escapeHtml(error.message)}` : ''}.
              Nothing has been deleted; they are still in the library folder.</p>
-          <button type="button" class="btn btn-ghost btn-sm" data-library-retry>Try again</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-library-retry data-i18n="Try again">Try again</button>
         </div>
       `;
       elements.archiveGrid.querySelector('[data-library-retry]')

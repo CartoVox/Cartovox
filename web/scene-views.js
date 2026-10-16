@@ -20,7 +20,7 @@ window.AtlasSceneViews = {create({json, sceneId, isometric, track, show}) {
     <div id="scene-viewpoint-list" class="hotspot-list"></div>
     <form id="scene-viewpoint-form" class="scene-create">
       <label>Viewpoint name<input id="scene-viewpoint-name" maxlength="80" required placeholder="The tavern from the south-west"></label>
-      <button type="submit" id="scene-viewpoint-save" class="btn btn-ghost">Save this view</button>
+      <button type="submit" id="scene-viewpoint-save" class="btn btn-ghost" data-i18n="Save this view">Save this view</button>
     </form>
     <p id="scene-viewpoint-status" role="status"></p>`;
   const message = text => { node('scene-viewpoint-status').textContent = text; };

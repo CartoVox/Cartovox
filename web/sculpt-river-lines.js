@@ -38,6 +38,10 @@
     pit: 'a closed hollow holds the water',
   });
 
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
   function isLine(operation) {
     return Boolean(operation && operation.domain === 'hydrology'
       && operation.feature_type === 'river' && operation.action === 'draw');
@@ -52,7 +56,7 @@
   /** What a line is called before the author names it. */
   function label(name, index) {
     const text = String(name || '').trim();
-    return text || `River line ${index}`;
+    return text || t('River line {number}', {number: index});
   }
 
   /** A row of the build's hydrology report as one word: `river`, `partial`,
@@ -73,8 +77,8 @@
       flow in m³/s for the reader's units. */
   function outcomeText(row, discharge = value => `${Math.round(value)} m³/s`) {
     const kind = outcome(row);
-    if (!kind) return 'Waiting for the next rebuild.';
-    if (kind === 'sea') return 'No land under it, so no river can run there.';
+    if (!kind) return t('Waiting for the next rebuild.');
+    if (kind === 'sea') return t('No land under it, so no river can run there.');
     const mouth = row.mouth || null;
     const flow = mouth && Number.isFinite(Number(mouth.discharge_mean_m3s))
       ? discharge(Number(mouth.discharge_mean_m3s)) : '';
@@ -152,7 +156,7 @@
   function basinText(check) {
     if (!check || check.crosses_divide || !check.basins?.length) return '';
     const basin = check.basins[0];
-    return basin.name ? `Stays in ${basin.label}.` : 'Stays in one river system.';
+    return basin.name ? t('Stays in {basin}.', {basin: basin.label}) : t('Stays in one river system.');
   }
 
   return {

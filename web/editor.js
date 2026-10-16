@@ -5499,7 +5499,7 @@ class MapEditor {
     const point = window.AtlasMapGeometry.latLonToPoint(
       { left: 0, top: 0, width: plate.width, height: plate.height },
       latitude, longitude);
-    return `<g class="feature-selection-marker" aria-label="Selected feature">`
+    return `<g class="feature-selection-marker" aria-label="Selected feature" data-i18n-attrs="aria-label">`
       + `<circle cx="${point.x.toFixed(2)}" cy="${point.y.toFixed(2)}" r="12"></circle>`
       + `<path d="M ${(point.x - 18).toFixed(2)} ${point.y.toFixed(2)} H ${(point.x + 18).toFixed(2)} `
       + `M ${point.x.toFixed(2)} ${(point.y - 18).toFixed(2)} V ${(point.y + 18).toFixed(2)}"></path>`

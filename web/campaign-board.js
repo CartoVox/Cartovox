@@ -29,7 +29,10 @@
   const LINK_KINDS = [['place', 'Place'], ['pin', 'Story pin'], ['realm', 'Realm'], ['force', 'Regiment or fleet'],
     ['journey', 'Journey'], ['event', 'Chronicle event'], ['scene', 'Manuscript scene']];
   const MAX_LANES = 12, MAX_CARDS = 400, MAX_LINKS = 24;
-  const kindLabel = (rows, key) => (rows.find(row => row[0] === key) || [key, key])[1];
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  const kindLabel = (rows, key) => t((rows.find(row => row[0] === key) || [key, key])[1]);
   const clone = value => JSON.parse(JSON.stringify(value));
 
   /* The board as it is saved: the dates the server adds on reading left out. */
@@ -143,14 +146,13 @@
             const merged = rebase(base, mine, error.conflict.board);
             if (!merged) {
               await campaign.load({force: true}).catch(() => {});
-              status('Not saved: this card was changed in another window since this one read the board. '
-                + 'The board now shows the saved version; make your change again.', true);
+              status(t('Not saved: this card was changed in another window since this one read the board. The board now shows the saved version; make your change again.'), true);
               return false;
             }
             attempt = {board: merged, revision: error.conflict.revision};
           }
         }
-        status('Not saved: the board kept changing in another window while this was saving. Try again.', true);
+        status(t('Not saved: the board kept changing in another window while this was saving. Try again.'), true);
         return false;
       };
       queue = queue.then(run, run);
@@ -186,14 +188,15 @@
     function cardMarkup(card, author) {
       const links = card.links?.length || 0;
       const released = (card.links || []).filter(link => link.released).length;
-      const facts = [kindLabel(CARD_KINDS, card.kind), card.date_label || (card.day == null ? '' : `Day ${card.day + 1}`)].filter(Boolean);
+      const facts = [kindLabel(CARD_KINDS, card.kind), card.date_label || (card.day == null ? '' : t('Day {day}', {day: card.day + 1}))].filter(Boolean);
       return `<li class="campaign-board-card is-${escapeHtml(card.kind)}${card.player_visible ? ' is-shown' : ' is-secret'}${editing === card.id ? ' is-editing' : ''}"
           data-card="${escapeHtml(card.id)}" data-ui-action="board-card" tabindex="0"${author ? ' draggable="true"' : ''}
-          aria-label="${escapeHtml(card.title)}, ${escapeHtml(facts.join(', '))}${author ? `, ${card.player_visible ? 'shown to players' : 'GM only'}` : ''}">
+          aria-label="${escapeHtml(card.title)}, ${escapeHtml(facts.join(', '))}${author ? `, ${card.player_visible ? t('shown to players') : t('GM only')}` : ''}">
         <span class="campaign-board-card-kind">${escapeHtml(facts.join(' · '))}</span>
         <strong>${escapeHtml(card.title)}</strong>
-        ${author ? `<span class="campaign-board-card-meta">${card.player_visible ? 'Shown to players' : 'GM only'}${links ? ` · ${links} link${links === 1 ? '' : 's'}` : ''}</span>
-          ${released ? `<span class="campaign-board-card-meta is-released">${released === 1 ? 'A linked place was' : `${released} linked places were`} not found when the world was rebuilt</span>` : ''}` : ''}
+        ${author ? `<span class="campaign-board-card-meta">${card.player_visible ? t('Shown to players') : t('GM only')}${links ? ` · ${links === 1 ? t('1 link') : t('{count} links', {count: links})}` : ''}</span>
+          ${released ? `<span class="campaign-board-card-meta is-released">${released === 1 ? t('A linked place was not found when the world was rebuilt')
+            : t('{count} linked places were not found when the world was rebuilt', {count: released})}</span>` : ''}` : ''}
       </li>`;
     }
 
@@ -201,18 +204,18 @@
       return `<section class="campaign-board-lane" data-lane="${escapeHtml(lane.id)}" role="listitem" aria-label="${escapeHtml(lane.title)}">
         <header class="campaign-board-lane-head">
           ${author
-            ? `<input class="campaign-board-lane-title" maxlength="60" value="${escapeHtml(lane.title)}" data-lane-title="${escapeHtml(lane.id)}" aria-label="Lane name">`
+            ? `<input class="campaign-board-lane-title" maxlength="60" value="${escapeHtml(lane.title)}" data-lane-title="${escapeHtml(lane.id)}" aria-label="Lane name" data-i18n-attrs="aria-label">`
             : `<h3>${escapeHtml(lane.title)}</h3>`}
-          <span class="campaign-board-count" aria-label="${cards.length} card${cards.length === 1 ? '' : 's'}">${cards.length}</span>
+          <span class="campaign-board-count" aria-label="${cards.length === 1 ? t('1 card') : t('{count} cards', {count: cards.length})}">${cards.length}</span>
         </header>
         <ol class="campaign-board-cards" data-lane-cards="${escapeHtml(lane.id)}">${cards.map(card => cardMarkup(card, author)).join('')}</ol>
         ${author ? `<div class="campaign-board-lane-foot">
-          <button type="button" class="btn btn-ghost btn-sm" data-card-add="${escapeHtml(lane.id)}" data-ui-action="board-add-card">Add a card</button>
-          <details class="campaign-board-lane-menu"><summary class="btn btn-ghost btn-sm">Lane</summary>
+          <button type="button" class="btn btn-ghost btn-sm" data-card-add="${escapeHtml(lane.id)}" data-ui-action="board-add-card" data-i18n="Add a card">Add a card</button>
+          <details class="campaign-board-lane-menu"><summary class="btn btn-ghost btn-sm" data-i18n="Lane">Lane</summary>
             <div class="campaign-board-lane-options">
-              <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-lane-left" data-lane-move="-1" data-lane-id="${escapeHtml(lane.id)}"${index === 0 ? ' disabled' : ''}>Move lane left</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-lane-right" data-lane-move="1" data-lane-id="${escapeHtml(lane.id)}"${index === count - 1 ? ' disabled' : ''}>Move lane right</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-lane-remove" data-lane-remove="${escapeHtml(lane.id)}"${count === 1 ? ' disabled' : ''}>Remove lane</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-lane-left" data-lane-move="-1" data-lane-id="${escapeHtml(lane.id)}"${index === 0 ? ' disabled' : ''} data-i18n="Move lane left">Move lane left</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-lane-right" data-lane-move="1" data-lane-id="${escapeHtml(lane.id)}"${index === count - 1 ? ' disabled' : ''} data-i18n="Move lane right">Move lane right</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-lane-remove" data-lane-remove="${escapeHtml(lane.id)}"${count === 1 ? ' disabled' : ''} data-i18n="Remove lane">Remove lane</button>
             </div></details>
         </div>` : ''}
       </section>`;
@@ -225,21 +228,21 @@
       if (link.released) {
         return `<li class="campaign-board-link is-released">
         <span class="campaign-board-link-released">${escapeHtml(kindLabel(LINK_KINDS, link.kind))}: ${escapeHtml(link.label)}
-          <small>Not found when the world was rebuilt; the link is kept so you know what it was.</small></span>
-        <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-link-remove" data-link-remove="${index}" aria-label="Remove the link to ${escapeHtml(link.label)}">Remove</button>
+          <small data-i18n="Not found when the world was rebuilt; the link is kept so you know what it was.">Not found when the world was rebuilt; the link is kept so you know what it was.</small></span>
+        <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-link-remove" data-link-remove="${index}" aria-label="${escapeHtml(t('Remove the link to {name}', {name: link.label}))}" data-i18n="Remove">Remove</button>
       </li>`;
       }
       return `<li class="campaign-board-link">
         <button type="button" class="btn btn-ghost btn-sm campaign-board-link-open" data-ui-action="board-link-open" data-link-open="${index}"
-                title="Open ${escapeHtml(link.label)}">${escapeHtml(kindLabel(LINK_KINDS, link.kind))}: ${escapeHtml(link.label)}</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-link-remove" data-link-remove="${index}" aria-label="Remove the link to ${escapeHtml(link.label)}">Remove</button>
+                title="${escapeHtml(t('Open {name}', {name: link.label}))}">${escapeHtml(kindLabel(LINK_KINDS, link.kind))}: ${escapeHtml(link.label)}</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-link-remove" data-link-remove="${index}" aria-label="${escapeHtml(t('Remove the link to {name}', {name: link.label}))}" data-i18n="Remove">Remove</button>
       </li>`;
     }
 
     function editorMarkup(card, current, author) {
       if (!author) {
         return `<div class="campaign-board-editor-head"><strong>${escapeHtml(card.title)}</strong>
-            <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-card-done" data-card-done>Done</button></div>
+            <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-card-done" data-card-done data-i18n="Done">Done</button></div>
           <p class="side-note" data-keep-note>${escapeHtml([kindLabel(CARD_KINDS, card.kind), card.date_label || ''].filter(Boolean).join(' · '))}</p>
           <p class="campaign-board-body-text">${escapeHtml(card.body || '')}</p>`;
       }
@@ -248,42 +251,42 @@
       const laneIndex = board.lanes.findIndex(lane => lane.id === card.lane);
       const position = (lanes.get(card.lane) || []).findIndex(row => row.id === card.id);
       const inLane = (lanes.get(card.lane) || []).length;
-      return `<div class="campaign-board-editor-head"><strong>Card</strong>
-          <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-card-done" data-card-done>Done</button></div>
-        <label class="travel-field"><span>Title</span>
+      return `<div class="campaign-board-editor-head"><strong data-i18n="Card">Card</strong>
+          <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-card-done" data-card-done data-i18n="Done">Done</button></div>
+        <label class="travel-field"><span data-i18n="Title">Title</span>
           <input maxlength="160" value="${escapeHtml(card.title)}" data-card-field="title"></label>
         <div class="campaign-board-editor-row">
-          <label class="travel-field"><span>Kind</span><select data-card-field="kind">${CARD_KINDS.map(([value, label]) =>
-            `<option value="${value}"${value === card.kind ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
-          <label class="travel-field"><span>Lane</span><select data-card-field="lane">${board.lanes.map(lane =>
+          <label class="travel-field"><span data-i18n="Kind">Kind</span><select data-card-field="kind">${CARD_KINDS.map(([value, label]) =>
+            `<option value="${value}"${value === card.kind ? ' selected' : ''}>${escapeHtml(t(label))}</option>`).join('')}</select></label>
+          <label class="travel-field"><span data-i18n="Lane">Lane</span><select data-card-field="lane">${board.lanes.map(lane =>
             `<option value="${escapeHtml(lane.id)}"${lane.id === card.lane ? ' selected' : ''}>${escapeHtml(lane.title)}</option>`).join('')}</select></label>
         </div>
         <div class="campaign-board-editor-row">
-          <label class="travel-field"><span>Campaign day</span>
-            <input type="number" min="1" max="1000001" step="1" value="${card.day == null ? '' : card.day + 1}" data-card-field="day" placeholder="No date"></label>
-          <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-card-today" data-card-today>Today</button>
+          <label class="travel-field"><span data-i18n="Campaign day">Campaign day</span>
+            <input type="number" min="1" max="1000001" step="1" value="${card.day == null ? '' : card.day + 1}" data-card-field="day" placeholder="No date" data-i18n-attrs="placeholder"></label>
+          <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-card-today" data-card-today data-i18n="Today">Today</button>
         </div>
-        <p class="side-note" data-keep-note data-card-date>${escapeHtml(card.date_label || 'No date yet.')}</p>
-        <label class="campaign-table-line"><input type="checkbox" data-card-field="player_visible"${card.player_visible ? ' checked' : ''}> Players see this card</label>
-        <label class="travel-field"><span>Notes</span>
-          <textarea rows="7" maxlength="8000" data-card-field="body" placeholder="Plain text or Markdown. Players read it only if they see the card.">${escapeHtml(card.body || '')}</textarea></label>
-        <section class="campaign-board-links" aria-label="Linked things">
-          <span class="eyebrow">Linked</span>
-          ${card.links?.length ? `<ul>${card.links.map(linkMarkup).join('')}</ul>` : '<p class="side-note" data-keep-note>Nothing linked yet.</p>'}
+        <p class="side-note" data-keep-note data-card-date>${escapeHtml(card.date_label || t('No date yet.'))}</p>
+        <label class="campaign-table-line"><input type="checkbox" data-card-field="player_visible"${card.player_visible ? ' checked' : ''}> <span data-i18n="Players see this card">Players see this card</span></label>
+        <label class="travel-field"><span data-i18n="Notes">Notes</span>
+          <textarea rows="7" maxlength="8000" data-card-field="body" placeholder="Plain text or Markdown. Players read it only if they see the card." data-i18n-attrs="placeholder">${escapeHtml(card.body || '')}</textarea></label>
+        <section class="campaign-board-links" aria-label="Linked things" data-i18n-attrs="aria-label">
+          <span class="eyebrow" data-i18n="Linked">Linked</span>
+          ${card.links?.length ? `<ul>${card.links.map(linkMarkup).join('')}</ul>` : '<p class="side-note" data-keep-note data-i18n="Nothing linked yet.">Nothing linked yet.</p>'}
           <div class="campaign-board-editor-row">
-            <select data-link-kind aria-label="Kind of thing to link">${LINK_KINDS.map(([value, label]) =>
-              `<option value="${value}">${label}</option>`).join('')}</select>
-            <input type="search" data-link-search placeholder="Find by name" aria-label="Find a thing to link"${(card.links?.length || 0) >= MAX_LINKS ? ' disabled' : ''}>
+            <select data-link-kind aria-label="Kind of thing to link" data-i18n-attrs="aria-label">${LINK_KINDS.map(([value, label]) =>
+              `<option value="${value}">${escapeHtml(t(label))}</option>`).join('')}</select>
+            <input type="search" data-link-search placeholder="Find by name" aria-label="Find a thing to link"${(card.links?.length || 0) < MAX_LINKS ? '' : ' disabled'} data-i18n-attrs="placeholder aria-label">
           </div>
           <ul class="campaign-board-link-results" data-link-results></ul>
         </section>
-        <div class="campaign-board-editor-moves" role="group" aria-label="Move the card">
-          <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-card-up" data-card-move="up"${position <= 0 ? ' disabled' : ''}>Move up</button>
+        <div class="campaign-board-editor-moves" role="group" aria-label="Move the card" data-i18n-attrs="aria-label">
+          <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-card-up" data-card-move="up"${position <= 0 ? ' disabled' : ''} data-i18n="Move up">Move up</button>
           <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-card-down" data-card-move="down"${position >= inLane - 1 ? ' disabled' : ''}>Move down</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-card-left" data-card-move="left"${laneIndex <= 0 ? ' disabled' : ''}>Previous lane</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-card-left" data-card-move="left"${laneIndex <= 0 ? ' disabled' : ''} data-i18n="Previous lane">Previous lane</button>
           <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-card-right" data-card-move="right"${laneIndex >= board.lanes.length - 1 ? ' disabled' : ''}>Next lane</button>
         </div>
-        <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-card-delete" data-card-delete>Delete this card</button>`;
+        <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-card-delete" data-card-delete data-i18n="Delete this card">Delete this card</button>`;
     }
 
     function render() {
@@ -311,8 +314,8 @@
       node('campaign-board-hint').hidden = !author;
       node('campaign-board-empty').hidden = board.cards.length > 0;
       node('campaign-board-empty').textContent = author
-        ? 'No cards yet. Add a card to a lane: a session to run, a scene, a hook, a person or a threat.'
-        : 'The game master has not shared any plans yet.';
+        ? t('No cards yet. Add a card to a lane: a session to run, a scene, a hook, a person or a threat.')
+        : t('The game master has not shared any plans yet.');
       renderEditor(current, author);
     }
 
@@ -327,7 +330,7 @@
       editor.dataset.card = card.id;
       editor.innerHTML = editorMarkup(card, current, author);
       editor.classList.remove('hidden');
-      editor.setAttribute('aria-label', `Card: ${card.title}`);
+      editor.setAttribute('aria-label', t('Card: {title}', {title: card.title}));
     }
 
     function openCard(cardId, focusEditor = true) {
@@ -367,7 +370,9 @@
       if (index < 0 || (lane === card.lane && index >= lanes.get(lane).length)) return null;
       const title = board.lanes.find(row => row.id === lane).title;
       return change(current => moveCard(current, cardId, lane, index),
-        lane === card.lane ? `${card.title} moved ${direction} in ${title}.` : `${card.title} moved to ${title}.`);
+        lane === card.lane ? (direction === 'up' ? t('{card} moved up in {lane}.', {card: card.title, lane: title})
+          : t('{card} moved down in {lane}.', {card: card.title, lane: title}))
+          : t('{card} moved to {lane}.', {card: card.title, lane: title}));
     }
 
     /* Things a card can link to, by kind, matching what was typed. */
@@ -378,7 +383,7 @@
       const json = async path => {
         const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/${path}`);
         const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'The world could not be read');
+        if (!response.ok) throw new Error(result.error || t('The world could not be read'));
         return result;
       };
       if (kind === 'place') {
@@ -388,17 +393,17 @@
       }
       if (kind === 'pin') {
         return (state.loreMapData?.features || []).filter(row => (row.category === 'story_pins' || row.category === 'wonders') && matches(row.name))
-          .map(row => ({kind, id: row.id, label: row.name, detail: row.kind || 'Story pin'}));
+          .map(row => ({kind, id: row.id, label: row.name, detail: row.kind || t('Story pin')}));
       }
       if (kind === 'realm') {
-        return (state.campaignData?.realms || []).filter(row => matches(row.name)).map(row => ({kind, id: row.key, label: row.name, detail: 'Realm'}));
+        return (state.campaignData?.realms || []).filter(row => matches(row.name)).map(row => ({kind, id: row.key, label: row.name, detail: t('Realm')}));
       }
       if (kind === 'force') {
         return (state.campaignData?.military_sources || []).filter(row => matches(row.name))
-          .map(row => ({kind, id: row.id, label: row.name, detail: [row.kind === 'fleet' ? 'Fleet' : 'Regiment', row.realm_name].filter(Boolean).join(' · ')}));
+          .map(row => ({kind, id: row.id, label: row.name, detail: [row.kind === 'fleet' ? t('Fleet') : t('Regiment'), row.realm_name].filter(Boolean).join(' · ')}));
       }
       if (kind === 'journey') {
-        return (active()?.tracks || []).filter(row => matches(row.title)).map(row => ({kind, id: row.id, label: row.title, detail: 'Journey'}));
+        return (active()?.tracks || []).filter(row => matches(row.title)).map(row => ({kind, id: row.id, label: row.title, detail: t('Journey')}));
       }
       if (kind === 'event') {
         const result = await json('historical-map');
@@ -411,7 +416,7 @@
         const result = await json('manuscript');
         return (result.books || []).flatMap(book => (book.chapters || []).flatMap(chapter => (chapter.scenes || []).map((scene, index) => ({
           kind, id: scene.id, book: book.id, chapter: chapter.file,
-          label: scene.title || `${chapter.title || chapter.file}, scene ${index + 1}`,
+          label: scene.title || t('{chapter}, scene {number}', {chapter: chapter.title || chapter.file, number: index + 1}),
           detail: `${book.title} · ${chapter.title || chapter.file}`,
         })))).filter(row => matches(`${row.label} ${row.detail}`));
       }
@@ -435,7 +440,7 @@
       linkRows = rows.filter(row => !have.has(`${row.kind}|${row.id}|${row.book || ''}|${row.chapter || ''}`)).slice(0, 12);
       list.innerHTML = linkRows.length ? linkRows.map((row, index) => `<li><button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-link-pick" data-link-pick="${index}">
           <strong>${escapeHtml(row.label)}</strong>${row.detail ? `<small>${escapeHtml(row.detail)}</small>` : ''}</button></li>`).join('')
-        : `<li class="side-note" data-keep-note>${kind === 'place' && !query.trim() ? 'Type a name to find a place.' : 'Nothing found.'}</li>`;
+        : `<li class="side-note" data-keep-note>${escapeHtml(kind === 'place' && !query.trim() ? t('Type a name to find a place.') : t('Nothing found.'))}</li>`;
     }
 
     /* Open a linked thing where it lives: a dossier, the map, the
@@ -446,16 +451,16 @@
           await open.gazetteer?.(link.kind === 'realm' ? `realms:${link.id}` : link.id);
         } else if (link.kind === 'pin') {
           const feature = (state.loreMapData?.features || []).find(row => row.id === link.id);
-          if (!feature) throw new Error(`${link.label} is no longer on the map.`);
+          if (!feature) throw new Error(t('{name} is no longer on the map.', {name: link.label}));
           await open.map?.(feature.lat, feature.lon, feature.name);
           open.loreFeature?.(feature.id);
         } else if (link.kind === 'force') {
           const row = (state.campaignData?.military_sources || []).find(item => item.id === link.id);
-          if (!row?.position) throw new Error(`${link.label} has no saved station on the map.`);
+          if (!row?.position) throw new Error(t('{name} has no saved station on the map.', {name: link.label}));
           await open.map?.(row.position.lat, row.position.lon, row.name);
         } else if (link.kind === 'journey') {
           const toggle = node('campaign-tracks')?.querySelector(`[data-campaign-track-visible="${CSS.escape(link.id)}"]`);
-          if (!toggle) throw new Error(`${link.label} is no longer one of this campaign's journeys.`);
+          if (!toggle) throw new Error(t("{name} is no longer one of this campaign's journeys.", {name: link.label}));
           setOpen(false, {focus: false});
           const row = toggle.closest('.campaign-link-row');
           row?.scrollIntoView?.({block: 'center'});
@@ -498,9 +503,9 @@
       node('campaign-board-add-lane').addEventListener('click', () => {
         const board = active()?.board;
         if (!board) return;
-        if (board.lanes.length >= MAX_LANES) { status(`A board holds at most ${MAX_LANES} lanes.`, true); return; }
-        change(next => { next.lanes.push({id: newId('lane'), title: 'New lane'}); return next; },
-          'Lane added. Name it in its heading.');
+        if (board.lanes.length >= MAX_LANES) { status(t('A board holds at most {count} lanes.', {count: MAX_LANES}), true); return; }
+        change(next => { next.lanes.push({id: newId('lane'), title: t('New lane')}); return next; },
+          t('Lane added. Name it in its heading.'));
       });
       node('campaign-board-download').addEventListener('click', async () => {
         const current = active();
@@ -509,12 +514,12 @@
           const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/export/campaign-board?campaign=${encodeURIComponent(current.id)}`);
           if (!response.ok) {
             const body = await response.json().catch(() => ({}));
-            throw new Error(body.error || 'The board could not be exported.');
+            throw new Error(body.error || t('The board could not be exported.'));
           }
           const blob = await response.blob();
           const Helpers = globalThis.AtlasHelpers;
           Helpers.saveBlob(blob, `${Helpers.safeFilename(current.name || 'Campaign')}-board.md`, {document: doc});
-          status('Board downloaded as Markdown: every card, including the ones kept from the players.');
+          status(t('Board downloaded as Markdown: every card, including the ones kept from the players.'));
         } catch (error) { status(error.message, true); }
       });
 
@@ -523,13 +528,13 @@
         if (add) {
           const board = active()?.board;
           if (!board) return;
-          if (board.cards.length >= MAX_CARDS) { status(`A board holds at most ${MAX_CARDS} cards.`, true); return; }
+          if (board.cards.length >= MAX_CARDS) { status(t('A board holds at most {count} cards.', {count: MAX_CARDS}), true); return; }
           const id = newId('card'), lane = add.dataset.cardAdd;
           const saved = await change(next => {
             const lanes = byLane(next);
-            lanes.get(lane)?.push({id, lane, kind: 'scene', title: 'New card', body: '', day: null, player_visible: false, links: []});
+            lanes.get(lane)?.push({id, lane, kind: 'scene', title: t('New card'), body: '', day: null, player_visible: false, links: []});
             return flatten(next, lanes);
-          }, 'Card added. Only you see it until you tick Players see this card.');
+          }, t('Card added. Only you see it until you tick Players see this card.'));
           if (saved) openCard(id);
           return;
         }
@@ -542,7 +547,7 @@
             const [lane] = next.lanes.splice(at, 1);
             next.lanes.splice(to, 0, lane);
             return flatten(next, byLane(next));
-          }, 'Lane moved.');
+          }, t('Lane moved.'));
           return;
         }
         const remove = event.target.closest('[data-lane-remove]');
@@ -552,15 +557,16 @@
           if (!lane || board.lanes.length < 2) return;
           const count = board.cards.filter(card => card.lane === lane.id).length;
           const first = board.lanes.find(row => row.id !== lane.id);
-          if (count && !await requestConfirmation({eyebrow: 'Campaign board', title: `Remove the lane “${lane.title}”?`,
-            description: `Its ${count} card${count === 1 ? '' : 's'} move to “${first.title}”. No card is deleted.`,
-            confirmLabel: 'Remove lane'})) return;
+          if (count && !await requestConfirmation({eyebrow: t('Campaign board'), title: t('Remove the lane “{lane}”?', {lane: lane.title}),
+            description: count === 1 ? t('Its card moves to “{lane}”. No card is deleted.', {lane: first.title})
+              : t('Its {count} cards move to “{lane}”. No card is deleted.', {count, lane: first.title}),
+            confirmLabel: t('Remove lane')})) return;
           change(next => {
             const kept = next.lanes.filter(row => row.id !== lane.id);
             next.cards.forEach(card => { if (card.lane === lane.id) card.lane = kept[0].id; });
             next.lanes = kept;
             return flatten(next, byLane(next));
-          }, `Lane “${lane.title}” removed.`);
+          }, t('Lane “{lane}” removed.', {lane: lane.title}));
           return;
         }
         const card = event.target.closest('[data-card]');
@@ -576,7 +582,7 @@
           if (!lane || lane.title === value) return null;
           lane.title = value;
           return next;
-        }, `Lane renamed “${value}”.`);
+        }, t('Lane renamed “{lane}”.', {lane: value}));
       });
       lanesHost.addEventListener('keydown', event => {
         const card = event.target.closest('[data-card]');
@@ -611,11 +617,11 @@
         event.preventDefault();
         const {index} = dropIndex(list, event.clientY);
         const id = drag.id, lane = list.dataset.laneCards;
-        const title = active()?.board?.lanes.find(row => row.id === lane)?.title || 'the lane';
-        const name = active()?.board?.cards.find(row => row.id === id)?.title || 'The card';
+        const title = active()?.board?.lanes.find(row => row.id === lane)?.title || t('the lane');
+        const name = active()?.board?.cards.find(row => row.id === id)?.title || t('The card');
         drag = null;
         clearDropMarks();
-        change(board => moveCard(board, id, lane, index), `${name} moved to ${title}.`);
+        change(board => moveCard(board, id, lane, index), t('{card} moved to {lane}.', {card: name, lane: title}));
       });
       lanesHost.addEventListener('dragend', () => {
         drag = null;
@@ -631,7 +637,7 @@
           const lane = input.value;
           const id = editing;
           const title = active()?.board?.lanes.find(row => row.id === lane)?.title;
-          change(board => moveCard(board, id, lane, Infinity), `Moved to ${title}.`);
+          change(board => moveCard(board, id, lane, Infinity), t('Moved to {lane}.', {lane: title}));
           return;
         }
         let value = input.type === 'checkbox' ? input.checked : input.value;
@@ -641,7 +647,7 @@
         }
         if (field === 'title' && !String(value).trim()) { render(); return; }
         editCard(editing, card => { card[field] = value; },
-          field === 'player_visible' ? (value ? 'Players see this card now.' : 'This card is kept from the players.') : 'Saved.');
+          field === 'player_visible' ? (value ? t('Players see this card now.') : t('This card is kept from the players.')) : t('Saved.'));
       });
       editor.addEventListener('input', event => {
         if (event.target.matches('[data-link-search]')) searchLinks();
@@ -654,7 +660,7 @@
         }
         if (event.target.closest('[data-card-today]')) {
           const today = active()?.clock?.day || 0;
-          editCard(editing, card => { card.day = today; }, 'Dated today.');
+          editCard(editing, card => { card.day = today; }, t('Dated today.'));
           return;
         }
         const move = event.target.closest('[data-card-move]');
@@ -665,13 +671,13 @@
           if (!row) return;
           const {detail: _detail, ...link} = row;
           editCard(editing, card => { card.links = [...(card.links || []), link].slice(0, MAX_LINKS); },
-            `Linked ${row.label}.`).then(() => node('campaign-board-editor')?.querySelector('[data-link-search]')?.focus());
+            t('Linked {name}.', {name: row.label})).then(() => node('campaign-board-editor')?.querySelector('[data-link-search]')?.focus());
           return;
         }
         const remove = event.target.closest('[data-link-remove]');
         if (remove) {
           const index = Number(remove.dataset.linkRemove);
-          editCard(editing, card => { card.links.splice(index, 1); }, 'Link removed.');
+          editCard(editing, card => { card.links.splice(index, 1); }, t('Link removed.'));
           return;
         }
         const opened = event.target.closest('[data-link-open]');
@@ -683,12 +689,12 @@
         if (event.target.closest('[data-card-delete]')) {
           const card = active()?.board?.cards?.find(row => row.id === editing);
           if (!card) return;
-          requestConfirmation({eyebrow: 'Campaign board', title: `Delete the card “${card.title}”?`,
-            description: 'It leaves the board. Nothing in the world changes.', confirmLabel: 'Delete card'}).then(ok => {
+          requestConfirmation({eyebrow: t('Campaign board'), title: t('Delete the card “{card}”?', {card: card.title}),
+            description: t('It leaves the board. Nothing in the world changes.'), confirmLabel: t('Delete card')}).then(ok => {
             if (!ok) return;
             const id = card.id;
             editing = null;
-            change(board => { board.cards = board.cards.filter(row => row.id !== id); return board; }, `${card.title} deleted.`);
+            change(board => { board.cards = board.cards.filter(row => row.id !== id); return board; }, t('{card} deleted.', {card: card.title}));
           });
         }
       });
@@ -699,6 +705,8 @@
 
     // Every campaign render (a save, a load, player mode) redraws the board.
     doc.addEventListener('atlas:campaign-rendered', render);
+    // Text drawn here follows a change of interface language at once.
+    doc.defaultView?.addEventListener('atlas:interface-language-changed', render);
     return Object.freeze({mount, render, open: () => setOpen(true), close: () => setOpen(false)});
   }
 
