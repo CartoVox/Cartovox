@@ -369,7 +369,15 @@ def zone_fields(grid, land: np.ndarray, zones: Sequence[Mapping[str, Any]],
                                        / np.maximum(0.6 * reach, 1e-6))
             confidence = np.where(own, confidence, 0.0)
             each.append(confidence)
-            lay(zone["climate"], confidence)
+            # A desert's or dry country's rain is aimed in full over the land
+            # its check measures, easing out over the soft edge beyond, as a
+            # cold zone's winter is (:func:`cooling_targets`). Steered at the
+            # confidence itself, the measured core's outer half kept half the
+            # solve's rain, so what it held was the solve's: the card's small
+            # solve and the build's disagreed there by up to 17 points, and
+            # by 2 at the middle (placed-zone-steering-2026-10-16).
+            lay(zone["climate"], _smooth(confidence / CORE_CONFIDENCE)
+                if "aridity" in ZONE_CLIMATES[zone["climate"]] else confidence)
             placed.append({**zone, "radius_km": round(radius, 1),
                            "lat": round(float(math.degrees(math.asin(
                                float(np.clip(centre[2], -1, 1))))), 2),
