@@ -508,6 +508,15 @@ walls.
   two towns placed again near the edit no longer reorder the specialties of
   towns on the far side of the world; a bigger change in how many places
   make a good still shows.
+- When an edit turns a river into a neighbouring valley, a rebuild of the
+  area around the edit now follows the river's old and new course too. The
+  towns, roads and ground beside the river's new path are placed and read
+  again, however far it runs. If that makes the area too large, the whole
+  world is rebuilt as usual.
+- The small divisions seated at a manor rather than a town (a hundred, a
+  barony, a township) now keep their names when the world is rebuilt or
+  divided again, for as long as their seat stands. Before, renaming a town
+  near an edit could rename a manor on the far side of the world.
 ## Render Studio
 
 - **Combine shapes.** Select two polygons and use Union, Intersection or
@@ -1269,3 +1278,6 @@ walls.
 - **Rainforest rivers run a little low.** The wettest tropical rivers carry
   slightly less than Earth's Amazon would for the same rain, because the
   model's tropical evaporation runs a little high.
+- The review before Apply cannot see a river the edit will turn. The share
+  of the world it quotes can be a little smaller than the area the rebuild
+  finally solves again; the rebuild's log gives the final share.
