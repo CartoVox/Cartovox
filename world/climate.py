@@ -185,6 +185,39 @@ STORM_TRACK_SATURATION = 0.5
 #: air, never rained out, fed moisture back into the storm track (packet
 #: docs/scientific-evidence/earth-rain-3-2026-10-16).
 STORM_DRIFT_KM = 2000.0
+#: A cyclone's cold front trails equatorward of its centre, often 1,000-2,000
+#: km, so frontal rain reaches the winter subtropics the storms themselves
+#: never cross: fronts bring most of the rain at 30-40° and a large share at
+#: 25-30° (Catto, Jakob, Berry & Nicholls 2012, Geophys. Res. Lett.
+#: 39:L10805). The frontal lift a latitude sees is also the strongest storm
+#: track poleward of it, fading over this distance (the fronts' reach averaged
+#: over the storms' passage, all under the subtropical highs' sinking air).
+#: Without it the winter storm rain stopped at the westerlies' edge; with a
+#: reach of 500 km or more the winter fronts rained on the subtropical
+#: deserts (packet docs/scientific-evidence/earth-rain-4-2026-10-16).
+FRONT_TRAIL_KM = 300.0
+
+#: Tropical disturbances: easterly waves and the tropical cyclones some of
+#: them grow into run west in the trade easterlies and rain well outside the
+#: ITCZ. Cyclones alone bring about a tenth of the rain where they run and up
+#: to 40% in places (Jiang & Zipser 2010, J. Climate 23:1526-1543); easterly
+#: waves organise much of the rest (Reed, Norquist & Recker 1977, Mon.
+#: Weather Rev. 105:317-333). They need warm water, about 26.5 °C and up, and
+#: the rotation found 5° or more from the equator (Gray 1968, Mon. Weather
+#: Rev. 96:669-700), and they leave the tropics as they recurve into the
+#: westerlies near 20°. Their lift, per unit of convergence gain, is full in
+#: easterlies of ``TROPICAL_WAVE_EASTERLY_MS`` over water at the top of
+#: ``TROPICAL_WAVE_SST_C``, rises between the first two latitudes of
+#: ``TROPICAL_WAVE_LAT_DEG`` and fades between the last two, and is held back
+#: by sinking air and dry air like the fronts'. Without them the summer side
+#: of the tropics rained only as far as the ITCZ's own convergence reached:
+#: 15-20° got two thirds of Earth's rain and its seas rained a quarter of
+#: what they evaporated (packet
+#: docs/scientific-evidence/earth-rain-4-2026-10-16).
+TROPICAL_WAVE_LIFT = 0.02
+TROPICAL_WAVE_EASTERLY_MS = 4.0
+TROPICAL_WAVE_SST_C = (26.0, 29.0)
+TROPICAL_WAVE_LAT_DEG = (5.0, 10.0, 16.0, 22.0)
 
 #: Transient eddies (packet docs/scientific-evidence/earth-rain-2-2026-10-16).
 #: Travelling storms grow on the horizontal temperature gradient: the Eady
@@ -1397,10 +1430,20 @@ class Climate:
         # westerlies, read with the planet's own spin so a retrograde world's
         # storms run along its easterlies, and sinking air holds it back like
         # every other lift. The storms then travel poleward past the trough
-        # (``_storm_drift``).
+        # (``_storm_drift``) and trail their cold fronts equatorward
+        # (``FRONT_TRAIL_KM``).
         westerly = g.smooth_km(surface_u * self.spin, STORM_TRACK_SMOOTHING_KM)
-        storm = self._storm_drift(
-            np.clip(westerly / STORM_TRACK_WESTERLY_MS, 0.0, 1.0))
+        storm = np.clip(westerly / STORM_TRACK_WESTERLY_MS, 0.0, 1.0)
+        storm = np.maximum(self._storm_drift(storm),
+                           self._storm_drift(storm, FRONT_TRAIL_KM,
+                                             equatorward=True))
+        # Easterly waves and tropical cyclones in the warm trades
+        # (``TROPICAL_WAVE_LIFT``), read with the same spin.
+        alat = np.abs(g.lat2d_deg)
+        lo, full, fade, gone = TROPICAL_WAVE_LAT_DEG
+        waves = (np.clip(-westerly / TROPICAL_WAVE_EASTERLY_MS, 0.0, 1.0)
+                 * smoothstep(*TROPICAL_WAVE_SST_C, temp)
+                 * smoothstep(lo, full, alat) * smoothstep(gone, fade, alat))
         # How active the travelling storms are, from the temperature gradient
         # they grow on (``_eddy_activity``).
         eddies = self._eddy_activity(temp, STORM_TRACK_SMOOTHING_KM)
@@ -1475,7 +1518,8 @@ class Climate:
         ) * suppress * RAINOUT_EFFICIENCY
         # Frontal lift, held back by sinking air like the rest. How much of it
         # rains depends on the air the front lifts, so it is applied below.
-        storm_lift = (cfg.convergence_gain * storm * STORM_TRACK_LIFT
+        storm_lift = (cfg.convergence_gain
+                      * (storm * STORM_TRACK_LIFT + waves * TROPICAL_WAVE_LIFT)
                       * suppress * RAINOUT_EFFICIENCY)
         front_capacity = np.maximum(
             STORM_TRACK_SATURATION * qsat_column, 1e-6)
@@ -1733,10 +1777,12 @@ class Climate:
 
         return precip
 
-    def _storm_drift(self, storm, length_km=None):
+    def _storm_drift(self, storm, length_km=None, equatorward=False):
         """The storms' frontal lift carried poleward over their lives
         (``STORM_DRIFT_KM``): each latitude sees the strongest storm factor
-        equatorward of it, fading exponentially with the distance."""
+        equatorward of it, fading exponentially with the distance.
+        ``equatorward`` carries it the other way, as the trailing cold fronts
+        do (``FRONT_TRAIL_KM``); neither crosses the equator."""
         length_km = STORM_DRIFT_KM if length_km is None else float(length_km)
         if length_km <= 0.0:
             return storm
@@ -1745,7 +1791,13 @@ class Climate:
         keep = float(np.exp(-np.pi * self.g.radius_km / h / length_km))
         out = np.array(storm, dtype=float, copy=True)
         # Rows run north to south. A row's strongest decayed storm is its own
-        # or the next equatorward row's, one row's fading on.
+        # or the next row's on the side it is carried from, one row's fading on.
+        if equatorward:
+            for r in range(1, half):
+                np.maximum(out[r], out[r - 1] * keep, out=out[r])
+            for r in range(h - 2, h - half - 1, -1):
+                np.maximum(out[r], out[r + 1] * keep, out=out[r])
+            return out
         for r in range(half - 2, -1, -1):
             np.maximum(out[r], out[r + 1] * keep, out=out[r])
         for r in range(h - half + 1, h):

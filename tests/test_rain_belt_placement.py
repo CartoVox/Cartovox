@@ -14,6 +14,12 @@ little of its rain, the storm tracks wrung their air out in a day and a half
 and the ITCZ sat on the equator at both equinoxes: poleward of 60° got half of
 Earth's rain, the storm track peaked at 40-45° and 10-15° was dry (packet
 docs/scientific-evidence/earth-rain-3-2026-10-16).
+
+Then the tropics rained only as far as the ITCZ's own convergence reached and
+the winter fronts stopped at the westerlies' edge, so the subtropical margins
+were too dry and the sea too dry against the land; and a few cells of
+seasonal-mean wind near 30 m/s set the moisture transport's step count
+(packet docs/scientific-evidence/earth-rain-4-2026-10-16).
 """
 
 import contextlib
@@ -122,6 +128,20 @@ class RainBeltPlacementTests(unittest.TestCase):
         # Main: 962 mm at 10-15°; Earth about 1,500 at this calibration.
         self.assertGreater(_folded(self.grid, self.rain, 10.0, 15.0), 1030.0)
 
+    def test_tropical_disturbances_rain_beyond_the_itcz(self):
+        # Before easterly waves and tropical cyclones: 1,082 mm at 10-15° and
+        # 548 at 15-20° on this world; Earth about 1,550 and 1,060.
+        self.assertGreater(_folded(self.grid, self.rain, 10.0, 15.0), 1300.0)
+        self.assertGreater(_folded(self.grid, self.rain, 15.0, 20.0), 680.0)
+
+    def test_the_land_is_drier_than_the_sea(self):
+        # Before: land rain 0.69 of sea rain on this world (0.86 on the
+        # 720 x 360 Balanced worlds); Earth about 0.7-0.75.
+        area = np.broadcast_to(self.grid.cell_area_km2, self.rain.shape)
+        land = np.average(self.rain[self.land], weights=area[self.land])
+        sea = np.average(self.rain[~self.land], weights=area[~self.land])
+        self.assertLess(land / sea, 0.65)
+
 
 class SeaIceTests(unittest.TestCase):
     def setUp(self):
@@ -157,6 +177,18 @@ class SeaIceTests(unittest.TestCase):
         at_65 = carried[np.abs(np.abs(lat) - 65.0) < 2.5]
         self.assertTrue(np.all((at_65 > 0.05) & (at_65 < 0.5)))
         np.testing.assert_array_equal(carried, carried[::-1])
+
+    def test_the_fronts_trail_equatorward_of_the_storms(self):
+        from world.climate import FRONT_TRAIL_KM
+        lat = self.grid.lat2d_deg
+        storm = np.where(np.abs(np.abs(lat) - 45.0) < 3.0, 0.5, 0.0)
+        trailed = self.climate._storm_drift(storm, FRONT_TRAIL_KM,
+                                            equatorward=True)
+        self.assertTrue(np.all(trailed >= storm))
+        self.assertTrue(np.all(trailed[np.abs(lat) > 48.0] == 0.0))
+        at_37 = trailed[np.abs(np.abs(lat) - 37.5) < 2.5]
+        self.assertTrue(np.all((at_37 > 0.0) & (at_37 < 0.25)))
+        np.testing.assert_array_equal(trailed, trailed[::-1])
 
     def test_the_moisture_carrier_has_a_top_speed(self):
         from world.climate import MOISTURE_CARRIER_MAX_MS
