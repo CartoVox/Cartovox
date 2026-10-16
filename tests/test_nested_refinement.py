@@ -41,6 +41,11 @@ def nested_world(source_world, tmp_path):
     source, _fields, capital, _seat = source_world
     world = tmp_path / "world_nested"
     shutil.copytree(source, world)
+    # A saved world's channel forest, in world-grid indices, as generation writes it.
+    with np.load(world / "world_data.npz") as archive:
+        saved = {name: archive[name] for name in archive.files}
+    saved["channel_receiver"] = saved["flow_receiver_a"]
+    np.savez_compressed(world / "world_data.npz", **saved)
     parent = create(world, "Edited reach", capital["lat"], capital["lon"] + 3, 700)
     parent = command(world, parent, "refine", factor=4)
     parent = command(world, parent, "sculpt", edit={"tool": "raise", "radius_km": 200,
@@ -102,6 +107,14 @@ def test_same_resolution_reuses_exact_cells_and_keeps_the_world_cap(nested_world
     assert grandchild["refinement"]["factor"] == 16
     assert grandchild["refinement"]["relative_factor"] == 1
     assert grandchild["refinement"]["fine_cell_km"] == child["refinement"]["fine_cell_km"]
+    # Retained cells route on their own grid: no world-grid channel receiver
+    # rides along into a child, or into a child built from it.
+    for project in (child, grandchild):
+        data = arrays(world, project)
+        assert "channel_receiver" not in data
+        assert data["receiver"].max() < data["elevation"].size
+    grand_fields, _grid, _sites, _roads = inheritance.parent_inputs(str(world), child)
+    assert "channel_receiver" not in grand_fields
     with pytest.raises(ValueError, match="16x|parent's resolution"):
         command(world, grandchild, "refine", factor=32)
 
