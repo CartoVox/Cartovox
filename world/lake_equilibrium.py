@@ -173,7 +173,8 @@ def _own_groups(hierarchy, z, demand):
 
 
 def solve_equilibrium(geometry, forcing: AnnualForcing, *,
-                      pass_through=(), receiver=None, spill_targets=None) -> LakeEquilibrium:
+                      pass_through=(), receiver=None, spill_targets=None,
+                      memo=None) -> LakeEquilibrium:
     """Steady annual pools reached from dry on a prepared StorageGeometry.
 
     Demand of a wet cell is (evaporation + seepage - liquid) x area, plus the
@@ -192,6 +193,10 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
     end at native sinks, so every drop still reaches a leaf hollow or the
     sea. ``spill_targets`` maps a spill path's cells to the cell its overflow
     actually reaches on that forest, where that is not the path's own end.
+
+    ``memo`` is a dict a caller keeps while it re-solves one geometry and one
+    forcing on other routings: the height groups and node demands depend on
+    neither routing nor spill targets, so they are worked out once.
     """
     runoff, liquid, evaporation, seepage = _check_forcing(geometry, forcing)
     hierarchy = geometry.hierarchy
@@ -208,7 +213,6 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
         if not 1 <= node_id <= count:
             raise ValueError('Pass-through hollows must be hierarchy nodes')
         dry[hierarchy.cells(node_id)] = True
-    demand = np.where(dry, 0., loss_rate + runoff)
 
     # Every drop's terminal: both split branches, as the finite model routes
     # dry runoff, or the one receiver given. Water draining straight to the
@@ -231,19 +235,27 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
     ocean_runoff = float(direct[0])
     direct[0] = 0.
 
-    groups = _own_groups(hierarchy, z, demand)
-    capacity = np.zeros(count + 1)  # demand with the whole subtree wet
-    need = np.zeros(count + 1)      # largest demand met while rising from dry
-    for node in nodes:              # children precede their parent
-        base = math.fsum(capacity[child] for child in node.children)
-        own = groups.get(node.id, [])
-        running = base
-        highest = base
-        for _height, value, _cells in own:
-            running += value
-            highest = max(highest, running)
-        capacity[node.id] = running
-        need[node.id] = math.inf if node.spill_m is None else highest
+    key = tuple(authored)
+    known = memo.get(key) if memo is not None else None
+    if known is None:
+        demand = np.where(dry, 0., loss_rate + runoff)
+        groups = _own_groups(hierarchy, z, demand)
+        capacity = np.zeros(count + 1)  # demand with the whole subtree wet
+        need = np.zeros(count + 1)      # largest demand met while rising from dry
+        for node in nodes:              # children precede their parent
+            base = math.fsum(capacity[child] for child in node.children)
+            own = groups.get(node.id, [])
+            running = base
+            highest = base
+            for _height, value, _cells in own:
+                running += value
+                highest = max(highest, running)
+            capacity[node.id] = running
+            need[node.id] = math.inf if node.spill_m is None else highest
+        known = (groups, capacity, need, math.fsum(runoff.tolist()))
+        if memo is not None:
+            memo[key] = known
+    groups, capacity, need, total = known
 
     received = np.zeros(count + 1)
     full = np.zeros(count + 1, dtype=bool)
@@ -435,7 +447,6 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
         pools.append(pool)
         consumed.append(used if not full[node_id] else float(capacity[node_id]))
         unresolved_total.append(unresolved)
-    total = math.fsum(runoff.tolist())
     consumed_total = math.fsum(consumed)
     unresolved_sum = math.fsum(unresolved_total)
     closure = total - ocean_runoff - ocean_spill - consumed_total - unresolved_sum

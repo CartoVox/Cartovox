@@ -61,13 +61,15 @@ def _built_hollow(pool, sealed, areas):
     return total > 0. and 2. * float(wet[sealed[cells]].sum()) >= total
 
 
-def solve_with_author_constraints(hydrology, geometry, forcing, receiver=None, spill_targets=None):
+def solve_with_author_constraints(hydrology, geometry, forcing, receiver=None, spill_targets=None,
+                                  memo=None):
     """Equilibrium where authored dry ground or removed lakes hold no water.
 
     Like the model 1 veto replay, a hollow whose standing water would cover a
     removal anchor or authored land, or would stand mostly on built ground, is
     kept dry and the solve repeats until no new hollow is hit. Its water
-    passes over its saddle instead.
+    passes over its saddle instead. ``memo`` is ``solve_equilibrium``'s, kept
+    by a caller re-solving this geometry and forcing on other routings.
     """
     from .lake_equilibrium import solve_equilibrium
     anchors, authored, sealed = _constraint_masks(hydrology, geometry.land.shape)
@@ -78,7 +80,7 @@ def solve_with_author_constraints(hydrology, geometry, forcing, receiver=None, s
     width = geometry.land.shape[1]
     for _ in range(len(geometry.hierarchy.nodes) + 1):
         result = solve_equilibrium(geometry, forcing, pass_through=pass_through, receiver=receiver,
-                                   spill_targets=spill_targets)
+                                   spill_targets=spill_targets, memo=memo)
         hits = set()
         for pool in result.pools:
             if pool.pass_through:
@@ -657,6 +659,7 @@ def settle(hydrology):
                     np.array([share for _arm, share in splits.values()]))
     owner = geometry.hierarchy.owner.ravel()
     solves = 0
+    memo: dict = {}
     # Where lakes and channels never agree, they are solved again from the
     # start with overflow also joining a lake at its brim (``_overflow_courses``).
     for brims in (None, z):
@@ -666,7 +669,7 @@ def settle(hydrology):
         for _round in range(ROUTING_ROUNDS):
             solves += 1
             result, authored = solve_with_author_constraints(
-                hydrology, geometry, forcing, receiver=routing, spill_targets=targets)
+                hydrology, geometry, forcing, receiver=routing, spill_targets=targets, memo=memo)
             down, outlets, overrides, conflicts, entries = _channel_forest(
                 result, dry, land, z, adjacent, entries, owner, delta_cells)
             pool_node = result.pool_node.ravel()
