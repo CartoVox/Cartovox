@@ -3933,7 +3933,9 @@ input[type=range]::-moz-range-thumb {
   border-bottom: 1px solid var(--line);
 }
 .explorer-panel-head > div { min-width: 0; }
-.explorer-panel-head strong { display: block; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A panel's title wraps rather than losing its end: a translated title runs
+   longer than the English (no clipped text, 2026-10-02). */
+.explorer-panel-head strong { display: block; margin-top: 2px; overflow-wrap: anywhere; text-wrap: balance; }
 .lore-overlay-panel, .lore-feature-card, .region-explorer, .place-canon-drawer {
   position: absolute;
   z-index: 7;

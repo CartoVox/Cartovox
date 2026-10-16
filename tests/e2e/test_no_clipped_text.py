@@ -18,6 +18,7 @@ one at every viewport; `scan` is the same measurement it used.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Callable
 
@@ -29,6 +30,10 @@ from clipped_text import CANDIDATES, USER_TEXT, format_rows, scan
 pytestmark = pytest.mark.e2e
 
 THEME_KEY = "cartovox.appPreferences.v1"
+#: The interface language the sweep reads in. German labels run longer than
+#: the English ("Prüfen und neu simulieren"), so the guard is run in German
+#: too: CARTOVOX_E2E_LANGUAGE=de. Controls are found by id, never by words.
+LANGUAGE = os.environ.get("CARTOVOX_E2E_LANGUAGE", "en")
 RELIEF = Path(__file__).resolve().parents[2] / "docs" / "screenshots" / "world-relief.png"
 SIZES = {"desktop": (1440, 900), "laptop": (1280, 720), "compact": (390, 844)}
 
@@ -126,9 +131,9 @@ class Sweep:
         self.atlas.open_workspace("create", "explorer")
         if page.locator("#create-start-question").is_visible():
             self.scan("create-start-question")
-            page.get_by_role("button", name="Generate a new world").click()
+            page.locator('#create-start-choices [data-route-choice="generate"]').click()
             self.scan("create-purpose-question")
-            page.get_by_role("button", name="Writing and world building").click()
+            page.locator('#create-start-choices [data-route-choice="writing"]').click()
         # A route chosen earlier in the sweep (Import/Draw) is remembered.
         segment = page.locator('.create-route-segment[data-create-segment="generate"]')
         if segment.is_visible() and segment.get_attribute("aria-pressed") != "true":
@@ -306,7 +311,7 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         sweep.scan("sculptor")
         # The River line tool's list: a staged line with a long name, its
         # state and its Edit points / Delete buttons.
-        page.get_by_label("Sculpt tool", exact=True).select_option("river-line")
+        page.locator("#sculpt-tool-select").select_option("river-line")
         page.evaluate("""() => {
           window.mapEditor.recordOperation('feature_removals', {
             domain: 'hydrology', action: 'draw', feature_type: 'river',
@@ -403,21 +408,26 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
     return sweep
 
 
-def _set_theme(atlas_page, theme: str) -> None:
+def _set_theme(atlas_page, theme: str | None) -> None:
     _wait_for_saved_world(atlas_page)
     atlas_page.page.evaluate(
-        """([key, theme]) => {
+        """([key, theme, language]) => {
           const prefs = JSON.parse(localStorage.getItem(key) || '{}');
-          prefs.appearance = { ...(prefs.appearance || {}), theme };
+          prefs.appearance = { ...(prefs.appearance || {}), language,
+                               ...(theme ? { theme } : {}) };
           localStorage.setItem(key, JSON.stringify(prefs));
-        }""", [THEME_KEY, theme])
+        }""", [THEME_KEY, theme, LANGUAGE])
     atlas_page.reload()
+    atlas_page.page.wait_for_function(
+        "language => document.documentElement.lang === language", arg=LANGUAGE)
 
 
 def test_no_button_option_or_label_is_cut_off(atlas_page):
     width, height = SIZES[atlas_page.viewport["name"]]
     atlas_page.page.set_viewport_size({"width": width, "height": height})
     atlas_page.viewport = {**atlas_page.viewport, "width": width, "height": height}
+    if LANGUAGE != "en":
+        _set_theme(atlas_page, None)
 
     dark = _sweep(atlas_page, "dark", everything=True)
     _set_theme(atlas_page, "parchment-light")
