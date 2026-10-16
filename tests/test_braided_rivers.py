@@ -61,7 +61,7 @@ def _channel_world(directory, braided):
     receiver = np.full(fields["elevation"].shape, -1, dtype=np.int32)
     for column in range(width - 1):
         receiver[row, column] = row * width + column + 1
-    fields["flow_receiver_a"] = receiver
+    fields["flow_receiver_a"] = fields["channel_receiver"] = receiver
     fields["drainage_km2"][row, :] = np.linspace(30000.0, 400000.0, width).astype(np.float32)
     morphology = np.where(fields["is_river"], 3, 0).astype(np.int8)
     if braided:
