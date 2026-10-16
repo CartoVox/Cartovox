@@ -52,6 +52,11 @@ CURRENT_RELAXATION = 0.80  # Damped Jacobi solver constant, independent of the p
 #: already calls an ice cap.
 LAND_ICE_WARM_SEASON_C = (2.0, -6.0)
 
+#: The air starts dry: this share of the moisture steps fills it and is not
+#: counted as climate, so the saved rain is the settled pattern rather than an
+#: average that includes the first days of a world with no water in its air.
+MOISTURE_SPIN_UP_SHARE = 0.25
+
 
 def _cancelled_class():
     """The run's cancellation, so it is never mistaken for a display failure."""
@@ -943,7 +948,19 @@ class Climate:
         carrier_kwargs = ({} if report_step is None and stop_check is None
                           else {'pace': pace_transport})
 
+        spin_up = int(cfg.moisture_iterations * MOISTURE_SPIN_UP_SHARE)
         for it in range(cfg.moisture_iterations):
+            if spin_up and it == spin_up:
+                # The air is filled: count rain, sources and the ledger from
+                # here, starting from the moisture now in it. The tracers keep
+                # what they carry, so the attribution of that moisture stands.
+                precip[:] = 0.0
+                for field in (*source_precip.values(), evaporation_source,
+                              evapotranspiration_source):
+                    field[:] = 0.0
+                for key in budget:
+                    budget[key] = 0.0
+                budget["initial_storage"] = self._area_total(q)
             state = it % len(wander) if wander else 0
             if state not in prepared_flows:
                 du, dv = wander[state] if wander else (0.0, 0.0)

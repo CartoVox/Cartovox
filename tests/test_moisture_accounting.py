@@ -93,6 +93,28 @@ class MoistureSolverTests(unittest.TestCase):
         self.assertLess(climate.moisture_provenance[
             "transport_gross_absolute_to_physical_source"], 1e-12)
 
+    def test_rain_is_counted_once_the_air_is_filled(self):
+        from unittest import mock
+        from world import climate as climate_module
+        cfg = replace(self.cfg, moisture_iterations=8)
+        shape = self.elevation.shape
+        args = (np.full(shape, 8.0), np.zeros(shape), np.full(shape, 20.0),
+                np.where(self.land, 0.0, 20.0))
+        counted = Climate(self.grid, cfg, self.elevation, self.land)
+        counted.precipitation(*args)
+        with mock.patch.object(climate_module, "MOISTURE_SPIN_UP_SHARE", 0.0):
+            whole = Climate(self.grid, cfg, self.elevation, self.land)
+            whole.precipitation(*args)
+        filled = counted._last_moisture_diagnostic["budget"]
+        dry = whole._last_moisture_diagnostic["budget"]
+        # Two of eight steps fill the air; the ledger opens on what they left.
+        self.assertEqual(dry["initial_storage"], 0.0)
+        self.assertGreater(filled["initial_storage"], 0.0)
+        self.assertLess(filled["precipitation"], dry["precipitation"])
+        self.assertAlmostEqual(filled["final_storage"], dry["final_storage"], places=9)
+        scale = filled["ocean_evaporation"] + filled["recycled_evapotranspiration"]
+        self.assertLessEqual(abs(filled["closure_residual"]) / scale, 1e-10)
+
     def test_sidecar_and_health_report_publish_the_declared_tolerance(self):
         climate = Climate(
             self.grid, self.cfg, self.elevation, self.land).run()
