@@ -24,10 +24,11 @@ SHEET_SUFFIXES = (".webp", ".png")
 #: address is asked for.
 SHEET_FOLDERS = ("plates", "city_plans")
 # Lossless. ``method`` and ``quality`` set the encoder's effort only, never the
-# pixels: method 1 at quality 50 measured 21-25% smaller than the PNG the
-# atlas wrote, at two to four times its encode time (still seconds against a
-# plate's minutes of drawing). ``exact`` keeps colour under transparent pixels.
-WEBP_OPTIONS = {"format": "WEBP", "lossless": True, "quality": 50, "method": 1,
+# pixels. Quality 0 at method 1 measured 22.6% smaller than the PNG the atlas
+# wrote at half the extra encode time of quality 50 (26.5%), so a plate set's
+# write costs seconds, not a minute and a half. ``exact`` keeps colour under
+# transparent pixels.
+WEBP_OPTIONS = {"format": "WEBP", "lossless": True, "quality": 0, "method": 1,
                 "exact": True}
 
 

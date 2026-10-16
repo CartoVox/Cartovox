@@ -819,6 +819,10 @@ walls.
 - **Fixed: the gazetteer, dossiers and the Landmarks overlay wait for a slow
   save,** such as a rename, instead of failing after five seconds.
 
+- **World folders are smaller.** Atlas plates and city plans are kept as
+  lossless WebP, about a quarter smaller than before with exactly the same
+  pixels, so a Full world with every plate takes about a seventh less room.
+  Downloads, Foundry modules and books still get PNG where PNG is expected.
 ## Settings and the app
 
 - **CartoVox saves before it closes.** Closing the app first saves pending
