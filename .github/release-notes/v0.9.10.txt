@@ -457,6 +457,12 @@ walls.
   the same figures the world file keeps, so the first whole-world rebuild
   after this update can send a stream down the neighbouring channel where
   two were nearly equal.
+- Child maps that reach a pole now let rivers cross it as the world does:
+  water running over the pole leaves the child map at its polar edge and
+  comes back in, with everything it drains, on the far side, instead of
+  pooling or running off sideways. The ground right round the pole no longer
+  counts for more than it is, so polar rivers keep their size. Refined child
+  maps are refined again; only those that reach a pole change.
 ## Render Studio
 
 - **Combine shapes.** Select two polygons and use Union, Intersection or
@@ -934,6 +940,16 @@ walls.
   cell says how high its dunes stand, and desert and region pages give a
   typical height), and windy, sandy shores carry belts of coastal dunes, wet
   coasts included, drawn along the shore on the "Sand seas & dunes" map.
+- Rivers whose floods come all in one season now braid more readily, and
+  rivers that run steadily all year braid less. Each river also has a bed of
+  sand or gravel: sand where its catchment is low ground or its floods are
+  too gentle to move gravel. A braided river on sand shifts between sand
+  bars, in the inspector, the gazetteer and the town plans beside it.
+- Where a town stands on built-up ground you described and its drains
+  overflow, its town plan now shows the flood routes: storm water running
+  along the streets, not across the plots, down to the river, the shore or
+  the culvert, and a river carried under the town is drawn as a culvert. The
+  town's Drains entry in the gazetteer says where the water goes.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½
