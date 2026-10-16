@@ -56,6 +56,17 @@ def final_reference(ctx, terrain, climates):
                    orbital_state=terrain.clim.orbital_state).run(warm_start=warm)
 
 
+def as_saved(ctx, climate):
+    """The final climate at the archive's precision.
+
+    A build rounds its final climate this way before routing the final water
+    (385c9e55), so a local rebuild routing the saved fields again finds the
+    same rivers; an independent solve is compared once it is rounded too."""
+    from world.stage_checkpoint import round_ground
+    round_ground(ctx.grid, climate)
+    return climate
+
+
 @pytest.mark.parametrize("changed", [True, False])
 def test_final_climate_and_water_use_finished_ground_without_a_second_erosion(tmp_path, monkeypatch, changed):
     # The unchanged case disables all three terrain-changing stages. Drainage
@@ -103,9 +114,9 @@ def test_final_climate_and_water_use_finished_ground_without_a_second_erosion(tm
     # temperature and rainfall, without any lapse-only shortcut. It starts
     # from the first pass's air, as the build's final pass does.
     warm = climates[0].moisture_states() if changed else None
-    reference = climate_run(Climate(ctx.grid, ctx.cfg, terrain.elev, terrain.land,
-                                   orbital_state=terrain.clim.orbital_state),
-                            warm_start=warm)
+    reference = as_saved(ctx, climate_run(Climate(ctx.grid, ctx.cfg, terrain.elev, terrain.land,
+                                                  orbital_state=terrain.clim.orbital_state),
+                                           warm_start=warm))
     np.testing.assert_array_equal(reference.temp_annual, terrain.clim.temp_annual)
     np.testing.assert_array_equal(reference.precip_annual, terrain.clim.precip_annual)
     if changed:
@@ -132,7 +143,7 @@ def test_drainage_repair_alone_reconciles_climate_without_erosion(tmp_path, monk
     assert evidence['terrain_repair']['changed_cells'] > 0
     assert evidence['climate_passes'] == 2
     assert passes == [0, 0, 0]  # erosion-free, repaired, then the delta coast
-    reference = final_reference(ctx, terrain, climates)
+    reference = as_saved(ctx, final_reference(ctx, terrain, climates))
     np.testing.assert_array_equal(reference.precip_annual, terrain.hyd.precip)
     np.testing.assert_array_equal(reference.temp_annual, terrain.hyd.temp)
     np.testing.assert_array_equal(terrain.elev, terrain.clim.elev)
@@ -153,6 +164,7 @@ def test_author_desert_zone_is_reapplied_once_to_the_final_solve(tmp_path, monke
     apply_zones(reference, ctx.grid, terrain.land, zones, cfg=ctx.cfg, seed=ctx.cfg.seed,
                 anchors=anchors)
     assert np.max(np.abs(unsteered - reference.precip_annual)) > 100
+    as_saved(ctx, reference)
     np.testing.assert_array_equal(reference.precip_annual, terrain.clim.precip_annual)
     np.testing.assert_array_equal(reference.temp_annual, terrain.clim.temp_annual)
     np.testing.assert_array_equal(reference.precip_annual, terrain.hyd.precip)
@@ -198,6 +210,7 @@ def test_painted_climate_intent_is_applied_to_the_final_imported_terrain(tmp_pat
     reference = final_reference(ctx, terrain, climates)
     response = map_intent.apply_configured_climate_intent(reference, terrain.tec, terrain.land, ctx.cfg)
     assert response["applied"]
+    as_saved(ctx, reference)
     np.testing.assert_array_equal(reference.precip_annual, terrain.clim.precip_annual)
     np.testing.assert_array_equal(reference.temp_annual, terrain.clim.temp_annual)
     np.testing.assert_array_equal(reference.precip_annual, terrain.hyd.precip)
@@ -218,6 +231,7 @@ def test_described_sand_temperature_is_reapplied_without_accumulating_twice(tmp_
                               mask_climates=climates, seed=ctx.seed)
     response = desert_ground.apply_air_temperature(reference, ctx.grid, ctx.cfg, terrain.land, regions)
     assert response["applied"]
+    as_saved(ctx, reference)
     np.testing.assert_array_equal(reference.temp_annual, terrain.clim.temp_annual)
     np.testing.assert_array_equal(reference.temp_annual, terrain.hyd.temp)
 
