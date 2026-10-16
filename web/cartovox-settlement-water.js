@@ -9,11 +9,19 @@ const blob=(cx,cy,rx,ry,phase,count=40)=>Array.from({length:count},(_,i)=>{const
 
 export const DEFAULT_WATER_SYSTEM={version:1,basis:'authored',surface:'none',bearingDeg:180,riverWidthM:8,riverRegime:'unknown',riverForm:'unknown',floodplainWidthM:null,lakeRegime:'unknown',waterName:null,pondCount:1,pondKind:'pond',springCount:0,wellCount:1,cisternCount:0,showAquifer:false,aquiferId:null,aquiferName:null,groundwaterDepthM:null,groundwaterYieldM3Day:null,renewable:null,dailyLitresPerPerson:90,notes:['Authored local water plan; replace these assumptions with setting evidence where available.']};
 
+// A braided river's bars: gravel, or sand where the world's reach runs on a sand bed;
+// grown over as islands when they are old enough.
+export function barProperties(bar,plan){
+ if(bar.island)return {bar_kind:'island',name:'River island',source_basis:plan.basis,notes:'A bar old enough to be grown over, in a braided channel.'};
+ const sand=plan.riverBed==='sand';
+ return {bar_kind:sand?'sand':'gravel',name:sand?'Sand bar':'Gravel bar',source_basis:plan.basis,notes:`Bare ${sand?'sand':'gravel'} between the threads of a braided channel; it shifts with every flood.`};
+}
+
 export function validateWaterSystem(input){
  const value=input===undefined?DEFAULT_WATER_SYSTEM:input;
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Water system must be an object.');
  const plan={...copy(DEFAULT_WATER_SYSTEM),...copy(value)};
- const allowed=['version','basis','surface','bearingDeg','riverWidthM','riverRegime','riverForm','floodplainWidthM','lakeRegime','waterName','pondCount','pondKind','springCount','wellCount','cisternCount','showAquifer','aquiferId','aquiferName','groundwaterDepthM','groundwaterYieldM3Day','renewable','dailyLitresPerPerson','notes','course','shoreDistanceM'];
+ const allowed=['version','basis','surface','bearingDeg','riverWidthM','riverRegime','riverForm','floodplainWidthM','lakeRegime','waterName','pondCount','pondKind','springCount','wellCount','cisternCount','showAquifer','aquiferId','aquiferName','groundwaterDepthM','groundwaterYieldM3Day','renewable','dailyLitresPerPerson','notes','course','shoreDistanceM','riverBed'];
  for(const key of Object.keys(value))if(!allowed.includes(key))throw Error('Unknown water-system option: '+key);
  if(plan.version!==1)throw Error('Use water-system version 1.');
  if(!['authored','world-evidence'].includes(plan.basis))throw Error('Water-system basis must be authored or world-evidence.');
@@ -22,6 +30,7 @@ export function validateWaterSystem(input){
  for(const [key,label,max] of [['pondCount','Pond count',20],['springCount','Spring count',20],['wellCount','Well count',40],['cisternCount','Cistern count',40]])integer(plan[key],0,max,label);
  if(!Object.hasOwn(FORM_SINUOSITY,plan.riverForm))throw Error('Choose a confined, wandering, meandering, braided or anastomosing river, or unknown.');
  if(plan.floodplainWidthM!==null)finite(plan.floodplainWidthM,0,1e6,'Floodplain width');
+ if(plan.riverBed!==undefined&&!['gravel','sand'].includes(plan.riverBed))throw Error('A river bed must be gravel or sand.');
  if(!['pond','reservoir'].includes(plan.pondKind))throw Error('Small water bodies must be ponds or reservoirs.');
  if(typeof plan.showAquifer!=='boolean')throw Error('Groundwater visibility must be a checkbox.');
  if(plan.groundwaterDepthM!==null)finite(plan.groundwaterDepthM,0,100000,'Groundwater depth');
@@ -55,9 +64,7 @@ export function waterGeometry(input,{half,radius,seed,relief=null,surface=true,p
   for(let i=0;i<=28;i++)rng();
   const channel=riverChannel({half,width:plan.riverWidthM,bearingDeg:plan.bearingDeg,form:plan.riverForm,floodplainM:plan.floodplainWidthM,seed});
   // A braided river's bars stand in its channel: gravel, or grown over as islands.
-  for(const bar of channel.bars)bars.push({points:bar.points,properties:bar.island
-   ?{bar_kind:'island',name:'River island',source_basis:plan.basis,notes:'A bar old enough to be grown over, in a braided channel.'}
-   :{bar_kind:'gravel',name:'Gravel bar',source_basis:plan.basis,notes:'Bare gravel between the threads of a braided channel; it shifts with every flood.'}});
+  for(const bar of channel.bars)bars.push({points:bar.points,properties:barProperties(bar,plan)});
   addWater(channel.ring,'river',plan.waterName||`${plan.riverRegime==='none'?'':plan.riverRegime+' '}river`.trim(),{regime:plan.riverRegime,width_m:plan.riverWidthM,channel_form:plan.riverForm,showLabel:!!plan.waterName,notes:'Banks traced from a water mask at this scale: bends from the channel form, wider and cut back on the outside of each bend. Reshape them to match a site survey.'});
  }
  let basin=null;

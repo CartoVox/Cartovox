@@ -6,7 +6,7 @@
 import {lockedStreetsFor,avoidsLockedStreets,verifyLockedConnections} from './cartovox-settlement-locked-streets.js';
 import {ASSETS, ART_STYLES, artworkDefinitions, artworkUse, fieldArtwork, mix} from './cartovox-settlement-art.js';
 import {landPlan, agricultureReport, polygonArea, woodlandDefinitions} from './cartovox-settlement-land.js';
-import {validateWaterSystem,waterGeometry,waterReport} from './cartovox-settlement-water.js';
+import {validateWaterSystem,waterGeometry,waterReport,barProperties} from './cartovox-settlement-water.js';
 import {chooseSettlementShape,settlementBoundary} from './cartovox-settlement-shape.js';
 import {planTown,townReport} from './cartovox-settlement-town.js';
 import {buildingArtwork} from './cartovox-settlement-roofs.js';
@@ -348,9 +348,8 @@ export function generate(input,options={}){
  const localWater=waterGeometry(recipe.waterSystem,{half,radius,seed:recipe.seed,relief,surface:!site,pondFits:town?pondFits:null});
  for(const zone of localWater.zones)area('aquifer',zone.points,zone.properties);
  for(const body of localWater.waters)waterArea(body.points,body.properties);
- if(site&&siteWater){localWater.basin=siteWater.basin;for(const bar of siteWater.bars)localWater.bars.push({points:bar.points,properties:bar.lake?{bar_kind:'island',name:'Lake island',source_basis:waterPlan.basis,notes:'High ground in the lake basin standing out of the water.'}:bar.island
-   ?{bar_kind:'island',name:'River island',source_basis:waterPlan.basis,notes:'A bar old enough to be grown over, in a braided channel.'}
-   :{bar_kind:'gravel',name:'Gravel bar',source_basis:waterPlan.basis,notes:'Bare gravel between the threads of a braided channel; it shifts with every flood.'}});}
+ if(site&&siteWater){localWater.basin=siteWater.basin;for(const bar of siteWater.bars)localWater.bars.push({points:bar.points,properties:bar.lake?{bar_kind:'island',name:'Lake island',source_basis:waterPlan.basis,notes:'High ground in the lake basin standing out of the water.'}
+   :barProperties(bar,waterPlan)});}
  // Bars and islands in a braided channel (cartovox-settlement-banks.js), over its water.
  for(const bar of localWater.bars)area('bar',bar.points,bar.properties);
  const grids=new Map(),gridOf=poly=>{let g=grids.get(poly);if(!g){g=new WaterGrid(poly);grids.set(poly,g);}return g;};

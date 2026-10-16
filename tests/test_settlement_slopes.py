@@ -203,6 +203,22 @@ console.log(JSON.stringify({singleBars:single.bars.length,sameRing:JSON.stringif
     assert result["causeways"] >= 1 and result["spans"] >= 2
 
 
+def test_a_braided_river_on_a_sand_bed_has_sand_bars():
+    result = worker(TOWNS + """
+const bars=out=>out.semantic.features.filter(x=>x.properties.kind==='bar'&&x.properties.bar_kind!=='island');
+const gravel=bars(await generate(BRAIDED));
+const sandy=town('Braidford',3000,49,{waterSystem:water('river',{riverForm:'braided',riverWidthM:40,riverBed:'sand'})});
+const sand=bars(await generate(sandy));
+const refused=(await call('generate',{recipe:town('Mud',300,3,{waterSystem:water('river',{riverForm:'braided',riverBed:'mud'})})})).error;
+console.log(JSON.stringify({gravel:gravel.map(x=>x.properties.name),sand:sand.map(x=>x.properties.name),
+  same:JSON.stringify(gravel.map(x=>x.geometry))===JSON.stringify(sand.map(x=>x.geometry)),refused:String(refused||'')}));
+""")
+    # The same bars in the same places; only what they are made of differs.
+    assert result["gravel"] and set(result["gravel"]) == {"Gravel bar"}
+    assert set(result["sand"]) == {"Sand bar"} and result["same"]
+    assert "gravel or sand" in result["refused"]
+
+
 def test_a_lake_shore_is_where_its_basin_meets_the_water():
     result = worker(TOWNS + """
 import {lakeShore} from './web/cartovox-settlement-banks.js';

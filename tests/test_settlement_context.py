@@ -276,6 +276,14 @@ def test_world_water_plan_uses_river_lake_season_and_aquifer_evidence(tmp_path):
     assert e['channel_morphology']=='meandering' and water['riverForm']=='meandering' and water['floodplainWidthM']==1400
     assert water['aquiferName']=='Meridian Basin Aquifer' and water['renewable'] is True
     assert water['springCount']>=1 and water['wellCount']>=1
+    assert 'riverBed' not in water
+
+    # A braided reach on a sand bed draws sand bars.
+    fields['channel_morphology_id'][row,col]=4;fields['channel_bed_id']=np.zeros(shape,np.int8);fields['channel_bed_id'][row,col]=2
+    np.savez_compressed(path,**fields)
+    sandy=settlement_context(str(world),world.name,'C1')['recipe']['waterSystem']
+    assert sandy['riverForm']=='braided' and sandy['riverBed']=='sand'
+    fields['channel_morphology_id'][row,col]=3
 
     fields['is_river'][row,col]=False;fields['lake'][row,col]=True;fields['lake_id'][row,col]=7;fields['lake_depth_m'][row,col]=14;fields['lake_regime_id'][row,col]=1
     np.savez_compressed(path,**fields)

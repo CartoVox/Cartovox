@@ -17,9 +17,43 @@ def test_the_braiding_thresholds_follow_their_setting_and_the_flood():
     assert H.braiding_concentration(0.62) == 1.0
     assert abs(H.braiding_concentration(0.62 - 1 / 3) - 0.1) < 1e-9
     assert H.braiding_concentration(0.44) < H.braiding_concentration(0.62) < H.braiding_concentration(0.9)
-    # van den Berg (1995) on fine gravel: a bigger flood braids on a gentler channel.
+    # van den Berg (1995): a bigger flood braids on a gentler channel, and a sand
+    # bed (reference width 4.7 sqrt(Q)) on a far gentler one than gravel (3.0 sqrt(Q)).
     assert H.braiding_gradient(100.0) > H.braiding_gradient(1000.0) > H.braiding_gradient(20000.0)
-    assert abs(H.braiding_gradient(1000.0) - 0.9 * 0.01 ** 0.42 / (2.1 * 1000.0 ** 0.5)) < 1e-12
+    assert abs(H.braiding_gradient(1000.0) - 0.9 * 0.01 ** 0.42 / (9.81 / 3.0 * 1000.0 ** 0.5)) < 1e-12
+    assert abs(H.braiding_gradient(1000.0, "sand")
+               - 0.9 * 0.0003 ** 0.42 / (9.81 / 4.7 * 1000.0 ** 0.5)) < 1e-12
+    assert H.braiding_gradient(1000.0, "sand") < 0.4 * H.braiding_gradient(1000.0, "gravel")
+
+
+def test_a_flashy_river_braids_more_and_a_steady_one_less():
+    # The load comes with the flood: at the Brahmaputra's own wet season (twice
+    # its mean) the year's concentration stands, above it more, below it less.
+    assert H.flood_concentration(1.0, 2.0) == 1.0
+    assert H.flood_concentration(1.0, 3.5) > 1.3
+    assert H.flood_concentration(1.0, 1.6) < 0.9
+    assert H.flood_concentration(0.8, 4.0) > 1.0 > H.flood_concentration(1.1, 1.6)
+
+
+def test_a_bed_is_sand_where_no_gravel_reaches_it():
+    # Parker (1978): a gravel bed's bankfull flood keeps it just moving, 1.2 x 0.047.
+    depth = 3.0
+    edge = 1.2 * 0.047 * 1.65 * 0.010 / depth
+    assert H.channel_bed(edge * 1.01, depth, 2000.0) == "gravel"
+    assert H.channel_bed(edge * 0.99, depth, 2000.0) == "sand"
+    # A catchment too low to shed gravel runs on sand however steep its channel.
+    assert H.channel_bed(0.01, depth, 250.0) == "sand"
+
+
+def test_gravel_comes_off_the_slopes_above_and_a_lake_keeps_it():
+    # 0 -> 1 -> 2 (a lake) -> 3 -> 4, with a hillside 5 draining into 3.
+    down = np.array([1, 2, 3, 4, -1, 3])
+    order = np.array([0, 5, 1, 2, 3, 4])
+    land = np.ones(6, dtype=bool)
+    height = np.array([1800.0, 900.0, 600.0, 400.0, 100.0, 700.0])
+    lake = np.array([False, False, True, False, False, False])
+    top = H.catchment_top(down, order, land, height, lake)
+    assert top.tolist() == [1800.0, 1800.0, 1800.0, 700.0, 700.0, 700.0]
 
 
 def test_a_reach_carries_what_comes_down_to_it_and_no_more():
@@ -47,6 +81,9 @@ def test_the_inspector_and_gazetteer_sentence():
     # A monsoon river floods with the rains.
     assert channel_form_note("braided", 0.0, {"midsummer": 900.0, "midwinter": 50.0}).endswith("each flood season.")
     assert channel_form_note("meandering", 0.5, {}) is None
+    # On a sand bed the bars are sand.
+    assert channel_form_note("braided", 0.0, {"midsummer": 900.0}, "sand") == (
+        "A braided river: its channels shift between sand bars each flood season.")
 
 
 def _channel_world(directory, braided):

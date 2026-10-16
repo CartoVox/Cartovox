@@ -157,7 +157,7 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         "deposition_m", "erosion_m", "ice_flux", "intensity", "lake_density_per_10000_km2",
         "lake_potential", "maximum_ice_thickness_m"}),
     "Hydrology": frozenset({
-        "channel_depth_m", "channel_downstream", "channel_morphology_id",
+        "channel_bed_id", "channel_depth_m", "channel_downstream", "channel_morphology_id",
         "channel_regime_id", "channel_width_m", "conditioning", "conditioning_diagnostics",
         "deltas", "delta_routing", "depression_basins", "depression_depth", "depression_id",
         "discharge_m3yr", "discharge_mean_m3s", "discharge_min_m3s", "discharge_peak_m3s",

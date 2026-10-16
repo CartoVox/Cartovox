@@ -121,6 +121,7 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "channel_regime_id": {"title": "River permanence class", "units": "category: 1 perennial, 2 seasonal, 3 ephemeral"},
     "stream_order": {"title": "Strahler stream order", "units": "integer order"},
     "channel_morphology_id": {"title": "Channel morphology", "units": "category: 1 confined, 2 wandering, 3 meandering, 4 braided, 5 anastomosing"},
+    "channel_bed_id": {"title": "Channel bed material", "units": "category: 1 gravel, 2 sand"},
     "channel_width_m": {"title": "Estimated bankfull channel width", "units": "metres"},
     "channel_depth_m": {"title": "Estimated bankfull channel depth", "units": "metres"},
     "floodplain_width_km": {"title": "Estimated active floodplain width", "units": "kilometres"},
@@ -223,7 +224,7 @@ CATEGORICAL_FIELDS = {
     "geologic_terrane_id", "bedrock_id", "soil_id", "lithology_id", "rock_family_id", "surface_cover_id",
     "resource_primary_id", "resource_diversity",
     "drainage_basin_id", "depression_id", "lake_id", "lake_regime_id",
-    "channel_regime_id", "stream_order", "channel_morphology_id", "aquifer_id",
+    "channel_regime_id", "stream_order", "channel_morphology_id", "channel_bed_id", "aquifer_id",
     "physiographic_region", "ridge_skeleton_id", "ground_surface", "bio_realm", "dune_type_id",
 }
 BOOLEAN_FIELDS = {
@@ -375,7 +376,7 @@ def storage_contract(name: str, shape: tuple[int, int]) -> dict | None:
 def category_bounds() -> dict[str, tuple[int, int | None]]:
     """Use the same category tables as the simulation and its readers."""
     from .biomes import BIOME_NAMES
-    from .hydrology import CHANNEL_MORPHOLOGY_IDS, CHANNEL_REGIME_NAMES, LAKE_REGIME_NAMES
+    from .hydrology import CHANNEL_BED_IDS, CHANNEL_MORPHOLOGY_IDS, CHANNEL_REGIME_NAMES, LAKE_REGIME_NAMES
     from .lithology import ROCKS, FAMILIES, COVERS
     from .resources import RESOURCE_NAMES
     from .surface import BEDROCK_NAMES, SOIL_NAMES
@@ -389,6 +390,7 @@ def category_bounds() -> dict[str, tuple[int, int | None]]:
         "lake_regime_id": len(LAKE_REGIME_NAMES),
         "channel_regime_id": len(CHANNEL_REGIME_NAMES),
         "channel_morphology_id": len(CHANNEL_MORPHOLOGY_IDS),
+        "channel_bed_id": len(CHANNEL_BED_IDS),
         "ground_surface": 8,
         "dune_type_id": len(DUNE_TYPES),
     }.items():

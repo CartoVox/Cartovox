@@ -26,7 +26,7 @@ from .surface import BEDROCK_NAMES, SOIL_NAMES
 from .resources import RESOURCE_NAMES
 from .tectonics import BOUNDARY_NAMES
 from .hydrology import (
-    CHANNEL_MORPHOLOGY_IDS, CHANNEL_REGIME_NAMES, LAKE_REGIME_NAMES,
+    CHANNEL_BED_IDS, CHANNEL_MORPHOLOGY_IDS, CHANNEL_REGIME_NAMES, LAKE_REGIME_NAMES,
 )
 
 
@@ -70,21 +70,25 @@ def _feature_actions(capability: str) -> list[str]:
 CHANNEL_MORPHOLOGY_NAMES = {
     value: key for key, value in CHANNEL_MORPHOLOGY_IDS.items()
 }
+CHANNEL_BED_NAMES = {value: key for key, value in CHANNEL_BED_IDS.items()}
 
 
 def channel_form_note(morphology: str, snowmelt_fraction: Any = None,
-                      seasonal_discharge: Mapping[str, Any] | None = None) -> str | None:
+                      seasonal_discharge: Mapping[str, Any] | None = None,
+                      bed: str | None = None) -> str | None:
     """One sentence on a river's form, for the inspector and the gazetteer,
     or None. A braided reach's bars move in its flood season: the spring
-    melt where snow feeds it, else the rains (world/hydrology.py)."""
+    melt where snow feeds it, else the rains; they are sand where its bed is
+    (world/hydrology.py)."""
     if morphology != "braided":
         return None
+    bars = "sand" if bed == "sand" else "gravel"
     flows = {key: float(value) for key, value in (seasonal_discharge or {}).items()
              if isinstance(value, (int, float)) and math.isfinite(float(value))}
     peak = max(flows, key=flows.get) if flows else None
     melt = isinstance(snowmelt_fraction, (int, float)) and float(snowmelt_fraction) >= 0.1
     season = "each spring melt" if melt or peak == "spring" else "each flood season"
-    return f"A braided river: its channels shift between gravel bars {season}."
+    return f"A braided river: its channels shift between {bars} bars {season}."
 
 
 def _saved_water_facts(world_dir: str) -> Mapping[str, Any]:
@@ -768,6 +772,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
             data, "channel_regime_id", row, col, shape, 0))
         morphology_id = int(_cell(
             data, "channel_morphology_id", row, col, shape, 0))
+        bed_id = int(_cell(data, "channel_bed_id", row, col, shape, 0))
         aquifer_id = int(_cell(data, "aquifer_id", row, col, shape, -1))
         aquifer = None
         if 0 <= aquifer_id < len(aquifer_bodies):
@@ -1241,6 +1246,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     morphology_id if morphology_id > 0 else None),
                 "channel_morphology": CHANNEL_MORPHOLOGY_NAMES.get(
                     morphology_id, "none"),
+                "channel_bed": CHANNEL_BED_NAMES.get(bed_id) if bed_id > 0 else None,
                 "mean_discharge_m3s": _round(_cell(
                     data, "discharge_mean_m3s", row, col, shape), 3),
                 "minimum_discharge_m3s": _round(_cell(
@@ -1426,7 +1432,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
         hydrology = result["hydrology"]
         hydrology["channel_form_note"] = channel_form_note(
             hydrology.get("channel_morphology") if hydrology.get("river") else None,
-            hydrology.get("snowmelt_fraction"), hydrology.get("seasonal_discharge_m3s"))
+            hydrology.get("snowmelt_fraction"), hydrology.get("seasonal_discharge_m3s"),
+            hydrology.get("channel_bed"))
         try:
             from .hazard_maps import cell_hazards
             result["hazards"] = cell_hazards(world_dir, row, col)

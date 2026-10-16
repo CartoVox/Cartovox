@@ -289,6 +289,8 @@ def _water_design(population, evidence, aquifer, surroundings=None):
         # The reach's own form and floodplain shape the banks the sheet draws.
         'riverForm': form if river and form in ('confined', 'wandering', 'meandering', 'braided', 'anastomosing') else 'unknown',
         'floodplainWidthM': (round(floodplain * 1000, 1) if river and floodplain else None),
+        # A braided reach on a sand bed draws sand bars, not gravel.
+        **({'riverBed': 'sand'} if river and form == 'braided' and evidence.get('channel_bed_id') == 2 else {}),
         'lakeRegime': evidence.get('lake_regime') or 'none',
         # The world's name for this water (web/cartovox-settlement-site.js labels it with
         # this and nothing else); None where the world has not named it.
@@ -440,7 +442,7 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
             # Integer arithmetic: int(786/1440*1440) is 785, and the float form read the
             # neighbouring cell for about one place in nine (t79 in Hanahara read the sea).
             return _number(data[key][min(h-1, max(0, int(y)*h//height)), (int(x)*w//width) % w])
-        keys = ['elevation', 'temp_annual', 'temp_warmest', 'temp_coldest', 'precip_annual', 'canopy', 'farming_potential', 'soil_fertility', 'soil_rockiness', 'is_river', 'lake', 'lake_id', 'lake_depth_m', 'lake_regime_id', 'lake_outlet', 'flow_angle_rad', 'channel_width_m', 'channel_depth_m', 'floodplain_width_km', 'stream_order', 'channel_regime_id', 'channel_morphology_id', 'discharge_mean_m3s', 'discharge_min_m3s', 'discharge_peak_m3s', 'runoff_annual_mm', 'groundwater_storage_mm', 'substrate_permeability', 'aquifer_id', 'depth_to_water_m', 'aquifer_thickness_m', 'farming_origin']
+        keys = ['elevation', 'temp_annual', 'temp_warmest', 'temp_coldest', 'precip_annual', 'canopy', 'farming_potential', 'soil_fertility', 'soil_rockiness', 'is_river', 'lake', 'lake_id', 'lake_depth_m', 'lake_regime_id', 'lake_outlet', 'flow_angle_rad', 'channel_width_m', 'channel_depth_m', 'floodplain_width_km', 'stream_order', 'channel_regime_id', 'channel_morphology_id', 'channel_bed_id', 'discharge_mean_m3s', 'discharge_min_m3s', 'discharge_peak_m3s', 'runoff_annual_mm', 'groundwater_storage_mm', 'substrate_permeability', 'aquifer_id', 'depth_to_water_m', 'aquifer_thickness_m', 'farming_origin']
         evidence = {key: sample(key) for key in keys}
         evidence['land'] = bool(sample('land'))
         for key in keys:

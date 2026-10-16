@@ -38,6 +38,8 @@ CHANNEL_MORPHOLOGY_IDS = {
     "braided": 4,
     "anastomosing": 5,
 }
+#: What a channel's bed is made of (``channel_bed_id``).
+CHANNEL_BED_IDS = {"none": 0, "gravel": 1, "sand": 2}
 LAKE_REGIME_NAMES = {
     0: "none",
     1: "open",
@@ -134,14 +136,48 @@ def channel_tree(down: np.ndarray, order: np.ndarray, land_flat: np.ndarray,
     return tree, path
 
 
+def catchment_top(down, order, land_flat, height_flat, trap_flat):
+    """The highest ground draining to each cell along the channel tree. A
+    trap (a lake) keeps what reaches it: nothing above it is passed on."""
+    down = np.asarray(down, dtype=np.int64)
+    land = np.asarray(land_flat, dtype=bool)
+    trap = np.asarray(trap_flat, dtype=bool)
+    top = np.where(land, np.asarray(height_flat, dtype=float), -np.inf)
+    for idx in order:
+        destination = int(down[idx])
+        if destination < 0 or not land[idx] or trap[idx]:
+            continue
+        if top[idx] > top[destination]:
+            top[destination] = top[idx]
+    return top
+
+
 #: Braiding (van den Berg 1995): a reach braids where its potential specific
-#: stream power, 2.1 S sqrt(Qbf) kW/m² (Qbf bankfull m³/s, S its gradient),
-#: passes 0.9 D50^0.42 kW/m² for its bed (D50 in m): fine gravel here.
-BRAID_BED_D50_M = 0.010
+#: stream power, rho g Qbf S / W with the reference width W = a sqrt(Qbf)
+#: (a = 4.7 on sand, 3.0 on gravel), passes 0.9 D50^0.42 kW/m² for its bed
+#: (D50 in m). Fine gravel, or medium sand.
+BED_D50_M = {"gravel": 0.010, "sand": 0.0003}
+BED_WIDTH_COEFFICIENT = {"gravel": 3.0, "sand": 4.7}
+#: A gravel bed holds where its bankfull flood keeps the gravel just moving:
+#: Shields stress about 1.2 times the critical 0.047 (Parker 1978). Where the
+#: flood falls below that the gravel stops and the bed turns to sand, which
+#: is the gravel-sand transition.
+GRAVEL_BANKFULL_SHIELDS = 1.2 * 0.047
+SUBMERGED_SPECIFIC_GRAVITY = 1.65
+#: A catchment with less relief above the reach than this has no slope steep
+#: enough to shed gravel into its channels (Sklar et al. 2017): its bed is the
+#: sand and silt the ground weathers to.
+SAND_SUPPLY_RELIEF_M = 300.0
 #: Suspended sediment, kg per m³ of mean flow, that braids a reach at the
 #: default ``channel_braiding_threshold`` (0.62). The Brahmaputra and the Ganges
 #: carry about 1, the Mississippi about 0.7 (it meanders), the Amazon 0.2.
 BRAID_CONCENTRATION_KG_M3 = 1.0
+#: The load comes with the flood: on a sediment rating curve Qs ~ Q^b the
+#: flood season's concentration is the year's times (peak / mean)^(b - 1).
+#: b of 1 to 2 is usual (Syvitski et al. 2000); 1.5 here. The 1 kg/m³ above
+#: is the Brahmaputra's, whose wettest season carries about twice its mean.
+FLOOD_RATING_EXPONENT = 1.5
+FLOOD_REFERENCE_VARIABILITY = 2.0
 
 
 def braiding_concentration(threshold):
@@ -151,11 +187,29 @@ def braiding_concentration(threshold):
     return BRAID_CONCENTRATION_KG_M3 * 10.0 ** (3.0 * (float(threshold) - 0.62))
 
 
-def braiding_gradient(bankfull_m3s):
+def flood_concentration(concentration, variability):
+    """The year's concentration (kg/m³) as the flood season carries it: more
+    for a flashy river, less for a steady one."""
+    return float(concentration) * (
+        max(float(variability), 0.0) / FLOOD_REFERENCE_VARIABILITY) ** (FLOOD_RATING_EXPONENT - 1.0)
+
+
+def channel_bed(gradient, bankfull_depth_m, relief_above_m):
+    """``"sand"`` or ``"gravel"``: sand where the catchment sheds no gravel or
+    the bankfull flood cannot keep fine gravel moving."""
+    if float(relief_above_m) < SAND_SUPPLY_RELIEF_M:
+        return "sand"
+    shields = (max(float(bankfull_depth_m), 0.0) * max(float(gradient), 0.0)
+               / (SUBMERGED_SPECIFIC_GRAVITY * BED_D50_M["gravel"]))
+    return "gravel" if shields >= GRAVEL_BANKFULL_SHIELDS else "sand"
+
+
+def braiding_gradient(bankfull_m3s, bed="gravel"):
     """The least channel gradient at which a reach of this bankfull flow
-    braids on a fine-gravel bed (van den Berg 1995)."""
-    return (0.9 * BRAID_BED_D50_M ** 0.42
-            / (2.1 * math.sqrt(max(float(bankfull_m3s), 0.01))))
+    braids on its bed (van den Berg 1995)."""
+    power = 9.81 / BED_WIDTH_COEFFICIENT[bed]
+    return (0.9 * BED_D50_M[bed] ** 0.42
+            / (power * math.sqrt(max(float(bankfull_m3s), 0.01))))
 
 
 def upstream_catchment(reaches, elevation, temperature, ice):
@@ -1364,6 +1418,7 @@ class Hydrology:
             shape = self.land.shape
             self.stream_order = np.zeros(shape, dtype=np.int16)
             self.channel_morphology_id = np.zeros(shape, dtype=np.int8)
+            self.channel_bed_id = np.zeros(shape, dtype=np.int8)
             self.channel_width_m = np.zeros(shape, dtype=np.float32)
             self.channel_depth_m = np.zeros(shape, dtype=np.float32)
             self.floodplain_width_km = np.zeros(shape, dtype=np.float32)
@@ -1401,6 +1456,11 @@ class Hydrology:
             dtype=float).reshape(-1)
         catchment = upstream_catchment(
             reaches, routing, np.asarray(self.temp, dtype=float).reshape(-1), ice_cover)
+        # Gravel comes off the slopes above a reach, not only its channels.
+        ground_top = catchment_top(
+            np.asarray(self.channel_downstream, dtype=np.int64).reshape(-1),
+            np.asarray(self.channel_order, dtype=np.int64), self.land.reshape(-1),
+            routing, np.asarray(self.lake, dtype=bool).reshape(-1))
         tree_km2 = np.asarray(
             getattr(self, "channel_drainage_km2", self.drainage_km2), dtype=float).reshape(-1)
         step_km = np.asarray(self.channel_step_km, dtype=float).reshape(-1)
@@ -1436,8 +1496,9 @@ class Hydrology:
                 np.log1p(float(cfg.landscape_erosional_age_myr)) / np.log(81.0),
                 0.0, 1.0))
             # A braided reach: a flood season (peak well above the mean), a
-            # channel steep enough for its flood to braid a gravel bed, and
-            # more sediment in each cubic metre than one thread can carry.
+            # channel steep enough for its flood to braid its bed, and more
+            # sediment in each cubic metre of the flood than one thread can
+            # carry. The bed is sand where no gravel reaches it.
             above = catchment[int(reach["id"])]
             mean_km3_yr = mean_q * 365.25 * 86400.0 / 1e9
             load_mt_yr = sediment_load_mt_yr(
@@ -1448,12 +1509,17 @@ class Hydrology:
             run_km = float(np.sum(step_km[sample[:-1]])) if sample.size > 1 else 0.0
             gradient = (max(float(routing[sample[0]] - routing[sample[-1]]), 0.0)
                         / (run_km * 1000.0) if run_km > 0.0 else slope)
+            bankfull = max(peak_q, mean_q, 0.01)
+            depth_m = float(np.clip(0.42 * bankfull ** 0.30, 0.18, 45.0))
+            bed = channel_bed(gradient, depth_m,
+                              float(np.max(ground_top[sample])) - float(routing[sample[-1]]))
 
             if slope > 0.010 or confinement > 0.78:
                 morphology = "confined"
                 sinuosity = 1.04
-            elif (variability > 1.55 and concentration >= braid_concentration
-                  and gradient >= braiding_gradient(max(peak_q, mean_q))):
+            elif (variability > 1.55
+                  and flood_concentration(concentration, variability) >= braid_concentration
+                  and gradient >= braiding_gradient(bankfull, bed)):
                 morphology = "braided"
                 sinuosity = 1.10
             elif (slope < 0.00035 and cohesion > 0.62 and sediment < 0.45
@@ -1471,9 +1537,7 @@ class Hydrology:
             # Regional hydraulic-geometry relationships.  Exact cross-sections
             # are unresolved, but downstream reaches are now consistently wider
             # and deeper in physical units rather than only thicker ink.
-            bankfull = max(peak_q, mean_q, 0.01)
             width_m = float(np.clip(4.8 * bankfull ** 0.50, 1.2, 2600.0))
-            depth_m = float(np.clip(0.42 * bankfull ** 0.30, 0.18, 45.0))
             floodplain_km = float(np.clip(
                 width_m / 1000.0 * (8.0 + 34.0 * (1.0 - confinement))
                 * float(cfg.floodplain_development), 0.0, 95.0))
@@ -1498,6 +1562,7 @@ class Hydrology:
                 "sediment_supply": sediment,
                 "sediment_concentration_kg_m3": concentration,
                 "channel_gradient": gradient,
+                "bed": bed,
                 "bank_cohesion": cohesion,
                 "morphology": morphology,
                 "sinuosity_target": sinuosity,
@@ -1519,11 +1584,13 @@ class Hydrology:
         shape = self.land.shape
         self.stream_order = np.zeros(shape, dtype=np.int16)
         self.channel_morphology_id = np.zeros(shape, dtype=np.int8)
+        self.channel_bed_id = np.zeros(shape, dtype=np.int8)
         self.channel_width_m = np.zeros(shape, dtype=np.float32)
         self.channel_depth_m = np.zeros(shape, dtype=np.float32)
         self.floodplain_width_km = np.zeros(shape, dtype=np.float32)
         flat_order = self.stream_order.reshape(-1)
         flat_morphology = self.channel_morphology_id.reshape(-1)
+        flat_bed = self.channel_bed_id.reshape(-1)
         flat_width = self.channel_width_m.reshape(-1)
         flat_depth = self.channel_depth_m.reshape(-1)
         flat_floodplain = self.floodplain_width_km.reshape(-1)
@@ -1537,6 +1604,7 @@ class Hydrology:
                 flat_order[cells], int(reach["stream_order"]))
             flat_morphology[cells] = CHANNEL_MORPHOLOGY_IDS[
                 str(reach["morphology"])]
+            flat_bed[cells] = CHANNEL_BED_IDS[str(reach["bed"])]
             flat_width[cells] = np.maximum(
                 flat_width[cells], float(reach["bankfull_width_m"]))
             flat_depth[cells] = np.maximum(
@@ -1876,6 +1944,7 @@ class Hydrology:
             "channel_regime_id": self.channel_regime_id.astype(np.int8),
             "stream_order": self.stream_order.astype(np.int16),
             "channel_morphology_id": self.channel_morphology_id.astype(np.int8),
+            "channel_bed_id": self.channel_bed_id.astype(np.int8),
             "channel_width_m": self.channel_width_m.astype(np.float32),
             "channel_depth_m": self.channel_depth_m.astype(np.float32),
             "floodplain_width_km": self.floodplain_width_km.astype(np.float32),
