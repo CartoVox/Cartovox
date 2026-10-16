@@ -1185,6 +1185,20 @@ walls.
   results. The Sculptor's sentences now name "Review & re-simulate" and
   "Quick look" exactly as those buttons read in your language. English text,
   exports and saved files are unchanged.
+- Much more of CartoVox now follows your interface language in German,
+  French, Spanish, Portuguese and Polish: the welcome tour, the Library
+  (Continue, world cards, Trash), Create's first choices and build buttons,
+  the world map's dock, tools and panels, the Terrain Sculptor (every tool's
+  name, instructions and tooltips, the pending-edits list such as "3 · Raise
+  · 12 km stroke", the keys and gestures), Render Studio, the Write
+  workspace, the campaign table (clock, sessions, tokens, quests, fog,
+  territory) and the campaign profile, tooltips across the app, the reasons
+  a greyed-out button gives, and the error messages the app's server sends
+  when something cannot be done. A river branch you take away is shown as
+  "Branch of …" in your language. English text, exports and saved files are
+  unchanged.
+- A tool panel's title on the map now wraps onto a second line when it is
+  too long for the panel, instead of ending in "…".
 ## Known limits
 
 - A copy of CartoVox without the faster climate step, such as a Windows
