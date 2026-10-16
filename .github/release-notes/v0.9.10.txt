@@ -896,6 +896,11 @@ walls.
   world the water stages fell from about four minutes to under half a
   minute, and the checks before a world is saved from 41 to 9 seconds, with
   every world coming out exactly as before.
+- **The climate is worked out two to two and a half times faster.** Each
+  season's moisture now stops once the air has settled instead of after a
+  fixed count, the final climate starts from the first pass's air, and more
+  of the work runs compiled. Quick worlds, which never fully settled
+  before, come out a little wetter and closer to a Full world's climate.
 ## Saving, updating and the Library
 
 - **Fixed: opening a world as the app starts showed two "Still opening"
