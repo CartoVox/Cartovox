@@ -221,8 +221,11 @@ def _coastal_lake_valley(requests=()):
     elev = np.where(land, 50.0 + (coast - rows) * 100.0 + across * 30.0, -20.0)
     elev[coast - 2, axis] = 100.0  # the hollow the lake stands in
     cfg = replace(CONFIG, width=width, height=height, erosion_passes=0)
+    # 1,800 mm runs off the 961 mm 1,500 mm did before the rivers ran on the
+    # soil-water balance (a9df3f70); with less, the lake-free control's river
+    # no longer builds a fan to compare the trapped one with.
     model = Hydrology(Grid(width, height, cfg.radius_km), cfg, elev, land,
-                      np.full(land.shape, 1500.0), np.full(land.shape, 15.0))
+                      np.full(land.shape, 1800.0), np.full(land.shape, 15.0))
     model.delta_requests = list(requests)
     return model.run(erosion_passes=0), (coast, axis)
 
