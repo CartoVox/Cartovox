@@ -1060,6 +1060,11 @@ walls.
   Mediterranean scrub and bogs were re-balanced, so the same climates grow
   the same cover as before. In the cell inspector, a cell's "surplus" is now
   all the water the land passes on to rivers and springs.
+- Tropical seas and coasts now get the rain that easterly waves and tropical
+  storms bring outside the main tropical rain belt, and winter cold fronts
+  reach a little further toward the subtropics. Land is now drier than the
+  sea by about Earth's margin, deserts hold their ground, and the climate
+  stage is about a tenth faster.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½
