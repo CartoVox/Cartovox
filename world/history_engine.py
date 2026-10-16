@@ -1826,9 +1826,8 @@ class Engine:
                 relation = 2.5
             else:
                 relation = 1.0
-            front_a = float(np.mean(self.dcap[sorted(set(contact["mine"]))]))
-            front_b = float(np.mean(self.dcap[theirs]))
-            attack = strength.get(a, 0.0) * float(np.mean(np.exp(-self.dcap[sorted(set(contact['mine']))] / self.reach_km)))
+            mine = sorted(set(contact["mine"]))
+            attack = strength.get(a, 0.0) * float(np.mean(np.exp(-self.dcap[mine] / self.reach_km)))
             rough = float(np.mean(self.g.rough[theirs]))
             # A small realm defends a compact, walled heartland.
             small = 1.4 if self.parcels_of(b).size <= 3 else 1.0
@@ -1869,7 +1868,7 @@ class Engine:
                     helpers.append((c, force))
             if helpers:
                 defence += sum(value for _c, value in helpers)
-            self._fight(year, rng, a, b, attack, defence, theirs, sorted(set(contact["mine"])), sums, by_sea,
+            self._fight(year, rng, a, b, attack, defence, theirs, mine, sums, by_sea,
                         helpers=[c for c, _value in helpers])
 
     def _famine_opening(self, r: int) -> Tuple[float, Optional[List[Any]]]:
