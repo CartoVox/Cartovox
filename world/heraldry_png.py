@@ -168,11 +168,13 @@ class _Canvas:
     def paint(self, where: np.ndarray, colour: str, opacity: float = 1.0) -> None:
         # Only the painted pixels change: arithmetic over the whole canvas left
         # every other pixel as it was and cost most of a build's arms.
+        import cv2
         rgb = np.array([int(colour[i:i + 2], 16) for i in (1, 3, 5)], np.float32) / 255.0
-        rows, cols = np.flatnonzero(where.any(axis=1)), np.flatnonzero(where.any(axis=0))
-        if not rows.size:
+        # The painted pixels' box, from one pass over the mask.
+        x, y, w, h = cv2.boundingRect(np.ascontiguousarray(where).view(np.uint8))
+        if not w:
             return
-        box = (slice(rows[0], rows[-1] + 1), slice(cols[0], cols[-1] + 1))
+        box = (slice(y, y + h), slice(x, x + w))
         a, inside, rgb_box, alpha_box = np.float32(opacity), where[box], self.rgb[box], self.alpha[box]
         value = rgb if opacity == 1.0 else rgb_box * (1 - a) + rgb * a
         np.copyto(rgb_box, value, where=inside[..., None])
@@ -183,14 +185,15 @@ def _erode(mask: np.ndarray, radius: float) -> np.ndarray:
     import cv2
     size = max(1, int(round(radius * 2)) | 1)
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
-    return cv2.erode(mask.astype(np.uint8), kernel).astype(bool)
+    # A boolean mask is already bytes of 0 and 1, and so is what cv2 returns.
+    return cv2.erode(np.ascontiguousarray(mask).view(np.uint8), kernel).view(bool)
 
 
 def _dilate(mask: np.ndarray, radius: float) -> np.ndarray:
     import cv2
     size = max(1, int(round(radius * 2)) | 1)
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
-    return cv2.dilate(mask.astype(np.uint8), kernel).astype(bool)
+    return cv2.dilate(np.ascontiguousarray(mask).view(np.uint8), kernel).view(bool)
 
 
 @functools.lru_cache(maxsize=4)
@@ -248,13 +251,18 @@ def png(spec: Mapping[str, Any], width: int = 400) -> bytes:
         rows = slice(start, start + 128)
         inside = shield[rows].astype(np.float32)[..., None]
         lit, shade = light[rows][..., None], dark[rows][..., None]
-        rgb = canvas.rgb[rows] * (1 - lit * inside) + lit * inside
-        rgb = rgb * (1 - shade * inside)
+        glow = lit * inside
+        rgb = canvas.rgb[rows] * (1 - glow) + glow
+        rgb *= 1 - shade * inside
         edge = outline[rows]
         rgb[edge] = ink
         alpha = canvas.alpha[rows].copy()
         alpha[edge] = np.maximum(alpha[edge], np.float32(1.0))
-        out[rows] = np.dstack([rgb * 255, alpha * 255]).clip(0, 255).astype(np.uint8)
+        # Straight into the band, cast as astype casts: no stacked copy.
+        rgb *= 255
+        alpha *= 255
+        out[rows, :, :3] = rgb.clip(0, 255, out=rgb)
+        out[rows, :, 3] = alpha.clip(0, 255, out=alpha)
     image = Image.fromarray(out, "RGBA")
     image = image.resize((width, int(round(width * hd.H / hd.W))), Image.LANCZOS)
     buffer = io.BytesIO()
