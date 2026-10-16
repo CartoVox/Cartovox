@@ -693,6 +693,14 @@ walls.
   drifting out to sea: deep in a continent about two-fifths of the rain was
   evaporated from land on its way. Land as a whole is a little drier, and dry
   belts and rain forests sit a little more as they do on Earth.
+- **Mountain ranges no longer rise as broad plateaus above 5 km.** An
+  Earth-like world now has about as much very high land as Earth (a few
+  tenths of a percent rather than nearly 2%), while its tallest summits still
+  stand well above the ranges around them.
+- **The health report compares an Earth-like world with Earth:** how much of
+  the surface is land, how high that land stands, where rain peaks and dips
+  by latitude, and how much land is dry, each beside Earth's own figure. It
+  is information only and never lowers the score.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½

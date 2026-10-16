@@ -74,7 +74,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 28
+GENERATOR_EPOCH = 29
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -166,6 +166,9 @@ GENERATOR_CHANGES = (
     (28, "Delta V9",
      "Rain falls within about nine days of evaporating, as on Earth, so more "
      "inland rain comes from land."),
+    (29, "Delta V9",
+     "Mountain belts no longer stand as plateaus above 5 km; summits stay "
+     "high, as on Earth."),
 )
 
 
