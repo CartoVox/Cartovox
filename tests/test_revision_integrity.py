@@ -33,6 +33,8 @@ def test_a_revision_folder_the_manifest_never_recorded_does_not_wedge_the_next(t
 def test_a_failed_snapshot_leaves_no_revision_behind(tmp_path, monkeypatch):
     world = _world(tmp_path)
     mf.record_revision(str(world), kind="generation")
+    # Only content the store lacks is copied, so give the second one some.
+    (world / "overrides.json").write_text('{"elevation_nudges": [1]}', encoding="utf-8")
 
     def short_copy(source, target):
         with open(target, "wb") as handle:
@@ -42,8 +44,10 @@ def test_a_failed_snapshot_leaves_no_revision_behind(tmp_path, monkeypatch):
     monkeypatch.setattr(mf, "_copy_verified", short_copy)
     with pytest.raises(OSError, match="incomplete"):
         mf.record_revision(str(world), kind="sculpt")
-    assert sorted(os.listdir(world / "revisions")) == ["r0001"]
+    assert sorted(os.listdir(world / "revisions")) == ["objects", "r0001"]
     assert [row["id"] for row in mf.load_manifest(str(world))["revisions"]] == ["r0001"]
+    assert not [name for name in os.listdir(world / "revisions" / "objects")
+                if name.startswith(".tmp-")], "no half-copied object is left"
 
 
 def test_every_snapshot_file_is_synced_digested_and_kept_out_of_the_manifest(tmp_path):
@@ -64,15 +68,18 @@ def test_a_snapshot_with_a_missing_or_changed_file_restores_nothing(tmp_path):
     mf.record_revision(str(world), kind="sculpt")
     current = (world / "overrides.json").read_bytes()
 
-    snapshot = world / "revisions" / "r0001"
-    (snapshot / "world_summary.json").unlink()
+    summary = mf.revision_file(str(world), "r0001", "world_summary.json")
+    kept = open(summary, "rb").read()
+    os.unlink(summary)
     with pytest.raises(ValueError, match=r"world_summary.json is missing\); nothing was restored"):
         mf.restore_revision_files(str(world), "r0001")
     assert (world / "overrides.json").read_bytes() == current
     assert (world / "world_summary.json").exists()
 
-    (snapshot / "world_summary.json").write_text('{"names": {}}', encoding="utf-8")
-    (snapshot / "overrides.json").write_text('{"tampered": true}', encoding="utf-8")
+    with open(summary, "wb") as handle:
+        handle.write(kept)
+    with open(mf.revision_file(str(world), "r0001", "overrides.json"), "w") as handle:
+        handle.write('{"tampered": true}')
     with pytest.raises(ValueError, match="overrides.json has changed"):
         mf.restore_revision_files(str(world), "r0001")
     assert (world / "overrides.json").read_bytes() == current
@@ -98,7 +105,8 @@ def test_the_brief_is_saved_once_and_every_revision_carries_it(tmp_path):
     # The manifest keeps no copy of its own to drift from the file.
     assert "brief" not in mf.load_manifest(str(world))
     assert "brief" not in mf.update_manifest(str(world), {"brief": {"thesis": "stray"}})
-    snapshot = json.loads((world / "revisions" / "r0001" / "world_brief.json").read_text())
+    with open(mf.revision_file(str(world), "r0001", "world_brief.json"), encoding="utf-8") as handle:
+        snapshot = json.load(handle)
     assert snapshot["thesis"] == "A warm inner sea."
     mf.restore_revision_files(str(world), "r0001")
     assert mf.load_world_brief(str(world))["thesis"] == "A warm inner sea."

@@ -8,6 +8,12 @@ authoritative data files needed to understand or restore an earlier state.
 Large raster exports are deliberately not copied into every revision.  They are
 derived artifacts and can be rebuilt from a revision's config, seeds, overrides,
 and canon.  This keeps revision creation fast enough to happen on every edit.
+
+Each distinct file content is stored once, as ``revisions/objects/<sha256>``;
+a revision folder holds only its ``revision.json``, which names the digest of
+every file it captured. Most edits change one small file, and a revision used
+to keep a fresh copy of the 13 MB world summary every time. Folders written
+before the store still hold their files, and restore reads either layout.
 """
 
 from __future__ import annotations
@@ -388,6 +394,263 @@ def _file_digest(path: str) -> str:
     return digest.hexdigest()
 
 
+#: Where revisions and continuity snapshots keep each distinct file once.
+OBJECTS_DIR = "objects"
+_DIGEST_RE = re.compile(r"[0-9a-f]{64}")
+_REVISION_ID_RE = re.compile(r"r\d+")
+#: An unreferenced object younger than this is left alone: another process
+#: may have just written or reused it for a revision it has not named yet.
+OBJECT_GRACE_SECONDS = 3600
+
+
+def objects_dir(world_dir: str) -> str:
+    return os.path.join(world_dir, REVISION_DIR, OBJECTS_DIR)
+
+
+def object_path(world_dir: str, digest: str) -> str:
+    if not _DIGEST_RE.fullmatch(str(digest)):
+        raise ValueError("Invalid revision object digest")
+    return os.path.join(objects_dir(world_dir), digest)
+
+
+def _object_present(path: str, size: Optional[int] = None) -> bool:
+    try:
+        return os.path.isfile(path) and (size is None or os.path.getsize(path) == size)
+    except OSError:
+        return False
+
+
+def _reuse_object(path: str) -> None:
+    # A reused object is as new as its newest reference, so the grace window
+    # covers it while the revision that reuses it is being published.
+    try:
+        os.utime(path, None)
+    except OSError:
+        pass
+
+
+def _publish_object(world_dir: str, temporary: str, digest: str) -> str:
+    """Move a finished, synced temporary file into the store under ``digest``."""
+    target = object_path(world_dir, digest)
+    if _object_present(target, os.path.getsize(temporary)):
+        os.unlink(temporary)
+        _reuse_object(target)
+    else:
+        os.chmod(temporary, 0o644)  # mkstemp is private; the store is not
+        os.replace(temporary, target)
+    return digest
+
+
+def store_object(world_dir: str, source: str) -> str:
+    """Keep one file's bytes in the store and return their SHA-256.
+
+    The source is hashed first; content the store already holds is not
+    copied again. New content is copied, synced and size-checked into a
+    temporary file beside the store and only then renamed to its digest, so
+    an object is never partial and a crash leaves at most a stray
+    temporary file.
+    """
+    digest = _file_digest(source)
+    target = object_path(world_dir, digest)
+    if _object_present(target, os.path.getsize(source)):
+        _reuse_object(target)
+        return digest
+    folder = objects_dir(world_dir)
+    os.makedirs(folder, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".tmp-", dir=folder)
+    os.close(fd)
+    try:
+        # The copy's own digest is the truth: the source may have been
+        # saved again between the hash and the copy.
+        return _publish_object(world_dir, temporary,
+                               _copy_verified(source, temporary))
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+
+
+def store_json_object(world_dir: str, data: Any) -> str:
+    """Keep a JSON document in the store, written as :func:`atomic_write_json`
+    writes it, so a snapshot of a summary shares the summary's own object."""
+    folder = objects_dir(world_dir)
+    os.makedirs(folder, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".tmp-", dir=folder)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(json_safe(data), handle, indent=2, ensure_ascii=False,
+                      default=str, allow_nan=False)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        return _publish_object(world_dir, temporary, _file_digest(temporary))
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+
+
+def _revision_folders(world_dir: str) -> list:
+    root = os.path.join(world_dir, REVISION_DIR)
+    try:
+        names = os.listdir(root)
+    except FileNotFoundError:
+        return []
+    return sorted(os.path.join(root, name) for name in names
+                  if _REVISION_ID_RE.fullmatch(name)
+                  and os.path.isdir(os.path.join(root, name)))
+
+
+def revision_file(world_dir: str, revision_id: str, filename: str) -> Optional[str]:
+    """Where one captured file of a revision is kept, or None if it is gone.
+
+    A folder written before the store holds its own copy; any other file is
+    the store's object for the digest the revision recorded.
+    """
+    if not re.fullmatch(r"r\d{4,}", str(revision_id)):
+        raise ValueError("Invalid revision identifier")
+    revision_dir = os.path.join(world_dir, REVISION_DIR, revision_id)
+    return _revision_source(world_dir, revision_dir, filename,
+                            _revision_digests(revision_dir))
+
+
+def _revision_digests(revision_dir: str) -> Dict[str, str]:
+    sidecar = read_json(os.path.join(revision_dir, "revision.json"), {}) or {}
+    digests = sidecar.get("file_digests") if isinstance(sidecar, dict) else None
+    return digests if isinstance(digests, dict) else {}
+
+
+def _revision_source(world_dir: str, revision_dir: str, filename: str,
+                     digests: Dict[str, str]) -> Optional[str]:
+    local = os.path.join(revision_dir, filename)
+    if os.path.isfile(local):
+        return local
+    digest = digests.get(filename)
+    if isinstance(digest, str) and _DIGEST_RE.fullmatch(digest):
+        stored = object_path(world_dir, digest)
+        if os.path.isfile(stored):
+            return stored
+    return None
+
+
+def _move_into_store(world_dir: str, revision_dir: str) -> None:
+    """Move one older revision folder's files into the store, losing nothing.
+
+    Every file is checked against the digest the revision recorded before
+    any is moved; a folder with a file that has changed, has no recorded
+    digest or cannot be read is marked and left exactly as it is. Content
+    the store lacks is renamed into it (one filesystem, no copy); content it
+    already holds is removed only after the sidecar says the folder now
+    lives in the store. Each step leaves a folder :func:`_revision_source`
+    can still restore whole, so a crash part-way loses nothing either.
+    """
+    sidecar_path = os.path.join(revision_dir, "revision.json")
+    sidecar = read_json(sidecar_path, None)
+    if not isinstance(sidecar, dict) or sidecar.get("storage"):
+        return
+    digests = sidecar.get("file_digests")
+    if not isinstance(digests, dict):
+        return
+    local = [name for name in os.listdir(revision_dir) if name != "revision.json"]
+    reason = None
+    for name in local:
+        digest = digests.get(name)
+        if not (isinstance(digest, str) and _DIGEST_RE.fullmatch(digest)):
+            reason = f"{name} has no recorded digest"
+        elif _file_digest(os.path.join(revision_dir, name)) != digest:
+            reason = f"{name} has changed since it was captured"
+        if reason:
+            break
+    if reason is None:
+        for name, digest in digests.items():
+            if name not in local and _revision_source(
+                    world_dir, revision_dir, name, digests) is None:
+                reason = f"{name} is missing"
+                break
+    if reason is not None:
+        atomic_write_json(sidecar_path, {**sidecar, "storage": "folder",
+                                         "storage_note": reason})
+        return
+    os.makedirs(objects_dir(world_dir), exist_ok=True)
+    duplicates = []
+    for name in local:
+        source = os.path.join(revision_dir, name)
+        target = object_path(world_dir, digests[name])
+        if _object_present(target, os.path.getsize(source)):
+            duplicates.append(source)
+            _reuse_object(target)
+        else:
+            os.replace(source, target)
+    atomic_write_json(sidecar_path, {**sidecar, "storage": "objects"})
+    for source in duplicates:
+        os.unlink(source)
+
+
+def _referenced_objects(world_dir: str) -> Optional[set]:
+    """Every digest a revision or continuity snapshot still names, or None
+    when one of their records cannot be read (nothing is then pruned)."""
+    referenced = set()
+    for folder in _revision_folders(world_dir):
+        path = os.path.join(folder, "revision.json")
+        if not os.path.exists(path):
+            continue
+        try:
+            sidecar = load_json(path)
+        except (OSError, ValueError):
+            return None
+        digests = sidecar.get("file_digests") if isinstance(sidecar, dict) else None
+        if isinstance(digests, dict):
+            referenced.update(str(value) for value in digests.values())
+    meta_path = os.path.join(world_dir, "snapshots", "meta.json")
+    if os.path.exists(meta_path):
+        try:
+            rows = load_json(meta_path)
+        except (OSError, ValueError):
+            return None
+        if not isinstance(rows, list):
+            return None
+        referenced.update(str(row.get("object")) for row in rows
+                          if isinstance(row, dict) and row.get("object"))
+    return referenced
+
+
+def prune_revision_objects(world_dir: str, *, now: Optional[float] = None) -> int:
+    """Remove stored objects no revision or snapshot names any more.
+
+    Run after snapshots are pruned and after each revision. Objects touched
+    within :data:`OBJECT_GRACE_SECONDS` stay, so a revision another process
+    is publishing never loses a file it has just stored. Returns the bytes
+    freed.
+    """
+    with _REVISION_LOCK:
+        folder = objects_dir(world_dir)
+        if not os.path.isdir(folder):
+            return 0
+        referenced = _referenced_objects(world_dir)
+        if referenced is None:
+            return 0
+        cutoff = (time.time() if now is None else now) - OBJECT_GRACE_SECONDS
+        freed = 0
+        for name in os.listdir(folder):
+            if name in referenced or not (
+                    _DIGEST_RE.fullmatch(name) or name.startswith(".tmp-")):
+                continue
+            path = os.path.join(folder, name)
+            try:
+                status = os.stat(path)
+                if status.st_mtime > cutoff:
+                    continue
+                os.unlink(path)
+                freed += status.st_size
+            except OSError:
+                continue
+        return freed
+
+
 def content_revision(path: str) -> str:
     """The revision of a document editors save whole: its bytes' hash.
 
@@ -409,15 +672,30 @@ def record_revision(world_dir: str, *, kind: str, label: str = "",
                     files: Iterable[str] = AUTHORITATIVE_FILES) -> Dict[str, Any]:
     """Capture an immutable, replayable revision of the active world data.
 
-    The snapshot is assembled in a staging folder, each file copied, synced
-    and checked against its source's size, and its SHA-256 recorded; only the
-    finished folder is renamed into place, and only then does the manifest
-    name it. A crash part-way leaves no folder that looks like a revision.
+    Each file's content is kept once in the store (:func:`store_object`),
+    synced and size-checked, and its SHA-256 recorded in a ``revision.json``
+    assembled in a staging folder; only the finished folder is renamed into
+    place, and only then does the manifest name it. A crash part-way leaves
+    no folder that looks like a revision, only objects nothing names, which
+    a later prune removes. Older folders still holding their own copies move
+    into the store here, and objects nothing names any more are pruned.
     """
     with _REVISION_LOCK:
-        return _record_revision(world_dir, kind=kind, label=label,
-                                resolved_config=resolved_config,
-                                extra=extra, files=files)
+        record = _record_revision(world_dir, kind=kind, label=label,
+                                  resolved_config=resolved_config,
+                                  extra=extra, files=files)
+        # Housekeeping never costs the author the revision just recorded.
+        for folder in _revision_folders(world_dir):
+            try:
+                if os.listdir(folder) != ["revision.json"]:
+                    _move_into_store(world_dir, folder)
+            except (OSError, ValueError):
+                continue
+        try:
+            prune_revision_objects(world_dir)
+        except OSError:
+            pass
+        return record
 
 
 def _record_revision(world_dir: str, *, kind: str, label: str,
@@ -439,8 +717,7 @@ def _record_revision(world_dir: str, *, kind: str, label: str,
             source = os.path.join(world_dir, filename)
             if not os.path.isfile(source):
                 continue
-            digests[filename] = _copy_verified(
-                source, os.path.join(stage, filename))
+            digests[filename] = store_object(world_dir, source)
             captured.append(filename)
 
         now = utc_timestamp()
@@ -478,7 +755,8 @@ def _record_revision(world_dir: str, *, kind: str, label: str,
         # The digests live beside the snapshot rather than in the manifest,
         # which is read on almost every request and would grow with each one.
         atomic_write_json(os.path.join(stage, "revision.json"),
-                          {**record, "file_digests": digests})
+                          {**record, "file_digests": digests,
+                           "storage": "objects"})
         os.replace(stage, revision_dir)
     except BaseException:
         shutil.rmtree(stage, ignore_errors=True)
@@ -508,6 +786,13 @@ def restore_revision_files(world_dir: str, revision_id: str) -> Dict[str, Any]:
     simulator after this copy.  Each replacement is atomic, and the revision
     identifier is strictly validated so it cannot escape the project folder.
     """
+    # Held so an older folder cannot move into the store between the check
+    # and the copy.
+    with _REVISION_LOCK:
+        return _restore_revision_files(world_dir, revision_id)
+
+
+def _restore_revision_files(world_dir: str, revision_id: str) -> Dict[str, Any]:
     if not re.fullmatch(r"r\d{4,}", str(revision_id)):
         raise ValueError("Invalid revision identifier")
     manifest = load_manifest(world_dir)
@@ -524,16 +809,17 @@ def restore_revision_files(world_dir: str, revision_id: str) -> Dict[str, Any]:
     # Check the whole snapshot before touching the working copy. Restoring
     # part of a revision -- a file missing from the snapshot, or changed since
     # it was taken -- mixed the old world with the new one and said nothing.
-    sidecar = read_json(os.path.join(revision_dir, "revision.json"), {}) or {}
-    digests = sidecar.get("file_digests") if isinstance(sidecar, dict) else None
-    digests = digests if isinstance(digests, dict) else {}
+    digests = _revision_digests(revision_dir)
+    sources: Dict[str, str] = {}
     damaged = []
     for filename in sorted(captured):
-        source = os.path.join(revision_dir, filename)
-        if not os.path.isfile(source):
+        source = _revision_source(world_dir, revision_dir, filename, digests)
+        if source is None:
             damaged.append(f"{filename} is missing")
         elif filename in digests and _file_digest(source) != digests[filename]:
             damaged.append(f"{filename} has changed")
+        else:
+            sources[filename] = source
     if damaged:
         raise ValueError(
             f"Revision {revision_id} is incomplete ({'; '.join(damaged)}); "
@@ -547,7 +833,7 @@ def restore_revision_files(world_dir: str, revision_id: str) -> Dict[str, Any]:
     for filename in record.get("files", []):
         if filename not in captured:
             continue
-        source = os.path.join(revision_dir, filename)
+        source = sources[filename]
         fd, tmp = tempfile.mkstemp(prefix=".restore-", dir=world_dir)
         os.close(fd)
         try:

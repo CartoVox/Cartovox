@@ -78,7 +78,8 @@ def test_lake_keep_production_apply_revision_and_reopen(tmp_path, monkeypatch):
     assert persisted[0]["footprint"] == keep["footprint"]
     snapshot = world / "terrain_preservation.npz"
     assert snapshot.is_file()
-    assert (world / "revisions" / first_revision / snapshot.name).is_file()
+    from world.manifest import revision_file
+    assert revision_file(str(world), first_revision, snapshot.name)
     grid = Grid(cfg.width, cfg.height, cfg.radius_km)
     reopened = TerrainProtection.from_world(grid, str(world), persisted)
     np.testing.assert_array_equal(reopened.mask, mask)

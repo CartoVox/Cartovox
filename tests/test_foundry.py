@@ -27,7 +27,7 @@ from world.lore_override import (apply_lore_overrides, reapply_to_world,
                                  save_generated_lore, save_lore_overrides)
 from world.lore import culture_archetype, government_implied_by_name
 from world.manifest import (ensure_manifest, load_manifest, record_revision,
-                            read_json, restore_revision_files)
+                            read_json, restore_revision_files, revision_file)
 from world.metrics import evaluate_brief_contract
 from world.naming import build_name_registry, phonetic_key
 from world.override import _resolved_config_for_world, apply_elevation_nudges
@@ -226,8 +226,7 @@ class ManifestTests(unittest.TestCase):
             self.assertEqual(second["parent"], "r0001")
             manifest = load_manifest(root)
             self.assertEqual(manifest["active_revision"], "r0002")
-            self.assertTrue(os.path.exists(os.path.join(
-                root, "revisions", "r0001", "world_config.json")))
+            self.assertTrue(revision_file(root, "r0001", "world_config.json"))
             self.assertEqual(
                 first["metadata"]["simulation_health"]["score"], 94)
             self.assertIsNone(

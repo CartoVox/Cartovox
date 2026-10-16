@@ -32,47 +32,62 @@ def snapshot_world(world_dir: str, stats: Optional[Dict[str, Any]] = None,
     """
     Store a copy of the world summary. Returns the snapshot path, or None when
     there is no summary to snapshot (e.g. a folder that is not a world).
+
+    The copy is kept once in the revision store (``revisions/objects``),
+    written exactly as the summary itself is, so a rebuild's snapshot and its
+    revision share one object instead of two 13 MB copies. ``meta.json``
+    names it by digest; older rows name a ``summary-*.json`` file here.
     """
+    from .manifest import (atomic_write_json, object_path,
+                           prune_revision_objects, store_json_object,
+                           store_object)
+
+    path = os.path.join(world_dir, "world_summary.json")
     if stats is None:
-        path = os.path.join(world_dir, "world_summary.json")
         if not os.path.exists(path):
             return None
         try:
             with open(path, "r", encoding="utf-8") as f:
-                stats = json.load(f)
+                json.load(f)
+            digest = store_object(world_dir, path)
         except Exception:
             return None
+    else:
+        digest = store_json_object(world_dir, stats)
 
     d = snapshots_dir(world_dir)
     os.makedirs(d, exist_ok=True)
     ts = time.strftime("%Y%m%d-%H%M%S")
-    snap_path = os.path.join(d, f"summary-{ts}.json")
-    with open(snap_path, "w", encoding="utf-8") as f:
-        json.dump(stats, f, indent=2)
-
-    meta_path = os.path.join(d, "meta.json")
-    meta: List[Dict[str, Any]] = []
-    if os.path.exists(meta_path):
-        try:
-            with open(meta_path, "r", encoding="utf-8") as f:
-                meta = json.load(f)
-        except Exception:
-            meta = []
-    meta.append({"ts": ts, "label": label or "snapshot",
-                 "file": os.path.basename(snap_path)})
+    meta = _list_snapshots(world_dir)
+    meta.append({"ts": ts, "label": label or "snapshot", "object": digest})
     meta = meta[-MAX_SNAPSHOTS:]
-    with open(meta_path, "w", encoding="utf-8") as f:
-        json.dump(meta, f, indent=2)
+    atomic_write_json(os.path.join(d, "meta.json"), meta)
 
-    # prune old files
-    kept = {m["file"] for m in meta}
+    # prune old files: a dropped row's object goes once nothing names it
+    kept = {m.get("file") for m in meta}
     for fname in os.listdir(d):
         if fname.startswith("summary-") and fname not in kept:
             try:
                 os.remove(os.path.join(d, fname))
             except OSError:
                 pass
-    return snap_path
+    try:
+        prune_revision_objects(world_dir)
+    except OSError:
+        pass
+    return object_path(world_dir, digest)
+
+
+def snapshot_path(world_dir: str, row: Dict[str, Any]) -> Optional[str]:
+    """The file holding one snapshot listed in ``meta.json``."""
+    from .manifest import object_path
+
+    try:
+        if row.get("object"):
+            return object_path(world_dir, row["object"])
+        return os.path.join(snapshots_dir(world_dir), os.path.basename(row["file"]))
+    except (KeyError, TypeError, ValueError):
+        return None
 
 
 def _list_snapshots(world_dir: str) -> List[Dict[str, Any]]:
@@ -81,9 +96,10 @@ def _list_snapshots(world_dir: str) -> List[Dict[str, Any]]:
         return []
     try:
         with open(meta_path, "r", encoding="utf-8") as f:
-            return json.load(f)
+            rows = json.load(f)
     except Exception:
         return []
+    return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
 
 
 # ---------------------------------------------------------------------------
@@ -220,12 +236,11 @@ def diff_world(world_dir: str) -> str:
     except Exception:
         return ""
 
-    d = snapshots_dir(world_dir)
     meta = _list_snapshots(world_dir)
     baseline = None
     for m in reversed(meta):
-        snap_path = os.path.join(d, m["file"])
-        if not os.path.exists(snap_path):
+        snap_path = snapshot_path(world_dir, m)
+        if not snap_path or not os.path.exists(snap_path):
             continue
         try:
             with open(snap_path, "r", encoding="utf-8") as f:
