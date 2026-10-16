@@ -449,6 +449,8 @@ FIELDS = (
 FINGERPRINT_FILES = (
     "world_data.npz", "world_config.json", "world_summary.json",
     "transport_source.json", "atlas_source.json", "world_features.geojson", "world_brief.json", "lexicon.json",
+    # Placers follow the delta's distributary arms (build reads them).
+    "hydrology_graph.json",
 )
 
 
