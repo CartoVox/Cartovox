@@ -275,3 +275,4 @@ services/delta-service/node_modules/
 !docs/python-upgrade-2026-10-15.md
 !docs/scientific-evidence/upland-band-2026-10-15/*.md
 !docs/scientific-evidence/atlas-memory-2026-10-16/*.md
+!docs/scientific-evidence/built-ground-delta-lake-2026-10-16/*.md
