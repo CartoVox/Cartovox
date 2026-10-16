@@ -1193,6 +1193,15 @@ edited by hand keeps your edits; a rebuild reports what moved.
   stamps no later plate would use. Each plate now lets them go when it is
   finished. The late plates peak up to 3 GB lower, and every plate comes out
   exactly as before.
+- Create's memory figure for a new world was measured again with the faster
+  climate solver and with the seasons solved side by side. A Full world no
+  longer quotes less than a one-season build really uses (it said 4.6 GB for
+  4.8 GB), nor about 1.4 GB more than four seasons at once take; it now
+  quotes about 5.6 GB solving one season at a time and about 7 GB solving
+  four, each 15% above the measurement.
+- Build times round half-minutes up, so a Full world quotes "3 min–5 min"
+  around its typical 3 minutes instead of "2 min–4 min", and Create's own
+  build notes and the update estimate round the same way.
 ## Saving, updating and the Library
 
 - **Fixed: opening a world as the app starts showed two "Still opening"
@@ -1291,6 +1300,9 @@ edited by hand keeps your edits; a rebuild reports what moved.
   unchanged.
 - A tool panel's title on the map now wraps onto a second line when it is
   too long for the panel, instead of ending in "…".
+- The first-hour guide walks through Beinnorn, today's example world, and
+  shows a sculpt Apply rebuilding only the area around the edit, with
+  "Rebuild the whole world instead" beside it.
 ## Known limits
 
 - A copy of CartoVox without the faster climate step, such as a Windows
