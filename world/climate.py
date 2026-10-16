@@ -61,6 +61,27 @@ LAND_ICE_WARM_SEASON_C = (2.0, -6.0)
 #: docs/scientific-evidence/moisture-recycling-2026-10-15).
 RAINOUT_EFFICIENCY = 2.0
 
+#: Sinking air is measured against the subsidence that a quarter of the
+#: planet's area exceeds. Measured against the strongest 3% of grid cells, as
+#: it was, the broad and gentle descent of the Hadley cell read as a quarter
+#: of full strength beside a few sharp local maxima, held back a fifth of the
+#: rain, and the subtropics came out as wet as the edge of the tropics
+#: (packet docs/scientific-evidence/subtropical-dry-belt-2026-10-15).
+SUBSIDENCE_REFERENCE_SHARE = 0.25
+
+#: Frontal lift in the storm tracks, per unit of convergence gain, where the
+#: surface westerlies reach ``STORM_TRACK_WESTERLY_MS`` and the air is at
+#: least ``STORM_TRACK_SATURATION`` of the way to saturation. Set so that, as
+#: on Earth, the storm tracks near 40-55° are the second wettest belt and
+#: wetter than the subtropics on their own side (GPCP; Adler et al. 2018,
+#: Atmosphere 9:138). A front's rain falls off in drier air because
+#: precipitation rises steeply with the column's relative humidity
+#: (Bretherton, Peters & Back 2004, J. Climate 17:1517-1528).
+STORM_TRACK_LIFT = 0.16
+STORM_TRACK_WESTERLY_MS = 8.0
+STORM_TRACK_SMOOTHING_KM = 900.0
+STORM_TRACK_SATURATION = 0.5
+
 #: The air starts dry: this share of the moisture steps fills it and is not
 #: counted as climate, so the saved rain is the settled pattern rather than an
 #: average that includes the first days of a world with no water in its air.
@@ -97,6 +118,16 @@ def _guarded_pace(pace):
             pass
 
     return report
+
+
+def _area_quantile(field, cell_area_km2, share):
+    """The value below which ``share`` of the planet's area lies."""
+    values = np.ravel(field)
+    weights = np.ravel(np.broadcast_to(cell_area_km2, np.shape(field)))
+    order = np.argsort(values, kind="stable")
+    cumulative = np.cumsum(weights[order])
+    index = int(np.searchsorted(cumulative, share * cumulative[-1]))
+    return float(values[order][min(index, values.size - 1)])
 
 
 def magnus_qsat(t_c):
@@ -833,8 +864,8 @@ class Climate:
         """
         Moisture is picked up over warm water, carried by the wind, and
         dropped where the air is forced to rise: over mountains (orographic),
-        into convergence zones (the ITCZ and storm tracks), and by convection
-        where it is hot and humid.
+        into convergence zones (the ITCZ), along the fronts of the storm
+        tracks in the westerlies, and by convection where it is hot and humid.
 
         ``_pace(fraction)`` is called as the transport steps land, and
         ``_cancel()`` is probed between them, so a build of this phase can say
@@ -900,15 +931,32 @@ class Climate:
         # Descending air does not rain, full stop. This -- not heavy rainout --
         # is what makes the subtropical deserts: the Hadley cell's sinking limb
         # suppresses precipitation even where there is plenty of moisture about.
+        # Its descent is broad and gentle, so it is measured against the
+        # sinking typical of the planet's area, not against the sharpest cells.
         subs = np.maximum(div, 0.0)
-        subs_n = np.clip(subs / max(np.percentile(subs, 97), 1e-12), 0.0, 1.0)
+        subs_ref = _area_quantile(subs, g.cell_area_km2,
+                                  1.0 - SUBSIDENCE_REFERENCE_SHARE)
+        subs_n = np.clip(subs / max(subs_ref, 1e-12), 0.0, 1.0)
         suppress = 1.0 - cfg.subsidence_suppression * subs_n
+
+        # Storm tracks. Most mid-latitude rain is frontal: travelling cyclones
+        # lift moist air along their fronts as they run along the westerlies
+        # between the subtropical high and the subpolar low. A seasonal-mean
+        # wind has no cyclones, and its only mid-latitude ascent was the inflow
+        # to the subpolar trough near 60°, which left the driest belt near 47°
+        # instead of under the subtropical highs. The lift follows the surface
+        # westerlies, read with the planet's own spin so a retrograde world's
+        # storms run along its easterlies, and sinking air holds it back like
+        # every other lift.
+        westerly = g.smooth_km(u * self.spin, STORM_TRACK_SMOOTHING_KM)
+        storm = np.clip(westerly / STORM_TRACK_WESTERLY_MS, 0.0, 1.0)
 
         qsat_sea = magnus_qsat(np.clip(sst, -2.0, 34.0))
         qsat_air = magnus_qsat(np.clip(temp, -30.0, 45.0))
         # Smoothed, so the sharp land/sea temperature step at every coastline
         # does not act like a wall that wrings the air out on the beach.
-        qsat_cap = g.smooth(qsat_air, passes=10, weight=0.5) * 1.35
+        qsat_column = g.smooth(qsat_air, passes=10, weight=0.5)
+        qsat_cap = qsat_column * 1.35
         convective = np.clip((temp - 16.0) / 14.0, 0.0, 1.6)
 
         # Storm-track wander.
@@ -932,8 +980,16 @@ class Climate:
             cfg.rainout_base
             + cfg.orographic_gain * upslope * 3.0e-3
             + cfg.convergence_gain * conv_n * 0.02
-            + cfg.convective_gain * convective * 0.012
+            # Sinking air caps convection twice over: the trade-wind inversion
+            # stops warm, humid air below it from rising into deep cloud.
+            + cfg.convective_gain * convective * 0.012 * suppress
         ) * suppress * RAINOUT_EFFICIENCY
+        # Frontal lift, held back by sinking air like the rest. How much of it
+        # rains depends on the air the front lifts, so it is applied below.
+        storm_lift = (cfg.convergence_gain * storm * STORM_TRACK_LIFT
+                      * suppress * RAINOUT_EFFICIENCY)
+        front_capacity = np.maximum(
+            STORM_TRACK_SATURATION * qsat_column, 1e-6)
         recycle = cfg.land_recycle * np.clip((temp - 2.0) / 22.0, 0.0, 1.0)
         land_recycle = np.where(self.land, recycle, 0.0)
         mixing_offsets = eddy_offsets(g, cfg.eddy_length_km)
@@ -991,6 +1047,11 @@ class Climate:
             # generous because the moisture in transit sits in a deep column,
             # not in a thin film at the surface temperature.
             lift = base_lift + np.maximum(q - qsat_cap, 0.0) * 0.30
+            # A front rains in proportion to how near saturation it finds the
+            # air: over a storm-track sea, fully; in the dry lee of a range
+            # the westerlies have already wrung out, barely, so a storm track
+            # keeps its rain shadows.
+            lift = lift + storm_lift * np.clip(q / front_capacity, 0.0, 1.0)
 
             p = np.minimum(q, q * np.clip(lift, 0.0, 0.9))
             rain_fraction = np.divide(p, q, out=np.zeros_like(q), where=q > 0)
