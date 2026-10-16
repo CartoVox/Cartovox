@@ -4,7 +4,7 @@ import {reconnectLanes} from './cartovox-settlement-navigability.js';
 
 /* Ground cover a kept feature may sit on: a new field or wood is not
    thrown away because a locked house stands in a corner of it. */
-const COVER=new Set(['aquifer','woodland','meadow','field','water','bar','plaza','yard']);
+const COVER=new Set(['aquifer','woodland','meadow','field','water','bar','plaza','yard','terrace']);
 /* Lines that belong to the whole town and are never dropped for one
    feature: a wall is not re-routed round a house. */
 const STANDING_LINES=new Set(['wall']);

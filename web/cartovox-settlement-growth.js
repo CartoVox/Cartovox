@@ -31,7 +31,7 @@ const LATE_KINDS=new Set(['shanty']);
 /* Built when the town was at its height. */
 const PERIMETER=new Set(['wall','tower','gate','gatehouse','moat']);
 /* The land the town stands on, there from the start. */
-const LAND=new Set(['woodland','meadow','field','aquifer','water','bar','tree','shrub','spring','well','cistern']);
+const LAND=new Set(['woodland','meadow','field','aquifer','water','bar','terrace','tree','shrub','spring','well','cistern']);
 /* A yard, cart or garden this far from any building is the countryside's. */
 const NEAR=90;
 const CELL=40;

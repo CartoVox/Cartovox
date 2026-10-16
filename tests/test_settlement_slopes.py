@@ -29,7 +29,7 @@ const lines=[{pts:[[0,0],[300,0]],cls:5,width:9,role:'main'}];
 const level=siteTerrain(recipe,{radius:200,archetype:'hilltop'}),tilted=siteTerrain(SLOPE,{radius:200,archetype:'linear'});
 const out=await generate(),f=out.semantic.features;
 console.log(JSON.stringify({level:conformStreets(lines,level)===lines,tilted:conformStreets(lines,tilted)===lines,
-  tags:f.filter(x=>x.properties.stepped||x.properties.follows_contour||['terrace-wall','bar'].includes(x.properties.kind)).length,
+  tags:f.filter(x=>x.properties.stepped||x.properties.follows_contour||['terrace-wall','terrace','bar'].includes(x.properties.kind)).length,
   report:out.source.geojson.metadata.terraces===undefined}));
 """)
     # A regional slope is never steeper than a cart road, so its streets are not re-laid;
@@ -138,6 +138,36 @@ console.log(JSON.stringify(rows));
         assert row["alongContour"] >= row["legsTotal"] * 0.9
         assert row["downhillRight"] >= row["legsTotal"] * 0.95
         assert row["drops"]
+
+
+def test_each_terrace_is_cut_into_the_hill_and_filled_below_and_the_earth_is_counted():
+    result = worker(TOWNS + """
+import {terraceReport,terraceSummary} from './web/cartovox-settlement-terraces.js';
+const rows=[];
+for(const r of [HILL,CRAG]){
+ const out=await generate(r),f=out.semantic.features,g=groundOf(r,out),meta=out.source.geojson.metadata.terraces;
+ const works=f.filter(x=>x.properties.kind==='terrace');
+ const centroid=ring=>{const pts=ring.slice(0,-1);return [pts.reduce((s,p)=>s+p[0],0)/pts.length,pts.reduce((s,p)=>s+p[1],0)/pts.length];};
+ // A cut stands where the ground is above its terrace's level, a fill where it is below.
+ const wrongSide=works.filter(x=>{const h=g.height(centroid(x.geometry.coordinates[0]))-x.properties.level_m;return x.properties.role==='cut'?h<0:h>0;}).length;
+ const sum=role=>works.filter(x=>x.properties.role===role).reduce((s,x)=>s+x.properties.volume_m3,0);
+ // Earthworks are appended after everything else: nothing earlier moves for them.
+ const first=f.findIndex(x=>x.properties.kind==='terrace');
+ rows.push({works:works.length,roles:[...new Set(works.map(x=>x.properties.role))].sort(),wrongSide,cut:sum('cut'),fill:sum('fill'),
+  report:meta,again:terraceReport(f),last:f.slice(first).every(x=>x.properties.kind==='terrace'),
+  depths:works.every(x=>x.properties.depth_m>=.25&&x.properties.volume_m3>0),summary:terraceSummary(meta)});
+}
+console.log(JSON.stringify(rows));
+""")
+    for row in result:
+        assert row["works"] > 100 and row["roles"] == ["cut", "fill"] and row["last"] and row["depths"]
+        assert row["wrongSide"] <= row["works"] * 0.02
+        # Each terrace is levelled where cut and fill meet, so the earth dug out of the
+        # hill about makes up the ground below it.
+        assert 0.8 < row["cut"] / row["fill"] < 1.25
+        assert row["report"]["cut_m3"] == row["cut"] and row["report"]["fill_m3"] == row["fill"]
+        assert row["again"] == row["report"]
+        assert "m³ cut from the hill" in row["summary"]
 
 
 def test_steep_braided_and_lake_towns_stay_navigable_with_no_street_through_a_building():

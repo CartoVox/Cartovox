@@ -40,7 +40,7 @@ export const LIFT_M=10;
 
 const CELL=64,round=v=>Math.round(v*1000)/1000,tenth=v=>Math.round(v*10)/10;
 const BUILT=new Set(['house','shanty','temple','hall','citadel','granary','windmill','watermill','forge','chapel','gatehouse','tower','dock','market']);
-const GROUND=new Set(['aquifer','woodland','meadow','field','water','plaza','yard','road','wall','bridge','channel','shrub','fence','conduit']);
+const GROUND=new Set(['aquifer','woodland','meadow','field','water','plaza','yard','terrace','road','wall','bridge','channel','shrub','fence','conduit']);
 function inside([x,y],ring){let r=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])r=!r;}return r;}
 function edgeGap(p,ring){let best=Infinity;for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length],dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));best=Math.min(best,Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy));}return best;}
 const ringOf=f=>f.geometry.coordinates[0].slice(0,-1);

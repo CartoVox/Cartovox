@@ -46,7 +46,7 @@ const BIOMES={temperate:['#baca9d','#866343'],desert:['#dbbf82','#be8254'],tundr
 // Quarters an author may assign to a drawn district. Open ground is included so a
 // square or a green can be carved out of built-up blocks.
 export const QUARTERS=['market','green','craft','townhouse','gentry','manor','temple','docks','slum','toft','residential'];
-export const CATALOG={version:1,format:'cartovox-settlement-skin',palettes:Object.keys(PALETTES),assets:ASSETS,slots:['railway','aquifer','woodland','meadow','road','water','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','haystack','rock','garden','shrub','woodpile','fence','pen','beehives','midden','signpost','shrine','stocks','grindstone','boat','jetty','house','temple','citadel','hall','market','shanty','windmill','watermill','granary','forge','chapel','gatehouse','tree','field','wall','tower','gate','bridge','dock','quay','plaza','yard','channel','conduit','terrace-wall','bar','breakwater'],tokens:['paper','land','water','road','roof','ink'],artwork:ART_STYLES};
+export const CATALOG={version:1,format:'cartovox-settlement-skin',palettes:Object.keys(PALETTES),assets:ASSETS,slots:['railway','aquifer','woodland','meadow','road','water','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','haystack','rock','garden','shrub','woodpile','fence','pen','beehives','midden','signpost','shrine','stocks','grindstone','boat','jetty','house','temple','citadel','hall','market','shanty','windmill','watermill','granary','forge','chapel','gatehouse','tree','field','wall','tower','gate','bridge','dock','quay','plaza','yard','channel','conduit','terrace-wall','terrace','bar','breakwater'],tokens:['paper','land','water','road','roof','ink'],artwork:ART_STYLES};
 const number=(value,min,max,label)=>{if(!Number.isFinite(value)||value<min||value>max)throw Error(`${label} must be between ${min} and ${max}.`);return value;};
 const dict=(value,label)=>{if(!value||typeof value!=='object'||Array.isArray(value))throw Error(`${label} must be an object.`);return value;};
 const bounded=(value,limit,label)=>{if(new TextEncoder().encode(JSON.stringify(value)).length>limit)throw Error(`${label} is too large.`);};
@@ -1097,13 +1097,16 @@ export function generate(input,options={}){
     }
    }
   }
+  // Each terrace's cut into the hill and the made ground below it, after the walls.
+  for(const work of terraces.earthworks)area('terrace',work.ring,{role:work.role,level_m:work.level_m,depth_m:work.depth_m,volume_m3:work.volume_m3,
+   name:work.role==='cut'?'Terrace cut':'Terrace fill',notes:work.role==='cut'?'Hillside dug away to the terrace’s level.':'Ground made up to the terrace’s level with the spoil from its cut.'});
  }
  // The local water/props pass must also respect the fixed road corridor. Keep ground
  // cover semantics, but refuse water laid over a lock rather than moving the street.
  if(lockedStreets.length){
   const waterHits=objects.filter(f=>f.properties.kind==='water'&&f.geometry.type==='Polygon'&&!avoidsLockedStreets(f.geometry.coordinates[0],lockedStreets));
   if(waterHits.length)throw Error('Cannot re-plan with locked streets: a generated water body meets a locked street. Change the water inputs or unlock the street first.');
-  const cover=new Set(['aquifer','woodland','meadow','field','water','bar','plaza','yard']);
+  const cover=new Set(['aquifer','woodland','meadow','field','water','bar','plaza','yard','terrace']);
   for(let i=objects.length-1;i>=0;i--){const f=objects[i];if(f.geometry.type==='Polygon'&&!cover.has(f.properties.kind)&&!avoidsLockedStreets(f.geometry.coordinates[0],lockedStreets)){if(f.properties.roof)placed--;objects.splice(i,1);}}
  }
  verifyLockedConnections(objects,lockedStreets);
@@ -1165,7 +1168,7 @@ export function renderScene(scene,overrides={}){
  };
  const detailBudget=detailViewport?scene.features.filter(f=>f.properties.roof&&inDetail(f.geometry)).length<=2500:false;
  const fieldCount=scene.features.filter(f=>f.properties?.kind==='field').length;
- const pieces=[];const assetIds=new Set(ASSETS.map(a=>a.id));const order=['woodland','meadow','field','channel','aquifer','road','water','railway','bar','plaza','quay','yard','terrace-wall','market','garden','haystack','rock','shrub','midden','pen','fence','woodpile','beehives','tree','conduit','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','grindstone','stocks','signpost','shrine','boat','jetty','house','shanty','temple','hall','citadel','windmill','watermill','granary','forge','chapel','dock','breakwater','bridge','wall','tower','gatehouse','gate'];
+ const pieces=[];const assetIds=new Set(ASSETS.map(a=>a.id));const order=['woodland','meadow','field','channel','aquifer','road','water','railway','bar','plaza','quay','yard','terrace','terrace-wall','market','garden','haystack','rock','shrub','midden','pen','fence','woodpile','beehives','tree','conduit','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','grindstone','stocks','signpost','shrine','boat','jetty','house','shanty','temple','hall','citadel','windmill','watermill','granary','forge','chapel','dock','breakwater','bridge','wall','tower','gatehouse','gate'];
  for(const kind of order){
  // Streets get a darker edge, all of them before any street's surface, so the network
  // reads as one connected thing on every palette (on a desert ground a pale road with
@@ -1255,6 +1258,9 @@ pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${kind==='roa
    if(symbols){const id='cartovox-precinct-'+customDefinitions.length;customDefinitions.push(`<clipPath id="${id}">${polygon(poly,'white','none',0)}</clipPath>`);pieces.push(`<g clip-path="url(#${id})">${precinctArtwork(poly,p,r.worldContext?.design?.farm_fraction!==0)}</g>`);}
    continue;
   }
+  // A terrace on steep ground: its cut into the hill in shadow, its made ground below
+  // pale, each the deeper the more earth was moved.
+  if(kind==='terrace'){const k=Math.min(1,Math.max(0,Number(props.depth_m)||0)/3);pieces.push(polygon(poly,props.role==='cut'?mix(p.land,p.ink,.07+.12*k):mix(p.land,p.paper,.2+.26*k),'none',0));continue;}
   // A bar in a braided river: bare gravel, or grown over as an island.
   if(kind==='bar'){pieces.push(polygon(poly,props.bar_kind==='island'?mix(p.land,p.ink,.1):mix(p.road,p.paper,.4),mix(p.water,p.ink,.35),.7));continue;}
   if(kind==='water'){

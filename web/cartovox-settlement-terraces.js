@@ -9,6 +9,11 @@
    contour (within 35 degrees of it), only where the step is 0.75 m or more, and
    never across a house: a house always stands wholly on its own terrace.
 
+   Each terrace is cut and filled: uphill of where the ground stands at its level the
+   hill is dug away, downhill of it the terrace is made up with that spoil, so a
+   terrace is drawn as its cut and its fill (`terrace` areas, with their depth and
+   volume), and the plan's figures say how much earth was moved.
+
    The levels come from the sheet's height model (cartovox-settlement-terrain.js),
    so they are as illustrative as it is. */
 import {slopeAt,STEEP_GROUND} from './cartovox-settlement-terrain.js';
@@ -65,10 +70,10 @@ export function terracePlots(lots,ground,{houses=new Map()}={}){
   const along=v=>height([c[0]+g[0]*v,c[1]+g[1]*v]);
   if(house&&band[1]<hi&&along((band[1]+hi)/2)-level>=TERRACE_MIN_DROP)cuts.push({at:band[1],level:along((band[1]+hi)/2)});
   if(house&&band[0]>lo&&level-along((band[0]+lo)/2)>=TERRACE_MIN_DROP)cuts.push({at:band[0],level:along((band[0]+lo)/2),below:true});
-  plots.push({lot,ring,c,g,u,band,level,cuts,ccw:signedArea(ring)>0,
+  plots.push({lot,ring,c,g,u,band,level,cuts,lo,hi,along,ground:height,ccw:signedArea(ring)>0,
    levelAt:p=>{const v=u(p);for(const cut of cuts){if(cut.below?v<cut.at:v>cut.at)return cut.level;}return level;}});
  }
- if(!plots.length)return {walls:[],terraced:0,garden:0};
+ if(!plots.length)return {walls:[],terraced:0,garden:0,earthworks:[]};
  const byId=new Map(plots.map(p=>[p.lot.id,p]));
  // Every plot, terraced or not, can be the neighbour across a wall.
  const CELL=24,grid=new Map(),key=(i,j)=>i+','+j;
@@ -110,7 +115,54 @@ export function terracePlots(lots,ground,{houses=new Map()}={}){
  // ground on its right (the side its ticks are drawn on).
  for(const w of walls){const [p,q]=w.points,l=Math.hypot(q[0]-p[0],q[1]-p[1])||1,m=[(p[0]+q[0])/2,(p[1]+q[1])/2],r=[(q[1]-p[1])/l,-(q[0]-p[0])/l];
   if(height([m[0]+r[0],m[1]+r[1]])>height([m[0]-r[0],m[1]-r[1]]))w.points=[q,p];}
- return {walls:chain(walls),terraced:plots.length,garden};
+ return {walls:chain(walls),terraced:plots.length,garden,earthworks:plots.flatMap(earthworks)};
+}
+
+/* The ring clipped to the band a <= u <= b across the plot (u measured uphill). */
+function slab(ring,u,a,b){
+ const clip=(pts,keep,cross)=>{const out=[];for(let i=0;i<pts.length;i++){const p=pts[i],q=pts[(i+1)%pts.length],kp=keep(p),kq=keep(q);
+  if(kp)out.push(p);if(kp!==kq)out.push(cross(p,q));}return out;};
+ const at=v=>(p,q)=>{const up=u(p),uq=u(q),k=(v-up)/(uq-up);return [p[0]+(q[0]-p[0])*k,p[1]+(q[1]-p[1])*k];};
+ return clip(clip(ring,p=>u(p)>=a,at(a)),p=>u(p)<=b,at(b));
+}
+function areaCentroid(ring){
+ let s=0,x=0,y=0;
+ for(let i=0,j=ring.length-1;i<ring.length;j=i++){const k=ring[j][0]*ring[i][1]-ring[i][0]*ring[j][1];s+=k;x+=(ring[j][0]+ring[i][0])*k;y+=(ring[j][1]+ring[i][1])*k;}
+ return s?{area:Math.abs(s/2),c:[x/(3*s),y/(3*s)]}:{area:0,c:centroidOf(ring)};
+}
+/* Below this a cut or a fill is not drawn: the ground was only smoothed. */
+export const EARTHWORK_MIN_DEPTH=.25;
+
+/**
+ * Cut and fill for one terraced plot. Each of its terraces (the house's, and a garden's
+ * above or below it) is levelled where the ground stands at its level: uphill of that line
+ * the hill is cut away down to the terrace, downhill of it the terrace is made up with the
+ * spoil. Returns [{ring, role: 'cut'|'fill', level_m, depth_m, volume_m3}]: depth is the
+ * mean depth of the cut or of the made ground, and volume is that times its area (the
+ * ground under a plot is near enough a plane for the mean to sit at the centroid).
+ */
+function earthworks(plot){
+ const {ring,u,lo,hi,along,cuts,level,ground}=plot,out=[];
+ const above=cuts.find(x=>!x.below),below=cuts.find(x=>x.below);
+ const terraces=[[below?below.at:lo,above?above.at:hi,level]];
+ if(above)terraces.push([above.at,hi,above.level]);
+ if(below)terraces.push([lo,below.at,below.level]);
+ for(const [a,b,height] of terraces){
+  if(!(b>a))continue;
+  // Where the ground meets the terrace's level: the ground rises with u.
+  let x=a,y=b;
+  if(along(a)>=height)y=a;else if(along(b)<=height)x=b;
+  else for(let k=0;k<24;k++){const m=(x+y)/2;if(along(m)<height)x=m;else y=m;}
+  const line=(x+y)/2;
+  for(const [role,from,to] of [['fill',a,line],['cut',line,b]]){
+   if(!(to-from>.05))continue;
+   const piece=slab(ring,u,from,to);if(piece.length<3)continue;
+   const {area,c}=areaCentroid(piece),depth=Math.abs(ground(c)-height);
+   if(area*depth<1||depth<EARTHWORK_MIN_DEPTH)continue;
+   out.push({ring:piece.map(p=>[round(p[0]),round(p[1])]),role,level_m:Math.round(height*100)/100,depth_m:Math.round(depth*100)/100,volume_m3:Math.round(area*depth)});
+  }
+ }
+ return out;
 }
 
 /* Walls that meet end to start are drawn as one line. */
@@ -130,14 +182,15 @@ function chain(walls){
 
 /** What a plan's steep ground amounts to, from its features: null on level ground. */
 export function terraceReport(features){
- let walls=0,metres=0,stepped=0;
+ let walls=0,metres=0,stepped=0,cut=0,fill=0;
  for(const f of features||[]){
   const p=f.properties||{};if(p.hidden)continue;
   if(p.kind==='terrace-wall'&&f.geometry?.type==='LineString'){walls++;const c=f.geometry.coordinates;for(let i=1;i<c.length;i++)metres+=Math.hypot(c[i][0]-c[i-1][0],c[i][1]-c[i-1][1]);}
   else if(p.kind==='road'&&p.stepped)stepped++;
+  else if(p.kind==='terrace'&&Number.isFinite(p.volume_m3)){if(p.role==='cut')cut+=p.volume_m3;else if(p.role==='fill')fill+=p.volume_m3;}
  }
- if(!walls&&!stepped)return null;
- return {version:1,terrace_walls:walls,wall_metres:Math.round(metres),stepped_lanes:stepped};
+ if(!walls&&!stepped&&!cut&&!fill)return null;
+ return {version:1,terrace_walls:walls,wall_metres:Math.round(metres),stepped_lanes:stepped,cut_m3:Math.round(cut),fill_m3:Math.round(fill)};
 }
 
 /** One plain sentence for the generator's summary, or '' on level ground. */
@@ -146,6 +199,8 @@ export function terraceSummary(report){
  const n=(count,one,many)=>`${count.toLocaleString()} ${count===1?one:many}`;
  const length=report.wall_metres<1000?`${report.wall_metres} m`:`${(report.wall_metres/1000).toFixed(1)} km`;
  const walls=report.terrace_walls?`${n(report.terrace_walls,'terrace wall','terrace walls')} (${length}) level the plots`:'';
+ const earth=report.cut_m3||report.fill_m3?`${(report.cut_m3||0).toLocaleString()} m³ cut from the hill makes ${(report.fill_m3||0).toLocaleString()} m³ of terrace below`:'';
  const lanes=report.stepped_lanes?`${n(report.stepped_lanes,'lane steeper than 1 in 6 climbs','lanes steeper than 1 in 6 climb')} in steps`:'';
- return `Steep ground: ${[walls,lanes].filter(Boolean).join(', and ')}.`;
+ const parts=[walls,earth,lanes].filter(Boolean);
+ return `Steep ground: ${parts.length>1?parts.slice(0,-1).join(', ')+', and '+parts.at(-1):parts[0]}.`;
 }
