@@ -319,6 +319,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "precip_annual"),
         "primary_field": "growing_window_count", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "agricultural_calendar",
+        # The deep-time era's orbit sets the season weights (koppen._season_weights).
+        "cache_dependencies": ("orbital_forcing.json",),
         # 2: the rainfall samples are rescaled to mm/year by the annual
         # precipitation before they are scored (they are relative units).
         # 3: bounded input/drawing interpolation preserves native missing cells.
@@ -439,6 +441,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
                             "salt_pan", "discharge_peak_m3s"),
         "primary_field": "species_suitability", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "species_ranges",
+        # Native ranges keep to their biogeographic realm (biogeography.read_table).
+        "cache_dependencies": ("biogeographic_realms.json",),
         # 3: configured planet radius and spherical water proximity.
         # 4: beside the calendar's reliable water (a perennial river still
         #    carrying 10 m3/s in its driest season, or a fresh lake).
@@ -792,6 +796,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         # 3: the seasons' one shared reading, the frame with the annual
         #    mean's fine detail (seasonal_temperature.py).
         "computed": "koppen", "recipe_version": 3,
+        # The deep-time era's orbit sets the season weights (koppen._season_weights).
+        "cache_dependencies": ("orbital_forcing.json",),
     },
     "sea_ice": {
         "output": "__scaled_sea_ice.png", "renderer": "dynamic",
@@ -912,8 +918,10 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "output": "__scaled_realms.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land", "realm"),
         "primary_field": "realm", "dynamic_filter": True,
-        # An author's realm colour (world/nations.py) redraws this map.
-        "cache_dependencies": ("lore_overrides.json",),
+        # An author's realm colour (world/nations.py) redraws this map, and
+        # so do the roster's and an import's drawn colours (_drawn_colours).
+        "cache_dependencies": ("lore_overrides.json", "nation_brief.json",
+                               "terrain_import_recipe.json"),
     },
     "states": {
         "output": "__scaled_states.png", "renderer": "dynamic",
@@ -974,18 +982,24 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": _HAZARD_FIELDS["snow_depth"],
         "primary_field": "snow_depth_class", "dynamic_filter": True,
         "computed": "hazard", "recipe_version": 2,
+        # The deep-time era's orbit sets the season weights (koppen._season_weights).
+        "cache_dependencies": ("orbital_forcing.json",),
     },
     "snow_season": {
         "output": "__scaled_snow_season.png", "renderer": "dynamic",
         "required_fields": _HAZARD_FIELDS["snow_season"],
         "primary_field": "snow_season_class", "dynamic_filter": True,
         "computed": "hazard", "recipe_version": 2,
+        # The deep-time era's orbit sets the season weights (koppen._season_weights).
+        "cache_dependencies": ("orbital_forcing.json",),
     },
     "monsoon": {
         "output": "__scaled_monsoon.png", "renderer": "dynamic",
         "required_fields": _HAZARD_FIELDS["monsoon"],
         "primary_field": "monsoon_class", "dynamic_filter": True,
         "computed": "hazard", "recipe_version": MONSOON_RECIPE_VERSION,
+        # The deep-time era's orbit sets the season weights (koppen._season_weights).
+        "cache_dependencies": ("orbital_forcing.json",),
     },
     "tropical_cyclones": {
         "output": "__scaled_tropical_cyclones.png", "renderer": "dynamic",
@@ -1025,6 +1039,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": _HAZARD_FIELDS["storm_climate"],
         "primary_field": "storm_thunderstorms", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "hazard",
+        # The deep-time era's orbit sets the season weights (koppen._season_weights).
+        "cache_dependencies": ("orbital_forcing.json",),
         # 3: each season at the cell's own height, as the Agricultural
         #    calendar reads it (hazard_maps._season_rates).
         # 4: the seasons' one shared reading, the frame with the annual
@@ -1081,6 +1097,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "optional_fields": ("discharge_min_m3s", "channel_regime_id", "lake_regime_id"),
         "primary_field": "habitat_richness", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "biodiversity",
+        # Native ranges keep to their biogeographic realm (biogeography.read_table).
+        "cache_dependencies": ("biogeographic_realms.json",),
         # 3: the species ranges beside the calendar's reliable water.
         "recipe_version": 3,
         "variants": (
