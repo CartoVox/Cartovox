@@ -474,6 +474,21 @@ walls.
 - Quick look no longer turns the middle of a large continent into desert.
   Its rain now matches the full simulation, and a look takes about a second
   longer than before.
+- After a rebuild of the area around an edit, the lore and the Compendium of
+  everything away from the edit now read exactly as before: a realm whose
+  towns and borders did not change keeps its ruler, its neighbours, its
+  rivals and its border notes word for word, and roads and sea lanes keep
+  their numbers, so their entries in the lore and the Compendium stay the
+  same. Only what the edit actually reached is written again, and anything
+  that mentions it by name (a neighbour that was renamed, say) follows it.
+- Places of power and sea lanes away from an edit now stay exactly where
+  they were after a rebuild of the area around it. A place of power is sited
+  again only when it stood in that area, and then inside it if it can be.
+- Every people keeps its language after a rebuild of the area around an
+  edit, even when one of its cities is placed again somewhere else nearby,
+  so the names of towns far from the edit no longer change with it.
+- The aquifers away from an edit keep their thickness to the last figure
+  after a rebuild of the area around it.
 ## Render Studio
 
 - **Combine shapes.** Select two polygons and use Union, Intersection or
@@ -673,6 +688,11 @@ walls.
   the ice, and the heightmap's own notes say which one it is.
 - Rivers on the World map now run down the middle of their valleys and meet
   the coast, instead of sitting half a cell to the south-east.
+- Mineral and gem deposits are now placed site by site: changing the ground
+  in one place no longer moves deposits, their grades or their names
+  elsewhere on the map, and the towns far away keep what they are known for.
+  The first rebuild after this update places and names the world's deposits
+  once afresh.
 ## Writing, lore and history
 
 - **Collect books in one omnibus.** Choose Omnibus in the book export menu,
@@ -730,6 +750,12 @@ walls.
   technology steps over the centuries that raise their yields, and the
   history panel splits each year's food by source. Run a world's history
   again to see it.
+- Each realm's ruler now has a name of its own that does not depend on the
+  realms listed before it, and a realm's nearest river is looked for among
+  all the world's named rivers, not only the twenty longest. The first
+  rebuild after this update gives rulers new names (an author's own ruler
+  names stay as written), and many realms now name a nearer, smaller river
+  in their notes.
 ## Campaigns and the tabletop
 
 - **Bring regiments and fleets onto the campaign map.** In Tokens, expand
@@ -1211,11 +1237,11 @@ walls.
 - The tabletop's German, French, Spanish, Portuguese and Polish have not yet
   been reviewed by native speakers.
 - A local rebuild leaves the edited ground as you sculpted it (rivers are
-  not given time to wear it down), and a place of power far from the edit
-  can still move a little, and the lore of realms far away can read their
-  borders a little differently: the impossible layer and the lore are still
-  worked out for the whole world. "Rebuild the whole world instead" works
-  everything out again.
+  not given time to wear it down). Natural regions far from the edit can be
+  drawn a little differently, because they are divided up across the whole
+  world, and so can their pages in the Compendium; a realm's share of the
+  world's land can change in its last figure when the edit fills or drains a
+  lake. "Rebuild the whole world instead" works everything out again.
 - **Rainforest rivers run a little low.** The wettest tropical rivers carry
   slightly less than Earth's Amazon would for the same rain, because the
   model's tropical evaporation runs a little high.
