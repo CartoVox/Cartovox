@@ -829,6 +829,9 @@ walls.
   delta,** and is named on it. When a delta you described still is not
   built, the region's reading gives the one reason that applied, such as
   the sea at the mouth being too deep.
+- **Lakes trap their rivers' sediment,** as Lake Geneva does the Rhône's, so
+  a delta below a large lake builds smaller or not at all, and rivers
+  without a lake on their way build theirs as before.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½
