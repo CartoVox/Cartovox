@@ -1030,8 +1030,9 @@ ${releasedEntriesSection(world, actionTargets)}`;
 
 // Notes a rebuild took off a place it did not find (world.released_entries):
 // written canon is offered to another place of its kind; a campaign reveal,
-// a regional project's feature or a scene link that pointed at the vanished
-// place is listed so the author knows it was removed.
+// a quest's place, a regional project's feature or a scene link that pointed
+// at the vanished place is listed so the author knows it was removed, and a
+// campaign board link that stayed on its card, marked, is listed too.
 function releasedEntriesSection(world, actionTargets) {
   const rows = Array.isArray(world?.released_entries) ? world.released_entries : [];
   if (!rows.length) return '';
@@ -1042,10 +1043,12 @@ function releasedEntriesSection(world, actionTargets) {
     if (!row.entry) {
       const what = row.section === 'campaign' ? `The campaign ${row.owner || ''} had revealed it; the reveal was removed.`
         : row.section === 'region' ? `The regional project ${row.owner || ''} listed it; the feature was removed from the project.`
+        : row.section === 'board' ? `The campaign board card ${row.owner || ''} links to it; the link stays on the card, marked as not found, and opens nothing.`
+        : row.section === 'quest' ? `The quest ${row.owner || ''} listed it; the place was removed from the quest.`
         : row.section === 'link' ? `${row.owner || 'Your writing'} links to it; the link is left as you wrote it, with nothing to open.`
         : `The scene ${row.owner || ''} was linked to it; the link now names the world only.`;
       return `<article class="name-record released-name">
-<span class="eyebrow">${row.section === 'link' ? 'link' : 'removed'} · ${escapeHtml(kind)} ${escapeHtml(from)}</span>
+<span class="eyebrow">${row.section === 'link' || row.section === 'board' ? 'link' : 'removed'} · ${escapeHtml(kind)} ${escapeHtml(from)}</span>
 <h3>${escapeHtml(row.released_from_name || row.released_from)}</h3>
 <p>This ${escapeHtml(kind)} was not found when the world was rebuilt. ${escapeHtml(what)}</p>
 </article>`;

@@ -128,3 +128,42 @@ def test_a_game_master_plans_on_the_board_and_players_see_only_shown_cards(atlas
         page.locator('#campaign-handout').click()
     handout = download.value.path().read_text(encoding='utf-8')
     assert 'Into the marsh' in handout and 'The ferryman' not in handout
+
+
+def test_a_link_to_a_place_a_rebuild_did_not_find_stays_on_its_card_and_says_so(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_tab('campaign')
+    page.locator('#campaign-player-summary').wait_for(state='visible')
+    # What a rebuild leaves (world/name_continuity.py): the vanished place's
+    # link marked released, beside a link that followed its place.
+    path = atlas_page.world_dir_now() / 'campaigns.json'
+    data = json.loads(path.read_text())
+    active = next(row for row in data['campaigns'] if row['id'] == data['active_id'])
+    active.setdefault('board', {}).setdefault('cards', []).append({'id': 'card_rebuilt', 'lane': 'lane_ideas', 'kind': 'scene',
+                                     'title': 'The old ford', 'links': [
+                                         {'kind': 'place', 'id': 'cities:t3', 'label': 'Ashby', 'released': True},
+                                         {'kind': 'realm', 'id': 'C1', 'label': 'The first realm'}]})
+    path.write_text(json.dumps(data))
+    atlas_page.reload()
+    atlas_page.open_fixture_world()
+    atlas_page.open_tab('campaign')
+    page.locator('#campaign-board-open').click()
+    face = card(page, 'The old ford')
+    expect(face).to_contain_text('2 links')
+    expect(face).to_contain_text('A linked place was not found when the world was rebuilt')
+    face.click()
+    editor = page.locator('#campaign-board-editor')
+    released = editor.locator('.campaign-board-link.is-released')
+    expect(released).to_contain_text('Place: Ashby')
+    expect(released).to_contain_text('Not found when the world was rebuilt')
+    # It opens nothing (its number may be another place's now); the realm still opens.
+    expect(released.locator('[data-link-open]')).to_have_count(0)
+    expect(editor.locator('[data-link-open]')).to_have_count(1)
+    clipped = [row for row in scan(page) if 'campaign-board' in row['selector']]
+    assert not clipped, format_rows(clipped)
+    # Removing it is the author's choice, as with any link.
+    released.get_by_role('button', name='Remove the link to Ashby', exact=True).click()
+    status(page, 'Link removed.')
+    saved = next(row for row in board(atlas_page)['cards'] if row['id'] == 'card_rebuilt')
+    assert saved['links'] == [{'kind': 'realm', 'id': 'C1', 'label': 'The first realm'}]

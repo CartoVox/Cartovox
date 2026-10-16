@@ -311,6 +311,57 @@ def test_notes_follow_their_place_and_notes_on_a_vanished_place_are_released(tmp
     assert review["released_names"] == []
 
 
+def test_campaign_board_links_and_quests_follow_their_place_across_a_rebuild(tmp_path):
+    from world import campaign_board
+    board = campaign_board.clean({"cards": [
+        {"id": "card_1", "title": "The ferry", "lane": "lane_next", "links": [
+            {"kind": "place", "id": "cities:t2", "label": "Kurahara"},
+            {"kind": "place", "id": "rivers:R2", "label": "The Sull"},
+            {"kind": "place", "id": "cities:t3", "label": "Ashby"},
+            {"kind": "realm", "id": "C4", "label": "The March"},
+            {"kind": "pin", "id": "P1", "label": "The Well"},
+            {"kind": "place", "id": "biomes:3", "label": "Steppe"},
+            {"kind": "journey", "id": "track_1", "label": "The ride"}]},
+        {"id": "card_2", "title": "Floodwater", "links": [{"kind": "place", "id": "rivers:R3", "label": "The Wend"}]}]})
+    (tmp_path / "campaigns.json").write_text(json.dumps({"campaigns": [
+        {"id": "c1", "name": "The Ride", "revealed_feature_ids": [], "board": board,
+         "quests": [{"id": "q1", "title": "Find the ferryman", "feature_ids": ["t2", "cities:t3", "rivers:R2", "poi_2"]}]}]}))
+    before = _sites(cities=["C1", "t2", "t3"], rivers=["R2", "R3"], powers=["P1"], realm_seats=["C4"])
+    # t2 is t5 now, R2 is R1, the minor realm C4 is C3; t3 and R3 are gone.
+    pairs = {"cities": {"C1": "C1", "t5": "t2"}, "rivers": {"R1": "R2"}, "powers": {"P1": "P1"},
+             "realms": {"C1": "C1", "C3": "C4"}}
+    report = nc.carry_author_data(str(tmp_path), pairs, before)
+    campaign = json.loads((tmp_path / "campaigns.json").read_text())["campaigns"][0]
+    cards = {card["id"]: card for card in campaign["board"]["cards"]}
+    links = cards["card_1"]["links"]
+    assert [(link["id"], link.get("released", False)) for link in links] == [
+        ("cities:t5", False), ("rivers:R1", False), ("cities:t3", True), ("C3", False),
+        ("P1", False), ("biomes:3", False), ("track_1", False)]
+    assert cards["card_2"]["links"] == [
+        {"kind": "place", "id": "rivers:R3", "label": "The Wend", "released": True}]
+    assert campaign["quests"][0]["feature_ids"] == ["t5", "rivers:R1", "poi_2"]
+    entries = {(row["section"], row["bucket"], row["feature_id"], row.get("owner")) for row in report["released_entries"]}
+    assert entries == {("board", "cities", "t3", "The ferry"), ("board", "rivers", "R3", "Floodwater"),
+                       ("quest", "cities", "t3", "Find the ferryman")}
+    assert "realms:C4 → C3" in report["moved"] and "rivers:R2 → R1 (R2 name)" in report["moved"]
+
+    # The saved board keeps the mark through a read and a save, says so in the
+    # game master's copy, and the place now numbered t3 can still be linked.
+    kept = campaign_board.clean(campaign["board"])
+    assert kept == campaign["board"]
+    first = next(card for card in kept["cards"] if card["id"] == "card_1")
+    first["links"].append({"kind": "place", "id": "cities:t3", "label": "Newby"})
+    assert len(next(card for card in campaign_board.clean(kept)["cards"] if card["id"] == "card_1")["links"]) == 8
+    assert "- Place: Ashby (not found when the world was rebuilt)" in campaign_board.markdown(campaign)
+
+    # A later rebuild leaves a released link alone, even when its number is a place again.
+    nc.carry_author_data(str(tmp_path), {"cities": {"t9": "t3", "t5": "t5"}},
+                         _sites(cities=["t3", "t5"]))
+    again = json.loads((tmp_path / "campaigns.json").read_text())["campaigns"][0]
+    assert next(card for card in again["board"]["cards"] if card["id"] == "card_1")["links"][2] == {
+        "kind": "place", "id": "cities:t3", "label": "Ashby", "released": True}
+
+
 def test_nothing_changes_when_every_place_kept_its_number(tmp_path):
     (tmp_path / "name_choices.json").write_text(json.dumps({"entities": {"cities:t1": {"selected": "Mine"}}}))
     report = nc.carry_author_data(str(tmp_path), {"cities": {"t1": "t1"}}, _sites(cities=["t1"]))

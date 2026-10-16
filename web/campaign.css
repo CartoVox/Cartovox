@@ -107,6 +107,9 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 .campaign-board-link-open { flex: 1 1 auto; justify-content: flex-start; min-width: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .campaign-board-link-results .btn { display: grid; justify-items: start; width: 100%; height: auto; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .campaign-board-link-results small { color: var(--ink-3); }
+.campaign-board-card-meta.is-released { color: var(--warning); }
+.campaign-board-link-released { display: grid; flex: 1 1 auto; min-width: 0; padding: var(--space-1) var(--space-2); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.campaign-board-link-released small { color: var(--warning); }
 .campaign-board-editor-moves { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .campaign-board-body-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 1099px) {

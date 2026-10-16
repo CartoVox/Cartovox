@@ -528,6 +528,77 @@ def _overlay_fate(fates: Fates, ident: Any) -> Tuple[str, Optional[str], str]:
     return "keep", ident, ""
 
 
+def _place_fate(fates: Fates, ident: Any) -> Tuple[str, Optional[str], str, str, Optional[str]]:
+    """``(fate, id now, bucket, number, number now)`` of a gazetteer or overlay id.
+
+    A campaign board card links a place by its gazetteer id (``rivers:R3``,
+    ``lands:phys_0042``); a reveal, a quest or a pin by the overlay's own id
+    (``t7``, ``P2``). The id it has now is in the same form.
+    """
+    kind, colon, number = str(ident).partition(":")
+    if colon and kind in ID_PATTERNS:
+        fate, new = fates.of(kind, number)
+        return fate, (f"{kind}:{new}" if new is not None else None), kind, number, new
+    fate, new, bucket = _overlay_fate(fates, ident)
+    return fate, new, bucket, str(ident), new
+
+
+#: Board link kinds that name a place the rebuild pairs; a realm link holds
+#: the realm's own id (``C3``), the others a gazetteer or overlay id.
+_BOARD_PLACES = {"place": None, "pin": None, "realm": "realms"}
+
+
+def _follow_campaign_table(campaign: Dict[str, Any], fates: Fates,
+                           moved: Callable[[str, str, str], None],
+                           released_entry: Callable[..., None]) -> bool:
+    """Re-key a campaign's quests and board links to their places' numbers now.
+
+    A quest's place the rebuild did not find leaves the quest, as a reveal
+    does. A board link to one stays on its card, marked ``released``, so the
+    card says what it had pointed at and never opens whatever holds the
+    number now; a later rebuild leaves a released link alone.
+    """
+    changed = False
+    for quest in campaign.get("quests") or []:
+        if not isinstance(quest, dict) or not isinstance(quest.get("feature_ids"), list):
+            continue
+        rows: List[Any] = []
+        for ident in quest["feature_ids"]:
+            fate, new, bucket, number, number_now = _place_fate(fates, ident)
+            if fate == "move":
+                moved(bucket, number, number_now)
+                changed, ident = True, new
+            elif fate == "release":
+                released_entry("quest", bucket, number, owner=str(quest.get("title") or "")[:160])
+                changed = True
+                continue
+            if ident not in rows:
+                rows.append(ident)
+        quest["feature_ids"] = rows
+    board = campaign.get("board")
+    for card in (board.get("cards") or []) if isinstance(board, dict) else []:
+        if not isinstance(card, dict) or not isinstance(card.get("links"), list):
+            continue
+        for link in card["links"]:
+            if not isinstance(link, dict) or link.get("released") or link.get("kind") not in _BOARD_PLACES:
+                continue
+            bucket = _BOARD_PLACES[link["kind"]]
+            if bucket:
+                fate, new = fates.of(bucket, link.get("id"))
+                number, number_now = str(link.get("id")), new
+            else:
+                fate, new, bucket, number, number_now = _place_fate(fates, link.get("id"))
+            if fate == "move":
+                moved(bucket, number, number_now)
+                link["id"] = new
+                changed = True
+            elif fate == "release":
+                released_entry("board", bucket, number, owner=str(card.get("title") or "")[:160])
+                link["released"] = True
+                changed = True
+    return changed
+
+
 def carry_author_data(world_dir: str, pairs: Mapping[str, Mapping[str, str]],
                       before: Optional[Mapping[str, Any]], *, hold: Any = None) -> Dict[str, Any]:
     """Re-key what the author keyed by id to the number its place has now.
@@ -651,7 +722,8 @@ def carry_author_data(world_dir: str, pairs: Mapping[str, Mapping[str, str]],
         if changed:
             write("lore_overrides.json", overrides)
 
-    # Campaign reveals and regional-project features: lists of overlay ids.
+    # Campaign reveals and regional-project features: lists of overlay ids;
+    # a campaign's quests and board links too.
     for name, collection, field, section in (
             ("campaigns.json", "campaigns", "revealed_feature_ids", "campaign"),
             ("regional_projects.json", "projects", "inherited_feature_ids", "region")):
@@ -660,7 +732,11 @@ def carry_author_data(world_dir: str, pairs: Mapping[str, Mapping[str, str]],
             continue
         changed = False
         for item in data[collection]:
-            if not isinstance(item, dict) or not isinstance(item.get(field), list):
+            if not isinstance(item, dict):
+                continue
+            if collection == "campaigns" and _follow_campaign_table(item, fates, moved, released_entry):
+                changed = True
+            if not isinstance(item.get(field), list):
                 continue
             rows = []
             for ident in item[field]:

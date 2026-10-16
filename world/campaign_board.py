@@ -75,6 +75,10 @@ def _link(value: Any) -> Optional[Dict[str, Any]]:
         link["chapter"] = _text(value.get("chapter"), 200)
         if not link["book"] or not link["chapter"]:
             return None
+    # A place a rebuild did not find (world/name_continuity.py): the link
+    # stays to say what the card pointed at, and opens nothing.
+    if value.get("released") is True:
+        link["released"] = True
     return link
 
 
@@ -82,7 +86,8 @@ def _links(values: Any) -> List[Dict[str, Any]]:
     out, seen = [], set()
     for value in values if isinstance(values, list) else []:
         link = _link(value)
-        key = link and (link["kind"], link["id"], link.get("book"), link.get("chapter"))
+        key = link and (link["kind"], link["id"], link.get("book"), link.get("chapter"),
+                        link.get("released", False))
         if link and key not in seen:
             seen.add(key)
             out.append(link)
@@ -201,6 +206,8 @@ def markdown(campaign: Mapping[str, Any], date_label=None, world_name: str = "")
                 lines += [card["body"], ""]
             if card["links"]:
                 lines += ["Linked:", ""]
-                lines += [f"- {LINK_KINDS[link['kind']]}: {link['label']}" for link in card["links"]]
+                lines += [f"- {LINK_KINDS[link['kind']]}: {link['label']}"
+                          + (" (not found when the world was rebuilt)" if link.get("released") else "")
+                          for link in card["links"]]
                 lines.append("")
     return "\n".join(lines).rstrip() + "\n"

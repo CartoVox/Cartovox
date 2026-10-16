@@ -185,13 +185,15 @@
 
     function cardMarkup(card, author) {
       const links = card.links?.length || 0;
+      const released = (card.links || []).filter(link => link.released).length;
       const facts = [kindLabel(CARD_KINDS, card.kind), card.date_label || (card.day == null ? '' : `Day ${card.day + 1}`)].filter(Boolean);
       return `<li class="campaign-board-card is-${escapeHtml(card.kind)}${card.player_visible ? ' is-shown' : ' is-secret'}${editing === card.id ? ' is-editing' : ''}"
           data-card="${escapeHtml(card.id)}" data-ui-action="board-card" tabindex="0"${author ? ' draggable="true"' : ''}
           aria-label="${escapeHtml(card.title)}, ${escapeHtml(facts.join(', '))}${author ? `, ${card.player_visible ? 'shown to players' : 'GM only'}` : ''}">
         <span class="campaign-board-card-kind">${escapeHtml(facts.join(' · '))}</span>
         <strong>${escapeHtml(card.title)}</strong>
-        ${author ? `<span class="campaign-board-card-meta">${card.player_visible ? 'Shown to players' : 'GM only'}${links ? ` · ${links} link${links === 1 ? '' : 's'}` : ''}</span>` : ''}
+        ${author ? `<span class="campaign-board-card-meta">${card.player_visible ? 'Shown to players' : 'GM only'}${links ? ` · ${links} link${links === 1 ? '' : 's'}` : ''}</span>
+          ${released ? `<span class="campaign-board-card-meta is-released">${released === 1 ? 'A linked place was' : `${released} linked places were`} not found when the world was rebuilt</span>` : ''}` : ''}
       </li>`;
     }
 
@@ -216,7 +218,17 @@
       </section>`;
     }
 
+    /* A link to a place a rebuild did not find stays on the card, saying
+       what it pointed at; it opens nothing, since its number may belong to
+       another place now. */
     function linkMarkup(link, index) {
+      if (link.released) {
+        return `<li class="campaign-board-link is-released">
+        <span class="campaign-board-link-released">${escapeHtml(kindLabel(LINK_KINDS, link.kind))}: ${escapeHtml(link.label)}
+          <small>Not found when the world was rebuilt; the link is kept so you know what it was.</small></span>
+        <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-link-remove" data-link-remove="${index}" aria-label="Remove the link to ${escapeHtml(link.label)}">Remove</button>
+      </li>`;
+      }
       return `<li class="campaign-board-link">
         <button type="button" class="btn btn-ghost btn-sm campaign-board-link-open" data-ui-action="board-link-open" data-link-open="${index}"
                 title="Open ${escapeHtml(link.label)}">${escapeHtml(kindLabel(LINK_KINDS, link.kind))}: ${escapeHtml(link.label)}</button>
@@ -417,7 +429,9 @@
       try { rows = await linkCandidates(kind, query); } catch (error) { if (ticket === linkSearch) status(error.message, true); return; }
       if (ticket !== linkSearch) return;
       const card = active()?.board?.cards?.find(row => row.id === editing);
-      const have = new Set((card?.links || []).map(link => `${link.kind}|${link.id}|${link.book || ''}|${link.chapter || ''}`));
+      // A released link's number may be another place's now: that place can still be linked.
+      const have = new Set((card?.links || []).filter(link => !link.released)
+        .map(link => `${link.kind}|${link.id}|${link.book || ''}|${link.chapter || ''}`));
       linkRows = rows.filter(row => !have.has(`${row.kind}|${row.id}|${row.book || ''}|${row.chapter || ''}`)).slice(0, 12);
       list.innerHTML = linkRows.length ? linkRows.map((row, index) => `<li><button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-link-pick" data-link-pick="${index}">
           <strong>${escapeHtml(row.label)}</strong>${row.detail ? `<small>${escapeHtml(row.detail)}</small>` : ''}</button></li>`).join('')
@@ -663,7 +677,7 @@
         const opened = event.target.closest('[data-link-open]');
         if (opened) {
           const link = active()?.board?.cards?.find(row => row.id === editing)?.links?.[Number(opened.dataset.linkOpen)];
-          if (link) openLink(link);
+          if (link && !link.released) openLink(link);
           return;
         }
         if (event.target.closest('[data-card-delete]')) {
