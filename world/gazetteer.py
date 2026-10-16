@@ -2358,8 +2358,8 @@ def _drains_text(world: _World, area: Mapping[str, Any], lat: Any, place: str) -
     culverts; its drains overflow in the wet season"."""
     names = world.names.get("rivers") or {}
     rivers = [str(names[key]) for key in area.get("rivers") or () if names.get(key)]
-    # A river whose channel passes beside the town can still send some of its
-    # water through the town's drains.
+    # A delta's river whose arm runs into the town sends that share of its
+    # water through the town's drains without running under it.
     beside = [str(names[key]) for key in area.get("drained_rivers") or () if names.get(key)]
     if rivers:
         text = (f"{' and '.join(rivers)} {'runs' if len(rivers) == 1 else 'run'} under {place} in culverts"

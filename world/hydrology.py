@@ -1091,7 +1091,7 @@ class Hydrology:
             # sized and their overflow recorded (world/built_ground.py).
             from .built_ground import drain_report, link_culverts
             self.built_ground_drains = drain_report(
-                self, link_culverts(self, reaches, river, downstream), reaches, river)
+                self, link_culverts(self, reaches, river, downstream), reaches, river, downstream)
         self.river_nodes = [
             {"cell": int(cell), "upstream_count": int(inflow[cell]),
              "kind": ("source" if inflow[cell] == 0 else "confluence")}

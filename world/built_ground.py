@@ -165,14 +165,15 @@ def link_culverts(hydrology, reaches: List[Dict[str, Any]], river: np.ndarray,
 
 
 def drain_report(hydrology, culverts: List[Dict[str, Any]], reaches: List[Dict[str, Any]],
-                 river: np.ndarray) -> Dict[str, Any] | None:
+                 river: np.ndarray, downstream: np.ndarray) -> Dict[str, Any] | None:
     """Each built area's drains: capacity, wettest-season load, overflow and losses.
 
-    Water splits between two receivers on the ground, so a river whose drawn
-    channel runs beside a town can still send much of its water through the
-    town's drains. ``inflow_reaches`` are the reaches with a cell that sends
-    water into the area, culverted or not; ``mean_load_m3s`` is the largest
-    mean flow any of its drains carries.
+    A river's water follows its channel (``downstream``, the channel
+    receivers), so the rivers that reach a town's drains are those whose
+    channel runs into it, and a delta's trunk whose arm does so carries the
+    arm's share there. ``inflow_reaches`` are the reaches with a cell whose
+    channel or delta arm enters the area, culverted or not;
+    ``mean_load_m3s`` is the largest mean flow any of its drains carries.
     """
     sealed = getattr(hydrology, "sealed", None)
     if getattr(hydrology, "sealed_runoff_schema", None) != 1 or sealed is None:
@@ -195,14 +196,18 @@ def drain_report(hydrology, culverts: List[Dict[str, Any]], reaches: List[Dict[s
     for reach in reaches:
         for cell in np.asarray(reach["path"]):
             reach_of.setdefault(int(cell), []).append(int(reach["id"]))
-    # Drawn river cells that send water into built ground, by receiving cell.
+    # Drawn river cells whose channel, or delta arm, runs into built ground,
+    # by receiving cell.
+    downstream = np.asarray(downstream, dtype=np.int64).reshape(-1)
+    arms = [(int(arm["cells"][0]), int(arm["cells"][1]))
+            for arm in (getattr(hydrology, "delta_routing", None) or {}).get("arms") or []
+            if not arm.get("trunk") and len(arm.get("cells") or ()) > 1]
+    source = np.flatnonzero(river & ~flat_sealed & (downstream >= 0))
+    source = source[flat_sealed[downstream[source]]]
     entering: Dict[int, List[int]] = {}
-    for name in ("a", "b"):
-        receiver = np.asarray(getattr(hydrology, f"flow_receiver_{name}"), dtype=np.int64).reshape(-1)
-        fraction = np.asarray(getattr(hydrology, f"flow_fraction_{name}"), dtype=float).reshape(-1)
-        source = np.flatnonzero(river & ~flat_sealed & (receiver >= 0) & (fraction > 0.))
-        for cell in source[flat_sealed[receiver[source]]]:
-            entering.setdefault(int(receiver[cell]), []).append(int(cell))
+    for cell, target in [(int(cell), int(downstream[cell])) for cell in source] + arms:
+        if river[cell] and not flat_sealed[cell] and 0 <= target < flat_sealed.size and flat_sealed[target]:
+            entering.setdefault(target, []).append(cell)
     culvert_area: Dict[int, List[int]] = {}
     areas = []
     for number, cells in enumerate(_areas(sealed)):
@@ -273,8 +278,8 @@ def summary_records(hydrology, river_numbers: Dict[int, int]) -> List[Dict[str, 
             key = number(culvert["inlet_reach"])
             if key is not None and key not in rivers:
                 rivers.append(key)
-        # Rivers whose drawn channel passes beside the town but some of whose
-        # water runs through its drains.
+        # Rivers that send some of their water through its drains without
+        # running under it: a delta's trunk whose arm enters the town.
         through = []
         for reach_id in area["inflow_reaches"]:
             key = number(reach_id)

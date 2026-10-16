@@ -30,9 +30,11 @@ terms the settings are built from:
 * the prospectivity fields the resource model already saved (copper, precious
   metals, iron, banded iron, coal, evaporites, geothermal, hydrocarbons,
   strategic minerals), used where they already say the right thing;
-* placers: a hard-rock setting carried downstream along the saved flow
-  receivers, kept only on real rivers, for the minerals heavy and hard enough
-  to survive the journey (gold, tin, diamond, sapphire, garnet).
+* placers: a hard-rock setting carried downstream along the channels the
+  rivers are drawn on (``channel_receiver``, and into a delta's arms at their
+  branches), ending at standing water where the gravel settles, kept only on
+  real rivers, for the minerals heavy and hard enough to survive the journey
+  (gold, tin, diamond, sapphire, garnet).
 
 The rules, with the places on Earth they are modelled on:
 
@@ -149,7 +151,9 @@ SCHEMA_VERSION = 1
 #: 2: oil and gas fields, on land and on the shelf.
 #: 3: phosphate, potash, limestone and mica prospects.
 #: 4: new prospects require saved host evidence; discard older inferred caches.
-RULES_VERSION = 5  # native road segments, including unassigned/drawn endpoints
+#: 5: native road segments, including unassigned/drawn endpoints.
+#: 6: placers follow the drawn channels (channel_receiver), not the split flow.
+RULES_VERSION = 6
 CACHE_DIR = ".deposits-cache"
 CACHE_FILE = "deposits.json"
 
@@ -432,7 +436,7 @@ MINERAL_IDS = tuple(row["id"] for row in MINERALS)
 FIELDS = (
     "land", "elevation", "boundary_type", "bedrock_id", "surface_crust_age_myr",
     "aridity", "precip_annual", "temp_annual", "drainage_km2", "is_river", "lake",
-    "salt_pan", "flow_receiver_a", "igneous_province_intensity", "soil_organic_carbon",
+    "salt_pan", "channel_receiver", "igneous_province_intensity", "soil_organic_carbon",
     "canopy", "ice_fraction", "biome_id", "realm", "continental_crust",
     "resource_copper", "resource_precious", "resource_iron", "resource_banded_iron",
     "resource_coal", "resource_evaporites", "resource_geothermal",
@@ -510,7 +514,7 @@ class Ground:
     DISTANCE_WIDTH = 720
 
     def __init__(self, fields: Mapping[str, Any], *, radius_km: float = 6100.0,
-                 abundance: float = 1.0):
+                 abundance: float = 1.0, distributaries: Sequence[Sequence[int]] = ()):
         from .sphere import Grid
         from .surface import BEDROCK_INDEX
         from .tectonics import ARC, COLLIDE, RIFT, SUBDUCT, TRANSFORM
@@ -633,7 +637,15 @@ class Ground:
         drainage = get("drainage_km2")
         river = get("is_river", 0, bool) & (drainage >= 2500.0) & L
         self.river = river & (self.elevation < 2200.0)
-        self.receivers = get("flow_receiver_a", -1, np.int64).reshape(-1)
+        # The channel each cell's river runs on. Gravel settles where the river
+        # meets standing water, so a lake ends the journey; at a delta's branch
+        # it goes down the arm as well as the trunk.
+        lake = get("lake", 0, bool).reshape(-1)
+        self.receivers = np.where(lake, -1, get("channel_receiver", -1, np.int64).reshape(-1))
+        n = self.receivers.size
+        self.arms = np.array([(int(cell), int(arm)) for cell, arm in distributaries
+                              if 0 <= int(cell) < n and 0 <= int(arm) < n and not lake[int(cell)]],
+                             dtype=np.int64).reshape(-1, 2)
 
         # The shelf, where oil and gas may lie under the sea: shallow water
         # over continental crust (all shallow water on a world that did not
@@ -660,6 +672,7 @@ class Ground:
         for _ in range(steps):
             nxt = np.zeros_like(cur)
             np.maximum.at(nxt, recv[valid], cur[valid] * keep)
+            np.maximum.at(nxt, self.arms[:, 1], cur[self.arms[:, 0]] * keep)
             out = np.maximum(out, nxt)
             cur = nxt
             if not cur.any():
@@ -980,14 +993,16 @@ def _size(value: float) -> str:
 
 
 def place(fields: Mapping[str, Any], *, seed: int, radius_km: float = 6100.0,
-          abundance: float = 1.0, minerals: Optional[Iterable[str]] = None
-          ) -> List[Dict[str, Any]]:
+          abundance: float = 1.0, minerals: Optional[Iterable[str]] = None,
+          distributaries: Sequence[Sequence[int]] = ()) -> List[Dict[str, Any]]:
     """The deposits of one world, before settlements and names.
 
     Pure: the same fields and seed give the same list. Each record carries its
     mineral, cell, lat/lon, score, grade, size and the setting that placed it.
+    ``distributaries`` are a delta's (branch cell, arm cell) pairs.
     """
-    ground = Ground(fields, radius_km=radius_km, abundance=abundance)
+    ground = Ground(fields, radius_km=radius_km, abundance=abundance,
+                    distributaries=distributaries)
     settings = _settings(ground)
     rows, cols = ground.shape
     lat_c = 90.0 - (np.arange(rows) + 0.5) * 180.0 / rows
@@ -1280,7 +1295,10 @@ def build(world_dir: str) -> Dict[str, Any]:
         if "land" not in data.files or "elevation" not in data.files:
             raise ValueError("This world's saved data has no land or elevation.")
         fields = {name: data[name] for name in FIELDS if name in data.files}
-    records = place(fields, seed=seed, radius_km=radius_km, abundance=abundance)
+    graph = _read_json(os.path.join(world_dir, "hydrology_graph.json")) or {}
+    splits = (graph.get("lake_routing") or {}).get("distributary_splits") or []
+    records = place(fields, seed=seed, radius_km=radius_km, abundance=abundance,
+                    distributaries=[(row["cell"], row["arm"]) for row in splits])
     shape = fields["land"].shape
     rows, cols = shape
     settlements = _settlements(world_dir)

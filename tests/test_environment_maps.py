@@ -151,9 +151,9 @@ def test_environment_required_and_optional_sources_have_units():
             assert _field_unit(field), field
 
 
-def test_catalog_accepts_saved_flow_receivers_in_metallurgy_sources(world):
+def test_catalog_accepts_saved_channel_receivers_in_metallurgy_sources(world):
     directory, fields = world
-    fields["flow_receiver_a"] = np.full(fields["land"].shape, -1, np.int32)
+    fields["channel_receiver"] = np.full(fields["land"].shape, -1, np.int32)
     np.savez_compressed(directory / "world_data.npz", **fields)
     before = (directory / "world_data.npz").read_bytes()
     catalog = build_map_catalog("test", str(directory))
@@ -161,7 +161,7 @@ def test_catalog_accepts_saved_flow_receivers_in_metallurgy_sources(world):
     for view_id in ("bronze_age", "iron_age"):
         assert views[view_id]["available"]
         sources = {row["id"]: row["unit"] for row in views[view_id]["contract"]["source"]["fields"]}
-        assert sources["flow_receiver_a"] == "flattened cell index (-1 = no receiver)"
+        assert sources["channel_receiver"] == "flattened cell index (-1 = no receiver)"
     assert (directory / "world_data.npz").read_bytes() == before
 
 
@@ -194,9 +194,9 @@ def test_upscaled_ocean_age_does_not_blend_continental_nodata_as_young_crust(wor
 def test_landmarks_need_water_evidence_and_preserve_older_sites(world):
     directory, f = world
     f["elevation"][12, 30] = 3200
-    f["is_river"][10, 32] = True
-    f["flow_receiver_a"] = np.full(f["land"].shape, -1, dtype=int)
-    f["flow_receiver_a"][10, 32] = 9 * 48 + 32
+    f["is_river"][10, 32] = f["is_river"][9, 32] = True
+    f["channel_receiver"] = np.full(f["land"].shape, -1, dtype=int)
+    f["channel_receiver"][10, 32] = 9 * 48 + 32
     f["discharge_mean_m3s"] = np.where(f["is_river"], 10., 0.)
     f["depth_to_water_m"][8, 40] = 3
     f["aridity"][8, 40] = .4
@@ -204,7 +204,7 @@ def test_landmarks_need_water_evidence_and_preserve_older_sites(world):
     rows = geosite_coastal.landmarks(g, f, 42)
     assert {row["kind"] for row in rows} == {"peak", "waterfall", "oasis"}
     assert geosite_coastal.landmarks(g, f, 42) == rows
-    without = {key: value for key, value in f.items() if key not in {"flow_receiver_a", "depth_to_water_m"}}
+    without = {key: value for key, value in f.items() if key not in {"channel_receiver", "depth_to_water_m"}}
     assert {row["kind"] for row in geosite_coastal.landmarks(g, without, 42)} == {"peak"}
 
 
@@ -268,10 +268,10 @@ def test_dune_and_oasis_candidates_exclude_steppe(world):
 def test_waterfall_gradient_uses_receiver_distance(world):
     directory, f = world
     f["elevation"][:] = 1000
-    f["is_river"][12, 30] = True
+    f["is_river"][12, 30] = f["is_river"][13, 30] = True
     f["elevation"][13, 30] = 900
-    f["flow_receiver_a"] = np.full(f["land"].shape, -1, dtype=int)
-    f["flow_receiver_a"][12, 30] = 13 * 48 + 30
+    f["channel_receiver"] = np.full(f["land"].shape, -1, dtype=int)
+    f["channel_receiver"][12, 30] = 13 * 48 + 30
     f["discharge_mean_m3s"] = np.where(f["is_river"], 10., 0.)
     assert not geosite_coastal.landmarks(geosite_ground._Ground(f), f, 42)
     rows = geosite_coastal.landmarks(geosite_ground._Ground(f, radius_km=30), f, 42)

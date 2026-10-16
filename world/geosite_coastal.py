@@ -214,8 +214,10 @@ def landmarks(g: _Ground, fields: Mapping[str, Any], seed: int) -> List[Dict[str
     rows = [_record(g, "peak", r, c, local_relief_m=round(float(local_relief[r, c]), 1),
                     reason="a local summit with over 200 m of relief within two cells; not topographic prominence")
             for r, c, _ in _pick(g, local_relief, peak, 160, 180, _rng(seed, "landmark-peaks"))]
-    if {"is_river", "flow_receiver_a", "discharge_mean_m3s"} <= set(fields):
-        receiver = np.asarray(fields["flow_receiver_a"], dtype=int)
+    if {"is_river", "channel_receiver", "discharge_mean_m3s"} <= set(fields):
+        # The drop is taken to the next cell of the drawn channel, the one
+        # course the river's water follows (world/settled_water.py).
+        receiver = np.asarray(fields["channel_receiver"], dtype=int)
         flat = g.elevation.reshape(-1)
         valid = (receiver >= 0) & (receiver < flat.size)
         target = np.clip(receiver, 0, flat.size - 1)
@@ -229,7 +231,8 @@ def landmarks(g: _Ground, fields: Mapping[str, Any], seed: int) -> List[Dict[str
         gradient = np.zeros(g.shape)
         gradient.reshape(-1)[routed] = np.divide(drop.reshape(-1)[routed], distance_m,
             out=np.zeros(routed.size), where=distance_m > 0)
-        falls = g.ground & river & valid & g.ground.reshape(-1)[target] & (gradient > .01) & (flow > 1)
+        falls = g.ground & river & valid & g.ground.reshape(-1)[target] & river.reshape(-1)[target] \
+            & (gradient > .01) & (flow > 1)
         for r, c, _ in _pick(g, drop * np.sqrt(np.maximum(flow, 0)), falls, 80, 140, _rng(seed, "landmark-falls")):
             rows.append(_record(g, "waterfall", r, c, drop_across_cell_m=round(float(drop[r, c]), 1),
                                 reach_gradient=round(float(gradient[r, c]), 5),

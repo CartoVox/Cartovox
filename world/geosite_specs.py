@@ -9,7 +9,8 @@ SCHEMA_VERSION = 1
 
 
 #: Bump when any rule, count or name changes, so cached files are rebuilt.
-RULES_VERSION = 5
+#: 6: waterfall drops follow the drawn channel (channel_receiver), not the split flow.
+RULES_VERSION = 6
 
 
 CACHE_DIR = ".geosites-cache"
@@ -141,7 +142,7 @@ FIELDS = (
     "permafrost_fraction", "substrate_permeability", "depth_to_water_m",
     "glacial_erosion_m", "glacial_intensity", "coastal_tidal_range_m", "biome_id",
     "lake", "realm", "resource_hydrocarbons", "resource_evaporites",
-    "is_river", "flow_receiver_a", "discharge_mean_m3s", "aridity", "salt_pan",
+    "is_river", "channel_receiver", "discharge_mean_m3s", "aridity", "salt_pan",
 )
 
 
