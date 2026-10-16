@@ -5,7 +5,7 @@ Everything after the import reads longitude and latitude in degrees, so a
 file in metres is turned back into degrees first -- and one this module
 cannot turn back is refused by name rather than read as if it were degrees.
 
-Ten families are supported, which between them cover most files an author
+Twelve families are supported, which between them cover most files an author
 is handed:
 
 * geographic longitude/latitude: EPSG:4326 and its relatives (NAD83, ETRS89,
@@ -31,6 +31,12 @@ is handed:
 * Oblique Stereographic (EPSG method 9809), through explicit WKT, EPSG:28992
   (Amersfoort / RD New), explicit GeoTIFF CT16 parameters, and registered
   GeoTIFF conversion 19914 with an explicit Amersfoort base and axis units;
+* Equidistant Cylindrical (EPSG method 1028), the Plate Carrée of world
+  maps: EPSG:4087 and 32662 (and 32663), ESRI:54001 and 54002, explicit WKT
+  (GDAL's Equirectangular, ESRI's Equidistant_Cylindrical and Plate_Carree)
+  and GeoTIFF CT 17, on the ellipsoid as PROJ's eqc reads all of them;
+* Robinson: ESRI:54030 (World Robinson), explicit WKT and GeoTIFF CT 23, on
+  a sphere of the datum's equatorial radius, by PROJ's robin table;
 * Transverse Mercator, which includes every UTM zone, SWEREF99 TM (3006),
   NZTM2000 (2193) and British National Grid (27700), by the Krüger series
   to sixth order in the third flattening (C. F. F. Karney, "Transverse
@@ -51,7 +57,7 @@ datum with no known transformation is read unshifted, and the note says so.
 
 pyproj and GDAL would read every CRS there is. They are not used because the
 installers carry one locked set of dependencies on three platforms
-(desktop/build/requirements.txt), and these ten families fit in one module.
+(desktop/build/requirements.txt), and these twelve families fit in one module.
 
 Detection reads what a file says and nothing else: a shapefile's ``.prj``
 (WKT 1, ESRI's dialect of it, or WKT 2), a GeoTIFF's GeoKey directory, and a
@@ -77,6 +83,8 @@ ALBERS_EQUAL_AREA = "albers-equal-area"
 OBLIQUE_STEREOGRAPHIC = "oblique-stereographic"
 LAMBERT_AZIMUTHAL_EQUAL_AREA = "lambert-azimuthal-equal-area"
 OBLIQUE_MERCATOR = "oblique-mercator"
+EQUIDISTANT_CYLINDRICAL = "equidistant-cylindrical"
+ROBINSON = "robinson"
 
 WGS84_A, WGS84_F = 6378137.0, 1 / 298.257223563
 GRS80_A, GRS80_F = 6378137.0, 1 / 298.257222101
@@ -605,6 +613,26 @@ class CRS:
             valid = (np.isfinite(x) & np.isfinite(y) & np.isfinite(U) & (np.abs(U) < 1 - 1e-15)
                      & np.isfinite(lat) & (np.abs(lat) < 90))
             lon, lat = np.where(valid, lon, np.nan), np.where(valid, lat, np.nan)
+        elif self.kind == EQUIDISTANT_CYLINDRICAL:
+            tm, radius, origin, pole = _eqc(self)
+            north = north + origin
+            # A sheet's edge on the pole, written to fewer digits, is still the pole.
+            valid = np.isfinite(east) & np.isfinite(north) & (np.abs(north) <= pole * (1 + 1e-9))
+            north = np.clip(np.where(valid, north, 0.0), -pole, pole)
+            lat = np.degrees(tm.inverse(np.zeros_like(north), north)[1])
+            lat = np.where(np.abs(north) == pole, np.copysign(90.0, north), lat)
+            lon = self.lon0 + np.degrees(east / radius)
+            lon, lat = np.where(valid, lon, np.nan), np.where(valid, lat, np.nan)
+        elif self.kind == ROBINSON:
+            height = np.abs(north) / (_ROBINSON_FYC * self.a)
+            valid = np.isfinite(east) & np.isfinite(height) & (height <= 1 + 1e-12)
+            phi, length = _robinson_inverse(np.clip(np.where(valid, height, 0.0), 0.0, 1.0))
+            offset = np.degrees(east / (_ROBINSON_FXC * self.a * length))
+            # Beyond the outline: the sheet's corners are off the globe.
+            valid &= np.abs(offset) <= 180.0 * (1 + 1e-12)
+            lon = self.lon0 + np.clip(offset, -180.0, 180.0)
+            lat = np.copysign(phi, north)
+            lon, lat = np.where(valid, lon, np.nan), np.where(valid, lat, np.nan)
         else:
             tm = _tm(self.a, self.f)
             lam, phi = tm.inverse(east / self.k0,
@@ -726,6 +754,19 @@ class CRS:
                                        np.cos(h.B * offset)) - h.u0
             east = v * h.cos_grid + u * h.sin_grid
             north = u * h.cos_grid - v * h.sin_grid
+            east, north = np.where(valid, east, np.nan), np.where(valid, north, np.nan)
+        elif self.kind == EQUIDISTANT_CYLINDRICAL:
+            tm, radius, origin, _pole = _eqc(self)
+            valid = np.isfinite(lon) & np.isfinite(lat) & (np.abs(lat) <= 90)
+            phi = np.radians(np.where(valid, lat, 0.0))
+            east = radius * np.where(valid, lam, 0.0)
+            north = tm.forward(np.zeros_like(phi), phi)[1] - origin
+            east, north = np.where(valid, east, np.nan), np.where(valid, north, np.nan)
+        elif self.kind == ROBINSON:
+            valid = np.isfinite(lon) & np.isfinite(lat) & (np.abs(lat) <= 90)
+            length, height = _robinson_forward(np.abs(np.where(valid, lat, 0.0)))
+            east = _ROBINSON_FXC * self.a * length * np.where(valid, lam, 0.0)
+            north = np.copysign(_ROBINSON_FYC * self.a * height, np.where(valid, lat, 0.0))
             east, north = np.where(valid, east, np.nan), np.where(valid, north, np.nan)
         else:
             tm = _tm(self.a, self.f)
@@ -978,6 +1019,85 @@ def _laea(crs):
     return qp, radius, sin0, cos0, D
 
 
+def _eqc(crs):
+    """Equidistant Cylindrical (EPSG 1028, PROJ eqc) on the ellipsoid.
+
+    IOGP GN7-2 3.2.5: eastings are the standard parallel's radius times the
+    longitude; northings the distance along the meridian from the origin's
+    latitude, which _KrugerTM's central meridian measures exactly. Returns
+    (the meridian helper, the parallel's radius, the origin's and the pole's
+    meridian distance).
+    """
+    _check_added_projection(crs)
+    parallel = 0.0 if crs.lat_ts is None else crs.lat_ts
+    if not all(math.isfinite(value) and abs(value) < 90 for value in (parallel, crs.lat0)):
+        raise CRSError(crs.label, "has an invalid equidistant cylindrical parallel or origin")
+    tm = _tm(crs.a, crs.f)
+    phi1 = math.radians(parallel)
+    radius = crs.a * math.cos(phi1) / math.sqrt(1 - tm.e2 * math.sin(phi1) ** 2)
+    return tm, radius, tm.arc(math.radians(crs.lat0)), tm.arc(math.pi / 2)
+
+
+#: Robinson's table as PROJ's robin evaluates it (src/projections/robin.cpp,
+#: MIT): per five degrees of latitude, a cubic in the degrees past the node
+#: for the parallel's length (X) and its distance from the equator (Y),
+#: stored in single precision there, so cast through float32 here to give
+#: PROJ's own numbers. Row 18 is the pole, where only its value is read.
+_ROBINSON_X = np.asarray([
+    (1, 2.2199e-17, -7.15515e-05, 3.1103e-06), (0.9986, -0.000482243, -2.4897e-05, -1.3309e-06),
+    (0.9954, -0.00083103, -4.48605e-05, -9.86701e-07), (0.99, -0.00135364, -5.9661e-05, 3.6777e-06),
+    (0.9822, -0.00167442, -4.49547e-06, -5.72411e-06), (0.973, -0.00214868, -9.03571e-05, 1.8736e-08),
+    (0.96, -0.00305085, -9.00761e-05, 1.64917e-06), (0.9427, -0.00382792, -6.53386e-05, -2.6154e-06),
+    (0.9216, -0.00467746, -0.00010457, 4.81243e-06), (0.8962, -0.00536223, -3.23831e-05, -5.43432e-06),
+    (0.8679, -0.00609363, -0.000113898, 3.32484e-06), (0.835, -0.00698325, -6.40253e-05, 9.34959e-07),
+    (0.7986, -0.00755338, -5.00009e-05, 9.35324e-07), (0.7597, -0.00798324, -3.5971e-05, -2.27626e-06),
+    (0.7186, -0.00851367, -7.01149e-05, -8.6303e-06), (0.6732, -0.00986209, -0.000199569, 1.91974e-05),
+    (0.6213, -0.010418, 8.83923e-05, 6.24051e-06), (0.5722, -0.00906601, 0.000182, 6.24051e-06),
+    (0.5322, 0, 0, 0),
+], dtype=np.float32).astype(np.float64)
+_ROBINSON_Y = np.asarray([
+    (-5.20417e-18, 0.0124, 1.21431e-18, -8.45284e-11), (0.062, 0.0124, -1.26793e-09, 4.22642e-10),
+    (0.124, 0.0124, 5.07171e-09, -1.60604e-09), (0.186, 0.0123999, -1.90189e-08, 6.00152e-09),
+    (0.248, 0.0124002, 7.10039e-08, -2.24e-08), (0.31, 0.0123992, -2.64997e-07, 8.35986e-08),
+    (0.372, 0.0124029, 9.88983e-07, -3.11994e-07), (0.434, 0.0123893, -3.69093e-06, -4.35621e-07),
+    (0.4958, 0.0123198, -1.02252e-05, -3.45523e-07), (0.5571, 0.0121916, -1.54081e-05, -5.82288e-07),
+    (0.6176, 0.0119938, -2.41424e-05, -5.25327e-07), (0.6769, 0.011713, -3.20223e-05, -5.16405e-07),
+    (0.7346, 0.0113541, -3.97684e-05, -6.09052e-07), (0.7903, 0.0109107, -4.89042e-05, -1.04739e-06),
+    (0.8435, 0.0103431, -6.4615e-05, -1.40374e-09), (0.8936, 0.00969686, -6.4636e-05, -8.547e-06),
+    (0.9394, 0.00840947, -0.000192841, -4.2106e-06), (0.9761, 0.00616527, -0.000256, -4.2106e-06),
+    (1, 0, 0, 0),
+], dtype=np.float32).astype(np.float64)
+_ROBINSON_FXC, _ROBINSON_FYC = 0.8487, 1.3523
+
+
+def _robinson_row(table, row, z):
+    c = table[row]
+    return c[..., 0] + z * (c[..., 1] + z * (c[..., 2] + z * c[..., 3]))
+
+
+def _robinson_forward(phi_degrees):
+    """Robinson's X and Y at |latitude| in degrees (0-90), as PROJ's robin."""
+    row = np.clip(np.floor(phi_degrees / 5.0 + 1e-15).astype(np.int64), 0, 18)
+    z = phi_degrees - 5.0 * row
+    return _robinson_row(_ROBINSON_X, row, z), _robinson_row(_ROBINSON_Y, row, z)
+
+
+def _robinson_inverse(height):
+    """|Latitude| in degrees and X for Robinson's Y (0-1), by Newton's method
+    on the cubic of its five-degree interval: the forward's own inverse, to
+    within the metre or two by which the single-precision table jumps at a
+    node (PROJ's inverse is that far out everywhere)."""
+    row = np.clip(np.searchsorted(_ROBINSON_Y[:, 0], height, side="right") - 1, 0, 17)
+    low, high = _ROBINSON_Y[row, 0], _ROBINSON_Y[row + 1, 0]
+    z = 5.0 * (height - low) / (high - low)
+    c = _ROBINSON_Y[row]
+    for _ in range(8):
+        value = c[..., 0] - height + z * (c[..., 1] + z * (c[..., 2] + z * c[..., 3]))
+        slope = c[..., 1] + z * (2 * c[..., 2] + 3 * z * c[..., 3])
+        z = z - value / slope
+    return 5.0 * row + z, _robinson_row(_ROBINSON_X, row, z)
+
+
 @dataclass(frozen=True)
 class _HotineConstants:
     A: float
@@ -1215,11 +1335,20 @@ for _code, _name, _lat, _k0, _fe, _fn in (
                                   lon0=PARIS, k0=_k0, false_easting=_fe, false_northing=_fn))
 del _code, _name, _lat0, _lon0, _lat, _k0, _fe, _fn
 
+#: World equidistant cylindrical systems on WGS 84: code -> (name, standard
+#: parallel). 32662 and 32663 are EPSG's deprecated codes, 54001 and 54002
+#: ESRI's; PROJ 9.8.1 reads them all as its ellipsoidal eqc.
+EQUIDISTANT_CYLINDRICAL_CODES = {
+    4087: ("WGS 84 / World Equidistant Cylindrical", 0.0),
+    32662: ("WGS 84 / Plate Carree", 0.0),
+    32663: ("WGS 84 / World Equidistant Cylindrical", 0.0),
+    54001: ("World Plate Carree", 0.0),
+    54002: ("World Equidistant Cylindrical", 60.0),
+}
+
 #: Common systems this module does not project, so a refusal can name them.
 KNOWN_UNSUPPORTED = {
     31300: "BD72 / Belge Lambert 72",
-    32662: "WGS 84 / Plate Carree",
-    4087: "WGS 84 / World Equidistant Cylindrical", 54030: "World Robinson",
     4978: "WGS 84 (geocentric)", 4807: "NTF (Paris)",
 }
 
@@ -1286,6 +1415,11 @@ def from_epsg(code: Any, name: str = "", authority: str = "EPSG") -> CRS:
                    lon0=-96, lat0=23, lat1=29.5, lat2=45.5)
     if number == 3395:
         return CRS(name="WGS 84 / World Mercator", code=label, kind=MERCATOR)
+    if number in EQUIDISTANT_CYLINDRICAL_CODES:
+        name, parallel = EQUIDISTANT_CYLINDRICAL_CODES[number]
+        return CRS(name=name, code=label, kind=EQUIDISTANT_CYLINDRICAL, lat_ts=parallel)
+    if number == 54030:
+        return CRS(name="World Robinson", code=label, kind=ROBINSON)
     if number == 2154:
         return CRS(name="RGF93 / Lambert-93", code=label, kind=LAMBERT_CONFORMAL_CONIC,
                    datum="RGF93", datum_shift="small", a=GRS80_A, f=GRS80_F,
@@ -2037,6 +2171,12 @@ def _oblique_from_wkt(node, label):
 
 
 _LAEA_NAMES = ("lambertazimuthalequalarea",)
+#: GDAL's Equirectangular, ESRI's Equidistant_Cylindrical and Plate_Carree,
+#: and EPSG's method by its current (1028), spherical (1029) and deprecated
+#: (9823, 9842) codes: PROJ evaluates all of them on the base's ellipsoid.
+_EQC_NAMES = ("equirectangular", "equidistantcylindrical", "equidistantcylindricalspherical",
+              "platecarree")
+_EQC_IDS = (("EPSG", "1028"), ("EPSG", "1029"), ("EPSG", "9823"), ("EPSG", "9842"))
 _HOTINE_NAMES = ("hotineobliquemercatorvariantb", "hotineobliquemercatorazimuthcenter",
                  "swissobliquecylindrical")
 _LCC_1SP_NAMES = ("lambertconformalconic1sp", "lambertconicconformal1sp")
@@ -2377,6 +2517,28 @@ def _projected_from_wkt(node: _Node, label: str) -> CRS:
                      false_northing=_parameter(parameters, "false_northing", 0.0), **required, **common)
         _albers(result)
         return result
+    if method in _EQC_NAMES or method_id in _EQC_IDS or method == "robinson":
+        base_crs = need_ellipsoid()
+        robinson = method == "robinson"
+        if robinson and method_id is not None:
+            raise CRSError(label, "declares a Robinson method with an authority CartoVox does not know")
+        if not robinson and method_id not in (None, *_EQC_IDS):
+            raise CRSError(label, "declares an equidistant cylindrical method other than EPSG:1028")
+        _validate_added_wkt_parameters(node, conversion, linear, angular, False, {
+            "lon0", "false_easting", "false_northing"} | (set() if robinson else {"lat0", "lat1", "lat_ts"}))
+        result = CRS(kind=ROBINSON if robinson else EQUIDISTANT_CYLINDRICAL,
+                     datum=base_crs.datum, datum_shift=base_crs.datum_shift,
+                     a=base_crs.a, f=base_crs.f,
+                     lon0=_parameter(parameters, "lon0", 0.0),
+                     lat0=0.0 if robinson else _parameter(parameters, "lat0", 0.0),
+                     lat_ts=None if robinson else _parameter(
+                         parameters, "lat1", _parameter(parameters, "lat_ts", 0.0)),
+                     false_easting=_parameter(parameters, "false_easting", 0.0),
+                     false_northing=_parameter(parameters, "false_northing", 0.0), **common)
+        _check_added_projection(result)
+        if not robinson:
+            _eqc(result)
+        return result
     if method:
         what = _pretty(method_node.name) if method_node is not None else method
         raise CRSError(f"{label} (a {what} projection)")
@@ -2505,7 +2667,8 @@ def from_wkt(text: str) -> CRS:
             declares_c = method is not None and (_squash(method.name) == "polarstereographicvariantc"
                                                   or _authority(method) == ("EPSG", "9830"))
             national = authority[0] == "EPSG" and int(authority[1]) in NATIONAL_CODES
-            if (named.kind in (POLAR_STEREOGRAPHIC, ALBERS_EQUAL_AREA) or declares_c or national) \
+            if (named.kind in (POLAR_STEREOGRAPHIC, ALBERS_EQUAL_AREA, EQUIDISTANT_CYLINDRICAL,
+                               ROBINSON) or declares_c or national) \
                     and node.key in PROJECTED_KEYS \
                     and (node.node("CONVERSION", "DERIVINGCONVERSION", "PROJECTION", "METHOD") is not None):
                 # These bounded codes do not excuse a contradictory explicit
@@ -3115,6 +3278,27 @@ def _user_projected(keys: Mapping[int, Any], citation: str) -> CRS:
         return result
     if transform == 7 and _WEB_MERCATOR_NAME.search(citation):
         return replace(web_mercator("", label), unit=linear, unit_name=unit_name)
+    if transform in (17, 23):
+        # Equirectangular (CT 17) and Robinson (CT 23), by the keys GDAL
+        # reads and writes for them; a Robinson GeoTIFF has no EPSG code.
+        if keys.get(2054) not in (None, DEGREE):
+            raise CRSError(label, "uses angular units other than degrees")
+        if not math.isfinite(linear) or linear <= 0:
+            raise CRSError(label, "has an invalid linear unit")
+        allowed = {3080, 3082, 3083, 3088} | ({3078, 3081, 3089} if transform == 17 else set())
+        if any(key in keys for key in range(3078, 3097) if key not in allowed):
+            raise CRSError(label, "uses projection parameters that do not belong to its method")
+        result = CRS(name=label, kind=EQUIDISTANT_CYLINDRICAL if transform == 17 else ROBINSON,
+                     lon0=_geokey_parameter(keys, label, 3088, 3080, default=0.0),
+                     lat0=_geokey_parameter(keys, label, 3089, 3081, default=0.0) if transform == 17 else 0.0,
+                     lat_ts=_geokey_parameter(keys, label, 3078, default=0.0) if transform == 17 else None,
+                     false_easting=_geokey_parameter(keys, label, 3082, default=0.0) * linear,
+                     false_northing=_geokey_parameter(keys, label, 3083, default=0.0) * linear,
+                     unit=linear, unit_name=unit_name, **common)
+        _check_added_projection(result)
+        if transform == 17:
+            _eqc(result)
+        return result
     raise CRSError(label, "is a user-defined projection CartoVox cannot read yet")
 
 
@@ -3157,6 +3341,23 @@ def reproject_raster(values: np.ndarray, valid: np.ndarray, affine, crs: CRS,
     cols = np.concatenate([t * width, np.full(steps, width), t * width, np.zeros(steps)])
     rows = np.concatenate([np.zeros(steps), t * height, np.full(steps, height), t * height])
     lon, lat = crs.to_lonlat(a * cols + b * rows + c, d * cols + e * rows + f, wrap=False)
+    if crs.kind == ROBINSON:
+        # A whole-world Robinson sheet's corners are off the globe, beyond
+        # the projection's outline. The footprint's edge is then the sheet's
+        # edge inside the outline and the outline inside the sheet: its two
+        # bounding meridians and the poles' lines.
+        inverse = np.array([[e, -b], [-d, a]]) / det
+        rim = np.linspace(-90.0, 90.0, 2 * steps)
+        span = np.linspace(-180.0, 180.0, 2 * steps)
+        rim_lon = np.concatenate([np.full(rim.size, -180.0), np.full(rim.size, 180.0), span, span])
+        rim_lat = np.concatenate([rim, rim, np.full(span.size, -90.0), np.full(span.size, 90.0)])
+        rim_x, rim_y = crs.from_lonlat(crs.lon0 + rim_lon * (1 - 1e-12), rim_lat)
+        rim_col, rim_row = inverse @ np.vstack([rim_x - c, rim_y - f])
+        on_sheet = (rim_col >= 0) & (rim_col <= width) & (rim_row >= 0) & (rim_row <= height)
+        found = np.isfinite(lon) & np.isfinite(lat)
+        if found.any() or on_sheet.any():
+            lon = np.concatenate([lon[found], crs.lon0 + rim_lon[on_sheet]])
+            lat = np.concatenate([lat[found], rim_lat[on_sheet]])
     if not (np.isfinite(lon).all() and np.isfinite(lat).all()):
         raise CRSError(crs.label, message=f"That GeoTIFF reaches beyond the area "
                                           f"{crs.label} can describe, so it cannot be "

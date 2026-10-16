@@ -258,8 +258,8 @@ def test_a_geojson_crs_member_says_which_system_it_is(member, code):
 
 def test_unknown_systems_are_refused_by_what_the_file_said():
     with pytest.raises(crs.CRSError) as caught:
-        crs.from_name("EPSG:32662")
-    assert str(caught.value) == f"EPSG:32662 (WGS 84 / Plate Carree) is not supported yet; {ADVICE}"
+        crs.from_name("EPSG:31300")
+    assert str(caught.value) == f"EPSG:31300 (BD72 / Belge Lambert 72) is not supported yet; {ADVICE}"
     with pytest.raises(crs.CRSError) as caught:
         crs.from_name("urn:ogc:def:crs:EPSG::99999")
     assert str(caught.value) == f"EPSG:99999 is not supported yet; {ADVICE}"
@@ -407,12 +407,12 @@ def test_a_geojson_in_metres_that_names_no_system_is_told_to_name_it():
 def test_a_geojson_in_an_unsupported_system_is_refused_by_name():
     lambert = _geojson([[600000, 6600000], [600000, 6700000], [700000, 6700000],
                         [700000, 6600000], [600000, 6600000]],
-                       {"type": "name", "properties": {"name": "urn:ogc:def:crs:EPSG::32662"}})
+                       {"type": "name", "properties": {"name": "urn:ogc:def:crs:EPSG::31300"}})
     for name in ("fr.geojson", "fr.json"):
         with pytest.raises(ValueError) as caught:
             read_source(lambert, name)
         assert str(caught.value) == (
-            f"EPSG:32662 (WGS 84 / Plate Carree) is not supported yet; {ADVICE}")
+            f"EPSG:31300 (BD72 / Belge Lambert 72) is not supported yet; {ADVICE}")
 
 
 # ---------------------------------------------------------------------------
@@ -534,14 +534,14 @@ def test_a_geotiff_in_an_unsupported_system_is_read_as_before_and_says_why():
     The owner decision about stricter refusal remains open.
     """
     values = (np.indices((40, 50))[0] * 3.0).astype(np.float32)
-    payload = _geotiff(values, 30.0, (700000.0, 6600000.0), _keys((1024, 1), (3072, 32662)))
+    payload = _geotiff(values, 30.0, (700000.0, 6600000.0), _keys((1024, 1), (3072, 31300)))
     source = read_source(payload, "france.tif")
     assert source["kind"] == "elevation-metres"
     assert source["field"].shape == (40, 50)
     assert source["geotiff"]["degrees"] is False
-    assert "EPSG:32662 (WGS 84 / Plate Carree), which is not supported yet" in source["crs"]["refused"]
+    assert "EPSG:31300 (BD72 / Belge Lambert 72), which is not supported yet" in source["crs"]["refused"]
     assert "read in its own grid" in source["units"]
     report = inspect(payload, "france.tif")["report"]
     rows = {row["what"]: row["detail"] for row in report["uncertain"]}
-    assert rows["Coordinate system"].startswith("That GeoTIFF is in EPSG:32662 (WGS 84 / Plate Carree)")
+    assert rows["Coordinate system"].startswith("That GeoTIFF is in EPSG:31300 (BD72 / Belge Lambert 72)")
     assert "no place on the globe" in rows["Coordinate system"]
