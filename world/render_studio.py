@@ -1394,9 +1394,8 @@ def _layer_graticule(window: _Window) -> np.ndarray:
 
 # -- ink layers traced from vectors ----------------------------------------
 
-#: Where a cell's centre sits in the sheet's cell units: cell ``i`` covers
-#: ``[i, i + 1)``, as every fill samples it.
-CELL_CENTRE = 0.5
+#: Where a cell's centre sits in the sheet's cell units (cartography).
+CELL_CENTRE = cartography.CELL_CENTRE
 
 
 def stroke_weight(width: int) -> float:
@@ -1983,6 +1982,9 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
     padding_scale = {"spacious": 1.45, "balanced": 1.0, "detailed": .7}[density]
     directions = ("ne", "se", "nw", "sw", "e", "w", "n", "s")
 
+    # A place's row and column name its cell; it stands at the cell's centre,
+    # where the fills under it put that cell.
+    wx0, wy0 = wx0 - CELL_CENTRE, wy0 - CELL_CENTRE
     for column, row, half, above, below in (marks or {}).values():
         x, y = (column - wx0) * fx, (row - wy0) * fy
         boxes.append((x - half, y - above, x + half, y + below))

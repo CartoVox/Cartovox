@@ -617,6 +617,10 @@ def realm_pixels(window):
     return _rgba(rgb, alpha.astype(float))
 
 
+#: Where a cell's centre sits in a sheet's cell units: cell ``i`` covers
+#: ``[i, i + 1)``, as every fill samples it.
+CELL_CENTRE = 0.5
+
 #: Contour ink, shared by the raster layer and the vector export.
 CONTOUR_INK = (105, 80, 49, 150)
 
@@ -682,8 +686,9 @@ def settlements(window, cache):
         if record.get("water"):
             continue
         radius = max(2, width / 700) * factor * (1.5 if record["rank"] == 0 else 1)
-        x = record["column"] / window.source.columns * width - ox
-        y = record["row"] / window.source.rows * height - oy
+        # At its cell's centre, where the fills put the cell.
+        x = (record["column"] + CELL_CENTRE) / window.source.columns * width - ox
+        y = (record["row"] + CELL_CENTRE) / window.source.rows * height - oy
         for shift in (-width, 0, width):
             box = (x + shift - radius, y - radius, x + shift + radius, y + radius)
             symbol = style(window.plan, "settlements").get("symbol", "default")
@@ -742,8 +747,8 @@ def painted_settlement_stamps(source, plan, cache):
         kind, radii = settlement_stamp(record["rank"], bool(record.get("port")), entry.get("kind") or "",
                                        bool(entry.get("landmass_seat")), town_tier(below))
         size = max(6, int(round(radius * radii)))
-        x = int(round(record["column"] / source.columns * width))
-        point = record["row"] / source.rows * height
+        x = int(round((record["column"] + CELL_CENTRE) / source.columns * width))
+        point = (record["row"] + CELL_CENTRE) / source.rows * height
         y = int(round(point + size * PAINTED_FOOT_DROP))
         half = size * PAINTED_BODY_WIDTH / 2
         box = (x - half, y - size * PAINTED_BODY_HEIGHT, x + half, y)
@@ -1493,8 +1498,8 @@ def label_context(source, appearance, width):
             priority = current.get("priority") if current and current.get("priority") else (
                 "primary" if record.get("rank", 2) == 0 else "secondary" if record.get("rank", 2) == 1 else "supporting")
             catalog.append({"id": record["id"], "token": token, "name": record["name"],
-                "x": record["column"] / source.columns * 100,
-                "y": record["row"] / source.rows * 100, "hierarchy": priority,
+                "x": (record["column"] + CELL_CENTRE) / source.columns * 100,
+                "y": (record["row"] + CELL_CENTRE) / source.rows * 100, "hierarchy": priority,
                 "edited": bool(current), "hidden": bool(current and current.get("hidden"))})
     ignored = len(saved["items"])-applied
     return list(selected.values()), dropped, {

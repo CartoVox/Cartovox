@@ -851,3 +851,20 @@ def test_render_studio_uses_and_records_the_world_palette(world):
     natural = rs.render_tile(source, natural_plan, 'land', tile)
     assert not np.array_equal(dusk, natural)
     assert np.array_equal(dusk[..., 3], natural[..., 3])
+
+
+def test_a_settlement_stands_at_its_cells_centre(world):
+    # Harrowmoot is saved at row 12, column 20. The fills put that cell across
+    # [20, 21) x [12, 13), so its symbol is centred at (20.5, 12.5) cells --
+    # not on the cell's north-west corner, which on a coast is in the sea.
+    width = COLUMNS * 16
+    source = rs.Source(world)
+    plan_data = rs.plan(world, resolution=width, layers=["settlements"])
+    tile = {"x": 0, "y": 0, "width": width, "height": width // 2}
+    alpha = rs.render_tile(source, plan_data, "settlements", tile, cache={})[..., 3]
+    # Town 1 stands two cells south-east; this window reaches neither way.
+    top, left = 12 * 16 - 8, 20 * 16 - 8
+    ys, xs = np.nonzero(alpha[top:top + 32, left:left + 32] > 0)
+    assert len(xs)
+    centre = (left + (xs.min() + xs.max() + 1) / 2.0, top + (ys.min() + ys.max() + 1) / 2.0)
+    assert centre == pytest.approx((20.5 * 16, 12.5 * 16), abs=1.0)
