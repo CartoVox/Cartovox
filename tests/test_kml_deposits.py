@@ -35,7 +35,7 @@ def _points(text):
     return rows
 
 
-@pytest.mark.parametrize("seed", [7, 991])
+@pytest.mark.parametrize("seed", [7, 11])
 def test_real_model_minerals_fuels_and_worked_states_export_exactly_without_world_writes(tmp_path, seed):
     world = _world(tmp_path, seed)
     fields, _ = _shelf_fields()

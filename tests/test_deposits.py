@@ -160,6 +160,36 @@ def test_placement_is_deterministic_and_follows_the_seed():
         [(r["id"], r["lat"], r["lon"]) for r in other]
 
 
+def test_each_site_draws_its_own_numbers():
+    """A site's draws are keyed by its cell: ground an edit reaches elsewhere,
+    which adds or removes candidate cells, leaves them as they were."""
+    cells = np.array([5, 9, 12, 40000])
+    together = deposits._cell_uniform(991, cells, "tin")
+    assert deposits._cell_uniform(991, cells[1:2], "tin")[0] == together[1]
+    assert ((together > 0.0) & (together < 1.0)).all()
+    many = deposits._cell_uniform(991, np.arange(200000), "tin")
+    assert abs(float(many.mean()) - 0.5) < 0.005 and abs(float(np.median(many)) - 0.5) < 0.005
+    assert not np.array_equal(many[:1000], deposits._cell_uniform(991, np.arange(1000), "gold"))
+    assert not np.array_equal(many[:1000], deposits._cell_uniform(992, np.arange(1000), "tin"))
+
+
+def test_deposits_away_from_changed_ground_keep_their_sites():
+    base = _fields()
+    before = deposits.place(base, seed=991)
+    # One subduction cell more inside the old craton: the copper and diamond
+    # candidates change around it. Drawn from one stream per mineral, 18 of
+    # the 526 sites moved, most of them far away; drawn per cell, 2.
+    edited = dict(base, boundary_type=base["boundary_type"].copy())
+    rows, cols = np.nonzero(base["land"] & (base["bedrock_id"] == BEDROCK_INDEX["ancient_shield"]))
+    edited["boundary_type"][rows[len(rows) // 2], cols[len(rows) // 2]] = SUBDUCT
+    after = deposits.place(edited, seed=991)
+
+    def sites(records):
+        return {(row["mineral"], row["row"], row["col"]) for row in records}
+
+    assert len(sites(before) - sites(after)) <= 3
+
+
 def test_sites_of_one_mineral_keep_their_distance_and_are_sub_cell_points():
     records = _placed()
     cell_km = math.pi * 6100.0 / ROWS

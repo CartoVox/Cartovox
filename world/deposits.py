@@ -153,7 +153,10 @@ SCHEMA_VERSION = 1
 #: 4: new prospects require saved host evidence; discard older inferred caches.
 #: 5: native road segments, including unassigned/drawn endpoints.
 #: 6: placers follow the drawn channels (channel_receiver), not the split flow.
-RULES_VERSION = 6
+#: 7: every draw (the sampling key, grade, size, jitter and name) is the
+#:    site's own, keyed by its cell, so ground an edit did not touch keeps
+#:    its deposits and their names.
+RULES_VERSION = 7
 CACHE_DIR = ".deposits-cache"
 CACHE_FILE = "deposits.json"
 
@@ -972,6 +975,22 @@ def _rng(seed: int, *parts: Any) -> np.random.Generator:
     return np.random.default_rng(zlib.crc32(key.encode("utf-8")))
 
 
+def _cell_uniform(seed: int, cells: np.ndarray, *parts: Any) -> np.ndarray:
+    """One uniform in (0, 1) per cell, keyed by the cell itself (splitmix64).
+
+    A draw from one stream over a list of cells moves every later draw when
+    the list gains or loses a cell anywhere; this one is the cell's own.
+    """
+    key = ":".join(str(part) for part in (int(seed), "deposits") + parts)
+    with np.errstate(over="ignore"):
+        x = (np.asarray(cells, dtype=np.uint64)
+             + np.uint64(zlib.crc32(key.encode("utf-8")) << 20)) * np.uint64(0x9E3779B97F4A7C15)
+        x = (x ^ (x >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
+        x = (x ^ (x >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
+        x = x ^ (x >> np.uint64(31))
+    return ((x >> np.uint64(11)).astype(np.float64) + 0.5) * (1.0 / 9007199254740992.0)
+
+
 def _grade(quality: float) -> str:
     if quality >= 0.9:
         return "legendary"
@@ -1036,13 +1055,12 @@ def place(fields: Mapping[str, Any], *, seed: int, radius_km: float = 6100.0,
         spacing = float(np.clip(0.55 * math.sqrt(eligible_km2 / count), 1.5 * ground.cell_km, 900.0))
         spacing = min(spacing, max(900.0, 1.5 * ground.cell_km))
 
-        rng = _rng(seed, mineral)
         flat = np.flatnonzero(eligible.reshape(-1))
         weight = score.reshape(-1)[flat] ** 3 * (1.0 - 0.85 * ground.ice.reshape(-1)[flat]) \
             * cell_area.reshape(-1)[flat] / max(float(cell_area.max()), 1e-9)
         weight = np.maximum(weight, 1e-12)
         # Weighted sampling without replacement (Efraimidis-Spirakis keys).
-        keys = np.log(rng.random(flat.size)) / weight
+        keys = np.log(_cell_uniform(seed, flat, mineral)) / weight
         order = flat[np.argsort(-keys, kind="stable")][:6000]
         chosen: List[int] = []
         chosen_xyz = np.zeros((0, 3))
@@ -1055,8 +1073,9 @@ def place(fields: Mapping[str, Any], *, seed: int, radius_km: float = 6100.0,
             chosen_xyz = np.vstack([chosen_xyz, v])
             if len(chosen) >= count:
                 break
-        quality_rng = _rng(seed, mineral, "quality")
-        draws = quality_rng.random((len(chosen), 4))
+        cells = np.asarray(chosen, dtype=np.int64)
+        draws = np.stack([_cell_uniform(seed, cells, mineral, "quality", part)
+                          for part in range(4)], axis=1).reshape(len(chosen), 4)
         mineral_rows = []
         for k, index in enumerate(chosen):
             r, c = divmod(index, cols)
@@ -1225,7 +1244,10 @@ class _Namer:
 
     def name(self, record: Mapping[str, Any], realm: int) -> Dict[str, Any]:
         spec = MINERALS_BY_ID[record["mineral"]]
-        rng = _rng(self.seed, record["id"], "name")
+        # Keyed by the site, not its number among the mineral's deposits,
+        # which a deposit found or lost elsewhere moves.
+        site = f"{record['mineral']}:{int(record['row'])}:{int(record['col'])}"
+        rng = _rng(self.seed, site, "name")
         # A field under the sea is not a well or a spring.
         generics = (spec.get("offshore_generics") or spec["generics"]) if record.get("offshore") \
             else spec["generics"]
@@ -1235,7 +1257,7 @@ class _Namer:
         use_tongue = family is not None and (not town or rng.random() < 0.6)
         if use_tongue:
             try:
-                stem = self._stem(str(family), record["id"])
+                stem = self._stem(str(family), site)
             except (KeyError, ValueError, TypeError, ImportError):
                 stem = None
             if stem:

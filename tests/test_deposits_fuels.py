@@ -18,8 +18,9 @@ from world import deposits, markets
 FUELS = ("petroleum", "natural_gas")
 
 #: sha256 (first 16) of the synthetic world's deposits under the rules before
-#: oil and gas existed (main at 65810e50), by seed.
-BEFORE_FUELS = {991: (406, "9e67ad50b9a7fa8c"), 7: (406, "9727ef28afa0a82b")}
+#: oil and gas existed (main at 65810e50), by seed; pinned again at rules 7,
+#: whose draws are each site's own (a mineral's draws never read another's).
+BEFORE_FUELS = {991: (406, "5c09384755c22372"), 7: (406, "ff50bf373b7220e0")}
 
 
 def _digest(records):
@@ -68,7 +69,8 @@ def test_oil_and_gas_are_the_last_kinds_in_their_own_group():
 
 def test_fields_lie_in_the_basin_or_under_the_shelf_never_the_deep_sea():
     fields, shelf = _shelf_fields()
-    records = [row for row in deposits.place(fields, seed=991) if row["mineral"] in FUELS]
+    # Seed 11 draws fields on both sides of the shore (991's sixteen all fall on land).
+    records = [row for row in deposits.place(fields, seed=11) if row["mineral"] in FUELS]
     assert {row["mineral"] for row in records} == set(FUELS)
     land = fields["land"]
     offshore = [row for row in records if row.get("offshore")]
