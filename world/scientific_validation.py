@@ -42,7 +42,7 @@ FIELD_CONTRACTS = {
     "snowpack_initial_mm": {"units": "mm water equivalent", "minimum": 0.0},
     "snow_accumulation_mm_yr": {"units": "mm water equivalent/year", "minimum": 0.0},
     "snow_model_version": {"units": "version", "minimum": 1, "maximum": 2},
-    "soil_water_model_version": {"units": "version", "minimum": 1, "maximum": 1},
+    "soil_water_model_version": {"units": "version", "minimum": 2, "maximum": 2},
     "soil_water_capacity_mm": {"units": "mm", "minimum": 1.0, "maximum": 2000.0},
     **{f"soil_water_{key}_mm": {"units": "mm/year", "minimum": 0.0}
        for key in ("pet", "aet", "deficit", "surplus")},
@@ -507,6 +507,25 @@ def validate_archive_fields(archive: Mapping[str, Any]) -> dict[str, Any]:
             "within demand and the deficit what demand left unmet",
             {"missing_or_invalid": missing_soil, "violation_count": int(violation.sum()),
              "model_version": 1}, _first_location(violation)))
+        if not missing_soil and {"runoff_annual_mm", "land"} <= valid:
+            # The rivers run on the soil's surplus: the year's runoff is what
+            # the soil passed on (the groundwater returns all it takes within
+            # the year), except on built ground, whose drains keep their own
+            # urban loss.
+            runoff = np.asarray(archive["runoff_annual_mm"], dtype=float)
+            surplus = np.asarray(archive["soil_water_surplus_mm"], dtype=float)
+            soil = np.asarray(archive["land"], dtype=bool)
+            if "sealed_runoff_mask" in valid:
+                # A new array: the archive's own land must not change.
+                soil = soil & ~np.asarray(archive["sealed_runoff_mask"], dtype=bool)
+            # Whole millimetres against float32 seasonal sums.
+            gap = np.where(soil, np.abs(runoff - surplus), 0.0)
+            unfed = gap > 1.0 + 1e-5 * runoff
+            results.append(InvariantResult(
+                "soil_water.feeds_rivers", "error" if unfed.any() else "pass",
+                "The year's runoff must be the soil-water balance's surplus",
+                {"units": "mm/year", "violation_count": int(unfed.sum()),
+                 "maximum_gap_mm": float(gap.max(initial=0.0))}, _first_location(unfed)))
     from .snow_reflection import saved_reflection, VERSION_FIELD, FIELDS, ANNUAL_FIELD
     if names & {*FIELDS, ANNUAL_FIELD, VERSION_FIELD}:
         try:

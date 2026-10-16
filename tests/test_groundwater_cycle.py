@@ -127,15 +127,18 @@ def test_production_annual_runoff_and_storage_use_the_same_periodic_groundwater(
                   vegetation_interception_max=0., runoff_infiltration_scale=1.,
                   groundwater_baseflow_fraction=.5)
     hyd = Hydrology(Grid(5, 3, 100), cfg, np.ones(shape), land,
-                    np.full(shape, 100.), np.full(shape, 20.))
+                    np.full(shape, 3000.), np.full(shape, 5.))
     hyd._substrate_permeability = lambda: np.where(land, .4, 0.)
     runoff, _, _ = hyd._seasonal_runoff()
-    # 40mm infiltrates,20mm enters the shallow store. Remaining quickflow
-    # has the unchanged warm vegetation ET share, based on annual rain/temp.
-    vegetation = (100 / 1500) * (25 / 28)
-    quickflow = 60 * (1 - (.08 + .5 * (22 / 32) * vegetation))
-    np.testing.assert_allclose(runoff[0][land], quickflow + 20.)
-    np.testing.assert_allclose(hyd.groundwater_storage_mm[land], 20 / np.expm1(.01))
+    # Half the soil's surplus recharges the store; the rest runs off now,
+    # with the store's release.
+    surplus = hyd.soil_water.annual_surplus_mm
+    recharge = .5 * surplus
+    np.testing.assert_allclose(hyd.groundwater_recharge_mm_yr[land], recharge[land], rtol=1e-6)
+    np.testing.assert_allclose(runoff[0][land],
+                               (surplus - recharge + hyd.groundwater_baseflow_mm_yr)[land], rtol=1e-6)
+    np.testing.assert_allclose(hyd.groundwater_storage_mm[land], recharge[land] / np.expm1(.01),
+                               rtol=1e-6)
     assert not runoff[:, ~land].any()
     assert not hyd.groundwater_storage_mm[~land].any()
     assert hyd.groundwater_model_version == 2

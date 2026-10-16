@@ -44,7 +44,10 @@ def _solve(world, sealed=None):
 def test_a_river_through_built_ground_runs_under_it_and_stays_one_river(world):
     grid = world[0]
     before = _solve(world)
-    river = max(before.rivers, key=lambda r: len(r["path"]))
+    # The longest river on the ground. (The one with the most cells on this
+    # coarse grid runs its last cells beside a parallel row that shares its
+    # flow, so the town's drain water tips its mouth to the next cell.)
+    river = max(before.rivers, key=lambda r: r["length_km"])
     path = [int(i) for i in river["path"]]
     land = world[3].reshape(-1)
     inland = [i for i in path if land[i]]

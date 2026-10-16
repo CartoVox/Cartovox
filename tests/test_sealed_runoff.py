@@ -241,7 +241,7 @@ def lakeshore_town(town):
     land = z > 0
 
     def run(mask):
-        return Hydrology(grid, cfg, z.copy(), land, np.full(z.shape, 800.),
+        return Hydrology(grid, cfg, z.copy(), land, np.full(z.shape, 1600.),
                          np.full(z.shape, 15.), sealed=mask).run()
     plain = run(None)
     return plain, run(town(plain.lake))

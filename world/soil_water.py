@@ -22,17 +22,37 @@ cycled through the year until the annual cycle repeats.
   standard 150 mm of Manabe 1969 and of Thornthwaite and Mather's tables for
   moderately deep-rooted cover). The soil depth CartoVox estimates is read
   from the biomes this balance feeds, so it cannot set the capacity they are
-  read from; every cell holds the standard bucket. Water beyond capacity is
-  the season's surplus, the bucket's overflow; in a drying season the store
-  falls as ``S exp(-(PET - P) / C)`` (Thornthwaite and Mather's accumulated
-  potential water loss), and what evaporation could not take is the deficit.
+  read from; every cell holds the standard bucket. Water beyond capacity
+  overflows; in a drying season the store falls as ``S exp(-(PET - P) / C)``
+  (Thornthwaite and Mather's accumulated potential water loss), and what
+  evaporation could not take is the deficit.
+* **Quick water.** A bucket that takes every drop until it is full
+  evaporates too much: on the four Earth-like test worlds it ran off 24 to
+  27% of the land's rain, where Earth's land runs off 35 to 40%. Three
+  paths pass water on before the soil can hold it. Part of the water
+  reaching the soil runs off as the store fills, the share ``(S / C)**2``
+  (the HBV model's soil routine, Bergström 1976; saturated ground near the
+  streams grows as the soil wets). Ground still frozen from the season
+  before (or now) sheds up to :data:`FROZEN_GROUND_FAST` of its water, the
+  spring flood on frozen soil. And where the hydrology passes its ground
+  (:func:`solve`'s ``infiltrability``), tight rock and steep slopes shed
+  part of a heavy month's water before it soaks in; built-over ground sheds
+  all of it to the drains; and glacier melt runs straight off.
+
+The **surplus** is all the water the land passes on in a season: the quick
+water and the bucket's overflow and saturated runoff. It is what feeds the
+rivers (world/hydrology.py), which send a share of the soil's part through
+the groundwater as baseflow. Interception (the canopy's share of the rain,
+from the hydrology) evaporates first, within the season's demand, and is
+counted in the actual evapotranspiration.
 
 Each season is run as :data:`STEPS_PER_SEASON` equal steps (months, for four
 seasons). The year starts from the store it would return to if the bucket
 never overflowed (:func:`_periodic_start`) and repeats until the store at its
-end is within :data:`SETTLE_MM` of its start everywhere, which takes one or
-two years. It runs on land cells only, vectorised: a small fraction of the
-climate (docs/scientific-evidence/soil-water-2026-10-16).
+end is within :data:`SETTLE_MM` of its start everywhere, which takes a few
+years. It runs on land cells only, vectorised: a small fraction of the
+climate (docs/scientific-evidence/soil-water-2026-10-16,
+docs/scientific-evidence/runoff-ratio-2026-10-16).
 """
 
 from __future__ import annotations
@@ -42,9 +62,17 @@ from typing import Any, Dict, Tuple
 
 import numpy as np
 
-MODEL_VERSION = 1
+MODEL_VERSION = 2
 #: Plant-available water a soil holds at field capacity, mm.
 FIELD_CAPACITY_MM = 150.0
+#: The most of a season's water frozen ground sheds, fully frozen at -9 °C
+#: (the hydrology's frozen-ground constant); thawing starts at 1 °C.
+FROZEN_GROUND_FAST = 0.86
+#: The most of a heavy month's water tight or steep ground sheds before it
+#: soaks in, below this infiltrability, from this month's water up.
+TIGHT_GROUND_FAST = 0.3
+TIGHT_GROUND_INFILTRABILITY = 0.2
+HEAVY_MONTH_MM = 100.0
 #: Each season is run as this many equal steps: months, for four seasons.
 STEPS_PER_SEASON = 3
 #: The annual cycle has settled when no cell's end-of-year store moves more.
@@ -66,8 +94,10 @@ class SoilWater:
     Held on land cells only: every seasonal array is ``(season, land cell)``
     in float32, in mm over the season (``storage_fraction`` is the season's
     mean store over field capacity), in the order of ``land``'s true cells;
-    the readers below spread them onto the grid, zero at sea. ``years`` is
-    how many cycles the year took to settle.
+    the readers below spread them onto the grid, zero at sea. ``surplus_mm``
+    is all the water the land passes on, ``quick_mm`` the part of it that
+    never entered the soil (frozen, tight or built-over ground, glacier
+    melt). ``years`` is how many cycles the year took to settle.
     """
 
     season_names: Tuple[str, ...]
@@ -77,6 +107,7 @@ class SoilWater:
     aet_mm: np.ndarray
     deficit_mm: np.ndarray
     surplus_mm: np.ndarray
+    quick_mm: np.ndarray
     storage_fraction: np.ndarray
     warmest_season: np.ndarray
     coldest_season: np.ndarray
@@ -192,13 +223,68 @@ def _periodic_start(water, capacity, steps):
     return np.clip(np.where(np.isfinite(fixed), fixed, capacity), 0.0, capacity)
 
 
-def bucket(liquid_mm, pet_mm, capacity_mm=FIELD_CAPACITY_MM, *,
+def _saturated_steps(water, demand, capacity):
+    """One step of the saturated bucket, solved exactly: ``step(season, S0)``.
+
+    Through a step the water ``w`` and the demand ``e`` arrive evenly, and
+    each drop runs off with the share ``(S / C)**2`` of the store it meets.
+    Where the water meets the demand, evaporation is the demand and the
+    store follows ``dS/dt = (w - e) - w S**2 / C**2``: a tanh (or coth, from
+    above) towards ``C sqrt(1 - e / w)``. Where it does not, the rain all
+    evaporates or runs off and the soil gives up Thornthwaite and Mather's
+    ``(e - w) S / C``: ``dS/dt = -(e - w) S / C - w S**2 / C**2``, a
+    Bernoulli equation. Solved rather than stepped, the store cannot
+    overshoot however heavy the month. Returns the store after the step,
+    the evaporation and the runoff; they close on the step's water.
+    """
+    tiny = 1e-12
+    wet = water > demand
+    gain = np.maximum(water - demand, 0.0)
+    fall = np.maximum(demand - water, 0.0) / capacity
+    pull = water / capacity ** 2
+    level = capacity * np.sqrt(gain / np.maximum(water, tiny))
+    rate = np.sqrt(gain * water) / capacity
+    small = fall < 1e-9
+    safe_fall = np.where(small, 1.0, fall)
+    grow = np.where(small, 1.0, np.expm1(safe_fall) / safe_fall)
+    shrink = np.where(small, 1.0, -np.expm1(-safe_fall) / safe_fall)
+    rise = np.exp(fall)
+
+    def step(index, store):
+        w, e = water[index], demand[index]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ratio = store / np.maximum(level[index], tiny)
+            below = level[index] * np.tanh(
+                rate[index] + np.arctanh(np.minimum(ratio, 1.0 - 1e-15)))
+            above = level[index] / np.tanh(
+                rate[index] + np.arctanh(np.minimum(1.0 / np.maximum(ratio, tiny), 1.0 - 1e-15)))
+            filled = np.where(ratio < 1.0, below, above)
+            drawn = store / (rise[index] + pull[index] * store * grow[index])
+            held = pull[index] * store * shrink[index]
+            given = fall[index] * np.where(pull[index] > tiny,
+                                           np.log1p(held) / np.where(pull[index] > tiny, pull[index], 1.0),
+                                           store * shrink[index])
+        after = np.clip(np.where(wet[index], filled, drawn), 0.0, capacity)
+        ran_off = np.where(wet[index], gain[index] - (after - store),
+                           store - after - given)
+        ran_off = np.clip(ran_off, 0.0, w)
+        return after, w + store - after - ran_off, ran_off
+
+    return step
+
+
+def bucket(liquid_mm, pet_mm, capacity_mm=FIELD_CAPACITY_MM, *, saturated=True,
            steps=STEPS_PER_SEASON, settle_mm=SETTLE_MM, max_years=MAX_YEARS):
     """Run the Thornthwaite-Mather bucket through the year until it repeats.
 
     ``liquid_mm`` and ``pet_mm`` are ``(season, cells...)`` depths over each
-    season. Returns per-season ``(aet, deficit, surplus, mean storage)`` and
-    the years it took.
+    season: the water reaching the soil and the demand on it. Returns
+    per-season ``(aet, deficit, surplus, mean storage)`` and the years it
+    took; the surplus is the saturated runoff and the overflow. Unless
+    ``saturated`` is False (the plain bucket, which only overflows), the
+    share ``(S / C)**2`` of the water reaching the soil runs off as saturated
+    ground: the HBV model's soil routine (Bergström 1976) at its usual
+    exponent, 2.
     """
     liquid = np.maximum(np.asarray(liquid_mm, dtype=float), 0.0) / steps
     pet = np.maximum(np.asarray(pet_mm, dtype=float), 0.0) / steps
@@ -210,12 +296,15 @@ def bucket(liquid_mm, pet_mm, capacity_mm=FIELD_CAPACITY_MM, *,
     surplus = np.zeros_like(liquid)
     mean_store = np.zeros_like(liquid)
     years = 0
-    # Per step a season grows the store by its water and decays it by the
-    # drawdown, then spills what passes capacity: ``grown = S d + gain``,
-    # ``S' = min(grown, C)``. Evaporation is what came in less what grew
-    # (the demand itself when wetting), the spill the season's surplus.
+    # The plain bucket grows the store by the water demand leaves or decays
+    # it by the drawdown, then spills what passes capacity:
+    # ``grown = S d + gain``, ``S' = min(grown, C)``. Evaporation is what
+    # came in less what grew (the demand itself when wetting), the spill the
+    # season's surplus. The saturated bucket solves its step exactly
+    # (:func:`_saturated_steps`), and its runoff is the surplus.
     gain = np.maximum(liquid - pet, 0.0)
     decay = np.exp(np.minimum(liquid - pet, 0.0) / capacity)
+    stepper = _saturated_steps(liquid, pet, capacity) if saturated else None
     while True:
         years += 1
         start = store.copy()
@@ -224,10 +313,15 @@ def bucket(liquid_mm, pet_mm, capacity_mm=FIELD_CAPACITY_MM, *,
             spilled = np.zeros_like(store)
             held = np.zeros_like(store)
             for _ in range(steps):
-                grown = store * decay[index] + gain[index]
-                after = np.minimum(grown, capacity)
-                spent += liquid[index] + store - grown
-                spilled += grown - after
+                if saturated:
+                    after, evaporated, ran_off = stepper(index, store)
+                    spent += evaporated
+                    spilled += ran_off
+                else:
+                    grown = store * decay[index] + gain[index]
+                    after = np.minimum(grown, capacity)
+                    spent += liquid[index] + store - grown
+                    spilled += grown - after
                 store = after
                 held += store
             aet[index] = spent
@@ -235,6 +329,17 @@ def bucket(liquid_mm, pet_mm, capacity_mm=FIELD_CAPACITY_MM, *,
             mean_store[index] = held / steps
         if np.max(np.abs(store - start), initial=0.0) <= settle_mm or years >= max_years:
             break
+        if saturated and years % 2 == 0:
+            # Saturated runoff makes the year's map nonlinear, so the
+            # periodic start is only near the repeating store. Aitken's
+            # extrapolation over the last two years jumps to it (a near
+            # balanced dry soil otherwise creeps for decades).
+            step_one, step_two = start - previous, store - start
+            bend = step_two - step_one
+            safe = np.abs(bend) > 1e-9
+            jump = np.where(safe, start - step_one * step_two / np.where(safe, bend, 1.0), store)
+            store = np.clip(np.where(np.isfinite(jump), jump, store), 0.0, capacity)
+        previous = start
     deficit = np.maximum(pet * steps - aet, 0.0)
     return aet, deficit, surplus, mean_store / capacity, years
 
@@ -266,12 +371,10 @@ def _seasons(climate):
             [0.0] * len(SEASONS))
 
 
-def season_inputs(grid, cfg, climate, land):
-    """Each season's rain-and-melt and its evaporative demand on ``land``, mm in season.
-
-    Arrays are ``(season, land cell)``; the season temperatures come back on
-    the whole grid.
-    """
+def _inputs(grid, cfg, climate, land):
+    """Season names and weights, rain, snowmelt and demand on ``land``, and
+    the season temperatures on land and on the whole grid
+    (:func:`season_inputs`)."""
     from .snow_cycle import minimum_snow_cycle
     names, precip, full_temperature, declination = _seasons(climate)
     precip, temperature = precip[:, land], full_temperature[:, land]
@@ -288,7 +391,6 @@ def season_inputs(grid, cfg, climate, land):
         depth * snow_fraction,
         np.maximum(temperature - float(cfg.snowmelt_base_temperature_c), 0.0)
         * float(cfg.snowmelt_factor_mm_c_day) * float(cfg.year_length_days) * durations)
-    liquid = depth * (1.0 - snow_fraction) + snow.melt_mm
     # Demand runs on the clock: a season's length in Earth days.
     earth_days = float(cfg.year_length_days) * float(cfg.day_length_hours) / 24.0
     if getattr(cfg, "illumination_mode", "rotating") == "fixed":
@@ -297,20 +399,75 @@ def season_inputs(grid, cfg, climate, land):
         lat = np.broadcast_to(grid.lat2d_deg, land.shape)[land]
         daylight = np.stack([daylight_factor(lat, value) for value in declination])
     pet = thornthwaite_pet(temperature, weights, daylight, earth_days * weights)
-    return names, liquid, pet, full_temperature
+    return (names, weights, depth * (1.0 - snow_fraction), snow.melt_mm, pet,
+            temperature, full_temperature)
 
 
-def solve(grid, cfg, climate, land) -> SoilWater:
-    """The settled soil-water year on ``land``."""
+def season_inputs(grid, cfg, climate, land):
+    """Each season's rain-and-melt and its evaporative demand on ``land``, mm in season.
+
+    Arrays are ``(season, land cell)``; the season temperatures come back on
+    the whole grid.
+    """
+    names, _weights, rain, melt, pet, _t, full_temperature = _inputs(grid, cfg, climate, land)
+    return names, rain + melt, pet, full_temperature
+
+
+def quick_share(temperature, weights, water_mm, infiltrability=None):
+    """The share of each season's water that runs off before the soil holds it.
+
+    ``temperature`` and ``water_mm`` are ``(season, cells)``. Ground is
+    frozen by the colder of this season and the one before it (the soil
+    thaws after the air), up to :data:`FROZEN_GROUND_FAST`; ground whose
+    ``infiltrability`` is under :data:`TIGHT_GROUND_INFILTRABILITY` sheds up
+    to :data:`TIGHT_GROUND_FAST` of a month of :data:`HEAVY_MONTH_MM` or more.
+    """
+    t = np.asarray(temperature, dtype=float)
+    ground = np.minimum(t, np.roll(t, 1, axis=0))
+    frozen = FROZEN_GROUND_FAST * np.clip((1.0 - ground) / 10.0, 0.0, 1.0)
+    if infiltrability is None:
+        return frozen
+    months = 12.0 * np.asarray(weights, dtype=float).reshape((-1,) + (1,) * (t.ndim - 1))
+    heavy = np.clip(np.asarray(water_mm, dtype=float) / months / HEAVY_MONTH_MM, 0.0, 1.0)
+    tight = np.clip(1.0 - np.asarray(infiltrability, dtype=float)
+                    / TIGHT_GROUND_INFILTRABILITY, 0.0, 1.0)
+    return 1.0 - (1.0 - frozen) * (1.0 - TIGHT_GROUND_FAST * tight * heavy)
+
+
+def solve(grid, cfg, climate, land, *, infiltrability=None, interception=None,
+          glacier_melt_mm=None, sealed=None) -> SoilWater:
+    """The settled soil-water year on ``land``.
+
+    The hydrology (world/hydrology.py) passes its ground, on the grid: the
+    ``infiltrability`` of soil and rock (0 to 1), the canopy's
+    ``interception`` share of rain, each season's ``glacier_melt_mm`` and the
+    ``sealed`` built-over cells. Without them the soil has no canopy, tight
+    ground or glaciers; frozen and saturated ground still shed water.
+    """
     land = np.asarray(land, dtype=bool)
-    names, liquid, pet, temperature = season_inputs(grid, cfg, climate, land)
-    aet, deficit, surplus, fraction, years = bucket(liquid, pet)
+    names, weights, rain, melt, pet, temperature, full_temperature = _inputs(
+        grid, cfg, climate, land)
+    # The canopy's share of the rain evaporates first, within the demand.
+    caught = (np.zeros_like(rain) if interception is None
+              else np.minimum(rain * np.asarray(interception, dtype=float)[land], pet))
+    water = rain - caught + melt
+    share = quick_share(temperature, weights, water,
+                        None if infiltrability is None
+                        else np.asarray(infiltrability, dtype=float)[land])
+    if sealed is not None:
+        share = np.where(np.asarray(sealed, dtype=bool)[land], 1.0, share)
+    quick = water * share
+    soaked = water - quick
+    if glacier_melt_mm is not None:
+        quick = quick + np.asarray(glacier_melt_mm, dtype=float)[:, land]
+    aet, deficit, surplus, fraction, years = bucket(soaked, pet - caught)
     compact = {key: np.asarray(value, dtype=np.float32) for key, value in (
-        ("pet_mm", pet), ("aet_mm", aet), ("deficit_mm", deficit),
-        ("surplus_mm", surplus), ("storage_fraction", fraction))}
+        ("pet_mm", pet), ("aet_mm", aet + caught), ("deficit_mm", deficit),
+        ("surplus_mm", surplus + quick), ("quick_mm", quick),
+        ("storage_fraction", fraction))}
     return SoilWater(season_names=names, capacity_mm=FIELD_CAPACITY_MM, land=land,
-                     warmest_season=np.argmax(temperature, axis=0)[land].astype(np.int8),
-                     coldest_season=np.argmin(temperature, axis=0)[land].astype(np.int8),
+                     warmest_season=np.argmax(full_temperature, axis=0)[land].astype(np.int8),
+                     coldest_season=np.argmin(full_temperature, axis=0)[land].astype(np.int8),
                      years=int(years), **compact)
 
 

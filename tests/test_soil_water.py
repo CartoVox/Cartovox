@@ -90,12 +90,60 @@ def test_thornthwaite_demand_follows_warmth_and_daylight():
 
 
 def test_snow_stored_in_winter_waters_the_spring():
-    # A frozen midwinter: its snow does not reach the soil until it melts.
-    climate = _climate((600, 300, 300, 300), temps=(-12.0, 6.0, 16.0, 6.0))
+    # A cold midwinter: its snow does not reach the soil until it melts.
+    climate = _climate((600, 300, 300, 300), temps=(-4.0, 6.0, 16.0, 6.0))
     _grid, water = _solve(climate)
     winter, spring = water.storage_fraction[0, 0], water.storage_fraction[1, 0]
     assert water.surplus_mm[0, 0] == 0.0
     assert spring > winter
+
+
+def test_snowmelt_on_frozen_ground_is_the_spring_flood():
+    # A hard winter: the ground is still frozen when its snow melts, so most
+    # of the melt runs off at once instead of soaking in.
+    climate = _climate((600, 300, 300, 300), temps=(-12.0, 6.0, 16.0, 6.0))
+    _grid, water = _solve(climate)
+    snow = 600 * 0.25
+    assert water.surplus_mm[0, 0] == 0.0
+    assert water.quick_mm[1, 0] > 0.6 * snow
+    assert water.surplus_mm[1, 0] == water.surplus_mm[:, 0].max()
+    # The summer's own rain soaks into thawed ground.
+    assert water.quick_mm[2, 0] == 0.0
+
+
+def test_saturated_ground_runs_off_before_the_bucket_is_full():
+    # Rain just over demand all year: the plain bucket evaporates all of it
+    # until it is full; saturated ground passes part on while it fills.
+    names, liquid, pet, _t = soil_water.season_inputs(
+        Grid(W, H, 6371.0), CONFIG, _climate((900, 900, 900, 900), temps=(12, 18, 24, 18)),
+        np.ones((H, W), bool))
+    plain = soil_water.bucket(liquid, pet, saturated=False)
+    wet = soil_water.bucket(liquid, pet)
+    assert wet[2].sum() > plain[2].sum()
+    assert wet[3].max() < 1.0
+    for aet, _deficit, surplus, _store, _years in (plain, wet):
+        np.testing.assert_allclose((aet + surplus).sum(axis=0), liquid.sum(axis=0), atol=1.0)
+
+
+def test_the_ground_decides_what_soaks_in():
+    climate = _climate((1600, 1200, 900, 1200))
+    grid = Grid(W, H, 6371.0)
+    land = np.ones((H, W), bool)
+    loose = soil_water.solve(grid, CONFIG, climate, land, infiltrability=np.full((H, W), 0.5))
+    tight = soil_water.solve(grid, CONFIG, climate, land, infiltrability=np.full((H, W), 0.02))
+    sealed = np.zeros((H, W), bool)
+    sealed[0, 0] = True
+    built = soil_water.solve(grid, CONFIG, climate, land, sealed=sealed)
+    assert np.all(loose.quick_mm == 0.0)
+    assert tight.annual_surplus_mm.mean() > loose.annual_surplus_mm.mean()
+    assert tight.annual_aet_mm.mean() < loose.annual_aet_mm.mean()
+    # Built-over ground passes every drop on; nothing reaches its soil.
+    assert built.annual_aet_mm[0, 0] == 0.0 and built.annual_aet_mm[0, 1] > 0.0
+    # The canopy's share of the rain evaporates first, inside the demand.
+    caught = soil_water.solve(grid, CONFIG, climate, land,
+                              interception=np.full((H, W), 0.12))
+    assert caught.annual_surplus_mm.mean() < loose.annual_surplus_mm.mean()
+    assert np.all(caught.aet_mm <= caught.pet_mm + 1e-3)
 
 
 def test_the_same_rain_reads_differently_by_when_it_falls():
@@ -158,3 +206,28 @@ def test_the_archive_fields_are_compact_and_valid():
     report = validate_archive_fields(fields)
     check = next(row for row in report["checks"] if row["id"] == "soil_water.balance")
     assert check["status"] == "error"
+
+
+def test_the_saved_runoff_must_be_the_soils_surplus():
+    grid, water = _solve(_climate((900, 600, 200, 500)))
+    fields = soil_water.export_fields(water)
+    land = np.ones((H, W), bool)
+    sealed = np.zeros((H, W), bool)
+    sealed[0, 0] = True
+    fields.update(elevation=np.zeros((H, W), np.float32), land=land,
+                  runoff_annual_mm=water.annual_surplus_mm.astype(np.float32),
+                  sealed_runoff_mask=sealed)
+
+    def check():
+        report = validate_archive_fields(fields)
+        return next(row for row in report["checks"] if row["id"] == "soil_water.feeds_rivers")
+
+    assert check()["status"] == "pass"
+    # Built ground's drains keep their own loss; elsewhere a gap is an error.
+    fields["runoff_annual_mm"] = fields["runoff_annual_mm"].copy()
+    fields["runoff_annual_mm"][0, 0] *= 0.9
+    assert check()["status"] == "pass"
+    fields["runoff_annual_mm"][3, 4] += 5.0
+    assert check()["status"] == "error"
+    # Reading the archive never changes it.
+    assert land.all()

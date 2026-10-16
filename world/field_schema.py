@@ -98,15 +98,17 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     **{f"soil_water_{key}_mm": {
         "title": title, "units": "millimetres per year",
         "note": ("Thornthwaite-Mather soil-water balance through the four solved seasons in order, "
-                 "a 150 mm bucket per cell, settled to a repeating year (world/soil_water.py). "
-                 "Thornthwaite's temperature-and-day-length demand, whole millimetres; zero at sea.")}
+                 "a 150 mm bucket per cell that sheds saturated, frozen, tight and built-over "
+                 "ground's water, settled to a repeating year (world/soil_water.py); the rivers' "
+                 "runoff is its surplus. Thornthwaite's temperature-and-day-length demand, whole "
+                 "millimetres; zero at sea.")}
        for key, title in (("pet", "Potential evapotranspiration"),
                           ("aet", "Actual evapotranspiration from the soil-water balance"),
                           ("deficit", "Water deficit: demand the soil could not meet"),
-                          ("surplus", "Water surplus: the soil bucket's overflow, its runoff"))},
+                          ("surplus", "Water surplus: all the water the land passes to rivers and groundwater"))},
     'groundwater_recharge_mm_yr': {
         'title': 'Annual shallow-groundwater recharge', 'units': 'millimetres per year',
-        'note': 'Local infiltration input to the shallow groundwater model before surface routing/source exclusions; not deep aquifer replenishment or lake-seepage return.'},
+        'note': 'The share of the soil-water surplus that drained through the soil to the shallow groundwater model, before surface routing/source exclusions; not deep aquifer replenishment or lake-seepage return.'},
     'groundwater_baseflow_mm_yr': {
         'title': 'Annual shallow-groundwater baseflow', 'units': 'millimetres per year',
         'note': 'Local shallow groundwater release already included in annual runoff; do not add it to runoff again.'},

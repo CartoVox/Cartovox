@@ -107,7 +107,7 @@ def test_the_soil_water_year_reads_in_runoff_and_storage(atlas_page):
         fields = {key: saved[key] for key in saved.files}
     shape = fields["land"].shape
     frame = compact_shape(shape)
-    fields["soil_water_model_version"] = np.asarray(1, dtype=np.int16)
+    fields["soil_water_model_version"] = np.asarray(2, dtype=np.int16)
     fields["soil_water_capacity_mm"] = np.array([150.0], dtype=np.float32)
     for key, value in (("pet", 1100), ("aet", 640), ("deficit", 460), ("surplus", 180)):
         fields[f"soil_water_{key}_mm"] = np.full(shape, value, dtype=np.uint16)

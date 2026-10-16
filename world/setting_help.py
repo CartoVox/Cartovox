@@ -1659,7 +1659,7 @@ HINTS: Dict[str, str] = {
     "hydro_breach_max_depth_m": "Deepest obstruction a river may breach.",
     "hydro_breach_max_length_cells": "Longest path a breach may cut.",
     "runoff_infiltration_scale": "How much rain soaks into soil and rock.",
-    "groundwater_baseflow_fraction": "Share of recharge returned as steady river flow.",
+    "groundwater_baseflow_fraction": "Share of the water draining through the soil that feeds rivers as steady flow.",
     "groundwater_recession_per_year": "How fast aquifers drain.",
     "vegetation_interception_max": "Most rain the canopy can hold.",
     "snowmelt_factor_mm_c_day": "Melt per degree per day.",

@@ -17,6 +17,7 @@ whose inflow cannot balance evaporation becomes a salt pan rather than a lake.
 """
 
 import math
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -66,6 +67,12 @@ FLOODPLAIN_MIN_DRAINAGE_KM2 = 20000.0
 # calls every rainy cell a river (see trace_rivers).
 CHANNEL_MIN_CELLS = 5.0
 MAJOR_CHANNEL_MIN_CELLS = 24.0
+#: Ground at or above this infiltrability (substrate permeability times
+#: ``runoff_infiltration_scale``) sends ``groundwater_baseflow_fraction`` of
+#: the water draining through its soil to the groundwater; tighter ground
+#: sends less, and the rest reaches the rivers as interflow. Near Earth's
+#: share: recharge about a third of runoff (Döll and Fiedler 2008).
+RECHARGE_INFILTRABILITY = 0.3
 
 
 def channel_continuity(river_flat: np.ndarray, down: np.ndarray,
@@ -553,31 +560,34 @@ class Hydrology:
             self.land[None], p_depth * (1. - snow_fraction) + snow.melt_mm, 0.)
         self.surface_liquid_annual_mm = self.surface_liquid_seasonal_mm.sum(axis=0)
         self.surface_liquid_schema = 1
-        for index, weight in enumerate(weights):
-            t = temperature[index]
+        # One land water balance feeds the rivers and the biomes: the soil's
+        # seasons in order (world/soil_water.py), on this ground. What it
+        # passes on is the runoff; a share of the part that went through the
+        # soil recharges the groundwater, which returns it as baseflow.
+        glacier = np.stack([
+            float(cfg.glacier_melt_mm_yr) * glacial_intensity
+            * np.clip((temperature[index] + 5.0) / 15.0, 0.0, 1.0) * weight
+            for index, weight in enumerate(weights)])
+        infiltrability = np.clip(permeability * float(cfg.runoff_infiltration_scale), 0.0, 1.0)
+        from .soil_water import solve as solve_soil_water
+        seasons_climate = climate if climate is not None and getattr(climate, "seasons", None) \
+            else SimpleNamespace(seasons={"annual": {"precip_mm": precip[0],
+                                                     "temperature": temperature[0]}},
+                                 season_weights=weights)
+        self.soil_water = water = solve_soil_water(
+            self.g, cfg, seasons_climate, self.land, infiltrability=infiltrability,
+            interception=self.vegetation_interception, glacier_melt_mm=glacier,
+            sealed=self.sealed)
+        recharge_share = float(cfg.groundwater_baseflow_fraction) * np.clip(
+            infiltrability / RECHARGE_INFILTRABILITY, 0.0, 1.0)
+        for index in range(len(weights)):
             melt = snow.melt_mm[index]
-            glacier_melt = (
-                float(cfg.glacier_melt_mm_yr) * glacial_intensity
-                * np.clip((t + 5.0) / 15.0, 0.0, 1.0) * weight)
-            liquid = p_depth[index] * (1. - snow_fraction[index]) + melt + glacier_melt
-            interception = liquid * self.vegetation_interception
-            available = np.maximum(liquid - interception, 0.0)
-
-            frozen = np.clip((-t + 1.0) / 10.0, 0.0, 1.0)
-            infiltration_fraction = (
-                permeability * float(cfg.runoff_infiltration_scale)
-                * (1.0 - 0.86 * frozen))
-            infiltration = available * np.clip(infiltration_fraction, 0.0, 0.92)
-            recharge = infiltration * float(cfg.groundwater_baseflow_fraction)
-
-            # Warm vegetation consumes a share of surface water; frozen and
-            # arid ground retains little evapotranspiration capacity.
-            et_fraction = np.clip(
-                0.08 + 0.50 * np.clip((t + 2.0) / 32.0, 0.0, 1.0)
-                * potential_vegetation, 0.02, 0.62)
-            quickflow = np.maximum(available - infiltration, 0.0)
-            seasonal = quickflow * (1.0 - et_fraction)
+            glacier_melt = glacier[index]
+            yielded = water.season("surplus_mm", index)
+            recharge = np.maximum(yielded - water.season("quick_mm", index), 0.0) * recharge_share
+            seasonal = yielded - recharge
             if getattr(self, 'sealed_runoff_schema', None) == 1:
+                liquid = p_depth[index] * (1. - snow_fraction[index]) + melt + glacier_melt
                 # Every liquid source is handed to the drain, once, less the
                 # urban loss (puddles that dry, leaking pipes). Snow that has
                 # not melted remains in the shared snow-cycle storage.

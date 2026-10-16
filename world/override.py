@@ -1460,9 +1460,9 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
     from .region_briefs import wetland_field as _region_wetland
     # The water the soil carries from season to season, run through the
     # climate's seasons in order (world/soil_water.py): what the biomes grow
-    # on the humid side of the dry line, saved with the climate.
-    from .soil_water import solve as solve_soil_water
-    soil_water = solve_soil_water(grid, cfg, clim, land)
+    # on the humid side of the dry line, saved with the climate. It is the
+    # balance that fed the rivers, solved by the hydrology on its ground.
+    soil_water = hyd.soil_water
     biome_id, canopy, aridity = classify(grid, cfg, elev, land, clim, hyd,
                                          woodland=woodland, painted=painted,
                                          wetland_wish=_region_wetland(

@@ -22,8 +22,9 @@ def production(permeability=.4):
     cfg = replace(CONFIG, groundwater_recession_per_year=.01,
                   vegetation_interception_max=0., runoff_infiltration_scale=1.,
                   groundwater_baseflow_fraction=.5)
+    # A wet, cool year: rain far over its demand, on thawed ground.
     hyd = Hydrology(grid, cfg, np.where(land, 100., -100.), land,
-                    np.full(land.shape, 100.), np.full(land.shape, 20.))
+                    np.full(land.shape, 3000.), np.full(land.shape, 5.))
     hyd._substrate_permeability = lambda: np.where(land, permeability, 0.)
     hyd._seasonal_runoff()
     return grid, land, hyd
@@ -53,10 +54,16 @@ def saved_fixture(root):
 
 def test_actual_annual_recharge_is_infiltration_not_quarter_runoff():
     _, land, hyd = production()
-    # 100mm rain * .4 admitted fraction * .5 shallow fraction = 20mm.
+    # The soil's drainage (its surplus less what ran off unsoaked) times the
+    # recharge share: .5 baseflow fraction on ground at least .3 infiltrable.
+    soil = hyd.soil_water
+    drained = soil.annual_surplus_mm - soil.on_grid(soil.quick_mm.sum(axis=0))
+    assert drained[land].min() > 1000.
     for name in (RECHARGE, BASEFLOW):
-        np.testing.assert_allclose(getattr(hyd, name)[land], 20., rtol=1e-13)
+        np.testing.assert_allclose(getattr(hyd, name)[land], .5 * drained[land], rtol=1e-6)
         assert not getattr(hyd, name)[~land].any()
+    # The rivers carry the whole surplus: the groundwater returns what it took.
+    np.testing.assert_allclose(hyd.runoff_annual_mm[land], soil.annual_surplus_mm[land], rtol=1e-6)
     assert not np.allclose(hyd.runoff_annual_mm[land] * .25, hyd.groundwater_recharge_mm_yr[land])
     assert hyd.groundwater_flux_schema == 1
 
@@ -75,12 +82,15 @@ def test_impermeable_land_has_no_recharge_despite_surface_runoff():
 def test_unequal_season_durations_weight_annualized_rain_exactly_once():
     _, land, hyd = production()
     hyd.climate = SimpleNamespace(season_weights=np.array([.1, .3, .6]), seasons={
-        name: {'precip_mm': np.full(land.shape, rain), 'temperature': np.full(land.shape, 20.)}
-        for name, rain in zip(('first', 'second', 'third'), (100., 400., 20.))})
+        name: {'precip_mm': np.full(land.shape, rain), 'temperature': np.full(land.shape, 5.)}
+        for name, rain in zip(('first', 'second', 'third'), (6000., 2000., 1000.))})
     hyd._seasonal_runoff()
-    # (.1*100 + .3*400 + .6*20) * .4 * .5 = 28.4mm/year.
-    np.testing.assert_allclose(hyd.groundwater_recharge_mm_yr[land], 28.4, rtol=1e-13)
-    np.testing.assert_allclose(hyd.groundwater_baseflow_mm_yr[land], 28.4, rtol=1e-13)
+    soil = hyd.soil_water
+    # .1*6000 + .3*2000 + .6*1000 = 1800mm/year in, as evaporation or surplus.
+    np.testing.assert_allclose((soil.annual_aet_mm + soil.annual_surplus_mm)[land], 1800., atol=1.)
+    drained = soil.annual_surplus_mm - soil.on_grid(soil.quick_mm.sum(axis=0))
+    np.testing.assert_allclose(hyd.groundwater_recharge_mm_yr[land], .5 * drained[land], rtol=1e-6)
+    np.testing.assert_allclose(hyd.groundwater_baseflow_mm_yr[land], .5 * drained[land], rtol=1e-6)
 
 
 def test_export_keeps_measured_source_group_without_upgrading_legacy_objects():
