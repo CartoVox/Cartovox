@@ -69,6 +69,17 @@ SUBPOLAR_TROUGH_POLEWARD_DEG = 22.0
 #: the subtropics, the driest belt sat at 17.5° and a tenth of subtropical
 #: land was desert (packet docs/scientific-evidence/earth-rain-2-2026-10-16).
 SUBTROPICAL_RIDGE_SHIFT_DEG = 4.0
+#: How far behind the sun the belts over the sea run, as a share of the year.
+#: The ITCZ follows the warmest surface, and the sea's mixed layer warms a
+#: month or two behind the sun (here a month): over the Atlantic and Pacific
+#: the ITCZ is furthest north in August-September and furthest south in
+#: February-April (Mitchell & Wallace 1992, J. Climate 5:1140-1156; Waliser &
+#: Gautier 1993, J. Climate 6:2162-2174). Land warms within weeks and its rain
+#: belt follows the sun. Without the lag both equinox samples put the ITCZ on
+#: the equator, half the year's ITCZ rain fell at 0-5° and 10-15° got two
+#: thirds of Earth's rain (packet
+#: docs/scientific-evidence/earth-rain-3-2026-10-16).
+ITCZ_SEA_LAG_YEARS = 1.0 / 12.0
 #: The subpolar trough deepens with the season's temperature drop from the
 #: subtropical ridge to the trough, as the westerlies follow the meridional
 #: temperature gradient (thermal wind): strongest in winter, as on Earth.
@@ -103,6 +114,20 @@ MOISTURE_CARRIER_GAIN = 1.4
 #: mean) and is half-way at -2 °C, the warmest season the biome classifier
 #: already calls an ice cap.
 LAND_ICE_WARM_SEASON_C = (2.0, -6.0)
+#: Sea ice spreads from the freezing onset to full cover this much colder.
+SEA_ICE_RAMP_C = 14.0
+
+#: Land returns rain to the air as fast as sunlight can evaporate it
+#: (Priestley & Taylor 1972, Mon. Weather Rev. 100:81-92: demand follows
+#: net radiation times s / (s + gamma)), once the ground has thawed. The
+#: share ``land_recycle`` is reached at a wet tropical surface's demand: 24
+#: °C under the planet's strongest annual sunlight. Read from the temperature
+#: alone, as it was, a boreal summer under 18-hour days returned under half as
+#: much as the tropics and land poleward of 55° evaporated 0.18-0.2 of its rain,
+#: against Earth's 0.4-0.6 (prognostic-evaporation packet, Oki & Kanae 2006,
+#: Science 313:1068-1072); the cold interiors could not pass rain inland.
+RECYCLE_THAW_C = 5.0
+RECYCLE_REFERENCE_C = 24.0
 
 #: Rain-out per 30000 s transport step, as a multiple of the lift terms. At 1
 #: the column's moisture lasted about 17 days between evaporation and rain,
@@ -130,11 +155,27 @@ SUBSIDENCE_REFERENCE_SHARE = 0.25
 #: wetter than the subtropics on their own side (GPCP; Adler et al. 2018,
 #: Atmosphere 9:138). A front's rain falls off in drier air because
 #: precipitation rises steeply with the column's relative humidity
-#: (Bretherton, Peters & Back 2004, J. Climate 17:1517-1528).
-STORM_TRACK_LIFT = 0.16
+#: (Bretherton, Peters & Back 2004, J. Climate 17:1517-1528). At 0.16 the
+#: storm tracks (45-60°) rained their column out in about 1.9 days, against
+#: 2.7 under the ITCZ, where on Earth both take about a week (precipitable
+#: water near 50 mm under 7 mm a day of rain in the ITCZ, 15-20 mm under 3 in
+#: the storm tracks; Trenberth, Fasullo & Smith 2005, Clim. Dyn.
+#: 24:741-758, and GPCP): the belt peaked at 40-45° and its air reached 55°
+#: dry. At 0.08 they take 2.6 days against the ITCZ's 3.2.
+STORM_TRACK_LIFT = 0.08
 STORM_TRACK_WESTERLY_MS = 12.0
 STORM_TRACK_SMOOTHING_KM = 900.0
 STORM_TRACK_SATURATION = 0.5
+#: Cyclones form on the westerlies and travel poleward as they mature,
+#: deepening into the subpolar trough and filling beyond it: the trough is
+#: where the decaying storms gather, not where they stop (Hoskins & Hodges
+#: 2002, J. Atmos. Sci. 59:1041-1061: genesis densest at 35-50°, lysis at
+#: 55-70°). The frontal lift a latitude sees is the strongest storm track
+#: equatorward of it, fading over this distance as the storms decay. With
+#: the lift ending at the trough, 65-75° got a third of Earth's rain and its
+#: air, never rained out, fed moisture back into the storm track (packet
+#: docs/scientific-evidence/earth-rain-3-2026-10-16).
+STORM_DRIFT_KM = 2000.0
 
 #: Transient eddies (packet docs/scientific-evidence/earth-rain-2-2026-10-16).
 #: Travelling storms grow on the horizontal temperature gradient: the Eady
@@ -148,8 +189,9 @@ EDDY_GRADIENT_C_PER_1000KM = 7.0
 #: Storms carry most of the mid-latitude poleward moisture flux (Peixoto &
 #: Oort 1992, ch. 12), with an eddy diffusivity of about 1-2e6 m2/s. The
 #: background moisture mixing (``eddy_mixing`` over ``eddy_length_km``) is
-#: about 3e5 m2/s, so in full storm activity it runs four times as hard.
-EDDY_MIXING_STORM_GAIN = 3.0
+#: about 3e5 m2/s, so in full storm activity it runs seven times as hard,
+#: about 2e6.
+EDDY_MIXING_STORM_GAIN = 6.0
 
 #: Near-surface humidity over the sea. The sea evaporates into the air just
 #: above it, not into the whole column the rain drains: E = rho C_E U
@@ -487,7 +529,7 @@ class Climate:
             land_ice = smoothstep(LAND_ICE_WARM_SEASON_C[0] + hold,
                                   LAND_ICE_WARM_SEASON_C[1] + hold,
                                   pre_ice_warm + delta)
-            ocean_ice = smoothstep(ocean_onset, ocean_onset - 14.0,
+            ocean_ice = smoothstep(ocean_onset, ocean_onset - SEA_ICE_RAMP_C,
                                    pre_ice + delta)
             return np.where(self.ocean, ocean_ice, land_ice)
 
@@ -555,7 +597,8 @@ class Climate:
     # Winds
     # ------------------------------------------------------------------
 
-    def pressure_field(self, temp, decl, *, _land_pull=None, _thermal_weight=None):
+    def pressure_field(self, temp, decl, *, _land_pull=None, _thermal_weight=None,
+                       _sea_decl=None):
         """
         Modeled sea-level pressure anomaly in hPa, not absolute pressure.
 
@@ -573,9 +616,14 @@ class Climate:
         # only to 83 degrees, and its ITCZ swings as far as an 83-degree one's.
         sun = (np.rad2deg(decl)
                / max(effective_obliquity(self.orbit.obliquity_deg), 1e-6))
-        itcz = sun * cfg.itcz_shift_deg
         land_pull = (_land_pull if _land_pull is not None else
                      g.smooth(self.land.astype(float), passes=10, weight=0.6))
+        if _sea_decl is not None:
+            # Over the sea the belts run behind the sun (ITCZ_SEA_LAG_YEARS).
+            sea_sun = (np.rad2deg(_sea_decl)
+                       / max(effective_obliquity(self.orbit.obliquity_deg), 1e-6))
+            sun = sea_sun + (sun - sea_sun) * land_pull
+        itcz = sun * cfg.itcz_shift_deg
         itcz_line = itcz * (1.0 + cfg.itcz_land_boost * land_pull)
         y = lat - itcz_line
         # The subtropical ridge follows the sun far less than the ITCZ does,
@@ -1198,7 +1246,7 @@ class Climate:
 
     def precipitation(self, u, v, temp, sst, *, sst_anomaly=None, _wander=None,
                       _terrain_gradient=None, _pace=None, _cancel=None,
-                      _initial=None, _window=None):
+                      _initial=None, _window=None, sunlight=None):
         """
         Moisture is picked up over warm water, carried by the wind, and
         dropped where the air is forced to rise: over mountains (orographic),
@@ -1219,6 +1267,10 @@ class Climate:
         ``_last_moisture_state`` (its source tracers and where the storm
         wander had reached) instead of dry air, so a solve on nearly the same
         world settles in a few cycles.
+
+        ``sunlight`` is this sample's daily-mean sunlight, W/m2, which sets
+        how much of its rain the land can evaporate (``_evaporative_demand``);
+        without it the equinox's is read.
 
         ``_window`` solves only part of the planet (world/climate_window.py):
         ``{"crop": MoistureCrop, "boundary": full-grid tracers of the saved
@@ -1325,9 +1377,11 @@ class Climate:
         # instead of under the subtropical highs. The lift follows the surface
         # westerlies, read with the planet's own spin so a retrograde world's
         # storms run along its easterlies, and sinking air holds it back like
-        # every other lift.
+        # every other lift. The storms then travel poleward past the trough
+        # (``_storm_drift``).
         westerly = g.smooth_km(surface_u * self.spin, STORM_TRACK_SMOOTHING_KM)
-        storm = np.clip(westerly / STORM_TRACK_WESTERLY_MS, 0.0, 1.0)
+        storm = self._storm_drift(
+            np.clip(westerly / STORM_TRACK_WESTERLY_MS, 0.0, 1.0))
         # How active the travelling storms are, from the temperature gradient
         # they grow on (``_eddy_activity``).
         eddies = self._eddy_activity(temp, STORM_TRACK_SMOOTHING_KM)
@@ -1350,6 +1404,14 @@ class Climate:
 
         qsat_sea = magnus_qsat(np.clip(sst, -2.0, 34.0))
         qsat_air = magnus_qsat(np.clip(temp, -30.0, 45.0))
+        # Sea ice is a lid: under it the sea does not evaporate, and the ice
+        # itself sublimates only into air drier than saturation at its own
+        # surface temperature. Read as open water at -2 °C, as it was, the
+        # winter polar seas were a moisture source and the polar column
+        # stayed supersaturated.
+        onset = ocean_freezing_onset_c(cfg.ocean_salinity_ppt)
+        sea_ice = smoothstep(onset, onset - SEA_ICE_RAMP_C, sst)
+        qsat_ice = magnus_qsat(np.clip(sst, -30.0, 0.0))
         # Smoothed, so the sharp land/sea temperature step at every coastline
         # does not act like a wall that wrings the air out on the beach.
         qsat_column = g.smooth(qsat_air, passes=10, weight=0.5)
@@ -1398,10 +1460,13 @@ class Climate:
                       * suppress * RAINOUT_EFFICIENCY)
         front_capacity = np.maximum(
             STORM_TRACK_SATURATION * qsat_column, 1e-6)
-        recycle = cfg.land_recycle * np.clip((temp - 2.0) / 22.0, 0.0, 1.0)
+        recycle = cfg.land_recycle * np.clip(
+            self._evaporative_demand(temp, sunlight), 0.0, 1.0)
         land_recycle = np.where(self.land, recycle, 0.0)
         mixing_offsets = eddy_offsets(g, cfg.eddy_length_km)
         sea_uptake = np.where(self.ocean, sea_uptake, 0.0)
+        ice_uptake = sea_uptake * sea_ice
+        sea_uptake = sea_uptake * (1.0 - sea_ice)
         eddy_weight = 1.0 + EDDY_MIXING_STORM_GAIN * eddies
         domain = g
         crop = None if _window is None else _window["crop"]
@@ -1409,10 +1474,11 @@ class Climate:
             # Everything above is the planet's; the steps run on the crop.
             take = crop.take
             base_lift, storm_lift, front_capacity, qsat_sea, qsat_cap, \
-                land_recycle, sea_uptake, eddy_weight = (
+                land_recycle, sea_uptake, eddy_weight, qsat_ice, ice_uptake = (
                     take(np.broadcast_to(x, self.elev.shape))
                     for x in (base_lift, storm_lift, front_capacity, qsat_sea,
-                              qsat_cap, land_recycle, sea_uptake, eddy_weight))
+                              qsat_cap, land_recycle, sea_uptake, eddy_weight,
+                              qsat_ice, ice_uptake))
             domain = crop.grid
             total = crop.total
             boundary_tracers = _window["boundary"]
@@ -1426,6 +1492,11 @@ class Climate:
             evapotranspiration_source = np.zeros(crop.shape)
             budget["initial_storage"] = total(q)
 
+        # The ice's own uptake, on the iced cells only: they are a few
+        # tenths of the planet at most, and this runs on every step.
+        iced = np.flatnonzero(ice_uptake > 0.0)
+        ice_qsat, ice_rate = (qsat_ice.reshape(-1)[iced],
+                              cfg.evaporation_rate * ice_uptake.reshape(-1)[iced])
         # The storms' moisture mixing, its planes built once for every step.
         eddy_mix = weighted_exchange(domain, cfg.eddy_mixing, mixing_offsets,
                                      eddy_weight)
@@ -1486,6 +1557,11 @@ class Climate:
 
             # Evaporation from the sea surface
             evap = cfg.evaporation_rate * np.maximum(qsat_sea - q, 0.0) * sea_uptake
+            if iced.size:
+                # ``flat`` writes through whatever the planes' memory order
+                # (a window's cropped planes need not be C-ordered).
+                evap.flat[iced] += np.maximum(ice_qsat - q.flat[iced],
+                                              0.0) * ice_rate
             q = q + evap
             source_q["ocean"] += evap
             evaporation_source += evap
@@ -1637,6 +1713,46 @@ class Climate:
 
         return precip
 
+    def _storm_drift(self, storm, length_km=None):
+        """The storms' frontal lift carried poleward over their lives
+        (``STORM_DRIFT_KM``): each latitude sees the strongest storm factor
+        equatorward of it, fading exponentially with the distance."""
+        length_km = STORM_DRIFT_KM if length_km is None else float(length_km)
+        if length_km <= 0.0:
+            return storm
+        h = storm.shape[0]
+        half = h // 2
+        keep = float(np.exp(-np.pi * self.g.radius_km / h / length_km))
+        out = np.array(storm, dtype=float, copy=True)
+        # Rows run north to south. A row's strongest decayed storm is its own
+        # or the next equatorward row's, one row's fading on.
+        for r in range(half - 2, -1, -1):
+            np.maximum(out[r], out[r + 1] * keep, out=out[r])
+        for r in range(h - half + 1, h):
+            np.maximum(out[r], out[r - 1] * keep, out=out[r])
+        return out
+
+    def _evaporative_demand(self, temp, sunlight=None):
+        """Land's evaporative demand, against a wet tropical surface's
+        (``RECYCLE_REFERENCE_C``): Priestley-Taylor's s / (s + gamma) at the
+        surface temperature times this sample's daily-mean sunlight over the
+        planet's strongest annual sunlight, once the ground has thawed. Ice,
+        snow and cloud are not read: the share it sets is of the rain."""
+        if sunlight is None:
+            sunlight = self.insolation(self.declination(0.25), 0.25)
+        reference = getattr(self, "_insol_ref", None) or float(np.max(sunlight))
+        gamma = 0.0665 * float(self.cfg.surface_pressure_bar)
+
+        def share(t):
+            es = 0.6108 * np.exp(17.27 * t / (t + 237.3))
+            slope = 4098.0 * es / (t + 237.3) ** 2
+            return slope / (slope + gamma)
+
+        t = np.clip(temp, -30.0, 45.0)
+        return (smoothstep(0.0, RECYCLE_THAW_C, t) * share(t)
+                / share(RECYCLE_REFERENCE_C)
+                * np.asarray(sunlight, dtype=float) / max(reference, 1e-9))
+
     def _eddy_activity(self, temp, smoothing_km):
         """Travelling storms' activity, 0-1, from the poleward fall of the
         zonal-mean sea-level temperature they grow on
@@ -1719,8 +1835,9 @@ class Climate:
         for i, ph in enumerate(() if saved_ocean else phases):
             decl = self.declination(ph)
             t = self.base_temperature(decl, ph, _damping=damping)
-            p = self.pressure_field(t, decl, _land_pull=land_pull,
-                                    _thermal_weight=thermal_weight)
+            p = self.pressure_field(
+                t, decl, _land_pull=land_pull, _thermal_weight=thermal_weight,
+                _sea_decl=self.declination(ph - ITCZ_SEA_LAG_YEARS))
             uu, vv = self.surface_wind(
                 *self.winds(p, _constants=wind_constants), _ratio=surface_ratio)
             prelim_u.append(uu)
@@ -1902,8 +2019,9 @@ class Climate:
                 t = worker.base_temperature(decl, ph, _damping=damping)
                 t = t + self.sst_anomaly * sst_reach
                 t = g.smooth(t, passes=2, weight=0.4)
-                p = worker.pressure_field(t, decl, _land_pull=land_pull,
-                                         _thermal_weight=thermal_weight)
+                p = worker.pressure_field(
+                    t, decl, _land_pull=land_pull, _thermal_weight=thermal_weight,
+                    _sea_decl=worker.declination(ph - ITCZ_SEA_LAG_YEARS))
                 uu, vv = worker.winds(p, _constants=wind_constants)
                 su, sv = worker.surface_wind(uu, vv, _ratio=surface_ratio)
                 window_inputs = None
@@ -1941,6 +2059,7 @@ class Climate:
                                           _pace=season_pace(si, offset),
                                           _cancel=probe_cancel,
                                           _initial=initial_state(si, offset),
+                                          sunlight=worker.insolation(decl, ph),
                                           _window=window_inputs)
                 rainfall = (pr * weights[offset] if rainfall is None
                             else rainfall + pr * weights[offset])

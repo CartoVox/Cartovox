@@ -7,6 +7,13 @@ the driest belt sat at 17.5° and only a tenth of subtropical land was desert;
 and the sea evaporated into the column the rain had drained, so it evaporated
 hardest under the ITCZ and the ITCZ rained near 2,700 mm (packet
 docs/scientific-evidence/earth-rain-2-2026-10-16).
+
+Then the frontal lift ended with the westerlies at the subpolar trough, the
+polar sea evaporated under its ice as open water at -2 °C, cold land returned
+little of its rain, the storm tracks wrung their air out in a day and a half
+and the ITCZ sat on the equator at both equinoxes: poleward of 60° got half of
+Earth's rain, the storm track peaked at 40-45° and 10-15° was dry (packet
+docs/scientific-evidence/earth-rain-3-2026-10-16).
 """
 
 import contextlib
@@ -90,6 +97,79 @@ class RainBeltPlacementTests(unittest.TestCase):
         equator = _folded(self.grid, evaporation, 0.0, 5.0, sea)
         trades = _folded(self.grid, evaporation, 10.0, 20.0, sea)
         self.assertLess(equator, trades)
+
+    def test_the_storms_rain_past_the_subpolar_trough(self):
+        # Main: 267 mm poleward of 60°, 217 at 65-75°, 183 on the land.
+        self.assertGreater(_folded(self.grid, self.rain, 60.0, 90.0), 330.0)
+        self.assertGreater(_folded(self.grid, self.rain, 65.0, 75.0), 330.0)
+        self.assertGreater(_folded(self.grid, self.rain, 60.0, 90.0, self.land), 250.0)
+
+    def test_the_storm_track_belt_is_broad(self):
+        # Main: 40-45° got 1.75 times the rain of 50-60°; Earth about 1.05.
+        ratio = (_folded(self.grid, self.rain, 40.0, 45.0)
+                 / _folded(self.grid, self.rain, 50.0, 60.0))
+        self.assertLess(ratio, 1.6)
+
+    def test_cold_land_evaporates_a_share_of_its_rain(self):
+        # Main: 0.20 poleward of 55°; Earth's boreal and tundra land 0.4-0.6.
+        land = self.land
+        share = (_folded(self.grid, self.climate.land_evapotranspiration_mm,
+                         55.0, 90.0, land)
+                 / _folded(self.grid, self.rain, 55.0, 90.0, land))
+        self.assertGreater(share, 0.28)
+
+    def test_the_summer_rains_reach_the_tropical_margin(self):
+        # Main: 962 mm at 10-15°; Earth about 1,500 at this calibration.
+        self.assertGreater(_folded(self.grid, self.rain, 10.0, 15.0), 1030.0)
+
+
+class SeaIceTests(unittest.TestCase):
+    def setUp(self):
+        from world.config import CONFIG
+        self.grid = Grid(72, 36, CONFIG.radius_km)
+        self.cfg = dataclasses.replace(CONFIG, width=72, height=36,
+                                       moisture_iterations=12, storm_wander_ms=0)
+        self.climate = Climate(self.grid, self.cfg, np.full((36, 72), -3000.0),
+                               np.zeros((36, 72), bool))
+        self.climate._precompute_annual()
+
+    def _evaporation(self, sea_c):
+        lat = self.grid.lat2d_deg
+        u = np.full(lat.shape, 5.0)
+        v = np.zeros(lat.shape)
+        temp = np.full(lat.shape, float(sea_c))
+        self.climate.precipitation(u, v, temp, temp.copy())
+        return float(self.climate._last_moisture_diagnostic["evaporation_raw"].sum())
+
+    def test_sea_under_ice_hardly_evaporates(self):
+        # Clipped to -2 °C, a sea at -25 °C evaporated as open water does
+        # (0.93 of it here); the ice sublimates at its own temperature.
+        open_water = self._evaporation(-1.0)
+        frozen = self._evaporation(-25.0)
+        self.assertLess(frozen, 0.25 * open_water)
+
+    def test_the_storms_carry_their_lift_poleward_only(self):
+        lat = self.grid.lat2d_deg
+        storm = np.where(np.abs(np.abs(lat) - 45.0) < 3.0, 0.5, 0.0)
+        carried = self.climate._storm_drift(storm)
+        self.assertTrue(np.all(carried >= storm))
+        self.assertTrue(np.all(carried[np.abs(lat) < 42.0] == 0.0))
+        at_65 = carried[np.abs(np.abs(lat) - 65.0) < 2.5]
+        self.assertTrue(np.all((at_65 > 0.05) & (at_65 < 0.5)))
+        np.testing.assert_array_equal(carried, carried[::-1])
+
+    def test_the_sea_trough_runs_behind_the_sun(self):
+        from world.climate import ITCZ_SEA_LAG_YEARS
+        lat = self.grid.lat2d_deg
+        temp = 28.0 - 0.4 * np.abs(lat)
+        spring = 0.25  # the northern spring equinox: the sun on the equator
+        pressure = self.climate.pressure_field(
+            temp, self.climate.declination(spring),
+            _sea_decl=self.climate.declination(spring - ITCZ_SEA_LAG_YEARS))
+        column = pressure.mean(axis=1)
+        tropics = np.abs(lat[:, 0]) < 20.0
+        trough = float(lat[:, 0][tropics][np.argmin(column[tropics])])
+        self.assertLess(trough, -1.0, "the sea's ITCZ is still south in March")
 
 
 class WeightedExchangeTests(unittest.TestCase):

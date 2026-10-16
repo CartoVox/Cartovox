@@ -84,16 +84,17 @@ class UnsharedClimate(Climate):
     def base_temperature(self, decl, phase=0., **_kwargs):
         return super().base_temperature(decl, phase)
 
-    def pressure_field(self, temp, decl, **_kwargs):
-        return super().pressure_field(temp, decl)
+    def pressure_field(self, temp, decl, *, _sea_decl=None, **_kwargs):
+        # The sea's lagged sun is the sample's own input, not a shared plane.
+        return super().pressure_field(temp, decl, _sea_decl=_sea_decl)
 
     def winds(self, pressure, **_kwargs):
         return super().winds(pressure)
 
     def precipitation(self, u, v, temp, sst, *, sst_anomaly=None, _wander=None,
-                      **_kwargs):
+                      sunlight=None, **_kwargs):
         return super().precipitation(u, v, temp, sst, sst_anomaly=sst_anomaly,
-                                     _wander=_wander)
+                                     _wander=_wander, sunlight=sunlight)
 
 
 @pytest.mark.parametrize('terrain,samples,rotation,day', [
