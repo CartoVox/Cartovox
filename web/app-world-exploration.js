@@ -35,8 +35,9 @@
           mapGeometry: window.AtlasMapGeometry,
           syncMapMeasurementOverlay: actions.syncMapMeasurementOverlay,
           syncEditorOverlay: () => {
-            window.mapEditor?.syncPreviewOverlay();
+            const synced = window.mapEditor?.syncPreviewOverlay();
             services.nationsPanel?.sync?.();
+            return synced;
           },
           // In Sculpt the landmarks stay on the map as the Sculptor's targets.
           sculptLandmarks: () => Boolean(window.mapEditor?.landmarksVisible?.()),
