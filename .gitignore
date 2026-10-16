@@ -46,6 +46,8 @@ outputs/
 !/tests/fixtures/prose/*.md
 !/docs/map-appearance.md
 !/docs/settlement-engine.md
+# Players joining a table over the local network: design and security review.
+!/docs/online-tabletop.md
 !/docs/geological-survey.md
 !/docs/named-rock-geology.md
 !/docs/tester-atlas-expansion.md

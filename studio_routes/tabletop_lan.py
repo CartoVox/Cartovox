@@ -1,0 +1,471 @@
+"""The players' listener on the local network, open only while invited.
+
+The studio server stays on loopback and keeps every authoring route behind
+its session token and window key. Inviting players starts a second, separate
+listener on this machine's local-network address and an ephemeral port, which
+knows nine paths under ``/t/<invitation token>/`` and nothing else: the
+player page and its files, join, the table, its picture, a live stream and
+one action route. Revoking the invitation, closing the table or quitting the
+app closes the listener. world/tabletop_invite.py holds the table logic;
+docs/online-tabletop.md the design and the security review.
+"""
+import base64
+from http.cookies import CookieError, SimpleCookie
+import hashlib
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import ipaddress
+import json
+import os
+import re
+import socket
+import socketserver
+import threading
+import time
+import urllib.parse
+
+from world import tabletop, tabletop_invite as invite
+from world.web_assets import WebAssets
+
+HOST_ENV, PORT_ENV = 'CARTOVOX_TABLE_HOST', 'CARTOVOX_TABLE_PORT'
+COOKIE = 'cvx_table'
+ROUTE = re.compile(r'/t/([A-Za-z0-9_-]{32})/(.*)')
+ASSETS = {'table-player.js': 'application/javascript; charset=utf-8',
+          'table-player.css': 'text/css; charset=utf-8',
+          'styles.css': 'text/css; charset=utf-8',
+          'tabletop.css': 'text/css; charset=utf-8'}
+FONT = re.compile(r'vendor/fonts/[A-Za-z0-9-]{1,60}\.(woff2|ttf)')
+LANGUAGES = ('en', 'de', 'fr', 'es', 'pt', 'pl')
+PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; "
+               "img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; "
+               "frame-ancestors 'none'")
+MAX_BODY = 4096
+MAX_CONNECTIONS = 48
+STREAM_BEAT = 15
+
+_lock = threading.Lock()
+_current = None  # (Invitation, server) while players are invited
+_assets = None
+
+
+def lan_address() -> str | None:
+    """This machine's address on the local network, or None.
+
+    Asking the operating system which interface would carry a datagram to a
+    documentation address (192.0.2.1, TEST-NET-1) sends nothing: a UDP
+    connect only chooses a route. A public internet address is refused, so
+    an invitation can only ever open on a private or link-local network.
+    """
+    override = os.environ.get(HOST_ENV, '').strip()
+    try:
+        if override:
+            address = ipaddress.ip_address(override)
+        else:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+                probe.connect(('192.0.2.1', 9))
+                address = ipaddress.ip_address(probe.getsockname()[0])
+    except (OSError, ValueError):
+        return None
+    # Loopback serves only this computer; it is allowed when asked for, which
+    # is how the tests and a same-machine trial run.
+    if address.is_unspecified or address.is_multicast or address.is_global \
+            or (address.is_loopback and not override):
+        return None
+    return str(address)
+
+
+def _port():
+    try:
+        value = int(os.environ.get(PORT_ENV, '') or 0)
+    except ValueError:
+        return 0
+    return value if 1024 <= value <= 65535 else 0
+
+
+def current(scene: str | None = None) -> 'invite.Invitation | None':
+    with _lock:
+        entry = _current
+    if entry is None or entry[0].closed or (scene and entry[0].scene != scene):
+        return None
+    if entry[0].expired():
+        close()
+        return None
+    return entry[0]
+
+
+def close() -> None:
+    global _current
+    with _lock:
+        entry, _current = _current, None
+    if entry is None:
+        return
+    invitation, server = entry
+    invitation.close()
+    # shutdown() waits for serve_forever, so ask from a thread of our own.
+    def stop() -> None:
+        server.shutdown()
+        server.server_close()
+    threading.Thread(target=stop, name='cartovox-table-close', daemon=True).start()
+
+
+def _watch(invitation):
+    # Ends the invitation when the game master's desk stops asking after it:
+    # a closed window, a different table or a lost connection.
+    while not invitation.closed:
+        time.sleep(5)
+        if invitation.expired():
+            with _lock:
+                mine = _current is not None and _current[0] is invitation
+            if mine:
+                close()
+            else:
+                invitation.close()
+
+
+def _open(scene, document, floor):
+    global _current
+    tabletop.read(scene, document, player=True, floor=floor)  # The table exists.
+    host = lan_address()
+    if host is None:
+        raise ValueError('CartoVox could not find a local network on this computer. Connect to Wi-Fi or a wired network, then invite players again.')
+    close()
+    invitation = invite.Invitation(scene, document, floor)
+    family = socket.AF_INET6 if ':' in host else socket.AF_INET
+    server = TableServer((host, _port()), TableHandler, family)
+    server.invitation = invitation
+    port = server.server_address[1]
+    authority = f'[{host}]:{port}' if family == socket.AF_INET6 else f'{host}:{port}'
+    server.authority = authority
+    invitation.url = f'http://{authority}/t/{invitation.token}/'
+    with _lock:
+        _current = (invitation, server)
+    threading.Thread(target=server.serve_forever, name='cartovox-table', daemon=True).start()
+    threading.Thread(target=_watch, args=(invitation,), name='cartovox-table-watch', daemon=True).start()
+    return invitation
+
+
+def status(scene: str) -> dict:
+    invitation = current(scene)
+    if invitation is None:
+        return dict(open=False)
+    invitation.touch_desk()
+    return dict(open=True, url=invitation.url, qr=invitation_qr(invitation), document=invitation.document,
+                floor=invitation.floor, moves=invitation.moves, players=invitation.roster(),
+                pings=invitation.recent_pings())
+
+
+def invitation_qr(invitation: 'invite.Invitation') -> list | None:
+    if not hasattr(invitation, 'qr'):
+        invitation.qr = invite.qr_rows(invitation.url)
+    return invitation.qr
+
+
+def command(scene: str, body: dict) -> dict:
+    action = body.get('action')
+    document = body.get('document', 'composition')
+    floor = body.get('floor')
+    if floor is not None and (type(floor) is not int or not -5 <= floor <= 10):
+        raise ValueError('Choose a floor from -5 to 10')
+    if action == 'open':
+        _open(scene, document, floor)
+        return status(scene)
+    if action == 'close':
+        if current(scene) is not None:
+            close()
+        return dict(open=False)
+    invitation = current(scene)
+    if invitation is None:
+        raise ValueError('Invite players first')
+    invitation.touch_desk()
+    if action == 'follow':
+        tabletop.read(scene, document, player=True, floor=floor)
+        invitation.follow(document, floor)
+    elif action == 'assign':
+        invitation.assign(body.get('player'), body.get('token'))
+    elif action == 'moves':
+        invitation.set_moves(body.get('moves'))
+    else:
+        raise ValueError('Unknown invitation action')
+    return status(scene)
+
+
+class TableServer(socketserver.ThreadingMixIn, HTTPServer):
+    daemon_threads = True
+    allow_reuse_address = False
+
+    def __init__(self, address, handler, family):
+        self.address_family = family
+        self._slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        super().__init__(address, handler)
+
+    def server_bind(self) -> None:
+        # HTTPServer.server_bind looks the address up in DNS; a local
+        # network address can take seconds to answer, and nothing needs it.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+    def process_request(self, request: socket.socket, client_address: tuple) -> None:
+        # A bounded number of players' connections; the rest are dropped
+        # rather than queued behind streams that never end.
+        if not self._slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        super().process_request(request, client_address)
+
+    def process_request_thread(self, request: socket.socket, client_address: tuple) -> None:
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
+
+
+def _web():
+    global _assets
+    if _assets is None:
+        _assets = WebAssets.default()
+    return _assets
+
+
+class TableHandler(BaseHTTPRequestHandler):
+    server_version = 'CartoVox-table'
+    sys_version = ''
+    timeout = 30
+
+    def log_message(self, format: str, *args: object) -> None:
+        pass
+
+    # -- plumbing ---------------------------------------------------------
+    def _send(self, status, body=b'', content_type='application/json; charset=utf-8', headers=None):
+        try:
+            self.send_response(status)
+            self.send_header('Content-Type', content_type)
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            # The link carries the invitation; never hand it to another site.
+            self.send_header('Referrer-Policy', 'no-referrer')
+            self.send_header('X-Frame-Options', 'DENY')
+            self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
+            for key, value in (headers or {}).items():
+                self.send_header(key, value)
+            self.end_headers()
+            if self.command != 'HEAD':
+                self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
+
+    def _json(self, value, status=200, headers=None):
+        self._send(status, json.dumps(value, allow_nan=False).encode('utf-8'), headers=headers)
+
+    def _refuse(self, message, status):
+        self._json({'error': message}, status)
+
+    def _client(self):
+        return self.client_address[0]
+
+    def _same_origin(self, navigation=False):
+        """Host names this listener; a browser says the page itself asked."""
+        if self.headers.get('Host', '') != self.server.authority:
+            return False
+        site = (self.headers.get('Sec-Fetch-Site') or '').lower()
+        if not navigation and site and site not in ('same-origin', 'none'):
+            return False
+        origin = self.headers.get('Origin')
+        if origin and origin != 'http://' + self.server.authority and not (navigation and origin == 'null'):
+            return False
+        return True
+
+    def _player_cookie(self):
+        try:
+            morsel = SimpleCookie(self.headers.get('Cookie', '') or '').get(COOKIE)
+        except CookieError:
+            return None
+        return morsel.value if morsel is not None else None
+
+    def _route(self):
+        """(invitation, rest) for a live invitation's own path, else None."""
+        invitation = self.server.invitation
+        if not invitation.limiter.allow(('ip', self._client()), 600, 60):
+            self._refuse('Too many requests; wait a moment', 429)
+            return None
+        match = ROUTE.fullmatch(urllib.parse.urlsplit(self.path).path)
+        if not match or not invitation.token_matches(match[1]):
+            # Count misses so guessing costs time as well as luck.
+            if not invitation.limiter.allow(('miss', self._client()), 30, 60):
+                self._refuse('Too many requests; wait a moment', 429)
+            else:
+                self._send(404, b'Not found', 'text/plain; charset=utf-8')
+            return None
+        if invitation.closed:
+            self._refuse('The game master closed this table', 410)
+            return None
+        return invitation, match[2]
+
+    # -- verbs ------------------------------------------------------------
+    def do_OPTIONS(self) -> None:
+        # No cross-origin access, so no preflight is ever granted.
+        self._send(403, b'', 'text/plain; charset=utf-8')
+
+    do_PUT = do_DELETE = do_PATCH = do_OPTIONS
+
+    def do_GET(self) -> None:
+        routed = self._route()
+        if routed is None:
+            return
+        invitation, rest = routed
+        if not self._same_origin(navigation=rest == ''):
+            return self._refuse('This request did not come from the player page', 403)
+        try:
+            if rest == '':
+                return self._page()
+            if rest in ASSETS or FONT.fullmatch(rest):
+                return self._asset(rest)
+            if rest == 'locale.json':
+                return self._locale()
+            player = self._player_cookie()
+            if rest == 'state':
+                return self._json(invitation.view(player))
+            if rest == 'map.png':
+                return self._picture(invitation, player)
+            if rest == 'events':
+                return self._events(invitation, player)
+        except invite.Refused as error:
+            return self._refuse(str(error), error.status)
+        except (ValueError, KeyError, TypeError, OSError) as error:
+            return self._refuse(str(error), 400)
+        self._send(404, b'Not found', 'text/plain; charset=utf-8')
+
+    def do_POST(self) -> None:
+        routed = self._route()
+        if routed is None:
+            return
+        invitation, rest = routed
+        if not self._same_origin() or self.headers.get('Content-Type', '').split(';')[0].strip() != 'application/json':
+            return self._refuse('This request did not come from the player page', 403)
+        try:
+            length = int(self.headers.get('Content-Length', '0'))
+        except ValueError:
+            return self._refuse('Content-Length must be a number', 400)
+        if not 0 < length <= MAX_BODY:
+            return self._refuse('Request is too large', 413)
+        try:
+            body = json.loads(self.rfile.read(length).decode('utf-8'))
+            if not isinstance(body, dict):
+                raise ValueError
+        except ValueError:
+            return self._refuse('Request body is not valid JSON', 400)
+        try:
+            if rest == 'join':
+                if not invitation.limiter.allow(('join', self._client()), 10, 60):
+                    return self._refuse('Too many requests; wait a moment', 429)
+                player = invitation.join(body, self._player_cookie())
+                cookie = f'{COOKIE}={player}; Path=/t/{invitation.token}/; HttpOnly; SameSite=Strict'
+                return self._json({'ok': True}, headers={'Set-Cookie': cookie})
+            if rest == 'act':
+                player = self._player_cookie()
+                invitation.player(player)
+                limit = (6, 5) if body.get('action') == 'ping' else (20, 10)
+                if not invitation.limiter.allow(('act', player, body.get('action') == 'ping'), *limit):
+                    return self._refuse('Too many requests; wait a moment', 429)
+                return self._json(invitation.act(player, body))
+        except invite.Refused as error:
+            return self._refuse(str(error), error.status)
+        except tabletop_errors() as error:
+            return self._refuse(str(error), 409)
+        except (ValueError, KeyError, TypeError, OSError) as error:
+            return self._refuse(str(error), 400)
+        self._send(404, b'Not found', 'text/plain; charset=utf-8')
+
+    # -- responses --------------------------------------------------------
+    def _page(self):
+        asset = _web().read('table-player.html')
+        if asset is None:
+            return self._send(404, b'Not found', 'text/plain; charset=utf-8')
+        # The first-paint theme bootstrap is the page's one inline script;
+        # the policy allows exactly that text, by its hash, and nothing else.
+        source = asset[0].decode('utf-8')
+        start = source.index('>', source.index('<script data-atlas-theme-bootstrap>')) + 1
+        inline = source[start:source.index('</script>', start)]
+        digest = base64.b64encode(hashlib.sha256(inline.encode('utf-8')).digest()).decode()
+        policy = PAGE_POLICY.replace("script-src 'self'", f"script-src 'self' 'sha256-{digest}'")
+        self._send(200, asset[0], 'text/html; charset=utf-8', {'Content-Security-Policy': policy})
+
+    def _asset(self, name):
+        asset = _web().read(name)
+        if asset is None:
+            return self._send(404, b'Not found', 'text/plain; charset=utf-8')
+        kind = ASSETS.get(name) or ('font/woff2' if name.endswith('.woff2') else 'font/ttf')
+        self._send(200, asset[0], kind)
+
+    def _locale(self):
+        wanted = [part.split(';')[0].strip().lower()[:2] for part in self.headers.get('Accept-Language', '').split(',')]
+        language = next((code for code in wanted if code in LANGUAGES), 'en')
+        asset = _web().read(f'locales/{language}.json')
+        if asset is None:
+            return self._json({'locale': 'en', 'messages': {}})
+        self._send(200, asset[0])
+
+    def _picture(self, invitation, player):
+        invitation.player(player)
+        table = invitation.table()
+        steps = invite.fog_steps(table)
+        key = json.dumps([table['render_key'], steps], sort_keys=True)
+        with invitation.render_lock:
+            if invitation.picture[0] != key:
+                if invitation.base[0] != table['render_key']:
+                    from .scenes import tabletop_picture
+                    from .parsers import BinaryResponse
+                    response = tabletop_picture(invitation.scene, invitation.document, table['floor'])
+                    if not isinstance(response, BinaryResponse):
+                        return self._refuse('The map could not be drawn', 503)
+                    invitation.base = (table['render_key'], response.body)
+                invitation.picture = (key, invite.bake(invitation.base[1], steps))
+            body = invitation.picture[1]
+        self._send(200, body, 'image/png')
+
+    def _events(self, invitation, player):
+        """Server-sent events: the player's view whenever the table changes."""
+        invitation.player(player)
+        stream = object()
+        with invitation.lock:
+            invitation.streams[player] = stream  # A newer stream replaces this one.
+        try:
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.send_header('Referrer-Policy', 'no-referrer')
+            self.end_headers()
+            last, beat = None, time.monotonic()
+            while True:
+                with tabletop.CHANGED:
+                    seen = tabletop.changes
+                if invitation.closed or invitation.streams.get(player) is not stream:
+                    self.wfile.write(b'event: closed\ndata: {}\n\n')
+                    return
+                try:
+                    payload = json.dumps(invitation.view(player), allow_nan=False)
+                except invite.Refused:
+                    self.wfile.write(b'event: closed\ndata: {}\n\n')
+                    return
+                except (ValueError, KeyError, TypeError, OSError) as error:
+                    payload = json.dumps({'error': str(error)})
+                if payload != last:
+                    self.wfile.write(b'data: ' + payload.encode('utf-8') + b'\n\n')
+                    last, beat = payload, time.monotonic()
+                elif time.monotonic() - beat >= STREAM_BEAT:
+                    self.wfile.write(b': still here\n\n')
+                    beat = time.monotonic()
+                with tabletop.CHANGED:
+                    tabletop.CHANGED.wait_for(lambda: tabletop.changes != seen, timeout=STREAM_BEAT)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, socket.timeout, OSError):
+            return
+        finally:
+            with invitation.lock:
+                if invitation.streams.get(player) is stream:
+                    del invitation.streams[player]
+
+
+def tabletop_errors() -> tuple:
+    from world.map_documents import DocumentConflict
+    from world.document_lock import DocumentBusy
+    return (DocumentConflict, DocumentBusy)

@@ -197,6 +197,10 @@ STATE_OWNERSHIP = {
         "campaign.js", RETAIN,
         "presentation safety state; clearing it mid-session could reveal "
         "author-only UI"),
+    "cartovox.tablePlayer": (
+        "table-player.js", RETAIN,
+        "the name and colour a player joins online tables with, on their own "
+        "device, which never loads the settings page"),
 }
 
 #: Keys built per world at runtime. Same rules, but the scanner cannot see a
@@ -550,7 +554,7 @@ class FirstPaintBootstrapTests(unittest.TestCase):
             return textwrap.dedent(block[block.index(">") + 1:]).strip()
 
         expected = body(self.index)
-        for name in ("scene-studio.html", "settlement-import.html", "tabletop.html",
+        for name in ("scene-studio.html", "settlement-import.html", "tabletop.html", "table-player.html",
                      "cartovox-settlement-guide.html"):
             source = (WEB / name).read_text(encoding="utf-8")
             self.assertEqual(body(source), expected, name)

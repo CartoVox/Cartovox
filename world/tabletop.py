@@ -11,6 +11,7 @@ import hashlib
 import math
 import re
 import secrets
+import threading
 import time
 from uuid import uuid4
 
@@ -25,6 +26,17 @@ MAX_VISION = 12
 ID = re.compile(r'[A-Za-z0-9_-]{1,80}')
 MAP_KEY = re.compile(r'[A-Za-z0-9_-]{1,80}@-?\d{1,2}')
 ROLL = re.compile(r'(\d{1,2})?d(\d{1,4})([+-]\d{1,4})?', re.I)
+ROLL_FIELDS = {'id', 'at', 'expression', 'values', 'modifier', 'total', 'public'}
+#: Wakes the online players' streams (world/tabletop_invite.py) after a save.
+CHANGED = threading.Condition()
+changes = 0
+
+
+def notify():
+    global changes
+    with CHANGED:
+        changes += 1
+        CHANGED.notify_all()
 
 
 def _text(value, limit, *, empty=True):
@@ -111,10 +123,12 @@ def clean_map(value):
     if not isinstance(value['log'], list) or len(value['log']) > 100:
         raise ValueError('Invalid tabletop dice log')
     for row in value['log']:
-        if not isinstance(row, dict) or set(row) != {'id', 'at', 'expression', 'values', 'modifier', 'total', 'public'} \
+        # `by` names the online player who rolled (world/tabletop_invite.py).
+        if not isinstance(row, dict) or set(row) not in (ROLL_FIELDS, ROLL_FIELDS | {'by'}) \
                 or not isinstance(row['id'], str) or not ID.fullmatch(row['id']) \
                 or type(row['public']) is not bool:
             raise ValueError('Invalid tabletop roll')
+        if 'by' in row: _text(row['by'], 40, empty=False)
         count, sides, modifier = dice_spec(row['expression'])
         if not isinstance(row['values'], list) or len(row['values']) != count \
                 or any(type(n) is not int or not 1 <= n <= sides for n in row['values']) \
@@ -159,6 +173,7 @@ def _write(folder, value):
     if len(json.dumps(value, ensure_ascii=False, indent=2).encode('utf-8')) > MAX_BYTES:
         raise ValueError('Tabletop save exceeds 4 MiB; export a backup before simplifying fog history')
     atomic_write_json(str(folder / FILENAME), value)
+    notify()
 
 
 def _map(folder, value, document, floor=None):
@@ -359,7 +374,9 @@ def save(identifier, command):
                 link = available['scene']['link']
                 state['campaign_world'] = dict(id=link['world_id'], created_at=link['world_created_at'])
     elif action == 'roll':
-        state['log'] = (state['log'] + [_roll(command.get('expression'), command.get('public', False))])[-100:]
+        row = _roll(command.get('expression'), command.get('public', False))
+        if command.get('by') is not None: row['by'] = _text(command['by'], 40, empty=False)
+        state['log'] = (state['log'] + [row])[-100:]
     elif action == 'initiative':
         for row in state['tokens']:
             if row['kind'] != 'marker': row['initiative'] = _roll('d20', False)['total']

@@ -1,0 +1,26 @@
+/* A player's own device at the table (table-player.html). */
+@layer workspaces {
+.table-player { display: flex; flex-direction: column; }
+.table-player-card { max-width: 440px; margin: auto; padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); }
+.table-player-card h1 { font-family: 'Newsreader', Georgia, serif; font-size: var(--text-2xl); margin: 0; }
+.table-player-card form { display: flex; flex-direction: column; gap: var(--space-3); }
+.table-player .table-player-color { flex-direction: row; align-items: center; gap: var(--space-3); }
+.table-player-play { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
+.table-player-play #tabletop-board { min-height: 0; }
+.table-player-bar { overflow: auto; padding: var(--space-3) var(--space-4); background: var(--bg); border-left: 1px solid var(--line); }
+.table-player-turn { margin: 0 0 var(--space-3); font-size: var(--text-lg); color: var(--accent-hi); }
+.table-player-tools { flex-wrap: wrap; margin-bottom: var(--space-3); }
+.table-player-dice { display: flex; align-items: flex-end; gap: var(--space-2); margin-top: var(--space-3); }
+.table-player-dice label { flex: 1; }
+.table-player .tabletop-quick-dice { flex-wrap: wrap; }
+.table-player .tabletop-token.can-move { pointer-events: auto; cursor: grab; }
+.table-player .tabletop-token.is-mine { outline: 3px solid var(--tabletop-selection); outline-offset: 3px; }
+.table-player-status { margin: 0; padding: var(--space-2) var(--space-4); background: var(--bg); border-top: 1px solid var(--line); font-size: var(--text-base); color: var(--ink-2); }
+.table-player-status:empty { display: none; }
+}
+@media (max-width: 760px) {
+@layer workspaces {
+  .table-player-play { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .table-player-bar { border-left: 0; border-top: 1px solid var(--line); max-height: 40dvh; }
+}
+}

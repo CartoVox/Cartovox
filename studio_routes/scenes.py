@@ -21,7 +21,22 @@ POST = {'map-documents': world_actions.post_map_document,
         'render-studio/render': jobs.post_render_studio_render}
 SCENE_ROUTES = [('GET', '/api/scenes'), ('POST', '/api/scenes'), ('POST', '/api/scenes/import'), ('POST', '/api/scenes/import-tree'), ('POST', '/api/scenes/import-atlas'), ('GET', '/api/scenes/targets')]
 SCENE_ROUTES += [(method, '/api/scenes/{scene_id}/' + suffix) for method, suffixes in
-    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'atlas-source', 'fog', 'views', 'tabletop', 'tabletop/player', 'tabletop/context']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'fog', 'views', 'tabletop', 'tabletop/render'])] for suffix in suffixes]
+    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'atlas-source', 'fog', 'views', 'tabletop', 'tabletop/player', 'tabletop/context', 'tabletop/invite']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'fog', 'views', 'tabletop', 'tabletop/render', 'tabletop/invite'])] for suffix in suffixes]
+
+
+def tabletop_picture(identifier: str, document: str, floor: int | None,
+                     context: Mapping[str, Any] | None = None) -> RouteResponse:
+    """The table's map as drawn for its doors and floor, before any fog."""
+    from copy import deepcopy
+    from world import tabletop
+    from world.map_documents import read_document
+    folder = scenes.resolve(identifier)
+    saved = read_document(folder, document)
+    view = tabletop.read(identifier, saved['id'], floor=floor)
+    settings = deepcopy(saved['settings'])
+    settings['appearance'] = tabletop.effective_appearance(settings['appearance'], view['state'])
+    settings['appearance']['scene']['level'] = view['floor']
+    return world_actions.post_render_studio_preview(identifier, str(folder), settings, context or {})
 
 
 def dispatch_scene_route(
@@ -61,16 +76,12 @@ def dispatch_scene_route(
             if suffix == 'tabletop' and method == 'POST':
                 return JsonResponse(tabletop.save(identifier, body))
             if suffix == 'tabletop/render' and method == 'POST':
-                from copy import deepcopy
-                from world.map_documents import read_document
-                folder = scenes.resolve(identifier)
-                saved = read_document(folder, body.get('document', 'composition'))
-                view = tabletop.read(identifier, saved['id'], floor=body.get('floor'))
-                state = view['state']
-                settings = deepcopy(saved['settings'])
-                settings['appearance'] = tabletop.effective_appearance(settings['appearance'], state)
-                settings['appearance']['scene']['level'] = view['floor']
-                return world_actions.post_render_studio_preview(identifier, str(folder), settings, context)
+                return tabletop_picture(identifier, body.get('document', 'composition'), body.get('floor'), context)
+            if suffix == 'tabletop/invite':
+                # Players on the local network (studio_routes/tabletop_lan.py).
+                from . import tabletop_lan
+                if method == 'GET': return JsonResponse(tabletop_lan.status(identifier))
+                if method == 'POST': return JsonResponse(tabletop_lan.command(identifier, body))
         if suffix == 'atlas-source' and method == 'GET':
             from world.atlas_vtt_import import read
             return JsonResponse({'source': read(scenes.resolve(identifier))})

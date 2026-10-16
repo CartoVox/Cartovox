@@ -2085,6 +2085,7 @@
     "cartovox.renderRecipes.v1",
     "cartovox.settingsDraft.v1",
     "cartovox.stagedEdits.v1",
+    "cartovox.tablePlayer",
     "cartovox.tabletop.display.*",
     "cartovox.tectonicIntent",
     "cartovox.tectonicIntentDraft",

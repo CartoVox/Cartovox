@@ -20,6 +20,8 @@
   let data = null, context = null, sceneRows = [], selected = null, draft = null, tokenDirty = false, notesDirty = false;
   let busy = false, loading = false, epoch = 0, renderKey = '', imageUrl = null, tool = 'select', drag = null, previousParty = [];
   let zoom = 1, offset = {x: 0, y: 0}, fitScale = 1, previousWorld = null, previousCampaign = '';
+  let invite = null, inviteBusy = false, inviteOpener = null, invitePolling = false;
+  const seenPings = new Set();
   const status = (key, values = {}) => {
     statusMessage = {key, values};
     const translated = {...values};
@@ -64,6 +66,7 @@
     const disabled = busy || loading || !data;
     document.querySelectorAll('#tabletop-inspector button,#tabletop-inspector input,#tabletop-inspector select,#tabletop-inspector textarea,#tabletop-tools [data-tool]').forEach(el => {el.disabled = disabled;});
     node('tabletop-players').disabled = disabled;
+    node('tabletop-invite-open').disabled = disabled && !invite?.open;
     node('tabletop-snap').disabled = disabled;
     node('tabletop-floor').disabled = busy || loading || !scene;
     node('tabletop-scene').disabled = busy || loading;
@@ -141,7 +144,7 @@
       node('tabletop-door-markers').append(el);
     }
   }
-  function rollText(row) {return `${row.expression}: ${row.values.join(' + ')}${row.modifier ? (row.modifier > 0 ? ' + ' : ' − ') + Math.abs(row.modifier) : ''} = ${row.total}`;}
+  function rollText(row) {return `${row.by ? row.by + ' · ' : ''}${row.expression}: ${row.values.join(' + ')}${row.modifier ? (row.modifier > 0 ? ' + ' : ' − ') + Math.abs(row.modifier) : ''} = ${row.total}`;}
   function drawLists() {
     if (player || !data) return;
     node('tabletop-token-list').replaceChildren();
@@ -206,6 +209,7 @@
     if (draft?.source) node('tabletop-token-source').textContent = t('Source: {source}', {source: draft.source});
     if (drag) guide();
     if (!player) controls();
+    if (!player) drawInvite();
     updateTitle(); status(statusMessage.key, statusMessage.values);
   });
   async function render(version, reset = false) {
@@ -315,6 +319,7 @@
       previousParty = data?.state.tokens?.filter(row => row.kind === 'party').map(row => ({...row})) || [];
       previousWorld = worldIdentity(); previousCampaign = data?.state.campaign || '';
     }
+    if (invite?.open && id !== scene) closeInvite(scene);
     const version = ++epoch; scene = id; map = document; floor = chosenFloor; data = null; context = null;
     loading = true; selected = null; draft = null; tokenDirty = notesDirty = false; renderKey = ''; drag = null;
     node('tabletop-token-form').hidden = true; sheet.hidden = true; node('tabletop-empty').hidden = true;
@@ -326,7 +331,7 @@
       choices(node('tabletop-document'), results[2].documents, map);
       if (!sceneRows.some(row => row.id === scene)) {sceneRows.push(context.scene); choices(node('tabletop-scene'), sceneRows, scene, 'Choose a saved scene');}
       node('tabletop-scene').value = scene; node('tabletop-floor').value = floor;
-      sync(); relatedContext(); await render(version, true); announceDisplay();
+      sync(); relatedContext(); await render(version, true); announceDisplay(); followInvite();
       status('Table ready. Changes save as you finish each action.');
       const url = new URL(location.href); url.searchParams.set('scene', scene); url.searchParams.set('document', map); url.searchParams.set('floor', floor); url.searchParams.set('channel', channel); history.replaceState(null, '', url);
     } catch (error) {status('{error}. Use Reload saved table to retry.', {error: error.message});}
@@ -445,7 +450,7 @@
   }, true);
   if (player) {
     document.body.classList.add('tabletop-player');
-    ['tabletop-gm-head', 'tabletop-tools', 'tabletop-inspector', 'tabletop-controls-toggle'].forEach(id => {node(id).hidden = true;});
+    ['tabletop-gm-head', 'tabletop-tools', 'tabletop-inspector', 'tabletop-controls-toggle', 'tabletop-invite'].forEach(id => {node(id).hidden = true;});
     node('tabletop-empty').hidden = true; node('tabletop-save-state').hidden = true;
     if (!goodScene(scene)) {status('Open the player window from Tabletop.'); return;}
     poll(); return;
@@ -535,6 +540,118 @@
       node('tabletop-backup').click();
       await change({action: 'restore', state: value.state}, 'Table state restored; the previous table was downloaded as a safety copy.');
     } catch (error) {status(error.message);}
+  });
+
+  // Players on the local network: studio_routes/tabletop_lan.py serves them
+  // the same player projection as the player window, from their own devices.
+  const inviteStatus = (key, values = {}) => {node('tabletop-invite-status').textContent = key ? t(key, values) : '';};
+  function showInvite(show) {
+    node('tabletop-invite').hidden = !show;
+    node('tabletop-invite-open').setAttribute('aria-expanded', String(show));
+    if (show) {inviteOpener = document.activeElement; drawInvite(); (invite?.open ? node('tabletop-invite-copy') : node('tabletop-invite-begin')).focus();}
+    else if (inviteOpener?.isConnected) inviteOpener.focus();
+  }
+  function qrCode(rows) {
+    const box = node('tabletop-invite-qr'); box.replaceChildren(); box.hidden = !rows;
+    if (!rows) return;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), size = rows.length + 8;
+    svg.setAttribute('viewBox', `0 0 ${size} ${size}`); svg.setAttribute('shape-rendering', 'crispEdges');
+    const paper = document.createElementNS(svg.namespaceURI, 'rect'); paper.setAttribute('width', size); paper.setAttribute('height', size); paper.setAttribute('class', 'tabletop-qr-paper');
+    const ink = document.createElementNS(svg.namespaceURI, 'path'); ink.setAttribute('class', 'tabletop-qr-ink');
+    ink.setAttribute('d', rows.flatMap((row, y) => [...row].map((bit, x) => bit === '1' ? `M${x + 4} ${y + 4}h1v1h-1z` : '')).join(''));
+    svg.append(paper, ink); box.append(svg);
+  }
+  function drawInvite() {
+    const open = Boolean(invite?.open);
+    node('tabletop-invite-start').hidden = open; node('tabletop-invite-live').hidden = !open;
+    node('tabletop-invite-open').textContent = t(open ? 'Players invited' : 'Invite players');
+    node('tabletop-invite-begin').disabled = inviteBusy || !data;
+    node('tabletop-invite-revoke').disabled = inviteBusy;
+    if (!open) return;
+    if (node('tabletop-invite-url').value !== invite.url) {node('tabletop-invite-url').value = invite.url; qrCode(invite.qr);}
+    node('tabletop-invite-moves').value = invite.moves;
+    const list = node('tabletop-invite-players'), focused = document.activeElement?.dataset.invitePlayer;
+    list.replaceChildren();
+    for (const row of invite.players) {
+      const item = document.createElement('div'); item.className = 'tabletop-invite-player';
+      const swatch = document.createElement('span'); swatch.className = 'tabletop-invite-swatch'; swatch.style.setProperty('--player-color', row.color);
+      const name = document.createElement('span'); name.textContent = row.connected ? row.name : t('{name} · away', {name: row.name});
+      const select = document.createElement('select'); select.dataset.invitePlayer = row.id;
+      select.setAttribute('aria-label', t('Token for {name}', {name: row.name}));
+      select.add(new Option(t('No token'), ''));
+      for (const token of data?.state.tokens.filter(token => token.visible) || []) select.add(new Option(token.name, token.id));
+      select.value = row.token || '';
+      select.addEventListener('change', () => inviteCommand({action: 'assign', player: row.id, token: select.value || null}, 'Token given to {name}.', {name: row.name}));
+      item.append(swatch, name, select); list.append(item);
+      if (focused === row.id) select.focus();
+    }
+    if (!invite.players.length) list.textContent = t('No one has joined yet.');
+  }
+  function drawPings(pings) {
+    const layer = node('tabletop-pings');
+    for (const row of pings || []) {
+      if (seenPings.has(row.id)) continue;
+      seenPings.add(row.id);
+      const ping = document.createElement('span'); ping.className = 'tabletop-ping';
+      ping.style.left = row.x + '%'; ping.style.top = row.y + '%'; ping.style.setProperty('--player-color', row.color);
+      const label = document.createElement('span'); label.textContent = row.name; ping.append(label);
+      layer.append(ping); setTimeout(() => ping.remove(), 2600);
+    }
+  }
+  async function inviteRequest(body, path = inviteBase()) {
+    const value = await json(path, body);
+    invite = value; drawInvite(); controls();
+    if (invite.open && !invitePolling) pollInvite();
+    return value;
+  }
+  const inviteBase = () => base() + '/invite';
+  async function inviteCommand(body, message, values = {}) {
+    if (inviteBusy) return;
+    inviteBusy = true; drawInvite(); inviteStatus(body.action === 'open' ? 'Opening the invitation…' : 'Saving…');
+    try {await inviteRequest(body); inviteStatus(message, values);}
+    catch (error) {inviteStatus(error.message);}
+    finally {inviteBusy = false; drawInvite();}
+  }
+  function closeInvite(previous) {
+    // The invitation belongs to one table: a different scene closes it.
+    const path = `/api/scenes/${previous}/tabletop/invite`;
+    invite = null; drawInvite();
+    json(path, {action: 'close'}).catch(() => { /* it also lapses on its own */ });
+  }
+  function followInvite() {
+    if (!data) return;
+    if (!invite?.open) {json(inviteBase()).then(value => {invite = value; drawInvite(); controls(); if (invite.open && !invitePolling) pollInvite();}).catch(() => {}); return;}
+    if (invite.document !== map || invite.floor !== data.floor) inviteCommand({action: 'follow', document: map, floor: data.floor}, 'Players follow this map and floor.');
+  }
+  async function pollInvite() {
+    // Also the desk's heartbeat: without it the invitation lapses.
+    invitePolling = true;
+    try {
+      while (invite?.open && goodScene(scene)) {
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        if (!invite?.open) break;
+        try {
+          const value = await json(inviteBase());
+          if (!value.open && invite?.open) inviteStatus('The invitation ended.');
+          invite = value; drawInvite(); drawPings(value.pings); controls();
+        } catch (_) { /* the next beat retries */ }
+      }
+    } finally {invitePolling = false;}
+  }
+  node('tabletop-invite-open').addEventListener('click', () => showInvite(node('tabletop-invite').hidden));
+  node('tabletop-invite-close').addEventListener('click', () => showInvite(false));
+  node('tabletop-invite').addEventListener('keydown', event => {if (event.key === 'Escape') {event.stopPropagation(); showInvite(false);}});
+  node('tabletop-invite-begin').addEventListener('click', () => inviteCommand({action: 'open', document: map, floor: data.floor}, 'Players can join with the link or the code.'));
+  node('tabletop-invite-revoke').addEventListener('click', () => inviteCommand({action: 'close'}, 'Invitation revoked. Everyone who joined is disconnected.'));
+  node('tabletop-invite-moves').addEventListener('change', () => inviteCommand({action: 'moves', moves: node('tabletop-invite-moves').value}, 'Player moves saved.'));
+  node('tabletop-invite-copy').addEventListener('click', async () => {
+    try {await navigator.clipboard.writeText(invite.url); inviteStatus('Link copied.');}
+    catch (_) {node('tabletop-invite-url').select(); inviteStatus('Select the link and copy it.');}
+  });
+  addEventListener('pagehide', () => {
+    // Closing or leaving the desk closes the table to players as well.
+    if (!invite?.open || !goodScene(scene)) return;
+    fetch(inviteBase(), {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json', 'X-Atlas-Session': sessionToken}, body: JSON.stringify({action: 'close'})}).catch(() => {});
   });
   addEventListener('beforeunload', event => {if (busy || loading || tokenDirty || notesDirty) {event.preventDefault(); event.returnValue = '';}});
   (async () => {
