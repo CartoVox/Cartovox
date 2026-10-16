@@ -48,6 +48,61 @@ def exchange_mix(grid, field, strength, offsets=(1,)):
     return out
 
 
+def weighted_exchange(grid, strength, offsets, weight):
+    """``exchange_mix`` with each link's conductance scaled by its cells' weight.
+
+    A link carries the mean of the weights of the two cells it joins, so the
+    exchange stays symmetric and conserves the field; ``weight`` 1 everywhere
+    is ``exchange_mix``. A weight is held to what keeps every cell's outgoing
+    share within what it holds, so the update stays a convex combination.
+    The planes are built once: the returned function mixes any field on this
+    grid with them.
+    """
+    if not 0 <= strength <= 1:
+        raise ValueError('moisture mixing strength must lie in [0, 1]')
+    s = 1 - (1-strength)**(1/len(offsets))
+    area = np.ascontiguousarray(grid.cell_area_km2, dtype=float)
+    weight = np.clip(np.broadcast_to(np.asarray(weight, dtype=float), area.shape),
+                     0.0, 1.0/max(s, 1e-12))
+    terms = []
+    for offset in offsets:
+        o = max(1, int(offset))
+        outgoing = np.zeros_like(area)
+        cx = (s*.25*np.minimum(area, np.roll(area, -o, axis=1))
+              * .5*(weight + np.roll(weight, -o, axis=1)))
+        outgoing += cx + np.roll(cx, o, axis=1)
+        cy = None
+        if o < grid.h:
+            cy = np.ascontiguousarray(s*.25*np.minimum(area[:-o], area[o:])
+                                      * .5*(weight[:-o] + weight[o:]))
+            outgoing[:-o] += cy
+            outgoing[o:] += cy
+        retain = 1-outgoing/area
+        if retain.min() < 0:
+            raise ValueError('weighted moisture mixing would move more than a cell holds')
+        terms.append((o, np.ascontiguousarray(cx), cy,
+                      np.ascontiguousarray(retain)))
+
+    def mix(field):
+        out = np.asarray(field, dtype=float).copy()
+        for o, cx, cy, retain in terms:
+            if out.ndim == 2 and transport_kernel.usable(out.size):
+                mixed = transport_kernel.exchange_offset(out, cx, cy, retain,
+                                                         area, o)
+                if mixed is not None:
+                    out = mixed
+                    continue
+            incoming = 0 + (cx*np.roll(out, -o, axis=1)
+                            + np.roll(cx*out, o, axis=1))
+            if cy is not None:
+                incoming[:-o] += cy*out[o:]
+                incoming[o:] += cy*out[:-o]
+            out = out*retain + incoming/area
+        return out
+
+    return mix
+
+
 def _exchange_terms(grid, s, o):
     """The grid-only planes of one ``exchange_mix`` offset, built once.
 

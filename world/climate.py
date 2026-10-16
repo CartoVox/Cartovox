@@ -29,7 +29,8 @@ import time
 
 import numpy as np
 
-from .moisture_transport import projected_sampler, exchange_mix, eddy_offsets
+from .moisture_transport import (projected_sampler, exchange_mix, eddy_offsets,
+                                 weighted_exchange)
 from .progress import active_check, cancel_scope, checkpoint
 from .config import rotation_sign
 from .orbit import (annual_mean_stellar_flux, daily_mean_insolation,
@@ -58,6 +59,16 @@ SUBPOLAR_TROUGH_HPA = 19.0
 POLAR_HIGH_HPA = 3.0
 SUBPOLAR_TROUGH_EQUATORWARD_DEG = 15.0
 SUBPOLAR_TROUGH_POLEWARD_DEG = 22.0
+#: How far the subtropical ridge follows the sun at the solstice, degrees.
+#: The subtropical highs move only some 4° either side of their mean, near
+#: 30° in winter and 35-38° in summer (Peixoto & Oort 1992, ch. 7; the
+#: Hadley cell's edge likewise, Hu & Fu 2007, Atmos. Chem. Phys.
+#: 7:5229-5236), while the ITCZ swings twice as far and, over hot land,
+#: further still. A ridge that rode the ITCZ and its land boost stood at
+#: 19-21° in winter (zonal mean), so the winter westerlies' storms rained on
+#: the subtropics, the driest belt sat at 17.5° and a tenth of subtropical
+#: land was desert (packet docs/scientific-evidence/earth-rain-2-2026-10-16).
+SUBTROPICAL_RIDGE_SHIFT_DEG = 4.0
 #: The subpolar trough deepens with the season's temperature drop from the
 #: subtropical ridge to the trough, as the westerlies follow the meridional
 #: temperature gradient (thermal wind): strongest in winter, as on Earth.
@@ -124,6 +135,45 @@ STORM_TRACK_LIFT = 0.16
 STORM_TRACK_WESTERLY_MS = 12.0
 STORM_TRACK_SMOOTHING_KM = 900.0
 STORM_TRACK_SATURATION = 0.5
+
+#: Transient eddies (packet docs/scientific-evidence/earth-rain-2-2026-10-16).
+#: Travelling storms grow on the horizontal temperature gradient: the Eady
+#: growth rate is 0.31 f |du/dz| / N, and with the thermal wind
+#: |du/dz| = g |grad T| / (f T) the rotation cancels, leaving the gradient
+#: (Hoskins & Valdes 1990, J. Atmos. Sci. 47:1854-1864). Their activity is
+#: full where the zonal-mean sea-level temperature falls 7 °C per 1,000 km
+#: poleward, as it does at 50-70°; about half that in the subtropics and
+#: next to none at the equator.
+EDDY_GRADIENT_C_PER_1000KM = 7.0
+#: Storms carry most of the mid-latitude poleward moisture flux (Peixoto &
+#: Oort 1992, ch. 12), with an eddy diffusivity of about 1-2e6 m2/s. The
+#: background moisture mixing (``eddy_mixing`` over ``eddy_length_km``) is
+#: about 3e5 m2/s, so in full storm activity it runs four times as hard.
+EDDY_MIXING_STORM_GAIN = 3.0
+
+#: Near-surface humidity over the sea. The sea evaporates into the air just
+#: above it, not into the whole column the rain drains: E = rho C_E U
+#: (q_s - q_a) (Fairall et al. 2003, J. Climate 16:571-591; C_E about
+#: 1.2e-3). The surface air is a mixed layer of about a kilometre, fed by
+#: the sea and mixed with the column above it by entrainment, which in a
+#: steady layer matches the subsidence at its top (Lilly 1968, QJRMS
+#: 94:292-309; Betts 1973, QJRMS 99:178-196). Where the low-level air
+#: converges, as in the ITCZ, nothing descends into the layer, it stays near
+#: saturation and the sea evaporates less; where it diverges under the
+#: trade-wind inversion, dry air is mixed down and the sea evaporates hardest,
+#: as observed (Yu 2007, J. Climate 20:5376-5390). Storms gust the wind well
+#: past its seasonal mean (Monahan 2006, J. Climate 19:497-520) and stir the
+#: layer. The layer's humidity is (C_E U q_s + w q_column) / (C_E U + w), so
+#: the sea's uptake runs at C_E U w / (C_E U + w) against the column's
+#: deficit, scaled to the trade winds' (7.3 m/s, 3e-6 s-1 divergence).
+SEA_EXCHANGE_COEFFICIENT = 1.2e-3
+SEA_GUST_MS = 2.0
+STORM_GUST_MS = 6.0
+MIXED_LAYER_DEPTH_M = 1000.0
+ENTRAINMENT_MS = 0.002
+STORM_ENTRAINMENT_MS = 0.001
+TRADE_WIND_MS = 7.3
+TRADE_DIVERGENCE_S = 3.0e-6
 
 #: Upwelling (``Climate.upwelling_sst_cooling``, packet
 #: docs/scientific-evidence/equatorial-upwelling-2026-10-15).
@@ -521,13 +571,17 @@ class Climate:
         # heats faster than sea.
         # Against the tilt the seasons see: a 97-degree world's sun climbs
         # only to 83 degrees, and its ITCZ swings as far as an 83-degree one's.
-        itcz = (np.rad2deg(decl)
-                / max(effective_obliquity(self.orbit.obliquity_deg), 1e-6)
-                * cfg.itcz_shift_deg)
+        sun = (np.rad2deg(decl)
+               / max(effective_obliquity(self.orbit.obliquity_deg), 1e-6))
+        itcz = sun * cfg.itcz_shift_deg
         land_pull = (_land_pull if _land_pull is not None else
                      g.smooth(self.land.astype(float), passes=10, weight=0.6))
         itcz_line = itcz * (1.0 + cfg.itcz_land_boost * land_pull)
         y = lat - itcz_line
+        # The subtropical ridge follows the sun far less than the ITCZ does,
+        # and not further over land: the summer monsoon's trough is not the
+        # subtropical high's.
+        y_ridge = lat - sun * SUBTROPICAL_RIDGE_SHIFT_DEG
 
         he, fe = cfg.hadley_edge_deg, cfg.ferrel_edge_deg
         # Travelling storms deepen the subpolar trough, and a slowly turning
@@ -539,7 +593,7 @@ class Climate:
                     * self._westerly_season_strength(temp))
         p = (
             -EQUATORIAL_TROUGH_HPA * np.exp(-((y / 11.0) ** 2))
-            + SUBTROPICAL_RIDGE_HPA * np.exp(-(((np.abs(y) - he) / 13.0) ** 2))
+            + SUBTROPICAL_RIDGE_HPA * np.exp(-(((np.abs(y_ridge) - he) / 13.0) ** 2))
             - subpolar * np.exp(-(((np.abs(lat) - fe) / np.where(
                 np.abs(lat) < fe, SUBPOLAR_TROUGH_EQUATORWARD_DEG,
                 SUBPOLAR_TROUGH_POLEWARD_DEG)) ** 2))
@@ -1274,6 +1328,25 @@ class Climate:
         # every other lift.
         westerly = g.smooth_km(surface_u * self.spin, STORM_TRACK_SMOOTHING_KM)
         storm = np.clip(westerly / STORM_TRACK_WESTERLY_MS, 0.0, 1.0)
+        # How active the travelling storms are, from the temperature gradient
+        # they grow on (``_eddy_activity``).
+        eddies = self._eddy_activity(temp, STORM_TRACK_SMOOTHING_KM)
+
+        # The sea's uptake through its near-surface air (constants above):
+        # the surface exchange C_E U and the mixing w with the column above
+        # in series. The low-level divergence is the carrier's over its gain.
+        sea_wind = np.sqrt(surface_u ** 2 + (v / MOISTURE_CARRIER_GAIN) ** 2
+                           + SEA_GUST_MS ** 2 + (STORM_GUST_MS * eddies) ** 2)
+        exchange = SEA_EXCHANGE_COEFFICIENT * sea_wind
+        mixing = (ENTRAINMENT_MS + STORM_ENTRAINMENT_MS * eddies
+                  + MIXED_LAYER_DEPTH_M * 1.0e-3
+                  * np.maximum(div, 0.0) / MOISTURE_CARRIER_GAIN)
+        trade_exchange = SEA_EXCHANGE_COEFFICIENT * np.hypot(TRADE_WIND_MS,
+                                                             SEA_GUST_MS)
+        trade_mixing = ENTRAINMENT_MS + MIXED_LAYER_DEPTH_M * TRADE_DIVERGENCE_S
+        sea_uptake = ((exchange * mixing / (exchange + mixing))
+                      / (trade_exchange * trade_mixing
+                         / (trade_exchange + trade_mixing)))
 
         qsat_sea = magnus_qsat(np.clip(sst, -2.0, 34.0))
         qsat_air = magnus_qsat(np.clip(temp, -30.0, 45.0))
@@ -1328,18 +1401,18 @@ class Climate:
         recycle = cfg.land_recycle * np.clip((temp - 2.0) / 22.0, 0.0, 1.0)
         land_recycle = np.where(self.land, recycle, 0.0)
         mixing_offsets = eddy_offsets(g, cfg.eddy_length_km)
-        ocean = self.ocean
+        sea_uptake = np.where(self.ocean, sea_uptake, 0.0)
+        eddy_weight = 1.0 + EDDY_MIXING_STORM_GAIN * eddies
         domain = g
         crop = None if _window is None else _window["crop"]
         if crop is not None:
             # Everything above is the planet's; the steps run on the crop.
             take = crop.take
             base_lift, storm_lift, front_capacity, qsat_sea, qsat_cap, \
-                land_recycle, ocean = (take(np.broadcast_to(x, self.elev.shape))
-                                       for x in (base_lift, storm_lift,
-                                                 front_capacity, qsat_sea,
-                                                 qsat_cap, land_recycle,
-                                                 self.ocean))
+                land_recycle, sea_uptake, eddy_weight = (
+                    take(np.broadcast_to(x, self.elev.shape))
+                    for x in (base_lift, storm_lift, front_capacity, qsat_sea,
+                              qsat_cap, land_recycle, sea_uptake, eddy_weight))
             domain = crop.grid
             total = crop.total
             boundary_tracers = _window["boundary"]
@@ -1352,6 +1425,10 @@ class Climate:
             evaporation_source = np.zeros(crop.shape)
             evapotranspiration_source = np.zeros(crop.shape)
             budget["initial_storage"] = total(q)
+
+        # The storms' moisture mixing, its planes built once for every step.
+        eddy_mix = weighted_exchange(domain, cfg.eddy_mixing, mixing_offsets,
+                                     eddy_weight)
 
         dt = 3.0e4
         prepared_flows = {}  # At most the six seeded wander states per call.
@@ -1408,7 +1485,7 @@ class Climate:
             transport(prepared_flows[state], "advection")
 
             # Evaporation from the sea surface
-            evap = cfg.evaporation_rate * np.maximum(qsat_sea - q, 0.0) * ocean
+            evap = cfg.evaporation_rate * np.maximum(qsat_sea - q, 0.0) * sea_uptake
             q = q + evap
             source_q["ocean"] += evap
             evaporation_source += evap
@@ -1458,8 +1535,7 @@ class Climate:
             source_q["recycled"] += returned
             budget["recycled_evapotranspiration"] += total(returned)
 
-            transport(lambda field: exchange_mix(
-                domain, field, cfg.eddy_mixing, mixing_offsets), "eddy_mix")
+            transport(eddy_mix, "eddy_mix")
             transport(lambda field: exchange_mix(domain, field, 0.10), "grid_smooth")
             steps = it + 1
             if crop is not None:
@@ -1560,6 +1636,18 @@ class Climate:
         }
 
         return precip
+
+    def _eddy_activity(self, temp, smoothing_km):
+        """Travelling storms' activity, 0-1, from the poleward fall of the
+        zonal-mean sea-level temperature they grow on
+        (``EDDY_GRADIENT_C_PER_1000KM``). Storm tracks run round the planet,
+        so the zonal mean is read: a coast or a range is not a storm track."""
+        sea_level = temp + self.elev_km * self.cfg.lapse_rate_c_per_km
+        zonal = np.broadcast_to(sea_level.mean(axis=1, keepdims=True),
+                                sea_level.shape)
+        _, north = self.g.gradient(self.g.smooth_km(zonal, smoothing_km))
+        return np.clip(np.abs(north) * 1000.0
+                       / EDDY_GRADIENT_C_PER_1000KM, 0.0, 1.0)
 
     def _rain_terrain_gradient(self):
         return self.g.gradient(self.g.smooth(
