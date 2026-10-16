@@ -88,7 +88,7 @@ _CATALOG_WORLDS = 8
 
 def _stamp(world_dir):
     stamp = []
-    for name in ('world.json', 'world_lore.json', 'world_summary.json'):
+    for name in ('world.json', 'world_lore.json', 'world_summary.json', 'history_run.json'):
         try:
             info = os.stat(os.path.join(world_dir, name))
             stamp.append((info.st_mtime_ns, info.st_size, info.st_ino))
@@ -120,7 +120,11 @@ def _catalog(world_dir):
         return {'sources': [], 'notice': 'Saved military lore is missing or unreadable. Open or rebuild its lore before placing a force.', 'identity': origin}
     if not origin['world_created_at']:
         return {'sources': [], 'notice': 'Saved world identity is missing. Open this world before placing a saved force.', 'identity': origin}
+    from .force_quality import current_run, derive
     from .regiments import UNITS, describe
+    # Each force's quality is read from its type and the Living History run
+    # on every read, never written into the military lore.
+    history, memo = current_run(world_dir), {}
     realm_rows = lore.get('realms') if isinstance(lore.get('realms'), list) else []
     realms = {str(row.get('id')): str(row.get('name') or '') for row in realm_rows if isinstance(row, Mapping)}
     places = {}
@@ -158,7 +162,8 @@ def _catalog(world_dir):
         rows.append({'id': str(row['id']), 'name': snapshot['name'] or str(row['id']),
                      'kind': row['kind'], 'realm_name': snapshot['realm_name'],
                      'station_name': snapshot['station_name'], 'description': describe(row),
-                     'position': position, 'source': source})
+                     'position': position, 'source': source,
+                     'quality': derive(row, lore, history['run'], history['note'], memo)})
     notice = LIMITS if rows else 'This saved world has no readable regiments or fleets. Add them in the military lore editor first.'
     if skipped:
         notice += f' {skipped} unreadable or duplicate saved military records were omitted.'

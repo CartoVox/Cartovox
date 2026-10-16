@@ -178,7 +178,7 @@
       node('campaign-military-reload').disabled = playerMode() || !state.activeWorldId;
       node('campaign-military-map').setAttribute('aria-pressed', String(tool === 'military'));
       node('campaign-military-summary').textContent = row
-        ? `${row.station_name ? 'Saved station: ' + row.station_name + '. ' : ''}${militaryNumbers(row.source.snapshot)}. ${row.position ? 'Station coordinates are saved.' : 'No station coordinates; choose a position on the map.'}`
+        ? `${row.station_name ? 'Saved station: ' + row.station_name + '. ' : ''}${militaryNumbers(row.source.snapshot)}. ${row.quality ? 'Quality: ' + row.quality.text + '. ' : ''}${row.position ? 'Station coordinates are saved.' : 'No station coordinates; choose a position on the map.'}`
         : state.campaignData?.military_sources_notice || 'No saved military sources are available.';
     }
     function militaryMarkup(token) {
@@ -189,9 +189,12 @@
       // What the force has left after the battles applied in this campaign
       // (world/campaign_battles.py force_states).
       const held = active()?.force_states?.[source.source_id];
+      // Its quality, read from its type and its realm's Living History, never saved.
+      const quality = militarySources().find(item => item.id === source.source_id)?.quality;
       return `<details class="campaign-token-source"><summary>Copied saved force · GM only</summary>
         <p>${escapeHtml(row.name)}${row.realm_name ? ' · ' + escapeHtml(row.realm_name) : ''}${row.station_name ? ' · ' + escapeHtml(row.station_name) : ''}</p>
         <p>${escapeHtml(militaryNumbers(row))}</p>
+        ${quality ? `<p data-military-quality>Quality: ${escapeHtml(quality.text)}${quality.note ? `<small>${escapeHtml(quality.note)}</small>` : ''}</p>` : ''}
         ${held ? `<p>Left after ${held.battles.length} applied battle${held.battles.length === 1 ? '' : 's'} (Battle simulator): ${escapeHtml(militaryNumbers({units: held.left}))}${held.routed ? ' · routed' : ''}</p>` : ''}
         <p>${escapeHtml(token.military_source_status?.detail || 'Saved campaign copy; source availability has not been checked.')}</p>
         <small>Source ${escapeHtml(source.source_id)} · ${escapeHtml(source.world_id)} · ${escapeHtml(source.captured_revision || 'no revision recorded')}</small>

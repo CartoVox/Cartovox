@@ -80,6 +80,12 @@
       line.classList.toggle('is-error', Boolean(isError));
     }
 
+    /* A saved force's quality as read, and why: "Veterans (fought in the Varn war, 1220–1224)". */
+    function qualityWords(row) {
+      if (!row.quality) return '';
+      return `Read as ${row.quality.text}${row.quality.note ? ` · ${row.quality.note}` : ''}`;
+    }
+
     /* A saved force's units now: its saved record less every applied battle. */
     function forceNow(row) {
       const held = active()?.force_states?.[row.id];
@@ -124,17 +130,20 @@
     function forceMarkup(side, item, index) {
       const saved = item.source === 'saved' ? source(item.source_id) : null;
       const name = saved ? saved.name : item.name;
-      let detail = '';
+      let detail = '', quality = '';
       if (item.source === 'saved') {
         if (!saved) detail = 'No longer in the saved military lore.';
         else {
           const now = forceNow(saved);
           detail = unitWords(now.units, saved.kind);
           if (now.state) detail += ` · after ${now.state.battles.length} applied battle${now.state.battles.length === 1 ? '' : 's'}${now.state.routed ? ', routed' : ''}`;
+          // Read from its type and its realm's Living History (world/force_quality.py);
+          // the quality chosen beside it is what this battle fights with.
+          quality = qualityWords(saved);
         }
       } else detail = `Quick ${item.kind === 'fleet' ? 'fleet' : 'force'} · ${unitWords(item.units, item.kind)}`;
       return `<li class="campaign-battle-force" data-force="${index}">
-        <div class="campaign-battle-force-text"><strong>${escapeHtml(name)}</strong><small>${escapeHtml(detail)}</small></div>
+        <div class="campaign-battle-force-text"><strong>${escapeHtml(name)}</strong><small>${escapeHtml(detail)}</small>${quality ? `<small data-force-derived="${index}">${escapeHtml(quality)}</small>` : ''}</div>
         <select data-force-quality="${index}" aria-label="Quality of ${escapeHtml(name)}">${options(QUALITY, item.quality || 'regular')}</select>
         <button type="button" class="icon-btn" data-force-remove="${index}" data-ui-action="battle-remove-force"
                 aria-label="Remove ${escapeHtml(name)}">×</button>
@@ -515,7 +524,7 @@
           const row = source(target.value), host = side(target.dataset.addSaved);
           if (!row || !host) return;
           if (host.contingents.length >= MAX_CONTINGENTS) { status(`A side has at most ${MAX_CONTINGENTS} forces.`, true); return; }
-          host.contingents.push({source: 'saved', source_id: row.id, quality: 'regular'});
+          host.contingents.push({source: 'saved', source_id: row.id, quality: row.quality?.quality || 'regular'});
           if (!host.name) host.name = row.name;
           renderSetup();
           status(`${row.name} joins ${host.name}.`);

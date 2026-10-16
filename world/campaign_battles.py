@@ -194,12 +194,17 @@ def setup_sides(setup: Mapping[str, Any], sources: List[Mapping[str, Any]],
                 continue
             count += 1
             quality = _text(item.get("quality"), 20)
-            quality = quality if quality in battle_sim.QUALITY else "regular"
+            chosen = quality in battle_sim.QUALITY
+            quality = quality if chosen else "regular"
             if item.get("source") == "saved":
                 row = by_id.get(_text(item.get("source_id"), 160))
                 if row is None:
                     raise ValueError("A saved regiment or fleet in this battle is no longer in the world's "
                                      "military lore. Reload the campaign and choose again.")
+                # A saved force fights at the quality read from its type and its
+                # realm's history (world/force_quality.py) unless the GM chose one.
+                if not chosen:
+                    quality = (row.get("quality") or {}).get("quality") or "regular"
                 saved = row["source"]["snapshot"]["units"]
                 left = (states.get(row["id"]) or {}).get("left")
                 units = dict(left) if left is not None else dict(saved)

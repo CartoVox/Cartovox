@@ -36,8 +36,10 @@ def test_two_saved_regiments_fight_at_a_ford_and_the_losses_are_applied_and_undo
     lore = json.loads((world / 'world_lore.json').read_text())
     summary = json.loads((world / 'world_summary.json').read_text())
     lore['regiments'] = regiments.generated(lore, summary, {'realm_0': ['C1'], 'realm_1': ['s1']})
-    atomic_write_json(str(world / 'world_lore.json'), lore)
     west, east = [row for row in lore['regiments'] if row['kind'] == 'army'][:2]
+    # The west is a militia, so it reads as raw levies (world/force_quality.py).
+    west['name'] = 'Border Militia'
+    atomic_write_json(str(world / 'world_lore.json'), lore)
     page = atlas_page.page
     atlas_page.open_fixture_world()
     atlas_page.open_tab('campaign')
@@ -52,6 +54,15 @@ def test_two_saved_regiments_fight_at_a_ford_and_the_losses_are_applied_and_undo
     page.locator('[data-add-saved="1"]').select_option(east['id'])
     expect(page.locator('[data-side-role="1"]')).to_have_value('defend')
     expect(page.locator('#campaign-battle-sides [data-force]')).to_have_count(2)
+    # Each saved force starts at the quality read from its type, says why, and
+    # says there is no Living History run to read its realm's wars from.
+    expect(page.locator('[data-force-derived="0:0"]')).to_have_text(
+        'Read as Raw levies (a levy) · No Living History run: read from its type alone.')
+    expect(page.locator('[data-force-quality="0:0"]')).to_have_value('raw')
+    expect(page.locator('[data-force-derived="1:0"]')).to_contain_text('Read as Regulars')
+    expect(page.locator('[data-force-quality="1:0"]')).to_have_value('regular')
+    # The game master's choice for this battle overrides it.
+    page.locator('[data-force-quality="0:0"]').select_option('regular')
 
     # At the river: the ground is read, and the ford is suggested.
     page.locator('#campaign-battle-lat').fill(FORD[0])
@@ -93,7 +104,7 @@ def test_two_saved_regiments_fight_at_a_ford_and_the_losses_are_applied_and_undo
     after = saved(atlas_page)
     assert after['battles'][0]['applied'] is True
     lost = next(row for row in after['battles'][0]['result']['sides'] if row['side'] == 'side_1')['lost_people']
-    detail = page.locator('#campaign-battle-sides [data-force="0:0"] small')
+    detail = page.locator('#campaign-battle-sides [data-force="0:0"] small').first
     expect(detail).to_contain_text('after 1 applied battle')
     assert sum(west['units'].values()) - lost > 0
     # Undo gives back exactly what it took.
