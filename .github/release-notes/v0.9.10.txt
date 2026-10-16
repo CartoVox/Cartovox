@@ -328,6 +328,12 @@ walls.
   valleys the same way and you can edit, rename or delete them in the
   Sculptor afterwards. Some imports whose drawn rivers ran to the sea failed
   to build; they build now.
+- World maps in Plate Carrée, World Equidistant Cylindrical and Robinson now
+  import and land in the right place: a GeoJSON, shapefile or GeoTIFF that
+  names one of them (EPSG:32662, EPSG:4087, ESRI:54030 and their close
+  relatives) or spells it out is read, not refused. A whole-world Robinson
+  GeoTIFF comes back as the whole world, and the blank corners outside its
+  oval are not read as ground.
 ## Editing a built world
 
 - **Edit and create nations from one Nations panel.** Every nation is
@@ -1032,6 +1038,12 @@ walls.
   systems (Ubuntu 20.04, Debian 11, the RHEL 8 family) are no longer
   supported; the runtime check says so plainly, and the portable archive's
   name now ends in glibc2.34. CartoVox now runs on Python 3.14.
+- The battle simulator's account of each battle, its modifiers and their
+  reasons, the place and weather it reads, the Simulation health panel's
+  checks and their explanations, the campaign board's first lanes and the
+  map editor's short messages now follow your interface language in German,
+  French, Spanish, Portuguese and Polish. Exports and saved files stay in
+  English, and a lane you rename keeps your words.
 ## Known limits
 
 - A copy of CartoVox without the faster climate step, such as a Windows

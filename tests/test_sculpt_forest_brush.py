@@ -116,7 +116,9 @@ def test_quick_look_shows_the_painted_forest(tmp_path):
     height, width = 72, 144
     rows, cols = np.mgrid[0:height, 0:width]
     elevation = np.full((height, width), -3500.0)
-    continent = ((rows - 36) / 18.0) ** 2 + ((cols - 72) / 40.0) ** 2 < 1.0
+    # A continent small enough for rain to reach its middle: a wide one's
+    # interior is desert, which the forest brush rightly leaves alone.
+    continent = ((rows - 36) / 10.0) ** 2 + ((cols - 72) / 20.0) ** 2 < 1.0
     elevation[continent] = 300.0
     np.savez_compressed(os.path.join(tmp_path, "world_data.npz"),
                         elevation=elevation.astype(np.float32))
