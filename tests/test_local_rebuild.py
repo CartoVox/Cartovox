@@ -109,8 +109,12 @@ def test_a_small_ridge_rebuilds_only_the_area_around_it(worlds):
 
 def test_outside_the_footprint_the_world_is_the_saved_world(worlds):
     outside = ~worlds.influence.masks["ground"]
+    # Routed again from the climate and ground at the archive's precision,
+    # the water and the ground read off it outside are the saved world's to
+    # the last bit, not just the rivers' courses.
     names = ("elevation", "precip_annual", "temp_annual", "temp_coldest", "is_river", "lake",
-             "drainage_km2", "channel_receiver", "biome_id")
+             "drainage_km2", "channel_receiver", "biome_id", "discharge_mean_m3s",
+             "runoff_annual_mm", "aridity", "soil_fertility")
     saved, local = _fields(worlds.built, *names), _fields(worlds.local, *names)
     for name in names:
         assert np.array_equal(saved[name][outside], local[name][outside]), name

@@ -70,6 +70,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     from .override import _finish_ground
     from .region_briefs import delta_requests, sealed_mask, terrain_operations
     from .climate_coupling import report as coupling_report
+    from .stage_checkpoint import round_ground
 
     cfg, grid, step = ctx.cfg, ctx.grid, ctx.step
     started = time.perf_counter()
@@ -102,7 +103,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         protected |= np.asarray(sealed, dtype=bool)
     repaired, repair_delta, terrain_repair = repair(
         grid, cfg, before, land & ~fan, protected=protected)
-    elev = np.where(fan, old_elev, repaired)
+    # At the archive's precision, as a full rebuild routes its final ground.
+    elev = np.where(fan, old_elev, repaired).astype(np.float32).astype(np.float64)
     outside = ~masks["water"]
     moved = outside & (np.abs(elev - (old_elev + delta)) > 1e-3)
     if moved.any():
@@ -122,6 +124,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             raise LocalUnavailable(str(exc)) from exc
     else:
         clim = copy.copy(clim)
+    round_ground(grid, clim)
 
     # 3. Water, routed again on the edited ground without erosion.
     step("hydrology: routing the edited ground and its rain, without erosion",

@@ -204,7 +204,7 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as saved:
         fields = {name: np.asarray(saved[name]) for name in (
             "land", "drainage_basin_id", "lake_id", "depression_id", "temp_warmest",
-            "ice_fraction", "delta_built_ground") if name in saved.files}
+            "ice_fraction", "delta_built_ground", "channel_receiver") if name in saved.files}
         winds = _season_winds(saved, fields["land"].shape)
     grid, elevation, delta = calculate_delta(world_dir, pending_nudges + region_terrain)
     land = fields["land"].astype(bool)
@@ -333,8 +333,21 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
         if reached.any():
             arms = np.unique(basin_id[_dilate(reached, 1) & land])
             water |= (np.isin(basin_id, arms[arms > 0]) & land) | reached
-    # The sea cells their rivers run out into: a mouth's discharge is the basin's.
+    # The sea cells their rivers run out into: a mouth's discharge is the basin's,
+    # and it is carried on offshore along the saved channels.
     water |= _dilate(water, 1) & ~land
+    receiver = fields.get("channel_receiver")
+    if receiver is not None:
+        receiver = np.asarray(receiver, dtype=np.int64).reshape(-1)
+        reached = water.reshape(-1).copy()
+        frontier = np.nonzero(reached)[0]
+        while frontier.size:
+            onward = receiver[frontier]
+            onward = onward[(onward >= 0) & (onward < reached.size)]
+            onward = np.unique(onward[~reached[onward]])
+            reached[onward] = True
+            frontier = onward
+        water = reached.reshape(shape)
     for name in ("lake_id", "depression_id"):
         ids = fields.get(name)
         if ids is None:

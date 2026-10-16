@@ -1265,8 +1265,10 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     # Authored land remains land without an automatic channel cut through it.
     if terrain_import is not None:
         repair_protected |= np.asarray(terrain_import.authored_land, dtype=bool)
+    # The repair reads the eroded ground as the archive keeps it, as a local
+    # rebuild (world/local_rebuild.py) reads it back.
     elev, repair_delta, terrain_repair = repair_drainage_terrain(
-        grid, cfg, hyd.elev, land, protected=repair_protected)
+        grid, cfg, repair_before.astype(np.float64), land, protected=repair_protected)
     if not np.any(repair_delta):
         hyd.settle_water()
     hyd.elev = elev
@@ -1307,6 +1309,13 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
                                            if terrain_import is not None else
                                            "no river reaches the sea inside this region")})
         delta_report = dict(delta_report or {"fans": 0, "area_km2": 0.0}, requests=outcomes)
+    # From here on the ground is the archive's: the final climate and water
+    # read the heights, plates and ice at the precision the world saves them,
+    # so routing the saved ground again finds the same rivers.
+    from .stage_checkpoint import round_ground
+    elev = np.asarray(elev, dtype=np.float32).astype(np.float64)
+    hyd.elev = elev
+    round_ground(grid, tec, glacial)
     from .climate_coupling import terrain_change, report as coupling_report
     coupling_change = terrain_change(grid, clim.elev, elev, land, cfg.lapse_rate_c_per_km)
     recalculate_climate = not np.array_equal(clim.elev, elev)
@@ -1325,6 +1334,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         clim, climate_zone_report, sand_air_report = solve_climate(
             elev, warm_start=warm_start)
         warm_start = None
+        round_ground(grid, clim)
         step("hydrology: routing final rainfall without further terrain erosion")
         hyd = make_hydrology(elev, clim).run(erosion_passes=0)
         if not np.array_equal(elev, hyd.elev):
@@ -1332,10 +1342,13 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     elif np.any(repair_delta):
         # The repair changed the ground but the climate stands: the eroded
         # terrain's water is the world's, as it always was.
+        round_ground(grid, clim)
         final = hyd.elev
         hyd.elev = eroded
         hyd.settle_water()
         hyd.elev = final
+    else:
+        round_ground(grid, clim)
     climate_coupling = coupling_report(
         grid, coupling_change, elev, land, clim, recomputed=recalculate_climate)
     if erosion_flow_model_version is not None:

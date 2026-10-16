@@ -624,6 +624,35 @@ def _round_to_archive(value: np.ndarray) -> None:
         value[...] = value.astype(np.float32)
 
 
+def round_ground(grid: Any, *objects: Any) -> None:
+    """Round the stage objects' float fields in place to the archive's precision.
+
+    A rebuild rounds the climate, the plates and the ice this way before its
+    final water routing, so the routing reads what the saved ground holds and
+    a local rebuild (world/local_rebuild.py) that routes the saved ground again
+    finds the same rivers, ties and all. The grid's own fields are left alone,
+    even where a stage object holds them.
+    """
+    skip = {id(value) for value in vars(grid).values() if isinstance(value, np.ndarray)}
+
+    def visit(value: Any, depth: int) -> None:
+        if isinstance(value, np.ndarray):
+            if value.size >= LIGHT_ELEMENTS and id(value) not in skip:
+                _round_to_archive(value)
+        elif depth < 4 and isinstance(value, dict):
+            # The dict's own values: a season read back from a checkpoint
+            # refuses to be walked (_PartMapping), but holds only what it kept.
+            for item in dict.values(value):
+                visit(item, depth + 1)
+        elif depth < 4 and isinstance(value, (list, tuple)):
+            for item in value:
+                visit(item, depth + 1)
+
+    for obj in objects:
+        if obj is not None:
+            visit(vars(obj), 0)
+
+
 # These saved fields deliberately retain float64. A difference of float32
 # heights need not itself be exactly representable in float32.
 EXACT_ARCHIVE_FIELDS = frozenset({('Hydrology', 'terrain_repair_delta_m')})
