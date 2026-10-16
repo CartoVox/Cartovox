@@ -825,6 +825,10 @@ walls.
   wind over land is gentler than over the sea. Sailing directions, sea state
   in the battle simulator, storms in the weather year and dune drift follow
   the new winds; rain belts and dry country stay where they were.
+- **A river that leaves a lake just inland of the coast can build its
+  delta,** and is named on it. When a delta you described still is not
+  built, the region's reading gives the one reason that applied, such as
+  the sea at the mouth being too deep.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½
