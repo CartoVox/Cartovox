@@ -276,18 +276,21 @@ def _channel_forest(result, dry, land, z, adjacent, previous, owner, fixed=None)
                     down[cell] = nxt
                     overrides += 1
     surface_claimed = np.zeros(n, dtype=bool)
+    # Each lake's cells and brim are read cell by cell as its surface is
+    # walked, never as whole-map masks: a map holds thousands of lakes.
+    pool_node = result.pool_node.ravel()
+    open_ground = land & ~painted & ~fixed
+    if claimed:
+        open_ground[np.fromiter(claimed, dtype=np.int64)] = False
     for node, transfer in outlets.items():
         pool = pools[node]
-        member = np.zeros(n, dtype=bool)
-        member[pool.cells] = True
+        level = pool.level_m
         root = transfer.cells[0]
         # Parts of one full lake can meet only at ground exactly at its level
         # (a zero-depth neck). Their shared surface crosses that brim; the
         # lake's own outlet course is never folded back into it.
-        brim = land & ~painted & (z == pool.level_m) & ~surface_claimed & ~fixed
-        if claimed:
-            brim[np.fromiter(claimed, dtype=np.int64)] = False
-        if not (member[root] or brim[root]):
+        if not (pool_node[root] == node
+                or (open_ground[root] and z[root] == level and not surface_claimed[root])):
             raise ValueError("A full lake's spill must start at its standing water")
         down[root] = transfer.cells[1]
         surface_claimed[root] = True
@@ -307,14 +310,16 @@ def _channel_forest(result, dry, land, z, adjacent, previous, owner, fixed=None)
                 down[cell] = nxt
                 overrides += 1
         queue = [root]
-        reached = int(member[root])
+        reached = int(pool_node[root] == node)
         for cell in queue:
-            for other in adjacent[:, cell]:
-                other = int(other)
-                if surface_claimed[other] or not (member[other] or brim[other]):
+            for other in adjacent[:, cell].tolist():
+                if surface_claimed[other]:
+                    continue
+                member = pool_node[other] == node
+                if not (member or (open_ground[other] and z[other] == level)):
                     continue
                 surface_claimed[other] = True
-                reached += int(member[other])
+                reached += int(member)
                 down[other] = cell
                 queue.append(other)
         if reached != pool.cells.size:
