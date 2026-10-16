@@ -192,8 +192,9 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
     if exit_ is None and flow_angle is not None:
         exit_ = _flow_tangent(flow_angle, path[-1], rows[-1], columns[-1], dlon_km, dlat_km)
     samples = max(2, int(samples_per_cell))
-    if any(a[1] == b[1] and a[1] in (.5, height-.5) and abs(b[0]-a[0]) > 1.5
-           for a, b in zip(centres[:-1], centres[1:])):
+    first, last = centres[:-1], centres[1:]
+    if np.any((first[:, 1] == last[:, 1]) & ((first[:, 1] == .5) | (first[:, 1] == height-.5))
+              & (np.abs(last[:, 0]-first[:, 0]) > 1.5)):
         samples = max(3, samples)
     points = _catmull_rom(centres, samples, entry=entry, exit_=exit_)
     points = _ease_ends(points, samples, entry=entry, exit_=exit_)
@@ -206,9 +207,10 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
     if land is not None or water is not None:
         # A spline through two diagonal cells can cut the corner through the
         # sea; where it does, that stretch follows the straight leg instead.
-        chord = np.vstack([centres[:1], np.concatenate([
-            centres[i] + (centres[i + 1] - centres[i]) * np.linspace(0.0, 1.0, samples + 1)[1:, None]
-            for i in range(len(centres) - 1)])])
+        steps = np.linspace(0.0, 1.0, samples + 1)[1:, None]
+        chord = np.vstack([centres[:1], (
+            centres[:-1, None, :] + (centres[1:] - centres[:-1])[:, None, :] * steps[None]
+        ).reshape(-1, 2)])
         if chord.shape == points.shape:
             points = _prefer_dry(points, chord, width, height, blocked)
 
