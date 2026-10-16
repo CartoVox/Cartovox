@@ -274,13 +274,21 @@ SEASONAL_FIELDS = {
     for season in ("midwinter", "spring", "midsummer", "autumn")
     for field, units in SEASONAL_UNITS.items()
 }
+#: Each season's air at the end of its moisture solve, by source tracer, at
+#: the seasonal frames' half resolution (climate.moisture_state_frames).
+MOISTURE_STATE_FIELDS = {
+    f"season_{season}_moisture_{tracer}":
+        "column moisture proxy left by the season's solve (solver units)"
+    for season in ("midwinter", "spring", "midsummer", "autumn")
+    for tracer in ("ocean", "recycled")
+}
 GEOLOGIC_FIELDS = frozenset({
     "geologic_terrane_id", "geologic_crust_age_myr",
     "geologic_crust_thickness_km", "geologic_foundation_age_myr",
 })
 DUNE_FIELDS = frozenset({"dune_type_id", "dune_drift_deg"})
-OPTIONAL_FIELDS = GEOLOGIC_FIELDS | DUNE_FIELDS | {"ground_surface", "lithology_authored", "delta_built_ground",
-                                     "bio_realm"}
+OPTIONAL_FIELDS = GEOLOGIC_FIELDS | DUNE_FIELDS | set(MOISTURE_STATE_FIELDS) | {
+    "ground_surface", "lithology_authored", "delta_built_ground", "bio_realm"}
 # Frozen for v1. Adding a new optional export must not invalidate older v1
 # worlds. A changed required set needs a new archive version and reader branch.
 REQUIRED_V1_FIELDS = frozenset("""
@@ -330,10 +338,11 @@ def storage_contract(name: str, shape: tuple[int, int]) -> dict | None:
     if name in SCALAR_FIELDS:
         dimensions, units, kind = SCALAR_FIELDS[name]
         return {"shape": dimensions, "units": units, "kind": kind}
-    if name in SEASONAL_FIELDS:
+    if name in SEASONAL_FIELDS or name in MOISTURE_STATE_FIELDS:
         from .grid_sampling import compact_shape
         dimensions = compact_shape(shape)
-        return {"shape": dimensions, "units": SEASONAL_FIELDS[name], "kind": "real"}
+        units = SEASONAL_FIELDS.get(name) or MOISTURE_STATE_FIELDS[name]
+        return {"shape": dimensions, "units": units, "kind": "real"}
     if name in EXTRA_GRID_FIELDS:
         units, kind = EXTRA_GRID_FIELDS[name]
     elif name in FIELD_METADATA:

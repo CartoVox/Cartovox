@@ -23,7 +23,8 @@ from .config import (CONFIG, PlanetConfig, apply_dict_overrides,
 from .sphere import (Grid, Noise3D, best_seam_shift, ground_offsets_km,
                      recenter_fields)
 from .tectonics import Tectonics, isolated_zones
-from .climate import Climate, seasonal_frames as _seasonal_climate_frames
+from .climate import (Climate, moisture_state_frames as _moisture_state_frames,
+                      seasonal_frames as _seasonal_climate_frames)
 from .glaciation import Glaciation
 from .terrain_protection import (TerrainProtection, validate_sculpt_protection,
                                  sculpt_protection_mask)
@@ -3088,6 +3089,9 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
             # scrubber reads — along with its aquifers, natural regions,
             # farming layer and flood-basalt intensity.
             **_seasonal_climate_frames(clim),
+            # Each season's settled air: where a later solve of part of the
+            # world starts, and what it holds around its window.
+            **_moisture_state_frames(clim),
             physiographic_region=physiography["region_map"].astype(np.int16),
             aquifer_id=aquifers["aquifer_map"].astype(np.int16),
             depth_to_water_m=aquifers["depth_to_water_m"].astype(np.float32),

@@ -190,7 +190,7 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
 #: accounting kept beside them is read only by the climate itself.
 SEASON_READ = frozenset({
     "declination_deg", "orbital_distance_au", "stellar_flux_wm2", "temperature",
-    "pressure", "wind_u", "wind_v", "precip_raw", "precip_mm"})
+    "pressure", "wind_u", "wind_v", "precip_raw", "precip_mm", "moisture_frames"})
 
 #: Kept as names only: the second half counts the seasons and never reads them.
 KEYS_ONLY = {("Climate", "seasons")}
