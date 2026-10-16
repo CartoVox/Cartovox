@@ -100,7 +100,10 @@ def test_saved_map_picker_hover_and_market_samples_share_cereal_envelope(tmp_pat
                 'suitability', species_key=crop)
         np.testing.assert_array_equal(rendered['species_suitability'], expected)
         shares = h.shares(expected)
-        assert sr.world_summary(str(tmp_path))[crop] == {k: round(v, 4) for k, v in shares.items()}
+        # The picker also names the realms a species is native to (9188f256);
+        # this folder has no realm table, so none are named.
+        assert sr.world_summary(str(tmp_path))[crop] == {
+            **{k: round(v, 4) for k, v in shares.items()}, 'native_realms': None}
         reading = sr.envelope_reading(str(tmp_path), 5., -175., crop)
         assert f'{expected[8, 0]:.2f} habitat suitability' in reading['species']['line']
         sampled = goods._sample(str(tmp_path / 'world_data.npz'), (1,), ((8, 0),), frozenset(), 6100.)
