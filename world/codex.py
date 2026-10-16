@@ -299,7 +299,8 @@ def _collect_vault_media(out_dir: str, generated_dir: str, stats: dict) -> dict:
     for plan in stats.get("city_plans") or []:
         relative = str(plan.get("path") or "").replace("\\", "/")
         parts = relative.split("/")
-        if len(parts) != 2 or parts[0] != "city_plans" or not parts[1].endswith(".png"):
+        # Kept as WebP (world/sheet_files.py), which Obsidian shows as it is.
+        if len(parts) != 2 or parts[0] != "city_plans" or not parts[1].endswith((".png", ".webp")):
             continue
         wanted.append((str(plan.get("key")), relative))
     media, records, missing = {}, [], []

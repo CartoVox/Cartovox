@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 
 from .manifest import BRIEF_NAME, atomic_write_json, load_json, load_world_brief
 from .freshness import canonical_json, digest as _hash, file_hash, stat_stamp
+from .sheet_files import find_sheet, sheet_name, sheet_stem
 
 PROVENANCE_FILE = 'atlas-provenance.json'
 BINDING_INPUTS = (
@@ -143,6 +144,12 @@ def _stamp_plates(world_dir, records, *, expected=None):
     return True
 
 
+def _sheet_file(world_dir, stem):
+    """The file name a plate is kept under: as found on disk, else as it would be drawn."""
+    found = find_sheet(os.path.join(world_dir, 'plates', str(stem or '')))
+    return os.path.basename(found) if found else sheet_name(str(stem or ''))
+
+
 def freshness(world_dir, plates, *, labelled=True):
     saved = _json(world_dir, PROVENANCE_FILE).get('plates') or {}
     current = sources(world_dir)
@@ -165,26 +172,27 @@ def freshness(world_dir, plates, *, labelled=True):
                      'status': status, 'reason': reason, 'saved_at': source.get('saved_at'),
                      'revision': (source.get('facts') or {}).get('revision')})
     summary = _json(world_dir, 'world_summary.json')
-    present = {row['file'] for row in rows}
+    # By stem: a record may name a sheet .png that is now drawn as .webp.
+    present = {sheet_stem(row['file']) for row in rows}
     for row in summary.get('atlas_plates') or []:
         is_named = str(row.get('variant') or 'named') != 'unlabelled'
-        filename = os.path.basename(str(row.get('path') or str(row.get('file') or '') + '.png'))
-        if is_named == labelled and filename not in present:
+        filename = os.path.basename(str(row.get('path') or '')) or _sheet_file(world_dir, row.get('file'))
+        if is_named == labelled and sheet_stem(filename) not in present:
             rows.append({'file': filename, 'title': row.get('title') or row.get('file'),
                          'status': 'not_drawn', 'reason': 'The recorded sheet file is missing; redraw it from saved inputs.'})
-            present.add(filename)
+            present.add(sheet_stem(filename))
     render = summary.get('atlas_render') or {}
     for row in render.get('deferred') or []:
         output = row.get('label_output') or (render.get('selection') or {}).get('label_output') or 'both'
         if output == ('unlabelled' if labelled else 'named'):
             continue
-        filename = str(row.get('file') or '') + ('.png' if labelled else '-unlabelled.png')
-        if filename in present:
+        filename = _sheet_file(world_dir, str(row.get('file') or '') + ('' if labelled else '-unlabelled'))
+        if sheet_stem(filename) in present:
             continue
         rows.append({'file': filename,
                      'title': row.get('title') or row.get('file'), 'status': 'not_drawn',
                      'reason': row.get('deferred_reason') or row.get('reason') or 'This requested sheet has not been drawn.'})
-        present.add(filename)
+        present.add(sheet_stem(filename))
     available = [row for row in rows if row['status'] != 'not_drawn']
     status = ('not_drawn' if not available else 'older' if any(row['status'] == 'older' for row in available)
               else 'unknown' if any(row['status'] == 'unknown' for row in available) else 'current')

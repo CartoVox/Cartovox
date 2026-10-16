@@ -92,14 +92,15 @@ def saved_plate_width(world_dir: str, plate: dict) -> int | None:
     """Read an existing edition's delivered width, including legacy records.
 
     Older summaries kept the requested width even after a memory reduction.
-    Its PNG is the authoritative size when making its companion or updating
+    Its sheet is the authoritative size when making its companion or updating
     lettering; a new coarse-grid policy must not quietly shrink that edition.
     """
     from PIL import Image
+    from .sheet_files import find_sheet
     stem = os.path.basename(str(plate.get("file") or ""))
-    candidates = [os.path.join(world_dir, "plates", stem + ".png"),
-                  os.path.join(world_dir, "plates", stem + "-unlabelled.png")]
-    for path in candidates:
+    candidates = [find_sheet(os.path.join(world_dir, "plates", stem)),
+                  find_sheet(os.path.join(world_dir, "plates", stem + "-unlabelled"))]
+    for path in filter(None, candidates):
         try:
             with Image.open(path) as image:
                 return int(image.width)

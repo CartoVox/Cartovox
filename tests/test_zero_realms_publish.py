@@ -212,8 +212,8 @@ def test_exports_carry_the_regional_centres_when_there_is_no_capital(zero):
 
 
 def test_the_atlas_plates_are_drawn_and_lettered(zero):
-    plates = sorted((zero["world"] / "plates").glob("*.png"))
-    assert any(p.name == "00-world.png" for p in plates)
+    plates = sorted((zero["world"] / "plates").glob("*.webp"))
+    assert any(p.name == "00-world.webp" for p in plates)
     assert all(p.stat().st_size > 0 for p in plates)
     assert zero["audits"], "the plates were drawn in this process"
     lettered = [a for a in zero["audits"].values() if a.get("label_mode") == "full"]

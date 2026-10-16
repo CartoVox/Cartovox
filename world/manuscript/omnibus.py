@@ -13,7 +13,7 @@ from typing import Any
 
 from .base import EXPORT_DIR, MANIFEST_NAME, ManuscriptError
 from .storage import _book_dir, _load_manifest, clean_title
-from .figures import is_figure_path
+from .figures import figure_file, is_figure_path
 from .export import _book_pages, _book_docx, _book_markdown, _book_html, _book_epub
 
 OMNIBUS_FORMATS = ('docx', 'markdown', 'html', 'epub')
@@ -108,7 +108,8 @@ def export_omnibus(world_dir: str, books: Any, fmt: Any, title: Any = 'Omnibus')
             # A standalone downloaded HTML must not depend on world-relative URLs.
             for figure in set(figures) & set(figure_shas):
                 encoded = base64.b64encode(_figure(world_dir, figure) or b'').decode('ascii')
-                document = document.replace('../../' + figure, 'data:image/png;base64,' + encoded)
+                mime = 'image/webp' if figure.lower().endswith('.webp') else 'image/png'
+                document = document.replace('../../' + figure, f'data:{mime};base64,' + encoded)
             content_type, extension = 'text/html; charset=utf-8', 'html'
         encoded_record = base64.b64encode(record).decode('ascii')
         data = (document + '\n<!-- cartovox-omnibus-metadata-base64 ' + encoded_record + ' -->\n').encode('utf-8')
@@ -133,7 +134,7 @@ def export_omnibus(world_dir: str, books: Any, fmt: Any, title: Any = 'Omnibus')
 def _figure(world_dir, figure):
     """A figure's bytes, or None when it is missing or unreadable."""
     try:
-        with open(os.path.join(world_dir, figure), 'rb') as handle:
+        with open(figure_file(world_dir, figure), 'rb') as handle:
             return handle.read()
     except OSError:
         return None

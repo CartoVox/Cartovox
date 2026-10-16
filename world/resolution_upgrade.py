@@ -17,6 +17,7 @@ from typing import Any, Dict, Tuple
 
 from .config import load_saved_config, write_world_config
 from .generation_quality import enforce_studio_quality, normalise_tier
+from .sheet_files import is_sheet
 from .manifest import (AUTHORITATIVE_FILES, atomic_write_json, ensure_manifest,
                        load_manifest, read_json, update_manifest)
 
@@ -201,8 +202,7 @@ def prepare_resolution_upgrade(source_dir: str, target_dir: str,
         # simulation.  The re-simulator uses directory presence as that intent.
         source_plates = os.path.join(source_dir, "plates")
         if (os.path.isdir(source_plates)
-                and any(name.lower().endswith(".png")
-                        for name in os.listdir(source_plates))):
+                and any(is_sheet(name) for name in os.listdir(source_plates))):
             os.makedirs(os.path.join(target_dir, "plates"), exist_ok=True)
 
         ensure_manifest(

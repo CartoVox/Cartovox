@@ -161,7 +161,7 @@ def test_unlabelled_only_plate_is_still_one_completed_authored_sheet(tmp_path):
     }
     paths = plate_output_paths(plate, str(plates))
     assert paths["named"] is None
-    assert paths["unlabelled"].endswith("01-testland-unlabelled.png")
+    assert paths["unlabelled"].endswith("01-testland-unlabelled.webp")
     Image.new("RGB", (8, 4)).save(paths["unlabelled"])
 
     records = plate_variant_records(
@@ -221,7 +221,7 @@ def test_saved_world_can_add_missing_continent_companion_with_current_title(tmp_
             str(tmp_path), label_output="unlabelled", missing_only=True)
 
     assert calls == [{
-        "path": "01-old-name-unlabelled.png",
+        "path": "01-old-name-unlabelled.webp",
         "civ": inputs["civilization"], "fantasy": inputs["fantasy"],
         "settle": inputs["settlement"], "tec": inputs["tectonics"],
         "names": inputs["names"], "region": (-20, 20, 10, 50),
@@ -278,3 +278,14 @@ def test_the_face_source_is_named_by_where_the_file_was_found(tmp_path, monkeypa
     }
     monkeypatch.setattr(atlas, "_face_path", lambda style: None)
     assert atlas.lettering_faces()["body"] == {"file": None, "source": "Pillow default"}
+
+
+def test_a_plate_drawn_as_webp_has_the_pixels_of_the_png(tmp_path):
+    # Plates are kept as lossless WebP (world/sheet_files.py).
+    _render(tmp_path / "00-world.png")
+    _render(tmp_path / "00-world.webp")
+    assert (tmp_path / "00-world.webp").read_bytes()[8:12] == b"WEBP"
+    with Image.open(tmp_path / "00-world.png") as png, \
+            Image.open(tmp_path / "00-world.webp") as webp:
+        assert webp.mode == png.mode
+        assert ImageChops.difference(png, webp).getbbox() is None

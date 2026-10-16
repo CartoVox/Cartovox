@@ -41,7 +41,9 @@ def test_world_name_save_refreshes_atlas_without_opening_a_modal(atlas_page):
     summary = json.loads((root / 'world_summary.json').read_text())
     assert summary['atlas_plates'][0]['title'] == name
     assert (root / 'world_data.npz').read_bytes() == fields
-    assert (root / 'plates/00-world.png').read_bytes() != original
+    # The fixture's PNG is redrawn as lossless WebP (world/sheet_files.py).
+    assert (root / 'plates/00-world.webp').read_bytes() != original
+    assert not (root / 'plates/00-world.png').exists()
     atlas_page.open_workspace('world', 'atlas')
     expect(image).to_be_visible()
     page.wait_for_function('(old) => document.getElementById("atlas-plate-img").getAttribute("src") !== old', arg=before)
@@ -73,11 +75,11 @@ def test_lexicon_respelling_refreshes_atlas_from_current_names(atlas_page):
       document.getElementById('generation-modal').dataset.interactionState === 'completed'
       && state.activeWorldData?.manifest?.health?.maps_stale === false
     """, timeout=60_000)
-    assert (root / 'plates/00-world.png').read_bytes() != original_plate
+    assert (root / 'plates/00-world.webp').read_bytes() != original_plate
     assert (root / 'world_data.npz').read_bytes() == fields
     summary = json.loads((root / 'world_summary.json').read_text())
     assert summary['names']['cities']['C1'] == 'Steinhaf'
     assert summary['names']['cities']['s1'] == 'Varghaf'
     from world.atlas_freshness import sources
     provenance = json.loads((root / 'atlas-provenance.json').read_text())
-    assert provenance['plates']['00-world.png']['labels'] == sources(str(root))['labels']
+    assert provenance['plates']['00-world.webp']['labels'] == sources(str(root))['labels']

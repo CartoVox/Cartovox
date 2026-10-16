@@ -8,6 +8,7 @@ from typing import Any
 
 from . import links
 from .base import SCHEMA_VERSION
+from .figures import figure_file
 from .check_coverage import (CheckedWorld, Coverage, aggregate_coverage,
                              error_message, input_fingerprint, read_json_input)
 from .metrics import count_words
@@ -190,7 +191,7 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
             for match in links._WIKILINK_RE.finditer(text):
                 if match.group(1):
                     target = match.group(2).strip()
-                    if not links.is_figure_path(target) or not os.path.isfile(os.path.join(world_dir, target)):
+                    if not links.is_figure_path(target) or not os.path.isfile(figure_file(world_dir, target)):
                         unresolved.append({"target": target, "kind": "figure"})
                     continue
                 target = match.group(2).split("#")[0].strip()

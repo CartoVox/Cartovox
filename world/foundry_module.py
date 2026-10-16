@@ -297,6 +297,11 @@ def build(world_dir):
                 raise ValueError('Foundry map images support up to 32 million pixels')
             image.load()
             width, height = image.size
+            if image.format != 'PNG':
+                # City plans are kept as WebP; the module takes PNG, same pixels.
+                converted = io.BytesIO()
+                image.save(converted, 'PNG')
+                data = converted.getvalue()
         filename = hashlib.sha256(key.encode()).hexdigest()[:20] + '.png'
         assets['maps/' + filename] = data
         if sum(map(len, assets.values())) > MAX_BYTES:

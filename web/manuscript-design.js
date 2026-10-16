@@ -17,7 +17,7 @@
   const bounded = (value, low, high, fallback) => Math.min(high, Math.max(low, Number(value) || fallback));
   const color = (value, fallback) => /^#[0-9a-f]{6}$/i.test(value || '') ? value : fallback;
   function imageUrl(world, path) {
-    if (!world || !/^(?:[0-9]{2}_[a-z0-9_]+|plates\/[A-Za-z0-9_.-]+|city_plans\/[A-Za-z0-9_.-]+)\.png$/.test(path || '')) return '';
+    if (!world || !/^(?:[0-9]{2}_[a-z0-9_]+\.png|(?:plates|city_plans)\/[A-Za-z0-9_.-]+\.(?:png|webp))$/.test(path || '')) return '';
     return `/api/worlds/${encodeURIComponent(world)}/file/${path.split('/').map(encodeURIComponent).join('/')}?projection=world&caption=0`;
   }
   function coverHtml(world, book, style = {}) {

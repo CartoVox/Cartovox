@@ -331,7 +331,7 @@ class FeedbackImprovementTests(unittest.TestCase):
                              ["00-world", "00-world-unlabelled"])
             self.assertFalse(result["deferred"])
             self.assertTrue(os.path.isfile(os.path.join(
-                world_dir, "plates", "00-world.png")))
+                world_dir, "plates", "00-world.webp")))
 
     def test_lore_rename_is_idempotent_across_derived_exports(self):
         with tempfile.TemporaryDirectory() as world_dir:

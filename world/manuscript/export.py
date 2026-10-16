@@ -21,8 +21,9 @@ from .base import (
     SCHEMA_VERSION,
     W_NS,
 )
+from ..sheet_files import png_bytes, png_name
 from ..writing_interchange import INLINE_MARKDOWN_RE, inline_markdown
-from .figures import figure_options, is_figure_path
+from .figures import figure_file, figure_options, is_figure_path
 from . import storage
 from .storage import _book_dir, _inside, _load_manifest, _novels_root
 
@@ -140,7 +141,7 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
     def image_paragraph(path, caption="", percent=100, align="center"):
         if not world_dir or not is_figure_path(path):
             return _docx_para(caption or path)
-        full = os.path.realpath(os.path.join(world_dir, path))
+        full = os.path.realpath(figure_file(world_dir, path))
         if not _inside(world_dir, full) or not os.path.isfile(full):
             return _docx_para(f"[Missing map: {caption or path}]")
         from PIL import Image
@@ -662,6 +663,9 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
         for index, page in enumerate(pages, 1):
             body, used = _chapter_html(page["markdown"], "images/", f"c{index}")
             figures_used.extend(used)
+            # Every figure goes into the book as PNG, whatever the world keeps.
+            for path in set(used):
+                body = body.replace(f'"images/{path}"', f'"images/{png_name(path)}"')
             chapter_title = html.escape(page["title"], quote=False)
             if style.get("chapter_numbers", True) and not re.match(r"^(chapter|prologue|epilogue)\b", page["title"], re.I):
                 chapter_title = f"Chapter {index}: {chapter_title}"
@@ -680,12 +684,12 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
             if path in seen:
                 continue
             seen.add(path)
-            source = os.path.join(world_dir, path)
+            source = figure_file(world_dir, path)
             if not os.path.isfile(source):
                 continue
-            with open(source, "rb") as handle:
-                archive.writestr(f"OEBPS/images/{path}", handle.read(), compress_type=zipfile.ZIP_DEFLATED)
-            items.append(f'<item id="img{len(seen)}" href="images/{path}" media-type="image/png"/>')
+            archive.writestr(f"OEBPS/images/{png_name(path)}", png_bytes(source),
+                             compress_type=zipfile.ZIP_DEFLATED)
+            items.append(f'<item id="img{len(seen)}" href="images/{png_name(path)}" media-type="image/png"/>')
         archive.writestr("OEBPS/nav.xhtml", (
             '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n'
             '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head>'

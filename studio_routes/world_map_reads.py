@@ -600,6 +600,15 @@ def get_world_file(_world_id: str, world_dir: str, query: Query,
     file_path = os.path.realpath(os.path.join(world_dir, relative))
     if not file_path.startswith(world_dir + os.sep):
         return JsonResponse({"error": "Invalid path"}, 400)
+    if relative.lower().endswith(".png") and not os.path.isfile(file_path):
+        # Plates and city plans are kept as WebP; a PNG address (a download,
+        # or a figure an older manuscript names) gets the same pixels as PNG.
+        from world.sheet_files import SHEET_FOLDERS, find_sheet, png_bytes
+        stored = (find_sheet(file_path)
+                  if relative.replace("\\", "/").split("/", 1)[0] in SHEET_FOLDERS else None)
+        if stored:
+            return BinaryResponse(png_bytes(stored), "image/png", body_etag=True,
+                                  cache_control="private, no-cache")
     if relative == "05_biome_key.png" and query_flag(query, "key", False):
         return _keyed(FileResponse(file_path), world_dir, relative, {}, {}, query)
     # Presentation requests use the current saved-field drawing, including
@@ -655,18 +664,20 @@ def get_plate_preview(_world_id: str, world_dir: str, query: Query,
     The Atlas thumbnails are 56 pixels wide; loading a 15 MB PNG for each of
     them decoded a quarter of a gigabyte to fill a sidebar. The original
     sheets are untouched -- the viewer and every download still take the
-    PNG -- and the preview lives under ``previews/`` so the storage manager
+    full sheet -- and the preview lives under ``previews/`` so the storage manager
     treats it as rebuildable cache.
     """
     relative = urllib.parse.unquote(params.get("path", "")).replace("\\", "/")
     parts = [part for part in relative.split("/") if part]
+    from world.sheet_files import find_sheet, sheet_stem, sheet_suffix
     if (len(parts) != 2 or parts[0] not in ("plates", "city_plans", "styles")
-            or not parts[1].lower().endswith(".png") or ".." in parts[1]):
+            or not sheet_suffix(parts[1]) or ".." in parts[1]):
         return JsonResponse({"error": "Invalid preview path"}, 400)
     source = os.path.realpath(os.path.join(world_dir, parts[0], parts[1]))
     # A dot-name is a sheet still being written (".plan-*.png"), never a sheet.
+    # Either suffix finds the stored sheet (world/sheet_files.py).
     if (_drawing(parts[1]) or not source.startswith(world_dir + os.sep)
-            or not os.path.isfile(source)):
+            or not find_sheet(source)):
         return JsonResponse({"error": "Plate not found"}, 404)
     try:
         width = int((query.get("w") or [PREVIEW_WIDTH])[0])
@@ -677,7 +688,8 @@ def get_plate_preview(_world_id: str, world_dir: str, query: Query,
                              + ", ".join(str(w) for w in PREVIEW_WIDTHS)}, 400)
     preview_dir = os.path.join(world_dir, PREVIEW_DIR, parts[0])
     suffix = "" if width == PREVIEW_WIDTH else f"-{width}"
-    preview = os.path.join(preview_dir, parts[1][:-4] + suffix + ".jpg")
+    source = find_sheet(source)
+    preview = os.path.join(preview_dir, sheet_stem(parts[1]) + suffix + ".jpg")
     try:
         stale = (not os.path.isfile(preview)
                  or os.path.getmtime(preview) < os.path.getmtime(source))
@@ -755,6 +767,7 @@ def world_plate_records(world_id: str, world_dir: str) -> dict:
     sheet is described the same way wherever it appears.
     """
     from world.render_cache import file_revision
+    from world.sheet_files import is_sheet, sheet_stem
     summary = read_json(
         os.path.join(world_dir, "world_summary.json"), {}) or {}
     plate_records = {
@@ -765,26 +778,25 @@ def world_plate_records(world_id: str, world_dir: str) -> dict:
     plates_dir = os.path.join(world_dir, "plates")
     if os.path.isdir(plates_dir):
         for filename in sorted(os.listdir(plates_dir)):
-            if not filename.endswith(".png") or _drawing(filename):
+            if not is_sheet(filename) or _drawing(filename):
                 continue
-            unlabelled = filename.endswith("-unlabelled.png")
-            source_filename = (
-                filename[:-len("-unlabelled.png")] + ".png"
-                if unlabelled else filename)
-            kind = "world" if source_filename.startswith("00-") else (
-                "region" if source_filename[:2].isdigit()
-                and int(source_filename[:2]) >= 10 else "continent")
-            if source_filename == "00-world.png":
+            stem = sheet_stem(filename)
+            unlabelled = stem.endswith("-unlabelled")
+            source_stem = stem[:-len("-unlabelled")] if unlabelled else stem
+            kind = "world" if source_stem.startswith("00-") else (
+                "region" if source_stem[:2].isdigit()
+                and int(source_stem[:2]) >= 10 else "continent")
+            if source_stem == "00-world":
                 title = (
                     "Illustrated world — no labels" if unlabelled
                     else "Illustrated world — named")
             else:
                 base_title = (
-                    source_filename[3:-4].replace("-", " ").title()
-                    if len(source_filename) > 7 else source_filename)
-                record = plate_records.get(os.path.splitext(source_filename)[0]) or {}
+                    source_stem[3:].replace("-", " ").title()
+                    if len(source_stem) > 3 else source_stem)
+                record = plate_records.get(source_stem) or {}
                 base_title = record.get("title") or base_title
-                if source_filename == "00-world-rectangular.png":
+                if source_stem == "00-world-rectangular":
                     base_title = f"{base_title} · Stretched rectangle"
                 title = (
                     f"{base_title} — "
@@ -793,7 +805,7 @@ def world_plate_records(world_id: str, world_dir: str) -> dict:
             revision = file_revision(os.path.join(plates_dir, filename))
             plates.append({
                 "file": filename,
-                "source_file": os.path.splitext(source_filename)[0],
+                "source_file": source_stem,
                 "kind": kind,
                 "title": title,
                 "variant": variant,
@@ -829,10 +841,10 @@ def world_plate_records(world_id: str, world_dir: str) -> dict:
     plans_dir = os.path.join(world_dir, CITY_PLANS_DIR)
     if os.path.isdir(plans_dir):
         for filename in sorted(os.listdir(plans_dir)):
-            if not filename.endswith(".png") or _drawing(filename):
+            if not is_sheet(filename) or _drawing(filename):
                 continue
             record = plan_records.get(filename) or {}
-            name = str(record.get("name") or filename[:-4].split("-", 1)[-1].replace("-", " ").title())
+            name = str(record.get("name") or sheet_stem(filename).split("-", 1)[-1].replace("-", " ").title())
             role = "capital" if record.get("role") == "capital" else "seat"
             plates.append({
                 "file": filename,

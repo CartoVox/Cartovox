@@ -11,6 +11,7 @@ from .manifest import (AUTHORITATIVE_FILES, atomic_write_json, ensure_manifest,
                        load_manifest, load_world_brief, new_world_id, read_json,
                        record_revision, update_manifest)
 from . import paths
+from .sheet_files import is_sheet
 
 
 def base_dir() -> str:
@@ -421,7 +422,7 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
     if isinstance(simulation_health, dict):
         world["simulation_health"] = simulation_health
     plates_dir = os.path.join(world_dir, "plates")
-    world["plates"] = (sorted(f for f in os.listdir(plates_dir) if f.endswith(".png"))
+    world["plates"] = (sorted(f for f in os.listdir(plates_dir) if is_sheet(f))
                        if os.path.isdir(plates_dir) else [])
     try:
         from .lore_override import get_lore_overrides, lore_overrides_revision

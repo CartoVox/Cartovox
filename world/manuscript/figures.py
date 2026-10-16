@@ -6,6 +6,7 @@ import os
 import re
 from typing import Any
 from .base import FIGURE_RE, SCHEMA_VERSION
+from ..sheet_files import SHEET_FOLDERS, find_sheet, is_sheet
 
 
 def list_figures(world_dir: str) -> dict[str, Any]:
@@ -26,7 +27,7 @@ def list_figures(world_dir: str) -> dict[str, Any]:
         if not os.path.isdir(full):
             continue
         for name in sorted(os.listdir(full)):
-            if name.lower().endswith(".png") and not name.startswith("."):
+            if is_sheet(name) and not name.startswith("."):
                 rows.append({"path": f"{folder}/{name}", "label": label_for(name), "kind": kind})
     # Every realm's arms, as the picture drawn beside its SVG (world/heraldry.py).
     try:
@@ -45,6 +46,14 @@ def list_figures(world_dir: str) -> dict[str, Any]:
 
 def is_figure_path(path: Any) -> bool:
     return bool(FIGURE_RE.match(str(path or "").strip()))
+
+
+def figure_file(world_dir: str, path: str) -> str:
+    """Where a figure's picture is on disk; a plate or city plan under either suffix."""
+    full = os.path.join(world_dir, path)
+    if str(path).split("/", 1)[0] in SHEET_FOLDERS and not os.path.isfile(full):
+        return find_sheet(full) or full
+    return full
 def figure_options(alias: str) -> dict[str, Any]:
     parts = str(alias or "").split("|")
     width, align = 100, "center"

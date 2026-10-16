@@ -39,7 +39,8 @@
   const EMBED_RE = /!\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g;
   // The same shapes the server accepts as a figure: a whole-world sheet, a
   // plate, or a city plan. Anything else stays a link, never an image.
-  const FIGURE_RE = /^(?:[0-9]{2}_[a-z0-9_]+|plates\/[A-Za-z0-9_.-]+|city_plans\/[A-Za-z0-9_.-]+|renders\/manuscript\/figures\/[A-Za-z0-9_.-]+|arms\/[A-Za-z0-9_-]+)\.png$/;
+  // Plates and city plans are kept as WebP; older chapters name them .png.
+  const FIGURE_RE = /^(?:(?:[0-9]{2}_[a-z0-9_]+|renders\/manuscript\/figures\/[A-Za-z0-9_.-]+|arms\/[A-Za-z0-9_-]+)\.png|(?:plates|city_plans)\/[A-Za-z0-9_.-]+\.(?:png|webp))$/;
   const STATUS_LABELS = Object.freeze({
     outline: 'Outline', draft: 'Draft', revising: 'Revising', done: 'Done',
   });

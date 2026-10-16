@@ -24,10 +24,13 @@ import shutil
 import numpy as np
 
 from .analysis import CONTINENT_MIN_AREA_KM2, label_components
+from .sheet_files import find_sheet, sheet_name
 
 
-WORLD_PLATE_FILENAME = "00-world.png"
-WORLD_UNLABELLED_FILENAME = "00-world-unlabelled.png"
+# Plates are stored as lossless WebP (world/sheet_files.py); readers accept
+# PNG too.
+WORLD_PLATE_FILENAME = sheet_name("00-world")
+WORLD_UNLABELLED_FILENAME = sheet_name("00-world-unlabelled")
 LABEL_OUTPUTS = ("named", "unlabelled", "both")
 WORLD_FORMATS = ("projected", "rectangular", "both")
 #: How a regional plate is framed: on the whole of the realm it is named for,
@@ -136,7 +139,7 @@ def plate_label_output(plate):
 
 
 def unlabelled_plate_filename(plate_file):
-    return f"{str(plate_file)}-unlabelled.png"
+    return sheet_name(f"{str(plate_file)}-unlabelled")
 
 
 def plate_output_paths(plate, plates_dir):
@@ -144,7 +147,7 @@ def plate_output_paths(plate, plates_dir):
     output = plate_label_output(plate)
     stem = str(plate.get("file") or "plate")
     return {
-        "named": (os.path.join(plates_dir, stem + ".png")
+        "named": (os.path.join(plates_dir, sheet_name(stem))
                   if output in ("named", "both") else None),
         "unlabelled": (os.path.join(
             plates_dir, unlabelled_plate_filename(stem))
@@ -190,6 +193,7 @@ def plate_variant_records(plate, world_dir, named_path=None, audits=None,
         unlabelled_path = os.path.join(
             os.path.dirname(named_path),
             unlabelled_plate_filename(plate.get("file") or "plate"))
+        unlabelled_path = find_sheet(unlabelled_path) or unlabelled_path
     if unlabelled_path and os.path.isfile(unlabelled_path):
         companion = dict(plate)
         companion.update({

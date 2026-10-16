@@ -24,6 +24,7 @@ from PIL import Image, ImageDraw
 from .biomes import BIOME_NAMES
 from .brushes import BrushLibrary
 from .plates import WORLD_PLATE_FILENAME, WORLD_UNLABELLED_FILENAME
+from .sheet_files import save_sheet
 
 _LIB_CACHE = {}
 
@@ -1474,7 +1475,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                 d.text((tx, ty + int(cap * 0.26)), sub, font=fs,
                        anchor="lm", fill=(96, 78, 56))
 
-        img.save(target_path)
+        save_sheet(img, target_path)
         return img
 
     with timer.stage("finalize"):

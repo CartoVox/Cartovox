@@ -23,6 +23,7 @@ from .allocator import release_freed_blocks
 from .manifest import read_json
 from .map_frame import plate_frame
 from .plates import WORLD_PLATE_FILENAME, WORLD_UNLABELLED_FILENAME
+from .sheet_files import find_sheet, is_sheet, png_name, sheet_name, sheet_stem
 from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
                        SCALED_SOURCE_FILES, SCALED_VIEW_REGISTRY,
                        SUPPORTED_SCALES,
@@ -1590,7 +1591,7 @@ def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
 
 
 def _atlas_title(filename: str) -> tuple[str, str]:
-    if filename == "00-world-rectangular.png":
+    if sheet_stem(filename) == "00-world-rectangular":
         return "Illustrated world · Stretched rectangle", "world"
     stem = os.path.splitext(filename)[0]
     prefix = stem[:2]
@@ -1825,7 +1826,7 @@ def _availability_routes(view: dict) -> list[dict]:
         ])
     elif view_id.startswith("atlas_"):
         source_file = view.get("_source_file") or (
-            os.path.join("plates", str(view.get("download_name") or ""))
+            os.path.join("plates", sheet_name(sheet_stem(str(view["download_name"]))))
             if view.get("download_name") else None)
         routes.append({
             "id": "durable_product",
@@ -2299,14 +2300,16 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
             "_source_file": os.path.join("vectors", "world_map.svg"),
         })
 
+    # Plates are kept as WebP (world/sheet_files.py) and handed out as PNG:
+    # ``url`` is the stored file, ``download_name`` the PNG it downloads as.
     plates_dir = os.path.join(world_dir, "plates")
-    named_world_path = os.path.join(plates_dir, WORLD_PLATE_FILENAME)
-    unlabelled_world_path = os.path.join(
-        plates_dir, WORLD_UNLABELLED_FILENAME)
-    found_world_plate = os.path.isfile(named_world_path)
+    named_world_path = find_sheet(os.path.join(plates_dir, WORLD_PLATE_FILENAME))
+    unlabelled_world_path = find_sheet(os.path.join(
+        plates_dir, WORLD_UNLABELLED_FILENAME))
+    found_world_plate = named_world_path is not None
 
     if found_world_plate:
-        relative = os.path.join("plates", WORLD_PLATE_FILENAME)
+        relative = os.path.join("plates", os.path.basename(named_world_path))
         views.append({
             "id": "atlas_world_named",
             "group": "atlas",
@@ -2316,7 +2319,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
             "inspectable": False,
             "layout": "atlas-plate",
             "url": _file_url(world_id, relative),
-            "download_name": WORLD_PLATE_FILENAME,
+            "download_name": png_name(WORLD_PLATE_FILENAME),
             "kind": "world",
             "source_file": "00-world",
             "variant": "named",
@@ -2324,7 +2327,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
             "_source_file": relative,
         })
 
-    unlabelled_available = os.path.isfile(unlabelled_world_path)
+    unlabelled_available = unlabelled_world_path is not None
     summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     has_world_record = any(
         row.get("kind") == "world"
@@ -2339,7 +2342,8 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
         and has_numeric_world
         and has_world_record
     )
-    unlabelled_relative = os.path.join("plates", WORLD_UNLABELLED_FILENAME)
+    unlabelled_relative = os.path.join("plates", os.path.basename(
+        unlabelled_world_path or WORLD_UNLABELLED_FILENAME))
     unlabelled_view = {
         "id": "atlas_world_unlabelled",
         "group": "atlas",
@@ -2359,7 +2363,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
         "layout": "atlas-plate",
         "url": (_file_url(world_id, unlabelled_relative)
                 if unlabelled_available else None),
-        "download_name": WORLD_UNLABELLED_FILENAME,
+        "download_name": png_name(WORLD_UNLABELLED_FILENAME),
         "kind": "world",
         "source_file": "00-world",
         "variant": "unlabelled",
@@ -2378,14 +2382,15 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
 
     if os.path.isdir(plates_dir):
         for filename in sorted(os.listdir(plates_dir)):
-            if not filename.lower().endswith(".png"):
+            if not is_sheet(filename):
                 continue
-            if filename in {WORLD_PLATE_FILENAME, WORLD_UNLABELLED_FILENAME}:
+            stem = sheet_stem(filename)
+            if stem in {sheet_stem(WORLD_PLATE_FILENAME),
+                        sheet_stem(WORLD_UNLABELLED_FILENAME)}:
                 continue
-            unlabelled = filename.lower().endswith("-unlabelled.png")
-            source_filename = (
-                filename[:-len("-unlabelled.png")] + ".png"
-                if unlabelled else filename)
+            unlabelled = stem.lower().endswith("-unlabelled")
+            source_filename = png_name(
+                stem[:-len("-unlabelled")] if unlabelled else stem)
             title, kind = _atlas_title(source_filename)
             variant = "unlabelled" if unlabelled else "named"
             relative = os.path.join("plates", filename)
@@ -2400,7 +2405,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
                 "inspectable": False,
                 "layout": "atlas-plate",
                 "url": _file_url(world_id, relative),
-                "download_name": filename,
+                "download_name": png_name(filename),
                 "kind": kind,
                 "source_file": os.path.splitext(source_filename)[0],
                 "variant": variant,
@@ -2428,7 +2433,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
             "title": "Illustrated world — named", "kind": "world",
             "description": "Whole-world illustrated atlas; generate with the Full atlas option to create it.",
             "available": False, "inspectable": False, "layout": "atlas-plate",
-            "url": None, "download_name": WORLD_PLATE_FILENAME,
+            "url": None, "download_name": png_name(WORLD_PLATE_FILENAME),
             "source_file": "00-world",
             "variant": "named", "label_mode": "full",
             "_source_file": None,
@@ -2476,14 +2481,14 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
     presentation["appearance_revision"] = appearance_revision(world_dir)
     projection_id = presentation["projection"]
     atlas_projections = {
-        os.path.basename(str(row.get("path") or row.get("file") or "")):
+        sheet_stem(os.path.basename(str(row.get("path") or row.get("file") or ""))):
         row["projection"]
         for row in summary.get("atlas_plates") or [] if row.get("projection")
     }
     for view in views:
         if view.get("layout") == "atlas-plate" and view.get("kind") == "world":
             filename = str(view.get("download_name") or "")
-            view["_projection_id"] = atlas_projections.get(filename) or (
+            view["_projection_id"] = atlas_projections.get(sheet_stem(filename)) or (
                 "equirectangular" if "world-rectangular" in filename else projection_id)
         # A dynamic view is painted as a bare plate whatever the static
         # sheet behind it looked like, so only a static framed figure is left alone.

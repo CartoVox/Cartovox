@@ -99,6 +99,8 @@ STATIC_CONTENT_TYPES = {
     ".json": "application/json; charset=utf-8",
     ".md": "text/markdown; charset=utf-8",
     ".svg": "image/svg+xml",
+    # Plates and city plans are kept as WebP (world/sheet_files.py).
+    ".webp": "image/webp",
     ".otf": "font/otf",
     ".ttf": "font/ttf",
     ".woff2": "font/woff2",

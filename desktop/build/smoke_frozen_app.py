@@ -350,6 +350,10 @@ def verify_fixture_journeys(base_url: str, html: bytes,
         base_url, f"api/worlds/{world_id}/export/geojson")
     if not content_type.startswith("application/geo+json"):
         raise RuntimeError(f"GeoJSON export answered {content_type!r}")
+    plate, content_type = fetch_asset(
+        base_url, f"api/worlds/{world_id}/file/plates/00-world-unlabelled.png")
+    if content_type != "image/png" or not plate.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise RuntimeError("A WebP plate was not handed out as PNG")
     preview = fetch_json(
         base_url, "api/storage/cleanup/preview", token=token,
         body={"categories": ["derived_cache"]})
@@ -376,6 +380,14 @@ def prepare_fixture_world(data_root: Path) -> Path:
     worlds = data_root / "worlds"
     worlds.mkdir(parents=True, exist_ok=True)
     world_dir = build_professionalization_world(worlds, world_id=FIXTURE_WORLD_ID)
+    # Plates are kept as lossless WebP (world/sheet_files.py). One is, here,
+    # so the packaged app shows it can read WebP and hand it out as PNG.
+    from PIL import Image
+    from world.sheet_files import save_sheet
+    companion = world_dir / "plates" / "00-world-unlabelled.png"
+    with Image.open(companion) as image:
+        save_sheet(image, str(companion.with_suffix(".webp")))
+    companion.unlink()
     config = read_json(str(world_dir / "world_config.json"), {})
     record_revision(str(world_dir), kind="generate",
                     label="Packaged smoke fixture", resolved_config=config)

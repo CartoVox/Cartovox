@@ -32,6 +32,7 @@ from typing import Any
 
 from . import usage
 from .manifest import atomic_write_json, read_json
+from .sheet_files import is_sheet
 
 
 JOB_SCHEMA_VERSION = 1
@@ -195,7 +196,7 @@ def output_state(world_dir: str | None) -> dict[str, Any]:
     if os.path.isdir(plates_dir):
         try:
             state["plate_count"] = sum(
-                1 for name in os.listdir(plates_dir) if name.endswith(".png"))
+                1 for name in os.listdir(plates_dir) if is_sheet(name))
         except OSError:
             state["plate_count"] = 0
     manifest = read_json(os.path.join(world_dir, "world.json"), {}) or {}

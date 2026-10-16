@@ -15,11 +15,12 @@ from .config import CONFIG, apply_dict_overrides
 from .manifest import atomic_write_json, read_json
 from .plate_memory import deferred_plate, out_of_memory_note, saved_plate_width
 from .allocator import trim as allocator_trim, allocation_scope
-from .plates import (WORLD_UNLABELLED_FILENAME, choose_plates,
+from .plates import (WORLD_PLATE_FILENAME, WORLD_UNLABELLED_FILENAME, choose_plates,
                      normalise_label_output, plate_output_paths,
                      plate_progress_label, plate_variant_records,
                      region_framing, region_framing_choice,
                      simulated_plate_count, subject_mask)
+from .sheet_files import drop_png_twin, find_sheet
 from .sphere import Grid
 
 
@@ -44,6 +45,7 @@ def _render_published(*args, expected, world_dir, **kwargs):
         for temporary_path, target in ((temporary, output), (temporary_companion, companion)):
             if temporary_path and os.path.isfile(temporary_path):
                 os.replace(temporary_path, target)
+                drop_png_twin(target)
                 audit = atlas.PLATE_AUDITS.get(temporary_path)
                 if audit is not None:
                     atlas.PLATE_AUDITS[target] = audit
@@ -660,9 +662,9 @@ def render_saved_atlas_variants(
             plate["title"] = titles[slot]
         paths = plate_output_paths(plate, plates_dir)
         if missing_only:
-            missing_named = paths["named"] and not os.path.isfile(paths["named"])
+            missing_named = paths["named"] and not find_sheet(paths["named"])
             missing_unlabelled = (paths["unlabelled"]
-                                  and not os.path.isfile(paths["unlabelled"]))
+                                  and not find_sheet(paths["unlabelled"]))
             if not (missing_named or missing_unlabelled):
                 skipped.append(plate.get("file"))
                 continue
@@ -752,11 +754,11 @@ def render_saved_atlas_variants(
                 obsolete.append(row)
                 del merged[key]
         for kind, stem in new_frames:
-            for variant, suffix in (("named", ".png"), ("unlabelled", "-unlabelled.png")):
+            for variant, name in (("named", stem), ("unlabelled", f"{stem}-unlabelled")):
                 key = (kind, stem, variant)
-                relative = f"plates/{stem}{suffix}"
-                if (key not in completed_keys and key not in merged
-                        and os.path.isfile(os.path.join(world_dir, relative))
+                found = find_sheet(os.path.join(plates_dir, name))
+                relative = f"plates/{os.path.basename(found)}" if found else None
+                if (relative and key not in completed_keys and key not in merged
                         and not any(row.get("path") == relative for row in obsolete)):
                     obsolete.append({"path": relative})
     for row in completed:
@@ -793,13 +795,13 @@ def render_saved_atlas_variants(
         raise AtlasSourceChanged('The saved world changed while refreshing. Review and retry.')
     for row in obsolete:
         from .freshness import file_hash
-        relative = row.get("path") or f"{row.get('file', '')}.png"
-        path = os.path.join(plates_dir, os.path.basename(str(relative)))
-        if os.path.isfile(path):
+        relative = row.get("path") or str(row.get("file", ""))
+        path = find_sheet(os.path.join(plates_dir, os.path.basename(str(relative))))
+        if path:
             retired = os.path.join(plates_dir, "retired")
             os.makedirs(retired, exist_ok=True)
-            stem = os.path.splitext(os.path.basename(path))[0]
-            os.replace(path, os.path.join(retired, f"{stem}-{file_hash(path)[:12]}.png"))
+            stem, suffix = os.path.splitext(os.path.basename(path))
+            os.replace(path, os.path.join(retired, f"{stem}-{file_hash(path)[:12]}{suffix}"))
     summary["atlas_render"] = render_state
     atomic_write_json(summary_path, summary)
     return {
@@ -875,7 +877,8 @@ def render_unlabelled_world_plate(
         expected=source_before, world_dir=world_dir,
     )
 
-    named_path = os.path.join(plates_dir, "00-world.png")
+    named_path = (find_sheet(os.path.join(plates_dir, WORLD_PLATE_FILENAME))
+                  or os.path.join(plates_dir, WORLD_PLATE_FILENAME))
     variants = plate_variant_records(
         plate, world_dir, named_path, atlas.PLATE_AUDITS)
     unlabelled = next(

@@ -35,7 +35,7 @@
     modelled: PROVENANCE.modelled,
     suggestion: PROVENANCE.suggested, authored: PROVENANCE.canon, prompt: 'prompt',
   });
-  const FIGURE_RE = /^(?:[0-9]{2}_[a-z0-9_]+|plates\/[A-Za-z0-9_.-]+|city_plans\/[A-Za-z0-9_.-]+|arms\/[A-Za-z0-9_-]+)\.png$/;
+  const FIGURE_RE = /^(?:(?:[0-9]{2}_[a-z0-9_]+|arms\/[A-Za-z0-9_-]+)\.png|(?:plates|city_plans)\/[A-Za-z0-9_.-]+\.(?:png|webp))$/;
 
   function pageKindRank(kind) {
     const rank = PAGE_KIND_PRIORITY[String(kind || '')];

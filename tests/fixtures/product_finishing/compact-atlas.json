@@ -46,12 +46,12 @@
     {
       "variant": "named",
       "label_mode": "full",
-      "path": "plates/00-world.png"
+      "path": "plates/00-world.webp"
     },
     {
       "variant": "unlabelled",
       "label_mode": "none",
-      "path": "plates/00-world-unlabelled.png"
+      "path": "plates/00-world-unlabelled.webp"
     }
   ]
 }

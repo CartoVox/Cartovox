@@ -87,6 +87,26 @@ def test_generic_and_incomplete_archives_have_clear_errors():
     assert 'complete ZIP' in reader(packet({'A/Companion.md':'A'})[:-10])['error']
 
 
+def test_a_world_backup_lists_and_sizes_its_webp_plates():
+    # Plates and city plans are kept as lossless WebP inside a world folder.
+    from PIL import Image
+    from world.sheet_files import WEBP_OPTIONS
+    node = shutil.which('node')
+    if not node: pytest.skip('Node is unavailable')
+    buffer = io.BytesIO()
+    Image.new('RGB', (321, 123), (20, 40, 60)).save(buffer, **WEBP_OPTIONS)
+    webp = buffer.getvalue()
+    raw = packet({'atlas-project.json': json.dumps(dict(format='cartovox-project-backup', schema_version=1, project_name='W')),
+                  'project/world.json': '{}', 'project/world_summary.json': '{}', 'project/world_data.npz': b'x',
+                  'project/plates/00-world.webp': webp})
+    assert [row['path'] for row in reader(raw)['result']['maps']] == ['plates/00-world.webp']
+    script = ("const api=require('./web/free-reader.js');const b=Buffer.from(process.argv[1],'base64');"
+              "process.stdout.write(JSON.stringify(api.pngSize(new Uint8Array(b))));")
+    sized = subprocess.run([node, '-e', script, base64.b64encode(webp).decode()], cwd=ROOT,
+                           capture_output=True, text=True, check=True, timeout=15)
+    assert json.loads(sized.stdout) == {'width': 321, 'height': 123}
+
+
 def test_standalone_bundle_has_hashed_script_and_no_external_dependency(tmp_path):
     data=build().decode()
     assert 'script-src \'sha256-' in data and 'src="free-reader.js"' not in data

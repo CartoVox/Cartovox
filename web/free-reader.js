@@ -49,7 +49,13 @@
     }
     return{entries,read};
   }
-  function pngSize(bytes){if(bytes.length<33||bytes.slice(0,8).some((b,i)=>b!==[137,80,78,71,13,10,26,10][i])||decoder.decode(bytes.slice(12,16))!=='IHDR')fail('This is not a PNG map.');const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),w=v.getUint32(16),h=v.getUint32(20);if(!w||!h||w>16384||h>16384||w*h>32e6)fail('Map exceeds 32 million pixels or a 16,384-pixel side.');return{width:w,height:h};}
+  // Plates and city plans are kept as lossless WebP inside a world backup.
+  const IMAGE_RE=/\.(png|webp)$/i;
+  function webpSize(bytes){const tag=decoder.decode(bytes.slice(12,16));
+    if(tag==='VP8L'&&bytes[20]===0x2f)return{width:1+(((bytes[22]&0x3f)<<8)|bytes[21]),height:1+(((bytes[24]&0x0f)<<10)|(bytes[23]<<2)|((bytes[22]&0xc0)>>6))};
+    if(tag==='VP8X')return{width:1+(bytes[24]|(bytes[25]<<8)|(bytes[26]<<16)),height:1+(bytes[27]|(bytes[28]<<8)|(bytes[29]<<16))};
+    fail('This is not a lossless WebP map.');}
+  function pngSize(bytes){let w,h;if(bytes.length>=30&&decoder.decode(bytes.slice(0,4))==='RIFF'&&decoder.decode(bytes.slice(8,12))==='WEBP')({width:w,height:h}=webpSize(bytes));else{if(bytes.length<33||bytes.slice(0,8).some((b,i)=>b!==[137,80,78,71,13,10,26,10][i])||decoder.decode(bytes.slice(12,16))!=='IHDR')fail('This is not a PNG map.');const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);w=v.getUint32(16);h=v.getUint32(20);}if(!w||!h||w>16384||h>16384||w*h>32e6)fail('Map exceeds 32 million pixels or a 16,384-pixel side.');return{width:w,height:h};}
   async function catalog(archive){
     const names=[...archive.entries.keys()];let title='Reader packet',kind='packet',prefix='';
     if(archive.entries.has('atlas-project.json')){
@@ -63,7 +69,7 @@
     for(const name of names){if(!name.startsWith(prefix)||name.endsWith('/'))continue;const path=name.slice(prefix.length),top=path.split('/')[0];
       if(top.startsWith('.')||['revisions','snapshots','linked_scenes','projection_sources','projections','exports','renders'].includes(top)||path.startsWith('codex/_generated/'))continue;
       const entry=archive.entries.get(name);if(/\.(md|markdown|txt)$/i.test(path)&&entry.length<=MAX_TEXT)pages.push({name,path,title:path.split('/').pop().replace(/\.[^.]+$/,'')});
-      if(/\.png$/i.test(path)&&entry.length<=MAX_IMAGE)maps.push({name,path,title:path.replace(/\.png$/i,'').replace(/_/g,' ')});
+      if(IMAGE_RE.test(path)&&entry.length<=MAX_IMAGE)maps.push({name,path,title:path.replace(IMAGE_RE,'').replace(/_/g,' ')});
     }
     if(pages.length>3000||maps.length>500)fail('Export a smaller packet: reader limits are 3,000 pages and 500 maps.');
     if(!pages.length&&!maps.length)fail('No readable text pages or PNG maps are included.');
@@ -82,12 +88,12 @@
     function wikiLine(parent,text){let pos=0;const pattern=/!?\[\[([^\]\n]+)\]\]/g;let match;while((match=pattern.exec(text))){parent.append(doc.createTextNode(text.slice(pos,match.index)));const [target,label]=match[1].split('|');const matches=[...data.pages,...data.maps].filter(row=>row.title.toLocaleLowerCase()===target.replace(/\.[^.]+$/,'').toLocaleLowerCase()||row.path===target||row.path.replace(/\.[^.]+$/,'')===target);
         if(matches.length===1){const button=node('button',label||target,{type:'button',class:'reader-link'});button.addEventListener('click',()=>show(matches[0]));parent.append(button);}else parent.append(doc.createTextNode(label||target));pos=pattern.lastIndex;}parent.append(doc.createTextNode(text.slice(pos)));}
     async function show(row){const current=ticket,request=++selection,source=archive;status('Opening '+row.path+'…');try{
-      const bytes=await source.read(row.name,/\.png$/i.test(row.path)?MAX_IMAGE:MAX_TEXT);if(current!==ticket||request!==selection)return;
-      const image=/\.png$/i.test(row.path),text=image?null:decoder.decode(bytes);if(image)pngSize(bytes);
+      const bytes=await source.read(row.name,IMAGE_RE.test(row.path)?MAX_IMAGE:MAX_TEXT);if(current!==ticket||request!==selection)return;
+      const image=IMAGE_RE.test(row.path),text=image?null:decoder.decode(bytes);if(image)pngSize(bytes);
       for(const url of urls)URL.revokeObjectURL(url);urls=[];$('reader-content').replaceChildren();selected={...row,bytes};zoom=1;
       $('reader-download').disabled=false;$('reader-zoom-in').disabled=!image;$('reader-zoom-out').disabled=!image;
       $('reader-content').append(node('h2',row.title));
-      if(image){const url=URL.createObjectURL(new Blob([bytes],{type:'image/png'}));urls.push(url);const frame=node('div',null,{class:'reader-map'}),img=node('img',null,{src:url,alt:row.title,id:'reader-map-image'});frame.append(img);$('reader-content').append(frame);}
+      if(image){const url=URL.createObjectURL(new Blob([bytes],{type:/\.webp$/i.test(row.path)?'image/webp':'image/png'}));urls.push(url);const frame=node('div',null,{class:'reader-map'}),img=node('img',null,{src:url,alt:row.title,id:'reader-map-image'});frame.append(img);$('reader-content').append(frame);}
       else{const article=node('article',null);let code=false;for(const line of text.split('\n')){if(line.startsWith('```'))code=!code;const heading=!code&&/^(#{1,6})\s+(.+)/.exec(line);const item=node(heading?'h'+Math.min(6,heading[1].length+1):'p',null,{class:code?'reader-code':'reader-line'});if(code)item.textContent=line;else wikiLine(item,heading?heading[2]:line||' ');article.append(item);}$('reader-content').append(article);}
       list();status('Reading '+row.path+'. File is unchanged.');
     }catch(error){if(current===ticket&&request===selection)status(error.message);}}

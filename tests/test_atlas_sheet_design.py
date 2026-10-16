@@ -162,11 +162,13 @@ def test_saved_world_draws_selected_formats_and_preserves_unselected_sheets(tmp_
     assert records["00-world-rectangular"]["projection"] == "equirectangular"
     assert records["00-world-rectangular"]["region"] == (-90, 90, -180, 180)
     for stem in ("00-world", "00-world-rectangular"):
-        with Image.open(root / f"plates/{stem}.png") as named, \
-                Image.open(root / f"plates/{stem}-unlabelled.png") as bare:
+        # Drawn sheets are kept as lossless WebP (world/sheet_files.py).
+        with Image.open(root / f"plates/{stem}.webp") as named, \
+                Image.open(root / f"plates/{stem}-unlabelled.webp") as bare:
             assert named.size == bare.size
-    assert (root / "plates/00-world.png").read_bytes() != (
-        root / "plates/00-world-rectangular.png").read_bytes()
+    assert not (root / "plates/00-world.png").exists()
+    assert (root / "plates/00-world.webp").read_bytes() != (
+        root / "plates/00-world-rectangular.webp").read_bytes()
     catalog = build_map_catalog(root.name, str(root))
     world_views = {v["download_name"]: v for v in catalog["views"] if v.get("kind") == "world"}
     assert world_views["00-world.png"]["projection"]["id"] == "robinson"
@@ -176,7 +178,7 @@ def test_saved_world_draws_selected_formats_and_preserves_unselected_sheets(tmp_
     assert any("Stretched rectangle" in p["title"] for p in response["plates"])
     # Adding the canonical sheet's companion must not erase the other
     # world's-format records or silently switch its chosen projection.
-    (root / "plates/00-world-unlabelled.png").unlink()
+    (root / "plates/00-world-unlabelled.webp").unlink()
     summary_path = root / "world_summary.json"
     summary = json.loads(summary_path.read_text())
     summary["atlas_plates"] = [p for p in summary["atlas_plates"]
@@ -206,8 +208,8 @@ def test_saved_world_without_previous_sheets_can_generate_a_rectangle(tmp_path):
             include_world=True, include_continents=False, include_regions=False,
             world_format="rectangular"))
     assert result["completed_plate_count"] == 1
-    assert not (root / "plates/00-world.png").exists()
-    assert (root / "plates/00-world-rectangular-unlabelled.png").is_file()
+    assert not (root / "plates/00-world.webp").exists()
+    assert (root / "plates/00-world-rectangular-unlabelled.webp").is_file()
 
 
 def test_changed_world_shape_cannot_offer_a_mismatched_old_companion(tmp_path):

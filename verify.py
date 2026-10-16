@@ -172,8 +172,9 @@ def _thumb_hash(path, side=16):
 
 def _fingerprint(pdir):
     out = {}
+    from world.sheet_files import is_sheet
     for fn in sorted(os.listdir(pdir)):
-        if not fn.endswith(".png"):
+        if not is_sheet(fn):
             continue
         fp = os.path.join(pdir, fn)
         with open(fp, "rb") as fh:
@@ -355,7 +356,7 @@ for seed in seeds:
         if seed == target:
             pdir = os.path.join(out, "plates")
             for fn in sorted(os.listdir(pdir)):
-                if fn.endswith(".png"):
+                if fn.endswith((".png", ".webp")):
                     with open(os.path.join(pdir, fn), "rb") as fh:
                         digests[fn] = hashlib.sha256(fh.read()).hexdigest()
     finally:

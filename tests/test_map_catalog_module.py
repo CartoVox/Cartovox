@@ -431,6 +431,22 @@ def test_stale_image_events_cannot_rewrite_the_new_world_ui():
     assert result == {"description": "new world copy", "filtering": True}
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_webp_plate_downloads_from_its_png_address():
+    # Plates are kept as WebP; the server serves their .png address as PNG.
+    result = _run("""
+      const controller=mapCatalog.create({document,window:windowTarget,
+        state:{...baseState},elements,mapWorkspace,requestAnimationFrame:()=>{}});
+      const plate=control('download'),open=control('open');
+      controller.setMapActionLink(plate,'/api/worlds/w/file/plates/00-world.webp?rev=1','00-world.png');
+      controller.setMapActionLink(open,'/api/worlds/w/file/plates/00-world.webp?rev=1');
+      process.stdout.write(JSON.stringify({download:plate.href,name:plate.attrs.get('download'),open:open.href}));
+    """)
+    assert result == {'download': '/api/worlds/w/file/plates/00-world.png?rev=1',
+                      'name': '00-world.png',
+                      'open': '/api/worlds/w/file/plates/00-world.webp?rev=1'}
+
+
 def test_app_commands_use_injected_controllers():
     from app_composition_probe import assert_app_commands
     assert_app_commands('world-maps', 'mapCatalogDomain', [

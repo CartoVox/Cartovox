@@ -97,7 +97,8 @@ def test_a_deleted_recorded_sheet_is_not_silently_left_out(tmp_path):
     plan = atlas_plan(world)
     assert not plan['ready'] and plan['freshness']['not_drawn'] == 1
     missing, = [row for row in plan['freshness']['plates'] if row['status'] == 'not_drawn']
-    assert missing['file'] == '01-karesato.png'
+    # A missing sheet is named as it would be drawn again.
+    assert missing['file'] == '01-karesato.webp'
 
 
 def test_deferred_proof_uses_requested_lettering_and_deduplicates_missing_files(tmp_path):

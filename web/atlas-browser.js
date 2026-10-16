@@ -76,7 +76,7 @@
       // named sheet with a clean lettering base.
       (plates || []).filter(plate => plate.kind !== 'city').forEach(plate => {
         const source = plate.source_file || String(plate.file || '')
-          .replace(/-unlabelled\.png$/i, '.png');
+          .replace(/-unlabelled\.(png|webp)$/i, '.$1');
         if (!sheets.has(source)) sheets.set(source, new Set());
         sheets.get(source).add(plate.variant || 'named');
       });
@@ -272,7 +272,7 @@
       (plates || []).forEach(plate => {
         const kind = SHEET_ORDER.includes(plate.kind) ? plate.kind : 'region';
         const source = plate.source_file || String(plate.file || '')
-          .replace(/-unlabelled\.png$/i, '.png');
+          .replace(/-unlabelled\.(png|webp)$/i, '.$1');
         let sheet = bySource.get(source);
         if (!sheet) {
           sheet = {

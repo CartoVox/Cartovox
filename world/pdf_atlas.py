@@ -88,6 +88,7 @@ import unicodedata
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .atlas_legend import numeral_list, record as legend_record, roman
+from .sheet_files import is_sheet, sheet_stem
 
 #: Paper, in millimetres, long edge second. Chosen because they are the sizes a
 #: print shop quotes without a conversation.
@@ -217,9 +218,9 @@ def plate_sequence(world_dir: str, *, labelled: bool = True,
         return []
     sequence = []
     for filename in files:
-        if not filename.lower().endswith(".png"):
+        if not is_sheet(filename):
             continue
-        stem = filename[:-4]
+        stem = sheet_stem(filename)
         is_unlabelled = stem.endswith("-unlabelled")
         if is_unlabelled == labelled:
             continue

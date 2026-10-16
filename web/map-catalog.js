@@ -538,7 +538,10 @@
           link.removeAttribute('download');
           return;
         }
-        link.href = href;
+        // Plates and city plans are kept as WebP; their PNG address serves
+        // the same pixels as a PNG, which is what a download names them.
+        link.href = downloadName && /\.png$/i.test(downloadName)
+          ? String(href).replace(/\.webp(?=$|[?#])/i, '.png') : href;
         link.classList.remove('disabled');
         interactionState?.setDisabled?.(link, false);
         if (downloadName) link.setAttribute('download', downloadName);

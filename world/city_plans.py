@@ -42,6 +42,7 @@ from . import city_fabric
 from . import city_illustration
 from .civilization import settlement_too_cold, settlement_too_dry
 from .manifest import atomic_write_json, read_json
+from .sheet_files import SHEET_SUFFIX, is_sheet, save_sheet, sheet_name
 
 CITY_PLANS_DIR = "city_plans"
 CITY_PLANS_SCHEMA_VERSION = 4
@@ -1129,7 +1130,7 @@ def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX
     d.rectangle([pad, pad, Wp - pad - 1, Hp - pad - 1], outline=INK, width=max(1, pad // 4))
 
     out = sheet.resize((W, H), Image.LANCZOS)
-    out.save(out_path)
+    save_sheet(out, out_path)
     return out
 
 
@@ -1239,7 +1240,7 @@ def build_city_plans(world_dir: str, *, names: Dict[str, Any], cradles: List[dic
                      f"Drawing city plans — {index + 1} of {len(sites)}, {site['name']}")
         context = terrain_context(site, fields)
         plan = plan_city(site, context, seed)
-        filename = f"{site['key']}-{_slug(site['name'], site['key'].lower())}.png"
+        filename = sheet_name(f"{site['key']}-{_slug(site['name'], site['key'].lower())}")
         path = os.path.join(out_dir, filename)
         relative = f"{CITY_PLANS_DIR}/{filename}"
         wanted_files.add(filename)
@@ -1247,7 +1248,7 @@ def build_city_plans(world_dir: str, *, names: Dict[str, Any], cradles: List[dic
                          'width':int(width_px), 'schema':CITY_PLANS_SCHEMA_VERSION})
         if not reuse.can_keep(site['key'], key, [relative]):
             import tempfile
-            descriptor, temporary = tempfile.mkstemp(prefix='.plan-', suffix='.png', dir=out_dir)
+            descriptor, temporary = tempfile.mkstemp(prefix='.plan-', suffix=SHEET_SUFFIX, dir=out_dir)
             os.close(descriptor)
             try:
                 render_city_plan(plan, temporary, width_px=width_px, seed=seed)
@@ -1287,7 +1288,7 @@ def build_city_plans(world_dir: str, *, names: Dict[str, Any], cradles: List[dic
         })
     if not stopped:
         for stale in os.listdir(out_dir):
-            if stale.endswith('.png') and stale not in wanted_files:
+            if is_sheet(stale) and stale not in wanted_files:
                 os.remove(os.path.join(out_dir, stale))
         reuse.save()
     atomic_write_json(os.path.join(out_dir, "city_plans.json"), {
