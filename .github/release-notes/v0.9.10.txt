@@ -197,6 +197,9 @@ walls.
   the air warm. Eras swing further between ice ages and greenhouse ages than
   before. Worlds started from a new Deep Time history come out differently;
   other worlds are unchanged.
+- A candidate card's climate now counts its rain once more of the sea's
+  moisture has reached the continent's interior, so the dry land a card
+  shows outside a placed climate is closer to the built world's.
 ## Imported and drawn worlds
 
 - **Use your drawing as a guide.** After you draw a map, a third choice sits
