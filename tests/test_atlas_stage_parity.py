@@ -33,6 +33,9 @@ is now set after projecting the shared geography.
 Re-recorded 2026-10-08 for the scale-aware paper wash, quieter terrain
 texture and relief, smaller realm lettering, and solid water lettering.
 Geography, symbol placement and the available density profiles are retained.
+
+Recorded 2026-10-15 for the CPython 3.13 release environment (NumPy 2.5.4):
+every plate hashes the same as the NumPy 2.5.3 recording.
 """
 
 from __future__ import annotations
