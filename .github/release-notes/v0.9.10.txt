@@ -892,6 +892,10 @@ walls.
   and peaks at about 11 GB on a 48 GB Mac.
 - **Opening a world's maps holds less memory on a Mac:** up to half a
   gigabyte lower at the peak, and about half as much held afterwards.
+- **Rivers and lakes are worked out about ten times faster.** On a Full
+  world the water stages fell from about four minutes to under half a
+  minute, and the checks before a world is saved from 41 to 9 seconds, with
+  every world coming out exactly as before.
 ## Saving, updating and the Library
 
 - **Fixed: opening a world as the app starts showed two "Still opening"
