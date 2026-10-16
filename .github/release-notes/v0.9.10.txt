@@ -368,6 +368,16 @@ walls.
   an overflowing lake keeps the old course a river below where it joins) and
   which lakes on it stopped overflowing. Untick it, or delete the line, and
   the old course comes back.
+- **A selected object looks and behaves the same in the Sculptor and in
+  Scene Studio.** The Sculptor's selected feature and the scene inspector now
+  share one panel: the kind of panel, the object's name and a line about it
+  at the top with the close at the right, titled groups below, and Remove or
+  Delete at the end of the row, apart from Duplicate. Scene object fields are
+  grouped under "Name and placement" and "Ink and fill". Escape inside either
+  panel lets go (the Sculptor drops the selection without leaving the Select
+  tool; the scene puts its inspector away) and returns you to where you were,
+  and picking among the features at a spot with the keyboard no longer loses
+  your place.
 ## Render Studio
 
 - **Combine shapes.** Select two polygons and use Union, Intersection or
