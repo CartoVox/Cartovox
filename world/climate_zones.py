@@ -537,8 +537,12 @@ def apply_zones(climate, grid, land, zones: Sequence[Mapping[str, Any]], *,
 #: (:func:`cooling_targets`) every one of 240 cards across ten zone
 #: placements and four land shapes, and all 16 Sketch builds from the
 #: equator to 64°, was 100% frozen in winter (2026-10-15), so it shares the
-#: 60% the other placed climates ask for. Warm is not proposed by any phrase
-#: yet.
+#: 60% the other placed climates ask for. Since a desert's and dry country's
+#: rain is aimed in full over the core too (2026-10-16), 12 desert Quick
+#: builds and their cards were all 100% desert and 8 dry ones 92-100%
+#: steppe or desert, each card within 1.1 points of its build; the floors
+#: stay to catch a zone laid on other land. Warm is not proposed by any
+#: phrase yet.
 ZONE_TESTS: Dict[str, Dict[str, Any]] = {
     "desert": {"is": "desert", "floor": 60, "ceiling": 25},
     "dry": {"is": "steppe or desert", "floor": 60, "ceiling": 40},
