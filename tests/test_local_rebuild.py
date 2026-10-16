@@ -416,11 +416,18 @@ def test_places_of_power_away_from_the_edit_stand_as_they_were(worlds):
     region = _region(worlds)
     summary = json.loads((worlds.local / "world_summary.json").read_text())
     assert json.loads((worlds.built / "world_summary.json").read_text())["impossible_layer"]["places"]
-    assert summary["local_rebuild"]["solves"][-1]["peoples"]["places_of_power_sited_again"] is not None
+    resited = summary["local_rebuild"]["solves"][-1]["peoples"]["places_of_power_sited_again"]
+    assert resited is not None
     saved = _fields(worlds.built, "fantasy_id", "fantasy_intensity")
     local = _fields(worlds.local, "fantasy_id", "fantasy_intensity")
+    # A place sited inside the area is sited again whole (world/fantasy.py),
+    # though its old shape may reach past the area's edge; every other place
+    # stands cell for cell.
+    from world.fantasy import FANTASY_INDEX
+    kinds = [FANTASY_INDEX[key] for key in resited]
+    held = ~region & ~np.isin(saved["fantasy_id"], kinds) & ~np.isin(local["fantasy_id"], kinds)
     for name in saved:
-        assert np.array_equal(saved[name][~region], local[name][~region]), name
+        assert np.array_equal(saved[name][held], local[name][held]), name
     assert "places of power outside the area" in worlds.local_log
 
 

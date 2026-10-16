@@ -610,11 +610,8 @@ class Hydrology:
         permeability = self._substrate_permeability()
         cold = np.clip((-np.asarray(self.temp, dtype=float) - 1.0) / 12.0, 0.0, 1.0)
         self.permafrost_fraction = np.where(self.land, cold, 0.0)
-        humid = np.clip(np.asarray(self.precip, dtype=float) / 1500.0, 0.0, 1.0)
-        warm = np.clip((np.asarray(self.temp, dtype=float) + 5.0) / 28.0, 0.0, 1.0)
-        potential_vegetation = humid * warm
-        self.vegetation_interception = (
-            float(cfg.vegetation_interception_max) * potential_vegetation)
+        from .soil_water import canopy_interception
+        self.vegetation_interception = canopy_interception(cfg, self.precip, self.temp)
         if getattr(self, 'sealed_runoff_schema', None) == 1:
             self.vegetation_interception = np.where(self.sealed, 0., self.vegetation_interception)
 

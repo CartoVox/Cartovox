@@ -8,12 +8,15 @@ run after the climate on its seasonal samples in order: a bucket of soil
 water per cell, filled by rain and snowmelt, drawn down by evaporation, and
 cycled through the year until the annual cycle repeats.
 
-* **Demand** is Thornthwaite's (1948, Geographical Review 38:55-94) potential
-  evapotranspiration, from each season's temperature and the length of its
-  day, with Willmott, Rowe and Mintz's (1985, J. Climatology 5:589-606) form
-  above 26.5 °C. It is a temperature index and under-reads the hot desert's
-  demand (where Penman reads more), one reason the biomes' dry line stays
-  Köppen's (world/biomes.py).
+* **Demand** is Priestley and Taylor's (1972, Monthly Weather Review
+  100:81-92) evaporation from a wet surface, ``alpha s / (s + gamma) Rn``
+  with alpha 1.26, from each season's temperature and the net radiation of
+  its sunlight (:func:`net_radiation`). The climate's land evaporation reads
+  the same demand (``Climate._evaporative_demand``), so the soil and the air
+  agree on what the air could take. Thornthwaite's (1948) temperature index,
+  used before, read 4.4 mm a day over the rainforest, above the 3.6 mm
+  measured over the Amazon (Shuttleworth 1988, Proc. R. Soc. Lond. B
+  233:321-346), where a cloudy sky's net radiation sets the demand.
 * **Supply** is the season's rain plus the snow that melts in it, with the
   same rain-snow partition, degree-day melt and minimum climatological snow
   store as the hydrology (world/snow_cycle.py), so the snow that feeds the
@@ -46,13 +49,19 @@ the groundwater as baseflow. Interception (the canopy's share of the rain,
 from the hydrology) evaporates first, within the season's demand, and is
 counted in the actual evapotranspiration.
 
+The **evaporation** goes back to the air: a build's final climate solve
+returns to its moisture what this soil evaporated on its first solve, season
+by season (:func:`climate_evaporation`), so the climate's land evaporation and
+the soil's are one.
+
 Each season is run as :data:`STEPS_PER_SEASON` equal steps (months, for four
 seasons). The year starts from the store it would return to if the bucket
 never overflowed (:func:`_periodic_start`) and repeats until the store at its
 end is within :data:`SETTLE_MM` of its start everywhere, which takes a few
 years. It runs on land cells only, vectorised: a small fraction of the
 climate (docs/scientific-evidence/soil-water-2026-10-16,
-docs/scientific-evidence/runoff-ratio-2026-10-16).
+docs/scientific-evidence/runoff-ratio-2026-10-16,
+docs/scientific-evidence/land-evaporation-2026-10-16).
 """
 
 from __future__ import annotations
@@ -62,7 +71,7 @@ from typing import Any, Dict, Tuple
 
 import numpy as np
 
-MODEL_VERSION = 2
+MODEL_VERSION = 3
 #: Plant-available water a soil holds at field capacity, mm.
 FIELD_CAPACITY_MM = 150.0
 #: The most of a season's water frozen ground sheds, fully frozen at -9 °C
@@ -79,13 +88,31 @@ STEPS_PER_SEASON = 3
 SETTLE_MM = 0.5
 #: Years the cycle may take to settle; a few suffice.
 MAX_YEARS = 20
-#: Thornthwaite's monthly rate is for 30 days of 12 hours of daylight.
-THORNTHWAITE_MONTH_DAYS = 30.0
-#: Above this, Thornthwaite's power law is replaced by Willmott et al.'s.
-THORNTHWAITE_HOT_C = 26.5
-#: Willmott et al.'s quadratic peaks here; hotter air is read as this.
-THORNTHWAITE_PEAK_C = 37.5
-
+#: Priestley and Taylor's coefficient: a wet surface evaporates 1.26 times
+#: the equilibrium rate its net radiation alone would drive.
+PRIESTLEY_TAYLOR_ALPHA = 1.26
+#: Latent heat of vaporisation, J/kg: a joule per square metre over this
+#: many is a millimetre of water.
+LATENT_HEAT_J_KG = 2.45e6
+#: FAO-56's reference surface (Allen et al. 1998, Irrigation and Drainage
+#: Paper 56): green cover of albedo 0.23.
+REFERENCE_ALBEDO = 0.23
+#: Angstrom and Prescott: the sunlight reaching the ground is ``a + b n/N``
+#: of the top of the atmosphere's, ``n/N`` the share of the day in sunshine.
+ANGSTROM_A = 0.25
+ANGSTROM_B = 0.5
+STEFAN_BOLTZMANN = 5.670374419e-8
+#: A season's rain as mm a year sets its cloud (0.1 to 0.7 of the sky, the
+#: UV map's reading, world/uv_exposure.py) and its air's relative humidity
+#: (0.3 over the dry, 0.8 over the wet), between these two rates.
+CLOUD_RAIN_MM = (150.0, 2600.0)
+CLOUD_SHARE = (0.1, 0.7)
+HUMIDITY_SHARE = (0.3, 0.8)
+#: Demand rises as the ground thaws, as the climate's land evaporation does.
+THAW_C = (0.0, 5.0)
+#: The extra rain a soil year is run under to read its evaporation's
+#: response to rain (:func:`land_evaporation`).
+RAIN_RESPONSE_STEP = 0.1
 
 @dataclass(frozen=True)
 class SoilWater:
@@ -167,38 +194,90 @@ class SoilWater:
                             fill=1.0)
 
 
-def daylight_factor(lat_deg, declination_deg):
-    """Hours of daylight over 12, Thornthwaite's day-length correction.
-
-    From the sunset hour angle at the season's declination: 0 in polar
-    night, 2 in polar day."""
-    lat = np.deg2rad(np.asarray(lat_deg, dtype=float))
-    decl = np.deg2rad(float(declination_deg))
-    cos_hour = np.clip(-np.tan(lat) * np.tan(decl), -1.0, 1.0)
-    return 2.0 * np.arccos(cos_hour) / np.pi
+def _smoothstep(edge0, edge1, x):
+    t = np.clip((np.asarray(x, dtype=float) - edge0) / (edge1 - edge0), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
 
 
-def thornthwaite_pet(temperature, weights, daylight, season_days):
-    """Potential evapotranspiration in each season, mm.
+def saturation_vapour_pressure(t):
+    """Tetens's saturation vapour pressure over water, kPa, at ``t`` °C."""
+    return 0.6108 * np.exp(17.27 * t / (t + 237.3))
 
-    ``temperature`` and ``daylight`` are ``(season, ...)``; ``weights`` the
-    seasons' shares of the year and ``season_days`` their lengths in Earth
-    days. The heat index sums twelve months; with fewer seasons each stands
-    for its share of twelve.
+
+def equilibrium_share(t, surface_pressure_bar=1.0):
+    """``s / (s + gamma)``: the share of the net radiation a wet surface
+    would evaporate in equilibrium at ``t`` °C. The psychrometric constant
+    scales with surface pressure, so a thin atmosphere evaporates faster."""
+    gamma = 0.0665 * float(surface_pressure_bar)
+    es = saturation_vapour_pressure(t)
+    slope = 4098.0 * es / (t + 237.3) ** 2
+    return slope / (slope + gamma)
+
+
+def thaw(t):
+    """0 on frozen ground, 1 once it has thawed."""
+    return _smoothstep(*THAW_C, t)
+
+
+def net_radiation(insolation, temperature, rain_mm):
+    """A season's daily-mean net radiation at the ground, W/m2 (FAO-56).
+
+    ``insolation`` is the daily-mean sunlight at the top of the atmosphere
+    and ``rain_mm`` the season's rain as mm a year, which sets its cloud and
+    the humidity of its air. Shortwave: Angstrom and Prescott's sunlight
+    through the cloud, less the reference albedo. Longwave: FAO-56's net
+    outgoing (eq. 39) from the air's temperature and vapour pressure and the
+    cloud.
     """
-    t = np.maximum(np.asarray(temperature, dtype=float), 0.0)
-    w = np.asarray(weights, dtype=float).reshape((-1,) + (1,) * (t.ndim - 1))
-    heat = 12.0 * np.sum(w * (t / 5.0) ** 1.514, axis=0)
-    exponent = (6.75e-7 * heat ** 3 - 7.71e-5 * heat ** 2
-                + 1.792e-2 * heat + 0.49239)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        cool = 16.0 * np.where(heat > 0.0, (10.0 * t / np.maximum(heat, 1e-9)), 0.0) ** exponent
-    hot_t = np.minimum(t, THORNTHWAITE_PEAK_C)
-    hot = -415.85 + 32.24 * hot_t - 0.43 * hot_t ** 2
-    monthly = np.where(t >= THORNTHWAITE_HOT_C, hot, cool)
-    monthly = np.where(t > 0.0, np.maximum(monthly, 0.0), 0.0)
-    days = np.asarray(season_days, dtype=float).reshape(w.shape)
-    return monthly * np.asarray(daylight, dtype=float) * days / THORNTHWAITE_MONTH_DAYS
+    wet = _smoothstep(*CLOUD_RAIN_MM, rain_mm)
+    sunshine = 1.0 - (CLOUD_SHARE[0] + (CLOUD_SHARE[1] - CLOUD_SHARE[0]) * wet)
+    clear = ANGSTROM_A + ANGSTROM_B * sunshine
+    shortwave = (1.0 - REFERENCE_ALBEDO) * clear * np.asarray(insolation, dtype=float)
+    t = np.clip(np.asarray(temperature, dtype=float), -60.0, 60.0)
+    vapour = (HUMIDITY_SHARE[0] + (HUMIDITY_SHARE[1] - HUMIDITY_SHARE[0]) * wet) \
+        * saturation_vapour_pressure(t)
+    longwave = (STEFAN_BOLTZMANN * (t + 273.15) ** 4
+                * (0.34 - 0.14 * np.sqrt(vapour))
+                * (1.35 * clear / (ANGSTROM_A + ANGSTROM_B) - 0.35))
+    return shortwave - longwave
+
+
+def priestley_taylor_pet(temperature, radiation, seconds, surface_pressure_bar=1.0):
+    """Priestley-Taylor demand in mm over ``seconds`` of daily-mean net
+    ``radiation`` (W/m2), on thawed ground; none where the ground loses heat."""
+    t = np.clip(np.asarray(temperature, dtype=float), -30.0, 45.0)
+    flux = (PRIESTLEY_TAYLOR_ALPHA * equilibrium_share(t, surface_pressure_bar)
+            * np.maximum(np.asarray(radiation, dtype=float), 0.0))
+    seconds = np.asarray(seconds, dtype=float).reshape(
+        np.shape(seconds) + (1,) * (flux.ndim - np.ndim(seconds)))
+    return thaw(t) * flux * seconds / LATENT_HEAT_J_KG
+
+
+def season_insolation(grid, cfg, climate, declination, land):
+    """Each season's daily-mean sunlight at the top of the atmosphere on
+    ``land``, W/m2: the season's own declination and stellar flux, or a
+    fixed-light world's star overhead its substellar point."""
+    from .orbit import (annual_mean_stellar_flux, daily_mean_insolation,
+                        fixed_orbital_state, fixed_stellar_insolation)
+    seasons = getattr(climate, "seasons", None) or {}
+    records = list(seasons.values()) if seasons else [{}] * len(declination)
+    mean_flux = None
+    lat = np.broadcast_to(grid.lat2d, land.shape)[land]
+    lon = np.broadcast_to(grid.lon2d, land.shape)[land]
+    out = []
+    for record, decl in zip(records, declination):
+        flux = record.get("stellar_flux_wm2") if isinstance(record, dict) else None
+        if flux is None:
+            if mean_flux is None:
+                mean_flux = annual_mean_stellar_flux(fixed_orbital_state(
+                    cfg, getattr(climate, "orbital_state", None)))
+            flux = mean_flux
+        if getattr(cfg, "illumination_mode", "rotating") == "fixed":
+            out.append(fixed_stellar_insolation(
+                lat, lon, cfg.substellar_lat_deg, cfg.substellar_lon_deg, float(flux)))
+        else:
+            out.append(daily_mean_insolation(lat, np.deg2rad(float(decl)), float(flux)))
+    return np.stack(out)
 
 
 def _periodic_start(water, capacity, steps):
@@ -391,14 +470,13 @@ def _inputs(grid, cfg, climate, land):
         depth * snow_fraction,
         np.maximum(temperature - float(cfg.snowmelt_base_temperature_c), 0.0)
         * float(cfg.snowmelt_factor_mm_c_day) * float(cfg.year_length_days) * durations)
-    # Demand runs on the clock: a season's length in Earth days.
-    earth_days = float(cfg.year_length_days) * float(cfg.day_length_hours) / 24.0
-    if getattr(cfg, "illumination_mode", "rotating") == "fixed":
-        daylight = np.ones_like(temperature)
-    else:
-        lat = np.broadcast_to(grid.lat2d_deg, land.shape)[land]
-        daylight = np.stack([daylight_factor(lat, value) for value in declination])
-    pet = thornthwaite_pet(temperature, weights, daylight, earth_days * weights)
+    # Demand runs on the clock: a season's length in seconds.
+    seconds = (float(cfg.year_length_days) * float(cfg.day_length_hours) * 3600.0
+               * weights)
+    radiation = net_radiation(season_insolation(grid, cfg, climate, declination, land),
+                              temperature, precip)
+    pet = priestley_taylor_pet(temperature, radiation, seconds,
+                               float(getattr(cfg, "surface_pressure_bar", 1.0)))
     return (names, weights, depth * (1.0 - snow_fraction), snow.melt_mm, pet,
             temperature, full_temperature)
 
@@ -469,6 +547,104 @@ def solve(grid, cfg, climate, land, *, infiltrability=None, interception=None,
                      warmest_season=np.argmax(full_temperature, axis=0)[land].astype(np.int8),
                      coldest_season=np.argmin(full_temperature, axis=0)[land].astype(np.int8),
                      years=int(years), **compact)
+
+
+def canopy_interception(cfg, precip_annual, temp_annual):
+    """The canopy's share of the rain it holds and evaporates, 0 to
+    ``vegetation_interception_max``: the hydrology's potential vegetation,
+    from the year's rain and warmth."""
+    humid = np.clip(np.asarray(precip_annual, dtype=float) / 1500.0, 0.0, 1.0)
+    warm = np.clip((np.asarray(temp_annual, dtype=float) + 5.0) / 28.0, 0.0, 1.0)
+    potential_vegetation = humid * warm
+    return float(cfg.vegetation_interception_max) * potential_vegetation
+
+
+# ---------------------------------------------------------------------------
+# The soil's evaporation, handed back to the climate
+# ---------------------------------------------------------------------------
+def land_evaporation(water: SoilWater, climate, wetter: SoilWater = None,
+                     precip_scale=None) -> Dict[str, Any]:
+    """What the land evaporates in each season by ``water``, for
+    ``Climate.run(land_evaporation=...)``.
+
+    The climate solves its seasons in parallel and cannot carry a soil from
+    one to the next, so a build's final climate takes the soil year of its
+    first (world/override.py). The final solve's rain is not the first's, so
+    each season's evaporation is handed over as its first-order response to
+    the rain: ``share`` of each step's rain (the soil's own response, from
+    ``wetter``, the same year under :data:`RAIN_RESPONSE_STEP` more rain) and
+    a steady ``flux_mm`` (mm a year at the season's rate) for the rest. On
+    the first solve's rain the two give the soil's evaporation exactly. Wet
+    ground evaporates what the sun allows however much more it rains (a
+    small share, most of it steady); dry ground evaporates what rain it gets
+    (all of it in the share), and its store's water in a dry season is
+    steady. Without ``wetter`` the share is the season's evaporation over
+    its rain. ``share`` is NaN off the soil's land, where the climate reads
+    its own demand. ``precip_scale`` is the climate's rain calibration, raw
+    solver units to mm a year (the climate's own unless given: a saved
+    climate keeps it in its moisture provenance).
+    """
+    weights = np.asarray(getattr(climate, "season_weights", None)
+                         if getattr(climate, "season_weights", None) is not None
+                         else np.full(len(water.season_names), 1.0), dtype=float)
+    weights = weights / max(float(weights.sum()), 1e-9)
+    scale = precip_scale if precip_scale is not None else getattr(climate, "precip_scale", None)
+    seasons = {}
+    for index, name in enumerate(water.season_names):
+        weight = max(float(weights[index]), 1e-9)
+        season = climate.seasons[name]
+        # The rain the solve's steps make, before the saved rain's final
+        # smoothing: the share is of that rain, so on the first solve's own
+        # rain the hand-over is the soil's evaporation exactly.
+        rain = (np.asarray(season["precip_raw"], dtype=float) * float(scale)
+                if season.get("precip_raw") is not None and scale is not None
+                else np.asarray(season["precip_mm"], dtype=float))
+        rain = np.maximum(rain[water.land], 0.0) * weight
+        aet = np.asarray(water.aet_mm[index], dtype=float)
+        share = np.clip(np.divide(np.minimum(aet, rain), rain, out=np.zeros_like(rain),
+                                  where=rain > 1e-9), 0.0, 1.0)
+        if wetter is not None:
+            # Per millimetre of the rain the soil was given (the saved rain).
+            given = np.maximum(np.asarray(season["precip_mm"], dtype=float)[water.land],
+                               0.0) * weight
+            response = np.divide(
+                np.asarray(wetter.aet_mm[index], dtype=float) - aet,
+                RAIN_RESPONSE_STEP * given, out=np.zeros_like(rain), where=given > 1e-9)
+            share = np.minimum(np.clip(response, 0.0, 1.0), share)
+        seasons[name] = {
+            "share": water.on_grid(share, fill=np.nan).astype(np.float32),
+            "flux_mm": water.on_grid(np.maximum(aet - share * rain, 0.0)
+                                     / weight).astype(np.float32),
+        }
+    return {"seasons": seasons, "precip_scale": float(1.0 if scale is None else scale)}
+
+
+def _rained_on(climate, factor):
+    """``climate``'s seasons with ``factor`` times the rain."""
+    from types import SimpleNamespace
+    return SimpleNamespace(
+        seasons={name: {"precip_mm": np.asarray(season["precip_mm"], dtype=float) * factor,
+                        "temperature": season["temperature"],
+                        "declination_deg": season.get("declination_deg", 0.0),
+                        "stellar_flux_wm2": season.get("stellar_flux_wm2")}
+                 for name, season in climate.seasons.items()},
+        season_weights=getattr(climate, "season_weights", None),
+        orbital_state=getattr(climate, "orbital_state", None))
+
+
+def climate_evaporation(grid, cfg, climate, land, precip_scale=None) -> Dict[str, Any]:
+    """The soil year on ``climate`` and what it evaporates each season
+    (:func:`land_evaporation`).
+
+    The canopy's interception is read from the climate as the hydrology
+    reads it; the ground's tightness, glaciers and built cover are the
+    hydrology's and are left out (they change what runs off far more than
+    what evaporates)."""
+    interception = canopy_interception(cfg, climate.precip_annual, climate.temp_annual)
+    water = solve(grid, cfg, climate, land, interception=interception)
+    wetter = solve(grid, cfg, _rained_on(climate, 1.0 + RAIN_RESPONSE_STEP), land,
+                   interception=interception)
+    return land_evaporation(water, climate, wetter, precip_scale)
 
 
 # ---------------------------------------------------------------------------

@@ -1319,11 +1319,12 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     from . import transport_kernel
     transport_logged = []
 
-    def solve_climate(height, warm_start=None):
+    def solve_climate(height, warm_start=None, land_evaporation=None):
         transports = transport_kernel.applied()
         clim = Climate(
             grid, cfg, height, land, orbital_state=selected_orbit).run(
-                progress=prog.subfn(), warm_start=warm_start)
+                progress=prog.subfn(), warm_start=warm_start,
+                land_evaporation=land_evaporation)
         climate_workers = getattr(clim, 'execution_workers', 1)
         step(f"climate seasons: {climate_workers} worker{'s' if climate_workers != 1 else ''}; simulation detail unchanged")
         if not transport_logged:
@@ -1539,14 +1540,20 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         # by tens of metres, so each season settles again in a few cycles
         # instead of filling a dry sky from nothing.
         warm_start = clim.moisture_states()
+        # And its soil: the seasons are solved in parallel, so none can carry
+        # the soil's store to the next; the first solve's soil year does
+        # (world/soil_water.py), and the land returns what that soil
+        # evaporated each season.
+        from .soil_water import climate_evaporation
+        land_evaporation = climate_evaporation(grid, cfg, clim, clim.land)
         # Glaciation is a historic landform record. Release its old climate and
         # the first water solver before allocating another set of seasonal fields.
         glacial.climate = None
         hyd = None
         clim = None
         clim, climate_zone_report, sand_air_report = solve_climate(
-            elev, warm_start=warm_start)
-        warm_start = None
+            elev, warm_start=warm_start, land_evaporation=land_evaporation)
+        warm_start = land_evaporation = None
         round_ground(grid, clim)
         step("hydrology: routing final rainfall without further terrain erosion")
         hyd = make_hydrology(elev, clim).run(erosion_passes=0)

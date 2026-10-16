@@ -116,7 +116,7 @@ WETLAND_CLASSES = ("marsh", "swamp", "bog", "salt_marsh", "mangrove")
 #: Mediterranean shape (Thornthwaite and Mather 1955): the warmest season
 #: leaves at least this share of its demand unmet (Csa and Csb sit at a
 #: median 0.6-0.8 in the Earth-like cohort; the summer-wet Cwa at zero) ...
-MEDITERRANEAN_SUMMER_DEFICIT = 0.55
+MEDITERRANEAN_SUMMER_DEFICIT = 0.7
 #: ... and the coldest season's rain holds the soil at least this full, on
 #: average over the season: the summer starts from a winter's store.
 MEDITERRANEAN_WINTER_STORAGE = 0.5
@@ -128,8 +128,12 @@ MEDITERRANEAN_WINTER_STORAGE = 0.5
 #: that only overflowed; the soil that feeds the rivers sheds saturated
 #: water before it can evaporate, so it reads drier. They were moved to keep
 #: the Köppen agreement, the Cs recall and the mean canopy of four test
-#: worlds (docs/scientific-evidence/runoff-ratio-2026-10-16).
-CANOPY_EVAPORATIVE_FRACTION = (0.2, 0.78)
+#: worlds (docs/scientific-evidence/runoff-ratio-2026-10-16). The demand
+#: became Priestley and Taylor's, from the season's net radiation, which asks
+#: more of a sunny summer than Thornthwaite's temperature index did and less
+#: of a cloudy one; they were moved again for the same three
+#: (docs/scientific-evidence/land-evaporation-2026-10-16).
+CANOPY_EVAPORATIVE_FRACTION = (0.17, 0.68)
 
 #: Köppen's polar line: where no month reaches this (°C) the classification
 #: draws tundra, polar desert or ice, and no crop ripens
@@ -435,7 +439,7 @@ BOG_MOISTURE_INDEX = 1.5
 #: however wet the year: the raised bog's water table stays within a few
 #: decimetres of the surface through the summer (Charman 2002, *Peatlands
 #: and Environmental Change*), and no bog builds under a Mediterranean one.
-PEAT_SUMMER_DEFICIT_MAX = 0.6
+PEAT_SUMMER_DEFICIT_MAX = 0.4
 #: Blanket bog climbs slopes only in a hyper-oceanic climate (Lindsay et al.
 #: 1988, *The Flow Country*); above this index a bog may lie on twice the grade.
 BLANKET_BOG_MOISTURE_INDEX = 2.5

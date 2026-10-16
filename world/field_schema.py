@@ -110,8 +110,8 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
         "note": ("Thornthwaite-Mather soil-water balance through the four solved seasons in order, "
                  "a 150 mm bucket per cell that sheds saturated, frozen, tight and built-over "
                  "ground's water, settled to a repeating year (world/soil_water.py); the rivers' "
-                 "runoff is its surplus. Thornthwaite's temperature-and-day-length demand, whole "
-                 "millimetres; zero at sea.")}
+                 "runoff is its surplus. Priestley-Taylor demand from each season's net radiation "
+                 "and temperature, the climate's own; whole millimetres; zero at sea.")}
        for key, title in (("pet", "Potential evapotranspiration"),
                           ("aet", "Actual evapotranspiration from the soil-water balance"),
                           ("deficit", "Water deficit: demand the soil could not meet"),

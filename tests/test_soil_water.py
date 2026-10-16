@@ -2,7 +2,7 @@
 
 The climate solves its seasons in parallel, each on its own; this balance
 runs after it through the seasons in order. These tests hold the bucket's
-water accounting, its settling, the Thornthwaite demand, the archive
+water accounting, its settling, the Priestley-Taylor demand, the archive
 contract, and the biome reading: the same annual rain reads differently in
 a Mediterranean year, a monsoon year and an even one.
 """
@@ -22,14 +22,30 @@ from world.sphere import Grid
 
 SEASONS = ("midwinter", "spring", "midsummer", "autumn")
 W, H = 24, 12
+#: The synthetic climates below hold one climate everywhere, so every cell
+#: is given the sun of one place: 40° north through the year.
+LATITUDE = 40.0
+_REAL_INSOLATION = soil_water.season_insolation
+
+
+@pytest.fixture(autouse=True)
+def _one_sun_everywhere(monkeypatch):
+    from world.orbit import daily_mean_insolation
+
+    def insolation(grid, cfg, climate, declination, land):
+        lat = np.full(int(np.count_nonzero(land)), np.deg2rad(LATITUDE))
+        return np.stack([daily_mean_insolation(lat, np.deg2rad(float(d)), 1361.0)
+                         for d in declination])
+
+    monkeypatch.setattr(soil_water, "season_insolation", insolation)
 
 
 def _climate(rain_by_season, temps=(8.0, 15.0, 25.0, 17.0), shape=(H, W)):
-    """One seasonal climate everywhere: rates in mm/year, °C, under equinox days."""
+    """One seasonal climate everywhere: rates in mm/year, °C, under 40° north's sun."""
     seasons = {
         name: {"precip_mm": np.full(shape, float(rain)), "temperature": np.full(shape, float(t)),
-               "declination_deg": 0.0}
-        for index, (name, rain, t) in enumerate(zip(SEASONS, rain_by_season, temps))}
+               "declination_deg": decl}
+        for name, rain, t, decl in zip(SEASONS, rain_by_season, temps, (-23.44, 0.0, 23.44, 0.0))}
     rates = np.array(rain_by_season, dtype=float)
     annual = float(rates.mean())
     order = np.argsort(temps)
@@ -73,29 +89,66 @@ def test_a_near_balanced_dry_year_settles_in_a_few_cycles():
     assert years <= 3
 
 
-def test_thornthwaite_demand_follows_warmth_and_daylight():
-    weights = np.full(4, 0.25)
-    days = np.full(4, 365.25 / 4)
-    cold = soil_water.thornthwaite_pet(np.full((4, 1), -5.0), weights, np.ones((4, 1)), days)
-    assert np.all(cold == 0.0)
-    warm = soil_water.thornthwaite_pet(np.array([[5.0], [15.0], [25.0], [30.0]]),
-                                       weights, np.ones((4, 1)), days)
-    assert np.all(np.diff(warm[:, 0]) > 0)
-    # About 900 mm a year at a steady 20 °C under twelve-hour days.
-    steady = soil_water.thornthwaite_pet(np.full((4, 1), 20.0), weights, np.ones((4, 1)), days)
-    assert 800.0 < steady.sum() < 1000.0
-    assert soil_water.daylight_factor(0.0, 23.4) == pytest.approx(1.0)
-    assert soil_water.daylight_factor(80.0, -23.4) == 0.0
-    assert soil_water.daylight_factor(80.0, 23.4) == 2.0
+def test_priestley_taylor_demand_follows_sunlight_warmth_and_cloud():
+    year = 365.25 * 86400.0
+    sun = np.array([400.0])
+    # Frozen ground and ground losing heat take nothing.
+    assert soil_water.priestley_taylor_pet(np.array([-5.0]), np.array([150.0]), year)[0] == 0.0
+    assert soil_water.priestley_taylor_pet(np.array([20.0]), np.array([-20.0]), year)[0] == 0.0
+    # Warmer air takes a larger share of the same net radiation.
+    warmth = [soil_water.priestley_taylor_pet(np.array([t]), np.array([150.0]), year)[0]
+              for t in (6.0, 15.0, 25.0, 32.0)]
+    assert np.all(np.diff(warmth) > 0)
+    # A cloudy, rainy season has less net radiation under the same sun.
+    clear = soil_water.net_radiation(sun, np.array([26.0]), np.array([300.0]))
+    cloudy = soil_water.net_radiation(sun, np.array([26.0]), np.array([2600.0]))
+    assert cloudy[0] < clear[0]
+    # A wet equatorial forest's year (26 °C, 2,400 mm, the equator's sun):
+    # about the 3.6 mm a day measured over the Amazon (Shuttleworth 1988),
+    # under Thornthwaite's 4.4.
+    radiation = soil_water.net_radiation(np.array([420.0]), np.array([26.0]), np.array([2400.0]))
+    per_day = soil_water.priestley_taylor_pet(np.array([26.0]), radiation, year)[0] / 365.25
+    assert 3.2 < per_day < 4.2
+    # A thinner atmosphere evaporates faster.
+    assert (soil_water.priestley_taylor_pet(np.array([20.0]), np.array([150.0]), year, 0.5)[0]
+            > soil_water.priestley_taylor_pet(np.array([20.0]), np.array([150.0]), year, 1.0)[0])
+
+
+def test_the_soils_demand_is_the_climates_own():
+    from world.climate import Climate, RECYCLE_REFERENCE_C
+    grid = Grid(W, H, 6371.0)
+    land = np.ones((H, W), bool)
+    climate = Climate(grid, CONFIG, np.full((H, W), 100.0), land)
+    sunlight = climate.insolation(climate.declination(0.25), 0.25)
+    temperature = np.linspace(-10.0, 35.0, H * W).reshape(H, W)
+    demand = climate._evaporative_demand(temperature, sunlight)
+    share = soil_water.equilibrium_share(np.clip(temperature, -30, 45), CONFIG.surface_pressure_bar)
+    expected = (soil_water.thaw(np.clip(temperature, -30, 45)) * share
+                / soil_water.equilibrium_share(RECYCLE_REFERENCE_C, CONFIG.surface_pressure_bar)
+                * sunlight / float(np.max(sunlight)))
+    np.testing.assert_array_equal(demand, expected)
+
+
+def test_a_season_under_the_sun_demands_more_than_one_in_polar_night(monkeypatch):
+    monkeypatch.setattr(soil_water, "season_insolation", _REAL_INSOLATION)
+    grid = Grid(W, H, 6371.0)
+    climate = _climate((900, 900, 900, 900), temps=(15.0, 15.0, 15.0, 15.0))
+    for name, decl in zip(SEASONS, (-23.4, 0.0, 23.4, 0.0)):
+        climate.seasons[name]["declination_deg"] = decl
+        climate.seasons[name]["stellar_flux_wm2"] = 1361.0
+    _names, _water, pet, _t = soil_water.season_inputs(grid, CONFIG, climate, np.ones((H, W), bool))
+    north = pet[:, W]  # the second row, 67.5° north
+    assert north[2] > north[1] > north[0]
+    assert north[0] == 0.0  # polar night
 
 
 def test_snow_stored_in_winter_waters_the_spring():
     # A cold midwinter: its snow does not reach the soil until it melts.
     climate = _climate((600, 300, 300, 300), temps=(-4.0, 6.0, 16.0, 6.0))
     _grid, water = _solve(climate)
-    winter, spring = water.storage_fraction[0, 0], water.storage_fraction[1, 0]
-    assert water.surplus_mm[0, 0] == 0.0
-    assert spring > winter
+    assert water.surplus_mm[0, 0] == 0.0 and water.aet_mm[0, 0] == 0.0
+    # The spring evaporates more than its own rain: the winter's snow, melted.
+    assert water.aet_mm[1, 0] > 300 * 0.25
 
 
 def test_snowmelt_on_frozen_ground_is_the_spring_flood():

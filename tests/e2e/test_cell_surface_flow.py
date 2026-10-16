@@ -102,12 +102,13 @@ def test_the_soil_water_year_reads_in_runoff_and_storage(atlas_page):
     # The soil-water balance (world/soil_water.py) as the archive saves it:
     # whole millimetres for the year, the seasons at half resolution.
     from world.grid_sampling import compact_shape
+    from world.soil_water import MODEL_VERSION as SOIL_WATER_VERSION
     archive = atlas_page.server.world_dir / "world_data.npz"
     with np.load(archive, allow_pickle=False) as saved:
         fields = {key: saved[key] for key in saved.files}
     shape = fields["land"].shape
     frame = compact_shape(shape)
-    fields["soil_water_model_version"] = np.asarray(2, dtype=np.int16)
+    fields["soil_water_model_version"] = np.asarray(SOIL_WATER_VERSION, dtype=np.int16)
     fields["soil_water_capacity_mm"] = np.array([150.0], dtype=np.float32)
     for key, value in (("pet", 1100), ("aet", 640), ("deficit", 460), ("surplus", 180)):
         fields[f"soil_water_{key}_mm"] = np.full(shape, value, dtype=np.uint16)

@@ -161,10 +161,15 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
     cell_km = math.pi * grid.radius_km / grid.h
     window, inside = window_around(grid, footprint, int(math.ceil(WINDOW_MARGIN_KM / cell_km)))
     boundary = saved_boundary(clim, land.shape)
+    # The land evaporates what the saved world's soil did, season by season,
+    # as the full rebuild's final solve evaporates its first solve's soil.
+    from .soil_water import climate_evaporation
+    evaporation = climate_evaporation(grid, cfg, clim, land,
+                                      precip_scale=boundary.precip_scale)
 
     def run(elev):
         return Climate(grid, cfg, elev, land, orbital_state=clim.orbital_state).run(
-            window=window, boundary=boundary)
+            window=window, boundary=boundary, land_evaporation=evaporation)
 
     # The two solves are independent: side by side when memory allows, as the
     # climate's own seasons are (world/generation_performance.py).

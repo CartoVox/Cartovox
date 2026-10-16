@@ -170,8 +170,11 @@ SEA_ICE_RAMP_C = 14.0
 #: much as the tropics and land poleward of 55° evaporated 0.18-0.2 of its rain,
 #: against Earth's 0.4-0.6 (prognostic-evaporation packet, Oki & Kanae 2006,
 #: Science 313:1068-1072); the cold interiors could not pass rain inland.
-RECYCLE_THAW_C = 5.0
 RECYCLE_REFERENCE_C = 24.0
+#: ``land_recycle`` at which the land returns the soil's own evaporation
+#: (``Climate.run(land_evaporation=...)``); a world set wetter or drier
+#: returns that much more or less of it.
+LAND_RECYCLE_REFERENCE = 0.68
 
 #: Rain-out per 30000 s transport step, as a multiple of the lift terms. At 1
 #: the column's moisture lasted about 17 days between evaporation and rain,
@@ -1414,7 +1417,8 @@ class Climate:
 
     def precipitation(self, u, v, temp, sst, *, sst_anomaly=None, _wander=None,
                       _terrain_gradient=None, _pace=None, _cancel=None,
-                      _initial=None, _window=None, sunlight=None):
+                      _initial=None, _window=None, sunlight=None,
+                      _land_evaporation=None):
         """
         Moisture is picked up over warm water, carried by the wind, and
         dropped where the air is forced to rise: over mountains (orographic),
@@ -1439,6 +1443,11 @@ class Climate:
         ``sunlight`` is this sample's daily-mean sunlight, W/m2, which sets
         how much of its rain the land can evaporate (``_evaporative_demand``);
         without it the equinox's is read.
+
+        ``_land_evaporation`` is this season's soil evaporation from an
+        earlier solve (``soil_water.land_evaporation``): the land then
+        returns the soil's share of each step's rain and the water its store
+        gives, not the demand's share.
 
         ``_window`` solves only part of the planet (world/climate_window.py):
         ``{"crop": MoistureCrop, "boundary": full-grid tracers of the saved
@@ -1642,6 +1651,21 @@ class Climate:
             STORM_TRACK_SATURATION * qsat_column, 1e-6)
         recycle = cfg.land_recycle * np.clip(
             self._evaporative_demand(temp, sunlight), 0.0, 1.0)
+        iterations = max(1, int(cfg.moisture_iterations))
+        average_steps = (moisture_average_steps(iterations) if self.counted_steps is None
+                         else max(1, min(int(self.counted_steps), iterations)))
+        land_store = None
+        if _land_evaporation is not None:
+            # The soil's year, from the solve before this one: the share of
+            # the rain it gave back while the rain lasted, and what its store
+            # gave beyond the rain, a steady flux in this solve's units.
+            gain = cfg.land_recycle / LAND_RECYCLE_REFERENCE
+            share = np.asarray(_land_evaporation["share"], dtype=float)
+            recycle = np.where(np.isnan(share), recycle, gain * np.nan_to_num(share))
+            land_store = np.where(self.land, gain * np.asarray(
+                _land_evaporation["flux_mm"], dtype=float) / (
+                    max(float(_land_evaporation["precip_scale"]), 1e-30)
+                    * average_steps), 0.0)
         land_recycle = np.where(self.land, recycle, 0.0)
         mixing_offsets = eddy_offsets(g, cfg.eddy_length_km)
         sea_uptake = np.where(self.ocean, sea_uptake, 0.0)
@@ -1659,6 +1683,8 @@ class Climate:
                     for x in (base_lift, storm_lift, front_capacity, qsat_sea,
                               qsat_cap, land_recycle, sea_uptake, eddy_weight,
                               qsat_ice, ice_uptake))
+            if land_store is not None:
+                land_store = take(land_store)
             domain = crop.grid
             total = crop.total
             boundary_tracers = _window["boundary"]
@@ -1705,7 +1731,6 @@ class Climate:
         prepared_flows = {}  # At most the six seeded wander states per call.
         report_step = _guarded_pace(_pace)
         stop_check = _cancel
-        iterations = max(1, int(cfg.moisture_iterations))
 
         def pace_transport(fraction):
             """Report this iteration's transport and stay stoppable inside it."""
@@ -1721,8 +1746,6 @@ class Climate:
                           else {'pace': pace_transport})
 
         cycle = len(wander) if wander else 1
-        average_steps = (moisture_average_steps(iterations) if self.counted_steps is None
-                         else max(1, min(int(self.counted_steps), iterations)))
         settle_by = iterations - average_steps
         counting_from = None
         settled_at = None
@@ -1817,6 +1840,8 @@ class Climate:
             # advection produces Turing-style banding right across every
             # continent at the scale of the mixing length.
             returned = p * land_recycle
+            if land_store is not None:
+                returned = returned + land_store
             # Record the land source before boundary-layer mixing spreads it
             # across cell boundaries. Mixing conserves the declared source mass.
             evapotranspiration_source += returned
@@ -1984,19 +2009,14 @@ class Climate:
         surface temperature times this sample's daily-mean sunlight over the
         planet's strongest annual sunlight, once the ground has thawed. Ice,
         snow and cloud are not read: the share it sets is of the rain."""
+        from .soil_water import equilibrium_share, thaw
         if sunlight is None:
             sunlight = self.insolation(self.declination(0.25), 0.25)
         reference = getattr(self, "_insol_ref", None) or float(np.max(sunlight))
-        gamma = 0.0665 * float(self.cfg.surface_pressure_bar)
-
-        def share(t):
-            es = 0.6108 * np.exp(17.27 * t / (t + 237.3))
-            slope = 4098.0 * es / (t + 237.3) ** 2
-            return slope / (slope + gamma)
-
+        pressure = float(self.cfg.surface_pressure_bar)
         t = np.clip(temp, -30.0, 45.0)
-        return (smoothstep(0.0, RECYCLE_THAW_C, t) * share(t)
-                / share(RECYCLE_REFERENCE_C)
+        return (thaw(t) * equilibrium_share(t, pressure)
+                / equilibrium_share(RECYCLE_REFERENCE_C, pressure)
                 * np.asarray(sunlight, dtype=float) / max(reference, 1e-9))
 
     def _eddy_activity(self, temp, smoothing_km):
@@ -2019,7 +2039,8 @@ class Climate:
     # Driver
     # ------------------------------------------------------------------
 
-    def run(self, progress=None, *, warm_start=None, window=None, boundary=None):
+    def run(self, progress=None, *, warm_start=None, window=None, boundary=None,
+            land_evaporation=None):
         """
         `progress(f)`, if given, is called with a 0..1 fraction as the run
         proceeds. Moisture transport is minutes of work on a full-resolution
@@ -2030,6 +2051,12 @@ class Climate:
         same world (the build's second pass on its finished terrain): each
         season's air starts where that run left it rather than dry, and the
         solve stops once it has settled again.
+
+        ``land_evaporation`` is the soil's evaporation by season from an
+        earlier solve's climate (``soil_water.land_evaporation``): the land
+        returns what the soil evaporated, its store carried between the
+        seasons, instead of the demand's share of each season's rain. A
+        build's final solve takes its first solve's soil, as it takes its air.
 
         ``window`` (a ``climate_window.ClimateWindow``) re-solves the moisture
         only inside that rectangle, with ``boundary`` (a
@@ -2243,6 +2270,18 @@ class Climate:
                 return None
             return states[offset]
 
+        def season_evaporation(si):
+            """This season's soil evaporation, if one is given."""
+            seasons = (land_evaporation or {}).get("seasons") or {}
+            soil = seasons.get(cfg.seasons[si])
+            if soil is None or np.shape(soil["share"]) != self.elev.shape:
+                return None
+            # The store's flux turns into this solve's units by its own rain
+            # calibration: a window's is the saved world's; a whole solve's
+            # is not known until it ends, and the earlier solve's stands in.
+            return dict(soil, precip_scale=(boundary.precip_scale if crop is not None
+                                            else land_evaporation["precip_scale"]))
+
         def solve_season(si):
             # Annual terrain, currents and seeded perturbations are read-only.
             # Each worker owns its diagnostic and interpolation caches.
@@ -2307,7 +2346,8 @@ class Climate:
                                           _cancel=probe_cancel,
                                           _initial=initial_state(si, offset),
                                           sunlight=worker.insolation(decl, ph),
-                                          _window=window_inputs)
+                                          _window=window_inputs,
+                                          _land_evaporation=season_evaporation(si))
                 rainfall = (pr * weights[offset] if rainfall is None
                             else rainfall + pr * weights[offset])
                 diagnostic = worker._last_moisture_diagnostic
@@ -2490,6 +2530,9 @@ class Climate:
             "transport_execution": {name: season["transport_execution"]
                                     for name, season in self.seasons.items()},
             "precip_calibration_scale": scale,
+            # What the land evaporated: the soil-water year an earlier solve
+            # left (``land_evaporation``), or the demand's share of the rain.
+            "land_evaporation": "soil_water" if land_evaporation is not None else "demand",
             "window": None if crop is None else {
                 "rows": [int(x) for x in window.rows],
                 "cols": [int(x) for x in window.cols],
