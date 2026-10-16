@@ -896,6 +896,11 @@ walls.
 
 - **Fixed: readings that round to zero show as "0", not "-0"** (for
   example "-0 °C" in the cell inspector).
+- **Linux now needs a current distribution:** Ubuntu 22.04, Debian 12,
+  Fedora 35, RHEL, Rocky or AlmaLinux 9, or newer, or a current Arch. Older
+  systems (Ubuntu 20.04, Debian 11, the RHEL 8 family) are no longer
+  supported; the runtime check says so plainly, and the portable archive's
+  name now ends in glibc2.34. CartoVox now runs on Python 3.14.
 ## Known limits
 
 - A copy of CartoVox without the faster climate step, such as a Windows
