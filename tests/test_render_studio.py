@@ -596,7 +596,7 @@ def test_channels_are_traced_when_the_flow_routing_was_saved(world, tmp_path):
     receiver = np.full(fields["elevation"].shape, -1, dtype=np.int32)
     for column in range(width - 1):
         receiver[row, column] = row * width + column + 1
-    fields["flow_receiver_a"] = receiver
+    fields["channel_receiver"] = receiver
     fields["drainage_km2"][row, :] = np.linspace(
         100.0, 400000.0, width).astype(np.float32)
     np.savez_compressed(os.path.join(routed, "world_data.npz"), **fields)
@@ -614,6 +614,31 @@ def test_channels_are_traced_when_the_flow_routing_was_saved(world, tmp_path):
 
     plan = rs.plan(routed, resolution=512, layers=["rivers"])
     assert "traced cell by cell" in plan["layers"][0]["source"]
+
+
+def test_channels_follow_the_drawn_channel_not_the_split_flow(tmp_path):
+    """The split flow's first receiver can point beside the river; the trace
+    follows the channel the rivers are drawn on."""
+    directory = str(tmp_path / "split")
+    os.makedirs(directory)
+    fields = _synthetic_fields()
+    row, width = 20, COLUMNS
+    fields["is_river"][:] = False
+    fields["lake"][:] = False
+    fields["elevation"][row] = np.linspace(900.0, 50.0, width).astype(np.float32)
+    fields["is_river"][row, : width - 1] = True
+    channel = np.full(fields["elevation"].shape, -1, dtype=np.int32)
+    split = np.full(fields["elevation"].shape, -1, dtype=np.int32)
+    for column in range(width - 1):
+        channel[row, column] = row * width + column + 1
+        split[row, column] = (row + 1) * width + column + 1
+    fields["channel_receiver"], fields["flow_receiver_a"] = channel, split
+    np.savez_compressed(os.path.join(directory, "world_data.npz"), **fields)
+    with open(os.path.join(directory, "world_config.json"), "w", encoding="utf-8") as h:
+        json.dump({"seed": 2, "radius_km": 6100.0}, h)
+
+    (chain,) = rs.trace_channels(rs.Source(directory))
+    assert len(chain["points"]) >= width - 1 and np.all(chain["points"][:, 1] == row)
 
 
 def test_a_world_without_flow_routing_falls_back_and_says_so(world):
@@ -635,7 +660,7 @@ def test_channels_do_not_cross_standing_water(tmp_path):
     receiver = np.full(fields["elevation"].shape, -1, dtype=np.int32)
     for column in range(width - 1):
         receiver[row, column] = row * width + column + 1
-    fields["flow_receiver_a"] = receiver
+    fields["channel_receiver"] = receiver
     np.savez_compressed(os.path.join(directory, "world_data.npz"), **fields)
     with open(os.path.join(directory, "world_config.json"), "w", encoding="utf-8") as h:
         json.dump({"seed": 2, "radius_km": 6100.0}, h)

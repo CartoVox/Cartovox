@@ -512,7 +512,7 @@ class Source:
                 self.elevation, field("land"))
             self.drainage = field("drainage_km2")
             self.is_river = field("is_river")
-            self.flow_receiver = field("flow_receiver_a")
+            self.flow_receiver = field("channel_receiver")
             self.channel_morphology = field("channel_morphology_id")
             self.canopy = field("canopy")
             self.biome_id = field("biome_id")
@@ -682,7 +682,7 @@ def availability(source: Source, width: int = 4096, label_scale: float = 1, font
         kept, dropped = visible_channels(chains, int(width) / float(source.columns))
         report["rivers"]["source"] = (
             f"{len(kept)} of {len(chains)} channels traced cell by cell down "
-            "the saved flow routing")
+            "the saved channels")
         if dropped:
             report["rivers"]["source"] += (
                 f"; {dropped} minor channels left off — at this size their "
@@ -1571,7 +1571,7 @@ def _river_raster(window: _Window) -> np.ndarray:
 
 
 def trace_channels(source: Source) -> List[Dict[str, Any]]:
-    """Channel paths traced cell by cell down the saved flow receivers.
+    """Channel paths traced cell by cell down the saved channel receivers.
 
     The hydrology graph records only each reach's two endpoints, so a reach
     that wandered through ten cells comes back as one straight line. At a
@@ -1579,8 +1579,10 @@ def trace_channels(source: Source) -> List[Dict[str, Any]]:
     starburst of needles, which is both ugly and wrong about where the water
     went.
 
-    The receiver field is the routing the simulation actually solved, so
-    walking it recovers the real path at cell resolution. Each chain runs from
+    ``channel_receiver`` is the one course each cell's river takes, the one
+    the rivers are drawn, measured and named on, so walking it recovers the
+    real path at cell resolution (the split flow's first receiver is beside
+    the channel on almost half of river cells). Each chain runs from
     a headwater to wherever it meets water already drawn, so every channel is
     inked exactly once and confluences join rather than overlap.
     """
