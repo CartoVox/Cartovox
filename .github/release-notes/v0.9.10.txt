@@ -501,6 +501,13 @@ walls.
   pixel on a 1000-pixel sheet), and the status line says so.
 - **Render Studio draws rivers down the channels shown on the map,** with
   no strokes wandering off them.
+- Ice sheets now stand at their full height in Render Studio and the tilted
+  camera. The land is shaded, tinted white and contoured at the top of the
+  ice, as the main relief map already shows it, while coasts stay where the
+  ground meets the sea. Mountain stamps no longer sit on the smooth dome of
+  an ice sheet; only ranges that rise through the ice keep them.
+- On painted Illustrated sheets, coastal dune belts now carry a row of
+  painted dunes just inland of the shore, turned to the onshore wind.
 ## Maps and exports
 
 - **Every record and statistic of a world in one World facts panel.** Open
@@ -640,6 +647,10 @@ walls.
   and the borders, places and pins while they show. With Mercator on screen
   a "Mercator (as shown)" choice saves the 3:2 sheet beside the square Web
   Mercator. The other projections export as before.
+- Heightmaps, vector (SVG and PDF) maps, terrain meshes, printable terrain
+  and the printable globe now show the top of an ice sheet rather than the
+  ground under it. A new "Under the ice" heightmap gives the ground beneath
+  the ice, and the heightmap's own notes say which one it is.
 ## Writing, lore and history
 
 - **Collect books in one omnibus.** Choose Omnibus in the book export menu,
@@ -1134,5 +1145,3 @@ walls.
   borders a little differently: the impossible layer and the lore are still
   worked out for the whole world. "Rebuild the whole world instead" works
   everything out again.
-- Render Studio, the tilted camera, heightmap and vector exports and the
-  globe still show the ground under an ice sheet, not the top of the ice.
