@@ -1005,6 +1005,27 @@ walls.
   poleward. The ocean's rain belt now runs about a month behind the sun, so
   the wet season reaches further from the equator. Rebuilt worlds will show
   changed rain and biomes.
+- **Rivers carry an Earth-like share of the rain.** Rivers used to carry
+  away about three fifths of the rain that fell on land, and deserts gave
+  nearly all of their rain to rivers. Now the rivers are fed by the same
+  soil water the plants live on. Soaked or frozen ground sheds water
+  quickly, steep and rocky ground sheds a heavy month's rain, and the rest
+  feeds the soil, the plants and slowly the springs. About a third of the
+  land's rain now reaches the sea, as on Earth. Deserts give up only a few
+  percent, and cold country loses about half its rain to rivers. Big rivers
+  now carry about the flow of an Earth river with a similar catchment and
+  rain.
+- **Rivers rise when the soil overflows.** A river's high-water season is
+  now the season its land's soil overflows, and in cold country that is the
+  spring flood, when snow melts on ground that is still frozen. More rivers
+  run low or dry for part of the year, as many do on Earth. Fewer closed
+  basins fill into lakes, so some lakes, salt pans, marshes and swamps are
+  smaller or gone, and towns that followed the water have moved with it.
+- **Forest and woodland read the same soil water as the rivers.** Because
+  the soil now loses its soaked and frozen water to the rivers, woodland,
+  Mediterranean scrub and bogs were re-balanced, so the same climates grow
+  the same cover as before. In the cell inspector, a cell's "surplus" is now
+  all the water the land passes on to rivers and springs.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½
@@ -1178,3 +1199,6 @@ walls.
   borders a little differently: the impossible layer and the lore are still
   worked out for the whole world. "Rebuild the whole world instead" works
   everything out again.
+- **Rainforest rivers run a little low.** The wettest tropical rivers carry
+  slightly less than Earth's Amazon would for the same rain, because the
+  model's tropical evaporation runs a little high.
