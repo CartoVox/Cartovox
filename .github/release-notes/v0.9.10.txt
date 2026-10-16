@@ -658,6 +658,12 @@ walls.
   always gives the same battle; "Fight again" tries another. Keep it in the
   campaign's battle log, apply its losses to your forces (undoable), and
   share only its summary with players.
+- **Saved regiments and fleets carry a quality read from their history.** A
+  levy starts raw and a guard elite; with a current Living History run, a
+  realm's recent won war, its technology and a recent famine move its forces
+  up or down, and the battle simulator and a token's details say why
+  ("Veterans (fought in the Varn war, 1220–1224)"). You can still choose
+  another quality for any battle.
 ## The living world
 
 - **Fixed: small inland waters had ocean tides of several metres.** Water
