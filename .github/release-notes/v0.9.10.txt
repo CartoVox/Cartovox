@@ -834,11 +834,17 @@ walls.
   arms, waterfalls stand where a drawn river drops, and a town's drain report
   names only rivers that really run through it.
 - **Rain by latitude follows Earth's pattern.** Sinking air now dries the
-  subtropics, so a dry belt lies near 20° where Earth's great deserts sit,
-  and storms in the westerlies wet the mid-latitudes. Hot deserts and dry
-  steppe are about twice as common, Mediterranean climates appear on west
-  coasts, and savanna and boreal forest shrink a little. Worlds on other
-  planets, such as a steeply tilted one, change most.
+  subtropics, and the subtropical highs stay near 30° through the year
+  instead of following the tropical rain belt, so the driest belt lies at
+  20–30° where Earth's great deserts sit and about a quarter of subtropical
+  land is desert. The sea evaporates into the air just above it, so the
+  trade winds feed the equatorial rain belt and it rains about as hard as
+  Earth's, not harder. Storms in the westerlies wet the mid-latitudes and
+  carry moisture poleward, so high-latitude land is a little wetter. Hot
+  deserts and dry steppe are much more common than in Delta V8 and gather in
+  the subtropics, Mediterranean climates appear on west coasts, and boreal
+  forest spreads. Worlds on other planets, such as a steeply tilted one,
+  change most.
 - **Cold water wells up where the wind pushes the sea apart.** Cold tongues
   along the equator and cold seas off subtropical west coasts now cool the
   air above them, so the equatorial rain belt is less extreme, equatorial

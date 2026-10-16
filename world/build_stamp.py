@@ -74,7 +74,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 49
+GENERATOR_EPOCH = 50
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -229,6 +229,9 @@ GENERATOR_CHANGES = (
     (49, "Delta V9",
      "Deep Time carbon dioxide settles where silicate weathering balances "
      "volcanic degassing."),
+    (50, "Delta V9",
+     "Subtropical highs stay near 30°; the sea evaporates into its surface "
+     "air; storms mix moisture poleward."),
 )
 
 
