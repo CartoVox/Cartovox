@@ -724,6 +724,8 @@ class FeedbackImprovementTests(unittest.TestCase):
             civ.g = grid
             civ.land = np.ones((grid.h, grid.w), dtype=bool)
             civ.anchors, civ.adopt = [], []
+            # No local rebuild holds this world's peoples (a4ffb810).
+            civ.held = None
             civ.cfg = SimpleNamespace(
                 civilisation="full", n_cradles=2, cradle_min_separation_km=1.0,
                 n_secondary=0, settled_landmass_min_km2=1e12, n_towns=0,
