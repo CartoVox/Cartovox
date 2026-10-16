@@ -462,6 +462,49 @@ def _with_pin(names, fantasy, lat, lon, area=150000.0, fantasy_id=None):
     return dict(names, powers=powers), SimpleNamespace(regions=regions)
 
 
+def _reach_world(grid):
+    shape = (grid.h, grid.w)
+    hyd = SimpleNamespace(is_river=np.zeros(shape, bool), drainage_km2=np.zeros(shape),
+                          lake=np.zeros(shape, bool), salt_pan=np.zeros(shape, bool),
+                          river_reaches=[], deltas=[])
+    civ = SimpleNamespace(cradles=[{"row": 70, "col": 235}, {"row": 150, "col": 10}],
+                          secondary=[], towns=[])
+    settle = SimpleNamespace(realm=np.full(shape, -1, np.int16), roads=[], sea_lanes=[],
+                             railways=[], forts=[])
+    settle.realm[60:80, 225:245] = 0
+    settle.realm[140:160, 0:20] = 1
+    return SimpleNamespace(elev=np.zeros(shape), land=np.zeros(shape, bool),
+                           biome_id=np.zeros(shape, np.uint8), canopy=np.zeros(shape),
+                           hyd=hyd, civ=civ, settle=settle, tec=None,
+                           fant=SimpleNamespace(regions=[], leylines=[]))
+
+
+def test_a_local_rebuild_keeps_a_plate_only_while_its_own_ground_and_names_hold():
+    grid, cfg, region, world, names, _fantasy = _plates_world()
+    names = dict(names, realms={"C1": "Coastmark", "C2": "Farmark"},
+                 cities={"C1": "Ash", "C2": "Cinder"})
+    sim = _reach_world(grid)
+    digest = lambda: checkpoint.plate_reach_digest(region, grid, cfg, sim, names, None)  # noqa: E731
+    base = digest()
+    reach = checkpoint.plate_reach(region, grid)
+    # The coast's frame (rows 60-80, columns 220-250) and a margin round it.
+    assert reach[60:80, 220:250].all() and reach[57, 217] and not reach[40, 220]
+    # Far away: the ground, a town's and a realm's name are not on the sheet.
+    sim.elev[150, 10] = 900.0
+    assert digest() == base
+    assert checkpoint.plate_reach_digest(region, grid, cfg, sim, dict(
+        names, realms={"C1": "Coastmark", "C2": "Elsewhere"},
+        cities={"C1": "Ash", "C2": "Ember"}), None) == base
+    # Inside the margin, or a name on the sheet: drawn again.
+    sim.elev[58, 230] = 900.0
+    assert digest() != base
+    sim.elev[58, 230] = 0.0
+    assert checkpoint.plate_reach_digest(region, grid, cfg, sim, dict(
+        names, realms={"C1": "Ashmark", "C2": "Farmark"}), None) != base
+    sim.settle.roads = [np.array([[150, 10], [70, 230]])]
+    assert digest() != base
+
+
 def test_a_plate_reads_only_the_story_inside_it():
     grid, cfg, region, world, names, fantasy = _plates_world()
     fingerprint = lambda plate, n, f: checkpoint.plate_fingerprint(plate, grid, n, f)  # noqa: E731
@@ -493,11 +536,17 @@ def test_a_plate_is_kept_only_while_its_files_are_the_ones_recorded(tmp_path, mo
     (world / checkpoint.CACHE_DIR).mkdir()
     (world / checkpoint.CACHE_DIR / checkpoint.DATA_NAME).write_bytes(b"checkpoint")
     plan = [3600, 2520, 2]
-    checkpoint.write_plate_record(str(world), {"11-coast": ("fp", plan, ["plates/11-coast.png"])})
+    checkpoint.write_plate_record(
+        str(world), {"11-coast": ("fp", plan, ["plates/11-coast.png"], "reach")})
     record = checkpoint.plate_record(str(world))
     files = ["plates/11-coast.png"]
     assert checkpoint.kept_plate(str(world), record, "11-coast", "fp", plan, files)
     assert not checkpoint.kept_plate(str(world), record, "11-coast", "other", plan, files)
+    # A local rebuild compares what the plate shows round its frame instead.
+    assert checkpoint.kept_plate(str(world), record, "11-coast", "reach", plan, files,
+                                 key="reach")
+    assert not checkpoint.kept_plate(str(world), record, "11-coast", "fp", plan, files,
+                                     key="reach")
     # Drawn now at another supersampling, it would not come out the same.
     assert not checkpoint.kept_plate(str(world), record, "11-coast", "fp", [3600, 2520, 3], files)
     (world / "plates" / "11-coast.png").write_bytes(b"coast, redrawn by hand")

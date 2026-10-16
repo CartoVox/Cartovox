@@ -1780,6 +1780,182 @@ def plan_row(plan: Any) -> List[int]:
     return [int(plan.width_px), int(plan.height_px), int(plan.supersample)]
 
 
+# ---------------------------------------------------------------------------
+# Atlas plates a local rebuild does not reach
+# ---------------------------------------------------------------------------
+#
+# A local rebuild (world/local_rebuild.py) changes the world inside the area
+# around an edit and holds the rest, so a plate framed away from it would be
+# drawn again to the same file. Two things must hold before one is kept: its
+# frame, widened by a margin for the ink and lettering at its edge, misses
+# that area; and everything the plate is drawn from inside the widened frame
+# is what it was when the plate was drawn (:func:`plate_reach_digest`). The
+# second catches what a local rebuild may still change beyond the area: a
+# realm redrawn whole, a town that took another realm's land, a road routed
+# again.
+
+#: A plate's frame is widened by this share of its longer side, and by at
+#: least ``PLATE_REACH_MIN_CELLS``, before it is compared with the edit.
+PLATE_REACH_SHARE = 0.10
+PLATE_REACH_MIN_CELLS = 6
+
+_REACH_NUMBERS = frozenset({
+    "id", "upstream_reaches", "downstream_reach", "lake_outlet_reach", "lake_inflow_reaches",
+    "distributary_of", "distributary_reaches", "culvert_inflow_reaches", "culvert_outlet_reach",
+    "inlet_branch_ids", "outlet_branch_ids", "through_lakes", "source_lakes",
+    "drainage_basin_id", "course"})
+
+
+def plate_reach(plate: Mapping[str, Any], grid: Any) -> np.ndarray:
+    """The cells a plate reads: its frame and the margin round it, as a mask."""
+    from . import atlas
+    r0, r1, c0, c1 = atlas.plate_window(grid, plate.get("region"))
+    margin = max(PLATE_REACH_MIN_CELLS,
+                 int(np.ceil(PLATE_REACH_SHARE * max(r1 - r0, c1 - c0))))
+    mask = np.zeros((grid.h, grid.w), dtype=bool)
+    rows = slice(max(0, r0 - margin), min(grid.h, r1 + margin))
+    if c1 - c0 + 2 * margin >= grid.w:
+        mask[rows] = True
+    else:
+        mask[rows, np.arange(c0 - margin, c1 + margin) % grid.w] = True
+    return mask
+
+
+def _feed(digest: Any, value: Any) -> None:
+    """Every value in full (``_canonical`` would shorten a long array)."""
+    if isinstance(value, np.ndarray):
+        array = np.ascontiguousarray(value)
+        digest.update(f"a{array.dtype.str}{array.shape}".encode())
+        digest.update(array.tobytes())
+    elif isinstance(value, Mapping):
+        digest.update(f"m{len(value)}".encode())
+        for key in sorted(value, key=str):
+            digest.update(repr(str(key)).encode())
+            _feed(digest, value[key])
+    elif isinstance(value, (list, tuple)):
+        digest.update(f"l{len(value)}".encode())
+        for item in value:
+            _feed(digest, item)
+    elif isinstance(value, np.generic):
+        digest.update(repr(value.item()).encode())
+    else:
+        digest.update(repr(value).encode())
+
+
+def _cells_in(path: Any, reach: np.ndarray) -> Optional[np.ndarray]:
+    """``path`` as ``(row, col)`` rows, when any of them lies in ``reach``."""
+    try:
+        cells = np.asarray(path, dtype=np.int64).reshape(-1, 2)
+    except (TypeError, ValueError):
+        return None
+    if not len(cells):
+        return None
+    rows = np.clip(cells[:, 0], 0, reach.shape[0] - 1)
+    return cells if reach[rows, cells[:, 1] % reach.shape[1]].any() else None
+
+
+def plate_reach_digest(plate: Mapping[str, Any], grid: Any, cfg: Any, sim: Any,
+                       names: Mapping[str, Any], shown_lakes: Any) -> str:
+    """What one plate is drawn from inside its widened frame, as a digest.
+
+    The fields it crops, the towns, forts, roads, sea lanes, railways, river
+    reaches, deltas, places of power and leylines that touch it, the names of
+    the realms and towns on it, every other kind of name whole, the plate's
+    own record, the render settings and the code.
+    """
+    reach = plate_reach(plate, grid)
+    rows = np.flatnonzero(reach.any(axis=1))
+    cols = np.flatnonzero(reach.any(axis=0))
+
+    def crop(field: Any) -> Any:
+        if field is None or np.shape(field) != reach.shape:
+            return None
+        return np.asarray(field)[rows[0]:rows[-1] + 1][:, cols]
+
+    def at(row: Any, col: Any) -> bool:
+        try:
+            return bool(reach[int(np.clip(int(row), 0, grid.h - 1)), int(col) % grid.w])
+        except (TypeError, ValueError):
+            return False
+
+    hyd, civ, settle, fant, tec = sim.hyd, sim.civ, sim.settle, sim.fant, sim.tec
+    realm = getattr(settle, "realm", None)
+    fields = [sim.elev, sim.land, sim.biome_id, sim.canopy, hyd.is_river, hyd.drainage_km2,
+              hyd.lake, hyd.salt_pan, getattr(hyd, "channel_exclusion_mask", None),
+              getattr(shown_lakes, "lake", None), getattr(shown_lakes, "salt_pan", None),
+              getattr(fant, "id_map", None), getattr(fant, "intensity", None), realm,
+              getattr(tec, "ridge_skeleton_mask", None)]
+    towns = {f"{prefix}{index}": record
+             for prefix, records in (("C", getattr(civ, "cradles", None)),
+                                     ("s", getattr(civ, "secondary", None)),
+                                     ("t", getattr(civ, "towns", None)))
+             for index, record in enumerate(records or [], 1)
+             if isinstance(record, Mapping) and at(record.get("row"), record.get("col"))}
+    lines = {}
+    for kind, extras in (("roads", ("road_class", "road_kind", "road_names")),
+                         ("sea_lanes", ("sea_lane_names", "sea_lane_access")),
+                         ("railways", ("railway_class", "railway_names"))):
+        rows_of = [list(getattr(settle, extra, None) or []) for extra in extras]
+        lines[kind] = [[index, cells, [row[index] if index < len(row) else None
+                                       for row in rows_of]]
+                       for index, path in enumerate(getattr(settle, kind, None) or [])
+                       for cells in [_cells_in(path, reach)] if cells is not None]
+    present = (set(int(v) for v in np.unique(crop(realm))) if crop(realm) is not None
+               else set())
+    names = names or {}
+    # Only the kinds of name a plate letters; a lake's number is the
+    # routing's label, renumbered by any rebuild, and its drawing is cropped.
+    story = {
+        "realms": {key: value for key, value in (names.get("realms") or {}).items()
+                   if str(key)[1:].isdigit() and int(str(key)[1:]) - 1 in present},
+        "cities": {key: value for key, value in (names.get("cities") or {}).items()
+                   if key in towns},
+        "lakes": [{key: value for key, value in site.items() if key != "lake_id"}
+                  for site in names.get("lake_sites") or []
+                  if isinstance(site, Mapping) and at(site.get("row"), site.get("col"))],
+        **{kind: names.get(kind) for kind in (
+            "world", "continents", "ranges", "rivers", "rivers_far", "ocean_sites",
+            "water_sites", "feature_order")},
+    }
+    powers = names.get("powers") or {}
+    reaches = []
+    for record in getattr(hyd, "river_reaches", None) or getattr(hyd, "rivers", None) or []:
+        path = np.asarray(record.get("path") if isinstance(record, Mapping) else None)
+        if path.size and path.dtype.kind in "iu" and path.ndim == 1:
+            if reach.ravel()[np.clip(path, 0, reach.size - 1)].any():
+                # Without the numbers of reaches, lakes and courses, which
+                # are places in the world's lists; the plate draws the reach.
+                reaches.append({key: value for key, value in record.items()
+                                if key not in _REACH_NUMBERS})
+        else:
+            reaches.append(record)
+    digest = hashlib.sha256()
+    _feed(digest, {
+        "code": _code_fingerprint(),
+        "plate": dict(plate),
+        "config": {key: value for key, value in dataclasses.asdict(cfg).items()
+                   if key != "out_dir"} if dataclasses.is_dataclass(cfg) else repr(cfg),
+        "fields": [crop(field) for field in fields],
+        "towns": towns,
+        "forts": [fort for fort in getattr(settle, "forts", None) or []
+                  if isinstance(fort, Mapping) and at(fort.get("row"), fort.get("col"))],
+        "lines": lines,
+        "reaches": reaches,
+        "deltas": [delta for delta in getattr(hyd, "deltas", None) or []
+                   if isinstance(delta, Mapping) and at(delta.get("row"), delta.get("col"))],
+        "powers": [[index, powers.get(f"P{index}"), region]
+                   for index, region in enumerate(getattr(fant, "regions", None) or [], 1)
+                   if isinstance(region, Mapping)
+                   and (cell := _power_cell(grid, region)) is not None and at(*cell)],
+        "leylines": [[point for point in line
+                      if (cell := _power_cell(grid, {"lat": point[0], "lon": point[1]}))
+                      is not None and at(*cell)]
+                     for line in getattr(fant, "leylines", None) or []],
+        "story": story,
+    })
+    return digest.hexdigest()
+
+
 def _file_sha256(path: str) -> Optional[str]:
     digest = hashlib.sha256()
     try:
@@ -1806,10 +1982,16 @@ def plate_record(world_dir: str) -> Dict[str, Any]:
 
 
 def kept_plate(world_dir: str, record: Mapping[str, Any], stem: str,
-               fingerprint: str, plan: List[int], files: Iterable[str]) -> bool:
-    """Whether a plate's files on disk are the ones this story and plan would draw."""
+               fingerprint: str, plan: List[int], files: Iterable[str], *,
+               key: str = "fingerprint") -> bool:
+    """Whether a plate's files on disk are the ones this story and plan would draw.
+
+    ``key`` is the digest compared: the story's ``fingerprint`` for a rebuild
+    that resumed after the simulation, the plate's ``reach``
+    (:func:`plate_reach_digest`) for a local rebuild.
+    """
     entry = record.get(stem)
-    if (not isinstance(entry, Mapping) or entry.get("fingerprint") != fingerprint
+    if (not isinstance(entry, Mapping) or not fingerprint or entry.get(key) != fingerprint
             or list(entry.get("plan") or []) != list(plan)):
         return False
     hashes = entry.get("files")
@@ -1820,13 +2002,15 @@ def kept_plate(world_dir: str, record: Mapping[str, Any], stem: str,
 
 
 def write_plate_record(world_dir: str,
-                       drawn: Mapping[str, Tuple[str, List[int], Iterable[str]]]) -> None:
-    """Record each plate's fingerprint, the plan it was drawn to and its files' hashes."""
+                       drawn: Mapping[str, Tuple[str, List[int], Iterable[str], str]]) -> None:
+    """Record each plate's fingerprint, the plan it was drawn to, its files'
+    hashes and its reach (:func:`plate_reach_digest`)."""
     plates = {}
-    for stem, (fingerprint, plan, files) in drawn.items():
+    for stem, (fingerprint, plan, files, reach) in drawn.items():
         hashes = {name: _file_sha256(os.path.join(world_dir, name)) for name in files}
         if hashes and all(hashes.values()):
-            plates[stem] = {"fingerprint": fingerprint, "plan": list(plan), "files": hashes}
+            plates[stem] = {"fingerprint": fingerprint, "plan": list(plan), "files": hashes,
+                            "reach": reach}
     folder = cache_dir(world_dir)
     os.makedirs(folder, exist_ok=True)
     temporary = os.path.join(folder, PLATES_NAME + ".tmp")

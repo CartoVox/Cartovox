@@ -934,6 +934,9 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
             ctx.held_peoples, why_not = local_peoples.hold(out_dir, influence, (grid.h, grid.w))
             if why_not:
                 step(f"  towns, roads and realms are placed again over the whole world: {why_not}")
+            # The area the edit reached, final once the ground is solved:
+            # plates framed away from it are kept (``_render_plates``).
+            ctx.local_influence = influence
             return _publish_world(ctx, _simulate_peoples(ctx, _hold_terrain(ctx, ground)))
     elif influence_note:
         step(f"  simulating the whole world: {influence_note}")
@@ -2345,7 +2348,10 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     if not resumed:
         # The world's files are about to be replaced; so is its checkpoint.
         # A rebuild that started at the peoples stands on the saved ground,
-        # which it leaves as it is.
+        # which it leaves as it is. A local rebuild reads what its plates were
+        # drawn from first, to keep the ones the edit does not reach.
+        if getattr(ctx, "local_influence", None) is not None:
+            ctx.local_plate_record = stage_checkpoint.plate_record(out_dir)
         stage_checkpoint.discard(out_dir, keep_terrain=bool(getattr(sim, "terrain_resumed", False)))
     # The numerical archive goes first, before a single map is drawn from it.
     # Every archive-backed request the studio makes while the rest of this
@@ -2809,9 +2815,20 @@ def _render_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
         step(f"rendering {len(plates)} plates")
         # A rebuild that resumed after the simulation keeps each plate its
         # edit does not reach: same simulation, same story inside the plate,
-        # same plan, same code -- the same file.
+        # same plan, same code -- the same file. A local rebuild keeps each
+        # plate framed away from the area it solved again whose own ground
+        # and story, out to a margin round its frame, are as they were.
         plate_fingerprints = {}
         plate_record = stage_checkpoint.plate_record(o) if resumed else {}
+        influence = getattr(ctx, "local_influence", None)
+        local_record = getattr(ctx, "local_plate_record", None) or {}
+        reached = None
+        if influence is not None and local_record:
+            from .local_peoples import MARGIN_CELLS, _dilate
+            reached = _dilate(np.asarray(influence.masks["ground"], dtype=bool), MARGIN_CELLS)
+        from .lake_display import select_lakes_for_display
+        shown_lakes = select_lakes_for_display(
+            grid, sim.hyd, names=named, profile=getattr(cfg, "lake_display_profile", "balanced"))
         previous_audits = request["previous_audits"]
         # Plates this edit does not reach are kept first, in order; the rest
         # are drawn -- one at a time, or side by side within a memory
@@ -2827,9 +2844,14 @@ def _render_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
                     for candidate in staged]
             fingerprint = stage_checkpoint.plate_fingerprint(pl, grid, named, fant)
             plan_now = stage_checkpoint.plate_plan(pl, grid, cfg)
-            plate_fingerprints[pl["file"]] = (fingerprint, plan_now, live)
-            if plate_record and stage_checkpoint.kept_plate(
-                    o, plate_record, pl["file"], fingerprint, plan_now, live):
+            reach = stage_checkpoint.plate_reach_digest(pl, grid, cfg, sim, named, shown_lakes)
+            plate_fingerprints[pl["file"]] = (fingerprint, plan_now, live, reach)
+            if (plate_record and stage_checkpoint.kept_plate(
+                    o, plate_record, pl["file"], fingerprint, plan_now, live)) or (
+                    reached is not None
+                    and not (reached & stage_checkpoint.plate_reach(pl, grid)).any()
+                    and stage_checkpoint.kept_plate(o, local_record, pl["file"], reach,
+                                                    plan_now, live, key="reach")):
                 for candidate, relative in zip(staged, live):
                     shutil.copy2(os.path.join(o, relative), candidate)
                 audits = {candidate: previous_audits.get(relative)
@@ -2852,7 +2874,7 @@ def _render_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
         raise
     if plates_kept:
         step(f"  {plates_kept} of {len(plates)} plates kept: this edit does not "
-             "reach them")
+             "reach them" + (" or anything they show" if reached is not None else ""))
     if plates_meta:
         commit_plate_dir(pdir, final_pdir)
         relocate_plate_records(plates_meta, pdir, final_pdir)
@@ -2949,7 +2971,8 @@ def _draw_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
             return None
         if "plan" in outcome:
             plate_fingerprints[pl["file"]] = (
-                fingerprint, stage_checkpoint.plan_row(outcome["plan"]), live)
+                fingerprint, stage_checkpoint.plan_row(outcome["plan"]), live,
+                plate_fingerprints[pl["file"]][3])
         records = plate_variant_records(
             pl, ctx.out_dir, paths["named"], atlas.PLATE_AUDITS, paths["unlabelled"])
         step(f"  {pl['kind']:<9} {pl['file']}"
