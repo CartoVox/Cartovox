@@ -914,7 +914,27 @@ def _output_stats(out_dir: str) -> Dict[str, Optional[List[int]]]:
     return out
 
 
+#: The last archive indexed, by its file's identity: both checkpoints of a
+#: build index the same world_data.npz, which is only ever replaced whole.
+_NPZ_INDEX: List[Any] = [None]
+
+
 def _npz_index(path: str) -> Dict[Tuple[Tuple[int, ...], str, str], str]:
+    try:
+        stat = os.stat(path)
+        identity = (os.path.abspath(path), stat.st_ino, stat.st_size, stat.st_mtime_ns)
+    except OSError:
+        identity = None
+    held = _NPZ_INDEX[0]
+    if identity is not None and held is not None and held[0] == identity:
+        return dict(held[1])
+    index = _read_npz_index(path)
+    if identity is not None and index:
+        _NPZ_INDEX[0] = (identity, dict(index))
+    return index
+
+
+def _read_npz_index(path: str) -> Dict[Tuple[Tuple[int, ...], str, str], str]:
     index: Dict[Tuple[Tuple[int, ...], str, str], str] = {}
     try:
         with np.load(path, allow_pickle=False) as archive:
