@@ -366,6 +366,17 @@ def briefed(library):
             return Recorded(value)
         return value
 
+    from world import manifest
+    real_load_json = manifest.load_json
+
+    # Saved files are read through manifest.load_json (json.loads of the
+    # text), so the brief is recorded there as well as at json.load.
+    def load_json(path):
+        value = real_load_json(path)
+        if str(path).endswith("world_brief.json") and isinstance(value, dict):
+            return Recorded(value)
+        return value
+
     def in_phase(original, label):
         def run(*args, **kwargs):
             before, phase[0] = phase[0], label
@@ -387,6 +398,7 @@ def briefed(library):
     (source / "world_brief.json").write_text(json.dumps(BRIEF), encoding="utf-8")
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(json, "load", load)
+        patch.setattr(manifest, "load_json", load_json)
         for name, label in (("_simulate_terrain", "ground"), ("_simulate_peoples", "peoples"),
                             ("_publish_world", "publishing")):
             patch.setattr(override, name, in_phase(getattr(override, name), label))
