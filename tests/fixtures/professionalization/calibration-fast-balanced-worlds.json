@@ -37,16 +37,16 @@
       "robust_low": 8.702381
     },
     "build_seconds": {
-      "material_tolerance": 2.852709,
-      "median": 29.696208,
-      "robust_high": 35.879702,
-      "robust_low": 27.729106
+      "material_tolerance": 1.518818,
+      "median": 20.749791,
+      "robust_high": 23.102325,
+      "robust_low": 18.762846
     },
     "canonical_bytes": {
       "material_tolerance": 1297857.575,
-      "median": 34508285.0,
-      "robust_high": 37542969.5,
-      "robust_low": 33834805.0
+      "median": 34508268.5,
+      "robust_high": 37542954.5,
+      "robust_low": 33834790.0
     },
     "closed_basin_share": {
       "material_tolerance": 0.005731,
@@ -343,16 +343,16 @@
       "robust_low": 15.754548
     },
     "output_bytes": {
-      "material_tolerance": 2616598.6,
-      "median": 65909575.0,
-      "robust_high": 72001726.0,
-      "robust_low": 64525730.0
+      "material_tolerance": 2616597.2,
+      "median": 65909547.0,
+      "robust_high": 72001704.5,
+      "robust_low": 64525712.5
     },
     "peak_rss_mb": {
-      "material_tolerance": 18.991172,
-      "median": 633.039062,
-      "robust_high": 646.460938,
-      "robust_low": 630.234375
+      "material_tolerance": 19.282969,
+      "median": 642.765625,
+      "robust_high": 648.523438,
+      "robust_low": 633.125
     },
     "plate_count": {
       "material_tolerance": 0.45,
@@ -464,12 +464,12 @@
   "source": {
     "branch": "",
     "changes": [],
-    "commit": "bf0b7860a3bfeb1c2efed140cdd262095bf03386",
+    "commit": "f3946d8d9876e29a8da098aa5cff901797725626",
     "dirty": false,
     "tag": null,
     "tag_commit": null,
     "tag_object_type": null,
-    "tree": "7c23764d8bd76652285c4bc7e992357f137cef67",
+    "tree": "2dbf54996ca527cb97da8fcd02cc23559bacb7ac",
     "upstream": null,
     "upstream_commit": null
   }
