@@ -188,6 +188,15 @@ walls.
   basalt, leaves a chain of volcanoes on the plate above, and can split a
   supercontinent. A world built from a Deep Time era places its flood-basalt
   plains and hotspots where the history put them.
+- Deep Time: the air's carbon dioxide now has a thermostat. Rain and warmth
+  wear away the rock of the land and draw carbon dioxide down, fastest on
+  warm, wet ground, on new mountain ranges and on fresh volcanic rock, while
+  the volcanoes keep putting it back. Each era's carbon dioxide settles
+  where the two balance. A great range rising in the tropics, or a flood
+  basalt, can now tip a world into an ice age, and a dry supercontinent lets
+  the air warm. Eras swing further between ice ages and greenhouse ages than
+  before. Worlds started from a new Deep Time history come out differently;
+  other worlds are unchanged.
 ## Imported and drawn worlds
 
 - **Use your drawing as a guide.** After you draw a map, a third choice sits
@@ -867,6 +876,25 @@ walls.
   even on everyday worlds, and a lake's page could show water draining from
   its storage that nothing had put there. These lakes now settle, and each
   lake's page balances what flows in against what flows out.
+- Ice sheets now stand up off the ground. A large ice sheet rises as a dome,
+  a few hundred metres thick at its edge and up to four kilometres at its
+  heart, while mountains taller than the ice stand through it bare. The air
+  over the ice is measured at its surface, so the heart of a big sheet is
+  now 6 to 9 °C colder than the ground beneath it was, like the summits of
+  Greenland and Antarctica. The relief map draws the sheet white and shades
+  its dome, and the cell reader shows the ice surface, the ice thickness and
+  the ground under the ice. Small mountain ice keeps the height of its
+  mountains.
+- Deltas now take the shape their coast gives them. Where the river brings
+  down more than the sea can move, the delta reaches out into the sea and
+  splits into channels, as before. Where strong waves carry its sand away
+  along the shore, it spreads into a broad, smooth point with one or two
+  mouths. Where big tides scour the mouth, it stays open as a funnel between
+  sandbars and the river leaves by one channel. The cell reader and a
+  river's dossier say which kind of delta it is. On the worlds tested, most
+  deltas are the river's kind and about one in six belongs to the tide. No
+  wave-shaped delta formed: built deltas need big rivers, and they mostly
+  sit in sheltered seas.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½
@@ -1017,3 +1045,5 @@ walls.
   placed again across the whole world, so a border far from the edit can
   move a little. "Rebuild the whole world instead" works everything out
   again.
+- Render Studio, the tilted camera, heightmap and vector exports and the
+  globe still show the ground under an ice sheet, not the top of the ice.
