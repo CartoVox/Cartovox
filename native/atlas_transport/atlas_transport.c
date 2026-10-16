@@ -72,3 +72,70 @@ CVX_EXPORT void cvx_substep_by_receiver(const int64_t *donor, const double *volu
         target[c] = keep[c] * source[c] + acc / area[c];
     }
 }
+
+/* The same recurrence for two tracers that share one carrier flow. Each
+ * tracer's arithmetic is exactly `cvx_substep_by_receiver`'s, term for term;
+ * reading every edge's donor and volume once for both halves the index and
+ * volume traffic, which is what a substep spends its time on. */
+CVX_EXPORT void cvx_substep2_by_receiver(const int64_t *donor, const double *volume,
+                                         const double *keep, const double *area,
+                                         const int64_t *starts,
+                                         const double *source_a, const double *source_b,
+                                         double *target_a, double *target_b,
+                                         int64_t cells) {
+    for (int64_t c = 0; c < cells; ++c) {
+        const int64_t begin = starts[c];
+        const int64_t end = starts[c + 1];
+        double acc_a = 0.0;
+        double acc_b = 0.0;
+        for (int64_t i = begin; i < end; ++i) {
+            const int64_t d = donor[i];
+            acc_a += volume[i] * source_a[d];
+            acc_b += volume[i] * source_b[d];
+        }
+        target_a[c] = keep[c] * source_a[c] + acc_a / area[c];
+        target_b[c] = keep[c] * source_b[c] + acc_b / area[c];
+    }
+}
+
+/* One offset of world/moisture_transport.py `exchange_mix`, on an h x w
+ * row-major grid that wraps in longitude and is closed at the poles:
+ *
+ *     incoming = 0 + (cx * out[j, i+o] + cx[j, i-o] * out[j, i-o])
+ *     incoming[:-o] += cy * out[o:];  incoming[o:] += cy * out[:-o]
+ *     target   = out * retain + incoming / area
+ *
+ * `cx[j, i]` is the conductance of the link from (j, i) to (j, i+o), `cy[j]`
+ * row (j, i)'s to (j+o, i) (absent, NULL, when o >= h), and `retain` is
+ * 1 - outgoing / area, which depends only on the grid and is built once in
+ * NumPy. The terms are added in exactly the order the NumPy expression adds
+ * them, including the leading zero, so the result is bit for bit the same. */
+CVX_EXPORT void cvx_exchange_offset(const double *source, double *target,
+                                    const double *cx, const double *cy,
+                                    const double *retain, const double *area,
+                                    int64_t h, int64_t w, int64_t o) {
+    const int64_t ox = ((o % w) + w) % w;
+    for (int64_t j = 0; j < h; ++j) {
+        const double *row = source + j * w;
+        const double *crow = cx + j * w;
+        const int has_south = cy != NULL && j + o < h;
+        const int has_north = cy != NULL && j - o >= 0;
+        for (int64_t i = 0; i < w; ++i) {
+            int64_t east = i + ox;
+            if (east >= w) east -= w;
+            int64_t west = i - ox;
+            if (west < 0) west += w;
+            double east_in = crow[i] * row[east];
+            double west_in = crow[west] * row[west];
+            double incoming = 0.0 + (east_in + west_in);
+            if (has_south) {
+                incoming = incoming + cy[j * w + i] * source[(j + o) * w + i];
+            }
+            if (has_north) {
+                incoming = incoming + cy[(j - o) * w + i] * source[(j - o) * w + i];
+            }
+            const int64_t k = j * w + i;
+            target[k] = source[k] * retain[k] + incoming / area[k];
+        }
+    }
+}

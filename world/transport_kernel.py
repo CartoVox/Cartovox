@@ -102,6 +102,16 @@ def _load() -> Any:
             ]
             library.cvx_transport_parallel.restype = ctypes.c_int
             library.cvx_transport_parallel.argtypes = []
+            library.cvx_substep2_by_receiver.restype = None
+            library.cvx_substep2_by_receiver.argtypes = [
+                long_p, double_p, double_p, double_p, long_p,
+                double_p, double_p, double_p, double_p, ctypes.c_int64,
+            ]
+            library.cvx_exchange_offset.restype = None
+            library.cvx_exchange_offset.argtypes = [
+                double_p, double_p, double_p, ctypes.c_void_p, double_p,
+                double_p, ctypes.c_int64, ctypes.c_int64, ctypes.c_int64,
+            ]
         except (OSError, AttributeError, ValueError, TypeError) as exc:
             _reason = f"could not be loaded: {exc}"
             return None
@@ -200,6 +210,37 @@ def self_check() -> dict[str, Any]:
     if not np.array_equal(got, expected):
         return {"ok": False, "path": _path,
                 "reason": "it does not reproduce the NumPy reference"}
+    pair = (np.empty(3), np.empty(3))
+    exchange_area = np.array([[1.0, 2.0, 3.0], [2.5, 1.5, 0.5]])
+    exchange_field = np.array([[0.3, 1.7, 0.9], [0.0, 2.2, 0.4]])
+    cx = 0.1 * np.minimum(exchange_area, np.roll(exchange_area, -1, axis=1))
+    cy = 0.1 * np.minimum(exchange_area[:-1], exchange_area[1:])
+    outgoing = cx + np.roll(cx, 1, axis=1)
+    outgoing[:-1] += cy
+    outgoing[1:] += cy
+    incoming = (cx * np.roll(exchange_field, -1, axis=1)
+                + np.roll(cx * exchange_field, 1, axis=1))
+    incoming[:-1] += cy * exchange_field[1:]
+    incoming[1:] += cy * exchange_field[:-1]
+    retain = 1 - outgoing / exchange_area
+    mixed = np.empty_like(exchange_field)
+    try:
+        library.cvx_substep2_by_receiver(grouped_donor, grouped_volume, keep,
+                                         area, starts, q, q[::-1].copy(),
+                                         pair[0], pair[1], 3)
+        library.cvx_exchange_offset(exchange_field, mixed, cx,
+                                    cy.ctypes.data_as(ctypes.c_void_p),
+                                    retain, exchange_area, 2, 3, 1)
+    except (OSError, RuntimeError, ValueError, TypeError, ctypes.ArgumentError) as exc:
+        return {"ok": False, "path": _path, "reason": f"a call failed ({exc})"}
+    reversed_q = q[::-1].copy()
+    if not (np.array_equal(pair[0], expected) and np.array_equal(
+            pair[1], keep * reversed_q + np.bincount(
+                receiver, weights=volume * reversed_q[donor], minlength=3) / area)
+            and np.array_equal(mixed, exchange_field * retain
+                               + incoming / exchange_area)):
+        return {"ok": False, "path": _path,
+                "reason": "it does not reproduce the NumPy reference"}
     return {"ok": True, "path": _path, "reason": "loaded"}
 
 
@@ -234,36 +275,94 @@ def run_substeps(donor: np.ndarray, volume: np.ndarray, keep: np.ndarray,
     ``pace``, if given, is called with a 0..1 fraction as the substeps land.
     Its failures are swallowed: reporting must never be able to stop a solve.
     """
+    advanced = run_substeps_many(donor, volume, keep, area, starts, (q,),
+                                 substeps, pace=pace)
+    return None if advanced is None else advanced[0]
+
+
+def run_substeps_many(donor: np.ndarray, volume: np.ndarray, keep: np.ndarray,
+                      area: np.ndarray, starts: np.ndarray, fields,
+                      substeps: int, pace=None) -> Optional[list]:
+    """``run_substeps`` for several tracers carried by the same flow.
+
+    Pairs go through the two-tracer kernel, which reads each edge once for
+    both; every tracer's arithmetic is the single-tracer recurrence exactly.
+    Returns the advanced tracers in order, or ``None`` for the NumPy path.
+    """
     global _applied
-    if substeps < 1 or not usable(q.shape[0]):
+    fields = list(fields)
+    if substeps < 1 or not fields or not usable(fields[0].shape[0]):
         return None
     library = _load()
     if library is None:
         return None
     try:
-        source = np.ascontiguousarray(q, dtype=np.float64).copy()
-        target = np.empty_like(source)
+        sources = [np.ascontiguousarray(q, dtype=np.float64).copy()
+                   for q in fields]
+        targets = [np.empty_like(source) for source in sources]
     except (ValueError, MemoryError, TypeError):
         return None
-    cells = source.shape[0]
+    cells = sources[0].shape[0]
     try:
         for step in range(int(substeps)):
-            library.cvx_substep_by_receiver(donor, volume, keep, area, starts,
-                                            source, target, cells)
-            source, target = target, source
+            first = 0
+            while first < len(sources):
+                if first + 1 < len(sources):
+                    library.cvx_substep2_by_receiver(
+                        donor, volume, keep, area, starts,
+                        sources[first], sources[first + 1],
+                        targets[first], targets[first + 1], cells)
+                    first += 2
+                else:
+                    library.cvx_substep_by_receiver(
+                        donor, volume, keep, area, starts,
+                        sources[first], targets[first], cells)
+                    first += 1
+            sources, targets = targets, sources
             if pace is not None:
                 # An author's cancellation travels out through `pace` and must
                 # keep travelling; only the caller's own reporting failures are
                 # its business to swallow.
                 pace((step + 1) / substeps)
         with _lock:
-            _applied += 1
-        return source
+            _applied += len(sources)
+        return sources
     except _CANCELLED as exc:
         raise exc
     except (OSError, RuntimeError, ValueError, MemoryError, TypeError,
             ctypes.ArgumentError, OverflowError) as exc:
         # A kernel failure must never fail a world: the caller's NumPy path
         # produces exactly the numbers it always did.
+        _discard(f"a call failed, using the reference path ({exc})")
+        return None
+
+
+def exchange_offset(source: np.ndarray, cx: np.ndarray, cy: Optional[np.ndarray],
+                    retain: np.ndarray, area: np.ndarray, offset: int
+                    ) -> Optional[np.ndarray]:
+    """One offset of ``moisture_transport.exchange_mix``, or ``None``.
+
+    ``cx``, ``cy`` and ``retain`` are the grid-only terms the NumPy form
+    rebuilds on every call (``moisture_transport._exchange_terms``); the
+    result is bit for bit that form's. ``None`` means the caller's NumPy path.
+    """
+    if source.ndim != 2 or not usable(source.size):
+        return None
+    library = _load()
+    if library is None:
+        return None
+    h, w = source.shape
+    try:
+        source = np.ascontiguousarray(source, dtype=np.float64)
+        target = np.empty_like(source)
+        library.cvx_exchange_offset(
+            source, target, cx,
+            None if cy is None else cy.ctypes.data_as(ctypes.c_void_p),
+            retain, area, h, w, int(offset))
+        return target
+    except _CANCELLED as exc:
+        raise exc
+    except (OSError, RuntimeError, ValueError, MemoryError, TypeError,
+            ctypes.ArgumentError, OverflowError) as exc:
         _discard(f"a call failed, using the reference path ({exc})")
         return None

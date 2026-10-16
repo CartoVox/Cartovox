@@ -1164,10 +1164,19 @@ class Climate:
             """Apply the same conservative local operator to q and every tracer."""
             nonlocal q, source_q
             q_before = self._area_total(q)
-            source_q = {
-                key: operation(value) if np.any(value) else value
-                for key, value in source_q.items()
-            }
+            many = getattr(operation, "many", None)
+            if many is None:
+                source_q = {
+                    key: operation(value) if np.any(value) else value
+                    for key, value in source_q.items()
+                }
+            else:
+                # The tracers ride one flow: carried together, each exactly
+                # as it would be alone.
+                live = [key for key, value in source_q.items() if np.any(value)]
+                moved = dict(zip(live, many([source_q[key] for key in live])))
+                source_q = {key: moved.get(key, value)
+                            for key, value in source_q.items()}
             # Linearity makes a duplicate total-plane solve unnecessary.
             # Drift is still measured from the actual before/after total.
             q = sum(source_q.values())

@@ -22,6 +22,16 @@ def exchange_mix(grid, field, strength, offsets=(1,)):
     out = np.asarray(field, dtype=float).copy()
     for offset in offsets:
         o = max(1, int(offset))
+        if out.ndim == 2 and transport_kernel.usable(out.size):
+            # The same sums in the same order, compiled, with the grid-only
+            # terms built once rather than on every call: this runs for every
+            # tracer on every moisture step.
+            cx, cy, retain = _exchange_terms(grid, s, o)
+            mixed = transport_kernel.exchange_offset(out, cx, cy, retain,
+                                                     area, o)
+            if mixed is not None:
+                out = mixed
+                continue
         outgoing = np.zeros_like(out)
         incoming = np.zeros_like(out)
         neighbour = np.roll(out, -o, axis=1)
@@ -36,6 +46,35 @@ def exchange_mix(grid, field, strength, offsets=(1,)):
             incoming[o:] += conductance*out[:-o]
         out = out*(1-outgoing/area) + incoming/area
     return out
+
+
+def _exchange_terms(grid, s, o):
+    """The grid-only planes of one ``exchange_mix`` offset, built once.
+
+    Exactly the conductances and retained share the NumPy form computes on
+    every call: ``cx`` links (j, i) to (j, i+o), ``cy`` row j to row j+o
+    (``None`` when the offset spans the grid), ``retain`` is 1 - outgoing/A.
+    """
+    cache = getattr(grid, '_exchange_terms_cache', None)
+    if cache is None:
+        cache = {}
+        grid._exchange_terms_cache = cache
+    key = (float(s), int(o))
+    terms = cache.get(key)
+    if terms is None:
+        area = np.ascontiguousarray(grid.cell_area_km2, dtype=float)
+        outgoing = np.zeros_like(area)
+        cx = s*.25*np.minimum(area, np.roll(area, -o, axis=1))
+        outgoing += cx + np.roll(cx, o, axis=1)
+        cy = None
+        if o < grid.h:
+            cy = np.ascontiguousarray(s*.25*np.minimum(area[:-o], area[o:]))
+            outgoing[:-o] += cy
+            outgoing[o:] += cy
+        terms = (np.ascontiguousarray(cx), cy,
+                 np.ascontiguousarray(1-outgoing/area))
+        cache[key] = terms
+    return terms
 
 
 def eddy_offsets(grid, length_km):
@@ -193,12 +232,15 @@ def projected_sampler(grid, u, v, dt, pace=None):
             receiver, donor, volume, len(area))
         grouped = (starts, donor_grouped, volume_grouped)
 
+    def gather(field):
+        return np.bincount(cells.ravel(),
+                           weights=(np.asarray(field, dtype=float)*grid.cell_area_km2).ravel(),
+                           minlength=len(area))/area
+
     def apply(field):
         if not np.any(field):
             return np.zeros_like(field, dtype=float)
-        q = np.bincount(cells.ravel(),
-                        weights=(np.asarray(field, dtype=float)*grid.cell_area_km2).ravel(),
-                        minlength=len(area))/area
+        q = gather(field)
         if grouped is not None:
             advanced = transport_kernel.run_substeps(
                 grouped[1], grouped[2], keep, area, grouped[0], q, substeps,
@@ -213,5 +255,26 @@ def projected_sampler(grid, u, v, dt, pace=None):
             if pace is not None:
                 pace((step+1)/substeps)
         return q[cells]
+
+    def apply_many(fields):
+        """``apply`` to each field; tracers go through the kernel together.
+
+        Every field's result is bit for bit its own ``apply``: the kernel
+        carries a pair with one read of each edge, and the substeps report
+        once for the set rather than once per field.
+        """
+        fields = list(fields)
+        live = [index for index, field in enumerate(fields) if np.any(field)]
+        if grouped is not None and len(live) > 1:
+            advanced = transport_kernel.run_substeps_many(
+                grouped[1], grouped[2], keep, area, grouped[0],
+                [gather(fields[index]) for index in live], substeps, pace=pace)
+            if advanced is not None:
+                out = [np.zeros_like(field, dtype=float) for field in fields]
+                for index, q in zip(live, advanced):
+                    out[index] = q[cells]
+                return out
+        return [apply(field) for field in fields]
     apply.diagnostics = diagnostics
+    apply.many = apply_many
     return apply

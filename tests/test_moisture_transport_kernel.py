@@ -247,3 +247,55 @@ def test_a_build_says_once_whether_the_kernel_moved_its_moisture(kernel, monkeyp
     assert kernel.applied() == before + 1
     monkeypatch.setenv('ATLAS_TRANSPORT', '0')
     assert kernel.build_line(False) == 'climate transport: NumPy path (the kernel is off (ATLAS_TRANSPORT=0))'
+
+
+def test_tracers_carried_together_match_each_carried_alone(kernel, monkeypatch):
+    """The pair kernel reads each edge once for two tracers, nothing else."""
+    grid, u, v = _flow(seed=29, speed=40.0)
+    rng = np.random.default_rng(13)
+    fields = [np.abs(rng.random(SHAPE)) + 0.01, np.zeros(SHAPE),
+              np.abs(rng.random(SHAPE)), np.abs(rng.random(SHAPE)) + 0.2]
+    monkeypatch.setenv('ATLAS_TRANSPORT', '0')
+    reference = projected_sampler(grid, u, v, 30000.0)
+    expected = [reference(field) for field in fields]
+    monkeypatch.setenv('ATLAS_TRANSPORT', '1')
+    accelerated = projected_sampler(grid, u, v, 30000.0)
+    before = native_transport.applied()
+    together = accelerated.many(fields)
+    assert native_transport.applied() - before == 3
+    for got, want in zip(together, expected):
+        np.testing.assert_array_equal(got, want)
+
+
+@pytest.mark.parametrize('shape', [SHAPE, (48, 96), (7, 20)])
+@pytest.mark.parametrize('strength,offsets', [
+    (0.55, (1,)), (0.10, (1,)), (0.45, (16, 8, 4, 2)), (1 - 0.6**3, (1, 1, 1)),
+    (0.3, (25,))])
+def test_compiled_exchange_mix_is_the_numpy_exchange_bit_for_bit(
+        kernel, monkeypatch, shape, strength, offsets):
+    """Including offsets wider than the grid's rows or its whole height."""
+    from world.moisture_transport import exchange_mix
+    h, w = shape
+    grid = Grid(w, h, CONFIG.radius_km)
+    field = np.random.default_rng(h * w).random(shape) * 3.0
+    field[0, :3] = 0.0
+    monkeypatch.setenv('ATLAS_TRANSPORT', '0')
+    expected = exchange_mix(grid, field, strength, offsets)
+    monkeypatch.setenv('ATLAS_TRANSPORT', '1')
+    compiled = []
+    original = native_transport.exchange_offset
+
+    def counted(*args):
+        out = original(*args)
+        compiled.append(out is not None)
+        return out
+
+    monkeypatch.setattr(native_transport, 'exchange_offset', counted)
+    got = exchange_mix(grid, field, strength, offsets)
+    assert compiled == [True] * len(offsets)
+    assert got.tobytes() == expected.tobytes()
+    # Built once per grid and reused, never rebuilt per call.
+    cached = dict(grid._exchange_terms_cache)
+    exchange_mix(grid, field, strength, offsets)
+    assert all(grid._exchange_terms_cache[key] is value
+               for key, value in cached.items())

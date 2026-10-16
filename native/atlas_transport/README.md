@@ -57,6 +57,20 @@ spends time in fixed costs outside the transport: a proxy budget measured
 **1.47x** for a complete `Climate.run()` with four workers, where the transport
 dominates less than it does at the shipped 260 iterations.
 
+## Two more entry points (16 October 2026)
+
+- `cvx_substep2_by_receiver` carries two tracers through one substep, each with
+  exactly the single-tracer arithmetic (`projected_sampler(...).many`).
+- `cvx_exchange_offset` is one offset of `exchange_mix`, the symmetric pair
+  exchange the eddy mixing, grid smoothing and land-recycling spread run on
+  every moisture step. Its grid-only planes (the conductances and the retained
+  share) are built once per grid in NumPy; the kernel adds the incoming terms in
+  the NumPy expression's own order, leading zero included, so it is bit for bit
+  the NumPy result.
+
+Both are required at load: a library built from an older source is not used at
+all. Measured in `docs/scientific-evidence/climate-algorithms-2026-10-16`.
+
 ## The exactness boundary
 
 An earlier kernel that accumulated by *donor* grouping was 2.4x but differed
@@ -78,7 +92,7 @@ comparison in the batch record.
 `desktop/.build/transport-kernel/`, after deleting whatever an earlier build left
 there; `desktop/build/cartovox.spec` bundles only that file, at
 `native/atlas_transport/`. Each library must pass `transport_kernel.self_check()`
-in a fresh interpreter (it loads, exports both entry points and reproduces the
+in a fresh interpreter (it loads, exports its entry points and reproduces the
 NumPy reference) before it is bundled.
 
 The kernel is optional everywhere. A host with no compiler, a compile that fails
@@ -107,7 +121,7 @@ On Windows it does not call `cl` from PATH, which an ordinary PowerShell does no
 have. It finds Visual Studio the way `pip install native/atlas_alloc` does
 (setuptools' vswhere/vcvarsall discovery), compiles with `/O2 /fp:precise`, and
 keeps the object file, import library and `.exp` in a temporary folder so the
-checkout stays clean. The source marks both entry points `CVX_EXPORT`
+checkout stays clean. The source marks every entry point `CVX_EXPORT`
 (`__declspec(dllexport)` on Windows): without it the DLL exports nothing and
 cannot be used.
 
