@@ -1567,7 +1567,9 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
                         getattr(hyd, 'groundwater_flux_schema', None) == 1 else None),
         moisture=aridity,
         surface_water=(np.asarray(hyd.is_river, dtype=bool)
-                       | np.asarray(hyd.lake, dtype=bool)))
+                       | np.asarray(hyd.lake, dtype=bool)),
+        # A local rebuild holds the saved world's storage scale (world/local_rebuild.py).
+        storage_scale_mm=getattr(ground, "aquifer_storage_scale_mm", None))
 
     # What the rebuild reports about the simulated ground. None of it reads a
     # story pin, a name, the peoples or the written world, so it is measured

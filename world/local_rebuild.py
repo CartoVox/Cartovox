@@ -176,6 +176,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         climate_coupling=coupling,
         coastal_erosion_report=published.get("coastal_erosion"),
         delta_report=published.get("delta_building"),
+        aquifer_storage_scale_mm=(published.get("aquifers") or {}).get("storage_scale_mm"),
         frame_record=saved.frame_record, seam_shift=saved.seam_shift))
     record["seconds"] = round(time.perf_counter() - started, 2)
     history = list((published.get("local_rebuild") or {}).get("solves") or [])

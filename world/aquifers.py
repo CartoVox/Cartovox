@@ -162,14 +162,22 @@ def water_table(grid, elevation, land, permeability=None,
             "base_level_m": base}
 
 
+def storage_scale(land, storage_mm) -> float:
+    """The storage a cell needs to count as fully wet: the land's 88th percentile."""
+    land = np.asarray(land, dtype=bool)
+    return float(np.percentile(np.asarray(storage_mm, dtype=float)[land], 88)) if land.any() else 1.0
+
+
 def productivity(land, permeability=None, host_yield=None,
-                 storage_mm=None) -> np.ndarray:
+                 storage_mm=None, scale=None) -> np.ndarray:
     """How much water-bearing rock each cell has, 0 to 1.
 
     Three factors, each of which can veto: rock that admits water, rock that
     holds it, and water actually present. A world missing any of them falls
     back to a neutral value for that term rather than reporting no aquifers
-    at all.
+    at all. ``scale`` is the storage that counts as fully wet
+    (:func:`storage_scale`); a local rebuild passes the saved world's, so an
+    edit does not rescale every aquifer on the planet.
     """
     land = np.asarray(land, dtype=bool)
     admits = (np.clip(np.asarray(permeability, dtype=float) / 0.82, 0.0, 1.0)
@@ -180,7 +188,8 @@ def productivity(land, permeability=None, host_yield=None,
         wet = np.full(land.shape, 0.6)
     else:
         storage = np.asarray(storage_mm, dtype=float)
-        scale = float(np.percentile(storage[land], 88)) if land.any() else 1.0
+        if scale is None:
+            scale = storage_scale(land, storage)
         wet = np.clip(storage / max(scale, 1e-6), 0.0, 1.0)
     # Geometric-ish mean: a body needs all three, so one near-zero term ends
     # the matter. Arithmetic averaging let intact shield with heavy rainfall
@@ -192,8 +201,13 @@ def productivity(land, permeability=None, host_yield=None,
 def build_aquifers(grid, elevation, land, *, permeability=None,
                    storage_mm=None, bedrock_id=None, bedrock_index=None,
                    recharge_mm=None, recharge_field=None, moisture=None, surface_water=None,
-                   minimum_km2: float = MIN_AQUIFER_KM2) -> Dict[str, Any]:
-    """Find aquifer bodies and describe each one."""
+                   minimum_km2: float = MIN_AQUIFER_KM2,
+                   storage_scale_mm: Optional[float] = None) -> Dict[str, Any]:
+    """Find aquifer bodies and describe each one.
+
+    ``storage_scale_mm`` holds the storage scale (:func:`productivity`); by
+    default it is measured on this world's land.
+    """
     elevation = np.asarray(elevation, dtype=float)
     land = np.asarray(land, dtype=bool)
     area = np.asarray(grid.cell_area_km2, dtype=float)
@@ -208,7 +222,9 @@ def build_aquifers(grid, elevation, land, *, permeability=None,
         raise ValueError('Recorded aquifer recharge must name its supplied native source field')
 
     host_yield = _bedrock_yield_map(bedrock_id, bedrock_index)
-    field = productivity(land, permeability, host_yield, storage_mm)
+    if storage_mm is not None and storage_scale_mm is None:
+        storage_scale_mm = storage_scale(land, storage_mm)
+    field = productivity(land, permeability, host_yield, storage_mm, storage_scale_mm)
     table = water_table(grid, elevation, land, permeability, surface_water)
 
     # Saturated thickness scales with how good the host is and how much head
@@ -326,6 +342,7 @@ def build_aquifers(grid, elevation, land, *, permeability=None,
         "land_share_over_aquifer": round(
             sum(row["area_share_of_land"] for row in bodies), 4),
         "minimum_aquifer_km2": float(minimum_km2),
+        "storage_scale_mm": (None if storage_scale_mm is None else float(storage_scale_mm)),
         "inputs_used": sorted(
             name for name, value in (("permeability", permeability),
                                      ("groundwater_storage", storage_mm),
