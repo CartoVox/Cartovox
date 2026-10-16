@@ -468,6 +468,19 @@ def test_an_installation_without_the_transport_kernel_quotes_the_run_without_it(
     assert [b - a for a, b in zip(publication_with, publication_without)] == shift
 
 
+def test_durations_round_half_up(monkeypatch):
+    """round() goes to the even neighbour: the Full band 150-270 s read
+    "2 min-4 min" around a quoted 3 minutes."""
+    from world import transport_kernel
+    from world.generation_preflight import _duration
+    assert [_duration(s) for s in (44.5, 89.4, 150, 210, 270, 5670)] == [
+        "45 sec", "89 sec", "3 min", "4 min", "5 min", "1.6 hr"]
+    assert preflight(cfg=CONFIG, tier="full")["time"]["reference_range_text"] == "3 min–5 min"
+    assert preflight(cfg=CONFIG, tier="quick")["time"]["reference_range_text"] == "45 sec–2 min"
+    monkeypatch.setattr(transport_kernel, "available", lambda: False)
+    assert preflight(cfg=CONFIG, tier="full")["time"]["reference_range_text"] == "5 min–9 min"
+
+
 def test_the_reference_says_which_python_it_was_measured_under():
     from world.generation_preflight import REFERENCE_NOTE, REFERENCE_NOTE_WITHOUT_KERNEL
     for note in (REFERENCE_NOTE, REFERENCE_NOTE_WITHOUT_KERNEL):

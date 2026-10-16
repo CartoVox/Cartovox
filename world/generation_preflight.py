@@ -468,14 +468,20 @@ def _rounded_duration_range(low: float, high: float) -> list[int]:
     ]
 
 
+def _half_up(value: float) -> int:
+    # round() goes to the even neighbour, so 4.5 minutes read "4 min" and the
+    # Full band 150-270 s read "2 min-4 min" around a quoted 3 minutes.
+    return int(math.floor(value + 0.5))
+
+
 def _duration(seconds: float) -> str:
     seconds = max(0.0, float(seconds))
     if seconds < 90:
-        return f"{round(seconds)} sec"
+        return f"{_half_up(seconds)} sec"
     minutes = seconds / 60.0
     if minutes < 60:
-        return f"{round(minutes)} min"
-    return f"{minutes / 60.0:.1f} hr"
+        return f"{_half_up(minutes)} min"
+    return f"{_half_up(minutes / 6.0) / 10:.1f} hr"
 
 
 def _range_text(values: Sequence[int], formatter) -> str:
