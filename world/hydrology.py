@@ -1687,6 +1687,7 @@ class Hydrology:
                             "fan_cells": list(record["cells"]),
                             "sediment_mt_yr": float(record["sediment_mt_yr"]),
                             "distributaries": int(arms.get(fan_index, 1)),
+                            "form": record.get("form", "river"),
                             "requested": record.get("requested")})
                 continue
             if region is None and r["drainage_km2"] < cfg.delta_min_drainage_km2:
@@ -1721,6 +1722,10 @@ class Hydrology:
                         "approach": [int(c) for c in path[:list(path).index(last_land)][-4:]],
                         "sediment_mt_yr": load["sediment_mt_yr"],
                         "volume_m3": load["volume_m3"],
+                        # What the tide's reach up the channel is measured on
+                        # (delta_building.delta_form).
+                        "discharge_m3s": load["discharge_km3_yr"] * 1e9 / (365.25 * 86400.0),
+                        "slope": max(slope, 0.0),
                         "potential_area_km2": area, "requested": region})
         for row in getattr(self, "delta_requests", None) or []:
             if row["id"] not in set(requested.values()):

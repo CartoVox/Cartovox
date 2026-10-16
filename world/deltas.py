@@ -155,6 +155,7 @@ def sites(grid: Any, hydro: Any) -> List[Dict[str, Any]]:
             "fan_area_km2": float(delta.get("fan_area_km2") or 0.0),
             "sediment_mt_yr": float(delta.get("sediment_mt_yr") or 0.0),
             "distributaries": int(delta.get("distributaries") or 0),
+            "form": str(delta.get("form") or "river"),
         })
     return out
 
@@ -299,6 +300,9 @@ def records(grid: Any, hydro: Any, elev: np.ndarray, land: np.ndarray, *,
             "fan_area_km2": round(site["fan_area_km2"], 1),
             "sediment_mt_yr": round(site["sediment_mt_yr"], 2),
             "distributaries": site["distributaries"],
+            # Galloway's form: river-, wave- or tide-dominated
+            # (delta_building.delta_form).
+            "form": site["form"],
         })
     return out
 
@@ -502,12 +506,22 @@ def plain_mask(grid: Any, hydro: Any, land: np.ndarray, elev: np.ndarray
                         salt_pan=getattr(hydro, "salt_pan", None)) > 0
 
 
+#: How the inspector and the gazetteer say each delta form.
+FORM_PHRASES = {
+    "river": "built out into the sea by its river",
+    "wave": "spread along the shore by the waves",
+    "tide": "shaped by the tide, the river leaving by one broad channel between bars",
+}
+
+
 def describe(record: Mapping[str, Any]) -> str:
-    """"On the <River> delta", for the inspector."""
+    """"On the <River> delta, <its form>", for the inspector."""
     river = str(record.get("river") or "").strip()
     if river[:4].lower() == "the ":
         river = river[4:]
-    return f"On the {river} delta" if river else "On a river delta"
+    place = f"On the {river} delta" if river else "On a river delta"
+    form = FORM_PHRASES.get(str(record.get("form") or "")) if record.get("built") else None
+    return f"{place}, {form}" if form else place
 
 
 def attach_saved(hydro: Any, summary: Mapping[str, Any], scale: int,

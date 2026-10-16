@@ -3451,8 +3451,12 @@ def _river_delta_fact(world: _World, fid: str):
               if bearing is not None else "")
     area = _num(record.get("plain_area_km2")) or 0.0
     size = f" of about {_km2(area)}" if area >= 1.0 else ""
+    from .deltas import FORM_PHRASES
+    # A river-dominated delta is what "fanning into the sea" already says.
+    form = (FORM_PHRASES.get(str(record.get("form") or ""))
+            if record.get("built") and record.get("form") != "river" else None)
     value = (f"The river ends in a delta{size}, fanning{toward} into "
-             f"{sea[1] if sea else 'the sea'}")
+             f"{sea[1] if sea else 'the sea'}" + (f": {form}" if form else ""))
     related = None
     if sea:
         related = {"id": sea[0], "name": sea[1], "kind": sea[0].split(":", 1)[0],

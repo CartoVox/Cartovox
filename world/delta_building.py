@@ -39,6 +39,23 @@ trunk down the steepest way to the sea and up to three arms leaving it, each
 running downhill across the fan to its own mouth. The split is an exact
 partition of the water at each branch cell, so the arms' discharges add up
 to the river's at the apex.
+
+**The form** (:func:`delta_form`) is Galloway's triangle, measured as
+Nienhuis et al. (2015, Geology 43:511; 2020, Nature 577:514) measure it: the
+river's sediment flux against the most the waves can carry away along the
+coast on either side of the mouth (CERC) and against the tide's sediment flux
+through the mouth, the river's sediment concentration carried on the tidal
+discharge. The largest of the three shapes the fan:
+
+* **river-dominated** (Mississippi): the load runs out ahead of the coast in
+  long lobes, split into up to four distributaries, a bird's foot;
+* **wave-dominated** (São Francisco, Nile): the waves spread the load along
+  the shore into a broad, smooth cusp with one or two mouths; the beach
+  ridges that straighten its front are finer than the grid;
+* **tide-dominated** (Fly, Ganges-Brahmaputra): the mouth stays open as a
+  funnel with the load built into bars along its flanks, and the river leaves
+  by one channel. Where no shallows beside the mouth can hold them, the bars
+  build in the mouth itself.
 """
 
 from __future__ import annotations
@@ -86,6 +103,42 @@ ARM_COUNTS = ((12, 4), (6, 3), (3, 2), (0, 1))
 MIN_ARM_SEPARATION_DEG = 20.0
 #: The trunk's lead over its arms: it keeps the thalweg.
 TRUNK_WEIGHT = 1.5
+
+#: Galloway's three delta forms, by what carries the most sediment at the mouth.
+DELTA_FORMS = ("river", "wave", "tide")
+#: CERC alongshore transport as Nienhuis et al. (2015) write it,
+#: ``Q = K rho_s (1 - p) Hs^(12/5) T^(1/5) cos^(6/5)(phi) sin(phi)``: K in
+#: m^(3/5) s^(-6/5), quartz sand and its bed porosity. At phi = 45° it is the
+#: most the waves can carry along the coast, on each side of the mouth.
+CERC_K = 0.06
+SAND_DENSITY_KG_M3 = 2650.0
+BED_POROSITY = 0.4
+#: Mean significant wave height: on a coast sheltered from every sea; the
+#: most that open water on every side adds, since storms and swell arrive
+#: from any quarter (a straight coast has open sea on half of them, so about
+#: 1 m in all, as on the US East Coast and the Gulf of Mexico, which face away
+#: from the westerlies); and the most that facing the full fetch of the
+#: prevailing wind belt adds (Southern Ocean and North Pacific coasts: 2.5 to
+#: 3.5 m in all). The prevailing part is the coast's exposure
+#: (world/coastal_erosion.py).
+WAVE_HEIGHT_M = (0.4, 1.2, 1.8)
+#: Directions open water is measured in for the any-quarter part.
+OPEN_WATER_BEARINGS = 16
+#: A fully developed sea's peak period per root metre of wave height
+#: (Pierson & Moskowitz 1964: T = 0.785 U, Hs = 0.021 U^2).
+WAVE_PERIOD_S_PER_ROOT_M = 5.4
+#: The river's bankfull channel at the mouth, as the hydrology sizes reaches:
+#: width 4.8 Q^0.5 m and depth 0.42 Q^0.3 m for discharge Q in m3/s.
+CHANNEL_WIDTH = (4.8, 0.5)
+CHANNEL_DEPTH = (0.42, 0.3)
+#: The gentlest and steepest river slopes the tidal reach is measured on.
+SLOPE_LIMITS = (1e-5, 1e-3)
+#: How strongly each form's fan follows the way the river leaves the land
+#: (``LOBE`` is the river's), and how far the waves push it along the shore.
+LOBE_BY_FORM = {"river": LOBE, "wave": 0.0, "tide": 2.5}
+WAVE_SPREAD = 1.0
+#: Most distributaries a fan of each form is split into.
+ARMS_BY_FORM = {"river": 4, "wave": 2, "tide": 1}
 
 
 # ---------------------------------------------------------------------------
@@ -247,6 +300,97 @@ def river_load(hydro: Any, river: Mapping[str, Any], last_land: int) -> Dict[str
 
 
 # ---------------------------------------------------------------------------
+# The form: river, waves or tide
+# ---------------------------------------------------------------------------
+
+def wave_flux_kg_s(wave_height_m: float) -> float:
+    """The most sediment the waves can carry along the coast away from a
+    mouth, both sides together, kg/s (CERC at 45°, Nienhuis et al. 2015)."""
+    hs = max(float(wave_height_m), 0.0)
+    period = WAVE_PERIOD_S_PER_ROOT_M * math.sqrt(hs)
+    angle = math.radians(45.0)
+    side = (CERC_K * SAND_DENSITY_KG_M3 * (1.0 - BED_POROSITY) * hs ** 2.4 * period ** 0.2
+            * math.cos(angle) ** 1.2 * math.sin(angle))
+    return 2.0 * side
+
+
+def tide_to_river(tidal_range_m: float, period_hours: Optional[float],
+                  discharge_m3s: float, slope: float) -> float:
+    """The tide's water discharge through the mouth over the river's.
+
+    Nienhuis, Hoitink & Törnqvist (2018, Geophysical Research Letters) take the tide's
+    discharge as half its angular frequency times the tidal prism. The prism
+    here is the tide's full range over the river's own bankfull channel up to
+    where its bed rises out of the tide, a backwater length of depth over
+    slope: ``Q_tide = omega a W h / S``, with ``a`` half the range. Carrying the
+    river's own sediment concentration, the tide's sediment flux over the
+    river's is this same ratio.
+    """
+    q = float(discharge_m3s)
+    if not (period_hours and math.isfinite(period_hours)) or q <= 0.0 or tidal_range_m <= 0.0:
+        return 0.0
+    omega = 2.0 * math.pi / (float(period_hours) * 3600.0)
+    width = CHANNEL_WIDTH[0] * q ** CHANNEL_WIDTH[1]
+    depth = CHANNEL_DEPTH[0] * q ** CHANNEL_DEPTH[1]
+    slope = min(max(float(slope), SLOPE_LIMITS[0]), SLOPE_LIMITS[1])
+    return omega * 0.5 * float(tidal_range_m) * width * depth / slope / q
+
+
+def delta_form(sediment_mt_yr: float, discharge_m3s: float, slope: float,
+               wave_height_m: float, tidal_range_m: float,
+               period_hours: Optional[float]) -> Dict[str, Any]:
+    """Galloway's form for a mouth: the share of the sediment flux each of the
+    river, the waves and the tide carries (Nienhuis et al. 2020), and the
+    largest of them."""
+    river = max(float(sediment_mt_yr), 0.0) * 1e9 / (365.25 * 86400.0)
+    waves = wave_flux_kg_s(wave_height_m)
+    tide = river * tide_to_river(tidal_range_m, period_hours, discharge_m3s, slope)
+    total = river + waves + tide
+    if total <= 0.0:
+        return {"form": "river", "river": 1.0, "wave": 0.0, "tide": 0.0}
+    shares = {"river": river / total, "wave": waves / total, "tide": tide / total}
+    form = max(DELTA_FORMS, key=lambda key: shares[key])
+    return {"form": form, **{key: round(value, 4) for key, value in shares.items()}}
+
+
+def mouth_forcing(grid: Any, cfg: Any, elev: np.ndarray, land: np.ndarray,
+                  records: Sequence[Mapping[str, Any]]) -> List[Dict[str, float]]:
+    """Each mouth's mean wave height and tidal range, on the coast before the
+    fans: the waves from the coast's exposure at the river's last land cell
+    (world/coastal_erosion.py), the tide from the tide model at the mouth."""
+    if not records:
+        return []
+    from .coastal_erosion import (FETCH_CAP_KM, FETCH_FLOOR_KM, exposure, fetch_km,
+                                  wave_climate)
+    from .tides import Tides
+    land = np.asarray(land, dtype=bool)
+    cells = np.array([int(r["apex"]) for r in records], dtype=np.int64)
+    apexes = np.zeros(land.shape, dtype=bool)
+    apexes.reshape(-1)[cells] = True
+    exposed = exposure(grid, land, apexes & land, wave_climate(grid, cfg)).reshape(-1)
+    rows, cols = np.divmod(cells, grid.w)
+    open_water = np.zeros(cells.size)
+    for k in range(OPEN_WATER_BEARINGS):
+        angle = 2.0 * math.pi * k / OPEN_WATER_BEARINGS
+        reach = fetch_km(grid, land, rows, cols, np.full(cells.size, math.sin(angle)),
+                         np.full(cells.size, math.cos(angle)))
+        open_water += np.clip((reach - FETCH_FLOOR_KM) / (FETCH_CAP_KM - FETCH_FLOOR_KM),
+                              0.0, 1.0) / OPEN_WATER_BEARINGS
+    tides = Tides(grid, cfg, elev, land).run()
+    ranges = np.asarray(tides.tidal_range_m, dtype=float).reshape(-1)
+    period = tides.stats.get("semidiurnal_period_hours")
+    calm, any_quarter, prevailing = WAVE_HEIGHT_M
+    out = []
+    for k, r in enumerate(records):
+        mouth = int(r["row"]) * grid.w + int(r["col"])
+        height = (calm + any_quarter * float(open_water[k])
+                  + prevailing * float(exposed[int(r["apex"])]))
+        out.append({"wave_height_m": height, "tidal_range_m": float(ranges[mouth]),
+                    "tide_period_hours": period})
+    return out
+
+
+# ---------------------------------------------------------------------------
 # Growing a fan
 # ---------------------------------------------------------------------------
 
@@ -313,9 +457,14 @@ def _home(adjacent: np.ndarray, land: np.ndarray, apex: int, limit: int, w: int)
 
 def grow_fan(grid: Any, elev: np.ndarray, land: np.ndarray, apex: int, mouth: int,
              volume_m3: float, *, blocked: Optional[np.ndarray] = None,
-             adjacent: Optional[np.ndarray] = None, at_least_one: bool = False
-             ) -> Dict[str, Any]:
+             adjacent: Optional[np.ndarray] = None, at_least_one: bool = False,
+             form: str = "river") -> Dict[str, Any]:
     """The sea cells a river's load fills, cheapest water first.
+
+    ``form`` (:func:`delta_form`) shapes it: a river-dominated fan reaches
+    out the way the river faces, a wave-dominated one spreads along the
+    shore, and a tide-dominated one leaves the mouth open as a funnel and
+    builds its bars along the flanks, reaching out the way the river faces.
 
     ``apex`` is the river's last land cell and ``mouth`` the sea cell it
     enters. Returns the cells (flat indices, in the order they filled) and
@@ -355,6 +504,8 @@ def grow_fan(grid: Any, elev: np.ndarray, land: np.ndarray, apex: int, mouth: in
     east0, north0 = _offset_km(grid, apex, mouth)
     norm = math.hypot(east0, north0) or 1.0
     bearing = (east0 / norm, north0 / norm)
+    lobe = LOBE_BY_FORM.get(form, LOBE)
+    spread = WAVE_SPREAD if form == "wave" else 0.0
 
     def priority(cell):
         east, north = _offset_km(grid, apex, cell)
@@ -362,8 +513,10 @@ def grow_fan(grid: Any, elev: np.ndarray, land: np.ndarray, apex: int, mouth: in
         facing = (east * bearing[0] + north * bearing[1]) / dist if dist > 0 else 1.0
         # Sediment settles nearest the mouth: each cell farther out costs
         # one more share, so the fan spreads along a coast only where the
-        # water off the mouth is much deeper than the water beside it.
-        return cost(cell) * (1.0 + LOBE * (1.0 - facing)) * (1.0 + dist / cell_km)
+        # water off the mouth is much deeper than the water beside it. The
+        # waves carry it along the shore: ground straight out costs more.
+        return (cost(cell) * (1.0 + lobe * (1.0 - facing))
+                * (1.0 + spread * max(facing, 0.0)) * (1.0 + dist / cell_km))
 
     fan: List[int] = []
     in_fan = set()
@@ -382,6 +535,13 @@ def grow_fan(grid: Any, elev: np.ndarray, land: np.ndarray, apex: int, mouth: in
 
     heap = [(priority(mouth), int(mouth))]
     queued = {int(mouth)}
+    if form == "tide":
+        # The tide keeps its funnel open: the mouth stays water, and the
+        # load settles in bars on the shallows either side of it.
+        stop[mouth] = True
+        heap = [(priority(int(n)), int(n)) for n in adjacent[:, mouth]
+                if not is_land[n] and not stop[n]]
+        heapq.heapify(heap)
     used = 0.0
     while heap:
         _, cell = heapq.heappop(heap)
@@ -406,7 +566,7 @@ def grow_fan(grid: Any, elev: np.ndarray, land: np.ndarray, apex: int, mouth: in
                 heapq.heappush(heap, (priority(other), other))
     if not fan:
         return {"cells": fan, "volume_m3": used,
-                "reason": "small" if eligible(mouth) else "closed"}
+                "reason": "small" if eligible(mouth) or form == "tide" else "closed"}
     return {"cells": fan, "volume_m3": used}
 
 
@@ -480,11 +640,25 @@ def build_deltas(grid: Any, hydro: Any, elev: np.ndarray, land: np.ndarray, *,
     area = np.broadcast_to(np.asarray(grid.cell_area_km2, dtype=float), shape).reshape(-1)
     fans: List[Dict[str, Any]] = []
     requests = dict(getattr(hydro, "delta_request_outcomes", None) or {})
-    for record in getattr(hydro, "deltas", None) or []:
+    records = list(getattr(hydro, "deltas", None) or [])
+    from .config import CONFIG
+    forcing = mouth_forcing(grid, getattr(hydro, "cfg", None) or CONFIG, z, old_land, records)
+    for record, forced in zip(records, forcing):
         apex, mouth = int(record["apex"]), int(record["row"]) * grid.w + int(record["col"])
         requested = record.get("requested")
+        shape = delta_form(float(record.get("sediment_mt_yr", 0.0)),
+                           float(record.get("discharge_m3s", 0.0)),
+                           float(record.get("slope", 0.0)), forced["wave_height_m"],
+                           forced["tidal_range_m"], forced["tide_period_hours"])
         grown = grow_fan(grid, z, is_land, apex, mouth, float(record.get("volume_m3", 0.0)),
-                         blocked=stop, adjacent=adjacent, at_least_one=bool(requested))
+                         blocked=stop, adjacent=adjacent, at_least_one=bool(requested),
+                         form=shape["form"])
+        if shape["form"] == "tide" and not grown["cells"]:
+            # No shallows beside the funnel to hold its bars (on a coarse
+            # grid, often no room beside a one-cell mouth): the bars build
+            # in the mouth itself, and the river still leaves by one channel.
+            grown = grow_fan(grid, z, is_land, apex, mouth, float(record.get("volume_m3", 0.0)),
+                             blocked=stop, adjacent=adjacent, at_least_one=bool(requested))
         cells = grown["cells"]
         heights = fan_heights(grid, z, is_land, cells, adjacent=adjacent) if cells else None
         if heights is None:
@@ -514,6 +688,11 @@ def build_deltas(grid: Any, hydro: Any, elev: np.ndarray, land: np.ndarray, *,
             "reach_km": round(max(float(record["reach_km"]),
                                   max(_distance_km(grid, apex, c) for c in cells)), 2),
             "requested": requested,
+            # Galloway's form and the shares of the sediment flux behind it.
+            "form": shape["form"],
+            "flux_shares": {key: shape[key] for key in DELTA_FORMS},
+            "wave_height_m": round(forced["wave_height_m"], 2),
+            "tidal_range_m": round(forced["tidal_range_m"], 2),
         })
         if requested:
             requests[requested] = {"built": True, "area_km2": round(fan_area, 1),
@@ -525,8 +704,10 @@ def build_deltas(grid: Any, hydro: Any, elev: np.ndarray, land: np.ndarray, *,
         "report": {
             "model": ("BQART load (Syvitski and Milliman 2007) less what lakes upstream "
                       "trap (Brune 1953), over the stillstand, half trapped; fans fill "
-                      "the cheapest shelf water first"),
+                      "the cheapest shelf water first, shaped by the river's, the waves' "
+                      "and the tide's sediment flux (Galloway 1975; Nienhuis et al. 2020)"),
             "fans": len(fans), "area_km2": round(added, 1),
+            "forms": {form: sum(f["form"] == form for f in fans) for form in DELTA_FORMS},
             "land_share_added": round(added / max(land_km2, 1e-9), 6),
             "requests": requests,
             "deltas": [{key: value for key, value in fan.items() if key != "cells"}
@@ -606,17 +787,24 @@ def plan_distributaries(grid: Any, elev: np.ndarray, land: np.ndarray,
         member = {int(c) for c in fan["cells"]}
         if not land_flat[apex] or not member or not all(land_flat[c] for c in member):
             continue
-        first = int(fan["mouth"]) if int(fan["mouth"]) in member else None
-        if first is None or heads[first] >= heads[apex]:
-            lower = [c for c in member if c in set(int(n) for n in adjacent[:, apex])
-                     and heads[c] < heads[apex]]
-            if not lower:
+        form = fan.get("form", "river")
+        mouth = int(fan["mouth"])
+        if (form == "tide" and sea[mouth]
+                and mouth in set(int(n) for n in adjacent[:, apex])):
+            # The river leaves by its open funnel, straight to the sea.
+            trunk = [apex, mouth]
+        else:
+            first = mouth if mouth in member else None
+            if first is None or heads[first] >= heads[apex]:
+                lower = [c for c in member if c in set(int(n) for n in adjacent[:, apex])
+                         and heads[c] < heads[apex]]
+                if not lower:
+                    continue
+                first = min(lower, key=lambda c: heads[c])
+            rest = _descend(first, heads, sea, member, {apex}, adjacent, steps)
+            if rest is None:
                 continue
-            first = min(lower, key=lambda c: heads[c])
-        rest = _descend(first, heads, sea, member, {apex}, adjacent, steps)
-        if rest is None:
-            continue
-        trunk = [apex] + rest
+            trunk = [apex] + rest
         # The river keeps the course it came to its apex by: the new ground
         # beside its last cells must not turn it aside to another shore.
         following = apex
@@ -639,7 +827,7 @@ def plan_distributaries(grid: Any, elev: np.ndarray, land: np.ndarray,
             return min(abs((here - bearing(end) + 180.0) % 360.0 - 180.0) for end in ends)
 
         branches = {apex: None}
-        for _ in range(_arm_count(len(member)) - 1):
+        for _ in range(min(_arm_count(len(member)), ARMS_BY_FORM.get(form, 4)) - 1):
             best = None
             for branch in trunk[:-1]:
                 if branch in branches and branches[branch] is not None:
