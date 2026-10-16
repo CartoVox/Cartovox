@@ -110,6 +110,33 @@ def _local_river_width(evidence):
     return round(max(3, min(400, width)), 2)
 
 
+def _drains(summary, row, col, height, width, receiver, north_km, east_km):
+    """The described built ground's drains under a town (world/built_ground.py), from
+    its own cell or one of the eight around it, as the gazetteer reads them: what
+    they overflow by, and the river a culvert carries under the town and which way
+    it runs (the town cell's channel receiver). None off built ground."""
+    near = {r * width + (col + dc) % width for r in (row - 1, row, row + 1) if 0 <= r < height for dc in (-1, 0, 1)}
+    area = next((a for a in summary.get('built_ground') or []
+                 if isinstance(a, dict) and near & set(a.get('cells') or ())), None)
+    if area is None:
+        return None
+    names = (summary.get('names') or {}).get('rivers') or {}
+    river = next((str(names[key]) for key in (area.get('rivers') or []) + (area.get('drained_rivers') or [])
+                  if names.get(key)), None)
+    bearing = None
+    if receiver is not None and receiver >= 0:
+        dy, dx = int(receiver) // width - row, int(receiver) % width - col
+        dx = (dx + width // 2) % width - width // 2
+        if dx or dy:
+            bearing = round(math.degrees(math.atan2(dx * east_km, -dy * north_km)) % 360, 2)
+    return {'overflow_m3s': _number(area.get('overflow_m3s')) or 0.0,
+            'capacity_m3s': _number(area.get('capacity_m3s')),
+            'area_km2': _number(area.get('area_km2')),
+            'overflow_seasons': [str(v) for v in area.get('overflow_seasons') or []],
+            'culvert': bool(area.get('culverts')) and bearing is not None,
+            'culvert_bearing_deg': bearing, 'river_name': river}
+
+
 def _river_name(summary, features, lat, lon, reach_km, start=None):
     """The world's own name for the river a town stands on, or None.
 
@@ -524,6 +551,11 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
         evidence['channel_morphology'] = CHANNEL_FORMS.get(int(evidence['channel_morphology_id'] or 0), 'none')
         evidence['lake_regime'] = LAKE_REGIME_NAMES.get(int(evidence['lake_regime_id'] or 0), 'none')
         evidence['grid_cell_km'] = {'north_south':round(north_km,3),'east_west':round(east_km,3)}
+        # Built ground the author described: its drains, and what they cannot carry
+        # (web/cartovox-settlement-overflow.js routes that along the streets).
+        drains = _drains(summary, row, col, height, width, sample('channel_receiver'), north_km, east_km)
+        if drains is not None:
+            evidence['drains'] = drains
         # The shores as the world draws them: the sea where the ground crosses sea level
         # between cell centres (the vector export's coastline), a lake at the midpoint of
         # its mask (its lake outline). A window of cells round the town is enough.

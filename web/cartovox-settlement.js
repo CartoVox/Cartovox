@@ -18,6 +18,7 @@ import {planSite,firstRadius,harbourWorks} from './cartovox-settlement-site.js';
 import {partitionPathByPolygons,pathLength,selectBridgeCrossings} from './cartovox-settlement-paths.js';
 import {foodPlan,foodReport,GRANARY_T} from './cartovox-settlement-food.js';
 import {layWaterNetwork,waterNetworkReport} from './cartovox-settlement-conduits.js';
+import {layOverflow} from './cartovox-settlement-overflow.js';
 import {coastShore} from './cartovox-settlement-banks.js';
 import {siteTerrain,gradedWay,MAX_ROAD_GRADE,STEEP_GROUND} from './cartovox-settlement-terrain.js';
 import {terracePlots,terraceReport} from './cartovox-settlement-terraces.js';
@@ -1151,6 +1152,12 @@ export function generate(input,options={}){
   for(const work of terraces.earthworks)area('terrace',work.ring,{role:work.role,level_m:work.level_m,depth_m:work.depth_m,volume_m3:work.volume_m3,
    name:work.role==='cut'?'Terrace cut':'Terrace fill',notes:work.role==='cut'?'Hillside dug away to the terrace’s level.':'Ground made up to the terrace’s level with the spoil from its cut.'});
  }
+ // Storm water the drains cannot carry (cartovox-settlement-overflow.js), where the world
+ // puts the town on built ground: along the streets to the river, the culvert or the
+ // sheet's edge. Last of all, so nothing above moves for it.
+ const overflow=layOverflow({recipe,objects,roads,terrain:ground,half,inTown:p=>inside(p,buildBoundary),
+  townAreaM2:Math.abs(buildBoundary.reduce((s,p,i)=>{const q=buildBoundary[(i+1)%buildBoundary.length];return s+p[0]*q[1]-q[0]*p[1];},0))/2,
+  centre:town?[outline.reduce((n,q)=>n+q[0],0)/outline.length,outline.reduce((n,q)=>n+q[1],0)/outline.length]:[0,0],emit:{path}});
  // The local water/props pass must also respect the fixed road corridor. Keep ground
  // cover semantics, but refuse water laid over a lock rather than moving the street.
  if(lockedStreets.length){
@@ -1169,6 +1176,8 @@ export function generate(input,options={}){
  const metadata={schema_version:1,generator:{id:'cartovox-native',version:VERSION},coordinate_system:'local_metres_y_down',coordinate_units:'metres',generated_at:recipe.geojson?.generatedAt||new Date().toISOString(),layout_shape:shape,boundary_model:town?'emergent-block-hull':(shape==='rectangular'?'planned-perimeter':'district-growth-front'),street_pattern:layout,town:town?townReport(town):null,farming,agriculture,food:foodSupply,water,water_network:waterNetworkReport(recipe,objects,{village}),landscape:{biome,woodland_parcels:woodlands,individual_trees:trees,regional_canopy:land.forest},urban_bounds:town?{x:-town.builtRadius*1.12,y:-town.builtRadius*1.12,width:town.builtRadius*2.24,height:town.builtRadius*2.24}:{x:-radius*1.65,y:-radius*1.65,width:radius*3.3,height:radius*3.3},building_capacity:{target,placed,shortfall:Math.max(0,target-placed)},diagnostics:warnings,cartovox_generator:{version:1,engine_version:VERSION,engine_id:'cartovox-native',recipe}};
  // Steep ground in figures (cartovox-settlement-terraces.js); level ground says nothing.
  const steepGround=terraceReport(objects);if(steepGround)metadata.terraces=steepGround;
+ // Built ground's drains in figures; a town elsewhere says nothing.
+ if(overflow)metadata.overflow=overflow;
  const scene={format:'cartovox-settlement-scene',version:1,name:b.name,seed:recipe.seed,population:b.population,bounds:{x:-half,y:-half,width:half*2,height:half*2},features:objects,recipe};
  const svg=renderScene(scene),geojson={type:'FeatureCollection',metadata,features:objects};
  return {source:{format:'cartovox-settlement-source',version:1,svg,geojson},semantic:scene,diagnostics:{kind:village?'village':'settlement',version:VERSION,degraded:[],water,metadata,warnings}};
@@ -1218,7 +1227,7 @@ export function renderScene(scene,overrides={}){
  };
  const detailBudget=detailViewport?scene.features.filter(f=>f.properties.roof&&inDetail(f.geometry)).length<=2500:false;
  const fieldCount=scene.features.filter(f=>f.properties?.kind==='field').length;
- const pieces=[];const assetIds=new Set(ASSETS.map(a=>a.id));const order=['woodland','meadow','field','channel','aquifer','road','water','railway','bar','plaza','quay','yard','terrace','terrace-wall','market','garden','haystack','rock','shrub','midden','pen','fence','woodpile','beehives','tree','conduit','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','grindstone','stocks','signpost','shrine','boat','jetty','house','shanty','temple','hall','citadel','windmill','watermill','granary','forge','chapel','dock','breakwater','bridge','wall','tower','gatehouse','gate'];
+ const pieces=[];const assetIds=new Set(ASSETS.map(a=>a.id));const order=['woodland','meadow','field','channel','aquifer','road','culvert','flood-route','water','railway','bar','plaza','quay','yard','terrace','terrace-wall','market','garden','haystack','rock','shrub','midden','pen','fence','woodpile','beehives','tree','conduit','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','grindstone','stocks','signpost','shrine','boat','jetty','house','shanty','temple','hall','citadel','windmill','watermill','granary','forge','chapel','dock','breakwater','bridge','wall','tower','gatehouse','gate'];
  for(const kind of order){
  // Streets get a darker edge, all of them before any street's surface, so the network
  // reads as one connected thing on every palette (on a desert ground a pale road with
@@ -1241,6 +1250,10 @@ export function renderScene(scene,overrides={}){
     if(props.role==='aqueduct')pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${mix(p.paper,p.ink,.45)}" stroke-width="${w}" stroke-linecap="butt" stroke-linejoin="round"/>`,`<polyline points="${points(pts)}" fill="none" stroke="${p.water}" stroke-width="${round(w*.4)}" stroke-linecap="butt" stroke-linejoin="round"/>`);
     else pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${p.water}" stroke-width="${w}" stroke-dasharray="${round(w*2.5)} ${round(w*1.5)}" stroke-linecap="butt" stroke-linejoin="round"/>`);
     continue;}
+   // A river in its culvert under the streets: a broken line of water. Storm water its
+   // drains cannot carry: water along the streets, over their paving.
+   if(kind==='culvert'&&!(symbols&&glyph)){const w=number(props.width||3,.1,100,'Line width');pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${mix(p.water,p.ink,.25)}" stroke-width="${w}" stroke-dasharray="${round(w*3)} ${round(w*2)}" stroke-linecap="butt" stroke-linejoin="round"/>`);continue;}
+   if(kind==='flood-route'&&!(symbols&&glyph)){const w=number(props.width||2,.1,100,'Line width');pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${p.water}" opacity=".7" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`);continue;}
    // A retaining wall: a stone line with short ticks on its lower side, the way a
    // survey draws a terrace edge.
    if(kind==='terrace-wall'&&!(symbols&&glyph)){const w=number(props.width||.8,.1,100,'Line width');let ticks='';

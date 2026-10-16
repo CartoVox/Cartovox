@@ -293,6 +293,29 @@ def test_world_water_plan_uses_river_lake_season_and_aquifer_evidence(tmp_path):
     assert lake['riverForm']=='unknown' and lake['floodplainWidthM'] is None
 
 
+def test_a_town_on_built_ground_carries_its_drains_to_the_plan(tmp_path):
+    world=build_professionalization_world(tmp_path)
+    path=world/'world_data.npz'
+    with np.load(path,allow_pickle=False) as saved:
+        fields={key:saved[key].copy() for key in saved.files}
+    height,width=fields['land'].shape;row,col=12,8
+    # The town cell's channel runs on east, into the next column.
+    receiver=np.full((height,width),-1,np.int32);receiver[row,col]=row*width+col+1
+    fields['channel_receiver']=receiver
+    np.savez_compressed(path,**fields)
+    summary_path=world/'world_summary.json'
+    summary=json.loads(summary_path.read_text(encoding='utf-8'))
+    assert 'drains' not in settlement_context(str(world),world.name,'C1')['context']['evidence']
+    summary.setdefault('names',{}).setdefault('rivers',{})['R4']='The Long Water'
+    summary['built_ground']=[{'id':0,'cells':[row*width+col+1],'area_km2':900.0,'capacity_m3s':5600.0,
+        'overflow_m3s':120.0,'overflow_seasons':['spring'],'culverts':1,'culvert_km':12.0,'rivers':['R4']}]
+    summary_path.write_text(json.dumps(summary),encoding='utf-8')
+    drains=settlement_context(str(world),world.name,'C1')['context']['evidence']['drains']
+    # Its neighbour cell is built ground: the drains, the river in its culvert and its way.
+    assert drains=={'overflow_m3s':120.0,'capacity_m3s':5600.0,'area_km2':900.0,'overflow_seasons':['spring'],
+                    'culvert':True,'culvert_bearing_deg':90.0,'river_name':'The Long Water'}
+
+
 def test_context_routes_are_read_only_and_world_scoped(tmp_path):
     world=build_professionalization_world(tmp_path)
     before={p.relative_to(world):p.read_bytes() for p in world.rglob('*') if p.is_file()}

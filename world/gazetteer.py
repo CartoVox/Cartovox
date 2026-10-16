@@ -2358,7 +2358,8 @@ def _built_area_at(world: _World, row: Any, col: Any) -> Optional[Mapping[str, A
     return next((area for area in areas if near & set(area.get("cells") or ())), None)
 
 
-def _drains_text(world: _World, area: Mapping[str, Any], lat: Any, place: str) -> str:
+def _drains_text(world: _World, area: Mapping[str, Any], lat: Any, place: str,
+                 coastal: bool = False) -> str:
     """What a built area's drains do, in words: "The Varn runs under the city in
     culverts; its drains overflow in the wet season"."""
     names = world.names.get("rivers") or {}
@@ -2383,6 +2384,11 @@ def _drains_text(world: _World, area: Mapping[str, Any], lat: Any, place: str) -
         when = "all year" if "annual" in seasons else f"in {' and '.join(seasons)}"
         text += (f"; its drains overflow {when}, by about "
                  f"{_fmt(area.get('overflow_m3s'))} m³/s at the worst")
+        # What the pipes cannot take runs along the streets, not across the plots
+        # (web/cartovox-settlement-overflow.js draws it on the town plan).
+        to = ("its culvert" if area.get("culverts") else "the river" if rivers or beside
+              else "the shore" if coastal else f"the low edge of {place}")
+        text += f", and what they cannot carry runs along the streets down to {to}"
     else:
         text += ("; its drains keep up all year" if wettest == "annual"
                  else f"; its drains keep up even in {_local_season(wettest, lat)}")
@@ -2449,7 +2455,8 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     built = _built_area_at(world, settlement["row"], settlement["col"])
     if built is not None:
         place = "the town" if settlement["tier"] == "Town" else "the city"
-        facts.append(_fact("Drains", _drains_text(world, built, settlement["lat"], place), DERIVED,
+        coastal = shore is not None and shore <= 0
+        facts.append(_fact("Drains", _drains_text(world, built, settlement["lat"], place, coastal), DERIVED,
                            "built ground you described; drains sized for a design storm over it, "
                            "set against the season's average flow, so overflow is a flooding risk, not a forecast"))
     if _num(data.get("suitability")) is not None:

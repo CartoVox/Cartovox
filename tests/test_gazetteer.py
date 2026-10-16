@@ -852,7 +852,8 @@ def test_a_town_on_built_ground_says_what_its_drains_do(world: Path):
     facts = _facts(build_gazetteer_entry(str(world), "cities:t1"), "place")
     assert facts["Drains"]["value"] == (
         "The Long Water runs under the town in culverts for about 12 km; its drains "
-        "overflow in autumn and deep winter, by about 120 m³/s at the worst")  # southern seasons
+        "overflow in autumn and deep winter, by about 120 m³/s at the worst, and what "
+        "they cannot carry runs along the streets down to its culvert")  # southern seasons
     assert facts["Drains"]["status"] == "derived"
     assert "Drains" not in _facts(build_gazetteer_entry(str(world), "cities:C1"), "place")
     river = _facts(build_gazetteer_entry(str(world), "rivers:R1"), "river")
@@ -863,6 +864,7 @@ def test_a_town_on_built_ground_says_what_its_drains_do(world: Path):
     facts = _facts(build_gazetteer_entry(str(world), "cities:t1"), "place")
     assert facts["Drains"]["value"].startswith(
         "The Long Water sends part of its water through the drains of the town, about 600 m³/s on average; ")
+    assert facts["Drains"]["value"].endswith("runs along the streets down to the river")
     summary["built_ground"][0].update(overflow_m3s=0.0, overflow_seasons=[], drained_rivers=[])
     _write(path, summary)
     facts = _facts(build_gazetteer_entry(str(world), "cities:t1"), "place")
