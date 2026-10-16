@@ -1231,6 +1231,11 @@ def build_city_plans(world_dir: str, *, names: Dict[str, Any], cradles: List[dic
     stopped = False
     sites = city_sites(names, cradles, secondary, realms, fields.get("realm"), max_plans)
     records: List[dict] = []
+    # A kept sheet keeps the record it was drawn with, so its plan is not
+    # worked out again either.
+    previous = {row.get("key"): row for row in (read_json(
+        os.path.join(out_dir, "city_plans.json"), {}) or {}).get("plans") or []
+        if isinstance(row, dict) and row.get("schema_version") == CITY_PLANS_SCHEMA_VERSION}
     for index, site in enumerate(sites):
         if stop is not None and stop():
             stopped = True
@@ -1238,15 +1243,23 @@ def build_city_plans(world_dir: str, *, names: Dict[str, Any], cradles: List[dic
         if progress is not None:
             progress(index / max(1, len(sites)),
                      f"Drawing city plans — {index + 1} of {len(sites)}, {site['name']}")
-        context = terrain_context(site, fields)
-        plan = plan_city(site, context, seed)
+        # Planned from its figures as a reader would quote them, so a rebuild
+        # that moves a town's rain or rivers in the last digits keeps its plan.
+        site = _settled(site)
+        context = _settled(terrain_context(site, fields))
         filename = sheet_name(f"{site['key']}-{_slug(site['name'], site['key'].lower())}")
         path = os.path.join(out_dir, filename)
         relative = f"{CITY_PLANS_DIR}/{filename}"
         wanted_files.add(filename)
         key = reuse.key({'site':site, 'context':context, 'seed':int(seed),
                          'width':int(width_px), 'schema':CITY_PLANS_SCHEMA_VERSION})
-        if not reuse.can_keep(site['key'], key, [relative]):
+        keep = reuse.can_keep(site['key'], key, [relative])
+        kept = previous.get(site["key"]) if keep else None
+        if kept is not None and kept.get("file") == filename:
+            records.append(kept)
+            continue
+        plan = plan_city(site, context, seed)
+        if not keep:
             import tempfile
             descriptor, temporary = tempfile.mkstemp(prefix='.plan-', suffix=SHEET_SUFFIX, dir=out_dir)
             os.close(descriptor)
@@ -1294,6 +1307,17 @@ def build_city_plans(world_dir: str, *, names: Dict[str, Any], cradles: List[dic
     atomic_write_json(os.path.join(out_dir, "city_plans.json"), {
         "schema_version": CITY_PLANS_SCHEMA_VERSION, "plans": records})
     return records
+
+
+#: Significant figures a plan reads each measured figure of its site to.
+PLAN_FIGURES = 4
+
+
+def _settled(record: dict) -> dict:
+    """``record`` with every measured figure but its position to :data:`PLAN_FIGURES`."""
+    return {key: (float(f"{value:.{PLAN_FIGURES}g}")
+                  if isinstance(value, float) and key not in ("lat", "lon") else value)
+            for key, value in record.items()}
 
 
 def _why(site: dict, plan: dict) -> str:
