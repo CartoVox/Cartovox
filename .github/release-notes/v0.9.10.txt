@@ -640,6 +640,16 @@ walls.
   rebuild did not find stays on the card marked as not found, never pointing
   at whatever holds that number now, and is listed with the rebuild's
   released records.
+- **Resolve a clash with the battle simulator** in the campaign workspace.
+  Pick two to four sides from your saved regiments and fleets (or quick
+  forces), a place and a campaign day: it reads the ground there (hills,
+  forest, marsh, a river to cross, a town's walls or a fort) and the day's
+  weather, or the sea for fleets. The result says who held the field, tells
+  the battle in a few sentences, lists losses force by force and shows every
+  modifier with its reason ("Defenders on a ford: ×1.5"). The same setup
+  always gives the same battle; "Fight again" tries another. Keep it in the
+  campaign's battle log, apply its losses to your forces (undoable), and
+  share only its summary with players.
 ## The living world
 
 - **Fixed: small inland waters had ocean tides of several metres.** Water
