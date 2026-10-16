@@ -15,6 +15,10 @@
   'use strict';
 
   const SKIPPED = 'skipped';
+  // The route's questions and the build action in the reader's language
+  // (web/interface-language.js); English where no catalog is loaded.
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   function initialRouteState() {
     return {
@@ -78,13 +82,14 @@
          it decides what a build produces. It is not Tools shown (how much
          of CartoVox is on screen) nor Panel arrangement (which panels are
          prominent); both of those live in Layout. */
-      eyebrow: askingPurpose ? 'Build output' : 'Start a world',
+      eyebrow: askingPurpose ? t('Build output') : t('Start a world'),
       question: askingPurpose
-        ? 'What is this world for?'
-        : 'How do you want to begin?',
+        ? t('What is this world for?')
+        : t('How do you want to begin?'),
+      // The catalog's path names are messages too (world/workflows.py).
       note: askingPurpose
-        ? (path?.name ? `${path.name}. ` : '')
-          + 'Sets what a build makes; Layout › Tools shown sets what is shown.'
+        ? (path?.name ? `${t(path.name)}. ` : '')
+          + t('Sets what a build makes; Layout › Tools shown sets what is shown.')
         : '',
       backVisible: askingPurpose,
     };
@@ -154,37 +159,36 @@
       const paper = EDITION_PAPERS[options.edition] || '';
       return {
         id: 'publication-atlas',
-        label: 'Generate publication atlas',
+        label: t('Generate publication atlas'),
         consequence: paper
-          ? `Saved world + selected illustrated plates + bound ${paper} atlas`
-          : 'Saved world + selected illustrated plates',
-        note: 'Saves the world, then draws the plates you picked: about '
-          + '12 min for every plate on an M5 Pro Mac; slower machines take longer.'
-          + (paper ? ` Then bound into ${paper === 'Letter' ? 'a' : 'an'} `
-            + `${paper} book in seconds.` : ''),
+          ? t('Saved world + selected illustrated plates + bound {paper} atlas', { paper })
+          : t('Saved world + selected illustrated plates'),
+        note: t('Saves the world, then draws the plates you picked: about 12 min for every plate on an M5 Pro Mac; slower machines take longer.')
+          + (paper ? ` ${paper === 'Letter' ? t('Then bound into a {paper} book in seconds.', { paper })
+            : t('Then bound into an {paper} book in seconds.', { paper })}` : ''),
       };
     }
     if (tier === 'sketch') {
       return {
         id: 'sketch-world',
-        label: 'Create Sketch world',
-        consequence: 'Saved quarter-resolution world · add illustrated plates later',
-        note: '360 × 180 grid · about 37 seconds on an M5 Pro Mac · rebuild finer later.',
+        label: t('Create Sketch world'),
+        consequence: t('Saved quarter-resolution world · add illustrated plates later'),
+        note: t('360 × 180 grid · about 37 seconds on an M5 Pro Mac · rebuild finer later.'),
       };
     }
     if (tier === 'quick') {
       return {
         id: 'quick-world',
-        label: 'Create Quick world',
-        consequence: 'Saved half-resolution world · add illustrated plates later',
-        note: '720 × 360 grid or finer · about 80 seconds on an M5 Pro Mac · plates later.',
+        label: t('Create Quick world'),
+        consequence: t('Saved half-resolution world · add illustrated plates later'),
+        note: t('720 × 360 grid or finer · about 80 seconds on an M5 Pro Mac · plates later.'),
       };
     }
     return {
       id: 'full-world',
-      label: 'Create full-resolution world',
-      consequence: 'Saved full-resolution world · add illustrated plates later',
-      note: '1440 × 720 grid or finer · about 6½ minutes on an M5 Pro Mac · plates later.',
+      label: t('Create full-resolution world'),
+      consequence: t('Saved full-resolution world · add illustrated plates later'),
+      note: t('1440 × 720 grid or finer · about 6½ minutes on an M5 Pro Mac · plates later.'),
     };
   }
 

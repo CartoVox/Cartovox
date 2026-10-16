@@ -134,7 +134,7 @@
           host.innerHTML = '';
           return;
         }
-        host.innerHTML = `<h3 id="world-meaning-title" class="world-meaning-head">What this world means</h3>
+        host.innerHTML = `<h3 id="world-meaning-title" class="world-meaning-head" data-i18n="What this world means">What this world means</h3>
           <ol class="world-meaning-list">${findings.map(renderMeaningFinding).join('')}</ol>`;
         host.hidden = false;
       }
@@ -229,7 +229,7 @@
                      title="Show the ${chip.locate} point on the map">
                <span class="figure-label">${chip.label}</span>
                <span class="figure-value">${chip.val}</span>
-               <span class="figure-action">Show on map</span>
+               <span class="figure-action" data-i18n="Show on map">Show on map</span>
              </button>`
           : `<div class="stat-cell">
              <span class="figure-label">${chip.label}</span>
@@ -428,7 +428,7 @@
           <ul class="dashboard-facts">${facts.slice(0, 3).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
           ${renderVersionUpdate(versionUpdate)}
           ${state.activeWorldId ? '<section id="world-meaning" class="world-meaning" aria-labelledby="world-meaning-title" hidden></section>' : ''}
-          ${state.activeWorldId && world.realms_setting?.available ? '<section id="world-realms" class="dashboard-realms" data-realms-host="row" aria-label="Realms and settlements"></section>' : ''}
+          ${state.activeWorldId && world.realms_setting?.available ? '<section id="world-realms" class="dashboard-realms" data-realms-host="row" aria-label="Realms and settlements" data-i18n-attrs="aria-label"></section>' : ''}
           ${renderFindings(warnings)}
           ${renderHealth(simulationHealth, Boolean(state.activeWorldId), warnings)}
           <div class="dashboard-meta">
@@ -442,20 +442,20 @@
             ${bestDrawingAvailable ? `<span><b>Best-quality drawings</b> redraw eligible maps at 4×${bestDrawingWidth && bestDrawingHeight
               ? ` (${value(bestDrawingWidth)} × ${value(bestDrawingHeight)})` : ''} from this exact saved world. The simulation remains ${value(savedResolution.width)} × ${value(savedResolution.height)}; no geography or lore is changed.</span>` : ''}
             ${simulationUpgradeAvailable ? `<span><b>Full simulation rebuild</b> uses the same seed and saved recipe in a separate ${value(savedResolution.full_width)} × ${value(savedResolution.full_height)} project, then rebuilds the complete Map Library. Broad geography should remain familiar, but finer coastlines, rivers, climate boundaries, settlements, names, and generated lore can change. This Quick project stays untouched.</span>` : ''}
-            ${atlasLater ? '<span>The saved numerical fields and plate framing are ready. Creating the atlas later does not re-run terrain, climate, rivers, settlements, names, or lore.</span>' : ''}
+            ${atlasLater ? '<span data-i18n="The saved numerical fields and plate framing are ready. Creating the atlas later does not re-run terrain, climate, rivers, settlements, names, or lore.">The saved numerical fields and plate framing are ready. Creating the atlas later does not re-run terrain, climate, rivers, settlements, names, or lore.</span>' : ''}
             <div class="dashboard-output-actions">
-              ${simulationUpgradeAvailable ? '<button type="button" class="btn btn-primary btn-sm" data-ui-action="upgrade-simulation-resolution">Rebuild at full simulation resolution</button>' : ''}
+              ${simulationUpgradeAvailable ? '<button type="button" class="btn btn-primary btn-sm" data-ui-action="upgrade-simulation-resolution" data-i18n="Rebuild at full simulation resolution">Rebuild at full simulation resolution</button>' : ''}
               ${bestDrawingAvailable ? `<button type="button" class="btn ${simulationUpgradeAvailable ? 'btn-ghost' : 'btn-primary'} btn-sm" data-ui-action="use-best-quality-maps">${bestDrawingEnabled ? 'Use automatic map detail' : 'Use best-quality drawings'}</button>` : ''}
-              ${atlasLater ? `<button type="button" class="btn ${simulationUpgradeAvailable || bestDrawingAvailable ? 'btn-ghost' : 'btn-primary'} btn-sm" data-ui-action="create-publication-atlas">Create publication atlas</button>` : ''}
+              ${atlasLater ? `<button type="button" class="btn ${simulationUpgradeAvailable || bestDrawingAvailable ? 'btn-ghost' : 'btn-primary'} btn-sm" data-ui-action="create-publication-atlas" data-i18n="Create publication atlas">Create publication atlas</button>` : ''}
             </div>
             ${bestDrawingAvailable ? `<span id="best-map-quality-status" class="dashboard-output-status" role="status" aria-live="polite">${bestDrawingEnabled
               ? 'Best-quality mode is on. Eligible maps draw at 4× when opened.'
               : 'Higher-detail maps are generated and cached when you open them.'}</span>` : ''}
           </div>` : ''}
-          ${state.activeWorldId ? '<details class="build-record-panel"><summary>How this world was built</summary><div id="world-build-record"></div></details>' : ''}
-          ${state.activeWorldId && !world.legacy ? '<button type="button" class="btn btn-ghost btn-sm dashboard-checkpoint" data-ui-action="create-checkpoint">Create named checkpoint</button>' : ''}
+          ${state.activeWorldId ? '<details class="build-record-panel"><summary data-i18n="How this world was built">How this world was built</summary><div id="world-build-record"></div></details>' : ''}
+          ${state.activeWorldId && !world.legacy ? '<button type="button" class="btn btn-ghost btn-sm dashboard-checkpoint" data-ui-action="create-checkpoint" data-i18n="Create named checkpoint">Create named checkpoint</button>' : ''}
           ${revisions.length ? `<details class="revision-picker">
-            <summary>Revision history</summary>
+            <summary data-i18n="Revision history">Revision history</summary>
             <div>${revisions.map(revision => {
               const health = revision.metadata?.simulation_health;
               const delta = Number(health?.score_delta);
@@ -509,7 +509,7 @@
             : offer.reason;
           return `<div class="dashboard-version-update" id="world-version-update">
             <span class="dashboard-version-text"><strong>Made with ${escapeHtml(made)}</strong><span>${escapeHtml(note)}</span></span>
-            <button type="button" class="btn btn-primary btn-sm" data-ui-action="update-world-version"${offer.available ? '' : ` disabled data-disabled-reason="${escapeHtml(offer.reason)}"`}>Update to this version</button>
+            <button type="button" class="btn btn-primary btn-sm" data-ui-action="update-world-version"${offer.available ? '' : ` disabled data-disabled-reason="${escapeHtml(offer.reason)}"`} data-i18n="Update to this version">Update to this version</button>
           </div>`;
         }
         const last = info.last;
@@ -519,8 +519,8 @@
           return `<div class="dashboard-version-update is-done" id="world-version-update">
             <span class="dashboard-version-text"><strong>Updated from ${escapeHtml(last.from_label)} to ${escapeHtml(last.to_label)}</strong><span>${escapeHtml(last.summary || '')}</span></span>
             <span class="dashboard-version-actions">
-              ${waiting ? '<button type="button" class="btn btn-ghost btn-sm" data-ui-action="open-codex-view" data-view="names">Review</button>' : ''}
-              <button type="button" class="btn btn-ghost btn-sm" data-ui-action="open-world" data-world-id="${escapeHtml(last.kept?.world_id || '')}">Open previous version</button>
+              ${waiting ? '<button type="button" class="btn btn-ghost btn-sm" data-ui-action="open-codex-view" data-view="names" data-i18n="Review">Review</button>' : ''}
+              <button type="button" class="btn btn-ghost btn-sm" data-ui-action="open-world" data-world-id="${escapeHtml(last.kept?.world_id || '')}" data-i18n="Open previous version">Open previous version</button>
             </span>
           </div>`;
         }
@@ -530,7 +530,7 @@
             <span class="dashboard-version-text"><strong>Previous version of ${escapeHtml(kept.name || 'a world')}</strong><span>As it was before the update to ${escapeHtml(kept.updated_to || 'a newer version')}.</span></span>
             <span class="dashboard-version-actions">
               <button type="button" class="btn btn-ghost btn-sm" data-ui-action="open-world" data-world-id="${escapeHtml(kept.world_id)}">Open ${escapeHtml(kept.name || 'it')}</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-ui-action="put-back-world-version">Use this version</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-ui-action="put-back-world-version" data-i18n="Use this version">Use this version</button>
             </span>
           </div>`;
         }
@@ -727,7 +727,7 @@
         if (host.dataset.loadedFor === worldId) return;
         const version = ++buildRecordVersion;
         host.dataset.loadedFor = worldId;
-        host.innerHTML = '<p class="side-note">Reading the saved configuration…</p>';
+        host.innerHTML = '<p class="side-note" data-i18n="Reading the saved configuration…">Reading the saved configuration…</p>';
         try {
           const response = await request(
             `/api/worlds/${encodeURIComponent(worldId)}/build-record`);
@@ -798,15 +798,15 @@
           ${renderInterviewRecord(data.interview)}
           <div class="build-record-actions">
             <button type="button" class="btn btn-ghost btn-sm"
-                    data-ui-action="reuse-world-recipe">Build another like this</button>
+                    data-ui-action="reuse-world-recipe" data-i18n="Build another like this">Build another like this</button>
             <button type="button" class="btn btn-ghost btn-sm"
                     data-ui-action="replicate-world"
-                    title="Load the seed and every input this world was built from into Create">Replicate this world</button>
+                    title="Load the seed and every input this world was built from into Create" data-i18n="Replicate this world" data-i18n-attrs="title">Replicate this world</button>
             <button type="button" class="btn btn-ghost btn-sm"
                     data-ui-action="export-world-recipe"
-                    title="One JSON file with the seed, preset, settings, World Brief, realm roster, tectonic intent and foundation map">Export recipe</button>
+                    title="One JSON file with the seed, preset, settings, World Brief, realm roster, tectonic intent and foundation map" data-i18n="Export recipe" data-i18n-attrs="title">Export recipe</button>
           </div>
-          <p class="side-note">The recipe is one file another CartoVox can import
+          <p class="side-note" data-i18n="The recipe is one file another CartoVox can import in Create to rebuild this exact world. It carries inputs only: no maps, lore or file paths.">The recipe is one file another CartoVox can import
             in Create to rebuild this exact world. It carries inputs only: no
             maps, lore or file paths.</p>
           ${renderReseedPanel(data)}`;
@@ -828,8 +828,8 @@
               ? `Built from the era ${escapeHtml(String(Math.round(age)))} million years into its Deep Time history. `
               : ''}
             <button type="button" class="btn btn-ghost btn-sm" data-ui-action="open-geologic-history"
-              data-history-id="${escapeHtml(String(historyId))}">Open its Deep Time history</button>
-            <span class="build-record-history-note">Replays the plates that made this world, era by era; the Time strip on the map scrubs the same frames over it.</span>
+              data-history-id="${escapeHtml(String(historyId))}" data-i18n="Open its Deep Time history">Open its Deep Time history</button>
+            <span class="build-record-history-note" data-i18n="Replays the plates that made this world, era by era; the Time strip on the map scrubs the same frames over it.">Replays the plates that made this world, era by era; the Time strip on the map scrubs the same frames over it.</span>
           </p>`;
       }
 
@@ -849,7 +849,7 @@
         const lines = Array.isArray(interview?.lines) ? interview.lines : [];
         if (!lines.length) return '';
         return `<div class="build-record-interview">
-            <span class="eyebrow">What the map could not say</span>
+            <span class="eyebrow" data-i18n="What the map could not say">What the map could not say</span>
             <ul>${lines.map(line => `<li>${escapeHtml(String(line))}</li>`).join('')}</ul>
           </div>`;
       }
@@ -875,24 +875,24 @@
               : 'New continents under the same story seed, so names and lore stay as close as the new land allows.'],
         ];
         return `<details class="reseed-panel" data-reseed-panel>
-            <summary>Reseed this world</summary>
+            <summary data-i18n="Reseed this world">Reseed this world</summary>
             <p class="side-note">Builds a new world beside this one from the same inputs${
               imported ? ', with the foundation map exactly as you confirmed it' : ''}.
               The current world seed is ${escapeHtml(String(data.seed))}${
               storySeed !== data.seed ? `, its story seed ${escapeHtml(String(storySeed))}` : ''}.</p>
-            <div class="reseed-scopes" role="radiogroup" aria-label="What the new seed changes">
+            <div class="reseed-scopes" role="radiogroup" aria-label="What the new seed changes" data-i18n-attrs="aria-label">
               ${scopes.map(([id, label, detail], index) => `<label class="reseed-scope ${index === 0 ? 'is-selected' : ''}">
                 <input type="radio" name="reseed-scope" value="${id}" data-reseed-scope ${index === 0 ? 'checked' : ''}>
                 <span><strong>${escapeHtml(label)}</strong><em>${escapeHtml(detail)}</em></span></label>`).join('')}
             </div>
             <div class="reseed-seed-row">
-              <label class="composer-field"><span>New seed</span>
+              <label class="composer-field"><span data-i18n="New seed">New seed</span>
                 <input type="number" min="0" max="2147483647" step="1" data-reseed-seed
-                       value="${randomSeed()}" aria-label="New seed"></label>
-              <button type="button" class="btn btn-ghost btn-sm" data-reseed-random>Roll again</button>
-              <button type="button" class="btn btn-primary btn-sm" data-ui-action="reseed-world">Build reseeded world</button>
+                       value="${randomSeed()}" aria-label="New seed" data-i18n-attrs="aria-label"></label>
+              <button type="button" class="btn btn-ghost btn-sm" data-reseed-random data-i18n="Roll again">Roll again</button>
+              <button type="button" class="btn btn-primary btn-sm" data-ui-action="reseed-world" data-i18n="Build reseeded world">Build reseeded world</button>
             </div>
-            <p class="side-note">This world is untouched. The new one records where it came from.</p>
+            <p class="side-note" data-i18n="This world is untouched. The new one records where it came from.">This world is untouched. The new one records where it came from.</p>
           </details>`;
       }
 
@@ -986,7 +986,7 @@
          phases are the pipeline's own; the bars are shares of the total. */
       function renderBuildTimings(build) {
         if (!build || !Number.isFinite(Number(build.total_seconds))) {
-          return '<p class="side-note">Build time was not recorded for this world; worlds built from now on record every phase.</p>';
+          return '<p class="side-note" data-i18n="Build time was not recorded for this world; worlds built from now on record every phase.">Build time was not recorded for this world; worlds built from now on record every phase.</p>';
         }
         const total = Math.max(1, Number(build.total_seconds));
         const phases = (build.phases || [])
@@ -1015,10 +1015,10 @@
         }
         if (atlas.source_available) {
           return `<p class="side-note">No illustrated plates yet. They can still be
-            drawn from the saved fields — see <strong>Create publication atlas</strong>
+            drawn from the saved fields — see <strong data-i18n="Create publication atlas">Create publication atlas</strong>
             above, or the Atlas tab.</p>`;
         }
-        return `<p class="side-note">No illustrated plates, and this world did not
+        return `<p class="side-note" data-i18n="No illustrated plates, and this world did not save the atlas source needed to add them later. Re-simulating it once with the illustrated atlas enabled creates them.">No illustrated plates, and this world did not
           save the atlas source needed to add them later. Re-simulating it once
           with the illustrated atlas enabled creates them.</p>`;
       }
@@ -1112,7 +1112,7 @@
         const place = finding.location;
         const locationAction = place && Number.isFinite(place.latitude)
           && Number.isFinite(place.longitude)
-          ? `<button type="button" class="health-action" data-ui-action="health-focus" data-latitude="${place.latitude}" data-longitude="${place.longitude}" data-layer="${escapeHtml(place.layer || 'relief')}">Show me where</button>`
+          ? `<button type="button" class="health-action" data-ui-action="health-focus" data-latitude="${place.latitude}" data-longitude="${place.longitude}" data-layer="${escapeHtml(place.layer || 'relief')}" data-i18n="Show me where">Show me where</button>`
           : '';
         const namedAction = finding.action?.id
           ? `<button type="button" class="health-action" data-ui-action="${escapeHtml(finding.action.id)}">${escapeHtml(finding.action.label || 'Resolve')}</button>`
@@ -1122,15 +1122,15 @@
           <strong>${escapeHtml(finding.title || 'Worth a look')}</strong>
           <p>${escapeHtml(finding.detail || '')}</p>
           ${metadata ? `<span class="project-finding-meta">${escapeHtml(metadata)}</span>` : ''}
-          ${finding.caveat ? `<p class="project-finding-caveat"><strong>Why this may be legitimate</strong>${escapeHtml(finding.caveat)}</p>` : ''}
-          ${finding.recommendedAction ? `<p class="project-finding-action"><strong>Next check</strong>${escapeHtml(finding.recommendedAction)}</p>` : ''}
+          ${finding.caveat ? `<p class="project-finding-caveat"><strong data-i18n="Why this may be legitimate">Why this may be legitimate</strong>${escapeHtml(finding.caveat)}</p>` : ''}
+          ${finding.recommendedAction ? `<p class="project-finding-action"><strong data-i18n="Next check">Next check</strong>${escapeHtml(finding.recommendedAction)}</p>` : ''}
           ${locationAction || namedAction}
         </div>`;
       }
 
       function renderFindings(findings) {
         if (!findings.length) {
-          return '<div class="world-health good"><span>Project files current</span></div>';
+          return '<div class="world-health good"><span data-i18n="Project files current">Project files current</span></div>';
         }
         const [first, ...rest] = findings;
         const questions = findings.filter(finding =>

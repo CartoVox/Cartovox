@@ -750,7 +750,7 @@ function townPlanLink(project, feature) {
   let href = actions.planHref({ id, name: feature.name }, state.activeWorldId);
   const refined = Boolean(freshRefinement(project) && feature.refined_site);
   if (refined) href += `&region=${encodeURIComponent(project.id)}`;
-  return `<a class="btn btn-ghost btn-sm regional-town-plan" data-regional-town-plan="${escapeHtml(id)}" href="${escapeHtml(href)}" title="${refined ? 'Plan this town on its refined ground' : 'Plan this town in Settlement Studio'}">Plan</a>`;
+  return `<a class="btn btn-ghost btn-sm regional-town-plan" data-regional-town-plan="${escapeHtml(id)}" href="${escapeHtml(href)}" title="${refined ? 'Plan this town on its refined ground' : 'Plan this town in Settlement Studio'}" data-i18n="Plan">Plan</a>`;
 }
 
 function renderRegionalProjectLedger(project) {
@@ -783,7 +783,7 @@ function renderRegionalProjectLedger(project) {
     el.inherited.insertAdjacentHTML('afterbegin', `<div class="regional-missing-note regional-rebuild-note">
 <strong>Changed by the rebuild${when ? ` on ${escapeHtml(when)}` : ''}</strong>
 ${changes.lines.map(line => `<p>${escapeHtml(line)}</p>`).join('')}
-<button type="button" class="btn btn-ghost btn-sm" data-regional-dismiss-changes>Dismiss</button></div>`);
+<button type="button" class="btn btn-ghost btn-sm" data-regional-dismiss-changes data-i18n="Dismiss">Dismiss</button></div>`);
   }
   el.pins.innerHTML = project.pins?.length
     // A pin is for players unless marked GM only: a players' copy of the
@@ -1009,7 +1009,7 @@ function renderRegionalProjectStudio() {
   const el = regionalProjectElements();
   const project = activeRegionalProject();
   if (!project) {
-    el.select.innerHTML = '<option value="">Create one from a regional lens</option>';
+    el.select.innerHTML = '<option value="" data-i18n="Create one from a regional lens">Create one from a regional lens</option>';
     el.editor?.classList.add('hidden');
     el.heading.textContent = 'No regional project selected';
     el.subtitle.textContent = 'Coordinates and feature identities remain anchored to the parent world.';

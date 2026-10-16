@@ -3,6 +3,9 @@
 const sculptWorkspaceMounts = new WeakMap();
 window.AtlasSculptWorkspace = {mount() {
   const node = id => document.getElementById(id);
+  // The workbench's own words in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const panel = node('editor-toolbar');
   if (!panel) return null;
   const existing = sculptWorkspaceMounts.get(panel);
@@ -29,11 +32,16 @@ window.AtlasSculptWorkspace = {mount() {
   const buttons = [...shelf.querySelectorAll('[data-tool]')];
   for (const group of shelf.children) {
     const options = document.createElement('optgroup');
-    options.label = group.querySelector(':scope > span').textContent;
+    // A label that names its message says it in the reader's language,
+    // and keeps saying it after the language changes.
+    const heading = group.querySelector(':scope > span');
+    options.label = heading.dataset.i18n ? t(heading.dataset.i18n) : heading.textContent;
     for (const button of group.querySelectorAll('[data-tool]')) {
       const option = document.createElement('option');
       option.value = button.dataset.tool;
-      option.textContent = button.textContent.trim();
+      const key = button.querySelector('span[data-i18n]')?.dataset.i18n;
+      option.textContent = key ? t(key) : button.textContent.trim();
+      if (key) option.dataset.i18n = key;
       options.append(option);
     }
     select.append(options);
@@ -42,7 +50,7 @@ window.AtlasSculptWorkspace = {mount() {
   content.className = 'sculpt-scroll-content';
   const actions = node('btn-undo-edit').parentElement;
   actions.classList.add('sculpt-document-actions');
-  actions.setAttribute('aria-label', 'Sculpt history and rebuild');
+  actions.setAttribute('aria-label', t('Sculpt history and rebuild'));
   const status = node('sculpt-status');
   for (const child of [...body.children]) {
     if (![picker, nav, actions, status].includes(child)) content.append(child);
@@ -61,17 +69,18 @@ window.AtlasSculptWorkspace = {mount() {
   const catalogue = document.createElement('section');
   catalogue.id = 'sculpt-tool-catalogue';
   catalogue.hidden = true;
-  catalogue.setAttribute('aria-label', 'Browse Sculpt tools');
+  catalogue.setAttribute('aria-label', t('Browse Sculpt tools'));
   const head = document.createElement('div');
   head.className = 'sculpt-catalogue-head';
   const title = document.createElement('strong');
-  title.textContent = `All ${buttons.length} tools`;
+  title.textContent = t('All {count} tools', {count: buttons.length});
   const close = document.createElement('button');
   close.type = 'button'; close.className = 'btn btn-ghost btn-sm';
-  close.textContent = 'Back to settings';
+  close.textContent = t('Back to settings');
+  close.dataset.i18n = 'Back to settings';
   const search = document.createElement('input');
-  search.type = 'search'; search.placeholder = 'Find a tool';
-  search.setAttribute('aria-label', 'Find a Sculpt tool');
+  search.type = 'search'; search.placeholder = t('Find a tool');
+  search.setAttribute('aria-label', t('Find a Sculpt tool'));
   head.append(title, close, search);
   catalogue.append(head); body.append(catalogue);
   function filter() {
@@ -82,7 +91,8 @@ window.AtlasSculptWorkspace = {mount() {
     }
     for (const group of shelf.children) group.hidden = ![...group.querySelectorAll('[data-tool]')].some(button => !button.hidden);
     title.textContent = search.value.trim()
-      ? `${buttons.filter(button => !button.hidden).length} matching tools` : `All ${buttons.length} tools`;
+      ? t('{count} matching tools', {count: buttons.filter(button => !button.hidden).length})
+      : t('All {count} tools', {count: buttons.length});
   }
   function revealSelection() {
     const button = buttons.find(item => item.dataset.tool === select.value);
@@ -115,8 +125,9 @@ window.AtlasSculptWorkspace = {mount() {
   });
 
   const edits = document.createElement('section');
-  edits.id = 'sculpt-edit-review'; edits.setAttribute('aria-label', 'Edits and rebuild plan');
-  const heading = document.createElement('h3'); heading.textContent = 'Edits and rebuild plan';
+  edits.id = 'sculpt-edit-review'; edits.setAttribute('aria-label', t('Edits and rebuild plan'));
+  const heading = document.createElement('h3'); heading.textContent = t('Edits and rebuild plan');
+  heading.dataset.i18n = 'Edits and rebuild plan';
   node('editor-impact-preview').before(edits);
   edits.append(heading, node('pending-edits-count'), node('editor-impact-preview'), node('sculpt-pending-list'),
     node('applied-edits-panel'), node('editor-edit-plan'));

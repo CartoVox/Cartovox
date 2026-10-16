@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from studio_routes.registry import route_inventory
+from world.ui_text import Text, error_body
 from studio_routes.world_mutations import (
     WORLD_MUTATION_ROUTES, dispatch_world_mutation_route,
 )
@@ -51,7 +52,7 @@ def test_mutation_dispatch_validates_method_and_immediate_world_child(tmp_path):
         "PATCH", "/api/not-a-world", body={},
         worlds_root=str(tmp_path)) is None
     missing = _dispatch(tmp_path)
-    assert missing.status == 404 and missing.body == {"error": "World not found"}
+    assert missing.status == 404 and missing.body == error_body(Text("World not found"))
     traversal = dispatch_world_mutation_route(
         "PATCH", "/api/worlds/../names", body={},
         worlds_root=str(tmp_path))

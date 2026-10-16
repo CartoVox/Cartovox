@@ -79,7 +79,7 @@
           <div><h3>${esc(found?.name || row.name)}</h3><p>${esc(found?.kind_label || 'Missing place')} · ${found ? `${found.lat.toFixed(2)}°, ${found.lon.toFixed(2)}°` : 'Kept for review'}</p></div>
           <label class="finder-keep"><input type="checkbox" data-select-place="${esc(id)}" ${checked ? 'checked' : ''} aria-label="Keep ${esc(found?.name || row.name)}" ${saving ? 'disabled' : ''}/><span>Keep</span></label></div>
         ${found ? `<dl>${model.evidence(found).map(([label, value, source]) => `<div><dt>${esc(label)}</dt><dd title="${esc(source)}">${esc(value)}</dd></div>`).join('')}</dl>
-          <div class="finder-place-actions"><span>Cell readings at the map pin</span><button type="button" class="btn btn-ghost btn-sm" data-place-action="map">Show on map ↗</button><button type="button" class="btn btn-ghost btn-sm" data-place-action="dossier">Dossier</button></div>`
+          <div class="finder-place-actions"><span>Cell readings at the map pin</span><button type="button" class="btn btn-ghost btn-sm" data-place-action="map">Show on map ↗</button><button type="button" class="btn btn-ghost btn-sm" data-place-action="dossier" data-i18n="Dossier">Dossier</button></div>`
           : '<p>This saved place has no current map pin. Its reference is kept; uncheck Keep to remove it.</p>'}
       </article>`;
     }

@@ -322,7 +322,7 @@
       const lore = state.activeWorldData?.lore || {};
       const realms = (lore.realms || []).filter(row => row.id);
       if (state.relationsRealm && !realms.some(row => row.id === state.relationsRealm)) state.relationsRealm = '';
-      const options = '<option value="">no realm</option>' + realms.map(row =>
+      const options = '<option value="" data-i18n="no realm">no realm</option>' + realms.map(row =>
         `<option value="${escapeHtml(row.id)}"${row.id === state.relationsRealm ? ' selected' : ''}>${escapeHtml(row.name)}</option>`).join('');
       if (select.innerHTML !== options) select.innerHTML = options;
       select.value = state.relationsRealm || '';
@@ -480,10 +480,10 @@
         doc.getElementById('lore-feature-body').innerHTML = `
           <div class="lore-feature-meta"><span>${escapeHtml(meta[meta.length - 1])}</span></div>
           <p>${escapeHtml(feature.summary || '')}</p>
-          ${feature.available === false ? '<p class="hotspot-gone">Its destination has gone. Edit the hotspot to choose another.</p>' : ''}
+          ${feature.available === false ? '<p class="hotspot-gone" data-i18n="Its destination has gone. Edit the hotspot to choose another.">Its destination has gone. Edit the hotspot to choose another.</p>' : ''}
           <div class="lore-feature-actions">
             <button type="button" class="btn btn-primary btn-sm" data-lore-action="hotspot-open"${feature.available === false ? ' disabled' : ''}>${opens}</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-lore-action="hotspot-edit">Edit hotspot</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-lore-action="hotspot-edit" data-i18n="Edit hotspot">Edit hotspot</button>
           </div>`;
         claimWorldPanel('lore-feature-card');
         elements.cellInspector?.classList.add('hidden');
@@ -504,7 +504,7 @@
           can: { write: Boolean(context.canWriteAbout?.(feature)),
             ...(settlement ? {} : { plan: false, 'journey-from': false, 'journey-to': false }) } }) || '';
       const hooks = feature.story_hooks?.length
-        ? `<p><strong>Story hooks:</strong> ${feature.story_hooks.map(
+        ? `<p><strong data-i18n="Story hooks:">Story hooks:</strong> ${feature.story_hooks.map(
           escapeHtml).join(' · ')}</p>` : '';
       doc.getElementById('lore-feature-body').innerHTML = `
         <div class="lore-feature-meta">${meta.map(
@@ -515,9 +515,9 @@
         ${placeRow}
         <div class="lore-feature-actions">
           <a class="btn btn-ghost btn-sm" href="/scene-studio.html?world_id=${encodeURIComponent(state.activeWorldId)}&amp;feature_id=${encodeURIComponent(feature.id)}">Linked scenes</a>
-          <button type="button" class="btn btn-ghost btn-sm" data-lore-action="region">Explore region</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-lore-action="region" data-i18n="Explore region">Explore region</button>
           ${feature.region_id && context.openRegionChildMap ? `<button type="button" class="btn btn-ghost btn-sm" data-lore-action="child-map">Open a child map of ${escapeHtml(feature.name)}</button>` : ''}
-          <button type="button" class="btn btn-ghost btn-sm" data-lore-action="codex">Open in Lore</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-lore-action="codex" data-i18n="Open in Lore">Open in Lore</button>
         </div>`;
       claimWorldPanel('lore-feature-card');
       elements.cellInspector?.classList.add('hidden');
@@ -648,10 +648,10 @@
         region.narrative?.length ? '.' : ''}</p>${smallLensNote(region)}`;
       const nearby = region.nearby_features || [];
       doc.getElementById('region-nearby').innerHTML = nearby.length
-        ? `<strong>Nearby named features</strong><div class="region-nearby-list">${nearby.slice(0, 18).map(feature =>
+        ? `<strong data-i18n="Nearby named features">Nearby named features</strong><div class="region-nearby-list">${nearby.slice(0, 18).map(feature =>
           `<button type="button" data-region-feature="${escapeHtml(feature.id)}">${escapeHtml(feature.name)} · ${escapeHtml(displayUnit('distance-km', feature.distance_km, 0))}</button>`
         ).join('')}</div>`
-        : '<strong>No named feature lies inside this lens yet</strong>';
+        : '<strong data-i18n="No named feature lies inside this lens yet">No named feature lies inside this lens yet</strong>';
       claimWorldPanel('region-explorer');
       elements.regionExplorer?.classList.remove('hidden');
       elements.cellInspector?.classList.add('hidden');
@@ -673,7 +673,7 @@
       doc.getElementById('region-title').textContent =
         title || 'Reading saved region…';
       doc.getElementById('region-summary').innerHTML =
-        '<p class="region-narrative">Summarising terrain, climate, water, society, and nearby lore…</p>';
+        '<p class="region-narrative" data-i18n="Summarising terrain, climate, water, society, and nearby lore…">Summarising terrain, climate, water, society, and nearby lore…</p>';
       try {
         const params = new URLSearchParams({
           lat, lon, radius_km: radiusKm,
@@ -710,7 +710,7 @@
       const radius = doc.getElementById('region-radius');
       const view = doc.getElementById('region-view');
       if (!preset || !radius || !view) return;
-      preset.innerHTML = '<option value="">Choose on map</option>'
+      preset.innerHTML = '<option value="" data-i18n="Choose on map">Choose on map</option>'
         + (data.regions || []).map((row, index) =>
           `<option value="${index}">${escapeHtml(row.title)}</option>`).join('');
       const selectedRadius = Number(radius.value || 1400);

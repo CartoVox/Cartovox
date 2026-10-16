@@ -81,7 +81,7 @@
         rivers: 'river', lakes: 'lake', ranges: 'range', deserts: 'desert'}[found.type] || 'city', draft: Boolean(options.draft || (options.onSelect && !found.language))};
       doc.getElementById('name-meaning-style').value = 'balanced';
       doc.getElementById('name-meaning-starts').value = '';
-      doc.getElementById('name-meaning-language').innerHTML = '<option value="">World language</option>';
+      doc.getElementById('name-meaning-language').innerHTML = '<option value="" data-i18n="World language">World language</option>';
       selection = options.onSelect || null;
       afterClose = options.onClose || null;
       returnFocus = doc.activeElement;

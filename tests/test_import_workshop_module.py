@@ -108,8 +108,8 @@ def test_inspection_posts_the_cleanup_recipe_and_requires_confirmation():
     assert result["interpretation"]["coverage_fraction"] == 0.68
     assert result["status"] == "coast.png · preview ready · not generated yet"
     # What is kept and what is simulated still stands beside the preview.
-    assert "<strong>Kept:</strong>" in result["html"]
-    assert "<strong>Simulated:</strong>" in result["html"]
+    assert ">Kept:</strong>" in result["html"]
+    assert ">Simulated:</strong>" in result["html"]
     assert result["original"] == "data:image/png;base64,AAAA"
 
 

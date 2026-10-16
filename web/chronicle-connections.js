@@ -30,7 +30,7 @@
       if (!selected) return;
       const event = data?.event;
       const title = event?.title || 'Places & writing';
-      const heading = `<div class="chronicle-connection-head"><h2 id="chronicle-connection-heading" tabindex="-1">${esc(title)}</h2><button type="button" class="btn btn-ghost btn-sm" data-connection-close aria-label="Close event connections" data-i18n="Close">Close</button></div>`;
+      const heading = `<div class="chronicle-connection-head"><h2 id="chronicle-connection-heading" tabindex="-1">${esc(title)}</h2><button type="button" class="btn btn-ghost btn-sm" data-connection-close aria-label="Close event connections" data-i18n="Close" data-i18n-attrs="aria-label">Close</button></div>`;
       if (error || !data) {
         box.innerHTML = heading + `<p role="status">${esc(error || 'Reading event connections…')}</p>${error ? '<button type="button" class="btn btn-ghost btn-sm" data-connection-retry data-i18n="Retry">Retry</button>' : ''}`;
         return;
@@ -40,16 +40,16 @@
       const choices = (rows, label) => rows.length ? `<optgroup label="${label}">${rows.map(row => `<option value="${esc(row.id)}" ${row.id === placeId ? 'selected' : ''}>${esc(row.name)} · ${esc(row.relation || row.kind)}${row.presence === 'absent' ? ' · absent in this year' : ''}</option>`).join('')}</optgroup>` : '';
       box.innerHTML = heading + `<p class="chronicle-connection-meta">${esc(ctx.provenance(event).label)} · ${esc(data.branch.title)} · ${esc(data.era.title)} · ${data.year === null ? 'Undated' : `Year ${esc(data.year)}${event.day_of_year ? ` · day ${esc(event.day_of_year)}` : ''}`}</p>
         ${event.description ? `<p class="chronicle-connection-description">${esc(event.description)}</p>` : ''}
-        <div class="chronicle-connection-actions"><button type="button" class="btn btn-ghost btn-sm" data-connection-edit>Edit event</button><button type="button" class="btn btn-ghost btn-sm" data-connection-map ${event.geometry?.coordinates?.length ? '' : 'disabled'}>Show mapped event</button></div>
-        <div class="chronicle-connection-columns"><section aria-label="Places for this event">
+        <div class="chronicle-connection-actions"><button type="button" class="btn btn-ghost btn-sm" data-connection-edit data-i18n="Edit event">Edit event</button><button type="button" class="btn btn-ghost btn-sm" data-connection-map ${event.geometry?.coordinates?.length ? '' : 'disabled'} data-i18n="Show mapped event">Show mapped event</button></div>
+        <div class="chronicle-connection-columns"><section aria-label="Places for this event" data-i18n-attrs="aria-label">
           <label for="chronicle-connection-place"><svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg> Place for this scene</label>
-          <select id="chronicle-connection-place"><option value="">Choose a place…</option>${choices(named, 'Event connections')}${choices(others, 'Other world places')}</select>
+          <select id="chronicle-connection-place"><option value="" data-i18n="Choose a place…">Choose a place…</option>${choices(named, 'Event connections')}${choices(others, 'Other world places')}</select>
           <p class="side-note" data-keep-note>${named.length ? 'Event connections use recorded names, map targets or the exact mapped point.' : 'No named place is linked to this event. Choose a world place for your scene.'}</p>
           <p class="side-note" data-keep-note>${esc(data.history.note || '')}</p>
-          <div class="chronicle-connection-actions"><button type="button" class="btn btn-ghost btn-sm" data-connection-place>Open place dossier</button><button type="button" class="btn btn-primary btn-sm" data-connection-write>Write a scene</button></div>
+          <div class="chronicle-connection-actions"><button type="button" class="btn btn-ghost btn-sm" data-connection-place data-i18n="Open place dossier">Open place dossier</button><button type="button" class="btn btn-primary btn-sm" data-connection-write data-i18n="Write a scene">Write a scene</button></div>
           <p id="chronicle-connection-status" role="status"></p>
-        </section><section aria-label="Linked manuscript scenes"><h3><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg> Linked manuscript scenes</h3>
-          ${data.scenes.length ? `<ul class="chronicle-linked-scenes">${data.scenes.map((scene, index) => `<li><button type="button" class="btn btn-ghost" data-connection-scene="${index}"><strong>${esc(scene.title)}</strong><span>${esc(scene.book_title)} / ${esc(scene.chapter_title)}${scene.year === null ? '' : ` · year ${esc(scene.year)}`}</span></button></li>`).join('')}</ul>` : '<p>No manuscript scene is linked yet.</p>'}
+        </section><section aria-label="Linked manuscript scenes" data-i18n-attrs="aria-label"><h3><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg> Linked manuscript scenes</h3>
+          ${data.scenes.length ? `<ul class="chronicle-linked-scenes">${data.scenes.map((scene, index) => `<li><button type="button" class="btn btn-ghost" data-connection-scene="${index}"><strong>${esc(scene.title)}</strong><span>${esc(scene.book_title)} / ${esc(scene.chapter_title)}${scene.year === null ? '' : ` · year ${esc(scene.year)}`}</span></button></li>`).join('')}</ul>` : '<p data-i18n="No manuscript scene is linked yet.">No manuscript scene is linked yet.</p>'}
         </section></div>`;
       syncPlace();
     }

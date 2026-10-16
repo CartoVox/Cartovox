@@ -34,6 +34,10 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function createWorkspaceModule() {
     'use strict';
+    // Create's shell words in the reader's language (web/interface-language.js);
+    // segment and step names are catalog messages, said as they are drawn.
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     /* Import and Draw are two routes but one surface: both land on the same
        pair of cards. Separate segments made the author answer the same
@@ -305,7 +309,9 @@
         button.dataset.createSegment = segment.id;
         button.dataset.createPaths = segment.paths.join(' ');
         button.setAttribute('aria-pressed', 'false');
-        button.append(icon(segment.icon), element('span', '', segment.label));
+        const label = element('span', '', t(segment.label));
+        label.dataset.i18n = segment.label;
+        button.append(icon(segment.icon), label);
         // A segment that stands for one route sets it. The one that stands
         // for the pair opens them and lets the author answer.
         listen(button, 'click', () => {
@@ -327,7 +333,7 @@
         strip.id = 'create-strip';
 
         routes = element('nav', 'create-strip-routes');
-        routes.setAttribute('aria-label', 'Ways to begin');
+        routes.setAttribute('aria-label', t('Ways to begin'));
         for (const segment of SEGMENTS) routes.appendChild(segmentButton(segment));
         strip.appendChild(routes);
 
@@ -524,7 +530,7 @@
         for (const button of doc.querySelectorAll?.('#create-foundry [data-create-back]') || []) {
           button.hidden = !back;
           button.dataset.createTarget = back;
-          if (back) button.textContent = `← ${STEP_NAMES[back]}`;
+          if (back) button.textContent = `← ${t(STEP_NAMES[back])}`;
         }
         for (const button of doc.querySelectorAll?.(
           '#create-foundry .create-stage-next[data-create-go]:not([data-import-next])') || []) {
@@ -548,7 +554,7 @@
           next.hidden = !target || (page === 'review' && !confirmed);
           if (target) {
             next.dataset.createGo = target;
-            const label = `Next: ${STEP_NAMES[target]} →`;
+            const label = t('Next: {step} →', { step: t(STEP_NAMES[target]) });
             if (next.textContent !== label) next.textContent = label;
           }
         }
@@ -872,7 +878,7 @@
         if (!upload && !canvas && !workshop) return false;
         doors = element('section', 'create-doors');
         doors.id = 'create-doors';
-        doors.setAttribute('aria-label', 'Begin from your own geography');
+        doors.setAttribute('aria-label', t('Begin from your own geography'));
         doors.hidden = true;
         const cards = element('div', 'create-doors-cards');
         if (upload) { upload.classList.add('create-door'); cards.appendChild(upload); }
@@ -1343,13 +1349,13 @@
         if (tab()) tab().dataset.previewCollapsed = String(!previewShown);
         if (previewToggle) {
           previewToggle.setAttribute('aria-expanded', String(previewShown));
-          previewToggle.textContent = previewShown ? 'Hide preview' : 'Show preview';
+          previewToggle.textContent = previewShown ? t('Hide preview') : t('Show preview');
         }
         listen(previewToggle, 'click', () => {
           previewShown = !previewShown;
           if (tab()) tab().dataset.previewCollapsed = String(!previewShown);
           previewToggle.setAttribute('aria-expanded', String(previewShown));
-          previewToggle.textContent = previewShown ? 'Hide preview' : 'Show preview';
+          previewToggle.textContent = previewShown ? t('Hide preview') : t('Show preview');
           measureStrip();
         });
         listen(index, 'click', event => {

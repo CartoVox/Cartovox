@@ -378,7 +378,7 @@
               groupCountText(group))).join('');
         }
         if (select) {
-          select.innerHTML = `<option value="${RECIPES}">Recipes</option>${
+          select.innerHTML = `<option value="${RECIPES}" data-i18n="Recipes">Recipes</option>${
             groups.map(group => `<option value="${escapeHtml(group.id)}">${
               escapeHtml(groupTitle(group.name))}</option>`).join('')}`;
         }
@@ -396,7 +396,7 @@
               <h3 id="sg-title-${cssId(group.id)}">${escapeHtml(groupTitle(group.name))}</h3>
               <span class="settings-group-count">${group.fields.length}</span>
               <button type="button" class="text-btn settings-group-reset"
-                      data-settings-reset-group="${escapeHtml(group.id)}" hidden>Reset group</button>
+                      data-settings-reset-group="${escapeHtml(group.id)}" hidden data-i18n="Reset group">Reset group</button>
             </header>
             <div class="settings-fields">
               ${group.fields.map(renderSettingField).join('')}
@@ -757,7 +757,7 @@
           if (!reasons.has(item.reason)) reasons.set(item.reason, []);
           reasons.get(item.reason).push(item.field);
         });
-        return `<div class="help-line help-related"><span class="help-label">Works with</span>${
+        return `<div class="help-line help-related"><span class="help-label" data-i18n="Works with">Works with</span>${
           [...reasons.entries()].map(([reason, names]) => `
             <span class="setting-related-group">${names.map(name =>
               `<button type="button" class="affect-chip chip-link" data-jump-setting="${
@@ -784,7 +784,7 @@
             escapeHtml(affect.detail)}">${escapeHtml(affect.name)}</span>`
         ).join('');
         const negative = help.does_not_affect.length
-          ? `<div class="help-line help-negative"><span class="help-label">Does not affect</span>
+          ? `<div class="help-line help-negative"><span class="help-label" data-i18n="Does not affect">Does not affect</span>
                ${help.does_not_affect.map(affect =>
                  `<span class="affect-chip chip-off">${
                    escapeHtml(affect.name)}</span>`).join('')}</div>`
@@ -794,15 +794,15 @@
             open ? 'open' : ''}>
             <summary>
               ${renderSettingCostBadge(help)}
-              <span class="setting-help-toggle sr-only">What does this change?</span>
+              <span class="setting-help-toggle sr-only" data-i18n="What does this change?">What does this change?</span>
             </summary>
             <div class="setting-help-body">
               ${definition ? `<p class="help-definition">${escapeHtml(definition)}</p>` : ''}
               <p class="help-cost">${escapeHtml(help.cost.detail)}</p>
               ${chips
-                ? `<div class="help-line"><span class="help-label">Affects</span>${chips}</div>`
-                : '<div class="help-line"><span class="help-label">Affects</span>'
-                  + '<span class="affect-chip chip-off">nothing</span></div>'}
+                ? `<div class="help-line"><span class="help-label" data-i18n="Affects">Affects</span>${chips}</div>`
+                : '<div class="help-line"><span class="help-label" data-i18n="Affects">Affects</span>'
+                  + '<span class="affect-chip chip-off" data-i18n="nothing">nothing</span></div>'}
               ${negative}
               ${renderSettingRelated(help)}
               <div class="setting-warnings" data-warnings="${field.name}">${
@@ -819,14 +819,14 @@
         if (!previewable.includes(field.name)) return '';
         return `<div class="setting-demo" data-demo="${field.name}">
                   <button type="button" class="text-btn demo-btn"
-                          data-demo-for="${field.name}">Show me what this does</button>
+                          data-demo-for="${field.name}" data-i18n="Show me what this does">Show me what this does</button>
                 </div>`;
       }
 
       async function showSettingDemo(name) {
         const slot = doc.querySelector?.(`[data-demo="${name}"]`);
         if (!slot) return;
-        slot.innerHTML = '<p class="help-prov">Working it out…</p>';
+        slot.innerHTML = '<p class="help-prov" data-i18n="Working it out…">Working it out…</p>';
         const value = state.settingsValues[name];
         const params = new URLSearchParams({
           field: name,
@@ -1068,7 +1068,7 @@
         const demo = doc.querySelector?.(`[data-demo="${escaped}"]`);
         if (demo && demo.querySelector('svg')) {
           demo.innerHTML = `<button type="button" class="text-btn demo-btn"
-                              data-demo-for="${name}">Show me what this does</button>`;
+                              data-demo-for="${name}" data-i18n="Show me what this does">Show me what this does</button>`;
           demo.querySelector('button').addEventListener(
             'click', () => showSettingDemo(name));
         }
@@ -1198,7 +1198,7 @@
                      ${inert.length === 1 ? 'does' : 'do'} nothing at all:
                      ${inert.map(escapeHtml).join(', ')}</li>`);
         }
-        host.innerHTML = `<h4>Resolved settings</h4><ul>${
+        host.innerHTML = `<h4 data-i18n="Resolved settings">Resolved settings</h4><ul>${
           rows.join('')}</ul>`;
       }
 

@@ -125,7 +125,7 @@ class V020ReleaseBlockerTests(unittest.TestCase):
         script = open("web/library.js", encoding="utf-8").read()
         self.assertRegex(
             script,
-            r"w\.project_status === 'generating'[\s\S]{0,500}aria-label=\"Delete unavailable[\s\S]{0,200}disabled",
+            r"w\.project_status === 'generating'[\s\S]{0,500}aria-label=\"\$\{escapeHtml\(t\('Delete unavailable[\s\S]{0,200}disabled",
         )
 
     def test_interrupted_generation_is_explained_and_removable(self):

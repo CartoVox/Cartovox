@@ -36,7 +36,9 @@ def test_library_dispatch_validates_world_reads_but_delete_stays_idempotent(
     missing = _dispatch(
         tmp_path, "GET", f"/api/worlds/{WORLD_ID}",
         context={"reconcile": lambda *_args: None})
-    assert missing.status == 404 and missing.body == {"error": "World not found"}
+    assert missing.status == 404 and missing.body["error"] == "World not found"
+    # The reader's language says it from the message beside it (world/ui_text.py).
+    assert missing.body["i18n"] == {"error": {"key": "World not found", "values": {}}}
 
     calls = []
     deleted = _dispatch(

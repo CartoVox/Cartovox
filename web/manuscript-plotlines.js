@@ -97,7 +97,7 @@
       if (!body) return;
       const nextOwner = `${view.worldId || ''}/${view.bookId || ''}`;
       if (owner !== nextOwner) { owner = nextOwner; resetFilters(); }
-      if (!book) { body.innerHTML = '<p class="ms-outline-empty">Open a book to plan its plotlines.</p>'; return; }
+      if (!book) { body.innerHTML = '<p class="ms-outline-empty" data-i18n="Open a book to plan its plotlines.">Open a book to plan its plotlines.</p>'; return; }
       const chapters = book.chapters.map(chapter => view.chapter?.chapter === chapter.file
         ? {...chapter, scenes: hub.scenes()} : chapter);
       const grid = model(chapters, filters);
@@ -112,7 +112,7 @@
       }
       body.innerHTML = pager('columns', columnPage, grid.columns.length, PAGE_COLUMNS, 'Chapters')
         + pager('rows', rowPage, grid.rows.length, PAGE_ROWS, 'Plotlines')
-        + `<table class="ms-plotline-grid"><caption>Plotlines across chapters. Cards show point of view; a scene can belong to several plotlines.</caption><thead><tr><th scope="col">Plotline</th>${columns.map(chapter => `<th scope="col"><button type="button" class="ms-plotline-link" data-outline-chapter="${escape(chapter.file)}">${escape(chapter.title || chapter.file)}</button></th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr><th scope="row">${escape(row.title)}</th>${columns.map(chapter => `<td>${(row.cells.get(chapter.file) || []).map(scene => card(scene, chapter)).join('') || '<span class="ms-plotline-fact">No scenes</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+        + `<table class="ms-plotline-grid"><caption>Plotlines across chapters. Cards show point of view; a scene can belong to several plotlines.</caption><thead><tr><th scope="col">Plotline</th>${columns.map(chapter => `<th scope="col"><button type="button" class="ms-plotline-link" data-outline-chapter="${escape(chapter.file)}">${escape(chapter.title || chapter.file)}</button></th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr><th scope="row">${escape(row.title)}</th>${columns.map(chapter => `<td>${(row.cells.get(chapter.file) || []).map(scene => card(scene, chapter)).join('') || '<span class="ms-plotline-fact" data-i18n="No scenes">No scenes</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     }
 
     async function openPlace(id) {

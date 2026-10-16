@@ -174,7 +174,7 @@
                    data-rename-entity="${escapeHtml(record.id)}"
                    aria-label="Name for ${escapeHtml(current)}"
                    spellcheck="false">
-            ${context.suggestNames ? `<button type="button" class="btn btn-ghost btn-sm" data-rename-suggest="${escapeHtml(record.id)}" aria-label="Suggest names for ${escapeHtml(current)}">Suggest names</button>` : ''}
+            ${context.suggestNames ? `<button type="button" class="btn btn-ghost btn-sm" data-rename-suggest="${escapeHtml(record.id)}" aria-label="Suggest names for ${escapeHtml(current)}" data-i18n="Suggest names">Suggest names</button>` : ''}
           </td>
           <td class="bulk-rename-was">${changed
             ? `was ${escapeHtml(current)}` : ''}</td>
@@ -193,7 +193,7 @@
         if (!target) return;
         const all = records();
         if (!all.length) {
-          target.innerHTML = '<div class="empty-state"><p>This world has no name registry yet.</p></div>';
+          target.innerHTML = '<div class="empty-state"><p data-i18n="This world has no name registry yet.">This world has no name registry yet.</p></div>';
           return;
         }
         const shown = rows();
@@ -202,11 +202,11 @@
         const changed = changedIds().size;
         target.innerHTML = `
           <div class="bulk-rename" data-bulk-rename>
-            <h1>Rename everything</h1>
-            <p class="bulk-rename-intro" data-hint>Applied names are kept against their feature and survive regeneration.</p>
+            <h1 data-i18n="Rename everything">Rename everything</h1>
+            <p class="bulk-rename-intro" data-hint data-i18n="Applied names are kept against their feature and survive regeneration.">Applied names are kept against their feature and survive regeneration.</p>
             <div class="bulk-rename-bar">
               <label class="bulk-rename-filter">
-                <span>Show</span>
+                <span data-i18n="Show">Show</span>
                 <select data-rename-filter>${options.map(type => `
                   <option value="${escapeHtml(type)}"${type === filterType ? ' selected' : ''}>${
                     type === 'all'
@@ -215,15 +215,15 @@
                 </select>
               </label>
               <label class="bulk-rename-search">
-                <span>Find</span>
+                <span data-i18n="Find">Find</span>
                 <input type="search" data-rename-search value="${escapeHtml(query)}"
-                       placeholder="a name, or part of one" spellcheck="false">
+                       placeholder="a name, or part of one" spellcheck="false" data-i18n-attrs="placeholder">
               </label>
               <span class="bulk-rename-count" role="status" aria-live="polite">${
                 changed ? `${changed} name${changed === 1 ? '' : 's'} changed`
                         : 'No changes yet'}</span>
               <button type="button" class="btn btn-ghost btn-sm" data-rename-revert
-                      ${changed ? '' : 'disabled'}>Undo all</button>
+                      ${changed ? '' : 'disabled'} data-i18n="Undo all">Undo all</button>
               <button type="button" class="btn btn-primary btn-sm" data-rename-apply
                       ${changed && !busy ? '' : 'disabled'}>${
                 busy ? 'Applying…' : (changed ? `Apply ${changed} change${changed === 1 ? '' : 's'}` : 'Apply changes')}</button>
@@ -234,7 +234,7 @@
             </table>
             ${shown.length > VISIBLE_LIMIT ? `<p class="bulk-rename-overflow">Showing
               ${VISIBLE_LIMIT} of ${shown.length}.</p>` : ''}
-            ${shown.length ? '' : '<p class="bulk-rename-overflow">Nothing matches that.</p>'}
+            ${shown.length ? '' : '<p class="bulk-rename-overflow" data-i18n="Nothing matches that.">Nothing matches that.</p>'}
           </div>`;
       }
 

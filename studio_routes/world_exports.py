@@ -16,6 +16,7 @@ from studio_routes.parsers import (
 from studio_routes.request import resolve_world_directory
 from world.world_ids import export_stem as _stem
 from world.manifest import load_manifest
+from world.ui_text import Text, error_body
 
 
 Query = Mapping[str, Sequence[str]]
@@ -315,7 +316,7 @@ def get_geojson(world_id: str, world_dir: str, _query: Query,
             return FileResponse(target, download_name=f"{_stem(world_dir)}_features.geojson",
                                 content_type="application/geo+json")
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-            return JsonResponse({"error": f"Could not export GeoJSON: {exc}"}, 400)
+            return JsonResponse(error_body(Text("Could not export GeoJSON: {error}", error=str(exc))), 400)
     return _saved_file(
         world_id, world_dir, "world_features.geojson",
         download_name=f"{_stem(world_dir)}_features.geojson",
@@ -327,7 +328,7 @@ def get_geopackage(world_id: str, world_dir: str, _query: Query,
     """The mapped features as a GeoPackage: one layer per kind, own CRS."""
     from world.geopackage import write
     if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
-        return JsonResponse({"error": "This world has no saved terrain to export"}, 404)
+        return JsonResponse(error_body(Text("This world has no saved terrain to export")), 404)
     manifest = load_manifest(world_dir) or {}
     try:
         directory = os.path.join(world_dir, "exports")
@@ -337,7 +338,7 @@ def get_geopackage(world_id: str, world_dir: str, _query: Query,
               radius_km=_radius_km(world_dir) or 6371.0,
               world_name=str(manifest.get("name") or world_id))
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        return JsonResponse({"error": f"Could not export the GeoPackage: {exc}"}, 400)
+        return JsonResponse(error_body(Text("Could not export the GeoPackage: {error}", error=str(exc))), 400)
     return FileResponse(target, download_name=f"{_stem(world_dir)}_features.gpkg",
                         content_type="application/geopackage+sqlite3")
 
@@ -402,7 +403,7 @@ def get_reader_packet(world_id: str, world_dir: str, query: Query,
             stream.write(built["zip"])
         os.replace(target + ".tmp", target)
     except (OSError, ValueError, TypeError, KeyError) as exc:
-        return JsonResponse({"error": f"Could not write the companion: {error_text(exc)}"}, 400)
+        return JsonResponse(error_body(Text("Could not write the companion: {error}", error=error_text(exc))), 400)
     return FileResponse(target, download_name=f"{_stem(world_dir)}_reader_companion.zip",
                         content_type="application/zip")
 
@@ -425,7 +426,7 @@ def get_player_vault(world_id: str, world_dir: str, query: Query,
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError, TypeError) as exc:
-        return JsonResponse({"error": f"Could not build the player vault: {exc}"}, 400)
+        return JsonResponse(error_body(Text("Could not build the player vault: {error}", error=str(exc))), 400)
     return FileResponse(target, download_name=f"{_stem(world_dir)}_player_vault.zip",
                         content_type="application/zip")
 
@@ -455,7 +456,7 @@ def get_player_atlas(world_id: str, world_dir: str, query: Query,
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError, TypeError) as exc:
-        return JsonResponse({"error": f"Could not bind the player atlas: {exc}"}, 400)
+        return JsonResponse(error_body(Text("Could not bind the player atlas: {error}", error=str(exc))), 400)
     return FileResponse(
         result["path"],
         download_name=f"{_stem(world_dir)}_player_atlas_{page}{atlas_file_suffix(True, edges)}.pdf",
@@ -535,7 +536,7 @@ def get_kml(world_id: str, world_dir: str, _query: Query,
             if os.path.exists(temporary):
                 os.unlink(temporary)
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        return JsonResponse({"error": f"Could not export KML: {exc}"}, 400)
+        return JsonResponse(error_body(Text("Could not export KML: {error}", error=str(exc))), 400)
     return FileResponse(target, download_name=f"{_stem(world_dir)}_places.kml",
                         content_type="application/vnd.google-earth.kml+xml")
 
@@ -559,7 +560,7 @@ def get_lexicon_export(world_id: str, world_dir: str, query: Query,
             if os.path.exists(temporary):
                 os.unlink(temporary)
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        return JsonResponse({"error": f"Could not export the lexicon: {exc}"}, 400)
+        return JsonResponse(error_body(Text("Could not export the lexicon: {error}", error=str(exc))), 400)
     return FileResponse(target, download_name=f"{_stem(world_dir)}_lexicon.{extension}",
                         content_type="text/csv" if extension == "csv" else "text/markdown")
 
@@ -586,7 +587,7 @@ def get_interactive(world_id: str, world_dir: str, query: Query,
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        return JsonResponse({"error": f"Could not build the interactive map: {exc}"}, 400)
+        return JsonResponse(error_body(Text("Could not build the interactive map: {error}", error=str(exc))), 400)
     # Sent as a download (attachment), never shown inside the app's origin.
     return FileResponse(target, download_name=f"{_stem(world_dir)}_interactive_map.html",
                         content_type="text/html; charset=utf-8")
@@ -616,7 +617,7 @@ def get_player_handout(world_id: str, world_dir: str, query: Query,
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError, TypeError) as exc:
-        return JsonResponse({"error": f"Could not build the player handout: {exc}"}, 400)
+        return JsonResponse(error_body(Text("Could not build the player handout: {error}", error=str(exc))), 400)
     # Sent as a download (attachment), never shown inside the app's origin.
     return FileResponse(target, download_name=f"{_stem(world_dir)}_player_handout.html",
                         content_type="text/html; charset=utf-8")
@@ -643,7 +644,7 @@ def get_campaign_board(world_id: str, world_dir: str, query: Query,
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, ValueError, TypeError) as exc:
-        return JsonResponse({"error": f"Could not export the campaign board: {exc}"}, 400)
+        return JsonResponse(error_body(Text("Could not export the campaign board: {error}", error=str(exc))), 400)
     return FileResponse(target, download_name=f"{_stem(world_dir)}_campaign_board.md",
                         content_type="text/markdown")
 
@@ -669,7 +670,7 @@ def get_mbtiles(world_id: str, world_dir: str, query: Query,
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        return JsonResponse({"error": f"Could not build the tiles: {exc}"}, 400)
+        return JsonResponse(error_body(Text("Could not build the tiles: {error}", error=str(exc))), 400)
     return FileResponse(target, download_name=f"{_stem(world_dir)}_{source}.mbtiles",
                         content_type="application/x-sqlite3")
 
@@ -865,7 +866,7 @@ def get_project_backup(world_id: str, world_dir: str, query: Query,
     from world.document_lock import DocumentBusy
     if not _is_committed(world_dir):
         return JsonResponse(
-            {"error": "Only a committed world can be backed up"}, 409)
+            error_body(Text("Only a committed world can be backed up")), 409)
     try:
         from world.project_backup import export_project_backup
         from world.storage import read_policy
@@ -946,7 +947,7 @@ def get_codex_zip(world_id: str, world_dir: str, _query: Query,
                   _params: Mapping[str, str]) -> RouteResponse:
     """The Obsidian vault, zipped from ``codex/`` as it is at this moment."""
     if not os.path.isdir(os.path.join(world_dir, "codex")):
-        return JsonResponse({"error": "This world has no Compendium vault yet."}, 404)
+        return JsonResponse(error_body(Text("This world has no Compendium vault yet.")), 404)
     try:
         from world.codex import pack_codex_vault
         path = pack_codex_vault(world_dir)

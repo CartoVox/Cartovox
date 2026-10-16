@@ -53,6 +53,12 @@
   function firstRunTourModule() {
     'use strict';
 
+    /* The tour's words in the reader's language (web/interface-language.js):
+       each panel's title, text and picture description are catalog
+       messages, said as the panel is drawn. */
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
     const SEEN_KEY = 'cartovox.tourSeenVersion.v1';
     /* Whether the last panel has offered Tools shown (Essentials or
        Everything). Offered once, ever: a later version's welcome does not
@@ -193,8 +199,7 @@
          what it is called. */
       function readingHtml(cell) {
         if (!cell) {
-          return '<p class="tour-why-line">Open water. The question is about '
-            + 'the land: click it.</p>';
+          return `<p class="tour-why-line">${escapeText(t('Open water. The question is about the land: click it.'))}</p>`;
         }
         const names = why?.names || [];
         const dry = cell.rain < cell.average;
@@ -205,15 +210,15 @@
            share of the way is the story instead. */
         const air = cell.air;
         const path = air ? [
-          ...(air.gave_up_mm ? [`rain it gave up on the way ${air.gave_up_mm} mm`] : []),
-          ...(air.above_m ? [`highest ground crossed ${air.above_m} m above here`] : []),
-        ].join(' · ') || `crossed water ${air.over_water}% of the way` : '';
+          ...(air.gave_up_mm ? [t('rain it gave up on the way {amount} mm', { amount: air.gave_up_mm })] : []),
+          ...(air.above_m ? [t('highest ground crossed {height} m above here', { height: air.above_m })] : []),
+        ].join(' · ') || t('crossed water {percent}% of the way', { percent: air.over_water }) : '';
         const where = [names[cell.g], names[cell.k], names[cell.b]]
           .filter(Boolean).map(escapeText).join(' · ');
-        return `<span class="tour-why-ask">${dry
-            ? 'Why is it dry here?' : 'Why is it wet here?'}</span>
+        return `<span class="tour-why-ask">${escapeText(dry
+            ? t('Why is it dry here?') : t('Why is it wet here?'))}</span>
           ${lines}
-          ${path ? `<p class="tour-why-air">Where the air came from: ${escapeText(path)}</p>` : ''}
+          ${path ? `<p class="tour-why-air">${escapeText(t('Where the air came from: {path}', { path }))}</p>` : ''}
           ${where ? `<p class="tour-why-where">${where}</p>` : ''}`;
       }
 
@@ -293,13 +298,15 @@
         const title = node('tour-title');
         const text = node('tour-text');
         const figure = node('tour-figure');
-        if (title) title.textContent = current.title;
-        if (text) text.textContent = current.text;
+        if (title) title.textContent = t(current.title);
+        if (text) text.textContent = t(current.text);
+        // The plate's description is a catalog message too.
+        const art = current.art.replace(/alt="([^"]*)"/, (match, alt) => `alt="${escapeText(t(alt))}"`);
         if (figure) {
           figure.innerHTML = current.why
-            ? current.art.replace('<img ', '<img data-tour-why-map ')
+            ? art.replace('<img ', '<img data-tour-why-map ')
               + '<span class="tour-why-mark hidden" id="tour-why-mark" aria-hidden="true"></span>'
-            : current.art;
+            : art;
         }
         renderWhy();
 
@@ -326,8 +333,8 @@
               position === index ? ' is-current' : ''}"
               data-tour-go="${position}"
               aria-selected="${position === index}"
-              aria-label="Panel ${position + 1} of ${PANELS.length}: ${
-                entry.title}">${String(position + 1).padStart(2, '0')}</button>`
+              aria-label="${escapeText(t('Panel {number} of {count}: {title}', {
+                number: position + 1, count: PANELS.length, title: t(entry.title) }))}">${String(position + 1).padStart(2, '0')}</button>`
           )).join('');
         }
       }

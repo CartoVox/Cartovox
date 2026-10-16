@@ -166,14 +166,14 @@
         return `<aside class="lexicon-detail" aria-label="Add a root to ${escapeHtml(current.label)}">
             <h3>A new root for ${escapeHtml(current.label)}</h3>
             <p class="side-note">Every later name in ${escapeHtml(current.label)} may use it; the names the world has keep theirs.</p>
-            <label>Root <input type="text" data-lexicon-new="form" maxlength="${ui.data?.limits?.form || 24}" spellcheck="false" placeholder="e.g. vara"></label>
-            <label>Meaning <input type="text" data-lexicon-new="meaning" maxlength="${ui.data?.limits?.meaning || 80}" placeholder="e.g. river crossing"></label>
+            <label>Root <input type="text" data-lexicon-new="form" maxlength="${ui.data?.limits?.form || 24}" spellcheck="false" placeholder="e.g. vara" data-i18n-attrs="placeholder"></label>
+            <label>Meaning <input type="text" data-lexicon-new="meaning" maxlength="${ui.data?.limits?.meaning || 80}" placeholder="e.g. river crossing" data-i18n-attrs="placeholder"></label>
             <label>Where it goes <select data-lexicon-new="role">
-              <option value="stem">Begins or ends a name</option>
-              <option value="prefix">Begins a name</option>
-              <option value="suffix">Ends a name</option></select></label>
+              <option value="stem" data-i18n="Begins or ends a name">Begins or ends a name</option>
+              <option value="prefix" data-i18n="Begins a name">Begins a name</option>
+              <option value="suffix" data-i18n="Ends a name">Ends a name</option></select></label>
             <div class="brief-actions">
-              <button type="button" class="btn btn-primary btn-sm" data-lexicon-action="add"${ui.busy ? ' disabled' : ''}>Add root</button>
+              <button type="button" class="btn btn-primary btn-sm" data-lexicon-action="add"${ui.busy ? ' disabled' : ''} data-i18n="Add root">Add root</button>
               <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="cancel-add" data-i18n="Cancel">Cancel</button>
             </div>
             ${statusLine()}
@@ -182,7 +182,7 @@
       const row = selectedRoot();
       if (!row) {
         return `<aside class="lexicon-detail">
-            <p class="side-note" data-keep-note>Choose a root.</p>
+            <p class="side-note" data-keep-note data-i18n="Choose a root.">Choose a root.</p>
             ${statusLine()}
           </aside>`;
       }
@@ -203,9 +203,9 @@
           <div class="lexicon-inline">
             <label>Respell as <input type="text" data-lexicon-field="form" value="${escapeHtml(plan ? plan.to : row.form)}"
               maxlength="${ui.data?.limits?.form || 24}" spellcheck="false"${locked ? ' disabled' : ''}></label>
-            <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="preview"${locked || ui.busy ? ' disabled' : ''}>Preview renames</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="preview"${locked || ui.busy ? ' disabled' : ''} data-i18n="Preview renames">Preview renames</button>
           </div>
-          ${plan ? `<ul class="lexicon-preview" aria-label="Names that would change">${plan.renames.map(item => item.status === 'ok'
+          ${plan ? `<ul class="lexicon-preview" aria-label="Names that would change" data-i18n-attrs="aria-label">${plan.renames.map(item => item.status === 'ok'
             ? `<li><span>${escapeHtml(item.name)}</span><span aria-hidden="true">→</span><span class="lexicon-to">${escapeHtml(item.to)}</span></li>`
             : `<li class="is-held"><span>${escapeHtml(item.name)}</span><span>— ${escapeHtml(STATUS_WORDS[item.status] || item.note)}</span></li>`).join('')
             || '<li class="is-held">No name uses it yet; only the dictionary changes.</li>'}</ul>
@@ -217,10 +217,10 @@
           <div class="brief-actions">
             <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="${locked ? 'unlock' : 'lock'}"${ui.busy ? ' disabled' : ''}
               title="${locked ? 'Let it be changed again' : 'Keep it in every dialect of the tongue on every rebuild, and stop it being changed here'}">${locked ? 'Unlock' : 'Lock'}</button>
-            ${row.added ? `<button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="remove"${locked || ui.busy ? ' disabled' : ''}>Remove root</button>` : ''}
+            ${row.added ? `<button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="remove"${locked || ui.busy ? ' disabled' : ''} data-i18n="Remove root">Remove root</button>` : ''}
           </div>
           <div><strong>${escapeHtml(usesLine(row.uses, 0).replace(/:.*$/, '') || 'Not used yet')}</strong>
-            ${names ? `<ul class="lexicon-names">${names}</ul>` : '<p class="side-note">No name in this world uses it yet.</p>'}
+            ${names ? `<ul class="lexicon-names">${names}</ul>` : '<p class="side-note" data-i18n="No name in this world uses it yet.">No name in this world uses it yet.</p>'}
             ${(row.uses || []).length > 60 ? `<p class="side-note">and ${row.uses.length - 60} more; search for them above.</p>` : ''}
           </div>
           ${statusLine()}
@@ -236,11 +236,11 @@
       if (!rules?.available) return '';
       const changed = JSON.stringify(ui.rules) !== JSON.stringify({ allowed: rules.allowed, forbidden: rules.forbidden });
       return `<details class="lexicon-rules" data-lexicon-rules${ui.rulesOpen ? ' open' : ''}>
-          <summary>Families this world names in</summary>
-          <p class="side-note">Generated names in a dropped family are renamed; names you chose stay.</p>
+          <summary data-i18n="Families this world names in">Families this world names in</summary>
+          <p class="side-note" data-i18n="Generated names in a dropped family are renamed; names you chose stay.">Generated names in a dropped family are renamed; names you chose stay.</p>
           <div data-lexicon-family-rules></div>
           <div class="brief-actions">
-            <button type="button" class="btn btn-primary btn-sm" data-lexicon-action="rules-apply"${changed && !ui.busy ? '' : ' disabled'}>Rename the world</button>
+            <button type="button" class="btn btn-primary btn-sm" data-lexicon-action="rules-apply"${changed && !ui.busy ? '' : ' disabled'} data-i18n="Rename the world">Rename the world</button>
             <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="rules-reset"${changed ? '' : ' disabled'} data-i18n="Undo">Undo</button>
           </div>
           <p class="side-note" data-lexicon-price>${escapeHtml(changed ? priceText(ui.rulesPrice) : '')}</p>
@@ -251,12 +251,12 @@
       const target = host();
       if (!target) return;
       if (!worldId()) {
-        target.innerHTML = '<div class="empty-state"><p>Open a world to read its tongues.</p></div>';
+        target.innerHTML = '<div class="empty-state"><p data-i18n="Open a world to read its tongues.">Open a world to read its tongues.</p></div>';
         return;
       }
       if (!ui.data || ui.world !== worldId() || ui.source !== state.activeWorldData) {
         if (!ui.loading) {
-          target.innerHTML = '<div class="lexicon"><h1>Lexicon</h1><p class="side-note">Reading the tongues…</p></div>';
+          target.innerHTML = '<div class="lexicon"><h1 data-i18n="Lexicon">Lexicon</h1><p class="side-note" data-i18n="Reading the tongues…">Reading the tongues…</p></div>';
           load().then(() => { if (state.activeCodexView === 'lexicon') render(); });
         }
         if (!ui.data) return;
@@ -267,8 +267,8 @@
       }
       const families = ui.data.families || [];
       if (!families.length) {
-        target.innerHTML = `<div class="lexicon"><h1>Lexicon</h1>${rulesMarkup()}
-          <p class="side-note">This world has no named places yet, so no tongue to read.</p></div>`;
+        target.innerHTML = `<div class="lexicon"><h1 data-i18n="Lexicon">Lexicon</h1>${rulesMarkup()}
+          <p class="side-note" data-i18n="This world has no named places yet, so no tongue to read.">This world has no named places yet, so no tongue to read.</p></div>`;
         mountRules();
         return;
       }
@@ -276,25 +276,25 @@
       const rows = filterRoots(current.roots, { query: ui.query, usedOnly: ui.usedOnly });
       target.innerHTML = `
         <div class="lexicon" data-lexicon>
-          <h1>Lexicon</h1>
-          <p class="lexicon-intro" data-hint>Every name is built from roots; respell a root and its names follow.</p>
+          <h1 data-i18n="Lexicon">Lexicon</h1>
+          <p class="lexicon-intro" data-hint data-i18n="Every name is built from roots; respell a root and its names follow.">Every name is built from roots; respell a root and its names follow.</p>
           ${rulesMarkup()}
           <div class="lexicon-bar">
-            <label><span>Tongue</span><select data-lexicon-family aria-label="Tongue">${families.map(row =>
+            <label><span data-i18n="Tongue">Tongue</span><select data-lexicon-family aria-label="Tongue" data-i18n-attrs="aria-label">${families.map(row =>
               `<option value="${escapeHtml(row.id)}"${row.id === current.id ? ' selected' : ''}>${escapeHtml(row.label)} (${row.counts.used} of ${row.counts.roots} roots in use)</option>`).join('')}</select></label>
-            <label><span>Find</span><input type="search" data-lexicon-search value="${escapeHtml(ui.query)}"
-              placeholder="a root, a meaning or a name" spellcheck="false" aria-label="Find a root, meaning or name"></label>
-            <label><input type="checkbox" data-lexicon-used${ui.usedOnly ? ' checked' : ''}> <span>Only roots in use</span></label>
+            <label><span data-i18n="Find">Find</span><input type="search" data-lexicon-search value="${escapeHtml(ui.query)}"
+              placeholder="a root, a meaning or a name" spellcheck="false" aria-label="Find a root, meaning or name" data-i18n-attrs="placeholder aria-label"></label>
+            <label><input type="checkbox" data-lexicon-used${ui.usedOnly ? ' checked' : ''}> <span data-i18n="Only roots in use">Only roots in use</span></label>
             <span class="lexicon-actions">
-              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="new">Add a root</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="csv">Export CSV</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="md">Export Markdown</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="new" data-i18n="Add a root">Add a root</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="csv" data-i18n="Export CSV">Export CSV</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="md" data-i18n="Export Markdown">Export Markdown</button>
             </span>
           </div>
           <div class="lexicon-tongue-head">
             <h2>${escapeHtml(current.label)}</h2>
             <span class="side-note">${escapeHtml(current.blurb)}</span>
-            ${current.dossier ? `<button type="button" class="text-btn" data-lexicon-open="${escapeHtml(current.dossier)}">The tongue’s page</button>` : ''}
+            ${current.dossier ? `<button type="button" class="text-btn" data-lexicon-open="${escapeHtml(current.dossier)}" data-i18n="The tongue’s page">The tongue’s page</button>` : ''}
             <span class="side-note">${current.counts.names} names · ${current.counts.used} roots in use${current.counts.changed ? ` · ${current.counts.changed} changed by you` : ''}</span>
           </div>
           <div class="lexicon-layout">
@@ -303,7 +303,7 @@
                 <thead><tr><th>Root</th><th>Meaning</th><th>Goes</th><th>Names built on it</th></tr></thead>
                 <tbody>${rows.slice(0, VISIBLE_LIMIT).map(rootRow).join('')}</tbody>
               </table>
-              ${rows.length ? '' : '<p class="side-note" data-keep-note>Nothing matches that.</p>'}
+              ${rows.length ? '' : '<p class="side-note" data-keep-note data-i18n="Nothing matches that.">Nothing matches that.</p>'}
               ${rows.length > VISIBLE_LIMIT ? `<p class="side-note" data-keep-note>Showing ${VISIBLE_LIMIT} of ${rows.length}.</p>` : ''}
             </div>
             ${detail()}

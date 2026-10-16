@@ -562,7 +562,7 @@
     }
 
     function table(head, rows, { className = '' } = {}) {
-      if (!rows.length) return '<p class="ms-insights-empty">Nothing to show yet.</p>';
+      if (!rows.length) return '<p class="ms-insights-empty" data-i18n="Nothing to show yet.">Nothing to show yet.</p>';
       // A column is numeric when every cell in it reads as a number.
       const numeric = head.map((_, index) => index > 0 && rows.every(row => typeof cellValue(row[index]) === 'number' || /^[\d.,\s%]+$/.test(String(cellValue(row[index]) ?? ''))));
       const cls = index => (numeric[index] ? ' class="num"' : '');
@@ -619,7 +619,7 @@
       const read = data.summary.readability;
       const passive = data.summary.passive;
       if (!read.measurable) {
-        return '<p class="ms-insights-note">Nothing to measure yet.</p>';
+        return '<p class="ms-insights-note" data-i18n="Nothing to measure yet.">Nothing to measure yet.</p>';
       }
       const heads = (data.columns || []).map(column => column.title);
       const col = pick => (data.columns || []).map(column => pick(column.summary));
@@ -643,7 +643,7 @@
           ...col(s => num(s.passive.agentless))],
       ]);
       const forms = passive.rows.length && !compact
-        ? `<h4>Most used constructions</h4>${table(['Construction', 'Count'],
+        ? `<h4 data-i18n="Most used constructions">Most used constructions</h4>${table(['Construction', 'Count'],
           passive.rows.map(row => [row.key, row.count]))}` : '';
       let chapters = '';
       if (!compact && (data.chapters || []).length > 1) {
@@ -654,7 +654,7 @@
                    passive: s.passive.share, measurable: s.readability.measurable };
         }).filter(row => row.measurable);
         if (rows.length) {
-          chapters = `<h4>Chapter by chapter</h4>${table(
+          chapters = `<h4 data-i18n="Chapter by chapter">Chapter by chapter</h4>${table(
             ['Chapter', 'Reading ease', 'Band', 'Grade', 'Passive'],
             rows.map(row => [row.title, num(row.ease, 1), row.band,
               num(row.grade, 1), `${num(row.passive, 1)}%`]))}`;
@@ -673,7 +673,7 @@
         ...(data.columns || []).map(column => `${num(column.summary.tiers[index].share, 2)}%`)]);
       let multiples = '';
       if (!compact && (data.chapters || []).length > 1) {
-        multiples = `<h4>By chapter</h4><div class="ms-chart-strip">${Charts.smallMultiples({
+        multiples = `<h4 data-i18n="By chapter">By chapter</h4><div class="ms-chart-strip">${Charts.smallMultiples({
           items: data.chapters.map(row => ({ label: row.title, values: row.result.tiers })),
           tiers: Prose.TIERS.map(tier => tier.label),
         })}</div>`;
@@ -688,7 +688,7 @@
         ...(data.columns || []).map(column => wordColumnCount(row, column))]);
       const controls = compact ? '' : `<div class="ms-insights-controls">
         <label><input type="checkbox" id="manuscript-insights-stop"${view.insightsStopWords ? ' checked' : ''}> Show grammatical words</label>
-        <label>Ignore <input type="text" id="manuscript-insights-ignore" value="${escapeHtml(view.insightsIgnore)}" placeholder="words to leave out, comma separated"></label>
+        <label>Ignore <input type="text" id="manuscript-insights-ignore" value="${escapeHtml(view.insightsIgnore)}" placeholder="words to leave out, comma separated" data-i18n-attrs="placeholder"></label>
       </div>`;
       return `${controls}${table(['#', 'Word (forms)', 'Total', 'Per 1,000', ...heads], rows)}`;
     }
@@ -710,19 +710,19 @@
           const s = Prose.summarize(row.result, { limit: 1 });
           return { title: row.title, share: s.dialogue.share, words: row.result.words };
         }).sort((a, b) => b.share - a.share);
-        chapters = `<h4>Chapters by dialogue share</h4>${table(['Chapter', 'Dialogue', 'Words'], rows.map(row => [row.title, `${num(row.share, 1)}%`, row.words]))}`;
+        chapters = `<h4 data-i18n="Chapters by dialogue share">Chapters by dialogue share</h4>${table(['Chapter', 'Dialogue', 'Words'], rows.map(row => [row.title, `${num(row.share, 1)}%`, row.words]))}`;
       }
       let viewpoints = '';
       if (!compact && (data.viewpoints || []).length) {
         const total = data.viewpoints.reduce((sum, row) => sum + row.words, 0) || 1;
-        viewpoints = `<h4>By point of view</h4>${table(['Point of view', 'Scenes', 'Words', 'Share', 'Dialogue', 'Words a sentence'],
+        viewpoints = `<h4 data-i18n="By point of view">By point of view</h4>${table(['Point of view', 'Scenes', 'Words', 'Share', 'Dialogue', 'Words a sentence'],
           data.viewpoints.map(row => [row.pov, row.scenes, row.words, `${num(row.words / total * 100, 1)}%`,
             `${num(row.dialogue, 1)}%`, num(row.sentence, 1)]))}
-          <p class="ms-insights-note" data-hint>Only scenes with a point of view set in Plan.</p>`;
+          <p class="ms-insights-note" data-hint data-i18n="Only scenes with a point of view set in Plan.">Only scenes with a point of view set in Plan.</p>`;
       }
       let speakers = '';
       if (!compact && (data.summary.speakers || []).length) {
-        speakers = `<h4>By speaker</h4>${table(['Speaker', 'Lines', 'Words', 'Share of dialogue'],
+        speakers = `<h4 data-i18n="By speaker">By speaker</h4>${table(['Speaker', 'Lines', 'Words', 'Share of dialogue'],
           data.summary.speakers.map(row => [row.name, row.lines, row.words, `${num(row.share, 1)}%`]))}
           <p class="ms-insights-note">${num(d.attributedShare, 1)}% of the dialogue has a named speaker.</p>`;
       }
@@ -741,8 +741,8 @@
         ...(data.columns || []).map(column => column.result.tags[row.tag] || 0)]);
       let extras = '';
       if (!compact) {
-        if (data.summary.tagAdverbs.length) extras += `<h4>Tags with adverbs</h4>${table(['Tag', 'Count'], data.summary.tagAdverbs.map(row => [row.key, row.count]))}`;
-        if (data.summary.candidates.length) extras += `<h4>Possible tags the list does not know</h4>${table(['Word', 'Count'], data.summary.candidates.map(row => [row.key, row.count]))}`;
+        if (data.summary.tagAdverbs.length) extras += `<h4 data-i18n="Tags with adverbs">Tags with adverbs</h4>${table(['Tag', 'Count'], data.summary.tagAdverbs.map(row => [row.key, row.count]))}`;
+        if (data.summary.candidates.length) extras += `<h4 data-i18n="Possible tags the list does not know">Possible tags the list does not know</h4>${table(['Word', 'Count'], data.summary.candidates.map(row => [row.key, row.count]))}`;
       }
       return `<p class="ms-insights-note">${num(data.summary.tagTotal)} tags on ${num(data.summary.dialogue.lines)} lines of dialogue.</p>${chart}${table(['#', 'Dialogue tag', 'Total', '% of tags', ...heads], body)}${extras}`;
     }
@@ -755,18 +755,18 @@
       const unknown = data.summary.properNouns.filter(row => !data.summary.names.some(name => name.key.toLowerCase() === row.key)).slice(0, limit);
       const others = unknown.map(row => [row.key, row.count, ...(data.columns || []).map(column => nameColumnCount(row.key, column))]);
       const actions = compact || !unknown.length ? '' : `<div class="ms-insights-controls ms-character-actions">${unknown.slice(0, 20).map(row =>
-        `<button type="button" class="btn btn-ghost btn-sm" data-create-character="${escapeHtml(row.key)}" title="Make a character page so the world knows this name">＋ ${escapeHtml(row.key)}</button>`).join('')}</div>`;
-      return `<h4>World names</h4>${table(['Name', 'Mentions', ...heads], named)}`
-        + (others.length ? `<h4>Other capitalised names</h4>${table(['Name', 'Mentions', ...heads], others)}${actions}` : '');
+        `<button type="button" class="btn btn-ghost btn-sm" data-create-character="${escapeHtml(row.key)}" title="Make a character page so the world knows this name" data-i18n-attrs="title">＋ ${escapeHtml(row.key)}</button>`).join('')}</div>`;
+      return `<h4 data-i18n="World names">World names</h4>${table(['Name', 'Mentions', ...heads], named)}`
+        + (others.length ? `<h4 data-i18n="Other capitalised names">Other capitalised names</h4>${table(['Name', 'Mentions', ...heads], others)}${actions}` : '');
     }
 
     function extrasHtml(data) {
       const s = data.summary;
       return `<div class="ms-insights-grid">
-        <section><h4>Repeated phrases</h4>${table(['Phrase', 'Count'], s.phrases.map(row => [row.key, row.count]))}</section>
+        <section><h4 data-i18n="Repeated phrases">Repeated phrases</h4>${table(['Phrase', 'Count'], s.phrases.map(row => [row.key, row.count]))}</section>
         <section><h4>Adverbs · ${num(s.adverbs.per1000, 1)} per 1,000 words</h4>${table(['Adverb', 'Count'], s.adverbs.rows.map(row => [row.key, row.count]))}</section>
-        <section><h4>Filter words</h4>${table(['Word', 'Count', 'Per 1,000'], s.filters.map(row => [row.key, row.count, num(row.per1000, 1)]))}</section>
-        <section><h4>Sentence openers</h4>${table(['First word', 'Sentences', '% of sentences'], s.openers.map(row => [row.key, row.count, `${num(row.share, 1)}%`]))}</section>
+        <section><h4 data-i18n="Filter words">Filter words</h4>${table(['Word', 'Count', 'Per 1,000'], s.filters.map(row => [row.key, row.count, num(row.per1000, 1)]))}</section>
+        <section><h4 data-i18n="Sentence openers">Sentence openers</h4>${table(['First word', 'Sentences', '% of sentences'], s.openers.map(row => [row.key, row.count, `${num(row.share, 1)}%`]))}</section>
       </div>`;
     }
 
@@ -775,7 +775,7 @@
     }
 
     function statusHtml() {
-      if (view.insightsBusy) return '<p class="ms-insights-note">Measuring…</p>';
+      if (view.insightsBusy) return '<p class="ms-insights-note" data-i18n="Measuring…">Measuring…</p>';
       if (view.insightsError) return `<p class="ms-insights-note is-error">${escapeHtml(view.insightsError)}</p>`;
       return '';
     }
@@ -793,23 +793,23 @@
       const body = el(ids.insightsBody);
       if (!body) return;
       if (!view.chapter && view.insightsScope === 'chapter') {
-        setHtml(body, '<p class="ms-insights-empty">Open a chapter, or choose Book or Series.</p>');
+        setHtml(body, '<p class="ms-insights-empty" data-i18n="Open a chapter, or choose Book or Series.">Open a chapter, or choose Book or Series.</p>');
         return;
       }
       const data = scopeData && scopeData.scope === view.insightsScope ? scopeData : null;
       if (!data) {
-        setHtml(body, statusHtml() || '<p class="ms-insights-empty">Nothing measured yet.</p>');
+        setHtml(body, statusHtml() || '<p class="ms-insights-empty" data-i18n="Nothing measured yet.">Nothing measured yet.</p>');
         if (!view.insightsBusy && !view.insightsError) measureScope(view.insightsScope);
         return;
       }
       setHtml(body, statusHtml() + skippedHtml(data) + [
         `<section class="ms-insights-section"><h4>${escapeHtml(data.title)}</h4>${overviewHtml(data, true)}</section>`,
-        `<section class="ms-insights-section"><h4>Sentence length</h4>${sentencesHtml(data, true)}</section>`,
-        `<section class="ms-insights-section"><h4>Most reused words</h4>${wordsHtml(data, true)}</section>`,
-        `<section class="ms-insights-section"><h4>Dialogue</h4>${dialogueHtml(data, true)}</section>`,
-        `<section class="ms-insights-section"><h4>Dialogue tags</h4>${tagsHtml(data, true)}</section>`,
-        `<section class="ms-insights-section"><h4>Names</h4>${namesHtml(data, true)}</section>`,
-        `<p class="ms-insights-more"><button type="button" class="btn btn-ghost btn-sm" data-insights-open>Open the full Insights view</button></p>`,
+        `<section class="ms-insights-section"><h4 data-i18n="Sentence length">Sentence length</h4>${sentencesHtml(data, true)}</section>`,
+        `<section class="ms-insights-section"><h4 data-i18n="Most reused words">Most reused words</h4>${wordsHtml(data, true)}</section>`,
+        `<section class="ms-insights-section"><h4 data-i18n="Dialogue">Dialogue</h4>${dialogueHtml(data, true)}</section>`,
+        `<section class="ms-insights-section"><h4 data-i18n="Dialogue tags">Dialogue tags</h4>${tagsHtml(data, true)}</section>`,
+        `<section class="ms-insights-section"><h4 data-i18n="Names">Names</h4>${namesHtml(data, true)}</section>`,
+        `<p class="ms-insights-more"><button type="button" class="btn btn-ghost btn-sm" data-insights-open data-i18n="Open the full Insights view">Open the full Insights view</button></p>`,
       ].join(''));
     }
 
@@ -844,19 +844,19 @@
       }
       if (!body) return;
       if (!data) {
-        setHtml(body, statusHtml() || '<p class="ms-insights-empty">Nothing measured yet.</p>');
+        setHtml(body, statusHtml() || '<p class="ms-insights-empty" data-i18n="Nothing measured yet.">Nothing measured yet.</p>');
         if (!view.insightsBusy && !view.insightsError) measureScope(view.insightsScope);
         return;
       }
       setHtml(body, skippedHtml(data) + [
-        `<section class="ms-insights-section"><h3>Overview</h3>${overviewHtml(data, false)}</section>`,
-        `<section class="ms-insights-section"><h3>Readability &amp; voice</h3>${readabilityHtml(data, false)}</section>`,
-        `<section class="ms-insights-section"><h3>Sentence length</h3>${sentencesHtml(data, false)}</section>`,
-        `<section class="ms-insights-section"><h3>Most reused words</h3>${wordsHtml(data, false)}</section>`,
-        `<section class="ms-insights-section"><h3>Dialogue</h3>${dialogueHtml(data, false)}</section>`,
-        `<section class="ms-insights-section"><h3>Dialogue tags</h3>${tagsHtml(data, false)}</section>`,
-        `<section class="ms-insights-section"><h3>Names</h3>${namesHtml(data, false)}</section>`,
-        `<section class="ms-insights-section"><h3>Habits</h3>${extrasHtml(data)}</section>`,
+        `<section class="ms-insights-section"><h3 data-i18n="Overview">Overview</h3>${overviewHtml(data, false)}</section>`,
+        `<section class="ms-insights-section"><h3 data-i18n="Readability &amp; voice">Readability &amp; voice</h3>${readabilityHtml(data, false)}</section>`,
+        `<section class="ms-insights-section"><h3 data-i18n="Sentence length">Sentence length</h3>${sentencesHtml(data, false)}</section>`,
+        `<section class="ms-insights-section"><h3 data-i18n="Most reused words">Most reused words</h3>${wordsHtml(data, false)}</section>`,
+        `<section class="ms-insights-section"><h3 data-i18n="Dialogue">Dialogue</h3>${dialogueHtml(data, false)}</section>`,
+        `<section class="ms-insights-section"><h3 data-i18n="Dialogue tags">Dialogue tags</h3>${tagsHtml(data, false)}</section>`,
+        `<section class="ms-insights-section"><h3 data-i18n="Names">Names</h3>${namesHtml(data, false)}</section>`,
+        `<section class="ms-insights-section"><h3 data-i18n="Habits">Habits</h3>${extrasHtml(data)}</section>`,
       ].join(''));
     }
 

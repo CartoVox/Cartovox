@@ -16,6 +16,11 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (formatting) {
   'use strict';
 
+  // A state's words in the reader's language (web/interface-language.js),
+  // said as they are shown; the state model itself keeps its English.
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
   const KINDS = Object.freeze({
     empty: Object.freeze({ label: 'Nothing here yet', live: 'polite' }),
     loading: Object.freeze({ label: 'Working', live: 'polite' }),
@@ -143,7 +148,7 @@
     return `<article class="interaction-state is-${state.kind}${state.compact ? ' is-compact' : ''}"`
       + ` data-interaction-state="${state.kind}" role="${state.kind === 'failed' ? 'alert' : 'status'}"`
       + ` aria-live="${definition.live}">`
-      + `<span class="interaction-state-label">${escapeHtml(state.label)}</span>`
+      + `<span class="interaction-state-label">${escapeHtml(t(state.label))}</span>`
       + `${state.title ? `<h2>${escapeHtml(state.title)}</h2>` : ''}`
       + `${state.detail ? `<p>${escapeHtml(state.detail)}</p>` : ''}`
       + `${state.recovery ? `<p class="interaction-state-recovery">${escapeHtml(state.recovery)}</p>` : ''}`
@@ -177,11 +182,11 @@
     const row = doc.createElement('div');
     row.className = `interaction-notice is-${state.kind}`;
     row.setAttribute('role', state.kind === 'failed' ? 'alert' : 'status');
-    row.innerHTML = `<div><span class="interaction-state-label">${escapeHtml(state.label)}</span>`
+    row.innerHTML = `<div><span class="interaction-state-label">${escapeHtml(t(state.label))}</span>`
       + `${state.title ? `<strong>${escapeHtml(state.title)}</strong>` : ''}`
       + `${state.detail ? `<p>${escapeHtml(state.detail)}</p>` : ''}`
       + `${state.recovery ? `<p class="interaction-state-recovery">${escapeHtml(state.recovery)}</p>` : ''}</div>`
-      + '<button type="button" aria-label="Dismiss status message">Dismiss</button>';
+      + `<button type="button" aria-label="${escapeHtml(t('Dismiss status message'))}">${escapeHtml(t('Dismiss'))}</button>`;
     row.querySelector('button')?.addEventListener('click', () => row.remove());
     host.appendChild(row);
     const duration = Number(options.duration ?? (state.kind === 'failed' ? 0 : 7000));
@@ -309,7 +314,9 @@
       if (!control) return;
       shownFor = control;
       const box = control.getBoundingClientRect();
-      tooltip.textContent = control.dataset.disabledReason;
+      // The reason is said when shown: a catalog message in the reader's
+      // language, any other reason as written.
+      tooltip.textContent = t(control.dataset.disabledReason);
       tooltip.style.left = `${Math.max(8, Math.min(box.left, innerWidth - 330))}px`;
       tooltip.style.top = `${Math.min(innerHeight - 60, box.bottom + 8)}px`;
       tooltip.classList.remove('hidden');

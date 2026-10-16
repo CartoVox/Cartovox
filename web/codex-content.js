@@ -169,7 +169,7 @@ function worldLoreMarkdown() {
   if (!catalog) return '';
   const rows = (catalog.entries || []).filter(row => row.scope?.kind === 'world');
   const count = (catalog.entries || []).length;
-  const write = '<a href="#atlas-lore-new-world">Write lore for the whole world</a>';
+  const write = '<a href="#atlas-lore-new-world" data-i18n="Write lore for the whole world">Write lore for the whole world</a>';
   return `
 ## Across the whole world
 
@@ -263,7 +263,7 @@ function authorQuestionCard(question, options = {}) {
 ${question.why_now ? `<p>${escapeHtml(question.why_now)}</p>` : ''}
 ${!options.compact && evidence.length ? `<div class="author-question-evidence">${evidence.map(item =>
     `<span><strong>${escapeHtml(item.label || 'Evidence')}</strong>${escapeHtml(item.value)}</span>`).join('')}</div>` : ''}
-${!options.compact && context.length ? `<p>Modelled or authored context · not measured production</p><div class="author-question-evidence">${context.map(item =>
+${!options.compact && context.length ? `<p data-i18n="Modelled or authored context · not measured production">Modelled or authored context · not measured production</p><div class="author-question-evidence">${context.map(item =>
     `<span><strong>${escapeHtml(item.label || 'Context')}</strong>${escapeHtml(item.value)}</span>`).join('')}</div>` : ''}
 <div class="author-question-actions">${actions}</div>
 </div>`;
@@ -336,13 +336,13 @@ function openInlineAnswer(question, slug) {
   form.dataset.questionId = String(question.id);
   form.innerHTML = `
     <label class="author-answer-field">
-      <span>Your answer</span>
-      <textarea rows="4" data-author-answer-text placeholder="Decide it here"></textarea>
+      <span data-i18n="Your answer">Your answer</span>
+      <textarea rows="4" data-author-answer-text placeholder="Decide it here" data-i18n-attrs="placeholder"></textarea>
     </label>
     <div class="author-answer-actions">
-      <a class="btn btn-primary btn-sm" href="#atlas-answer-save-${id}">Save answer</a>
+      <a class="btn btn-primary btn-sm" href="#atlas-answer-save-${id}" data-i18n="Save answer">Save answer</a>
       <a class="btn btn-ghost btn-sm" href="#atlas-answer-cancel-${id}" data-i18n="Cancel">Cancel</a>
-      <a class="author-question-action" href="#atlas-answer-full-${id}">Open the full editor</a>
+      <a class="author-question-action" href="#atlas-answer-full-${id}" data-i18n="Open the full editor">Open the full editor</a>
       <span class="side-note" role="status" aria-live="polite" data-author-answer-status>${existing ? 'Answered before; editing that answer.' : ''}</span>
     </div>`;
   const text = form.querySelector('[data-author-answer-text]');
@@ -914,7 +914,7 @@ ${group.records.length > 40 ? `<p class="name-review-overflow">Showing 40 of ${g
 </details>`).join('');
   const selected = reviewName && reviewName.worldId === state.activeWorldId
     ? records.find(record => record.id === reviewName.id) : null;
-  const selection = selected ? `<section class="name-review-selection"><h2>From Project review</h2>${recordCard(selected)}</section>` : '';
+  const selection = selected ? `<section class="name-review-selection"><h2 data-i18n="From Project review">From Project review</h2>${recordCard(selected)}</section>` : '';
   const released = releasedNamesSection(world, actionTargets);
   return `# Naming studio
 
@@ -934,14 +934,14 @@ ${kv([
 
 ${groupedReview ? `<section class="name-review-dashboard">
   <div class="name-review-heading">
-    <div><span class="eyebrow">Reader-confusion review</span><h2>Resolve the important collisions first</h2></div>
+    <div><span class="eyebrow" data-i18n="Reader-confusion review">Reader-confusion review</span><h2 data-i18n="Resolve the important collisions first">Resolve the important collisions first</h2></div>
     ${state.nameBatchSuggestions.length ? trustedActionLink(actionTargets, {
       uiAction: 'apply-name-batch',
     }, `Apply ${state.nameBatchSuggestions.length} high-priority alternatives`, 'btn btn-primary btn-sm') : ''}
   </div>
-  <p>Batch suggestions never replace a locked name.</p>
+  <p data-i18n="Batch suggestions never replace a locked name.">Batch suggestions never replace a locked name.</p>
   ${groupedReview}
-</section>` : '<div class="world-health good"><span>No reader-confusion groups need review.</span></div>'}
+</section>` : '<div class="world-health good"><span data-i18n="No reader-confusion groups need review.">No reader-confusion groups need review.</span></div>'}
 
 ## Major-name catalogue
 
@@ -1017,11 +1017,11 @@ ${trustedActionLink(actionTargets, {
   const waiting = rows.filter(row => !row.held_by).length;
   return `<section class="name-review-dashboard released-names">
   <div class="name-review-heading">
-    <div><span class="eyebrow">Released in a rebuild</span><h2>${waiting
+    <div><span class="eyebrow" data-i18n="Released in a rebuild">Released in a rebuild</span><h2>${waiting
       ? `${waiting} of your names ${waiting === 1 ? 'has' : 'have'} no place`
       : 'Every released name has been given back'}</h2></div>
   </div>
-  <p>Giving a name back locks it on the place you pick, the same as writing it yourself; the place's current name stays in saved history.</p>
+  <p data-i18n="Giving a name back locks it on the place you pick, the same as writing it yourself; the place&#x27;s current name stays in saved history.">Giving a name back locks it on the place you pick, the same as writing it yourself; the place's current name stays in saved history.</p>
   <div class="name-studio-grid">${rows.map(card).join('')}</div>
 </section>
 
@@ -1073,7 +1073,7 @@ ${trustedActionLink(actionTargets, {
   const waiting = rows.filter(row => row.entry && !row.held_by).length;
   return `<section class="name-review-dashboard released-names released-entries">
   <div class="name-review-heading">
-    <div><span class="eyebrow">Released in a rebuild</span><h2>${waiting
+    <div><span class="eyebrow" data-i18n="Released in a rebuild">Released in a rebuild</span><h2>${waiting
       ? `${waiting} of your notes ${waiting === 1 ? 'has' : 'have'} no place`
       : 'Notes removed with places the rebuild did not find'}</h2></div>
   </div>

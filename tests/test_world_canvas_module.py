@@ -1431,7 +1431,7 @@ def test_the_desk_puts_every_tool_on_the_rail_and_names_it_on_hover():
                     "world-canvas-region-cover", "world-canvas-region-count",
                     "world-canvas-range-count", "world-canvas-rivers-mode"):
         assert index.count(f'id="{control}"') == 1, control
-    assert '<option value="landmark">' in index
+    assert '<option value="landmark"' in index
     assert ".wc-rail-btn.is-active" in styles and ".wc-strip-group.is-active" in styles
     assert ".wc-brush.is-active" in styles
     assert "#app #world-canvas.modal { padding: 0; }" in survey

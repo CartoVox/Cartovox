@@ -21,6 +21,9 @@
   'use strict';
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+  // The world chip's words in the reader's language (web/interface-language.js).
+  // Not `t`: the fuzzy match below reads its text as `t`.
+  const uiText = key => globalThis.AtlasInterfaceLanguage?.t(key) ?? key;
 
   const RECENT_KEY = 'cartovox.commandRecent.v1';
   const WORKSPACES = Object.freeze({
@@ -623,12 +626,12 @@
       button.className = 'world-chip-button';
       button.setAttribute('aria-haspopup', 'menu');
       button.setAttribute('aria-expanded', 'false');
-      button.setAttribute('data-tip', 'Switch world');
+      button.setAttribute('data-tip', uiText('Switch world'));
       const dot = doc.createElement('span');
       dot.className = 'world-chip-dot';
       const name = doc.createElement('span');
       name.className = 'world-chip-name';
-      name.textContent = 'No world open';
+      name.textContent = uiText('No world open');
       const caret = doc.createElement('span');
       caret.className = 'world-chip-caret';
       button.append(dot, name, caret);
@@ -804,7 +807,7 @@
       const id = activeWorld();
       const world = worlds().find(row => row.id === id);
       const title = doc.getElementById('active-world-title')?.textContent?.trim();
-      const label = world?.name || (id && title && title !== 'World map' ? title : null) || (id ? id : 'No world open');
+      const label = world?.name || (id && title && title !== 'World map' ? title : null) || (id ? id : uiText('No world open'));
       const key = `${id || ''}|${label}`;
       if (key === lastWorldKey) return;
       lastWorldKey = key;
@@ -961,7 +964,8 @@
       let text = '';
       if (doc.getElementById('tab-archive')?.classList.contains('active')) {
         const count = worlds().length;
-        text = count ? `${count} ${count === 1 ? 'world' : 'worlds'}` : '';
+        text = !count ? '' : count === 1 ? uiText('1 world')
+          : uiText('{count} worlds').replace('{count}', String(count));
       }
       if (text === lastMetaText) return;
       lastMetaText = text;

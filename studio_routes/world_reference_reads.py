@@ -27,6 +27,7 @@ from studio_routes.world_read_common import (
 )
 from world import geosite_specs
 from world.manifest import UnreadableProjectFile, load_manifest, read_json
+from world.ui_text import Text, error_body
 
 
 def get_calendar(_world_id: str, world_dir: str, query: Query,
@@ -59,7 +60,7 @@ def get_realm_shapes(_world_id: str, world_dir: str, query: Query,
         reach = query_value(query, "reach_km", "")
         return JsonResponse(realm_shapes(world_dir, float(reach) if reach else None))
     except (OSError, ValueError, KeyError) as exc:
-        return JsonResponse({"error": f"The realms could not be traced: {exc}"}, 400)
+        return JsonResponse(error_body(Text("The realms could not be traced: {error}", error=str(exc))), 400)
 
 
 def get_relations_graph(_world_id: str, world_dir: str, _query: Query,
@@ -69,7 +70,7 @@ def get_relations_graph(_world_id: str, world_dir: str, _query: Query,
     try:
         return JsonResponse(graph(world_dir))
     except (OSError, ValueError, KeyError) as exc:
-        return JsonResponse({"error": f"The web of relations could not be read: {exc}"}, 400)
+        return JsonResponse(error_body(Text("The web of relations could not be read: {error}", error=str(exc))), 400)
 
 
 def get_lineages(_world_id: str, world_dir: str, _query: Query,
@@ -108,7 +109,7 @@ def get_arms(_world_id: str, world_dir: str, _query: Query,
         heraldry.ensure(world_dir)
         rows = heraldry.realm_arms(world_dir)
     except (OSError, ValueError, KeyError) as exc:
-        return JsonResponse({"error": f"The arms could not be drawn: {exc}"}, 400)
+        return JsonResponse(error_body(Text("The arms could not be drawn: {error}", error=str(exc))), 400)
     return JsonResponse({"realms": [{**row, "path": heraldry.path_for(row["id"])} for row in rows],
                          "options": heraldry.options()})
 
@@ -543,7 +544,7 @@ def get_classification(_world_id: str, world_dir: str, _query: Query,
     saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     if not saved:
         return JsonResponse(
-            {"error": "This world saved no configuration to classify"}, 404)
+            error_body(Text("This world saved no configuration to classify")), 404)
     return JsonResponse(classify_planet(saved))
 
 
@@ -672,7 +673,7 @@ def get_divisions(_world_id: str, world_dir: str, query: Query,
     try:
         return JsonResponse(describe(world_dir, query_value(query, "parent", "")))
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": f"The divisions could not be read: {exc}"}, 400)
+        return JsonResponse(error_body(Text("The divisions could not be read: {error}", error=str(exc))), 400)
 
 
 def get_settlement_context(
@@ -776,6 +777,6 @@ def get_geology(world_id: str, world_dir: str, query: Query,
     try:
         return JsonResponse(catalogue(world_dir))
     except FileNotFoundError:
-        return JsonResponse({"error": "This world has no saved geology grid."}, 404)
+        return JsonResponse(error_body(Text("This world has no saved geology grid.")), 404)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
         return JsonResponse({"error": str(exc)}, 422)

@@ -39,6 +39,7 @@ from world.jobs import LIGHT_MEMORY, JobLaunch
 from world.manager import create_world_identity, saved_world_seed
 from world.manifest import load_manifest, read_json
 from world.plates import region_framing_choice
+from world.ui_text import Text, error_body
 
 
 Body = Mapping[str, Any]
@@ -203,7 +204,7 @@ def post_atlas_render_variants(world_id: str, world_dir: str, body: Body,
         if error is not None:
             return error
         if not any(atlas_options[key] for key in ("include_world", "include_continents", "include_regions")):
-            return JsonResponse({"error": "Choose at least one atlas sheet type"}, 400)
+            return JsonResponse(error_body(Text("Choose at least one atlas sheet type")), 400)
     spec = atlas_job_runners.AtlasVariantsSpec(
         world_dir, label_output, missing_only, refresh_labels, retry_quality, atlas_options)
     return _launch(context, JobLaunch(
@@ -946,7 +947,7 @@ def post_generate(body: Body, context: Context,
             return JsonResponse({"error": str(exc)}, 400)
         if not os.path.isfile(foundation_path):
             return JsonResponse(
-                {"error": "Select an era from that geological history first"},
+                error_body(Text("Select an era from that geological history first")),
                 400)
 
     # A seed is a recipe input, not a project identity. Every commit gets its
@@ -1064,7 +1065,7 @@ def post_reseed(world_id: str, world_dir: str, body: Body,
     except ValueError as exc:
         return JsonResponse({"error": str(exc)}, 400)
     except OSError as exc:
-        return JsonResponse({"error": f"Could not read the world: {exc}"}, 400)
+        return JsonResponse(error_body(Text("Could not read the world: {error}", error=str(exc))), 400)
     if body.get("preview"):
         return JsonResponse({"plan": public_plan(plan)})
     # The saved atlas options pass through the same normaliser as a fresh
@@ -1125,10 +1126,10 @@ def post_revision_restore(world_id: str, world_dir: str, _body: Body,
                           context: Context, *, revision_id: str) -> JsonResponse:
     manifest = load_manifest(world_dir)
     if not manifest:
-        return JsonResponse({"error": "World not found"}, 404)
+        return JsonResponse(error_body(Text("World not found")), 404)
     if not any(item.get("id") == revision_id
                for item in manifest.get("revisions", [])):
-        return JsonResponse({"error": "Revision not found"}, 404)
+        return JsonResponse(error_body(Text("Revision not found")), 404)
     seed = saved_world_seed(world_dir)
     if seed is None:
         # Restoring re-runs the whole cascade. Without the world's own seed
@@ -1214,7 +1215,7 @@ def post_generated_lore(world_id: str, world_dir: str, body: Body,
     saved = read_json(os.path.join(world_dir, "world_config.json"), {})
     if not isinstance(saved, dict) or not saved:
         return JsonResponse(
-            {"error": "This world has no saved configuration to rebuild from"}, 400)
+            error_body(Text("This world has no saved configuration to rebuild from")), 400)
     seed = saved_world_seed(world_dir)
     if seed is None:
         return JsonResponse({
@@ -1224,7 +1225,7 @@ def post_generated_lore(world_id: str, world_dir: str, body: Body,
             "reason": "no_seed",
         }, 409)
     if str(saved.get("generated_lore") or "suggestions") == mode:
-        return JsonResponse({"error": "This world already has that setting",
+        return JsonResponse({**error_body(Text("This world already has that setting")),
                              "mode": mode, "reason": "unchanged"}, 409)
     manifest = load_manifest(world_dir) or {}
     preset = manifest.get("preset") or "balanced"
@@ -1389,7 +1390,7 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
     saved = read_json(os.path.join(world_dir, "world_config.json"), {})
     if not isinstance(saved, dict) or not saved:
         return JsonResponse(
-            {"error": "This world has no saved configuration to rebuild from"}, 400)
+            error_body(Text("This world has no saved configuration to rebuild from")), 400)
     current = _realms_choice(saved)
     wanted = dict(current)
     if "civilisation" in body:
@@ -1438,7 +1439,7 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
                              "counts": counts, "labels": labels})
     found_drawn = bool(body.get("found_drawn"))
     if wanted == current and not found_drawn:
-        return JsonResponse({"error": "This world already has that setting",
+        return JsonResponse({**error_body(Text("This world already has that setting")),
                              "current": current, "reason": "unchanged"}, 409)
     seed = saved_world_seed(world_dir)
     if seed is None:
@@ -1512,7 +1513,7 @@ def post_naming_families(world_id: str, world_dir: str, body: Body,
     saved = read_json(os.path.join(world_dir, "world_config.json"), {})
     if not isinstance(saved, dict) or not saved:
         return JsonResponse(
-            {"error": "This world has no saved configuration to rebuild from"}, 400)
+            error_body(Text("This world has no saved configuration to rebuild from")), 400)
     rules = naming_rules(world_dir)
     known = [row["id"] for row in rules["catalog"]]
     automatic = [row["id"] for row in rules["catalog"] if not row.get("optional")]
@@ -1531,9 +1532,9 @@ def post_naming_families(world_id: str, world_dir: str, body: Body,
     except ValueError as exc:
         return JsonResponse({"error": str(exc)}, 400)
     if set(allowed) & set(forbidden):
-        return JsonResponse({"error": "A family cannot be both allowed and forbidden"}, 400)
+        return JsonResponse(error_body(Text("A family cannot be both allowed and forbidden")), 400)
     if not [key for key in (allowed or automatic) if key not in forbidden]:
-        return JsonResponse({"error": "At least one language family must remain available"}, 400)
+        return JsonResponse(error_body(Text("At least one language family must remain available")), 400)
     settings = {"name_allowed_families": tuple(allowed),
                 "name_forbidden_families": tuple(forbidden)}
     current = {"allowed": rules["allowed"], "forbidden": rules["forbidden"]}
@@ -1543,7 +1544,7 @@ def post_naming_families(world_id: str, world_dir: str, body: Body,
                              "price": names_price(world_dir, settings=settings),
                              "catalog": rules["catalog"]})
     if wanted == current:
-        return JsonResponse({"error": "This world already names in those families",
+        return JsonResponse({**error_body(Text("This world already names in those families")),
                              "current": current, "reason": "unchanged"}, 409)
     seed = saved_world_seed(world_dir)
     if seed is None:
@@ -1650,7 +1651,7 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
             return JsonResponse({"error": (plan or {}).get("reason") or "This world does not need recovery.",
                                  "reason": "recovery_unavailable"}, 409)
         if overrides or override_strategy != "append":
-            return JsonResponse({"error": "Recovery rebuilds the saved edits without replacing them."}, 400)
+            return JsonResponse(error_body(Text("Recovery rebuilds the saved edits without replacing them.")), 400)
 
     # Replacing the durable operation list is safe only if the browser edited
     # the same revision that is still active on disk.
@@ -1752,7 +1753,7 @@ def post_version_update(world_id: str, world_dir: str, body: Body,
         for busy in (world_id, str(kept.get("world_id") or "")):
             if busy and REGISTRY.status_snapshot(busy, "", 0).get("status") in {
                     "running", "queued"}:
-                return JsonResponse({"error": "Wait for the running job to finish first.",
+                return JsonResponse({**error_body(Text("Wait for the running job to finish first.")),
                                      "reason": "busy"}, 409)
         try:
             return JsonResponse(update.put_back(worlds_root, world_id))
@@ -1779,7 +1780,7 @@ def post_version_update(world_id: str, world_dir: str, body: Body,
                              "plan": planned}, 409)
     seed = saved_world_seed(world_dir)
     if seed is None:
-        return JsonResponse({"error": "This world does not record its seed.",
+        return JsonResponse({**error_body(Text("This world does not record its seed.")),
                              "reason": "no_seed"}, 409)
     manifest = load_manifest(world_dir) or {}
     preset = str(manifest.get("preset") or "balanced")

@@ -271,7 +271,7 @@
           : outcome.status === 'broken' ? `could not hold · ${outcome.reason}`
           : outcome.status === 'outside' ? 'outside the years run' : 'held without help';
         return `<article class="chronicle-pin is-${escapeHtml(outcome?.status || 'new')}"><span><strong>${escapeHtml(pinText(pin))}</strong><small>${escapeHtml(said)}</small></span><button type="button" class="icon-btn" data-history-unpin="${escapeHtml(pin.id)}" aria-label="Remove the pin “${escapeHtml(pinText(pin))}”">×</button></article>`;
-      }).join('') : '<p class="side-note" data-keep-note>No pins yet.</p>';
+      }).join('') : '<p class="side-note" data-keep-note data-i18n="No pins yet.">No pins yet.</p>';
     }
 
     function renderPinForm() {
@@ -318,22 +318,22 @@
         const groundField = value => ({suitability: 'settlement suitability', elevation: 'elevation', precip_annual: 'annual rainfall', drainage_km2: 'river drainage', resource_development_potential: 'resource potential', seasonal_rain: 'seasonal rainfall', lake: 'lake coverage'}[value] || value);
         const food = data.status?.food_balance;
         const foodAmount = value => finite(value) ? value.toLocaleString(undefined, {maximumFractionDigits: 0}) : 'Unknown';
-        target.innerHTML += `<details class="history-starting-conditions"><summary>Starting conditions</summary><p>${escapeHtml(model.scope)}</p>`
-          + (model.population ? `<details><summary>Starting population</summary><p>${escapeHtml(model.population.basis)}</p><p>${foodAmount(model.population.reference_residents)} reference residents, including ${foodAmount(model.population.residents_with_import_support)} supported by the connected region's harvest surplus.</p><p>${escapeHtml(model.population.limits)}</p></details>` : '')
-          + (model.reach ? `<details><summary>Political reach</summary><p>${escapeHtml(model.reach.basis)}</p><p>${escapeHtml(model.reach.isolation)}</p><p>${escapeHtml(model.reach.limits)}</p></details>` : '')
-          + (model.ground ? `<details><summary>Ground and capacity</summary><p>${escapeHtml(model.ground.limits)}</p><p>${escapeHtml(model.ground.capacity_basis)}</p><p>${escapeHtml(model.ground.variability_basis)}</p>`
+        target.innerHTML += `<details class="history-starting-conditions"><summary data-i18n="Starting conditions">Starting conditions</summary><p>${escapeHtml(model.scope)}</p>`
+          + (model.population ? `<details><summary data-i18n="Starting population">Starting population</summary><p>${escapeHtml(model.population.basis)}</p><p>${foodAmount(model.population.reference_residents)} reference residents, including ${foodAmount(model.population.residents_with_import_support)} supported by the connected region's harvest surplus.</p><p>${escapeHtml(model.population.limits)}</p></details>` : '')
+          + (model.reach ? `<details><summary data-i18n="Political reach">Political reach</summary><p>${escapeHtml(model.reach.basis)}</p><p>${escapeHtml(model.reach.isolation)}</p><p>${escapeHtml(model.reach.limits)}</p></details>` : '')
+          + (model.ground ? `<details><summary data-i18n="Ground and capacity">Ground and capacity</summary><p>${escapeHtml(model.ground.limits)}</p><p>${escapeHtml(model.ground.capacity_basis)}</p><p>${escapeHtml(model.ground.variability_basis)}</p>`
             + (model.ground.food_capacity ? `<p>${escapeHtml(model.ground.food_capacity.basis)}</p>` : '')
             + (model.ground.wild_food ? `<p>History adds food beyond the fields. ${escapeHtml(model.ground.wild_food.basis)}</p>` : '')
             + (model.ground.suitability_basis ? `<p>${escapeHtml(model.ground.suitability_basis)}</p>` : '')
             + (model.ground.fallback_fields?.length ? `<p>Default assumptions used for missing information: ${escapeHtml(model.ground.fallback_fields.map(groundField).join(', '))}.</p>` : '') + '</details>' : '')
-          + (model.food ? `<details><summary>Food and granaries</summary>${['production', 'storage', 'access', 'mortality', 'migration'].map(key => `<p>${escapeHtml(model.food[key])}</p>`).join('')}`
+          + (model.food ? `<details><summary data-i18n="Food and granaries">Food and granaries</summary>${['production', 'storage', 'access', 'mortality', 'migration'].map(key => `<p>${escapeHtml(model.food[key])}</p>`).join('')}`
             + (food ? `<div class="history-food-ledger"><strong>Latest annual food balance · year ${escapeHtml(food.year)}</strong><p>Amounts in ${escapeHtml(model.food.units)}.</p>`
               + `<p>Opening stock ${foodAmount(food.opening)} + harvest ${foodAmount(food.production)} = consumed ${foodAmount(food.consumed)} + stored ${foodAmount(food.closing)} + discarded ${foodAmount(food.discarded)}.</p>`
               + (food.sources ? `<p>Of the harvest: fields ${foodAmount(food.sources.farms)}, fisheries ${foodAmount(food.sources.fisheries)}, herds ${foodAmount(food.sources.herds)}, wild food ${foodAmount(food.sources.foraging)}.</p>` : '')
               + `<p>Unmet need: ${foodAmount(food.unmet)} across ${foodAmount(food.hungry_regions)} of ${foodAmount(food.regions)} connected regions. Displayed totals are rounded.</p></div>` : '') + '</details>' : '')
           + `<p>${escapeHtml(transport.represented_routes ?? 0)} of ${escapeHtml(transport.source_routes ?? 0)} recorded paths connect history parcels. ${escapeHtml(transport.limits)}</p>`
-          + `<details><summary>Route coverage</summary>${(transport.routes || []).map(row => `<p><strong>${escapeHtml(row.name || row.id)}</strong> · ${escapeHtml(row.kind)} · ${escapeHtml(row.omitted_reason || 'Represented in the history network.')}</p>`).join('')}</details>`
-          + '<details><summary>Political starting assumptions</summary><p>Suggested relationships are optional story ideas used as initial conditions here. Authored choices retain their provenance.</p>'
+          + `<details><summary data-i18n="Route coverage">Route coverage</summary>${(transport.routes || []).map(row => `<p><strong>${escapeHtml(row.name || row.id)}</strong> · ${escapeHtml(row.kind)} · ${escapeHtml(row.omitted_reason || 'Represented in the history network.')}</p>`).join('')}</details>`
+          + '<details><summary data-i18n="Political starting assumptions">Political starting assumptions</summary><p data-i18n="Suggested relationships are optional story ideas used as initial conditions here. Authored choices retain their provenance.">Suggested relationships are optional story ideas used as initial conditions here. Authored choices retain their provenance.</p>'
           + (model.politics || []).filter(row => ['allies', 'rivals', 'disputes'].some(key => row[key]?.length)).map(row => `<p class="history-check"><strong>${escapeHtml(row.name)}</strong>`
             + ['allies', 'rivals', 'disputes'].filter(key => row[key]?.length).map(key => `<small>${escapeHtml(provenance(row.political_sources?.[key]))} ${key}: ${escapeHtml(row[key].join(', '))}</small>`).join('') + '</p>').join('')
           + '</details></details>';
@@ -526,15 +526,15 @@
       const steps = shown.map(step => {
         const [first, ...rest] = step.causes || [];
         const more = rest.map(cause => `<p><span>${escapeHtml(cause.label)}</span> ${escapeHtml(cause.value)}</p>`).join('')
-          + (step.consequence ? `<p><span>Then</span> ${escapeHtml(step.consequence)}</p>` : '');
+          + (step.consequence ? `<p><span data-i18n="Then">Then</span> ${escapeHtml(step.consequence)}</p>` : '');
         return `<li><strong>Year ${step.year} — ${escapeHtml(step.title)}</strong>`
           + `<small>${escapeHtml([...new Set(step.places || [])].join('; '))}</small>`
           + (first ? `<p><span>${escapeHtml(first.label)}</span> ${escapeHtml(first.value)}</p>` : '')
-          + (more ? `<details><summary>The whole chain</summary>${more}</details>` : '') + '</li>';
+          + (more ? `<details><summary data-i18n="The whole chain">The whole chain</summary>${more}</details>` : '') + '</li>';
       }).join('');
       const earlier = (why.steps || []).length - shown.length;
       e.whyBody.innerHTML = `<p class="history-why-lead">The border between <strong>${escapeHtml(why.border.a.name)}</strong> and <strong>${escapeHtml(why.border.b.name)}</strong> in year ${why.year}.</p>`
-        + (steps ? `<ol class="history-why-steps">${steps}</ol>` : '<p class="side-note">No event of the run moved it.</p>')
+        + (steps ? `<ol class="history-why-steps">${steps}</ol>` : '<p class="side-note" data-i18n="No event of the run moved it.">No event of the run moved it.</p>')
         + (earlier > 0 ? `<p class="side-note">…and ${earlier} earlier change${earlier === 1 ? '' : 's'} of hands on these two provinces.</p>` : '')
         + `<p class="history-why-origin">${escapeHtml(why.origin)}</p><p class="history-why-ground">${escapeHtml(why.geography?.text || '')}</p>`;
     }

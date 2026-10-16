@@ -96,7 +96,7 @@
       const select = el('gallery-world');
       if (!select) return;
       const worlds = data?.worlds || [];
-      select.innerHTML = ['<option value="">Every world</option>']
+      select.innerHTML = ['<option value="" data-i18n="Every world">Every world</option>']
         .concat(worlds.map(world => `<option value="${escapeHtml(world.id)}">`
           + `${escapeHtml(world.name)} (${world.item_count})</option>`)).join('');
       if (!worlds.some(world => world.id === filters.world)) filters.world = '';
@@ -108,7 +108,7 @@
       if (!select) return;
       const counts = data?.counts?.by_kind || {};
       const kinds = (data?.kinds || Object.keys(KIND_LABELS)).filter(kind => counts[kind]);
-      select.innerHTML = ['<option value="">Every kind</option>']
+      select.innerHTML = ['<option value="" data-i18n="Every kind">Every kind</option>']
         .concat(kinds.map(kind => `<option value="${escapeHtml(kind)}">`
           + `${escapeHtml(KIND_LABELS[kind] || kind)} (${counts[kind]})</option>`)).join('');
       if (filters.kind && !counts[filters.kind]) filters.kind = '';

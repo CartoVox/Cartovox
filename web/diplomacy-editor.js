@@ -52,13 +52,13 @@
       group.className = 'le-group le-diplomacy';
       group.id = 'le-diplomacy';
       group.innerHTML = `
-        <label>Relations of the chosen realm</label>
-        <p class="side-note">The world's own come from borders and peoples; yours are marked.</p>
-        <label class="le-diplomacy-overlord">Overlord <select id="le-diplomacy-overlord" aria-label="Overlord"></select></label>
+        <label data-i18n="Relations of the chosen realm">Relations of the chosen realm</label>
+        <p class="side-note" data-i18n="The world&#x27;s own come from borders and peoples; yours are marked.">The world's own come from borders and peoples; yours are marked.</p>
+        <label class="le-diplomacy-overlord">Overlord <select id="le-diplomacy-overlord" aria-label="Overlord" data-i18n-attrs="aria-label"></select></label>
         <div id="le-diplomacy-rows" class="le-diplomacy-rows"></div>
         <div class="btn-row">
-          <button type="button" id="le-diplomacy-keep" class="btn btn-primary btn-sm" disabled>Keep these relations</button>
-          <button type="button" id="le-diplomacy-world" class="btn btn-ghost btn-sm">Use the world's relations</button>
+          <button type="button" id="le-diplomacy-keep" class="btn btn-primary btn-sm" disabled data-i18n="Keep these relations">Keep these relations</button>
+          <button type="button" id="le-diplomacy-world" class="btn btn-ghost btn-sm" data-i18n="Use the world&#x27;s relations">Use the world's relations</button>
         </div>
         <p id="le-diplomacy-status" class="side-note" role="status"></p>`;
       anchor.after(group);
@@ -90,7 +90,7 @@
             `<option value="${id}"${id === relation.stance ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`;
       }).join('');
       const overlordId = (lore()?.realms || []).find(row => row.name === realm.overlord)?.id || '';
-      node('le-diplomacy-overlord').innerHTML = '<option value="">No overlord</option>'
+      node('le-diplomacy-overlord').innerHTML = '<option value="" data-i18n="No overlord">No overlord</option>'
         + others.map(other => `<option value="${escapeHtml(other.id)}"${other.id === overlordId ? ' selected' : ''}>${escapeHtml(other.name)}</option>`).join('');
     }
 

@@ -487,7 +487,7 @@
         const zones = state.activeBrief?.climate_zones || [];
         host.hidden = !zones.length;
         host.innerHTML = zones.length
-          ? `<span class="brief-zones-label">Placed climates</span><ul>${
+          ? `<span class="brief-zones-label" data-i18n="Placed climates">Placed climates</span><ul>${
             zones.map((zone, index) => `<li><span>${escapeHtml(
               zoneText(zone).replace(/^./, first => first.toUpperCase()))}</span>
               <button type="button" class="text-btn" data-remove-zone="${index}"
@@ -528,7 +528,7 @@
           return `<g><circle cx="${x}" cy="${y}" r="${radius}" fill="${applied ? '#67915e40' : '#d9a44830'}" stroke="${applied ? '#476f42' : '#a37b2b'}" ${applied ? '' : 'stroke-dasharray="4 3"'}/><text x="${x + 5}" y="${y - 5}" font-size="18" fill="currentColor">${index + 1}</text></g>`;
         }).join('');
         host.innerHTML = `<section class="thesis-places"><strong data-i18n="Place your key features">Place your key features</strong>
-          <p class="side-note">Directions are approximate positions on the whole world map, not a named continent.
+          <p class="side-note" data-i18n="Directions are approximate positions on the whole world map, not a named continent. Review each area, move it, then Apply. Areas affect land; an area over ocean may do nothing. The system fills the surrounding terrain. Forests still need a suitable climate.">Directions are approximate positions on the whole world map, not a named continent.
             Review each area, move it, then Apply. Areas affect land; an area over ocean may do nothing.
             The system fills the surrounding terrain. Forests still need a suitable climate.</p>
           ${rows.length ? `<svg class="thesis-place-map" data-place-map viewBox="0 0 720 360" role="img" aria-label="Proposed and applied feature positions on the world coordinate map" data-i18n-attrs="aria-label">
@@ -543,7 +543,7 @@
               ${applied ? `<button type="button" class="text-btn" data-place-remove="${escapeHtml(region.id)}"
                 aria-label="Remove ${escapeHtml(region.name || region.text || 'area')}" data-i18n="Remove">Remove</button>` : `<button type="button" class="btn btn-sm" data-place-apply="${escapeHtml(region.id)}" ${(state.activeBrief?.region_briefs || []).length >= 8 ? 'disabled' : ''}>Apply area</button>`}</div></div>`).join('')}
           ${leftovers.length ? `<details><summary data-i18n="Details left for you to place">Details left for you to place</summary><ul>${leftovers.map(row => `<li>${escapeHtml(row.text)} — ${escapeHtml(row.reason)}</li>`).join('')}</ul></details>` : ''}
-          <p class="side-note">Up to eight areas. Saved recipes keep their exact positions and descriptions.
+          <p class="side-note" data-i18n="Up to eight areas. Saved recipes keep their exact positions and descriptions. Non-circular saved outlines retain their shape; this overview shows their centres.">Up to eight areas. Saved recipes keep their exact positions and descriptions.
             Non-circular saved outlines retain their shape; this overview shows their centres.</p></section>`;
       }
 
@@ -976,7 +976,7 @@
           && !field.startsWith('climate_zones.')
           && !field.startsWith('settings.continent_')
           ? `<button type="button" class="thesis-keyword-quote" data-keyword-cue="${index}"
-               title="Preview this phrase alone">“${escapeHtml(cue.evidence)}”</button>`
+               title="Preview this phrase alone" data-i18n-attrs="title">“${escapeHtml(cue.evidence)}”</button>`
           : `“${escapeHtml(cue.evidence)}”`;
         // A suggestion the rules make names the rules, not a phrase: rule
         // words never set a control until the author applies them.
@@ -1059,7 +1059,7 @@
         ].filter(Boolean).join(' · ');
         return `
           <details class="thesis-composition"${foldAttr('composition', false)}>
-            <summary><strong>Where the numbers come from</strong>${
+            <summary><strong data-i18n="Where the numbers come from">Where the numbers come from</strong>${
               summary ? ` · ${escapeHtml(summary)}` : ''}</summary>
             <ul class="thesis-checklist">${rows.map(row => `<li class="${
               row.layer === 'brief' || row.layer === 'advanced' ? 'is-yours' : 'is-world'}"
@@ -1088,16 +1088,16 @@
         const searchContract = `
           <details class="thesis-search-contract"${
             foldAttr('search-checks', true)}>
-            <summary><strong>What the search checks</strong> · ${measured.length} active check${measured.length === 1 ? '' : 's'} · ${review.length} left to you</summary>
+            <summary><strong data-i18n="What the search checks">What the search checks</strong> · ${measured.length} active check${measured.length === 1 ? '' : 's'} · ${review.length} left to you</summary>
             <ul class="thesis-checklist">${checks.map(check => `<li class="${
               check.scored ? 'is-measured' : 'is-yours'}"><strong>${check.scored
               ? ({must:'Must have', prefer:'Prefer', avoid:'Avoid'}[check.mode] || 'Check')
               : 'Left to you'}:</strong> ${escapeHtml(check.label)}${check.scored
               ? ` <span>(${escapeHtml(check.target)})</span>` : ''}</li>`).join('')}</ul>
             ${leftOut}
-            <p>Match scores cover these checks. Prose suggestions must be applied first.</p>
+            <p data-i18n="Match scores cover these checks. Prose suggestions must be applied first.">Match scores cover these checks. Prose suggestions must be applied first.</p>
             ${method ? `<p>${escapeHtml(method)}</p>` : ''}
-            <p><strong>Author decisions:</strong> Unmeasured story details remain yours to judge.${review.length ? ' Requirements marked “Left to you” are not scored.' : ''}</p>
+            <p><strong data-i18n="Author decisions:">Author decisions:</strong> Unmeasured story details remain yours to judge.${review.length ? ' Requirements marked “Left to you” are not scored.' : ''}</p>
             ${(plan.conflicts || []).map(message => `<p class="brief-message error" role="alert">${escapeHtml(message)}</p>`).join('')}
           </details>`;
         /* What CartoVox will not model is said out loud. Silence about a
@@ -1152,7 +1152,7 @@
             <span>${empty ? '' : `${data.word_count} word${data.word_count === 1 ? '' : 's'} · `}${
               all.length} idea${all.length === 1 ? '' : 's'} picked up${
               conflicts ? ` · ${conflicts} not applied yet` : ''}</span>
-            ${conflicts > 1 ? '<button type="button" class="text-btn" data-thesis-apply-all>Apply all</button>' : ''}
+            ${conflicts > 1 ? '<button type="button" class="text-btn" data-thesis-apply-all data-i18n="Apply all">Apply all</button>' : ''}
           </div>
           <p class="thesis-pending-note">${pending.length
             ? `<strong>${pending.length} suggestion${pending.length === 1 ? '' : 's'} not applied.</strong> Use Apply or Add check below to include them. You can also search with the current checks.`
@@ -1169,7 +1169,7 @@
             data.note ? `<p class="thesis-channel-note">${escapeHtml(data.note)}</p>` : ''}
           ${(data.advice || []).length
             ? `<details class="thesis-writing-help"${foldAttr('writing-help', false)}>
-                <summary>Writing help</summary>
+                <summary data-i18n="Writing help">Writing help</summary>
                 <ul class="thesis-advice">${data.advice.map(line =>
                   `<li>${escapeHtml(line)}</li>`).join('')}</ul>
               </details>` : ''}`);
@@ -1298,7 +1298,7 @@
         card.setAttribute('role', 'region');
         card.setAttribute('aria-label', 'What this phrase does');
         card.setAttribute('aria-busy', 'true');
-        card.innerHTML = '<p class="thesis-keyword-note">Building the world with and without this phrase…</p>';
+        card.innerHTML = '<p class="thesis-keyword-note" data-i18n="Building the world with and without this phrase…">Building the world with and without this phrase…</p>';
         anchor.insertAdjacentElement('afterend', card);
         try {
           const response = await request('/api/brief/keyword-preview', {
@@ -1361,7 +1361,7 @@
         host.classList.remove('hidden');
         button?.setAttribute('aria-expanded', 'true');
         if (vocabularyCache) return renderVocabulary(host, vocabularyCache);
-        host.innerHTML = '<p class="thesis-vocabulary-intro">Reading the vocabulary…</p>';
+        host.innerHTML = '<p class="thesis-vocabulary-intro" data-i18n="Reading the vocabulary…">Reading the vocabulary…</p>';
         try {
           renderVocabulary(host, await loadVocabulary());
         } catch (error) {
@@ -1409,7 +1409,7 @@
             lastReading = null;
             state.briefReading = null;
             limits.reading(null, 'Could not refresh the latest checks. Retry checks before relying on this reading.');
-            paint(host, '<p class="brief-message error" role="status">Could not refresh the search checks. <button type="button" class="text-btn" data-reading-retry>Retry search checks</button> before relying on this reading.</p>');
+            paint(host, '<p class="brief-message error" role="status">Could not refresh the search checks. <button type="button" class="text-btn" data-reading-retry data-i18n="Retry search checks">Retry search checks</button> before relying on this reading.</p>');
           }
           return null;
         }

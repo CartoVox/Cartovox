@@ -166,7 +166,7 @@
 
             <fieldset class="settings-field">
               <legend data-i18n="Custom themes">Custom themes</legend>
-              <p class="settings-hint">Colours only, saved as JSON. Contrast is
+              <p class="settings-hint" data-i18n="Colours only, saved as JSON. Contrast is checked before a theme can be saved.">Colours only, saved as JSON. Contrast is
                 checked before a theme can be saved.</p>
               <div id="custom-theme-list" class="custom-theme-list"></div>
               <div class="settings-options">
@@ -353,7 +353,7 @@
             <h3 id="settings-heading-creation" data-i18n="Creation defaults">Creation defaults</h3>
             <!-- These are the controls Create already owns, shown here rather
                  than copied. Editing either surface moves the same record. -->
-            <p class="settings-hint app-settings-callout" data-keep-note>
+            <p class="settings-hint app-settings-callout" data-keep-note data-i18n="Defaults for new generation runs; built worlds are never changed.">
               Defaults for new generation runs; built worlds are never changed.
             </p>
 
@@ -451,9 +451,9 @@
             </div>
             <p id="settings-data-location-status" class="settings-hint"
                role="status" aria-live="polite"></p>
-            <p class="settings-hint">Changing folders copies your worlds; the old
+            <p class="settings-hint" data-i18n="Changing folders copies your worlds; the old folder is kept.">Changing folders copies your worlds; the old
               folder is kept.</p>
-            <p class="settings-hint" id="settings-data-browser-note" hidden>
+            <p class="settings-hint" id="settings-data-browser-note" hidden data-i18n="Folder locations are shown in the installed app.">
               Folder locations are shown in the installed app.
             </p>
 
@@ -500,7 +500,7 @@
 
             <fieldset class="settings-field">
               <legend data-i18n="Undo history between sessions">Undo history between sessions</legend>
-              <p class="settings-hint">Kept in this browser profile, so Undo
+              <p class="settings-hint" data-i18n="Kept in this browser profile, so Undo survives a restart.">Kept in this browser profile, so Undo
                 survives a restart.</p>
               <p id="undo-history-usage" class="settings-hint" role="status"
                  aria-live="polite"></p>
@@ -550,7 +550,7 @@
           <div class="desktop-support-head">
             <div>
               <h3 data-i18n="Installed app &amp; support">Installed app &amp; support</h3>
-              <p id="desktop-build-summary">CartoVox desktop</p>
+              <p id="desktop-build-summary" data-i18n="CartoVox desktop">CartoVox desktop</p>
             </div>
             <span id="desktop-world-count" class="support-count"></span>
           </div>
@@ -581,12 +581,12 @@
             <button type="button" id="btn-desktop-diagnostics" class="btn btn-primary btn-sm" data-i18n="Create diagnostics">Create diagnostics</button>
             <button type="button" id="btn-desktop-feedback" class="btn btn-ghost btn-sm" data-i18n="Report a bug on Discord">Report a bug on Discord</button>
           </div>
-          <p class="desktop-privacy">Diagnostics hold build details and redacted
+          <p class="desktop-privacy" data-i18n="Diagnostics hold build details and redacted logs, never your worlds or writing.">Diagnostics hold build details and redacted
             logs, never your worlds or writing.</p>
           <p id="desktop-support-status" class="desktop-support-status" role="status" aria-live="polite"></p>
         </section>
 
-            <p class="settings-hint" id="settings-updates-browser-note" hidden>
+            <p class="settings-hint" id="settings-updates-browser-note" hidden data-i18n="Folder shortcuts and app logs are in the installed app.">
               Folder shortcuts and app logs are in the installed app.
             </p>
 
@@ -606,7 +606,7 @@
                  own files by GET /api/legal. -->
             <fieldset class="settings-field">
               <legend data-i18n="Licence">Licence</legend>
-              <p class="settings-hint" id="legal-summary">
+              <p class="settings-hint" id="legal-summary" data-i18n="Loading the licence terms for this build…">
                 Loading the licence terms for this build…</p>
               <div class="settings-options">
                 <button type="button" id="btn-view-eula"
@@ -614,7 +614,7 @@
                 <button type="button" id="btn-view-third-party"
                         class="btn btn-ghost btn-sm" data-i18n="Third-party notices">Third-party notices</button>
               </div>
-              <p class="settings-hint">CartoVox is proprietary software.
+              <p class="settings-hint" data-i18n="CartoVox is proprietary software. You may publish and sell the worlds, maps, and writing you create with it; you may not copy, share, resell, or redistribute the application itself.">CartoVox is proprietary software.
                 You may publish and sell the worlds, maps, and writing you
                 create with it; you may not copy, share, resell, or
                 redistribute the application itself.</p>

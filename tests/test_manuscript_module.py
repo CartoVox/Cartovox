@@ -789,7 +789,7 @@ def test_phase_three_markup_carries_the_read_view_style_form_and_checks():
     for name in ("heading1", "heading3", "numbered"):
         assert f'data-format="{name}"' in INDEX, name
     for value in ("docx", "markdown", "scrivener"):
-        assert f'<option value="{value}">' in INDEX, value
+        assert f'<option value="{value}"' in INDEX, value
     assert 'id="manuscript-read-info" role="status"' in INDEX
 
 
@@ -1245,7 +1245,7 @@ def test_a_full_browser_store_is_said_once_and_writing_goes_on():
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_insights_appendix_export_asks_for_a_saved_report_first():
-    assert '<option value="docx-insights">' in INDEX
+    assert '<option value="docx-insights"' in INDEX
     result = _run(SAVING_HARNESS + """
         releaseSave?.();
         const refused = await controller.exportBook('docx-insights');

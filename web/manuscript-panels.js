@@ -552,11 +552,11 @@
       for (const action of issue.actions || []) {
         if (view.checks?.fresh === false && ['add_days', 'accept'].includes(action.kind)) continue;
         if (action.kind === 'route' && typeof deps.showRoute === 'function') {
-          buttons.push(`<button type="button" class="ms-check-action" data-check-route="${escapeHtml(issue.id)}" title="Open Travel with the journey from ${escapeHtml(action.from_name || '')} to ${escapeHtml(action.to_name || '')}">Show the route</button>`);
+          buttons.push(`<button type="button" class="ms-check-action" data-check-route="${escapeHtml(issue.id)}" title="Open Travel with the journey from ${escapeHtml(action.from_name || '')} to ${escapeHtml(action.to_name || '')}" data-i18n="Show the route">Show the route</button>`);
         } else if (action.kind === 'add_days') {
           buttons.push(`<button type="button" class="ms-check-action" data-check-days="${escapeHtml(issue.id)}" title="Move this scene ${plural(action.days, 'day')} later so the journey fits">Add ${plural(action.days, 'travel day')}</button>`);
         } else if (action.kind === 'accept') {
-          buttons.push(`<button type="button" class="ms-check-action" data-check-accept="${escapeHtml(issue.id)}" title="This is how the book means it: keep it out of Checks">Accept</button>`);
+          buttons.push(`<button type="button" class="ms-check-action" data-check-accept="${escapeHtml(issue.id)}" title="This is how the book means it: keep it out of Checks" data-i18n-attrs="title">Accept</button>`);
         }
       }
       return buttons.length ? `<p class="ms-check-actions">${buttons.join('')}</p>` : '';
@@ -565,14 +565,14 @@
     function sceneLabel(chapter, issue) {
       // The label opens the scene itself, not just its chapter.
       return Number.isInteger(issue.scene_index)
-        ? `<button type="button" class="manuscript-checks-open" data-open-chapter="${escapeHtml(chapter.file)}" data-scene-jump="${issue.scene_index}" title="Open this scene">${escapeHtml(issue.label)}</button>`
+        ? `<button type="button" class="manuscript-checks-open" data-open-chapter="${escapeHtml(chapter.file)}" data-scene-jump="${issue.scene_index}" title="Open this scene" data-i18n-attrs="title">${escapeHtml(issue.label)}</button>`
         : `<strong>${escapeHtml(issue.label)}</strong>`;
     }
 
     function findingHtml(chapter, issue) {
       const low = issue.confidence === 'low';
       return `<div class="manuscript-checks-item ms-check-${escapeHtml(issue.kind)}${low ? ' ms-check-low' : ''}" data-finding="${escapeHtml(issue.id)}">
-          <p class="ms-check-head"><span class="ms-check-type">${escapeHtml(issue.kind_label || issue.kind)}</span>${low ? '<span class="ms-check-confidence">low confidence</span>' : ''}</p>
+          <p class="ms-check-head"><span class="ms-check-type">${escapeHtml(issue.kind_label || issue.kind)}</span>${low ? '<span class="ms-check-confidence" data-i18n="low confidence">low confidence</span>' : ''}</p>
           <p class="ms-check-message">${sceneLabel(chapter, issue)} ${escapeHtml(issue.message)}</p>
           ${excerptHtml(issue)}${actionButtons(issue)}
         </div>`;
@@ -589,7 +589,7 @@
       if (!body) return;
       const report = view.checks;
       if (!report || report.book !== book?.id) {
-        body.innerHTML = book ? '' : '<p class="manuscript-checks-note">Open a book to check it.</p>';
+        body.innerHTML = book ? '' : '<p class="manuscript-checks-note" data-i18n="Open a book to check it.">Open a book to check it.</p>';
         return;
       }
       const showLow = Boolean(view.checksShowLow);
@@ -599,14 +599,14 @@
       const shown = showLow ? open.length : open.length - low;
       const parts = [];
       if (report.fresh === false) {
-        parts.push(`<p class="manuscript-checks-status" role="status"><strong>Checks are out of date.</strong> ${escapeHtml(report.stale_reason || 'The inputs changed while these checks ran.')} <button type="button" class="ms-check-action" data-check-retry>Run checks again</button></p>`);
+        parts.push(`<p class="manuscript-checks-status" role="status"><strong data-i18n="Checks are out of date.">Checks are out of date.</strong> ${escapeHtml(report.stale_reason || 'The inputs changed while these checks ran.')} <button type="button" class="ms-check-action" data-check-retry data-i18n="Run checks again">Run checks again</button></p>`);
       }
       const coverage = report.coverage;
       if (coverage) {
         const missing = (coverage.checks || []).filter(row => ['unavailable', 'failed'].includes(row.status));
         parts.push(`<p class="manuscript-checks-status" role="status"><strong>${coverage.complete ? 'Checks completed' : 'Checks are incomplete'}</strong>${missing.length ? ` · ${plural(missing.length, 'check')} could not run. <button type="button" class="ms-check-action" data-check-retry data-i18n="Retry checks">Retry checks</button>` : ''}</p>`);
         const status = { checked: 'Checked', not_applicable: 'Nothing eligible', unavailable: 'Not checked', failed: 'Failed' };
-        parts.push(`<details class="manuscript-checks-kept"${missing.length ? ' open' : ''}><summary>Check coverage</summary>${(coverage.checks || []).map(row => `<p class="manuscript-checks-item"><strong>${escapeHtml(row.label)}</strong> · ${escapeHtml(status[row.status] || row.status)}${row.checked ? ` · ${Number(row.checked).toLocaleString()} examined` : ''}${row.reason ? `<br>${escapeHtml(row.reason)}` : ''}</p>`).join('')}</details>`);
+        parts.push(`<details class="manuscript-checks-kept"${missing.length ? ' open' : ''}><summary data-i18n="Check coverage">Check coverage</summary>${(coverage.checks || []).map(row => `<p class="manuscript-checks-item"><strong>${escapeHtml(row.label)}</strong> · ${escapeHtml(status[row.status] || row.status)}${row.checked ? ` · ${Number(row.checked).toLocaleString()} examined` : ''}${row.reason ? `<br>${escapeHtml(row.reason)}` : ''}</p>`).join('')}</details>`);
       }
       parts.push(`<p class="manuscript-checks-summary">${plural(shown, 'finding')} · `
         + `${plural(totals.unresolved_links || 0, 'unresolved reference')} · `
@@ -655,7 +655,7 @@
         parts.push(`<details class="manuscript-checks-kept"><summary>${plural(accepted.length, 'finding')} you accepted</summary>`
           + accepted.map(({ chapter, issue }) => `<div class="manuscript-checks-item ms-check-accepted" data-finding="${escapeHtml(issue.id)}">
               <p class="ms-check-message">${sceneLabel(chapter, issue)} ${escapeHtml(issue.message)}</p>
-              <p class="ms-check-actions"><button type="button" class="ms-check-action" data-check-restore="${escapeHtml(issue.id)}" title="Report this finding again" data-i18n="Restore">Restore</button></p>
+              <p class="ms-check-actions"><button type="button" class="ms-check-action" data-check-restore="${escapeHtml(issue.id)}" title="Report this finding again" data-i18n="Restore" data-i18n-attrs="title">Restore</button></p>
             </div>`).join('')
           + '</details>');
       }

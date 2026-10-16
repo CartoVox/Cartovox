@@ -18,6 +18,7 @@ from world.import_limits import import_limit
 from world.paths import worlds_root
 
 from studio_routes.parsers import JsonResponse, QueryParams
+from world.ui_text import Text, error_body
 
 
 def get_health() -> JsonResponse:
@@ -140,11 +141,11 @@ def get_showcase_cohort(query: QueryParams) -> JsonResponse:
     world = query.get("world_id") or ()
     scene = query.get("scene_id") or ()
     if len(world) > 1 or len(scene) > 1:
-        return JsonResponse({"error": "Choose one showcase project"}, 400)
+        return JsonResponse(error_body(Text("Choose one showcase project")), 400)
     world_id = str(world[0]) if world else ""
     scene_id = str(scene[0]) if scene else ""
     if bool(world_id) == bool(scene_id):
-        return JsonResponse({"error": "Choose one world or scene for the showcase cohort"}, 400)
+        return JsonResponse(error_body(Text("Choose one world or scene for the showcase cohort")), 400)
     try:
         return JsonResponse(showcase_cohort_summary(
             world_id=world_id, scene_id=scene_id))

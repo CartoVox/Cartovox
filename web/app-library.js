@@ -6,6 +6,9 @@
   if (root) root.AtlasAppLibrary = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
+    // The Library shell's words in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     function create(environment) {
       const { Formatting, actions, elements, services, state } = environment;
 
@@ -295,11 +298,11 @@
           }
         }, {
           control,
-          working: control?.textContent?.trim() ? 'Opening…' : undefined,
+          working: control?.textContent?.trim() ? t('Opening…') : undefined,
           region: elements.worldDashboard,
           notice: {
-            title: name ? `Still opening ${name}` : 'Still opening this world',
-            detail: 'A large world has many panels to fill. It is opening; nothing else is needed.',
+            title: name ? t('Still opening {name}', { name }) : t('Still opening this world'),
+            detail: t('A large world has many panels to fill. It is opening; nothing else is needed.'),
           },
         });
       }

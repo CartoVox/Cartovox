@@ -271,14 +271,14 @@
                    aria-label="Choose a ${escape(noun)}">
             <div class="map-browse-find">
               <label class="map-browse-search">
-                <span>Find</span>
+                <span data-i18n="Find">Find</span>
                 <input type="search" id="${id}-search"
                        data-map-parameter-search="${escape(key)}"
                        value="${escape(query)}"
                        placeholder="Name or use (wine, dye…)"
                        data-first-match="${escape(first?.key || '')}"
                        aria-describedby="${id}-count"
-                       autocomplete="off" spellcheck="false">
+                       autocomplete="off" spellcheck="false" data-i18n-attrs="placeholder">
               </label>
               <label class="map-browse-pick">
                 <span>${escape(parameter.label)}</span>
@@ -304,9 +304,9 @@
             <p class="map-browse-count" id="${id}-count" role="status" aria-live="polite">${
               escape(count)}</p>
           </section>
-          <section class="map-species-key" aria-label="What the colours mean">
+          <section class="map-species-key" aria-label="What the colours mean" data-i18n-attrs="aria-label">
             <div class="map-species-key-head">
-              <strong>Key</strong>
+              <strong data-i18n="Key">Key</strong>
               <span>${escape(comparing ? variant.label + ' · ' + variant.unit : 'Habitat suitability, 0 to 1')}</span>
               <button type="button" data-map-filter-action="collapse"
                       aria-expanded="${!collapsed}"
@@ -339,12 +339,12 @@
               ${chosen.note ? `<p class="map-species-note">${escape(chosen.note)}</p>` : ''}
               ${collapsed ? '' : `
                 ${(chosen.needs || []).length ? `
-                  <dl class="map-species-needs" aria-label="What it needs">
+                  <dl class="map-species-needs" aria-label="What it needs" data-i18n-attrs="aria-label">
                     ${chosen.needs.map(row => `
                       <div><dt>${escape(row.label)}</dt><dd>${escape(needText(row))}</dd></div>`).join('')}
                   </dl>` : ''}
                 ${(chosen.habits || []).length ? `
-                  <ul class="map-species-habits" aria-label="And also">
+                  <ul class="map-species-habits" aria-label="And also" data-i18n-attrs="aria-label">
                     ${chosen.habits.map(text => `<li>${escape(text)}</li>`).join('')}
                   </ul>` : ''}
                 ${(chosen.uses || []).length ? `
@@ -452,12 +452,12 @@
           };
           target.innerHTML = `
             <div class="map-property-head">
-              <strong>Property</strong>
+              <strong data-i18n="Property">Property</strong>
               <span>${escape(active.label)} · ${escape(range)} ${escape(display.unit)}</span>
             </div>
             <div class="map-property-controls">
               ${parameters.length ? `
-                <div class="map-parameter-options" aria-label="Map calculation controls">
+                <div class="map-parameter-options" aria-label="Map calculation controls" data-i18n-attrs="aria-label">
                   ${parameters.map(parameter => `
                     <label>
                       <span>${escape(parameter.label)}</span>
@@ -527,7 +527,7 @@
             (scale.gradient || []).join(', ')})`;
           target.innerHTML = `
             <div class="map-property-head">
-              <strong>Scale</strong>
+              <strong data-i18n="Scale">Scale</strong>
               <span>${escape(scale.label)}${scale.log ? ' · logarithmic' : ''}</span>
             </div>
             <div class="map-property-scale" aria-label="${escape(scale.label)} colour scale">
@@ -551,7 +551,7 @@
           target.innerHTML = `
             <div class="map-filter-head">
               <div>
-                <strong>Visible classes</strong>
+                <strong data-i18n="Visible classes">Visible classes</strong>
                 <span data-map-class-count>${filter.selected.size} of ${categories.length} selected</span>
               </div>
               <div class="map-filter-actions">
@@ -583,8 +583,8 @@
             </div>
             ${view.dynamic.reading_note ? `<p class="map-reading-note">${escape(view.dynamic.reading_note)}</p>` : ''}
             ${overlays.length ? `
-              <div class="map-filter-overlays" role="group" aria-label="Context overlays">
-                <strong>Context</strong>
+              <div class="map-filter-overlays" role="group" aria-label="Context overlays" data-i18n-attrs="aria-label">
+                <strong data-i18n="Context">Context</strong>
                 ${overlays.map(overlay => `
                   <label>
                     <input type="checkbox" data-map-overlay="${escape(overlay.key)}"

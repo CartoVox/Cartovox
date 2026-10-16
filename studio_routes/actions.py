@@ -14,6 +14,7 @@ from typing import Any
 import zipfile
 
 from studio_routes.parsers import JsonResponse, error_text
+from world.ui_text import Text, error_body
 
 
 Body = Mapping[str, Any]
@@ -295,7 +296,7 @@ def post_world_canvas_export(body: Body, _params: Mapping[str, str],
     import json
     kind = body.get("format")
     if kind not in {"geojson", "stl", "obj"}:
-        return JsonResponse({"error": "Choose GeoJSON, STL or OBJ"}, 400)
+        return JsonResponse(error_body(Text("Choose GeoJSON, STL or OBJ")), 400)
     try:
         header, encoded = str(body.get("data_url") or "").split(",", 1)
         if header != "data:image/png;base64":
@@ -337,7 +338,7 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
     kind = str(body.get("format") or "dd2vtt")
     if kind not in {"dd2vtt", "foundry", "atlas", "plan"}:
         return JsonResponse(
-            {"error": "Choose Universal VTT, Foundry or Atlas VTT"}, 400)
+            error_body(Text("Choose Universal VTT, Foundry or Atlas VTT")), 400)
     geojson = body.get("geojson")
     grid = body.get("grid") or DEFAULT_GRID
     pixels = body.get("pixels_per_grid") or DEFAULT_PIXELS_PER_GRID
@@ -445,11 +446,11 @@ def post_tracing_drafts(body: Body, _params: Mapping[str, str], _context: Contex
     except DraftConflict as exc:
         return JsonResponse({"error": str(exc)}, 409)
     except FileNotFoundError:
-        return JsonResponse({"error": "That tracing draft is no longer available"}, 404)
+        return JsonResponse(error_body(Text("That tracing draft is no longer available")), 404)
     except (ValueError, KeyError, TypeError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     except OSError:
-        return JsonResponse({"error": "Could not save or read the tracing draft. Check free space and folder access; your open trace is still available to save as a file."}, 500)
+        return JsonResponse(error_body(Text("Could not save or read the tracing draft. Check free space and folder access; your open trace is still available to save as a file.")), 500)
 
 
 def post_drawing_drafts(body: Body, _params: Mapping[str, str], _context: Context) -> JsonResponse:
@@ -459,11 +460,11 @@ def post_drawing_drafts(body: Body, _params: Mapping[str, str], _context: Contex
     except DraftConflict as exc:
         return JsonResponse({"error": str(exc)}, 409)
     except FileNotFoundError:
-        return JsonResponse({"error": "That drawing is no longer available"}, 404)
+        return JsonResponse(error_body(Text("That drawing is no longer available")), 404)
     except (ValueError, KeyError, TypeError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     except OSError:
-        return JsonResponse({"error": "Drawing not saved on disk. Check free space and folder access. Keep the canvas open and save a drawing file or draft backup."}, 500)
+        return JsonResponse(error_body(Text("Drawing not saved on disk. Check free space and folder access. Keep the canvas open and save a drawing file or draft backup.")), 500)
 
 
 def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
@@ -474,7 +475,7 @@ def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
     try:
         raw = base64.b64decode(encoded or "", validate=False)
     except (ValueError, binascii.Error):
-        return JsonResponse({"error": "That upload could not be decoded"}, 400)
+        return JsonResponse(error_body(Text("That upload could not be decoded")), 400)
     try:
         from world.import_workshop import inspect as inspect_source, json_safe
         from world.import_limits import import_limit
@@ -585,12 +586,12 @@ def post_import_workshop_labels(body: Body, _params: Mapping[str, str],
     try:
         raw = base64.b64decode(encoded or "", validate=False)
     except (ValueError, binascii.Error):
-        return JsonResponse({"error": "That upload could not be decoded"}, 400)
+        return JsonResponse(error_body(Text("That upload could not be decoded")), 400)
     from world import map_text
     if body.get("probe"):
         return JsonResponse(map_text.status())
     if not raw:
-        return JsonResponse({"error": "Choose a map picture first"}, 400)
+        return JsonResponse(error_body(Text("Choose a map picture first")), 400)
     try:
         from world.import_limits import import_limit
         worlds_root = str(_context(context, "worlds_root")())
@@ -607,7 +608,7 @@ def post_import_workshop_labels(body: Body, _params: Mapping[str, str],
     except (TypeError, ValueError, OSError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     except subprocess.TimeoutExpired:
-        return JsonResponse({"error": "The text reader took too long on this picture."}, 504)
+        return JsonResponse(error_body(Text("The text reader took too long on this picture.")), 504)
     return JsonResponse(result)
 
 
@@ -625,10 +626,10 @@ def post_outline_detect(body: Body, _params: Mapping[str, str],
 
     data_url = body.get("data_url")
     if not isinstance(data_url, str) or not data_url.startswith("data:image/"):
-        return JsonResponse({"error": "Choose a reference image first."}, 400)
+        return JsonResponse(error_body(Text("Choose a reference image first.")), 400)
     header, _, encoded = data_url.partition(",")
     if ";base64" not in header or len(encoded) > (MAX_BYTES + 2) // 3 * 4:
-        return JsonResponse({"error": "Choose a reference image smaller than 32 MB."}, 400)
+        return JsonResponse(error_body(Text("Choose a reference image smaller than 32 MB.")), 400)
     try:
         options = body.get("options", {})
         if not isinstance(options, dict):

@@ -14,6 +14,7 @@ from studio_routes.map_measurements import patch_map_measurements
 from world.manifest import UnreadableProjectFile
 from studio_routes.request import resolve_world_directory
 from world.manifest import load_manifest, read_json, record_revision
+from world.ui_text import Text, error_body
 
 
 Body = Mapping[str, Any]
@@ -441,7 +442,7 @@ def patch_nation_colour(_world_id: str, world_dir: str, body: Body,
     try:
         value = int(body.get("value"))
     except (TypeError, ValueError):
-        return JsonResponse({"error": "Choose a nation by its number"}, 400)
+        return JsonResponse(error_body(Text("Choose a nation by its number")), 400)
     try:
         own = ((get_lore_overrides(world_dir).get("realms") or {})
                .get(colour_key(world_dir, value)) or {})
@@ -565,7 +566,7 @@ def patch_world(world_id: str, _world_dir: str, body: Body,
                       **({"incomplete": result["incomplete"]}
                          if result.get("incomplete") else {})}
         return _saved(result)
-    return JsonResponse({"error": "World not found"}, 404)
+    return JsonResponse(error_body(Text("World not found")), 404)
 
 
 WORLD_MUTATION_ROUTES = (

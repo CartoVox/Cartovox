@@ -679,11 +679,11 @@
           <span class="manuscript-chapter-index">${index + 1}</span>
           <span class="manuscript-chapter-title">${escapeHtml(row.title)}</span>
           <span class="manuscript-chapter-meta">${escapeHtml(STATUS_LABELS[row.status] || row.status)} · ${formatWords(words)}${inOther ? ' · beside' : ''}</span>
-          ${(hub.chapterPlaceholders?.(row) || []).length ? `<span class="ms-placeholder-badge" title="Unfinished details in this chapter">${hub.chapterPlaceholders(row).length} to revisit</span>` : ''}
+          ${(hub.chapterPlaceholders?.(row) || []).length ? `<span class="ms-placeholder-badge" title="Unfinished details in this chapter" data-i18n-attrs="title">${hub.chapterPlaceholders(row).length} to revisit</span>` : ''}
           ${labels.length ? `<span class="manuscript-labels">${labels.map(label => `<span class="manuscript-label">${escapeHtml(label)}</span>`).join('')}</span>` : ''}
           ${target ? `<span class="manuscript-progress" aria-label="${progress}% of target"><span style="width:${progress}%"></span></span>` : ''}
         </button>${hub.chapterScenesHtml ? hub.chapterScenesHtml(row, Boolean(active)) : ''}${
-          !active && !inOther && view.chapter ? `<button type="button" class="btn btn-ghost btn-sm manuscript-chapter-beside" data-chapter-beside="${escapeHtml(row.file)}" aria-label="Open beside" title="Open beside the chapter you are writing"><svg class="icon" aria-hidden="true"><use href="#i-split"/></svg><span class="manuscript-chapter-beside-label">Open beside</span></button>` : ''}</li>`;
+          !active && !inOther && view.chapter ? `<button type="button" class="btn btn-ghost btn-sm manuscript-chapter-beside" data-chapter-beside="${escapeHtml(row.file)}" aria-label="Open beside" title="Open beside the chapter you are writing" data-i18n-attrs="aria-label title"><svg class="icon" aria-hidden="true"><use href="#i-split"/></svg><span class="manuscript-chapter-beside-label" data-i18n="Open beside">Open beside</span></button>` : ''}</li>`;
       }).join(''));
     }
 
@@ -697,7 +697,7 @@
         const detail = row.kind === 'book'
           ? `${row.chapters || 0} chapter${row.chapters === 1 ? '' : 's'} · ${formatWords(row.words)}`
           : `${row.book_title || row.book || 'Unknown book'} · ${formatWords(row.words)}`;
-        return `<li class="manuscript-trash-item"><strong>${escapeHtml(row.title)}</strong><span>${escapeHtml(detail)}</span><div class="manuscript-trash-item-actions"><button type="button" class="btn btn-ghost btn-sm" data-restore-trash="${escapeHtml(row.id)}"${row.can_restore ? '' : ' disabled'} data-i18n="Restore">Restore</button><button type="button" class="btn btn-ghost btn-sm danger" data-purge-trash="${escapeHtml(row.id)}" title="Delete this for good" data-i18n="Delete">Delete</button></div></li>`;
+        return `<li class="manuscript-trash-item"><strong>${escapeHtml(row.title)}</strong><span>${escapeHtml(detail)}</span><div class="manuscript-trash-item-actions"><button type="button" class="btn btn-ghost btn-sm" data-restore-trash="${escapeHtml(row.id)}"${row.can_restore ? '' : ' disabled'} data-i18n="Restore">Restore</button><button type="button" class="btn btn-ghost btn-sm danger" data-purge-trash="${escapeHtml(row.id)}" title="Delete this for good" data-i18n="Delete" data-i18n-attrs="title">Delete</button></div></li>`;
       }).join('') : '<li class="manuscript-trash-empty">Trash is empty.</li>');
       const empty = el(ids.trashEmpty);
       if (empty) empty.disabled = !rows.length;

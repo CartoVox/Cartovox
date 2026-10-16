@@ -74,6 +74,7 @@ from studio_routes.map_views import post_map_views
 from studio_routes.place_finder import post_place_shortlists
 from studio_routes.sync_safety import post_sync_safety
 from studio_routes.cave_scenes import post_cave_scene
+from world.ui_text import Text, error_body
 
 
 def post_lore_import(_world_id: str, world_dir: str, body: Body,
@@ -712,7 +713,7 @@ def post_migrate(world_id: str, _world_dir: str, _body: Body,
     migrated = migrate_legacy_world(world_id)
     if migrated:
         return JsonResponse({"world": migrated})
-    return JsonResponse({"error": "World not found"}, 404)
+    return JsonResponse(error_body(Text("World not found")), 404)
 
 
 def post_checkpoint(world_id: str, world_dir: str, body: Body,
@@ -723,7 +724,7 @@ def post_checkpoint(world_id: str, world_dir: str, body: Body,
     world = get_world(world_id)
     if not world or world.get("legacy"):
         return JsonResponse(
-            {"error": "Open or safely adopt this world before checkpointing"},
+            error_body(Text("Open or safely adopt this world before checkpointing")),
             404)
     label = str(body.get("label") or "Author checkpoint").strip()[:120]
     revision = record_revision(
@@ -982,7 +983,7 @@ def post_geology(world_id: str, world_dir: str, body: Body,
     with REGISTRY.lock:
         job = REGISTRY.jobs.get(world_id) or {}
         if job.get("status") in {"running", "queued", "starting"}:
-            return JsonResponse({"error": "Wait for this world's build to finish before editing rocks."}, 409)
+            return JsonResponse(error_body(Text("Wait for this world's build to finish before editing rocks.")), 409)
         try:
             return JsonResponse(change(world_dir, body))
         except RevisionConflict as exc:
@@ -990,7 +991,7 @@ def post_geology(world_id: str, world_dir: str, body: Body,
         except (ValueError, TypeError, KeyError) as exc:
             return JsonResponse({"error": str(exc)}, 400)
         except (OSError, EOFError, zipfile.BadZipFile) as exc:
-            return JsonResponse({"error": "Saved geology could not be read or written.", "detail": str(exc)}, 422)
+            return JsonResponse({**error_body(Text("Saved geology could not be read or written.")), "detail": str(exc)}, 422)
 
 
 WORLD_ACTION_ROUTES = (

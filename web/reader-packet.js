@@ -106,7 +106,7 @@
           <p class="side-note">Dossier pages without story material, your notes or armies.</p>
           <label class="travel-field"><span data-i18n="Title">Title</span><input id="reader-title" maxlength="120" value="${escapeHtml(title)}" placeholder="A reader’s companion"></label>
           <div class="reader-parts">${PARTS.map(([id, label]) => `<label><input type="checkbox" data-reader-part="${id}"${parts.has(id) ? ' checked' : ''}> ${escapeHtml(label)}</label>`).join('')}</div>
-          <label class="travel-field"><span>Find</span><input id="reader-filter" value="${escapeHtml(filter)}" placeholder="a name"></label>
+          <label class="travel-field"><span data-i18n="Find">Find</span><input id="reader-filter" value="${escapeHtml(filter)}" placeholder="a name"></label>
           <div class="reader-groups">${groups || '<p class="side-note">Nothing matches.</p>'}</div>
           <div class="btn-row"><button type="button" id="reader-download" class="btn btn-primary btn-sm"${chosen.size || parts.size ? '' : ' disabled'}>Download the companion (${chosen.size} page${chosen.size === 1 ? '' : 's'})</button></div>
           <p class="side-note" data-keep-note>The ZIP includes a free offline reader. Extract CartoVox-Reader.html, open it in a browser, then choose the packet ZIP. Full world backups can contain private material.</p>

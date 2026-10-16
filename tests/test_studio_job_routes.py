@@ -12,6 +12,7 @@ from studio_routes.jobs import (
 from studio_routes.registry import route_inventory
 from world.jobs import JobLaunch
 from world.manifest import ensure_manifest, update_manifest
+from world.ui_text import Text, error_body
 
 
 WORLD_ID = "world_jobs"
@@ -81,7 +82,7 @@ def test_job_registry_is_unique_governed_and_matches_examples():
 def test_dispatch_validates_the_world_before_any_adapter_runs(tmp_path):
     response, launcher = _dispatch(
         tmp_path, f"/api/worlds/{WORLD_ID}/resimulate")
-    assert response.status == 404 and response.body == {"error": "World not found"}
+    assert response.status == 404 and response.body == error_body(Text("World not found"))
     traversal, _ = _dispatch(tmp_path, "/api/worlds/../resimulate")
     assert traversal.status == 400
     assert launcher.launches == []
@@ -289,7 +290,7 @@ def test_restore_checks_revision_and_seed_and_upgrade_mints_identity(tmp_path):
                     project_status="completed")
     missing, launcher = _dispatch(
         tmp_path, f"/api/worlds/{WORLD_ID}/revisions/r0009/restore")
-    assert missing.status == 404 and missing.body == {"error": "Revision not found"}
+    assert missing.status == 404 and missing.body == error_body(Text("Revision not found"))
     manifest = json.loads((world / "world.json").read_text(encoding="utf-8"))
     manifest["revisions"] = [{"id": "r0001"}]
     (world / "world.json").write_text(json.dumps(manifest), encoding="utf-8")

@@ -147,7 +147,7 @@
       return ctx.returnToSource(source);
     }
     function init() {
-      node('scene-start-travel-mode').innerHTML = '<option value="">Not chosen</option>' + Text.SCENE_TRAVEL_OPTIONS;
+      node('scene-start-travel-mode').innerHTML = '<option value="" data-i18n="Not chosen">Not chosen</option>' + Text.SCENE_TRAVEL_OPTIONS;
       node('scene-start-book').addEventListener('change', () => {changedBook(); readReview(true);});
       node('scene-start-chapter').addEventListener('change', () => {changedChapter(); readReview(true);});
       node('scene-start-scene').addEventListener('change', () => {changedScene(); readReview(true);});

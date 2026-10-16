@@ -102,7 +102,7 @@ def test_every_example_the_region_prompt_offers_is_read_in_full():
     import re
     from pathlib import Path
     editor = (Path(__file__).resolve().parents[1] / "web" / "editor.js").read_text()
-    start = editor.index("title: 'What is here?'")
+    start = editor.index("'What is here?'")
     prompt = editor[start:editor.index("confirmLabel", start)]
     examples = re.findall(r'"([^"]+)"', prompt)
     assert "a walled stone city" in examples and len(examples) >= 4

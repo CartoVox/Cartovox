@@ -80,10 +80,19 @@ def and_list(names: Iterable[Union[str, Text]]) -> Union[str, Text]:
     return joined
 
 
-def error_body(error: BaseException, english: str) -> Dict[str, Any]:
+def error_body(error: Union[BaseException, Text, Joined], english: Optional[str] = None) -> Dict[str, Any]:
     """A route's error answer: ``english``, with the message ``error`` was
-    raised with beside it when it was raised with a ``Text``."""
-    said = error.args[0] if error.args and isinstance(error.args[0], (Text, Joined)) else None
+    raised with beside it when it was raised with a ``Text``.
+
+    A route's own error is a ``Text`` passed directly, and says itself:
+    ``error_body(Text("World not found"))``.
+    """
+    if isinstance(error, (Text, Joined)):
+        said: Optional[Union[Text, Joined]] = error
+        english = str(error) if english is None else english
+    else:
+        said = error.args[0] if error.args and isinstance(error.args[0], (Text, Joined)) else None
+        english = str(error) if english is None else english
     return {"error": english, **({"i18n": {"error": said.message()}} if said is not None else {})}
 
 

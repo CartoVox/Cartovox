@@ -120,7 +120,7 @@ def test_the_lexicon_filters_roots_and_says_what_was_changed():
 
 def test_the_lexicon_is_a_compendium_view_with_its_modules_loaded():
     index = (WEB / "index.html").read_text(encoding="utf-8")
-    assert 'data-view="lexicon">Lexicon</a>' in index
+    assert 'data-view="lexicon" data-i18n="Lexicon">Lexicon</a>' in index
     assert index.index('src="family-rules.js"') < index.index('src="tongues.js"')
     assert 'src="lexicon.js"' in index
     browser = (WEB / "codex-browser.js").read_text(encoding="utf-8")

@@ -308,12 +308,12 @@
       if (el.weatherSummary) {
         el.weatherSummary.innerHTML = `
         <div class="travel-metrics">
-          <article><span>Verdict</span><strong class="travel-weather-verdict ${verdictClass(summary.verdict)}">${escapeHtml(summary.verdict)}</strong><small>risk ${Math.round(Number(summary.risk || 0) * 100)} of 100</small></article>
+          <article><span data-i18n="Verdict">Verdict</span><strong class="travel-weather-verdict ${verdictClass(summary.verdict)}">${escapeHtml(summary.verdict)}</strong><small>risk ${Math.round(Number(summary.risk || 0) * 100)} of 100</small></article>
           <article><span>${isShip ? 'Passage' : 'Journey'}</span><strong>${Number(summary.adjusted_days || 0).toLocaleString()} days</strong><small>${isShip ? `${summary.wind_effect_pct > 0 ? '+' : ''}${summary.wind_effect_pct}% from the wind along the course` : ''}</small></article>
-          <article><span>Storms</span><strong>${summary.worst_category ? escapeHtml(summary.worst_category) : '—'}</strong><small>${escapeHtml(stormsLine)}</small></article>
-          <article><span>Sea and sky</span><strong>${summary.ice_days} ice days</strong><small>${Math.round(Number(summary.wet_share || 0) * 100)}% wet days · storm-prone sea ${Math.round(Number(summary.storm_index_mean || 0) * 100)}%${isShip ? ` · headwinds ${Math.round(Number(summary.headwind_share || 0) * 100)}%` : ''}</small></article>
+          <article><span data-i18n="Storms">Storms</span><strong>${summary.worst_category ? escapeHtml(summary.worst_category) : '—'}</strong><small>${escapeHtml(stormsLine)}</small></article>
+          <article><span data-i18n="Sea and sky">Sea and sky</span><strong>${summary.ice_days} ice days</strong><small>${Math.round(Number(summary.wet_share || 0) * 100)}% wet days · storm-prone sea ${Math.round(Number(summary.storm_index_mean || 0) * 100)}%${isShip ? ` · headwinds ${Math.round(Number(summary.headwind_share || 0) * 100)}%` : ''}</small></article>
           ${summary.hottest_ground_c != null ? `<article data-travel-ground><span data-i18n="Ground underfoot">Ground underfoot</span><strong>${summary.scorching_ground_days} scorching day${summary.scorching_ground_days === 1 ? '' : 's'}</strong><small>hottest ${summary.ground_light === 'fixed' ? 'under the fixed star' : 'at midday'} about ${escapeHtml(summary.hottest_ground_c)} °C on ${escapeHtml(String(summary.hottest_ground || '').toLowerCase())} · ${escapeHtml(summary.underfoot)}</small></article>` : ''}
-          ${summary.ground_status?.status === 'unavailable' ? `<article data-travel-ground-unavailable><span data-i18n="Ground underfoot">Ground underfoot</span><strong>Estimate unavailable</strong><small>${escapeHtml(summary.ground_status.note)}</small></article>` : ''}
+          ${summary.ground_status?.status === 'unavailable' ? `<article data-travel-ground-unavailable><span data-i18n="Ground underfoot">Ground underfoot</span><strong data-i18n="Estimate unavailable">Estimate unavailable</strong><small>${escapeHtml(summary.ground_status.note)}</small></article>` : ''}
         </div>`;
       }
       if (el.weatherSweep) el.weatherSweep.innerHTML = sweepChart(data);
@@ -331,11 +331,11 @@
           if (row.storms?.length) {
             row.storms.forEach(storm => flags.push(`<span class="travel-weather-flag">${escapeHtml(storm.name || 'front')} · ${escapeHtml(storm.category)} · ${escapeHtml(storm.distance_km)} km</span>`));
           }
-          if (row.ice) flags.push('<span class="travel-weather-flag">sea ice</span>');
-          if (row.rain >= 0.45) flags.push('<span class="travel-weather-flag">rain</span>');
+          if (row.ice) flags.push('<span class="travel-weather-flag" data-i18n="sea ice">sea ice</span>');
+          if (row.rain >= 0.45) flags.push('<span class="travel-weather-flag" data-i18n="rain">rain</span>');
           if (row.ground_midday_c >= 45) flags.push(`<span class="travel-weather-flag">ground ${escapeHtml(row.ground_midday_c)} °C at midday</span>`);
           if (row.ground_c >= 45) flags.push(`<span class="travel-weather-flag">ground ${escapeHtml(row.ground_c)} °C day and night</span>`);
-          if (isShip && row.alignment < -0.2) flags.push('<span class="travel-weather-flag">headwind</span>');
+          if (isShip && row.alignment < -0.2) flags.push('<span class="travel-weather-flag" data-i18n="headwind">headwind</span>');
           const classes = [row.storms?.length ? 'is-storm' : '', row.ice ? 'is-ice' : ''].filter(Boolean).join(' ');
           return `<li class="${classes}"><strong>${row.day}</strong><span>${escapeHtml(row.date)} · ${row.at_sea ? 'at sea' : 'ashore'} · wind ${escapeHtml(row.wind_ms)} m/s toward ${escapeHtml(row.wind_toward)} · ${escapeHtml(row.temperature_c)} °C${flags.length ? ' ' : ''}${flags.join(' ')}</span></li>`;
         }).join('');
@@ -359,9 +359,9 @@
       }).join('');
       const best = (data.best_departures || []).map(row =>
         `<button type="button" class="travel-chip" data-travel-departure="${row.departure_day}">${escapeHtml(row.departure_date)} · ${escapeHtml(row.verdict)}</button>`).join('');
-      return `<span class="eyebrow">Across the year</span>
-        <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="Risk of each departure day across the year">${bars}</svg>
-        <div class="travel-weather-best"><span>Kindest departures:</span> <span class="travel-chips">${best}</span></div>`;
+      return `<span class="eyebrow" data-i18n="Across the year">Across the year</span>
+        <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="Risk of each departure day across the year" data-i18n-attrs="aria-label">${bars}</svg>
+        <div class="travel-weather-best"><span data-i18n="Kindest departures:">Kindest departures:</span> <span class="travel-chips">${best}</span></div>`;
     }
 
     function renderWeatherMarks(encounters) {
@@ -779,13 +779,13 @@
       clearTravelResult();
       state.travelDisplayedAlternative = null;
       const el = travelElements();
-      if (el.start) el.start.innerHTML = '<option value="">Open a world first</option>';
-      if (el.end) el.end.innerHTML = '<option value="">Open a world first</option>';
-      if (el.mode) el.mode.innerHTML = '<option value="">Open a world first</option>';
-      if (el.season) el.season.innerHTML = '<option value="">Open a world first</option>';
-      if (el.profile) el.profile.innerHTML = '<option value="">Open a world first</option>';
+      if (el.start) el.start.innerHTML = '<option value="" data-i18n="Open a world first">Open a world first</option>';
+      if (el.end) el.end.innerHTML = '<option value="" data-i18n="Open a world first">Open a world first</option>';
+      if (el.mode) el.mode.innerHTML = '<option value="" data-i18n="Open a world first">Open a world first</option>';
+      if (el.season) el.season.innerHTML = '<option value="" data-i18n="Open a world first">Open a world first</option>';
+      if (el.profile) el.profile.innerHTML = '<option value="" data-i18n="Open a world first">Open a world first</option>';
       if (el.year) el.year.value = '';
-      if (el.historyBranch) el.historyBranch.innerHTML = '<option value="canon">Canon</option>';
+      if (el.historyBranch) el.historyBranch.innerHTML = '<option value="canon" data-i18n="Canon">Canon</option>';
       [el.start, el.end, el.mode, el.season, el.profile, el.partySize, el.year, el.historyBranch, el.swap, el.mapView,
         el.pickStart, el.pickEnd]
         .forEach(control => { if (control) control.disabled = true; });
@@ -981,7 +981,7 @@
 
     function travelElevationChart(profile) {
       const samples = profile?.samples || [];
-      if (samples.length < 2) return '<p class="side-note">Elevation samples are unavailable.</p>';
+      if (samples.length < 2) return '<p class="side-note" data-i18n="Elevation samples are unavailable.">Elevation samples are unavailable.</p>';
       const maxDistance = Math.max(1, Number(samples.at(-1).distance_km));
       const values = samples.map(row => Number(row.elevation_m));
       const low = Math.min(...values);
@@ -1085,10 +1085,10 @@
 
       const hazardHtml = result.hazards?.length
         ? result.hazards.map(row => `<li><strong>${escapeHtml(row.label)}</strong><span>${Math.round(row.share * 100)}% of route</span></li>`).join('')
-        : '<li><strong>No dominant mapped hazard</strong></li>';
+        : '<li><strong data-i18n="No dominant mapped hazard">No dominant mapped hazard</strong></li>';
       const resourceHtml = result.resources_encountered?.length
         ? result.resources_encountered.map(value => `<span class="travel-chip">${escapeHtml(value)}</span>`).join('')
-        : '<span class="travel-chip muted">None crossed</span>';
+        : '<span class="travel-chip muted" data-i18n="None crossed">None crossed</span>';
       const elevation = result.elevation_profile || {};
       const current = result.current_advantage;
       const wind = result.wind_advantage;
@@ -1101,18 +1101,18 @@
       const stops = result.market_stops || [];
       const marketHtml = markets.length ? markets.map(row => `
         <li><strong>${escapeHtml(row.goods)}</strong><span>${escapeHtml(row.source)} · ${Math.round(row.route_share * 100)}%</span></li>`).join('')
-        : dated ? '<li><strong>Markets are unknown in this year</strong><span>Current market and trade records are undated.</span></li>'
-          : '<li><strong>No dominant trade good inferred</strong></li>';
+        : dated ? '<li><strong data-i18n="Markets are unknown in this year">Markets are unknown in this year</strong><span data-i18n="Current market and trade records are undated.">Current market and trade records are undated.</span></li>'
+          : '<li><strong data-i18n="No dominant trade good inferred">No dominant trade good inferred</strong></li>';
       const journal = Array.isArray(result.journal) ? result.journal : [];
       const journalHtml = journal.length ? `
-        <div id="travel-journal" class="travel-journal" tabindex="-1" aria-label="Travel journal">
-          <span class="eyebrow">Travel journal</span>
+        <div id="travel-journal" class="travel-journal" tabindex="-1" aria-label="Travel journal" data-i18n-attrs="aria-label">
+          <span class="eyebrow" data-i18n="Travel journal">Travel journal</span>
           <ol class="travel-journal-days">${journal.map(row => `<li class="travel-journal-day" ${Number.isFinite(row.lat) ? `data-travel-journal-lat="${Number(row.lat)}" data-travel-journal-lon="${Number(row.lon)}"` : ''}>
             <strong>${escapeHtml(row.title)}</strong><span>${escapeHtml(row.text)}</span></li>`).join('')}</ol>
         </div>` : '';
       const stopHtml = stops.length ? stops.map(row =>
         `<span class="travel-chip">${escapeHtml(row.name)}${row.port ? ' · port' : ''}</span>`).join('')
-        : dated ? '<span class="travel-chip muted">Dated market stops are not established</span>'
+        : dated ? '<span class="travel-chip muted" data-i18n="Dated market stops are not established">Dated market stops are not established</span>'
           : `<span class="travel-chip muted">No named market lies within ${escapeHtml(displayUnit('distance-km', 180, 0))} of the solved path</span>`;
       const borders = result.border_legs || tolls.border_legs || [];
       const borderHtml = borders.length ? borders.map(row =>
@@ -1126,48 +1126,48 @@
       const routeKinds = (result.route_kinds || []).slice(0, 2)
         .map(row => `${row.label} ${Math.round(Number(row.share || 0) * 100)}%`).join(' · ');
       const routeMetrics = isShip ? `
-          <article><span>Open water</span><strong>${escapeHtml(displayUnit('distance-km', nautical.open_water_distance_km || 0, 0))}</strong><small>${Math.round(Number(nautical.open_water_share || 0) * 100)}% beyond coastal cells</small></article>
-          <article><span>Longest sea leg</span><strong>${escapeHtml(displayUnit('distance-km', nautical.longest_open_water_leg_km || 0, 0))}</strong><small>${Number(nautical.longest_open_water_leg_days || 0).toLocaleString()} days outside the coastal zone</small></article>
-          <article><span>Port interval</span><strong>${escapeHtml(displayUnit('distance-km', nautical.longest_port_interval_km || 0, 0))}</strong></article>
-          <article><span>Current effect</span><strong>${current ? `${current.estimated_speed_effect_pct > 0 ? '+' : ''}${current.estimated_speed_effect_pct}%` : '—'}</strong><small>${escapeHtml(current?.interpretation || 'No current field saved')}</small></article>
-          <article><span>Wind direction</span><strong>${wind ? (wind.mean_alignment > .12 ? 'Following' : wind.mean_alignment < -.12 ? 'Opposing' : 'Mixed') : '—'}</strong><small>${escapeHtml(wind?.interpretation || 'No wind field saved')} · not included in sailing time</small></article>` : `
-          <article><span>Total ascent</span><strong>${escapeHtml(displayUnit('length-m', elevation.ascent_m || 0, 0))}</strong><small>${escapeHtml(displayUnit('length-m', elevation.highest_m || 0, 0))} highest route point</small></article>
+          <article><span data-i18n="Open water">Open water</span><strong>${escapeHtml(displayUnit('distance-km', nautical.open_water_distance_km || 0, 0))}</strong><small>${Math.round(Number(nautical.open_water_share || 0) * 100)}% beyond coastal cells</small></article>
+          <article><span data-i18n="Longest sea leg">Longest sea leg</span><strong>${escapeHtml(displayUnit('distance-km', nautical.longest_open_water_leg_km || 0, 0))}</strong><small>${Number(nautical.longest_open_water_leg_days || 0).toLocaleString()} days outside the coastal zone</small></article>
+          <article><span data-i18n="Port interval">Port interval</span><strong>${escapeHtml(displayUnit('distance-km', nautical.longest_port_interval_km || 0, 0))}</strong></article>
+          <article><span data-i18n="Current effect">Current effect</span><strong>${current ? `${current.estimated_speed_effect_pct > 0 ? '+' : ''}${current.estimated_speed_effect_pct}%` : '—'}</strong><small>${escapeHtml(current?.interpretation || 'No current field saved')}</small></article>
+          <article><span data-i18n="Wind direction">Wind direction</span><strong>${wind ? (wind.mean_alignment > .12 ? 'Following' : wind.mean_alignment < -.12 ? 'Opposing' : 'Mixed') : '—'}</strong><small>${escapeHtml(wind?.interpretation || 'No wind field saved')} · not included in sailing time</small></article>` : `
+          <article><span data-i18n="Total ascent">Total ascent</span><strong>${escapeHtml(displayUnit('length-m', elevation.ascent_m || 0, 0))}</strong><small>${escapeHtml(displayUnit('length-m', elevation.highest_m || 0, 0))} highest route point</small></article>
           <article><span>${dated ? 'Known realm borders' : 'Realm borders'}</span><strong>${result.border_crossings}</strong></article>
-          <article><span>River crossings</span><strong>${result.river_crossings}</strong></article>
-          ${result.mode === 'rail' ? `<article><span>On the railway</span><strong>${Math.round(Number(result.rail_share || 0) * 100)}%</strong></article>` : ''}
+          <article><span data-i18n="River crossings">River crossings</span><strong>${result.river_crossings}</strong></article>
+          ${result.mode === 'rail' ? `<article><span data-i18n="On the railway">On the railway</span><strong>${Math.round(Number(result.rail_share || 0) * 100)}%</strong></article>` : ''}
           <article><span>${dated ? 'Recorded road' : 'Established road'}</span><strong>${Math.round(result.road_share * 100)}%</strong>${routeKinds ? `<small>${escapeHtml(routeKinds)}</small>` : ''}</article>
-          <article><span>Objective</span><strong>${escapeHtml(result.profile_label || 'Balanced')}</strong></article>`;
+          <article><span data-i18n="Objective">Objective</span><strong>${escapeHtml(result.profile_label || 'Balanced')}</strong></article>`;
       const profilePanel = isShip ? `
         <div class="travel-elevation-panel">
-          <div><span class="eyebrow">Nautical exposure</span><strong>${Number(nautical.port_calls?.length || 0)} plausible port calls · ${Number(nautical.longest_port_interval_days || 0)} days longest interval</strong></div>
+          <div><span class="eyebrow" data-i18n="Nautical exposure">Nautical exposure</span><strong>${Number(nautical.port_calls?.length || 0)} plausible port calls · ${Number(nautical.longest_port_interval_days || 0)} days longest interval</strong></div>
         </div>` : `
         <div class="travel-elevation-panel">
-          <div><span class="eyebrow">Elevation profile</span><strong>${escapeHtml(displayUnit('length-m', elevation.ascent_m || 0, 0))} up · ${escapeHtml(displayUnit('length-m', elevation.descent_m || 0, 0))} down</strong></div>
+          <div><span class="eyebrow" data-i18n="Elevation profile">Elevation profile</span><strong>${escapeHtml(displayUnit('length-m', elevation.ascent_m || 0, 0))} up · ${escapeHtml(displayUnit('length-m', elevation.descent_m || 0, 0))} down</strong></div>
           ${travelElevationChart(elevation)}
         </div>`;
       const logisticsPanel = isShip ? `
         <div class="travel-analysis travel-logistics">
           <article><span class="eyebrow" data-tip="Assumes a modest sailing vessel; an authoring estimate">Vessel capacity · ${Number(result.party_size || 4)} travellers</span><ul>
-            <li><strong>Estimated displacement</strong><span>${escapeHtml(displayUnit('mass-tonnes', nautical.estimated_displacement_tonnes || 0, 1))}</span></li>
-            <li><strong>Working cargo</strong><span>${escapeHtml(displayUnit('mass-tonnes', nautical.estimated_cargo_capacity_tonnes || 0, 1))}</span></li>
-            <li><strong>Potable-water capacity</strong><span>${escapeHtml(displayUnit('volume-l', nautical.potable_water_capacity_l || 0, 0))}</span></li>
-            <li><strong>Voyage food</strong><span>${escapeHtml(displayUnit('mass-kg', nautical.food_kg || 0, 0))}</span></li>
+            <li><strong data-i18n="Estimated displacement">Estimated displacement</strong><span>${escapeHtml(displayUnit('mass-tonnes', nautical.estimated_displacement_tonnes || 0, 1))}</span></li>
+            <li><strong data-i18n="Working cargo">Working cargo</strong><span>${escapeHtml(displayUnit('mass-tonnes', nautical.estimated_cargo_capacity_tonnes || 0, 1))}</span></li>
+            <li><strong data-i18n="Potable-water capacity">Potable-water capacity</strong><span>${escapeHtml(displayUnit('volume-l', nautical.potable_water_capacity_l || 0, 0))}</span></li>
+            <li><strong data-i18n="Voyage food">Voyage food</strong><span>${escapeHtml(displayUnit('mass-kg', nautical.food_kg || 0, 0))}</span></li>
           </ul></article>
-          <article><span class="eyebrow">Ports and sea room</span><div class="travel-chips">${nautical.port_calls?.length ? nautical.port_calls.map(row => `<span class="travel-chip">${escapeHtml(row.name)} · ${escapeHtml(displayUnit('distance-km', row.distance_along_route_km, 0))}</span>`).join('') : '<span class="travel-chip muted">No intermediate named port near the route</span>'}</div></article>
+          <article><span class="eyebrow" data-i18n="Ports and sea room">Ports and sea room</span><div class="travel-chips">${nautical.port_calls?.length ? nautical.port_calls.map(row => `<span class="travel-chip">${escapeHtml(row.name)} · ${escapeHtml(displayUnit('distance-km', row.distance_along_route_km, 0))}</span>`).join('') : '<span class="travel-chip muted" data-i18n="No intermediate named port near the route">No intermediate named port near the route</span>'}</div></article>
         </div>` : `
         <div class="travel-analysis travel-logistics">
           <article><span class="eyebrow">Provisioning · party of ${Number(supplies.party_size || result.party_size || 4)}</span><ul>
-            <li><strong data-tip="Whole-route estimate; water is a reserve between resupplies">Food plan</strong><span>${escapeHtml(displayUnit('mass-kg', supplies.food_kg || 0, 0))}</span></li>
-            <li><strong>Daily water</strong><span>${escapeHtml(displayUnit('volume-l', supplies.water_l_per_day || 0, 0))}</span></li>
-            <li><strong>Water reserve</strong><span>${escapeHtml(displayUnit('volume-l', supplies.recommended_water_reserve_l || 0, 0))} · ${Number(supplies.longest_dry_stretch_days || 0)} dry days</span></li>
-            ${supplies.resupply_warning ? `<li class="travel-warning"><strong>Dry-gap demand</strong><span>${escapeHtml(displayUnit('volume-l', supplies.water_required_for_dry_stretch_l || 0, 0))} before resupply</span></li>` : ''}
-            ${supplies.pack_animals ? `<li><strong>Pack animals</strong><span>${supplies.pack_animals} · ${escapeHtml(displayUnit('mass-kg', supplies.fodder_kg_per_day, 0))} fodder/day</span></li>` : ''}
+            <li><strong data-tip="Whole-route estimate; water is a reserve between resupplies" data-i18n="Food plan">Food plan</strong><span>${escapeHtml(displayUnit('mass-kg', supplies.food_kg || 0, 0))}</span></li>
+            <li><strong data-i18n="Daily water">Daily water</strong><span>${escapeHtml(displayUnit('volume-l', supplies.water_l_per_day || 0, 0))}</span></li>
+            <li><strong data-i18n="Water reserve">Water reserve</strong><span>${escapeHtml(displayUnit('volume-l', supplies.recommended_water_reserve_l || 0, 0))} · ${Number(supplies.longest_dry_stretch_days || 0)} dry days</span></li>
+            ${supplies.resupply_warning ? `<li class="travel-warning"><strong data-i18n="Dry-gap demand">Dry-gap demand</strong><span>${escapeHtml(displayUnit('volume-l', supplies.water_required_for_dry_stretch_l || 0, 0))} before resupply</span></li>` : ''}
+            ${supplies.pack_animals ? `<li><strong data-i18n="Pack animals">Pack animals</strong><span>${supplies.pack_animals} · ${escapeHtml(displayUnit('mass-kg', supplies.fodder_kg_per_day, 0))} fodder/day</span></li>` : ''}
           </ul>${supplies.resupply_warning ? `<p class="travel-warning-copy">${escapeHtml(supplies.resupply_warning)}</p>` : ''}</article>
-          <article><span class="eyebrow">Markets and resupply</span><ul>${marketHtml}</ul><div class="travel-chips">${stopHtml}</div></article>
+          <article><span class="eyebrow" data-i18n="Markets and resupply">Markets and resupply</span><ul>${marketHtml}</ul><div class="travel-chips">${stopHtml}</div></article>
         </div>`;
       if (el.summary) el.summary.innerHTML = `
         <div class="travel-metrics travel-summary-metrics">
-          <article><span>Estimated time</span><strong>${result.travel_days.toLocaleString()} days</strong></article>
+          <article><span data-i18n="Estimated time">Estimated time</span><strong>${result.travel_days.toLocaleString()} days</strong></article>
           <article><span data-i18n="Distance">Distance</span><strong>${escapeHtml(displayUnit('distance-km', result.distance_km, 0))}</strong></article>
         </div>
         <p class="travel-key-facts">${isShip
@@ -1179,22 +1179,22 @@
         ${dated && result.history ? `<article class="travel-history-summary" data-travel-history><strong>Year ${escapeHtml(result.history.year)} · ${escapeHtml(result.history.branch_title)} · ${escapeHtml(result.history.status)}</strong><p>${escapeHtml(result.history.note)}</p><p>${escapeHtml(result.history.physical_basis)}</p></article>` : ''}`;
       if (el.overview) el.overview.hidden = false;
       if (el.report) el.report.innerHTML = `
-        <section id="travel-route-details" class="travel-report-section" tabindex="-1" aria-label="Route details and options">
-        <div class="travel-route-choices"><span class="eyebrow">Map route</span><div>${alternativesHtml}</div></div>
+        <section id="travel-route-details" class="travel-report-section" tabindex="-1" aria-label="Route details and options" data-i18n-attrs="aria-label">
+        <div class="travel-route-choices"><span class="eyebrow" data-i18n="Map route">Map route</span><div>${alternativesHtml}</div></div>
         <div class="travel-metrics">${routeMetrics}</div>
         ${profilePanel}
         <div class="travel-analysis">
-          <article><span class="eyebrow">Journey pressures</span><ul>${hazardHtml}</ul></article>
-          <article><span class="eyebrow">Trade and extraction</span><div class="travel-chips">${resourceHtml}</div></article>
+          <article><span class="eyebrow" data-i18n="Journey pressures">Journey pressures</span><ul>${hazardHtml}</ul></article>
+          <article><span class="eyebrow" data-i18n="Trade and extraction">Trade and extraction</span><div class="travel-chips">${resourceHtml}</div></article>
         </div>
         </section>
-        <section id="travel-logistics-details" class="travel-report-section" tabindex="-1" aria-label="Supplies and trade">
+        <section id="travel-logistics-details" class="travel-report-section" tabindex="-1" aria-label="Supplies and trade" data-i18n-attrs="aria-label">
         ${logisticsPanel}
         ${isShip ? '' : `<div class="travel-analysis travel-logistics">
-          <article><span class="eyebrow">Borders and toll pressure</span><ul>${borderHtml}</ul></article>
-          ${dated ? '<article><span class="eyebrow">Tolls and border delay</span><p>Unknown in this year. Current economic records do not establish past tolls or waiting times.</p></article>' : `<article><span class="eyebrow">Authoring budget</span><ul>
-            <li><strong data-tip="An authoring budget, not a currency or a set tariff">Suggested toll burden</strong><span>${Number(tolls.suggested_trade_units || 0).toLocaleString()} trade units · ${escapeHtml(tolls.pressure || 'none')}</span></li>
-            <li><strong>Likely border delay</strong><span>${Number(tolls.estimated_delay_days || 0).toLocaleString()} days</span></li>
+          <article><span class="eyebrow" data-i18n="Borders and toll pressure">Borders and toll pressure</span><ul>${borderHtml}</ul></article>
+          ${dated ? '<article><span class="eyebrow" data-i18n="Tolls and border delay">Tolls and border delay</span><p data-i18n="Unknown in this year. Current economic records do not establish past tolls or waiting times.">Unknown in this year. Current economic records do not establish past tolls or waiting times.</p></article>' : `<article><span class="eyebrow" data-i18n="Authoring budget">Authoring budget</span><ul>
+            <li><strong data-tip="An authoring budget, not a currency or a set tariff" data-i18n="Suggested toll burden">Suggested toll burden</strong><span>${Number(tolls.suggested_trade_units || 0).toLocaleString()} trade units · ${escapeHtml(tolls.pressure || 'none')}</span></li>
+            <li><strong data-i18n="Likely border delay">Likely border delay</strong><span>${Number(tolls.estimated_delay_days || 0).toLocaleString()} days</span></li>
           </ul></article>`}
         </div>`}
         </section>

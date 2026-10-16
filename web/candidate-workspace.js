@@ -124,7 +124,7 @@
               ? `${count || 0} variations`
               : [depth, `${count || 0} worlds`].filter(Boolean).join(' · '), brief].filter(Boolean).join(' · ');
             return `<option value="${escapeHtml(row.id)}">${escapeHtml(label)}</option>`;
-          }).join('') : '<option value="">No searches yet</option>';
+          }).join('') : '<option value="" data-i18n="No searches yet">No searches yet</option>';
           if (menu.innerHTML !== markup) menu.innerHTML = markup;
           menu.value = state.candidateSearchId || '';
           disable(menu, Boolean(state.isScanning) || records.length < 2,

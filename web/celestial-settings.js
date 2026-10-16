@@ -126,7 +126,7 @@
         if (!host) return false;
         const fields = schemaFields();
         if (!fields.size) {
-          host.innerHTML = '<p class="side-note">Loading celestial settings…</p>';
+          host.innerHTML = '<p class="side-note" data-i18n="Loading celestial settings…">Loading celestial settings…</p>';
           return false;
         }
         host.innerHTML = GROUPS.map(group => `
@@ -254,12 +254,12 @@
           ? ' celestial-consequence-warn' : '';
         consequences.innerHTML = `
           <article class="celestial-consequence">
-            <span>Rotation</span>
+            <span data-i18n="Rotation">Rotation</span>
             <strong>${numberText(summary.rotation.equatorial_speed_m_s)} m/s at the equator</strong>
             <p class="side-note">${escapeHtml(summary.rotation.effect)}</p>
           </article>
           <article class="celestial-consequence${orbitClass}">
-            <span>Revolution</span>
+            <span data-i18n="Revolution">Revolution</span>
             <strong>${numberText(summary.orbit.mean_orbital_speed_km_s)} km/s · ${
               numberText(summary.orbit.kepler_year_earth_days)} Earth days physically</strong>
             <p${orbitClass ? '' : ' class="side-note"'}>${escapeHtml(summary.orbit.consistency_note)}</p>
@@ -269,20 +269,20 @@
               </button>` : ''}
           </article>
           <article class="celestial-consequence">
-            <span>Stellar heating</span>
+            <span data-i18n="Stellar heating">Stellar heating</span>
             <strong>${numberText(summary.star.annual_mean_flux_w_m2)} W/m² · ${
               numberText(summary.star.flux_ratio_to_atlas_reference)}× CartoVox reference</strong>
             <p class="side-note">${escapeHtml(summary.star.effect)}</p>
           </article>
           <article class="celestial-consequence">
-            <span>Dominant moon</span>
+            <span data-i18n="Dominant moon">Dominant moon</span>
             <strong>${summary.satellite.enabled
               ? `${numberText(summary.satellite.combined_equilibrium_range_m)} m equilibrium range`
               : 'Tidal model disabled'}</strong>
             <p class="side-note">${escapeHtml(summary.satellite.effect)}</p>
           </article>
           <details class="celestial-limits">
-            <summary>What CartoVox does not simulate</summary>
+            <summary data-i18n="What CartoVox does not simulate">What CartoVox does not simulate</summary>
             <ul>${(summary.model_limits || []).map(limit =>
               `<li>${escapeHtml(limit)}</li>`).join('')}</ul>
           </details>`;

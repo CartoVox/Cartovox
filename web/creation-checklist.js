@@ -320,9 +320,9 @@
             ${noticeLine(warning)}
             ${warning.action === 'draft' ? `
               <button type="button" class="text-btn"
-                      data-preflight-draft>Use Draft finish</button>` : ''}
+                      data-preflight-draft data-i18n="Use Draft finish">Use Draft finish</button>` : ''}
             <button type="button" class="preflight-notice-close"
-                    aria-label="Dismiss">&times;</button>`;
+                    aria-label="Dismiss" data-i18n-attrs="aria-label">&times;</button>`;
           host.appendChild(notice);
           listen(notice.querySelector?.('.preflight-notice-close'), 'click',
             () => dismissPreflightNotice(notice));
@@ -389,7 +389,7 @@
               ${noticeLine(warning)}
               ${warning.action === 'draft' ? `
                 <button type="button" class="text-btn"
-                        data-preflight-draft>Use Draft finish</button>` : ''}
+                        data-preflight-draft data-i18n="Use Draft finish">Use Draft finish</button>` : ''}
             </div>`).join('');
           const draft = notices.querySelector?.('[data-preflight-draft]');
           if (draft) {
@@ -507,7 +507,7 @@
         return `
           <div class="checklist-fields">${fields}</div>
           ${rest.length ? `<p class="checklist-rest">${rest.join('. ')}.
-            <button type="button" class="text-btn" data-step-expert>
+            <button type="button" class="text-btn" data-step-expert data-i18n="Open Expert view">
               Open Expert view</button></p>` : ''}
           ${notApplicable}`;
       }
@@ -562,7 +562,7 @@
         return `
           <div class="checklist-review">
             <div class="review-block">
-              <h4>What you changed</h4>
+              <h4 data-i18n="What you changed">What you changed</h4>
               <p>${names.length
                 ? `${names.length} setting${names.length === 1 ? '' : 's'}, `
                   + `${deep.length} of which ${deep.length === 1
@@ -572,7 +572,7 @@
                 names.map(escapeHtml).join(', ')}</p>` : ''}
             </div>
             <div class="review-block">
-              <h4>How long it takes</h4>
+              <h4 data-i18n="How long it takes">How long it takes</h4>
               <p class="${estimate.known
                 ? 'review-known' : 'review-unknown'}">${
                 escapeHtml(estimate.range_text || estimate.text || '')}</p>
@@ -580,7 +580,7 @@
                 line => `<li>${escapeHtml(line)}</li>`).join('')}</ul>
             </div>
             <div class="review-block">
-              <h4>What comes out</h4>
+              <h4 data-i18n="What comes out">What comes out</h4>
               <ul class="review-outputs">${(plan.outputs || []).map(output => `
                 <li class="${output.absent ? 'is-absent' : ''}">
                   <strong>${escapeHtml(output.name)}</strong>
@@ -588,18 +588,18 @@
             </div>
             ${(plan.exclusions || []).length ? `
               <div class="review-block review-conflicts">
-                <h4>Combinations CartoVox refuses</h4>
+                <h4 data-i18n="Combinations CartoVox refuses">Combinations CartoVox refuses</h4>
                 <ul>${plan.exclusions.map(exclusion => `
                   <li>${escapeHtml(exclusion.text)}</li>`).join('')}</ul>
               </div>` : ''}
             <div class="checklist-actions">
               <button type="button" class="btn btn-ghost btn-sm"
                       data-step-goto="explorer"
-                      data-step-element="btn-quick-preview">
+                      data-step-element="btn-quick-preview" data-i18n="Preview a few seeds first">
                 Preview a few seeds first</button>
               <button type="button" class="btn btn-primary btn-sm"
                       data-step-goto="explorer"
-                      data-step-element="btn-generate-full">
+                      data-step-element="btn-generate-full" data-i18n="Go to Generate">
                 Go to Generate</button>
             </div>
           </div>`;
@@ -623,13 +623,13 @@
         const names = Object.keys(collectSettingsOverrides());
         const deep = names.filter(name => state.settingsHelp?.[name]?.cost?.id === 'deep');
         const plan = checklist.plan;
-        host.innerHTML = `<section><h4>Changed settings</h4><p>${names.length
+        host.innerHTML = `<section><h4 data-i18n="Changed settings">Changed settings</h4><p>${names.length
           ? `${names.length} changed · ${deep.length} affecting the physical simulation.`
           : 'The preset settings are unchanged.'}</p></section>
-          <section><h4>Expected outputs</h4><ul>${(plan.outputs || []).map(output =>
+          <section><h4 data-i18n="Expected outputs">Expected outputs</h4><ul>${(plan.outputs || []).map(output =>
             `<li><strong>${escapeHtml(output.name)}</strong> · ${escapeHtml(output.detail)}</li>`
           ).join('')}</ul></section>${(plan.exclusions || []).length
-          ? `<section><h4>Incompatible choices</h4><ul>${plan.exclusions.map(row =>
+          ? `<section><h4 data-i18n="Incompatible choices">Incompatible choices</h4><ul>${plan.exclusions.map(row =>
             `<li>${escapeHtml(row.text)}</li>`).join('')}</ul></section>` : ''}`;
       }
 

@@ -25,6 +25,7 @@ from studio_routes.world_read_common import (
     _integer_query,
 )
 from world.manifest import read_json
+from world.ui_text import Text, error_body
 
 
 def get_render_feature_labels(_world_id: str, world_dir: str, _query: Query,
@@ -90,7 +91,7 @@ def get_region_image(_world_id: str, world_dir: str, query: Query,
                 from world.regional_refinement import refined_city_plan
                 body = refined_city_plan(world_dir, project, city_plan) if project is not None else None
                 if body is None:
-                    return JsonResponse({"error": "This child map has no refined plan of that town"}, 404)
+                    return JsonResponse(error_body(Text("This child map has no refined plan of that town")), 404)
                 return BinaryResponse(body, "image/png", body_etag=True)
             body = refined_sheet(world_dir, project, str(query_value(query, "view", "relief"))) \
                 if project is not None else None
@@ -577,7 +578,7 @@ def _projected(response: RouteResponse, world_dir: str, query: Query) -> RouteRe
                                   "image/png", cache_control=response.cache_control,
                                   body_etag=True)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": f"The map could not be projected: {exc}"}, 400)
+        return JsonResponse(error_body(Text("The map could not be projected: {error}", error=str(exc))), 400)
     return response
 
 
@@ -630,7 +631,7 @@ def get_world_file(_world_id: str, world_dir: str, query: Query,
                 # The same picture the scaled route serves at 1x, kept once.
                 return _kept_picture(world_dir, query, hero, ("scaled", 1, None), draw)
         except (OSError, KeyError, ValueError) as exc:
-            return JsonResponse({"error": f"The map could not be redrawn: {exc}"}, 400)
+            return JsonResponse(error_body(Text("The map could not be redrawn: {error}", error=str(exc))), 400)
     # Any file in the folder is served, including ones that arrived inside an
     # imported project. Under a sandbox an HTML or SVG page runs with no
     # origin of its own, so it cannot read the dashboard's session token; a
@@ -715,7 +716,7 @@ def get_plate_preview(_world_id: str, world_dir: str, query: Query,
                     if os.path.exists(tmp):
                         os.unlink(tmp)
     except (OSError, ValueError) as exc:
-        return JsonResponse({"error": f"Preview could not be built: {exc}"}, 500)
+        return JsonResponse(error_body(Text("Preview could not be built: {error}", error=str(exc))), 500)
     return FileResponse(preview)
 
 

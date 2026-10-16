@@ -7,6 +7,10 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
     const CAPABILITY_TOUR_KEY = 'cartovox.capabilityTourDismissed.v1';
+    // The guide's words in the reader's language (web/interface-language.js);
+    // each task's label and summary (world/workflows.py) are catalog messages.
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     function create(environment) {
       const { InteractionState, actions, services, state } = environment;
@@ -99,10 +103,10 @@
           services.capabilityTour.index, tasks.length - 1));
         const task = tasks[services.capabilityTour.index];
         document.getElementById('capability-tour-progress').textContent =
-          `${services.capabilityTour.index + 1} of ${tasks.length}`;
-        document.getElementById('capability-tour-task').textContent = task.label;
+          t('{number} of {count}', { number: services.capabilityTour.index + 1, count: tasks.length });
+        document.getElementById('capability-tour-task').textContent = t(task.label);
         const needsWorld = Boolean(task.requires_world && !state.activeWorldId);
-        document.getElementById('capability-tour-summary').textContent = task.summary;
+        document.getElementById('capability-tour-summary').textContent = t(task.summary);
         const back = document.getElementById('capability-tour-back');
         const go = document.getElementById('capability-tour-go');
         const next = document.getElementById('capability-tour-next');
@@ -110,10 +114,10 @@
           back, services.capabilityTour.index === 0,
           'You are already at the first task in this guide.');
         if (go) go.textContent = needsWorld
-          ? (state.savedWorlds.length ? 'Open a world first' : 'Create a world first')
-          : 'Show me';
+          ? (state.savedWorlds.length ? t('Open a world first') : t('Create a world first'))
+          : t('Show me');
         if (next) next.textContent = services.capabilityTour.index === tasks.length - 1
-          ? 'Done' : 'Next';
+          ? t('Done') : t('Next');
         placeCapabilityTour(task.element);
       }
 

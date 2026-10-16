@@ -6,6 +6,10 @@
   'use strict';
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+  // Interface text in the reader's language (web/interface-language.js).
+  // Exports and saved records stay English.
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   /* --- a journey's weather, as the campaign keeps it -----------------------
      The Travel tab reads the weather day by day; the campaign keeps a
@@ -254,7 +258,7 @@ function renderCampaignSnapshots(campaign) {
   const rows = campaign?.snapshots || [];
   if (!rows.length) {
     el.snapshots.innerHTML =
-      '<p class="side-note">No snapshots yet.</p>';
+      `<p class="side-note">${escapeHtml(t('No snapshots yet.'))}</p>`;
     el.snapshotDiff?.classList.add('hidden');
     return;
   }
@@ -266,14 +270,15 @@ function renderCampaignSnapshots(campaign) {
     const revealed = (row.state?.revealed_feature_ids || []).length;
     return `<div class="campaign-snapshot">
       <div class="campaign-snapshot-head">
-        <strong>${escapeHtml(row.label || 'Untitled snapshot')}</strong>
+        <strong>${escapeHtml(row.label || t('Untitled snapshot'))}</strong>
         <span class="side-note">${escapeHtml(snapshotStamp(row.captured_at))}</span>
       </div>
-      <p class="side-note">${revealed} revealed · ${hidden} hidden annotation${hidden === 1 ? '' : 's'}</p>
+      <p class="side-note">${escapeHtml(hidden === 1 ? t('{revealed} revealed · 1 hidden annotation', { revealed })
+        : t('{revealed} revealed · {hidden} hidden annotations', { revealed, hidden }))}</p>
       <div class="campaign-snapshot-actions">
-        <button type="button" class="btn btn-ghost btn-sm" data-snapshot-diff="${escapeHtml(row.id)}">Changes since</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-snapshot-diff="${escapeHtml(row.id)}">${escapeHtml(t('Changes since'))}</button>
         <button type="button" class="btn btn-ghost btn-sm" data-snapshot-restore="${escapeHtml(row.id)}" data-i18n="Restore">Restore</button>
-        <button type="button" class="icon-btn" data-snapshot-delete="${escapeHtml(row.id)}" aria-label="Delete ${escapeHtml(row.label || 'snapshot')}">×</button>
+        <button type="button" class="icon-btn" data-snapshot-delete="${escapeHtml(row.id)}" aria-label="${escapeHtml(row.label ? t('Delete {name}', { name: row.label }) : t('Delete snapshot'))}">×</button>
       </div>
     </div>`;
   }).join('');
@@ -287,7 +292,7 @@ function renderSnapshotDiff(payload) {
   el.snapshotDiff.classList.remove('hidden');
   if (!changes.total_changes) {
     el.snapshotDiff.innerHTML =
-      `<p class="side-note">Nothing has changed since ${escapeHtml(payload.before?.label || 'that snapshot')}.</p>`;
+      `<p class="side-note">${escapeHtml(t('Nothing has changed since {name}.', { name: payload.before?.label || t('that snapshot') }))}</p>`;
     return;
   }
   const learned = changes.revealed_feature_ids?.added || [];
@@ -297,11 +302,11 @@ function renderSnapshotDiff(payload) {
   const line = (label, count) => count
     ? `<li>${escapeHtml(label)}: <strong>${count}</strong></li>` : '';
   el.snapshotDiff.innerHTML =
-    `<p class="side-note">Since ${escapeHtml(payload.before?.label || 'that snapshot')}:</p><ul>`
-    + line('revealed', learned.length)
-    + line('un-revealed', unlearned.length)
-    + line('annotations shown', shown.length)
-    + line('annotations hidden', hidden.length)
+    `<p class="side-note">${escapeHtml(t('Since {name}:', { name: payload.before?.label || t('that snapshot') }))}</p><ul>`
+    + line(t('revealed'), learned.length)
+    + line(t('un-revealed'), unlearned.length)
+    + line(t('annotations shown'), shown.length)
+    + line(t('annotations hidden'), hidden.length)
     + '</ul>';
 }
 
@@ -313,7 +318,7 @@ async function loadSnapshotDiff(snapshotId) {
     + `&before=${encodeURIComponent(snapshotId)}`;
   const response = await request(url);
   const payload = await response.json();
-  if (!response.ok) throw new Error(payload.error || 'Could not compare snapshots');
+  if (!response.ok) throw new Error(payload.error || t('Could not compare snapshots'));
   renderSnapshotDiff(payload);
 }
 
@@ -323,7 +328,7 @@ async function loadSnapshotDiff(snapshotId) {
 function skippedRecordNote(payload) {
   const skipped = Number(payload?.skipped_records || 0);
   if (!skipped) return '';
-  return ` · ${skipped} unreadable record${skipped === 1 ? '' : 's'} skipped`;
+  return ` · ${skipped === 1 ? t('1 unreadable record skipped') : t('{count} unreadable records skipped', { count: skipped })}`;
 }
 
 // A campaign profile has an explicit Save button, so the controls between
@@ -446,7 +451,7 @@ function setCampaignStatus(message, isError = false) {
 // options.busy names the control (or region) that started the command, so
 // it shows the work until the answer is back (interaction-state.js track).
 async function campaignCommand(command, options = {}) {
-  if (!state.activeWorldId) throw new Error('Open a generated world first');
+  if (!state.activeWorldId) throw new Error(t('Open a generated world first'));
   const worldId = state.activeWorldId;
   ++campaignRequestVersion;
   const view = campaignViewVersion, sequence = ++campaignCommandSequence;
@@ -465,14 +470,14 @@ async function campaignCommand(command, options = {}) {
     // An error the server raised with a message (world/ui_text.py) is said
     // in the reader's language.
     const said = globalThis.AtlasInterfaceLanguage?.say(result.i18n?.error, result.error) ?? result.error;
-    const error = new Error(said || 'Could not update the campaign');
+    const error = new Error(said || t('Could not update the campaign'));
     error.status = response.status;
     error.conflict = result.conflict || null;
     throw error;
   }
   result.worldId = worldId;
   if (state.activeWorldId !== worldId || view !== campaignViewVersion) {
-    throw new Error('The campaign change was saved in an earlier view. Reload that campaign to see it.');
+    throw new Error(t('The campaign change was saved in an earlier view. Reload that campaign to see it.'));
   }
   // Two commands in flight: both are saved, and the later one's answer
   // already holds this one's change.
@@ -497,7 +502,7 @@ async function loadCampaigns(options = {}) {
     restorePlayerMode();
     return;
   }
-  setCampaignStatus('Reading campaign profiles…');
+  setCampaignStatus(t('Reading campaign profiles…'));
   const requestVersion = ++campaignRequestVersion;
   ++campaignViewVersion;
   const ownsView = () => state.activeWorldId === worldId && requestVersion === campaignRequestVersion;
@@ -505,7 +510,7 @@ async function loadCampaigns(options = {}) {
     const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/campaigns`);
     const result = await response.json();
     if (!ownsView()) return;
-    if (!response.ok) throw new Error(result.error || 'Could not load campaigns');
+    if (!response.ok) throw new Error(result.error || t('Could not load campaigns'));
     result.worldId = worldId;
     state.campaignData = result;
     renderCampaignStudio();
@@ -521,8 +526,8 @@ async function loadCampaigns(options = {}) {
     const saved = readSavedPlayerMode();
     if (saved && saved.worldId === state.activeWorldId) {
       setCampaignPlayerMode(true, { persist: false });
-      setCampaignPlayerUnavailable(
-        'The campaign data for this world could not be read.');
+      setCampaignPlayerUnavailable(t(
+        'The campaign data for this world could not be read.'));
     }
   }
 }
@@ -566,8 +571,8 @@ function renderCampaignEditor(campaign) {
   if (!campaign) {
     el.editor?.classList.add('hidden');
     if (el.select) el.select.innerHTML = state.activeWorldId
-      ? '<option value="">No campaign profile yet</option>'
-      : '<option value="">Open a world first</option>';
+      ? `<option value="">${escapeHtml(t('No campaign profile yet'))}</option>`
+      : `<option value="">${escapeHtml(t('Open a world first'))}</option>`;
     if (el.create) el.create.disabled = !state.activeWorldId;
     return false;
   }
@@ -588,7 +593,7 @@ function renderCampaignEditor(campaign) {
     <label><input type="checkbox" data-campaign-map-view="${escapeHtml(view.id)}"
       ${campaign.visible_map_views?.includes(view.id) ? 'checked' : ''}>
       <span>${escapeHtml(view.title)}</span><em>${escapeHtml(view.group_label || view.group || '')}</em></label>`
-  ).join('') || '<p class="side-note">No whole-world map views are available.</p>';
+  ).join('') || `<p class="side-note">${escapeHtml(t('No whole-world map views are available.'))}</p>`;
 
   const categories = state.loreMapData?.categories || [];
   el.loreCategories.innerHTML = categories.map(category => `
@@ -596,14 +601,14 @@ function renderCampaignEditor(campaign) {
       ${campaign.visible_lore_categories?.includes(category.id) ? 'checked' : ''}>
       <i style="--marker-colour:${escapeHtml(category.colour || '#e4b85f')}"></i>
       <span>${escapeHtml(category.label)}</span><em>${Number(category.count || 0).toLocaleString()}</em></label>`
-  ).join('') || '<p class="side-note">No mapped lore is available.</p>';
+  ).join('') || `<p class="side-note">${escapeHtml(t('No mapped lore is available.'))}</p>`;
 
   const secrets = campaignSecretFeatures();
   el.featureReveals.innerHTML = secrets.map(feature => `
     <label><input type="checkbox" data-campaign-feature="${escapeHtml(feature.id)}"
       ${campaign.revealed_feature_ids?.includes(feature.id) ? 'checked' : ''}>
       <span><strong>${escapeHtml(feature.name)}</strong><small>${escapeHtml(feature.kind || feature.category)}</small></span></label>`
-  ).join('') || '<p class="side-note">No secret pins or wonders have been authored yet.</p>';
+  ).join('') || `<p class="side-note">${escapeHtml(t('No secret pins or wonders have been authored yet.'))}</p>`;
   renderCharacterReveals(campaign);
   el.remove.disabled = state.campaignData.campaigns.length <= 1;
   return restoreCampaignDraft(campaign);
@@ -625,12 +630,12 @@ function renderCharacterReveals(campaign) {
   const revealed = new Set(campaign?.revealed_feature_ids || []);
   host.innerHTML = people.map(person => {
     const shown = revealed.has(person.id);
-    const note = shown ? 'Revealed to players'
-      : characterOnTable(campaign, person) ? 'Known from a token on the table' : 'Not met yet';
+    const note = shown ? t('Revealed to players')
+      : characterOnTable(campaign, person) ? t('Known from a token on the table') : t('Not met yet');
     return `<div class="campaign-character-reveal"><span><strong>${escapeHtml(person.name)}</strong><small>${escapeHtml(note)}</small></span>
       <button type="button" class="btn btn-ghost btn-sm" data-campaign-character="${escapeHtml(person.id)}"
-        data-reveal="${shown ? 'false' : 'true'}">${shown ? 'Hide from players' : 'Reveal to players'}</button></div>`;
-  }).join('') || '<p class="side-note">No character pages have been written yet.</p>';
+        data-reveal="${shown ? 'false' : 'true'}">${escapeHtml(shown ? t('Hide from players') : t('Reveal to players'))}</button></div>`;
+  }).join('') || `<p class="side-note">${escapeHtml(t('No character pages have been written yet.'))}</p>`;
 }
 
 async function toggleCharacterReveal(event) {
@@ -642,10 +647,10 @@ async function toggleCharacterReveal(event) {
     await campaignCommand({
       action: 'reveal_feature', campaign_id: campaign.id,
       feature_id: button.dataset.campaignCharacter, revealed: reveal,
-    }, { busy: { control: button, working: 'Saving…' } });
+    }, { busy: { control: button, working: t('Saving…') } });
     setCampaignStatus(reveal
-      ? 'Revealed: this character is now on the players’ token sheet and in their vault.'
-      : 'Hidden: this character is off the players’ token sheet and out of their vault.');
+      ? t('Revealed: this character is now on the players’ token sheet and in their vault.')
+      : t('Hidden: this character is off the players’ token sheet and out of their vault.'));
   } catch (error) { setCampaignStatus(error.message, true); }
 }
 
@@ -665,13 +670,13 @@ function renderCampaignMap(campaign = activeCampaign()) {
     if (el.image) el.image.removeAttribute('src');
     if (el.overlay) el.overlay.innerHTML = '';
     if (el.emptyTitle) el.emptyTitle.textContent = state.activeWorldId
-      ? 'Create a campaign profile' : 'Open a generated world first';
+      ? t('Create a campaign profile') : t('Open a generated world first');
     if (el.emptyDetail) el.emptyDetail.textContent = state.activeWorldId
-      ? 'A spoiler-safe view for your players; the world is not changed.'
+      ? t('A spoiler-safe view for your players; the world is not changed.')
       : '';
     if (el.emptyAction) {
       el.emptyAction.textContent = state.activeWorldId
-        ? 'New campaign' : 'Open World Library';
+        ? t('New campaign') : t('Open World Library');
       el.emptyAction.classList.remove('hidden');
     }
     el.empty?.classList.remove('hidden');
@@ -688,13 +693,13 @@ function renderCampaignMap(campaign = activeCampaign()) {
     if (el.overlay) el.overlay.innerHTML = '';
     if (el.empty) {
       if (el.emptyTitle) {
-        el.emptyTitle.textContent = 'Choose a player-visible map layer';
+        el.emptyTitle.textContent = t('Choose a player-visible map layer');
       }
       if (el.emptyDetail) {
-        el.emptyDetail.textContent = 'Check at least one whole-world layer, then save.';
+        el.emptyDetail.textContent = t('Check at least one whole-world layer, then save.');
       }
       if (el.emptyAction) {
-        el.emptyAction.textContent = 'Choose player layers';
+        el.emptyAction.textContent = t('Choose player layers');
         el.emptyAction.classList.remove('hidden');
       }
       el.empty.classList.remove('hidden');
@@ -735,7 +740,7 @@ function renderCampaignMap(campaign = activeCampaign()) {
     const handles = annotations.handleMarkup(track.coordinates, {
       className: 'campaign-track-handle', target: 10,
       attributes: { 'data-campaign-track': track.id }, indexAttribute: 'data-track-index',
-      title: `Drag to adjust ${track.title}`,
+      title: t('Drag to adjust {name}', { name: track.title }),
     });
     return `<g><title>${escapeHtml(track.title)}</title>${paths}${handles}</g>`;
   }).join('');
@@ -750,17 +755,17 @@ function renderCampaignLinks(campaign) {
     !state.campaignPlayerMode || row.player_visible);
   el.regions.innerHTML = regions.length ? regions.map(region => `
     <div class="campaign-link-row"><button type="button" data-campaign-open-region="${escapeHtml(region.id)}">
-      <strong>${escapeHtml(region.title)}</strong><span>${escapeHtml(displayUnit('distance-km', region.radius_km, 0))} lens</span></button>
-      ${state.campaignPlayerMode ? '' : `<button type="button" class="icon-btn" data-campaign-delete-region="${escapeHtml(region.id)}" aria-label="Remove ${escapeHtml(region.title)}">×</button>`}</div>`
-  ).join('') : '<p class="side-note">No known regions yet.</p>';
+      <strong>${escapeHtml(region.title)}</strong><span>${escapeHtml(t('{distance} lens', { distance: displayUnit('distance-km', region.radius_km, 0) }))}</span></button>
+      ${state.campaignPlayerMode ? '' : `<button type="button" class="icon-btn" data-campaign-delete-region="${escapeHtml(region.id)}" aria-label="${escapeHtml(t('Remove {name}', { name: region.title }))}">×</button>`}</div>`
+  ).join('') : `<p class="side-note">${escapeHtml(t('No known regions yet.'))}</p>`;
 
   const tracks = (campaign?.tracks || []).filter(row =>
     !state.campaignPlayerMode || row.player_visible);
   el.tracks.innerHTML = tracks.length ? tracks.map(track => `
-    <div class="campaign-link-row"><div><strong>${escapeHtml(track.title)}</strong><span>${Math.max(0, (track.coordinates?.length || 0) - 1)} route legs · ${escapeHtml(displayUnit('distance-km', annotations.lengthKm(track.coordinates, planetRadiusKm()), 0))}</span></div>
-      ${state.campaignPlayerMode ? '' : `<label class="campaign-visible-toggle"><input type="checkbox" data-campaign-track-visible="${escapeHtml(track.id)}" ${track.player_visible ? 'checked' : ''}>Players</label><button type="button" class="icon-btn" data-campaign-delete-track="${escapeHtml(track.id)}" aria-label="Remove ${escapeHtml(track.title)}">×</button>`}</div>
+    <div class="campaign-link-row"><div><strong>${escapeHtml(track.title)}</strong><span>${escapeHtml(t('{count} route legs · {distance}', { count: Math.max(0, (track.coordinates?.length || 0) - 1), distance: displayUnit('distance-km', annotations.lengthKm(track.coordinates, planetRadiusKm()), 0) }))}</span></div>
+      ${state.campaignPlayerMode ? '' : `<label class="campaign-visible-toggle" data-i18n="Players"><input type="checkbox" data-campaign-track-visible="${escapeHtml(track.id)}" ${track.player_visible ? 'checked' : ''}>Players</label><button type="button" class="icon-btn" data-campaign-delete-track="${escapeHtml(track.id)}" aria-label="${escapeHtml(t('Remove {name}', { name: track.title }))}">×</button>`}</div>
     ${trackWeatherMarkup(track)}`
-  ).join('') : '<p class="side-note">No known journeys yet.</p>';
+  ).join('') : `<p class="side-note">${escapeHtml(t('No known journeys yet.'))}</p>`;
 }
 
 function trackWeatherMarkup(track) {
@@ -778,7 +783,7 @@ function trackWeatherMarkup(track) {
     ${weather.options ? `<p class="side-note" data-keep-note>Storm settings: frequency ${escapeHtml(weather.options.frequency)}, intensity ${escapeHtml(weather.options.intensity)}, variability ${escapeHtml(weather.options.variability)}.</p>` : ''}
     ${tides ? `<ul class="campaign-track-tides">${tides}</ul>` : ''}
     <ol class="campaign-track-timeline">${rows}</ol>
-    <button type="button" class="btn btn-ghost btn-sm" data-campaign-download-weather="${escapeHtml(track.id)}">Download timeline (Markdown)</button>
+    <button type="button" class="btn btn-ghost btn-sm" data-campaign-download-weather="${escapeHtml(track.id)}">${escapeHtml(t('Download timeline (Markdown)'))}</button>
   </details>`;
 }
 
@@ -807,7 +812,7 @@ function renderCampaignStudio() {
   el.playerSummary?.classList.toggle('hidden', !campaign);
   el.create?.classList.toggle('hidden', !campaign);
   if (!campaign) {
-    el.title.textContent = 'Player atlas';
+    el.title.textContent = t('Player atlas');
     el.playerSummary.textContent = '';
     el.playerMap.innerHTML = '';
     el.present.disabled = true;
@@ -818,7 +823,7 @@ function renderCampaignStudio() {
     if (el.everyCharacter) el.everyCharacter.disabled = true;
     renderCampaignMap(null);
     renderCampaignLinks(null);
-    setCampaignStatus(state.activeWorldId ? 'No campaign profile yet.' : 'Open a generated world to begin.');
+    setCampaignStatus(state.activeWorldId ? t('No campaign profile yet.') : t('Open a generated world to begin.'));
     document.dispatchEvent(new CustomEvent('atlas:campaign-rendered'));
     return;
   }
@@ -838,8 +843,11 @@ function renderCampaignStudio() {
   renderCampaignMap(campaign);
   renderCampaignLinks(campaign);
   renderCampaignSnapshots(campaign);
-  setCampaignStatus(`${campaign.revealed_feature_ids?.length || 0} secrets revealed · ${campaign.tracks?.length || 0} journeys · ${campaign.regions?.length || 0} regions${skippedRecordNote(state.campaignData)}`
-    + (recoveredDraft ? ' · unsaved profile draft recovered' : ''));
+  const counts = t('{secrets} secrets revealed · {journeys} journeys · {regions} regions', {
+    secrets: campaign.revealed_feature_ids?.length || 0, journeys: campaign.tracks?.length || 0,
+    regions: campaign.regions?.length || 0 });
+  setCampaignStatus(`${counts}${skippedRecordNote(state.campaignData)}`
+    + (recoveredDraft ? ` · ${t('unsaved profile draft recovered')}` : ''));
   // The table (web/campaign-table.js) draws its own layer over this map.
   document.dispatchEvent(new CustomEvent('atlas:campaign-rendered'));
 }
@@ -898,22 +906,22 @@ async function downloadPlayerHandout() {
   const campaign = activeCampaign();
   const worldId = state.activeWorldId;
   if (!campaign || !worldId) return;
-  setCampaignStatus('Building the player handout…');
+  setCampaignStatus(t('Building the player handout…'));
   try {
     const blob = await trackWork(async () => {
       const response = await fetch(`/api/worlds/${encodeURIComponent(worldId)}/export/player-handout?campaign=${encodeURIComponent(campaign.id)}`);
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
-        throw Error(body.error || 'The player handout could not be built.');
+        throw Error(body.error || t('The player handout could not be built.'));
       }
       return response.blob();
     }, {
-      control: campaignElements().handout, working: 'Building…',
-      notice: { title: 'Still building the player handout',
-        detail: 'The page is written from every layer the players can see. It is still being built.' },
+      control: campaignElements().handout, working: t('Building…'),
+      notice: { title: t('Still building the player handout'),
+        detail: t('The page is written from every layer the players can see. It is still being built.') },
     });
     Helpers.saveBlob(blob, `${Helpers.safeFilename(campaign.player_title || campaign.name || 'Player handout')}.html`, { document });
-    setCampaignStatus('Player handout downloaded: only the places, journeys and regions this campaign shows players.');
+    setCampaignStatus(t('Player handout downloaded: only the places, journeys and regions this campaign shows players.'));
   } catch (error) {
     setCampaignStatus(error.message, true);
   }
@@ -937,42 +945,42 @@ async function downloadPlayerAtlas() {
   const campaign = activeCampaign();
   const worldId = state.activeWorldId;
   if (!campaign || !worldId) return;
-  setCampaignStatus('Checking the player atlas…');
+  setCampaignStatus(t('Checking the player atlas…'));
   try {
     // Asking to draw it answers at once when the plates are already drawn
     // under these rules; otherwise it starts the job.
     const started = await trackWork(() => request(`/api/worlds/${encodeURIComponent(worldId)}/player-atlas/render`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ campaign: campaign.id }),
-    }), { control: campaignElements().atlas, working: 'Checking…', notice: false });
+    }), { control: campaignElements().atlas, working: t('Checking…'), notice: false });
     const result = await started.json().catch(() => ({}));
-    if (!started.ok) throw Error(result.error || 'The player atlas could not be started.');
+    if (!started.ok) throw Error(result.error || t('The player atlas could not be started.'));
     if (result.status !== 'ready') {
       followPlayerAtlas(campaign, worldId, result.world_id || worldId);
       return;
     }
     const response = await trackWork(() => request(`/api/worlds/${encodeURIComponent(worldId)}/export/player-atlas?campaign=${encodeURIComponent(campaign.id)}`), {
-      control: campaignElements().atlas, working: 'Binding…',
-      notice: { title: 'Still binding the player atlas', detail: 'The drawn plates are being bound into one book.' },
+      control: campaignElements().atlas, working: t('Binding…'),
+      notice: { title: t('Still binding the player atlas'), detail: t('The drawn plates are being bound into one book.') },
     });
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
-      throw Error(body.error || 'The player atlas could not be bound.');
+      throw Error(body.error || t('The player atlas could not be bound.'));
     }
     Helpers.saveBlob(await response.blob(), playerAtlasName(campaign), { document });
-    setCampaignStatus('Player atlas downloaded: the plates with only the places this campaign shows players, under its fog.');
+    setCampaignStatus(t('Player atlas downloaded: the plates with only the places this campaign shows players, under its fog.'));
   } catch (error) {
     setCampaignStatus(error.message, true);
   }
 }
 
 function followPlayerAtlas(campaign, worldId, jobId) {
-  setCampaignStatus('Drawing the player atlas in the background. Its progress is in the dock; the download appears here when it is ready.');
+  setCampaignStatus(t('Drawing the player atlas in the background. Its progress is in the dock; the download appears here when it is ready.'));
   startJob(jobId, {
     kind: 'player_atlas',
-    startText: 'Reading what the players know…',
-    subtitle: `${campaign.player_title || campaign.name} · player atlas`,
-    doneText: 'The player atlas is drawn.',
+    startText: t('Reading what the players know…'),
+    subtitle: `${campaign.player_title || campaign.name} · ${t('player atlas')}`,
+    doneText: t('The player atlas is drawn.'),
     onComplete: data => offerPlayerAtlas(campaign, worldId, data?.outputs?.player_atlas || {}),
   });
 }
@@ -983,19 +991,21 @@ function offerPlayerAtlas(campaign, worldId, result) {
   const target = campaignElements().status;
   if (!target) return;
   if (result.state === 'stopped') {
-    setCampaignStatus('The player atlas was stopped. The plates already drawn are kept; download again to carry on.');
+    setCampaignStatus(t('The player atlas was stopped. The plates already drawn are kept; download again to carry on.'));
     return;
   }
   const missing = Number(result.deferred?.length || 0);
   setCampaignStatus(missing
-    ? `The player atlas is drawn without ${missing} plate${missing === 1 ? '' : 's'} that did not fit in memory. Download again later to try ${missing === 1 ? 'it' : 'them'} smaller. `
-    : 'The player atlas is drawn. ');
+    ? `${missing === 1 ? t('The player atlas is drawn without 1 plate that did not fit in memory. Download again later to try it smaller.')
+      : t('The player atlas is drawn without {count} plates that did not fit in memory. Download again later to try them smaller.', { count: missing })} `
+    : `${t('The player atlas is drawn.')} `);
   const link = document.createElement('a');
   link.id = 'campaign-atlas-download';
   link.className = 'btn btn-primary btn-sm';
   link.href = playerAtlasUrl(worldId, campaign, missing > 0);
   link.download = playerAtlasName(campaign);
-  link.textContent = missing ? `Download it without ${missing} plate${missing === 1 ? '' : 's'}` : 'Download the player atlas';
+  link.textContent = missing ? (missing === 1 ? t('Download it without 1 plate') : t('Download it without {count} plates', { count: missing }))
+    : t('Download the player atlas');
   target.append(link);
 }
 
@@ -1008,24 +1018,24 @@ async function downloadTokenSheet() {
   const worldId = state.activeWorldId;
   if (!campaign || !worldId) return;
   const every = Boolean(campaignElements().everyCharacter?.checked);
-  setCampaignStatus('Drawing the token sheet…');
+  setCampaignStatus(t('Drawing the token sheet…'));
   try {
     const blob = await trackWork(async () => {
       const response = await fetch(`/api/worlds/${encodeURIComponent(worldId)}/export/token-sheet?campaign=${encodeURIComponent(campaign.id)}${every ? '&characters=all' : ''}`);
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
-        throw Error(body.error || 'The token sheet could not be drawn.');
+        throw Error(body.error || t('The token sheet could not be drawn.'));
       }
       return response.blob();
     }, {
-      control: campaignElements().tokenSheet, working: 'Drawing…',
-      notice: { title: 'Still drawing the token sheet',
-        detail: 'Every realm’s arms are drawn at print size. It is still being laid out.' },
+      control: campaignElements().tokenSheet, working: t('Drawing…'),
+      notice: { title: t('Still drawing the token sheet'),
+        detail: t('Every realm’s arms are drawn at print size. It is still being laid out.') },
     });
     Helpers.saveBlob(blob, `${Helpers.safeFilename(campaign.player_title || campaign.name || 'Player')} — ${every ? 'tokens, every character' : 'tokens'}.pdf`, { document });
     setCampaignStatus(every
-      ? 'Token sheet downloaded with every character, including ones players have not met: keep it off the table.'
-      : 'Token sheet downloaded.');
+      ? t('Token sheet downloaded with every character, including ones players have not met: keep it off the table.')
+      : t('Token sheet downloaded.'));
   } catch (error) {
     setCampaignStatus(error.message, true);
   }
@@ -1037,22 +1047,22 @@ async function downloadPlayerVault() {
   const campaign = activeCampaign();
   const worldId = state.activeWorldId;
   if (!campaign || !worldId) return;
-  setCampaignStatus('Writing the player vault…');
+  setCampaignStatus(t('Writing the player vault…'));
   try {
     const blob = await trackWork(async () => {
       const response = await fetch(`/api/worlds/${encodeURIComponent(worldId)}/export/player-vault?campaign=${encodeURIComponent(campaign.id)}`);
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
-        throw Error(body.error || 'The player vault could not be written.');
+        throw Error(body.error || t('The player vault could not be written.'));
       }
       return response.blob();
     }, {
-      control: campaignElements().vault, working: 'Writing…',
-      notice: { title: 'Still writing the player vault',
-        detail: 'Every player-visible article is written into the vault. It is still being packed.' },
+      control: campaignElements().vault, working: t('Writing…'),
+      notice: { title: t('Still writing the player vault'),
+        detail: t('Every player-visible article is written into the vault. It is still being packed.') },
     });
     Helpers.saveBlob(blob, `${Helpers.safeFilename(campaign.player_title || campaign.name || 'Player')} — player vault.zip`, { document });
-    setCampaignStatus('Player vault downloaded: the geography, and only the places this campaign shows players, without story material.');
+    setCampaignStatus(t('Player vault downloaded: the geography, and only the places this campaign shows players, without story material.'));
   } catch (error) {
     setCampaignStatus(error.message, true);
   }
@@ -1092,8 +1102,8 @@ function restorePlayerMode() {
   const campaign = data?.campaigns?.find(row => row.id === saved.campaignId);
   if (!campaign) {
     setCampaignPlayerMode(true, { persist: false });
-    setCampaignPlayerUnavailable(
-      'The campaign this player view was built from is no longer in this world.');
+    setCampaignPlayerUnavailable(t(
+      'The campaign this player view was built from is no longer in this world.'));
     return;
   }
   if (data.active_id !== campaign.id) data.active_id = campaign.id;
@@ -1104,8 +1114,8 @@ function restorePlayerMode() {
   if (saved.view && restorable) el.playerMap.value = saved.view;
   if (!el.playerMap?.options.length) {
     setCampaignPlayerMode(true, { persist: false });
-    setCampaignPlayerUnavailable(
-      'This campaign has no player-visible map layer to show.');
+    setCampaignPlayerUnavailable(t(
+      'This campaign has no player-visible map layer to show.'));
     return;
   }
   setCampaignPlayerMode(true, { persist: false });
@@ -1119,7 +1129,7 @@ async function saveCampaignProfile() {
   const baseMap = visibleMapViews.includes(el.baseMap.value)
     ? el.baseMap.value : visibleMapViews[0] || 'relief';
   try {
-    setCampaignStatus('Saving campaign profile…');
+    setCampaignStatus(t('Saving campaign profile…'));
     await campaignCommand({
       action: 'update', campaign_id: campaign.id, updates: {
         name: el.name.value,
@@ -1135,11 +1145,11 @@ async function saveCampaignProfile() {
           ...(campaign.revealed_feature_ids || []).filter(id => String(id).startsWith('characters:')),
         ],
       },
-    }, { busy: { control: el.save, working: 'Saving…' } });
+    }, { busy: { control: el.save, working: t('Saving…') } });
     clearCampaignDraft(campaign);
     if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
     renderCampaignStudio();
-    setCampaignStatus('Campaign profile saved.');
+    setCampaignStatus(t('Campaign profile saved.'));
   } catch (error) { setCampaignStatus(error.message, true); }
 }
 
@@ -1151,26 +1161,26 @@ function renderCampaignTemplates() {
   const templates = state.campaignData?.templates || [];
   list.innerHTML = templates.length ? templates.map(row => `
     <div class="campaign-template" data-template="${escapeHtml(row.id)}">
-      <span><strong>${escapeHtml(row.title)}</strong><small>${row.tokens} token${row.tokens === 1 ? '' : 's'} · ${row.quests} quest${row.quests === 1 ? '' : 's'}</small></span>
-      <button type="button" class="btn btn-ghost btn-sm" data-template-start="${escapeHtml(row.id)}">Start a campaign from it</button>
-      <button type="button" class="icon-btn" data-template-delete="${escapeHtml(row.id)}" aria-label="Delete the template ${escapeHtml(row.title)}">×</button>
-    </div>`).join('') : '<p class="side-note">No templates yet.</p>';
+      <span><strong>${escapeHtml(row.title)}</strong><small>${escapeHtml(`${row.tokens === 1 ? t('1 token') : t('{count} tokens', { count: row.tokens })} · ${row.quests === 1 ? t('1 quest') : t('{count} quests', { count: row.quests })}`)}</small></span>
+      <button type="button" class="btn btn-ghost btn-sm" data-template-start="${escapeHtml(row.id)}">${escapeHtml(t('Start a campaign from it'))}</button>
+      <button type="button" class="icon-btn" data-template-delete="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('Delete the template {name}', { name: row.title }))}">×</button>
+    </div>`).join('') : `<p class="side-note">${escapeHtml(t('No templates yet.'))}</p>`;
 }
 
 async function saveCampaignTemplate() {
   const campaign = activeCampaign();
   if (!campaign) return;
   const title = await requestTextInput({
-    title: 'Save this setup as a template',
-    description: 'Its players’ title and introduction, maps, lore, fog, season, tokens and quests; not its places.',
-    initial: campaign.name, confirmLabel: 'Save template',
+    title: t('Save this setup as a template'),
+    description: t('Its players’ title and introduction, maps, lore, fog, season, tokens and quests; not its places.'),
+    initial: campaign.name, confirmLabel: t('Save template'),
   });
   if (!title) return;
   try {
     const result = await campaignCommand({ action: 'save_template', campaign_id: campaign.id, title }, {
-      busy: { control: document.getElementById('campaign-template-save'), working: 'Saving…' },
+      busy: { control: document.getElementById('campaign-template-save'), working: t('Saving…') },
     });
-    setCampaignStatus(`Template “${result.template?.title || title}” saved. Any world can start a campaign from it.`);
+    setCampaignStatus(t('Template “{name}” saved. Any world can start a campaign from it.', { name: result.template?.title || title }));
   } catch (error) { setCampaignStatus(error.message, true); }
 }
 
@@ -1182,27 +1192,27 @@ async function campaignTemplateAction(event) {
   if (!row) return;
   if (start) {
     const name = await requestTextInput({
-      title: `A campaign from “${row.title}”`,
-      description: 'Its tokens start at this world’s first capital; move them where the story begins.',
-      initial: row.title, confirmLabel: 'Create campaign',
+      title: t('A campaign from “{name}”', { name: row.title }),
+      description: t('Its tokens start at this world’s first capital; move them where the story begins.'),
+      initial: row.title, confirmLabel: t('Create campaign'),
     });
     if (!name) return;
     try {
       await campaignCommand({ action: 'create_from_template', template_id: row.id, name },
-        { busy: { control: start, working: 'Creating…' } });
+        { busy: { control: start, working: t('Creating…') } });
       if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
-      setCampaignStatus(`Campaign “${name}” started from “${row.title}”.`);
+      setCampaignStatus(t('Campaign “{name}” started from “{template}”.', { name, template: row.title }));
     } catch (error) { setCampaignStatus(error.message, true); }
     return;
   }
   if (!await requestConfirmation({
-    eyebrow: 'Campaign templates', title: `Delete the template “${row.title}”?`,
-    description: 'Campaigns already started from it are not touched.', confirmLabel: 'Delete template',
+    eyebrow: t('Campaign templates'), title: t('Delete the template “{name}”?', { name: row.title }),
+    description: t('Campaigns already started from it are not touched.'), confirmLabel: t('Delete template'),
   })) return;
   try {
     await campaignCommand({ action: 'delete_template', template_id: row.id, campaign_id: activeCampaign()?.id },
       { busy: { control: remove } });
-    setCampaignStatus(`Template “${row.title}” deleted.`);
+    setCampaignStatus(t('Template “{name}” deleted.', { name: row.title }));
   } catch (error) { setCampaignStatus(error.message, true); }
 }
 
@@ -1213,15 +1223,15 @@ async function createCampaignProfile() {
   // empty state's own button is the one the author pressed.
   const control = el.create && !el.create.classList?.contains('hidden') ? el.create : el.emptyAction;
   const name = await requestTextInput({
-    title: 'New campaign profile',
-    description: 'This creates a separate set of player-visible layers, discoveries and routes.',
-    initial: 'New campaign', confirmLabel: 'Create campaign',
+    title: t('New campaign profile'),
+    description: t('This creates a separate set of player-visible layers, discoveries and routes.'),
+    initial: 'New campaign', confirmLabel: t('Create campaign'),
   });
   if (!name) return;
   try {
-    await campaignCommand({ action: 'create', name }, { busy: { control, working: 'Creating…' } });
+    await campaignCommand({ action: 'create', name }, { busy: { control, working: t('Creating…') } });
     if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
-    setCampaignStatus('Campaign created. Choose what its players can see.');
+    setCampaignStatus(t('Campaign created. Choose what its players can see.'));
   } catch (error) { setCampaignStatus(error.message, true); }
 }
 
@@ -1233,13 +1243,13 @@ async function saveTravelRouteToCampaign() {
     const campaign = await ensureActiveCampaign();
     const suggested = `${result.start.name} to ${result.end.name}`;
     const title = await requestTextInput({
-      title: 'Save journey to campaign',
-      description: 'The route becomes an authored overlay. You can adjust its gold handles in Campaign.',
-      initial: suggested, confirmLabel: 'Save journey',
+      title: t('Save journey to campaign'),
+      description: t('The route becomes an authored overlay. You can adjust its gold handles in Campaign.'),
+      initial: suggested, confirmLabel: t('Save journey'),
     });
     if (!title) return;
     if (state.activeWorldId !== worldId || state.travelResult !== result) {
-      setCampaignStatus("The journey changed. Save the current route again.", true);
+      setCampaignStatus(t("The journey changed. Save the current route again."), true);
       return;
     }
     const weather = state.travelWeatherRoute === result
@@ -1256,12 +1266,12 @@ async function saveTravelRouteToCampaign() {
           + (weather ? ` Leaves ${weather.departure_date}; ${weather.verdict} weather, about ${weather.adjusted_days} days.` : ''),
         weather,
       },
-    }, { busy: { control: document.getElementById('travel-save-campaign'), working: 'Saving…' } });
+    }, { busy: { control: document.getElementById('travel-save-campaign'), working: t('Saving…') } });
     if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
     switchTab('campaign');
     setCampaignStatus(weather
-      ? 'Journey saved with its weather timeline. Drag its gold handles to revise the presented path.'
-      : 'Journey saved. Drag its gold handles to revise the presented path.');
+      ? t('Journey saved with its weather timeline. Drag its gold handles to revise the presented path.')
+      : t('Journey saved. Drag its gold handles to revise the presented path.'));
   } catch (error) { setCampaignStatus(error.message, true); }
 }
 
@@ -1271,9 +1281,9 @@ async function saveActiveRegionToCampaign() {
   try {
     const campaign = await ensureActiveCampaign();
     const title = await requestTextInput({
-      title: 'Link region to campaign',
-      description: 'This preserves the world coordinates and lens scale as a player-facing regional link.',
-      initial: region.title || 'Campaign region', confirmLabel: 'Link region',
+      title: t('Link region to campaign'),
+      description: t('This preserves the world coordinates and lens scale as a player-facing regional link.'),
+      initial: region.title || 'Campaign region', confirmLabel: t('Link region'),
     });
     if (!title) return;
     await campaignCommand({
@@ -1287,9 +1297,9 @@ async function saveActiveRegionToCampaign() {
         view: document.getElementById('region-view')?.value || 'relief',
         player_visible: true,
       },
-    }, { busy: { control: document.getElementById('btn-save-region-campaign'), working: 'Linking…' } });
+    }, { busy: { control: document.getElementById('btn-save-region-campaign'), working: t('Linking…') } });
     if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
-    setCampaignStatus('Region linked to the active campaign.');
+    setCampaignStatus(t('Region linked to the active campaign.'));
   } catch (error) { setCampaignStatus(error.message, true); }
 }
 
@@ -1359,12 +1369,12 @@ function setupCampaignStudio() {
       const result = await campaignCommand({
         action: 'capture_snapshot', campaign_id: campaign.id,
         label: el.snapshotLabel?.value || '',
-      }, { busy: { control: el.snapshotCapture, working: 'Saving…' } });
+      }, { busy: { control: el.snapshotCapture, working: t('Saving…') } });
       if (el.snapshotLabel) el.snapshotLabel.value = '';
       const dropped = Number(result.snapshot_report?.dropped_oldest || 0);
       setCampaignStatus(dropped
-        ? `Snapshot saved. The oldest ${dropped} was dropped at the ceiling.`
-        : 'Snapshot saved.');
+        ? t('Snapshot saved. The oldest {count} was dropped at the ceiling.', { count: dropped })
+        : t('Snapshot saved.'));
     } catch (error) { setCampaignStatus(error.message, true); }
   });
   listen(el.snapshots, 'click', async event => {
@@ -1376,43 +1386,44 @@ function setupCampaignStudio() {
     try {
       if (button.dataset.snapshotDiff) {
         await trackWork(() => loadSnapshotDiff(button.dataset.snapshotDiff),
-          { control: button, working: 'Comparing…' });
+          { control: button, working: t('Comparing…') });
         return;
       }
       if (button.dataset.snapshotDelete) {
         if (!await requestConfirmation({
-          title: 'Delete this discovery snapshot?',
-          description: 'The campaign itself is not changed.',
-          confirmLabel: 'Delete snapshot',
+          title: t('Delete this discovery snapshot?'),
+          description: t('The campaign itself is not changed.'),
+          confirmLabel: t('Delete snapshot'),
         })) return;
         await campaignCommand({ action: 'delete_snapshot',
           campaign_id: campaign.id,
           snapshot_id: button.dataset.snapshotDelete }, { busy: { control: button } });
-        setCampaignStatus('Snapshot deleted.');
+        setCampaignStatus(t('Snapshot deleted.'));
         return;
       }
       const result = await campaignCommand({ action: 'restore_snapshot',
         campaign_id: campaign.id,
         snapshot_id: button.dataset.snapshotRestore },
-      { busy: { control: button, working: 'Restoring…' } });
+      { busy: { control: button, working: t('Restoring…') } });
       const report = result.snapshot_report || {};
       const newer = Number(report.records_newer_than_snapshot || 0);
-      setCampaignStatus(`Restored '${report.label}'. `
-        + `${report.revealed_features} revealed`
-        + (newer ? ` · ${newer} newer annotation${newer === 1 ? '' : 's'} left as they are.` : '.'));
+      const restored = { name: report.label, revealed: report.revealed_features, count: newer };
+      setCampaignStatus(!newer ? t("Restored '{name}'. {revealed} revealed.", restored)
+        : newer === 1 ? t("Restored '{name}'. {revealed} revealed · 1 newer annotation left as they are.", restored)
+        : t("Restored '{name}'. {revealed} revealed · {count} newer annotations left as they are.", restored));
     } catch (error) { setCampaignStatus(error.message, true); }
   });
   listen(el.remove, 'click', async () => {
     const campaign = activeCampaign();
     if (!campaign) return;
     if (!await requestConfirmation({
-      title: `Delete the “${campaign.name}” campaign profile?`,
-      description: 'The simulated world is not changed.',
-      confirmLabel: 'Delete campaign',
+      title: t('Delete the “{name}” campaign profile?', { name: campaign.name }),
+      description: t('The simulated world is not changed.'),
+      confirmLabel: t('Delete campaign'),
     })) return;
     try {
       await campaignCommand({ action: 'delete', campaign_id: campaign.id },
-        { busy: { control: el.remove, working: 'Deleting…' } });
+        { busy: { control: el.remove, working: t('Deleting…') } });
       clearCampaignDraft(campaign);
     }
     catch (error) { setCampaignStatus(error.message, true); }
@@ -1457,10 +1468,10 @@ function setupCampaignStudio() {
     if (!drag || drag.pointerId !== event.pointerId) return;
     state.campaignTrackDrag = null;
     try {
-      setCampaignStatus('Saving the journey path…');
+      setCampaignStatus(t('Saving the journey path…'));
       await campaignCommand({ action: 'save_track', campaign_id: activeCampaign().id, track: drag.track });
       if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
-      setCampaignStatus('Authored journey path updated.');
+      setCampaignStatus(t('Authored journey path updated.'));
     } catch (error) { setCampaignStatus(error.message, true); }
   };
   listen(el.overlay, 'pointerup', finishDrag);
@@ -1488,10 +1499,10 @@ function setupCampaignStudio() {
     if (remove && campaign) {
       const region = campaign.regions?.find(row => row.id === remove.dataset.campaignDeleteRegion);
       if (!await requestConfirmation({
-        eyebrow: 'Campaign',
-        title: `Delete the known region${region?.title ? ` “${region.title}”` : ''}?`,
-        description: 'The players lose it from their table. The world is not changed.',
-        confirmLabel: 'Delete region',
+        eyebrow: t('Campaign'),
+        title: region?.title ? t('Delete the known region “{name}”?', { name: region.title }) : t('Delete the known region?'),
+        description: t('The players lose it from their table. The world is not changed.'),
+        confirmLabel: t('Delete region'),
       })) return;
       await campaignCommand({ action: 'delete_region', campaign_id: campaign.id, region_id: remove.dataset.campaignDeleteRegion },
         { busy: { control: remove } });
@@ -1511,17 +1522,17 @@ function setupCampaignStudio() {
     const download = event.target.closest('[data-campaign-download-weather]');
     if (download && campaign) {
       const track = campaign.tracks?.find(row => row.id === download.dataset.campaignDownloadWeather);
-      if (track && downloadTrackWeather(track)) setCampaignStatus(`Weather timeline for “${track.title}” downloaded.`);
+      if (track && downloadTrackWeather(track)) setCampaignStatus(t('Weather timeline for “{name}” downloaded.', { name: track.title }));
       return;
     }
     const remove = event.target.closest('[data-campaign-delete-track]');
     if (!remove || !campaign) return;
     const track = campaign.tracks?.find(row => row.id === remove.dataset.campaignDeleteTrack);
     if (!await requestConfirmation({
-      eyebrow: 'Campaign',
-      title: `Delete the journey${track?.title ? ` “${track.title}”` : ''}?`,
-      description: 'Its route leaves the campaign. The world is not changed.',
-      confirmLabel: 'Delete journey',
+      eyebrow: t('Campaign'),
+      title: track?.title ? t('Delete the journey “{name}”?', { name: track.title }) : t('Delete the journey?'),
+      description: t('Its route leaves the campaign. The world is not changed.'),
+      confirmLabel: t('Delete journey'),
     })) return;
     await campaignCommand({ action: 'delete_track', campaign_id: campaign.id, track_id: remove.dataset.campaignDeleteTrack },
       { busy: { control: remove } });

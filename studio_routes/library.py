@@ -14,6 +14,7 @@ from studio_routes.request import resolve_world_directory
 from studio_routes.animation_exports import get_animation
 from world.manifest import load_manifest, read_json
 from world.manager import saved_world_seed
+from world.ui_text import Text, error_body
 
 
 Query = Mapping[str, Sequence[str]]
@@ -268,7 +269,7 @@ def get_world_detail(world_id: str | None, world_dir: str | None,
     _context(context, "reconcile")(world_id)
     world = get_world(world_id)
     if not world:
-        return JsonResponse({"error": "World not found"}, 404)
+        return JsonResponse(error_body(Text("World not found")), 404)
     world["config_migration"] = _config_migration_note(world_dir)
     # The folder it is saved in, named for it (world/world_ids.py): shown in
     # its details, and opened by Show folder.

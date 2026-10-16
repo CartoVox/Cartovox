@@ -215,9 +215,9 @@
       const chosenId = dirtyDetails?.journey_from_id ?? selectedScene()?.journey_from_id ?? '';
       const entries = view.gazetteer?.entries || [];
       const rows = entries.filter(row => row.kind === 'cities');
-      control.innerHTML = '<option value="">Preceding place of this viewpoint</option>'
+      control.innerHTML = '<option value="" data-i18n="Preceding place of this viewpoint">Preceding place of this viewpoint</option>'
         + rows.map(row => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.name)}</option>`).join('')
-        + (chosenId && !rows.some(row => row.id === chosenId) ? `<option value="${escapeHtml(chosenId)}">Previous place unavailable</option>` : '');
+        + (chosenId && !rows.some(row => row.id === chosenId) ? `<option value="${escapeHtml(chosenId)}" data-i18n="Previous place unavailable">Previous place unavailable</option>` : '');
       control.value = chosenId;
     }
 
@@ -330,10 +330,10 @@
       if (!box) return;
       const scene = selectedScene();
       if (!scene || !contextParams()) {
-        setHtml(box, scene ? '<p class="ms-world-note">Give the scene a place to see its weather and daylight.</p>' : '');
+        setHtml(box, scene ? '<p class="ms-world-note" data-i18n="Give the scene a place to see its weather and daylight.">Give the scene a place to see its weather and daylight.</p>' : '');
         return;
       }
-      if (context.busy) { setHtml(box, '<p class="ms-world-note">Asking the world…</p>'); return; }
+      if (context.busy) { setHtml(box, '<p class="ms-world-note" data-i18n="Asking the world…">Asking the world…</p>'); return; }
       if (context.error) { setHtml(box, `<p class="ms-world-note is-error">${escapeHtml(context.error)} <button type="button" class="btn btn-ghost btn-sm" data-world-refresh data-i18n="Retry">Retry</button></p>`); return; }
       const data = context.data;
       if (!data) { setHtml(box, ''); return; }
@@ -348,9 +348,9 @@
       }
       parts.push(`<div class="ms-world-head"><strong>${escapeHtml(data.entry.name)}</strong><span>${escapeHtml(data.entry.kind_label || '')}</span>
         <span class="ms-world-tools">
-          <button type="button" class="btn btn-ghost btn-sm" data-world-open="${escapeHtml(data.entry.id)}">Dossier</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-world-open="${escapeHtml(data.entry.id)}" data-i18n="Dossier">Dossier</button>
           ${data.entry.lat !== null && typeof focusMap === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" data-world-map="${escapeHtml(data.entry.id)}" data-i18n="Map">Map</button>` : ''}
-          ${data.entry.lat !== null && view.chapter ? `<button type="button" class="btn btn-ghost btn-sm" data-world-figure="${escapeHtml(data.entry.id)}" title="Crop the relief map around this place and place it in the chapter" data-i18n="Insert map">Insert map</button>` : ''}
+          ${data.entry.lat !== null && view.chapter ? `<button type="button" class="btn btn-ghost btn-sm" data-world-figure="${escapeHtml(data.entry.id)}" title="Crop the relief map around this place and place it in the chapter" data-i18n="Insert map" data-i18n-attrs="title">Insert map</button>` : ''}
         </span></div>`);
       if (data.date) {
         parts.push(`<div class="ms-world-group"><h5 data-i18n="Date">Date</h5>${fact('Day', data.date.label)}${fact('Season here', data.date.local_season)}${fact('Moon', data.date.moon)}</div>`);
@@ -360,34 +360,34 @@
         parts.push(`<div class="ms-world-group" data-scene-history><h5>History · ${escapeHtml(h.branch_title)}</h5>${fact('Year', h.year)}${fact('State', h.status)}${fact('Settlement', h.place?.presence)}${fact('Borders', h.politics)}${fact('Routes', h.transport)}<p class="ms-world-note">${escapeHtml(h.note)}</p><p class="ms-world-note">${escapeHtml(h.physical_basis)}</p></div>`);
       }
       if (data.daylight) {
-        parts.push(`<div class="ms-world-group"><h5>Daylight</h5>${fact('Sunrise', data.daylight.sunrise)}${fact('Sunset', data.daylight.sunset)}${fact('Hours of light', data.daylight.hours)}${fact('At this hour', data.daylight.hour_word)}${fact('Note', data.daylight.note)}</div>`);
+        parts.push(`<div class="ms-world-group"><h5 data-i18n="Daylight">Daylight</h5>${fact('Sunrise', data.daylight.sunrise)}${fact('Sunset', data.daylight.sunset)}${fact('Hours of light', data.daylight.hours)}${fact('At this hour', data.daylight.hour_word)}${fact('Note', data.daylight.note)}</div>`);
       }
       if (data.weather) {
         const next = (data.weather.next || []).map(row => `<li>Day ${row.day}: ${escapeHtml(row.sky)}, ${escapeHtml(row.water)}, ${row.temperature_c} °C</li>`).join('');
         parts.push(`<div class="ms-world-group"><h5 data-i18n="Weather">Weather</h5>${fact('Sky', `${data.weather.sky}, ${data.weather.water}`)}${fact('Temperature', `${data.weather.temperature_c} °C`)}${fact('Wind', `${data.weather.wind} from the ${data.weather.wind_from}`)}
           ${(data.weather.storms || []).map(storm => fact('Storm', `${storm.name || storm.kind} ${storm.distance_km} km away, winds ${storm.wind} m/s`)).join('')}
-          ${next ? `<ul class="ms-world-next">${next}</ul>` : ''}${data.weather.source === 'seasons' ? '<p class="ms-world-note">From the four saved seasons, not day by day.</p>' : ''}</div>`);
+          ${next ? `<ul class="ms-world-next">${next}</ul>` : ''}${data.weather.source === 'seasons' ? '<p class="ms-world-note" data-i18n="From the four saved seasons, not day by day.">From the four saved seasons, not day by day.</p>' : ''}</div>`);
       }
       if (data.place && (data.place.facts || []).length) {
-        parts.push(`<div class="ms-world-group"><h5>The place</h5>${data.place.facts.map(row => fact(row.label, row.value)).join('')}</div>`);
+        parts.push(`<div class="ms-world-group"><h5 data-i18n="The place">The place</h5>${data.place.facts.map(row => fact(row.label, row.value)).join('')}</div>`);
       }
       if (data.people) {
         const facts = data.people.facts || {};
         const lexicon = (data.people.lexicon || []).map(row => `<span class="ms-scene-chip" title="${escapeHtml(row.meaning)}">${escapeHtml(row.form)}</span>`).join('');
-        parts.push(`<div class="ms-world-group"><h5>People</h5>${fact('Realm', facts.Realm)}${fact('Culture', facts.Culture)}${fact('Tongue', facts.Tongue)}${lexicon ? `<div class="ms-world-lexicon">${lexicon}</div>` : ''}</div>`);
+        parts.push(`<div class="ms-world-group"><h5 data-i18n="People">People</h5>${fact('Realm', facts.Realm)}${fact('Culture', facts.Culture)}${fact('Tongue', facts.Tongue)}${lexicon ? `<div class="ms-world-lexicon">${lexicon}</div>` : ''}</div>`);
       }
       if (data.journey_note) parts.push(`<p class="ms-world-note">${escapeHtml(data.journey_note)}</p>`);
       if (data.travel) {
         const legs = (data.travel.estimates || []).map(row => `${row.label}: ${row.days} days`).join(' · ');
         parts.push(`<div class="ms-world-group"><h5>From ${escapeHtml(data.travel.from.name)}</h5>${fact('Distance', `${data.travel.distance_km} km to the ${data.travel.bearing}`)}${fact('Travel', legs || data.travel.reason)}${fact('Route assumptions', data.travel.grid_note)}
           ${data.travel.elapsed_days !== undefined ? fact('Days between scenes', data.travel.elapsed_days) : ''}
-          ${data.travel.too_far ? '<p class="ms-world-note is-error">Not enough days pass between the scenes for this journey.</p>' : ''}</div>`);
+          ${data.travel.too_far ? '<p class="ms-world-note is-error" data-i18n="Not enough days pass between the scenes for this journey.">Not enough days pass between the scenes for this journey.</p>' : ''}</div>`);
       }
-      if (data.travel?.route && typeof deps.showRoute === 'function') parts.push('<button type="button" class="btn btn-ghost btn-sm" data-world-route>Show the route</button>');
-      parts.push('<button type="button" class="btn btn-ghost btn-sm" data-world-refresh>Refresh context</button>');
+      if (data.travel?.route && typeof deps.showRoute === 'function') parts.push('<button type="button" class="btn btn-ghost btn-sm" data-world-route data-i18n="Show the route">Show the route</button>');
+      parts.push('<button type="button" class="btn btn-ghost btn-sm" data-world-refresh data-i18n="Refresh context">Refresh context</button>');
       if ((data.prose || []).length) {
-        parts.push(`<div class="ms-world-group"><h5>Insert as prose</h5><ul class="ms-world-prose">${data.prose.map((line, index) =>
-          `<li><span>${escapeHtml(line)}</span><button type="button" class="btn btn-ghost btn-sm" data-world-insert="${index}" title="Insert this sentence at the cursor">Insert</button></li>`).join('')}</ul></div>`);
+        parts.push(`<div class="ms-world-group"><h5 data-i18n="Insert as prose">Insert as prose</h5><ul class="ms-world-prose">${data.prose.map((line, index) =>
+          `<li><span>${escapeHtml(line)}</span><button type="button" class="btn btn-ghost btn-sm" data-world-insert="${index}" title="Insert this sentence at the cursor" data-i18n="Insert" data-i18n-attrs="title">Insert</button></li>`).join('')}</ul></div>`);
       }
       setHtml(box, parts.join(''));
     }
@@ -552,8 +552,8 @@
               <span>${escapeHtml(formatWords(scene.words))}${scene.pov ? ` · ${escapeHtml(scene.pov)}` : ''}${scene.location ? ` · ${escapeHtml(scene.location)}` : ''}</span>
             </button>
             <span class="ms-scene-tools">
-              <button type="button" class="btn btn-ghost btn-sm" data-scene-move="-1" data-scene-id="${escapeHtml(scene.id)}" title="Move this scene up"${index === 0 ? ' disabled' : ''}>▲</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-scene-move="1" data-scene-id="${escapeHtml(scene.id)}" title="Move this scene down"${index === rows.length - 1 ? ' disabled' : ''}>▼</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-scene-move="-1" data-scene-id="${escapeHtml(scene.id)}" title="Move this scene up"${index === 0 ? ' disabled' : ''} data-i18n-attrs="title">▲</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-scene-move="1" data-scene-id="${escapeHtml(scene.id)}" title="Move this scene down"${index === rows.length - 1 ? ' disabled' : ''} data-i18n-attrs="title">▼</button>
             </span>
           </li>`).join('')
           : '<li class="manuscript-scene-empty">One scene so far.</li>');
@@ -634,7 +634,7 @@
       const info = el(ids.outlineInfo);
       const book = currentBook();
       if (!body) return;
-      if (!book) { body.innerHTML = '<p class="ms-insights-empty">Open a book to outline it.</p>'; return; }
+      if (!book) { body.innerHTML = '<p class="ms-insights-empty" data-i18n="Open a book to outline it.">Open a book to outline it.</p>'; return; }
       let sceneCount = 0;
       const cards = book.chapters.map((row, chapterIndex) => {
         const active = view.chapter?.chapter === row.file;
@@ -646,7 +646,7 @@
             <button type="button" class="ms-outline-scene-open" data-outline-chapter="${escapeHtml(row.file)}" data-outline-scene="${index}">
               <strong>${escapeHtml(sceneLabel(scene, index))}</strong>
               <span class="ms-outline-meta">${chip('Point of view', scene.pov)}${chip('Place', scene.location)}${chip('When', scene.when)}<span class="ms-scene-chip ms-scene-words">${escapeHtml(formatWords(scene.words))}</span></span>
-              ${scene.summary ? `<p>${escapeHtml(scene.summary)}</p>` : '<p class="ms-outline-empty">No summary yet.</p>'}
+              ${scene.summary ? `<p>${escapeHtml(scene.summary)}</p>` : '<p class="ms-outline-empty" data-i18n="No summary yet.">No summary yet.</p>'}
             </button>
           </li>`).join('');
         return `<section class="ms-outline-chapter${active ? ' active' : ''}">
@@ -661,7 +661,7 @@
           <ol class="ms-outline-scenes">${sceneCards || '<li class="ms-outline-empty">No text yet.</li>'}</ol>
         </section>`;
       });
-      body.innerHTML = cards.join('') || '<p class="ms-insights-empty">No chapters yet.</p>';
+      body.innerHTML = cards.join('') || '<p class="ms-insights-empty" data-i18n="No chapters yet.">No chapters yet.</p>';
       if (info) info.textContent = `${book.title} · ${book.chapters.length} chapter${book.chapters.length === 1 ? '' : 's'} · ${sceneCount} scene${sceneCount === 1 ? '' : 's'}`;
     }
 
@@ -699,7 +699,7 @@
 
     function bind() {
       const travelMode = sceneControl('travel_mode');
-      if (travelMode) travelMode.innerHTML = '<option value="">Choose a mode to measure it</option>'
+      if (travelMode) travelMode.innerHTML = '<option value="" data-i18n="Choose a mode to measure it">Choose a mode to measure it</option>'
         + Text.SCENE_TRAVEL_OPTIONS;
       listen(el(ids.newScene), 'click', () => { newScene(); });
       listen(el('manuscript-scene-chronicle-open'), 'click', async () => {

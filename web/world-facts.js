@@ -260,7 +260,7 @@
         const place = finite(row.lat) && finite(row.lon)
           ? `<button type="button" class="world-facts-locate" data-facts="focus" data-latitude="${row.lat}" data-longitude="${row.lon}"
                data-label="${escapeHtml(row.focus || row[columns[0]?.key] || '')}" data-row="${index}"
-               aria-label="${escapeHtml(`Show ${row.focus || row[columns[0]?.key] || 'this place'} on the map`)}">Show on map</button>`
+               aria-label="${escapeHtml(`Show ${row.focus || row[columns[0]?.key] || 'this place'} on the map`)}" data-i18n="Show on map">Show on map</button>`
           : '';
         return `<tr>${cells}${located ? `<td class="world-facts-place">${place}</td>` : ''}</tr>`;
       }).join('');

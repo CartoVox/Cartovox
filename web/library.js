@@ -18,6 +18,10 @@
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
+  // The Library's words in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
   const PENDING = ['generating', 'editing', 'interrupted', 'failed', 'incomplete', 'cancelled'];
   const isPending = w => PENDING.includes(w?.project_status);
   const lastActivity = w => Number(w.updated_at) || Number(w.created_at) || 0;
@@ -133,7 +137,7 @@
       cancelled: 'Cancelled generation',
       editing: 'Interrupted rebuild',
     });
-    const trashKind = status => TRASH_KINDS[status] || 'Project';
+    const trashKind = status => t(TRASH_KINDS[status] || 'Project');
 
     function renderQuickstartCard() {
       const card = doc?.getElementById('quickstart-card');
@@ -150,22 +154,24 @@
        still say it after CartoVox restarts. */
     function failureSentence(failure) {
       const stage = String(failure.stage || '').replace(/…$/, '').trim();
-      return `It stopped${stage ? ` during “${stage}”` : ''}: ${failure.error}`
+      return (stage ? t('It stopped during “{stage}”: {error}', { stage, error: failure.error })
+        : t('It stopped: {error}', { error: failure.error }))
         + (failure.advice ? ` ${failure.advice}` : '');
     }
 
     function statusLabelFor(w) {
       if (updates.current === w.id) {
-        return updates.recovering ? 'Rebuilding saved world' : `Updating to ${updates.running || 'this version'}`;
+        return updates.recovering ? t('Rebuilding saved world')
+          : updates.running ? t('Updating to {version}', { version: updates.running }) : t('Updating to this version');
       }
       return w.project_status === 'generating'
-        ? 'Generation in progress'
-        : w.project_status === 'editing' ? 'Rebuilding edits'
-        : w.project_status === 'interrupted' ? 'Generation interrupted'
-        : w.project_status === 'failed' ? 'Generation failed'
-        : w.project_status === 'cancelled' ? 'Generation cancelled'
-        : w.project_status === 'incomplete' ? 'Incomplete project'
-        : w.legacy ? 'Migration ready' : 'Saved';
+        ? t('Generation in progress')
+        : w.project_status === 'editing' ? t('Rebuilding edits')
+        : w.project_status === 'interrupted' ? t('Generation interrupted')
+        : w.project_status === 'failed' ? t('Generation failed')
+        : w.project_status === 'cancelled' ? t('Generation cancelled')
+        : w.project_status === 'incomplete' ? t('Incomplete project')
+        : w.legacy ? t('Migration ready') : t('Saved');
     }
 
     /* A date in the device's own clock, so a shelf of worlds reads in order. */
@@ -237,6 +243,7 @@
         ? context.displayUnit(kind, value, digits) : '');
       const finite = value => value !== null && value !== undefined && Number.isFinite(Number(value));
       const rows = [];
+      // The terms are catalog messages, said as the list is drawn.
       if (finite(world.seed)) rows.push(['Seed', `#${world.seed}`]);
       if (finite(stats.total_land_mkm2)) {
         const share = finite(stats.land_fraction_pct) ? ` · ${Math.round(Number(stats.land_fraction_pct))}%` : '';
@@ -246,7 +253,8 @@
       if (finite(stats.continent_count)) {
         const continents = Number(stats.continent_count);
         const islands = finite(stats.island_count) ? Number(stats.island_count) : null;
-        rows.push(['Continents', `${number(continents)}${islands ? ` · ${number(islands)} island${islands === 1 ? '' : 's'}` : ''}`]);
+        rows.push(['Continents', `${number(continents)}${islands ? ` · ${islands === 1 ? t('{count} island', { count: number(islands) })
+          : t('{count} islands', { count: number(islands) })}` : ''}`]);
       }
       if (finite(stats.highest_peak_m)) {
         const peak = unit('length-m', stats.highest_peak_m, 0);
@@ -263,7 +271,7 @@
         try { day = new Date(created * 1000).toLocaleDateString(undefined, { dateStyle: 'medium' }); } catch (_error) { day = ''; }
         if (day) rows.push(['Created', day]);
       }
-      return rows.map(([term, value]) => `<dt>${escapeHtml(term)}</dt><dd>${escapeHtml(value)}</dd>`).join('');
+      return rows.map(([term, value]) => `<dt>${escapeHtml(t(term))}</dt><dd>${escapeHtml(value)}</dd>`).join('');
     }
 
     /* The Library's secondary actions (Scenes, Tabletop, Map gallery, Import
@@ -295,24 +303,24 @@
       const facts = continueFacts(world);
       section.innerHTML = `
         <button type="button" class="library-continue-media${cover.book ? ' has-book-cover' : ''}"
-                aria-label="Resume ${name}" tabindex="-1"
+                aria-label="${escapeHtml(t('Resume {name}', { name: world.name || '' }))}" tabindex="-1"
                 data-ui-action="open-world" data-world-id="${worldId}">
           ${cover.book || `<img src="${escapeHtml(cover.thumb)}" alt="" data-thumb-fallback="${escapeHtml(cover.fallback)}">`}
         </button>
         <div class="library-continue-body">
           <div class="library-continue-lead">
-            <span class="eyebrow">Continue your world</span>
+            <span class="eyebrow">${escapeHtml(t('Continue your world'))}</span>
             <h2 id="library-continue-name">${name}</h2>
-            <p class="library-continue-when">${openNow ? 'Open now · ' : ''}${saved ? `Last saved ${escapeHtml(saved)}` : escapeHtml(statusLabelFor(world))}</p>
+            <p class="library-continue-when">${openNow ? `${escapeHtml(t('Open now'))} · ` : ''}${saved ? escapeHtml(t('Last saved {when}', { when: saved })) : escapeHtml(statusLabelFor(world))}</p>
           </div>
           <div class="library-continue-actions">
-            <button type="button" class="btn btn-primary" data-ui-action="open-world" data-world-id="${worldId}">Resume</button>
+            <button type="button" class="btn btn-primary" data-ui-action="open-world" data-world-id="${worldId}">${escapeHtml(t('Resume'))}</button>
           </div>
           ${thesis || facts ? `<section id="library-continue-details" class="library-continue-details" aria-labelledby="library-continue-details-heading">
-            <h3 id="library-continue-details-heading">World details</h3>
+            <h3 id="library-continue-details-heading">${escapeHtml(t('World details'))}</h3>
             <div class="library-continue-details-body">
               ${thesis ? `<p class="library-continue-thesis">${escapeHtml(thesis)}</p>` : ''}
-              ${facts ? `<dl class="library-continue-facts" aria-label="About ${name}">${facts}</dl>` : ''}
+              ${facts ? `<dl class="library-continue-facts" aria-label="${escapeHtml(t('About {name}', { name: world.name || '' }))}">${facts}</dl>` : ''}
             </div>
           </section>` : ''}
         </div>
@@ -351,7 +359,11 @@
       const tools = doc?.getElementById?.('library-shelf-tools');
       if (tools) tools.hidden = !allWorlds.length;
       const count = doc?.getElementById?.('library-shelf-status');
-      if (count) count.textContent = `${worlds.length} of ${allWorlds.length} world${allWorlds.length === 1 ? '' : 's'}`;
+      if (count) {
+        count.textContent = allWorlds.length === 1
+          ? t('{shown} of 1 world', { shown: worlds.length })
+          : t('{shown} of {count} worlds', { shown: worlds.length, count: allWorlds.length });
+      }
       const reset = doc?.getElementById?.('btn-library-reset-view');
       if (reset) reset.hidden = !shelfView.query && shelfView.filter === 'all' && shelfView.order === 'recent';
       if (!allWorlds.length) {
@@ -360,9 +372,9 @@
         // behind Create's third step.
         elements.archiveGrid.innerHTML = `
           <div class="empty-state">
-            <p>No worlds yet.</p>
+            <p>${escapeHtml(t('No worlds yet.'))}</p>
             <button type="button" class="btn btn-ghost btn-sm"
-                    data-example-world-action>Build the example world</button>
+                    data-example-world-action data-i18n="Build the example world">Build the example world</button>
             <p class="side-note" data-example-world-note aria-live="polite"></p>
           </div>
         `;
@@ -372,8 +384,8 @@
         return;
       }
       if (!worlds.length) {
-        elements.archiveGrid.innerHTML = '<div class="empty-state"><p>No worlds match this view.</p>'
-          + '<p class="side-note">Change your search or choose Reset view above.</p></div>';
+        elements.archiveGrid.innerHTML = `<div class="empty-state"><p>${escapeHtml(t('No worlds match this view.'))}</p>`
+          + `<p class="side-note">${escapeHtml(t('Change your search or choose Reset view above.'))}</p></div>`;
         return;
       }
 
@@ -395,61 +407,62 @@
         // comes first, then when it was last touched, then these.
         const details = [
           w.seed === null || w.seed === undefined ? ''
-            : `<span title="Seed" data-i18n-attrs="title">#${escapeHtml(w.seed)}</span>`,
+            : `<span title="${escapeHtml(t('Seed'))}">#${escapeHtml(w.seed)}</span>`,
           stats.continent_count != null && Number.isFinite(continents)
-            ? `<span>${escapeHtml(context.value(stats.continent_count))} ${continents === 1 ? 'continent' : 'continents'}</span>` : '',
+            ? `<span>${escapeHtml(continents === 1 ? t('{count} continent', { count: context.value(stats.continent_count) })
+              : t('{count} continents', { count: context.value(stats.continent_count) }))}</span>` : '',
           stats.total_land_mkm2 != null
-            ? `<span title="Land area">${escapeHtml(context.displayUnit('million-area-km2', stats.total_land_mkm2, 2))}</span>` : '',
+            ? `<span title="${escapeHtml(t('Land area'))}">${escapeHtml(context.displayUnit('million-area-km2', stats.total_land_mkm2, 2))}</span>` : '',
           // Which build made it, when that is not this one; and whose
           // previous version a kept copy is (world/version_update.py).
           w.version_update && !pending
-            ? `<span class="card-made-with" data-tip="${escapeHtml(w.version_update.reason || "This version's generator may move its continents.")}">Made with ${escapeHtml(w.version_update.made_with)}</span>` : '',
+            ? `<span class="card-made-with" data-tip="${escapeHtml(w.version_update.reason || "This version's generator may move its continents.")}">${escapeHtml(t('Made with {version}', { version: t(w.version_update.made_with) }))}</span>` : '',
           w.kept_version
-            ? `<span class="card-made-with" data-tip="${escapeHtml(`Kept as it was when ${w.kept_version.name || 'its world'} was updated to ${w.kept_version.updated_to || 'a newer version'}.`)}">Previous version</span>` : '',
+            ? `<span class="card-made-with" data-tip="${escapeHtml(t('Kept as it was when {name} was updated to {version}.', { name: w.kept_version.name || t('its world'), version: w.kept_version.updated_to || t('a newer version') }))}">${escapeHtml(t('Previous version'))}</span>` : '',
         ].filter(Boolean);
         const updateOffered = Boolean(w.version_update && !pending);
         const recovery = w.rebuild_recovery;
         const unfinishedMessage = recovery?.reason || (w.project_status === 'failed' && w.last_failure?.error
-          ? failureSentence(w.last_failure) : 'The saved outputs could not be verified as a finished world.');
+          ? failureSentence(w.last_failure) : t('The saved outputs could not be verified as a finished world.'));
         return `
           <article class="world-card${pending ? ' world-card-pending' : ''}">
             <div class="card-media${showcase?.kind === 'book' ? ' has-book-cover' : ''}">
-              ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' || w.project_status === 'editing' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? '' : w.project_status === 'editing' ? 'Its maps update when the rebuild finishes.' : escapeHtml(unfinishedMessage)}</span></div>`
+              ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' || w.project_status === 'editing' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? '' : w.project_status === 'editing' ? escapeHtml(t('Its maps update when the rebuild finishes.')) : escapeHtml(unfinishedMessage)}</span></div>`
                 : `<button class="card-media-open" type="button"
-                           aria-label="Open ${escapeHtml(w.name)}"
+                           aria-label="${escapeHtml(t('Open {name}', { name: w.name }))}"
                            data-ui-action="open-world" data-world-id="${worldId}">
                      ${cover.book || `<img src="${escapeHtml(cover.thumb)}" alt="" data-thumb-fallback="${escapeHtml(cover.fallback)}">`}
                    </button>`}
               ${pending ? '' : `<button class="card-fav ${w.is_favorite ? 'starred' : ''}"
-                      title="${w.is_favorite ? 'Remove from favourites' : 'Add to favourites'}"
-                      aria-label="${w.is_favorite ? 'Remove from favourites' : 'Add to favourites'}"
+                      title="${escapeHtml(w.is_favorite ? t('Remove from favourites') : t('Add to favourites'))}"
+                      aria-label="${escapeHtml(w.is_favorite ? t('Remove from favourites') : t('Add to favourites'))}"
                       data-ui-action="favorite-world" data-world-id="${worldId}" data-favorite="${!w.is_favorite}">
                 <svg class="icon"><use href="#i-star"/></svg>
               </button>`}
             </div>
             <div class="card-body">
               <div class="card-title-row">
-                <h3 class="card-title">${escapeHtml(w.name)}${isNewest ? ' <span class="card-new">New</span>' : ''}</h3>
+                <h3 class="card-title">${escapeHtml(w.name)}${isNewest ? ` <span class="card-new">${escapeHtml(t('New'))}</span>` : ''}</h3>
               </div>
               <p class="card-activity"><span class="card-status">${escapeHtml(statusLabel)}</span>${saved && !pending ? ` · <time>${escapeHtml(saved)}</time>` : ''}</p>
               ${details.length ? `<p class="card-details">${details.join('<span aria-hidden="true"> · </span>')}</p>` : ''}
               <div class="card-actions">
                 ${pending ? recovery?.available
-                  ? `<button class="btn btn-primary btn-sm" data-ui-action="rebuild-world" data-world-id="${worldId}"${updates.current ? ' disabled data-disabled-reason="Another world is being rebuilt."' : ''}>Rebuild saved world</button>`
-                  : '<button class="btn btn-primary" disabled>Unavailable until committed</button>'
+                  ? `<button class="btn btn-primary btn-sm" data-ui-action="rebuild-world" data-world-id="${worldId}"${updates.current ? ` disabled data-disabled-reason="${escapeHtml(t('Another world is being rebuilt.'))}"` : ''}>${escapeHtml(t('Rebuild saved world'))}</button>`
+                  : `<button class="btn btn-primary" disabled>${escapeHtml(t('Unavailable until committed'))}</button>`
                   : `<button class="btn btn-ghost" data-ui-action="open-world" data-world-id="${worldId}" data-i18n="Open">Open</button>`}
-                ${w.legacy && !pending ? `<button class="btn btn-ghost" data-ui-action="migrate-world" data-world-id="${worldId}">Adopt safely</button>` : ''}
-                ${updateOffered ? `<button class="btn btn-ghost" data-ui-action="update-world-version" data-world-id="${worldId}"${!w.version_update.available ? ` disabled data-disabled-reason="${escapeHtml(w.version_update.reason)}"` : updates.current ? ' disabled data-disabled-reason="Another world is updating."' : ''}>Update</button>` : ''}
-                ${pending ? '' : `<button class="icon-btn" title="Show folder ${worldId}"
-                        aria-label="Show the folder of ${escapeHtml(w.name)}"
+                ${w.legacy && !pending ? `<button class="btn btn-ghost" data-ui-action="migrate-world" data-world-id="${worldId}">${escapeHtml(t('Adopt safely'))}</button>` : ''}
+                ${updateOffered ? `<button class="btn btn-ghost" data-ui-action="update-world-version" data-world-id="${worldId}"${!w.version_update.available ? ` disabled data-disabled-reason="${escapeHtml(w.version_update.reason)}"` : updates.current ? ` disabled data-disabled-reason="${escapeHtml(t('Another world is updating.'))}"` : ''}>${escapeHtml(t('Update'))}</button>` : ''}
+                ${pending ? '' : `<button class="icon-btn" title="${escapeHtml(t('Show folder {folder}', { folder: w.id }))}"
+                        aria-label="${escapeHtml(t('Show the folder of {name}', { name: w.name }))}"
                         data-ui-action="show-world-folder" data-world-id="${worldId}">
                       <svg class="icon"><use href="#i-folder"/></svg>
                     </button>`}
                 ${w.project_status === 'generating'
-                  ? `<button class="icon-btn" title="Cancel generation before removing this project" aria-label="Delete unavailable while ${escapeHtml(w.name)} is generating" disabled>
+                  ? `<button class="icon-btn" title="${escapeHtml(t('Cancel generation before removing this project'))}" aria-label="${escapeHtml(t('Delete unavailable while {name} is generating', { name: w.name }))}" disabled>
                       <svg class="icon"><use href="#i-trash"/></svg>
                     </button>`
-                  : `<button class="icon-btn" title="Delete world" aria-label="Delete ${escapeHtml(w.name)}"
+                  : `<button class="icon-btn" title="${escapeHtml(t('Delete world'))}" aria-label="${escapeHtml(t('Delete {name}', { name: w.name }))}"
                         data-ui-action="delete-world" data-world-id="${worldId}">
                       <svg class="icon"><use href="#i-trash"/></svg>
                     </button>`}
@@ -493,8 +506,8 @@
       if (shortcut) shortcut.textContent = entries.length ? ` (${entries.length})` : '';
 
       if (el.policy) {
-        el.policy.textContent = `Kept ${retention.completed_days || 30} days; `
-          + `unfinished generations ${retention.incomplete_days || 7}.`;
+        el.policy.textContent = t('Kept {days} days; unfinished generations {unfinished}.',
+          { days: retention.completed_days || 30, unfinished: retention.incomplete_days || 7 });
       }
       if (el.warning) {
         el.warning.textContent = data?.warning || '';
@@ -507,12 +520,12 @@
       // guess about whether opening it is worth the click.
       if (el.count) {
         el.count.textContent = entries.length
-          ? `${entries.length} recoverable · ${formatBytes(data?.total_bytes)}`
-          : 'Nothing to recover';
+          ? t('{count} recoverable · {size}', { count: entries.length, size: formatBytes(data?.total_bytes) })
+          : t('Nothing to recover');
       }
 
       if (!entries.length) {
-        el.list.innerHTML = '<p class="side-note">Trash is empty.</p>';
+        el.list.innerHTML = `<p class="side-note">${escapeHtml(t('Trash is empty.'))}</p>`;
         if (el.status) el.status.textContent = '';
         return;
       }
@@ -525,17 +538,18 @@
           </div>
           <div class="btn-row">
             <button type="button" class="btn btn-ghost btn-sm" data-trash-restore="${escapeHtml(entry.entry_id)}" data-i18n="Restore">Restore</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-trash-delete="${escapeHtml(entry.entry_id)}">Delete permanently</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-trash-delete="${escapeHtml(entry.entry_id)}">${escapeHtml(t('Delete permanently'))}</button>
           </div>
         </div>`).join('');
 
       if (el.status) {
         const expired = data?.expired_now?.length || 0;
-        el.status.textContent =
-          `${entries.length} deleted project${entries.length === 1 ? '' : 's'} · `
-          + `${formatBytes(data.total_bytes)} recoverable`
+        const size = formatBytes(data.total_bytes);
+        el.status.textContent = (entries.length === 1
+          ? t('1 deleted project · {size} recoverable', { size })
+          : t('{count} deleted projects · {size} recoverable', { count: entries.length, size }))
           + (expired
-            ? ` · ${expired} past its retention window was removed just now` : '');
+            ? ` · ${t('{count} past its retention window was removed just now', { count: expired })}` : '');
       }
     }
 
@@ -545,7 +559,7 @@
       try {
         const response = await request('/api/trash');
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'Could not read the trash');
+        if (!response.ok) throw new Error(data.error || t('Could not read the trash'));
         renderTrash(data);
         return data;
       } catch (error) {
@@ -621,12 +635,12 @@
             body: JSON.stringify(body),
           });
           const answer = await response.json();
-          if (!response.ok) throw new Error(answer.error || 'That trash action failed');
+          if (!response.ok) throw new Error(answer.error || t('That trash action failed'));
           return answer;
         }, {
           control: feedback.control, working: feedback.working,
           notice: feedback.notice
-            || { title: 'Still working on the trash', detail: 'Large folders take a moment.' },
+            || { title: t('Still working on the trash'), detail: t('Large folders take a moment.') },
         });
         renderTrash(data.trash);
         return data;
@@ -642,22 +656,22 @@
       const count = state.trashData?.entries?.length || 0;
       if (!count) return;
       if (!await context.requestConfirmation({
-        eyebrow: 'Permanent deletion',
-        title: `Permanently delete ${count} project${count === 1 ? '' : 's'}?`,
-        description: `This frees ${total} and cannot be undone.`,
-        confirmLabel: 'Delete permanently',
+        eyebrow: t('Permanent deletion'),
+        title: count === 1 ? t('Permanently delete 1 project?') : t('Permanently delete {count} projects?', { count }),
+        description: t('This frees {size} and cannot be undone.', { size: total }),
+        confirmLabel: t('Delete permanently'),
       })) return;
       const result = await trashCommand('empty', {}, {
-        control: el.empty, working: 'Emptying…',
-        notice: { title: 'Still emptying the trash', detail: 'Large folders take a moment.' },
+        control: el.empty, working: t('Emptying…'),
+        notice: { title: t('Still emptying the trash'), detail: t('Large folders take a moment.') },
       });
       // The busy state hands the button back as it was; the trash it just
       // emptied is what decides whether it stays usable.
       if (el.empty) el.empty.disabled = !(state.trashData?.entries?.length);
       if (result && el.status) {
-        el.status.textContent =
-          `Removed ${result.removed} project${result.removed === 1 ? '' : 's'} · `
-          + `${formatBytes(result.freed_bytes)} freed`;
+        el.status.textContent = result.removed === 1
+          ? t('Removed 1 project · {size} freed', { size: formatBytes(result.freed_bytes) })
+          : t('Removed {count} projects · {size} freed', { count: result.removed, size: formatBytes(result.freed_bytes) });
       }
     }
 
@@ -667,16 +681,16 @@
       if (restore) {
         const result = await trashCommand(
           'restore', { entry_id: restore.getAttribute('data-trash-restore') },
-          { control: restore, working: 'Restoring…',
-            notice: { title: 'Still restoring the project', detail: 'Large folders take a moment.' } });
+          { control: restore, working: t('Restoring…'),
+            notice: { title: t('Still restoring the project'), detail: t('Large folders take a moment.') } });
         if (result) {
           // Both surfaces finish before the result is announced, so the
           // background trash refresh cannot erase the confirmation.
-          if (el.status) el.status.textContent = 'Restored; listing the library again…';
+          if (el.status) el.status.textContent = t('Restored; listing the library again…');
           await loadArchive();
           if (el.status) {
             el.status.textContent = result.renamed
-              ? `Restored under a new id (${result.world_id}) because the original was taken.`
+              ? t('Restored under a new id ({id}) because the original was taken.', { id: result.world_id })
               : 'Restored to the library.';
           }
         }
@@ -688,15 +702,14 @@
       const entry = (state.trashData?.entries || [])
         .find(row => row.entry_id === entryId);
       if (!await context.requestConfirmation({
-        eyebrow: 'Permanent deletion',
-        title: `Permanently delete “${entry?.name || entryId}”?`,
-        description: `This frees ${formatBytes(entry?.size_bytes)} and cannot `
-          + 'be undone.',
-        confirmLabel: 'Delete permanently',
+        eyebrow: t('Permanent deletion'),
+        title: t('Permanently delete “{name}”?', { name: entry?.name || entryId }),
+        description: t('This frees {size} and cannot be undone.', { size: formatBytes(entry?.size_bytes) }),
+        confirmLabel: t('Delete permanently'),
       })) return;
       await trashCommand('delete', { entry_id: entryId },
-        { control: remove, working: 'Deleting…',
-          notice: { title: 'Still deleting the project', detail: 'Large folders take a moment.' } });
+        { control: remove, working: t('Deleting…'),
+          notice: { title: t('Still deleting the project'), detail: t('Large folders take a moment.') } });
     }
 
     const handlers = {
@@ -722,7 +735,7 @@
         doc?.getElementById?.('trash-summary')?.focus?.({ preventScroll: true });
       },
       refresh: () => trackWork(loadTrash, {
-        control: trashElements().refresh, working: 'Refreshing…', notice: false,
+        control: trashElements().refresh, working: t('Refreshing…'), notice: false,
       }),
       empty: () => emptyTrash(),
       list: event => handleTrashClick(event),
@@ -768,11 +781,10 @@
           + 'need one re-simulation; everything else works immediately.'
         : '';
       if (!await context.requestConfirmation({
-        eyebrow: 'Adopt world',
-        title: 'Adopt this legacy world into the current saved-world format?',
-        description: 'Its source files are backed up inside the world folder '
-          + 'first, and rendered maps are not changed.' + platesCaveat,
-        confirmLabel: 'Adopt safely',
+        eyebrow: t('Adopt world'),
+        title: t('Adopt this legacy world into the current saved-world format?'),
+        description: t('Its source files are backed up inside the world folder first, and rendered maps are not changed.') + platesCaveat,
+        confirmLabel: t('Adopt safely'),
       })) return;
       try {
         await trackWork(async () => {
@@ -780,17 +792,17 @@
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
           });
           const result = await response.json();
-          if (!response.ok) throw new Error(result.error || 'migration failed');
+          if (!response.ok) throw new Error(result.error || t('migration failed'));
           await loadArchive();
           await context.openWorld(worldId);
         }, {
-          control: cardControl('migrate-world', worldId), working: 'Adopting…',
-          notice: { title: 'Still adopting the world', detail: 'It opens when the rewrite finishes.' },
+          control: cardControl('migrate-world', worldId), working: t('Adopting…'),
+          notice: { title: t('Still adopting the world'), detail: t('It opens when the rewrite finishes.') },
         });
       } catch (error) {
         context.announce(
-          'failed', 'World could not be adopted', error.message,
-          'The source project remains recoverable and no committed world was replaced.');
+          'failed', t('World could not be adopted'), error.message,
+          t('The source project remains recoverable and no committed world was replaced.'));
       }
     }
 
@@ -804,27 +816,27 @@
         try {
           const result = await bridge.open_world_folder(worldId);
           if (result?.ok) return true;
-          throw new Error(result?.error || 'The folder did not open.');
+          throw new Error(result?.error || t('The folder did not open.'));
         } catch (error) {
-          context.announce('failed', 'The folder did not open', error.message,
-            'Its path is shown instead.');
+          context.announce('failed', t('The folder did not open'), error.message,
+            t('Its path is shown instead.'));
         }
       }
       const root = state.libraryFolder;
       const path = root ? `${root.path}${root.separator}${worldId}` : worldId;
       const copy = await context.requestConfirmation({
-        eyebrow: 'World folder',
+        eyebrow: t('World folder'),
         title: world?.name ? `${world.name} is saved in` : 'This world is saved in',
         description: path,
-        confirmLabel: 'Copy path',
+        confirmLabel: t('Copy path'),
       });
       if (!copy) return false;
       try {
         await globalThis.navigator.clipboard.writeText(path);
-        context.announce('completed', 'Folder path copied', path);
+        context.announce('completed', t('Folder path copied'), path);
       } catch (_error) {
-        context.announce('unavailable', 'The path was not copied',
-          'This browser would not let CartoVox use the clipboard.', path);
+        context.announce('unavailable', t('The path was not copied'),
+          t('This browser would not let CartoVox use the clipboard.'), path);
       }
       return true;
     }
@@ -849,9 +861,9 @@
     async function deleteArchivedWorld(worldId) {
       const days = state.trashData?.retention?.completed_days || 30;
       if (!await context.requestConfirmation({
-        title: 'Move this project to trash?',
+        title: t('Move this project to trash?'),
         description: `Recoverable from Trash for ${days} days.`,
-        confirmLabel: 'Move to trash',
+        confirmLabel: t('Move to trash'),
       })) return;
       try {
         await trackWork(async () => {
@@ -860,7 +872,7 @@
           });
           const result = await response.json();
           if (!response.ok || !result.success) {
-            throw new Error(result.error || 'The project could not be moved to trash');
+            throw new Error(result.error || t('The project could not be moved to trash'));
           }
           if (state.activeWorldId === worldId) context.clearActiveWorld();
           await loadArchive();
@@ -870,13 +882,13 @@
           if (section && 'open' in section) section.open = true;
         }, {
           control: cardControl('delete-world', worldId),
-          notice: { title: 'Still moving the project to Trash', detail: 'Large folders take a moment.' },
+          notice: { title: t('Still moving the project to Trash'), detail: t('Large folders take a moment.') },
         });
       } catch (error) {
         context.logError?.('Failed to delete world:', error);
         context.announce(
-          'failed', 'Project was not moved to Trash', error.message,
-          'It is still in the Library.');
+          'failed', t('Project was not moved to Trash'), error.message,
+          t('It is still in the Library.'));
       }
     }
 
@@ -898,7 +910,7 @@
       try {
         const response = await request('/api/generate/active');
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'Update status unavailable');
+        if (!response.ok) throw new Error(data.error || t('Update status unavailable'));
         if (updates.current) return; // A local update started during this read.
         const jobs = (data.running || []).filter(job => job.world_id
           && ['version_update', 'world_recovery'].includes(job.kind) && ['running', 'queued'].includes(job.status));
@@ -965,9 +977,13 @@
       if (updates.current) {
         const position = Math.min(updates.total, updates.done + 1);
         const percent = Math.round(Number(updates.progress) || 0);
-        html = `<span class="library-update-state"><strong>${updates.recovering ? 'Rebuilding' : 'Updating'} ${updates.total > 1 ? `${position} of ${updates.total} · ` : ''}${escapeHtml(updates.currentName)}</strong>`
+        const values = { position, total: updates.total, name: updates.currentName };
+        const heading = updates.total > 1
+          ? (updates.recovering ? t('Rebuilding {position} of {total} · {name}', values) : t('Updating {position} of {total} · {name}', values))
+          : (updates.recovering ? t('Rebuilding {name}', values) : t('Updating {name}', values));
+        html = `<span class="library-update-state"><strong>${escapeHtml(heading)}</strong>`
           + `<span class="library-update-step">${percent}%${updates.step ? ` · ${escapeHtml(updates.step)}` : ''}</span></span>`
-          + `<button type="button" class="btn btn-ghost btn-sm" data-ui-action="stop-world-updates"${updates.stopping ? ' disabled data-disabled-reason="Stopping."' : ''}>${updates.stopping ? 'Stopping…' : 'Stop'}</button>`;
+          + `<button type="button" class="btn btn-ghost btn-sm" data-ui-action="stop-world-updates"${updates.stopping ? ` disabled data-disabled-reason="${escapeHtml(t('Stopping.'))}"` : ''}>${escapeHtml(updates.stopping ? t('Stopping…') : t('Stop'))}</button>`;
       } else if (updates.note) {
         html = `<span class="library-update-state">${escapeHtml(updates.note)}</span>`;
       }
@@ -985,7 +1001,7 @@
         body: JSON.stringify({ preview: true }),
       });
       const plan = await response.json();
-      if (!response.ok) throw new Error(plan.error || 'The update could not be planned');
+      if (!response.ok) throw new Error(plan.error || t('The update could not be planned'));
       return plan;
     }
 
@@ -994,7 +1010,7 @@
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'The update did not start');
+      if (!response.ok) throw new Error(result.error || t('The update did not start'));
       return result;
     }
 
@@ -1004,7 +1020,7 @@
         body: JSON.stringify({ recovery: true, overrides: {}, override_strategy: 'append' }),
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'The rebuild did not start');
+      if (!response.ok) throw new Error(result.error || t('The rebuild did not start'));
       return result;
     }
 
@@ -1020,7 +1036,7 @@
           const response = await request(
             `/api/generate/status?world_id=${encodeURIComponent(worldId)}&since=999999999`);
           const data = await response.json();
-          if (!response.ok) throw new Error(data.error || 'status unavailable');
+          if (!response.ok) throw new Error(data.error || t('status unavailable'));
           misses = 0;
           updates.progress = Number(data.progress) || updates.progress;
           const step = String(data.current_step || '');
@@ -1113,11 +1129,10 @@
       const world = (state.savedWorlds || []).find(w => w.id === worldId);
       if (!world?.rebuild_recovery?.available) return;
       if (!await context.requestConfirmation({
-        eyebrow: 'Recover world', title: `Rebuild ${world.name || worldId}?`,
-        description: 'Rebuild its maps and world details from the saved settings and applied edits. '
-          + 'Your writing and notes are kept. This runs the current generator and replaces unfinished generated outputs. '
+        eyebrow: t('Recover world'), title: `Rebuild ${world.name || worldId}?`,
+        description: `${t('Rebuild its maps and world details from the saved settings and applied edits. Your writing and notes are kept. This runs the current generator and replaces unfinished generated outputs.')} `
           + (world.rebuild_recovery.configuration_note || ''),
-        confirmLabel: 'Rebuild',
+        confirmLabel: t('Rebuild'),
       })) return;
       // A different action may have started while the confirmation was open.
       if (updates.current) return;
@@ -1130,7 +1145,7 @@
       let plan;
       try {
         plan = await trackWork(() => previewUpdate(worldId), {
-          control: cardControl('update-world-version', worldId), working: 'Checking…',
+          control: cardControl('update-world-version', worldId), working: t('Checking…'),
           notice: false,
         });
       } catch (error) {
@@ -1142,10 +1157,10 @@
         return;
       }
       if (!await context.requestConfirmation({
-        eyebrow: 'Update to this version',
+        eyebrow: t('Update to this version'),
         title: `Update ${world.name || worldId} to ${plan.running}?`,
         description: versionUpdateText(plan),
-        confirmLabel: 'Update',
+        confirmLabel: t('Update'),
       })) return;
       await enqueue([{ id: worldId, name: world.name }], plan.running);
     }
@@ -1161,7 +1176,7 @@
           const rows = [];
           for (const world of worlds) rows.push(await previewUpdate(world.id));
           return rows;
-        }, { control, working: 'Checking…', notice: false });
+        }, { control, working: t('Checking…'), notice: false });
       } catch (error) {
         context.announce?.('failed', 'The updates could not be planned', error.message, 'Nothing changed.');
         return;
@@ -1178,7 +1193,7 @@
         if (!changes.some(other => other.release === row.release)) changes.push(row);
       }));
       if (!await context.requestConfirmation({
-        eyebrow: 'Update to this version',
+        eyebrow: t('Update to this version'),
         title: `Update ${ready.length} world${ready.length === 1 ? '' : 's'} to ${usable[0].running}?`,
         description: versionUpdateText({
           estimate: { text: seconds ? `One at a time, ${durationText(seconds)} in all` : 'One at a time' },

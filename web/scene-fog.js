@@ -15,17 +15,17 @@ window.AtlasSceneFog = {create({json, sceneId, changed = () => {}}) {
     <label class="check-row"><input type="checkbox" id="fog-show"> Show the fog on this preview</label>
     <div class="btn-row">
       <button type="button" id="fog-sight" class="btn btn-ghost" aria-pressed="false">Reveal what a point sees</button>
-      <button type="button" id="fog-reveal" class="btn btn-ghost" aria-pressed="false">Reveal an area</button>
-      <button type="button" id="fog-cover" class="btn btn-ghost" aria-pressed="false">Cover an area</button>
+      <button type="button" id="fog-reveal" class="btn btn-ghost" aria-pressed="false" data-i18n="Reveal an area">Reveal an area</button>
+      <button type="button" id="fog-cover" class="btn btn-ghost" aria-pressed="false" data-i18n="Cover an area">Cover an area</button>
     </div>
     <details><summary>Exact point (optional)</summary><div class="scene-create">
       <label>From left (%)<input id="fog-x" type="number" min="0" max="100" step="any" value="50"></label>
       <label>From top (%)<input id="fog-y" type="number" min="0" max="100" step="any" value="50"></label>
     </div><button type="button" id="fog-sight-exact" class="btn btn-ghost">Reveal what this point sees</button></details>
     <div class="btn-row">
-      <button type="button" id="fog-undo" class="btn btn-ghost" disabled>Undo fog change</button>
-      <button type="button" id="fog-reveal-all" class="btn btn-ghost">Reveal everything</button>
-      <button type="button" id="fog-cover-all" class="btn btn-ghost">Cover everything</button>
+      <button type="button" id="fog-undo" class="btn btn-ghost" disabled data-i18n="Undo fog change">Undo fog change</button>
+      <button type="button" id="fog-reveal-all" class="btn btn-ghost" data-i18n="Reveal everything">Reveal everything</button>
+      <button type="button" id="fog-cover-all" class="btn btn-ghost" data-i18n="Cover everything">Cover everything</button>
     </div>
     <div class="btn-row">
       <button type="button" id="fog-players" class="btn btn-secondary">Open the players' view</button>

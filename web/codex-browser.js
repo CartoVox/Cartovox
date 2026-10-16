@@ -406,7 +406,7 @@
       if (!lore && !dossier && view !== 'names') {
         elements.dossierContent.innerHTML = `
           <div class="empty-state">
-            <p>Open a world to write its Compendium.</p>
+            <p data-i18n="Open a world to write its Compendium.">Open a world to write its Compendium.</p>
           </div>
         `;
         return;

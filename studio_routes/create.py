@@ -13,6 +13,7 @@ from world.planet_classes import (
     resolve as resolve_planet,
 )
 from world.presets import list_presets
+from world.ui_text import Text, error_body
 from world.workflows import catalog as workflow_catalog, resolve as resolve_workflow
 
 from studio_routes.parsers import (
@@ -91,7 +92,7 @@ def post_brief_reading(body: Mapping[str, Any]) -> JsonResponse:
     if thesis is not None and not isinstance(thesis, str):
         return JsonResponse({"error": "thesis must be text"}, 400)
     if isinstance(thesis, str) and len(thesis) > 4000:
-        return JsonResponse({"error": "A thesis is at most 4000 characters"}, 400)
+        return JsonResponse(error_body(Text("A thesis is at most 4000 characters")), 400)
     brief = body.get("brief") if isinstance(body.get("brief"), dict) else None
     settings = body.get("settings") if isinstance(body.get("settings"), dict) else None
     profile = body.get("planet_profile")
@@ -171,7 +172,7 @@ def post_described_region_reading(body: Mapping[str, Any]) -> JsonResponse:
         return JsonResponse({"error": "text must be text"}, 400)
     if isinstance(text, str) and len(text) > 4000:
         return JsonResponse(
-            {"error": "A region description is at most 4000 characters"}, 400)
+            error_body(Text("A region description is at most 4000 characters")), 400)
     reading = read_description(text or "")
     shape = body.get("region")
     drawn = (normalise_region(dict(shape, text=text or ""))

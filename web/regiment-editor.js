@@ -73,19 +73,19 @@
       group.className = 'le-group le-regiments';
       group.id = 'le-regiments';
       group.innerHTML = `
-        <label>Armies of the chosen realm</label>
+        <label data-i18n="Armies of the chosen realm">Armies of the chosen realm</label>
         <p id="le-regiments-budget" class="side-note" data-no-hints></p>
-        <details data-no-hints><summary>How this suggestion is sized</summary>
+        <details data-no-hints><summary data-i18n="How this suggestion is sized">How this suggestion is sized</summary>
           <p id="le-regiments-evidence" class="side-note"></p></details>
         <div id="le-regiments-rows" class="le-regiments-rows"></div>
         <div class="btn-row">
-          <button type="button" id="le-regiments-raise" class="btn btn-ghost btn-sm">Raise a regiment</button>
-          <button type="button" id="le-regiments-raise-fleet" class="btn btn-ghost btn-sm">Raise a fleet</button>
+          <button type="button" id="le-regiments-raise" class="btn btn-ghost btn-sm" data-i18n="Raise a regiment">Raise a regiment</button>
+          <button type="button" id="le-regiments-raise-fleet" class="btn btn-ghost btn-sm" data-i18n="Raise a fleet">Raise a fleet</button>
         </div>
         <div class="lore-section-footer">
           <div class="btn-row">
-            <button type="button" id="le-regiments-keep" class="btn btn-primary btn-sm" disabled>Keep these armies</button>
-            <button type="button" id="le-regiments-world" class="btn btn-ghost btn-sm">Use the world's armies</button>
+            <button type="button" id="le-regiments-keep" class="btn btn-primary btn-sm" disabled data-i18n="Keep these armies">Keep these armies</button>
+            <button type="button" id="le-regiments-world" class="btn btn-ghost btn-sm" data-i18n="Use the world&#x27;s armies">Use the world's armies</button>
           </div>
           <p id="le-regiments-status" class="side-note" role="status"></p>
         </div>`;
@@ -126,8 +126,8 @@
                    data-added="${added ? 'true' : 'false'}" data-removed="false">
         <div class="le-regiment-head">
           <span class="le-regiment-kind">${row.kind === 'fleet' ? 'Fleet' : 'Regiment'}</span>
-          ${row.authored ? '<span class="le-regiment-meta" data-i18n="Your canon">Your canon</span>' : '<span class="le-regiment-meta">Suggested</span>'}
-          <button type="button" class="btn btn-ghost btn-sm" data-regiment-remove>Disband</button>
+          ${row.authored ? '<span class="le-regiment-meta" data-i18n="Your canon">Your canon</span>' : '<span class="le-regiment-meta" data-i18n="Suggested">Suggested</span>'}
+          <button type="button" class="btn btn-ghost btn-sm" data-regiment-remove data-i18n="Disband">Disband</button>
         </div>
         <label class="lore-card-name">${row.kind === 'fleet' ? 'Fleet name' : 'Regiment name'}
           <input type="text" maxlength="120" data-regiment-name value="${escapeHtml(row.name)}" aria-label="Name of ${escapeHtml(row.name)}"></label>
@@ -136,9 +136,9 @@
             `<option value="${escapeHtml(place.id)}"${place.id === row.station ? ' selected' : ''}>${escapeHtml(place.name)}</option>`).join('')}</select></label>
         <div class="le-regiment-units">${units.map(([arm, word]) =>
           `<label>${word} <input type="number" min="0" step="1" data-unit="${arm}" data-was="${arm === 'crew' && row.units?.crew == null ? '' : Number(row.units?.[arm] || 0)}"
-                   value="${arm === 'crew' && row.units?.crew == null ? '' : Number(row.units?.[arm] || 0)}" placeholder="Unrecorded" aria-label="${word} in ${escapeHtml(row.name)}"></label>`).join('')}</div>
+                   value="${arm === 'crew' && row.units?.crew == null ? '' : Number(row.units?.[arm] || 0)}" placeholder="Unrecorded" aria-label="${word} in ${escapeHtml(row.name)}" data-i18n-attrs="placeholder"></label>`).join('')}</div>
         <label>Notes<textarea rows="2" maxlength="2000" data-regiment-notes aria-label="Notes on ${escapeHtml(row.name)}"
-                  placeholder="Its colours, its captain, what it is known for">${escapeHtml(row.notes || '')}</textarea></label>
+                  placeholder="Its colours, its captain, what it is known for" data-i18n-attrs="placeholder">${escapeHtml(row.notes || '')}</textarea></label>
       </div>`;
     }
 
@@ -158,7 +158,7 @@
       if (!realm) { rows.innerHTML = ''; return; }
       if (lore() && !Array.isArray(lore().regiments)) {
         // A world saved before armies existed raises them with its provinces.
-        rows.innerHTML = '<p class="side-note le-regiments-none">No armies until the world has provinces.</p>';
+        rows.innerHTML = '<p class="side-note le-regiments-none" data-i18n="No armies until the world has provinces.">No armies until the world has provinces.</p>';
         node('le-regiments-raise').disabled = node('le-regiments-raise-fleet').disabled = true;
         return;
       }

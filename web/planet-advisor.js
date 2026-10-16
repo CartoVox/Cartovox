@@ -150,7 +150,7 @@
         const location = check.location || null;
         const actions = [];
         if (location) {
-          actions.push(`<button type="button" class="advisor-action" data-advisor="focus" data-latitude="${Number(location.latitude)}" data-longitude="${Number(location.longitude)}" data-layer="${escapeHtml(location.layer || 'relief')}">Show me</button>`);
+          actions.push(`<button type="button" class="advisor-action" data-advisor="focus" data-latitude="${Number(location.latitude)}" data-longitude="${Number(location.longitude)}" data-layer="${escapeHtml(location.layer || 'relief')}" data-i18n="Show me">Show me</button>`);
         }
         if (location && check.repair) {
           actions.push(`<button type="button" class="advisor-action" data-advisor="repair" data-check-id="${escapeHtml(check.id)}" data-i18n="Prepare repair">Prepare repair</button>`);
@@ -184,33 +184,33 @@
       const hearthRows = hearths.map((cradle, index) => `<li class="advisor-hearth">
           <i>${index + 1}</i>
           <span><strong>${escapeHtml(cradle.name || titleCase(cradle.kind) || `Hearth ${index + 1}`)}</strong><small>${escapeHtml(cradleLine(cradle))}</small></span>
-          <button type="button" class="advisor-action" data-advisor="focus" data-latitude="${Number(cradle.lat)}" data-longitude="${Number(cradle.lon)}" data-layer="civilization">Show me</button>
+          <button type="button" class="advisor-action" data-advisor="focus" data-latitude="${Number(cradle.lat)}" data-longitude="${Number(cradle.lon)}" data-layer="civilization" data-i18n="Show me">Show me</button>
         </li>`).join('');
 
       const score = report && Number.isFinite(Number(report.score)) ? Number(report.score) : null;
       host.innerHTML = `
         <div class="advisor-verdict is-${escapeHtml(verdict.tone)}">
-          ${score != null ? `<div class="advisor-score" aria-label="Check score: ${score} out of 100" data-tip="A summary of the available checks: 100 less 18 per integrity issue and 5 per pattern to review. Physical accuracy requires independent calibration."><strong>${score}</strong><small>/100 · check score</small></div>` : ''}
+          ${score != null ? `<div class="advisor-score" aria-label="Check score: ${score} out of 100" data-tip="A summary of the available checks: 100 less 18 per integrity issue and 5 per pattern to review. Physical accuracy requires independent calibration."><strong>${score}</strong><small data-i18n="/100 · check score">/100 · check score</small></div>` : ''}
           <p>${escapeHtml(verdict.text)}</p>
         </div>
         <section class="advisor-section">
-          <h4>What the ground says</h4>
-          ${systems || '<p class="advisor-empty">No health report is saved for this world yet.</p>'}
+          <h4 data-i18n="What the ground says">What the ground says</h4>
+          ${systems || '<p class="advisor-empty" data-i18n="No health report is saved for this world yet.">No health report is saved for this world yet.</p>'}
         </section>
         <section class="advisor-section">
-          <h4>Where people thrive</h4>
-          ${hearthRows ? `<ol class="advisor-hearths">${hearthRows}</ol>` : '<p class="advisor-empty">No settlement hearths were modelled for this world.</p>'}
+          <h4 data-i18n="Where people thrive">Where people thrive</h4>
+          ${hearthRows ? `<ol class="advisor-hearths">${hearthRows}</ol>` : '<p class="advisor-empty" data-i18n="No settlement hearths were modelled for this world.">No settlement hearths were modelled for this world.</p>'}
         </section>
         <section class="advisor-section">
-          <h4>The civilization chain</h4>
-          <p class="advisor-chain-note">Soils → crops → farming → water → settlement → trade → polity.</p>
+          <h4 data-i18n="The civilization chain">The civilization chain</h4>
+          <p class="advisor-chain-note" data-i18n="Soils → crops → farming → water → settlement → trade → polity.">Soils → crops → farming → water → settlement → trade → polity.</p>
           <div class="advisor-chain">${chain}</div>
         </section>
         <section class="advisor-section advisor-more">
-          <button type="button" class="advisor-link" data-advisor="tectonics" data-tip="Which tectonic constraints this world met, in the Tectonics audit.">Plate audit</button>
-          <button type="button" class="advisor-link" data-advisor="climate" data-tip="Click a cell and have its climate explained cause by cause.">Explain a climate</button>
-          <button type="button" class="advisor-link" data-advisor="erosion" data-tip="What erosion moved, in the Erosion Lab.">Erosion</button>
-          ${world.id ? `<a class="advisor-link" href="/api/worlds/${encodeURIComponent(world.id)}/health" target="_blank" rel="noopener" data-tip="The full health report as JSON.">Full report</a>` : ''}
+          <button type="button" class="advisor-link" data-advisor="tectonics" data-tip="Which tectonic constraints this world met, in the Tectonics audit." data-i18n="Plate audit">Plate audit</button>
+          <button type="button" class="advisor-link" data-advisor="climate" data-tip="Click a cell and have its climate explained cause by cause." data-i18n="Explain a climate">Explain a climate</button>
+          <button type="button" class="advisor-link" data-advisor="erosion" data-tip="What erosion moved, in the Erosion Lab." data-i18n="Erosion">Erosion</button>
+          ${world.id ? `<a class="advisor-link" href="/api/worlds/${encodeURIComponent(world.id)}/health" target="_blank" rel="noopener" data-tip="The full health report as JSON." data-i18n="Full report">Full report</a>` : ''}
         </section>`;
     }
 

@@ -371,7 +371,7 @@
         return `<button type="button" class="map-key-toggle" data-map-key="${escapeHtml(view.id)}"
           aria-pressed="${keyed}" ${view.available && view.url ? '' : 'disabled'}
           aria-label="${escapeHtml(view.title)} key view"
-          title="${keyed ? 'Return to the normal map' : 'Show the key inside the map'}">Key</button>`;
+          title="${keyed ? 'Return to the normal map' : 'Show the key inside the map'}" data-i18n="Key">Key</button>`;
       }
 
       function handleCategoryClick(event) {
@@ -569,14 +569,14 @@
         }
         if (elements.mapEvidenceFilter) {
           elements.mapEvidenceFilter.innerHTML =
-            '<option value="all">All map methods</option>';
+            '<option value="all" data-i18n="All map methods">All map methods</option>';
           elements.mapEvidenceFilter.value = 'all';
           elements.mapEvidenceFilter.disabled = true;
         }
         renderActiveMapEvidence(null);
         context.renderMapInteractionPoints?.(null);
         if (elements.layerBar) {
-          elements.layerBar.innerHTML = '<button class="layer-btn active" data-layer="relief">Physical relief</button>';
+          elements.layerBar.innerHTML = '<button class="layer-btn active" data-layer="relief" data-i18n="Physical relief">Physical relief</button>';
           elements.layerBar.scrollLeft = 0;
         }
         requestFrame(updateLayerScrollControls);
@@ -623,7 +623,7 @@
         if (options.retry && elements.mapCategoryBar) {
           elements.mapCategoryBar.innerHTML = `
             <button type="button" class="btn btn-ghost btn-sm"
-                    data-retry-map-catalog>Retry maps</button>`;
+                    data-retry-map-catalog data-i18n="Retry maps">Retry maps</button>`;
           context.announce?.(
             'retrying', options.title || 'Saved maps are temporarily unavailable',
             options.message || 'CartoVox could not reach the saved map catalogue.',
@@ -801,7 +801,7 @@
                           ${canCreate ? `data-create-map-view="${escapeHtml(view.id)}"` : ''}
                           aria-pressed="${selected}" ${disabled}
                           title="${escapeHtml(variantTitle)}">
-                    ${escapeHtml(label)}${canCreate ? '<span>create</span>' : ''}
+                    ${escapeHtml(label)}${canCreate ? '<span data-i18n="create">create</span>' : ''}
                   </button>`;
         }).join('');
         return `<div class="map-layer-entry atlas-map-entry ${active ? 'active' : ''}"

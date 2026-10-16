@@ -268,8 +268,8 @@
                 <path d="m75 70 20-14 15 9 7 19-13 11 6 16-14 18-10-8 3-22-15-9zM139 59l20 8 14 25-10 13 5 19-20 18-12-17 7-19-11-21z"/>
               </g>
             </svg>
-            <h3>Finding worlds for your story</h3>
-            <p>Good matches appear as they are found. You can inspect them while the search continues.</p>
+            <h3 data-i18n="Finding worlds for your story">Finding worlds for your story</h3>
+            <p data-i18n="Good matches appear as they are found. You can inspect them while the search continues.">Good matches appear as they are found. You can inspect them while the search continues.</p>
           </div>
           <div class="candidate-search-previews" aria-hidden="true">${
             Array.from({ length: Math.min(24, Math.max(1, count)) }, (_, i) =>
@@ -840,7 +840,7 @@
                     data-seed="${seed}">
               <span class="card-media">${world.thumbnail
                 ? `<img src="${thumbnail}" alt="">`
-                : '<span class="candidate-image-missing">Preview image expired</span>'}</span>
+                : '<span class="candidate-image-missing" data-i18n="Preview image expired">Preview image expired</span>'}</span>
               <span class="candidate-name">${name}</span>
               <span class="candidate-signature">${escapeHtml(geographicSignature(world))}</span>
               <span class="candidate-numbers">
@@ -881,7 +881,7 @@
             </div>
             ${decision.rejected
               ? `<p class="candidate-reason"${decision.reason
-                ? ` data-tip="${escapeHtml(decision.reason)}"` : ''}>Rejected</p>`
+                ? ` data-tip="${escapeHtml(decision.reason)}"` : ''} data-i18n="Rejected">Rejected</p>`
               : decision.note
                 ? `<p class="candidate-note" data-tip="${escapeHtml(decision.note)}" data-i18n="Note">Note</p>` : ''}
           </article>`;
@@ -1173,7 +1173,7 @@
             chosen ? ' is-selected' : ''}" aria-pressed="${chosen}"
             data-seed="${seed}">${item.thumbnail
             ? `<img src="${escapeHtml(item.thumbnail)}" alt="">`
-            : '<span class="candidate-image-missing">Preview image expired</span>'}<span>${
+            : '<span class="candidate-image-missing" data-i18n="Preview image expired">Preview image expired</span>'}<span>${
             escapeHtml(candidateName(item))}</span></button></th>`;
         }).join('')}</tr></thead><tbody>${body.join('')}</tbody></table>`;
         onChange();

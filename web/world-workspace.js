@@ -22,6 +22,11 @@
        as a second "Map" beside the section tab or a third way to edit:
        World overview is the world's identity and findings, Map layers is
        which generated sheet the map shows. */
+    // The shell's own words in the reader's language (web/interface-language.js);
+    // the names below are catalog messages, said as the shell draws them.
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
     const TASKS = Object.freeze([
       Object.freeze({ id: 'world', label: 'World overview', icon: 'i-globe',
         title: "The world's identity, checks and what it means" }),
@@ -134,18 +139,18 @@
       const count = Number.parseInt(String(badgeText || '').trim(), 10);
       return count > 0
         ? { state: 'pending',
-          text: `${count} change${count === 1 ? '' : 's'} pending` }
-        : { state: 'clean', text: 'nothing pending' };
+          text: count === 1 ? t('1 change pending') : t('{count} changes pending', { count }) }
+        : { state: 'clean', text: t('nothing pending') };
     }
 
     /* Render Studio's save line (map-documents.js status()). */
     function drawingScopeState(statusText) {
       const text = String(statusText || '').trim();
       const version = text.match(/^Saved with this .*?version (\d+)/i);
-      if (version) return { state: 'saved', text: `saved · version ${version[1]}` };
-      if (/not saved/i.test(text)) return { state: 'error', text: 'not saved' };
-      if (/saving|unsaved/i.test(text)) return { state: 'pending', text: 'saving changes' };
-      if (/saved with this/i.test(text)) return { state: 'saved', text: 'saved with this world' };
+      if (version) return { state: 'saved', text: t('saved · version {version}', { version: version[1] }) };
+      if (/not saved/i.test(text)) return { state: 'error', text: t('not saved') };
+      if (/saving|unsaved/i.test(text)) return { state: 'pending', text: t('saving changes') };
+      if (/saved with this/i.test(text)) return { state: 'saved', text: t('saved with this world') };
       return { state: '', text: '' };
     }
 
@@ -155,7 +160,7 @@
       const reading = scope.kind === 'world' ? sculptScopeState(sourceText)
         : scope.kind === 'drawing' ? drawingScopeState(sourceText)
           : { state: 'view', text: '' };
-      return { kind: scope.kind, name: SCOPE_NAMES[scope.kind], ...reading };
+      return { kind: scope.kind, name: SCOPE_NAMES[scope.kind] ? t(SCOPE_NAMES[scope.kind]) : '', ...reading };
     }
 
     function create(context = {}) {
@@ -216,10 +221,12 @@
         const button = element('button', 'world-task-button');
         button.type = 'button';
         button.dataset.worldTask = task.id;
-        button.setAttribute('aria-label', task.label);
+        button.setAttribute('aria-label', t(task.label));
         button.setAttribute('aria-pressed', 'false');
-        if (task.title) button.title = task.title;
-        button.append(icon(task.icon), element('span', '', task.label));
+        if (task.title) button.title = t(task.title);
+        const label = element('span', '', t(task.label));
+        label.dataset.i18n = task.label;
+        button.append(icon(task.icon), label);
         listen(button, 'click', () => selectTask(task.id));
         return button;
       }
@@ -528,7 +535,7 @@
             const sentence = renderJump.closest('.capability-crosslink');
             renderJump.className = 'hud-action world-view-aid';
             renderJump.id = 'btn-view-render-studio';
-            renderJump.textContent = TOOL_LABELS['render-studio'];
+            renderJump.textContent = t(TOOL_LABELS['render-studio']);
             renderJump.title = 'Edit artwork, colours and oblique terrain views in Render Studio';
             renderJump.setAttribute('aria-label', 'Render Studio');
             row.insertBefore(renderJump, row.children[planet ? 3 : 2] || null);
@@ -554,8 +561,8 @@
         // appearance; the trigger now says so.
         const viewSummary = node('map-view-menu')?.querySelector('summary');
         if (viewSummary) {
-          viewSummary.replaceChildren(...dockLabel('Map appearance', 'Appearance'));
-          viewSummary.setAttribute('aria-label', 'Map appearance');
+          viewSummary.replaceChildren(...dockLabel(t('Map appearance'), t('Appearance')));
+          viewSummary.setAttribute('aria-label', t('Map appearance'));
           viewSummary.nextElementSibling?.setAttribute?.('aria-label', 'Map appearance options');
         }
         for (const [panelId, label] of Object.entries(TOOL_LABELS)) {
@@ -579,7 +586,8 @@
           // as two columns -- Inspect, then the three short groups stacked --
           // so no group is split across a ragged row (world-workspace.css).
           if (group.title) {
-            const heading = element('p', 'world-tool-group', group.title);
+            const heading = element('p', 'world-tool-group', t(group.title));
+            heading.dataset.i18n = group.title;
             if (index === 1) heading.dataset.toolBreak = '';
             toolList.appendChild(heading);
           }
@@ -707,8 +715,8 @@
         sculptor.classList.remove('world-task-action');
         sculptor.classList.add('btn', 'btn-ghost', 'btn-sm', 'hud-action',
           'world-dock-edit');
-        sculptor.replaceChildren(...dockLabel(TOOL_LABELS['editor-toolbar'], 'Sculpt'));
-        sculptor.setAttribute('aria-label', TOOL_LABELS['editor-toolbar']);
+        sculptor.replaceChildren(...dockLabel(t(TOOL_LABELS['editor-toolbar']), t('Sculpt')));
+        sculptor.setAttribute('aria-label', t(TOOL_LABELS['editor-toolbar']));
         sculptor.dataset.worldEditMap = '';
         sculptor.title = 'Reshape the ground and place towns; changes the saved world.';
         tools.insertBefore(sculptor, node('map-tools-menu')?.parentElement === tools
@@ -728,10 +736,10 @@
         for (const pin of doc.querySelectorAll?.('.world-tool-pin') || []) {
           const on = pin.dataset.pinPanel === pinned;
           pin.setAttribute('aria-pressed', String(on));
-          pin.textContent = on ? 'Pinned' : 'Pin';
+          pin.textContent = on ? t('Pinned') : t('Pin');
           pin.title = on
-            ? 'Unpin: the next tool you open replaces this one'
-            : 'Keep this panel open beside the next tool, to compare them';
+            ? t('Unpin: the next tool you open replaces this one')
+            : t('Keep this panel open beside the next tool, to compare them');
         }
         const layout = node('tab-studio')?.querySelector('.studio-layout');
         if (layout) {
@@ -765,7 +773,7 @@
           ledge.appendChild(reading);
           ledge.querySelector('.world-tool-state').setAttribute('role', 'status');
           if (pinnable(panelId)) {
-            const pin = element('button', 'world-tool-pin', 'Pin');
+            const pin = element('button', 'world-tool-pin', t('Pin'));
             pin.type = 'button';
             pin.dataset.pinPanel = panelId;
             pin.setAttribute('aria-pressed', 'false');

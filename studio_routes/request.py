@@ -10,6 +10,8 @@ import os
 import urllib.parse
 from typing import Any
 
+from world.ui_text import Text, error_body
+
 
 SESSION_HEADER = "X-Atlas-Session"
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -35,8 +37,10 @@ class RequestPolicyError:
     status: int
 
     @property
-    def body(self) -> dict[str, str]:
-        return {"error": self.message}
+    def body(self) -> dict[str, Any]:
+        # A message written as a world/ui_text Text is said in the reader's
+        # language beside its English.
+        return error_body(self.message) if isinstance(self.message, Text) else {"error": self.message}
 
 
 def request_origin(value: str) -> tuple[str, int] | None:
@@ -147,7 +151,7 @@ def resolve_world_directory(root: str, world_id: str, *,
         from world.world_move import resolve_alias
         moved = resolve_alias(worlds_root, str(world_id))
         if moved is None:
-            return None, RequestPolicyError("World not found", 404)
+            return None, RequestPolicyError(Text("World not found"), 404)
         candidate = os.path.realpath(os.path.join(worlds_root, moved))
         if os.path.dirname(candidate) != worlds_root:
             return None, RequestPolicyError("Invalid world", 400)

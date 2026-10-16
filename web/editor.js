@@ -711,10 +711,10 @@ class MapEditor {
           return;
         }
         const confirmed = await editorAppBridge().requestConfirmation?.({
-          eyebrow: 'Discard terrain draft',
+          eyebrow: editorText('Discard terrain draft'),
           title: `Discard ${changed} unsaved terrain change${changed === 1 ? '' : 's'}?`,
-          description: 'Pending edits will be removed and applied-edit changes will return to the last saved baseline. The committed world and its saved history stay untouched.',
-          confirmLabel: 'Discard terrain draft',
+          description: editorText('Pending edits will be removed and applied-edit changes will return to the last saved baseline. The committed world and its saved history stay untouched.'),
+          confirmLabel: editorText('Discard terrain draft'),
         });
         if (!this.isCurrent(lifecycle)) return;
         if (!confirmed) return;
@@ -1057,7 +1057,7 @@ class MapEditor {
     if (this.activeTool === 'select' && this.relocatingFeature) {
       profile = {
         ...profile,
-        name: `Move ${this.relocatingFeature.name || 'settlement'}`,
+        name: editorText('Move {name}', { name: this.relocatingFeature.name || editorText('settlement') }),
         controls: [],
         description: 'Relocates the generated settlement before roads and realms are rebuilt.',
         instruction: 'Click a new land location, or use Cancel move below.',
@@ -1123,35 +1123,37 @@ class MapEditor {
     const description = document.getElementById('sculpt-tool-description');
     const instruction = document.getElementById('sculpt-tool-instruction');
     const intensityLabel = document.getElementById('editor-intensity-label');
-    if (name) name.textContent = profile.name;
+    // The tool's name, description and instruction are catalog messages
+    // (web/sculpt-preview.js TOOL_PROFILES), said in the reader's language.
+    if (name) name.textContent = editorText(profile.name);
     // The tool's buttons already say what it does (their tips); the card
     // names the tool and gives its pointer grammar in one line. The longer
     // description stays in the node for readers that ask for it.
     if (description) {
-      description.textContent = profile.description;
+      description.textContent = editorText(profile.description);
       description.hidden = true;
     }
-    if (instruction) instruction.textContent = profile.instruction;
+    if (instruction) instruction.textContent = profile.instruction ? editorText(profile.instruction) : '';
     const minimize = document.getElementById('btn-minimize-sculptor');
     if (minimize) {
       const minimized = document.getElementById('editor-toolbar')?.classList
         .contains('is-minimized');
-      minimize.textContent = minimized ? 'Show controls' : 'Hide controls';
+      minimize.textContent = minimized ? editorText('Show controls') : editorText('Hide controls');
       minimize.setAttribute('aria-pressed', String(Boolean(minimized)));
     }
-    if (intensityLabel) intensityLabel.textContent = profile.intensityLabel || 'Height';
+    if (intensityLabel) intensityLabel.textContent = editorText(profile.intensityLabel || 'Height');
     // One line that is either the tool's pointer grammar or, mid-gesture,
     // the numbers the pointer is currently stating.
     const hint = document.getElementById('sculpt-gesture-hint');
     if (hint) {
       const narration = this.gestureNarration();
       const shaped = this.isBrushTool() ? ({
-        line: 'Drag a straight line · Shift snaps bearing to 15° · Space-drag pans',
-        polygon: 'Click each corner · click the first or press Enter to fill it · '
-          + 'Shift snaps bearing to 15° · Backspace takes one back',
-        sided: 'Drag out from the centre · release to fill it · '
-          + (this.polygonEquilateral() ? 'Shift snaps the angle' : 'Shift keeps it in proportion'),
-      })[this.brushShape()] : '';
+        line: () => editorText('Drag a straight line · Shift snaps bearing to 15° · Space-drag pans'),
+        polygon: () => editorText('Click each corner · click the first or press Enter to fill it · Shift snaps bearing to 15° · Backspace takes one back'),
+        sided: () => (this.polygonEquilateral()
+          ? editorText('Drag out from the centre · release to fill it · Shift snaps the angle')
+          : editorText('Drag out from the centre · release to fill it · Shift keeps it in proportion')),
+      })[this.brushShape()]?.() || '' : '';
       hint.textContent = narration || shaped
         || window.AtlasSculptPreview?.gestureHint(this.activeTool) || '';
       hint.classList.toggle('is-live', Boolean(narration));
@@ -1627,9 +1629,9 @@ class MapEditor {
     const length = window.AtlasMapGeometry.pathDistanceKm?.(
       prepared.path, planet) || 0;
     const tail = note === 'line' ? '' : note;
-    const values = { name: profile.name, length: editorDisplayUnit('distance-km', length, 0), tail };
+    const values = { name: editorText(profile.name), length: editorDisplayUnit('distance-km', length, 0), tail };
     if (this.isWoodlandTool(prepared.tool)) {
-      this.flashWoodland(prepared, profile.name, tail);
+      this.flashWoodland(prepared, editorText(profile.name), tail);
     } else if (prepared.path.length <= 1) {
       this.flashFeedback(editorText('{name} · one dab{tail}', values));
     } else if (note === 'line') {
@@ -1796,7 +1798,7 @@ class MapEditor {
     const record = { ...template, fill: 'polygon', polygon_falloff: 'inward-v1', path: corners };
     this.recordOperation('elevation_nudges', record);
     const profile = window.AtlasSculptPreview.toolProfile(gesture.tool);
-    this.flashFeedback(editorText('{name} · filled polygon, {count} corners', { name: profile.name, count: corners.length }));
+    this.flashFeedback(editorText('{name} · filled polygon, {count} corners', { name: editorText(profile.name), count: corners.length }));
     this.updateToolControls();
     this.scheduleBrushCursor();
   }
@@ -2794,8 +2796,10 @@ class MapEditor {
     if (!gesture) {
       if (this.isBrushTool() && this.altHeld
           && preview.toolProfile(this.activeTool).invert) {
+        // English names the tool in lower case; a translated name keeps its own capitals.
+        const tool = preview.toolProfile(this.effectiveBrushTool()).name;
         return editorText('Alt held — painting {tool} instead', {
-          tool: preview.toolProfile(this.effectiveBrushTool()).name.toLowerCase() });
+          tool: editorText(tool) === tool ? tool.toLowerCase() : editorText(tool) });
       }
       if (this.isBrushTool() && this.altHeld && this.activeTool === 'cliff') {
         return editorText('Alt held — the other side of the line rises');
@@ -2808,7 +2812,7 @@ class MapEditor {
       const planet = this.live?.grid?.radiusKm;
       const woodland = this.isWoodlandTool(gesture.tool);
       return said([
-        preview.toolProfile(gesture.tool).name,
+        editorText(preview.toolProfile(gesture.tool).name),
         editorText('{radius} brush', { radius: editorDisplayUnit('distance-km', this.brushRadiusKm, 0) }),
         summary && planet ? (woodland
           ? editorText('{area} of land hatched so far', {
@@ -2856,7 +2860,7 @@ class MapEditor {
       const count = gesture.points.length;
       const brush = !['region', 'realm'].includes(gesture.tool);
       return said([
-        brush ? editorText('{tool} polygon', { tool: preview.toolProfile(gesture.tool).name })
+        brush ? editorText('{tool} polygon', { tool: editorText(preview.toolProfile(gesture.tool).name) })
           : gesture.tool === 'realm' ? editorText('Realm border') : '',
         count === 1 ? editorText('{count} corner', { count }) : editorText('{count} corners', { count }),
       ], brush
@@ -2877,7 +2881,7 @@ class MapEditor {
         : (gesture.equilateral ? editorText('release to describe it, Shift snaps the angle, Esc cancels')
           : editorText('release to describe it, Shift keeps it in proportion, Esc cancels'));
       return said([
-        brush ? preview.toolProfile(gesture.tool).name : '',
+        brush ? editorText(preview.toolProfile(gesture.tool).name) : '',
         gesture.equilateral
           ? editorText('{sides}-sided equilateral polygon', { sides: gesture.sides })
           : editorText('{sides}-sided polygon', { sides: gesture.sides }),
@@ -2891,7 +2895,7 @@ class MapEditor {
       const length = nodes.length > 1
         ? window.AtlasMapGeometry.pathDistanceKm?.(nodes, planet) || 0 : 0;
       return said([
-        preview.toolProfile(gesture.tool).name, editorText('straight line'),
+        editorText(preview.toolProfile(gesture.tool).name), editorText('straight line'),
         length >= 1 ? editorDisplayUnit('distance-km', length, 0) : '',
       ], editorText('release to paint it, Shift snaps bearing to 15°, Esc cancels'));
     }
@@ -3231,7 +3235,7 @@ class MapEditor {
     const point = window.AtlasMapGeometry.latLonToPoint(local, centre.lat, centre.lon);
     const label = this.gesture?.phase === 'resize'
       ? editorDisplayUnit('distance-km', this.brushRadiusKm, 0)
-      : (tool !== this.activeTool ? preview.toolProfile(tool).name : '');
+      : (tool !== this.activeTool ? editorText(preview.toolProfile(tool).name) : '');
     const escaped = String(label).replace(/&/g, '&amp;').replace(/</g, '&lt;');
     svg.innerHTML = `<g class="sculpt-brush is-${kind}">`
       + this.pathMarkup(outer, plate, 'sculpt-brush-ring')
@@ -3378,7 +3382,7 @@ class MapEditor {
       if (!this.isCurrent(lifecycle)) return;
       if (sequence !== this._featureSelectionSequence
           || worldId !== this.currentWorldId) return null;
-      if (!response.ok) throw new Error(data.error || 'feature query failed');
+      if (!response.ok) throw new Error(data.error || editorText('feature query failed'));
       const coordinates = data.coordinates || {};
       const width = Number(coordinates.grid_width);
       const height = Number(coordinates.grid_height);
@@ -3471,7 +3475,7 @@ class MapEditor {
       if (!this.isCurrent(lifecycle)) return;
       const data = await response.json();
       if (!this.isCurrent(lifecycle)) return;
-      if (!response.ok) throw new Error(data.error || 'feature highlight failed');
+      if (!response.ok) throw new Error(data.error || editorText('feature highlight failed'));
       if (sequence !== this._featureSelectionSequence
           || worldId !== this.currentWorldId
           || feature.id !== this.selectedFeature?.id) return;
@@ -3622,7 +3626,7 @@ class MapEditor {
       action.disabled = staged || this.featureTerrainPending
         || this.featureClassPending || this.featureCivilizationPending
         || Boolean(this.relocatingFeature);
-      action.textContent = staged ? 'Change staged' : (
+      action.textContent = staged ? editorText('Change staged') : (
         this.selectedFeature.type === 'biome'
           ? 'Replace with surrounding biome'
           : this.selectedFeature.type === 'island'
@@ -3669,7 +3673,7 @@ class MapEditor {
     if (keepButton) {
       keepButton.disabled = staged || this.featureCivilizationPending
         || Boolean(this.relocatingFeature);
-      keepButton.textContent = staged ? 'Change staged' : keepButtonText(this.selectedFeature);
+      keepButton.textContent = staged ? editorText('Change staged') : keepButtonText(this.selectedFeature);
     }
     // A story pin's Players box is saved at once: it changes what players
     // are shown, never the world, so it waits for no rebuild.
@@ -3691,13 +3695,13 @@ class MapEditor {
       button.disabled = staged || this.featureTerrainPending
         || this.featureClassPending || this.featureCivilizationPending;
       if (this.selectedFeature.type === 'river') {
-        button.textContent = button.id.endsWith('raise') ? 'Raise bed'
+        button.textContent = button.id.endsWith('raise') ? editorText('Raise bed')
           : button.id.endsWith('lower') ? 'Deepen course' : 'Smooth valley';
       } else if (this.selectedFeature.type === 'lake') {
-        button.textContent = button.id.endsWith('raise') ? 'Raise basin'
+        button.textContent = button.id.endsWith('raise') ? editorText('Raise basin')
           : button.id.endsWith('lower') ? 'Deepen basin' : 'Smooth basin';
       } else {
-        button.textContent = button.id.endsWith('raise') ? 'Raise'
+        button.textContent = button.id.endsWith('raise') ? editorText('Raise')
           : button.id.endsWith('lower') ? 'Lower' : 'Smooth';
       }
     });
@@ -3935,7 +3939,7 @@ class MapEditor {
       if (!this.isCurrent(lifecycle)) return;
       const data = await response.json();
       if (!this.isCurrent(lifecycle)) return;
-      if (!response.ok) throw new Error(data.error || 'terrain feature edit failed');
+      if (!response.ok) throw new Error(data.error || editorText('terrain feature edit failed'));
       if (sequence !== this._featureTerrainSequence
           || worldId !== this.currentWorldId
           || feature.id !== this.selectedFeature?.id
@@ -4060,7 +4064,7 @@ class MapEditor {
       if (!this.isCurrent(lifecycle)) return;
       const data = await response.json();
       if (!this.isCurrent(lifecycle)) return;
-      if (!response.ok) throw new Error(data.error || 'route edit failed');
+      if (!response.ok) throw new Error(data.error || editorText('route edit failed'));
       if (sequence !== this._featureClassSequence
           || worldId !== this.currentWorldId
           || feature.id !== this.selectedFeature?.id
@@ -4116,7 +4120,7 @@ class MapEditor {
       if (!this.isCurrent(lifecycle)) return;
       const data = await response.json();
       if (!this.isCurrent(lifecycle)) return;
-      if (!response.ok) throw new Error(data.error || 'keep failed');
+      if (!response.ok) throw new Error(data.error || editorText('keep failed'));
       if (sequence !== this._featureCivilizationSequence
           || worldId !== this.currentWorldId
           || feature.id !== this.selectedFeature?.id
@@ -4195,7 +4199,7 @@ class MapEditor {
       const data = await response.json();
       if (!this.isCurrent(lifecycle)) return;
       if (!response.ok) throw new Error(
-        data.error || 'settlement relocation failed');
+        data.error || editorText('settlement relocation failed'));
       if (sequence !== this._featureCivilizationSequence
           || worldId !== this.currentWorldId
           || feature.id !== this.selectedFeature?.id
@@ -4264,7 +4268,7 @@ class MapEditor {
       if (!this.isCurrent(lifecycle)) return;
       const data = await response.json();
       if (!this.isCurrent(lifecycle)) return;
-      if (!response.ok) throw new Error(data.error || 'could not read settlement suitability');
+      if (!response.ok) throw new Error(data.error || editorText('could not read settlement suitability'));
       if (this._settlementFitKey !== key) return;
       this.settlementFit = { key, overlay: data.overlay, share: data.land_share };
       this.loadSettlementFitPixels();
@@ -4313,7 +4317,7 @@ class MapEditor {
       if (!this.isCurrent(lifecycle)) return;
       const data = await response.json();
       if (!this.isCurrent(lifecycle)) return;
-      if (!response.ok) throw new Error(data.error || 'settlement placement failed');
+      if (!response.ok) throw new Error(data.error || editorText('settlement placement failed'));
       if (sequence !== this._featureCivilizationSequence
           || worldId !== this.currentWorldId
           || String(data.active_revision || 'legacy') !== revision) return;
@@ -4919,13 +4923,13 @@ class MapEditor {
       toggle.type = 'button';
       toggle.dataset.appliedAction = 'toggle';
       toggle.dataset.appliedId = String(operation.id || '');
-      toggle.textContent = operation.enabled === false ? 'Enable' : 'Disable';
+      toggle.textContent = operation.enabled === false ? editorText('Enable') : editorText('Disable');
       toggle.title = `${toggle.textContent} this edit on the next rebuild`;
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.dataset.appliedAction = 'remove';
       remove.dataset.appliedId = String(operation.id || '');
-      remove.textContent = 'Remove';
+      remove.textContent = editorText('Remove');
       remove.title = 'Remove this edit on the next rebuild';
       actions.append(toggle, remove);
       title.textContent = label;
@@ -5192,11 +5196,11 @@ class MapEditor {
       toggle.className = 'sculpt-pending-action';
       if (bucket === 'elevation_nudges') {
         toggle.dataset.sculptToggle = String(index);
-        toggle.textContent = enabled ? 'Hide' : 'Show';
+        toggle.textContent = enabled ? editorText('Hide') : editorText('Show');
         toggle.setAttribute('aria-pressed', String(!enabled));
         toggle.title = enabled
-          ? 'Leave this edit out without deleting it'
-          : 'Put this edit back';
+          ? editorText('Leave this edit out without deleting it')
+          : editorText('Put this edit back');
         item.appendChild(toggle);
       }
       const remove = document.createElement('button');
@@ -5205,10 +5209,13 @@ class MapEditor {
       remove.dataset.sculptRemove = String(index);
       remove.dataset.sculptBucket = bucket;
       remove.textContent = '×';
-      remove.setAttribute('aria-label', 'Remove this pending edit');
-      remove.title = 'Remove this pending edit (Undo brings it back)';
+      remove.setAttribute('aria-label', editorText('Remove this pending edit'));
+      remove.title = editorText('Remove this pending edit (Undo brings it back)');
       item.appendChild(remove);
     };
+    // Each row's words in the reader's language: the pieces between the
+    // " · " are messages of their own, so English reads as it always did.
+    // The kinds (operationKind) and tool names are catalog messages too.
     (this.pendingEdits.elevation_nudges || []).forEach((operation, index) => {
       const item = document.createElement('li');
       const button = document.createElement('button');
@@ -5220,14 +5227,16 @@ class MapEditor {
       item.classList.toggle('is-disabled', !enabled);
       button.setAttribute('aria-pressed', String(this.selectedOperationIndex === index));
       if (operation.source_feature_id) {
-        button.textContent = `${index + 1} · ${operation.feature_action_label || 'Reshape feature'} · exact ${operation.feature_type || 'terrain'} footprint`;
-        button.title = 'Highlight this feature-shaped terrain edit';
+        button.textContent = `${index + 1} · ${operation.feature_action_label || editorText('Reshape feature')} · `
+          + editorText('exact {type} footprint', { type: editorText(operation.feature_type || 'terrain') });
+        button.title = editorText('Highlight this feature-shaped terrain edit');
       } else if (operation.mode === 'level') {
-        button.textContent = `${index + 1} · Level all land · plain rising to `
-          + editorDisplayUnit('length-m', Number(operation.target_m || 200), 0);
-        button.title = 'Every piece of land levelled; the coast and the sea stay';
+        button.textContent = `${index + 1} · `
+          + editorText('Level all land · plain rising to {height}',
+            { height: editorDisplayUnit('length-m', Number(operation.target_m || 200), 0) });
+        button.title = editorText('Every piece of land levelled; the coast and the sea stay');
       } else if (operation.mode === 'stroke') {
-        const toolName = this.strokeToolName(operation.tool);
+        const toolName = editorText(this.strokeToolName(operation.tool));
         const length = planet && operation.path?.length > 1
           ? window.AtlasMapGeometry.pathDistanceKm(operation.path, planet) : 0;
         const change = ['raise', 'lower', 'mountains', 'noise'].includes(operation.tool)
@@ -5235,22 +5244,24 @@ class MapEditor {
             (operation.tool === 'lower' ? -1 : 1) * Number(operation.delta_m || 0), 0,
             { sign: operation.tool !== 'noise' })}`
           : ['flatten', 'land', 'sea'].includes(operation.tool)
-            ? ` · to ${editorDisplayUnit('length-m', Number(operation.target_m || 0), 0)}`
+            ? ` · ${editorText('to {height}', { height: editorDisplayUnit('length-m', Number(operation.target_m || 0), 0) })}`
             : '';
-        const filter = operation.affect && operation.affect !== 'all'
-          ? ` · ${operation.affect} only` : '';
+        const filter = !operation.affect || operation.affect === 'all' ? ''
+          : ` · ${operation.affect === 'land' ? editorText('land only')
+            : operation.affect === 'sea' ? editorText('sea only') : `${operation.affect} only`}`;
         const filled = operation.fill === 'polygon';
         const woodland = this.isWoodlandTool(operation.tool)
           ? this.live?.woodlandAreaKm2?.(operation) : null;
         const painted = woodland === null || woodland === undefined ? ''
-          : woodland > 0 ? ` · ${editorDisplayUnit('area-km2', woodland, 0)} of land`
-            : ' · over the sea, changes nothing';
+          : woodland > 0 ? ` · ${editorText('{area} of land', { area: editorDisplayUnit('area-km2', woodland, 0) })}`
+            : ` · ${editorText('over the sea, changes nothing')}`;
         button.textContent = `${index + 1} · ${toolName} · `
-          + (filled ? `filled polygon, ${operation.path?.length || 0} corners${operation.polygon_falloff === 'inward-v1' ? ' · inward feather' : ' · hard edge'}`
-            : (length >= 1 ? `${editorDisplayUnit('distance-km', length, 0)} stroke`
-              : 'one dab')
-              + ` · ${editorDisplayUnit('distance-km', operation.radius_km || 0, 0)} brush`)
-          + change + painted + filter + (operation.keep_coast ? ' · coast kept' : '');
+          + (filled ? editorText('filled polygon, {count} corners', { count: operation.path?.length || 0 })
+            + ` · ${operation.polygon_falloff === 'inward-v1' ? editorText('inward feather') : editorText('hard edge')}`
+            : (length >= 1 ? editorText('{length} stroke', { length: editorDisplayUnit('distance-km', length, 0) })
+              : editorText('one dab'))
+              + ` · ${editorText('{size} brush', { size: editorDisplayUnit('distance-km', operation.radius_km || 0, 0) })}`)
+          + change + painted + filter + (operation.keep_coast ? ` · ${editorText('coast kept')}` : '');
         button.title = filled ? editorText('Show the polygon it fills') : editorText('Show where this stroke ran');
         if (woodland !== null && woodland !== undefined) {
           item.classList.add('is-woodland', `is-${operation.tool}`);
@@ -5264,37 +5275,38 @@ class MapEditor {
         const nodes = preview.rangeNodes(operation);
         const run = planet ? preview.rangeLengthKm(operation, planet) : 0;
         const word = this.trailNodeWord(operation.delta_m);
-        button.textContent = `${index + 1} · ${preview.operationKind(operation)} · `
-          + `${nodes.length} ${word}s`
-          + `${run ? ` · ${editorDisplayUnit('distance-km', run, 0)} long` : ''}`
-          + ` · ${editorDisplayUnit('distance-km', operation.radius_km || 0, 0)} wide`
+        button.textContent = `${index + 1} · ${editorText(preview.operationKind(operation))} · `
+          + (word === 'peak' ? editorText('{count} peaks', { count: nodes.length })
+            : editorText('{count} points', { count: nodes.length }))
+          + `${run ? ` · ${editorText('{length} long', { length: editorDisplayUnit('distance-km', run, 0) })}` : ''}`
+          + ` · ${editorText('{width} wide', { width: editorDisplayUnit('distance-km', operation.radius_km || 0, 0) })}`
           + ` · ${editorDisplayUnit('length-m', Number(operation.delta_m || 0), 0,
             { sign: true })}`;
-        button.title = `Highlight drawn range ${index + 1}`;
+        button.title = editorText('Highlight drawn range {number}', { number: index + 1 });
       } else {
-        const kind = operation.protection_scope === 'terrain' ? 'preserve saved terrain'
-          : preview.operationKind(operation);
+        const kind = operation.protection_scope === 'terrain' ? editorText('preserve saved terrain')
+          : editorText(preview.operationKind(operation));
         const aspect = Number(operation.aspect || 1);
         const delta = Number(operation.delta_m || 0);
         const bearing = Number(operation.bearing_deg || 0);
         const strength = Number(operation.strength || 0);
         const irregularity = Number(operation.irregularity || 0);
         const elevationText = operation.mode === 'island'
-          ? ` · summit ${editorDisplayUnit('length-m', delta, 0)}`
+          ? ` · ${editorText('summit {height}', { height: editorDisplayUnit('length-m', delta, 0) })}`
           : delta ? ` · ${editorDisplayUnit(
             'length-m', delta, 0, { sign: true })}` : '';
         const blend = Number(operation.blend_km || 0);
         button.textContent = `${index + 1} · ${kind} · `
-          + (Array.isArray(operation.polygon) ? `${operation.polygon.length}-corner shape`
+          + (Array.isArray(operation.polygon) ? editorText('{count}-corner shape', { count: operation.polygon.length })
             : editorDisplayUnit('distance-km', operation.radius_km || 0, 0))
-          + (blend > 0 ? ` · soft edge ${editorDisplayUnit('distance-km', blend, 0)}` : '')
+          + (blend > 0 ? ` · ${editorText('soft edge {size}', { size: editorDisplayUnit('distance-km', blend, 0) })}` : '')
           + `${aspect > 1 || irregularity > 0
             ? ` · ${aspect.toFixed(2)}× @ ${Math.round(bearing)}°` : ''}`
           + `${irregularity > 0
-            ? ` · coast ${Math.round(irregularity * 100)}%` : ''}`
+            ? ` · ${editorText('coast {percent}%', { percent: Math.round(irregularity * 100) })}` : ''}`
           + elevationText;
-        button.title = `Highlight pending terrain edit ${index + 1}`
-          + `${strength ? ` · ${Math.round(strength * 100)}% strength` : ''}`;
+        button.title = editorText('Highlight pending terrain edit {number}', { number: index + 1 })
+          + `${strength ? ` · ${editorText('{percent}% strength', { percent: Math.round(strength * 100) })}` : ''}`;
       }
       item.appendChild(button);
       actions(item, index, 'elevation_nudges', enabled);
@@ -5305,10 +5317,10 @@ class MapEditor {
       item.className = 'region-brief-pending';
       const description = document.createElement('span');
       const detail = document.createElement('small');
-      description.textContent = `Described region · ${described.name || 'unnamed'}`;
+      description.textContent = editorText('Described region · {name}', { name: described.name || editorText('unnamed') });
       const terrain = this.regionTerrain.get(described.id)?.length;
       detail.textContent = `“${String(described.text || '').slice(0, 80)}”`
-        + (terrain ? ' · moves the ground (shown live)' : ' · kept as written');
+        + ` · ${terrain ? editorText('moves the ground (shown live)') : editorText('kept as written')}`;
       item.append(description, detail);
       actions(item, index, 'region_briefs', true);
       list.appendChild(item);
@@ -5316,28 +5328,33 @@ class MapEditor {
     (this.pendingEdits.feature_removals || []).forEach((operation, index) => {
       const item = document.createElement('li');
       item.className = 'feature-removal-pending';
-      const label = operation.feature_action_label || (
+      const label = this.riverLineActionLabel(operation) || (
         operation.action === 'replace'
-          ? `Replace ${operation.feature_name || 'biome patch'}`
-          : `Remove ${operation.feature_name || 'generated feature'}`);
+          ? editorText('Replace {name}', { name: operation.feature_name || editorText('biome patch') })
+          : editorText('Remove {name}', { name: operation.feature_name || editorText('generated feature') }));
       const description = document.createElement('span');
       const detail = document.createElement('small');
       description.textContent = label;
+      // A drawn route names its kind in lower case in English; a translated
+      // kind keeps its own capitals (German nouns).
+      const routeKind = label => (editorText(label) === label ? label.toLowerCase() : editorText(label));
+      const origin = { blank_canvas: 'from your drawing', geojson: 'from your imported GeoJSON',
+        azgaar: 'from your imported Azgaar map' }[operation.origin];
       detail.textContent = operation.domain === 'ecology'
-        ? `${operation.feature_changed_cells || 0} cells · classification boundary · terrain and climate unchanged`
+        ? editorText('{count} cells · classification boundary · terrain and climate unchanged', { count: operation.feature_changed_cells || 0 })
         : operation.domain === 'civilization'
-          ? 'settlement change · roads, realms, names and maps rebuild'
+          ? editorText('settlement change · roads, realms, names and maps rebuild')
         : this.riverLineApi()?.isLine(operation)
-          ? `${operation.points?.length || 0} points · river line · the water re-runs, the terrain stays`
+          ? editorText('{count} points · river line · the water re-runs, the terrain stays', { count: operation.points?.length || 0 })
         : operation.feature_type === 'realm' && operation.action === 'assign'
-          ? `${operation.feature_changed_cells || 0} cells of ground · from the Nations panel · the peoples rebuild`
+          ? editorText('{count} cells of ground · from the Nations panel · the peoples rebuild', { count: operation.feature_changed_cells || 0 })
         : operation.action === 'draw' && ROUTE_TYPES.includes(operation.feature_type)
-          ? `${operation.points?.length || 0} points · ${(operation.feature_type === 'sea_lane'
+          ? `${editorText('{count} points', { count: operation.points?.length || 0 })} · ${routeKind(operation.feature_type === 'sea_lane'
             ? 'Sea lane' : ROUTE_KIND_LABELS[operation.road_class]
-              || (operation.feature_type === 'railway' ? 'Railway' : 'Road')).toLowerCase()}`
-            + `${({ blank_canvas: ' · from your drawing', geojson: ' · from your imported GeoJSON', azgaar: ' · from your imported Azgaar map' })[operation.origin] || ''}`
-            + ' · author canon, the peoples rebuild'
-        : `${operation.domain || 'world'} · applied during re-simulation`;
+              || (operation.feature_type === 'railway' ? 'Railway' : 'Road'))}`
+            + (origin ? ` · ${editorText(origin)}` : '')
+            + ` · ${editorText('author canon, the peoples rebuild')}`
+        : `${operation.domain || 'world'} · ${editorText('applied during re-simulation')}`;
       item.append(description, detail);
       actions(item, index, 'feature_removals', true);
       list.appendChild(item);
@@ -5953,7 +5970,7 @@ class MapEditor {
         if (!this.isCurrent(lifecycle)) return;
         const data = await response.json();
         if (!this.isCurrent(lifecycle)) return;
-        if (!response.ok) throw new Error(data.error || 'preview failed');
+        if (!response.ok) throw new Error(data.error || editorText('preview failed'));
         const currentOperations = {
           elevation_nudges: this.pendingEdits.elevation_nudges || [],
           region_briefs: this.pendingEdits.region_briefs || [],
@@ -6005,26 +6022,26 @@ class MapEditor {
       return;
     }
     const name = await app.requestTextInput({
-      title: 'Name this story pin',
+      title: editorText('Name this story pin'),
       description: `Landmark at ${lat}°, ${lon}°`,
       initial: 'The Citadel of the Sun',
-      confirmLabel: 'Continue',
+      confirmLabel: editorText('Continue'),
     });
     if (!this.isCurrent(lifecycle)) return;
     if (!name) return;
     const kind = await app.requestTextInput({
-      title: 'Choose a landmark kind',
-      description: 'Examples: fortress, ancient ruins, dungeon, holy shrine.',
+      title: editorText('Choose a landmark kind'),
+      description: editorText('Examples: fortress, ancient ruins, dungeon, holy shrine.'),
       initial: 'Fortress',
-      confirmLabel: 'Continue',
+      confirmLabel: editorText('Continue'),
     });
     if (!this.isCurrent(lifecycle)) return;
     if (kind === null) return;
     const desc = await app.requestTextInput({
-      title: 'Add story-pin lore',
-      description: 'Optional public or private context for this landmark.',
+      title: editorText('Add story-pin lore'),
+      description: editorText('Optional public or private context for this landmark.'),
       initial: 'An ancient pre-Cataclysm stronghold guarded by celestial stone sentinels.',
-      confirmLabel: 'Add story pin',
+      confirmLabel: editorText('Add story pin'),
       multiline: true,
     });
     if (!this.isCurrent(lifecycle)) return;
@@ -6133,20 +6150,19 @@ class MapEditor {
     let keep = false;
     try {
       const name = await app.requestTextInput({
-        title: 'Name this realm',
+        title: editorText('Name this realm'),
         description: `A border with ${points.length} corners. The land inside it is this realm's own; `
           + 'its neighbours and the wilderness take the rest.',
         initial: '',
-        confirmLabel: 'Next',
+        confirmLabel: editorText('Next'),
       });
       if (!this.isCurrent(lifecycle)) return;
       if (!name || !String(name).trim()) return;
       const capital = await app.requestTextInput({
-        title: 'Name its capital',
-        description: 'Leave this blank to let the realm\'s tongue name it. Next, click inside the '
-          + 'border where the capital stands, or press Enter to let CartoVox choose the best ground.',
+        title: editorText('Name its capital'),
+        description: editorText('Leave this blank to let the realm\'s tongue name it. Next, click inside the border where the capital stands, or press Enter to let CartoVox choose the best ground.'),
         initial: '',
-        confirmLabel: 'Place the capital',
+        confirmLabel: editorText('Place the capital'),
       });
       if (!this.isCurrent(lifecycle)) return;
       if (capital === null) return;
@@ -6235,7 +6251,7 @@ class MapEditor {
     if (!this.isCurrent(lifecycle)) return;
     let held = await current.json();
     if (!this.isCurrent(lifecycle)) return;
-    if (!current.ok) throw new Error(held.error || 'the realm roster could not be read');
+    if (!current.ok) throw new Error(held.error || editorText('the realm roster could not be read'));
     // Saved whole, naming the revision it was read at; when another window
     // saved the roster first, this one realm is put into that roster instead.
     for (let tries = 0; tries < 3; tries += 1) {
@@ -6249,10 +6265,10 @@ class MapEditor {
       const saved = await response.json();
       if (!this.isCurrent(lifecycle)) return;
       if (response.status === 409 && saved.conflict) { held = saved.conflict; continue; }
-      if (!response.ok) throw new Error(saved.error || 'the realm could not be saved');
+      if (!response.ok) throw new Error(saved.error || editorText('the realm could not be saved'));
       return saved;
     }
-    throw new Error('the realm roster kept changing in another window; try again');
+    throw new Error(editorText('the realm roster kept changing in another window; try again'));
   }
 
   async saveDrawnRealm(realm) {
@@ -6326,7 +6342,7 @@ class MapEditor {
       if (!this.isCurrent(lifecycle)) return;
       const data = await response.json();
       if (!this.isCurrent(lifecycle)) return;
-      if (!response.ok) throw new Error(data.error || 'the rebuild could not start');
+      if (!response.ok) throw new Error(data.error || editorText('the rebuild could not start'));
       const seconds = Number(data.price?.seconds);
       const message = data.price?.starts_at === 'peoples'
         ? `Founding the realms you drew: the peoples are rebuilt${Number.isFinite(seconds) ? `, about ${seconds} s` : ''}; the terrain stays as it is.`
@@ -6672,7 +6688,7 @@ class MapEditor {
         });
       check = await response.json();
       if (!this.isCurrent(lifecycle) || worldId !== this.currentWorldId) return;
-      if (!response.ok) throw new Error(check.error || 'The branch could not be read');
+      if (!response.ok) throw new Error(check.error || editorText('The branch could not be read'));
     } catch (error) {
       if (!this.isCurrent(lifecycle) || error?.name === 'AbortError') return;
       this.flashProblem(error.message || 'The branch could not be read');
@@ -6688,7 +6704,7 @@ class MapEditor {
     const twice = this.riverLines().find(row => api.isBranchRemoval(row.operation)
       && row.operation.lon === check.lon && row.operation.lat === check.lat);
     if (twice) {
-      this.flashFeedback(editorText('{name} is already taken away.', { name: twice.operation.feature_name }));
+      this.flashFeedback(editorText('{name} is already taken away.', { name: this.riverLineName(twice.operation) }));
       return;
     }
     const label = `Branch of ${check.river}`;
@@ -6705,6 +6721,29 @@ class MapEditor {
     this.renderRiverLines();
     this.refreshImmediatePreview();
     this.flashFeedback(editorText('Staged: {message} Apply re-runs the water and everything after it.', { message: editorSaid(check, 'message') }));
+  }
+
+  /** A river line's name as the reader sees it. "Branch of X" is saved in
+      English, which every export and rebuild reads, and is said here in the
+      reader's language; any other name is the author's, said as written. */
+  riverLineName(operation, fallback = '') {
+    const river = operation?.river || operation?.branch?.river;
+    const name = operation?.feature_name || fallback;
+    return river && name === `Branch of ${river}` ? editorText('Branch of {river}', { river }) : name;
+  }
+
+  /** A river line's saved action label ("Draw …", "Remove a branch of …",
+      "Keep the valley of …"), as the reader sees it. */
+  riverLineActionLabel(operation) {
+    const label = operation?.feature_action_label || '';
+    const name = operation?.feature_name;
+    const river = operation?.river || operation?.branch?.river;
+    if (river && label === `Remove a branch of ${river}`) return editorText('Remove a branch of {river}', { river });
+    if (name && label === `Draw ${name}`) return editorText('Draw {name}', { name: this.riverLineName(operation) });
+    if (name && label === `Keep the valley of ${name}`) {
+      return editorText('Keep the valley of {name}', { name: this.riverLineName(operation) });
+    }
+    return label;
   }
 
   /** The Keep its valley edit that goes with a line, staged or applied. */
@@ -6850,7 +6889,7 @@ class MapEditor {
         });
       const data = await response.json();
       if (!this.isCurrent(lifecycle) || worldId !== this.currentWorldId) return null;
-      if (!response.ok) throw new Error(data.error || 'The line could not be checked');
+      if (!response.ok) throw new Error(data.error || editorText('The line could not be checked'));
       return sequence === this._riverLineCheckSequence || keepValley ? data : null;
     } catch (error) {
       if (!this.isCurrent(lifecycle) || error?.name === 'AbortError') return null;
@@ -7137,7 +7176,7 @@ class MapEditor {
     list.replaceChildren(...rows.map((row, position) => {
       const operation = row.operation;
       const id = String(operation.id);
-      const name = operation.feature_name || api.label(operation.name, position + 1);
+      const name = this.riverLineName(operation, api.label(operation.name, position + 1));
       const item = document.createElement('li');
       item.className = 'river-line-item';
       item.dataset.riverLine = id;
@@ -7176,14 +7215,14 @@ class MapEditor {
       edit.type = 'button';
       edit.className = 'btn btn-ghost btn-sm';
       edit.dataset.riverAction = 'edit';
-      edit.textContent = 'Edit points';
+      edit.textContent = editorText('Edit points');
       edit.dataset.i18n = 'Edit points';
       edit.setAttribute('aria-label', editorText('Edit the points of {name}', { name }));
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'btn btn-ghost btn-sm';
       remove.dataset.riverAction = 'delete';
-      remove.textContent = 'Delete';
+      remove.textContent = editorText('Delete');
       remove.dataset.i18n = 'Delete';
       remove.setAttribute('aria-label', editorText('Delete {name}', { name }));
       // A removal has no points to edit: delete it to give the branch back.
@@ -7253,7 +7292,7 @@ class MapEditor {
       // The old course as the last rebuild read it again, where it has one.
       const replaced = result?.replaced?.points ? { points: result.replaced.points } : row.operation.replaces;
       return oldCourse(replaced) + line(row.operation.points, {
-        label: row.operation.feature_name, disabled: row.operation.enabled === false,
+        label: this.riverLineName(row.operation), disabled: row.operation.enabled === false,
         selected: this.selectedRiverLineId === id,
         outcome: result ? api.outcome(result) : '', extra: blocked });
     }).join('');
@@ -7287,7 +7326,7 @@ class MapEditor {
     this.refreshImmediatePreview();
     try {
       const text = await app.requestTextInput({
-        title: 'What is here?',
+        title: editorText('What is here?'),
         description: `${shapeText}, centred at ${lat}°, ${lon}°. Say what is here in `
           + 'plain words: "a walled stone city" is built ground no river runs over, '
           + '"a desert" dries it, "white gypsum sand" or "black volcanic sand" says what '
@@ -7295,7 +7334,7 @@ class MapEditor {
           + 'a basin whose water the climate settles, "delta" makes low marshy ground, '
           + '"mountains" raise it, "do not change this" keeps it.',
         initial: '',
-        confirmLabel: 'Read it',
+        confirmLabel: editorText('Read it'),
         multiline: true,
       });
       if (!this.isCurrent(lifecycle)) return;
@@ -7309,11 +7348,11 @@ class MapEditor {
       if (!this.isCurrent(lifecycle)) return;
       if (reading === null) return;
       const name = await app.requestTextInput({
-        title: 'Name this region',
+        title: editorText('Name this region'),
         description: reading.reading
           || 'Leave this blank to use what CartoVox read it as.',
         initial: reading.kind || '',
-        confirmLabel: 'Add region',
+        confirmLabel: editorText('Add region'),
       });
       if (!this.isCurrent(lifecycle)) return;
       if (name === null) return;
@@ -7369,7 +7408,7 @@ class MapEditor {
       if (!this.isCurrent(lifecycle)) return;
       const body = await response.json();
       if (!this.isCurrent(lifecycle)) return;
-      if (!response.ok) throw new Error(body.error || 'the description could not be read');
+      if (!response.ok) throw new Error(body.error || editorText('the description could not be read'));
       return body;
     } catch (error) {
       if (!this.isCurrent(lifecycle)) return;
@@ -7734,7 +7773,7 @@ class MapEditor {
 
     const download = document.createElement('button');
     download.type = 'button'; download.className = 'btn btn-ghost btn-sm';
-    download.textContent = 'Download boundary evidence';
+    download.textContent = editorText('Download boundary evidence');
     download.dataset.tip = 'Save the exact footprint, dependency list, protection overlap, blockers, saved-world provenance and edit digest as JSON.';
     this.listen(download, 'click', () => {
       window.AtlasHelpers.saveBlob(new Blob([JSON.stringify(local, null, 2)], { type: 'application/json' }),
@@ -7816,16 +7855,16 @@ class MapEditor {
         if (!this.isCurrent(lifecycle)) return;
         return { response: answer, review: await answer.json() };
       }, {
-        control: applyButton, working: 'Reviewing…', onTick: showReviewProgress,
+        control: applyButton, working: editorText('Reviewing…'), onTick: showReviewProgress,
         notice: {
           after: REVIEW_NOTICE_AFTER_S * 1000,
           title: `Still reviewing ${nEdits} edit${nEdits === 1 ? '' : 's'}`,
-          detail: 'Long strokes take a while to measure. The review is working; no rebuild has started yet.',
+          detail: editorText('Long strokes take a while to measure. The review is working; no rebuild has started yet.'),
         },
       });
       if (!this.isCurrent(lifecycle)) return;
-      if (!response.ok) throw new Error(review.error || 'Rebuild review failed');
-      if (!stillCurrent()) throw new Error('The world or edits changed during review. Review again.');
+      if (!response.ok) throw new Error(review.error || editorText('Rebuild review failed'));
+      if (!stillCurrent()) throw new Error(editorText('The world or edits changed during review. Review again.'));
       const description = `${this.rebuildReviewText(review)}\n\nA new restore point will be recorded before downstream outputs are replaced, so the current committed world remains recoverable.`;
       if (host) {
         host.replaceChildren();
@@ -7843,11 +7882,11 @@ class MapEditor {
       }
       const canRebuildLocally = review.local_rebuild?.decision === 'local';
       const answer = await app.requestConfirmation?.({
-        eyebrow: 'Rebuild review',
+        eyebrow: editorText('Rebuild review'),
         title: review.generator?.title
           ? 'Re-simulate this world with the current generator?'
           : 'Review and re-simulate this world?',
-        description, confirmLabel: 'Apply and re-simulate',
+        description, confirmLabel: editorText('Apply and re-simulate'),
         // The whole world stays one choice away from a local rebuild.
         alternativeLabel: canRebuildLocally
           ? localRebuildText('Rebuild the whole world instead') : '',
@@ -7896,7 +7935,7 @@ class MapEditor {
       subtitle.textContent = `${worldId} · seed ${seed} · ${preset} · ` +
         `${nEdits} author edit${nEdits === 1 ? '' : 's'}`;
     }
-    if (clock) clock.textContent = 'elapsed 0s';
+    if (clock) clock.textContent = editorText('elapsed 0s');
     if (logTerminal) logTerminal.innerHTML = '';
     document.getElementById('btn-cancel-generation')?.classList.add('hidden');
 
@@ -7919,7 +7958,7 @@ class MapEditor {
       // One poller serves both pipelines: it reports the phase the server
       // declares, ticks a clock between phases, and streams only new log lines.
       const followed = await app.pollGenerationLogs(worldId, {
-        doneText: 'Re-simulation complete — every layer rebuilt from your edits.',
+        doneText: editorText('Re-simulation complete — every layer rebuilt from your edits.'),
         onComplete: () => {
           if (!this.isCurrent(lifecycle)) return;
           // The server has folded this batch into the world's stored overrides,

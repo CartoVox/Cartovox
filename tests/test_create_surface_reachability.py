@@ -431,7 +431,7 @@ def test_the_generation_options_have_their_own_safe_height():
 def test_the_route_always_names_its_dynamic_state():
     """Browser and desktop storage can remember different paths; the stable
     label makes clear that the changing text is a selection, not a build."""
-    assert 'class="create-route-context">Build output &amp; path</span>' in INDEX
+    assert 'class="create-route-context" data-i18n="Build output &amp; path">Build output &amp; path</span>' in INDEX
 
 
 def test_the_foundry_floor_is_lifted_only_where_the_window_can_pay_for_it():

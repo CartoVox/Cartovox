@@ -14,6 +14,7 @@ from studio_routes.geologic_history import (
 )
 from studio_routes.parsers import BinaryResponse, FileResponse, JsonResponse
 from studio_routes.registry import route_inventory
+from world.ui_text import Text, error_body
 from studio_routes.world_actions import (
     WORLD_ACTION_ROUTES, dispatch_world_action_route,
 )
@@ -218,7 +219,7 @@ def test_project_backup_upload_adopts_or_reports(tmp_path):
 
 def test_world_actions_validate_the_world_and_keep_error_contracts(tmp_path):
     missing = _world_action(tmp_path, "travel/route")
-    assert missing.status == 404 and missing.body == {"error": "World not found"}
+    assert missing.status == 404 and missing.body == error_body(Text("World not found"))
     assert dispatch_world_action_route(
         "/api/worlds/x/unknown-action", body={},
         worlds_root=str(tmp_path)) is None
@@ -318,7 +319,7 @@ def test_history_routes_validate_ids_and_report_missing(tmp_path):
     missing = dispatch_history_route(
         "GET", "/api/geologic-history/history_abc123", worlds_root=root)
     assert missing.status == 404
-    assert missing.body == {"error": "Geological history not found"}
+    assert missing.body == error_body(Text("Geological history not found"))
     odd = dispatch_history_route(
         "GET", "/api/geologic-history/history_abc123/other", worlds_root=root)
     assert odd.status == 404

@@ -9,6 +9,7 @@ from professionalization_world import build_professionalization_world
 from studio_routes.parsers import BinaryResponse, FileResponse
 from studio_routes.registry import route_inventory
 from studio_routes.world_read import WORLD_READ_ROUTES, dispatch_world_read_route
+from world.ui_text import Text, error_body
 
 
 WORLD_ID = "world_professionalization"
@@ -72,7 +73,7 @@ def test_parameterized_dispatch_validates_one_immediate_world_child(tmp_path):
         "/api/not-a-world-route", query={}, worlds_root=str(tmp_path)) is None
     missing = dispatch_world_read_route(
         "/api/worlds/missing/maps", query={}, worlds_root=str(tmp_path))
-    assert missing.status == 404 and missing.body == {"error": "World not found"}
+    assert missing.status == 404 and missing.body == error_body(Text("World not found"))
     traversal = dispatch_world_read_route(
         "/api/worlds/../maps", query={}, worlds_root=str(tmp_path))
     assert traversal.status == 400

@@ -270,15 +270,15 @@
           <div class="nation-realm" data-realm-index="${index}">
             <div class="nation-realm-row">
               <input data-realm-field="name" placeholder="Realm name"
-                     value="${escapeHtml(realm.name || '')}" maxlength="120">
+                     value="${escapeHtml(realm.name || '')}" maxlength="120" data-i18n-attrs="placeholder">
               <input data-realm-field="capital" placeholder="Capital"
-                     value="${escapeHtml(realm.capital || '')}" maxlength="120">
+                     value="${escapeHtml(realm.capital || '')}" maxlength="120" data-i18n-attrs="placeholder">
               <button type="button" class="icon-btn" data-realm-remove
-                      aria-label="Remove this realm">×</button>
+                      aria-label="Remove this realm" data-i18n-attrs="aria-label">×</button>
             </div>
             <div class="nation-realm-row">
-              <select data-realm-field="identity" aria-label="Realm identity">
-                <option value="">No particular identity</option>
+              <select data-realm-field="identity" aria-label="Realm identity" data-i18n-attrs="aria-label">
+                <option value="" data-i18n="No particular identity">No particular identity</option>
                 ${roster.identities.map(row => `
                   <option value="${escapeHtml(row.id)}"
                     ${realm.identity === row.id ? 'selected' : ''}
@@ -286,41 +286,41 @@
               </select>
             </div>
             <div class="nation-homeland">
-              <strong>Homeland</strong>
+              <strong data-i18n="Homeland">Homeland</strong>
               <span class="nation-homeland-status" data-homeland-summary>${Number.isFinite(realm.lat) && Number.isFinite(realm.lon) ? 'Pinned on the map' : 'Not pinned — let CartoVox choose a starting place'}</span>
               <button type="button" class="btn btn-ghost btn-sm" data-realm-pin>${Number.isFinite(realm.lat) && Number.isFinite(realm.lon) ? 'Move homeland pin' : 'Pin homeland on map'}</button>
-              <button type="button" class="text-btn ${Number.isFinite(realm.lat) && Number.isFinite(realm.lon) ? '' : 'hidden'}" data-realm-unpin>Let CartoVox choose instead</button>
+              <button type="button" class="text-btn ${Number.isFinite(realm.lat) && Number.isFinite(realm.lon) ? '' : 'hidden'}" data-realm-unpin data-i18n="Let CartoVox choose instead">Let CartoVox choose instead</button>
               <label>Where to look around the pin
-                <select data-realm-field="radius_km" aria-label="Homeland search area">${areaOptions(realm.radius_km)}</select>
+                <select data-realm-field="radius_km" aria-label="Homeland search area" data-i18n-attrs="aria-label">${areaOptions(realm.radius_km)}</select>
               </label>
-              <small>CartoVox looks here for a suitable starting place. This does not set the realm’s final borders.</small>
-              <details class="nation-coordinates"><summary>Exact coordinates (optional)</summary>
-                <label>Latitude — north or south <input data-realm-field="lat" type="number" step="0.1" min="-90" max="90" aria-label="Homeland latitude" value="${realm.lat ?? ''}"></label>
-                <small>0 is the equator; positive numbers go north, negative numbers go south.</small>
-                <label>Longitude — east or west <input data-realm-field="lon" type="number" step="0.1" min="-180" max="180" aria-label="Homeland longitude" value="${realm.lon ?? ''}"></label>
-                <small>0 is the map’s centre; positive numbers go east, negative numbers go west.</small>
-                <label>Distance from pin (kilometres) <input data-realm-field="radius_km" type="number" step="10" min="120" max="3000" aria-label="Homeland radius in kilometres" value="${realm.radius_km ?? 600}"></label>
+              <small data-i18n="CartoVox looks here for a suitable starting place. This does not set the realm’s final borders.">CartoVox looks here for a suitable starting place. This does not set the realm’s final borders.</small>
+              <details class="nation-coordinates"><summary data-i18n="Exact coordinates (optional)">Exact coordinates (optional)</summary>
+                <label>Latitude — north or south <input data-realm-field="lat" type="number" step="0.1" min="-90" max="90" aria-label="Homeland latitude" value="${realm.lat ?? ''}" data-i18n-attrs="aria-label"></label>
+                <small data-i18n="0 is the equator; positive numbers go north, negative numbers go south.">0 is the equator; positive numbers go north, negative numbers go south.</small>
+                <label>Longitude — east or west <input data-realm-field="lon" type="number" step="0.1" min="-180" max="180" aria-label="Homeland longitude" value="${realm.lon ?? ''}" data-i18n-attrs="aria-label"></label>
+                <small data-i18n="0 is the map’s centre; positive numbers go east, negative numbers go west.">0 is the map’s centre; positive numbers go east, negative numbers go west.</small>
+                <label>Distance from pin (kilometres) <input data-realm-field="radius_km" type="number" step="10" min="120" max="3000" aria-label="Homeland radius in kilometres" value="${realm.radius_km ?? 600}" data-i18n-attrs="aria-label"></label>
               </details>
             </div>
             <div class="nation-realm-row">
               <select data-realm-field="language_family"
                       aria-label="Realm language family"
-                      title="Language family for this realm">
-                <option value="">Use World Brief and geography</option>
+                      title="Language family for this realm" data-i18n-attrs="aria-label title">
+                <option value="" data-i18n="Use World Brief and geography">Use World Brief and geography</option>
                 ${familyOptions(realm.language_family)}
               </select>
               <select data-realm-field="language_family_mode"
                       aria-label="Language family strength"
                       title="Prefer may yield to geographic sharing; Lock is exact"
-                      ${realm.language_family ? '' : 'disabled'}>
+                      ${realm.language_family ? '' : 'disabled'} data-i18n-attrs="aria-label title">
                 <option value="prefer"
-                  ${(realm.language_family_mode || 'prefer') === 'prefer' ? 'selected' : ''}>Prefer family</option>
+                  ${(realm.language_family_mode || 'prefer') === 'prefer' ? 'selected' : ''} data-i18n="Prefer family">Prefer family</option>
                 <option value="lock"
-                  ${realm.language_family_mode === 'lock' ? 'selected' : ''}>Lock family</option>
+                  ${realm.language_family_mode === 'lock' ? 'selected' : ''} data-i18n="Lock family">Lock family</option>
               </select>
             </div>
             ${governmentEditor(realm)}
-          </div>`).join('') || '<p class="side-note">No realms yet.</p>';
+          </div>`).join('') || '<p class="side-note" data-i18n="No realms yet.">No realms yet.</p>';
         roster.realms.forEach(realm => previewGovernment(realm));
       }
 
@@ -363,7 +363,7 @@
           ...(report.brief_findings || []),
         ];
         if (!rows.length) {
-          host.innerHTML = '<p class="side-note">Nothing to check yet.</p>';
+          host.innerHTML = '<p class="side-note" data-i18n="Nothing to check yet.">Nothing to check yet.</p>';
           return;
         }
         const order = { impossible: 0, compromised: 1, satisfied: 2 };
@@ -488,7 +488,7 @@
         const candidate = payload();
         if (!candidate) {
           if (host) {
-            host.innerHTML = '<p class="side-note">Describe a realm first.</p>';
+            host.innerHTML = '<p class="side-note" data-i18n="Describe a realm first.">Describe a realm first.</p>';
           }
           return null;
         }
@@ -503,7 +503,7 @@
         }
         const version = ++checkVersion;
         if (host) {
-          host.innerHTML = '<p class="side-note">Checking against the ground…</p>';
+          host.innerHTML = '<p class="side-note" data-i18n="Checking against the ground…">Checking against the ground…</p>';
         }
         try {
           const response = await request(

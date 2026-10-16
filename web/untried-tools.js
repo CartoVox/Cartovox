@@ -32,6 +32,11 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function untriedToolsModule() {
   'use strict';
 
+  // The strip's words in the reader's language (web/interface-language.js);
+  // each tool's label and summary (world/workflows.py) are catalog messages.
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
   const STORE_KEY = 'cartovox.untriedTools.v1';
   /* A ceiling, not an expectation: the page has about two thousand named
      controls, and a damaged record must not grow without bound. */
@@ -179,17 +184,17 @@
       const total = (tasks() || []).length;
       const count = node('untried-tools-count');
       if (count) {
-        count.textContent = `Discover ${remaining.length} tools`;
+        count.textContent = t('Discover {count} tools', { count: remaining.length });
       }
       node('untried-tools-toggle')?.setAttribute('aria-label',
-        `You have not tried ${remaining.length} of ${total} tools. Show them.`);
+        t('You have not tried {count} of {total} tools. Show them.', { count: remaining.length, total }));
       const list = node('untried-tools-items');
       if (list) {
         list.innerHTML = remaining.map(task => `<li>
           <button type="button" class="untried-tools-item"
                   data-untried-task="${escapeHtml(task.id)}">
-            <strong>${escapeHtml(task.label)}</strong>
-            <span>${escapeHtml(task.summary)}</span>
+            <strong>${escapeHtml(t(task.label))}</strong>
+            <span>${escapeHtml(t(task.summary))}</span>
           </button></li>`).join('');
       }
     }

@@ -191,8 +191,8 @@
       group.className = 'le-group le-markets';
       group.id = 'le-markets';
       group.innerHTML = `
-        <label>Markets of the chosen realm</label>
-        <p class="side-note">Relative price estimates follow available routes. Production and demand are not measured.</p>
+        <label data-i18n="Markets of the chosen realm">Markets of the chosen realm</label>
+        <p class="side-note" data-i18n="Relative price estimates follow available routes. Production and demand are not measured.">Relative price estimates follow available routes. Production and demand are not measured.</p>
         <details class="le-market"><summary data-i18n="World currency for suggested prices">World currency for suggested prices</summary>
           <p class="side-note" data-i18n="Author calibration of relative route estimates, not a monetary economy. Your currency lore stays separate. Define a lot for each good before its suggested amount is available.">Author calibration of relative route estimates, not a monetary economy. Your currency lore stays separate. Define a lot for each good before its suggested amount is available.</p>
           <label>Currency unit name<input id="le-currency-name" maxlength="60" placeholder="e.g. silver crowns" data-i18n-attrs="placeholder"></label>
@@ -210,7 +210,7 @@
         <div class="lore-section-footer">
           <div class="btn-row">
             <button type="button" id="le-markets-keep" class="btn btn-primary btn-sm" disabled data-i18n="Keep markets and specialties">Keep markets and specialties</button>
-            <button type="button" id="le-markets-world" class="btn btn-ghost btn-sm">Use the world's markets</button>
+            <button type="button" id="le-markets-world" class="btn btn-ghost btn-sm" data-i18n="Use the world&#x27;s markets">Use the world's markets</button>
           </div>
           <p id="le-markets-status" class="side-note" role="status"></p>
         </div>`;
@@ -336,7 +336,7 @@
       node('le-markets-world').disabled = !markets.some(row => row.authored);
       if (!realm) { rows.innerHTML = ''; return; }
       if (lore() && !Array.isArray(lore().markets)) {
-        rows.innerHTML = '<p class="side-note le-markets-none">No markets until the world has provinces.</p>';
+        rows.innerHTML = '<p class="side-note le-markets-none" data-i18n="No markets until the world has provinces.">No markets until the world has provinces.</p>';
         return;
       }
       if (!markets.length) {
@@ -353,23 +353,23 @@
           <p class="le-market-meta">${escapeHtml(row.tier || 'market')} · ${(row.towns || []).length} towns</p>
           <label class="le-market-famous">Famous for <input type="text" maxlength="200" data-market-famous value="${escapeHtml(row.famous_for || '')}"
                  aria-label="What ${escapeHtml(row.name)} is famous for"></label>
-          <fieldset class="lore-card-goods"><legend>Potential goods</legend>
+          <fieldset class="lore-card-goods"><legend data-i18n="Potential goods">Potential goods</legend>
             <div class="le-market-goods">${goods.map(chip).join('')}</div>
             ${known(row)}
-            <label>Add a good<select data-market-add aria-label="Add a good to ${escapeHtml(row.name)}"><option value="">Add a good</option>${picker(goods)}</select></label>
+            <label>Add a good<select data-market-add aria-label="Add a good to ${escapeHtml(row.name)}"><option value="" data-i18n="Add a good">Add a good</option>${picker(goods)}</select></label>
           </fieldset>
           <details class="le-market-meta"><summary>${row.currency ? 'Suggested prices in your currency' : 'Relative price indices'}</summary>
             <p data-i18n="Author calibration of route estimates; output, demand and monetary prices are not measured.">Author calibration of route estimates; output, demand and monetary prices are not measured.</p>
             ${(Object.entries(row.prices || {})).map(([good, price]) => `<p>${escapeHtml(priceText(good, price))}</p>`).join('')}
           </details>
-          <details class="le-market-meta"><summary>Evidence and assumptions</summary>
-            <p>Goods come from local habitats, worked deposits and settlement descriptions where available. Craft knowledge is assumed; output, labour, demand and shipments are not measured.</p>
+          <details class="le-market-meta"><summary data-i18n="Evidence and assumptions">Evidence and assumptions</summary>
+            <p data-i18n="Goods come from local habitats, worked deposits and settlement descriptions where available. Craft knowledge is assumed; output, labour, demand and shipments are not measured.">Goods come from local habitats, worked deposits and settlement descriptions where available. Craft knowledge is assumed; output, labour, demand and shipments are not measured.</p>
             ${row.provenance?.ground_evidence?.sampling_version >= 2 ? `<p>Habitat readings use cell centres within ${escapeHtml(String(row.provenance.ground_evidence.land_radius_km))} km on land, or ${escapeHtml(String(row.provenance.ground_evidence.sea_radius_km))} km at sea for ports. Small habitats between samples and travel access are not resolved.</p>` : ''}
             <p>${row.market_connections != null ? 'Towns bring their goods to the market they reach most cheaply along recorded routes, and every good, its own towns’ too, is priced along the route to its nearest maker; a town with no route is listed, its goods unpriced. Travel costs assume sea routes cost half as much per kilometre as roads.' : 'This saved market uses straight-line access estimates; mapped connectivity is unverified.'}</p>
             ${(row.provenance?.ground_evidence?.missing || []).length ? `<p>Missing evidence: ${escapeHtml(row.provenance.ground_evidence.missing.join(', '))}.</p>` : ''}
           </details>
           <label>Market notes<textarea rows="2" maxlength="2000" data-market-notes aria-label="Notes on ${escapeHtml(row.name)}"
-                    placeholder="Its fairs, its guilds, what is smuggled through it">${escapeHtml(row.notes || '')}</textarea></label>
+                    placeholder="Its fairs, its guilds, what is smuggled through it" data-i18n-attrs="placeholder">${escapeHtml(row.notes || '')}</textarea></label>
         </div>`;
       }).join('');
     }

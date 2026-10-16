@@ -176,7 +176,7 @@
       const announce = context.announce || (() => {});
       const reveal = context.reveal || (() => {});
       const hierarchyButton = () => context.openDivisions
-        ? '<button type="button" class="btn btn-ghost btn-sm" data-realms-action="divisions">Political hierarchy</button>' : '';
+        ? '<button type="button" class="btn btn-ghost btn-sm" data-realms-action="divisions" data-i18n="Political hierarchy">Political hierarchy</button>' : '';
       /* Every nation in one list (nations.js): the first door an author
          who wants to change a nation needs, so it leads each variant. */
       const nationsButton = () => context.openNations
@@ -255,29 +255,29 @@
         const busy = state.pending || setting.rebuilding;
         return `
           <div class="realms-row-head">
-            <strong>Realms &amp; settlements</strong>
+            <strong data-i18n="Realms &amp; settlements">Realms &amp; settlements</strong>
             <span class="realms-line" data-realms-line>${escape(summary(setting, { rebuilding: setting.rebuilding }))}</span>
             ${townsLine(setting) ? `<span class="realms-towns">${escape(townsLine(setting))}</span>` : ''}
             <span class="realms-towns" data-realms-roads>${escape(roadsLine(setting))}</span>
           </div>
           <div class="realms-actions">
             ${nationsButton()}
-            <button type="button" class="btn btn-ghost btn-sm" data-realms-action="change" aria-expanded="${state.open}">Change</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-realms-action="change" aria-expanded="${state.open}" data-i18n="Change">Change</button>
             ${hierarchyButton()}
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="clear"${cleared || busy || setting.civilisation === 'none' ? ' disabled' : ''}
-              title="Towns, roads and ports stay; only your own realms are founded">Clear generated realms</button>
+              title="Towns, roads and ports stay; only your own realms are founded" data-i18n="Clear generated realms" data-i18n-attrs="title">Clear generated realms</button>
           </div>
           <div class="realms-form"${state.open ? '' : ' hidden'}>
             <label>Realms
               <select data-realms-field="realms"${choice.towns === 'none' ? ' disabled' : ''}>${options(REALMS, choice.realms)}</select></label>
             <label>Towns and settlements
               <select data-realms-field="towns">${options(TOWNS, choice.towns)}</select></label>
-            <label title="Your own roads are built with either of the first two">Roads
+            <label title="Your own roads are built with either of the first two" data-i18n-attrs="title">Roads
               <select data-realms-field="roads">${options(ROADS, choice.roads)}</select></label>
-            <label title="Your own sea lanes are laid with either of the first two">Sea lanes
+            <label title="Your own sea lanes are laid with either of the first two" data-i18n-attrs="title">Sea lanes
               <select data-realms-field="lanes">${options(LANES, choice.lanes)}</select></label>
             <p class="side-note realms-cost" data-realms-cost data-keep-note>${escape(costText(state.price))}</p>
-            <button type="button" class="btn btn-primary btn-sm" data-realms-action="apply"${changed(setting) && !busy ? '' : ' disabled'}>Rebuild the peoples</button>
+            <button type="button" class="btn btn-primary btn-sm" data-realms-action="apply"${changed(setting) && !busy ? '' : ' disabled'} data-i18n="Rebuild the peoples">Rebuild the peoples</button>
           </div>`;
       }
 
@@ -290,9 +290,9 @@
             ${nationsButton()}
             ${hierarchyButton()}
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="clear"${cleared || busy || setting.civilisation === 'none' ? ' disabled' : ''}
-              title="Start from an empty map: every town stays, and only the realms you draw are founded.">Clear generated realms</button>
+              title="Start from an empty map: every town stays, and only the realms you draw are founded." data-i18n="Clear generated realms" data-i18n-attrs="title">Clear generated realms</button>
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="keep"${!cleared || busy ? ' disabled' : ''}
-              title="Grow the world's own realms again around the ones you draw.">Keep generated realms</button>
+              title="Grow the world's own realms again around the ones you draw." data-i18n="Keep generated realms" data-i18n-attrs="title">Keep generated realms</button>
           </div>`;
       }
 
@@ -304,8 +304,8 @@
           <div class="le-row">
             ${nationsButton()}
             ${hierarchyButton()}
-            <button type="button" class="btn btn-ghost btn-sm" data-realms-action="reveal">Change on the world dashboard</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-realms-action="clear"${cleared || busy || setting.civilisation === 'none' ? ' disabled' : ''}>Clear generated realms</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-realms-action="reveal" data-i18n="Change on the world dashboard">Change on the world dashboard</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-realms-action="clear"${cleared || busy || setting.civilisation === 'none' ? ' disabled' : ''} data-i18n="Clear generated realms">Clear generated realms</button>
           </div>`;
       }
 
@@ -322,7 +322,7 @@
             <select data-realms-field="lanes">${options(LANES, choice.lanes)}</select></label>
           <div class="realms-actions">
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="apply-roads"${roadsChanged(setting) && !busy ? '' : ' disabled'}
-              title="Rebuilds from the peoples onward; terrain, climate and rivers stay identical.">Rebuild the roads</button>
+              title="Rebuilds from the peoples onward; terrain, climate and rivers stay identical." data-i18n="Rebuild the roads" data-i18n-attrs="title">Rebuild the roads</button>
           </div>`;
       }
 

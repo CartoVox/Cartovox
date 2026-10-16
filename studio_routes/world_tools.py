@@ -9,6 +9,7 @@ import re
 
 from studio_routes.parsers import FileResponse, JsonResponse, RouteResponse
 from studio_routes.request import resolve_world_directory
+from world.ui_text import Text, error_body
 
 
 Query = Mapping[str, Sequence[str]]
@@ -102,7 +103,7 @@ def get_render_oblique(_world_id: str, world_dir: str, query: Query,
     target = os.path.join(bundle, render_studio.OBLIQUE_FILENAME)
     if not os.path.isfile(target):
         return JsonResponse(
-            {"error": "This render has no oblique view yet"}, 404)
+            error_body(Text("This render has no oblique view yet")), 404)
     return FileResponse(
         target, content_type="image/png",
         cache_control="private, no-cache, must-revalidate")

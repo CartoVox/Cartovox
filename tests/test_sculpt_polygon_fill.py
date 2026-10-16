@@ -95,7 +95,7 @@ def test_the_sculptor_offers_straight_lines_and_polygons():
     editor = (ROOT / "web" / "editor.js").read_text()
     assert 'data-sculpt-control="stroke-shape" hidden' in html
     for value in ("freehand", "line", "polygon"):
-        assert f'<option value="{value}">' in html
+        assert f'<option value="{value}"' in html
     for piece in ("beginStraightLine(", "finishStraightLine()", "fillPolygon(gesture)",
                   "fill: 'polygon'", "snapAngle("):
         assert piece in editor

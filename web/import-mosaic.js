@@ -287,32 +287,32 @@
           <div class="modal-content import-mosaic-content">
             <div class="modal-head">
               <div>
-                <span class="eyebrow">Existing map · several files</span>
-                <h2 id="import-mosaic-title">Combine map sections</h2>
+                <span class="eyebrow" data-i18n="Existing map · several files">Existing map · several files</span>
+                <h2 id="import-mosaic-title" data-i18n="Combine map sections">Combine map sections</h2>
               </div>
-              <button type="button" class="close-modal" data-mosaic-close data-panel-close aria-label="Close map mosaic">&times;</button>
+              <button type="button" class="close-modal" data-mosaic-close data-panel-close aria-label="Close map mosaic" data-i18n-attrs="aria-label">&times;</button>
             </div>
             <div class="import-mosaic-toolbar">
               <button type="button" class="btn btn-primary btn-sm" data-mosaic-auto
-                      title="Places each file where it overlaps another">Place automatically</button>
+                      title="Places each file where it overlaps another" data-i18n="Place automatically" data-i18n-attrs="title">Place automatically</button>
               <details class="import-mosaic-grid" data-mosaic-grid>
-                <summary class="btn btn-ghost btn-sm">Arrange as a grid</summary>
+                <summary class="btn btn-ghost btn-sm" data-i18n="Arrange as a grid">Arrange as a grid</summary>
                 <div class="import-mosaic-grid-body">
                   <label>Rows <input type="number" min="1" max="12" value="2" data-mosaic-grid-rows></label>
                   <label>Columns <input type="number" min="1" max="12" value="2" data-mosaic-grid-columns></label>
                   <label>Order <select data-mosaic-grid-order>
-                    <option value="rows">Across, then down</option>
-                    <option value="columns">Down, then across</option>
+                    <option value="rows" data-i18n="Across, then down">Across, then down</option>
+                    <option value="columns" data-i18n="Down, then across">Down, then across</option>
                   </select></label>
-                  <label title="Pixels each file shares with its neighbour">Overlap <input type="number" min="0" max="5000" value="0" data-mosaic-grid-overlap> px</label>
+                  <label title="Pixels each file shares with its neighbour" data-i18n-attrs="title">Overlap <input type="number" min="0" max="5000" value="0" data-mosaic-grid-overlap> px</label>
                   <button type="button" class="btn btn-ghost btn-sm" data-mosaic-grid-apply data-i18n="Arrange">Arrange</button>
                 </div>
               </details>
-              <button type="button" class="btn btn-ghost btn-sm" data-mosaic-coordinates disabled>Place by latitude and longitude</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-mosaic-coordinates disabled data-i18n="Place by latitude and longitude">Place by latitude and longitude</button>
               <label class="import-mosaic-check"><input type="checkbox" data-mosaic-snap checked> Snap edges</label>
-              <span class="import-mosaic-zoom" role="group" aria-label="Zoom">
+              <span class="import-mosaic-zoom" role="group" aria-label="Zoom" data-i18n-attrs="aria-label">
                 <button type="button" class="btn btn-ghost btn-sm" data-mosaic-zoom="out" aria-label="Zoom out" data-i18n-attrs="aria-label">&minus;</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-mosaic-zoom="fit">Fit</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-mosaic-zoom="fit" data-i18n="Fit">Fit</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-mosaic-zoom="in" aria-label="Zoom in" data-i18n-attrs="aria-label">+</button>
               </span>
               <label class="btn btn-ghost btn-sm import-mosaic-add">Add files…
@@ -321,34 +321,34 @@
             </div>
             <div class="import-mosaic-body">
               <div class="import-mosaic-stage" data-mosaic-stage>
-                <canvas data-mosaic-canvas tabindex="0" aria-label="Arrangement of the map files. Drag a file to move it; arrow keys nudge the selected file."></canvas>
-                <p class="import-mosaic-hint">Round handle turns · corner resizes · arrows nudge</p>
+                <canvas data-mosaic-canvas tabindex="0" aria-label="Arrangement of the map files. Drag a file to move it; arrow keys nudge the selected file." data-i18n-attrs="aria-label"></canvas>
+                <p class="import-mosaic-hint" data-i18n="Round handle turns · corner resizes · arrows nudge">Round handle turns · corner resizes · arrows nudge</p>
               </div>
               <aside class="import-mosaic-side">
                 <p class="import-mosaic-status" data-mosaic-status role="status" aria-live="polite"></p>
-                <ol class="import-mosaic-pairs" data-mosaic-pairs aria-label="Which files overlap"></ol>
-                <ul class="import-mosaic-list" data-mosaic-list aria-label="Map files"></ul>
+                <ol class="import-mosaic-pairs" data-mosaic-pairs aria-label="Which files overlap" data-i18n-attrs="aria-label"></ol>
+                <ul class="import-mosaic-list" data-mosaic-list aria-label="Map files" data-i18n-attrs="aria-label"></ul>
                 <div class="import-mosaic-fine" data-mosaic-fine></div>
               </aside>
             </div>
             <div class="modal-foot import-mosaic-foot">
               <fieldset class="import-mosaic-choice">
-                <legend>Where no file reaches</legend>
+                <legend data-i18n="Where no file reaches">Where no file reaches</legend>
                 <label><input type="radio" name="mosaic-gaps" value="unknown" checked data-mosaic-gaps>
                   Generated with the world around it</label>
                 <label><input type="radio" name="mosaic-gaps" value="sea" data-mosaic-gaps> Sea</label>
               </fieldset>
               <fieldset class="import-mosaic-choice">
-                <legend>Where files overlap</legend>
+                <legend data-i18n="Where files overlap">Where files overlap</legend>
                 <label><input type="radio" name="mosaic-blend" value="feather" checked data-mosaic-blend> Blend smoothly</label>
                 <label><input type="radio" name="mosaic-blend" value="best" data-mosaic-blend> Keep the sharper file</label>
               </fieldset>
               <label class="import-mosaic-check"
-                     title="A scan's plain black or white border, and the table or cloth around a photographed sheet of paper, become no part of the map">
+                     title="A scan's plain black or white border, and the table or cloth around a photographed sheet of paper, become no part of the map" data-i18n-attrs="title">
                 <input type="checkbox" data-mosaic-trim checked> Ignore margins and the table around paper</label>
               <span class="import-mosaic-foot-actions">
                 <button type="button" class="btn btn-ghost" data-mosaic-cancel data-i18n="Cancel">Cancel</button>
-                <button type="button" class="btn btn-primary" data-mosaic-build>Combine and read the coastline</button>
+                <button type="button" class="btn btn-primary" data-mosaic-build data-i18n="Combine and read the coastline">Combine and read the coastline</button>
               </span>
             </div>
           </div>`;
@@ -905,9 +905,9 @@
               <small data-mosaic-method="${escapeHtml(section.method)}">${escapeHtml(METHOD_LABELS[section.method] || section.method)}${
                 section.perspective ? ' · perspective corrected' : ''}</small>
             </button>
-            <label class="import-mosaic-include" title="Include this file in the combined map">
+            <label class="import-mosaic-include" title="Include this file in the combined map" data-i18n-attrs="title">
               <input type="checkbox" data-mosaic-include="${index}" ${section.include ? 'checked' : ''}> Use</label>
-            <label class="import-mosaic-opacity" title="See through this file to judge an overlap">
+            <label class="import-mosaic-opacity" title="See through this file to judge an overlap" data-i18n-attrs="title">
               <span class="sr-only">Opacity of ${escapeHtml(section.name)}</span>
               <input type="range" min="0.1" max="1" step="0.05" value="${section.opacity}" data-mosaic-opacity="${index}"></label>
           </li>`).join('');
@@ -944,18 +944,18 @@
             <label>Turn ° <input type="number" step="0.1" value="${t.rotation.toFixed(2)}" data-mosaic-field="rotation"></label>
           </div>
           <div class="import-mosaic-nudges" role="group" aria-label="Nudge ${escapeHtml(section.name)}">
-            <button type="button" class="btn btn-ghost btn-sm" data-mosaic-nudge="left" title="Left 1 px (Shift: 10)">←</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-mosaic-nudge="up" title="Up 1 px (Shift: 10)">↑</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-mosaic-nudge="down" title="Down 1 px (Shift: 10)">↓</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-mosaic-nudge="right" title="Right 1 px (Shift: 10)">→</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-mosaic-nudge="ccw" title="Turn back 0.1° (Shift: 1°)">⟲</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-mosaic-nudge="cw" title="Turn on 0.1° (Shift: 1°)">⟳</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-mosaic-nudge="smaller" title="0.1% smaller (Shift: 1%)">−</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-mosaic-nudge="larger" title="0.1% larger (Shift: 1%)">+</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-mosaic-nudge="left" title="Left 1 px (Shift: 10)" data-i18n-attrs="title">←</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-mosaic-nudge="up" title="Up 1 px (Shift: 10)" data-i18n-attrs="title">↑</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-mosaic-nudge="down" title="Down 1 px (Shift: 10)" data-i18n-attrs="title">↓</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-mosaic-nudge="right" title="Right 1 px (Shift: 10)" data-i18n-attrs="title">→</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-mosaic-nudge="ccw" title="Turn back 0.1° (Shift: 1°)" data-i18n-attrs="title">⟲</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-mosaic-nudge="cw" title="Turn on 0.1° (Shift: 1°)" data-i18n-attrs="title">⟳</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-mosaic-nudge="smaller" title="0.1% smaller (Shift: 1%)" data-i18n-attrs="title">−</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-mosaic-nudge="larger" title="0.1% larger (Shift: 1%)" data-i18n-attrs="title">+</button>
           </div>
           <details class="import-mosaic-extent" ${section.bounds ? 'open' : ''}>
-            <summary>Where this file lies (optional)</summary>
-            <p class="side-note">Its edges in degrees, if the map says them. Files with edges can be placed by latitude and longitude.</p>
+            <summary data-i18n="Where this file lies (optional)">Where this file lies (optional)</summary>
+            <p class="side-note" data-i18n="Its edges in degrees, if the map says them. Files with edges can be placed by latitude and longitude.">Its edges in degrees, if the map says them. Files with edges can be placed by latitude and longitude.</p>
             <div class="import-mosaic-fields">
               <label>West <input type="number" step="0.1" min="-180" max="360" value="${value(bounds.west)}" data-mosaic-bound="west"></label>
               <label>East <input type="number" step="0.1" min="-180" max="360" value="${value(bounds.east)}" data-mosaic-bound="east"></label>
@@ -963,7 +963,7 @@
               <label>North <input type="number" step="0.1" min="-90" max="90" value="${value(bounds.north)}" data-mosaic-bound="north"></label>
             </div>
           </details>
-          <button type="button" class="text-btn" data-mosaic-remove>Remove this file</button>`;
+          <button type="button" class="text-btn" data-mosaic-remove data-i18n="Remove this file">Remove this file</button>`;
       }
 
       function renderSide() {

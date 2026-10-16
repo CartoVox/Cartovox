@@ -20,7 +20,7 @@ def test_compendium_chart_callback_reaches_the_real_chart_controller():
       section.composeCodexBrowserDomain();await config.renderCharts();
       return {html:elements.dossierContent.innerHTML};
     """)
-    assert result['html'] == '<p>Open a world to see its data.</p>'
+    assert result['html'] == '<p data-i18n="Open a world to see its data.">Open a world to see its data.</p>'
 
 
 def js(module, body):

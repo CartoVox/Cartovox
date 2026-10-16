@@ -166,8 +166,8 @@
       const kinds = (data.kinds || []).map(kind =>
         `<label><input type="checkbox" data-relations-kind="${escapeHtml(kind.id)}"${shown.has(kind.id) ? ' checked' : ''}> ${escapeHtml(kind.label)}</label>`).join('');
       target.innerHTML = `
-        <section class="relations-view" aria-label="Web of relations">
-          <h2>Web of relations</h2>
+        <section class="relations-view" aria-label="Web of relations" data-i18n-attrs="aria-label">
+          <h2 data-i18n="Web of relations">Web of relations</h2>
           <p class="side-note">Realms' stances and vassals, peoples, families and links between imported notes.</p>
           <div class="relations-filters">${kinds}
             <label><input type="checkbox" id="relations-friendly"${friendly ? ' checked' : ''}> Friendly ties</label></div>

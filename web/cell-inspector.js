@@ -111,7 +111,7 @@
 
       function cellValue(value, suffix = '', digits = null) {
         if (value == null || value === '') {
-          return '<span class="cell-empty">not recorded</span>';
+          return '<span class="cell-empty" data-i18n="not recorded">not recorded</span>';
         }
         const shown = typeof value === 'number' && digits != null
           ? value.toFixed(digits) : value;
@@ -120,7 +120,7 @@
 
       function cellMeasurement(kind, value, digits = null) {
         if (value == null || value === '') {
-          return '<span class="cell-empty">not recorded</span>';
+          return '<span class="cell-empty" data-i18n="not recorded">not recorded</span>';
         }
         return escapeHtml(displayUnit(
           kind, value, digits, { fixed: digits != null }));
@@ -167,7 +167,7 @@
       function cellMeasurementRange(kind, values, digits = null) {
         if (!Array.isArray(values)
             || values.some(value => value == null || value === '')) {
-          return '<span class="cell-empty">not recorded</span>';
+          return '<span class="cell-empty" data-i18n="not recorded">not recorded</span>';
         }
         return escapeHtml(displayUnitRange(kind, values, digits, {
           fixed: digits != null,
@@ -340,7 +340,7 @@
       }
 
       function whyHereDetail(target) {
-        if (!target) return '<p class="cell-empty">No saved evidence is available for this subject.</p>';
+        if (!target) return '<p class="cell-empty" data-i18n="No saved evidence is available for this subject.">No saved evidence is available for this subject.</p>';
         const evidence = (target.evidence || []).map(factor => `
           <article class="cell-causal-factor" data-evidence-role="${escapeHtml(factor.role)}">
             <div class="cell-causal-factor-head">
@@ -366,18 +366,18 @@
             <p>${escapeHtml(target.summary)}</p>
           </div>
           <div class="cell-causal-evidence">${evidence}</div>
-          <p class="cell-grid-note"><strong>Boundary:</strong> ${escapeHtml(target.limitation)}</p>
-          <div class="cell-why-actions" aria-label="Why-here author actions">
+          <p class="cell-grid-note"><strong data-i18n="Boundary:">Boundary:</strong> ${escapeHtml(target.limitation)}</p>
+          <div class="cell-why-actions" aria-label="Why-here author actions" data-i18n-attrs="aria-label">
             <button type="button" class="btn btn-ghost btn-sm"
-              data-why-action="accept" data-why-target="${escapeHtml(target.id)}">
+              data-why-action="accept" data-why-target="${escapeHtml(target.id)}" data-i18n="Accept evidence">
               Accept evidence
             </button>
             <button type="button" class="btn btn-primary btn-sm"
-              data-why-action="canon" data-why-target="${escapeHtml(target.id)}">
+              data-why-action="canon" data-why-target="${escapeHtml(target.id)}" data-i18n="Add to Compendium">
               Add to Compendium
             </button>
             <button type="button" class="btn btn-ghost btn-sm"
-              data-why-action="override" data-why-target="${escapeHtml(target.id)}">
+              data-why-action="override" data-why-target="${escapeHtml(target.id)}" data-i18n="Override wording">
               Override wording
             </button>
           </div>`;
@@ -405,8 +405,8 @@
           </option>`).join('');
         return `
           <section id="cell-section-why-here" class="cell-why-here" tabindex="-1">
-            <h4>Why here?</h4>
-            <label class="cell-why-target-label" for="cell-why-target">
+            <h4 data-i18n="Why here?">Why here?</h4>
+            <label class="cell-why-target-label" for="cell-why-target" data-i18n="Explain selected subject">
               Explain selected subject
             </label>
             <select id="cell-why-target" class="input">${options}</select>
@@ -418,7 +418,7 @@
       }
 
       function canonLink(target) {
-        return `<button type="button" class="btn btn-ghost btn-sm" data-why-open-canon="${escapeHtml(target.id)}">Read saved canon in Write</button>`;
+        return `<button type="button" class="btn btn-ghost btn-sm" data-why-open-canon="${escapeHtml(target.id)}" data-i18n="Read saved canon in Write">Read saved canon in Write</button>`;
       }
 
       async function persistWhyHere(action, targetId) {
@@ -511,7 +511,7 @@
         }
         if (elements.cellInspectorBody) {
           elements.cellInspectorBody.innerHTML =
-            '<p class="cell-loading">Reading saved simulation fields…</p>';
+            '<p class="cell-loading" data-i18n="Reading saved simulation fields…">Reading saved simulation fields…</p>';
         }
         try {
           const response = await fetchRequest(
@@ -543,8 +543,8 @@
             if (elements.cellInspectorBody) {
               const detail = String(options.selectionDetail || '').trim();
               elements.cellInspectorBody.innerHTML = `
-                <aside class="cell-map-selection" aria-label="Selected map marker">
-                  <span>Selected place</span>
+                <aside class="cell-map-selection" aria-label="Selected map marker" data-i18n-attrs="aria-label">
+                  <span data-i18n="Selected place">Selected place</span>
                   <strong>${escapeHtml(options.selectionLabel)}</strong>
                   ${detail ? `<p>${escapeHtml(detail)}</p>` : ''}
                 </aside>${elements.cellInspectorBody.innerHTML}`;
@@ -596,16 +596,16 @@
         const box = elements.cellInspectorBody?.querySelector?.('[data-cell-deposits]');
         if (!box) return;
         if (!rows) {
-          box.innerHTML = '<p class="cell-grid-note">Named deposits could not be read.</p>';
+          box.innerHTML = '<p class="cell-grid-note" data-i18n="Named deposits could not be read.">Named deposits could not be read.</p>';
           return;
         }
         box.innerHTML = rows.length
-          ? `<h5>Deposits nearby</h5><ul class="cell-deposit-list">${rows.map(row => `<li>
+          ? `<h5 data-i18n="Deposits nearby">Deposits nearby</h5><ul class="cell-deposit-list">${rows.map(row => `<li>
               <button type="button" class="cell-deposit" data-cell-deposit="${escapeHtml(row.id)}">
                 <strong>${escapeHtml(row.label)}</strong>
                 <span>${escapeHtml(row.mineral_name)} · ${escapeHtml(row.grade)} · ${escapeHtml(row.worked ? 'worked' : 'undiscovered')} · ${escapeHtml(displayUnit('distance-km', row.distance_km, 0))}</span>
               </button></li>`).join('')}</ul>`
-          : '<p class="cell-grid-note">No named deposit within reach of this cell.</p>';
+          : '<p class="cell-grid-note" data-i18n="No named deposit within reach of this cell.">No named deposit within reach of this cell.</p>';
       }
 
       /* Volcanoes, caves and coastal landforms within reach (world/geosites.py),
@@ -623,7 +623,7 @@
         if (!box) return;
         const named = (rows || []).filter(row => row.gazetteer_id);
         box.innerHTML = named.length
-          ? `<h5>Landforms nearby</h5><ul class="cell-deposit-list">${named.map(row => `<li>
+          ? `<h5 data-i18n="Landforms nearby">Landforms nearby</h5><ul class="cell-deposit-list">${named.map(row => `<li>
               <button type="button" class="cell-deposit" data-cell-gazetteer="${escapeHtml(row.gazetteer_id)}">
                 <strong>${escapeHtml(row.name)}</strong>
                 <span>${escapeHtml([row.kind_label, row.status, displayUnit('distance-km', row.distance_km, 0)].filter(Boolean).join(' · '))}</span>
@@ -669,7 +669,7 @@
           return `<button type="button" class="cell-name-button"
                     data-cell-name-entity="${escapeHtml(entityId)}"
                     data-cell-current-name="${escapeHtml(name)}"
-                    title="Rename this canonical feature everywhere">
+                    title="Rename this canonical feature everywhere" data-i18n-attrs="title">
                     <span>${escapeHtml(name)}</span><small data-i18n="Rename">Rename</small>
                   </button>`;
         };
@@ -697,7 +697,7 @@
             <h4>${escapeHtml(civ.settlement.tier || 'Settlement')} · ${escapeHtml(civ.settlement.name || '')}</h4>
             ${placeRow}</section>` : ''}
           ${renderWhyHere(data)}
-          <section id="cell-section-ground" tabindex="-1"><h4>Ground &amp; plate</h4>${cellRows([
+          <section id="cell-section-ground" tabindex="-1"><h4 data-i18n="Ground &amp; plate">Ground &amp; plate</h4>${cellRows([
             ...(nr.name || nr.label ? [
               ['Natural region', naturalRegionValue],
               ['Region type', cellValue(nr.label)],
@@ -719,7 +719,7 @@
             ['Boundary', cellValue(s.boundary?.name)],
             ['Crust', s.continental_crust ? 'Continental' : 'Oceanic'],
           ])}${typeof context.geositesNear === 'function' ? '<div class="cell-deposits" data-cell-geosites></div>' : ''}</section>
-          <section id="cell-section-climate" tabindex="-1"><h4>Climate &amp; ecology</h4>${cellRows([
+          <section id="cell-section-climate" tabindex="-1"><h4 data-i18n="Climate &amp; ecology">Climate &amp; ecology</h4>${cellRows([
             ['Biome', cellValue(e.biome)],
             ...(!isWater ? [['Köppen climate', cellValue(c.koppen?.code ? `${c.koppen.code} · ${c.koppen.name}` : null)]] : []),
             ...(s.water_body === 'ocean' ? [['Sea ice', cellValue(c.sea_ice?.name)],
@@ -738,7 +738,7 @@
             ...(!isWater && c.ground ? groundRows(c.ground) : []),
             ...(!isWater && c.ground_status?.status === 'unavailable' ? [['Ground underfoot', cellValue(c.ground_status.note)]] : []),
           ])}${isWater ? '<p class="cell-grid-note" data-i18n="This is a water surface. Land climate classes and forest canopy do not apply.">This is a water surface. Land climate classes and forest canopy do not apply.</p>' : ''}${!isWater && c.ground?.note ? `<p class="cell-grid-note">${escapeHtml(c.ground.note)}</p>` : ''}${!isWater && e.grassland?.why ? `<p class="cell-grid-note" data-cell-grassland="${escapeHtml(e.grassland.kind)}">${escapeHtml(e.grassland.why)}</p>` : ''}${!isWater && e.dunes?.text ? `<p class="cell-grid-note" data-cell-dunes="${escapeHtml(e.dunes.type)}">${escapeHtml(e.dunes.text)}</p>` : ''}${!isWater && e.wetland?.why ? `<p class="cell-grid-note" data-cell-wetland="${escapeHtml(e.wetland.kind)}">${escapeHtml(e.wetland.why)}</p>` : ''}${!isWater && e.biogeographic_realm?.text ? `<p class="cell-grid-note" data-cell-bio-realm="${escapeHtml(String(e.biogeographic_realm.id))}">${escapeHtml(e.biogeographic_realm.text)}</p>` : ''}</section>
-          ${hazards.length ? `<section id="cell-section-hazards" tabindex="-1"><h4>Hazards &amp; weather</h4>${cellRows(hazards)}</section>` : ''}
+          ${hazards.length ? `<section id="cell-section-hazards" tabindex="-1"><h4 data-i18n="Hazards &amp; weather">Hazards &amp; weather</h4>${cellRows(hazards)}</section>` : ''}
           <section id="cell-section-soil" tabindex="-1"><h4>${isWater ? 'Underlying geology' : 'Soil &amp; substrate'}</h4>${cellRows([
             ...(!isWater ? [['Soil', cellValue(sg.soil)]] : []),
             ['Bedrock', cellValue(sg.bedrock)],
@@ -751,15 +751,15 @@
             ] : []),
             ['Surface-parent crust age', cellValue(sg.surface_crust_age_myr, ' Myr', 0)],
             ['Flood-basalt intensity', cellValue(sg.flood_basalt_intensity, '', 3)],
-          ])}${typeof context.mountRockEditor === 'function' ? '<div data-cell-rock-editor></div>' : ''}${isWater ? '<p class="cell-grid-note">Bedrock and crust describe the substrate beneath the water. Terrestrial soil readings do not apply here.</p>' : ''}</section>
-          <section id="cell-section-glacial" tabindex="-1"><h4>Glacial history</h4>${cellRows([
+          ])}${typeof context.mountRockEditor === 'function' ? '<div data-cell-rock-editor></div>' : ''}${isWater ? '<p class="cell-grid-note" data-i18n="Bedrock and crust describe the substrate beneath the water. Terrestrial soil readings do not apply here.">Bedrock and crust describe the substrate beneath the water. Terrestrial soil readings do not apply here.</p>' : ''}</section>
+          <section id="cell-section-glacial" tabindex="-1"><h4 data-i18n="Glacial history">Glacial history</h4>${cellRows([
             ['Legacy strength', cellValue(gh.legacy_intensity == null ? null : gh.legacy_intensity * 100, '%', 0)],
             ['Maximum ice', cellMeasurement('length-m', gh.maximum_ice_thickness_m, 0)],
             ['Terrain scoured', cellMeasurement('length-m', gh.erosion_m, 1)],
             ['Till deposited', cellMeasurement('length-m', gh.deposition_m, 1)],
             ['Small-lake density', cellMeasurement('density-per-10000-km2', gh.subgrid_lakes_per_10000_km2, 1)],
           ])}</section>
-          <section id="cell-section-resources" tabindex="-1"><h4>Geological resources</h4>${cellRows([
+          <section id="cell-section-resources" tabindex="-1"><h4 data-i18n="Geological resources">Geological resources</h4>${cellRows([
             ['Primary province', cellValue(gr.primary)],
             ['Prospectivity', cellValue(gr.prospectivity == null ? null : gr.prospectivity * 100, '%', 0)],
             ['Hydrocarbons', cellValue(gr.potentials?.hydrocarbons == null ? null : gr.potentials.hydrocarbons * 100, '%', 0)],
@@ -767,7 +767,7 @@
             ['Copper / base metals', cellValue(gr.potentials?.copper == null ? null : gr.potentials.copper * 100, '%', 0)],
             ['Precious metals', cellValue(gr.potentials?.precious_metals == null ? null : gr.potentials.precious_metals * 100, '%', 0)],
             ['Salt / evaporites', cellValue(gr.potentials?.evaporites == null ? null : gr.potentials.evaporites * 100, '%', 0)],
-          ])}<p class="cell-grid-note">Prospectivity estimates favourable geology; it is not a proven reserve.</p>${typeof context.depositsNear === 'function' ? '<div class="cell-deposits" data-cell-deposits><p class="cell-grid-note">Looking for named deposits nearby…</p></div>' : ''}</section>
+          ])}<p class="cell-grid-note" data-i18n="Prospectivity estimates favourable geology; it is not a proven reserve.">Prospectivity estimates favourable geology; it is not a proven reserve.</p>${typeof context.depositsNear === 'function' ? '<div class="cell-deposits" data-cell-deposits><p class="cell-grid-note" data-i18n="Looking for named deposits nearby…">Looking for named deposits nearby…</p></div>' : ''}</section>
           <section id="cell-section-water" tabindex="-1"><h4 data-i18n="Water">Water</h4>${cellRows([
             ['Drainage area', cellMeasurement('area-km2', h.drainage_km2, 0)],
             ['Watershed', cellValue(h.drainage_basin_id == null ? null : `#${h.drainage_basin_id}`)],
@@ -794,7 +794,7 @@
             ] : []),
             [tidalLabel, tidalValue],
           ])}${h.closed_hollow ? `<p class="cell-grid-note" data-cell-hollow="${escapeHtml(h.closed_hollow.kind || '')}">${hollowNote(h.closed_hollow)}</p>` : ''}${(h.lake || h.salt_pan) ? `<p class="cell-grid-note" data-cell-lake-model>${h.lake_flow_model === 2 ? 'Settled level: the hollow fills until evaporation and seepage use its inflow, then spills at its rim when full. An annual estimate, not a seasonal drying forecast.' : h.lake_flow_model === 1 ? 'Lake inflow and releases use both downstream flow branches. Level and residence time are scenario estimates, not a seasonal drying forecast.' : 'This saved lake predates distributed-flow accounting evidence. Its level and regime are scenario estimates.'}</p>` : ''}${h.channel_form_note ? `<p class="cell-grid-note" data-cell-channel-form>${escapeHtml(h.channel_form_note)}</p>` : ''}${h.delta?.text ? `<p class="cell-grid-note" data-cell-delta="${escapeHtml(h.delta.river_id || '')}">${escapeHtml(h.delta.text)}</p>` : ''}${h.irrigation?.text ? `<p class="cell-grid-note" data-cell-irrigation="${escapeHtml(h.irrigation.kind || '')}">${escapeHtml(h.irrigation.text)}</p>` : ''}${hasTidalEstimate ? '<p class="cell-grid-note" data-i18n="Tides are a regional estimate from orbital forcing and coastal amplification, not a local tide table.">Tides are a regional estimate from orbital forcing and coastal amplification, not a local tide table.</p>' : ''}</section>
-          <section id="cell-section-runoff" tabindex="-1"><h4>Runoff &amp; storage</h4>${cellRows([
+          <section id="cell-section-runoff" tabindex="-1"><h4 data-i18n="Runoff &amp; storage">Runoff &amp; storage</h4>${cellRows([
             ['Aquifer', cellValue(h.aquifer?.id ? h.aquifer.id.toUpperCase().replace('_', '-') : null)],
             ['Recharge status', cellValue(h.aquifer ? (h.aquifer.renewable === true ? 'Renewable' : h.aquifer.renewable === false ? 'Fossil' : 'Unknown') : null)],
             ['Water-table depth', cellMeasurement('length-m', h.depth_to_water_m, 1)],
@@ -812,8 +812,8 @@
             ['Groundwater storage', cellMeasurement('precipitation-mm', h.groundwater_storage_mm, currentUnits() === 'imperial' ? 1 : 0)],
             ['Substrate permeability', cellValue(h.substrate_permeability == null ? null : h.substrate_permeability * 100, '%', 0)],
             ['Permafrost', cellValue(h.permafrost_fraction == null ? null : h.permafrost_fraction * 100, '%', 0)],
-          ])}<p class="cell-grid-note">Seasonal values are midwinter / spring / midsummer / autumn. Positive snow accumulation remains in storage; it is not a repeating annual snowpack or a glacier-age estimate.</p></section>
-          <section id="cell-section-story" tabindex="-1"><h4>Story layer</h4>${cellRows([
+          ])}<p class="cell-grid-note" data-i18n="Seasonal values are midwinter / spring / midsummer / autumn. Positive snow accumulation remains in storage; it is not a repeating annual snowpack or a glacier-age estimate.">Seasonal values are midwinter / spring / midsummer / autumn. Positive snow accumulation remains in storage; it is not a repeating annual snowpack or a glacier-age estimate.</p></section>
+          <section id="cell-section-story" tabindex="-1"><h4 data-i18n="Story layer">Story layer</h4>${cellRows([
             ...(civ.settlement ? [[
               civ.settlement.tier || 'Settlement',
               renameControl(
@@ -833,10 +833,10 @@
             ] : []),
             ['Fantasy intensity', cellValue(f.intensity == null ? null : f.intensity * 100, '%', 0)],
             ...(gazetteerLinks.length ? [['Read the dossier', gazetteerLinks.join(' ')]] : []),
-          ])}${d ? '<p class="cell-grid-note">First farming source is spread ancestry; numbered cradle cells are the modelled origins.</p>' : ''}${gazetteerLinks.length ? '<p class="cell-grid-note">The gazetteer gathers everything the world knows about a name: seasons, people, roads, and story material.</p>' : ''}</section>
+          ])}${d ? '<p class="cell-grid-note" data-i18n="First farming source is spread ancestry; numbered cradle cells are the modelled origins.">First farming source is spread ancestry; numbered cradle cells are the modelled origins.</p>' : ''}${gazetteerLinks.length ? '<p class="cell-grid-note" data-i18n="The gazetteer gathers everything the world knows about a name: seasons, people, roads, and story material.">The gazetteer gathers everything the world knows about a name: seasons, people, roads, and story material.</p>' : ''}</section>
           <section id="cell-why" class="cell-why" tabindex="-1">
-            <h4>Why is the climate here?</h4>
-            <button type="button" id="cell-why-run" class="btn btn-ghost btn-sm">Explain this cell</button>
+            <h4 data-i18n="Why is the climate here?">Why is the climate here?</h4>
+            <button type="button" id="cell-why-run" class="btn btn-ghost btn-sm" data-i18n="Explain this cell">Explain this cell</button>
           </section>
           <p class="cell-grid-note">Grid cell ${data.coordinates.row + 1}, ${data.coordinates.column + 1} · centre ${Math.abs(data.coordinates.cell_center_latitude).toFixed(2)}°${data.coordinates.cell_center_latitude >= 0 ? 'N' : 'S'}, ${Math.abs(data.coordinates.cell_center_longitude).toFixed(2)}°${data.coordinates.cell_center_longitude >= 0 ? 'E' : 'W'}</p>`;
       }
@@ -867,12 +867,12 @@
                 <strong>${escapeHtml(reading(b.value))}</strong>
               </div>
               <div class="cell-reading cell-why-base">
-                <span>average for this latitude</span>
+                <span data-i18n="average for this latitude">average for this latitude</span>
                 <strong>${escapeHtml(reading(b.latitude_average))}</strong>
               </div>
               ${terms}
               <div class="cell-reading cell-why-residual">
-                <span>unexplained</span>
+                <span data-i18n="unexplained">unexplained</span>
                 <strong>${escapeHtml(reading(b.unexplained, true, true))}</strong>
               </div>
               <p class="cell-grid-note">These causes account for ${percent}% of the
@@ -881,7 +881,7 @@
                   : ''}</p>
             </div>`;
         };
-        target.innerHTML = '<h4>Why is the climate here?</h4>'
+        target.innerHTML = '<h4 data-i18n="Why is the climate here?">Why is the climate here?</h4>'
           + block('temperature') + block('precipitation') + block('seasonality')
           + '<div id="cell-why-extra"></div>'
           + `<p class="cell-grid-note">${escapeHtml(data.method || '')}</p>`;
@@ -891,16 +891,16 @@
         if (!target) return;
         const rows = [];
         if (path && path.available) {
-          rows.push(`<div class="cell-reading"><span>air arrives from</span>
+          rows.push(`<div class="cell-reading"><span data-i18n="air arrives from">air arrives from</span>
             <strong>${Math.round(path.from_bearing_deg)}° at ${escapeHtml(displayUnit('wind-ms', path.wind_speed_ms, 1))}</strong></div>`);
-          rows.push(`<div class="cell-reading"><span>crossed water</span>
+          rows.push(`<div class="cell-reading"><span data-i18n="crossed water">crossed water</span>
             <strong>${Math.round((path.ocean_fetch_share || 0) * 100)}% of the way</strong></div>`);
           if (path.shortfall_mm != null && path.shortfall_mm > 1) {
-            rows.push(`<div class="cell-reading"><span>rain it gave up on the way</span>
+            rows.push(`<div class="cell-reading"><span data-i18n="rain it gave up on the way">rain it gave up on the way</span>
               <strong>${escapeHtml(displayUnit('precipitation-mm', path.shortfall_mm, currentUnits() === 'imperial' ? 1 : 0))}</strong></div>`);
           }
           if (path.barrier_above_m > 1) {
-            rows.push(`<div class="cell-reading"><span>highest ground crossed</span>
+            rows.push(`<div class="cell-reading"><span data-i18n="highest ground crossed">highest ground crossed</span>
               <strong>${escapeHtml(displayUnit('length-m', path.barrier_above_m, 0))} above here</strong></div>`);
           }
         }
@@ -908,14 +908,14 @@
         if (byHeight && byHeight.measured_lapse_c_per_km != null) {
           rows.push(`<div class="cell-reading"
             title="${escapeHtml(byHeight.lapse_method || '')}">
-            <span>lapse rate measured here</span>
+            <span data-i18n="lapse rate measured here">lapse rate measured here</span>
             <strong>${escapeHtml(displayUnit('lapse-c-km', byHeight.measured_lapse_c_per_km, 2))}</strong></div>`);
-          rows.push(`<div class="cell-reading"><span>lapse rate configured</span>
+          rows.push(`<div class="cell-reading"><span data-i18n="lapse rate configured">lapse rate configured</span>
             <strong>${escapeHtml(displayUnit('lapse-c-km', byHeight.configured_lapse_c_per_km, 2))}</strong></div>`);
         }
         if (!rows.length) return;
         target.innerHTML = `<div class="cell-why-block">
-          <div class="cell-reading cell-why-head"><span>Where the air came from</span></div>
+          <div class="cell-reading cell-why-head"><span data-i18n="Where the air came from">Where the air came from</span></div>
           ${rows.join('')}
         </div>`;
       }
@@ -925,7 +925,7 @@
         if (!target || !state.activeWorldId) return;
         const worldId = state.activeWorldId;
         const version = ++explanationVersion;
-        target.innerHTML = '<h4>Why is the climate here?</h4>'
+        target.innerHTML = '<h4 data-i18n="Why is the climate here?">Why is the climate here?</h4>'
           + '<p class="cell-loading">Fitting this world\'s climate response…</p>';
         try {
           const base = `/api/worlds/${encodeURIComponent(worldId)}`;
@@ -952,7 +952,7 @@
         } catch (error) {
           if (version !== explanationVersion || state.activeWorldId !== worldId
               || doc.getElementById?.('cell-why') !== target) return;
-          target.innerHTML = '<h4>Why is the climate here?</h4>'
+          target.innerHTML = '<h4 data-i18n="Why is the climate here?">Why is the climate here?</h4>'
             + `<p class="cell-error">${escapeHtml(error.message)}</p>`;
         }
       }

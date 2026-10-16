@@ -42,39 +42,39 @@
       const host = node('lore-editor-body'); if (!host) return false;
       mounted = true;
       const group = doc.createElement('details'); group.id='le-lineages'; group.className='le-group authoring-tool';
-      group.innerHTML=`<summary>Religion &amp; language trees</summary>
+      group.innerHTML=`<summary data-i18n="Religion &amp; language trees">Religion &amp; language trees</summary>
         <div class="authoring-tool-body">
           <div class="lineage-toolbar">
-            <label>Tree <select id="le-tree-kind"><option value="religions">Religions</option><option value="languages">Languages</option></select></label>
-            <button type="button" id="le-tree-export" class="btn btn-ghost btn-sm">Export tree SVG</button>
+            <label>Tree <select id="le-tree-kind"><option value="religions" data-i18n="Religions">Religions</option><option value="languages" data-i18n="Languages">Languages</option></select></label>
+            <button type="button" id="le-tree-export" class="btn btn-ghost btn-sm" data-i18n="Export tree SVG">Export tree SVG</button>
           </div>
           <figure class="lineage-preview">
-            <figcaption><span>Origins &amp; branches</span><span id="le-tree-count" class="side-note"></span></figcaption>
-            <div id="le-tree-diagram" class="lineage-diagram" role="region" tabindex="0" aria-label="Scrollable hierarchy diagram"></div>
-            <div class="lineage-view-tools" role="group" aria-label="Tree view">
-              <span class="side-note">Select a branch to edit it.</span>
-              <button type="button" class="btn btn-ghost btn-sm" data-tree-zoom="out" aria-label="Zoom out of tree">−</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-tree-zoom="in" aria-label="Zoom into tree">+</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-tree-zoom="fit">Fit tree</button>
+            <figcaption><span data-i18n="Origins &amp; branches">Origins &amp; branches</span><span id="le-tree-count" class="side-note"></span></figcaption>
+            <div id="le-tree-diagram" class="lineage-diagram" role="region" tabindex="0" aria-label="Scrollable hierarchy diagram" data-i18n-attrs="aria-label"></div>
+            <div class="lineage-view-tools" role="group" aria-label="Tree view" data-i18n-attrs="aria-label">
+              <span class="side-note" data-i18n="Select a branch to edit it.">Select a branch to edit it.</span>
+              <button type="button" class="btn btn-ghost btn-sm" data-tree-zoom="out" aria-label="Zoom out of tree" data-i18n-attrs="aria-label">−</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-tree-zoom="in" aria-label="Zoom into tree" data-i18n-attrs="aria-label">+</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-tree-zoom="fit" data-i18n="Fit tree">Fit tree</button>
             </div>
           </figure>
           <section class="lineage-inspector" aria-labelledby="le-tree-heading">
-            <header class="lineage-inspector-head"><h4 id="le-tree-heading">Edit branch</h4><button type="button" id="le-tree-new" class="btn btn-ghost btn-sm">Add branch</button></header>
+            <header class="lineage-inspector-head"><h4 id="le-tree-heading" data-i18n="Edit branch">Edit branch</h4><button type="button" id="le-tree-new" class="btn btn-ghost btn-sm" data-i18n="Add branch">Add branch</button></header>
             <label>Branch <select id="le-tree-node"></select></label>
             <div class="lore-form-grid">
               <label>Name <input id="le-tree-name" maxlength="120"></label>
               <label>Type <select id="le-tree-type"></select></label>
             </div>
             <fieldset class="lineage-parents"><legend>Parent branches <span id="le-tree-parent-count"></span></legend>
-              <p class="side-note">Choose up to four origins. Leave all unchecked for a root.</p>
+              <p class="side-note" data-i18n="Choose up to four origins. Leave all unchecked for a root.">Choose up to four origins. Leave all unchecked for a root.</p>
               <div id="le-tree-parent-options"></div>
               <select id="le-tree-parents" multiple hidden aria-hidden="true" tabindex="-1"></select>
             </fieldset>
-            <label>Description <textarea id="le-tree-description" rows="3" maxlength="2000" placeholder="Its origins, beliefs or speech communities"></textarea></label>
-            <button type="button" id="le-tree-suggest" class="btn btn-ghost btn-sm">Suggest names</button>
+            <label>Description <textarea id="le-tree-description" rows="3" maxlength="2000" placeholder="Its origins, beliefs or speech communities" data-i18n-attrs="placeholder"></textarea></label>
+            <button type="button" id="le-tree-suggest" class="btn btn-ghost btn-sm" data-i18n="Suggest names">Suggest names</button>
           </section>
           <div class="lore-section-footer">
-            <div class="btn-row"><button type="button" id="le-tree-save" class="btn btn-primary btn-sm">Save branch</button><button type="button" id="le-tree-remove" class="btn btn-ghost btn-sm">Remove added branch</button></div>
+            <div class="btn-row"><button type="button" id="le-tree-save" class="btn btn-primary btn-sm" data-i18n="Save branch">Save branch</button><button type="button" id="le-tree-remove" class="btn btn-ghost btn-sm" data-i18n="Remove added branch">Remove added branch</button></div>
             <p id="le-tree-status" class="side-note" role="status"></p>
           </div>
         </div>`;
@@ -172,7 +172,7 @@
       diagramColumns=node('le-tree-diagram').clientWidth>=470?2:1;
       const list=rows(), {positions,width,height}=layout(list,{vertical:true,columns:diagramColumns});
       node('le-tree-count').textContent=`${list.length} branch${list.length===1?'':'es'}`;
-      if(!list.length){node('le-tree-diagram').innerHTML='<p class="side-note">No branches recorded. Add a branch to start this tree.</p>';return;}
+      if(!list.length){node('le-tree-diagram').innerHTML='<p class="side-note" data-i18n="No branches recorded. Add a branch to start this tree.">No branches recorded. Add a branch to start this tree.</p>';return;}
       const links=list.flatMap(row=>(row.parent_ids||[]).map(parent=>{
         const a=positions.get(parent), b=positions.get(row.id);if(!a||!b)return '';
         return `<path class="lineage-link" d="M${a.x+100},${a.y+54} C${a.x+100},${a.y+79} ${b.x+100},${b.y-25} ${b.x+100},${b.y}"/>`;
@@ -195,11 +195,11 @@
       node('le-tree-type').innerHTML=(data?.kinds?.[kind]||[]).map(k=>`<option ${k===type?'selected':''}>${esc(k)}</option>`).join('');
       node('le-tree-parents').innerHTML=options(rows().filter(r=>r.id!==selected));
       for(const option of node('le-tree-parents').options)option.selected=(current?.parent_ids||[]).includes(option.value);
-      node('le-tree-parent-options').innerHTML=rows().filter(r=>r.id!==selected).map(r=>`<label class="lineage-parent"><input type="checkbox" data-tree-parent="${esc(r.id)}"><span>${esc(r.name)}<small>${esc(r.kind)}</small></span></label>`).join('')||'<p class="side-note">No other branches yet. This branch starts a tree.</p>';
+      node('le-tree-parent-options').innerHTML=rows().filter(r=>r.id!==selected).map(r=>`<label class="lineage-parent"><input type="checkbox" data-tree-parent="${esc(r.id)}"><span>${esc(r.name)}<small>${esc(r.kind)}</small></span></label>`).join('')||'<p class="side-note" data-i18n="No other branches yet. This branch starts a tree.">No other branches yet. This branch starts a tree.</p>';
       syncBranchControls();
     }
     function render() {
-      node('le-tree-node').innerHTML='<option value="">New branch</option>'+options(rows(),selected);
+      node('le-tree-node').innerHTML='<option value="" data-i18n="New branch">New branch</option>'+options(rows(),selected);
       if(!rows().some(r=>r.id===selected))selected=rows()[0]?.id||null;
       fill();draw();if(data?.warnings?.length)status(data.warnings.join(' '));
     }

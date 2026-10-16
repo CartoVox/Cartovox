@@ -77,7 +77,7 @@ def test_recipes_and_regional_projects_end_on_live_controls():
 
 
 def test_the_tour_heading_cannot_keep_a_stale_task_count():
-    assert '<span class="eyebrow">Useful tasks</span>' in INDEX
+    assert '<span class="eyebrow" data-i18n="Useful tasks">Useful tasks</span>' in INDEX
     assert "Five useful tasks" not in INDEX
 
 

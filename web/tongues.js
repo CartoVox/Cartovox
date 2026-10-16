@@ -197,17 +197,17 @@
         <div class="tongue-card" data-tongue-index="${index}" data-tongue-id="${escapeHtml(tongue.id)}">
           <div class="tongue-row">
             <input data-tongue-field="name" placeholder="Name this tongue (Valoric, High Ashkani…)"
-                   value="${escapeHtml(tongue.name || '')}" maxlength="60" aria-label="Tongue name">
-            <button type="button" class="icon-btn" data-tongue-remove aria-label="Remove this tongue">×</button>
+                   value="${escapeHtml(tongue.name || '')}" maxlength="60" aria-label="Tongue name" data-i18n-attrs="placeholder aria-label">
+            <button type="button" class="icon-btn" data-tongue-remove aria-label="Remove this tongue" data-i18n-attrs="aria-label">×</button>
           </div>
           <div class="tongue-row">
             <input data-tongue-field="notes" placeholder="Describe it: French and Russian with a little Latin"
-                   value="${escapeHtml(tongue.notes || '')}" maxlength="200" aria-label="Describe the tongue">
+                   value="${escapeHtml(tongue.notes || '')}" maxlength="200" aria-label="Describe the tongue" data-i18n-attrs="placeholder aria-label">
           </div>
-          <div class="tongue-chips" role="group" aria-label="Flavours">${chips}</div>
+          <div class="tongue-chips" role="group" aria-label="Flavours" data-i18n-attrs="aria-label">${chips}</div>
           <div class="tongue-row">
             <input data-tongue-field="samples" placeholder="Sample words you like (optional)"
-                   value="${escapeHtml((tongue.samples || []).join(', '))}" aria-label="Sample words">
+                   value="${escapeHtml((tongue.samples || []).join(', '))}" aria-label="Sample words" data-i18n-attrs="placeholder aria-label">
           </div>
           <details class="tongue-sounds"${hasSounds(tongue) ? ' open' : ''}>
             <summary data-tip="Letters listed first are used most; flavours still decide what names mean.">Sounds <span class="side-note" data-i18n="optional">optional</span></summary>
@@ -223,7 +223,7 @@
           <div class="tongue-preview">
             <div class="tongue-preview-head">
               <span class="side-note">${escapeHtml(describeWeights(tongue, flavours))}</span>
-              <button type="button" class="text-btn" data-tongue-reroll>More names</button>
+              <button type="button" class="text-btn" data-tongue-reroll data-i18n="More names">More names</button>
             </div>
             <div class="tongue-warnings">${warnings}</div>
             <ul class="tongue-names">${names || '<li class="side-note">Names appear here as you choose flavours.</li>'}</ul>
@@ -237,7 +237,7 @@
       const rows = tongues();
       host.innerHTML = rows.length
         ? rows.map(card).join('')
-        : '<p class="side-note tongue-empty" data-keep-note>No tongues yet.</p>';
+        : '<p class="side-note tongue-empty" data-keep-note data-i18n="No tongues yet.">No tongues yet.</p>';
       const add = doc.getElementById?.('btn-add-tongue');
       if (add) add.disabled = rows.length >= MAX_TONGUES;
       syncFamilySelects();

@@ -10,6 +10,10 @@
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
+    // The catalog's ways in and purposes (world/workflows.py) are catalog
+    // messages, said in the reader's language as the choices are drawn.
+    const t = key => globalThis.AtlasInterfaceLanguage?.t(key) ?? key;
+
     const ROUTE_KEY = 'cartovox.createRoute';
     const ROUTE_TIMEOUT_MS = 4000;
 
@@ -225,9 +229,9 @@
         elements.choices.innerHTML = question.rows.map(row => `
           <button type="button" class="create-choice" data-route-choice="${
             escapeHtml(row.id)}">
-            <strong>${escapeHtml(row.name)}</strong>
-            <span>${escapeHtml(row.summary)}</span>
-            <em>${escapeHtml(row.detail)}</em>
+            <strong>${escapeHtml(t(row.name))}</strong>
+            <span>${escapeHtml(t(row.summary))}</span>
+            <em>${escapeHtml(t(row.detail))}</em>
           </button>`).join('');
       }
 

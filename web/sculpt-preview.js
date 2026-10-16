@@ -418,28 +418,38 @@
     };
   }
 
+  /* The hint in the reader's language (web/interface-language.js); each
+     variant is a whole message, so English reads as it always did. */
+  const t = key => globalThis.AtlasInterfaceLanguage?.t(key) ?? key;
+
   function gestureHint(tool) {
     const gesture = toolGesture(tool);
     if (gesture.paint) {
       const profile = toolProfile(tool);
-      const invert = profile.invert ? ' · Alt inverts'
-        : profile.controls.includes('side') ? ' · Alt raises the other side' : '';
-      return 'Drag to paint · click for one dab · Shift-drag or [ ] resizes'
-        + `${invert} · Space-drag pans`;
+      return profile.invert
+        ? t('Drag to paint · click for one dab · Shift-drag or [ ] resizes · Alt inverts · Space-drag pans')
+        : profile.controls.includes('side')
+          ? t('Drag to paint · click for one dab · Shift-drag or [ ] resizes · Alt raises the other side · Space-drag pans')
+          : t('Drag to paint · click for one dab · Shift-drag or [ ] resizes · Space-drag pans');
     }
     if (gesture.region) {
       if (globalThis.document?.getElementById?.('editor-region-shape')?.value === 'polygon') {
-        return 'Click each corner · click the first or press Enter to close · Backspace undoes a corner · Esc cancels';
+        return t('Click each corner · click the first or press Enter to close · Backspace undoes a corner · Esc cancels');
       }
-      return 'Press and drag to size the area · release to describe it · Esc cancels';
+      return t('Press and drag to size the area · release to describe it · Esc cancels');
     }
     if (!gesture.size && !gesture.height && !gesture.path) return '';
     if (gesture.path) {
-      return 'Click each point · hold a point to set its height · Enter finishes · Esc cancels';
+      return t('Click each point · hold a point to set its height · Enter finishes · Esc cancels');
     }
-    const shape = gesture.direction ? 'size and direction' : 'size';
-    return `Click to place · hold and drag for ${shape}`
-      + `${gesture.height ? ' · then move for height and click' : ''} · Esc cancels`;
+    if (gesture.direction) {
+      return gesture.height
+        ? t('Click to place · hold and drag for size and direction · then move for height and click · Esc cancels')
+        : t('Click to place · hold and drag for size and direction · Esc cancels');
+    }
+    return gesture.height
+      ? t('Click to place · hold and drag for size · then move for height and click · Esc cancels')
+      : t('Click to place · hold and drag for size · Esc cancels');
   }
 
   /* A drag on the map states the footprint it wants. Two tools derive a

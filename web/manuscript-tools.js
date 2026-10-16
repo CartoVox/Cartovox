@@ -331,9 +331,9 @@
       const add = el(ids.noteAdd);
       if (add) add.disabled = !view.chapter;
       setHtml(list, rows.length ? rows.map(row => `<li class="ms-note${row.orphan ? ' orphan' : ''}">
-          <button type="button" class="ms-note-anchor" data-note-go="${escapeHtml(row.id)}" title="Go to the noted words">${escapeHtml(row.orphan ? 'The noted words were removed' : (row.text.slice(0, 90) + (row.text.length > 90 ? '…' : '')))}</button>
-          <textarea data-note-text="${escapeHtml(row.id)}" rows="2" maxlength="2000" placeholder="Why this matters, what to fix…">${escapeHtml(row.body)}</textarea>
-          <button type="button" class="btn btn-ghost btn-sm" data-note-delete="${escapeHtml(row.id)}" title="Remove the note and its anchor" data-i18n="Remove">Remove</button>
+          <button type="button" class="ms-note-anchor" data-note-go="${escapeHtml(row.id)}" title="Go to the noted words" data-i18n-attrs="title">${escapeHtml(row.orphan ? 'The noted words were removed' : (row.text.slice(0, 90) + (row.text.length > 90 ? '…' : '')))}</button>
+          <textarea data-note-text="${escapeHtml(row.id)}" rows="2" maxlength="2000" placeholder="Why this matters, what to fix…" data-i18n-attrs="placeholder">${escapeHtml(row.body)}</textarea>
+          <button type="button" class="btn btn-ghost btn-sm" data-note-delete="${escapeHtml(row.id)}" title="Remove the note and its anchor" data-i18n="Remove" data-i18n-attrs="title">Remove</button>
         </li>`).join('') : '<li class="manuscript-scene-empty">No notes yet.</li>');
     }
 
@@ -347,7 +347,7 @@
       const copies = view.chapter?.history || [];
       setHtml(list, copies.length ? copies.slice(0, 30).map(row => `<li class="ms-version">
           <span class="ms-version-stamp">${escapeHtml(formatStamp(row.stamp))} · ${Number(row.bytes).toLocaleString()} bytes</span>
-          <input type="text" maxlength="160" data-version-name="${escapeHtml(row.stamp)}" value="${escapeHtml(row.name || '')}" placeholder="Name this version">
+          <input type="text" maxlength="160" data-version-name="${escapeHtml(row.stamp)}" value="${escapeHtml(row.name || '')}" placeholder="Name this version" data-i18n-attrs="placeholder">
           <span class="ms-version-tools">
             <button type="button" class="btn btn-ghost btn-sm" data-version-compare="${escapeHtml(row.stamp)}" data-i18n="Compare">Compare</button>
             <button type="button" class="btn btn-ghost btn-sm" data-version-restore="${escapeHtml(row.stamp)}" data-i18n="Restore">Restore</button>
@@ -421,9 +421,9 @@
       body.innerHTML = diffData.rows.map((row, index) => {
         if (row.kind === 'equal') return `<p class="ms-diff-equal">${escapeHtml(row.text)}</p>`;
         if (row.kind === 'insert') return `<p class="ms-diff-insert"><ins>${escapeHtml(row.text)}</ins></p>`;
-        if (row.kind === 'delete') return `<div class="ms-diff-delete"><p><del>${escapeHtml(row.text)}</del></p><button type="button" class="btn btn-ghost btn-sm" data-diff-restore="${index}" title="Put this paragraph back at the cursor">Restore paragraph</button></div>`;
-        return `<div class="ms-diff-change"><p>${wordsHtml(row.words)}</p><button type="button" class="btn btn-ghost btn-sm" data-diff-restore="${index}" title="Put the earlier wording at the cursor">Restore earlier wording</button></div>`;
-      }).join('') || '<p class="ms-insights-empty">No differences.</p>';
+        if (row.kind === 'delete') return `<div class="ms-diff-delete"><p><del>${escapeHtml(row.text)}</del></p><button type="button" class="btn btn-ghost btn-sm" data-diff-restore="${index}" title="Put this paragraph back at the cursor" data-i18n="Restore paragraph" data-i18n-attrs="title">Restore paragraph</button></div>`;
+        return `<div class="ms-diff-change"><p>${wordsHtml(row.words)}</p><button type="button" class="btn btn-ghost btn-sm" data-diff-restore="${index}" title="Put the earlier wording at the cursor" data-i18n="Restore earlier wording" data-i18n-attrs="title">Restore earlier wording</button></div>`;
+      }).join('') || '<p class="ms-insights-empty" data-i18n="No differences.">No differences.</p>';
     }
 
     async function restoreParagraph(index) {

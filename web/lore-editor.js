@@ -236,7 +236,7 @@ function populateLoreEditor() {
   const previousEra = eraSelect.value;
   eraSelect.innerHTML =
     lore.timeline.map(e => option(e.era, e.era)).join('')
-    + '<option value="__last__">(append to last era)</option>';
+    + '<option value="__last__" data-i18n="(append to last era)">(append to last era)</option>';
   if ([...eraSelect.options].some(o => o.value === previousEra)) eraSelect.value = previousEra;
   renderLoreRecords();
 
@@ -264,8 +264,8 @@ function renderLoreRecords() {
     events.innerHTML = rows.slice(-6).reverse().map(event => `<article class="lore-record-card">
       <header><span class="lore-record-date">${escapeHtml(event.year == null || event.year === '' ? 'Undated' : event.year)}</span><span class="side-note">${escapeHtml(tag(event))}</span></header>
       <p>${escapeHtml(event.event || '')}</p></article>`).join('')
-      || '<p class="side-note">No events in this era yet.</p>';
-    if (rows.length > 6) events.innerHTML += '<p class="side-note">Showing the last six recorded events in this era.</p>';
+      || '<p class="side-note" data-i18n="No events in this era yet.">No events in this era yet.</p>';
+    if (rows.length > 6) events.innerHTML += '<p class="side-note" data-i18n="Showing the last six recorded events in this era.">Showing the last six recorded events in this era.</p>';
   }
   if (hooks) {
     const rows = lore.story_hooks || [];
@@ -273,8 +273,8 @@ function renderLoreRecords() {
     hooks.innerHTML = rows.slice(-6).reverse().map(hook => `<article class="lore-record-card">
       <header><h4>${escapeHtml(hook.title || 'Untitled hook')}</h4><span class="lore-record-category">${escapeHtml(hook.category || 'Misc')}</span></header>
       ${hook.synopsis ? `<p>${escapeHtml(hook.synopsis)}</p>` : ''}</article>`).join('')
-      || '<p class="side-note">No story hooks recorded yet.</p>';
-    if (rows.length > 6) hooks.innerHTML += '<p class="side-note">Showing the last six recorded hooks.</p>';
+      || '<p class="side-note" data-i18n="No story hooks recorded yet.">No story hooks recorded yet.</p>';
+    if (rows.length > 6) hooks.innerHTML += '<p class="side-note" data-i18n="Showing the last six recorded hooks.">Showing the last six recorded hooks.</p>';
   }
 }
 

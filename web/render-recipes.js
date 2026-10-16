@@ -464,16 +464,18 @@
         const layer = studio.catalog.layers.find(x => x.id === id);
         if (!layer) return;
         const row = doc.createElement('div'); row.className = 'render-layer-row'; row.dataset.layerId = id;
-        const label = doc.createElement('label'); label.className = 'render-layer'; label.title = layer.note;
+        // The catalogue's layer names and notes are catalog messages too.
+        const named = t(layer.label);
+        const label = doc.createElement('label'); label.className = 'render-layer'; label.title = layer.note ? t(layer.note) : layer.note;
         const box = doc.createElement('input'); box.type = 'checkbox'; box.dataset.renderLayer = id;
-        box.checked = studio.layers.includes(id); label.append(box, doc.createTextNode(` ${layer.label}`)); row.append(label);
+        box.checked = studio.layers.includes(id); label.append(box, doc.createTextNode(` ${named}`)); row.append(label);
         for (const [direction, text, delta] of [['up', '↑', 1], ['down', '↓', -1]]) {
           const button = doc.createElement('button'); button.type = 'button'; button.textContent = text;
           button.className = 'btn btn-ghost btn-sm'; button.dataset.moveLayer = id; button.dataset.delta = delta;
-          button.setAttribute('aria-label', direction === 'up' ? t('Move {layer} up', {layer: layer.label}) : t('Move {layer} down', {layer: layer.label}));
+          button.setAttribute('aria-label', direction === 'up' ? t('Move {layer} up', {layer: named}) : t('Move {layer} down', {layer: named}));
           button.disabled = direction === 'up' ? position === 0 : position === order.length - 1;
-          if (button.disabled) button.dataset.disabledReason = direction === 'up' ? t('{layer} is already the top layer.', {layer: layer.label})
-            : t('{layer} is already the bottom layer.', {layer: layer.label});
+          if (button.disabled) button.dataset.disabledReason = direction === 'up' ? t('{layer} is already the top layer.', {layer: named})
+            : t('{layer} is already the bottom layer.', {layer: named});
           row.append(button);
         }
         const details = doc.createElement('details'); details.className = 'render-layer-style'; details.open = openedStyles.has(id);
@@ -491,7 +493,8 @@
         keys.forEach(key => {
           const field = doc.createElement('label'); field.textContent = {opacity: t('Opacity'), color: t('Color override'), width: t('Line width'), size: t('Size'), density: t('Density'), halo_color: t('Halo color'), halo_width: t('Halo width'), font: t('Typeface'), symbol: t('Symbol'), x: t('Horizontal position (%)'), y: t('Vertical position (%)')}[key];
           const input = doc.createElement(['font', 'symbol'].includes(key) ? 'select' : 'input'); input.dataset.layerStyle = id; input.dataset.styleKey = key;
-          input.setAttribute('aria-label', `${layer.label} ${field.textContent.toLowerCase()}`);
+          // German nouns keep their capitals.
+          input.setAttribute('aria-label', `${named} ${doc.documentElement?.lang === 'de' ? field.textContent : field.textContent.toLowerCase()}`);
           if (key === 'font' || key === 'symbol') {
             const choices = key === 'font' ? [['serif', t('Serif')], ['italic', t('Italic serif')], ['display', t('Display capitals')]]
               : symbols();

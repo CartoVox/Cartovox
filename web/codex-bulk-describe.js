@@ -497,7 +497,7 @@
             ${control}
           </label>
           <button type="button" class="btn btn-ghost btn-sm" data-describe-insert-name
-            aria-label="Insert a name into ${escapeHtml(field.label)} for ${escapeHtml(entry.name)}">Insert a name</button>
+            aria-label="Insert a name into ${escapeHtml(field.label)} for ${escapeHtml(entry.name)}" data-i18n="Insert a name">Insert a name</button>
         </div>`;
       }
 
@@ -526,7 +526,7 @@
         const places = settlements();
         const byKind = tally(world, places);
         if (!byKind.size) {
-          target.innerHTML = '<div class="empty-state"><p>This world has no lore to describe.</p></div>';
+          target.innerHTML = '<div class="empty-state"><p data-i18n="This world has no lore to describe.">This world has no lore to describe.</p></div>';
           return;
         }
         const shown = cards();
@@ -541,10 +541,10 @@
         const typingKey = typing && target.contains?.(typing) ? typing.dataset.describeField : '';
         target.innerHTML = `
           <div class="bulk-describe" data-bulk-describe>
-            ${focused || back ? `<div class="bulk-describe-focus" role="group" aria-label="Where you came from">
+            ${focused || back ? `<div class="bulk-describe-focus" role="group" aria-label="Where you came from" data-i18n-attrs="aria-label">
               ${back ? `<button type="button" class="btn btn-ghost btn-sm" data-describe-back>Back to ${escapeHtml(back.label)}</button>` : ''}
               ${focused ? `<span>Editing ${escapeHtml(focused.name)} only.</span>
-              <button type="button" class="btn btn-ghost btn-sm" data-describe-all>Show everything</button>` : ''}
+              <button type="button" class="btn btn-ghost btn-sm" data-describe-all data-i18n="Show everything">Show everything</button>` : ''}
             </div>` : ''}
             <h1>${focused ? `Edit ${escapeHtml(focused.name)}` : 'Describe everything'}</h1>
             ${focused ? '' : `<p class="bulk-describe-intro">${open
@@ -552,7 +552,7 @@
               ${places.length ? ` ${written} of ${places.length} settlements described.` : ''}</p>`}
             <div class="bulk-describe-bar">
               <label class="bulk-describe-filter">
-                <span>Show</span>
+                <span data-i18n="Show">Show</span>
                 <select data-describe-filter>${options.map(kind => `
                   <option value="${escapeHtml(kind)}"${kind === filterKind ? ' selected' : ''}>${
                     kind === 'all'
@@ -561,19 +561,19 @@
                 </select>
               </label>
               <label class="bulk-describe-search">
-                <span>Find</span>
+                <span data-i18n="Find">Find</span>
                 <input type="search" data-describe-search value="${escapeHtml(query)}"
-                       placeholder="a name, or part of one" spellcheck="false">
+                       placeholder="a name, or part of one" spellcheck="false" data-i18n-attrs="placeholder">
               </label>
               <label class="bulk-describe-blanks">
                 <input type="checkbox" data-describe-blanks${blanksOnly ? ' checked' : ''}>
-                <span>Only what is blank</span>
+                <span data-i18n="Only what is blank">Only what is blank</span>
               </label>
               <span class="bulk-describe-count" role="status" aria-live="polite">${
                 changed ? `${changed} field${changed === 1 ? '' : 's'} changed`
                         : 'No changes yet'}</span>
               <button type="button" class="btn btn-ghost btn-sm" data-describe-revert
-                      ${changed ? '' : 'disabled'}>Undo all</button>
+                      ${changed ? '' : 'disabled'} data-i18n="Undo all">Undo all</button>
               <button type="button" class="btn btn-primary btn-sm" data-describe-apply
                       ${changed && !busy ? '' : 'disabled'}>${
                 busy ? 'Applying…'

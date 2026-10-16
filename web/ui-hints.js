@@ -188,17 +188,32 @@
       return note.hidden ? '' : note.textContent.replace(/\s+/g, ' ').trim();
     }
 
+    /* A tip is read when it is shown, so it is said in the interface
+       language then (web/interface-language.js): a tip that is a catalog
+       message reads in the reader's language, anything else -- a name, a
+       count -- as written. A title becomes a tip before the catalog has
+       loaded, which is why this is not left to the page's own markers.
+       Author content (data-i18n-ignore) is never translated. */
+    function said(element, text) {
+      const language = win.AtlasInterfaceLanguage;
+      if (!text || !language?.t || element.closest?.('[data-i18n-ignore]')) return text;
+      // A map tool's tip ends with its key (atlas-command.js decorateTooltips).
+      const keyed = /^(.*\S)  ·  key (\S+)$/.exec(text);
+      if (keyed) return `${language.t(keyed[1])}  ·  ${language.t('key {key}', { key: keyed[2] })}`;
+      return language.t(text);
+    }
+
     function tipTextFor(element) {
       if (element.classList.contains('hint-mark')) {
         return (element.hintSources || []).map(noteText).filter(Boolean).join('\n\n');
       }
-      return (element.getAttribute('data-tip') || '').trim();
+      return said(element, (element.getAttribute('data-tip') || '').trim());
     }
 
     /* An icon-only control shows no words of its own, so its tip leads with
        its name (`data-tip-name`) above what it does. */
     function tipNameFor(element) {
-      return (element.getAttribute('data-tip-name') || '').trim();
+      return said(element, (element.getAttribute('data-tip-name') || '').trim());
     }
 
     function fillTip(element, text) {
@@ -281,7 +296,7 @@
       if (element.getAttribute('data-tip') === text) return;
       element.setAttribute('data-tip', text);
       if (tipOwner === element && tip && tip.classList.contains('is-visible')) {
-        fillTip(element, text);
+        fillTip(element, said(element, text));
         place(element);
       }
     }

@@ -253,7 +253,7 @@
         if (!page) {
           const mentions = chapterLinks(view.text);
           empty.innerHTML = (mentions.length
-            ? `<p>World pages mentioned in this chapter:</p><div class="manuscript-mentioned">${mentions.map(target => `<button type="button" class="btn btn-ghost btn-sm" data-world-link="${escapeHtml(target)}">${escapeHtml(target)}</button>`).join('')}</div>`
+            ? `<p data-i18n="World pages mentioned in this chapter:">World pages mentioned in this chapter:</p><div class="manuscript-mentioned">${mentions.map(target => `<button type="button" class="btn btn-ghost btn-sm" data-world-link="${escapeHtml(target)}">${escapeHtml(target)}</button>`).join('')}</div>`
             : '<p>Search the world, or type <span class="manuscript-wikilink">[[</span> in the chapter.</p>')
             + quickStartHtml();
           if (!view.gazetteer && view.worldId && view.gazetteerWorld !== view.worldId) {

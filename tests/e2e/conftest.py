@@ -119,8 +119,12 @@ class AtlasBrowserPage:
         assert actual == chosen, f'Requested {chosen}; browser applied {actual}'
 
     def open_fixture_world(self) -> None:
-        card = self.page.get_by_role(
-            "button", name="Open Meridian Test World", exact=True)
+        # Found by the card's title, not the button's name: the name ("Open
+        # Meridian Test World") follows the interface language.
+        card = self.page.locator("#archive-grid article.world-card").filter(
+            has=self.page.locator("h3.card-title", has_text=re.compile(
+                r"^Meridian Test World(\s+(New|Neu|Nouveau|Nuevo|Novo|Nowy))?$"))
+        ).locator("button.card-media-open")
         card.wait_for(state="visible")
         card.click()
         self.page.locator("#tab-studio.active").wait_for(state="visible")

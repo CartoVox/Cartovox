@@ -93,7 +93,7 @@
         if (realmSelect) {
           const inside = actions.realmContaining(city ? city.x : target.x, city ? city.y : target.y);
           const wanted = city?.realm || inside?.name || '';
-          realmSelect.innerHTML = '<option value="">No realm</option>'
+          realmSelect.innerHTML = '<option value="" data-i18n="No realm">No realm</option>'
             + state.realms.map(realm => `<option value="${escapeAttribute(realm.name)}">${escapeAttribute(realm.name)}</option>`).join('');
           realmSelect.value = state.realms.some(realm => realm.name === wanted) ? wanted : '';
         }

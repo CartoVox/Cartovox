@@ -22,9 +22,9 @@
   }
   function chart(rows, type, title) {
     const visible=compact(rows),total=rows.reduce((sum,row)=>sum+row.value,0);
-    if(!visible.length)return '<p class="side-note">No saved values for this metric.</p>';
+    if(!visible.length)return '<p class="side-note" data-i18n="No saved values for this metric.">No saved values for this metric.</p>';
     if(type==='pie') {
-      if(total===0)return '<p class="side-note">All saved values are zero; a pie chart has no slices.</p>';
+      if(total===0)return '<p class="side-note" data-i18n="All saved values are zero; a pie chart has no slices.">All saved values are zero; a pie chart has no slices.</p>';
       let angle=-Math.PI/2;
       const slices=visible.map((row,index)=>{
         const share=row.value/total,next=angle+share*Math.PI*2;
@@ -55,10 +55,10 @@
     async function render() {
       const host=hostOf();if(!host)return;
       const token=++generation,id=state.activeWorldId;
-      if(!id){host.innerHTML='<p>Open a world to see its data.</p>';return;}
+      if(!id){host.innerHTML='<p data-i18n="Open a world to see its data.">Open a world to see its data.</p>';return;}
       const world=state.activeWorldData || {};
       const records={settlements:[],realms:world.lore?.realms || [],religions:world.lore?.religions || [],landmasses:world.summary?.landmasses || world.summary?.stats?.landmasses || []};
-      host.innerHTML='<section class="world-data-views world-chart-page"><h1>World charts</h1><div class="data-view-controls"><label>Data <select id="world-chart-metric">'+metrics.map(row=>`<option value="${row.id}">${row.label}</option>`).join('')+'</select></label><label>Chart <select id="world-chart-type"><option value="bar">Bars</option><option value="pie">Pie</option></select></label></div><div id="world-chart-output" role="region" aria-label="World chart"></div><p id="world-chart-status" role="status">Reading saved settlements…</p></section>';
+      host.innerHTML='<section class="world-data-views world-chart-page"><h1 data-i18n="World charts">World charts</h1><div class="data-view-controls"><label>Data <select id="world-chart-metric">'+metrics.map(row=>`<option value="${row.id}">${row.label}</option>`).join('')+'</select></label><label>Chart <select id="world-chart-type"><option value="bar" data-i18n="Bars">Bars</option><option value="pie" data-i18n="Pie">Pie</option></select></label></div><div id="world-chart-output" role="region" aria-label="World chart" data-i18n-attrs="aria-label"></div><p id="world-chart-status" role="status" data-i18n="Reading saved settlements…">Reading saved settlements…</p></section>';
       const shell=host.firstElementChild,output=shell.querySelector('#world-chart-output'),status=shell.querySelector('#world-chart-status');
       const valid=()=>token===generation && state.activeWorldId===id && host.firstElementChild===shell;
       let reading=true,failed=false;
@@ -70,7 +70,7 @@
           const tiers=new Map();records.settlements.forEach(row=>tiers.set(row.tier || 'Unspecified',(tiers.get(row.tier || 'Unspecified') || 0)+1));
           values={rows:[...tiers].map(([label,value])=>({label,value})),missing:0};
         } else values=series(records[metric.source],metric.field);
-        if(reading && ['settlements','tiers'].includes(metric.source)){output.innerHTML='<p class="side-note">Reading saved values…</p>';return;}
+        if(reading && ['settlements','tiers'].includes(metric.source)){output.innerHTML='<p class="side-note" data-i18n="Reading saved values…">Reading saved values…</p>';return;}
         output.innerHTML=`<h2>${metric.label}</h2><p class="side-note">${metric.note}</p><p>${values.rows.length} known · ${values.missing} missing · saved total ${fmt(values.rows.reduce((sum,row)=>sum+row.value,0))}</p>${chart(values.rows,type,metric.label)}${table(values.rows,metric.label)}`;
       }
       shell.querySelectorAll('select').forEach(select=>select.addEventListener('change',paint));

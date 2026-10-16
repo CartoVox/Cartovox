@@ -9,6 +9,9 @@
     'use strict';
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+    // Render Studio's own words in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -160,13 +163,13 @@
         const redo = doc.getElementById?.('btn-object-redo');
         if (undo) {
           undo.disabled = !value.undoCount;
-          undo.textContent = value.undoLabel ? `Undo ${value.undoLabel}` : 'Undo';
+          undo.textContent = value.undoLabel ? `Undo ${value.undoLabel}` : t('Undo');
           undo.setAttribute?.('aria-label', value.undoLabel ? `Undo ${value.undoLabel}` : 'Nothing to undo');
           undo.title = value.undoLabel ? `Undo ${value.undoLabel} (Ctrl/Command+Z)` : 'No document edit to undo';
         }
         if (redo) {
           redo.disabled = !value.redoCount;
-          redo.textContent = value.redoLabel ? `Redo ${value.redoLabel}` : 'Redo';
+          redo.textContent = value.redoLabel ? `Redo ${value.redoLabel}` : t('Redo');
           redo.setAttribute?.('aria-label', value.redoLabel ? `Redo ${value.redoLabel}` : 'Nothing to redo');
           redo.title = value.redoLabel ? `Redo ${value.redoLabel} (Ctrl/Command+Shift+Z)` : 'No document edit to redo';
         }
@@ -210,7 +213,7 @@
           const response = await request('/api/render-studio');
           const data = await response.json();
           if (!response.ok) {
-            throw new Error(data.error || 'Render Studio could not load');
+            throw new Error(data.error || t('Render Studio could not load'));
           }
           studio.catalog = data;
           return data;
@@ -301,8 +304,8 @@
         if (!catalog.textures.length && !Object.keys(studio.textures).length) {
           const note = doc.createElement('p');
           note.className = 'side-note';
-          note.textContent = 'No textures yet. Drop PNG or JPEG tiles into '
-            + catalog.textures_dir + ' and they appear here.';
+          note.textContent = t('No textures yet. Drop PNG or JPEG tiles into {folder} and they appear here.',
+            { folder: catalog.textures_dir });
           host.appendChild(note);
           return;
         }
@@ -315,7 +318,7 @@
           choose.dataset.renderTextureSlot = slot;
           const none = doc.createElement('option');
           none.value = '';
-          none.textContent = 'none';
+          none.textContent = t('none');
           choose.appendChild(none);
           catalog.textures.forEach((texture) => {
             const option = doc.createElement('option');
@@ -327,7 +330,7 @@
           const savedName = studio.textures[slot]?.name;
           if (savedName && !catalog.textures.some(texture => texture.name === savedName)) {
             const option = doc.createElement('option');
-            option.value = savedName; option.textContent = 'Saved project texture';
+            option.value = savedName; option.textContent = t('Saved project texture');
             choose.appendChild(option);
           }
           choose.value = studio.textures[slot]?.name || '';
@@ -436,11 +439,11 @@
         const worldId = state.activeWorldId;
         if (!worldId) {
           if (honesty) {
-            honesty.textContent = 'Open a world to see what a render would know.';
+            honesty.textContent = t('Open a world to see what a render would know.');
           }
           if (outputSummary) {
             outputSummary.textContent =
-              'Open a world and choose settings to see exactly what will be created.';
+              t('Open a world and choose settings to see exactly what will be created.');
           }
           return;
         }
@@ -466,18 +469,29 @@
           if (estimate) {
             const megabytes = plan.uncompressed_bytes / 1e6;
             const count = plan.layers.length;
-            estimate.textContent = `${count} layer${count === 1 ? '' : 's'}, `
-              + `${plan.tiles} tile${plan.tiles === 1 ? '' : 's'}, up to `
-              + `${megabytes.toFixed(0)} MB before compression`;
+            const layers = count === 1 ? t('1 layer') : t('{count} layers', { count });
+            const tiles = plan.tiles === 1 ? t('1 tile') : t('{count} tiles', { count: plan.tiles });
+            estimate.textContent = t('{layers}, {tiles}, up to {size} MB before compression',
+              { layers, tiles, size: megabytes.toFixed(0) });
           }
           if (outputSummary) {
             const width = plan.resolution.width;
             const height = plan.resolution.height;
             const count = plan.layers.length;
             const scope = plan.layers.some(layer => ['scene', 'scene_grid'].includes(layer.id)) ? 'scene' : 'whole-world';
+            const values = { count, width, height };
+            const whole = scope === 'whole-world';
             outputSummary.textContent = plan.writes_single_images
-              ? `Current output: one viewable ${width} × ${height} ${scope} composition and ${count} separate full-size editable PNG layer${count === 1 ? '' : 's'}. Every checked layer uses those dimensions.`
-              : `Current output: ${count} editable ${width} × ${height} ${scope} layer tile set${count === 1 ? '' : 's'}. This size has no single flattened PNG; compose or inspect the tiles from the downloaded bundle.`;
+              ? (count === 1
+                ? (whole ? t('Current output: one viewable {width} × {height} whole-world composition and 1 separate full-size editable PNG layer. Every checked layer uses those dimensions.', values)
+                  : t('Current output: one viewable {width} × {height} scene composition and 1 separate full-size editable PNG layer. Every checked layer uses those dimensions.', values))
+                : (whole ? t('Current output: one viewable {width} × {height} whole-world composition and {count} separate full-size editable PNG layers. Every checked layer uses those dimensions.', values)
+                  : t('Current output: one viewable {width} × {height} scene composition and {count} separate full-size editable PNG layers. Every checked layer uses those dimensions.', values)))
+              : (count === 1
+                ? (whole ? t('Current output: 1 editable {width} × {height} whole-world layer tile set. This size has no single flattened PNG; compose or inspect the tiles from the downloaded bundle.', values)
+                  : t('Current output: 1 editable {width} × {height} scene layer tile set. This size has no single flattened PNG; compose or inspect the tiles from the downloaded bundle.', values))
+                : (whole ? t('Current output: {count} editable {width} × {height} whole-world layer tile sets. This size has no single flattened PNG; compose or inspect the tiles from the downloaded bundle.', values)
+                  : t('Current output: {count} editable {width} × {height} scene layer tile sets. This size has no single flattened PNG; compose or inspect the tiles from the downloaded bundle.', values)));
           }
           if (warnings) {
             warnings.innerHTML = '';
@@ -505,7 +519,7 @@
           if (warnings) warnings.innerHTML = '';
           if (outputSummary) {
             outputSummary.textContent =
-              'The current settings do not produce a render. Adjust the refused option above.';
+              t('The current settings do not produce a render. Adjust the refused option above.');
           }
         }
       }
@@ -526,14 +540,14 @@
 
       async function requestPreviewBlob(settingsOverride) {
         const worldId = state.activeWorldId;
-        if (!worldId) throw new Error('Open a map before drawing a showcase preview.');
+        if (!worldId) throw new Error(t('Open a map before drawing a showcase preview.'));
         const response = await request(
           `/api/worlds/${encodeURIComponent(worldId)}/render-studio/preview`,
           { method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(settingsOverride || payload()) });
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
-          throw new Error(data.error || 'the preview could not be drawn');
+          throw new Error(data.error || t('the preview could not be drawn'));
         }
         return response.blob();
       }
@@ -550,9 +564,9 @@
         try {
           const blob = await trackWork(
             () => requestPreviewBlob(JSON.parse(requestedSettings)), {
-              control: button, working: 'Drawing…',
-              notice: { title: 'Still drawing the preview',
-                        detail: 'A preview with many layers takes a while to compose. Nothing is written until you create a bundle.' },
+              control: button, working: t('Drawing…'),
+              notice: { title: t('Still drawing the preview'),
+                        detail: t('A preview with many layers takes a while to compose. Nothing is written until you create a bundle.') },
             });
           if (!currentWorld(version, previewVersion, worldId)
               || JSON.stringify(payload()) !== editorSettings) return false;
@@ -594,7 +608,7 @@
         const worldId = state.activeWorldId;
         if (!worldId || !progress) return;
         const version = ++renderVersion;
-        progress.textContent = 'Starting…';
+        progress.textContent = t('Starting…');
         bundleBusy(true);
         try {
           // The button shows the start of the job; the progress line carries
@@ -605,9 +619,9 @@
               { method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(settingsOverride || payload()) });
             return { response: answer, data: await answer.json() };
-          }, { control: doc.getElementById?.('btn-render-bundle'), working: 'Starting…', notice: false });
+          }, { control: doc.getElementById?.('btn-render-bundle'), working: t('Starting…'), notice: false });
           if (!response.ok) {
-            throw new Error(data.error || 'the render could not start');
+            throw new Error(data.error || t('the render could not start'));
           }
           if (!currentWorld(version, renderVersion, worldId)) return;
           pollJob(worldId);
@@ -680,7 +694,7 @@
             return { response: answer, data: await answer.json() };
           }, { region: host, notice: false });
           if (!response.ok) {
-            throw new Error(data.error || 'saved renders could not be read');
+            throw new Error(data.error || t('saved renders could not be read'));
           }
           if (!currentWorld(version, listVersion, worldId)) return [];
           host.innerHTML = '';
@@ -708,7 +722,7 @@
             label.appendChild(small);
             const download = doc.createElement('a');
             download.className = 'btn btn-ghost btn-sm';
-            download.textContent = 'Download .zip';
+            download.textContent = t('Download .zip');
             download.href = `/api/worlds/${encodeURIComponent(worldId)}`
               + `/render-studio/download?name=${encodeURIComponent(entry.name)}`;
             if (context.url) download.href = context.url(download.getAttribute('href') || download.href);
@@ -718,7 +732,7 @@
               const view = doc.createElement('button');
               view.type = 'button';
               view.className = 'btn btn-primary btn-sm';
-              view.textContent = 'View';
+              view.textContent = t('View');
               view.dataset.renderView = entry.name;
               actions.appendChild(view);
             }
@@ -726,7 +740,7 @@
               const tilt = doc.createElement('button');
               tilt.type = 'button';
               tilt.className = 'btn btn-ghost btn-sm';
-              tilt.textContent = 'Oblique view';
+              tilt.textContent = t('Oblique view');
               tilt.title = 'Adjust the tilt, relief height and side shading of this artwork.';
               tilt.setAttribute('aria-haspopup', 'dialog');
               tilt.setAttribute('aria-controls', 'oblique-dialog');
@@ -743,7 +757,7 @@
             const empty = doc.createElement('div');
             empty.className = 'empty-state';
             const note = doc.createElement('p');
-            note.textContent = 'No render bundles for this world yet.';
+            note.textContent = t('No render bundles for this world yet.');
             empty.appendChild(note);
             host.appendChild(empty);
           }
@@ -911,14 +925,14 @@
           nav = doc.createElement('div');
           nav.className = 'render-task-tabs';
           nav.setAttribute('role', 'tablist');
-          nav.setAttribute('aria-label', 'Render Studio tasks');
+          nav.setAttribute('aria-label', t('Render Studio tasks'));
           body.insertBefore(nav, fieldset);
           const original = [...fieldset.children];
           const views = {};
           for (const [name, label] of [['look', 'Look'], ['layers', 'Layers'], ['artwork', 'Artwork'], ['export', 'Export']]) {
             const tab = doc.createElement('button');
             tab.type = 'button'; tab.id = `render-task-${name}`;
-            tab.dataset.renderTask = name; tab.textContent = label;
+            tab.dataset.renderTask = name; tab.textContent = t(label); tab.dataset.i18n = label;
             tab.setAttribute('role', 'tab');
             tab.setAttribute('aria-controls', `render-task-view-${name}`);
             nav.append(tab);
@@ -930,17 +944,20 @@
             views[name] = view; fieldset.append(view);
           }
           let task = 'look';
+          // A heading is read by its message, not its words, which may
+          // already be in the reader's language.
+          const heading = child => child.dataset?.i18n || child.textContent;
           for (const child of original) {
-            if (child.matches('h5') && child.textContent.includes('Included export layers')) task = 'layers';
+            if (child.matches('h5') && heading(child).includes('Included export layers')) task = 'layers';
             if (child.matches('.render-object-editor')) task = 'artwork';
-            if (child.matches('h5') && child.textContent.includes('Textures')) task = 'look';
+            if (child.matches('h5') && heading(child).includes('Textures')) task = 'look';
             if (child.id === 'render-warnings') task = 'export';
             if (child.querySelector('#btn-render-preview')) {
               child.classList.add('render-task-actions'); fieldset.append(child);
             } else if (child.id === 'render-honesty') {
               const details = doc.createElement('details');
               details.className = 'render-resolution-details';
-              const summary = doc.createElement('summary'); summary.textContent = 'Render and simulation resolution';
+              const summary = doc.createElement('summary'); summary.textContent = t('Render and simulation resolution');
               details.append(summary, child); views.export.append(details);
             } else {
               views[task].append(child);
@@ -953,7 +970,7 @@
           const documents = body.querySelector('.map-document-controls');
           if (documents) {
             const details = doc.createElement('details'); details.className = 'render-document-details';
-            const summary = doc.createElement('summary'); summary.textContent = 'Map document & saved versions';
+            const summary = doc.createElement('summary'); summary.textContent = t('Map document & saved versions');
             documents.before(details); details.append(summary, documents);
             // Undo, Redo and Save end nearly every task, so they stay in sight
             // between the documents and the tabs rather than behind the

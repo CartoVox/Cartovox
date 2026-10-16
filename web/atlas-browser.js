@@ -85,9 +85,9 @@
       if (!missing) return '';
       return `<div class="atlas-deferred-card atlas-variant-card">
         <strong>${missing} plate${missing === 1 ? ' has' : 's have'} no clean lettering base</strong>
-        <p>Drawn from the saved atlas; the world is not re-run.</p>
+        <p data-i18n="Drawn from the saved atlas; the world is not re-run.">Drawn from the saved atlas; the world is not re-run.</p>
         <button type="button" class="btn btn-ghost btn-sm"
-                id="btn-create-missing-unlabelled">Create missing no-label versions</button>
+                id="btn-create-missing-unlabelled" data-i18n="Create missing no-label versions">Create missing no-label versions</button>
       </div>`;
     }
 
@@ -100,15 +100,15 @@
         <ul class="atlas-deferred-list">${missing.map(row => `<li>
           <strong>${escapeHtml(row.title || row.file)} · ${row.lettering}</strong>
           <span>${escapeHtml(row.reason || '')}</span></li>`).join('')}</ul>
-        <button type="button" id="atlas-show-generation" class="btn btn-ghost btn-sm">Choose sheets to draw</button>
+        <button type="button" id="atlas-show-generation" class="btn btn-ghost btn-sm" data-i18n="Choose sheets to draw">Choose sheets to draw</button>
       </div>` : '';
       if (!freshness || !['older', 'unknown'].includes(freshness.status)) return missingCard;
       return `<div class="atlas-deferred-card" role="status">
         <strong>${freshness.status === 'older' ? 'Atlas labels need refreshing' : 'Saved atlas labels need checking'}</strong>
         <p>${escapeHtml(freshness.message || 'Refresh these sheets from the saved world.')}</p>
         ${freshness.can_refresh ? `<button type="button" class="btn btn-primary btn-sm"
-          id="btn-refresh-atlas-labels">Refresh atlas labels</button>` :
-          '<p>Rebuild this world once to enable atlas refreshing.</p>'}
+          id="btn-refresh-atlas-labels" data-i18n="Refresh atlas labels">Refresh atlas labels</button>` :
+          '<p data-i18n="Rebuild this world once to enable atlas refreshing.">Rebuild this world once to enable atlas refreshing.</p>'}
       </div>` + missingCard;
     }
 
@@ -118,10 +118,10 @@
       if (!cityPlans || !cityPlans.available || cityPlans.count > 0) return '';
       return `
         <div class="atlas-deferred-card">
-          <strong>City plans</strong>
-          <p>A plan for every capital and seat; the world is not changed.</p>
+          <strong data-i18n="City plans">City plans</strong>
+          <p data-i18n="A plan for every capital and seat; the world is not changed.">A plan for every capital and seat; the world is not changed.</p>
           <div class="atlas-deferred-actions">
-            <button type="button" class="btn btn-primary btn-sm" id="btn-render-city-plans">Draw city plans</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-render-city-plans" data-i18n="Draw city plans">Draw city plans</button>
           </div>
         </div>`;
     }
@@ -150,23 +150,23 @@
             : ''}.</p>` : '';
 
       const why = availableLater ? `
-        <p>Drawn from the saved world; the simulation is not re-run.</p>`
+        <p data-i18n="Drawn from the saved world; the simulation is not re-run.">Drawn from the saved world; the simulation is not re-run.</p>`
         : outOfMemory.length ? `
         <p>${outOfMemory.length} ran out of memory at publication size; the world itself is saved.</p>
         <ul class="atlas-deferred-list">${outOfMemory.slice(0, 6).map(plate =>
           `<li><strong>${escapeHtml(plate.title || plate.file || 'plate')}</strong>
                <span>${escapeHtml(plate.deferred_reason || '')}</span></li>`).join('')}
         </ul>` : `
-        <p>Continues from the saved simulation.</p>`;
+        <p data-i18n="Continues from the saved simulation.">Continues from the saved simulation.</p>`;
 
       const buttons = availableLater ? `
-        <button type="button" class="btn btn-primary btn-sm" id="btn-render-deferred-atlas">Create publication atlas</button>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-render-deferred-atlas-draft">Create draft plates</button>`
+        <button type="button" class="btn btn-primary btn-sm" id="btn-render-deferred-atlas" data-i18n="Create publication atlas">Create publication atlas</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-render-deferred-atlas-draft" data-i18n="Create draft plates">Create draft plates</button>`
         : outOfMemory.length ? `
-        <button type="button" class="btn btn-primary btn-sm" id="btn-render-deferred-atlas-draft">Render at draft quality</button>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-render-deferred-atlas">Try again at full size</button>` : `
-        <button type="button" class="btn btn-primary btn-sm" id="btn-render-deferred-atlas">Render remaining plates</button>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-render-deferred-atlas-draft">Draft quality</button>`;
+        <button type="button" class="btn btn-primary btn-sm" id="btn-render-deferred-atlas-draft" data-i18n="Render at draft quality">Render at draft quality</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-render-deferred-atlas" data-i18n="Try again at full size">Try again at full size</button>` : `
+        <button type="button" class="btn btn-primary btn-sm" id="btn-render-deferred-atlas" data-i18n="Render remaining plates">Render remaining plates</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-render-deferred-atlas-draft" data-i18n="Draft quality">Draft quality</button>`;
 
       return `
         <div class="atlas-deferred-card">
@@ -178,10 +178,10 @@
             <select id="deferred-atlas-label-output">
               <option value="named" ${labelOutput === 'named' ? 'selected' : ''} data-i18n="Labeled only">Labeled only</option>
               <option value="unlabelled" ${labelOutput === 'unlabelled' ? 'selected' : ''} data-i18n="No labels">No labels</option>
-              <option value="both" ${labelOutput === 'both' ? 'selected' : ''}>Both versions</option>
+              <option value="both" ${labelOutput === 'both' ? 'selected' : ''} data-i18n="Both versions">Both versions</option>
             </select>
-            <small>Both versions is recommended.</small>
-            <small>Names and lore stay in the project even when plate labels are omitted.</small>
+            <small data-i18n="Both versions is recommended.">Both versions is recommended.</small>
+            <small data-i18n="Names and lore stay in the project even when plate labels are omitted.">Names and lore stay in the project even when plate labels are omitted.</small>
           </label>
           ${authorRegions > 0 && render?.selection?.include_regions !== false ? `
           <label class="atlas-deferred-lettering" for="deferred-atlas-follow-regions">
@@ -193,17 +193,17 @@
           ${hasRegionPlates ? `
           <label class="atlas-deferred-lettering" for="deferred-atlas-region-frame"
                  data-tip="Fit each regional plate to all of its region, or keep the closer view around its capital">
-            <span>Region frame</span>
+            <span data-i18n="Region frame">Region frame</span>
             <select id="deferred-atlas-region-frame">
-              <option value="whole" ${regionFrame === 'whole' ? 'selected' : ''}>Whole region</option>
-              <option value="close" ${regionFrame === 'close' ? 'selected' : ''}>Around capital</option>
+              <option value="whole" ${regionFrame === 'whole' ? 'selected' : ''} data-i18n="Whole region">Whole region</option>
+              <option value="close" ${regionFrame === 'close' ? 'selected' : ''} data-i18n="Around capital">Around capital</option>
             </select>
           </label>
           <label class="atlas-deferred-lettering" for="deferred-atlas-region-outline"
                  data-tip="Outline each regional plate's own region and fade the land beyond it">
-            <span>Region border</span>
+            <span data-i18n="Region border">Region border</span>
             <select id="deferred-atlas-region-outline">
-              <option value="drawn" ${regionOutline ? 'selected' : ''}>Drawn</option>
+              <option value="drawn" ${regionOutline ? 'selected' : ''} data-i18n="Drawn">Drawn</option>
               <option value="none" ${regionOutline ? '' : 'selected'} data-i18n="None">None</option>
             </select>
           </label>` : ''}
@@ -430,9 +430,9 @@
       if (!worldId) {
         const generate = doc.getElementById('atlas-generate-submit');
         if (generate) generate.disabled = true;
-        list.innerHTML = '<div class="empty-state"><p>Open a world with an illustrated atlas.</p></div>';
+        list.innerHTML = '<div class="empty-state"><p data-i18n="Open a world with an illustrated atlas.">Open a world with an illustrated atlas.</p></div>';
         if (styles) styles.innerHTML = '';
-        if (packs) packs.innerHTML = '<div class="empty-state"><p>Open a world to assemble its reading desks.</p></div>';
+        if (packs) packs.innerHTML = '<div class="empty-state"><p data-i18n="Open a world to assemble its reading desks.">Open a world to assemble its reading desks.</p></div>';
         sheetView.sheets = [];
         sheetView.current = null;
         showSheetStatus(null);
@@ -476,7 +476,7 @@
         }
         renderSheetBar();
         if (!plates.length) {
-          list.innerHTML = deferredAction || '<div class="empty-state"><p>No illustrated sheets yet. Choose Generate atlas sheets above to draw them.</p></div>';
+          list.innerHTML = deferredAction || '<div class="empty-state"><p data-i18n="No illustrated sheets yet. Choose Generate atlas sheets above to draw them.">No illustrated sheets yet. Choose Generate atlas sheets above to draw them.</p></div>';
         } else {
           list.innerHTML = deferredAction + variantAction
             + SHEET_ORDER.filter(kind => sheetView.sheets.some(sheet => sheet.kind === kind))
@@ -484,7 +484,7 @@
               <span class="thumb-group" data-atlas-group="${kind}">${SHEET_HEADING[kind]}</span>
               ${sheetView.sheets.filter(sheet => sheet.kind === kind).map(sheetCardHtml).join('')}
             `).join('')
-            + '<p class="atlas-sheet-empty" role="status" data-atlas-sheet-none hidden>No sheet matches. Clear a category, search, or Needs review filter to see more sheets.</p>';
+            + '<p class="atlas-sheet-empty" role="status" data-atlas-sheet-none hidden data-i18n="No sheet matches. Clear a category, search, or Needs review filter to see more sheets.">No sheet matches. Clear a category, search, or Needs review filter to see more sheets.</p>';
           applySheetFilter();
           // The gallery can ask for one sheet by URL; it wins over the first
           // plate once, then the request is spent. A no-label sheet asked
@@ -591,7 +591,7 @@
       } catch (error) {
         if (version !== loadVersion || state.activeWorldId !== worldId) return;
         logError('Failed to load plates:', error);
-        list.innerHTML = '<div class="empty-state"><p>Could not load plates.</p></div>';
+        list.innerHTML = '<div class="empty-state"><p data-i18n="Could not load plates.">Could not load plates.</p></div>';
       }
       if (packs && version === loadVersion && state.activeWorldId === worldId) {
         try {
@@ -844,7 +844,7 @@
                 `<button type="button" data-pack-preview="${escapeHtml(pack.id)}" data-pack-view="${escapeHtml(view.id)}">${escapeHtml(view.title)}</button>`
             ).join('')}</div>
             <button type="button" class="btn btn-ghost btn-sm pack-apply" data-pack-apply="${escapeHtml(pack.id)}"
-                    ${pack.ready ? '' : 'disabled'}>Use this reading desk</button>
+                    ${pack.ready ? '' : 'disabled'} data-i18n="Use this reading desk">Use this reading desk</button>
           </details>`).join('');
     }
 

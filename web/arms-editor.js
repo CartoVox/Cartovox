@@ -59,8 +59,8 @@
       group.className = 'le-group le-arms realm-design';
       group.id = 'le-arms';
       group.innerHTML = `
-        <h3 class="realm-design-title">Arms of the chosen realm</h3>
-        <figure class="le-arms-view realm-design-preview" aria-label="Arms preview">
+        <h3 class="realm-design-title" data-i18n="Arms of the chosen realm">Arms of the chosen realm</h3>
+        <figure class="le-arms-view realm-design-preview" aria-label="Arms preview" data-i18n-attrs="aria-label">
           <div class="realm-design-art"><img id="le-arms-image" alt=""></div>
           <figcaption>
             <h4 id="le-arms-realm" class="realm-design-name"></h4>
@@ -70,29 +70,29 @@
         </figure>
         <div class="le-arms-controls">
           <fieldset class="realm-design-fields">
-            <legend>Shield &amp; field</legend>
-            <label>Shield shape<select id="le-arms-shape" aria-label="Shield"></select></label>
-            <label>Field division<select id="le-arms-division" aria-label="Field"></select></label>
-            <label>Field tincture<select id="le-arms-tincture" aria-label="Field tincture"></select></label>
-            <label>Second tincture<select id="le-arms-second" aria-label="Second tincture"></select></label>
+            <legend data-i18n="Shield &amp; field">Shield &amp; field</legend>
+            <label>Shield shape<select id="le-arms-shape" aria-label="Shield" data-i18n-attrs="aria-label"></select></label>
+            <label>Field division<select id="le-arms-division" aria-label="Field" data-i18n-attrs="aria-label"></select></label>
+            <label>Field tincture<select id="le-arms-tincture" aria-label="Field tincture" data-i18n-attrs="aria-label"></select></label>
+            <label>Second tincture<select id="le-arms-second" aria-label="Second tincture" data-i18n-attrs="aria-label"></select></label>
           </fieldset>
           <fieldset class="realm-design-fields">
-            <legend>Ordinary</legend>
-            <label>Ordinary<select id="le-arms-ordinary" aria-label="Ordinary"></select></label>
-            <label>Line style<select id="le-arms-line" aria-label="Line of the ordinary"></select></label>
-            <label class="realm-design-wide">Ordinary tincture<select id="le-arms-ordinary-tincture" aria-label="Tincture of the ordinary"></select></label>
+            <legend data-i18n="Ordinary">Ordinary</legend>
+            <label>Ordinary<select id="le-arms-ordinary" aria-label="Ordinary" data-i18n-attrs="aria-label"></select></label>
+            <label>Line style<select id="le-arms-line" aria-label="Line of the ordinary" data-i18n-attrs="aria-label"></select></label>
+            <label class="realm-design-wide">Ordinary tincture<select id="le-arms-ordinary-tincture" aria-label="Tincture of the ordinary" data-i18n-attrs="aria-label"></select></label>
           </fieldset>
           <fieldset class="realm-design-fields">
-            <legend>Charge</legend>
-            <label>Charge<select id="le-arms-charge" aria-label="Charge"></select></label>
-            <label>Arrangement<select id="le-arms-arrangement" aria-label="How many charges"></select></label>
-            <label class="realm-design-wide">Charge tincture<select id="le-arms-charge-tincture" aria-label="Tincture of the charges"></select></label>
+            <legend data-i18n="Charge">Charge</legend>
+            <label>Charge<select id="le-arms-charge" aria-label="Charge" data-i18n-attrs="aria-label"></select></label>
+            <label>Arrangement<select id="le-arms-arrangement" aria-label="How many charges" data-i18n-attrs="aria-label"></select></label>
+            <label class="realm-design-wide">Charge tincture<select id="le-arms-charge-tincture" aria-label="Tincture of the charges" data-i18n-attrs="aria-label"></select></label>
           </fieldset>
         </div>
         <div class="realm-design-footer">
           <div class="btn-row realm-design-actions">
-            <button type="button" id="le-arms-keep" class="btn btn-primary btn-sm" disabled>Keep these arms</button>
-            <button type="button" id="le-arms-world" class="btn btn-ghost btn-sm" disabled>Use the world's arms</button>
+            <button type="button" id="le-arms-keep" class="btn btn-primary btn-sm" disabled data-i18n="Keep these arms">Keep these arms</button>
+            <button type="button" id="le-arms-world" class="btn btn-ghost btn-sm" disabled data-i18n="Use the world&#x27;s arms">Use the world's arms</button>
           </div>
           <p id="le-arms-status" class="side-note realm-design-status" role="status"></p>
         </div>`;

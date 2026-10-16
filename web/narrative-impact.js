@@ -82,8 +82,8 @@
       }
       const rows = group(review.found);
       target.innerHTML = `
-        <section class="impact-view" aria-label="Old names in your books">
-          <h2>Old names in your books</h2>
+        <section class="impact-view" aria-label="Old names in your books" data-i18n-attrs="aria-label">
+          <h2 data-i18n="Old names in your books">Old names in your books</h2>
           <p class="side-note">Renamed places your chapters still call by the old name.</p>
           ${review.error ? `<p class="side-note" data-keep-note>${escapeHtml(review.error)}</p>` : ''}
           ${rows.length ? rows.map((row, index) => `

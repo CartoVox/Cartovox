@@ -1209,7 +1209,7 @@
       select.disabled = rows.length === 0 || !view.chapter || Boolean(view.conflict || view.draftBusy);
       const cover = el('manuscript-cover-map');
       if (cover) {
-        cover.innerHTML = '<option value="">No image · typography only</option>' + rows.map(row =>
+        cover.innerHTML = '<option value="" data-i18n="No image · typography only">No image · typography only</option>' + rows.map(row =>
           `<option value="${escapeHtml(row.path)}">${escapeHtml(row.label)} · ${escapeHtml(row.kind)}</option>`).join('');
         cover.value = currentStyle().cover_image;
       }

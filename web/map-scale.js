@@ -50,12 +50,16 @@
     return `${Number(value.toPrecision(6)).toLocaleString('en-US')} km`;
   }
 
+  // The scale's words in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
   function formatParallel(lat) {
     const value = Number(lat);
     if (!Number.isFinite(value)) return '';
     const rounded = Math.round(Math.abs(value));
-    if (rounded === 0) return 'at the equator';
-    return `at ${rounded}° ${value > 0 ? 'N' : 'S'}`;
+    if (rounded === 0) return t('at the equator');
+    return value > 0 ? t('at {degrees}° N', { degrees: rounded }) : t('at {degrees}° S', { degrees: rounded });
   }
 
   /* Kilometres per screen pixel along the parallel through (x, y), read
@@ -158,7 +162,7 @@
       scale.querySelector('.map-distance-label').textContent = distance;
       scale.querySelector('.map-distance-at').textContent = parallel;
       scale.dataset.km = String(now.km);
-      scale.setAttribute('aria-label', `Scale: the bar is ${distance} on the ground, measured along the parallel ${parallel}`);
+      scale.setAttribute('aria-label', t('Scale: the bar is {distance} on the ground, measured along the parallel {parallel}', { distance, parallel }));
       scale.hidden = false;
     }
 

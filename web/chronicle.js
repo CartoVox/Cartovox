@@ -1011,7 +1011,7 @@ function renderChronicle() {
     const from = provenance(event);
     const selected = event.id === state.historicalEditingEventId;
     return `
-    <article role="listitem"${selected ? ' class="is-selected"' : ''}><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}><i style="--event-colour:${escapeHtml(event.colour)}"></i><span><strong>${escapeHtml(event.title)}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(event.type)}${escapeHtml(yearText(event))} · ${event.geometry?.coordinates?.length ? 'mapped' : 'unplaced'}${eventMeasure(event)}${event.persistent ? ' · persists' : ''}</small></span></button><button type="button" class="text-btn chronicle-connect-event" data-chronicle-connect-event="${escapeHtml(event.id)}" aria-label="Places and writing for ${escapeHtml(event.title)}">Places &amp; writing ↗</button></article>`;
+    <article role="listitem"${selected ? ' class="is-selected"' : ''}><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}><i style="--event-colour:${escapeHtml(event.colour)}"></i><span><strong>${escapeHtml(event.title)}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(event.type)}${escapeHtml(yearText(event))} · ${event.geometry?.coordinates?.length ? 'mapped' : 'unplaced'}${eventMeasure(event)}${event.persistent ? ' · persists' : ''}</small></span></button><button type="button" class="text-btn chronicle-connect-event" data-chronicle-connect-event="${escapeHtml(event.id)}" aria-label="Places and writing for ${escapeHtml(event.title)}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></article>`;
   }).join('')
     : `<p class="side-note" data-keep-note>${byYear() ? 'Nothing recorded in this year.' : 'No events in this era.'}</p>`;
   renderReadLine(era);
@@ -1058,7 +1058,7 @@ function renderChronicleBranches() {
   if (el.branchDelete) el.branchDelete.disabled = canon;
   if (el.compareBranch) {
     const chosen = el.compareBranch.value;
-    el.compareBranch.innerHTML = '<option value="">this history</option>' + lines.filter(row => row.id !== data?.branch_id)
+    el.compareBranch.innerHTML = '<option value="" data-i18n="this history">this history</option>' + lines.filter(row => row.id !== data?.branch_id)
       .map(row => `<option value="${escapeHtml(row.id)}"${row.id === chosen ? ' selected' : ''}>${escapeHtml(row.title)}</option>`).join('');
   }
 }
@@ -1153,11 +1153,11 @@ function renderStateChanges(rows) {
     const settlement = ['found','end','rename'].includes(row.action);
     const route = ['open','close'].includes(row.action);
     return `<fieldset data-state-change><legend>Map change ${index + 1}</legend>
-      <label class="travel-field"><span>Change</span><select data-state-field="action">${actions.map(action => `<option value="${escapeHtml(action.id)}"${row.action === action.id ? ' selected' : ''}>${escapeHtml(action.label)}</option>`).join('')}</select></label>
+      <label class="travel-field"><span data-i18n="Change">Change</span><select data-state-field="action">${actions.map(action => `<option value="${escapeHtml(action.id)}"${row.action === action.id ? ' selected' : ''}>${escapeHtml(action.label)}</option>`).join('')}</select></label>
       <label class="travel-field"${settlement || route ? '' : ' hidden'}><span>${settlement ? 'Settlement' : 'Route'}</span><select data-state-field="target_id">${options(settlement ? choices.settlements || [] : choices.routes || [], row.target_id, ['found','open'].includes(row.action) ? 'New feature at the drawn geometry' : 'Choose the saved feature')}</select></label>
       <label class="travel-field"${['found','rename','open'].includes(row.action) ? '' : ' hidden'}><span data-i18n="Name">Name</span><input data-state-field="name" maxlength="180" value="${escapeHtml(row.name || '')}"></label>
-      <label class="travel-field"${row.action === 'owner' ? '' : ' hidden'}><span>Territory owner</span><select data-state-field="realm_id">${options([{id:'unclaimed',title:'Unclaimed territory'}, ...(choices.realms || [])], row.realm_id, 'Choose the owner of the drawn area')}</select></label>
-      <label class="travel-field"${row.action === 'open' ? '' : ' hidden'}><span>New route kind</span><select data-state-field="route_kind">${options([{id:'track',title:'Track'},{id:'road',title:'Road'},{id:'highway',title:'Highway'},{id:'steam',title:'Steam railway'},{id:'electric',title:'Electric railway'},{id:'maglev',title:'Maglev railway'}], row.route_kind || 'track', 'Choose a kind')}</select></label>
+      <label class="travel-field"${row.action === 'owner' ? '' : ' hidden'}><span data-i18n="Territory owner">Territory owner</span><select data-state-field="realm_id">${options([{id:'unclaimed',title:'Unclaimed territory'}, ...(choices.realms || [])], row.realm_id, 'Choose the owner of the drawn area')}</select></label>
+      <label class="travel-field"${row.action === 'open' ? '' : ' hidden'}><span data-i18n="New route kind">New route kind</span><select data-state-field="route_kind">${options([{id:'track',title:'Track'},{id:'road',title:'Road'},{id:'highway',title:'Highway'},{id:'steam',title:'Steam railway'},{id:'electric',title:'Electric railway'},{id:'maglev',title:'Maglev railway'}], row.route_kind || 'track', 'Choose a kind')}</select></label>
       <button type="button" class="btn btn-ghost btn-sm" data-remove-state-change="${index}">Remove map change ${index + 1}</button>
     </fieldset>`;
   }).join('');

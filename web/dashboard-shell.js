@@ -1153,15 +1153,15 @@
       </button>`).join('');
     drawer.innerHTML = `
       <header class="layout-drawer-head">
-        <div><span class="eyebrow">Your workspace</span><h2 id="layout-title" data-i18n="Layout">Layout</h2></div>
+        <div><span class="eyebrow" data-i18n="Your workspace">Your workspace</span><h2 id="layout-title" data-i18n="Layout">Layout</h2></div>
         <button type="button" class="icon-btn" data-layout-close data-panel-close
-                aria-label="Close layout">&times;</button>
+                aria-label="Close layout" data-i18n-attrs="aria-label">&times;</button>
       </header>
       <section id="layout-tools-shown" class="layout-preset-picker layout-tools-shown"
                aria-labelledby="layout-tools-shown-title">
         <div class="layout-preset-head">
           <div><span class="eyebrow" data-i18n="Tools shown">Tools shown</span>
-            <strong id="layout-tools-shown-title">How much of CartoVox to show</strong></div>
+            <strong id="layout-tools-shown-title" data-i18n="How much of CartoVox to show">How much of CartoVox to show</strong></div>
         </div>
         <div class="layout-preset-options" role="radiogroup"
              aria-labelledby="layout-tools-shown-title">
@@ -1173,10 +1173,10 @@
                aria-labelledby="layout-preset-title">
         <div class="layout-preset-head">
           <div><span class="eyebrow" data-i18n="Panel arrangement">Panel arrangement</span>
-            <strong id="layout-preset-title">Which panels stay prominent</strong></div>
-          <small id="layout-preset-current">Current: Custom</small>
+            <strong id="layout-preset-title" data-i18n="Which panels stay prominent">Which panels stay prominent</strong></div>
+          <small id="layout-preset-current" data-i18n="Current: Custom">Current: Custom</small>
         </div>
-        <div class="layout-preset-options" role="group" aria-label="Layout presets">
+        <div class="layout-preset-options" role="group" aria-label="Layout presets" data-i18n-attrs="aria-label">
           ${presetButtons}
         </div>
         <p id="layout-preset-description" class="layout-preset-description"></p>
@@ -1187,23 +1187,23 @@
           <ul data-layout-preview-list></ul>
           <div class="layout-preset-actions">
             <button type="button" class="btn btn-ghost btn-sm"
-                    data-layout-preset-cancel>Keep current</button>
+                    data-layout-preset-cancel data-i18n="Keep current">Keep current</button>
             <button type="button" class="btn btn-primary btn-sm"
-                    data-layout-preset-apply>Apply preset</button>
+                    data-layout-preset-apply data-i18n="Apply preset">Apply preset</button>
           </div>
         </div>
       </section>
       <div class="layout-drawer-intro">
-        <p id="layout-summary">Every panel is visible</p>
+        <p id="layout-summary" data-i18n="Every panel is visible">Every panel is visible</p>
         <button type="button" class="btn btn-ghost btn-sm" data-layout-reset data-i18n="Show all panels">Show all panels</button>
       </div>
       <label class="layout-search-field">
         <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
-        <input id="layout-search" type="search" placeholder="Find a panel or control" autocomplete="off">
+        <input id="layout-search" type="search" placeholder="Find a panel or control" autocomplete="off" data-i18n-attrs="placeholder">
       </label>
       <label class="layout-detail-toggle" data-tip="Include individual buttons, fields, and Advanced Settings groups.">
         <input id="layout-show-controls" type="checkbox">
-        <span><strong>Expert customization</strong></span>
+        <span><strong data-i18n="Expert customization">Expert customization</strong></span>
       </label>
       <div id="layout-groups" class="layout-groups"></div>
       <footer class="layout-drawer-foot">

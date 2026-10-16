@@ -21,13 +21,13 @@
       const owned = () => live && host.isConnected && context.state.activeWorldId === worldId;
       const url = `/api/worlds/${encodeURIComponent(worldId)}/geology`;
       host.innerHTML = `<div data-rock-reading></div>
-        <details class="rock-editor"><summary>Author a rock region</summary>
-          <p class="cell-grid-note">Choose bedrock around this inspected point. Later regions take priority where they overlap. Deposits and ice remain separate.</p>
-          <div data-rock-form><p>Loading rock choices…</p></div>
+        <details class="rock-editor"><summary data-i18n="Author a rock region">Author a rock region</summary>
+          <p class="cell-grid-note" data-i18n="Choose bedrock around this inspected point. Later regions take priority where they overlap. Deposits and ice remain separate.">Choose bedrock around this inspected point. Later regions take priority where they overlap. Deposits and ice remain separate.</p>
+          <div data-rock-form><p data-i18n="Loading rock choices…">Loading rock choices…</p></div>
           <p data-rock-status role="status" aria-live="polite"></p>
           <figure data-rock-preview hidden></figure>
           <div data-rock-regions></div>
-          <button type="button" class="btn btn-ghost btn-sm" data-rock-undo hidden>Undo removal</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-rock-undo hidden data-i18n="Undo removal">Undo removal</button>
         </details><div data-cave-host></div>`;
       const status = host.querySelector('[data-rock-status]');
       const formHost = host.querySelector('[data-rock-form]');
@@ -62,18 +62,18 @@
             const rock = catalogue.rocks.find(row => row.key === region.rock);
             return `<li><span><strong>${escape(region.name)}</strong><small>${escape(rock?.name || region.rock)} · ${escape(region.radius_km)} km · ${Number(region.lat).toFixed(2)}°, ${Number(region.lon).toFixed(2)}°</small></span>
               <button type="button" class="btn btn-ghost btn-sm" data-rock-delete="${escape(region.id)}" aria-label="Remove ${escape(region.name)}" data-i18n="Remove">Remove</button></li>`;
-          }).join('') + '</ol>' : '<p class="cell-grid-note">No authored regions. Bedrock follows the model.</p>'}`;
+          }).join('') + '</ol>' : '<p class="cell-grid-note" data-i18n="No authored regions. Bedrock follows the model.">No authored regions. Bedrock follows the model.</p>'}`;
       }
       function renderForm() {
         const families = [...new Set(catalogue.rocks.map(row => row.family))];
         formHost.innerHTML = `<form data-rock-region-form class="rock-region-form">
           <p class="cell-grid-note">Centre: ${Number(point.lat).toFixed(2)}°, ${Number(point.lon).toFixed(2)}°</p>
-          <div class="rock-editor-field"><label for="rock-region-type">Rock type</label><select id="rock-region-type" name="rock" required>${families.map(family => `<optgroup label="${escape(family)}">${catalogue.rocks.filter(row => row.family === family).map(row =>
+          <div class="rock-editor-field"><label for="rock-region-type" data-i18n="Rock type">Rock type</label><select id="rock-region-type" name="rock" required>${families.map(family => `<optgroup label="${escape(family)}">${catalogue.rocks.filter(row => row.family === family).map(row =>
             `<option value="${escape(row.key)}" ${row.key === reading?.rock_key ? 'selected' : ''}>${escape(row.name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
-          <div class="rock-editor-field"><label for="rock-region-name">Region name</label><input id="rock-region-name" name="name" aria-label="Region name" maxlength="100" placeholder="Optional name"></div>
-          <div class="rock-editor-field"><label for="rock-region-radius">Radius (km)</label><input id="rock-region-radius" name="radius_km" aria-label="Radius (km)" type="number" min="1" max="2500" step="1" value="${catalogue.suggested_radius_km}" required></div>
-          <div class="rock-editor-actions"><button class="btn btn-ghost btn-sm" type="submit">Preview region</button>
-          <button class="btn btn-primary btn-sm" type="button" data-rock-save disabled>Save region</button></div>
+          <div class="rock-editor-field"><label for="rock-region-name" data-i18n="Region name">Region name</label><input id="rock-region-name" name="name" aria-label="Region name" maxlength="100" placeholder="Optional name" data-i18n-attrs="aria-label placeholder"></div>
+          <div class="rock-editor-field"><label for="rock-region-radius" data-i18n="Radius (km)">Radius (km)</label><input id="rock-region-radius" name="radius_km" aria-label="Radius (km)" type="number" min="1" max="2500" step="1" value="${catalogue.suggested_radius_km}" required data-i18n-attrs="aria-label"></div>
+          <div class="rock-editor-actions"><button class="btn btn-ghost btn-sm" type="submit" data-i18n="Preview region">Preview region</button>
+          <button class="btn btn-primary btn-sm" type="button" data-rock-save disabled data-i18n="Save region">Save region</button></div>
         </form>`;
         renderRegions();
       }
@@ -158,7 +158,7 @@
           if (owned()) { renderForm(); status.textContent = catalogue.source; }
         } catch (error) {
           if (owned() && error.name !== 'AbortError') {
-            formHost.innerHTML = '<button type="button" class="btn btn-ghost btn-sm" data-rock-retry>Retry rock choices</button>';
+            formHost.innerHTML = '<button type="button" class="btn btn-ghost btn-sm" data-rock-retry data-i18n="Retry rock choices">Retry rock choices</button>';
             status.textContent = error.message;
           }
         }

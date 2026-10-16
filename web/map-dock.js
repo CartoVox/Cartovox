@@ -19,6 +19,8 @@
    keyboard behaviour and saved state come with them. */
 (function (root) {
   'use strict';
+  // The toolbar's own words in the reader's language (web/interface-language.js).
+  const t = key => globalThis.AtlasInterfaceLanguage?.t(key) ?? key;
   const STORE = 'cartovox.mapToolbar';
   // Wider than this the bar floats; at a phone's width it docks.
   const FLOAT_QUERY = '(min-width: 621px)';
@@ -44,9 +46,10 @@
       const details = make('details', 'map-dock-menu');
       details.id = id;
       const summary = make('summary', 'map-dock-trigger');
-      summary.textContent = label;
+      summary.textContent = t(label);
+      summary.dataset.i18n = label;
       const panel = make('div', 'map-dock-popover');
-      panel.setAttribute('aria-label', `${label} options`);
+      panel.setAttribute('aria-label', t(`${label} options`));
       details.append(summary, panel);
       return [details, panel];
     }
@@ -64,7 +67,7 @@
         explanation.hidden = true;
         const toggle = el('map-resolution-toggle');
         toggle.setAttribute('aria-expanded', 'false');
-        toggle.textContent = 'What this means';
+        toggle.textContent = t('What this means');
         el('map-resolution-badge')?.classList.remove('is-expanded');
         if (restore) toggle.focus();
       }
@@ -230,7 +233,7 @@
       dock.hidden = !shown;
       hud.classList.toggle('is-bar-hidden', !shown);
       barSwitch?.setAttribute('aria-pressed', String(shown));
-      if (barSwitch) barSwitch.title = shown ? 'Hide the toolbar' : 'Show the toolbar';
+      if (barSwitch) barSwitch.title = shown ? t('Hide the toolbar') : t('Show the toolbar');
       if (!shown) closeMenus();
       if (save) writePref();
       resize();
@@ -497,13 +500,13 @@
       corner = make('div', 'map-dock-corner');
       corner.id = 'map-dock-corner';
       corner.setAttribute('role', 'group');
-      corner.setAttribute('aria-label', 'Map view');
+      corner.setAttribute('aria-label', t('Map view'));
       const zoom = tools.querySelector('.zoom-controls');
       if (zoom) corner.appendChild(zoom);
       barSwitch = make('button', 'hud-action map-dock-switch');
       barSwitch.id = 'btn-map-toolbar';
       barSwitch.type = 'button';
-      barSwitch.setAttribute('aria-label', 'Toolbar');
+      barSwitch.setAttribute('aria-label', t('Toolbar'));
       barSwitch.setAttribute('aria-controls', 'map-dock');
       corner.appendChild(barSwitch);
       // Bottom right, on its own: the readout keeps the bottom left (a
@@ -512,13 +515,13 @@
       dock = make('div', 'map-dock');
       dock.id = 'map-dock';
       dock.setAttribute('role', 'group');
-      dock.setAttribute('aria-label', 'Map toolbar');
+      dock.setAttribute('aria-label', t('Map toolbar'));
       grip = make('button', 'map-dock-grip');
       grip.id = 'map-dock-grip';
       grip.type = 'button';
-      grip.setAttribute('aria-label', 'Move the toolbar');
+      grip.setAttribute('aria-label', t('Move the toolbar'));
       grip.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown Home');
-      grip.title = 'Drag to move; double-click to return';
+      grip.title = t('Drag to move; double-click to return');
       const row = make('div', 'map-dock-actions');
       dock.append(grip, row);
       // The resolution line: its own quiet readout at the top right.

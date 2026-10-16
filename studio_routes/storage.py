@@ -9,6 +9,7 @@ from studio_routes.parsers import JsonResponse, QueryParams
 from world import storage
 from world.manager import worlds_dir
 from world import paths
+from world.ui_text import Text, error_body
 
 
 def get_storage(query: QueryParams) -> JsonResponse:
@@ -78,7 +79,7 @@ def post_storage_cleanup(body: Mapping[str, Any]) -> JsonResponse:
 
     if not body.get("plan_token"):
         return JsonResponse(
-            {"error": "Preview the cleanup before removing anything."}, 400)
+            error_body(Text("Preview the cleanup before removing anything.")), 400)
     try:
         arguments = _plan_arguments(body)
         result = storage.apply_cleanup(

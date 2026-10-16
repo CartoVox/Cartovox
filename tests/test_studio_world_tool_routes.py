@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from studio_routes.parsers import FileResponse
 from studio_routes.registry import route_inventory
+from world.ui_text import Text, error_body
 from studio_routes.world_tools import (
     WORLD_TOOL_ROUTES, dispatch_world_tool_route,
 )
@@ -45,7 +46,7 @@ def test_tool_dispatch_validates_world_and_preserves_job_context(tmp_path):
     assert dispatch_world_tool_route(
         "/api/not-a-tool", query={}, worlds_root=str(tmp_path)) is None
     missing = _dispatch(tmp_path, "render-studio/renders")
-    assert missing.status == 404 and missing.body == {"error": "World not found"}
+    assert missing.status == 404 and missing.body == error_body(Text("World not found"))
     _world(tmp_path)
     response = _dispatch(
         tmp_path, "render-studio/job",

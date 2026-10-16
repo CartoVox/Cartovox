@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from studio_routes.parsers import FileResponse
 from studio_routes.registry import route_inventory
+from world.ui_text import Text, error_body
 from studio_routes.world_exports import (
     WORLD_EXPORT_ROUTES, dispatch_world_export_route,
 )
@@ -57,7 +58,7 @@ def test_export_dispatch_validates_one_immediate_world_child(tmp_path):
     missing = dispatch_world_export_route(
         "/api/worlds/missing/export/svg", query={},
         worlds_root=str(tmp_path))
-    assert missing.status == 404 and missing.body == {"error": "World not found"}
+    assert missing.status == 404 and missing.body == error_body(Text("World not found"))
     traversal = dispatch_world_export_route(
         "/api/worlds/../export/svg", query={}, worlds_root=str(tmp_path))
     assert traversal.status == 400
@@ -300,7 +301,7 @@ def test_project_backup_requires_a_committed_revision(tmp_path):
     (world / "world.json").write_text(json.dumps(manifest), encoding="utf-8")
     refused = _dispatch(tmp_path, "export/project_backup")
     assert refused.status == 409
-    assert refused.body == {"error": "Only a committed world can be backed up"}
+    assert refused.body == error_body(Text("Only a committed world can be backed up"))
 
     manifest["active_revision"] = "revision_1"
     (world / "world.json").write_text(json.dumps(manifest), encoding="utf-8")

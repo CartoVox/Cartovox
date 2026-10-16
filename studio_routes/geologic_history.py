@@ -20,6 +20,7 @@ from studio_routes.parsers import (
     BinaryResponse, FileResponse, JsonResponse, RouteResponse, query_value,
 )
 from world.manifest import read_json
+from world.ui_text import Text, error_body
 
 
 Query = Mapping[str, Sequence[str]]
@@ -154,7 +155,7 @@ def get_history(worlds_root: str, _query: Query, params: Mapping[str, str],
     manifest = read_json(os.path.join(directory, "history.json"), {})
     if valid_history_manifest(manifest):
         return JsonResponse(history_response(history_id, manifest))
-    return JsonResponse({"error": "Geological history not found"}, 404)
+    return JsonResponse(error_body(Text("Geological history not found")), 404)
 
 
 def get_history_frame(worlds_root: str, _query: Query,
@@ -411,7 +412,7 @@ def post_history_select(worlds_root: str, _query: Query,
         history_id = urllib.parse.unquote(params["history_id"])
         directory = history_dir(worlds_root, history_id)
         if not os.path.isdir(directory):
-            return JsonResponse({"error": "Geological history not found"}, 404)
+            return JsonResponse(error_body(Text("Geological history not found")), 404)
         foundation = select_saved_foundation(
             directory, body.get("age_myr", 0))
         manifest = read_json(os.path.join(directory, "history.json"), {})
@@ -477,7 +478,7 @@ def dispatch_history_route(
         # file lookup.
         parts = path.strip("/").split("/")
         if len(parts) < 3:
-            return JsonResponse({"error": "Geological history not found"}, 404)
+            return JsonResponse(error_body(Text("Geological history not found")), 404)
         try:
             history_dir(worlds_root, urllib.parse.unquote(parts[2]))
         except ValueError as exc:

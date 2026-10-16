@@ -494,7 +494,7 @@ def test_finished_render_ui_can_view_the_composite_on_the_map_stage():
         RENDER_UI.index("async function loadList"):
         RENDER_UI.index("function handleListClick")
     ]
-    assert "view.textContent = 'View'" in listing
+    assert "view.textContent = t('View')" in listing
     assert "view.dataset.renderView = entry.name" in listing
     viewer = RENDER_UI[
         RENDER_UI.index("function viewOutput"):
@@ -537,7 +537,8 @@ def test_render_studio_names_layers_as_export_ingredients_and_summarises_output(
         RENDER_UI.index("async function refreshPlan"):
         RENDER_UI.index("function note")
     ]
-    assert "one viewable ${width} × ${height} ${scope} composition" in planner
+    assert "one viewable {width} × {height} whole-world composition" in planner
+    assert "one viewable {width} × {height} scene composition" in planner
     assert "plan.layers.some(layer => ['scene', 'scene_grid'].includes(layer.id)) ? 'scene' : 'whole-world'" in planner
     assert "Every checked layer uses those dimensions" in planner
     assert "no single flattened PNG" in planner

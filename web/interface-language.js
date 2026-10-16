@@ -11,7 +11,7 @@
   function catalog(value,language) {
     if(!value || value.locale!==language || !value.messages || typeof value.messages!=='object' || Array.isArray(value.messages)) throw Error('Unsupported interface language catalog');
     const messages=Object.create(null),entries=Object.entries(value.messages);
-    if(entries.length>5000) throw Error('Interface language catalog is too large');
+    if(entries.length>10000) throw Error('Interface language catalog is too large');
     for(const [key,text] of entries) {
       if(typeof text!=='string' || !key || key.length>2000 || text.length>4000 || /[<>\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text) || tokens(key)!==tokens(text)) throw Error('Invalid interface message');
       messages[key]=text;
@@ -43,9 +43,14 @@
         else return; // Never replace a new author/data value.
       }
       const result=translated(key);
-      const next=current.slice(0,current.length-current.trimStart().length)+result+current.slice(current.trimEnd().length);
-      if(current!==next) {nodes[0].nodeValue=next;nodes.slice(1).forEach(node=>{node.nodeValue='';});}
-      record.text={key,applied:next};element.lang=Object.hasOwn(messages,key)?language:'en';
+      // The words stay where they stood -- the first text node that has any --
+      // so a label's words keep their side of its checkbox or icon, and the
+      // whitespace between its children stays.
+      const target=nodes.find(node=>node.nodeValue.trim())||nodes[0],value=target.nodeValue;
+      const next=value.slice(0,value.length-value.trimStart().length)+result+value.slice(value.trimEnd().length);
+      if(value!==next) target.nodeValue=next;
+      nodes.forEach(node=>{if(node!==target && node.nodeValue.trim()) node.nodeValue='';});
+      record.text={key,applied:nodes.map(node=>node.nodeValue).join('')};element.lang=Object.hasOwn(messages,key)?language:'en';
     }
     function attributes(element) {
       let record=records.get(element);if(!record) {record={attrs:new Map()};records.set(element,record);}
@@ -76,7 +81,7 @@
         if(!cache.has(chosen)) cache.set(chosen,(async()=>{
           const response=await win.fetch('/locales/'+chosen+'.json');
           if(!response.ok) throw Error('Interface language could not load');
-          const source=await response.text();if(source.length>512*1024) throw Error('Interface catalog is too large');
+          const source=await response.text();if(source.length>2*1024*1024) throw Error('Interface catalog is too large');
           return catalog(JSON.parse(source),chosen);
         })());
         try{loaded=await cache.get(chosen);}catch(_){cache.delete(chosen);failed=true;}
@@ -111,6 +116,20 @@
     win.addEventListener('atlas:preferences-changed',event=>{const chosen=normalize(event.detail?.preferences?.appearance?.language);if(chosen!==desired) void set(chosen);});
     win.addEventListener('storage',event=>{if(event.key===KEY || event.key===null) void set(read());});
     win.addEventListener('atlas:settings-mounted',describe);
+    // A route's error that the server raised with a message (world/ui_text.py
+    // error_body) carries it beside its English as i18n.error. Every reader
+    // of a JSON answer gets that error in the reader's language without each
+    // caller saying it; an English answer is left exactly as it was sent.
+    const responseJson=win.Response?.prototype?.json;
+    if(responseJson && !responseJson.atlasSaysErrors) {
+      const json=async function() {
+        const value=await responseJson.call(this);
+        const said=value && typeof value==='object' && typeof value.error==='string' ? value.i18n?.error : null;
+        if(language!=='en' && said && typeof said==='object') value.error=say(said,value.error);
+        return value;
+      };
+      json.atlasSaysErrors=true;win.Response.prototype.json=json;
+    }
     const api=Object.freeze({set,t:(key,values)=>message(messages,key,values),language:()=>language});
     win.__atlasInterfaceLanguage=api;void set(read());return api;
   }

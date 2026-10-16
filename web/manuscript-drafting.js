@@ -45,8 +45,8 @@
         <span class="ms-draft-source">${escapeHtml(row.chapter)}</span>
         <p>${escapeHtml(row.preview)}</p>
         <div class="ms-draft-actions">
-          <button type="button" class="btn btn-ghost btn-sm" data-darling-restore="${escapeHtml(row.id)}" ${busy ? 'disabled' : ''}>Restore original</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-darling-insert="${escapeHtml(row.id)}" ${busy || !view.chapter ? 'disabled' : ''}>Insert at cursor</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-darling-restore="${escapeHtml(row.id)}" ${busy ? 'disabled' : ''} data-i18n="Restore original">Restore original</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-darling-insert="${escapeHtml(row.id)}" ${busy || !view.chapter ? 'disabled' : ''} data-i18n="Insert at cursor">Insert at cursor</button>
         </div></li>`).join('') : '<li class="manuscript-scene-empty">No cut passages. Select prose and choose Keep passage.</li>');
       const chapters = book?.chapters || [];
       const rows = chapters.flatMap(chapter => chapterPlaceholders(chapter).map((row, index) => ({ ...row, chapter, index })));

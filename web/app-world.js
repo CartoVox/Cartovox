@@ -198,8 +198,8 @@
         actions.cancelCandidatePreview({ hide: true });
         if (elements.worldDashboard) {
           elements.worldDashboard.innerHTML = `
-      <span class="eyebrow">World workspace</span>
-      <h2>No world open</h2>
+      <span class="eyebrow" data-i18n="World workspace">World workspace</span>
+      <h2 data-i18n="No world open">No world open</h2>
       <p>Choose a saved project from Home, or begin in Create.</p>`;
         }
         elements.activeMapImg?.removeAttribute('src');

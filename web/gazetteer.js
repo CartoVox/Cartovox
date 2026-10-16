@@ -172,13 +172,13 @@
           ? `<tr class="ms-season-notes"><td colspan="5">${esc(row.notes.join('; '))}</td></tr>` : '';
         return `<tr><th>${esc(row.label)}${local}</th><td>${row.temperature_c == null ? '—' : `${Math.round(row.temperature_c)} °C`}</td><td>${row.rain_mm == null ? '—' : `${row.rain_mm} mm`}</td><td>${row.daylight_hours == null ? '—' : `${row.daylight_hours} h`}</td><td>${esc(row.wind_from || '—')}</td></tr>${notes}`;
       }).join('');
-      return `<details class="ms-section" open><summary>A year here</summary><table class="ms-seasons"><thead><tr><th>Season</th><th>Temp</th><th>Rain</th><th>Daylight</th><th>Wind</th></tr></thead><tbody>${rows}</tbody></table><p class="ms-note">Season names follow the northern calendar; the small label is the local season. Daylight is the length of the day at the solstice or equinox that names the season.</p></details>`;
+      return `<details class="ms-section" open><summary data-i18n="A year here">A year here</summary><table class="ms-seasons"><thead><tr><th>Season</th><th>Temp</th><th>Rain</th><th>Daylight</th><th>Wind</th></tr></thead><tbody>${rows}</tbody></table><p class="ms-note" data-i18n="Season names follow the northern calendar; the small label is the local season. Daylight is the length of the day at the solstice or equinox that names the season.">Season names follow the northern calendar; the small label is the local season. Daylight is the length of the day at the solstice or equinox that names the season.</p></details>`;
     }
 
     function sensesHtml(senses) {
       const keys = ['sight', 'sound', 'smell', 'touch', 'living'].filter(key => senses?.[key]?.length);
       if (!keys.length) return '';
-      return `<details class="ms-section" open><summary>On the page <span class="ms-badge ms-badge-prompt">prompt</span></summary><ul class="ms-senses">${keys.map(key => senses[key].map(text => `<li><b>${esc(key)}</b> ${esc(text)}</li>`).join('')).join('')}</ul></details>`;
+      return `<details class="ms-section" open><summary>On the page <span class="ms-badge ms-badge-prompt" data-i18n="prompt">prompt</span></summary><ul class="ms-senses">${keys.map(key => senses[key].map(text => `<li><b>${esc(key)}</b> ${esc(text)}</li>`).join('')).join('')}</ul></details>`;
     }
 
     function chipHtml(row, note) {
@@ -192,7 +192,7 @@
         const via = row.route ? ` · by ${row.route.kind}${row.route.length_km ? ` (${Math.round(row.route.length_km)} km)` : ''}` : '';
         return `<li>${chipHtml(row, '')}<span>${esc(row.tier || '')}${row.realm ? `, ${esc(row.realm)}` : ''} · ${row.distance_km} km ${esc(row.bearing || '')}${via}</span>${travel ? `<small>${esc(travel)}</small>` : ''}</li>`;
       }).join('');
-      return `<details class="ms-section" open><summary>Roads out</summary><ul class="ms-neigh">${rows}</ul><p class="ms-note">Days are straight-line estimates; Travel routes the real ground.</p></details>`;
+      return `<details class="ms-section" open><summary data-i18n="Roads out">Roads out</summary><ul class="ms-neigh">${rows}</ul><p class="ms-note" data-i18n="Days are straight-line estimates; Travel routes the real ground.">Days are straight-line estimates; Travel routes the real ground.</p></details>`;
     }
 
     function chipsSectionHtml(title, rows, noteOf, open) {
@@ -202,13 +202,13 @@
 
     function lexiconHtml(lexicon) {
       if (!lexicon?.length) return '';
-      return `<details class="ms-section"><summary>Lexicon <small>${lexicon.length} roots</small></summary><p class="ms-lexicon">${lexicon.map(row => `<span><b>${esc(row.form)}</b> ${esc(row.meaning)}</span>`).join('')}</p><p class="ms-note">Roots seen in this tongue's place names; join two for a new name.</p></details>`;
+      return `<details class="ms-section"><summary>Lexicon <small>${lexicon.length} roots</small></summary><p class="ms-lexicon">${lexicon.map(row => `<span><b>${esc(row.form)}</b> ${esc(row.meaning)}</span>`).join('')}</p><p class="ms-note" data-i18n="Roots seen in this tongue&#x27;s place names; join two for a new name.">Roots seen in this tongue's place names; join two for a new name.</p></details>`;
     }
 
     function figuresHtml(figures) {
       const rows = (figures || []).map(row => ({ ...row, src: figureSrc(row.path) })).filter(row => row.src);
       if (!rows.length) return '';
-      return `<details class="ms-section" open><summary>Figures</summary>${rows.map(row => `<figure class="ms-figure"><img src="${esc(row.src)}" alt="${esc(row.label)}" loading="lazy"><figcaption>${esc(row.label)}${row.kind === 'arms' && !row.insert_path ? '' : ` <button type="button" class="btn btn-ghost btn-sm" data-insert-figure="${esc(row.insert_path || row.path)}" data-caption="${esc(row.label)}"${canInsertFigure ? '' : ' disabled'}>Insert figure</button>`}</figcaption></figure>`).join('')}</details>`;
+      return `<details class="ms-section" open><summary data-i18n="Figures">Figures</summary>${rows.map(row => `<figure class="ms-figure"><img src="${esc(row.src)}" alt="${esc(row.label)}" loading="lazy"><figcaption>${esc(row.label)}${row.kind === 'arms' && !row.insert_path ? '' : ` <button type="button" class="btn btn-ghost btn-sm" data-insert-figure="${esc(row.insert_path || row.path)}" data-caption="${esc(row.label)}"${canInsertFigure ? '' : ' disabled'} data-i18n="Insert figure">Insert figure</button>`}</figcaption></figure>`).join('')}</details>`;
     }
 
     /* A character's family (world/family.py) as a ladder of generations,
@@ -230,7 +230,7 @@
         const root = node.id === family.root ? ' is-root' : '';
         return node.page
           ? `<button type="button" class="ms-chip ms-family-person${root}" data-gazetteer-id="characters:${esc(node.id)}">${text}</button>`
-          : `<span class="ms-chip ms-family-person is-unwritten${root}" title="No page yet">${text}</span>`;
+          : `<span class="ms-chip ms-family-person is-unwritten${root}" title="No page yet" data-i18n-attrs="title">${text}</span>`;
       };
       const rows = [...new Set(nodes.map(node => node.generation))].sort((a, b) => a - b).map(level => {
         const inRow = nodes.filter(node => node.generation === level);
@@ -242,13 +242,13 @@
           const group = [person(node)];
           for (const spouse of married.get(node.id) || []) {
             const other = inRow.find(item => item.id === spouse);
-            if (other && !placed.has(other.id)) { placed.add(other.id); group.push('<span class="ms-family-wed" aria-label="married to">⚭</span>', person(other)); }
+            if (other && !placed.has(other.id)) { placed.add(other.id); group.push('<span class="ms-family-wed" aria-label="married to" data-i18n-attrs="aria-label">⚭</span>', person(other)); }
           }
           parts.push(`<span class="ms-family-couple">${group.join('')}</span>`);
         }
         return `<div class="ms-family-row"><span class="ms-family-label">${esc(labels[String(level)] || '')}</span><div class="ms-family-people">${parts.join('')}</div></div>`;
       });
-      return `<details class="ms-section" open><summary>Family tree</summary><div class="ms-family">${rows.join('')}</div></details>`;
+      return `<details class="ms-section" open><summary data-i18n="Family tree">Family tree</summary><div class="ms-family">${rows.join('')}</div></details>`;
     }
 
     /* A tongue's given names for a character, each a page away. */
@@ -256,12 +256,12 @@
       const rows = dossier.person_names || [];
       if (!rows.length) return '';
       const tongue = dossier.tongue_label || dossier.name || '';
-      return `<details class="ms-section" open><summary>Names for a character <small>in ${esc(tongue)}</small></summary><ul class="ms-person-names">${rows.map(row => `<li><b>${esc(row.name)}</b> <small>${esc(row.say || '')}${row.meaning ? ` · “${esc(row.meaning)}”` : ''}</small>${canAddCharacter ? ` <button type="button" class="btn btn-ghost btn-sm" data-add-character="${esc(row.name)}" data-character-tongue="${esc(tongue)}">Add as character</button>` : ''}</li>`).join('')}</ul><p class="ms-note">Given names this tongue would give, from its own roots.${canAddCharacter ? ' Add one and it has a character page whose tongue is this one.' : ''}</p></details>`;
+      return `<details class="ms-section" open><summary>Names for a character <small>in ${esc(tongue)}</small></summary><ul class="ms-person-names">${rows.map(row => `<li><b>${esc(row.name)}</b> <small>${esc(row.say || '')}${row.meaning ? ` · “${esc(row.meaning)}”` : ''}</small>${canAddCharacter ? ` <button type="button" class="btn btn-ghost btn-sm" data-add-character="${esc(row.name)}" data-character-tongue="${esc(tongue)}" data-i18n="Add as character">Add as character</button>` : ''}</li>`).join('')}</ul><p class="ms-note">Given names this tongue would give, from its own roots.${canAddCharacter ? ' Add one and it has a character page whose tongue is this one.' : ''}</p></details>`;
     }
 
     function pagesHtml(pages) {
       if (!pages?.length) return '';
-      return `<details class="ms-section"><summary>Pages</summary><div class="ms-chips">${pages.map(row => `<button type="button" class="ms-chip" data-open-page="${esc(row.path)}">${esc(row.title)}<small>${esc(row.label || 'Page')}</small></button>`).join('')}</div></details>`;
+      return `<details class="ms-section"><summary data-i18n="Pages">Pages</summary><div class="ms-chips">${pages.map(row => `<button type="button" class="ms-chip" data-open-page="${esc(row.path)}">${esc(row.title)}<small>${esc(row.label || 'Page')}</small></button>`).join('')}</div></details>`;
     }
 
     /* The dossier as HTML. Sections come in the server's order; the year and
@@ -308,7 +308,7 @@
       const rows = entries.filter(row => row.kind === 'world'
         || (row.kind === 'cities' && /^Capital/.test(String(row.subtitle || '')))).slice(0, 8);
       if (!rows.length) return '';
-      return `<p>Start with</p><div class="ms-chips">${rows.map(row => chipHtml(row, row.kind === 'world' ? 'the planet' : 'capital')).join('')}</div>`;
+      return `<p data-i18n="Start with">Start with</p><div class="ms-chips">${rows.map(row => chipHtml(row, row.kind === 'world' ? 'the planet' : 'capital')).join('')}</div>`;
     }
 
 
@@ -650,8 +650,8 @@
       if (!target) return;
       const page = view.page;
       if (!page) { target.innerHTML = ''; return; }
-      if (page.loading) { target.innerHTML = '<p class="ms-note">Loading the vault page…</p>'; return; }
-      if (page.failed) { target.innerHTML = '<p class="ms-note">The vault page could not be read.</p>'; return; }
+      if (page.loading) { target.innerHTML = '<p class="ms-note" data-i18n="Loading the vault page…">Loading the vault page…</p>'; return; }
+      if (page.failed) { target.innerHTML = '<p class="ms-note" data-i18n="The vault page could not be read.">The vault page could not be read.</p>'; return; }
       target.innerHTML = `<h4 class="gazetteer-page-title">${escapeHtml(page.title || 'From the vault')}</h4><div class="manuscript-side-body dossier-content" id="gazetteer-page-body"></div>`;
       const body = doc.getElementById?.('gazetteer-page-body');
       if (!body) return;
@@ -673,7 +673,7 @@
       };
       const actions = globalThis.AtlasPlaceActions;
       if (actions) return actions.rowHtml(place, { worldId, omit: ['write'] });
-      return `<div class="place-actions"><a class="btn btn-ghost btn-sm" href="/settlement-import.html?${escapeHtml(new URLSearchParams({ world_id: worldId, site: String(dossier.id).replace(/^cities:/, ''), place: dossier.name || '' }).toString())}" title="Generate a street plan for this place from the world’s terrain, water and roads, and save it as a scene">Plan this settlement</a></div>`;
+      return `<div class="place-actions"><a class="btn btn-ghost btn-sm" href="/settlement-import.html?${escapeHtml(new URLSearchParams({ world_id: worldId, site: String(dossier.id).replace(/^cities:/, ''), place: dossier.name || '' }).toString())}" title="Generate a street plan for this place from the world’s terrain, water and roads, and save it as a scene" data-i18n="Plan this settlement" data-i18n-attrs="title">Plan this settlement</a></div>`;
     }
 
     function render() {
@@ -682,7 +682,7 @@
       if (!target) return;
       const worldId = forWorld();
       if (!worldId) {
-        target.innerHTML = '<div class="empty-state"><p>Open a world to read its gazetteer.</p></div>';
+        target.innerHTML = '<div class="empty-state"><p data-i18n="Open a world to read its gazetteer.">Open a world to read its gazetteer.</p></div>';
         return;
       }
       // The Compendium side search box searches the gazetteer too while this
@@ -699,12 +699,12 @@
       const parts = [`<div class="gazetteer-view">
         <div class="gazetteer-head">
           <span class="eyebrow">Gazetteer${worldName ? ` · ${escapeHtml(worldName)}` : ''}</span>
-          <input id="gazetteer-search" type="search" value="${escapeHtml(view.query)}" placeholder="Find a city, realm, river, range, sea, biome, tongue…" aria-label="Search the gazetteer" autocomplete="off">
-          <div class="manuscript-side-groups" id="gazetteer-groups" role="group" aria-label="Narrow the search">${draw.groupsHtml(view.group)}</div>
+          <input id="gazetteer-search" type="search" value="${escapeHtml(view.query)}" placeholder="Find a city, realm, river, range, sea, biome, tongue…" aria-label="Search the gazetteer" autocomplete="off" data-i18n-attrs="placeholder">
+          <div class="manuscript-side-groups" id="gazetteer-groups" role="group" aria-label="Narrow the search" data-i18n-attrs="aria-label">${draw.groupsHtml(view.group)}</div>
           <ul id="gazetteer-results" class="manuscript-side-results"></ul>
         </div>`];
       if (view.loading) {
-        parts.push('<p class="ms-note gazetteer-status" role="status">Reading the world…</p>');
+        parts.push('<p class="ms-note gazetteer-status" role="status" data-i18n="Reading the world…">Reading the world…</p>');
       } else if (view.error) {
         parts.push(`<p class="ms-note gazetteer-status" role="status">${escapeHtml(view.error)}</p>`);
       } else if (dossier) {
@@ -712,13 +712,13 @@
           <header>
             ${draw.headerHtml(dossier)}
             <div class="manuscript-side-page-actions">
-              ${typeof openInManuscript === 'function' ? '<button type="button" class="btn btn-primary btn-sm" data-gazetteer-action="manuscript" title="Open this dossier beside the chapter you are writing">Write with it</button>' : ''}
+              ${typeof openInManuscript === 'function' ? '<button type="button" class="btn btn-primary btn-sm" data-gazetteer-action="manuscript" title="Open this dossier beside the chapter you are writing" data-i18n="Write with it" data-i18n-attrs="title">Write with it</button>' : ''}
               ${dossier.edit && typeof editEntry === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="edit" title="${escapeHtml(dossier.edit.lore_new ? 'Write lore that applies to the whole world' : dossier.edit.lore ? 'Change this entry’s category or what it applies to' : 'Change what the world wrote here, or write what it left blank; kept through regeneration')}">${dossier.edit.lore_new ? 'Write world lore' : 'Edit'}</button>` : ''}
               <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="copy" title="Copy the summary as Markdown" data-i18n="Copy summary" data-i18n-attrs="title">Copy summary</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="map"${dossier.location && typeof focusMap === 'function' ? '' : ' disabled'} title="Show this place on the world map">Show on map</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="map"${dossier.location && typeof focusMap === 'function' ? '' : ' disabled'} title="Show this place on the world map" data-i18n="Show on map" data-i18n-attrs="title">Show on map</button>
               ${dossier.child_map && typeof openChildMap === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="child-map" title="A regional child map framed on ${escapeHtml(dossier.child_map.name)}, its borders drawn in">Open a child map of ${escapeHtml(dossier.child_map.name)}</button>` : ''}
-              ${view.worldId ? `<a class="btn btn-ghost btn-sm" href="/scene-studio.html?world_id=${encodeURIComponent(view.worldId)}&amp;article_id=${encodeURIComponent(dossier.id)}" title="Scene maps whose link names this article">Linked scene maps</a>` : ''}
-              <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="back">Back to the index</button>
+              ${view.worldId ? `<a class="btn btn-ghost btn-sm" href="/scene-studio.html?world_id=${encodeURIComponent(view.worldId)}&amp;article_id=${encodeURIComponent(dossier.id)}" title="Scene maps whose link names this article" data-i18n="Linked scene maps" data-i18n-attrs="title">Linked scene maps</a>` : ''}
+              <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="back" data-i18n="Back to the index">Back to the index</button>
             </div>
             ${view.worldId && dossier.kind === 'cities' ? placeRowHtml(dossier, view.worldId) : ''}
           </header>

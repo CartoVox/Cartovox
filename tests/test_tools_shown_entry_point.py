@@ -146,7 +146,7 @@ def test_app_settings_and_the_welcome_name_it_tools_shown_in_the_same_order():
 
 def test_build_output_names_creates_purpose_question():
     workflow = (WEB / "create-workflow.js").read_text(encoding="utf-8")
-    assert "eyebrow: askingPurpose ? 'Build output' : 'Start a world'" in workflow
+    assert "eyebrow: askingPurpose ? t('Build output') : t('Start a world')" in workflow
     assert 'class="create-route-context">Build output &amp; path</span>' in INDEX
 
 

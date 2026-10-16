@@ -215,7 +215,7 @@ def test_markup_loads_the_module_before_its_consumers_and_lists_the_view():
             'data-workspace-asset="world"></script>') in INDEX
     assert INDEX.index('src="gazetteer.js"') < INDEX.index('src="manuscript.js"')
     assert INDEX.index('src="gazetteer.js"') < INDEX.index('src="codex-browser.js"')
-    assert 'class="codex-nav-link" data-view="gazetteer">Gazetteer</a>' in INDEX
+    assert 'class="codex-nav-link" data-view="gazetteer" data-i18n="Gazetteer">Gazetteer</a>' in INDEX
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

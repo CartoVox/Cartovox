@@ -222,7 +222,7 @@ class WorldCardTests(unittest.TestCase):
         # One status helper serves the cards and Continue.
         self.assertIn("const statusLabel = statusLabelFor(w);", self.block)
         helper = self.source.split("function statusLabelFor")[1].split("\n    }\n")[0]
-        self.assertIn("w.legacy ? 'Migration ready' : 'Saved'", helper)
+        self.assertIn("w.legacy ? t('Migration ready') : t('Saved')", helper)
         self.assertNotIn("(w.active_revision || 'Committed')", self.block)
 
     def test_revision_metadata_is_not_repeated_on_library_cards(self):
