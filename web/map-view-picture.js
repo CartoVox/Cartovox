@@ -8,7 +8,8 @@
    shown (the 3:2 Mercator cut at 76°, not the square web sheet) and its
    turn, its look (style, shallows, rivers) and the classes and overlays of
    a data map, all drawn by the server as the viewer asks for them; then,
-   here, the Grid only while it is on.
+   here, the Grid only while it is on and the borders, places and pins that
+   are showing, laid over it the way the viewer lays them.
 
    The picture is drawn at twice the simulation grid where the world can be
    drawn denser, so it is never coarser than the map on screen. Measuring
@@ -26,6 +27,12 @@
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  /* The SVG overlays the map as shown keeps: borders, places, routes and
+     labels (the landmarks overlay), deposit pins and numbered map pins. Each
+     is laid on the plate with a viewBox in the plate's own pixels. */
+  const OVERLAYS = Object.freeze(['lore-map-overlay', 'deposit-map-overlay', 'map-point-overlay']);
+  const SKIPPED = new Set(['title', 'desc', 'defs', 'clippath', 'pattern', 'mask', 'symbol',
+    'style', 'script', 'foreignobject', 'image', 'use', 'marker', 'lineargradient', 'radialgradient']);
   /* The grid's ink, as web/survey-sheet.css draws it on screen. */
   const GRID_INK = Object.freeze({ lines: 'rgba(244, 236, 216, 0.42)', major: 'rgba(244, 236, 216, 0.7)' });
   /* One grid line is a pixel wide on a sheet this many pixels across. */
@@ -46,6 +53,25 @@
     const lon = Math.round(Number(value || 0) * 10) / 10;
     if (!lon) return '0°';
     return `${Math.abs(lon)}° ${lon > 0 ? 'E' : 'W'}`;
+  }
+
+  function parseNumber(value, fallback = 0) {
+    const number = parseFloat(value);
+    return Number.isFinite(number) ? number : fallback;
+  }
+
+  function parseDashes(value) {
+    if (!value || value === 'none') return [];
+    const parts = String(value).split(/[\s,]+/).map(part => parseFloat(part)).filter(Number.isFinite);
+    return parts.some(part => part > 0) ? parts : [];
+  }
+
+  /* `0.35em` against the font size, or a plain length. */
+  function parseLength(value, fontSize) {
+    const text = String(value ?? '').trim();
+    if (!text) return 0;
+    if (text.endsWith('em')) return parseNumber(text) * fontSize;
+    return parseNumber(text);
   }
 
   function polygonPath(Path2DType, points) {
@@ -99,6 +125,179 @@
     }
     ctx.restore();
     return true;
+  }
+
+  function shapePath(element, tag, style, Path) {
+    if (tag === 'path') return new Path(element.getAttribute('d') || '');
+    if (tag === 'polygon' || tag === 'polyline') {
+      const path = polygonPath(Path, element.getAttribute('points'));
+      if (tag === 'polygon') path.closePath();
+      return path;
+    }
+    const attr = name => parseNumber(element.getAttribute(name));
+    const path = new Path();
+    if (tag === 'circle') {
+      const r = parseNumber(style.r, attr('r'));
+      if (r > 0) path.arc(parseNumber(style.cx, attr('cx')), parseNumber(style.cy, attr('cy')), r, 0, Math.PI * 2);
+      return path;
+    }
+    if (tag === 'ellipse') {
+      const rx = parseNumber(style.rx, attr('rx'));
+      const ry = parseNumber(style.ry, attr('ry'));
+      if (rx > 0 && ry > 0) path.ellipse(attr('cx'), attr('cy'), rx, ry, 0, 0, Math.PI * 2);
+      return path;
+    }
+    if (tag === 'rect') {
+      path.rect(attr('x'), attr('y'), attr('width'), attr('height'));
+      return path;
+    }
+    if (tag === 'line') {
+      path.moveTo(attr('x1'), attr('y1'));
+      path.lineTo(attr('x2'), attr('y2'));
+      return path;
+    }
+    return null;
+  }
+
+  /* One SVG overlay, painted as the browser paints it: every shape and
+     label with its computed colours, widths, dashes and opacity, through its
+     own transforms, onto the plate. Hidden marks (a crowded label, a class
+     switched off) stay hidden. */
+  function paintOverlay(ctx, svg, plate, win, doc) {
+    const view = svg?.viewBox?.baseVal;
+    if (!svg || svg.classList?.contains('hidden') || !view?.width) return false;
+    const rootStyle = win.getComputedStyle(svg);
+    if (rootStyle.display === 'none' || rootStyle.visibility === 'hidden') return false;
+    const boxWidth = parseNumber(svg.style?.width, view.width) || view.width;
+    const boxHeight = parseNumber(svg.style?.height, view.height) || view.height;
+    const scale = plate.width / boxWidth;
+    const toPlate = new win.DOMMatrix([scale, 0, 0, plate.height / boxHeight, plate.left, plate.top]);
+    const layer = doc.createElement('canvas');
+    layer.width = ctx.canvas.width;
+    layer.height = ctx.canvas.height;
+    const lctx = layer.getContext('2d');
+    let painted = 0;
+    const walk = (node, opacity) => {
+      for (const element of node.children || []) {
+        const tag = String(element.tagName || '').toLowerCase();
+        if (SKIPPED.has(tag)) continue;
+        const style = win.getComputedStyle(element);
+        if (style.display === 'none') continue;
+        const alpha = opacity * parseNumber(style.opacity, 1);
+        if (alpha <= 0) continue;
+        if (tag === 'g' || tag === 'a' || tag === 'svg') { walk(element, alpha); continue; }
+        if (style.visibility === 'hidden') continue;
+        const ctm = element.getCTM?.();
+        if (!ctm) continue;
+        const matrix = toPlate.multiply(new win.DOMMatrix([ctm.a, ctm.b, ctm.c, ctm.d, ctm.e, ctm.f]));
+        const userScale = Math.sqrt(Math.abs(ctm.a * ctm.d - ctm.b * ctm.c)) || 1;
+        const strokeScale = style.vectorEffect === 'non-scaling-stroke' ? scale : scale * userScale;
+        if (tag === 'text') { painted += paintText(lctx, element, style, matrix, alpha, scale, strokeScale); continue; }
+        const shape = shapePath(element, tag, style, win.Path2D);
+        if (!shape) continue;
+        const path = new win.Path2D();
+        path.addPath(shape, matrix);
+        painted += paintShape(lctx, path, style, alpha, strokeScale);
+      }
+    };
+    walk(svg, 1);
+    if (!painted) return false;
+    // A drop shadow on the overlay as a whole, as its CSS filter draws it.
+    const shadow = /drop-shadow\((rgba?\([^)]*\)|#[0-9a-f]{3,8}|[a-z]+)\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px\)/i
+      .exec(rootStyle.filter || '');
+    ctx.save();
+    if (shadow) {
+      ctx.shadowColor = shadow[1];
+      ctx.shadowOffsetX = parseNumber(shadow[2]) * scale;
+      ctx.shadowOffsetY = parseNumber(shadow[3]) * scale;
+      ctx.shadowBlur = parseNumber(shadow[4]) * 2 * scale;
+    }
+    ctx.drawImage(layer, 0, 0);
+    ctx.restore();
+    return true;
+  }
+
+  function strokeOf(style, strokeScale) {
+    const colour = style.stroke;
+    const width = parseNumber(style.strokeWidth, 1) * strokeScale;
+    if (!colour || colour === 'none' || colour.startsWith('url(') || !(width > 0)) return null;
+    return { colour, width, dashes: parseDashes(style.strokeDasharray).map(value => value * strokeScale),
+      opacity: parseNumber(style.strokeOpacity, 1) };
+  }
+
+  function fillOf(style) {
+    const colour = style.fill;
+    if (!colour || colour === 'none' || colour.startsWith('url(')) return null;
+    return { colour, opacity: parseNumber(style.fillOpacity, 1), rule: style.fillRule === 'evenodd' ? 'evenodd' : 'nonzero' };
+  }
+
+  function strokeFirst(style) {
+    return /^\s*stroke/.test(String(style.paintOrder || ''));
+  }
+
+  function paintShape(ctx, path, style, alpha, strokeScale) {
+    const fill = fillOf(style);
+    const stroke = strokeOf(style, strokeScale);
+    if (!fill && !stroke) return 0;
+    const doFill = () => {
+      if (!fill) return;
+      ctx.globalAlpha = alpha * fill.opacity;
+      ctx.fillStyle = fill.colour;
+      ctx.fill(path, fill.rule);
+    };
+    const doStroke = () => {
+      if (!stroke) return;
+      ctx.globalAlpha = alpha * stroke.opacity;
+      ctx.strokeStyle = stroke.colour;
+      ctx.lineWidth = stroke.width;
+      ctx.lineCap = style.strokeLinecap || 'butt';
+      ctx.lineJoin = style.strokeLinejoin || 'miter';
+      ctx.setLineDash(stroke.dashes);
+      ctx.stroke(path);
+      ctx.setLineDash([]);
+    };
+    if (strokeFirst(style)) { doStroke(); doFill(); } else { doFill(); doStroke(); }
+    ctx.globalAlpha = 1;
+    return 1;
+  }
+
+  function paintText(ctx, element, style, matrix, alpha, scale, strokeScale) {
+    let text = String(element.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!text) return 0;
+    if (style.textTransform === 'uppercase') text = text.toUpperCase();
+    else if (style.textTransform === 'lowercase') text = text.toLowerCase();
+    const size = parseNumber(style.fontSize, 12);
+    const x = parseLength(element.getAttribute('x'), size) + parseLength(element.getAttribute('dx'), size);
+    const y = parseLength(element.getAttribute('y'), size) + parseLength(element.getAttribute('dy'), size);
+    const at = matrix.transformPoint({ x, y });
+    ctx.font = `${style.fontStyle || 'normal'} ${style.fontWeight || 400} ${size * scale}px ${style.fontFamily || 'sans-serif'}`;
+    if ('letterSpacing' in ctx) {
+      const spacing = parseNumber(style.letterSpacing, 0);
+      ctx.letterSpacing = `${spacing * scale}px`;
+    }
+    const anchor = style.textAnchor;
+    ctx.textAlign = anchor === 'middle' ? 'center' : anchor === 'end' ? 'right' : 'left';
+    ctx.textBaseline = 'alphabetic';
+    const fill = fillOf(style);
+    const stroke = strokeOf(style, strokeScale);
+    const doFill = () => {
+      if (!fill) return;
+      ctx.globalAlpha = alpha * fill.opacity;
+      ctx.fillStyle = fill.colour;
+      ctx.fillText(text, at.x, at.y);
+    };
+    const doStroke = () => {
+      if (!stroke) return;
+      ctx.globalAlpha = alpha * stroke.opacity;
+      ctx.strokeStyle = stroke.colour;
+      ctx.lineWidth = stroke.width;
+      ctx.lineJoin = style.strokeLinejoin || 'round';
+      ctx.strokeText(text, at.x, at.y);
+    };
+    if (strokeFirst(style)) { doStroke(); doFill(); } else { doFill(); doStroke(); }
+    ctx.globalAlpha = 1;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    return fill || stroke ? 1 : 0;
   }
 
   /* The Export menu's Greyscale, as the server makes it for the other
@@ -165,11 +364,20 @@
       const centre = turn(view);
       const turned = centre ? t('turned {longitude}', { longitude: longitudeText(centre) }) : '';
       const grid = extras()?.gridDrawing?.() || null;
-      const parts = [name, turned, grid?.label || ''].filter(Boolean);
+      const shown = shownOverlays().map(svg => svg.id);
+      const parts = [name, turned, grid?.label || '',
+        shown.includes('lore-map-overlay') ? t('borders and places') : '',
+        shown.some(id => id !== 'lore-map-overlay') ? t('pins') : ''].filter(Boolean);
       return {
-        view, projection: view.projection.id, name, turn: centre, turned, grid: Boolean(grid), parts,
-        label: t('Current map as shown: {what}', { what: parts.join(', ') }),
+        view, projection: view.projection.id, name, turn: centre, turned, grid: Boolean(grid),
+        overlays: shown, parts, label: t('Current map as shown: {what}', { what: parts.join(', ') }),
       };
+    }
+
+    /* The overlays showing over the map now, in the order they are laid. */
+    function shownOverlays() {
+      return OVERLAYS.map(node).filter(svg => svg && !svg.classList?.contains('hidden')
+        && svg.childElementCount);
     }
 
     /* The address of the whole sheet as it is shown: the viewer's own
@@ -253,6 +461,8 @@
       const { view } = described;
       const { url } = pictureAddress(view);
       const grid = extras()?.gridDrawing?.() || null;
+      const overlays = shownOverlays();
+      if (overlays.length) await doc.fonts?.ready;
       const base = await picture(url);
       const canvas = doc.createElement('canvas');
       canvas.width = base.width;
@@ -262,13 +472,15 @@
       base.close?.();
       const plate = plateIn(canvas.width, canvas.height, view.geo_frame, context.geometry);
       if (grid) paintGrid(ctx, grid, plate, win, gridInk());
+      for (const svg of overlays) paintOverlay(ctx, svg, plate, win, doc);
       if (grey) greyscale(ctx, canvas.width, canvas.height);
       const world = state.activeWorldData?.name
         || node('active-world-title')?.textContent?.trim() || state.activeWorldId;
       const name = fileName([world, view.title || view.id, described.name, described.turned,
         grey ? 'greyscale' : '']);
       download(await canvasBlob(canvas), name);
-      return { name, width: canvas.width, height: canvas.height, url, grid: Boolean(grid) };
+      return { name, width: canvas.width, height: canvas.height, url, grid: Boolean(grid),
+        overlays: overlays.map(svg => svg.id) };
     }
 
     /* The grid's colours as the screen has them, when it shows them. */
@@ -285,5 +497,7 @@
     return Object.freeze({ describe, pictureAddress, save });
   }
 
-  return { create, fileName, longitudeText, plateIn, paintGrid, greyscale, GRID_INK };
+  return {
+    create, fileName, longitudeText, plateIn, paintGrid, paintOverlay, greyscale, OVERLAYS, GRID_INK,
+  };
 }));

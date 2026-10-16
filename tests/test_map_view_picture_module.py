@@ -40,6 +40,12 @@ def _context(extra=""):
       const option = (value, text) => ({ value, textContent: text });
       nodes.set('map-projection-select', { options: [option('equirectangular', 'Stretched'),
         option('mercator', 'Mercator'), option('gott', 'Two hemispheres')] });
+      const overlay = (id, hidden, count) => ({ id, childElementCount: count,
+        classList: { contains: name => name === 'hidden' && overlay.hidden.has(id) } });
+      overlay.hidden = new Set(['lore-map-overlay', 'deposit-map-overlay']);
+      nodes.set('lore-map-overlay', overlay('lore-map-overlay', true, 3));
+      nodes.set('deposit-map-overlay', overlay('deposit-map-overlay', true, 2));
+      nodes.set('map-point-overlay', overlay('map-point-overlay', false, 0));
       const doc = { getElementById: id => nodes.get(id) || null };
       const view = { id: 'biomes', title: 'Biomes', available: true, layout: 'world-map',
         projection: { id: 'equirectangular', label: 'Equirectangular (Plate Carrée)' },
@@ -63,6 +69,13 @@ def _context(extra=""):
 def test_the_label_says_the_map_is_saved_as_shown():
     result = _run(_context() + """
       const first = plan.describe();
+      // Borders and places showing, then the deposit pins as well; an empty
+      // overlay (no numbered pins placed) is not part of the map.
+      overlay.hidden.delete('lore-map-overlay');
+      const borders = plan.describe();
+      overlay.hidden.delete('deposit-map-overlay');
+      const pinned = plan.describe();
+      overlay.hidden.add('lore-map-overlay'); overlay.hidden.add('deposit-map-overlay');
       grid = null; centre = -40.04;
       view.projection = { id: 'mercator', label: 'Mercator' };
       const mercator = plan.describe();
@@ -70,10 +83,16 @@ def test_the_label_says_the_map_is_saved_as_shown():
       const plate = plan.describe();
       view.layout = 'world-map'; state.activeLayer = 'relief';
       process.stdout.write(JSON.stringify({ first: [first.label, first.projection, first.grid],
+        borders: [borders.label, borders.overlays], pinned: [pinned.label, pinned.overlays],
         mercator: [mercator.label, mercator.projection, mercator.turned], plate, none: plan.describe() }));
     """)
     assert result["first"] == ["Current map as shown: Stretched, turned 90° E, 10° grid",
                                "equirectangular", True]
+    assert result["borders"] == [
+        "Current map as shown: Stretched, turned 90° E, 10° grid, borders and places", ["lore-map-overlay"]]
+    assert result["pinned"] == [
+        "Current map as shown: Stretched, turned 90° E, 10° grid, borders and places, pins",
+        ["lore-map-overlay", "deposit-map-overlay"]]
     assert result["mercator"] == ["Current map as shown: Mercator, turned 40° W", "mercator",
                                   "turned 40° W"]
     # A plate keeps its own projection: its chip saves as the others do.

@@ -13,8 +13,9 @@ Every claim here is read from the pixels of the file the browser saved, not
 from an address. Save this view, which first answered the tester, left the
 Map appearance menu on 16 October 2026 (the owner: "we have multiple options
 to save already"); the Export menu's chip for the projection on screen saves
-the map as shown instead: its turn, the grid while it is on, and the 3:2
-Mercator as "Mercator (as shown)".
+the map as shown instead: its turn, the grid while it is on, the borders,
+places and pins while they show, and the 3:2 Mercator as "Mercator (as
+shown)".
 """
 
 from __future__ import annotations
@@ -160,6 +161,94 @@ def test_the_chip_on_screen_keeps_the_turn(atlas_page, tmp_path):
     unturned = _fetched(page, address.replace("&centre_lon=90", "").replace("centre_lon=90&", ""))
     # A quarter turn of the cylinder: the same sheet opened 90 degrees east.
     assert np.array_equal(turned, np.roll(unturned, -unturned.shape[1] // 4, axis=1))
+
+
+def test_the_chip_on_screen_carries_the_borders_while_they_show(atlas_page, tmp_path):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    _choose_projection(page, "equirectangular")
+    page.evaluate("document.getElementById('btn-export-dropdown').click()")
+    _name, plain = _download(page, "btn-dl-stretched", tmp_path)
+
+    # The realms' borders alone, from Map appearance's Borders and places.
+    page.locator("#map-view-menu > summary").click()
+    page.locator("#map-political-layers .map-political-fold summary").click()
+    page.locator("[data-political-layer='realm_borders']").check()
+    for layer in ("capitals", "roads"):
+        page.locator(f"[data-political-layer='{layer}']").uncheck()
+    page.locator("#lore-map-overlay .lore-route.is-realm_borders").wait_for(state="attached")
+    # The fixture's one border is a single 105 degree step, which the screen
+    # breaks as if it crossed a seam; a built world's border is a line of
+    # cell edges. Lay it as one, so the screen draws it.
+    page.evaluate("""() => {
+      for (const route of state.loreMapData.routes.filter(row => row.category === 'realm_borders')) {
+        route.segments = route.segments.map(segment => segment.flatMap((point, index) => {
+          const next = segment[index + 1];
+          if (!next) return [point];
+          return Array.from({length: 30}, (_, k) => [point[0] + (next[0] - point[0]) * k / 30,
+            point[1] + (next[1] - point[1]) * k / 30]);
+        }));
+      }
+      window.dispatchEvent(new Event('resize'));
+    }""")
+    page.wait_for_function("""() => /L-?\\d/.test(document.querySelector(
+      '#lore-map-overlay .lore-route.is-realm_borders')?.getAttribute('d') || '')""")
+    page.locator("#map-view-menu > summary").click()
+    page.evaluate("document.getElementById('btn-export-dropdown').click()")
+    assert page.locator("#btn-dl-stretched").get_attribute("aria-label") == (
+        "Current map as shown: Stretched, borders and places")
+    _name, bordered = _download(page, "btn-dl-stretched", tmp_path)
+    assert bordered.shape == plain.shape
+
+    # Points along the border as the screen draws it, in the file's pixels.
+    height, width = plain.shape[:2]
+    samples = page.evaluate("""([width, height]) => {
+      const svg = document.getElementById('lore-map-overlay');
+      const view = svg.viewBox.baseVal;
+      const d = svg.querySelector('.lore-route.is-realm_borders').getAttribute('d');
+      const points = [];
+      let previous = null;
+      for (const m of d.matchAll(/([ML])\\s*(-?[\\d.]+)[ ,](-?[\\d.]+)/g)) {
+        const at = [Number(m[2]), Number(m[3])];
+        if (m[1] === 'L' && previous) {
+          for (let k = 1; k <= 4; k += 1) {
+            const f = k / 4;
+            points.push([previous[0] + (at[0] - previous[0]) * f, previous[1] + (at[1] - previous[1]) * f]);
+          }
+        }
+        previous = at;
+      }
+      return points.map(([x, y]) => [x / view.width * width, y / view.height * height]);
+    }""", [width, height])
+    # The fixture's sheet is a few dozen pixels across, so the border is laid
+    # as thin as the screen draws it against the sheet: any change counts.
+    changed = np.any(bordered != plain, axis=-1)
+    near = 0
+    for x, y in samples:
+        col, row = int(x), int(y)
+        window = changed[max(0, row - 1):row + 2, max(0, col - 1):col + 2]
+        near += bool(window.any())
+    # Elsewhere, the realms' two names aside, it is the picture saved without
+    # (a narrow screen draws the line, its shadow and the names bigger
+    # against the sheet, so the margin is a few pixels).
+    labels = page.evaluate("""([width, height]) => {
+      const svg = document.getElementById('lore-map-overlay');
+      const view = svg.viewBox.baseVal;
+      const top = svg.getBoundingClientRect();
+      return [...svg.querySelectorAll('.lore-label.is-realm')].map(label => {
+        const box = label.getBoundingClientRect();
+        return [(box.left - top.left) / top.width * width, (box.top - top.top) / top.height * height,
+          (box.right - top.left) / top.width * width, (box.bottom - top.top) / top.height * height];
+      });
+    }""", [width, height])
+    elsewhere = changed.copy()
+    for x, y in samples:
+        elsewhere[max(0, int(y) - 4):int(y) + 5, max(0, int(x) - 4):int(x) + 5] = False
+    for left, top, right, bottom in labels:
+        elsewhere[max(0, int(top) - 4):int(bottom) + 5, max(0, int(left) - 4):int(right) + 5] = False
+    assert not elsewhere.any(), np.argwhere(elsewhere)[:10]
+    # The saved picture carries the border where the screen draws it.
+    assert len(samples) > 20 and near >= 0.9 * len(samples), (near, len(samples), samples[:5])
 
 
 def test_the_export_menu_marks_and_saves_the_projection_on_screen(atlas_page, tmp_path):
