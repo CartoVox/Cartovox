@@ -366,7 +366,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
 }
 
 /* The map aids -- minimap, split view, time strip, HD region, grid -- are
-   presentation choices, so they close the View popover as one row. */
+   presentation choices, so they close the View popover as one grid. */
 :where(body.world-workspace-ready) #tab-studio .world-view-aids {
   display: grid;
   gap: var(--space-2);
@@ -416,20 +416,41 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
   min-width: 150px;
   max-width: 150px;
 }
+/* The aids are three rows of three icons (the owner, 16 October 2026):
+   24 px glyphs in 48 px squares on the menu's left edge. A cell shows no
+   words; its name is its aria-label and the app's own tip, which leads with
+   it on hover and keyboard focus (ui-hints.js data-tip-name). An aid that
+   is on keeps the gold of the dock's pressed controls. */
 :where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-aids-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px var(--space-2);
+  grid-template-columns: repeat(3, 48px);
+  gap: var(--space-2);
 }
 :where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-aids-row > .hud-action {
-  justify-content: flex-start;
-  width: calc(100% + var(--space-2));
-  margin-left: calc(-1 * var(--space-2));
-  padding: 0 var(--space-2);
-  border-right: 1px solid transparent;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  min-height: 48px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--dock-line);
+  font-size: 0;
+  line-height: 0;
 }
-:where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-aids-row > #btn-toggle-planet {
-  box-shadow: none;
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-aids-row > .hud-action::before {
+  width: 24px;
+  height: 24px;
+  opacity: 1;
+}
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-aids-row > .hud-action:is(:hover, :focus-visible) {
+  background: var(--dock-bg-hover);
+  color: var(--dock-ink);
+}
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-aids-row > .hud-action[aria-pressed="true"] {
+  border-color: var(--dock-accent-line);
+  background: var(--dock-accent-dim);
+  color: var(--dock-accent-hi);
+  box-shadow: inset 0 -2px 0 var(--dock-accent);
 }
 :where(body.world-workspace-ready) #tab-studio #map-view-menu .map-political-layers {
   gap: 0;

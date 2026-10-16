@@ -195,6 +195,23 @@
       return (element.getAttribute('data-tip') || '').trim();
     }
 
+    /* An icon-only control shows no words of its own, so its tip leads with
+       its name (`data-tip-name`) above what it does. */
+    function tipNameFor(element) {
+      return (element.getAttribute('data-tip-name') || '').trim();
+    }
+
+    function fillTip(element, text) {
+      const name = tipNameFor(element);
+      if (!name) {
+        tip.textContent = text;
+        return;
+      }
+      const heading = doc.createElement('strong');
+      heading.textContent = name;
+      tip.replaceChildren(heading, ...(text && text !== name ? [doc.createTextNode(text)] : []));
+    }
+
     /* Why a control cannot be used right now, if interaction-state has said
        so. A blocker outranks a description: it is the more urgent of the two
        and it is temporary, so the control's own words are not lost, only
@@ -236,11 +253,11 @@
     function showTip(element, immediate) {
       if (yieldsToReason(element)) return;
       const text = tipTextFor(element);
-      if (!text) return;
+      if (!text && !tipNameFor(element)) return;
       win.clearTimeout(tipTimer);
       const reveal = () => {
         ensureTip();
-        tip.textContent = text;
+        fillTip(element, text);
         tipOwner = element;
         tip.classList.add('is-visible');
         place(element);
@@ -264,7 +281,7 @@
       if (element.getAttribute('data-tip') === text) return;
       element.setAttribute('data-tip', text);
       if (tipOwner === element && tip && tip.classList.contains('is-visible')) {
-        tip.textContent = text;
+        fillTip(element, text);
         place(element);
       }
     }
@@ -277,7 +294,7 @@
 
     function tipTarget(node) {
       if (!node || node.nodeType !== 1) return null;
-      return node.closest('[data-tip], .hint-mark');
+      return node.closest('[data-tip], [data-tip-name], .hint-mark');
     }
 
     function onPointerOver(event) {

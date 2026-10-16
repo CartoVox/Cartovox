@@ -19,6 +19,7 @@ MARKUP = """
     <small class="field-help">Saves the chapter</small>
   </button>
   <button id="named" type="button"></button>
+  <button id="aid" type="button" aria-label="Rivers" data-tip-name="Rivers" title="Show or hide the rivers"></button>
   <button id="export" type="button" title="Export the finished map">Export</button>
   <button id="solve" type="button">Calculate</button>
   <label for="look">Map look</label><select id="look"></select>
@@ -229,3 +230,17 @@ def test_clearing_a_generated_icon_title_releases_only_its_own_name(page):
     page.locator('#named').evaluate("el=>el.setAttribute('aria-label','Authored name')")
     set_title(page, '#named', '')
     assert label_of(page, '#named') == 'Authored name'
+
+
+def test_an_icon_only_aid_says_its_name_above_what_it_does(page):
+    """Map aids show no words (the owner, 16 October 2026); the tip leads
+    with the name, and a title rewritten later keeps it."""
+    title_taken(page, "#aid")
+    page.hover("#aid")
+    page.wait_for_selector("#ui-tip.is-visible")
+    assert page.text_content("#ui-tip > strong") == "Rivers"
+    assert page.text_content("#ui-tip") == "RiversShow or hide the rivers"
+    page.evaluate("document.getElementById('aid').title = 'Rivers are hidden'")
+    page.wait_for_function("document.getElementById('ui-tip').textContent.endsWith('hidden')")
+    assert page.text_content("#ui-tip > strong") == "Rivers"
+    assert page.get_attribute("#aid", "aria-label") == "Rivers"

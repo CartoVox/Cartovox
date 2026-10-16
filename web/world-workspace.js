@@ -534,6 +534,15 @@
             row.insertBefore(renderJump, row.children[planet ? 3 : 2] || null);
             sentence?.remove();
           }
+          // Three rows of three icons (the owner, 16 October 2026): no
+          // words on the cells; each keeps its name for assistive
+          // technology and says it in the app's own tip on hover and focus.
+          for (const aid of row.children) {
+            const name = aid.getAttribute('aria-label') || aid.textContent.trim();
+            aid.classList.add('world-view-aid');
+            aid.setAttribute('aria-label', name);
+            aid.dataset.tipName = name;
+          }
           group.appendChild(row);
           viewPanel.appendChild(group);
           // Borders and places fold up at the bottom of the menu.

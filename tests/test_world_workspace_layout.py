@@ -295,6 +295,23 @@ def test_map_aids_join_the_view_menu_so_tools_is_one_word(page):
     # Fourth in the grid: the Planet switch leads the aids since Delta V5.
     assert render.evaluate("el => [...el.parentElement.children].indexOf(el)") == 3
     assert page.locator("#world-view-aids #btn-toggle-planet").count() == 1
+    # Three rows of three icon squares (the owner, 16 October 2026): no
+    # words on the cells, the name kept for assistive technology and said
+    # by the app's own tip, the pressed state kept for the toggles.
+    cells = page.evaluate("""() => [...document.querySelectorAll('#world-view-aids-row > *, .world-view-aids-row > *')]
+      .map(node => { const box = node.getBoundingClientRect(), before = getComputedStyle(node, '::before');
+        return {id: node.id, label: node.getAttribute('aria-label'), tip: node.dataset.tipName,
+          pressed: node.getAttribute('aria-pressed'), x: Math.round(box.x), y: Math.round(box.y),
+          w: box.width, h: box.height, font: parseFloat(getComputedStyle(node).fontSize),
+          glyph: parseFloat(before.width)}; })""")
+    # Nine in the app; this page has no world, so Rivers is not drawn.
+    assert len(cells) >= 8
+    assert len({cell["x"] for cell in cells}) == 3 and len({cell["y"] for cell in cells}) == 3
+    for cell in cells:
+        assert 44 <= cell["w"] <= 48 and cell["w"] == cell["h"], cell
+        assert cell["font"] == 0 and cell["glyph"] == 24, cell
+        assert cell["label"] and cell["tip"] == cell["label"], cell
+    assert {cell["id"]: cell["pressed"] for cell in cells}["btn-map-grid"] in {"true", "false"}
     # Borders and places fold away at the bottom of the menu (the fold
     # itself is drawn once a world's layers are read: test_divisions_flow).
     assert page.evaluate("""() => document.querySelector(
