@@ -52,6 +52,24 @@ class GenerationSpec:
     planet_profile: str | None = None
 
 
+def kept_era_ice_age(cfg, foundation_path: str, user_overrides: Mapping[str, Any]):
+    """A world kept in an ice age starts glacial.
+
+    It takes the Ice age planet's climate (the lowstand, the sheet hold and
+    the colder, drier temperatures) in proportion to how deep in its ice
+    age the era stood. A planet already that cold stands, and so does a
+    value the author set in Advanced. Returns the config and the settings
+    that changed; a greenhouse era changes none.
+    """
+    import json
+    from .geologic_history import kept_era_severity
+    from .presets import glacial_climate
+    with open(foundation_path, encoding="utf-8") as stream:
+        severity = kept_era_severity(json.load(stream))
+    changes = glacial_climate(cfg, severity, keep=tuple(user_overrides))
+    return (dataclasses.replace(cfg, **changes) if changes else cfg), changes
+
+
 def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     from generate import build_world
     from .brief import compile_brief, refusal_for
@@ -96,6 +114,12 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     if spec.foundation_path:
         cfg = dataclasses.replace(
             cfg, geologic_foundation_path=spec.foundation_path)
+    if spec.foundation_path and not spec.resolved_config:
+        # A reseed already carries the kept era's levers in its config.
+        cfg, glacial = kept_era_ice_age(cfg, spec.foundation_path, user_overrides)
+        if glacial:
+            handle.log("[deep-time] the kept era is an ice age: " + ", ".join(
+                f"{name} {value:g}" for name, value in glacial.items()))
     cfg = dataclasses.replace(cfg, out_dir=out_dir)
     if "city_maps" in atlas_options:
         cfg = dataclasses.replace(cfg, generate_city_maps=atlas_options["city_maps"])

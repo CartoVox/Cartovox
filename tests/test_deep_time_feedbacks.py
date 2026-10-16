@@ -97,7 +97,7 @@ def test_feedback_models_are_versioned_opt_in_and_validated():
     assert FEEDBACK_MODELS["legacy"]["steps"] == ()
     assert FEEDBACK_MODELS["ice_isostasy_v1"]["steps"] == FEEDBACK_STEPS
     description = feedback_description(_config(feedback_model="ice_isostasy_v1"))
-    assert description["schema_version"] == 1
+    assert description["schema_version"] == 2
     assert description["time_resolution_myr"] == 5.0
     assert all(description["steps"].values())
     assert any("not thermochemical mantle physics" in line
@@ -162,7 +162,11 @@ def test_saved_history_and_foundation_record_the_feedback_contract(tmp_path):
         assert "ice_thickness_m" in saved.files
         relative = np.asarray(saved["elevation_m"])
     last = history.snapshots[-1].state
-    np.testing.assert_allclose(relative, last.relative_elevation_m)
+    # Against the era's sea, with the ice's weight lifted off the ground: the
+    # finished world grows its own ice and has no isostasy of its own.
+    np.testing.assert_allclose(
+        relative, last.relative_elevation_m + last.isostatic_depression_m,
+        rtol=1e-6)
     loaded = load_foundation(str(tmp_path / "selected_foundation.json"))
     assert loaded.elevation_m.shape == relative.shape
     # Legacy saves keep their previous shape: no ice arrays, datum elevation.

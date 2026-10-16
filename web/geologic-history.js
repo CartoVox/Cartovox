@@ -152,6 +152,10 @@
             metrics.mean_land_temperature_c, 'temperature')],
           ['Axial tilt', formatOrbitMetric(orbit.obliquity_deg, 2, '°')],
           ['Orbital eccentricity', formatOrbitMetric(orbit.eccentricity, 4)],
+          ...(metrics.glacial_epoch ? [
+            ['Climate', metrics.glacial_epoch.state === 'icehouse'
+              ? 'Ice age' : 'Greenhouse'],
+          ] : []),
           ...(metrics.feedback_model && metrics.feedback_model !== 'legacy' ? [
             ['Ice cover', formatHistoryMetric(metrics.ice_area_fraction, 'percent')],
             ['Sea level', formatOrbitMetric(metrics.sea_level_m, 0, ' m')],
@@ -189,12 +193,16 @@
             .map(([key, label]) => [label, Number(events[key] || 0)])
             .filter(([, count]) => count > 0)
             .sort((left, right) => right[1] - left[1]);
-          elements.historyPlayNarration.textContent = activeEvents.length
+          // An ice age is said in the era's own words: which ice sheets.
+          const iceAge = metrics.glacial_epoch?.summary
+            ? ` ${metrics.glacial_epoch.summary}` : '';
+          elements.historyPlayNarration.textContent = (activeEvents.length
             ? `${snapshot.phase || 'This era'}: ${activeEvents.slice(0, 3).map(
               ([label, count]) =>
                 `${label.toLowerCase()} at ${count.toLocaleString()} cells`
             ).join(', ')}.`
-            : `${snapshot.phase || 'This era'}: no major boundary event was recorded since the previous frame.`;
+            : `${snapshot.phase || 'This era'}: no major boundary event was recorded since the previous frame.`)
+            + iceAge;
         }
 
         const chosen = Number(history.selected_foundation?.selected_age_myr);

@@ -413,10 +413,10 @@ PLATE_LAYOUTS = {
     "continent_aware_v1": "Plates of varied size that carry whole continents",
 }
 
-FEEDBACK_SCHEMA_VERSION = 1
+FEEDBACK_SCHEMA_VERSION = 2
 FEEDBACK_STEPS = (
     "glacial_loading", "isostatic_rebound", "ice_sea_level",
-    "coastline_shelf_response", "albedo_feedback",
+    "coastline_shelf_response", "albedo_feedback", "glacial_epochs",
 )
 FEEDBACK_MODELS = {
     "legacy": {
@@ -432,6 +432,41 @@ ICE_DENSITY = 917.0
 WATER_DENSITY = 1027.0
 MANTLE_DENSITY = 3300.0
 ISOSTATIC_RESPONSE_MYR = 0.01
+
+# Glacial epochs (``glacial_epochs``): whether an era is an icehouse or a
+# greenhouse, read from the history itself. Earth's ice ages came when a
+# continent stood over a pole or land closed round a polar sea, and carbon
+# dioxide fell below a threshold the geography sets (Crowell 1999; DeConto
+# and Pollard 2003 put Antarctica's near 2.8 times pre-industrial, a little
+# higher once the Drake and Tasman gateways had opened round it; the northern
+# ice sheets of the last 3 Myr needed far less). The evidence is in
+# docs/scientific-evidence/synced-ice-ages-2026-10-15.
+GLACIAL_CAP_DEG = 60.0             # a polar cap: the land an ice sheet takes
+GLACIAL_INNER_CAP_DEG = 75.0       # the pole itself: continent or sea
+GLACIAL_RING_DEG = (55.0, 75.0)    # the land round a polar sea
+GLACIAL_SEAWAY_DEG = (40.0, 65.0)  # where a circumpolar seaway may run
+GLACIAL_CAP_LAND_MIN = 0.30
+GLACIAL_INNER_LAND_MIN = 0.30
+GLACIAL_RING_LAND_MIN = 0.50
+#: A seaway is open past a scatter of islands: at most this share of land
+#: on one latitude circle (an arc or a plume island does not dam a current).
+GLACIAL_SEAWAY_LAND_MAX = 0.03
+#: The carbon dioxide below which each geography glaciates, in ppm.
+GLACIAL_THRESHOLDS_PPM = {
+    "isolated polar continent": 780.0,
+    "polar continent": 700.0,
+    "polar sea ringed by land": 470.0,
+}
+#: How much warmer than bare ground built sheets survive at full strength,
+#: as the finished world's own Ice age lever (``ice_sheet_hold_c``) does.
+ICEHOUSE_HOLD_C = 4.0
+#: A greenhouse era's poles: a flatter equator-to-pole gradient, so its ice
+#: keeps to the highest polar ground (the Cretaceous had polar forests).
+GREENHOUSE_POLAR_WARMTH_C = 7.0
+#: Degassing scales carbon dioxide by the square root of its rate against
+#: the run's recent mean (an exponential memory this long), within bounds.
+DEGASSING_MEMORY_MYR = 100.0
+DEGASSING_FACTOR_RANGE = (0.75, 1.33)
 
 
 def feedback_description(config: "CycleConfig") -> Dict[str, object]:
@@ -458,9 +493,27 @@ def feedback_description(config: "CycleConfig") -> Dict[str, object]:
             "lowered sea level and the datum; no shelf sedimentation.",
             "Albedo feedback is a linear cooling where ice sits plus a global "
             "term scaled by ice area; no radiative transfer.",
+            "Glacial epochs: an era is an icehouse when carbon dioxide (the "
+            "run's path, scaled by volcanic degassing) is below the threshold "
+            "its polar geography sets; built ice sheets then hold against "
+            "warmer ground, and a greenhouse era's poles are warmer. The "
+            "orbit sampled at each step sets glacial or interglacial.",
             "This is not thermochemical mantle physics or celestial mechanics.",
         ],
     }
+
+
+def kept_era_severity(manifest: Dict[str, object]) -> float:
+    """How deep in an ice age a kept era stood: 0 for a greenhouse era.
+
+    The same ``severity`` that set the era's own sheets; the world built
+    from the era takes the Ice age planet's climate in this proportion
+    (``world.presets.glacial_climate``), so its ice follows its history's.
+    """
+    epoch = (manifest.get("metrics") or {}).get("glacial_epoch") or {}
+    if epoch.get("state") != "icehouse":
+        return 0.0
+    return float(np.clip(float(epoch.get("severity") or 0.0), 0.0, 1.0))
 
 
 TECTONIC_TEMPO_PROFILES = {
@@ -567,6 +620,27 @@ class GeologicHistory:
         if not self.snapshots:
             raise ValueError("history contains no snapshots")
         return min(self.snapshots, key=lambda snap: abs(snap.age_myr - age_myr))
+
+
+def _land_mask(state: GeologicState) -> np.ndarray:
+    """Dry land, and the ice sheets standing on ground their weight sank."""
+    land = state.relative_elevation_m > 0.0
+    if state.ice_thickness_m is not None:
+        land = land | (state.ice_thickness_m > 0.0)
+    return land
+
+
+def _unloaded_elevation(state: GeologicState) -> np.ndarray:
+    """The era's ground against its own sea, with no ice weighing on it.
+
+    What a kept era hands the finished world: that world grows its own ice
+    from its own climate and has no isostasy, so a hollow pressed in by the
+    history's sheets would only drown its polar land.
+    """
+    elevation = state.relative_elevation_m
+    if state.isostatic_depression_m is not None:
+        elevation = elevation + state.isostatic_depression_m
+    return np.asarray(elevation, dtype=np.float32)
 
 
 def _weighted_threshold(values: np.ndarray, weights: np.ndarray,
@@ -721,6 +795,11 @@ class GeologicCycle:
         self._group_history: Dict[int, tuple] = {}
         self._supercontinent_rifts = 0
         self._last_rift_myr: Optional[float] = None
+        # The recent rate of volcanic degassing (cells of new crust and vents
+        # per Myr) and the glacial state of the latest step (``_glacial_epoch``).
+        self._degassing_reference: Optional[float] = None
+        self._degassing_factor = 1.0
+        self._last_glacial_epoch: Optional[Dict[str, object]] = None
         self.state = self._initial_state()
 
     # -- initial state -------------------------------------------------
@@ -2317,7 +2396,7 @@ class GeologicCycle:
         }
 
     def _climate(self, time_myr: float, elevation_m: np.ndarray,
-                 sea_level_m: float = 0.0):
+                 sea_level_m: float = 0.0, glacial: bool = False):
         cfg, g = self.cfg, self.grid
         if sea_level_m:
             elevation_m = elevation_m - np.float32(sea_level_m)
@@ -2325,9 +2404,14 @@ class GeologicCycle:
         self._last_orbital_state = orbit.to_dict()
         progress = np.clip(time_myr / max(cfg.duration_myr, 1e-9), 0.0, 1.0)
         co2 = cfg.co2_start_ppm * (cfg.co2_end_ppm / cfg.co2_start_ppm) ** progress
+        fixed = cfg.illumination_mode == "fixed"
+        # A star that stands still has a night side, not poles: its glacial
+        # history is the cold end of the proxy below, as before.
+        glacial = glacial and not fixed
+        if glacial:
+            co2 *= self._degassing_factor
         greenhouse = 3.0 * np.log2(max(co2, 1.0) / 280.0)
         latitude = np.abs(g.lat2d_deg)
-        fixed = cfg.illumination_mode == "fixed"
         if fixed:
             # A star that never moves warms the point beneath it, not a band
             # of latitude: the same 30 to -12 degree span, laid out by the
@@ -2377,6 +2461,15 @@ class GeologicCycle:
                         - np.maximum(elevation_m, 0.0) * 0.0060)
 
         land = elevation_m > 0.0
+        if glacial:
+            # Luminosity and distance count as carbon dioxide would: the
+            # threshold is a climate, not a gas.
+            epoch = self._glacial_epoch(
+                land, co2, co2 * 2.0 ** (radiative_delta / 3.0), orbit)
+            self._last_glacial_epoch = epoch
+            if epoch["polar_warmth_c"]:
+                temperature += np.float32(epoch["polar_warmth_c"]) * np.sin(
+                    np.deg2rad(latitude)) ** 2
         coast_distance, _ = jump_flood_distance(g, ~land)
         moisture_reach = np.exp(-coast_distance / 1800.0)
         tropical = np.exp(-((latitude / 15.0) ** 2))
@@ -2395,6 +2488,16 @@ class GeologicCycle:
         dt = float(self.cfg.step_myr if dt_myr is None else dt_myr)
         if dt <= 0:
             raise ValueError("time step must be positive")
+        depression = self.state.isostatic_depression_m
+        if depression is not None and depression.any():
+            # The crust travels unloaded and is pressed down again wherever
+            # this step's ice sits. The depression is a field of the grid, not
+            # of the crust, so crust carried out from under a sheet used to
+            # keep its hollow for good, and ground sunk below the sea under its
+            # own ice lost the ice next step and rose back the step after.
+            self.state.elevation_m = (self.state.elevation_m
+                                      + depression).astype(np.float32)
+            self.state.isostatic_depression_m = np.zeros_like(depression)
         self._steer_motions(self.state.time_myr)
         self._advance_plate_seeds(dt)
         fields, events = self._transport(dt)
@@ -2412,8 +2515,12 @@ class GeologicCycle:
                 **fields)
             return events
         sea_level = float(self.state.sea_level_m)
+        glacial = "glacial_epochs" in FEEDBACK_MODELS[self.cfg.feedback_model]["steps"]
+        if glacial:
+            self._update_degassing(events, dt)
+        self._last_glacial_epoch = None
         temperature, precipitation = self._climate(
-            new_time, fields["elevation_m"], sea_level)
+            new_time, fields["elevation_m"], sea_level, glacial=glacial)
         feedback = self._feedbacks(dt, fields["elevation_m"], temperature,
                                    sea_level)
         self.state = GeologicState(
@@ -2446,7 +2553,11 @@ class GeologicCycle:
 
         ice = np.zeros(elevation.shape, dtype=np.float32)
         if "glacial_loading" in steps:
-            cold = np.clip(cfg.ice_threshold_c - temperature, 0.0, None)
+            # An icehouse era's sheets are built: they hold against ground
+            # this much warmer than the threshold bare ground glaciates at.
+            epoch = self._last_glacial_epoch if "glacial_epochs" in steps else None
+            hold = float(epoch["ice_sheet_hold_c"]) if epoch else 0.0
+            cold = np.clip(cfg.ice_threshold_c + hold - temperature, 0.0, None)
             ice = np.where(land, np.minimum(
                 cold * cfg.ice_thickness_per_degree_m,
                 cfg.ice_max_thickness_m), 0.0).astype(np.float32)
@@ -2482,12 +2593,165 @@ class GeologicCycle:
             "sea_level_m": new_sea_level,
         }
 
+    # -- glacial epochs ------------------------------------------------
+
+    def _update_degassing(self, events: Dict[str, int], dt_myr: float) -> None:
+        """Carbon dioxide follows the volcanism the history itself made.
+
+        Ridges, arcs and plumes are where carbon leaves the mantle (the
+        degassing term of Berner's GEOCARB): a burst of spreading after a
+        breakup raises carbon dioxide above the run's path, and the quiet
+        that follows lowers it. Measured against the run's own recent mean
+        (``DEGASSING_MEMORY_MYR``), so the cell counts of any grid compare
+        and the run's carbon path stays its long-term trend.
+        """
+        rate = sum(float(events.get(name, 0)) for name in (
+            "seafloor_spreading", "island_arc", "hotspot_volcanism"))
+        rate /= max(dt_myr, 1e-9)
+        if self._degassing_reference is None:
+            self._degassing_reference = rate
+        else:
+            weight = 1.0 - math.exp(-dt_myr / DEGASSING_MEMORY_MYR)
+            self._degassing_reference += (rate - self._degassing_reference) * weight
+        low, high = DEGASSING_FACTOR_RANGE
+        self._degassing_factor = (float(np.clip(
+            math.sqrt(rate / self._degassing_reference), low, high))
+            if self._degassing_reference > 0.0 else 1.0)
+
+    def _glacial_geography(self, land: np.ndarray) -> Dict[str, Dict[str, object]]:
+        """What each pole holds: a continent, a sea ringed by land, or neither.
+
+        A continent on a pole glaciates most readily, and more readily still
+        once a circumpolar seaway (a latitude band of open ocean all the way
+        round) has cut it off from warm currents, as the Drake Passage did
+        Antarctica. A polar sea ringed by land, as the Arctic is, lets ice
+        sheets grow on the ring only once carbon dioxide is low.
+        """
+        g = self.grid
+        latitude = g.lat2d_deg
+        row_latitude = latitude[:, 0]
+        area = g.cell_area_km2
+        result: Dict[str, Dict[str, object]] = {}
+        for name, sign in (("north", 1.0), ("south", -1.0)):
+            polar = latitude * sign
+
+            def share(mask):
+                total = float(area[mask].sum())
+                return float(area[mask & land].sum()) / total if total else 0.0
+
+            cap = share(polar >= GLACIAL_CAP_DEG)
+            pole = share(polar >= GLACIAL_INNER_CAP_DEG)
+            ring = share((polar >= GLACIAL_RING_DEG[0])
+                         & (polar < GLACIAL_RING_DEG[1]))
+            rows = np.flatnonzero(
+                (row_latitude * sign >= GLACIAL_SEAWAY_DEG[0])
+                & (row_latitude * sign <= GLACIAL_SEAWAY_DEG[1]))
+            seaway = bool(any(land[row].mean() <= GLACIAL_SEAWAY_LAND_MAX
+                              for row in rows))
+            geography = None
+            if cap >= GLACIAL_CAP_LAND_MIN and pole >= GLACIAL_INNER_LAND_MIN:
+                geography = ("isolated polar continent" if seaway
+                             else "polar continent")
+            elif pole < GLACIAL_INNER_LAND_MIN and ring >= GLACIAL_RING_LAND_MIN:
+                geography = "polar sea ringed by land"
+            result[name] = {
+                "cap_land_share": round(cap, 4),
+                "pole_land_share": round(pole, 4),
+                "ring_land_share": round(ring, 4),
+                "circumpolar_seaway": seaway,
+                "geography": geography,
+                "threshold_ppm": GLACIAL_THRESHOLDS_PPM.get(geography, 0.0),
+            }
+        return result
+
+    def _orbital_glacial_phase(self, orbit: OrbitalState, hemisphere: str) -> float:
+        """Where the orbit stands in the glacial cycle: 1 coolest summers.
+
+        Milankovitch's criterion: ice survives when high-latitude summers are
+        cool, which low tilt and a summer far from perihelion both give. The
+        history's step samples the cycle once, so each frame is a glacial or
+        an interglacial moment of its era (Hays, Imbrie and Shackleton 1976).
+        """
+        cfg = self.cfg
+        if not cfg.milankovitch_enabled:
+            return 0.5
+        tilt = ((orbit.obliquity_deg - cfg.obliquity_mean_deg)
+                / max(cfg.obliquity_amplitude_deg, 1e-6))
+        eccentricity_max = (cfg.eccentricity_mean + cfg.eccentricity_short_amplitude
+                            + cfg.eccentricity_long_amplitude)
+        precession = (orbit.eccentricity * math.sin(math.radians(orbit.precession_deg))
+                      / max(eccentricity_max, 1e-6))
+        if hemisphere == "south":
+            precession = -precession
+        summer = float(np.clip(0.5 * tilt + 0.5 * precession, -1.0, 1.0))
+        return 0.5 - 0.5 * summer
+
+    def _glacial_epoch(self, land: np.ndarray, co2_ppm: float,
+                       co2_effective_ppm: float,
+                       orbit: OrbitalState) -> Dict[str, object]:
+        """Icehouse or greenhouse, from this era's geography and carbon."""
+        poles = self._glacial_geography(land)
+        threshold = max(float(pole["threshold_ppm"]) for pole in poles.values())
+        triggers = [name for name, pole in poles.items()
+                    if float(pole["threshold_ppm"]) > co2_effective_ppm]
+        icehouse = bool(triggers)
+        epoch: Dict[str, object] = {
+            "state": "icehouse" if icehouse else "greenhouse",
+            "co2_ppm": round(float(co2_ppm), 1),
+            "co2_effective_ppm": round(float(co2_effective_ppm), 1),
+            "degassing_factor": round(float(self._degassing_factor), 4),
+            "threshold_ppm": threshold,
+            "poles": poles,
+            "trigger": [{"pole": name, "geography": poles[name]["geography"]}
+                        for name in triggers],
+            "severity": 0.0,
+            "ice_sheet_hold_c": 0.0,
+            "polar_warmth_c": 0.0,
+            "summary": "",
+        }
+        if not icehouse:
+            # The further above the threshold, the flatter the gradient;
+            # half of it right at the line, all of it a doubling above.
+            margin = (math.log2(co2_effective_ppm / threshold)
+                      if threshold > 0.0 else 1.0)
+            epoch["polar_warmth_c"] = round(GREENHOUSE_POLAR_WARMTH_C * float(
+                np.clip(0.5 + 0.5 * margin, 0.5, 1.0)), 3)
+            return epoch
+        # The strongest trigger leads: its pole's summers set the orbital
+        # phase, and its threshold how deep the era is in the ice age.
+        lead = max(triggers, key=lambda name: poles[name]["threshold_ppm"])
+        margin = math.log2(float(poles[lead]["threshold_ppm"])
+                           / max(co2_effective_ppm, 1e-6))
+        # Half the ice at the line, all of it a factor 1.4 below; and an
+        # interglacial holds half a glacial maximum's (Earth's ice today is
+        # about 65 m of sea level, at the last maximum about 190).
+        phase = self._orbital_glacial_phase(orbit, lead)
+        severity = float(np.clip(0.5 + margin, 0.5, 1.0) * (0.5 + 0.5 * phase))
+        places = []
+        for name in triggers:
+            geography = poles[name]["geography"]
+            places.append(f"the lands round the {name} polar sea"
+                          if geography == "polar sea ringed by land"
+                          else f"the {name} polar continent")
+        summary = "An ice age: ice sheets on " + " and ".join(places)
+        if phase >= 0.6:
+            summary += ", at a glacial maximum"
+        elif phase <= 0.4:
+            summary += ", in an interglacial"
+        epoch.update({
+            "orbital_glacial_phase": round(phase, 4),
+            "severity": round(severity, 4),
+            "ice_sheet_hold_c": round(ICEHOUSE_HOLD_C * severity, 3),
+            "summary": summary + ".",
+        })
+        return epoch
+
     # -- snapshots and metrics ---------------------------------------
 
     def _metrics(self, state: GeologicState) -> Dict[str, object]:
         g = self.grid
         continental = state.crust_kind == CONTINENTAL
-        land = state.relative_elevation_m > 0.0
+        land = _land_mask(state)
         continental_area = float(g.cell_area_km2[continental].sum())
         # Raster crumbs remain in the numerical state but are not promoted to
         # named continents in timeline metrics.
@@ -2548,6 +2812,9 @@ class GeologicCycle:
             if (ice > 0).any() else 0.0,
             "shelf_exposed_fraction": float(
                 g.cell_area_km2[shelf].sum() / g.total_area_km2),
+            # The assembled start has not stepped yet, so it has no epoch.
+            **({"glacial_epoch": dict(self._last_glacial_epoch)}
+               if self._last_glacial_epoch else {}),
         }
 
     def _snapshot(self, events: Optional[Dict[str, int]] = None) -> GeologicSnapshot:
@@ -3098,8 +3365,9 @@ def save_foundation(snapshot: GeologicSnapshot, config: CycleConfig,
         crust_thickness_km=state.crust_thickness_km,
         rift_progress=state.rift_progress,
         # A lowered ice-age sea level is baked into the era's datum so the
-        # exposed shelf coastline is what the world pipeline inherits.
-        elevation_m=state.relative_elevation_m,
+        # exposed shelf coastline is what the world pipeline inherits; the
+        # ice's own weight is not (``_unloaded_elevation``).
+        elevation_m=_unloaded_elevation(state),
         **extra_arrays,
         temperature_c=state.temperature_c,
         precipitation_mm=state.precipitation_mm,
@@ -3298,6 +3566,13 @@ def select_saved_foundation(history_dir: str,
             if key not in data.files:
                 raise ValueError(f"saved geological era is missing {name}")
             arrays[name] = np.asarray(data[key]).copy()
+        # The datum ``save_foundation`` writes: the era's own sea, no ice
+        # weighing on the ground. The history keeps the loaded ground.
+        key = f"{prefix}_isostatic_depression_m"
+        depression = np.asarray(data[key]) if key in data.files else 0.0
+    sea_level = float((row.get("metrics") or {}).get("sea_level_m") or 0.0)
+    arrays["elevation_m"] = (arrays["elevation_m"] - np.float32(sea_level)
+                             + depression).astype(np.float32)
 
     foundation_path = os.path.join(history_dir, "selected_foundation.npz")
     atomic_savez_compressed(foundation_path, **arrays)

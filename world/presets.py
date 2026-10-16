@@ -531,6 +531,46 @@ def get_preset_config(preset_key: str = "balanced", base_cfg: PlanetConfig = Non
     return replace(base_cfg, **preset["config"])
 
 
+#: The Ice age planet's climate, without its geography or its tilt: what a
+#: Deep Time era kept in an ice age carries into the world built from it, in
+#: proportion to how deep in the ice age the era stood (``glacial_climate``;
+#: docs/scientific-evidence/synced-ice-ages-2026-10-15). The lowstand and the
+#: sheet hold alone left those worlds' ice where an ordinary world's is.
+ICE_AGE_CLIMATE_FIELDS = (
+    "glacial_sea_level_drop_m", "ice_sheet_hold_c", "equator_sst_c",
+    "polar_sst_c", "temp_profile_exponent", "global_mean_precip_mm",
+    "ice_albedo_cooling_c", "forest_cover",
+)
+
+
+def glacial_climate(cfg: PlanetConfig, severity: float, keep=()) -> dict:
+    """The settings that move ``cfg`` ``severity`` of the way to an ice age.
+
+    Each field moves by that share of the distance from the default planet
+    to the Ice age planet, never past the Ice age's own value and never back
+    from a planet already beyond it, so an Ice age planet stays as it is.
+    Fields named in ``keep`` (the author's own) are left alone.
+    """
+    severity = min(max(float(severity), 0.0), 1.0)
+    if severity <= 0.0:
+        return {}
+    ice_age, default = PRESETS["ice_age"]["config"], PlanetConfig()
+    changes = {}
+    for name in ICE_AGE_CLIMATE_FIELDS:
+        if name in keep:
+            continue
+        current, target = float(getattr(cfg, name)), float(ice_age[name])
+        step = severity * (target - float(getattr(default, name)))
+        value = current + step
+        if step < 0.0:
+            value = max(value, min(current, target))
+        elif step > 0.0:
+            value = min(value, max(current, target))
+        if value != current:
+            changes[name] = round(value, 4)
+    return changes
+
+
 def list_presets():
     """Return a list of preset descriptors for UI display.
 
