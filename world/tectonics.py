@@ -363,6 +363,12 @@ class Tectonics:
         for basin in getattr(self, "interior_basins", []):
             basin["lon"] = float(
                 (basin["lon"] + delta_deg + 180.0) % 360.0 - 180.0)
+        # The province's raster moves with the seam; its published place
+        # has to move with it.
+        for province in getattr(self, "igneous_provinces", []):
+            province["xyz"] = rotate(province["xyz"])
+            province["lon"] = float(
+                (province["lon"] + delta_deg + 180.0) % 360.0 - 180.0)
 
     # -- 1. plates --------------------------------------------------------
 

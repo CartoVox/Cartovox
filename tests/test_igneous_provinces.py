@@ -83,6 +83,24 @@ class PlacementTests(unittest.TestCase):
     def test_the_count_is_bounded(self):
         self.assertEqual(LIMITS["n_igneous_provinces"], (0, 12))
 
+    def test_a_seam_shift_moves_the_recorded_province_with_its_basalt(self):
+        # The world is recentred on a seam after tectonics; the province's
+        # published place used to stay behind while its raster moved.
+        from world.sphere import recenter_fields
+        _cfg, grid, tectonics, _elev = build()
+        shift = grid.w // 5
+        recenter_fields(tectonics, shift, grid.h, grid.w)
+        intensity = tectonics.igneous_province_intensity
+        for province in tectonics.igneous_provinces:
+            row = int((90.0 - province["lat"]) / 180.0 * grid.h)
+            col = int((province["lon"] + 180.0) / 360.0 * grid.w) % grid.w
+            self.assertGreater(float(intensity[min(row, grid.h - 1), col]), 0.2)
+            lat = np.degrees(np.arcsin(province["xyz"][2]))
+            lon = np.degrees(np.arctan2(province["xyz"][1], province["xyz"][0]))
+            self.assertAlmostEqual(lat, province["lat"], places=6)
+            self.assertAlmostEqual((lon - province["lon"] + 180.0) % 360.0 - 180.0,
+                                   0.0, places=6)
+
 
 class BedrockTests(unittest.TestCase):
     """A trap buries what it lands on, and weathers to unusual ground."""
