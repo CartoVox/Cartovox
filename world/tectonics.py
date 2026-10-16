@@ -125,13 +125,30 @@ CELLS_PER_LANDFORM = 4.0
 #: is held towards the limit, which is about where Tibet and the Altiplano sit
 #: (4.5-5 km above the sea on a 400 m continental base). Only the belt's mean
 #: is held: the crests of its ranges stand above it at full height.
-#: Scaled by ``relief_scale``. Evidence: hypsometry-earth-checks-2026-10-15.
+#: Scaled by ``relief_scale``. Evidence: hypsometry-earth-checks-2026-10-15;
+#: the limit rose from 4,000 m when the dissection pass stopped adding a net
+#: few hundred metres on top of it (upland-band-2026-10-15).
 OROGEN_MEAN_KNEE_M = 2000.0
-OROGEN_MEAN_LIMIT_M = 4000.0
+OROGEN_MEAN_LIMIT_M = 4400.0
 #: How far above the belt a range must rise, as a share of the belt's own
 #: height, before its crest keeps the full height the hold took from the
 #: mean. Lower crests keep less of it, by the cube of how close they come.
-SUMMIT_CREST_SHARE = 0.4
+#: 0.4 until the dissection pass stopped lifting every crest a few hundred
+#: metres (upland-band-2026-10-15); 0.25 keeps the summits about as high.
+SUMMIT_CREST_SHARE = 0.25
+
+#: The broad swells a continental interior rides on, lifted by the mantle
+#: beneath rather than by any boundary: how high a swell's crest stands
+#: (× ``relief_scale``), the noise frequency that spaces them (a wavelength
+#: near ``2R/f``, about five thousand kilometres on Earth), the band of that
+#: noise over which ground goes from unlifted to fully lifted (a fifth to a
+#: third of the land 500 km from any coast stands 300 m or more up on one),
+#: and how far inland of the coast, km, a swell climbs to full height.
+#: Evidence: upland-band-2026-10-15.
+CONTINENTAL_SWELL_M = 1200.0
+CONTINENTAL_SWELL_FREQUENCY = 2.6
+CONTINENTAL_SWELL_BAND = (0.0, 0.35)
+CONTINENTAL_SWELL_INLAND_KM = (60.0, 520.0)
 
 #: Points tried for each interior basin before it is left out: enough that a
 #: deep interior covering a thousandth of the planet still finds one 98 times
@@ -2020,7 +2037,13 @@ class Tectonics:
         comb = self._range_comb(COLLIDE, d_col, cfg.range_spacing_km,
                                 227.0, share)
         belt = np.exp(-((d_col / (cfg.collision_reach_km * 0.42)) ** 1.7))
-        plateau = 0.42 * np.exp(-((d_col / cfg.collision_reach_km) ** 2))
+        # The plateau behind the front is a broad hinterland rather than a
+        # second belt: Iran, Anatolia and Mongolia stand at 1-2 km for a
+        # thousand kilometres and more beyond the ranges, and the hold below
+        # already keeps a Tibet at Tibet's height. Lower and wider than it
+        # was (0.42 at one reach), so a collision builds upland, not more
+        # ground above 2 km.
+        plateau = 0.32 * np.exp(-((d_col / (cfg.collision_reach_km * 1.3)) ** 2))
         # Kept apart as the belt's mean (`col_mean`) and its ranges about that
         # mean (`col_ranges`), because only the first is held below.
         on_crust = (signed > -220) * cfg.max_orogeny_m * cfg.relief_scale * col_int
@@ -2183,7 +2206,7 @@ class Tectonics:
         orogen = orogen + fold_belt
         # Interior sedimentary basins: the broad, diffuse background sag.
         basin = smoothstep(0.30, 0.85, -n.fbm(g.xyz, 3, 2.2, 2.0, 0.5, offset=201.5))
-        elev -= interior * basin * 620.0
+        sag = interior * basin * 620.0
 
         # And a handful of discrete ones, deep enough that some of them drown.
         #
@@ -2193,7 +2216,33 @@ class Tectonics:
         # in a *particular* place -- Hudson Bay, the Baltic. Depth is drawn from
         # a long tail, so most read as lowland, a few flood into gulfs, and
         # rarely one is deep and broad enough to become an inland sea.
-        elev -= self._interior_basins(interior)
+        sag = sag + self._interior_basins(interior)
+        elev -= sag
+
+        # --- broad uplands: the swells a continent rides on ------------------
+        #
+        # Nearly a third of Earth's land stands above a kilometre, and much
+        # of what lies between one and two is not mountain at all: the
+        # plateaus of southern and eastern Africa, the Brazilian and Deccan
+        # uplands, the Colorado Plateau, held up by the mantle flowing
+        # beneath them rather than by any plate boundary. Nothing here made
+        # that ground. Every cell above 1 km was an orogen's flank, and a
+        # continent went from coastal plain to mountain belt with almost
+        # nothing between.
+        #
+        # So a slow field lifts part of each interior by up to a kilometre,
+        # at the thousands-of-kilometres wavelength of dynamic topography.
+        # It fades where an orogen already stands: a belt's height is the
+        # crust's, held above, and a swell under it would only lift Tibet.
+        # It stays off the sags too: an interior basin is where the mantle
+        # draws the crust down, the opposite of a swell. Only how high it
+        # may stand is decided here; `raise_swells` lifts the land once the
+        # sea has found its level.
+        lift = smoothstep(*CONTINENTAL_SWELL_BAND, n.fbm(
+            g.xyz, 3, CONTINENTAL_SWELL_FREQUENCY, 2.0, 0.5, offset=1777.3))
+        self.swell_m = (CONTINENTAL_SWELL_M * cfg.relief_scale * lift
+                        * (1.0 - smoothstep(400.0, 1800.0, orogen))
+                        * (1.0 - smoothstep(0.0, 400.0, sag)))
 
         # --- fractal detail, scaled by crust type ---------------------------
         detail = n.fbm(g.xyz, cfg.noise_octaves, cfg.noise_base_frequency,
@@ -2254,6 +2303,12 @@ class Tectonics:
         carve = np.clip((1.0 - grain) * 0.5, 0.0, 1.0)
         carve = carve - float(np.mean(carve))
         carve = np.where(carve > 0.0, carve * 0.45, carve * 1.55)
+        # Weighted, the pass builds more than it cuts, and that surplus was
+        # a net uplift of 200-450 m across every upland above 2 km: rock a
+        # carving pass has no business adding. Centred again after the
+        # weighting, the crests and troughs keep their shapes and an
+        # upland's mean stays where the tectonics put it.
+        carve = carve - float(np.mean(carve))
         elev -= upland * cfg.dissection_m * cfg.relief_scale * carve
 
         # Where an arc trench overlaps a subduction trench the two profiles add
@@ -2715,6 +2770,26 @@ class Tectonics:
                           1.0, cfg.land_break_polar_cap)
         return elev + land * narrow * low * stretch * cfg.land_break_m * detail
 
+    def raise_swells(self, elev, level):
+        """Lift the land onto the swells ``build_relief`` laid out.
+
+        Land only, and only once the sea has found its level, so the swells
+        raise the interiors and leave the coastline, the land's share and the
+        shallow seas exactly where they were. Lifted before the level was
+        known, a swell raised flooded platforms out of the sea, the sea rose
+        to keep the land's share, and a drowned continent lost the shelf
+        seas it is made of. A swell climbs to full height a few hundred
+        kilometres inland, so it ends in an escarpment above a coastal plain.
+        """
+        swell = getattr(self, "swell_m", None)
+        self.swell_m = None
+        land = elev > level
+        if swell is None or not land.any() or land.all():
+            return elev
+        inland_km, _ = jump_flood_distance(self.grid, ~land)
+        return elev + np.where(
+            land, swell * smoothstep(*CONTINENTAL_SWELL_INLAND_KM, inland_km), 0.0)
+
     def run(self, progress=None):
         self._progress = progress
         self._report(0.0)
@@ -2733,6 +2808,7 @@ class Tectonics:
         elev = self.grade_coastal_margins(elev, level)
         self._report(0.95)
         level = self.solve_sea_level(elev)
+        elev = self.raise_swells(elev, level)
         if is_dry_world(self.cfg):
             elev, level = self.drain_to_dry_world(elev)
         elif self.cfg.glacial_sea_level_drop_m:

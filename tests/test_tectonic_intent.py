@@ -199,18 +199,26 @@ class NeutralityTests(unittest.TestCase):
         # nearest-seed distances became exact: 3,974 -> 4,039. And again
         # (epoch 19) when water the sea cannot reach became land holding a
         # lake (world/sea_basins.py): 4,039 -> 4,053; and (A-29) when an
-        # orogen's mean height was held near Tibet's: 4,053 -> 4,050.
+        # orogen's mean height was held near Tibet's: 4,053 -> 4,050; and
+        # (upland band) when the dissection pass stopped adding net uplift
+        # and collision plateaus became lower, wider hinterlands: 4,050 ->
+        # 4,038 (the interior swells added then lift land only, after the
+        # sea has its level, so they move no shore).
         _grid, tectonics = build(None, seed=60613)
         self.assertAlmostEqual(float(tectonics.land.mean()),
-                               4050 / 16200, delta=2.0 / (180 * 90))
+                               4038 / 16200, delta=2.0 / (180 * 90))
         self.assertIsNone(tectonics.intent)
         self.assertIsNone(tectonics.intent_report)
 
     def test_a_second_unconstrained_seed_also_holds(self):
         _grid, tectonics = build(None, seed=991)
         # Epoch 19: enclosed ponds are land holding lakes (was 0.291358024691).
+        # Upland band (neutral dissection, wider collision plateaus): 4,738
+        # -> 4,766 cells of 16,200. Sea level holds the land *area*; this
+        # counts cells, so land moving poleward moves it (was
+        # 0.292469135802).
         self.assertAlmostEqual(float(tectonics.land.mean()),
-                               0.292469135802, places=11)
+                               0.294197530864, places=11)
 
     def test_an_empty_intent_file_is_treated_as_no_intent_at_all(self):
         _grid, plain = build(None, seed=60613)
