@@ -1910,7 +1910,12 @@ class Hydrology:
 
     # ------------------------------------------------------------------
 
-    def run(self, erosion_passes=None):
+    def run(self, erosion_passes=None, *, water=True):
+        """Erode, then settle water and trace rivers on the final terrain.
+
+        ``water=False`` stops after the erosion passes; ``settle_water``
+        does the rest later, for a caller that may not need it.
+        """
         if erosion_passes is None:
             erosion_passes = self.cfg.erosion_passes
         # Erosion reads only actual-ground slope and catchment area; water is
@@ -1918,6 +1923,12 @@ class Hydrology:
         for _ in range(erosion_passes):
             self.flow_directions()
             self.erode()
+        if water:
+            self.settle_water()
+        return self
+
+    def settle_water(self):
+        """Lakes, discharge and rivers on the current terrain."""
         self.fill_depressions()
         self.flow_directions()
         self._prepare_sources()

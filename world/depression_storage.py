@@ -93,11 +93,15 @@ class StorageGeometry:
                                         redirect=redirect, bifurcations=distributaries)
         self.areas = np.array(grid.cell_area_km2, dtype=float, copy=True).ravel()*1e6
         self.adjacent = neighbours(grid)
-        self.terminal = np.arange(self.elevation.size)
+        # Each cell's native sink, by pointer jumping: every pass doubles how
+        # far down the forest each cell's pointer reaches.
         receiver = self.flow.receiver.ravel()
-        for cell in reversed(self.flow.order):
-            if receiver[cell] >= 0:
-                self.terminal[cell] = self.terminal[receiver[cell]]
+        self.terminal = np.where(receiver >= 0, receiver, np.arange(self.elevation.size))
+        while True:
+            jumped = self.terminal[self.terminal]
+            if np.array_equal(jumped, self.terminal):
+                break
+            self.terminal = jumped
         for cell in np.flatnonzero(self.land.ravel() & (receiver < 0)):
             node_id = int(self.hierarchy.owner.ravel()[cell])
             if not node_id or self.hierarchy.nodes[node_id - 1].children:

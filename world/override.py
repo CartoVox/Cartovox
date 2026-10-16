@@ -1212,7 +1212,12 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         configure_hydrology_feature_removals(grid, water, feature_removals)
         return water
 
-    hyd = make_hydrology(elev, clim).run()
+    # The eroded terrain's own water is needed only where the drainage repair
+    # below leaves that terrain as it is (its rivers then find the delta
+    # mouths) or no later routing replaces it; otherwise the water is settled
+    # on the repaired terrain instead, so it is not settled here first.
+    hyd = make_hydrology(elev, clim).run(water=False)
+    eroded = hyd.elev
     erosion_flow_model_version = getattr(hyd, 'erosion_flow_model_version', None)
     repair_before = np.asarray(hyd.elev, dtype=np.float32).copy()
     from .drainage_terrain import repair as repair_drainage_terrain, MODEL_VERSION as DRAINAGE_REPAIR_VERSION
@@ -1226,6 +1231,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         repair_protected |= np.asarray(terrain_import.authored_land, dtype=bool)
     elev, repair_delta, terrain_repair = repair_drainage_terrain(
         grid, cfg, hyd.elev, land, protected=repair_protected)
+    if not np.any(repair_delta):
+        hyd.settle_water()
     hyd.elev = elev
     # Big rivers build their deltas out into the sea: new low ground at the
     # mouths the hydrology finds, sized by each river's load and its shelf
@@ -1280,6 +1287,13 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         hyd = make_hydrology(elev, clim).run(erosion_passes=0)
         if not np.array_equal(elev, hyd.elev):
             raise ValueError("Final hydrology changed the terrain used by climate")
+    elif np.any(repair_delta):
+        # The repair changed the ground but the climate stands: the eroded
+        # terrain's water is the world's, as it always was.
+        final = hyd.elev
+        hyd.elev = eroded
+        hyd.settle_water()
+        hyd.elev = final
     climate_coupling = coupling_report(
         grid, coupling_change, elev, land, clim, recomputed=recalculate_climate)
     if erosion_flow_model_version is not None:
