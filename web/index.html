@@ -252,6 +252,7 @@
   <link rel="stylesheet" href="/nations.css">
   <link rel="stylesheet" href="/world-facts.css">
   <link rel="stylesheet" href="/sculpt-workspace.css">
+  <link rel="stylesheet" href="/object-panel.css">
   <link rel="stylesheet" href="/map-discovery.css">
   <link rel="stylesheet" href="/map-saved-views.css">
   <link rel="stylesheet" href="/place-finder.css">
@@ -2587,25 +2588,26 @@
                         <div id="sculpt-landmark-categories" class="sculpt-landmark-categories"></div>
                       </details>
                     </div>
-                    <section id="feature-selection-panel" class="feature-selection-panel" hidden
+                    <!-- The selected feature is an object panel
+                         (object-panel.js): head, groups, action row; the
+                         scene inspector shares its shape and keys. -->
+                    <section id="feature-selection-panel" class="feature-selection-panel object-panel" hidden
                              aria-live="polite" aria-labelledby="feature-selection-name">
-                      <div class="feature-selection-head">
-                        <span class="eyebrow">Selected feature</span>
+                      <header class="object-panel-head feature-selection-head">
+                        <div class="object-panel-heading">
+                          <span class="eyebrow object-panel-type" data-i18n="Selected feature">Selected feature</span>
+                          <strong id="feature-selection-name" class="object-panel-name" tabindex="-1">Choose a feature</strong>
+                          <small id="feature-selection-detail" class="object-panel-detail"></small>
+                        </div>
                         <button type="button" id="feature-selection-clear"
-                                class="icon-btn" aria-label="Clear selected feature">×</button>
-                      </div>
-                      <strong id="feature-selection-name">Choose a feature</strong>
-                      <small id="feature-selection-detail"></small>
+                                class="icon-btn object-panel-close" data-panel-close
+                                aria-label="Close selected feature" data-i18n-attrs="aria-label">×</button>
+                      </header>
                       <div id="feature-selection-choices" class="feature-selection-choices"
                            role="group" aria-label="Features at the selected location"></div>
-                      <button type="button" id="feature-selection-remove"
-                              class="btn btn-danger btn-sm" hidden>Remove feature</button>
-                      <button type="button" id="feature-selection-clear-realms"
-                              class="btn btn-ghost btn-sm" hidden
-                              title="Every generated realm goes; the towns, roads and ports stay, and only the realms you draw are founded. The terrain stays as it is.">Remove all generated realms</button>
-                      <div id="feature-selection-reshape-actions"
-                           class="feature-selection-reshape-actions" hidden>
-                        <span>Reshape exact footprint</span>
+                      <section id="feature-selection-reshape-actions"
+                           class="object-panel-group feature-selection-reshape-actions" hidden>
+                        <span class="object-panel-group-title">Reshape exact footprint</span>
                         <div role="group" aria-label="Reshape selected feature">
                           <button type="button" id="feature-selection-raise"
                                   class="btn btn-secondary btn-sm">Raise</button>
@@ -2614,56 +2616,63 @@
                           <button type="button" id="feature-selection-smooth"
                                   class="btn btn-secondary btn-sm">Smooth</button>
                         </div>
-                      </div>
-                      <div id="feature-selection-biome-actions"
-                           class="feature-selection-reshape-actions" hidden>
-                        <span id="feature-selection-boundary-label">Reshape classification boundary</span>
+                      </section>
+                      <section id="feature-selection-biome-actions"
+                           class="object-panel-group feature-selection-reshape-actions" hidden>
+                        <span id="feature-selection-boundary-label" class="object-panel-group-title">Reshape classification boundary</span>
                         <div role="group" aria-label="Reshape selected boundary">
                           <button type="button" id="feature-selection-expand"
                                   class="btn btn-secondary btn-sm">Expand one band</button>
                           <button type="button" id="feature-selection-shrink"
                                   class="btn btn-secondary btn-sm">Shrink one band</button>
                         </div>
-                      </div>
-                      <div id="feature-selection-route-actions"
-                           class="feature-selection-reshape-actions" hidden>
-                        <span>Re-solve generated route</span>
+                      </section>
+                      <section id="feature-selection-route-actions"
+                           class="object-panel-group feature-selection-reshape-actions" hidden>
+                        <span class="object-panel-group-title">Re-solve generated route</span>
                         <div role="group" aria-label="Reroute selected route">
                           <button type="button" id="feature-selection-reroute"
                                   class="btn btn-secondary btn-sm">Reroute around here</button>
                         </div>
-                      </div>
-                      <div id="feature-selection-civilization-actions"
-                           class="feature-selection-reshape-actions" hidden>
-                        <span>Relocate generated settlement</span>
+                      </section>
+                      <section id="feature-selection-civilization-actions"
+                           class="object-panel-group feature-selection-reshape-actions" hidden>
+                        <span class="object-panel-group-title">Relocate generated settlement</span>
                         <div role="group" aria-label="Move selected settlement">
                           <button type="button" id="feature-selection-move"
                                   class="btn btn-secondary btn-sm">Choose new location</button>
                         </div>
-                      </div>
-                      <div id="feature-selection-keep-actions"
-                           class="feature-selection-reshape-actions" hidden>
-                        <span>Through every rebuild</span>
+                      </section>
+                      <section id="feature-selection-keep-actions"
+                           class="object-panel-group feature-selection-reshape-actions" hidden>
+                        <span class="object-panel-group-title">Through every rebuild</span>
                         <div role="group" aria-label="Keep selected feature">
                           <button type="button" id="feature-selection-keep"
                                   class="btn btn-secondary btn-sm"
                                   title="Every rebuild keeps it: a settlement on its cell, a road on its line unless the sea takes it, a river's valley or lake's basin at its saved heights; water supply still rebuilds">Keep in place</button>
                         </div>
-                      </div>
-                      <div id="feature-selection-players-actions"
-                           class="feature-selection-reshape-actions" hidden>
-                        <span>Players' copies</span>
+                      </section>
+                      <section id="feature-selection-players-actions"
+                           class="object-panel-group feature-selection-reshape-actions" hidden>
+                        <span class="object-panel-group-title">Players' copies</span>
                         <label data-tip="Ticked, players' copies of the hex map and player mode show this story pin before your campaign reveals it. Unticked, your campaign's reveals decide."><input type="checkbox" id="feature-selection-players"> Players</label>
-                      </div>
-                      <div id="feature-selection-naming-actions"
-                           class="feature-selection-reshape-actions" hidden>
-                        <span>Canonical name</span>
+                      </section>
+                      <section id="feature-selection-naming-actions"
+                           class="object-panel-group feature-selection-reshape-actions" hidden>
+                        <span class="object-panel-group-title">Canonical name</span>
                         <div role="group" aria-label="Rename selected feature">
                           <button type="button" id="feature-selection-rename"
                                   class="btn btn-secondary btn-sm">Rename everywhere</button>
                         </div>
+                      </section>
+                      <div class="object-panel-actions" role="group" aria-label="Selected feature actions" data-i18n-attrs="aria-label">
+                        <button type="button" id="feature-selection-clear-realms"
+                                class="btn btn-ghost btn-sm" hidden
+                                title="Every generated realm goes; the towns, roads and ports stay, and only the realms you draw are founded. The terrain stays as it is.">Remove all generated realms</button>
+                        <button type="button" id="feature-selection-remove" data-object-action="delete"
+                                class="btn btn-danger btn-sm" hidden>Remove feature</button>
                       </div>
-                      <p id="feature-selection-next"></p>
+                      <p id="feature-selection-next" class="object-panel-note"></p>
                     </section>
                   </section>
                 </div>
@@ -8309,6 +8318,7 @@
   <script src="sculpt-landmarks.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="sculpt-river-lines.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="sculpt-workspace.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="object-panel.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="nations.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="rebuild-location-maps.js" defer></script>

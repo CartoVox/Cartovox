@@ -129,10 +129,7 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
 }
 .scene-desk-open .scene-inspector-panel { overflow: visible; max-height: none; scrollbar-gutter: auto; }
 .scene-desk-open .scene-inspector-head { padding: var(--space-2); }
-.scene-desk-open .scene-inspector-head strong { font-size: var(--text-lg); }
-.scene-desk-open .scene-inspector-head span { display: none; }
-.scene-desk-open .scene-inspector-summary { padding: 0 var(--space-2) var(--space-2); font-size: var(--text-sm); }
-.scene-desk-open .scene-inspector-tabs { margin-top: var(--space-1); }
+.scene-desk-open .scene-inspector-tabs { padding: 0 var(--space-2) var(--space-2); }
 .scene-desk-open #render-composition-controls { padding: 0 var(--space-2) var(--space-3); }
 .scene-desk-open #scene-canvas-settings > .render-row,
 .scene-desk-open .map-document-controls { grid-template-columns: minmax(0, 1fr); }

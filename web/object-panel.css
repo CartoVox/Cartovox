@@ -1,0 +1,66 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+/* One panel for a selected object (object-panel.js): the Sculptor's selected
+   feature and Scene Studio's inspector share this head, these groups, this
+   field grid and this action row. */
+@layer components {
+  .object-panel { display: grid; gap: var(--space-2); min-width: 0; }
+  .object-panel-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: var(--space-2); min-width: 0;
+  }
+  .object-panel-heading { display: grid; gap: 2px; min-width: 0; }
+  .object-panel-name {
+    color: var(--ink); font-size: var(--text-md); font-weight: 650;
+    line-height: 1.3; overflow-wrap: anywhere;
+  }
+  .object-panel-name:focus { outline: none; }
+  .object-panel-name:focus-visible {
+    outline: var(--focus-width) solid var(--focus-ring); outline-offset: var(--focus-offset);
+  }
+  .object-panel-detail {
+    color: var(--ink-3); font-size: var(--text-xs); line-height: 1.4; overflow-wrap: anywhere;
+  }
+  .object-panel-detail:empty { display: none; }
+  .object-panel-close { flex: none; font-size: var(--text-lg); }
+
+  .object-panel-group {
+    display: grid; gap: var(--space-1); min-width: 0;
+    padding-top: var(--space-1); border-top: 1px solid var(--line);
+  }
+  .object-panel-group-title {
+    color: var(--ink-3); font: 700 var(--text-2xs)/1.2 var(--sans);
+    letter-spacing: .06em; text-transform: uppercase;
+  }
+  /* A folding group's title is a control, so it reads as one. */
+  summary.object-panel-group-title {
+    padding-block: var(--space-1); color: var(--ink-2); font: 600 var(--text-sm)/1.3 var(--sans);
+    letter-spacing: normal; text-transform: none; cursor: pointer;
+  }
+  .object-panel-group > [role="group"] { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+
+  /* Numbers and colours on one grid: two to a row, the label above its
+     control, figures in even columns so a changing value does not jump. */
+  .object-panel-fields {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2);
+  }
+  .object-panel-fields > label { display: grid; gap: 2px; min-width: 0; align-content: start; }
+  .object-panel input[type="number"] { font-variant-numeric: tabular-nums; }
+  .object-panel input[type="color"] {
+    width: 100%; min-width: 0; height: var(--control-h-sm); padding: 2px;
+    border: 1px solid var(--line); border-radius: var(--r-sm);
+    background: var(--bg-sunken); cursor: pointer;
+  }
+  .object-panel input[type="color"]:disabled { cursor: default; }
+
+  /* Duplicate first, Delete last and apart, so a hurried click on the
+     first button of the row is never the one that removes. */
+  .object-panel-actions {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1);
+    padding-top: var(--space-2); border-top: 1px solid var(--line);
+  }
+  .object-panel-actions:not(:has(> :not([hidden]))) { display: none; }
+  .object-panel-actions > [data-object-action="delete"] { margin-inline-start: auto; }
+  .object-panel-note { margin: 0; color: var(--ink-3); font-size: var(--text-2xs); line-height: 1.4; }
+  .object-panel-note:empty { display: none; }
+}

@@ -792,8 +792,19 @@ class MapEditor {
       this.hoverOperationIndex = null;
       this.refreshImmediatePreview();
     });
-    this.listen(document.getElementById('feature-selection-clear'),
-      'click', () => this.clearFeatureSelection());
+    /* The selected feature is a shared object panel (object-panel.js):
+       its close, or Escape inside it, lets go of the feature, and focus
+       goes back to where it came from, else to the Select tool. */
+    const featurePanel = document.getElementById('feature-selection-panel');
+    if (featurePanel && window.AtlasObjectPanel) {
+      this.featurePanel = window.AtlasObjectPanel.bind(featurePanel, {
+        close: document.getElementById('feature-selection-clear'),
+        name: document.getElementById('feature-selection-name'),
+        onClose: () => this.clearFeatureSelection(),
+        returnFocus: () => document.querySelector('#editor-toolbar [data-tool="select"]'),
+      });
+      this._listeners.push(() => this.featurePanel?.dispose());
+    }
     this.listen(document.getElementById('feature-selection-choices'),
       'click', event => {
         const button = event.target.closest('[data-feature-target]');
@@ -3425,7 +3436,14 @@ class MapEditor {
     this.refreshImmediatePreview();
   }
 
+  /* A redraw keeps the author's place in the panel: picking among the
+     features at a spot by keyboard redraws the choices under the key. */
   renderFeatureSelection() {
+    if (this.featurePanel) this.featurePanel.keepFocus(() => this.drawFeatureSelection());
+    else this.drawFeatureSelection();
+  }
+
+  drawFeatureSelection() {
     const panel = document.getElementById('feature-selection-panel');
     const name = document.getElementById('feature-selection-name');
     const detail = document.getElementById('feature-selection-detail');
@@ -3496,6 +3514,7 @@ class MapEditor {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.featureTarget = String(feature.id || '');
+      button.dataset.focusKey = `feature:${feature.id || ''}`;
       button.className = 'feature-selection-choice';
       button.classList.toggle(
         'is-selected', feature.id === this.selectedFeature.id);

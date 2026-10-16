@@ -36,7 +36,27 @@ window.AtlasSceneWorkspace = {init() {
   wrap('scene-brush-settings', 'Brush color and softness', [node('render-brush-color').closest('.render-row')]);
   wrap('scene-object-effects', 'Texture, blending and shadows', [node('render-object-dash').closest('.render-row'),
     node('render-object-dash').closest('.render-row').nextElementSibling]);
-  wrap('scene-object-properties', 'Selected object properties', [node('render-object-fields')]);
+  // The selected object's fields are the shared object panel's groups
+  // (object-panel.js), as the Sculptor's selected feature is.
+  const objectPanel = window.AtlasObjectPanel;
+  const fields = node('render-object-fields');
+  const fieldRow = fields.querySelector(':scope > .render-row');
+  const fieldGroup = (title, ids) => {
+    const row = document.createElement('div'); row.className = 'render-row object-panel-fields';
+    for (const id of ids) row.append(node(id).closest('label'));
+    return objectPanel.group(document, {title, items: [row]});
+  };
+  const inkGroup = fieldGroup('Ink and fill', ['render-object-opacity', 'render-object-width', 'render-object-stroke', 'render-object-fill']);
+  fieldRow.replaceWith(fieldGroup('Name and placement', ['render-object-name', 'render-object-x', 'render-object-y',
+    'render-object-size', 'render-object-aspect', 'render-object-angle', 'render-object-shear_x', 'render-object-shear_y']), inkGroup);
+  // A field added later without a group still shows, after the groups.
+  if (fieldRow.children.length) inkGroup.after(fieldRow);
+  for (const row of fields.querySelectorAll('.render-row')) row.classList.add('object-panel-fields');
+  const propertyGroup = objectPanel.group(document, {id: 'scene-object-properties', title: 'Selected object properties',
+    folding: true, className: 'scene-task'});
+  fields.before(propertyGroup); propertyGroup.append(fields);
+  node('scene-object-effects').classList.add('object-panel-group');
+  node('scene-object-effects').querySelector(':scope > summary').classList.add('object-panel-group-title');
   wrap('scene-transform-guide', 'How to move, resize and rotate', [node('render-transform-help')]);
   const selection = node('render-selection-scale').closest('.render-row');
   wrap('scene-selection-transform', 'Exact selection scale and rotation', [selection]);
@@ -174,13 +194,13 @@ window.AtlasSceneWorkspace = {init() {
 
   const inspector = document.createElement('aside'); inspector.id = 'scene-contextual-inspector';
   inspector.className = 'scene-contextual-inspector'; inspector.setAttribute('aria-label', 'Contextual inspector');
-  const inspectorHead = document.createElement('header'); inspectorHead.className = 'scene-inspector-head';
-  const inspectorHeading = document.createElement('div');
-  const inspectorEyebrow = document.createElement('span'); inspectorEyebrow.textContent = 'Contextual inspector';
+  // The shared object panel's head: kind, name (here the open tab), one line
+  // of detail (what is selected), and the close last.
   const inspectorTitle = document.createElement('strong'); inspectorTitle.id = 'scene-inspector-title'; inspectorTitle.textContent = 'Selection';
-  inspectorHeading.append(inspectorEyebrow, inspectorTitle); inspectorHead.append(inspectorHeading);
-  const inspectorSummary = document.createElement('p'); inspectorSummary.id = 'scene-inspector-summary';
+  const inspectorSummary = document.createElement('small'); inspectorSummary.id = 'scene-inspector-summary';
   inspectorSummary.className = 'scene-inspector-summary'; inspectorSummary.setAttribute('role', 'status');
+  const inspectorHead = objectPanel.head(document, {panelName: 'Inspector', name: inspectorTitle,
+    detail: inspectorSummary, className: 'scene-inspector-head'});
   const tabs = document.createElement('div'); tabs.className = 'scene-inspector-tabs'; tabs.setAttribute('role', 'tablist');
   tabs.setAttribute('aria-label', 'Inspector context');
   const panelSpecs = [
@@ -201,7 +221,7 @@ window.AtlasSceneWorkspace = {init() {
     tabs.append(button); inspector.append(panel);
     inspectorTabs.set(key, button); inspectorPanels.set(key, panel);
   }
-  inspectorHead.append(tabs); inspector.prepend(inspectorHead, inspectorSummary);
+  inspector.prepend(inspectorHead.element, tabs);
   let activeInspector = 'selection';
   function activateInspector(key, {focus = false} = {}) {
     if (!inspectorPanels.has(key)) return;
@@ -240,10 +260,18 @@ window.AtlasSceneWorkspace = {init() {
   const selectionNote = lockLabel.nextElementSibling;
   const propertyPanel = node('scene-object-properties');
   const objectActionRow = node('btn-object-copy').parentElement;
+  node('btn-object-delete').className = 'btn btn-danger btn-sm';
+  objectPanel.actions(objectActionRow, {label: 'Selected object actions',
+    marks: {duplicate: node('btn-object-copy'), delete: node('btn-object-delete')}});
   moveTo('look', [node('render-object-style-controls'), node('render-style-preview-controls'), node('render-side-handle-help'),
     node('scene-transform-guide'), lockLabel, selectionNote, propertyPanel, objectActionRow, objectActionRow.nextElementSibling]);
   moveTo('layers', [objects.querySelector('.render-drawing-layers'), node('render-lighting-controls'), node('render-reference-controls'), node('render-reference-alignment')]);
   authoring.append(canvasColumn, inspector); authoringMarker.replaceWith(authoring);
+  // Its close, or Escape inside it, puts the inspector away as the Inspector
+  // button does; focus goes back to where it came from, else to that button.
+  objectPanel.bind(inspector, {close: inspectorHead.close, name: inspectorTitle,
+    onClose: () => { const toggle = node('scene-inspector-toggle'); if (toggle?.getAttribute('aria-expanded') === 'true') toggle.click(); },
+    returnFocus: () => node('scene-inspector-toggle')});
 
   function syncAuthoringContext({switchPanel = false} = {}) {
     const currentMode = node('render-object-mode').value;

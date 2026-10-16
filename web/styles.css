@@ -3007,21 +3007,14 @@ a { color: inherit; text-decoration: none; }
 }
 .sculpt-control-grid input[type=range] { width: 100%; }
 .sculpt-control-grid output { min-width: 64px; text-align: right; }
+/* Head, groups and action row are the shared object panel's
+   (object-panel.css); this is the Sculptor's frame around it. */
 .feature-selection-panel {
-  display: grid; gap: 6px;
   padding: var(--space-2);
   border: 1px solid var(--accent-dim);
   border-radius: var(--r-sm);
   background: var(--bg-panel);
 }
-.feature-selection-head {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
-}
-.feature-selection-head .icon-btn { font-size: var(--text-lg); }
-.feature-selection-panel > strong { font-size: var(--text-base); }
-.feature-selection-panel > small,
-.feature-selection-panel > p { color: var(--ink-3); font-size: var(--text-2xs); line-height: 1.4; }
-.feature-selection-panel > p { margin: 2px 0 0; }
 .feature-selection-choices { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .feature-selection-choice {
   padding: var(--space-1) var(--space-2);
@@ -3035,18 +3028,6 @@ a { color: inherit; text-decoration: none; }
 .feature-selection-choice:hover,
 .feature-selection-choice.is-selected {
   border-color: var(--accent-line); color: var(--accent-hi);
-}
-.feature-selection-panel > .btn { justify-self: start; margin-top: 2px; }
-.feature-selection-reshape-actions {
-  display: grid; gap: var(--space-1); padding-top: var(--space-1);
-  border-top: 1px solid var(--line);
-}
-.feature-selection-reshape-actions > span {
-  color: var(--ink-3); font: 700 var(--text-2xs)/1.2 var(--sans);
-  letter-spacing: .06em; text-transform: uppercase;
-}
-.feature-selection-reshape-actions > div {
-  display: flex; flex-wrap: wrap; gap: var(--space-1);
 }
 .feature-removal-pending {
   display: grid; gap: 2px; padding: var(--space-2) var(--space-2);
