@@ -769,10 +769,10 @@ walls.
 - **Atlas plates and styled maps measure distance from the coast about five
   times faster, and exactly:** about a quarter of a minute saved per full
   atlas on a large world. Names stay where they were.
-- **A Full world with every atlas plate needs half the memory:** about 6.8
-  GiB at its peak instead of 14.3 on the reference Mac, with every plate
-  drawn exactly as before. macOS had been keeping memory the atlas had
-  already freed. A full plate set is now comfortable on a 16 GB machine.
+- **A Full world's atlas no longer holds memory it has finished with.**
+  macOS had been keeping memory the plates had already freed, so the same
+  plates now need about half as much, drawn exactly as before; the atlas
+  spends the room on sharper plates (see below).
 - **Atlas plates come out sharper when memory is short.** The atlas had been
   expecting each plate to need about twice the memory it really takes, so it
   gave up fine detail too early: an 8 GB Mac now keeps every plate at full
