@@ -64,3 +64,10 @@ def test_dump_json_writes_what_json_dump_writes(options):
             continue
         dump_json(written, data, **options)
         assert written.getvalue() == expected.getvalue()
+
+
+@pytest.mark.parametrize("compact", [False, True])
+def test_long_lists_of_rows_deep_in_a_document_are_written_alike(compact):
+    rows = [{"id": i, "path": [[i, 0.5], [i + 1, 1.5]], "tags": {"a": [1, 2]}} for i in range(40)]
+    data = {"lore": {"markets": rows, "realms": [{"towns": rows[:33], "n": 1}]}, "x": [rows]}
+    assert _written(data, compact) == _dumped(data, compact)

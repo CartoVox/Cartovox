@@ -186,22 +186,27 @@ def atomic_savez_compressed(path: str, **arrays: Any) -> None:
 
 
 #: Levels of containers :func:`dump_json` lays out itself; everything
-#: deeper is one call of the compiled encoder.
+#: deeper is one call of the compiled encoder, except a list of at least
+#: ``_JSON_PIECE_ITEMS`` dicts, which is laid out at any depth.
 _JSON_PIECE_DEPTH = 2
+_JSON_PIECE_ITEMS = 32
 
 
 def _json_pieces(value: Any, encoder: json.JSONEncoder, indent: Optional[str], level: int, depth: int):
     """The text ``json.dump`` writes for ``value``, a piece at a time.
 
-    The two outer levels of dicts and lists of containers are laid out here,
-    exactly as the encoder lays them out, and what they hold is encoded whole
-    by the compiled encoder. ``json.dump`` itself always takes the pure-Python
+    The two outer levels of dicts and lists of containers, and any long list
+    of dicts (a world's markets, a graph's reaches), are laid out here exactly
+    as the encoder lays them out, and what they hold is encoded whole by the
+    compiled encoder. ``json.dump`` itself always takes the pure-Python
     encoder, a generator step per value, which was most of the cost of writing
     a world summary; one ``dumps`` of the whole document is fast but holds the
-    whole text at once.
+    whole text at once, and so would a piece holding most of it.
     """
-    if depth and value and (type(value) is dict and all(type(key) is str for key in value)
-                            or type(value) in (list, tuple) and type(value[0]) in (dict, list, tuple)):
+    if (type(value) in (dict, list, tuple) and value
+            and (type(value) is dict and depth > 0 and all(type(key) is str for key in value)
+                 or type(value) is not dict and (depth > 0 and type(value[0]) in (dict, list, tuple)
+                                                 or len(value) >= _JSON_PIECE_ITEMS and type(value[0]) is dict))):
         is_dict = type(value) is dict
         inner = "\n" + indent * (level + 1) if indent is not None else ""
         yield "{" if is_dict else "["
