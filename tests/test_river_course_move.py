@@ -113,7 +113,9 @@ def test_replacing_the_old_course_dries_that_stretch_and_nothing_else():
     assert row["replaced"] == {
         "status": "dry", "cells": len(OLD), "dry_cells": len(OLD), "river_cells": 0,
         "fed_by": {"line": 0, "lake": 0, "river": 0}, "side_cells": 1,
-        "dry_discharge_max_m3s": row["replaced"]["dry_discharge_max_m3s"], "lakes": []}
+        "dry_discharge_max_m3s": row["replaced"]["dry_discharge_max_m3s"], "lakes": [],
+        "points": row["replaced"]["points"], "moved_cells": 0}
+    assert course_cells(row["replaced"]["points"], W, H).tolist() == OLD
     # Discharge is counted once: the dry bed keeps only its valley's own
     # water, and replacing changes no water anywhere, only where channels are.
     q = hyd.discharge_mean_m3s.reshape(-1)
@@ -134,8 +136,13 @@ def test_replacing_the_old_course_dries_that_stretch_and_nothing_else():
 
 def test_a_tributary_keeps_the_old_course_below_where_it_joins():
     hyd, (row,) = _run(_terrain(tributary=True), [REPLACING])
-    river = _river(hyd, OLD)
-    joins = OLD.index(9 * W + 15)
+    # The old course runs through the tributary's mouth at (8, 16), as the
+    # tool reads it off this ground, not along the straight row stored.
+    course = [9 * W + column for column in range(24, 16, -1)] + [8 * W + 16] + OLD[OLD.index(9 * W + 15):]
+    assert course_cells(row["replaced"]["points"], W, H).tolist() == course
+    assert row["replaced"]["moved_cells"] == 1
+    river = _river(hyd, course)
+    joins = course.index(8 * W + 16)
     assert not river[:joins].any() and river[joins:].all()
     assert row["replaced"]["status"] == "partial"
     assert row["replaced"]["fed_by"]["river"] >= 1
@@ -150,9 +157,11 @@ def test_where_the_water_cannot_leave_along_the_line_the_old_course_stays():
     # The river runs on by the ground's own route, which leaves the old bed
     # for two cells and comes back: every channel stays as it was.
     np.testing.assert_array_equal(hyd.is_river, moved.is_river)
-    assert row["replaced"]["status"] == "partial" and row["replaced"]["side_cells"] == 0
+    # Read again on this ground, the old course is that route, all river.
+    assert row["replaced"]["moved_cells"] == 2
+    assert row["replaced"]["status"] == "kept" and row["replaced"]["side_cells"] == 0
     assert row["replaced"]["fed_by"]["line"] == 1
-    assert row["replaced"]["dry_cells"] == 2
+    assert row["replaced"]["dry_cells"] == 0
     assert not _dangling(hyd).size
 
 
@@ -215,8 +224,36 @@ def test_a_lake_on_the_old_course_is_reported_and_its_overflow_kept():
     (lake,) = old["lakes"]
     assert (lake["lon"], lake["lat"], lake["overflows"]) == (_lon(16), _lat(9), True)
     assert lake["outflow_m3s"] > 0.
-    assert old["fed_by"]["lake"] == 1 and old["cells"] == len(OLD) - 1
+    # Without the river the lake now lets out along the next row to the sea:
+    # that is the old course on this ground, kept a river by the lake.
+    course = course_cells(old["points"], W, H).tolist()
+    assert course[:9] == OLD[:9] and course[-1] == 8 * W + 1
+    assert old["fed_by"]["lake"] == 1 and old["cells"] == len(course) - 1
+    assert old["dry_cells"] == OLD.index(9 * W + 16)
     assert not _river(hyd, OLD[:OLD.index(9 * W + 16)]).any()
+    assert _river(hyd, course[OLD.index(9 * W + 16) + 1:]).all()
     np.testing.assert_array_equal(hyd.discharge_mean_m3s, moved.discharge_mean_m3s)
+    assert not _dangling(hyd).size
+    assert _audit(hyd).status == "pass"
+
+
+def test_a_course_a_sculpt_moved_is_read_again_not_reused():
+    """The stored course is where the river ran when the line was drawn; a
+    sculpt since that sends the old valley's water another way moves it."""
+    z = _terrain()
+    z[8:10, 17:21] += 150.      # a rise over the old bed: its water goes round
+    hyd, (row,) = _run(z, [REPLACING])
+    old = row["replaced"]
+    course = course_cells(old["points"], W, H)
+    stale = [cell for cell in OLD if cell not in set(course.tolist())]
+    assert old["moved_cells"] > 0 and stale
+    # The stretch the water takes now goes dry. The stored cells it left are
+    # not part of it: at most a channel the valley's own water started
+    # beside the new course is dried with it, so none ends in a dry bed.
+    excluded = np.asarray(getattr(hyd, "channel_exclusion_mask", np.zeros((H, W), bool))).reshape(-1)
+    assert excluded[stale].sum() <= old["side_cells"] < len(stale)
+    moved = [cell for cell in course.tolist() if cell not in set(OLD)]
+    assert moved and not _river(hyd, moved).any()
+    assert old["dry_cells"] >= len(moved)
     assert not _dangling(hyd).size
     assert _audit(hyd).status == "pass"

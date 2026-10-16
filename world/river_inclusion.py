@@ -153,6 +153,9 @@ class LineRouting:
     outlet: np.ndarray
     #: A ``BLOCKED`` code where a line cell cannot pass its water on.
     blocked: np.ndarray
+    #: Each cell's receiver by the ground's own route, before any line
+    #: redirected it: where a line cell's water would go without the line.
+    ground: np.ndarray
 
     @property
     def redirect(self):
@@ -235,10 +238,12 @@ def route_lines(grid, heads, land, native, mask):
     routed = receiver.copy()
     routed[redirected] = target[redirected]
     routed = routed.reshape(np.shape(native.receiver))
-    for array in (toward, target, outlet, blocked, line):
+    ground = receiver.copy()
+    for array in (toward, target, outlet, blocked, line, ground):
         array.setflags(write=False)
     routed.setflags(write=False)
-    return replace(native, receiver=routed), LineRouting(line, toward, target, outlet, blocked)
+    return (replace(native, receiver=routed),
+            LineRouting(line, toward, target, outlet, blocked, ground))
 
 
 #: A held river's valley, cut in every erosion pass (:func:`carve_valleys`).
@@ -461,12 +466,93 @@ def _beside(mask: np.ndarray, width: int, height: int) -> np.ndarray:
     return out.reshape(-1)
 
 
+#: How far along a line, in cells, the place a river leaves it may have moved
+#: since the line was drawn and still be the same departure.
+LEAVE_REACH_CELLS = 3
+
+
+def _cell_at(point: Any, width: int, height: int) -> int | None:
+    """The flat cell under a ``{"lon", "lat"}`` place, or None."""
+    try:
+        lon, lat = float(point["lon"]), float(point["lat"])
+    except (TypeError, ValueError, KeyError):
+        return None
+    if not (math.isfinite(lon) and math.isfinite(lat)):
+        return None
+    row = min(height - 1, max(0, int(math.floor((90. - lat) / 180. * height))))
+    return row * width + int(math.floor((lon + 180.) / 360. * width)) % width
+
+
+def current_course(hydrology, operation: Mapping[str, Any]) -> np.ndarray:
+    """The old course a line replaces, read again on the ground just solved.
+
+    The course stored with the line is where the river ran when the line was
+    drawn. A sculpt since may have moved it: the valley the line takes the
+    river out of now drains another way. So it is read again as the old
+    course was read (world/river_lines.old_course): from the line cell the
+    river leaves by (the stored one, or the nearest within
+    ``LEAVE_REACH_CELLS`` whose water the ground sends off the line), down
+    the ground's own route and on down the channels until it meets the line
+    again, reaches the sea or ends in a hollow. Empty when the ground no
+    longer takes the water off the line there: the line is the river's own
+    course now, and nothing is left to go dry. The stored course is used
+    only when the solve has no line routing to read.
+    """
+    g = hydrology.g
+    routing = getattr(hydrology, "channel_inclusion", None)
+    replaces = operation["replaces"]
+    if routing is None:
+        return course_cells(replaces.get("points"), g.w, g.h)
+    cells = line_cells(operation, g.w, g.h)
+    on_line = np.zeros(g.w * g.h, dtype=bool)
+    on_line[cells] = True
+    ground = np.asarray(routing.ground, dtype=np.int64).ravel()
+    land = np.asarray(getattr(hydrology, "routing_land", hydrology.land), dtype=bool).ravel()
+    down = np.asarray(hydrology.channel_downstream, dtype=np.int64).ravel()
+    stored = _cell_at(replaces.get("leaves"), g.w, g.h)
+    order = [int(cell) for cell in cells]
+    if stored not in order:
+        # No departure stored on the line: the line cell beside the stored
+        # course's first cell.
+        first = course_cells(replaces.get("points"), g.w, g.h)[:1]
+        if not first.size or not order:
+            return np.empty(0, dtype=np.int64)
+        row, column = divmod(int(first[0]), g.w)
+
+        def apart(cell):
+            r, c = divmod(cell, g.w)
+            across = abs(c - column)
+            return max(abs(r - row), min(across, g.w - across))
+        stored = min(order, key=apart)
+        if apart(stored) > LEAVE_REACH_CELLS:
+            return np.empty(0, dtype=np.int64)
+    start = order.index(stored)
+    candidates = sorted(range(max(0, start - LEAVE_REACH_CELLS),
+                              min(len(order), start + LEAVE_REACH_CELLS + 1)),
+                        key=lambda index: (abs(index - start), index))
+    leaves = next((order[index] for index in candidates
+                   if ground[order[index]] >= 0 and not on_line[ground[order[index]]]), None)
+    if leaves is None:
+        return np.empty(0, dtype=np.int64)
+    from .drawn_rivers import MAX_RIVER_POINTS as MAX_POINTS
+    path: List[int] = []
+    cell, seen = int(ground[leaves]), {leaves}
+    while cell >= 0 and land[cell] and not on_line[cell] and cell not in seen:
+        if len(path) >= MAX_POINTS:
+            break
+        seen.add(cell)
+        path.append(cell)
+        cell = int(down[cell])
+    return np.asarray(path, dtype=np.int64)
+
+
 def retire_courses(hydrology, operations: Iterable[Mapping[str, Any]]):
     """The old courses the lines replace that stop being channels.
 
     Reads the solved, traced hydrology (lines already routed). Each line's
-    old course is its ``replaces`` cells on routing land that are neither
-    standing water nor under a line. A cell of it stays open to a channel
+    old course is read again on this ground (:func:`current_course`); its
+    cells on routing land that are neither standing water nor under a line
+    are the stretch. A cell of it stays open to a channel
     when water from another channel still reaches it: the river where the
     line could not take it, a lake whose outflow makes a channel, or a
     tributary draining into the course keeps every course cell below that
@@ -490,12 +576,15 @@ def retire_courses(hydrology, operations: Iterable[Mapping[str, Any]]):
     for index, operation in enumerate(operations):
         if not replaces_course(operation):
             continue
-        cells = course_cells(operation["replaces"]["points"], g.w, g.h)
+        # Read again on this ground: a sculpt may have moved it.
+        cells = current_course(hydrology, operation)
+        stored = course_cells(operation["replaces"]["points"], g.w, g.h)
         own = np.isin(cells, line_cells(operation, g.w, g.h))
         stretch = cells[land[cells] & ~water[cells] & ~line[cells] & ~own]
         union[stretch] = True
         owner[stretch] = index
-        details[index] = {"cells": cells, "stretch": stretch, "side_cells": 0}
+        details[index] = {"cells": cells, "stretch": stretch, "side_cells": 0,
+                          "moved_cells": int(np.sum(~np.isin(cells, stored)))}
     has_down = down >= 0
     target = np.where(has_down, down, 0)
     into = has_down & union[target] & ~union
@@ -596,7 +685,13 @@ def replaced_report(grid, hydrology, detail: Mapping[str, Any]) -> Dict[str, Any
                       "overflows": bool(node.hydrologically_open),
                       "outflow_m3s": round(float(node.outflow_m3yr) / seconds, 3)})
     rivers = int(river[stretch].sum())
+    course = np.asarray(detail["cells"], dtype=np.int64)
     return {
+        # The course as read on this build's ground (:func:`current_course`),
+        # and how many of its cells the stored course did not have.
+        "points": [[place["lon"], place["lat"]] for place in
+                   (_place(grid, cell) for cell in course)],
+        "moved_cells": int(detail.get("moved_cells") or 0),
         "status": ("unmatched" if not stretch.size
                    else "dry" if not rivers else "kept" if not dry.size else "partial"),
         "cells": int(stretch.size),
