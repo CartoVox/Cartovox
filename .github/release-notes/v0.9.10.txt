@@ -615,6 +615,15 @@ walls.
   show it even before your campaign reveals it. Unticked, which is how every
   pin starts, your campaign's reveals decide as before. It saves at once and
   needs no rebuild.
+- **Plan sessions and arcs on a Campaign board.** Open it from the campaign
+  header: lanes (Ideas, Next session, In play, Done, or your own) hold cards
+  for sessions, scenes, quests, people and threats, each with notes, a
+  campaign day shown in the world's calendar, and links to places, story
+  pins, realms, forces, journeys, Chronicle events and manuscript scenes that
+  open where they live. Drag cards or move them with Alt and the arrow keys.
+  Cards stay hidden from players until you tick "Players see this card";
+  player mode and the handout show only those, and Download board writes the
+  whole plan as Markdown.
 ## The living world
 
 - **Fixed: small inland waters had ocean tides of several metres.** Water
