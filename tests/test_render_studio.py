@@ -868,3 +868,18 @@ def test_a_settlement_stands_at_its_cells_centre(world):
     assert len(xs)
     centre = (left + (xs.min() + xs.max() + 1) / 2.0, top + (ys.min() + ys.max() + 1) / 2.0)
     assert centre == pytest.approx((20.5 * 16, 12.5 * 16), abs=1.0)
+
+
+def test_a_regional_sheet_puts_its_settlements_in_its_own_window(world):
+    # Centred on Harrowmoot's cell centre; the symbols used to be laid out as
+    # if the sheet were the whole world.
+    lon, lat = -180 + 20.5 * 360 / COLUMNS, 90 - 12.5 * 180 / ROWS
+    plan_data = rs.plan(world, resolution=1024, layers=["settlements"], window={
+        "west": lon - 7.5, "east": lon + 7.5, "north": lat + 3.75, "south": lat - 3.75})
+    width, height = plan_data["resolution"]["width"], plan_data["resolution"]["height"]
+    tile = {"x": 0, "y": 0, "width": width, "height": height}
+    alpha = rs.render_tile(rs.Source(world), plan_data, "settlements", tile, cache={})[..., 3]
+    ys, xs = np.nonzero(alpha[height // 2 - 16:height // 2 + 16, width // 2 - 16:width // 2 + 16] > 0)
+    assert len(xs)
+    assert ((xs.min() + xs.max() + 1) / 2.0, (ys.min() + ys.max() + 1) / 2.0) == pytest.approx(
+        (16.0, 16.0), abs=1.0)

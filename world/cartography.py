@@ -682,13 +682,15 @@ def settlements(window, cache):
     symbol = style(window.plan, "settlements").get("symbol", "default")
     if symbol == "default" and (window.plan["appearance"].get("stamp_style") == "painted"):
         return _painted_settlements(window, cache)
+    fx, fy, wx0, wy0 = _cell_scale(window.plan, window.source)
     for record in records:
         if record.get("water"):
             continue
         radius = max(2, width / 700) * factor * (1.5 if record["rank"] == 0 else 1)
-        # At its cell's centre, where the fills put the cell.
-        x = (record["column"] + CELL_CENTRE) / window.source.columns * width - ox
-        y = (record["row"] + CELL_CENTRE) / window.source.rows * height - oy
+        # At its cell's centre, where the fills put the cell, on this sheet's
+        # own window.
+        x = (record["column"] + CELL_CENTRE - wx0) * fx - ox
+        y = (record["row"] + CELL_CENTRE - wy0) * fy - oy
         for shift in (-width, 0, width):
             box = (x + shift - radius, y - radius, x + shift + radius, y + radius)
             symbol = style(window.plan, "settlements").get("symbol", "default")
@@ -736,6 +738,7 @@ def painted_settlement_stamps(source, plan, cache):
               for prefix, group in (("C", "cradles"), ("s", "secondary_centres"), ("t", "towns"))}
     suitability = np.sort([float(row.get("suitability") or 0) for row in groups["t"]])
     radius = max(2, width / 700) * factor
+    fx, fy, wx0, wy0 = _cell_scale(plan, source)
     stamps = []
     for record in cache["settlement_symbols"]:
         if record.get("water"):
@@ -747,8 +750,8 @@ def painted_settlement_stamps(source, plan, cache):
         kind, radii = settlement_stamp(record["rank"], bool(record.get("port")), entry.get("kind") or "",
                                        bool(entry.get("landmass_seat")), town_tier(below))
         size = max(6, int(round(radius * radii)))
-        x = int(round((record["column"] + CELL_CENTRE) / source.columns * width))
-        point = (record["row"] + CELL_CENTRE) / source.rows * height
+        x = int(round((record["column"] + CELL_CENTRE - wx0) * fx))
+        point = (record["row"] + CELL_CENTRE - wy0) * fy
         y = int(round(point + size * PAINTED_FOOT_DROP))
         half = size * PAINTED_BODY_WIDTH / 2
         box = (x - half, y - size * PAINTED_BODY_HEIGHT, x + half, y)
@@ -1158,6 +1161,17 @@ def _sheet_xy(lon, lat, window):
 def _sheet_factors(window):
     from .render_studio import sheet_factors
     return sheet_factors(window.plan)
+
+
+def _cell_scale(plan, source):
+    """``sheet_factors`` for a plan that may not carry a window yet (the
+    label editor lays painted places out from a bare one): no window is the
+    whole world."""
+    from .render_studio import sheet_factors
+    fx, fy, wx0, wy0 = sheet_factors(plan)
+    if not (plan.get("window") or {}).get("cells"):
+        fx, fy = fx / source.columns, fy / source.rows
+    return fx, fy, wx0, wy0
 
 
 def _fill_ink(spec):
