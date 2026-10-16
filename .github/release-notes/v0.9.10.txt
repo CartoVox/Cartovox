@@ -494,6 +494,20 @@ walls.
   so the names of towns far from the edit no longer change with it.
 - The aquifers away from an edit keep their thickness to the last figure
   after a rebuild of the area around it.
+- After a rebuild of the area around an edit, the natural regions away from
+  it keep their ground, their numbers and their names, and so do their pages
+  in the Compendium. Only the regions the edit reaches are divided again,
+  into as many as they were, and a region next to them changes only its list
+  of neighbours.
+- Mountain ridges, the places where farming first began and the bodies of
+  groundwater away from an edit now keep their lines, places and numbers
+  after a rebuild of the area around it.
+- What a market far from an edit is known for, and the order it lists its
+  goods in, no longer shift after a rebuild of the area around the edit. How
+  rare a good is still counts every town and market in the world, but one or
+  two towns placed again near the edit no longer reorder the specialties of
+  towns on the far side of the world; a bigger change in how many places
+  make a good still shows.
 ## Render Studio
 
 - **Combine shapes.** Select two polygons and use Union, Intersection or
@@ -1247,11 +1261,11 @@ walls.
 - The tabletop's German, French, Spanish, Portuguese and Polish have not yet
   been reviewed by native speakers.
 - A local rebuild leaves the edited ground as you sculpted it (rivers are
-  not given time to wear it down). Natural regions far from the edit can be
-  drawn a little differently, because they are divided up across the whole
-  world, and so can their pages in the Compendium; a realm's share of the
-  world's land can change in its last figure when the edit fills or drains a
-  lake. "Rebuild the whole world instead" works everything out again.
+  not given time to wear it down). A realm's share of the world's land can
+  change in its last figure when the edit fills or drains a lake, and dune
+  fields can shift up to about 1,500 km from the edit, as far as the winds
+  and the sand they carry reach. "Rebuild the whole world instead" works
+  everything out again.
 - **Rainforest rivers run a little low.** The wettest tropical rivers carry
   slightly less than Earth's Amazon would for the same rain, because the
   model's tropical evaporation runs a little high.
