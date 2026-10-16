@@ -76,10 +76,12 @@ LEGACY_DIGESTS = {
 def test_default_ice_feedback_and_off_reproduce_the_current_forcing_baseline():
     # Delta V2: ice, isostasy and sea level are on unless a run turns them off,
     # and off reproduces the model without them exactly. The digests predate
-    # the continent-aware plate layout, so the plates are laid the old way too.
+    # the continent-aware plate layout and the mantle driver, so the plates
+    # are laid and moved the old way too.
     assert CycleConfig().feedback_model == "ice_isostasy_v1"
     history = GeologicCycle(_config(feedback_model="legacy",
-                                    plate_layout="legacy")).run()
+                                    plate_layout="legacy",
+                                    mantle_model="scripted")).run()
     last = history.snapshots[-1].state
     assert len(history.snapshots) == 3
     assert _digest(last.elevation_m) == LEGACY_DIGESTS["elevation"]

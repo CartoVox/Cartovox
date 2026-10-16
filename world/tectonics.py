@@ -2483,6 +2483,9 @@ class Tectonics:
         self.hotspots = []
 
         pinned_hotspots = self._pinned_hotspots(cfg.n_hotspots)
+        # A world built from a Deep Time era has plumes already: the ones
+        # erupting in the era it kept, after any the author pinned.
+        history_roots = self._history_plume_roots()
         for k in range(cfg.n_hotspots):
             # The draw happens either way, so a world with no intent consumes
             # exactly the random stream it always did.
@@ -2490,6 +2493,8 @@ class Tectonics:
             p /= np.linalg.norm(p)
             if k < len(pinned_hotspots):
                 p = pinned_hotspots[k]["seed_xyz"]
+            elif k - len(pinned_hotspots) < len(history_roots):
+                p = history_roots[k - len(pinned_hotspots)]
             # Which plate is currently over the plume?
             dots = np.array([np.dot(p, pl.seed_xyz) for pl in self.plates])
             plate = self.plates[int(np.argmax(dots))]
@@ -2546,6 +2551,51 @@ class Tectonics:
         contrib = contrib * ocean.astype(float) + contrib * 0.35 * (~ocean)
         return contrib + self._igneous_provinces()
 
+    def _foundation_mantle(self):
+        """The kept Deep Time era's mantle record, or None."""
+        if self.foundation is None:
+            return None
+        return (self.foundation.manifest.get("metrics") or {}).get("mantle") or None
+
+    def _history_provinces(self):
+        """The provinces a Deep Time history erupted, youngest first, or None.
+
+        Each sits where its plate has carried it by the kept era, at the
+        angular size its plume head had. Flood basalt weathers and is buried:
+        the Siberian Traps still stand 250 million years on, much reduced, so
+        a province keeps ``exp(-age / 400 Myr)`` of its thickness, never less
+        than a third.
+        """
+        from .tectonic_intent import seed_xyz
+        mantle = self._foundation_mantle()
+        if mantle is None:
+            return None
+        history_radius = float(((self.foundation.manifest.get("grid") or {})
+                                .get("radius_km")) or self.grid.radius_km)
+        rows = sorted(mantle.get("igneous_provinces") or [],
+                      key=lambda row: float(row.get("age_myr", 0.0)))
+        out = []
+        for row in rows:
+            lat, lon = (float(value) for value in row["lat_lon"])
+            age = max(0.0, float(row.get("age_myr", 0.0)))
+            out.append({
+                "xyz": np.asarray(seed_xyz(lat, lon), dtype=float),
+                "index": int(row.get("plume", -1)),
+                "radius_rad": float(row["radius_km"]) / history_radius,
+                "wear": max(1.0 / 3.0, float(np.exp(-age / 400.0))),
+                "age_myr": round(age, 3),
+            })
+        return out
+
+    def _history_plume_roots(self):
+        """Where the kept era's live plumes stand, as unit vectors."""
+        from .tectonic_intent import seed_xyz
+        mantle = self._foundation_mantle()
+        if mantle is None:
+            return []
+        return [np.asarray(seed_xyz(*(float(v) for v in row["lat_lon"])), dtype=float)
+                for row in mantle.get("live_plumes") or []]
+
     def _province_rng(self):
         """Own stream, so adding provinces does not renumber other draws."""
         return np.random.default_rng(self.cfg.seed * 15485863 + 2750159)
@@ -2562,13 +2612,17 @@ class Tectonics:
 
         Placed at the oldest link of an existing chain, because that is where
         the plate was when the head arrived. This makes them causal rather
-        than scattered: a province and its island chain are one story.
+        than scattered: a province and its island chain are one story. A
+        world built from a Deep Time era places the provinces its history
+        erupted instead, where their plates have carried them since, youngest
+        first and worn down with age (``_history_provinces``).
         """
         g, cfg = self.grid, self.cfg
         out = np.zeros(g.xyz.shape[:2], np.float64)
         self.igneous_provinces = []
         wanted = int(getattr(cfg, "n_igneous_provinces", 0))
-        if wanted <= 0 or not getattr(self, "hotspots", None):
+        history = self._history_provinces()
+        if wanted <= 0 or not (getattr(self, "hotspots", None) or history):
             return out
 
         rng = self._province_rng()
@@ -2578,15 +2632,23 @@ class Tectonics:
         minimum_separation = np.deg2rad(
             min(70.0, 3.0 * np.rad2deg(
                 float(cfg.igneous_province_km) / g.radius_km)))
+        if history is not None:
+            candidates = history
+        else:
+            candidates = []
+            for index in rng.permutation(len(self.hotspots)):
+                hotspot = self.hotspots[int(index)]
+                chain = hotspot.get("chain") or []
+                if chain:
+                    candidates.append({"xyz": np.asarray(chain[-1][0], dtype=float),
+                                       "index": int(index),
+                                       "plate": int(hotspot.get("plate", -1))})
         chosen: list[np.ndarray] = []
-        for index in rng.permutation(len(self.hotspots)):
+        for candidate in candidates:
             if len(chosen) >= wanted:
                 break
-            hotspot = self.hotspots[int(index)]
-            chain = hotspot.get("chain") or []
-            if not chain:
-                continue
-            centre = np.asarray(chain[-1][0], dtype=float)
+            index = candidate["index"]
+            centre = candidate["xyz"]
             if any(np.arccos(np.clip(np.dot(centre, prior), -1.0, 1.0))
                    < minimum_separation for prior in chosen):
                 continue
@@ -2595,6 +2657,10 @@ class Tectonics:
                 rng.uniform(0.72, 1.55))
             thickness = float(cfg.igneous_province_height_m) * float(
                 rng.uniform(0.65, 1.4)) * float(cfg.volcanism)
+            if "radius_rad" in candidate:
+                # The head's own size, and what erosion has left of it.
+                radius = float(candidate["radius_rad"]) * g.radius_km
+                thickness *= float(candidate["wear"])
 
             distance = np.arccos(np.clip(
                 np.einsum("ijk,k->ij", g.xyz, centre), -1, 1)) * g.radius_km
@@ -2612,7 +2678,9 @@ class Tectonics:
                 "lon": float(np.rad2deg(np.arctan2(centre[1], centre[0]))),
                 "radius_km": radius,
                 "thickness_m": thickness,
-                "hotspot_plate": int(hotspot.get("plate", -1)),
+                "hotspot_plate": int(candidate.get("plate", -1)),
+                **({"erupted_age_myr": candidate["age_myr"]}
+                   if "age_myr" in candidate else {}),
             })
 
         self.igneous_province_intensity = np.clip(

@@ -6,7 +6,8 @@ starts with one assembled supercontinent (procedural or author supplied),
 transports persistent crust on named plates, and records geological events and
 climate proxies through time.
 
-This is a finite-area raster model rather than a mantle-convection solver.  Its
+This is a finite-area raster model rather than a mantle-convection solver; the
+plates are driven by a low-degree mantle (``world.geologic_mantle``).  Its
 important invariant is continuity: every later cell either descends from a
 specific earlier crust cell or is explicitly created at a spreading centre.
 Overlaps are resolved as collision/subduction instead of silently painting a
@@ -29,6 +30,7 @@ from PIL import Image, ImageDraw, ImageFont
 from PIL.PngImagePlugin import PngInfo
 
 from .analysis import label_components
+from .geologic_mantle import SLAB_PULL, MantleDriver
 from .manifest import atomic_savez_compressed, atomic_write_json
 from .orbit import (OrbitalState, REFERENCE_SOLAR_CONSTANT_WM2,
                     annual_insolation_by_latitude, annual_mean_stellar_flux,
@@ -206,11 +208,12 @@ class CycleConfig:
     weld_min_contact_km: float = 500.0
     # Supercontinents do not last. Pangaea stood for roughly a hundred
     # million years before the Atlantic opened, and it opened largely along
-    # the sutures that had closed the ocean before it (Wilson's cycle). A
-    # welded group that holds at least this share of the continental crust
-    # for this long rifts along the last suture that joined it, and the two
-    # sides set off away from its middle as the first breakup did. Zero
-    # tenure turns it off.
+    # the sutures that had closed the ocean before it (Wilson's cycle). Under
+    # the timetable a welded group that holds at least this share of the
+    # continental crust for this long rifts along the last suture that
+    # joined it, and the two sides set off away from its middle as the first
+    # breakup did; under the mantle driver the mantle decides when
+    # (``_mantle_rifts``). Zero tenure turns rifting off under either.
     supercontinent_share: float = 0.75
     supercontinent_tenure_myr: float = 100.0
     # Ocean-floor volcanism. Without it the only land a history can ever show
@@ -285,6 +288,15 @@ class CycleConfig:
     # its continent and a margin of sea (see ``_plate_reach``). ``legacy`` is
     # the earlier even nearest-seed mosaic, bit for bit.
     plate_layout: str = "continent_aware_v1"
+    # What moves the plates once the breakup plan has run (``MANTLE_MODELS``).
+    # ``convection_v1`` is a low-degree mantle (``world.geologic_mantle``):
+    # plates are pulled towards downwellings and their own trenches, a
+    # supercontinent warms the mantle under it until an upwelling tears it
+    # apart, and plumes are born, erupt a flood-basalt head and die.
+    # ``scripted`` is the earlier timetable -- converge at
+    # ``convergence_start_myr``, rift after ``supercontinent_tenure_myr`` --
+    # with fixed plumes, bit for bit.
+    mantle_model: str = "convection_v1"
     # Log-normal spread of ocean plate sizes and of the continent's split
     # between its plates; 0 makes them even.
     plate_size_spread: float = 0.9
@@ -360,6 +372,9 @@ class CycleConfig:
         if self.plate_layout not in PLATE_LAYOUTS:
             choices = ", ".join(PLATE_LAYOUTS)
             raise ValueError(f"plate_layout must be one of: {choices}")
+        if self.mantle_model not in MANTLE_MODELS:
+            choices = ", ".join(MANTLE_MODELS)
+            raise ValueError(f"mantle_model must be one of: {choices}")
         if not 0.0 <= self.plate_size_spread <= 1.5:
             raise ValueError("plate_size_spread must be between 0 and 1.5")
         if not 0.0 <= self.continental_size_spread <= 1.5:
@@ -412,6 +427,34 @@ PLATE_LAYOUTS = {
     "legacy": "Even plates laid over crust and sea alike",
     "continent_aware_v1": "Plates of varied size that carry whole continents",
 }
+
+MANTLE_MODELS = {
+    "scripted": "A timetable: break up, then converge on the far side",
+    "convection_v1": "A low-degree mantle: slabs pull, supercontinents insulate, plumes come and go",
+}
+#: How long the breakup plan holds before the mantle steers, in Myr. The plan
+#: is the mantle's own first act -- the warmed mantle under the assembled
+#: continent pushing it apart -- laid out as a rift network so neighbouring
+#: blocks part instead of shearing; the driver takes over once it has opened.
+MANTLE_HANDOVER_MYR = 40.0
+#: A welded block rifts when the mantle would pull its last suture open at
+#: least this fast, in degrees per Myr (0.15 is about 1.6 cm a year) ...
+MANTLE_RIFT_OPENING_DEG_MYR = 0.15
+#: ... and only once the weld has held this long: a suture just made is still
+#: being driven together, and a weld that broke at once would be a bounce.
+MANTLE_RIFT_HOLD_MYR = 40.0
+#: Driven speed against the plate's own speed, at most and at least: the
+#: mantle sets which plates are fast and which slow, within the tempo.
+MANTLE_SPEED_RANGE = (0.3, 1.8)
+#: How long a plume lives, in Myr: Earth's hotspot tracks run from a few tens
+#: of millions of years to Tristan's and Kerguelen's 130 or so.
+PLUME_LIFE_MYR = (70.0, 190.0)
+#: A plume head is several times wider than its tail (Campbell and Griffiths
+#: 1990): flood basalt across hundreds of kilometres, not one volcano.
+PLUME_HEAD_SCALE = 2.8
+#: Track points are kept every this many Myr, as far back as the second.
+HOTSPOT_TRACK_STEP_MYR = 10.0
+HOTSPOT_TRACK_SPAN_MYR = 120.0
 
 FEEDBACK_SCHEMA_VERSION = 2
 FEEDBACK_STEPS = (
@@ -608,6 +651,9 @@ class GeologicSnapshot:
     # the run has had one: the cycle's phase is timed from it.
     last_rift_myr: Optional[float] = None
     painted_plate_motion: Optional[Dict[str, object]] = None
+    # Where the era stands in its cycle, when the run read it off the crust
+    # (the mantle driver has no timetable to read it from).
+    phase: Optional[str] = None
 
 
 @dataclass
@@ -800,6 +846,36 @@ class GeologicCycle:
         self._degassing_reference: Optional[float] = None
         self._degassing_factor = 1.0
         self._last_glacial_epoch: Optional[Dict[str, object]] = None
+        # The mantle under the plates (``convection_v1``): the anomaly, where
+        # slabs sank and which way they pull, when each weld was made, and
+        # the plumes' heads and tracks carried on the plates as markers.
+        self.mantle: Optional[MantleDriver] = None
+        if config.mantle_model == "convection_v1":
+            self.mantle = MantleDriver(
+                self.grid, self.initial_mask.astype(np.float64),
+                rng=np.random.default_rng([config.seed, 8807]))
+            cells = self.grid.h * self.grid.w
+            self._sinking = np.zeros(cells, dtype=bool)
+            self._slab_pull = np.zeros((cells, 3))
+            self._welded_at: Dict[int, float] = {}
+            self._head_hits: set = set()
+            self._plume_rifts = 0
+            self._plume_life_rng = np.random.default_rng([config.seed, 8803])
+            for index, plume in enumerate(self.plumes):
+                life = float(self._plume_life_rng.uniform(*PLUME_LIFE_MYR))
+                plume["id"] = index
+                plume["life_myr"] = life
+                # Already alive at the start, at some point in its life.
+                plume["born_myr"] = -float(
+                    self._plume_life_rng.uniform(0.0, life))
+            self._plume_births = 0
+            self._next_track_myr = 0.0
+            self.igneous_provinces: List[Dict[str, object]] = []
+            self._marker_xyz = np.zeros((0, 3))
+            self._marker_plate = np.zeros(0, dtype=np.int64)
+            self._marker_ref = np.zeros(0, dtype=np.int64)
+            self._marker_lip = np.zeros(0, dtype=bool)
+            self._marker_myr = np.zeros(0)
         self.state = self._initial_state()
 
     # -- initial state -------------------------------------------------
@@ -1104,6 +1180,9 @@ class GeologicCycle:
             self.cfg.plate_speed_min_deg_myr,
             self.cfg.plate_speed_max_deg_myr,
             self.cfg.n_plates)
+        # Each plate's own speed, before the breakup plan slows the blocks
+        # near the middle: the mantle driver modulates about it.
+        self.plate_base_speed = speeds.copy()
         # A breakup is an expansion, and an expansion is not everything moving
         # outward at the same rate. Give every block the same speed and two of
         # them strung out along the same radius never separate at all: the
@@ -1169,6 +1248,7 @@ class GeologicCycle:
             indices = {number: index for index, number in enumerate(self.painted_numbers)}
             for number, speed in self.cfg.plate_initial_speeds:
                 speeds[indices[number]] = float(speed)
+                self.plate_base_speed[indices[number]] = float(speed)
         return np.asarray(poles), speeds.astype(np.float64)
 
     def _aloof_plates(self) -> np.ndarray:
@@ -1227,20 +1307,179 @@ class GeologicCycle:
             })
         return plumes
 
+    def _live_plumes(self, time_myr: float) -> List[Dict[str, object]]:
+        """The plumes erupting at a time: all of them, without the mantle."""
+        if self.mantle is None:
+            return self.plumes
+        return [plume for plume in self.plumes
+                if plume["born_myr"] <= time_myr + 1e-9
+                < plume["born_myr"] + plume["life_myr"]]
+
+    def _spawn_plumes(self, time_myr: float, dt_myr: float) -> None:
+        """New plumes, born where the mantle is hot.
+
+        Plumes come and go: on Earth they rise from the hot edges of the deep
+        upwellings (Burke and Torsvik 2004), and the youngest arrive with a
+        head. A plume is born as another dies, so ``n_hotspots`` stay alive,
+        and each one rises where the low-degree mantle is warm -- often under
+        a supercontinent that has been insulating it, which is why the flood
+        basalts of the Central Atlantic, the Karoo and the Parana erupted as
+        Pangaea came apart.
+        """
+        cfg = self.cfg
+        if cfg.n_hotspots <= 0:
+            return
+        rng = self._plume_life_rng
+        for _ in range(max(0, int(cfg.n_hotspots) - len(self._live_plumes(time_myr)))):
+            candidates = rng.normal(size=(64, 3))
+            candidates /= np.linalg.norm(candidates, axis=1, keepdims=True)
+            heat = np.maximum(self.mantle.temperature(candidates), 0.0) ** 2
+            chance = (heat / float(heat.sum()) if float(heat.sum()) > 0.0
+                      else np.full(len(candidates), 1.0 / len(candidates)))
+            root = candidates[int(rng.choice(len(candidates), p=chance))]
+            self.plumes.append({
+                "xyz": root,
+                "strength": float(rng.uniform(0.62, 1.45)),
+                "plateau": False,
+                "radius_km": float(cfg.hotspot_radius_km * rng.uniform(0.72, 1.35)),
+                "id": len(self.plumes),
+                "life_myr": float(rng.uniform(*PLUME_LIFE_MYR)),
+                "born_myr": float(time_myr),
+                "head": True,
+            })
+            self._plume_births += 1
+
+    def _plume_head(self, plume: Dict[str, object], distance: np.ndarray,
+                    kind: np.ndarray, elevation: np.ndarray,
+                    thickness: np.ndarray, plate: Optional[np.ndarray],
+                    time_myr: float) -> np.ndarray:
+        """A new plume's head: a large igneous province, erupted at once.
+
+        Floods a continent with basalt -- the Deccan and Siberian Traps -- or
+        builds an oceanic plateau out of the sea floor -- Ontong Java,
+        Kerguelen. Either way it is recorded, and the place it erupted rides
+        away on its plate, so a finished world built from a later era finds
+        the province where its plate took it (``igneous_provinces``).
+        """
+        strength = float(plume["strength"])
+        radius = float(plume["radius_km"]) * PLUME_HEAD_SCALE
+        profile = np.exp(-((distance / radius) ** 2))
+        reach = profile > 0.05
+        continental = kind == CONTINENTAL
+        elevation += np.where(continental, 450.0, 1600.0) * profile * strength
+        thickness += (np.where(continental, 3.0, 14.0) * profile
+                      * strength).astype(np.float32)
+        root = np.asarray(plume["xyz"], dtype=np.float64)
+        lat = float(np.degrees(np.arcsin(np.clip(root[2], -1.0, 1.0))))
+        lon = float(np.degrees(np.arctan2(root[1], root[0])))
+        row, col = self._cell_of(lat, lon)
+        carrier = int(plate[row, col]) if plate is not None \
+            else int(self.state.plate_id[row, col])
+        index = len(self.igneous_provinces)
+        self.igneous_provinces.append({
+            "id": index,
+            "plume": int(plume["id"]),
+            "erupted_myr": round(float(time_myr), 3),
+            "radius_km": round(radius, 1),
+            "setting": "continental" if bool(continental[row, col]) else "oceanic",
+            "erupted_lat_lon": [round(lat, 2), round(lon, 2)],
+        })
+        self._add_markers(root[None, :], [carrier], [index], True, time_myr)
+        if continental[row, col]:
+            self._head_hits.add(int(self.plate_group_id[carrier]))
+        return reach
+
+    # Markers: points on the crust that remember what happened there -- a
+    # plume's head (an igneous province) or a link of its track -- carried by
+    # the plate they were made on until that plate takes them down a trench.
+
+    def _add_markers(self, xyz, plates, refs, lip: bool, time_myr: float) -> None:
+        xyz = np.asarray(xyz, dtype=np.float64).reshape(-1, 3)
+        self._marker_xyz = np.concatenate([self._marker_xyz, xyz])
+        self._marker_plate = np.concatenate(
+            [self._marker_plate, np.asarray(plates, dtype=np.int64)])
+        self._marker_ref = np.concatenate(
+            [self._marker_ref, np.asarray(refs, dtype=np.int64)])
+        self._marker_lip = np.concatenate(
+            [self._marker_lip, np.full(len(xyz), bool(lip))])
+        self._marker_myr = np.concatenate(
+            [self._marker_myr, np.full(len(xyz), float(time_myr))])
+
+    def _flat_cells(self, xyz: np.ndarray) -> np.ndarray:
+        """The flat index of the cell under each point."""
+        g = self.grid
+        lat = np.arcsin(np.clip(xyz[:, 2], -1.0, 1.0))
+        lon = np.arctan2(xyz[:, 1], xyz[:, 0])
+        row = np.clip(np.floor((np.pi / 2.0 - lat) / np.pi * g.h)
+                      .astype(np.int64), 0, g.h - 1)
+        col = np.floor((lon + np.pi) / (2.0 * np.pi) * g.w).astype(np.int64) % g.w
+        return row * g.w + col
+
+    def _advect_markers(self, dt_myr: float) -> None:
+        if self.mantle is None or not len(self._marker_xyz):
+            return
+        plates = self._marker_plate
+        self._marker_xyz = _rodrigues(
+            self._marker_xyz, self.plate_euler_xyz[plates],
+            np.deg2rad(self.plate_speed_deg_myr[plates] * dt_myr))
+        self._marker_xyz /= np.linalg.norm(self._marker_xyz, axis=1, keepdims=True)
+
+    def _settle_markers(self, plate_id: np.ndarray, time_myr: float) -> None:
+        """Drop markers taken down a trench, and track links past their span.
+
+        A marker whose cell now answers to another block has gone under it
+        (or been swept across a boundary, which at this resolution is the
+        same thing): the Emperor seamounts are going down the Kuril trench
+        the same way.
+        """
+        if self.mantle is None:
+            return
+        if len(self._marker_xyz):
+            here = plate_id.reshape(-1)[
+                self._flat_cells(self._marker_xyz)].astype(np.int64)
+            keep = (self.plate_group_id[here]
+                    == self.plate_group_id[self._marker_plate])
+            keep &= self._marker_lip | (
+                time_myr - self._marker_myr <= HOTSPOT_TRACK_SPAN_MYR + 1e-9)
+            for name in ("_marker_xyz", "_marker_plate", "_marker_ref",
+                         "_marker_lip", "_marker_myr"):
+                setattr(self, name, getattr(self, name)[keep])
+        # A new link of every live track, every ``HOTSPOT_TRACK_STEP_MYR``.
+        if time_myr + 1e-9 < self._next_track_myr:
+            return
+        while self._next_track_myr <= time_myr + 1e-9:
+            self._next_track_myr += HOTSPOT_TRACK_STEP_MYR
+        live = self._live_plumes(time_myr)
+        if not live:
+            return
+        roots = np.asarray([plume["xyz"] for plume in live], dtype=np.float64)
+        carriers = plate_id.reshape(-1)[self._flat_cells(roots)]
+        self._add_markers(roots, carriers, [plume["id"] for plume in live],
+                          False, time_myr)
+
     def _plume_volcanism(self, dt_myr: float, kind: np.ndarray,
-                         elevation: np.ndarray, thickness: np.ndarray):
+                         elevation: np.ndarray, thickness: np.ndarray,
+                         plate: Optional[np.ndarray] = None,
+                         time_myr: Optional[float] = None):
         """Build this step's edifice over every plume; transport carries it."""
         cfg, g = self.cfg, self.grid
         built = np.zeros(elevation.shape, dtype=bool)
-        if not self.plumes:
+        if time_myr is None:
+            time_myr = float(self.state.time_myr + dt_myr)
+        plumes = self._live_plumes(time_myr)
+        if not plumes:
             return built
-        for plume in self.plumes:
+        for plume in plumes:
             root = np.asarray(plume["xyz"], dtype=np.float64)
             radius = float(plume["radius_km"])
             if plume["plateau"]:
                 radius *= 1.9
             distance = np.arccos(np.clip(
                 np.einsum("ijk,k->ij", g.xyz, root), -1.0, 1.0)) * g.radius_km
+            if plume.get("head"):
+                plume["head"] = False
+                built |= self._plume_head(plume, distance, kind, elevation,
+                                          thickness, plate, time_myr)
             profile = np.exp(-((distance / radius) ** 2))
             reach = profile > 0.05
             if not reach.any():
@@ -1506,6 +1745,170 @@ class GeologicCycle:
             self.plate_euler_xyz[members] = pole
             self.plate_speed_deg_myr[members] = speed
 
+    # -- the mantle driver (``convection_v1``) -------------------------
+
+    def _mantle_insulation(self, plate_id: np.ndarray,
+                           crust_kind: np.ndarray) -> np.ndarray:
+        """How much each cell's continent warms the mantle under it.
+
+        Continental crust, weighted by the share of all continental crust in
+        the welded block it belongs to. A small continent's trapped heat
+        escapes sideways into the oceanic mantle around it; a supercontinent's
+        cannot, and the warming under it grows with its size (Gurnis 1988;
+        Lowman and Jarvis 1993) -- so a planet's continents insulate about a
+        fifth as much scattered in five as gathered in one.
+        """
+        area = self.grid.cell_area_km2
+        crust = crust_kind == CONTINENTAL
+        total = float(area[crust].sum())
+        if total <= 0.0:
+            return np.zeros(crust.shape)
+        group = self.plate_group_id[plate_id]
+        held = np.bincount(group[crust], weights=area[crust],
+                           minlength=self.cfg.n_plates)
+        return np.where(crust, held[group] / total, 0.0)
+
+    def _mantle_torques(self, plate_id: np.ndarray):
+        """Each plate's driving torque and basal drag tensor.
+
+        The mantle's surface flow drags on every cell of a plate, and a
+        sinking edge pulls on the cells along it; with no inertia the plate
+        turns at whatever angular velocity balances the two against its drag.
+        """
+        g = self.grid
+        xyz = g.xyz.reshape(-1, 3)
+        area = g.cell_area_km2.reshape(-1)
+        force = self.mantle.surface_flow() + SLAB_PULL * self._slab_pull
+        moment = np.cross(xyz, force) * area[:, None]
+        flat = plate_id.reshape(-1).astype(np.int64)
+        count = self.cfg.n_plates
+        torque = np.stack([
+            np.bincount(flat, weights=moment[:, axis], minlength=count)[:count]
+            for axis in range(3)], axis=1)
+        return torque, self._plate_drag_tensors(plate_id)
+
+    @staticmethod
+    def _driven_rotation(torque: np.ndarray, drag: np.ndarray,
+                         members: np.ndarray) -> np.ndarray:
+        total = drag[members].sum(axis=0)
+        if np.linalg.cond(total) >= 1e8:
+            return np.zeros(3)
+        return np.linalg.solve(total, torque[members].sum(axis=0))
+
+    def _mantle_steer(self, time_myr: float, dt_myr: float) -> None:
+        """Turn every block towards the motion the mantle drives it at.
+
+        The driven rotation sets the direction outright and the speed only
+        relative to the other blocks: a block driven twice as hard as the
+        average goes twice its own speed, within ``MANTLE_SPEED_RANGE``. A
+        plate's own speed is the tempo's draw or the speed its author gave
+        it, so the tempo still says how fast this planet's plates move and
+        an author's slow plate stays slower than its neighbours. Motions turn
+        at the tempo's reorientation rate, as the timetable's steering did.
+        """
+        self._drive_reference = None
+        if time_myr + 1e-9 < MANTLE_HANDOVER_MYR:
+            return
+        plate_id = self.state.plate_id
+        torque, drag = self._mantle_torques(plate_id)
+        area = np.bincount(plate_id.reshape(-1).astype(np.int64),
+                           weights=self.grid.cell_area_km2.reshape(-1),
+                           minlength=self.cfg.n_plates)
+        groups = [np.flatnonzero(self.plate_group_id == group_id)
+                  for group_id in np.unique(self.plate_group_id)]
+        drives = [self._driven_rotation(torque, drag, members)
+                  for members in groups]
+        strength = np.array([float(np.linalg.norm(drive)) for drive in drives])
+        reference = float(np.median(strength))
+        if reference <= 1e-12:
+            return
+        self._drive_reference = reference
+        self._drive_torques = (torque, drag)
+        blend = 1.0 - (1.0 - float(np.clip(
+            self.cfg.motion_reorientation, 0.0, 1.0))) ** (dt_myr / 5.0)
+        for members, drive, driven in zip(groups, drives, strength):
+            if driven <= 1e-12:
+                continue
+            target = drive / driven * self._base_speed(members, area) \
+                * float(np.clip(driven / reference, *MANTLE_SPEED_RANGE))
+            current = np.mean(self.plate_euler_xyz[members]
+                              * self.plate_speed_deg_myr[members, None], axis=0)
+            mixed = (1.0 - blend) * current + blend * target
+            speed = float(np.linalg.norm(mixed))
+            if speed < 1e-9:
+                self.plate_speed_deg_myr[members] = 0.0
+                continue
+            self.plate_euler_xyz[members] = mixed / speed
+            self.plate_speed_deg_myr[members] = speed
+
+    def _base_speed(self, members: np.ndarray, area: np.ndarray) -> float:
+        own = area[members]
+        if float(own.sum()) <= 0.0:
+            return float(np.mean(self.plate_base_speed[members]))
+        return float(np.average(self.plate_base_speed[members], weights=own))
+
+    def _mantle_rifts(self, plate_id: np.ndarray, crust_kind: np.ndarray,
+                      time_myr: float) -> List[tuple]:
+        """The welded blocks the mantle is pulling apart along their last suture.
+
+        Each side of the last weld is driven on its own, as if the suture had
+        already given; where the two would move apart faster than
+        ``MANTLE_RIFT_OPENING_DEG_MYR`` the suture does give, or at any rate
+        at all under a plume head that has just arrived. Nothing times
+        this: a supercontinent rifts when the upwelling its own insulation
+        built beneath it is strong enough, and a block gathered over a
+        downwelling is pulled together, not apart.
+        """
+        reference = getattr(self, "_drive_reference", None)
+        hits, self._head_hits = self._head_hits, set()
+        if reference is None:
+            return []
+        torque, drag = self._drive_torques
+        g = self.grid
+        area = g.cell_area_km2
+        crust = crust_kind == CONTINENTAL
+        cells_area = np.bincount(plate_id.reshape(-1).astype(np.int64),
+                                 weights=area.reshape(-1),
+                                 minlength=self.cfg.n_plates)
+        ready = []
+        for group_id in np.unique(self.plate_group_id):
+            group_id = int(group_id)
+            history = self._group_history.get(group_id)
+            if history is None:
+                continue
+            if time_myr - self._welded_at.get(group_id, -np.inf) \
+                    < MANTLE_RIFT_HOLD_MYR - 1e-9:
+                continue
+            members = np.flatnonzero(self.plate_group_id == group_id)
+            base = self._base_speed(members, cells_area)
+            sides = []
+            for piece in (np.asarray(history[0]), np.asarray(history[1])):
+                own = crust & np.isin(plate_id, piece)
+                if not own.any():
+                    own = np.isin(plate_id, piece)
+                if not own.any():
+                    break
+                centre = _unit(np.sum(g.xyz[own] * area[own][:, None], axis=0))
+                drive = self._driven_rotation(torque, drag, piece)
+                sides.append((centre, drive / reference * base))
+            if len(sides) < 2:
+                continue
+            (first, spin_a), (second, spin_b) = sides
+            closeness = float(np.clip(first.dot(second), -1.0, 1.0))
+            separation = max(float(np.sqrt(1.0 - closeness ** 2)), 1e-6)
+            opening = -(float(np.cross(spin_a, first).dot(second))
+                        + float(first.dot(np.cross(spin_b, second)))) / separation
+            # A plume head arriving under the block heats and thins it: then
+            # any pull apart is enough. The Central Atlantic, Karoo-Ferrar and
+            # Parana-Etendeka basalts each erupted as Pangaea split along the
+            # line they flooded (White and McKenzie 1989; Courtillot et al.
+            # 1999).
+            needed = 0.0 if group_id in hits else MANTLE_RIFT_OPENING_DEG_MYR
+            if opening > 0.0 and opening + 1e-12 >= needed:
+                ready.append((group_id, 0.0))
+                self._plume_rifts += int(group_id in hits)
+        return ready
+
     def _apply_sutures(self, dt_myr: float = 0.0,
                        plate_id: Optional[np.ndarray] = None) -> None:
         """Weld plates once a continental suture has held long enough.
@@ -1545,6 +1948,9 @@ class GeologicCycle:
                 self._group_history.get(keep),
                 self._group_history.pop(replace, None))
             self.plate_group_id[self.plate_group_id == replace] = keep
+            if self.mantle is not None:
+                self._welded_at.pop(replace, None)
+                self._welded_at[keep] = float(self.state.time_myr + dt_myr)
             joined.discard(replace)
             joined.add(keep)
         if joined:
@@ -1572,28 +1978,33 @@ class GeologicCycle:
         breakup as it waited after the first, and aims at the far side of the
         planet from the continent that broke.
         """
-        tenure = self.cfg.supercontinent_tenure_myr
-        if tenure <= 0.0:
+        if self.cfg.supercontinent_tenure_myr <= 0.0:
             return
         g = self.grid
         area = g.cell_area_km2
         crust = crust_kind == CONTINENTAL
         total = float(area[crust].sum())
-        if total <= 0.0:
-            return
-        held = {}
-        for group_id in np.unique(self.plate_group_id):
-            members = np.flatnonzero(self.plate_group_id == group_id)
-            if len(members) < 2:
-                continue
-            share = float(area[crust & np.isin(plate_id, members)].sum()) / total
-            if share + 1e-9 >= self.cfg.supercontinent_share:
-                held[int(group_id)] = self._group_tenure.get(
-                    int(group_id), 0.0) + float(dt_myr)
-        self._group_tenure = held
-        for group_id, age in sorted(held.items()):
-            if age + 1e-9 < tenure:
-                continue
+        if self.mantle is not None:
+            # The mantle decides (``_mantle_rifts``); no clock does.
+            ready = self._mantle_rifts(plate_id, crust_kind, time_myr) \
+                if total > 0.0 else []
+        else:
+            tenure = self.cfg.supercontinent_tenure_myr
+            if total <= 0.0:
+                return
+            held = {}
+            for group_id in np.unique(self.plate_group_id):
+                members = np.flatnonzero(self.plate_group_id == group_id)
+                if len(members) < 2:
+                    continue
+                share = float(area[crust & np.isin(plate_id, members)].sum()) / total
+                if share + 1e-9 >= self.cfg.supercontinent_share:
+                    held[int(group_id)] = self._group_tenure.get(
+                        int(group_id), 0.0) + float(dt_myr)
+            self._group_tenure = held
+            ready = [(group_id, age) for group_id, age in sorted(held.items())
+                     if age + 1e-9 >= tenure]
+        for group_id, age in ready:
             members = np.flatnonzero(self.plate_group_id == group_id)
             history = self._group_history.pop(group_id, None)
             self._group_tenure.pop(group_id, None)
@@ -1612,6 +2023,8 @@ class GeologicCycle:
                 pieces = [np.asarray([index]) for index in members]
                 below = [None] * len(pieces)
             carried = crust & np.isin(plate_id, members)
+            if not carried.any():
+                carried = np.isin(plate_id, members)
             centre = _unit(np.sum(g.xyz[carried] * area[carried][:, None],
                                   axis=0))
             radius = max(float(np.max(np.arccos(np.clip(
@@ -1649,6 +2062,8 @@ class GeologicCycle:
                                     self.cfg.plate_speed_max_deg_myr)
                 speed *= 0.22 + 0.78 * min(offset / radius, 1.0)
                 self.plate_group_id[piece] = int(piece.min())
+                if self.mantle is not None:
+                    self._welded_at[int(piece.min())] = float(time_myr)
                 if below[position] is not None:
                     self._group_history[int(piece.min())] = below[position]
                 # A side that still holds the share is still a supercontinent
@@ -1885,6 +2300,11 @@ class GeologicCycle:
         # on a trench.
         ocean_ocean = convergent & ~own_cont & ~other_cont
         arc = ocean_ocean & (crust_age_myr <= other_age)
+        # The side that goes down: ocean under a continent, or the older of
+        # two oceans. Its edge pulls the plate behind it towards the trench,
+        # which is the way the boundary normal points.
+        sinking = convergent & ~own_cont & (other_cont | (crust_age_myr > other_age))
+        trench_ward = normal_e[..., None] * east + normal_n[..., None] * north
         return {
             # The oceanic side accretes new seafloor; the continental side
             # stretches as a rifted margin and opens only after sustained
@@ -1897,6 +2317,8 @@ class GeologicCycle:
             "collision": collision,
             "suture": suture,
             "other_plate": other,
+            "sinking": sinking,
+            "trench_ward": trench_ward,
         }
 
     def _escape_reach_deg(self, labels: np.ndarray, count: int,
@@ -2051,6 +2473,12 @@ class GeologicCycle:
             best_thickness[wins] = candidate_thickness[wins]
 
         motion = self._boundary_kinematics(plate, kind, terrane, age)
+        if self.mantle is not None:
+            # Where slabs went down this step, for the mantle and for the
+            # next step's pull.
+            self._sinking = motion["sinking"].reshape(-1)
+            self._slab_pull = np.where(
+                self._sinking[:, None], motion["trench_ward"].reshape(-1, 3), 0.0)
         spreading = motion["spreading"]
         rifting = motion["rifting"]
         subduction = motion["subduction"]
@@ -2139,7 +2567,9 @@ class GeologicCycle:
         # A plume is fixed while the plate above it is not, so the edifice this
         # step builds is carried off before the next one is built beside it.
         # The chain is the transport model, not a drawing of a chain.
-        plume_built = self._plume_volcanism(dt_myr, kind, elevation, thick)
+        plume_built = self._plume_volcanism(
+            dt_myr, kind, elevation, thick, plate,
+            float(state.time_myr + dt_myr))
 
         # Arc and plume crust that reaches the thickness of continental crust
         # *is* continental crust -- this is where most of Earth's was made, and
@@ -2498,13 +2928,24 @@ class GeologicCycle:
             self.state.elevation_m = (self.state.elevation_m
                                       + depression).astype(np.float32)
             self.state.isostatic_depression_m = np.zeros_like(depression)
-        self._steer_motions(self.state.time_myr)
+        new_time = self.state.time_myr + dt
+        if self.mantle is not None:
+            self._mantle_steer(self.state.time_myr, dt)
+            self._spawn_plumes(new_time, dt)
+        else:
+            self._steer_motions(self.state.time_myr)
         self._advance_plate_seeds(dt)
+        self._advect_markers(dt)
         fields, events = self._transport(dt)
         self._apply_sutures(dt, fields["plate_id"])
-        new_time = self.state.time_myr + dt
         self._rift_supercontinents(dt, fields["plate_id"],
                                    fields["crust_kind"], new_time)
+        if self.mantle is not None:
+            self.mantle.advance(
+                dt, self._mantle_insulation(fields["plate_id"],
+                                            fields["crust_kind"]),
+                self._sinking)
+            self._settle_markers(fields["plate_id"], new_time)
         if not FEEDBACK_MODELS[self.cfg.feedback_model]["steps"]:
             temperature, precipitation = self._climate(
                 new_time, fields["elevation_m"])
@@ -2790,6 +3231,51 @@ class GeologicCycle:
                 np.mean(state.precipitation_mm[land])) if land.any() else 0.0,
             "orbital_state": dict(getattr(self, "_last_orbital_state", {})),
             **self._feedback_metrics(state),
+            **({"mantle": self._mantle_metrics(state)}
+               if self.mantle is not None else {}),
+        }
+
+    def _mantle_metrics(self, state: GeologicState) -> Dict[str, object]:
+        """The mantle, the plumes, and what they left on the crust, as of now."""
+        time_myr = float(state.time_myr)
+
+        def lat_lon(xyz):
+            return [round(float(np.degrees(np.arcsin(np.clip(xyz[2], -1.0, 1.0)))), 2),
+                    round(float(np.degrees(np.arctan2(xyz[1], xyz[0]))), 2)]
+
+        provinces = []
+        tracks: Dict[int, list] = {}
+        order = np.argsort(self._marker_myr, kind="stable")
+        for index in order:
+            xyz = self._marker_xyz[index]
+            ref = int(self._marker_ref[index])
+            if self._marker_lip[index]:
+                record = dict(self.igneous_provinces[ref])
+                record["lat_lon"] = lat_lon(xyz)
+                record["age_myr"] = round(time_myr - float(self._marker_myr[index]), 3)
+                provinces.append(record)
+            else:
+                tracks.setdefault(ref, []).append(
+                    [round(value, 1) for value in lat_lon(xyz)]
+                    + [round(time_myr - float(self._marker_myr[index]), 1)])
+        live = self._live_plumes(time_myr) if time_myr > 0.0 else self.plumes
+        return {
+            "model": self.cfg.mantle_model,
+            **self.mantle.summary(),
+            "live_plumes": [{"id": int(plume["id"]),
+                             "lat_lon": lat_lon(np.asarray(plume["xyz"])),
+                             "born_myr": round(float(plume["born_myr"]), 3)}
+                            for plume in live],
+            "plume_births": int(self._plume_births),
+            # Every welded block the mantle split, and how many of those
+            # splits a plume head set off.
+            "rifts": int(self._supercontinent_rifts),
+            "rifts_under_plume_heads": int(self._plume_rifts),
+            "igneous_provinces": provinces,
+            # Youngest link first: [lat, lon, age in Myr] along each track.
+            "hotspot_tracks": [{"plume": plume, "points": points[::-1]}
+                               for plume, points in sorted(tracks.items())
+                               if len(points) >= 2],
         }
 
     def _feedback_metrics(self, state: GeologicState) -> Dict[str, object]:
@@ -2836,11 +3322,39 @@ class GeologicCycle:
                 "scope": "Starting angular speed; later steering, welding and rifting can change motion.",
             } if self.cfg.plate_initial_speeds else None))
 
+    def _name_phase(self, history: GeologicHistory) -> None:
+        """Name the newest era's phase from the crust, under the mantle driver.
+
+        The timetable's phases are times; the mantle's are whatever happened.
+        An era is an assembled supercontinent when one block holds
+        ``supercontinent_share`` of the continental crust, breakup for sixty
+        million years after a rift or while the largest block shrinks, and
+        reassembly while it grows; dispersal otherwise.
+        """
+        if self.mantle is None:
+            return
+        snapshot = history.snapshots[-1]
+        share = float(snapshot.metrics.get("largest_continental_component_share", 0.0))
+        previous = (float(history.snapshots[-2].metrics.get(
+            "largest_continental_component_share", share))
+            if len(history.snapshots) > 1 else share)
+        # The run itself starts with a breakup.
+        since_rift = snapshot.age_myr - (snapshot.last_rift_myr or 0.0)
+        if snapshot.age_myr <= 1e-9 or share + 1e-9 >= self.cfg.supercontinent_share:
+            snapshot.phase = "assembled supercontinent"
+        elif since_rift <= 60.0 or share < previous - 0.03:
+            snapshot.phase = "breakup"
+        elif share > previous + 0.03:
+            snapshot.phase = "reassembly"
+        else:
+            snapshot.phase = "dispersal"
+
     def run(self, *, progress_callback=None, cancel_callback=None) -> GeologicHistory:
         if cancel_callback is not None:
             cancel_callback()
         history = GeologicHistory(self.cfg)
         history.snapshots.append(self._snapshot())
+        self._name_phase(history)
         next_snapshot = float(self.cfg.snapshot_interval_myr)
         cumulative = {name: 0 for name in (
             "seafloor_spreading", "continental_rifting", "opened_rift", "subduction",
@@ -2865,6 +3379,7 @@ class GeologicCycle:
             if (self.state.time_myr + 1e-9 >= next_snapshot
                     or self.state.time_myr >= self.cfg.duration_myr - 1e-9):
                 history.snapshots.append(self._snapshot(cumulative))
+                self._name_phase(history)
                 cumulative = {name: 0 for name in cumulative}
                 while next_snapshot <= self.state.time_myr + 1e-9:
                     next_snapshot += self.cfg.snapshot_interval_myr
@@ -3389,8 +3904,8 @@ def save_foundation(snapshot: GeologicSnapshot, config: CycleConfig,
         "grid": {"width": config.width, "height": config.height,
                  "radius_km": config.radius_km},
         "seed": config.seed,
-        "phase": cycle_phase(config, snapshot.age_myr,
-                             snapshot.last_rift_myr),
+        "phase": snapshot.phase or cycle_phase(config, snapshot.age_myr,
+                                               snapshot.last_rift_myr),
         "metrics": snapshot.metrics,
         "events_since_previous_snapshot": snapshot.events,
         "data_file": os.path.basename(data_path),
@@ -3482,8 +3997,8 @@ def save_history(history: GeologicHistory, output_dir: str,
         rows.append({
             "index": index,
             "age_myr": snapshot.age_myr,
-            "phase": cycle_phase(history.config, snapshot.age_myr,
-                                 snapshot.last_rift_myr),
+            "phase": snapshot.phase or cycle_phase(
+                history.config, snapshot.age_myr, snapshot.last_rift_myr),
             "metrics": snapshot.metrics,
             "events_since_previous_snapshot": snapshot.events,
             "frame": frame,
@@ -3526,6 +4041,8 @@ def save_history(history: GeologicHistory, output_dir: str,
             "persistent_crust_transport": True,
             "persistent_plate_identity": True,
             "dynamic_mantle_convection": False,
+            # A low-degree driver, not a fluid model (``world.geologic_mantle``).
+            "mantle_driver": history.config.mantle_model,
             "thermochemical_mantle_physics": False,
             "celestial_mechanics": False,
             "climate": "geological proxy; selected eras receive the full climate model later",

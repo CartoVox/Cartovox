@@ -212,8 +212,9 @@ def _weld_all(cycle, order):
 
 
 def test_a_supercontinent_rifts_along_its_last_suture_after_its_tenure():
+    # Tenure is the timetable's clock; the mantle driver has none.
     cycle = _cycle(supercontinent_tenure_myr=20.0, supercontinent_share=0.1,
-                   collision_weld_myr=0.0)
+                   collision_weld_myr=0.0, mantle_model="scripted")
     carrying = [p for p in range(cycle.cfg.n_plates)
                 if ((cycle.state.crust_kind == CONTINENTAL)
                     & (cycle.state.plate_id == p)).any()]

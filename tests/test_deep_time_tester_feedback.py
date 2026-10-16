@@ -39,7 +39,10 @@ def welded_run():
 
 @pytest.fixture(scope="module")
 def instant_run():
-    return _cycle(collision_escape_share=0.0, collision_weld_myr=0.0).run()
+    # No plumes: a plume head's flood basalt thickens the crust it erupts
+    # through, and this run is the crust no collision ever shortened.
+    return _cycle(collision_escape_share=0.0, collision_weld_myr=0.0,
+                  n_hotspots=0).run()
 
 
 def test_the_default_present_never_falls_inside_the_look_ahead():
