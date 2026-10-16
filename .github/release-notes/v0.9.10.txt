@@ -847,6 +847,11 @@ walls.
 - **Lakes trap their rivers' sediment,** as Lake Geneva does the Rhône's, so
   a delta below a large lake builds smaller or not at all, and rivers
   without a lake on their way build theirs as before.
+- **Lakes balance their water in ordinary worlds too.** Where two lakes
+  stand at one level and share a low crest, their water often never settled,
+  even on everyday worlds, and a lake's page could show water draining from
+  its storage that nothing had put there. These lakes now settle, and each
+  lake's page balances what flows in against what flows out.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½
