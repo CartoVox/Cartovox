@@ -418,15 +418,16 @@ walls.
   and picking among the features at a spot with the keyboard no longer loses
   your place.
 - **Sculpting rebuilds only the part of the world your edit reaches.** For a
-  hill, a valley, a lake hollow, a river line or a built-over city that
-  reaches a small part of the world, CartoVox works out which river systems
-  the edit drains into and how far its rain and rain shadow carry, works
-  out the climate and water again there, and leaves every height, river,
-  lake, temperature and rainfall elsewhere exactly as it was. The review
-  says so ("Rebuilds the area around your edit: about 3% of the world"),
-  with "Rebuild the whole world instead" beside Apply. Edits that move a
-  coast, change ice or a placed climate, or reach more than 15% of the land
-  still rebuild everything.
+  hill, a valley, a lake hollow or a built-over city that reaches a small
+  part of the world, CartoVox works out which river systems the edit drains
+  into and how far its rain and rain shadow carry, works out the climate and
+  water again there, and leaves every height, river, lake, temperature and
+  rainfall elsewhere exactly as it was. The review says so ("Rebuilds the
+  area around your edit: about 3% of the world"), with "Rebuild the whole
+  world instead" beside Apply. Edits that move a coast, change ice or a
+  placed climate, or reach more than 15% of the land still rebuild
+  everything, and so does a river line on a world that erodes, since only a
+  whole rebuild lets it cut its valley.
 - The River line tool can now add a branch to a river or take one away.
   Choose Add a branch and draw it down to the river it joins; choose Remove
   a branch and click a tributary: its channel goes, but its water still runs
@@ -439,6 +440,23 @@ walls.
   it ran through before; the tool draws and says so.
 - The Terrain Sculptor's notes now name the button the way it reads,
   Review & re-simulate, instead of the old Apply & re-simulate.
+- After you sculpt a hill or a valley, sink a lake hollow or describe a
+  built-over city, and the rebuild works out only the area around the edit,
+  the towns, roads and realms away from the edit now stay exactly where they
+  were. Only the towns in that area, and just around it, are placed again;
+  only the roads that pass through it are laid again; and only a realm one
+  of whose towns moved has its borders drawn again. The towns keep their
+  names.
+- City plans are drawn again only for the towns whose surroundings actually
+  changed, and the data maps your edit did not touch (the plates, tides and
+  ice, and for some edits the climate maps too) are kept as they were, so a
+  rebuild after a small edit finishes sooner: a small ridge on a Quick world
+  takes about 27 seconds instead of 35.
+- Rivers far from an edit now come out exactly as they were after a rebuild
+  of the area around it. Worlds are saved with their rivers worked out from
+  the same figures the world file keeps, so the first whole-world rebuild
+  after this update can send a stream down the neighbouring channel where
+  two were nearly equal.
 ## Render Studio
 
 - **Combine shapes.** Select two polygons and use Union, Intersection or
@@ -1084,9 +1102,10 @@ walls.
 - The tabletop's German, French, Spanish, Portuguese and Polish have not yet
   been reviewed by native speakers.
 - A local rebuild leaves the edited ground as you sculpted it (rivers are
-  not given time to wear it down), and towns, roads and realms are still
-  placed again across the whole world, so a border far from the edit can
-  move a little. "Rebuild the whole world instead" works everything out
-  again.
+  not given time to wear it down), and a place of power far from the edit
+  can still move a little, and the lore of realms far away can read their
+  borders a little differently: the impossible layer and the lore are still
+  worked out for the whole world. "Rebuild the whole world instead" works
+  everything out again.
 - Render Studio, the tilted camera, heightmap and vector exports and the
   globe still show the ground under an ice sheet, not the top of the ice.
