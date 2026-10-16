@@ -155,9 +155,28 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
     cell_km = math.pi * grid.radius_km / grid.h
     window, inside = window_around(grid, footprint, int(math.ceil(WINDOW_MARGIN_KM / cell_km)))
     boundary = saved_boundary(clim, land.shape)
-    runs = {label: Climate(grid, cfg, elev, land, orbital_state=clim.orbital_state).run(
-        window=window, boundary=boundary)
-        for label, elev in (("old", old_elev), ("new", new_elev))}
+
+    def run(elev):
+        return Climate(grid, cfg, elev, land, orbital_state=clim.orbital_state).run(
+            window=window, boundary=boundary)
+
+    # The two solves are independent: side by side when memory allows, as the
+    # climate's own seasons are (world/generation_performance.py).
+    from .generation_performance import workers_for
+    if workers_for(cfg) > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        from .allocator import allocation_scope
+        from .progress import active_check, cancel_scope
+        check = active_check()
+
+        def scoped(elev):
+            with allocation_scope(), cancel_scope(check):
+                return run(elev)
+
+        with ThreadPoolExecutor(max_workers=2, thread_name_prefix="local-climate") as pool:
+            runs = dict(zip(("old", "new"), pool.map(scoped, (old_elev, new_elev))))
+    else:
+        runs = {"old": run(old_elev), "new": run(new_elev)}
     reach = footprint & inside
     taper = _inner_taper(reach, FOOTPRINT_TAPER_CELLS)
     old, new = runs["old"], runs["new"]
