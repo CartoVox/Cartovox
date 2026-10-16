@@ -774,6 +774,12 @@ walls.
   rivers as drawn.** Placers sit on drawn rivers and run down a delta's
   arms, waterfalls stand where a drawn river drops, and a town's drain report
   names only rivers that really run through it.
+- **Rain by latitude follows Earth's pattern.** Sinking air now dries the
+  subtropics, so a dry belt lies near 20° where Earth's great deserts sit,
+  and storms in the westerlies wet the mid-latitudes. Hot deserts and dry
+  steppe are about twice as common, Mediterranean climates appear on west
+  coasts, and savanna and boreal forest shrink a little. Worlds on other
+  planets, such as a steeply tilted one, change most.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½
