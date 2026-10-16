@@ -7,11 +7,14 @@ import dataclasses
 from dataclasses import dataclass
 import os
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .jobs import GenerationCancelled, JobHandle
 from .manifest import atomic_write_json, record_revision, save_world_brief, update_manifest
 from world.job_runner_common import _discard_live_fields, _pct
+
+if TYPE_CHECKING:
+    from .config import PlanetConfig
 
 
 # ---------------------------------------------------------------------------
@@ -52,7 +55,9 @@ class GenerationSpec:
     planet_profile: str | None = None
 
 
-def kept_era_ice_age(cfg, foundation_path: str, user_overrides: Mapping[str, Any]):
+def kept_era_ice_age(cfg: PlanetConfig, foundation_path: str,
+                     user_overrides: Mapping[str, Any]
+                     ) -> tuple[PlanetConfig, dict[str, Any]]:
     """A world kept in an ice age starts glacial.
 
     It takes the Ice age planet's climate (the lowstand, the sheet hold and

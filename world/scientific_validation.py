@@ -583,7 +583,8 @@ def validate_archive_fields(archive: Mapping[str, Any]) -> dict[str, Any]:
     return _archive_report(results, version)
 
 
-def dune_field_consistency(types, drift, land) -> InvariantResult:
+def dune_field_consistency(types: np.ndarray, drift: np.ndarray,
+                           land: np.ndarray) -> InvariantResult:
     """Dune fields lie on land, and carry a drift exactly where they exist;
     a coastal dune belt lies on a shore."""
     from .dune_fields import COASTAL, _neighbour_any
@@ -605,7 +606,8 @@ def dune_field_consistency(types, drift, land) -> InvariantResult:
         _first_location(violation))
 
 
-def dune_size_consistency(types, thickness, height) -> InvariantResult:
+def dune_size_consistency(types: np.ndarray, thickness: np.ndarray,
+                          height: np.ndarray) -> InvariantResult:
     """Sand thickness and dune height are positive on dune cells and zero elsewhere."""
     field = np.asarray(types) > 0
     thickness = np.asarray(thickness, dtype=float)
