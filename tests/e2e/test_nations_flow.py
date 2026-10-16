@@ -21,6 +21,7 @@ from urllib.request import urlopen
 
 import numpy as np
 import pytest
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 pytestmark = pytest.mark.e2e
 
@@ -55,39 +56,28 @@ def _ground(world_dir):
                 for name in GROUND if name in saved.files}
 
 
-def _in_view(page, places):
-    """Screen points of the places that are on the open map, uncovered by
-    any panel, card or dock (None for the others), asked in one go."""
-    return page.evaluate("""places => {
-      const img = document.getElementById('active-map-img');
-      const rect = AtlasMapGeometry.geoRectForImage(img, AtlasEditorBridge.currentGeoFrame());
-      return places.map(([lat, lon]) => {
-        const point = AtlasMapGeometry.latLonToPoint(rect, lat, lon);
-        if (!point || point.x < 0 || point.y < 0 || point.x > innerWidth || point.y > innerHeight) return null;
-        const hit = document.elementFromPoint(point.x, point.y);
-        if (hit && hit.closest('#map-container')) return point;
-        window.__nationsCovered = [hit?.id || '', String(hit?.className?.baseVal ?? hit?.className ?? '')];
-        return null;
-      });
-    }""", [list(place) for place in places])
-
-
-def _settled(page):
-    page.wait_for_function("""() => {
-      const image = document.getElementById('active-map-img');
-      return image?.complete && image.naturalWidth && !state.mapDetailPending;
-    }""", timeout=30_000)
-
-
-def _find_in_view(page, places, count=1):
-    """Up to ``count`` places in view; a map still redrawing is waited for."""
-    for _attempt in range(10):
-        _settled(page)
-        found = [point for point in _in_view(page, places) if point][:count]
-        if found:
-            return found
-        page.wait_for_timeout(500)
-    return []
+def _find_in_view(page, places, count=1, timeout=30_000):
+    """Up to ``count`` screen points of the places that are on the open map,
+    uncovered by any panel, card or dock, once the map has finished drawing
+    and at least one is; none when no place shows within ``timeout`` ms."""
+    try:
+        found = page.wait_for_function("""([places, count]) => {
+          const img = document.getElementById('active-map-img');
+          if (!(img?.complete && img.naturalWidth && !state.mapDetailPending)) return false;
+          const rect = AtlasMapGeometry.geoRectForImage(img, AtlasEditorBridge.currentGeoFrame());
+          const points = places.map(([lat, lon]) => {
+            const point = AtlasMapGeometry.latLonToPoint(rect, lat, lon);
+            if (!point || point.x < 0 || point.y < 0 || point.x > innerWidth || point.y > innerHeight) return null;
+            const hit = document.elementFromPoint(point.x, point.y);
+            if (hit && hit.closest('#map-container')) return point;
+            window.__nationsCovered = [hit?.id || '', String(hit?.className?.baseVal ?? hit?.className ?? '')];
+            return null;
+          }).filter(Boolean).slice(0, count);
+          return points.length ? points : false;
+        }""", arg=[[list(place) for place in places], count], polling=250, timeout=timeout)
+    except PlaywrightTimeoutError:
+        return []
+    return found.json_value()
 
 
 def _cell(row, col, height, width):
@@ -202,7 +192,7 @@ def test_nations_are_listed_renamed_recoloured_added_painted_and_applied(atlas_p
         places = [_cell(row, col, height, width)
                   for row, col in np.argwhere(land & (realm == giver["value"]))]
         places = [place for place in places if _km(place, seat) > 150]
-        stroke = _find_in_view(page, places, 3)
+        stroke = _find_in_view(page, places, 3, timeout=5_000)
         if stroke:
             break
     assert stroke, "no other nation's ground is in view"

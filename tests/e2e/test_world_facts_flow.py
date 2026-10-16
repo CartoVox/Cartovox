@@ -19,16 +19,18 @@ def _digest(folder):
             for name in ('world_data.npz', 'world_summary.json', 'world_lore.json')}
 
 
-def _settled(page, folder):
-    """The saved files once nothing has changed them for two seconds."""
-    seen = _digest(folder)
-    for _ in range(20):
-        page.wait_for_timeout(2000)
-        now = _digest(folder)
-        if now == seen:
-            return now
-        seen = now
-    return seen
+def _opened(atlas_page, folder):
+    """Open the fixture world; its saved files once its first read answered.
+
+    That read (`GET /api/worlds/<id>`) completes the world's political
+    documents before it answers, so nothing is left to settle after it."""
+    page = atlas_page.page
+    with page.expect_response(
+            lambda response: response.request.method == 'GET'
+            and response.url.split('?')[0].endswith(f'/api/worlds/{folder.name}')
+            and response.ok):
+        atlas_page.open_fixture_world()
+    return _digest(folder)
 
 
 def _sorted_by(table):
@@ -56,10 +58,9 @@ def _section(page, label):
 def test_world_facts_read_sort_locate_and_download(atlas_page):
     page = atlas_page.page
     folder = atlas_page.server.world_dir
-    atlas_page.open_fixture_world()
     # The first open completes the world's political documents; what the
     # panel does after that must write nothing.
-    before = _settled(page, folder)
+    before = _opened(atlas_page, folder)
     atlas_page.open_world_tool('#btn-world-facts')
     panel = page.locator('#world-facts-panel')
     expect(panel).to_be_visible()
