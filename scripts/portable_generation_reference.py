@@ -1,8 +1,10 @@
 """Benchmark-only references before portable reuse: 2bc23b3 (2026-09-08).
 
-The original solver arithmetic and RNG remain frozen. On 2026-10-04, the
-precipitation reference gained observational ocean/land source accumulators
-for Delta V6's saved evaporation diagnostics, before boundary-layer mixing.
+The original solver arithmetic and RNG remain frozen. Rainfall is no longer
+frozen here: the rain model has been redesigned since, so a frozen solver no
+longer computes the same rain. ``install`` runs today's rainfall the way it
+ran before the portable reuse instead, each solve building its own storm
+wander and terrain gradient rather than borrowing the run's.
 """
 
 from __future__ import annotations
@@ -210,194 +212,6 @@ def condition_terrain(grid, cfg, elevation: np.ndarray,
         basins=tuple(basins),
         diagnostics=diagnostics,
     )
-
-def precipitation(self, u, v, temp, sst):
-        """
-        Moisture is picked up over warm water, carried by the wind, and
-        dropped where the air is forced to rise: over mountains (orographic),
-        into convergence zones (the ITCZ and storm tracks), and by convection
-        where it is hot and humid.
-        """
-        g, cfg = self.g, self.cfg
-        q = np.zeros(self.elev.shape)
-        precip = np.zeros(self.elev.shape)
-        source_q = {
-            "ocean": np.zeros(self.elev.shape),
-            "recycled": np.zeros(self.elev.shape),
-            "unresolved": np.zeros(self.elev.shape),
-        }
-        source_precip = {key: np.zeros(self.elev.shape) for key in source_q}
-        evaporation_source = np.zeros(self.elev.shape)
-        evapotranspiration_source = np.zeros(self.elev.shape)
-        budget = {
-            "initial_storage": self._area_total(q),
-            "ocean_evaporation": 0.0,
-            "recycled_evapotranspiration": 0.0,
-            "precipitation": 0.0,
-            "numerical_transport_adjustment": 0.0,
-        }
-
-        def transport(operation):
-            """Apply one existing q operation and advance diagnostic tracers."""
-            nonlocal q, source_q
-            q_before = self._area_total(q)
-            before_totals = {
-                key: self._area_total(value) for key, value in source_q.items()
-            }
-            q = operation(q)
-            source_q = {
-                key: operation(value) for key, value in source_q.items()
-            }
-            source_q = self._reconcile_moisture_sources(
-                q, source_q, before_totals)
-            budget["numerical_transport_adjustment"] += (
-                self._area_total(q) - q_before)
-
-        # Static forcing terms
-        # Orographic uplift responds to the mountain barrier the airflow
-        # actually sees, not to single-pixel roughness. Differencing the raw
-        # terrain and then rectifying with max(...,0) turns that roughness into
-        # speckled uplift, which the wind then smears into streaks.
-        dhe, dhn = g.gradient(g.smooth(np.maximum(self.elev, 0.0), passes=3, weight=0.5))
-        # Divergence is effectively a second derivative of the pressure field,
-        # built from central differences twice over. That chain amplifies
-        # small-scale noise, and because the wind field is steady the resulting
-        # ripple is baked into the rainfall forcing on every one of the hundreds
-        # of transport steps -- which is what banded the whole planet. Smooth it
-        # to the scale the circulation is actually resolved at.
-        div = g.smooth_km(g.divergence(u, v), cfg.divergence_smoothing_km)
-        conv = np.maximum(-div, 0.0)
-        conv_n = conv / max(np.percentile(conv, 99), 1e-12)
-
-        # Descending air does not rain, full stop. This -- not heavy rainout --
-        # is what makes the subtropical deserts: the Hadley cell's sinking limb
-        # suppresses precipitation even where there is plenty of moisture about.
-        subs = np.maximum(div, 0.0)
-        subs_n = np.clip(subs / max(np.percentile(subs, 97), 1e-12), 0.0, 1.0)
-        suppress = 1.0 - cfg.subsidence_suppression * subs_n
-
-        qsat_sea = magnus_qsat(np.clip(sst, -2.0, 34.0))
-        qsat_air = magnus_qsat(np.clip(temp, -30.0, 45.0))
-        # Smoothed, so the sharp land/sea temperature step at every coastline
-        # does not act like a wall that wrings the air out on the beach.
-        qsat_cap = g.smooth(qsat_air, passes=10, weight=0.5) * 1.35
-        convective = np.clip((temp - 16.0) / 14.0, 0.0, 1.6)
-
-        # Storm-track wander.
-        #
-        # A seasonal-mean wind field is perfectly steady, so in the winter
-        # westerlies every air parcel follows the same latitude line for the
-        # whole run. The dry streak cast by one coastal peak then rides east
-        # across an entire continent without ever spreading, and the map ends up
-        # ruled with horizontal stripes. Real weather is made of individual
-        # storms that wander a few degrees either side of the mean track, which
-        # is what smears those streaks out. These slowly-varying perturbations
-        # stand in for that wander.
-        wander = []
-        if cfg.storm_wander_ms > 0:
-            for k in range(6):
-                pe = self.g.smooth(
-                    self._noise_field(41.0 + 13.0 * k), passes=6, weight=0.5)
-                pn = self.g.smooth(
-                    self._noise_field(97.0 + 13.0 * k), passes=6, weight=0.5)
-                s = max(np.percentile(np.abs(pn), 90), 1e-9)
-                wander.append((pe / s * cfg.storm_wander_ms,
-                               pn / s * cfg.storm_wander_ms))
-
-        dt = 3.0e4
-        for it in range(cfg.moisture_iterations):
-            if wander:
-                du, dv = wander[it % len(wander)]
-                advect = self._advection_sampler(u + du, v + dv, dt)
-            else:
-                advect = self._advection_sampler(u, v, dt)
-            # Humidity and its three source tracers follow the same flow.
-            # Release the stencil before the rest of the moisture step; keeping
-            # all six storm states would trade this saving for persistent RAM.
-            transport(advect)
-            del advect
-
-            # Evaporation from the sea surface
-            evap = cfg.evaporation_rate * np.maximum(qsat_sea - q, 0.0) * self.ocean
-            q = q + evap
-            source_q["ocean"] += evap
-            evaporation_source += evap
-            budget["ocean_evaporation"] += self._area_total(evap)
-
-            # Uplift terms. Rain needs air to rise: over flat open ocean with
-            # no convergence there is little forcing, so parcels keep their
-            # moisture and carry it to the coast instead of dumping it at sea.
-            upslope = np.maximum(u * dhe + v * dhn, 0.0) / 1000.0
-            lift = (
-                cfg.rainout_base
-                + cfg.orographic_gain * upslope * 3.0e-3
-                + cfg.convergence_gain * conv_n * 0.02
-                + cfg.convective_gain * convective * 0.012
-            ) * suppress
-            # Backstop saturation, against the smoothed capacity. The ceiling is
-            # generous because the moisture in transit sits in a deep column,
-            # not in a thin film at the surface temperature.
-            lift = lift + np.maximum(q - qsat_cap, 0.0) * 0.30
-
-            p = np.minimum(q, q * np.clip(lift, 0.0, 0.9))
-            attributed = sum(source_q.values())
-            denominator = np.maximum(attributed, 1e-18)
-            remaining = p.copy()
-            for key in ("ocean", "recycled"):
-                part = p * source_q[key] / denominator
-                source_precip[key] += part
-                source_q[key] = np.maximum(source_q[key] - part, 0.0)
-                remaining -= part
-            # Assign the final component by subtraction so the source fields
-            # close cell-for-cell even at floating-point round-off limits.
-            part = np.maximum(remaining, 0.0)
-            source_precip["unresolved"] += part
-            source_q["unresolved"] = np.maximum(
-                source_q["unresolved"] - part, 0.0)
-            q = q - p
-            precip += p
-            budget["precipitation"] += self._area_total(p)
-
-            # Continental moisture recycling. A large share of what falls on
-            # vegetated land transpires straight back into the passing air and
-            # rains again further inland. Without this term every continental
-            # interior turns to desert a few hundred km from the coast, which
-            # is exactly what the first run produced.
-            # Transpired moisture is returned to the *boundary layer*, which is
-            # well mixed, so it is spread before it can rain again. Returning it
-            # to the same cell makes recycling a point-wise positive feedback --
-            # wetter cell, more moisture, wetter still -- and coupling that to
-            # advection produces Turing-style banding right across every
-            # continent at the scale of the mixing length.
-            recycle = cfg.land_recycle * np.clip((temp - 2.0) / 22.0, 0.0, 1.0)
-            returned = p * np.where(self.land, recycle, 0.0)
-            evapotranspiration_source += returned
-            returned = g.smooth(returned, passes=3, weight=0.55)
-            q = q + returned
-            source_q["recycled"] += returned
-            budget["recycled_evapotranspiration"] += self._area_total(returned)
-
-            transport(lambda field: self._eddy_mix(
-                field, cfg.eddy_mixing, cfg.eddy_length_km))
-            transport(lambda field: g.smooth(field, passes=1, weight=0.10))
-
-        budget["final_storage"] = self._area_total(q)
-        budget["closure_residual"] = (
-            budget["initial_storage"]
-            + budget["ocean_evaporation"]
-            + budget["recycled_evapotranspiration"]
-            + budget["numerical_transport_adjustment"]
-            - budget["precipitation"]
-            - budget["final_storage"]
-        )
-        self._last_moisture_diagnostic = {
-            "source_precip_raw": source_precip,
-            "evaporation_raw": evaporation_source,
-            "evapotranspiration_raw": evapotranspiration_source,
-            "budget": budget,
-        }
-
-        return precip
 
 def build_name_registry(named: Dict[str, Any], seed: int,
                         choices: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -823,11 +637,15 @@ def install():
     hydrography.condition_terrain = _bind(
         hydrography, ('_priority_flood_core', '_spill_edge', 'condition_terrain'))
     hydrology.condition_terrain = hydrography.condition_terrain
-    previous_rain = _bind(climate, ('precipitation',))
-    def rainfall(self, u, v, temp, sst, **_kwargs):
-        return previous_rain(self, u, v, temp, sst)
+    # Each rain solve prepares its own wander fields and terrain gradient, as
+    # before the run shared them; the run's own wander is then never built.
+    current_rain = climate.Climate.precipitation
+    build_wander = climate.Climate._storm_wander
+    def rainfall(self, u, v, temp, sst, *, _wander=None, _terrain_gradient=None,
+                 **kwargs):
+        return current_rain(self, u, v, temp, sst, _wander=build_wander(self),
+                            **kwargs)
     climate.Climate.precipitation = rainfall
-    # The previous rainfall routine prepares its own wander fields per call.
     climate.Climate._storm_wander = lambda self: None
     naming.build_name_registry = _bind(naming, ('build_name_registry',))
     styles.PreparedStyleFields = lambda: None

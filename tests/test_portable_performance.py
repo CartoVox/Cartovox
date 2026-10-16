@@ -1,16 +1,25 @@
-"""Exact reference comparisons across varied inputs, not expected world trends."""
+"""Exact reference comparisons across varied inputs, not expected world trends.
+
+Conditioning and the name registry are held to the frozen copies in
+scripts/portable_generation_reference.py. Rainfall is held to the current
+model's own direct path: the rain has been redesigned since that copy was
+frozen, so only the same code can say the build's reuse changed nothing.
+"""
 import ast
 import dataclasses
 from pathlib import Path
-from types import MethodType
 from unittest.mock import patch
 
 import numpy as np
 import pytest
 
-from world import climate, hydrography, naming
+from world import climate, hydrography, naming, transport_kernel
 from world.config import CONFIG
+from world.generation_performance import worker_limit
 from world.sphere import Grid
+
+# The compiled transport kernel, built and loaded as its own tests do.
+from tests.test_moisture_transport_kernel import compiled_library, kernel  # noqa: F401
 
 
 def reference(module, *names):
@@ -72,21 +81,48 @@ def test_conditioning_matches_reference_for_every_field_and_basin(shape, kind):
     exact(hydrography.condition_terrain(g, CONFIG, z, z > 0), old(g, CONFIG, z, z > 0))
 
 
+class UnsharedRain(climate.Climate):
+    """Every rain solve builds its own storm wander and terrain gradient, as a
+    direct call does, instead of borrowing the ones the run prepared."""
+    def precipitation(self, u, v, temp, sst, *, _wander=None,
+                      _terrain_gradient=None, **kwargs):
+        return super().precipitation(u, v, temp, sst, **kwargs)
+
+
+@pytest.mark.parametrize('transport', ['numpy', 'compiled'])
 @pytest.mark.parametrize('seed,wander,iterations', [(3, 0., 0), (7, 0., 9), (19, 8., 1), (41, 15., 11)])
 @pytest.mark.parametrize('land_share', [0., .35, 1.])
-def test_precipitation_keeps_rain_and_every_tracer_budget(seed, wander, iterations, land_share):
+def test_precipitation_on_the_build_path_keeps_rain_and_every_tracer_budget(
+        seed, wander, iterations, land_share, transport, request, monkeypatch):
+    """A build's rain solve borrows the run's wander and terrain gradient,
+    reports its pace, and may move its moisture on the compiled kernel; the
+    rain, tracers and ledger must be a direct NumPy call's, bit for bit."""
     g = Grid(32, 16, 6371.)
     rng = np.random.default_rng(seed)
     land = rng.random((16, 32)) < land_share
     z = np.where(land, rng.uniform(1, 9000, land.shape), -1000.)
     cfg = dataclasses.replace(CONFIG, seed=seed, storm_wander_ms=wander, moisture_iterations=iterations)
-    a = climate.Climate(g, cfg, z, land)
-    b = climate.Climate(g, cfg, z, land)
-    b.precipitation = MethodType(reference(climate, 'precipitation'), b)
+    direct = climate.Climate(g, cfg, z, land)
+    built = climate.Climate(g, cfg, z, land)
     args = [rng.uniform(-30, 30, land.shape), rng.uniform(-20, 20, land.shape),
             rng.uniform(-40, 45, land.shape), rng.uniform(-2, 34, land.shape)]
-    exact(a.precipitation(*args), b.precipitation(*args))
-    exact(a._last_moisture_diagnostic, b._last_moisture_diagnostic)
+    anomaly = rng.uniform(-4, 1, land.shape)
+    monkeypatch.setenv(transport_kernel.ENV, '0')
+    expected = direct.precipitation(*args, sst_anomaly=anomaly)
+    if transport == 'compiled':
+        request.getfixturevalue('kernel')
+    moved = transport_kernel.applied()
+    got = built.precipitation(*args, sst_anomaly=anomaly,
+                              _wander=built._storm_wander(),
+                              _terrain_gradient=built._rain_terrain_gradient(),
+                              _pace=lambda fraction: None, _cancel=lambda: None)
+    exact(got, expected)
+    exact(built._last_moisture_diagnostic, direct._last_moisture_diagnostic)
+    exact(built._last_moisture_state, direct._last_moisture_state)
+    # The air starts dry, so it is carried from the second step on; the
+    # compiled case must then really have carried it on the kernel.
+    carried = transport == 'compiled' and iterations > 1 and expected.any()
+    assert (transport_kernel.applied() > moved) == carried
 
 
 @pytest.mark.parametrize('seed,samples', [(1, 4), (47, 8), (908, 12)])
@@ -101,13 +137,15 @@ def test_full_climate_run_reuses_only_seeded_noise_and_rebuilds_next_run(seed, s
                               orbital_eccentricity={1:0.,47:.2,908:.6}[seed],
                               day_length_hours={1:8.,47:26.,908:90.}[seed])
     a = climate.Climate(g, cfg, z, z > 0)
-    b = climate.Climate(g, cfg, z, z > 0)
-    old = reference(climate, 'precipitation')
-    b.precipitation = lambda u,v,t,s,**kw: old(b,u,v,t,s)
+    b = UnsharedRain(g, cfg, z, z > 0)
+    # Six wander states, two noise fields each: once for the whole run.
     with patch.object(a, '_noise_field', wraps=a._noise_field) as noise:
         a.run()
         assert noise.call_count == 12
-    b.run()
+    # The reference really builds them again for every sample it solves.
+    with patch.object(b, '_noise_field', wraps=b._noise_field) as noise, worker_limit(1):
+        b.run()
+        assert noise.call_count == 12 * (1 + samples)
     for key, value in vars(a).items():
         if isinstance(value, (np.ndarray, dict)):
             exact(value, vars(b)[key])
@@ -115,6 +153,12 @@ def test_full_climate_run_reuses_only_seeded_noise_and_rebuilds_next_run(seed, s
     fresh = climate.Climate(g, a.cfg, z, z > 0)
     exact(a._storm_wander(), fresh._storm_wander())
     assert not hasattr(a, '_wander')  # no persistent seasonal/stencil cache
+    # The next run reads the new seed, not the wander the last one used.
+    a.run()
+    fresh.run()
+    for key, value in vars(fresh).items():
+        if isinstance(value, (np.ndarray, dict)):
+            exact(value, vars(a)[key])
 
 
 def test_registry_keeps_exact_conflicts_alternatives_locks_and_order():
