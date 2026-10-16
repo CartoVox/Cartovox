@@ -237,6 +237,7 @@
         listen(node('btn-dl-stretched'), 'click', event =>
           exportProjection(event, 'equirectangular'));
         listen(node('btn-dl-mercator'), 'click', exportMercator);
+        listen(node('btn-dl-mercator-shown'), 'click', saveOnScreen);
         listen(node('btn-dl-equal-earth'), 'click', event =>
           exportProjection(event, 'equal-earth'));
         listen(node('btn-dl-mollweide'), 'click', event =>
@@ -510,7 +511,8 @@
       }
 
       /* The Web Mercator square, to 85°: the sheet web maps and tiles use.
-         The Mercator on screen is a 3:2 sheet cut at 76°. */
+         The Mercator on screen is a 3:2 sheet cut at 76°; Mercator (as
+         shown) saves that one. */
       function exportMercator(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
@@ -531,19 +533,78 @@
           '_blank'));
       }
 
-      /* The projection on screen, marked among the pictures' projections. */
+      /* The map as it is on screen (map-view-picture.js), when the open map
+         is a whole-world sheet; null otherwise. */
+      function onScreen(projection) {
+        const described = context.viewPicture?.describe?.() || null;
+        return described && (!projection || described.projection === projection) ? described : null;
+      }
+
+      /* The chip for the projection on screen saves the map as shown: the
+         3:2 Mercator, the turn, the look and filters, the grid while it is
+         on. The Greyscale toggle still applies. */
+      function saveOnScreen(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(
+          'Saving the map needs a saved world',
+          'Open or generate a committed world before saving its map.');
+        if (!worldId) return null;
+        if (!onScreen()) {
+          announce(
+            'unavailable', 'There is no world map on screen to save',
+            'Choose one of this world’s maps, then save it.');
+          return null;
+        }
+        closeMenu();
+        const grey = Boolean(toneQuery());
+        return exportWork('the map as shown', async () => {
+          try {
+            const saved = await context.viewPicture.save({ grey });
+            announce('completed', `Saved ${saved.name}`,
+              'It is in your Downloads folder, or wherever your system saves downloads.');
+            return saved;
+          } catch (error) {
+            announce('failed', 'Could not save the map as shown', error?.message || String(error),
+              'Try again; if it keeps failing, report it from Help.');
+            return null;
+          }
+        });
+      }
+
+      /* The projection on screen, marked among the pictures' projections;
+         its chip says it saves the map as shown. Mercator on screen is the
+         3:2 sheet, offered as its own chip beside the square Web Mercator. */
       function markCurrentProjection() {
         const current = state.mapPresentation?.projection || '';
+        const described = onScreen();
+        const shown = node('btn-dl-mercator-shown');
+        shown?.classList?.toggle?.('hidden', !(current === 'mercator' && described?.projection === 'mercator'));
         for (const chip of doc.querySelectorAll?.('#export-dropdown-menu [data-projection]') || []) {
           const on = Boolean(current) && chip.dataset?.projection === current;
           chip.classList?.toggle?.('is-current', on);
           if (on) chip.setAttribute('aria-current', 'true');
           else chip.removeAttribute?.('aria-current');
+          // The chip's own words come back when it is no longer on screen.
+          const dataset = chip.dataset || {};
+          if (!('plainLabel' in dataset)) {
+            dataset.plainLabel = chip.getAttribute('aria-label') || '';
+            dataset.plainTip = chip.getAttribute('data-tip') || '';
+          }
+          const asShown = on && described?.projection === current ? described.label : '';
+          const restore = (name, plain) => (plain ? chip.setAttribute(name, plain) : chip.removeAttribute?.(name));
+          if (asShown) {
+            chip.setAttribute('aria-label', asShown);
+            chip.setAttribute('data-tip', asShown);
+          } else {
+            restore('aria-label', dataset.plainLabel);
+            restore('data-tip', dataset.plainTip);
+          }
         }
       }
 
       function exportProjection(event, projection) {
         event?.preventDefault?.();
+        if (state.activeWorldId && onScreen(projection)) return saveOnScreen(event);
         const labels = {
           equirectangular:'Stretched',
           'equal-earth':'Equal Earth', mollweide:'Mollweide', robinson:'Robinson',
@@ -1778,6 +1839,7 @@
         exportMercator,
         exportProjection,
         markCurrentProjection,
+        saveOnScreen,
         toggleGreyscale,
         exportViewSvg,
         exportHeightmap,

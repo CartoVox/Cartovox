@@ -102,6 +102,7 @@
     "btn-dl-kml": "MODE:export",
     "btn-dl-mbtiles": "MODE:export",
     "btn-dl-mercator": "MODE:export",
+    "btn-dl-mercator-shown": "MODE:export",
     "btn-dl-mollweide": "MODE:export",
     "btn-dl-obj": "MODE:export",
     "btn-dl-orbit": "MODE:export",

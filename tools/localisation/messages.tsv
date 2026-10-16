@@ -1326,3 +1326,7 @@ crew	Besatzung	équipage	tripulación	tripulação	załoga
 marines	Marinesoldaten	fusiliers marins	infantes de marina	fuzileiros	piechota morska
 Political hierarchy	Politische Hierarchie	Hiérarchie politique	Jerarquía política	Hierarquia política	Hierarchia polityczna
 Divide each realm into states, counties and deeper levels, and name them	Jedes Reich in Staaten, Grafschaften und tiefere Ebenen gliedern und benennen	Diviser chaque royaume en États, comtés et niveaux plus profonds, et les nommer	Dividir cada reino en estados, condados y niveles más profundos, y nombrarlos	Dividir cada reino em estados, condados e níveis mais profundos, e nomeá-los	Podziel każde królestwo na państwa, hrabstwa i głębsze poziomy oraz nazwij je
+Mercator (as shown)	Mercator (wie angezeigt)	Mercator (tel qu’affiché)	Mercator (como se muestra)	Mercator (como mostrado)	Mercator (jak na ekranie)
+Current map as shown: Mercator	Aktuelle Karte wie angezeigt: Mercator	Carte actuelle telle qu’affichée : Mercator	Mapa actual como se muestra: Mercator	Mapa atual como mostrado: Mercator	Bieżąca mapa jak na ekranie: Mercator
+Current map as shown: {what}	Aktuelle Karte wie angezeigt: {what}	Carte actuelle telle qu’affichée : {what}	Mapa actual como se muestra: {what}	Mapa atual como mostrado: {what}	Bieżąca mapa jak na ekranie: {what}
+turned {longitude}	gedreht um {longitude}	tournée de {longitude}	girado {longitude}	girado {longitude}	obrócona o {longitude}

@@ -4238,10 +4238,16 @@
                                   <a href="#" id="btn-dl-mollweide" class="export-chip" role="menuitem"
                                      data-projection="mollweide"
                                      aria-label="Current map as a Mollweide PNG (equal-area)">Mollweide</a>
+                                  <!-- Shown only while Mercator is on screen: the 3:2
+                                       sheet to 76° exactly as shown (map-view-picture.js). -->
+                                  <a href="#" id="btn-dl-mercator-shown" class="export-chip hidden" role="menuitem"
+                                     data-projection="mercator"
+                                     aria-label="Current map as shown: Mercator" data-i18n-attrs="aria-label"
+                                     data-i18n="Mercator (as shown)">Mercator (as shown)</a>
                                   <a href="#" id="btn-dl-mercator" class="export-chip" role="menuitem"
                                      data-projection="web-mercator"
                                      aria-label="Current map as a Web Mercator PNG, a square sheet to 85 degrees"
-                                     data-tip="The square sheet web maps use, to 85°. The Mercator on screen is a 3:2 sheet to 76°." data-i18n-attrs="aria-label">Web Mercator (square)</a>
+                                     data-tip="The square sheet web maps use, to 85°. The Mercator on screen is a 3:2 sheet to 76°; Mercator (as shown) saves that one." data-i18n-attrs="aria-label">Web Mercator (square)</a>
                                   <a href="#" id="btn-dl-gott" class="export-chip" role="menuitem"
                                      data-projection="gott"
                                      aria-label="Current map as a Gott double disk PNG (two hemispheres)">Gott disks</a>
@@ -8338,6 +8344,7 @@
   <script src="make-guides.js" defer></script>
   <script src="app-make-guides.js" defer></script>
   <script src="map-catalog.js" defer></script>
+  <script src="map-view-picture.js" defer></script>
   <script src="map-exports.js" defer></script>
   <script src="advanced-settings.js" defer></script>
   <script src="advanced-preview.js" defer></script>

@@ -1,4 +1,4 @@
-"""Grid-free exports of the map on screen and the Rivers aid (Delta V9 tester).
+"""The map saved as shown, and the Rivers aid (Delta V9 tester).
 
 "When saving image of the map, like i selected biomes, it saved with grid,
 but grid wasn't selected in the map view. Also export option should have easy
@@ -12,7 +12,9 @@ sort of ruin my maps most of the times sadly."
 Every claim here is read from the pixels of the file the browser saved, not
 from an address. Save this view, which first answered the tester, left the
 Map appearance menu on 16 October 2026 (the owner: "we have multiple options
-to save already"); the Export menu's projection chips mark the map on screen.
+to save already"); the Export menu's chip for the projection on screen saves
+the map as shown instead: its turn, the grid while it is on, and the 3:2
+Mercator as "Mercator (as shown)".
 """
 
 from __future__ import annotations
@@ -94,7 +96,7 @@ def _download(page, control_id, tmp_path):
     return download.suggested_filename, _rgb(target)
 
 
-def test_a_picture_saved_from_the_export_menu_has_no_grid_in_it(atlas_page, tmp_path):
+def test_the_chip_on_screen_saves_the_grid_only_while_it_is_on(atlas_page, tmp_path):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     _choose_projection(page, "equirectangular")
@@ -106,18 +108,58 @@ def test_a_picture_saved_from_the_export_menu_has_no_grid_in_it(atlas_page, tmp_
     chip = page.locator("#btn-dl-stretched")
     assert chip.get_attribute("aria-current") == "true"
     assert "on screen" in chip.evaluate("el => getComputedStyle(el, '::after').content")
-    name, stretched = _download(page, "btn-dl-stretched", tmp_path)
-    assert name.endswith("_stretched.png")
+    assert chip.get_attribute("aria-label") == "Current map as shown: Stretched"
+    name, viewed = _download(page, "btn-dl-stretched", tmp_path)
+    assert name == "Meridian Test World - Physical relief - Stretched.png", name
     # The same measure reads about 20 on this fixture's 1x relief as drawn
     # before Delta V9, when the 30 degree graticule was ruled into it.
-    assert abs(_grid_lift(stretched)) < 8, _grid_lift(stretched)
+    assert abs(_grid_lift(viewed)) < 8, _grid_lift(viewed)
 
-    # The grid over the map is a way of reading it, not part of the picture:
-    # with the author's own 30 degree squares on, the export is unchanged.
+    # The author's own 30 degree squares, saved because they are on.
     page.evaluate("AtlasMapExtras.instance.applyGrid({mode: 'square', size: {square: '30', hex: '1000'}})")
     page.evaluate("document.getElementById('btn-export-dropdown').click()")
+    assert chip.get_attribute("aria-label") == "Current map as shown: Stretched, 30° grid"
     _name, gridded = _download(page, "btn-dl-stretched", tmp_path)
-    assert np.array_equal(gridded, stretched)
+    assert gridded.shape == viewed.shape
+    assert _grid_lift(gridded) > 12, _grid_lift(gridded)
+    # Off the lines, the picture is the one saved without the grid.
+    away = np.ones(viewed.shape[:2], dtype=bool)
+    width, height = viewed.shape[1], viewed.shape[0]
+    for k in range(0, 13):
+        x = int(round(k * width / 12))
+        away[:, max(0, x - 2):x + 2] = False
+    for k in range(0, 7):
+        y = int(round(k * height / 6))
+        away[max(0, y - 2):y + 2, :] = False
+    assert np.array_equal(gridded[away], viewed[away])
+
+    # A chip for another projection draws its own sheet, as it always did.
+    page.evaluate("document.getElementById('btn-export-dropdown').click()")
+    assert page.locator("#btn-dl-equal-earth").get_attribute("aria-current") is None
+    name, _equal_earth = _download(page, "btn-dl-equal-earth", tmp_path)
+    assert name.endswith("_equal_earth.png"), name
+
+
+def test_the_chip_on_screen_keeps_the_turn(atlas_page, tmp_path):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    _choose_projection(page, "equirectangular")
+    asked = []
+    page.on("request", lambda request: asked.append(request.url)
+            if "/scaled-map?" in request.url or "/file/" in request.url else None)
+    page.evaluate('AtlasMapProjection.setCentre(90); document.dispatchEvent(new CustomEvent("cartovox:map-turned"))')
+    page.evaluate("document.getElementById('btn-export-dropdown').click()")
+    chip = page.locator("#btn-dl-stretched")
+    assert chip.get_attribute("aria-label") == "Current map as shown: Stretched, turned 90° E"
+    assert chip.get_attribute("data-tip") == "Current map as shown: Stretched, turned 90° E"
+    name, turned = _download(page, "btn-dl-stretched", tmp_path)
+    assert name == "Meridian Test World - Physical relief - Stretched - turned 90° E.png", name
+    saved_from = [url for url in asked if "centre_lon=90" in url]
+    assert saved_from, asked
+    address = saved_from[-1][len(atlas_page.server.url.rstrip("/")):]
+    unturned = _fetched(page, address.replace("&centre_lon=90", "").replace("centre_lon=90&", ""))
+    # A quarter turn of the cylinder: the same sheet opened 90 degrees east.
+    assert np.array_equal(turned, np.roll(unturned, -unturned.shape[1] // 4, axis=1))
 
 
 def test_the_export_menu_marks_and_saves_the_projection_on_screen(atlas_page, tmp_path):
@@ -128,13 +170,40 @@ def test_the_export_menu_marks_and_saves_the_projection_on_screen(atlas_page, tm
     page.evaluate("document.getElementById('btn-export-dropdown').click()")
     assert page.locator("#btn-dl-robinson").get_attribute("aria-current") == "true"
     assert page.locator("#btn-dl-stretched").get_attribute("aria-current") is None
+    assert page.locator("#btn-dl-mercator-shown").is_hidden()
     name, robinson = _download(page, "btn-dl-robinson", tmp_path)
-    assert name.endswith("_robinson.png"), name
+    assert name == "Meridian Test World - Physical relief - Robinson.png", name
     with Image.open(tmp_path / name) as image:
         alpha = np.asarray(image.convert("RGBA"))[..., 3]
     # A Robinson sheet: about 1.97 wide for 1 high, its corners outside the world.
     assert abs(robinson.shape[1] / robinson.shape[0] - 1.97) < 0.05
     assert alpha[0, 0] == 0 and alpha[alpha.shape[0] // 2, alpha.shape[1] // 2] == 255
+
+
+def test_mercator_on_screen_saves_the_three_by_two_sheet(atlas_page, tmp_path):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    _choose_projection(page, "mercator")
+    shown_ratio = page.evaluate("""() => {
+      const image = document.getElementById('active-map-img');
+      return image.naturalWidth / image.naturalHeight;
+    }""")
+    page.evaluate("document.getElementById('btn-export-dropdown').click()")
+    shown = page.locator("#btn-dl-mercator-shown")
+    square = page.locator("#btn-dl-mercator")
+    assert shown.is_visible() and shown.text_content().strip() == "Mercator (as shown)"
+    assert shown.get_attribute("aria-current") == "true"
+    assert shown.get_attribute("aria-label") == "Current map as shown: Mercator"
+    # The square web sheet stays, and is not the map on screen.
+    assert square.is_visible() and square.get_attribute("aria-current") is None
+    name, mercator = _download(page, "btn-dl-mercator-shown", tmp_path)
+    assert name == "Meridian Test World - Physical relief - Mercator.png", name
+    # The 3:2 sheet cut at 76 degrees, as the screen shows it.
+    ratio = mercator.shape[1] / mercator.shape[0]
+    assert abs(ratio - 1.5) < 0.02 and abs(ratio - shown_ratio) < 0.02, (ratio, shown_ratio)
+    page.evaluate("document.getElementById('btn-export-dropdown').click()")
+    _name, web = _download(page, "btn-dl-mercator", tmp_path)
+    assert abs(web.shape[1] / web.shape[0] - 1.0) < 0.02, web.shape
 
 
 def test_the_rivers_aid_hides_the_rivers_and_the_world_remembers(atlas_page):

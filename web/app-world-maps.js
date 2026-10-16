@@ -179,6 +179,22 @@
           projection: window.AtlasMapProjection,
           // The vector map starts from the view's rivers and grid.
           extras: () => window.AtlasMapExtras?.instance || null,
+          // The chip for the projection on screen saves the map as shown.
+          viewPicture: window.AtlasMapViewPicture?.create({
+            document,
+            window,
+            state,
+            fetch: (...args) => window.fetch(...args),
+            URL: window.URL,
+            setTimeout: (...args) => window.setTimeout(...args),
+            currentMapView: () => currentMapView(),
+            mapViewUrl: view => mapViewUrl(view),
+            dynamicMapFilter: view => dynamicMapFilter(view),
+            extras: () => window.AtlasMapExtras?.instance || null,
+            projection: window.AtlasMapProjection,
+            geometry: window.AtlasMapGeometry,
+            density: window.AtlasMapDensity,
+          }) || null,
         });
       }
 

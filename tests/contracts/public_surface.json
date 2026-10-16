@@ -458,6 +458,7 @@
     "id:btn-dl-kml": "a",
     "id:btn-dl-mbtiles": "a",
     "id:btn-dl-mercator": "a",
+    "id:btn-dl-mercator-shown": "a",
     "id:btn-dl-mollweide": "a",
     "id:btn-dl-obj": "a",
     "id:btn-dl-orbit": "a",

@@ -240,16 +240,78 @@ def test_the_stretched_sheet_is_offered_and_the_projection_on_screen_is_marked()
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_save_this_view_is_gone_the_projection_chips_save_the_map():
-    """The owner (16 October 2026): "we have multiple options to save
-    already". Save this view left the Map appearance menu; the Export menu's
-    projection chips mark and save the map as it is on screen."""
+def test_the_chip_on_screen_saves_the_map_as_shown():
+    """The owner (16 October 2026) removed Save this view: "we have multiple
+    options to save already". The chip marked "on screen" now saves the map
+    as it is on screen -- its turn, its grid, and the 3:2 Mercator, which no
+    other chip makes -- and says so; the other chips draw their own sheet."""
     result = _run("""
-      const controller=exportsModule.create({...base});controller.init();
-      process.stdout.write(JSON.stringify({api:Object.keys(controller)}));
+      const chip=(id,projection,label,tip)=>{const value=control(id);value.dataset.projection=projection;value.classes.clear();
+        value.classList.toggle=(name,on)=>(on??!value.classes.has(name))?value.classes.add(name):value.classes.delete(name);
+        value.removeAttribute=name=>value.attributes.delete(name);
+        value.attributes.set('aria-label',label);if(tip)value.attributes.set('data-tip',tip);
+        nodes.set(id,value);return value;};
+      const chips=[chip('btn-dl-stretched','equirectangular','Current map as a Stretched PNG'),
+        chip('btn-dl-robinson','robinson','Current map as a Robinson PNG'),
+        chip('btn-dl-mercator-shown','mercator','Current map as shown: Mercator'),
+        chip('btn-dl-mercator','web-mercator','Current map as a Web Mercator PNG','The square sheet')];
+      chips[2].classes.add('hidden');
+      nodes.set('btn-dl-greyscale',control('btn-dl-greyscale'));
+      document.querySelectorAll=selector=>selector.includes('[data-projection]')?chips:[];
+      let described={projection:'equirectangular',label:'Current map as shown: Stretched, turned 90° E'};
+      const saved=[];
+      const viewPicture={describe:()=>described,save:async options=>{saved.push(options);
+        return {name:'Runwaldestad - Biomes - Stretched - turned 90° E.png'};}};
+      state.mapPresentation={projection:'equirectangular'};
+      const controller=exportsModule.create({...base,viewPicture});controller.init();
+      const click=async id=>[...nodes.get(id).listeners.get('click')][0]({preventDefault(){}});
+      const read=()=>chips.map(value=>[value.id,value.attributes.get('aria-current')||null,
+        value.attributes.get('aria-label'),value.attributes.get('data-tip')||null,value.classes.has('hidden')]);
+      controller.markCurrentProjection();
+      const stretched=read();
+      await click('btn-dl-stretched');
+      nodes.get('btn-dl-greyscale').attributes.set('aria-checked','true');
+      await click('btn-dl-stretched');
+      nodes.get('btn-dl-greyscale').attributes.set('aria-checked','false');
+      // Another chip draws its own sheet in its projection.
+      await click('btn-dl-robinson');
+      described={projection:'mercator',label:'Current map as shown: Mercator'};
+      state.mapPresentation={projection:'mercator'};
+      controller.markCurrentProjection();
+      const mercator=read();
+      await click('btn-dl-mercator-shown');
+      await click('btn-dl-mercator');
+      // A map that is not a whole-world sheet saves as the chips always did.
+      described=null;state.mapPresentation={projection:'equirectangular'};
+      controller.markCurrentProjection();
+      const plain=read();
+      await click('btn-dl-stretched');
+      process.stdout.write(JSON.stringify({stretched,mercator,plain,saved,
+        opened:calls.filter(row=>row[0]==='open').map(row=>row[1]),
+        announced:calls.filter(row=>row[0]==='announce').map(row=>[row[1],row[2]])}));
     """)
-    assert "saveThisView" not in result["api"] and "offerThisView" not in result["api"]
-    assert "markCurrentProjection" in result["api"] and "exportProjection" in result["api"]
+    assert result["stretched"] == [
+        ["btn-dl-stretched", "true", "Current map as shown: Stretched, turned 90° E",
+         "Current map as shown: Stretched, turned 90° E", False],
+        ["btn-dl-robinson", None, "Current map as a Robinson PNG", None, False],
+        ["btn-dl-mercator-shown", None, "Current map as shown: Mercator", None, True],
+        ["btn-dl-mercator", None, "Current map as a Web Mercator PNG", "The square sheet", False]]
+    # Mercator on screen: its own chip, beside the square Web Mercator.
+    assert result["mercator"] == [
+        ["btn-dl-stretched", None, "Current map as a Stretched PNG", None, False],
+        ["btn-dl-robinson", None, "Current map as a Robinson PNG", None, False],
+        ["btn-dl-mercator-shown", "true", "Current map as shown: Mercator",
+         "Current map as shown: Mercator", False],
+        ["btn-dl-mercator", None, "Current map as a Web Mercator PNG", "The square sheet", False]]
+    assert result["plain"][0] == ["btn-dl-stretched", "true", "Current map as a Stretched PNG", None, False]
+    assert result["plain"][2][4] is True
+    assert result["saved"] == [{"grey": False}, {"grey": True}, {"grey": False}]
+    assert result["opened"] == [
+        "/api/worlds/world-a/export/projection?projection=robinson&source=relief",
+        "/api/worlds/world-a/export/mercator?source=relief",
+        "/api/worlds/world-a/export/projection?projection=equirectangular&source=relief"]
+    assert result["announced"] == [
+        ["completed", "Saved Runwaldestad - Biomes - Stretched - turned 90° E.png"]] * 3
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
