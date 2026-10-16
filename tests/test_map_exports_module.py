@@ -28,8 +28,7 @@ def _run(script):
           removeEventListener(name,handler){{listeners.get(name)?.delete(handler);}},
           click(){{this.clicked=true;}}}};}}
       const ids=['btn-export-dropdown','export-dropdown-menu','btn-dl-mercator',
-        'btn-dl-stretched','btn-view-save-picture',
-        'map-view-save-note',
+        'btn-dl-stretched',
         'btn-dl-equal-earth','btn-dl-mollweide','btn-dl-robinson','btn-dl-gott',
         'btn-dl-tectonics','btn-dl-orbit','btn-dl-health','btn-dl-svg',
         'btn-download-map-provenance','hexcrawl-modal','hexcrawl-size','hexcrawl-region',
@@ -241,32 +240,16 @@ def test_the_stretched_sheet_is_offered_and_the_projection_on_screen_is_marked()
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_save_this_view_says_what_it_holds_and_saves_from_either_place():
+def test_save_this_view_is_gone_the_projection_chips_save_the_map():
+    """The owner (16 October 2026): "we have multiple options to save
+    already". Save this view left the Map appearance menu; the Export menu's
+    projection chips mark and save the map as it is on screen."""
     result = _run("""
-      const described={parts:['Biomes','Stretched','10° grid'],label:'Save this view · Biomes · Stretched · 10° grid'};
-      const saved=[];
-      const viewPicture={describe:()=>described,save:async()=>{saved.push('save');
-        return {name:'Runwaldestad - Biomes - Stretched.png'};}};
-      const viewMenu=control('map-view-menu');viewMenu.open=true;nodes.set('map-view-menu',viewMenu);
-      const controller=exportsModule.create({...base,viewPicture});controller.init();
-      controller.offerThisView();
-      const labels=['btn-view-save-picture'].map(id=>nodes.get(id).attributes.get('aria-label'));
-      const notes=['map-view-save-note'].map(id=>nodes.get(id).textContent);
-      await [...nodes.get('btn-view-save-picture').listeners.get('click')][0]({preventDefault(){}});
-      const empty=exportsModule.create({...base,viewPicture:{describe:()=>null}});
-      empty.saveThisView({preventDefault(){}});
-      process.stdout.write(JSON.stringify({labels,notes,saved,menuOpen:viewMenu.open,
-        announced:calls.filter(row=>row[0]==='announce').map(row=>[row[1],row[2]])}));
+      const controller=exportsModule.create({...base});controller.init();
+      process.stdout.write(JSON.stringify({api:Object.keys(controller)}));
     """)
-    # Save this view lives in the View menu only (the Export menu's copy was
-    # removed so that menu fits without scrolling).
-    assert result["labels"] == ["Save this view · Biomes · Stretched · 10° grid"]
-    assert result["notes"] == ["Biomes · Stretched · 10° grid"]
-    assert result["saved"] == ["save"]
-    assert result["menuOpen"] is False
-    assert result["announced"] == [
-        ["completed", "Saved Runwaldestad - Biomes - Stretched.png"],
-        ["unavailable", "There is no map on screen to save"]]
+    assert "saveThisView" not in result["api"] and "offerThisView" not in result["api"]
+    assert "markCurrentProjection" in result["api"] and "exportProjection" in result["api"]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

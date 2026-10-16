@@ -21,6 +21,6 @@ def test_the_export_menu_fits_without_scrolling(atlas_page):
     if atlas_page.viewport['name'] == 'compact':
         return  # a phone may scroll the menu; it is the one place there is no room
     assert sizes['scrollHeight'] <= sizes['clientHeight'] + 1, sizes
-    # Save this view lives in the View menu; the Export menu offers the map as
+    # Save this view is gone (owner, 16 October 2026); the Export menu offers the map as
     # it is on screen among its projection choices instead.
     expect(page.locator('#export-dropdown-menu #btn-dl-this-view')).to_have_count(0)

@@ -2124,7 +2124,7 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                 # into the 1x sheet only, so a whole-map export carried a grid
                 # the author never turned on and the map on screen, drawn
                 # denser, did not show. The Grid button over the map is the
-                # one grid, and Save this view takes it only when it is on.
+                # one grid, and the vector map takes it only when it is on.
                 import dataclasses
                 cfg = dataclasses.replace(
                     cfg,

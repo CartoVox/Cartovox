@@ -207,8 +207,8 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
     def world_map():
         sweep.world()
         sweep.scan("world-map")
-        # A hex grid on makes Save this view's line its longest ("Physical
-        # relief · Equal Earth · 1,000 km hexes"), in both menus that hold it.
+        # Both dock menus are scanned with a hex grid on, the longest state
+        # the map aids reach.
         page.evaluate("window.AtlasMapExtras?.instance?.setGrid('hex')")
         for menu in ("#map-view-menu", "#map-tools-menu"):
             page.locator(f"{menu} > summary").click()

@@ -725,7 +725,6 @@
     "id:btn-vector-map-export": "button",
     "id:btn-view-eula": "button",
     "id:btn-view-generated-world": "button",
-    "id:btn-view-save-picture": "button",
     "id:btn-view-third-party": "button",
     "id:btn-weather-year": "button",
     "id:btn-weather-year-enlarge": "button",

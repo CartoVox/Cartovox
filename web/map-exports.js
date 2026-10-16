@@ -234,9 +234,6 @@
         listen(node('btn-vector-map-export'), 'click', startVectorDownload);
         listen(node('btn-vector-map-close'), 'click', closeVectorSetup);
         listen(node('btn-vector-map-cancel'), 'click', closeVectorSetup);
-        listen(node('btn-view-save-picture'), 'click', saveThisView);
-        // The View menu says what Save this view holds each time it opens.
-        listen(doc, 'toggle', onMenuToggle, true);
         listen(node('btn-dl-stretched'), 'click', event =>
           exportProjection(event, 'equirectangular'));
         listen(node('btn-dl-mercator'), 'click', exportMercator);
@@ -345,7 +342,6 @@
         const opening = menu.classList.contains('hidden');
         if (opening) {
           offerViewSvg();
-          offerThisView();
           markCurrentProjection();
         }
         menu.classList[opening ? 'remove' : 'add']('hidden');
@@ -514,8 +510,7 @@
       }
 
       /* The Web Mercator square, to 85°: the sheet web maps and tiles use.
-         The Mercator on screen is a 3:2 sheet cut at 76°; Save this view
-         saves that one. */
+         The Mercator on screen is a 3:2 sheet cut at 76°. */
       function exportMercator(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
@@ -534,61 +529,6 @@
         exportWork('the Mercator map', () => openExternal(
           `/api/worlds/${worldId}/export/mercator?source=${encodeURIComponent(selected)}${choices}${toneQuery()}`,
           '_blank'));
-      }
-
-      /* Save this view: the open map as it is on screen, grid and borders
-         included when they are on (map-view-picture.js draws it). */
-      function viewPicture() {
-        return context.viewPicture || null;
-      }
-
-      function saveThisView(event) {
-        event?.preventDefault?.();
-        const worldId = requireWorld(
-          'Save this view needs a saved world',
-          'Open or generate a committed world before saving its map.');
-        if (!worldId) return null;
-        const picture = viewPicture();
-        if (!picture?.describe?.()) {
-          announce(
-            'unavailable', 'There is no map on screen to save',
-            'Choose one of this world’s maps, then save the view.');
-          return null;
-        }
-        closeMenu();
-        const viewMenu = node('map-view-menu');
-        if (viewMenu?.open) viewMenu.open = false;
-        return exportWork('this view', async () => {
-          try {
-            const saved = await picture.save();
-            announce('completed', `Saved ${saved.name}`,
-              'It is in your Downloads folder, or wherever your system saves downloads.');
-            return saved;
-          } catch (error) {
-            announce('failed', 'Could not save this view', error?.message || String(error),
-              'Try again; if it keeps failing, report it from Help.');
-            return null;
-          }
-        });
-      }
-
-      /* Save this view (in the View menu) says what it will hold: the map, its
-         projection, its turn, the grid, the rivers left off, the borders. */
-      function offerThisView() {
-        const described = viewPicture()?.describe?.() || null;
-        for (const [id, noteId] of [['btn-view-save-picture', 'map-view-save-note']]) {
-          const control = node(id);
-          if (!control) continue;
-          const note = node(noteId);
-          if (note) note.textContent = described ? described.parts.join(' · ') : 'Open a map to save it';
-          control.setAttribute('aria-label', described ? described.label : 'Save this view');
-          control.setAttribute('aria-disabled', String(!described));
-        }
-        return described;
-      }
-
-      function onMenuToggle(event) {
-        if (event?.target?.id === 'map-view-menu' && event.target.open) offerThisView();
       }
 
       /* The projection on screen, marked among the pictures' projections. */
@@ -1837,8 +1777,6 @@
         closeMenu,
         exportMercator,
         exportProjection,
-        saveThisView,
-        offerThisView,
         markCurrentProjection,
         toggleGreyscale,
         exportViewSvg,

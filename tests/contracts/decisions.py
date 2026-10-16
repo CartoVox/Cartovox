@@ -591,7 +591,9 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
-    "btn-dl-this-view": "Owner request (Delta V9): the Export menu's copy of Save this view is removed so the menu fits without scrolling; Save this view stays in the View menu (btn-view-save-picture).",
+    "btn-view-save-picture": "Owner request (16 October 2026): Save this view is removed from Map appearance -- \"we have multiple options to save already\". The Export menu's projection chips mark and save the map as it is on screen; the vector map carries the grid and the turn.",
+    "id:btn-view-save-picture": "Owner request (16 October 2026): Save this view is removed from Map appearance -- \"we have multiple options to save already\". The Export menu's projection chips mark and save the map as it is on screen; the vector map carries the grid and the turn.",
+    "btn-dl-this-view":"Owner request (Delta V9): the Export menu's copy of Save this view is removed so the menu fits without scrolling; Save this view stays in the View menu (btn-view-save-picture).",
     "id:btn-dl-this-view": "Owner request (Delta V9): the Export menu's copy of Save this view is removed so the menu fits without scrolling; Save this view stays in the View menu (btn-view-save-picture).",
     "btn-settings-generate": "User-requested V7 consolidation: Advanced edits settings; step 3 Build owns world generation and validation.",
     "id:btn-settings-generate": "User-requested V7 consolidation: Advanced edits settings; step 3 Build owns world generation and validation.",

@@ -4241,7 +4241,7 @@
                                   <a href="#" id="btn-dl-mercator" class="export-chip" role="menuitem"
                                      data-projection="web-mercator"
                                      aria-label="Current map as a Web Mercator PNG, a square sheet to 85 degrees"
-                                     data-tip="The square sheet web maps use, to 85°. The Mercator on screen is a 3:2 sheet to 76°; Save this view in the View menu saves that one." data-i18n-attrs="aria-label">Web Mercator (square)</a>
+                                     data-tip="The square sheet web maps use, to 85°. The Mercator on screen is a 3:2 sheet to 76°." data-i18n-attrs="aria-label">Web Mercator (square)</a>
                                   <a href="#" id="btn-dl-gott" class="export-chip" role="menuitem"
                                      data-projection="gott"
                                      aria-label="Current map as a Gott double disk PNG (two hemispheres)">Gott disks</a>
@@ -4461,15 +4461,6 @@
                         role="status" aria-live="polite"></span>
                   <button type="button" id="map-refine-region" class="text-btn" hidden
                           title="Choose an HD region to generate finer terrain and solve its water and climate. The saved world stays unchanged.">Add terrain detail</button>
-                  <!-- Save this view (map-view-picture.js): the map as it is
-                       set up here, saved as one picture. The shell moves it
-                       below the map aids. -->
-                  <button type="button" id="btn-view-save-picture" class="map-view-save"
-                          aria-label="Save this view"
-                          title="The map as you see it: its projection and turn, its look and filters, the grid and the borders and places when they are on. Measuring lines and edits in progress are left out." data-i18n-attrs="aria-label title">
-                    <span class="map-view-save-title" data-i18n="Save this view">Save this view</span>
-                    <span class="map-view-save-note" id="map-view-save-note"></span>
-                  </button>
                   <!-- Realm borders, division levels and settlements over this sheet (map-political-layers.js). -->
                   <div id="map-political-layers" class="map-political-layers"></div>
                 </div>
@@ -8345,7 +8336,6 @@
   <script src="make-guides.js" defer></script>
   <script src="app-make-guides.js" defer></script>
   <script src="map-catalog.js" defer></script>
-  <script src="map-view-picture.js" defer></script>
   <script src="map-exports.js" defer></script>
   <script src="advanced-settings.js" defer></script>
   <script src="advanced-preview.js" defer></script>
