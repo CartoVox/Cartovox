@@ -59,3 +59,28 @@ def test_the_sculptor_offers_it_beside_the_live_terrain():
     assert 'id="btn-sculpt-quick-look"' in page
     assert "/sculpt-quick-look" in editor
     assert "async runQuickLook()" in editor
+
+
+def test_a_wide_continents_middle_gets_its_rain_in_the_look(tmp_path, monkeypatch):
+    # Counted from step 34 of 70, before recycled moisture had crossed the
+    # interior, the look gave this continent's equatorial middle about 330
+    # mm, where the settled model gives about 920 (packet
+    # docs/scientific-evidence/earth-rain-3-2026-10-16).
+    world = _world(tmp_path)
+    looks = []
+    cascade = ql._cascade
+
+    def keep(*args, **kwargs):
+        looks.append(cascade(*args, **kwargs))
+        return looks[-1]
+
+    monkeypatch.setattr(ql, "_cascade", keep)
+    ql._BEFORE_CACHE.clear()
+    ql.quick_look(world, "w", [])
+    rain = looks[0]["precip"]
+    height, width = rain.shape
+    rows, cols = np.mgrid[0:height, 0:width]
+    middle = (np.abs(rows - 35.5) < 4) & (np.abs(cols - 72) < 20)  # |lat| < 10°
+    assert float(rain[middle].mean()) > 700.0
+    # Unmoved ground keeps the saved ground's climate exactly.
+    np.testing.assert_array_equal(looks[1]["precip"], rain)

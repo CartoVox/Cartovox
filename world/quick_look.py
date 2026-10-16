@@ -33,11 +33,18 @@ from .ui_text import Text, messages
 #: seconds.
 QUICK_WIDTH = 360
 
-#: The solver budgets for a look. The moisture and current solves converge
-#: most of the way in their first iterations; the rest is refinement a
-#: 360-wide map cannot show.
+#: The solver budgets for a look. The current solve converges most of the way
+#: in its first iterations; the rest is refinement a 360-wide map cannot
+#: show. The moisture solve is the exception: its rain is counted once the
+#: air has settled, and from dry air that takes some 220-260 steps on a
+#: large continent, the time recycled moisture needs to cross a 10,000 km
+#: interior. Stopped at 70, as it was, a wide equatorial continent's middle
+#: got a third of its rain and turned to desert (packet
+#: docs/scientific-evidence/earth-rain-3-2026-10-16). So the moisture budget
+#: is a ceiling, and the solves start from settled air instead: the saved
+#: world's for the saved ground, the saved ground's look for the edits.
 QUICK_SOLVER = {
-    "moisture_iterations": 70,
+    "moisture_iterations": 260,
     "current_iterations": 160,
     "sst_advect_iterations": 30,
     "erosion_passes": 0,
@@ -63,14 +70,40 @@ def _downsample(field: np.ndarray, height: int, width: int) -> np.ndarray:
                       dtype=np.float64)
 
 
+def _saved_air(world_dir: str, cfg, height: int, width: int):
+    """The saved world's settled air on the look's grid, as a warm start,
+    or None when the world kept none."""
+    from .climate import moisture_states_from_frames
+    from .manifest import read_json
+    try:
+        with np.load(os.path.join(world_dir, "world_data.npz"),
+                     allow_pickle=False) as saved:
+            fields = {name: np.asarray(saved[name]) for name in saved.files
+                      if name.startswith("season_") and "_moisture_" in name}
+    except (OSError, ValueError, KeyError):
+        return None
+    if not fields:
+        return None
+    provenance = read_json(os.path.join(world_dir, "moisture_provenance.json"),
+                           {}) or {}
+    solver = (provenance.get("solver") or {}).get("seasons") or {}
+    phases = {name: (samples[0] or {}).get("end_phase", 0)
+              for name, samples in solver.items()
+              if isinstance(samples, list) and samples}
+    per_season = max(1, int(cfg.climate_samples_per_year) // len(cfg.seasons))
+    states = moisture_states_from_frames(fields, (height, width), list(cfg.seasons),
+                                         phases, samples_per_season=per_season)
+    return states if set(states) == set(cfg.seasons) else None
+
+
 def _cascade(grid, cfg, elevation: np.ndarray, woodland=None,
-             wetland_wish=None) -> Dict[str, Any]:
+             wetland_wish=None, warm_start=None) -> Dict[str, Any]:
     from .biomes import classify
     from .climate import Climate
     from .hydrology import Hydrology
 
     land = elevation > float(cfg.sea_level_m)
-    climate = Climate(grid, cfg, elevation, land).run()
+    climate = Climate(grid, cfg, elevation, land).run(warm_start=warm_start)
     hydrology = Hydrology(grid, cfg, elevation, land, climate.precip_annual,
                           climate.temp_annual, climate=climate)
     hydrology.run(erosion_passes=0)
@@ -83,7 +116,8 @@ def _cascade(grid, cfg, elevation: np.ndarray, woodland=None,
             "river": np.asarray(hydrology.is_river, dtype=bool),
             "lake": np.asarray(getattr(hydrology, "lake",
                                        np.zeros_like(land)), dtype=bool),
-            "biome": np.asarray(biome_id), "aridity": np.asarray(aridity)}
+            "biome": np.asarray(biome_id), "aridity": np.asarray(aridity),
+            "moisture_states": climate.moisture_states()}
 
 
 def _picture(look: Mapping[str, Any]) -> str:
@@ -180,9 +214,13 @@ def quick_look(world_dir: str, world_id: str, operations: Any, *,
     with _CACHE_LOCK:
         before = _BEFORE_CACHE.get(key)
     if before is None:
+        saved_air = _saved_air(world_dir, cfg, height, width)
+        ground = _downsample(elevation, height, width)
         with saved_worker_policy(world_dir):
-            before = _cascade(grid, cfg, _downsample(elevation, height, width))
+            before = _cascade(grid, cfg, ground, warm_start=saved_air)
         before["picture"] = _picture(before)
+        before["ground"] = ground
+        before["warm_start"] = saved_air
         with _CACHE_LOCK:
             # One world open at a time is the normal case; keep the cache
             # from growing with every revision an author steps through.
@@ -199,9 +237,17 @@ def quick_look(world_dir: str, world_id: str, operations: Any, *,
         region_woodland = woodland_field(grid, region_briefs)
         region_wetland = wetland_field(grid, region_briefs)
     woodland = combine_woodland(region_woodland, woodland_from_strokes(grid, edits))
+    ground = _downsample(elevation + delta, height, width)
+    # Edited ground starts from the saved ground's settled air and settles
+    # again in a few cycles. Unmoved ground (a forest or clearing stroke)
+    # starts as the saved ground did, so its climate is the saved ground's
+    # to the bit and only the trees change.
+    unmoved = np.array_equal(ground, before["ground"])
     with saved_worker_policy(world_dir):
-        after = _cascade(grid, cfg, _downsample(elevation + delta, height, width),
-                         woodland=woodland, wetland_wish=region_wetland)
+        after = _cascade(grid, cfg, ground, woodland=woodland,
+                         wetland_wish=region_wetland,
+                         warm_start=(before["warm_start"] if unmoved
+                                     else before["moisture_states"]))
     statement = Text("A quick look at {width} x {height}: climate, rivers and biomes "
                      "solved coarsely from the edited ground, without erosion or ice. "
                      "Nothing is saved; re-simulate for the real thing.", width=width, height=height)
