@@ -106,6 +106,15 @@ SURFACE_WIND_LAND = 0.7
 #: the sea the 10 m wind is about 0.7 of the wind above the surface layer, so
 #: the moisture moves 1.4 times as fast as the saved surface wind.
 MOISTURE_CARRIER_GAIN = 1.4
+#: The fastest the moisture's carrier may move, m/s. Earth's strongest
+#: seasonal-mean winds in the lower troposphere, the low-level jets, peak near
+#: 15-20 m/s (the Somali jet; Findlater 1969, QJRMS 95:362-380), while the
+#: pressure solve's down-gradient flow near the equator, where rotation is
+#: floored, reached 30 m/s at the surface (42 m/s carried) on a few tenths of
+#: a percent of the planet. The transport takes as many substeps as its
+#: fastest cell needs, so those few cells set the cost of every step (packet
+#: docs/scientific-evidence/earth-rain-4-2026-10-16).
+MOISTURE_CARRIER_MAX_MS = 25.0
 
 #: Land ice cover by warmest-season temperature, °C: none at the first value,
 #: complete at the second. The ramp starts just above a glacier's equilibrium
@@ -1156,7 +1165,13 @@ class Climate:
         return out
 
     def _moisture_advection_sampler(self, u, v, dt, pace=None, whole=True):
-        """One fixed-column projected carrier shared by humidity and tracers."""
+        """One fixed-column projected carrier shared by humidity and tracers,
+        no faster than ``MOISTURE_CARRIER_MAX_MS``."""
+        speed = np.hypot(u, v)
+        if float(np.max(speed)) > MOISTURE_CARRIER_MAX_MS:
+            cap = np.minimum(1.0, MOISTURE_CARRIER_MAX_MS
+                             / np.maximum(speed, 1e-9))
+            u, v = u * cap, v * cap
         return projected_sampler(self.g, u, v, dt, pace=pace, whole=whole)
 
     def _advection_sampler(self, u, v, dt):

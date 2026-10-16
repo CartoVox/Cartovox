@@ -158,6 +158,26 @@ class SeaIceTests(unittest.TestCase):
         self.assertTrue(np.all((at_65 > 0.05) & (at_65 < 0.5)))
         np.testing.assert_array_equal(carried, carried[::-1])
 
+    def test_the_moisture_carrier_has_a_top_speed(self):
+        from world.climate import MOISTURE_CARRIER_MAX_MS
+        from world.moisture_transport import projected_sampler
+        lat = self.grid.lat2d_deg
+        calm = np.full(lat.shape, 0.8 * MOISTURE_CARRIER_MAX_MS)
+        none = np.zeros(lat.shape)
+        # Under the cap the carrier is the plain projected flow, bit for bit.
+        field = np.cos(np.deg2rad(lat)) + 0.1 * np.sin(np.deg2rad(4 * lat))
+        np.testing.assert_array_equal(
+            self.climate._moisture_advection_sampler(calm, none, 3.0e4)(field),
+            projected_sampler(self.grid, calm, none, 3.0e4)(field))
+        # Over it, a gale is carried at the cap and takes the cap's substeps.
+        capped = self.climate._moisture_advection_sampler(
+            np.full(lat.shape, MOISTURE_CARRIER_MAX_MS), none, 3.0e4)
+        gale = self.climate._moisture_advection_sampler(
+            np.full(lat.shape, 2.0 * MOISTURE_CARRIER_MAX_MS), none, 3.0e4)
+        np.testing.assert_array_equal(capped(field), gale(field))
+        self.assertEqual(capped.diagnostics["cfl_substeps"],
+                         gale.diagnostics["cfl_substeps"])
+
     def test_the_sea_trough_runs_behind_the_sun(self):
         from world.climate import ITCZ_SEA_LAG_YEARS
         lat = self.grid.lat2d_deg
