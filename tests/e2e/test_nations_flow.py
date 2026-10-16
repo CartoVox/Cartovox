@@ -137,6 +137,9 @@ def test_nations_are_listed_renamed_recoloured_added_painted_and_applied(atlas_p
     page.locator("#text-input-submit").click()
     page.locator(f'.nations-row-main[data-nation="{biggest["value"]}"]').filter(
         has_text="Ashmark").wait_for(timeout=30_000)
+    # The row can show the new name before the rename's own status lands;
+    # wait for it, or it can overwrite the colour's status below.
+    page.locator("#nations-status").filter(has_text="now Ashmark everywhere").wait_for()
     summary = json.loads((world_dir / "world_summary.json").read_text())
     assert summary["names"]["realms"][biggest["key"]] == "Ashmark"
 
