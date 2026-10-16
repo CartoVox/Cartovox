@@ -1,0 +1,169 @@
+"""How far an edit reaches (world/edit_influence.py), on a small saved world drawn by hand.
+
+Eight river systems share one continent side by side, each a band of ten
+columns draining to the coast; the seventh holds a lake. The winds blow
+steadily from the west. Water is followed exactly, whole basins at a time; climate is followed
+downwind to the decay length and no farther; and the decision is "local"
+only for an edit that reaches a small part of the land.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+
+import numpy as np
+import pytest
+
+from world import edit_influence
+from world.edit_influence import CLIMATE_DECAY_KM, LOCAL_LAND_SHARE, analyse
+from world.sphere import Grid, jump_flood_distance
+
+W, H, RADIUS = 144, 72, 6371.0
+
+
+def _lat(row):
+    return 90.0 - (row + 0.5) * 180.0 / H
+
+
+def _lon(col):
+    return -180.0 + (col + 0.5) * 360.0 / W
+
+
+@pytest.fixture
+def world(tmp_path):
+    rows, cols = np.indices((H, W))
+    land = (rows >= 16) & (rows < 40) & (cols >= 30) & (cols < 110)
+    elevation = np.where(land, 300.0 + 4.0 * np.minimum(cols - 30, 110 - cols), -3000.0)
+    basin = np.where(land, (cols - 30) // 10 + 1, 0).astype(np.int32)
+    lake = np.zeros((H, W), dtype=np.int32)
+    lake[26:29, 90:94] = 1
+    wind_u = np.full((H // 2, W // 2), 8.0, dtype=np.float16)
+    wind_v = np.zeros((H // 2, W // 2), dtype=np.float16)
+    fields = {
+        "elevation": elevation.astype(np.float32), "land": land,
+        "drainage_basin_id": basin, "lake_id": lake, "depression_id": lake.copy(),
+        "temp_warmest": np.where(land, 24.0, 18.0).astype(np.float32),
+        "ice_fraction": np.zeros((H, W), dtype=np.float32),
+    }
+    for season in ("midwinter", "spring", "midsummer", "autumn"):
+        fields[f"season_{season}_wind_u"] = wind_u
+        fields[f"season_{season}_wind_v"] = wind_v
+    np.savez(tmp_path / "world_data.npz", **fields)
+    (tmp_path / "world_config.json").write_text(json.dumps({
+        "radius_km": RADIUS, "lapse_rate_c_per_km": 6.5, "width": W, "height": H}))
+    (tmp_path / "overrides.json").write_text(json.dumps({}))
+    (tmp_path / "world_summary.json").write_text(json.dumps({
+        "towns": [{"row": 27, "col": 50, "lat": _lat(27), "lon": _lon(50)},
+                  {"row": 27, "col": 100, "lat": _lat(27), "lon": _lon(100)}]}))
+    return tmp_path
+
+
+def _hill(row, col, *, delta=800.0, radius=150.0, **extra):
+    return {"elevation_nudges": [{"id": f"edit_hill_{row}_{col}", "lat": _lat(row),
+                                  "lon": _lon(col), "radius_km": radius, "mode": "delta",
+                                  "delta_m": delta, "strength": 1.0, **extra}]}
+
+
+def _influence(world, edits):
+    return analyse(str(world), {}, edits, check_saved_ground=False)
+
+
+def _basins(world):
+    with np.load(world / "world_data.npz") as saved:
+        return saved["land"], saved["drainage_basin_id"]
+
+
+def test_water_is_the_whole_basins_the_edit_and_its_rain_reach(world):
+    result = _influence(world, _hill(27, 45, radius=80.0))
+    land, basin = _basins(world)
+    reached = result.masks["height"] | result.masks["climate"]
+    grown = reached.copy()
+    for axis, shift in ((0, 1), (0, -1), (1, 1), (1, -1)):
+        grown |= np.roll(reached, shift, axis=axis)
+    expected = np.isin(basin, np.unique(basin[grown & land & (basin > 0)])) & land
+    # Whole basins, each down to its coast; none the edit and its rain miss.
+    assert np.array_equal(result.masks["water"] & land, expected)
+    assert not result.masks["water"][:, :40].any()
+
+
+def test_a_valley_cut_across_a_divide_reaches_both_basins(world):
+    result = _influence(world, {"region_briefs": [{
+        "id": "region_cut", "shape": "rect", "lat": _lat(27), "lon": _lon(70),
+        "lat_span_deg": 3.0, "lon_span_deg": 4.0, "text": "a walled town"}]})
+    land, basin = _basins(world)
+    assert np.array_equal(result.masks["water"] & land, (basin == 4) | (basin == 5))
+    assert result.report["components"]["water"]["basins"] == 2
+
+
+def test_a_hollow_in_a_lake_brings_in_the_lake(world):
+    result = _influence(world, _hill(27, 91, delta=-200.0, radius=60.0))
+    assert result.masks["water"][26:29, 90:94].all()
+    assert any("lake" in reason for reason in result.report["components"]["water"]["reasons"])
+
+
+def test_climate_reaches_downwind_to_the_decay_length_and_no_farther(world):
+    result = _influence(world, _hill(27, 45, radius=60.0))
+    grid = Grid(W, H, RADIUS)
+    climate = result.masks["climate"]
+    changed = np.abs(result.delta) >= edit_influence.CLIMATE_MIN_HEIGHT_M
+    distance, _ = jump_flood_distance(grid, changed)
+    cell_km = math.pi * RADIUS / H
+    # The plume, the fan of the storm tracks and its one dilation stay inside
+    # the decay length plus the dilation's reach and a cell of rounding.
+    assert distance[climate].max() <= CLIMATE_DECAY_KM + 200.0 + 2 * cell_km
+    cols = np.nonzero(climate.any(axis=0))[0]
+    centre = 45
+    # Downwind (east) it reaches far; upwind only the cells beside the hill.
+    assert cols.max() - centre > 0.8 * CLIMATE_DECAY_KM / (2 * math.pi * RADIUS / W
+                                                         * math.cos(math.radians(_lat(27))))
+    assert centre - cols.min() < 0.5 * (cols.max() - centre)
+
+
+def test_towns_in_the_footprint_are_named_and_the_rest_are_not(world):
+    result = _influence(world, _hill(27, 45, radius=80.0))
+    towns = result.report["components"]["settlements"]["places"]
+    assert [(town["row"], town["col"]) for town in towns] == [(27, 50)]
+
+
+def test_a_small_edit_is_local_and_a_large_one_is_full(world):
+    small = _influence(world, {"region_briefs": [{
+        "id": "region_town", "shape": "circle", "lat": _lat(27), "lon": _lon(35),
+        "radius_km": 100.0, "text": "a walled town"}]})
+    assert small.report["decision"] == "local"
+    assert small.report["share_of_land"] < LOCAL_LAND_SHARE
+    large = _influence(world, _hill(27, 70, delta=-400.0, radius=120.0, aspect=3,
+                                    bearing_deg=90))
+    assert large.report["decision"] == "full"
+    assert [row["code"] for row in large.report["blockers"]] == ["too_large"]
+
+
+def test_an_edit_that_moves_the_coast_is_full(world):
+    result = _influence(world, _hill(16, 45, delta=-2500.0, radius=150.0))
+    assert result.report["decision"] == "full"
+    assert "coast" in [row["code"] for row in result.report["blockers"]]
+
+
+def test_an_earlier_terrain_edit_changed_is_full(world):
+    stored = _hill(27, 45, radius=60.0)
+    changed = json.loads(json.dumps(stored))
+    changed["elevation_nudges"][0]["delta_m"] = 900.0
+    result = analyse(str(world), stored, changed, check_saved_ground=False)
+    assert [row["code"] for row in result.report["blockers"]] == ["replay"]
+
+
+def test_a_built_ground_region_reaches_its_basin_and_no_climate(world):
+    edits = {"region_briefs": [{"id": "region_city", "shape": "circle", "lat": _lat(27),
+                                "lon": _lon(95), "radius_km": 150.0,
+                                "text": "a great walled city"}]}
+    result = _influence(world, edits)
+    land, basin = _basins(world)
+    assert not result.masks["climate"].any()
+    assert np.array_equal(result.masks["water"] & land, basin == 7)
+    assert result.masks["built"].any()
+
+
+def test_living_history_is_marked_out_of_date_not_run(world):
+    (world / "history_run.json").write_text("{}")
+    result = _influence(world, _hill(27, 45, radius=60.0))
+    assert result.report["components"]["living_history"]["out_of_date"] is True

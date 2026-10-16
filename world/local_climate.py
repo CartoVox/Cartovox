@@ -1,0 +1,297 @@
+"""The climate of a window around an edit, solved again inside the saved world.
+
+A sculpted ridge changes the air over it and downwind of it; it does not change
+the planet's water budget, its ice, its ocean currents or the rain on the far
+side of the world. A full rebuild nevertheless solves the whole planet again,
+and its global calibrations (the rainfall scale that holds the planet's mean,
+the ice cover held to its target) move every cell a little
+(docs/scientific-evidence/local-rebuilds-2026-10-16). This module solves only a
+window around the edit's climate footprint (world/edit_influence.py) with the
+climate's own window solve (world/climate_window.py: ``Climate.run(window=,
+boundary=)``), the saved world as its boundary:
+
+* the window's moisture starts from and is held at the saved air (each
+  season's ``moisture_frames``), the saved sea (currents and their surface
+  temperature) stands, and rain is calibrated with the saved world's own scale;
+* temperature, pressure and winds are the climate's own on the edited ground,
+  the saved ones outside the window;
+* the window is solved twice, on the saved ground and on the edited one, and
+  the edit's own change is laid on the saved climate: the ratio of the two
+  rains (a change factor, the usual delta-change method of downscaling) and
+  the difference of the two temperatures, pressures and winds. What the window
+  cannot know about the world outside it is the same in both and cancels, so a
+  cell the edit does not reach keeps its saved climate exactly rather than the
+  window's millimetre of solver noise.
+
+Only cells inside the footprint change; every change fades to nothing across
+its last :data:`FOOTPRINT_TAPER_CELLS` cells, and a change smaller than its
+floor (:data:`CHANGE_FLOOR` for rain) is no change.
+"""
+
+from __future__ import annotations
+
+import copy
+import math
+import time
+from typing import Any, Dict, Tuple
+
+import numpy as np
+
+#: Relative rain change below which a cell keeps its saved rain exactly. The
+#: far field of a full rebuild moves by more than this (the evidence).
+CHANGE_FLOOR = 0.002
+#: Temperature (°C), pressure (hPa) and wind (m/s) changes below these are no change.
+TEMPERATURE_FLOOR_C = 1e-3
+PRESSURE_FLOOR_HPA = 1e-3
+WIND_FLOOR_MS = 1e-3
+#: The change factor is held inside these bounds.
+RATIO_LIMITS = (0.2, 5.0)
+#: Rain below this share of the window's mean is read as no rain when the
+#: change factor is taken, so a dry cell does not swing on noise.
+RATIO_FLOOR_SHARE = 0.01
+#: Every change fades to nothing across the footprint's last cells.
+FOOTPRINT_TAPER_CELLS = 3
+#: Window kept around the climate footprint (km). The footprint already runs
+#: downwind to the decay length; with this the window reaches about 1,500 km
+#: past a mountain, which keeps a mountain-sized edit within about 5% of a
+#: whole-planet solve (docs/scientific-evidence/climate-algorithms-2026-10-16).
+WINDOW_MARGIN_KM = 300.0
+#: The annual and seasonal rain's final smoothing (Climate.run).
+RAIN_MIXING = (1 - (1 - .4) ** 3, (1, 1, 1))
+MIXING_REACH = 3
+
+
+def _dilate(mask: np.ndarray, cells: int) -> np.ndarray:
+    out = mask.copy()
+    for _ in range(int(cells)):
+        grown = out | np.roll(out, 1, axis=1) | np.roll(out, -1, axis=1)
+        grown[1:] |= out[:-1]
+        grown[:-1] |= out[1:]
+        out = grown
+    return out
+
+
+def _inner_taper(mask: np.ndarray, cells: int) -> np.ndarray:
+    """1 deep inside ``mask``, falling to 0 at its edge over ``cells`` cells, 0 outside."""
+    depth = np.zeros(mask.shape)
+    current = mask.copy()
+    for step in range(1, cells + 1):
+        depth[current] = step
+        shrunk = current & np.roll(current, 1, axis=1) & np.roll(current, -1, axis=1)
+        shrunk[1:] &= current[:-1]
+        shrunk[:-1] &= current[1:]
+        shrunk[0] = shrunk[-1] = False
+        current = shrunk
+    depth[current] = cells + 1
+    return np.clip((depth - 0.5) / (cells + 0.5), 0.0, 1.0)
+
+
+def window_around(grid, footprint: np.ndarray, margin_cells: int):
+    """The ``ClimateWindow`` around ``footprint`` plus ``margin_cells``, and its cells."""
+    from .climate_window import ClimateWindow
+    rows, cols = np.nonzero(footprint)
+    r0 = max(0, int(rows.min()) - margin_cells)
+    r1 = min(grid.h, int(rows.max()) + 1 + margin_cells)
+    occupied = np.unique(cols)
+    extended = np.r_[occupied, occupied[0] + grid.w]
+    gaps = np.diff(extended) - 1
+    largest = int(np.argmax(gaps))
+    start = int(occupied[(largest + 1) % len(occupied)])
+    span = grid.w - int(gaps[largest])
+    width = min(grid.w, span + 2 * margin_cells)
+    c0 = (start - margin_cells) % grid.w if width < grid.w else 0
+    window = ClimateWindow((r0, r1), (c0, c0 + width))
+    inside = np.zeros(footprint.shape, dtype=bool)
+    inside[r0:r1, np.arange(c0, c0 + width) % grid.w] = True
+    return window, inside
+
+
+def saved_boundary(clim, shape):
+    """The saved climate as a window's boundary (world/climate_window.py).
+
+    Raises ``ValueError`` when the saved climate has no settled air to hold.
+    """
+    from .climate import moisture_states_from_frames
+    from .climate_window import ClimateBoundary
+    from .stage_checkpoint import CheckpointMiss
+    provenance = dict(getattr(clim, "moisture_provenance", None) or {})
+    scale = provenance.get("precip_calibration_scale")
+    solver = (provenance.get("solver") or {}).get("seasons") or {}
+    try:
+        seasons = dict(clim.seasons)
+        fields = {}
+        for name, season in seasons.items():
+            for tracer, plane in (season.get("moisture_frames") or {}).items():
+                fields[f"season_{name}_moisture_{tracer}"] = plane
+        held = {name: {"temperature": season["temperature"], "wind_u": season["wind_u"],
+                       "wind_v": season["wind_v"], "precip_raw": season["precip_raw"]}
+                for name, season in seasons.items()}
+    except (CheckpointMiss, AttributeError, KeyError, TypeError) as exc:
+        raise ValueError("the saved climate kept no settled air") from exc
+    if scale is None or not fields:
+        raise ValueError("the saved climate kept no settled air")
+    phases = {name: (samples[0] or {}).get("end_phase", 0)
+              for name, samples in solver.items() if samples}
+    states = moisture_states_from_frames(fields, shape, list(seasons), phases)
+    if set(states) != set(seasons):
+        raise ValueError("the saved climate kept no settled air for every season")
+    return ClimateBoundary(
+        seasons={name: {"moisture_state": states[name], **held[name]} for name in seasons},
+        precip_scale=float(scale), sst_anomaly=clim.sst_anomaly,
+        current_u=clim.current_u, current_v=clim.current_v)
+
+
+def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
+          land: np.ndarray, footprint: np.ndarray, *, step=None) -> Tuple[Any, Dict[str, Any]]:
+    """The saved climate with the edit's climate footprint solved again.
+
+    ``clim`` is the saved climate (read back from the saved ground) and is not
+    changed; the result is a copy holding the new fields. Raises
+    ``ValueError`` when the saved climate cannot be a window's boundary.
+    """
+    from .climate import Climate
+    from .moisture_transport import exchange_mix
+    started = time.perf_counter()
+    cell_km = math.pi * grid.radius_km / grid.h
+    window, inside = window_around(grid, footprint, int(math.ceil(WINDOW_MARGIN_KM / cell_km)))
+    boundary = saved_boundary(clim, land.shape)
+    runs = {label: Climate(grid, cfg, elev, land, orbital_state=clim.orbital_state).run(
+        window=window, boundary=boundary)
+        for label, elev in (("old", old_elev), ("new", new_elev))}
+    reach = footprint & inside
+    taper = _inner_taper(reach, FOOTPRINT_TAPER_CELLS)
+    old, new = runs["old"], runs["new"]
+    names = list(clim.seasons.keys())
+    weights = np.asarray(clim.season_weights, dtype=float)
+
+    def change(before, after, floor):
+        delta = (np.asarray(after, dtype=float) - np.asarray(before, dtype=float)) * taper
+        return np.where(reach & (np.abs(delta) > floor), delta, 0.0)
+
+    raw_ratio, deltas = {}, {}
+    for name in names:
+        before, after = old.seasons[name], new.seasons[name]
+        floor = RATIO_FLOOR_SHARE * max(float(np.mean(before["precip_raw"][reach])), 1e-12)
+        ratio = np.clip((after["precip_raw"] + floor) / (before["precip_raw"] + floor),
+                        *RATIO_LIMITS)
+        ratio = 1.0 + (ratio - 1.0) * taper
+        raw_ratio[name] = np.where(reach & (np.abs(ratio - 1.0) > CHANGE_FLOOR), ratio, 1.0)
+        deltas[name] = {key: change(before[key], after[key], floor_value)
+                        for key, floor_value in (("temperature", TEMPERATURE_FLOOR_C),
+                                                 ("pressure", PRESSURE_FLOOR_HPA),
+                                                 ("wind_u", WIND_FLOOR_MS),
+                                                 ("wind_v", WIND_FLOOR_MS))}
+    rain_changed = np.zeros(land.shape, dtype=bool)
+    for ratio in raw_ratio.values():
+        rain_changed |= ratio != 1.0
+    rain_mask = _dilate(rain_changed, MIXING_REACH) & reach
+
+    out = copy.copy(clim)
+    out.seasons = {name: copy.copy(season) for name, season in clim.seasons.items()}
+    scale = float(boundary.precip_scale)
+    strength, offsets = RAIN_MIXING
+
+    def splice(saved, values, mask):
+        return np.where(mask, values, np.asarray(saved, dtype=float))
+
+    raw_all = np.zeros(land.shape)
+    for index, name in enumerate(names):
+        season = out.seasons[name]
+        raw = np.asarray(season["precip_raw"], dtype=float) * raw_ratio[name]
+        raw_all += weights[index] * raw
+        if rain_mask.any():
+            season["precip_raw"] = splice(season["precip_raw"], raw, rain_mask)
+            season["precip_mm"] = splice(
+                season["precip_mm"], exchange_mix(grid, raw * scale, strength, offsets),
+                rain_mask)
+        for key, delta in deltas[name].items():
+            if delta.any():
+                season[key] = np.asarray(season[key], dtype=float) + delta
+    temp_mask = np.zeros(land.shape, dtype=bool)
+    for name in ("temp_annual", "temp_warmest", "temp_coldest"):
+        delta = change(getattr(old, name), getattr(new, name), TEMPERATURE_FLOOR_C)
+        temp_mask |= delta != 0.0
+        if delta.any():
+            setattr(out, name, np.asarray(getattr(clim, name), dtype=float) + delta)
+    wind_mask = np.zeros(land.shape, dtype=bool)
+    for delta in deltas.values():
+        wind_mask |= (delta["wind_u"] != 0.0) | (delta["wind_v"] != 0.0)
+    if wind_mask.any():
+        for name, key in (("wind_u_annual", "wind_u"), ("wind_v_annual", "wind_v")):
+            annual = sum(weights[index] * np.asarray(out.seasons[season][key], dtype=float)
+                         for index, season in enumerate(names))
+            setattr(out, name, splice(getattr(clim, name), annual, wind_mask))
+    if rain_mask.any():
+        annual_old = np.asarray(clim.precip_annual, dtype=float)
+        annual_new = exchange_mix(grid, raw_all, strength, offsets) * scale
+        out.precip_annual = splice(annual_old, annual_new, rain_mask)
+        factor = np.divide(out.precip_annual, annual_old, out=np.ones_like(annual_old),
+                           where=annual_old > 0)
+        for name in ("precip_ocean_source_mm", "precip_recycled_source_mm",
+                     "precip_unresolved_source_mm"):
+            setattr(out, name, np.asarray(getattr(clim, name), dtype=float) * factor)
+        for name in ("ocean_evaporation_mm", "land_evapotranspiration_mm"):
+            before = np.asarray(getattr(old, name), dtype=float)
+            after = np.asarray(getattr(new, name), dtype=float)
+            small = RATIO_FLOOR_SHARE * max(float(np.mean(np.abs(before[reach]))), 1e-12)
+            ratio = 1.0 + (np.clip((after + small) / (before + small), *RATIO_LIMITS) - 1.0) * taper
+            saved = np.asarray(getattr(clim, name), dtype=float)
+            setattr(out, name, splice(saved, saved * ratio, rain_mask))
+        out.evaporation_annual_mm = out.ocean_evaporation_mm + out.land_evapotranspiration_mm
+    changed = rain_mask | temp_mask
+    if changed.any():
+        _season_statistics(out, changed, weights, names)
+
+    seconds = time.perf_counter() - started
+    record = {
+        "method": ("climate window solved twice, on the saved and the edited ground, with the "
+                   "saved world as its boundary; the change laid on the saved climate"),
+        "window": {"rows": [int(window.rows[0]), int(window.rows[1])],
+                   "columns": [int(window.cols[0]), int(window.cols[1])],
+                   "cells": int(inside.sum()),
+                   "share_of_planet": round(float(inside.sum()) / inside.size, 6)},
+        "changed_cells": int((changed | wind_mask).sum()),
+        "rain_changed_cells": int(rain_mask.sum()),
+        "temperature_changed_cells": int(temp_mask.sum()),
+        "wind_changed_cells": int(wind_mask.sum()),
+        "max_rain_change_mm": round(float(np.max(np.abs(
+            np.asarray(out.precip_annual) - np.asarray(clim.precip_annual)))), 3),
+        "max_temperature_change_c": round(float(np.max(np.abs(
+            np.asarray(out.temp_annual) - np.asarray(clim.temp_annual)))), 3),
+        "held": ["rainfall calibration scale", "ice and its target offset",
+                 "ocean currents and sea-surface anomalies",
+                 "every cell outside the edit's climate footprint"],
+        "solved": ["season temperature, pressure and winds",
+                   "season rain (moisture transport, warm from the saved air)",
+                   "rain sources and evaporation (change factor)"],
+        "seconds": round(seconds, 2),
+    }
+    if step is not None:
+        step(f"  climate solved again in a window of {window.rows[1] - window.rows[0]}x"
+             f"{window.cols[1] - window.cols[0]} cells "
+             f"({record['window']['share_of_planet']:.1%} of the planet) in {seconds:.1f} s: "
+             f"rain changed on {record['rain_changed_cells']} cells, "
+             f"temperature on {record['temperature_changed_cells']}, "
+             f"winds on {record['wind_changed_cells']}")
+    return out, record
+
+
+def _season_statistics(out, mask: np.ndarray, weights: np.ndarray, names) -> None:
+    """Wettest, driest, warm and cold seasons and halves, as Climate.run derives them."""
+    precs = np.stack([np.asarray(out.seasons[name]["precip_mm"], dtype=float) for name in names])
+    temps = np.stack([np.asarray(out.seasons[name]["temperature"], dtype=float) for name in names])
+    jj, ii = np.indices(mask.shape)
+    warm_idx, cold_idx = temps.argmax(axis=0), temps.argmin(axis=0)
+    weighted = precs * np.asarray(weights, dtype=float)[:, None, None]
+    order = np.argsort(temps, axis=0)
+    cold = weighted[order[0], jj, ii] + weighted[order[1], jj, ii]
+    warm = weighted[order[2], jj, ii] + weighted[order[3], jj, ii]
+    values = {
+        "precip_wettest": precs.max(axis=0), "precip_driest": precs.min(axis=0),
+        "precip_warm_season": precs[warm_idx, jj, ii],
+        "precip_cold_season": precs[cold_idx, jj, ii],
+        "precip_cold_half": cold, "precip_warm_half": warm,
+        "precip_warm_half_share": warm / np.maximum(cold + warm, 1e-9),
+    }
+    for name, value in values.items():
+        setattr(out, name, np.where(mask, value, np.asarray(getattr(out, name), dtype=float)))

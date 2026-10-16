@@ -1,0 +1,178 @@
+"""A local rebuild against a full one, on a small real world (world/local_rebuild.py).
+
+A ridge raised on a continent's interior reaches a few per cent of the land.
+Rebuilt locally, the world outside the edit's footprint is the saved world
+cell for cell; inside it the rain is nearer what a full rebuild makes than the
+saved rain is; and the world publishes and passes every saved-world check.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import os
+import shutil
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from world.config import CONFIG
+
+
+def _ridge_site(world: Path):
+    """A lowland cell deep inside the land, between 12 and 30 degrees."""
+    with np.load(world / "world_data.npz") as saved:
+        land = saved["land"].astype(bool)
+        elevation = saved["elevation"].astype(float)
+        ice = saved["ice_fraction"] > 0
+    h, w = land.shape
+    depth = np.zeros(land.shape)
+    inner = land.copy()
+    for step in range(1, 12):
+        depth[inner] = step
+        shrunk = inner.copy()
+        for axis, shift in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            shrunk &= np.roll(inner, shift, axis=axis)
+        inner = shrunk
+    lat = (90.0 - (np.arange(h) + 0.5) * 180.0 / h)[:, None]
+    band = (np.abs(lat) > 12) & (np.abs(lat) < 30)
+    score = np.where(band & land & ~ice & (elevation < 900), depth, -1)
+    row, col = np.unravel_index(int(np.argmax(score)), score.shape)
+    return 90.0 - (row + 0.5) * 180.0 / h, -180.0 + (col + 0.5) * 360.0 / w
+
+
+@pytest.fixture(scope="module")
+def worlds(tmp_path_factory):
+    root = tmp_path_factory.mktemp("local-rebuild")
+    previous = os.environ.get("CARTOVOX_DATA_DIR")
+    os.environ["CARTOVOX_DATA_DIR"] = str(root / "data")
+    try:
+        from generate import build_world
+        from world.override import resimulate_with_overrides
+        built = root / "built"
+        build_world(dataclasses.replace(
+            CONFIG, seed=7, width=192, height=96, out_dir=str(built), moisture_iterations=40,
+            current_iterations=60, erosion_passes=1, n_cradles=4, n_secondary=6, n_towns=40),
+            atlas_enabled=False)
+        lat, lon = _ridge_site(built)
+        edits = {"elevation_nudges": [{
+            "id": "edit_local_ridge", "lat": lat, "lon": lon, "radius_km": 150.0,
+            "mode": "delta", "delta_m": 1200.0, "strength": 1.0, "aspect": 2.0,
+            "bearing_deg": 0.0}]}
+
+        def rebuild(name, local):
+            target = root / name
+            shutil.copytree(built, target)
+            log = []
+            seed = int(json.loads((target / "world_config.json").read_text())["seed"])
+            resimulate_with_overrides("probe", seed, "balanced", edits, output_dir=str(target),
+                                      register=False, name_continuity=True,
+                                      log_callback=log.append, local=local)
+            return target, "\n".join(log)
+
+        local, local_log = rebuild("local", True)
+        full, full_log = rebuild("full", False)
+        from world.edit_influence import analyse
+        influence = analyse(str(built), {}, edits, check_saved_ground=False)
+        yield SimpleNamespace(root=root, built=built, local=local, local_log=local_log,
+                              full=full, full_log=full_log, edits=edits, influence=influence)
+    finally:
+        if previous is None:
+            os.environ.pop("CARTOVOX_DATA_DIR", None)
+        else:
+            os.environ["CARTOVOX_DATA_DIR"] = previous
+
+
+def _fields(world: Path, *names):
+    with np.load(world / "world_data.npz") as saved:
+        return {name: np.asarray(saved[name]) for name in names}
+
+
+def test_a_small_ridge_rebuilds_only_the_area_around_it(worlds):
+    assert worlds.influence.local, worlds.influence.report["blockers"]
+    assert "solves that area again" in worlds.local_log
+    assert "climate solved again in a window" in worlds.local_log
+    assert "not possible" not in worlds.local_log
+    assert "tectonics" not in worlds.local_log
+    assert "simulating the whole world" in worlds.full_log
+    summary = json.loads((worlds.local / "world_summary.json").read_text())
+    solve = summary["local_rebuild"]["solves"][-1]
+    assert solve["decision"] == "local"
+    assert 0 < solve["climate"]["window"]["share_of_planet"] < 0.5
+    provenance = json.loads((worlds.local / "moisture_provenance.json").read_text())
+    assert provenance["local_solves"][-1]["window"] == solve["climate"]["window"]
+    # A full rebuild solves the whole planet again and says nothing of it.
+    assert "local_rebuild" not in json.loads((worlds.full / "world_summary.json").read_text())
+
+
+def test_outside_the_footprint_the_world_is_the_saved_world(worlds):
+    outside = ~worlds.influence.masks["ground"]
+    names = ("elevation", "precip_annual", "temp_annual", "temp_coldest", "is_river", "lake",
+             "drainage_km2", "channel_receiver", "biome_id")
+    saved, local = _fields(worlds.built, *names), _fields(worlds.local, *names)
+    for name in names:
+        assert np.array_equal(saved[name][outside], local[name][outside]), name
+
+
+def test_inside_the_footprint_the_rain_is_nearer_a_full_rebuild(worlds):
+    inside = worlds.influence.masks["climate"] & _fields(worlds.built, "land")["land"]
+    saved, local, full = (_fields(world, "precip_annual")["precip_annual"].astype(float)[inside]
+                          for world in (worlds.built, worlds.local, worlds.full))
+
+    def relative(a, b):
+        return float(np.mean(np.abs(a - b) / np.maximum(b, 50.0)))
+
+    assert relative(local, full) < relative(saved, full)
+    # The edit's own rain shadow and lift are there: the local rain moved.
+    assert relative(local, saved) > 0.002
+    # The ridge is as high as it was sculpted, and cooler by the lapse rate.
+    height = worlds.influence.masks["height"]
+    elev = {name: _fields(world, "elevation", "temp_annual")
+            for name, world in (("saved", worlds.built), ("local", worlds.local))}
+    raised = elev["local"]["elevation"][height] > elev["saved"]["elevation"][height]
+    assert raised.mean() > 0.95
+    assert (elev["local"]["temp_annual"][height] <= elev["saved"]["temp_annual"][height] + 1e-6).all()
+
+
+def test_a_local_rebuild_publishes_and_passes_every_check(worlds):
+    from world.scientific_validation import validate_saved_world
+    saved = validate_saved_world(worlds.built)
+    local = validate_saved_world(worlds.local)
+    assert local["passed"] and local["integrity_passed"]
+    assert local["counts"]["error"] == 0
+    assert local["counts"]["pass"] >= saved["counts"]["pass"]
+    health = json.loads((worlds.local / "simulation_health.json").read_text())
+    assert health["counts"]["errors"] == 0
+
+
+def test_a_local_rebuild_keeps_the_ground_for_the_next_one(worlds):
+    from world.override import get_world_overrides
+    from world.stage_checkpoint import would_resume_terrain
+    ready, reason = would_resume_terrain(str(worlds.local), get_world_overrides(str(worlds.local)))
+    assert ready, reason
+
+
+def test_a_window_solved_on_unchanged_ground_is_the_saved_climate(worlds):
+    from world.generation_policy import story_config
+    from world.local_climate import solve
+    from world.local_rebuild import saved_ground
+    from world.manifest import read_json
+    from world.override import _resolved_config_for_world, get_world_overrides
+    from world.sphere import Grid
+    from world.terrain_datum import generation_config
+    world = str(worlds.built)
+    cfg = generation_config(_resolved_config_for_world(world, 7, "balanced", {}),
+                            saved_world=True)
+    ctx = SimpleNamespace(out_dir=world, cfg=cfg, grid=Grid(cfg.width, cfg.height, cfg.radius_km),
+                          seed=7, preset="balanced", names_before=None, name_continuity=False,
+                          previous_summary=read_json(os.path.join(world, "world_summary.json"), {}))
+    ctx.story_cfg = story_config(cfg)
+    ctx.story_seed = int(ctx.story_cfg.seed)
+    ground = saved_ground(ctx, get_world_overrides(world))
+    climate, record = solve(ctx.grid, cfg, ground.clim, ground.elev, ground.elev, ground.land,
+                            worlds.influence.masks["climate"])
+    assert record["changed_cells"] == 0
+    for name in ("precip_annual", "temp_annual", "precip_warm_half_share"):
+        assert np.array_equal(getattr(climate, name), getattr(ground.clim, name)), name

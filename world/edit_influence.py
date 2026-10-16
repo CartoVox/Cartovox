@@ -1,0 +1,401 @@
+"""How far an edit reaches: the part of the world a rebuild has to solve again.
+
+A rebuild used to re-simulate the whole planet for a sculpted hill. This
+module says, before anything runs, which cells an edit can change and why,
+component by component, and whether a local rebuild (world/local_rebuild.py)
+can carry it:
+
+* **Water** is exact, from the saved routing: every drainage basin the
+  changed cells (or a neighbour across a divide) lie in, which reaches
+  downstream through open lakes to the sea, a lake with no outlet or a closed
+  hollow (``drainage_basin_id``, world/catchments.py), plus every lake or
+  hollow whose depression the edit touches, plus the basins under the
+  climate's footprint, whose rain changes.
+* **Climate** is bounded: the temperature of the changed cells (the lapse
+  rate, spread two cells by the seasons' smoothing), and orographic rain and
+  its shadow along each season's wind, out to :data:`CLIMATE_DECAY_KM`, fanned
+  by the storm-track wander. The decay length is measured
+  (docs/scientific-evidence/local-rebuilds-2026-10-16).
+* **Ground, ecology and soils** are the union of the two.
+* **Settlements, roads and realms** are the towns standing in that footprint
+  or within :data:`SETTLEMENT_MARGIN_CELLS` of it, whose sites can score
+  differently. The peoples are placed again over the whole world, as every
+  rebuild places them, because their ranks and roads are connected graphs.
+* **Living History** is marked out of date, not run.
+
+The decision is "local" when the footprint covers less than
+:data:`LOCAL_LAND_SHARE` of the land and nothing in the batch reaches the
+whole planet (a coast moved, ice grown or melted, a placed climate, an
+earlier edit changed, a world whose saved ground cannot be read back).
+"""
+
+from __future__ import annotations
+
+import math
+import os
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
+
+import numpy as np
+
+from .edit_schema import EDIT_BUCKETS, enabled_operations, normalise_overrides
+
+#: How far downwind rain and its shadow are followed from a changed cell.
+CLIMATE_DECAY_KM = 1200.0
+#: The fan either side of each season's wind, for the storm tracks' wander.
+WANDER_DEG = 20.0
+#: A height change smaller than this moves nothing the climate reads.
+CLIMATE_MIN_HEIGHT_M = 8.0
+#: Towns this many cells outside the footprint can still score differently.
+SETTLEMENT_MARGIN_CELLS = 2
+#: A local rebuild carries a footprint below this share of the land.
+LOCAL_LAND_SHARE = 0.15
+#: The smallest height change a cell counts as changed (world/sculpt_preview).
+CHANGE_EPSILON_M = 0.05
+
+
+def _changes(stored: Mapping[str, Any], effective: Mapping[str, Any]
+             ) -> Dict[str, Dict[str, List[Dict[str, Any]]]]:
+    """Per bucket: operations added, and earlier ones changed or removed."""
+    out = {}
+    for bucket in EDIT_BUCKETS:
+        before = {op.get("id"): op for op in stored.get(bucket) or [] if isinstance(op, Mapping)}
+        after = [op for op in effective.get(bucket) or [] if isinstance(op, Mapping)]
+        after_ids = {op.get("id") for op in after}
+        added = [dict(op) for op in after if op.get("id") not in before]
+        changed = [dict(op) for op in after
+                   if op.get("id") in before and before[op.get("id")] != op]
+        removed = [dict(op) for key, op in before.items() if key not in after_ids]
+        reordered = (not added and not changed and not removed
+                     and [op.get("id") for op in after] != list(before))
+        out[bucket] = {"added": added, "changed": changed, "removed": removed,
+                       "reordered": bool(reordered)}
+    return out
+
+
+def _region_readings(regions: Iterable[Mapping[str, Any]]):
+    from .region_briefs import normalise_region, read_description
+    for index, raw in enumerate(regions or ()):
+        region = normalise_region(raw, index)
+        if region is not None and region["enabled"]:
+            yield region, read_description(region["text"])
+
+
+def _plume(grid, seeds: np.ndarray, winds: List[Tuple[np.ndarray, np.ndarray]],
+           decay_km: float) -> np.ndarray:
+    """Cells downwind of ``seeds`` along each season's wind, to ``decay_km``."""
+    rows, cols = np.nonzero(seeds)
+    out = seeds.copy()
+    if not len(rows):
+        return out
+    # Every cell would be thousands of rays on a long range; a ray every
+    # other cell along it reaches the same ground.
+    if len(rows) > 4000:
+        keep = np.linspace(0, len(rows) - 1, 4000).astype(int)
+        rows, cols = rows[keep], cols[keep]
+    cell_km = math.pi * grid.radius_km / grid.h
+    distances = np.arange(0.0, decay_km + cell_km, cell_km * 0.5)
+    for u, v in winds:
+        east = np.asarray(u, dtype=float)[rows, cols]
+        north = np.asarray(v, dtype=float)[rows, cols]
+        speed = np.hypot(east, north)
+        moving = speed > 0.1
+        if not moving.any():
+            continue
+        heading = np.arctan2(north[moving], east[moving])
+        r0, c0 = rows[moving].astype(float), cols[moving].astype(float)
+        dlon = np.asarray(grid.dlon_km)[rows[moving], cols[moving]]
+        for turn in (-WANDER_DEG, 0.0, WANDER_DEG):
+            angle = heading + math.radians(turn)
+            de = np.cos(angle)[:, None] * distances[None, :]
+            dn = np.sin(angle)[:, None] * distances[None, :]
+            rr = np.rint(r0[:, None] - dn / grid.dlat_km).astype(np.int64)
+            cc = np.rint(c0[:, None] + de / dlon[:, None]).astype(np.int64) % grid.w
+            inside = (rr >= 0) & (rr < grid.h)
+            out[rr[inside], cc[inside]] = True
+    return out
+
+
+def _dilate(mask: np.ndarray, cells: int) -> np.ndarray:
+    out = mask.copy()
+    for _ in range(int(cells)):
+        grown = out | np.roll(out, 1, axis=1) | np.roll(out, -1, axis=1)
+        grown[1:] |= out[:-1]
+        grown[:-1] |= out[1:]
+        out = grown
+    return out
+
+
+def _season_winds(saved, shape) -> List[Tuple[np.ndarray, np.ndarray]]:
+    """Each season's surface wind on the full grid, from the saved frames."""
+    winds = []
+    names = sorted({key[len("season_"):-len("_wind_u")] for key in saved.files
+                    if key.startswith("season_") and key.endswith("_wind_u")})
+    for name in names:
+        u = np.asarray(saved[f"season_{name}_wind_u"], dtype=float)
+        v = np.asarray(saved[f"season_{name}_wind_v"], dtype=float)
+        ry = max(1, shape[0] // u.shape[0])
+        rx = max(1, shape[1] // u.shape[1])
+        u = np.repeat(np.repeat(u, ry, axis=0), rx, axis=1)[:shape[0], :shape[1]]
+        v = np.repeat(np.repeat(v, ry, axis=0), rx, axis=1)[:shape[0], :shape[1]]
+        winds.append((u, v))
+    if not winds and "wind_u" in saved.files:
+        winds.append((np.asarray(saved["wind_u"], float), np.asarray(saved["wind_v"], float)))
+    return winds
+
+
+def _area(grid, mask: np.ndarray, land: np.ndarray) -> Dict[str, Any]:
+    land_area = float(grid.cell_area_km2[land].sum()) or 1.0
+    return {"cells": int(mask.sum()),
+            "area_km2": round(float(grid.cell_area_km2[mask].sum()), 1),
+            "share_of_land": round(float(grid.cell_area_km2[mask & land].sum()) / land_area, 5)}
+
+
+class Influence:
+    """The analysis: masks for the rebuild, and a report for the author."""
+
+    def __init__(self, report: Dict[str, Any], masks: Dict[str, np.ndarray],
+                 delta: Optional[np.ndarray] = None):
+        self.report = report
+        self.masks = masks
+        self.delta = delta
+
+    @property
+    def local(self) -> bool:
+        return self.report.get("decision") == "local"
+
+
+def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, Any], *,
+            check_saved_ground: bool = True) -> Influence:
+    """The influence of the edits ``effective`` adds to ``stored`` on the saved world."""
+    from .sculpt_preview import calculate_delta
+    from .sea_basins import land_mask
+    from .local_regeneration import _mask_for_operation
+    from .region_briefs import terrain_operations, region_mask
+    from .river_inclusion import course_cells, is_line, replaces_course
+    from .drawn_rivers import river_cells
+    from .manifest import read_json
+
+    stored = normalise_overrides(dict(stored or {}))
+    effective = normalise_overrides(dict(effective or {}))
+    changes = _changes(stored, effective)
+    blockers: List[Dict[str, str]] = []
+
+    def block(code: str, text: str) -> None:
+        if not any(row["code"] == code for row in blockers):
+            blockers.append({"code": code, "reason": text})
+
+    if str(read_json(os.path.join(world_dir, "world_config.json"), {}).get(
+            "terrain_heightmap_path") or "").strip():
+        block("imported", "an imported map's land, rivers and biome guide are read from its "
+                          "sheet on every rebuild")
+    for bucket in ("elevation_nudges", "region_briefs"):
+        row = changes[bucket]
+        if row["changed"] or row["removed"] or row["reordered"]:
+            block("replay", "an earlier terrain edit or described region changed or was "
+                            "removed, so the ground is rebuilt from the first edit")
+    pending_nudges = [op for op in enabled_operations(changes["elevation_nudges"]["added"])]
+    new_regions = changes["region_briefs"]["added"]
+    region_terrain = terrain_operations(new_regions)
+
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as saved:
+        fields = {name: np.asarray(saved[name]) for name in (
+            "land", "drainage_basin_id", "lake_id", "depression_id", "temp_warmest",
+            "ice_fraction", "delta_built_ground") if name in saved.files}
+        winds = _season_winds(saved, fields["land"].shape)
+    grid, elevation, delta = calculate_delta(world_dir, pending_nudges + region_terrain)
+    land = fields["land"].astype(bool)
+    shape = land.shape
+    ground_cover = np.zeros(shape, dtype=bool)
+    height = np.abs(delta) > CHANGE_EPSILON_M
+    new_elevation = elevation + delta
+
+    # What each kind of edit touches directly.
+    water_seeds = height.copy()
+    reasons = {"water": [], "climate": [], "ground": []}
+    if height.any():
+        reasons["water"].append(f"{int(height.sum())} cells change height")
+        before_land = land_mask(grid, elevation)
+        after_land = land_mask(grid, new_elevation)
+        if not np.array_equal(before_land, after_land):
+            block("coast", "the edit moves the coast, which reaches the ocean currents "
+                           "and the planet's air")
+    removals = changes["feature_removals"]
+    for op in removals["added"] + removals["changed"] + removals["removed"]:
+        if str(op.get("domain") or "") not in ("hydrology", "ecology"):
+            continue
+        if is_line(op):
+            cells = np.zeros(shape, dtype=bool)
+            for row, col in river_cells(op.get("points") or [], grid.w, grid.h):
+                cells[row, col] = True
+            if replaces_course(op):
+                cells.reshape(-1)[course_cells(op["replaces"]["points"], grid.w, grid.h)] = True
+            water_seeds |= cells
+            reasons["water"].append("a river line")
+            continue
+        try:
+            mask, _evidence, _exact = _mask_for_operation(world_dir, grid, op)
+        except (KeyError, TypeError, ValueError):
+            block("geometry", "an edited river, lake or biome could not be found on the saved grid")
+            continue
+        if op.get("domain") == "hydrology":
+            water_seeds |= mask
+            reasons["water"].append("a river or lake edit")
+        else:
+            ground_cover |= mask
+            reasons["ground"].append("a biome edit")
+    built = np.zeros(shape, dtype=bool)
+    for region, reading in _region_readings(new_regions):
+        mask = region_mask(grid, region)
+        if reading.get("hydrology") == "sealed":
+            built |= mask
+        if reading.get("climate"):
+            block("placed_climate", "a described region places a climate, which is "
+                                    "steered with every other placed climate")
+        if reading.get("surface"):
+            block("described_sand", "a described region names a desert's sand, which "
+                                    "warms the air over it")
+        if reading.get("delta"):
+            block("delta", "a described region asks for a delta, which is built with "
+                           "the whole world's river mouths")
+        if reading.get("vegetation") or reading.get("wetland"):
+            ground_cover |= mask
+    if built.any():
+        water_seeds |= built
+        reasons["water"].append("built ground")
+    stroke_cover = np.zeros(shape, dtype=bool)
+    for op in pending_nudges:
+        if str(op.get("mode") or "") == "stroke" and not height.any():
+            try:
+                stroke_cover |= _mask_for_operation(world_dir, grid, op)[0]
+            except (KeyError, TypeError, ValueError):
+                pass
+    ground_cover |= stroke_cover
+
+    # Climate: the lapse rate on the changed cells, rain and its shadow downwind.
+    climate_seeds = np.abs(np.maximum(new_elevation, 0.0) - np.maximum(elevation, 0.0)
+                           ) >= CLIMATE_MIN_HEIGHT_M
+    climate = np.zeros(shape, dtype=bool)
+    if climate_seeds.any():
+        temperature = _dilate(height, 2)
+        plume = _plume(grid, climate_seeds, winds, CLIMATE_DECAY_KM)
+        cell_km = math.pi * grid.radius_km / grid.h
+        climate = temperature | _dilate(plume, max(1, int(round(200.0 / cell_km))))
+        reasons["climate"].append(
+            f"temperature on {int(temperature.sum())} cells; rain and its shadow along "
+            f"the season winds to {CLIMATE_DECAY_KM:,.0f} km")
+        warm = fields.get("temp_warmest")
+        ice = fields.get("ice_fraction")
+        if ice is not None and np.any(np.asarray(ice)[climate_seeds & land] > 0.0):
+            block("ice", "the edit changes ground under ice, whose cover is held to the "
+                         "planet's target")
+        if warm is not None:
+            from .climate import LAND_ICE_WARM_SEASON_C
+            from .config import CONFIG
+            lapse = float(read_json(os.path.join(world_dir, "world_config.json"), {}).get(
+                "lapse_rate_c_per_km", CONFIG.lapse_rate_c_per_km))
+            summer = np.asarray(warm, dtype=float) - np.maximum(delta, 0.0) / 1000.0 * lapse
+            if np.any(summer[climate_seeds & land] < LAND_ICE_WARM_SEASON_C[0] + 2.0):
+                block("ice", "the edit raises ground to where summers keep snow, and the "
+                             "planet's ice cover is held to its target")
+        reasons["water"].append("rain changes under the climate's footprint")
+
+    # Water: whole basins, through open lakes to their outlet.
+    basin_id = fields["drainage_basin_id"].astype(np.int64)
+    seeds = _dilate(water_seeds | climate, 1) & land
+    basins = np.unique(basin_id[seeds])
+    basins = basins[basins > 0]
+    water = (np.isin(basin_id, basins) & land) | (water_seeds & land)
+    # A delta the world built splits its river among arms that reach the sea
+    # as basins of their own: the whole fan, and the basins of its arms.
+    fan = fields.get("delta_built_ground")
+    if fan is not None and fan.any():
+        fan = np.asarray(fan, dtype=bool)
+        reached = _dilate(water, 1) & fan
+        while True:
+            grown = (_dilate(reached, 1) & fan) | reached
+            if np.array_equal(grown, reached):
+                break
+            reached = grown
+        if reached.any():
+            arms = np.unique(basin_id[_dilate(reached, 1) & land])
+            water |= (np.isin(basin_id, arms[arms > 0]) & land) | reached
+    # The sea cells their rivers run out into: a mouth's discharge is the basin's.
+    water |= _dilate(water, 1) & ~land
+    for name in ("lake_id", "depression_id"):
+        ids = fields.get(name)
+        if ids is None:
+            continue
+        ids = ids.astype(np.int64)
+        touched = np.unique(ids[_dilate(height, 1)])
+        touched = touched[touched > 0]
+        if len(touched):
+            water |= np.isin(ids, touched)
+            if name == "lake_id":
+                reasons["water"].append(f"{len(touched)} lake(s) whose hollow changed")
+
+    ground = climate | water | ground_cover
+    if ground_cover.any():
+        reasons["ground"].append("painted or described ground cover")
+    reasons["ground"].append("the union of the climate and water footprints")
+
+    # Settlements standing in it, or near enough to score differently.
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    reach = _dilate(ground, SETTLEMENT_MARGIN_CELLS)
+    towns = []
+    for key in ("cradles", "secondary_centres", "towns"):
+        for town in summary.get(key) or []:
+            try:
+                row, col = int(town["row"]), int(town["col"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if 0 <= row < shape[0] and 0 <= col < shape[1] and reach[row, col]:
+                towns.append({"kind": key, "row": row, "col": col,
+                              "lat": town.get("lat"), "lon": town.get("lon")})
+    history = os.path.isfile(os.path.join(world_dir, "history_run.json"))
+
+    share = _area(grid, ground, land)["share_of_land"]
+    if share >= LOCAL_LAND_SHARE:
+        block("too_large", f"the edit reaches {share:.0%} of the land, more than "
+                           f"{LOCAL_LAND_SHARE:.0%}")
+    if not ground.any() and not blockers:
+        block("nothing", "nothing the simulation reads changes")
+    if check_saved_ground and not any(row["code"] in ("replay", "nothing") for row in blockers):
+        reason = saved_ground_reason(world_dir, stored)
+        if reason:
+            block("saved_ground", reason)
+
+    report = {
+        "schema_version": 1,
+        "decision": "full" if blockers else "local",
+        "blockers": blockers,
+        "share_of_land": share,
+        "share_of_world": round(float(grid.cell_area_km2[ground].sum() / grid.total_area_km2), 5),
+        "threshold_share_of_land": LOCAL_LAND_SHARE,
+        "climate_decay_km": CLIMATE_DECAY_KM,
+        "components": {
+            "water": {**_area(grid, water, land), "basins": int(len(basins)),
+                      "reasons": reasons["water"],
+                      "method": "whole drainage basins of the changed cells and of the climate's footprint, through open lakes to their outlet, and every lake or hollow the edit touches"},
+            "climate": {**_area(grid, climate, land), "reasons": reasons["climate"],
+                        "method": "lapse-rate temperature on the changed cells; orographic rain and its shadow along each season's wind to the decay length"},
+            "ground": {**_area(grid, ground, land), "reasons": reasons["ground"],
+                       "method": "biomes, soils, resources, dunes and aquifers: the union of the climate and water footprints"},
+            "settlements": {"towns": len(towns), "places": towns[:64],
+                            "margin_cells": SETTLEMENT_MARGIN_CELLS,
+                            "method": "towns in the footprint or within its margin can score differently; ranks, roads and realms are placed again over the whole world"},
+            "living_history": {"out_of_date": history,
+                               "method": "never run again by a rebuild; a run reads as out of date until the author runs it"},
+        },
+    }
+    masks = {"water": water, "climate": climate, "ground": ground, "height": height,
+             "built": built}
+    return Influence(report, masks, delta)
+
+
+def saved_ground_reason(world_dir: str, stored: Mapping[str, Any]) -> str:
+    """Why the saved ground cannot carry a local rebuild; empty when it can."""
+    from .stage_checkpoint import would_resume_terrain
+    ok, reason = would_resume_terrain(world_dir, stored)
+    if not ok:
+        return f"the saved ground cannot be read back: {reason}"
+    return ""

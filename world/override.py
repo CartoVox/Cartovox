@@ -467,7 +467,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                               commit_callback=None,
                               name_continuity: bool = False,
                               reuse_checkpoint: bool = True,
-                              migrate_legacy_datum: bool = False) -> Dict[str, Any]:
+                              migrate_legacy_datum: bool = False,
+                              local: bool = False) -> Dict[str, Any]:
     """Re-run the world with the author's tongues installed, as the build had them.
 
     ``commit_callback`` is called once, at the last point where stopping
@@ -486,6 +487,11 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     ``migrate_legacy_datum`` is reserved for version updates that keep a copy
     of the old world. It accepts only stored edits, translates qualified
     absolute heights in memory and always runs the full simulation.
+
+    ``local`` lets the rebuild solve again only the part of the world the new
+    edits reach, when :mod:`world.edit_influence` says that is a small part
+    (:mod:`world.local_rebuild`). The Sculptor's Apply asks for it; anything
+    else, and "Rebuild the whole world instead", rebuilds the whole planet.
     """
     from .names import installed_tongues
     from .tongues import specs_from_world_dir
@@ -547,7 +553,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 merge_existing=merge_existing, output_dir=output_dir,
                 register=register, commit_callback=_commit,
                 name_continuity=name_continuity, precommit_hold=hold,
-                reuse_checkpoint=reuse_checkpoint, datum_migration=datum_migration)
+                reuse_checkpoint=reuse_checkpoint, datum_migration=datum_migration,
+                local=local)
     except BaseException:
         if not committed:
             hold.restore()
@@ -721,7 +728,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                                name_continuity: bool = False,
                                precommit_hold=None,
                                reuse_checkpoint: bool = True,
-                               datum_migration=None) -> Dict[str, Any]:
+                               datum_migration=None,
+                               local: bool = False) -> Dict[str, Any]:
     """
     Re-simulate the entire world cascade after applying author sculpt edits and custom POIs.
     """
@@ -770,6 +778,9 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # list after disabling or removing an earlier edit.  That path must not
     # append the same records again; the Studio endpoint revision-checks it
     # before the worker starts and opts into replacement explicitly.
+    # What the saved world was built with: a local rebuild reads its ground
+    # back for these and solves again only what the new edits reach.
+    stored_overrides = get_world_overrides(out_dir) if local else None
     overrides_data = _resolve_override_submission(
         out_dir, overrides_data, merge_existing=merge_existing)
     if datum_migration is not None:
@@ -840,8 +851,23 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # realm, a cleared or removed one -- starts at the civilisation phase.
     terrain, terrain_reason = ((None, "") if resumed is not None or not reuse_checkpoint
                                else stage_checkpoint.resume_terrain(ctx))
+    # A terrain, river or built-ground edit that reaches a small part of the
+    # world solves that part again (world/edit_influence.py).
+    influence, influence_note = None, ""
+    if (local and resumed is None and terrain is None and reuse_checkpoint
+            and datum_migration is None):
+        from .edit_influence import analyse
+        try:
+            influence = analyse(out_dir, stored_overrides, overrides_data)
+        except Exception as exc:  # noqa: BLE001 - an estimate never fails a rebuild
+            influence_note = f"the edit's reach could not be measured ({type(exc).__name__}: {exc})"
+        else:
+            if not influence.local:
+                influence_note = "; ".join(row["reason"] for row in influence.report["blockers"])
+                influence = None
     skip = (stage_checkpoint.SKIPPED_PHASES if resumed is not None
-            else stage_checkpoint.TERRAIN_SKIPPED_PHASES if terrain is not None else ())
+            else stage_checkpoint.TERRAIN_SKIPPED_PHASES if terrain is not None
+            else LOCAL_SKIPPED_PHASES if influence is not None else ())
 
     prog = Progress(RESIM_PIPELINE, progress_callback, skip=skip,
                     cancel_check=cancel_callback)
@@ -856,7 +882,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         step(note)
     if adopted_roads:
         step(recipe_roads.describe(adopted_roads))
-    if generator_line and resumed is None and terrain is None:
+    if generator_line and resumed is None and terrain is None and influence is None:
         step(generator_line)
 
     if resumed is not None:
@@ -875,11 +901,29 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         except stage_checkpoint.CheckpointMiss as exc:
             stage_checkpoint.discard(out_dir)
             step(f"  the saved ground did not hold {exc}; simulating the whole world")
+    elif influence is not None:
+        from . import local_rebuild
+        report = influence.report
+        step(f"  the edit reaches {report['share_of_land']:.1%} of the land, so this "
+             "rebuild solves that area again and keeps the rest of the world as it was")
+        try:
+            saved = local_rebuild.saved_ground(ctx, stored_overrides)
+            ground = local_rebuild.rebuild_ground(ctx, saved, influence)
+        except (local_rebuild.LocalUnavailable, stage_checkpoint.CheckpointMiss) as exc:
+            step(f"  a local rebuild was not possible ({exc}); simulating the whole world")
+        else:
+            return _publish_world(ctx, _simulate_peoples(ctx, _hold_terrain(ctx, ground)))
+    elif influence_note:
+        step(f"  simulating the whole world: {influence_note}")
     elif reason:
         step(f"  simulating the whole world: {reason}"
              + (f"; the saved ground: {terrain_reason}"
                 if terrain_reason and terrain_reason != "there is no saved ground" else ""))
     return _publish_world(ctx, _simulate_world(ctx))
+
+
+#: Pipeline phases a local rebuild (world/local_rebuild.py) does not run.
+LOCAL_SKIPPED_PHASES = ("tectonics", "sculpt", "glaciation", "climate_final")
 
 
 def _kept_ground(elev: np.ndarray, coverage, terrain_protection):
@@ -1335,6 +1379,37 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
                  f"({drawn_rivers['followed_share']:.0%} of drawn cells)")
     hyd.tides = Tides(
         grid, cfg, elev, land, orbital_state=clim.orbital_state).run()
+    return _finish_ground(ctx, SimpleNamespace(
+        tec=tec, clim=clim, glacial=glacial, hyd=hyd, elev=elev, land=land,
+        region_briefs=region_briefs, nudges=nudges, terrain_import=terrain_import,
+        feature_removals=feature_removals, feature_edit_report=feature_edit_report,
+        climate_zone_report=climate_zone_report, sand_air_report=sand_air_report,
+        climate_coupling=climate_coupling, coastal_erosion_report=coastal_erosion_report,
+        delta_report=delta_report, frame_record=frame_record, seam_shift=seam_shift))
+
+
+def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNamespace:
+    """The ground read off the settled terrain, climate and water.
+
+    Ridges, biomes, soils, resources, dunes, wild life, crops, natural regions
+    and aquifers, and the reports measured beside them. A full rebuild reaches
+    here from tectonics; a local one (world/local_rebuild.py) from the saved
+    ground with a window of it solved again, so both read the ground the same
+    way.
+    """
+    cfg, grid, out_dir = ctx.cfg, ctx.grid, ctx.out_dir
+    step = ctx.step
+    emit_preview = getattr(ctx, "emit_preview", None) or (lambda *_a, **_k: None)
+    terrain_protection = ctx.terrain_protection
+    tec, clim, glacial, hyd = ground.tec, ground.clim, ground.glacial, ground.hyd
+    elev, land = ground.elev, ground.land
+    region_briefs, nudges = ground.region_briefs, ground.nudges
+    terrain_import, feature_removals = ground.terrain_import, ground.feature_removals
+    feature_edit_report = ground.feature_edit_report
+    climate_zone_report, sand_air_report = ground.climate_zone_report, ground.sand_air_report
+    climate_coupling = ground.climate_coupling
+    coastal_erosion_report, delta_report = ground.coastal_erosion_report, ground.delta_report
+    frame_record, seam_shift = ground.frame_record, ground.seam_shift
 
     step(f"  {len(hyd.rivers)} river systems, longest "
          f"{max((r['length_km'] for r in hyd.rivers), default=0):.0f} km")
@@ -2060,6 +2135,9 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         stats["coastal_erosion"] = published["coastal_erosion"]
     if published.get("delta_building"):
         stats["delta_building"] = published["delta_building"]
+    # What a local rebuild solved again, and what it held (world/local_rebuild.py).
+    if published.get("local_rebuild"):
+        stats["local_rebuild"] = published["local_rebuild"]
     stats["ridge_skeleton"] = published["ridge_skeleton"]
     stats["frame"] = frame_record
     stats["names"] = named

@@ -646,6 +646,33 @@ def _current_solver_check(report: _Report, solver: Optional[Mapping[str, Any]]) 
     )
 
 
+def _local_solve_check(report: _Report, solves: Optional[Sequence[Mapping[str, Any]]]) -> None:
+    """Which windows of the climate a local rebuild solved again (world/local_climate.py).
+
+    Information, not a judgement: inside each window the climate is the
+    saved world's with the edit's own effect added, and outside it the
+    climate is the last full rebuild's, cell for cell.
+    """
+    if not solves:
+        return
+    cells = sum(int((row.get("window") or {}).get("cells") or 0) for row in solves)
+    report.add(
+        "climate.local_solves", "Climate", "info",
+        "Climate solved again around local edits",
+        (f"{len(solves)} local rebuild{'s' if len(solves) != 1 else ''} since the last full one "
+         f"solved the climate again in windows of {cells:,} cells in all; outside them the "
+         "climate is the last full rebuild's."),
+        evidence={"solves": [{"window": row.get("window"),
+                              "rain_changed_cells": row.get("rain_changed_cells"),
+                              "max_rain_change_mm": row.get("max_rain_change_mm"),
+                              "max_temperature_change_c": row.get("max_temperature_change_c")}
+                             for row in solves]},
+        expectation=("Each window holds the saved world's moisture at its frame and the planet's "
+                     "rainfall calibration, ice and ocean currents; a full rebuild solves the "
+                     "whole planet again."),
+    )
+
+
 #: A closed basin whose sink is this many cells or fewer is reported as a pit.
 PIT_MAX_CELLS = 3
 
@@ -1354,6 +1381,8 @@ def build_simulation_health(
     _tectonic_checks(report, grid, valid_fields, tectonic_provenance)
     _climate_checks(report, grid, valid_fields, cfg)
     _current_solver_check(report, getattr(climate, "current_solver", None) if climate is not None else None)
+    _local_solve_check(report, ((getattr(climate, "moisture_provenance", None) or {})
+                                if climate is not None else {}).get("local_solves"))
     _ecology_checks(report, grid, valid_fields)
     _hydrology_checks(report, grid, valid_fields, hydrology)
     _closed_basin_check(report, grid, hydrology, cfg)

@@ -135,6 +135,9 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         "foundation_crust_age_myr", "foundation_crust_thickness_km",
         "foundation_plate_group_id", "foundation_selected_age_myr",
         "foundation_terrane_id", "hotspot_mask", "igneous_province_intensity", "intent",
+        # Read by the water routing and the surface geology a local rebuild
+        # (world/local_rebuild.py) runs again.
+        "craton_field", "is_boundary", "other_plate", "rel_speed",
         "plate_id", "plates", "primary_ridge_anchors", "ridge_skeleton_mask",
         "terrain_import", "vel_e", "vel_n", "plate_guide", "tectonic_guide_report"}),
     "Climate": frozenset({
@@ -143,6 +146,9 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         "ice_target_temperature_offset_c", "land_evapotranspiration_mm", "moisture_provenance",
         "moisture_unresolved_fraction", "ocean_evaporation_mm", "orbital_state", "population_frames", "season_weights",
         "precip_annual", "precip_cold_season", "precip_driest",
+        # A local rebuild (world/local_rebuild.py) classifies biomes again
+        # from these, outside its window exactly as they were saved.
+        "precip_cold_half", "precip_warm_half", "precip_warm_half_share",
         "precip_ocean_source_mm", "precip_recycled_source_mm", "precip_warm_season",
         "precip_unresolved_source_mm", "precip_wettest", "radiative_temperature_offset_c",
         "realized_ice_fraction", "seasons", "sst_anomaly", "temp_annual", "temp_coldest",
@@ -173,7 +179,7 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         "stream_order", "substrate_permeability", "tides",
         "water"}),
     "Tides": frozenset({
-        "coastal_range_m", "enabled", "intertidal_fraction", "stats", "tidal_range_m"}),
+        "coastal_range_m", "enabled", "intertidal", "intertidal_fraction", "stats", "tidal_range_m"}),
     "SurfaceGeology": frozenset({
         "bedrock_id", "crust_age_myr", "drainage", "fertility", "organic_carbon",
         "rockiness", "soil_depth_m", "soil_id", "lithology_id",
@@ -571,8 +577,14 @@ class _PartMapping(dict):
     @classmethod
     def of(cls, mapping: Mapping[str, Any], keep: Iterable[str]) -> "_PartMapping":
         keep = set(keep)
-        part = cls((key, value) for key, value in mapping.items() if key in keep)
-        part._dropped = frozenset(key for key in mapping if key not in keep)
+        # A season read back from the saved ground (a local rebuild keeps
+        # them) goes on refusing what it already left out.
+        dropped = set(getattr(mapping, "_dropped", ()))
+        items = dict.items(mapping) if isinstance(mapping, _PartMapping) else mapping.items()
+        part = cls((key, value) for key, value in items if key in keep)
+        part._dropped = frozenset(dropped | {key for key, _value in
+                                             (dict.items(mapping) if isinstance(mapping, _PartMapping)
+                                              else mapping.items()) if key not in keep})
         return part
 
     def __getitem__(self, key):

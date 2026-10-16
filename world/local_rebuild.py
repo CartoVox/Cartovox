@@ -1,0 +1,191 @@
+"""A local rebuild: the saved world with the area an edit reaches solved again.
+
+:mod:`world.edit_influence` says which cells an edit can change. When that is
+a small part of the land, :func:`rebuild_ground` starts from the saved ground
+(the terrain checkpoint, world/stage_checkpoint.py) instead of tectonics:
+
+1. **Terrain.** The saved ground plus the edit's height change, measured on it
+   exactly as the Sculptor's preview measures it (world/sculpt_preview.py).
+   The drainage repair runs again on the edited ground; nothing is eroded
+   again, so the edit stands as sculpted.
+2. **Climate.** A window around the climate's footprint is solved again with
+   the saved world as its boundary (world/local_climate.py); outside it the
+   saved climate is kept, cell for cell.
+3. **Water.** Routed again over the whole world without erosion, as the last
+   step of every full rebuild routes it. Outside the basins the edit reaches
+   the routing, rivers, lakes and basins come out as they were; the routing is
+   cheap next to the climate, and rivers, lakes and their names are graphs that
+   cannot be cut at a window's edge.
+4. **Ground.** Ridges, biomes, soils, resources, dunes, wild life, crops,
+   natural regions and aquifers are read off again over the whole world by the
+   same code as a full rebuild (``override._finish_ground``); they are cheap,
+   and outside the footprint they read the same inputs.
+
+The peoples, names, lore, maps and every check then run as after any rebuild,
+so every saved file is written by the code that always writes it. What was
+solved locally is recorded in the world (``local_rebuild`` in the summary and
+the moisture provenance), and cleared by the next full rebuild.
+"""
+
+from __future__ import annotations
+
+import copy
+import os
+import time
+from types import SimpleNamespace
+from typing import Any, Dict, Mapping, Optional
+
+import numpy as np
+
+class LocalUnavailable(Exception):
+    """The local rebuild cannot carry this edit; the rebuild runs in full."""
+
+
+def saved_ground(ctx: SimpleNamespace, stored: Mapping[str, Any]) -> SimpleNamespace:
+    """The ground the world was last rebuilt on, read back for its stored edits."""
+    from . import stage_checkpoint
+    from .region_briefs import terrain_operations
+    from .terrain_protection import TerrainProtection
+    protection = TerrainProtection.from_world(
+        ctx.grid, ctx.out_dir, list(stored.get("elevation_nudges", []))
+        + [op for op in terrain_operations(stored.get("region_briefs", []))
+           if op.get("mode") == "protect"])
+    probe = copy.copy(ctx)
+    probe.overrides_data = stored
+    probe.terrain_protection = protection
+    terrain, reason = stage_checkpoint.resume_terrain(probe)
+    if terrain is None:
+        raise LocalUnavailable(f"the saved ground cannot be read back: {reason}")
+    return terrain
+
+
+def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> SimpleNamespace:
+    """The ground of the edited world, solved again where the edit reaches."""
+    from .drainage_terrain import repair, MODEL_VERSION as DRAINAGE_REPAIR_VERSION
+    from .drainage_validation import reach_elevation_report
+    from .feature_edits import (apply_hydrology_feature_removals,
+                                configure_hydrology_feature_removals)
+    from .hydrology import Hydrology
+    from .local_climate import solve
+    from .override import _finish_ground
+    from .region_briefs import delta_requests, sealed_mask, terrain_operations
+    from .climate_coupling import report as coupling_report
+
+    cfg, grid, step = ctx.cfg, ctx.grid, ctx.step
+    started = time.perf_counter()
+    overrides = ctx.overrides_data
+    region_briefs = overrides.get("region_briefs", [])
+    nudges = list(overrides.get("elevation_nudges", [])) + terrain_operations(region_briefs)
+    feature_removals = overrides.get("feature_removals", [])
+    masks = influence.masks
+    land = np.asarray(saved.land, dtype=bool)
+    old_elev = np.asarray(saved.elev, dtype=np.float64)
+    delta = np.asarray(influence.delta, dtype=np.float64)
+    if delta.shape != old_elev.shape:
+        raise LocalUnavailable("the edit was measured on a different grid")
+
+    # 1. The edited ground, repaired as the last full rebuild repaired it.
+    hyd_saved = saved.hyd
+    fan = np.zeros(land.size, dtype=bool)
+    for built in getattr(hyd_saved, "built_deltas", None) or []:
+        fan[np.asarray(built["cells"], dtype=np.int64)] = True
+    fan = fan.reshape(land.shape)
+    if np.any(delta[fan]):
+        raise LocalUnavailable("the edit reshapes a delta the world built out into the sea")
+    before = np.asarray(hyd_saved.terrain_repair_before_m, dtype=np.float64) + delta
+    sealed = sealed_mask(grid, region_briefs)
+    wear_protection = ctx.terrain_protection
+    protected = np.zeros(land.shape, dtype=bool)
+    if wear_protection is not None:
+        protected |= wear_protection.mask
+    if sealed is not None:
+        protected |= np.asarray(sealed, dtype=bool)
+    repaired, repair_delta, terrain_repair = repair(
+        grid, cfg, before, land & ~fan, protected=protected)
+    elev = np.where(fan, old_elev, repaired)
+    outside = ~masks["water"]
+    moved = outside & (np.abs(elev - (old_elev + delta)) > 1e-3)
+    if moved.any():
+        raise LocalUnavailable(
+            f"the drainage repair moved {int(moved.sum())} cells outside the edit's basins")
+
+    # 2. The climate, solved again in a window around the edit.
+    clim = saved.clim
+    record: Dict[str, Any] = {"climate": None}
+    if masks["climate"].any():
+        step("climate: the air around the edit, solved again inside the saved world",
+             phase="climate")
+        try:
+            clim, record["climate"] = solve(
+                grid, cfg, clim, old_elev, elev, land, masks["climate"], step=step)
+        except ValueError as exc:
+            raise LocalUnavailable(str(exc)) from exc
+    else:
+        clim = copy.copy(clim)
+
+    # 3. Water, routed again on the edited ground without erosion.
+    step("hydrology: routing the edited ground and its rain, without erosion",
+         phase="hydrology")
+    water = Hydrology(
+        grid, cfg, elev, land, clim.precip_annual, clim.temp_annual,
+        climate=clim, glaciation=saved.glacial, tectonics=saved.tec, sealed=sealed,
+        terrain_protection=wear_protection)
+    water.delta_requests = delta_requests(grid, region_briefs)
+    water.built_deltas = list(getattr(hyd_saved, "built_deltas", None) or [])
+    configure_hydrology_feature_removals(grid, water, feature_removals)
+    hyd = water.run(erosion_passes=0)
+    if getattr(hyd_saved, "erosion_flow_model_version", None) is not None:
+        hyd.erosion_flow_model_version = hyd_saved.erosion_flow_model_version
+    hyd.terrain_repair_model_version = DRAINAGE_REPAIR_VERSION
+    hyd.terrain_repair_delta_m = repair_delta
+    hyd.terrain_repair_before_m = before.astype(np.float32)
+    hyd.terrain_repair_protected = protected
+    hyd.tides = hyd_saved.tides
+    feature_edit_report = {
+        "hydrology": apply_hydrology_feature_removals(grid, hyd, feature_removals),
+        "ecology": [],
+    }
+    terrain_repair.update(reach_elevation_report(elev, hyd.river_reaches))
+    published = saved.published or {}
+    coupling = coupling_report(
+        grid, (published.get("climate_coupling") or {}).get("terrain_change") or {},
+        elev, land, clim, recomputed=True)
+    coupling["terrain_repair"] = terrain_repair
+
+    record.update({
+        "decision": influence.report.get("decision"),
+        "share_of_land": influence.report.get("share_of_land"),
+        "components": {key: {name: value for name, value in row.items() if name != "places"}
+                       for key, row in (influence.report.get("components") or {}).items()},
+        "water_routed": "whole world, no erosion",
+        "ground_read": "whole world",
+    })
+    terrain = _finish_ground(ctx, SimpleNamespace(
+        tec=saved.tec, clim=clim, glacial=saved.glacial, hyd=hyd, elev=elev, land=land,
+        region_briefs=region_briefs, nudges=nudges, terrain_import=None,
+        feature_removals=feature_removals, feature_edit_report=feature_edit_report,
+        climate_zone_report=published.get("climate_zones"),
+        sand_air_report=(published.get("desert_ground") or {}).get("air"),
+        climate_coupling=coupling,
+        coastal_erosion_report=published.get("coastal_erosion"),
+        delta_report=published.get("delta_building"),
+        frame_record=saved.frame_record, seam_shift=saved.seam_shift))
+    record["seconds"] = round(time.perf_counter() - started, 2)
+    history = list((published.get("local_rebuild") or {}).get("solves") or [])
+    history.append(record)
+    terrain.published["local_rebuild"] = {
+        "schema_version": 1,
+        "statement": ("Parts of this world were rebuilt locally after an edit: the climate "
+                      "inside each window was solved again with the saved world held at its "
+                      "edge; everything outside it is the last full rebuild's. The next full "
+                      "rebuild solves the whole planet again."),
+        "solves": history[-32:],
+    }
+    if record["climate"] is not None:
+        provenance = dict(getattr(clim, "moisture_provenance", None) or {})
+        provenance["local_solves"] = [row["climate"] for row in history[-32:]
+                                      if row.get("climate")]
+        clim.moisture_provenance = provenance
+        from .moisture import write_moisture_provenance
+        terrain.published["moisture_provenance"] = write_moisture_provenance(ctx.out_dir, clim)
+    return terrain
