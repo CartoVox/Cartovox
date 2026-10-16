@@ -12,9 +12,9 @@ The chain is deliberately causal, so changing the land changes the weather:
                                      v
                                   WINDS
                                      |
-                    wind stress curl -> basin circulation
+       wind stress curl -> basin circulation; Ekman divergence -> upwelling
                                      v
-                            OCEAN CURRENTS -> SST anomalies
+                  OCEAN CURRENTS + UPWELLING -> SST anomalies
                                      |
                                      v
         conservative column-moisture transport, orographic + convergent
@@ -81,6 +81,40 @@ STORM_TRACK_LIFT = 0.16
 STORM_TRACK_WESTERLY_MS = 8.0
 STORM_TRACK_SMOOTHING_KM = 900.0
 STORM_TRACK_SATURATION = 0.5
+
+#: Upwelling (``Climate.upwelling_sst_cooling``, packet
+#: docs/scientific-evidence/equatorial-upwelling-2026-10-15).
+#: The equatorial waveguide is the deformation radius sqrt(c / beta) of the
+#: first baroclinic mode, c about 2.5 m/s, some 330 km on Earth (Gill 1982,
+#: Atmosphere-Ocean Dynamics, ch. 11); the cold tongue spreads over about one
+#: and a half of it, so the equatorial sea averages near Earth's 27.5 °C
+#: round the planet against a 29.5 °C warm pool.
+#: The mixed layer, about 50 m, is warmed back by the air at some
+#: 25 W m-2 K-1 (Haney 1971, J. Phys. Oceanogr. 1:241-248), which is the
+#: same as an upwelling of 6e-6 m/s (half a metre a day): upwelling of that
+#: speed holds the surface half way to the water below. Equatorial and coastal
+#: upwelling run at 1e-5 to 1e-4 m/s, one to ten metres a day (Wyrtki 1981,
+#: J. Phys. Oceanogr. 11:1205-1214; Huyer 1983, Prog. Oceanogr. 12:259-284).
+#: The water that rises comes from under the mixed layer, 0.3 of the way from
+#: the surface to the 4 °C deep water (about 22 °C under a 29.5 °C equatorial
+#: sea, 17 °C under a 23 °C subtropical one). The thermocline deepens away
+#: from a basin's eastern shore, as in the Pacific from about 50 m off Peru
+#: to 200 m in the warm pool, so that water warms with distance from it; only
+#: land spanning most of 500 km north to south bounds a basin. The rising
+#: water spreads over about 250 km of sea, the width of the cold bands off
+#: Peru, Namibia and California, and lies near the surface within twice that
+#: of a coast. Deep convection fades as the sea falls below the warm pool and
+#: is nearly gone some 3.5 °C under it (Graham & Barnett 1987, Science
+#: 238:657-659).
+UPWELLING_WAVE_SPEED_MS = 2.5
+UPWELLING_WAVEGUIDE_RADII = 1.5
+UPWELLING_RESTORE_MS = 6.0e-6
+UPWELLING_SOURCE_SHARE = 0.3
+UPWELLING_DEEP_C = 4.0
+UPWELLING_TILT_KM = 6000.0
+UPWELLING_BARRIER_KM = 500.0
+UPWELLING_SPREAD_KM = 250.0
+UPWELLING_STABLE_C = 3.5
 
 #: The air starts dry: this share of the moisture steps fills it and is not
 #: counted as climate, so the saved rain is the settled pattern rather than an
@@ -692,6 +726,117 @@ class Climate:
                            / np.maximum(peak, 1e-12))
         return anom * scale
 
+    def upwelling_sst_cooling(self, u_annual, v_annual, t_ref):
+        """
+        Cooling of the sea surface, in °C (zero or negative), where the wind
+        drives surface water apart and colder water rises to replace it.
+
+        The wind stress moves the top tens of metres of the sea at right
+        angles to itself (Ekman transport, tau x z / (rho f)). Where that
+        transport diverges, water comes up from below: under the trades along
+        the equator, where f changes sign and the transport turns poleward on
+        both sides (the Pacific and Atlantic cold tongues), and along coasts
+        where the wind blows water offshore (Humboldt, Benguela, California,
+        Canary). Land carries no transport, so the offshore drift at a coast
+        is a divergence with no special-casing.
+
+        The upwelling velocity w is spread over ``UPWELLING_SPREAD_KM`` of
+        sea, so it does not depend on the grid. A mixed layer that the air
+        warms back towards ``t_ref`` settles at
+        ``contrast * w / (w + UPWELLING_RESTORE_MS)`` below it, where the
+        contrast is how much colder the water under the mixed layer is: large
+        under a warm, strongly layered surface and nothing in a cold sea that
+        is mixed through. That colder water reaches the mixed layer only
+        within the equatorial waveguide and along coasts, and it lies
+        shallowest on the eastern side of a basin, where the trades and the
+        gyres pile the warm water up against the far shore, so the contrast
+        fades with distance from that shore.
+        """
+        g = self.g
+        wet = self.ocean
+        if not wet.any():
+            return np.zeros(self.elev.shape)
+        spd = np.hypot(u_annual, v_annual)
+        tau_e = self.air_density * CD * spd * u_annual
+        tau_n = self.air_density * CD * spd * v_annual
+        # 1/f, made finite at the equator over the equatorial deformation
+        # radius sqrt(c / beta) (about 3° on Earth), where rotation stops
+        # controlling the transport.
+        omega = 2.0 * np.pi / (self.cfg.day_length_hours * 3600.0)
+        beta0 = 2.0 * omega / (g.radius_km * 1000.0)
+        f0 = np.sqrt(UPWELLING_WAVE_SPEED_MS * beta0)
+        inv_f = self.f / (self.f ** 2 + f0 ** 2)
+        m_e = tau_n * inv_f / RHO_SW
+        m_n = -tau_e * inv_f / RHO_SW
+        # The open sea's pumping is the divergence of the transport, per km
+        # -> per m. A shore adds its own: the land carries none, so water a
+        # coastal cell drives offshore must rise in it, and water driven
+        # onshore sinks. The two are kept apart because they are different
+        # water: the shore's upwelling brings the cold water to the surface
+        # within tens of kilometres of the coast, while the gyre's sinking
+        # moves the thermocline far below it and does not cancel it.
+        open_w = g.divergence(m_e, m_n) / 1000.0
+        land = self.land
+        # Cell widths in metres, floored near the poles as for the currents.
+        dx = np.maximum(g.dlon_km, g.dlat_km * 0.25) * 1000.0
+        dy = g.dlat_km * 1000.0
+        offshore = ((np.where(g.roll_x(land, 1), m_e, 0.0)       # land to the west
+                     - np.where(g.roll_x(land, -1), m_e, 0.0)) / dx  # to the east
+                    + (np.where(g.roll_y(land, -1), m_n, 0.0)    # land to the south
+                       - np.where(g.roll_y(land, 1), m_n, 0.0)) / dy)  # to the north
+        shore_w = np.where(wet, offshore, 0.0)
+        wet_f = wet.astype(float)
+        share = np.maximum(g.smooth_km(wet_f, UPWELLING_SPREAD_KM), 1e-6)
+
+        def spread(field):
+            return np.where(wet, g.smooth_km(field, UPWELLING_SPREAD_KM) / share, 0.0)
+
+        rising = (np.maximum(spread(np.where(wet, open_w, 0.0)), 0.0)
+                  + np.maximum(spread(shore_w), 0.0))
+
+        contrast = UPWELLING_SOURCE_SHARE * np.maximum(t_ref - UPWELLING_DEEP_C, 0.0)
+        # Cold water lies close under the surface only in the equatorial
+        # waveguide and along the coasts. Under the open gyres off the
+        # equator the thermocline sits deep, and the wind's pumping lifts it
+        # without bringing it into the mixed layer.
+        waveguide_km = (UPWELLING_WAVEGUIDE_RADII / 1000.0
+                        * np.sqrt(UPWELLING_WAVE_SPEED_MS / max(beta0, 1e-30)))
+        equator_km = np.abs(g.lat2d) * g.radius_km
+        shallow = np.maximum(np.exp(-(equator_km / waveguide_km) ** 2),
+                             smoothstep(2.0 * UPWELLING_SPREAD_KM, 0.0,
+                                        self._coast_distance()))
+        reach = self._eastern_shore_distance_km()
+        contrast = contrast * shallow * np.exp(-reach / UPWELLING_TILT_KM)
+        cooling = contrast * rising / (rising + UPWELLING_RESTORE_MS)
+        return np.where(wet, -cooling, 0.0)
+
+    def _eastern_shore_distance_km(self):
+        """Distance along each row to the next land downstream of the spin.
+
+        On a prograde world that is the next shore to the east: the eastern
+        boundary of the basin a cell lies in. A shore bounds a basin only
+        where land holds most of ``UPWELLING_BARRIER_KM`` either side of it
+        north to south; an island smaller than that, like the Galapagos or
+        Hawaii, does not stop the warm water piling up across the ocean. A row
+        with no such shore is one unbroken ring of sea and gets its whole
+        circumference.
+        """
+        g = self.g
+        reach = max(1, int(round(UPWELLING_BARRIER_KM / g.dlat_km)))
+        rows = np.cumsum(np.pad(self.land.astype(float), ((reach + 1, reach), (0, 0)),
+                                mode="edge"), axis=0)
+        barrier = (rows[2 * reach + 1:] - rows[:-2 * reach - 1]) >= (reach + 0.5)
+        land = barrier if self.spin > 0 else barrier[:, ::-1]
+        h, w = land.shape
+        columns = np.arange(2 * w)
+        position = np.where(np.concatenate([land, land], axis=1),
+                            columns[None, :], 3 * w)
+        following = np.minimum.accumulate(position[:, ::-1], axis=1)[:, ::-1][:, :w]
+        cells = np.minimum(following - np.arange(w)[None, :], w).astype(float)
+        if self.spin <= 0:
+            cells = cells[:, ::-1]
+        return cells * g.dlon_km
+
     # ------------------------------------------------------------------
     # Transport helper
     # ------------------------------------------------------------------
@@ -859,13 +1004,18 @@ class Climate:
 
         return wander
 
-    def precipitation(self, u, v, temp, sst, *, _wander=None, _terrain_gradient=None,
-                      _pace=None, _cancel=None):
+    def precipitation(self, u, v, temp, sst, *, sst_anomaly=None, _wander=None,
+                      _terrain_gradient=None, _pace=None, _cancel=None):
         """
         Moisture is picked up over warm water, carried by the wind, and
         dropped where the air is forced to rise: over mountains (orographic),
         into convergence zones (the ITCZ), along the fronts of the storm
         tracks in the westerlies, and by convection where it is hot and humid.
+
+        ``sst_anomaly`` is the part of ``temp`` the ocean's circulation set
+        (cold currents and upwelling, carried onto the coast as the
+        temperature carries it). Water colder than its latitude under the
+        same air above makes the air stable, so it convects less.
 
         ``_pace(fraction)`` is called as the transport steps land, and
         ``_cancel()`` is probed between them, so a build of this phase can say
@@ -958,6 +1108,17 @@ class Climate:
         qsat_column = g.smooth(qsat_air, passes=10, weight=0.5)
         qsat_cap = qsat_column * 1.35
         convective = np.clip((temp - 16.0) / 14.0, 0.0, 1.6)
+        # Sea colder than its latitude, under air the rest of the tropics
+        # keeps warm, caps the boundary layer with an inversion (Klein &
+        # Hartmann 1993, J. Climate 6:1587-1606): deep convection fades as the
+        # sea falls below the warm pool and is nearly gone some 3.5 °C under
+        # it (Graham & Barnett 1987, Science 238:657-659). The cold tongues
+        # and the eastern-boundary coasts are dry for this reason.
+        if sst_anomaly is None:
+            unstable = 1.0
+        else:
+            unstable = 1.0 - np.clip(-np.asarray(sst_anomaly, dtype=float)
+                                     / UPWELLING_STABLE_C, 0.0, 1.0)
 
         # Storm-track wander.
         #
@@ -979,10 +1140,10 @@ class Climate:
         base_lift = (
             cfg.rainout_base
             + cfg.orographic_gain * upslope * 3.0e-3
-            + cfg.convergence_gain * conv_n * 0.02
+            + cfg.convergence_gain * conv_n * 0.02 * unstable
             # Sinking air caps convection twice over: the trade-wind inversion
             # stops warm, humid air below it from rising into deep cloud.
-            + cfg.convective_gain * convective * 0.012 * suppress
+            + cfg.convective_gain * convective * 0.012 * suppress * unstable
         ) * suppress * RAINOUT_EFFICIENCY
         # Frontal lift, held back by sinking air like the rest. How much of it
         # rains depends on the air the front lifts, so it is applied below.
@@ -1166,12 +1327,18 @@ class Climate:
 
         t_ref = self._annual_mean_raw
         self.sst_anomaly = self.current_sst_anomaly(self.current_u, self.current_v, t_ref)
+        # Upwelled water is part of the same anomaly: it cools the air above
+        # it, cuts the sea's evaporation and its convection, and chills the
+        # coast the wind carries it onto, exactly as a cold current does.
+        self.upwelling_cooling = self.upwelling_sst_cooling(u_ann, v_ann, t_ref)
+        self.sst_anomaly = self.sst_anomaly + self.upwelling_cooling
         beat(5)
 
         # Carry the SST signal inland on the wind, so maritime climates are
         # mild well past the shoreline and continental interiors are not.
         coastal_reach = smoothstep(900.0, 0.0, self.dist_to_sea)
         sst_reach = np.where(self.ocean, 1.0, coastal_reach * 0.75)
+        circulation_sst = self.sst_anomaly * sst_reach
 
         # Local to this invocation, rebuilt for every run/configuration. Only
         # seeded spatial perturbations are shared; each season retains its
@@ -1306,7 +1473,9 @@ class Climate:
                 # magnus_qsat, and a NaN there would propagate into the
                 # evaporation term for every cell the wind touches.
                 sst = np.where(self.ocean, t, 0.0)
-                pr = worker.precipitation(uu, vv, t, sst, _wander=wander,
+                pr = worker.precipitation(uu, vv, t, sst,
+                                          sst_anomaly=circulation_sst,
+                                          _wander=wander,
                                           _terrain_gradient=terrain_gradient,
                                           _pace=season_pace(si, offset),
                                           _cancel=probe_cancel)

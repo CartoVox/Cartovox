@@ -23,8 +23,8 @@ already saved. Nothing here is simulated anew and nothing is written back:
   relief, cover and sea-surface anomaly.
 
 An ENSO-like oscillation view is deliberately absent: the saved sea-surface
-anomaly is horizontal advection only, with no equatorial upwelling or
-thermocline, so no world has a cold tongue to swing (see the report in
+anomaly holds a steady annual cold tongue from equatorial upwelling but no
+thermocline that moves, so nothing in it can swing (see the report in
 ``ENSO_NOTE``).
 """
 
@@ -55,10 +55,11 @@ SCALAR_VIEWS = frozenset({"tropical_cyclones", "storm_climate"})
 MONSOON_RECIPE_VERSION = 3
 
 ENSO_NOTE = (
-    "The saved sea-surface anomaly comes from horizontal advection of the "
-    "reference temperature by the currents; there is no equatorial upwelling "
-    "or thermocline, so equatorial anomalies stay within a few tenths of a "
-    "degree and no basin has a cold tongue or warm pool that could swing.")
+    "The saved sea-surface anomaly comes from the currents and from water the "
+    "annual winds draw up from below, so each basin has a steady cold tongue "
+    "on its eastern side; its thermocline is a fixed slope, not a moving "
+    "layer, so there is nothing that could swing between El Niño and La "
+    "Niña.")
 
 # Boundary codes, as world/tectonics.py numbers them.
 NONE, COLLIDE, SUBDUCT, ARC, RIFT, RIDGE, TRANSFORM = range(7)

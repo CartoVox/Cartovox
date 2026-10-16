@@ -102,13 +102,16 @@ def effective_sst(temp_annual, land, *, sst_anomaly=None, current_v=None):
     passes. The solver's surface anomaly and the poleward part of the
     relative current vector put that bend back as a habitat heuristic,
     a few degrees at most, then a light
-    smoothing keeps it a water mass rather than a speckle.
+    smoothing keeps it a water mass rather than a speckle. Upwelled water is
+    in the anomaly too, several degrees of it, and the saved temperature
+    already holds it, so only the first degree of the anomaly is
+    exaggerated.
     """
     land = np.asarray(land, dtype=bool)
     sst = np.asarray(temp_annual, dtype=float).copy()
     height, width = land.shape
     if sst_anomaly is not None:
-        sst += 3.0 * np.asarray(sst_anomaly, dtype=float)
+        sst += 3.0 * np.clip(np.asarray(sst_anomaly, dtype=float), -1.0, 1.0)
     if current_v is not None:
         latitude = np.linspace(90.0, -90.0, height)[:, None]
         poleward = np.asarray(current_v, dtype=float) * np.sign(latitude)
@@ -147,10 +150,11 @@ def classify_arrays(*, elevation, land, temp_annual, temp_coldest,
     out[ocean & (depth >= TRENCH_DEPTH_M)] = 9
     shelf = ocean & (depth < SHELF_DEPTH_M)
     out[shelf] = 5
-    # Cold water welling up along a coast. The anomaly is the current's
-    # cooling of the surface, a degree or two at most on a solved world, so
-    # a half-degree chill along a coast is already water from below.
-    upwelling = (ocean & near & (anomaly <= -0.5) & (sst > 2.0)
+    # Cold water welling up along a coast. The anomaly is the cooling of the
+    # surface by the currents and by the water the wind draws up from below,
+    # several degrees off an upwelling coast; a degree and a half of it is the
+    # point at which fisheries count the water as fully upwelled.
+    upwelling = (ocean & near & (anomaly <= -1.5) & (sst > 2.0)
                  & (depth < 3000.0))
     out[upwelling] = 4
     out[ocean & (depth < TIDAL_DEPTH_M) & (tidal >= 0.03) & (sst > 2.0)] = 3

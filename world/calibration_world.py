@@ -68,7 +68,7 @@ WORLD_METRICS: dict[str, str] = {
     "ocean_temperature_mean_c": "area-weighted ocean temperature (°C)",
     "current_speed_p98": "ocean current speed P98 (relative vector units)",
     "current_neighbor_opposition_share": "opposing adjacent ocean-current vectors (share)",
-    "sst_anomaly_abs_p97_c": "absolute current-induced SST anomaly P97 (°C)",
+    "sst_anomaly_abs_p97_c": "absolute SST anomaly from currents and upwelling P97 (°C)",
     "sst_anomaly_zonal_mean_max_c": "maximum absolute ocean zonal-mean SST anomaly (°C)",
     "moisture_closure_relative": "moisture budget closure (relative)",
     "moisture_ocean_share": "ocean-sourced share of precipitation",

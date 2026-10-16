@@ -1157,8 +1157,8 @@ def render_currents(grid, land, climate, out_path):
                   color="#0d0d0d", arrowsize=0.6)
     _coast(ax, grid, land, color="#111", lw=0.9)
     _finish(fig, ax, "Wind-driven currents (relative strength) and the sea-surface temperature "
-                     "anomaly they carry", out_path, cbar=im,
-            label="Current-induced SST anomaly (°C)")
+                     "anomaly of currents and upwelling", out_path, cbar=im,
+            label="SST anomaly from currents and upwelling (°C)")
 
 
 def render_biome_legend(grid, land, biome_id, out_path):
