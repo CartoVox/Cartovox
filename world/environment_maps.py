@@ -111,11 +111,15 @@ VIEWS = (
           "this map does not sculpt terrain.",
           categories=DRYLAND_CLASSES),
     _view("dune_fields", "Sand seas & dunes", "terrain", ("dune_type_id", "dune_drift_deg"),
-          "Sand seas by dune type, with strokes along the dune crests.", "heuristic",
-          "Read from the four solved seasons' winds (Fryberger drift potential), a sand supply "
-          "carried downwind from dry river beds, playas, dry coasts and sandstone, and Lancaster's "
-          "mobility index. Strokes mark the crest trend; star dunes have none. A cell shows its "
-          "dominant dune pattern; single dunes, heights and sand thickness are not simulated.",
+          "Sand seas by dune type, with strokes along the dune crests, and coastal dune belts "
+          "along the shore.", "heuristic",
+          "Read from the solved seasons' winds as their weather wanders (Fryberger drift potential "
+          "and the modes of the sand rose), a sand supply carried downwind from dry river beds, "
+          "playas, dry coasts and sandstone, and Lancaster's mobility index. Strokes mark the crest "
+          "trend; star dunes have none. A cell shows its dominant dune pattern; a coastal dune belt "
+          "is a few kilometres wide, so it is drawn along the shore. Sand thickness and dune "
+          "heights (inspect a cell) are estimates; single dunes and their migration are not "
+          "simulated.",
           categories=DUNE_CLASSES),
     _view("endorheic_basins", "Endorheic drainage basins", "water_air", ("drainage_basin_id",),
           "Whole catchments draining inland, distinguished from catchments with an ocean terminus.", "deterministic_derivative",
@@ -453,9 +457,12 @@ def calculate(view_id, fields, world_dir=None, radius_km=6371., *, origin=None, 
                          np.where(np.isin(btype, (SUBDUCT, ARC)), -strength, 0.))
         return {"mantle_heat_indicator": heat, "mantle_seam_indicator": seams}
     if view_id == "dune_fields":
+        from .dune_fields import COASTAL
         types = np.where(land, np.asarray(fields["dune_type_id"], dtype=np.int16), 0)
-        return {"dune_fields_class": types,
-                "dune_crests": dune_crests(types, fields["dune_drift_deg"])}
+        # A coastal dune belt is a line along the shore, not a cell of sand.
+        return {"dune_fields_class": np.where(types == COASTAL, 0, types).astype(np.int16),
+                "dune_crests": dune_crests(types, fields["dune_drift_deg"]),
+                "dune_coasts": dune_coasts(types == COASTAL, land)}
     if view_id == "endorheic_basins":
         with open(os.path.join(world_dir, "hydrology_graph.json"), encoding="utf-8") as handle:
             graph = json.load(handle)
@@ -537,7 +544,7 @@ def dune_crests(types, drift):
     for r in range(step // 2, types.shape[0], step):
         for c in range(step // 2, types.shape[1], step):
             kind = int(types[r, c])
-            if kind <= 0 or kind >= len(DUNE_TYPES):
+            if kind <= 0 or kind >= len(DUNE_TYPES) or DUNE_TYPES[kind][0] == "coastal":
                 continue
             x, y = c + 0.5, r + 0.5
             crest = crest_bearing(DUNE_TYPES[kind][0], float(drift[r, c]))
@@ -548,6 +555,42 @@ def dune_crests(types, drift):
                 dx, dy = np.sin(a) * reach, -np.cos(a) * reach
                 rows.append((x - dx, y - dy, x + dx, y + dy, kind))
     return np.asarray(rows, dtype=np.float32).reshape(-1, 5)
+
+
+def dune_coasts(belt, land):
+    """Shore strokes (x0, y0, x1, y1) in native cell units along each coastal
+    dune belt: the cell edges it shares with the sea, or a short stroke
+    across a corner where the sea only touches diagonally."""
+    belt = np.asarray(belt, dtype=bool)
+    sea = ~np.asarray(land, dtype=bool)
+    h, w = belt.shape
+    rows = []
+    for r, c in zip(*np.nonzero(belt)):
+        edges = []
+        for dr, dc, edge in ((-1, 0, (c, r, c + 1, r)), (1, 0, (c, r + 1, c + 1, r + 1)),
+                             (0, -1, (c, r, c, r + 1)), (0, 1, (c + 1, r, c + 1, r + 1))):
+            if 0 <= r + dr < h and sea[r + dr, (c + dc) % w]:
+                edges.append(edge)
+        if not edges:
+            for dr, dc in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
+                if 0 <= r + dr < h and sea[r + dr, (c + dc) % w]:
+                    x, y = c + (dc > 0), r + (dr > 0)
+                    edges.append((x - 0.5 * dc, y, x, y - 0.5 * dr))
+        rows.extend(edges)
+    return np.asarray(rows, dtype=np.float32).reshape(-1, 4)
+
+
+def draw_dune_coasts(image, coasts, scale, selected=None):
+    """Draw the coastal dune belts along the shore in their legend colour."""
+    from PIL import ImageDraw
+    from .dune_fields import COASTAL
+    if selected is not None and "coastal" not in selected:
+        return
+    draw = ImageDraw.Draw(image)
+    width = max(2, int(round(scale * 1.6)))
+    colour = tuple(DUNE_TYPES[COASTAL][2])
+    for x0, y0, x1, y1 in np.asarray(coasts, dtype=float).reshape(-1, 4):
+        draw.line((x0 * scale, y0 * scale, x1 * scale, y1 * scale), fill=colour, width=width)
 
 
 def draw_dune_crests(image, crests, scale, selected=None):

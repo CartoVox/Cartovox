@@ -756,7 +756,9 @@ def relief_placements(source, plan, cache: Dict[str, Any]) -> Dict[str, np.ndarr
         # thickest over the dune fields themselves.
         dune_type = getattr(source, "dune_type", None)
         if dune_type is not None:
-            erg = np.asarray(dune_type)[row, col] > 0
+            # A coastal dune belt is a strip of the shore, not the cell.
+            from .dune_fields import in_sand_sea
+            erg = in_sand_sea(dune_type)[row, col]
         dune = ~water & ~mountain & ~hill & ~volcano & (_DUNES[biome] | erg) \
             & (draws[:, 3] < np.where(erg, ERG_DUNE_CHANCE, 0.22)) & (grid["snow"][row, col] < 0.2)
     keep = mountain | hill | volcano | dune

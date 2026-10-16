@@ -44,14 +44,14 @@ def test_drift_potential_is_fryberger_on_the_expected_scale():
 
 def test_one_steady_wind_is_unidirectional_and_drifts_downwind():
     regime = _cell(df.drift_regime(_steady(7.0, 0.0)))
-    assert regime["ratio"] >= df.UNIDIRECTIONAL
+    assert regime["ratio"] >= 0.8   # Fryberger's narrow unimodal regime
     assert regime["bearing_deg"] == pytest.approx(90.0, abs=0.5)   # a west wind drives sand east
 
 
 def test_two_winds_at_an_angle_are_bidirectional():
     # A north-east and a south-east wind of equal strength, two seasons each.
     regime = _cell(_regime([(5.0, 5.0), (5.0, 5.0), (5.0, -5.0), (5.0, -5.0)]))
-    assert df.MULTIDIRECTIONAL <= regime["ratio"] < df.UNIDIRECTIONAL
+    assert df.MULTIDIRECTIONAL <= regime["ratio"] < 0.8
     assert regime["bearing_deg"] == pytest.approx(90.0, abs=0.5)
 
 
@@ -67,7 +67,7 @@ def test_frozen_seasons_move_no_sand():
     summer_only = _cell(df.drift_regime(winds, season_temperatures=[np.full(SHAPE, 20.0),
                                                                     np.full(SHAPE, -20.0)]))
     assert thawed["ratio"] < 0.05
-    assert summer_only["ratio"] >= df.UNIDIRECTIONAL
+    assert summer_only["ratio"] >= 0.8
     assert summer_only["dp"] == pytest.approx(thawed["dp"] / 2.0, rel=1e-6)
 
 
@@ -75,18 +75,86 @@ def test_frozen_seasons_move_no_sand():
 # Dune types
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("ratio, supply, vegetated, expected", [
-    (0.95, 0.45, False, "barchan"),
-    (0.95, 0.90, False, "transverse"),
-    (0.55, 0.45, False, "linear"),
-    (0.55, 0.90, False, "linear"),
-    (0.15, 0.90, False, "star"),
-    (0.15, 0.45, False, "linear"),
-    (0.95, 0.90, True, "parabolic"),
+@pytest.mark.parametrize("modes, angle, ratio, supply, vegetated, expected", [
+    (1, 0.0, 0.95, 0.45, False, "barchan"),
+    (1, 0.0, 0.95, 0.90, False, "transverse"),
+    (2, 45.0, 0.85, 0.90, False, "transverse"),     # acute bimodal: crescentic
+    (2, 112.5, 0.55, 0.45, False, "linear"),        # wide-angle bimodal
+    (2, 135.0, 0.45, 0.90, False, "linear"),
+    (3, 120.0, 0.35, 0.90, False, "star"),          # multimodal on deep sand
+    (3, 120.0, 0.35, 0.45, False, "linear"),        # ... and where sand is short
+    (2, 180.0, 0.15, 0.90, False, "star"),          # opposed winds that cancel
+    (1, 0.0, 0.95, 0.90, True, "parabolic"),
 ])
-def test_each_dune_type_follows_its_wind_regime_and_sand(ratio, supply, vegetated, expected):
-    got = df.classify(np.array([ratio]), np.array([supply]), np.array([vegetated]))
+def test_each_dune_type_follows_its_wind_regime_and_sand(modes, angle, ratio, supply, vegetated, expected):
+    got = df.classify(np.array([modes]), np.array([angle]), np.array([ratio]),
+                      np.array([supply]), np.array([vegetated]))
     assert df.DUNE_TYPES[int(got[0])][0] == expected
+
+
+def _rose_of(winds):
+    """The sand rose of one cell from its seasons' (east, north) winds."""
+    return sum(df.season_rose(np.array([u]), np.array([v])) for u, v in winds)
+
+
+def test_the_sand_rose_points_where_the_sand_goes():
+    rose = _rose_of([(7.0, 0.0)])[0]      # a west wind drives sand east
+    assert int(np.argmax(rose)) == 4      # sector 4 is 90°
+    assert rose.sum() == pytest.approx(float(df.drift_potential(7.0)), rel=1e-6)
+    assert rose[4] > 10 * rose[12]
+
+
+def test_the_rose_counts_one_two_or_many_modes():
+    count, angle = df.rose_modes(np.vstack([
+        _rose_of([(7.0, 0.0)] * 4),
+        _rose_of([(6.0, 6.0)] * 2 + [(6.0, -6.0)] * 2),          # NE and SE: 90° apart
+        _rose_of([(0.0, 8.0), (6.9, -4.0), (-6.9, -4.0)]),      # three, 120° apart
+        _rose_of([(7.0, 0.0)] * 3 + [(3.0, 0.5)]),             # one strong, one weak, same way
+    ]))
+    assert count.tolist() == [1, 2, 3, 1]
+    assert angle[0] == 0.0 and angle[1] == pytest.approx(90.0)
+    assert angle[2] == pytest.approx(112.5, abs=11.25)
+
+
+def test_a_lobe_too_weak_to_matter_is_not_a_mode():
+    strong = _rose_of([(9.0, 0.0)] * 4)
+    faint = _rose_of([(-4.0, 0.0)])
+    count, _ = df.rose_modes(strong + 0.01 * faint)
+    assert count.tolist() == [1]
+
+
+def test_the_wandering_weather_brings_the_neighbours_winds():
+    grid = Grid(SHAPE[1], SHAPE[0], 6371.0)
+    land = np.ones(SHAPE, bool)
+    # Sand-moving winds blow north over the west of a cell, south over its east.
+    east = np.zeros(SHAPE)
+    north = np.where(np.arange(SHAPE[1])[None, :] < 90, 7.0, -7.0) * np.ones(SHAPE)
+    winds = [(east, north)] * 4
+    cells = np.array([45 * SHAPE[1] + 88, 45 * SHAPE[1] + 30])
+    wandered = df.wandered_regime(grid, winds, land, cells, rose=True)
+    count, angle = df.rose_modes(wandered["rose"])
+    assert count.tolist() == [2, 1]                 # the boundary feels both, far from it one
+    assert angle[0] == pytest.approx(180.0)
+    assert wandered["ratio"][0] < 0.5 < wandered["ratio"][1]
+    # Uniform winds wander into the same winds: the regime is the place's own.
+    same = df.wandered_regime(grid, _steady(7.0, 0.0), land, cells)
+    local = df.drift_regime(_steady(7.0, 0.0))
+    assert same["dp"] == pytest.approx(local["dp"].ravel()[cells], rel=1e-9)
+    assert same["bearing_deg"] == pytest.approx([90.0, 90.0], abs=1e-6)
+
+
+def test_wandering_counts_the_winds_over_land_only():
+    grid = Grid(SHAPE[1], SHAPE[0], 6371.0)
+    land = np.zeros(SHAPE, bool)
+    land[42:49, 40:140] = True
+    # A west wind over a long east-west island, a south wind over the sea.
+    east = np.where(land, 7.0, 0.0)
+    north = np.where(land, 0.0, 7.0)
+    cell = np.array([45 * SHAPE[1] + 90])
+    island = df.wandered_regime(grid, [(east, north)] * 4, land, cell)
+    everywhere = df.wandered_regime(grid, [(east, north)] * 4, np.ones(SHAPE, bool), cell)
+    assert abs(island["bearing_deg"][0] - 90.0) < 15.0
+    assert abs(everywhere["bearing_deg"][0] - 90.0) > 25.0
 
 
 def _desert(winds, *, aridity=0.2, canopy=0.0, temperatures=None):
@@ -146,6 +214,96 @@ def test_two_seasonal_winds_raise_linear_dunes_along_the_resultant():
 
 
 # ---------------------------------------------------------------------------
+# Sand thickness and dune height
+# ---------------------------------------------------------------------------
+
+def test_sand_thickens_with_supply_and_dunes_stand_by_their_form():
+    thin, mid, deep = df.sand_thickness([df.ERG_SUPPLY, 0.7, 1.0])
+    assert thin == pytest.approx(df.THIN_SAND_M) and deep == pytest.approx(df.DEEP_SAND_M)
+    assert thin < mid < deep
+    types = np.array([df.DUNE_INDEX[key] for key in ("barchan", "transverse", "linear", "star", "parabolic")])
+    height = df.dune_height(types, np.full(types.shape, 2.0))
+    assert height.tolist() == [2.0 * df.HEIGHT_PER_SAND_M[key]
+                               for key in ("barchan", "transverse", "linear", "star", "parabolic")]
+    assert df.dune_height(np.array([0]), np.array([5.0])).tolist() == [0.0]
+
+
+def test_sand_piles_up_where_the_drift_slackens():
+    grid = Grid(SHAPE[1], SHAPE[0], 6371.0)
+    # The drift runs east and weakens from west to east, then stays even.
+    strength = np.clip(400.0 - 2.0 * np.arange(SHAPE[1]), 100.0, None)[None, :] * np.ones(SHAPE)
+    factor = df.slackening(grid, strength, np.zeros(SHAPE))
+    assert factor[45, 60] > 1.0                      # inflow stronger than outflow
+    assert factor[45, 170] == pytest.approx(1.0)     # steady drift
+    low, high = df.SLACKENING_RANGE
+    assert ((factor >= low) & (factor <= high)).all()
+
+
+def test_a_sand_sea_has_its_sand_and_its_dune_heights():
+    _, out = _desert(_steady(7.0, 0.0))
+    field = out["dune_type_id"] > 0
+    assert (out["dune_sand_thickness_m"][field] > 0).all() and (out["dune_height_m"][field] > 0).all()
+    assert not out["dune_sand_thickness_m"][~field].any() and not out["dune_height_m"][~field].any()
+    assert out["dune_height_m"].dtype == np.float32 and out["dune_sand_thickness_m"].dtype == np.float32
+    assert out["report"]["median_dune_height_m"]
+
+
+# ---------------------------------------------------------------------------
+# Coastal dune belts
+# ---------------------------------------------------------------------------
+
+def _coast(winds, *, elevation_m=20.0, shelf_m=-40.0, temperature=15.0):
+    """A wet continent on the west half, a shallow shelf, then deep sea."""
+    grid = Grid(SHAPE[1], SHAPE[0], 6371.0)
+    land = np.zeros(SHAPE, bool)
+    land[20:70, 20:90] = True
+    elevation = np.where(land, elevation_m, np.where(np.arange(SHAPE[1])[None, :] < 95, shelf_m, -3000.0))
+    fields = dict(land=land, elevation=elevation, aridity=np.full(SHAPE, 2.5),
+                  canopy=np.full(SHAPE, 0.6), biome_id=np.zeros(SHAPE, np.int16),
+                  salt_pan=np.zeros(SHAPE, bool), lake=np.zeros(SHAPE, bool),
+                  temp_warmest=np.full(SHAPE, temperature))
+    return land, df.build_dune_fields(grid, season_winds=winds,
+                                      season_temperatures=[np.full(SHAPE, temperature)] * 4, **fields)
+
+
+def test_onshore_winds_on_a_low_sandy_shore_raise_a_coastal_dune_belt():
+    land, out = _coast(_steady(-7.0, 0.0))           # an east wind onto the east coast
+    belt = out["dune_type_id"] == df.COASTAL
+    assert belt[30:60, 89].all(), "the east coast, fed by its shelf, has its belt"
+    assert not belt[30:60, 20].any(), "the lee shore has none"
+    assert not belt[:, 30:85].any(), "a belt is a shore feature, never inland"
+    assert not df.in_sand_sea(out["dune_type_id"]).any(), "humid ground holds no sand sea"
+    # The sand drifts inland, westward, and the belt has its dunes' height.
+    assert out["dune_drift_deg"][45, 89] == pytest.approx(270.0, abs=0.5)
+    assert 1.0 < out["dune_height_m"][45, 89] < 60.0
+    assert 0.0 < out["report"]["coastal_dune_share_of_shore"] < 1.0
+    assert out["report"]["erg_km2"] == 0.0
+
+
+def test_no_coastal_dunes_on_a_high_frozen_or_starved_shore():
+    _, offshore = _coast(_steady(7.0, 0.0))
+    assert not (offshore["dune_type_id"][:, 89] == df.COASTAL).any(), "winds blowing out to sea"
+    _, cliffed = _coast(_steady(-7.0, 0.0), elevation_m=600.0)
+    assert not (cliffed["dune_type_id"] == df.COASTAL).any()
+    _, frozen = _coast(_steady(-7.0, 0.0), temperature=-10.0)
+    assert not (frozen["dune_type_id"] == df.COASTAL).any()
+    _, deep = _coast(_steady(-7.0, 0.0), shelf_m=-2000.0)
+    assert not (deep["dune_type_id"] == df.COASTAL).any(), "no shelf, no river, no sandy ground"
+
+
+def test_a_coastal_belt_leaves_the_cells_cover_and_its_sand_sea_alone():
+    from world.lithology import COVERS
+    types = np.array([[df.COASTAL, 2, 0]])
+    assert df.cover_sand(np.array([[1, 0, 4]]), types).tolist() == [[1, COVERS.index("Sand deposits"), 4]]
+    summary = df.field_summary(np.array([[df.COASTAL, df.COASTAL, 0, 0]]), np.array([[90.0, 90.0, -1.0, -1.0]]),
+                               np.ones((1, 4), bool), np.ones((1, 4)))
+    assert summary is None
+    reading = df.describe(df.COASTAL, 270.0, 12.0)
+    assert reading["text"].startswith("A belt of coastal dunes along the shore")
+    assert "toward the west" in reading["text"] and "about 12 m high" in reading["text"]
+
+
+# ---------------------------------------------------------------------------
 # Orientation and words
 # ---------------------------------------------------------------------------
 
@@ -189,10 +347,41 @@ def test_sand_seas_lay_sand_deposits_on_the_geology():
 
 def test_storage_contracts_and_category_bounds():
     from world.field_schema import OPTIONAL_FIELDS, category_bounds, storage_contract
-    assert {"dune_type_id", "dune_drift_deg"} <= OPTIONAL_FIELDS
+    assert {"dune_type_id", "dune_drift_deg", "dune_sand_thickness_m", "dune_height_m"} <= OPTIONAL_FIELDS
     assert storage_contract("dune_type_id", SHAPE)["kind"] == "integer"
-    assert storage_contract("dune_drift_deg", SHAPE)["kind"] == "real"
+    for name in ("dune_drift_deg", "dune_sand_thickness_m", "dune_height_m"):
+        assert storage_contract(name, SHAPE)["kind"] == "real"
     assert category_bounds()["dune_type_id"] == (0, len(df.DUNE_TYPES) - 1)
+
+
+def test_validation_checks_sand_and_heights_and_belts_on_the_shore():
+    from world.scientific_validation import (dune_field_consistency, dune_size_consistency,
+                                             validate_archive_fields)
+    types = np.array([[1, 0], [0, 4]])
+    good = dune_size_consistency(types, np.array([[0.5, 0.0], [0.0, 20.0]]), np.array([[7.5, 0.0], [0.0, 160.0]]))
+    assert good.status == "pass"
+    bad = dune_size_consistency(types, np.array([[0.0, 1.0], [0.0, 20.0]]), np.array([[7.5, 0.0], [0.0, 160.0]]))
+    assert bad.status == "error" and bad.evidence["violation_count"] == 2
+    land = np.zeros((3, 4), bool)
+    land[:, :3] = True
+    belts = np.zeros((3, 4), np.int8)
+    belts[1, 2] = df.COASTAL
+    drift = np.where(belts > 0, 270.0, -1.0)
+    assert dune_field_consistency(belts, drift, land).status == "pass"
+    inland = np.zeros((3, 4), np.int8)
+    inland[1, 1] = df.COASTAL                        # land on every side
+    check = dune_field_consistency(inland, np.where(inland > 0, 270.0, -1.0), land)
+    assert check.status == "error" and check.evidence["inland_coastal_belts"] == 1
+    archive = {"elevation": np.ones((2, 2), np.float32), "land": np.ones((2, 2), bool),
+               "dune_type_id": types.astype(np.int8),
+               "dune_drift_deg": np.array([[90.0, -1.0], [-1.0, 10.0]], np.float32),
+               "dune_height_m": np.array([[7.5, 0.0], [0.0, 160.0]], np.float32)}
+    missing = next(row for row in validate_archive_fields(archive)["checks"]
+                   if row["id"] == "archive.required_fields")
+    assert "dune_sand_thickness_m" in missing["evidence"]["missing"]
+    archive["dune_sand_thickness_m"] = np.array([[0.5, 0.0], [0.0, 20.0]], np.float32)
+    checks = {row["id"]: row["status"] for row in validate_archive_fields(archive)["checks"]}
+    assert checks["dunes.sand_height"] == "pass"
 
 
 def test_validation_checks_dune_fields_on_land_with_a_drift():
@@ -298,7 +487,13 @@ def test_the_cell_inspector_reads_the_dune_field():
     reading = _dune_reading(data, 0, 0, (1, 2))
     assert reading["type"] == "linear"
     assert "running NNE–SSW" in reading["text"]
+    assert "high" not in reading["text"]
     assert _dune_reading(data, 0, 1, (1, 2)) is None
+    tall = _Saved(dune_type_id=np.array([[3, 0]], np.int8),
+                  dune_drift_deg=np.array([[22.5, -1.0]], np.float32),
+                  dune_height_m=np.array([[84.0, 0.0]], np.float32))
+    reading = _dune_reading(tall, 0, 0, (1, 2))
+    assert reading["text"].endswith("Its dunes stand about 80 m high.") and reading["height_m"] == 84.0
     assert _dune_reading(_Saved(), 0, 0, (1, 2)) is None
     script = open(os.path.join(os.path.dirname(__file__), "..", "web", "cell-inspector.js"),
                   encoding="utf-8").read()
@@ -334,6 +529,27 @@ def test_the_sand_seas_map_colours_dune_types_and_strokes_their_crests():
     em.draw_dune_crests(image, crests, 2, selected={"star"})
     assert np.asarray(image)[8:16, 8:24].min() == 255     # transverse hidden
     assert np.asarray(image).min() < 255
+
+
+def test_the_sand_seas_map_draws_coastal_belts_along_the_shore():
+    from world import environment_maps as em
+    land = np.zeros((12, 24), bool)
+    land[:, :10] = True
+    types = np.zeros(land.shape, np.int8)
+    types[3:6, 9] = df.COASTAL                        # the east shore of the land
+    drift = np.where(types > 0, 270.0, -1.0)
+    out = em.calculate("dune_fields", {"elevation": np.ones(land.shape), "land": land,
+                                       "dune_type_id": types, "dune_drift_deg": drift})
+    assert not out["dune_fields_class"].any(), "a belt is not a cell of sand"
+    assert not len(out["dune_crests"])
+    coasts = out["dune_coasts"]
+    assert len(coasts) == 3 and np.allclose(coasts[:, 0], 10.0) and np.allclose(coasts[:, 2], 10.0)
+    from PIL import Image
+    image = Image.new("RGB", (48, 24), "white")
+    em.draw_dune_coasts(image, coasts, 2, selected={"star"})
+    assert np.asarray(image).min() == 255                 # hidden with its category
+    em.draw_dune_coasts(image, coasts, 2)
+    assert tuple(np.asarray(image)[8, 20]) == df.DUNE_TYPES[df.COASTAL][2]
 
 
 def test_painted_dunes_face_downwind_and_line_up_on_their_crests(tmp_path):

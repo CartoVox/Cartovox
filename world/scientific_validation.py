@@ -12,7 +12,7 @@ import numpy as np
 
 from .built_ground import URBAN_LOSS_FRACTION
 from .field_schema import (
-    ARCHIVE_SCHEMA_VERSION, DUNE_FIELDS, GEOLOGIC_FIELDS, REQUIRED_V1_COMPANIONS,
+    ARCHIVE_SCHEMA_VERSION, DUNE_FIELDS, DUNE_SIZE_FIELDS, GEOLOGIC_FIELDS, REQUIRED_V1_COMPANIONS,
     REQUIRED_V1_FIELDS, REQUIRED_V2_FIELDS, REQUIRED_V2_COMPANIONS,
     category_bounds, storage_contract,
 )
@@ -55,6 +55,8 @@ FIELD_CONTRACTS = {
     "flow_angle_rad": {"units": "radian", "minimum": 0.0,
                        "maximum": float(np.float32(2.0 * np.pi))},
     "dune_drift_deg": {"units": "degree", "minimum": -1.0, "maximum": 360.0},
+    "dune_sand_thickness_m": {"units": "m", "minimum": 0.0, "maximum": 100.0},
+    "dune_height_m": {"units": "m", "minimum": 0.0, "maximum": 600.0},
     "soil_fertility": {"units": "fraction", "minimum": 0.0, "maximum": 1.0},
     "resource_prospectivity": {"units": "fraction", "minimum": 0.0,
                                "maximum": 1.0},
@@ -388,6 +390,8 @@ def validate_archive_fields(archive: Mapping[str, Any]) -> dict[str, Any]:
         required.update(GEOLOGIC_FIELDS)
     if names & DUNE_FIELDS:
         required.update(DUNE_FIELDS | {"land"})
+    if names & DUNE_SIZE_FIELDS:
+        required.update(DUNE_SIZE_FIELDS | DUNE_FIELDS | {"land"})
     if "channel_receiver" in names:
         required.update(("drainage_km2", "lake_id", "land"))
     from .drainage_validation import FIELDS as drainage_fields
@@ -527,20 +531,44 @@ def validate_archive_fields(archive: Mapping[str, Any]) -> dict[str, Any]:
     if DUNE_FIELDS | {"land"} <= valid:
         results.append(dune_field_consistency(
             archive["dune_type_id"], archive["dune_drift_deg"], archive["land"]))
+    if DUNE_SIZE_FIELDS | {"dune_type_id"} <= valid:
+        results.append(dune_size_consistency(
+            archive["dune_type_id"], archive["dune_sand_thickness_m"], archive["dune_height_m"]))
     return _archive_report(results, version)
 
 
 def dune_field_consistency(types, drift, land) -> InvariantResult:
-    """Dune fields lie on land, and carry a drift exactly where they exist."""
+    """Dune fields lie on land, and carry a drift exactly where they exist;
+    a coastal dune belt lies on a shore."""
+    from .dune_fields import COASTAL, _neighbour_any
     types = np.asarray(types)
     drift = np.asarray(drift, dtype=float)
+    land = np.asarray(land, dtype=bool)
     field = types > 0
-    violation = ((field & ~np.asarray(land, dtype=bool))
+    inland = (types == COASTAL) & ~_neighbour_any(~land)
+    violation = ((field & ~land)
                  | (field & ((drift < 0.0) | (drift >= 360.0)))
-                 | (~field & (drift != -1.0)))
+                 | (~field & (drift != -1.0))
+                 | inland)
     return InvariantResult(
         "dunes.field_drift", "error" if violation.any() else "pass",
-        "Dune fields must lie on land with a drift bearing in [0, 360), and -1 elsewhere",
+        "Dune fields must lie on land with a drift bearing in [0, 360), and -1 elsewhere; "
+        "coastal dune belts on a shore",
+        {"violation_count": int(violation.sum()), "dune_cells": int(field.sum()),
+         "inland_coastal_belts": int(inland.sum())},
+        _first_location(violation))
+
+
+def dune_size_consistency(types, thickness, height) -> InvariantResult:
+    """Sand thickness and dune height are positive on dune cells and zero elsewhere."""
+    field = np.asarray(types) > 0
+    thickness = np.asarray(thickness, dtype=float)
+    height = np.asarray(height, dtype=float)
+    violation = ((field & ~((thickness > 0.0) & (height > 0.0)))
+                 | (~field & ((thickness != 0.0) | (height != 0.0))))
+    return InvariantResult(
+        "dunes.sand_height", "error" if violation.any() else "pass",
+        "Sand thickness and dune height must be positive on dune cells and 0 elsewhere",
         {"violation_count": int(violation.sum()), "dune_cells": int(field.sum())},
         _first_location(violation))
 

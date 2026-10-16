@@ -193,13 +193,24 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
                                 "4 red, 5 basalt, 6 salt, 7 stony; 0 none)",
                        "units": "category"},
     "dune_type_id": {"title": "Dune field type (1 barchan, 2 transverse, 3 linear, 4 star, "
-                              "5 parabolic; 0 no dune field)",
+                              "5 parabolic, 6 coastal dune belt; 0 no dune field)",
                      "units": "category",
-                     "note": "Derived from seasonal winds (Fryberger drift potential), sand supply and "
-                             "plant cover (world/dune_fields.py); a cell's dominant dune pattern, not single dunes."},
+                     "note": "Derived from seasonal winds (Fryberger drift potential and the modes of the "
+                             "sand rose), sand supply and plant cover (world/dune_fields.py); a cell's "
+                             "dominant dune pattern, not single dunes. A coastal dune belt (6) is a feature "
+                             "of the cell's coastline, narrower than the cell."},
     "dune_drift_deg": {"title": "Resultant sand drift direction over a dune field",
                        "units": "degrees clockwise from north, toward which sand moves; -1 outside dune fields",
-                       "note": "Fryberger resultant drift direction of the four solved seasons' winds."},
+                       "note": "Fryberger resultant drift direction of the solved seasons' winds as the "
+                               "weather wanders; onshore drift on a coastal dune belt."},
+    "dune_sand_thickness_m": {"title": "Equivalent sand thickness of a dune field",
+                              "units": "metres of sand spread flat; 0 outside dune fields",
+                              "note": "From the sand supply and how the net drift slackens downwind "
+                                      "(world/dune_fields.py); an estimate, not a sediment budget."},
+    "dune_height_m": {"title": "Typical dune height over a dune field",
+                      "units": "metres crest above the dune floor; 0 outside dune fields",
+                      "note": "The equivalent sand thickness over each dune form's cross-section and "
+                              "spacing (world/dune_fields.HEIGHT_PER_SAND_M)."},
     "geologic_terrane_id": {"title": "Deep-time terrane identifier", "units": "category"},
     "bio_realm": {"title": "Realm of wild life (biogeographic_realms.json; -1 at sea)",
                   "units": "category, negative is sea"},
@@ -289,7 +300,9 @@ GEOLOGIC_FIELDS = frozenset({
     "geologic_crust_thickness_km", "geologic_foundation_age_myr",
 })
 DUNE_FIELDS = frozenset({"dune_type_id", "dune_drift_deg"})
-OPTIONAL_FIELDS = GEOLOGIC_FIELDS | DUNE_FIELDS | set(MOISTURE_STATE_FIELDS) | {
+#: Sand thickness and dune height, saved with the dune fields since dune model 2.
+DUNE_SIZE_FIELDS = frozenset({"dune_sand_thickness_m", "dune_height_m"})
+OPTIONAL_FIELDS = GEOLOGIC_FIELDS | DUNE_FIELDS | DUNE_SIZE_FIELDS | set(MOISTURE_STATE_FIELDS) | {
     "ground_surface", "lithology_authored", "delta_built_ground", "bio_realm",
     "ice_thickness_m"}
 # Frozen for v1. Adding a new optional export must not invalidate older v1

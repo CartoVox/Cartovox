@@ -185,7 +185,8 @@ def _dune_reading(data: Any, row: int, col: int,
     type_id = _cell(data, "dune_type_id", row, col, shape, 0)
     if not type_id:
         return None
-    return describe(int(type_id), _cell(data, "dune_drift_deg", row, col, shape))
+    return describe(int(type_id), _cell(data, "dune_drift_deg", row, col, shape),
+                    _cell(data, "dune_height_m", row, col, shape))
 
 
 def _grassland_reading(biome_id):

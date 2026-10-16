@@ -854,7 +854,8 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
             from world.dune_fields import field_summary
             inside = np.zeros(dmask.shape, dtype=bool)
             inside[ys, xs] = True
-            sand = field_summary(dunes["dune_type_id"], dunes["dune_drift_deg"], inside, area)
+            sand = field_summary(dunes["dune_type_id"], dunes["dune_drift_deg"], inside, area,
+                                 dunes.get("dune_height_m"))
             if sand is not None:
                 stats["deserts"][-1]["sand_sea"] = sand
                 sand_rows.append(f"D{i}: {sand['share']:.0%} sand sea. {sand['text']}")

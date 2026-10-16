@@ -427,7 +427,7 @@ def _label_for(landform: str, character: str) -> str:
 def build_physiography(grid, elevation, land, *, moisture=None,
                        temperature=None, biome_id=None, bedrock_id=None,
                        drainage_km2=None, is_river=None,
-                       dune_type=None, dune_drift=None,
+                       dune_type=None, dune_drift=None, dune_height=None,
                        minimum_km2: float = None,
                        target_count: int = TARGET_REGION_COUNT
                        ) -> Dict[str, Any]:
@@ -592,7 +592,7 @@ def build_physiography(grid, elevation, land, *, moisture=None,
             from .dune_fields import field_summary
             mask = np.zeros(labels.shape, dtype=bool)
             mask.reshape(-1)[cells] = True
-            erg = field_summary(dune_type, dune_drift, mask, area)
+            erg = field_summary(dune_type, dune_drift, mask, area, dune_height)
             if erg is not None:
                 entry["erg"] = erg
                 if (erg["share"] >= ERG_REGION_SHARE

@@ -214,6 +214,9 @@ def _render(data_path: str, view_id: str, variant_key: str,
         if view_id == "isotherms":
             from .environment_maps import draw_isotherms
             draw_isotherms(image, render_data["isotherm_temperature_c"], scale)
+        if view_id == "dune_fields" and "dune_coasts" in render_data.files:
+            from .environment_maps import draw_dune_coasts
+            draw_dune_coasts(image, render_data["dune_coasts"], scale, selected)
         if view_id == "dune_fields" and "dune_crests" in render_data.files:
             from .environment_maps import draw_dune_crests
             draw_dune_crests(image, render_data["dune_crests"], scale, selected)
