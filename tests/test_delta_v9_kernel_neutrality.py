@@ -90,8 +90,10 @@ class UnsharedClimate(Climate):
     def winds(self, pressure, **_kwargs):
         return super().winds(pressure)
 
-    def precipitation(self, u, v, temp, sst, *, _wander=None, **_kwargs):
-        return super().precipitation(u, v, temp, sst, _wander=_wander)
+    def precipitation(self, u, v, temp, sst, *, sst_anomaly=None, _wander=None,
+                      **_kwargs):
+        return super().precipitation(u, v, temp, sst, sst_anomaly=sst_anomaly,
+                                     _wander=_wander)
 
 
 @pytest.mark.parametrize('terrain,samples,rotation,day', [
