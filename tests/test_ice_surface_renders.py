@@ -149,3 +149,29 @@ def test_vector_and_mesh_exports_stand_the_ice_up(worlds, tmp_path):
             return max(float(line.split()[3]) for line in handle if line.startswith("v "))
     assert top_z(worlds["ice"]) > top_z(worlds["bare"]) + 0.5 * THICKNESS_M
 
+
+def test_painted_sheets_stand_dunes_along_a_coastal_belt_and_only_there(worlds):
+    painted = {"stamp_style": "painted"}
+    coast = rs.Source(worlds["coast"])
+    plan = rs.plan(worlds["coast"], resolution=1024, layers=["mountains"], appearance=painted)
+    with_belt = ill.relief_placements(coast, plan, {})
+    without = ill.relief_placements(
+        rs.Source(worlds["bare"]), rs.plan(worlds["bare"], resolution=1024, layers=["mountains"],
+                                           appearance=painted), {})
+    added = int((with_belt["kind"] == 3).sum()) - int((without["kind"] == 3).sum())
+    assert added > 10
+    shore = ill._coastal_dunes(coast, plan, {}, 1024 / ill.MOUNTAIN_WIDTH_DIVISOR)
+    row, col = ill._grid_index(coast, shore["x"] / 1024.0, shore["y"] / 512.0)
+    # Each stands on the sheet's land, at the belt or a cell from it.
+    land = rs.sample_continuous(coast.land_elevation, (0, 0, coast.columns, coast.rows), (1024, 512)) > 0
+    assert land[shore["y"].astype(int), shore["x"].astype(int)].all()
+    belt = np.asarray(coast.dune_type) == COASTAL
+    near = belt | np.roll(belt, 1, 0) | np.roll(belt, -1, 0) | np.roll(belt, 1, 1) | np.roll(belt, -1, 1)
+    assert near[row, col].all()
+    # The drift runs west, so every dune is drawn turned to it.
+    assert shore["mirror"].all()
+    # Drawn (inked) sheets have no dune artwork, and a world without a belt
+    # carries none along its shore.
+    drawn = ill.relief_placements(coast, rs.plan(worlds["coast"], resolution=1024, layers=["mountains"]), {})
+    assert not (drawn["kind"] == 3).any()
+    assert ill._coastal_dunes(rs.Source(worlds["bare"]), plan, {}, 16.0) is None

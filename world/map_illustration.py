@@ -63,6 +63,12 @@ DUNE_ROWS = 260.0
 #: a painted dune, and the gap between crest rows in dune widths.
 ERG_DUNE_CHANCE = 0.45
 DUNE_ROW_SPACING = 0.8
+#: Along a coastal dune belt: painted dunes stand on the shore this many dune
+#: widths apart, a stretch carries one at this chance, and they are this much
+#: smaller than a sand sea's, foredunes being low.
+COASTAL_DUNE_SPACING = 0.6
+COASTAL_DUNE_CHANCE = 0.85
+COASTAL_DUNE_SIZE = 0.9
 #: Fixed ridge directions the painted crests are cross-faded between.
 CREST_DIRECTIONS = 8
 
@@ -81,6 +87,7 @@ STREAK_STREAM = 44
 TREE_STREAM = 101
 RELIEF_STREAM = 202
 STAMP_STREAM = 303
+COAST_DUNE_STREAM = 304
 
 _PAINT = {
     "ocean": (70, 150, 150), "shelf": (70, 150, 150), "reef": (70, 150, 150),
@@ -797,6 +804,9 @@ def relief_placements(source, plan, cache: Dict[str, Any]) -> Dict[str, np.ndarr
                                    placed["width"]).astype(np.int64)
         if erg.any():
             _orient_dunes(source, placed, (dune & erg)[keep], row[keep], col[keep])
+        shore = _coastal_dunes(source, plan, cache, base_width)
+        if shore is not None:
+            placed = {name: np.concatenate([values, shore[name]]) for name, values in placed.items()}
     order = np.lexsort((placed["x"], placed["y"]))
     cache[key] = {name: values[order] for name, values in placed.items()}
     return cache[key]
@@ -832,6 +842,93 @@ def _orient_dunes(source, placed: Dict[str, np.ndarray], chosen: np.ndarray,
         shift = round(offset / spacing) * spacing - offset
         placed["x"][index] += shift * nx
         placed["y"][index] += shift * ny
+
+
+def _coastal_dunes(source, plan, cache: Dict[str, Any],
+                   base_width: float) -> Optional[Dict[str, np.ndarray]]:
+    """Painted dunes along each coastal dune belt, or None without one.
+
+    A belt is a strip of beach and foredunes a few kilometres wide, far
+    narrower than a cell (world/dune_fields), so its dunes are not scattered
+    over the cell as a sand sea's are. They stand in a row just inland of the
+    drawn coast wherever the land behind it is a belt, turned to the belt's
+    onshore drift. Spacing is in dune widths, which are fractions of the
+    sheet, so a 1K preview and a 16K export carry the same dunes.
+    """
+    from .dune_fields import COASTAL
+    from .render_studio import coast_polylines
+    from .sea_basins import land_heights
+    types = getattr(source, "dune_type", None)
+    if types is None:
+        return None
+    belt = np.asarray(types) == COASTAL
+    if not belt.any():
+        return None
+    width = plan["resolution"]["width"]
+    height = plan["resolution"]["height"]
+    pixels = width / float(source.columns)
+    dune_width = base_width * 0.5 * COASTAL_DUNE_SIZE
+    step = dune_width * COASTAL_DUNE_SPACING / pixels
+    land = land_heights(source) > 0.0
+    rows, columns = land.shape
+
+    def cells(points):
+        return (np.clip(np.rint(points[:, 1]).astype(np.int64), 0, rows - 1),
+                np.rint(points[:, 0]).astype(np.int64) % columns)
+
+    feet, inland = [], []
+    for line in coast_polylines(source, cache):
+        line = np.asarray(line, dtype=np.float64)
+        seams = np.flatnonzero(np.abs(np.diff(line[:, 0])) > columns / 2.0) + 1
+        for piece in np.split(line, seams):
+            if len(piece) < 2:
+                continue
+            along = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(piece, axis=0).T))])
+            if along[-1] < step:
+                continue
+            at = np.arange(0.5 * step, along[-1], step)
+            point = np.column_stack([np.interp(at, along, piece[:, 0]), np.interp(at, along, piece[:, 1])])
+            ahead = np.column_stack([np.interp(at + 0.25 * step, along, piece[:, 0]),
+                                     np.interp(at + 0.25 * step, along, piece[:, 1])])
+            behind = np.column_stack([np.interp(at - 0.25 * step, along, piece[:, 0]),
+                                      np.interp(at - 0.25 * step, along, piece[:, 1])])
+            tangent = ahead - behind
+            normal = np.column_stack([-tangent[:, 1], tangent[:, 0]])
+            normal /= np.maximum(np.hypot(normal[:, 0], normal[:, 1]), 1e-9)[:, None]
+            # The land side is the one whose cell is land and whose opposite is not.
+            one = land[cells(point + 0.45 * normal)]
+            other = land[cells(point - 0.45 * normal)]
+            side = np.where(one & ~other, 1.0, np.where(other & ~one, -1.0, 0.0))
+            feet.append(point)
+            inland.append(normal * side[:, None])
+    if not feet:
+        return None
+    point, inland = np.concatenate(feet), np.concatenate(inland)
+    row, col = cells(point + 0.45 * inland)
+    draws = _rng(source.seed, COAST_DUNE_STREAM, len(point)).random((len(point), 5))
+    grid = fields(source, cache)
+    chosen = (np.any(inland != 0.0, axis=1) & belt[row, col] & ~source.lake[row, col]
+              & ~source.salt_pan[row, col] & (grid["snow"][row, col] < 0.2)
+              & (draws[:, 0] < COASTAL_DUNE_CHANCE))
+    size = dune_width * (0.8 + 0.4 * draws[:, 1])
+    # Cell centres are whole numbers in a contour and half a cell in on the
+    # sheet; the foot steps a third of a dune inland of the shore.
+    x = (point[:, 0] + 0.5) * pixels + inland[:, 0] * 0.35 * size
+    y = (point[:, 1] + 0.5) * (height / float(rows)) + inland[:, 1] * 0.35 * size
+    chosen &= ~_cleared(source, plan, cache, x, y, 0.0, 0.0)
+    if not chosen.any():
+        return None
+    drift = np.asarray(source.dune_drift, dtype=float)[row, col]
+    eastward = np.sin(np.radians(drift))
+    mirror = np.where(np.abs(eastward) > 0.05, eastward < 0.0, draws[:, 4] < 0.5)
+    return {
+        "x": (x % width)[chosen], "y": np.clip(y, 0.0, height - 1e-6)[chosen],
+        "width": np.maximum(np.rint(size), MIN_RELIEF_PX).astype(np.int64)[chosen],
+        "kind": np.full(int(chosen.sum()), 3, dtype=np.int64),
+        "snow": np.zeros(int(chosen.sum()), dtype=np.int64),
+        "variant": _painted_variant(draws[:, 2])[chosen],
+        "mirror": mirror[chosen],
+    }
 
 
 # ---------------------------------------------------------------------------
