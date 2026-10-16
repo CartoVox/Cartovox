@@ -7,16 +7,16 @@
   "kind": "atlas-structural-calibration-baseline",
   "metrics": {
     "coast_complexity": {
-      "material_tolerance": 3.575887,
-      "median": 30.89592,
-      "robust_high": 38.91033,
-      "robust_low": 28.693509
+      "material_tolerance": 3.987712,
+      "median": 30.931416,
+      "robust_high": 35.686458,
+      "robust_low": 24.292994
     },
     "convergent_boundary_share": {
-      "material_tolerance": 0.038949,
-      "median": 0.357017,
-      "robust_high": 0.426898,
-      "robust_low": 0.315616
+      "material_tolerance": 0.041345,
+      "median": 0.377736,
+      "robust_high": 0.463032,
+      "robust_low": 0.344903
     },
     "four_way_plate_junctions": {
       "material_tolerance": 0.0,
@@ -25,46 +25,46 @@
       "robust_low": 0.0
     },
     "inland_sea_area_mkm2": {
-      "material_tolerance": 0.612015,
-      "median": 5.003472,
-      "robust_high": 5.773184,
-      "robust_low": 4.024569
+      "material_tolerance": 1.325573,
+      "median": 2.703864,
+      "robust_high": 5.610464,
+      "robust_low": 1.823114
     },
     "island_count": {
-      "material_tolerance": 6.825,
-      "median": 33.0,
-      "robust_high": 43.5,
-      "robust_low": 24.0
+      "material_tolerance": 7.525,
+      "median": 29.5,
+      "robust_high": 40.0,
+      "robust_low": 18.5
     },
     "land_fraction": {
-      "material_tolerance": 0.008999,
-      "median": 0.299963,
-      "robust_high": 0.300026,
-      "robust_low": 0.299923
+      "material_tolerance": 0.009034,
+      "median": 0.301125,
+      "robust_high": 0.301599,
+      "robust_low": 0.300803
     },
     "largest_land_share": {
-      "material_tolerance": 0.08442,
-      "median": 0.439643,
-      "robust_high": 0.543547,
-      "robust_low": 0.302346
+      "material_tolerance": 0.126769,
+      "median": 0.398405,
+      "robust_high": 0.685094,
+      "robust_low": 0.322898
     },
     "major_continent_count": {
-      "material_tolerance": 1.925,
-      "median": 5.0,
+      "material_tolerance": 2.1,
+      "median": 4.5,
       "robust_high": 8.5,
-      "robust_low": 3.0
+      "robust_low": 2.5
     },
     "polar_land_share": {
-      "material_tolerance": 0.018985,
-      "median": 0.006934,
-      "robust_high": 0.054244,
-      "robust_low": 0.0
+      "material_tolerance": 0.014918,
+      "median": 0.020732,
+      "robust_high": 0.046029,
+      "robust_low": 0.003406
     },
     "ridge_boundary_share": {
-      "material_tolerance": 0.06282,
-      "median": 0.346471,
-      "robust_high": 0.451132,
-      "robust_low": 0.271646
+      "material_tolerance": 0.045224,
+      "median": 0.328327,
+      "robust_high": 0.393165,
+      "robust_low": 0.263953
     }
   },
   "preset": "balanced",
