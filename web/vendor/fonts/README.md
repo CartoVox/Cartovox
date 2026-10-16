@@ -125,7 +125,7 @@ contextual Noto fonts and the original TrueType/export faces are unchanged.
 The Library's italic preload targets its subset.
 
 Regenerate with `python3 scripts/subset_ui_fonts.py`, or verify without edits
-using `--check`, in the gate environment: fontTools 4.66.0 from the release lock
+using `--check`, in the gate environment: fontTools 4.67.0 from the release lock
 and Brotli 1.2.0 from `requirements-test.txt`.
 `ui-subsets.json` records source/output hashes, coverage and sizes. The generator
 keeps hinting, relevant OpenType layout closure, all layout features, names,
@@ -133,9 +133,9 @@ licence metadata and variable axes; all existing OFL notices ship alongside it.
 See [fontTools subsetting documentation](https://fonttools.readthedocs.io/en/latest/subset/index.html)
 and the [CSS unicode-range descriptor](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@font-face/unicode-range).
 
-All seven subsets total 802,964 bytes versus 947,120 for their full WOFF2 faces.
-In the checked Library fixture, five requested faces total 585,304 bytes versus
-685,412 with prior full-face declarations: 100,108 fewer bytes (14.6%). This
+All seven subsets total 806,368 bytes versus 947,120 for their full WOFF2 faces.
+In the checked Library fixture, five requested faces total 588,332 bytes versus
+685,412 with prior full-face declarations: 97,080 fewer bytes (14.2%). This
 reduces font response bodies on initial load, not installed size: keeping the
-originals adds the 802,964 subset bytes to shipped assets. Browser timing,
+originals adds the 806,368 subset bytes to shipped assets. Browser timing,
 native startup and installer size are separate measurements.
