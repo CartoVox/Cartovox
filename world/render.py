@@ -193,25 +193,37 @@ def _split_wrapped_geometry(points, width, excluded=None, height=None):
         return []
     native_height = height if height is not None else (excluded.shape[0] if excluded is not None else np.inf)
     chunks, current = [], []
-    for point in np.asarray(points, dtype=float):
-        if point.size < 2 or not np.isfinite(point[:2]).all():
-            if len(current) >= 2: chunks.append(current)
-            current = []
-        else:
-            current.append(point[:2])
-    if len(current) >= 2: chunks.append(current)
+    array = np.asarray(points, dtype=float)
+    if array.ndim == 2 and array.shape[1] >= 2:
+        # The finite runs, found for the whole line at once.
+        finite = np.isfinite(array[:, :2]).all(axis=1)
+        edges = np.flatnonzero(np.diff(np.concatenate(([0], finite.view(np.int8), [0]))))
+        chunks = [array[start:stop, :2] for start, stop in zip(edges[::2], edges[1::2]) if stop - start >= 2]
+    else:
+        for point in array:
+            if point.size < 2 or not np.isfinite(point[:2]).all():
+                if len(current) >= 2: chunks.append(current)
+                current = []
+            else:
+                current.append(point[:2])
+        if len(current) >= 2: chunks.append(current)
     sequences = []
     for chunk in chunks:
         for part in projected_parts(chunk, width, native_height):
+            if excluded is None:
+                sequences.append(list(part))
+                continue
+            # The excluded cells under a part's points, looked up together.
+            xy = np.asarray(part)
+            rows = np.clip(np.floor(xy[:, 1]), 0, excluded.shape[0] - 1).astype(np.int64)
+            blocked = excluded[rows, np.floor(xy[:, 0]).astype(np.int64) % width].tolist()
             current = []
-            for x, y in part:
-                row = int(np.clip(np.floor(y), 0, excluded.shape[0]-1)) if excluded is not None else 0
-                col = int(np.floor(x)) % width
-                if excluded is not None and bool(excluded[row, col]):
+            for point, stop in zip(part, blocked):
+                if stop:
                     if len(current) >= 2: sequences.append(current)
                     current = []
                 else:
-                    current.append((x,y))
+                    current.append(point)
             if len(current) >= 2: sequences.append(current)
     return sequences
 
@@ -316,6 +328,15 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
                 0.48 + 0.18 * order + 0.16 * np.log10(q + 1.0), 0.62, 2.8))
 
         by_id = {int(reach.get("id", index)): reach for index, reach in enumerate(reaches)}
+        # Each reach is drawn twice, casing then core, along the same split
+        # geometry: split it once.
+        split = {}
+
+        def sequences_of(reach):
+            key = id(reach)
+            if key not in split:
+                split[key] = _split_wrapped_geometry(reach["geometry_xy"], grid.w, excluded=excluded)
+            return split[key]
 
         def draw_tapered(reach, extra, fill):
             """A reach widens from what feeds it to its own width, so a
@@ -327,7 +348,7 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
             if geometry is None:
                 draw_paths([reach], own, fill)
                 return
-            for sequence in _split_wrapped_geometry(geometry, grid.w, excluded=excluded):
+            for sequence in sequences_of(reach):
                 points = np.asarray(sequence) * scale
                 if len(points) < 2:
                     continue
