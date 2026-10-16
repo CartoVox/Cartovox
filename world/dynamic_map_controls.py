@@ -709,7 +709,7 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
                     "revisions_changed": False,
                     "downstream_systems_resimulated": False,
                     "adoption_workflow": (
-                        "Use Terrain Sculptor and Apply & re-simulate to make "
+                        "Use Terrain Sculptor and Review & re-simulate to make "
                         "a deliberate canonical terrain change."
                     ),
                 }

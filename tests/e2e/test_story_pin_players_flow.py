@@ -43,7 +43,7 @@ def test_a_story_pins_players_box_saves_without_a_rebuild(atlas_page):
         .find(operation => operation.id === '{PIN}')?.show_players === true
         && !window.mapEditor.storyPinPlayersPending""")
     assert json.loads((world / "overrides.json").read_text())["custom_pois"][0]["show_players"] is True
-    # Saved at once, so nothing waits for Apply & re-simulate.
+    # Saved at once, so nothing waits for Review & re-simulate.
     assert page.evaluate("() => window.mapEditor.appliedChangeCount()") == 0
     assert box.is_checked()
 

@@ -132,6 +132,6 @@ def build_fantasy_feature_operation(
             "statement": (
                 "The generated magical footprint changes before routes are "
                 "solved. Its metadata, leylines, names, lore and maps rebuild "
-                "after Apply & re-simulate."),
+                "after Review & re-simulate."),
         },
     }

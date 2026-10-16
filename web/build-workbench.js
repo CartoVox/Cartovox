@@ -712,7 +712,7 @@
     }
 
     /* The staged edits become the Sculptor's pending edits, where the author
-       reviews them and chooses Apply & re-simulate -- the same path as any
+       reviews them and chooses Review & re-simulate -- the same path as any
        edit made on the saved world. Nothing is re-simulated from here. */
     async function apply() {
       const worldId = state.worldId;
@@ -741,8 +741,8 @@
         bridge.notify?.('completed',
           `${edits.length} staged edit${edits.length === 1 ? ' is' : 's are'} now pending in the Sculptor`,
           plan.path === 'resume'
-            ? 'Review them, then choose Apply & re-simulate: pins alone resume from the saved simulation.'
-            : 'Review them, then choose Apply & re-simulate to rebuild the world with them.');
+            ? 'Review them, then choose Review & re-simulate: pins alone resume from the saved simulation.'
+            : 'Review them, then choose Review & re-simulate to rebuild the world with them.');
         return edits.length;
       };
       try {

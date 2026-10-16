@@ -5,7 +5,7 @@ A Sketch build of seed 991 is started from the page. The build window offers
 to shape until the relief arrives, then opens the Sculptor's own engine on the
 relief the rebuild starts from. A raise is staged, the build finishes
 untouched, and the staged edit is applied through the Sculptor's ordinary
-review and Apply & re-simulate. The saved ground under the raise is higher
+review and Review & re-simulate. The saved ground under the raise is higher
 afterwards than the world the build produced.
 """
 from pathlib import Path

@@ -437,6 +437,8 @@ walls.
 - If you sculpt the ground after moving a river's course, the next rebuild
   finds where the old course runs now and dries that, instead of the cells
   it ran through before; the tool draws and says so.
+- The Terrain Sculptor's notes now name the button the way it reads,
+  Review & re-simulate, instead of the old Apply & re-simulate.
 ## Render Studio
 
 - **Combine shapes.** Select two polygons and use Union, Intersection or
@@ -1056,6 +1058,16 @@ walls.
   map editor's short messages now follow your interface language in German,
   French, Spanish, Portuguese and Polish. Exports and saved files stay in
   English, and a lane you rename keeps your words.
+- More of the app now follows your interface language in German, French,
+  Spanish, Portuguese and Polish: the battle simulator's error messages and
+  each saved force's quality reading ("Read as Veterans (fought in the Varn
+  war, 1220–1224)"), the Simulation health panel's dry-river and delta
+  checks, the Terrain Sculptor's Quick look panel, its live terrain summary,
+  the selected-feature guidance and buttons, the pending-edits line, the
+  review messages, and the River line tool's hints, divide warnings and
+  results. The Sculptor's sentences now name "Review & re-simulate" and
+  "Quick look" exactly as those buttons read in your language. English text,
+  exports and saved files are unchanged.
 ## Known limits
 
 - A copy of CartoVox without the faster climate step, such as a Windows

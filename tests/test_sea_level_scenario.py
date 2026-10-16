@@ -82,7 +82,7 @@ def test_catalog_and_renderer_expose_a_bounded_parameterized_scenario(tmp_path):
         "revisions_changed": False,
         "downstream_systems_resimulated": False,
         "adoption_workflow": (
-            "Use Terrain Sculptor and Apply & re-simulate to make a "
+            "Use Terrain Sculptor and Review & re-simulate to make a "
             "deliberate canonical terrain change."
         ),
     }

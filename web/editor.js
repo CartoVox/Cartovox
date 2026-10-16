@@ -3740,19 +3740,19 @@ class MapEditor {
         const classValues = { action: stagedClassOperation?.feature_action_label,
           count: stagedClassOperation?.feature_changed_cells || 0 };
         next.textContent = stagedCivilizationOperation?.action === 'move'
-          ? editorText('The old location is coral and the new location is green. Roads, realms, names, lore and maps rebuild only after Apply & re-simulate.')
+          ? editorText('The old location is coral and the new location is green. Roads, realms, names, lore and maps rebuild only after {review}.', { review: editorText('Review & re-simulate') })
           : stagedRouteOperation?.action === 'reroute'
           ? editorText('The coral area is a {radius} km avoid zone for this route only. Apply re-solves the same endpoints by least travel cost; no freehand replacement is implied.',
             { radius: stagedRouteOperation.avoid_radius_km || 180 })
           : stagedClassOperation
           ? (stagedClassOperation.action === 'expand'
-            ? editorText('{action}: {count} changed cells are highlighted green. Nothing changes until Apply & re-simulate.', classValues)
-            : editorText('{action}: {count} changed cells are highlighted coral. Nothing changes until Apply & re-simulate.', classValues))
-          : editorText('This change is pending. Nothing changes until Apply & re-simulate.');
+            ? editorText('{action}: {count} changed cells are highlighted green. Nothing changes until {review}.', { ...classValues, review: editorText('Review & re-simulate') })
+            : editorText('{action}: {count} changed cells are highlighted coral. Nothing changes until {review}.', { ...classValues, review: editorText('Review & re-simulate') }))
+          : editorText('This change is pending. Nothing changes until {review}.', { review: editorText('Review & re-simulate') });
       } else if (this.relocatingFeature && canReshapeSettlement) {
         next.textContent = editorText('Click the destination on the map. It must be land and cannot already contain another settlement.');
       } else if (this.selectedFeature.type === 'story_pin') {
-        next.textContent = editorText('Remove marks this story pin for removal, as the Applied edits list does; it goes, with its place of power and lore, on Apply & re-simulate.');
+        next.textContent = editorText('Remove marks this story pin for removal, as the Applied edits list does; it goes, with its place of power and lore, on {review}.', { review: editorText('Review & re-simulate') });
       } else if (this.selectedFeature.type === 'pass') {
         next.textContent = editorText('A held pass is where a road crosses a range, so it follows them: reroute the road or reshape the range to move it.');
       } else if (this.selectedFeature.type === 'settlement') {
@@ -3775,7 +3775,7 @@ class MapEditor {
                  && !(this.selectedFeature.actions || []).includes('reshape')) {
         next.textContent = editorText('This place of power no longer has a generated footprint to reshape; Rename still changes its name everywhere.');
       } else if (this.selectedFeature.type === 'magical_region') {
-        next.textContent = editorText('Remove clears this whole generated magical footprint. Expand or shrink moves its boundary one band; leylines, routes, names, lore and maps rebuild on Apply & re-simulate.');
+        next.textContent = editorText('Remove clears this whole generated magical footprint. Expand or shrink moves its boundary one band; leylines, routes, names, lore and maps rebuild on {review}.', { review: editorText('Review & re-simulate') });
       } else if (this.selectedFeature.drawn) {
         const noun = routeNoun(this.selectedFeature.type);
         next.textContent = noun === 'sea lane'
@@ -6270,7 +6270,7 @@ class MapEditor {
         { ...realm, founded: false }];
       this.renderDrawnRealms();
       this.renderPreviewOverlays();
-      const message = editorText('Saved {name}. Found it now, or with your next Apply & re-simulate.', { name: realm.name });
+      const message = editorText('Saved {name}. Found it now, or with your next {review}.', { name: realm.name, review: editorText('Review & re-simulate') });
       if (status) status.textContent = message;
       this.flashFeedback(message);
     } catch (error) {

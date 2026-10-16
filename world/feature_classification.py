@@ -112,6 +112,6 @@ def build_biome_feature_operation(
             "changed_cells": int(changed.sum()),
             "statement": (
                 "Classification-only preview; terrain and climate stay unchanged "
-                "while dependent systems rebuild on Apply & re-simulate."),
+                "while dependent systems rebuild on Review & re-simulate."),
         },
     }

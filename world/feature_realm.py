@@ -214,6 +214,6 @@ def build_realm_feature_operation(
             "statement": (
                 "The frontier moves by one cell band. Generated settlement "
                 "cells remain in their current realm; names and lore rebuild "
-                "after Apply & re-simulate."),
+                "after Review & re-simulate."),
         },
     }
