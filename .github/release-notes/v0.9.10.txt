@@ -773,6 +773,14 @@ walls.
   GiB at its peak instead of 14.3 on the reference Mac, with every plate
   drawn exactly as before. macOS had been keeping memory the atlas had
   already freed. A full plate set is now comfortable on a 16 GB machine.
+- **Atlas plates come out sharper when memory is short.** The atlas had been
+  expecting each plate to need about twice the memory it really takes, so it
+  gave up fine detail too early: an 8 GB Mac now keeps every plate at full
+  size, a 16 GB Mac draws most with smoother edges, and a Mac with about
+  20 GB free draws them at the full publication finish, which takes longer
+  and peaks at about 11 GB on a 48 GB Mac.
+- **Opening a world's maps holds less memory on a Mac:** up to half a
+  gigabyte lower at the peak, and about half as much held afterwards.
 ## Saving, updating and the Library
 
 - **Fixed: opening a world as the app starts showed two "Still opening"
