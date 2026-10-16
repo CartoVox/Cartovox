@@ -909,6 +909,13 @@ walls.
   deltas are the river's kind and about one in six belongs to the tide. No
   wave-shaped delta formed: built deltas need big rivers, and they mostly
   sit in sheltered seas.
+- Sand seas read their dunes from how the winds wander through the year:
+  star dunes rise where winds from several quarters meet, long linear dunes
+  where two winds cross at a wide angle, crescent dunes where one wind
+  rules. Every dune field now has a sand depth and a dune height (clicking a
+  cell says how high its dunes stand, and desert and region pages give a
+  typical height), and windy, sandy shores carry belts of coastal dunes, wet
+  coasts included, drawn along the shore on the "Sand seas & dunes" map.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½

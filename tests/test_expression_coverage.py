@@ -17,7 +17,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from world.climate import SEASONAL_FRAME_FIELDS
+from world.climate import MOISTURE_STATE_TRACERS, SEASONAL_FRAME_FIELDS
 from world.climate_lab import SEASONAL_LAYERS
 from world.config import CONFIG
 from world.orbit import saved_illumination, write_orbital_provenance
@@ -117,6 +117,14 @@ def _hydrology_fields() -> set[str]:
                    for child in node.body for store in ast.walk(child)):
                 fields.update(item.value for item in node.iter.elts)
 
+    # A field saved under a condition is assigned by its constant name.
+    for node in ast.walk(function):
+        if (isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Store)
+                and isinstance(node.value, ast.Name) and node.value.id == "fields"
+                and isinstance(node.slice, ast.Constant)
+                and isinstance(node.slice.value, str)):
+            fields.add(node.slice.value)
+
     templates = []
     for node in ast.walk(function):
         if (not isinstance(node, ast.Subscript)
@@ -157,6 +165,7 @@ def _seasonal_climate_fields() -> set[str]:
 EXPECTED_EXPANSIONS = {
     "hyd.export_fields()",
     "_seasonal_climate_frames(clim)",
+    "_moisture_state_frames(clim)",
     "moisture_export_fields(clim)",
     "ridge_export_fields(ridge_analysis)",
     "geologic_arrays",
@@ -198,6 +207,10 @@ def _saved_fields(relative_path: str) -> tuple[frozenset[str], frozenset[str]]:
         fields.update(_hydrology_fields())
     if "_seasonal_climate_frames(clim)" in expansions:
         fields.update(_seasonal_climate_fields())
+    if "_moisture_state_frames(clim)" in expansions:
+        fields.update(f"season_{season}_moisture_{tracer}"
+                      for season in tuple(CONFIG.seasons)
+                      for tracer in MOISTURE_STATE_TRACERS)
     if "geologic_arrays" in expansions:
         fields.update(_assigned_dict_keys(tree, "geologic_arrays"))
     if "sand_arrays" in expansions:
@@ -371,6 +384,12 @@ PRODUCT_SURFACES = {
 COMMON_FIELD_TOKENS = frozenset({"orbital", "annual", "geologic", "field"})
 
 INTERNAL = {
+    **{f"season_{season}_moisture_{tracer}": (
+        f"Half-resolution end state of the {season} moisture solve's {tracer} "
+        "tracer, kept so a local rebuild's climate window starts from the saved "
+        "air (climate.moisture_states_from_frames); solver units, not a product.")
+       for season in ("midwinter", "spring", "midsummer", "autumn")
+       for tracer in MOISTURE_STATE_TRACERS},
     'surface_liquid_schema': (
         'Scalar identifies surface liquid rain plus shared snowmelt depths and '
         'lake source budgets; not a raster or a lake ice/thermal model.'),
@@ -657,7 +676,10 @@ def test_orbital_scalars_resolve_to_exported_non_raster_provenance(tmp_path):
             "climate_coupling_schema", "lake_routing_schema", "drainage_terrain_schema", "hydrology_conditioning_schema", 'terrain_slope_schema', 'erosion_flow_model_version', 'groundwater_flux_schema', 'surface_liquid_schema',
             "geologic_foundation_age_myr", "moisture_provenance_schema",
             "ridge_skeleton_schema", "lithology_model_version",
-            "sealed_runoff_schema", "illumination_model_version"})
+            "sealed_runoff_schema", "illumination_model_version",
+            *(f"season_{season}_moisture_{tracer}"
+              for season in ("midwinter", "spring", "midsummer", "autumn")
+              for tracer in MOISTURE_STATE_TRACERS)})
     for field, path in ORBITAL_SCALAR_PROVENANCE.items():
         found = manifest
         for key in path:

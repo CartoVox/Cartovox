@@ -1524,7 +1524,8 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
         bedrock_id=getattr(surface, "bedrock_id", None),
         drainage_km2=getattr(hyd, "drainage_km2", None),
         is_river=getattr(hyd, "is_river", None),
-        dune_type=dunes["dune_type_id"], dune_drift=dunes["dune_drift_deg"])
+        dune_type=dunes["dune_type_id"], dune_drift=dunes["dune_drift_deg"],
+        dune_height=dunes["dune_height_m"])
 
     step("aquifers: water-bearing bodies and their geometry")
     from world.aquifers import build_aquifers
@@ -3224,6 +3225,8 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
             **sand_arrays,
             dune_type_id=sim.dunes["dune_type_id"].astype(np.int8),
             dune_drift_deg=sim.dunes["dune_drift_deg"].astype(np.float32),
+            dune_sand_thickness_m=sim.dunes["dune_sand_thickness_m"].astype(np.float32),
+            dune_height_m=sim.dunes["dune_height_m"].astype(np.float32),
         )
 
     # The three reports the endpoints serve. Left unwritten they did not
