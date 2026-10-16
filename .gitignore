@@ -270,4 +270,5 @@ services/delta-service/node_modules/
 !docs/scientific-evidence/atlas-memory-full-2026-10-15/*.md
 !docs/scientific-evidence/moisture-recycling-2026-10-15/*.md
 !docs/scientific-evidence/hypsometry-earth-checks-2026-10-15/*.md
+!docs/scientific-evidence/dune-fields-2026-10-15/*.md
 !docs/python-upgrade-2026-10-15.md
