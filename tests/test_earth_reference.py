@@ -11,6 +11,7 @@ from world.config import CONFIG
 from world.health import build_simulation_health
 from world.presets import get_preset_config
 from world.sphere import Grid
+from world import tectonics as tectonics_module
 from world.tectonics import Tectonics
 
 
@@ -127,6 +128,36 @@ class GeneratedWorldTests(unittest.TestCase):
             land.append(numbers["land_fraction"])
         self.assertLess(float(np.mean(above_5)), 0.02)
         self.assertAlmostEqual(float(np.mean(land)), cfg.target_land_fraction, delta=0.01)
+
+    def test_uplands_fill_the_band_between_one_and_two_km(self):
+        # Earth's land: about 20% between 1 and 2 km, 10% above 2 km. Before
+        # the interior swells, at this grid, 12.7% against 18.1%: continents
+        # went from coastal plain to mountain belt (upland-band-2026-10-15).
+        band, high = [], []
+        for seed in (1, 2, 3):
+            cfg = dataclasses.replace(CONFIG, seed=seed, width=180, height=90)
+            grid = Grid(180, 90, cfg.radius_km)
+            elevation = Tectonics(grid, cfg, np.random.default_rng(seed)).run()
+            above = earth_reference.compare(
+                grid, {"land": elevation > 0.0, "elevation": elevation})["land_above"]
+            band.append(above[1000] - above[2000])
+            high.append(above[2000])
+        self.assertGreater(float(np.mean(band)), float(np.mean(high)))
+
+    def test_swells_lift_land_and_leave_the_sea_alone(self):
+        cfg = dataclasses.replace(CONFIG, seed=2, width=180, height=90)
+        grid = Grid(180, 90, cfg.radius_km)
+        lifted = Tectonics(grid, cfg, np.random.default_rng(2))
+        with_swells = lifted.run()
+        with mock.patch.object(tectonics_module, "CONTINENTAL_SWELL_M", 0.0):
+            flat = Tectonics(grid, cfg, np.random.default_rng(2))
+            without = flat.run()
+        np.testing.assert_array_equal(lifted.land, flat.land)
+        sea = without <= 0.0
+        np.testing.assert_array_equal(with_swells[sea], without[sea])
+        self.assertTrue(np.all(with_swells >= without))
+        self.assertGreater(float((with_swells > 1000.0).sum()),
+                           float((without > 1000.0).sum()))
 
 
 if __name__ == "__main__":
