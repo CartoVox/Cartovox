@@ -628,6 +628,13 @@ walls.
   Cards stay hidden from players until you tick "Players see this card";
   player mode and the handout show only those, and Download board writes the
   whole plan as Markdown.
+- **Players can join a table from their own devices on your local network.**
+  At the GM desk, Invite players starts sharing one table: players open the
+  link (or scan its QR code) in a browser and see exactly what the player
+  window shows, with fog painted into the picture. They can roll dice that
+  show at your desk, ping the map and, if you allow it, move the token you
+  give them. Nothing is shared until you press Start inviting, and Revoke or
+  leaving the desk ends it. It works on your local network only.
 ## The living world
 
 - **Fixed: small inland waters had ocean tides of several metres.** Water
