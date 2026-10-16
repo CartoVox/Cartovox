@@ -3218,6 +3218,15 @@ body {
   #app .header-actions .layout-launcher[aria-expanded="true"],
   #app .header-actions .app-settings-launcher[aria-expanded="true"] { background: transparent; color: var(--ink); }
   #app .header-actions .icon { width: 18px; height: 18px; stroke-width: 1.4; }
+  /* A longer word in another language (German "Einstellungen") breaks
+     inside the rail instead of running past it. */
+  #app .header-actions :is(button, a) > span {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+    text-align: center;
+  }
 
   /* ---- the title block: the sheet's marginal header ---------------------- */
   #app .context-nav-row {
