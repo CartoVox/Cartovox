@@ -78,7 +78,7 @@ def test_the_lake_balance_follows_the_one_course_each_cell_takes():
         solve_equilibrium(geometry, forcing, receiver=cut)
 
 
-def hollow_world(evaporation_scale, **overrides):
+def hollow_world(evaporation_scale, rain_mm=700., **overrides):
     """A one-cell hollow on a sloping plateau that spills to the sea."""
     cfg = replace(CONFIG, width=12, height=6, radius_km=20., erosion_passes=0,
                   lake_evaporation_scale=evaporation_scale, lake_seepage_mm_yr=0., **overrides)
@@ -87,7 +87,7 @@ def hollow_world(evaporation_scale, **overrides):
     z[:, 0] = -10.
     z[3, 5] = 150.
     land = z > 0
-    model = Hydrology(Grid(12, 6, cfg.radius_km), cfg, z, land, np.full(land.shape, 700.),
+    model = Hydrology(Grid(12, 6, cfg.radius_km), cfg, z, land, np.full(land.shape, rain_mm),
                       np.full(land.shape, 25.)).run()
     fields = model.export_fields() | {"land": land, "elevation": z.astype(np.float32)}
     return model, fields, build_hydrology_graph(model), cfg
@@ -95,7 +95,11 @@ def hollow_world(evaporation_scale, **overrides):
 
 @pytest.mark.parametrize("evaporation_scale", [0., 1.5])
 def test_a_lake_passes_on_what_reaches_it_less_its_own_losses(evaporation_scale):
-    model, fields, graph, cfg = hollow_world(evaporation_scale)
+    # Since the rivers run on the soil-water balance (a9df3f70) the soil keeps
+    # what a 25 C year's demand takes first, and 700 mm ran off 9 mm: an
+    # evaporating lake took it all and closed. 2,100 mm runs off about the
+    # 465 mm the 700 mm of before did, so the lake stays open.
+    model, fields, graph, cfg = hollow_world(evaporation_scale, rain_mm=2100.)
     (node,) = [n for n in model.lake_nodes if (n.cells == [3, 5]).all(axis=1).any()]
     assert node.hydrologically_open
     seconds = model.lake_routing["seconds_per_year"]
@@ -286,7 +290,10 @@ def test_lakes_at_one_level_sharing_saddles_still_route_and_conserve(seed):
     assert check_lake_routing(fields, graph, radius_km=cfg.radius_km).status == "pass"
 
 
-@pytest.mark.parametrize("seed", [12, 29, 44])
+# 44 left this list when the rivers came to run on the soil-water balance
+# (a9df3f70): with less water its lakes agree within the first rounds. 65 is
+# the next terrain whose overflow crosses a lake's brim.
+@pytest.mark.parametrize("seed", [12, 29, 65])
 def test_overflow_reaching_a_lake_at_its_brim_lets_lakes_at_one_level_agree(seed):
     # Seeds 106 and 108 kept at their 420 Myr ice ages: on flat, lowered
     # polar ground, overflow sent into a lake crossed the ground at that
@@ -352,15 +359,18 @@ def test_lakes_at_one_saddle_overflow_the_way_asked_where_both_can():
     assert ways(solve_equilibrium(geometry, forcing, prefer={(a, b)})) == {(b, a), (a, 0)}
 
 
-@pytest.mark.parametrize("seed", [157, 187, 442])
+@pytest.mark.parametrize("seed", [99, 188, 239])
 def test_lakes_at_one_level_stop_trading_their_saddle(seed, monkeypatch):
-    # On main before 16 October these took the storage fallback after 16
-    # solves. Which of two lakes at one saddle overflows into the other was
-    # set by which filled first, so by the water on the ground between them,
-    # and that went to whichever lake's outflow crossed it: the direction
-    # turned round every solve. The solve now keeps the direction once it
-    # has turned. In seed 442 the receiving lake's crest also ran on past
-    # the crest the other lake keeps, over ground at their level.
+    # On main before 16 October seeds 157, 187 and 442 took the storage
+    # fallback after 16 solves. Which of two lakes at one saddle overflows
+    # into the other was set by which filled first, so by the water on the
+    # ground between them, and that went to whichever lake's outflow crossed
+    # it: the direction turned round every solve. The solve now keeps the
+    # direction once it has turned. In seed 442 the receiving lake's crest
+    # also ran on past the crest the other lake keeps, over ground at their
+    # level. Those three are rain-poor terrains that run off almost nothing
+    # since the rivers run on the soil-water balance (a9df3f70); 99, 188 and
+    # 239 are the terrains among the first 300 that still trade without it.
     import world.settled_water as settled_water
     model, fields, graph, cfg = terraced_world(seed)
     routing = model.lake_routing["channel_routing"]
