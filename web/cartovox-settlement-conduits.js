@@ -206,10 +206,13 @@ export function layWaterNetwork({recipe,village=false,objects,roads,radius,half,
  // the built area, each taking the nearest free corner.
  if(sites.length<want.outlets){
   const corners=[];
+  // The streets through a corner, found among the street points near it.
+  const pointAt=index(roads.flatMap(r=>r.points.map(q=>[r,q])),([,q])=>[q[0],q[1],q[0],q[1]]);
   for(let n=0;n<nodes.length;n++){
    const here=nodes[n];if(here.adj.length<3||!inTown(here.p))continue;
    const dirs=here.adj.map(([v])=>Math.atan2(nodes[v].p[1]-here.p[1],nodes[v].p[0]-here.p[0])).sort((a,b)=>a-b);
-   const widest=Math.max(...roads.filter(r=>r.points.some(q=>Math.hypot(q[0]-here.p[0],q[1]-here.p[1])<.02)).map(r=>r.width),4);
+   const through=[...pointAt(here.p[0]-.05,here.p[1]-.05,here.p[0]+.05,here.p[1]+.05)].filter(([,q])=>Math.hypot(q[0]-here.p[0],q[1]-here.p[1])<.02);
+   const widest=Math.max(...through.map(([r])=>r.width),4);
    for(let i=0;i<dirs.length;i++){
     const a=dirs[i],b=i+1<dirs.length?dirs[i+1]:dirs[0]+Math.PI*2,gap=b-a;if(gap<.6||gap>Math.PI*1.4)continue;
     const mid=a+gap/2,reach=Math.min(24,(widest/2+5)/Math.sin(gap/2));

@@ -143,7 +143,11 @@ function untangled(lots){
  const tol=1e-3,next=(r,i)=>r[(i+1)%r.length],kept=[];
  const meets=(p,q)=>p.some((a,i)=>q.some((c,j)=>crossesProperly(a,next(p,i),c,next(q,j),tol)))
   ||p.some(a=>pointInRing(a,q)&&q.every((c,j)=>distTo(a,c,next(q,j))>tol))||q.some(a=>pointInRing(a,p)&&p.every((c,j)=>distTo(a,c,next(p,j))>tol));
- for(const lot of lots)if(!kept.some(other=>meets(lot,other)))kept.push(lot);
+ // Plots whose boxes are a metre apart can neither cross nor hold one another, so
+ // only plots near each other are tested edge by edge.
+ const boxes=new Map(),boxOf=r=>{let b=boxes.get(r);if(!b){b=[Infinity,Infinity,-Infinity,-Infinity];for(const a of r){b[0]=Math.min(b[0],a[0]);b[1]=Math.min(b[1],a[1]);b[2]=Math.max(b[2],a[0]);b[3]=Math.max(b[3],a[1]);}boxes.set(r,b);}return b;};
+ const apart=(p,q)=>{const a=boxOf(p),b=boxOf(q);return a[0]>b[2]+1||b[0]>a[2]+1||a[1]>b[3]+1||b[1]>a[3]+1;};
+ for(const lot of lots)if(!kept.some(other=>!apart(lot,other)&&meets(lot,other)))kept.push(lot);
  return kept;
 }
 const distTo=(p,a,b)=>{const d=sub(b,a),l2=dot(d,d)||1e-12,t=Math.max(0,Math.min(1,dot(sub(p,a),d)/l2));return dist(p,[a[0]+d[0]*t,a[1]+d[1]*t]);};

@@ -61,6 +61,28 @@ function inside(p,polygon){let result=false;for(let i=0,j=polygon.length-1;i<pol
 function distance(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);}
 function segmentsMeet(a,b,c,d){const cross=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);return cross(a,b,c)*cross(a,b,d)<=0&&cross(c,d,a)*cross(c,d,b)<=0&&Math.max(Math.min(a[0],b[0]),Math.min(c[0],d[0]))<=Math.min(Math.max(a[0],b[0]),Math.max(c[0],d[0]))&&Math.max(Math.min(a[1],b[1]),Math.min(c[1],d[1]))<=Math.min(Math.max(a[1],b[1]),Math.max(c[1],d[1]));}
 function overlaps(a,b){if(a.some(p=>inside(p,b))||b.some(p=>inside(p,a)))return true;return a.some((p,i)=>b.some((q,j)=>segmentsMeet(p,a[(i+1)%a.length],q,b[(j+1)%b.length])));}
+// Every tree, prop and farm building is tested against every street segment and the
+// wall. A segment whose box, grown by the test's reach and a unit more, misses the
+// shape's box can neither hold a vertex inside it, come within reach of one, nor cross
+// one of its edges, so only the near segments are tested, and every answer is the one
+// the full test gives. Slot i holds segment i (points i-1 to i, or i to i+1 round a
+// ring); slot 0 the whole line, unbounded when a coordinate is not a number.
+const SEGMENT_BOXES=new WeakMap();
+function segmentBoxes(points,ring=false){
+ const cached=SEGMENT_BOXES.get(points);
+ if(cached&&cached.n===points.length&&cached.ring===ring)return cached.boxes;
+ const n=points.length,boxes=new Float64Array(4*(n+1));
+ let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity,finite=true;
+ for(let i=ring?0:1;i<n;i++){const a=points[ring?i:i-1],b=points[ring?(i+1)%n:i],o=4*(ring?i+1:i);
+  boxes[o]=Math.min(a[0],b[0]);boxes[o+1]=Math.min(a[1],b[1]);boxes[o+2]=Math.max(a[0],b[0]);boxes[o+3]=Math.max(a[1],b[1]);
+  if(!(Number.isFinite(boxes[o])&&Number.isFinite(boxes[o+1])&&Number.isFinite(boxes[o+2])&&Number.isFinite(boxes[o+3])))finite=false;
+  else{x0=Math.min(x0,boxes[o]);y0=Math.min(y0,boxes[o+1]);x1=Math.max(x1,boxes[o+2]);y1=Math.max(y1,boxes[o+3]);}}
+ if(finite){boxes[0]=x0;boxes[1]=y0;boxes[2]=x1;boxes[3]=y1;}else{boxes[0]=boxes[1]=-Infinity;boxes[2]=boxes[3]=Infinity;}
+ SEGMENT_BOXES.set(points,{n,ring,boxes});
+ return boxes;
+}
+const boxNear=(boxes,i,box,pad)=>!(boxes[4*i]-pad>box[2]||boxes[4*i+2]+pad<box[0]||boxes[4*i+1]-pad>box[3]||boxes[4*i+3]+pad<box[1]);
+function shapeBox(poly){let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(const p of poly){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}return [x0,y0,x1,y1];}
 // Traced banks carry hundreds of points, and every plot, field, tree and prop asks
 // whether it is dry. A coarse grid over each water body answers most of those exactly:
 // a cell no bank edge touches is wholly water or wholly land, so a shape lying only in
@@ -746,10 +768,39 @@ export function generate(input,options={}){
  }
  // Decoration uses its own stream so artwork additions cannot change house lots.
  const decor=random(recipe.seed^0x71a75),choose=items=>items[Math.floor(decor()*items.length)];
+ // The street segments in a grid of 64 m cells, each under the cells its box grown
+ // by its reach covers, kept in step with `roads` as farm lanes are laid and taken
+ // up again. A segment too long for the grid, or not a number, is looked at always.
+ const segmentGrid={roads:[],cells:new Map(),always:[]};
+ const nearSegments=box=>{
+  const g=segmentGrid,n=g.roads.length;
+  if(roads.length!==n||(n&&roads[n-1]!==g.roads[n-1])){
+   const from=roads.length>n&&(!n||roads[n-1]===g.roads[n-1])?n:0;
+   if(!from){g.cells=new Map();g.always=[];}
+   g.roads=roads.slice();
+   for(let r=from;r<roads.length;r++){
+    const road=roads[r],reach=road.width/2+2,pad=(reach>0?reach:0)+1,boxes=segmentBoxes(road.points);
+    for(let j=1;j<road.points.length;j++){
+     const entry=[road,boxes,pad,j],x0=Math.floor((boxes[4*j]-pad)/64),x1=Math.floor((boxes[4*j+2]+pad)/64),y0=Math.floor((boxes[4*j+1]-pad)/64),y1=Math.floor((boxes[4*j+3]+pad)/64);
+     if(!(x1-x0<=8&&y1-y0<=8)){g.always.push(entry);continue;}
+     for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const key=(x+32768)*65536+y+32768;const list=g.cells.get(key);if(list)list.push(entry);else g.cells.set(key,[entry]);}
+    }
+   }
+  }
+  if(!(Number.isFinite(box[0])&&Number.isFinite(box[1])&&Number.isFinite(box[2])&&Number.isFinite(box[3])&&box[2]-box[0]<=512&&box[3]-box[1]<=512))
+   return g.roads.flatMap(road=>{const reach=road.width/2+2,pad=(reach>0?reach:0)+1,boxes=segmentBoxes(road.points);return road.points.slice(1).map((_,i)=>[road,boxes,pad,i+1]);});
+  const found=g.always.slice();
+  for(let x=Math.floor(box[0]/64);x<=Math.floor(box[2]/64);x++)for(let y=Math.floor(box[1]/64);y<=Math.floor(box[3]/64);y++){const list=g.cells.get((x+32768)*65536+y+32768);if(list)for(const entry of list)found.push(entry);}
+  return found;
+ };
  const sceneryClear=poly=>{
   if(blocked(poly))return false;
-  if(roads.some(road=>road.points.some((q,j)=>j&&(inside(q,poly)||poly.some((p,k)=>distance(p,road.points[j-1],q)<road.width/2+2||segmentsMeet(p,poly[(k+1)%poly.length],road.points[j-1],q))))))return false;
-  return !b.walls||!wallBoundary.some((q,j)=>{const next=wallBoundary[(j+1)%wallBoundary.length];return inside(q,poly)||poly.some((p,k)=>distance(p,q,next)<9||segmentsMeet(p,poly[(k+1)%poly.length],q,next));});
+  const box=shapeBox(poly);
+  if(nearSegments(box).some(([road,boxes,pad,j])=>{if(!boxNear(boxes,j,box,pad))return false;const q=road.points[j];
+   return inside(q,poly)||poly.some((p,k)=>distance(p,road.points[j-1],q)<road.width/2+2||segmentsMeet(p,poly[(k+1)%poly.length],road.points[j-1],q));}))return false;
+  if(!b.walls)return true;
+  const wallBoxes=segmentBoxes(wallBoundary,true);
+  return !(boxNear(wallBoxes,0,box,10)&&wallBoundary.some((q,j)=>{if(!boxNear(wallBoxes,j+1,box,10))return false;const next=wallBoundary[(j+1)%wallBoundary.length];return inside(q,poly)||poly.some((p,k)=>distance(p,q,next)<9||segmentsMeet(p,poly[(k+1)%poly.length],q,next));}));
  };
  const decorate=(kind,poly,props)=>{if(!sceneryClear(poly))return false;reserve(poly);area(kind,poly,props);return true;};
  // Farm groups grow beside a connected access lane near the built edge.
