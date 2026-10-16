@@ -98,7 +98,8 @@ def test_every_door_to_the_panel_is_placed():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     assert 'id="btn-world-facts"' in index and 'aria-controls="world-facts-panel"' in index
     assert 'id="world-facts-panel"' in index and 'id="btn-close-world-facts"' in index
-    assert '<script src="world-facts.js" defer></script>' in index
+    assert ('<script src="world-facts.js" defer type="application/x-cartovox-workspace" '
+            'data-workspace-asset="world"></script>') in index
     assert '<link rel="stylesheet" href="/world-facts.css">' in index
     # The Compendium's World reference lists it beside the charts.
     assert re.search(r'id="btn-open-world-facts" data-open-world-facts>World facts<', index)

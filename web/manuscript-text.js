@@ -7,7 +7,9 @@
 (function attachAtlasManuscriptText(root, factory) {
   const isNode = typeof module === 'object' && module.exports;
   const design = isNode ? require('./manuscript-design.js') : root.AtlasManuscriptDesign;
-  const prose = isNode ? require('./prose-analysis.js') : root.AtlasProseAnalysis;
+  // prose-analysis.js loads with the Write workspace, after this module (the
+  // scene handoff needs this one on the World map), so it is looked up when used.
+  const prose = () => (isNode ? require('./prose-analysis.js') : root.AtlasProseAnalysis);
   const api = factory(design, prose);
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.AtlasManuscriptText = api;
@@ -95,7 +97,7 @@
      prose-analysis.js owns the rules (world/manuscript/metrics.py mirrors). */
   function wordCount(text) {
     if (typeof text === 'string' && text === countMemo.text) return countMemo.count;
-    const count = Prose.wordCount(text);
+    const count = Prose().wordCount(text);
     if (typeof text === 'string') countMemo = { text, count };
     return count;
   }
