@@ -295,3 +295,51 @@ def test_lakes_that_cannot_agree_record_the_difference_as_storage(monkeypatch):
     # Still routed whole on the forest: every check of the saved world holds.
     assert discharge_continuity(fields, graph).status == "pass"
     assert check_lake_routing(fields, graph, radius_km=cfg.radius_km).status == "pass"
+
+
+def shared_crest_world(crest_m3=70.):
+    """Three lakes at one level, two of them sharing an outlet crest.
+
+    Cells in a row: lake C, C's crest, a dry step, the shared crest X, lake
+    A, lake B, a dry reach, the sea. C overflows into A and A into B, each
+    brimming at the same saddle, so both overflows join the outflow that
+    leaves B across X: the step onto X carries C's overflow, which A and B
+    both lose water from before it leaves.
+    """
+    fields = {
+        "channel_receiver": np.array([[-1, 2, 3, 6, -1, -1, 7, -1]]),
+        "discharge_mean_m3s": np.array([[0., 100., 100., crest_m3, 0., 0., crest_m3, 0.]]),
+        "lake_id": np.array([[2, -1, -1, -1, 0, 1, -1, -1]]),
+        "land": np.array([[1, 1, 1, 1, 1, 1, 1, 0]], dtype=bool),
+    }
+
+    def lake(lid, inflow, rain, evaporation, outflow):
+        return {"id": lid, "annual_water_balance_m3": {
+            "inflow": inflow, "direct_precipitation": rain, "evaporation": evaporation,
+            "seepage": 0., "outflow": outflow, "storage_change": 0.}}
+
+    def transfer(cells, source, receiving, amount, joins):
+        return {"cells": cells, "source_lake": source, "receiving_lake": receiving,
+                "to_ocean": receiving < 0, "joins_outflow": joins, "seasonal_m3": [amount]}
+
+    graph = {"lakes": [lake(2, 100., 0., 0., 100.), lake(0, 100., 0., 25., 75.), lake(1, 75., 5., 10., 70.)],
+             "lake_routing": {"season_weights": [1.], "seconds_per_year": 1.,
+                              "outlet_entries": [{"cell": 1, "lake": 2}, {"cell": 3, "lake": 1}],
+                              "transfers": [transfer([0, 1, 2, 3], 2, 0, 100., True),
+                                            transfer([4, 3, 6], 0, 1, 75., True),
+                                            transfer([5, 3, 6, 7], 1, -1, 70., False)]}}
+    return fields, graph
+
+
+def test_a_step_onto_a_shared_crest_may_fall_by_every_lake_leaving_across_it():
+    # Seeds 103 and 108 kept at their 420 Myr ice-age eras failed
+    # publication near the south pole: overflow sent into a lake brimming at
+    # another's saddle reached the crest they share, and the step onto it
+    # fell by both lakes' losses where only the crest owner's were allowed.
+    fields, graph = shared_crest_world()
+    assert discharge_continuity(fields, graph).status == "pass"
+    # More than both lakes lose is still a loss on dry ground.
+    fields, graph = shared_crest_world(crest_m3=60.)
+    report = discharge_continuity(fields, graph)
+    assert report.status == "error" and report.evidence["falling_steps"] == 1
+

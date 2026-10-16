@@ -911,7 +911,8 @@ def discharge_continuity(archive: Mapping[str, Any], graph: Mapping[str, Any]) -
     a lake leaves it only across the lake's outlet crest, which must carry
     the recorded overflow; a step onto the crest may fall by no more than
     that lake's recorded evaporation, seepage and storage gain over the year
-    (a lake also times its outflow across the seasons). Nothing else loses
+    (a lake also times its outflow across the seasons), or by those of every
+    lake whose outflow leaves across a crest they share. Nothing else loses
     water.
     """
     identifier = "hydrology.discharge_continuity"
@@ -970,8 +971,20 @@ def discharge_continuity(archive: Mapping[str, Any], graph: Mapping[str, Any]) -
         budget = record.get("annual_water_balance_m3") or {}
         losses[int(record.get("id", -1))] = (float(budget.get("evaporation", 0.)) + float(budget.get("seepage", 0.))
                                              + max(float(budget.get("storage_change", 0.)), 0.))
-    entry_loss = {int(item.get("cell", -1)): losses.get(int(item.get("lake", -1)), 0.)
-                  for item in model.get("outlet_entries") or []}
+    # Lakes brimming at one saddle share its crest: each one's outflow leaves
+    # across it, and water stepping onto it may be any of theirs (overflow
+    # sent to one of them joins its outflow there), so the step may fall by
+    # all of their losses.
+    leaving = {}
+    for record in model.get("transfers") or []:
+        cells = record.get("cells") or []
+        if len(cells) > 1 and int(record.get("source_lake", -1)) >= 0:
+            leaving.setdefault(int(cells[1]), set()).add(int(record["source_lake"]))
+    entry_loss = {}
+    for item in model.get("outlet_entries") or []:
+        cell = int(item.get("cell", -1))
+        lakes = leaving.get(cell, set()) | {int(item.get("lake", -1))}
+        entry_loss[cell] = sum(losses.get(lake, 0.) for lake in lakes)
     explained = np.zeros(falls.shape, dtype=bool)
     for index in np.flatnonzero(falls):
         # A lake also times its outflow over the year, so across one the
