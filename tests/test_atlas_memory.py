@@ -128,11 +128,11 @@ class PlatePlanTests(unittest.TestCase):
 
         peak = estimate_peak_bytes(TESTER_WIDTH, TESTER_ROWS, TESTER_COLS,
                                    TESTER_SUPERSAMPLE)
-        # The renderer's real peak is an order of magnitude above the single
-        # allocation that happened to fail, which is why warning about the
-        # allocation was never going to be enough.
-        self.assertGreater(peak, 30e9)
-        self.assertGreater(peak, rgb_plane * 10)
+        # The renderer's real peak is several times the single allocation
+        # that happened to fail, which is why warning about the allocation
+        # was never going to be enough.
+        self.assertGreater(peak, 15e9)
+        self.assertGreater(peak, rgb_plane * 8)
 
     def test_an_ample_machine_renders_exactly_what_it_used_to(self):
         """Neutrality: the guard must be invisible when it is not needed."""
@@ -194,7 +194,7 @@ class PlatePlanTests(unittest.TestCase):
 
     def test_a_budget_nothing_can_meet_is_reported_rather_than_hidden(self):
         plan = plan_plate(TESTER_WIDTH, TESTER_ROWS, TESTER_COLS,
-                          TESTER_SUPERSAMPLE, budget_bytes=int(2e8))
+                          TESTER_SUPERSAMPLE, budget_bytes=int(1e8))
         self.assertEqual(plan.width_px, MIN_PLATE_WIDTH)
         self.assertEqual(plan.supersample, 1)
         self.assertTrue(any("still needs" in reason for reason in plan.reasons))

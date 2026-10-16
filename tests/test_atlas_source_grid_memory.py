@@ -23,7 +23,7 @@ def test_source_grid_limits_only_coarse_automatic_pages(shape, edge):
     assert plan.width_px == (edge or 4800)
     assert plan.supersample == 3
     assert plan.requested_width_px == 4800 and plan.requested_height_px == 2400
-    assert plan.requested_peak_bytes == 25_920_000_000
+    assert plan.requested_peak_bytes == 11_612_160_000
     assert plan.peak_bytes <= plan.requested_peak_bytes
     assert plan.reduced == bool(edge)
     if edge:
@@ -68,7 +68,7 @@ def test_plan_report_checkpoint_and_renderer_agree_before_allocating(tmp_path):
     assert checkpoint == [plan["width_px"], plan["height_px"], plan["supersample"]]
     assert plan["source_grid"] == {"width": 360, "height": 180}
     assert report["reduced_count"] == 1
-    assert report["peak_bytes"] == 1_620_000_000
+    assert report["peak_bytes"] == 725_760_000
 
 
 def test_source_bounded_render_matches_explicit_effective_size_pixel_for_pixel(tmp_path):

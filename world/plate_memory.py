@@ -3,9 +3,9 @@
 A publication continent plate is a large allocation.  At the default 4,200 px
 delivered width and a supersampling factor of 3, a crop only slightly taller
 than it is wide produces a 12,600 x 13,422 working surface -- 169 million
-supersampled pixels, and the renderer holds a dozen full-size float planes over
-it at once.  That is roughly 42 GB.  A tester's Windows run died on exactly
-that, after the complete simulation and forty-three minutes of work, with
+supersampled pixels, and the renderer then held a dozen full-size float planes
+over it at once: roughly 42 GB.  A tester's Windows run died on exactly that,
+after the complete simulation and forty-three minutes of work, with
 
     Unable to allocate 1.89 GiB for an array with shape (13422, 12600, 3)
 
@@ -40,11 +40,14 @@ import subprocess
 import sys
 
 
-# Bytes of resident memory per supersampled pixel, measured rather than
-# guessed: a 4,200 px continent plate at a factor of 3 is 103 M supersampled
-# pixels and peaks near 24 GB. The renderer holds about a dozen full-size
-# float planes at once, which is what this number is.
-BYTES_PER_SUPERSAMPLED_PX = 250
+# Bytes of memory per supersampled pixel, measured rather than guessed: the
+# physical footprint a plate adds while it is drawn, in sixteen renders of
+# seven plates of a Full world from 1,200 to 4,800 px at factors 1 to 3
+# (61 to 89 bytes; the 95th percentile, 89, times 1.25). Since the atlas
+# composites in row bands and hands back the planes it frees, a plate holds
+# far fewer whole planes than the dozen this number once priced at 250
+# (docs/scientific-evidence/memory-followups-2026-10-15).
+BYTES_PER_SUPERSAMPLED_PX = 112
 
 # One float RGB plane, which is the allocation that actually raised the
 # tester's MemoryError. Reported alongside the peak so a log line can be
