@@ -301,9 +301,12 @@ def _photograph_and_compare(atlas_page, screen, theme=None):
         " { visibility: hidden !important; }"))
     # The Planet globe is a live WebGL scene whose frame is not repeatable;
     # it is masked so the comparison is about the stylesheet, not the globe.
+    # Its readout names the longitude it has turned to, which is as
+    # repeatable as the frame: it read 109.6°W in one recording and 116.0°W
+    # in the next.
     page.add_style_tag(content=(
-        "#world-planet canvas, #globe-canvas, .planet-globe canvas, .globe-canvas "
-        "{ visibility: hidden !important; }"))
+        "#world-planet canvas, #globe-canvas, .planet-globe canvas, .globe-canvas, "
+        "#globe-coords { visibility: hidden !important; }"))
     actual = page.screenshot(full_page=False, animations="disabled",
                              caret="hide")
 
