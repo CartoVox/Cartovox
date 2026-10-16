@@ -65,7 +65,8 @@ def _paint_categories(rgb: np.ndarray, shade: np.ndarray,
         mask = values == int(row["value"])
         if view_id in {"soils", "bedrock", "realms", "river_regimes",
                        "stream_order", "lake_regimes", "drainage_basins",
-                       "koppen", "vegetation_types", "faiths", "dryland_landforms", "endorheic_basins"}:
+                       "koppen", "vegetation_types", "faiths", "dryland_landforms", "endorheic_basins",
+                       "dune_fields"}:
             mask &= land
         if view_id == "seafloor":
             mask &= ~land

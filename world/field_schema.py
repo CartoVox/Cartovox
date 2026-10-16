@@ -190,6 +190,14 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "ground_surface": {"title": "Described desert ground (1 gypsum, 2 quartz, 3 golden, "
                                 "4 red, 5 basalt, 6 salt, 7 stony; 0 none)",
                        "units": "category"},
+    "dune_type_id": {"title": "Dune field type (1 barchan, 2 transverse, 3 linear, 4 star, "
+                              "5 parabolic; 0 no dune field)",
+                     "units": "category",
+                     "note": "Derived from seasonal winds (Fryberger drift potential), sand supply and "
+                             "plant cover (world/dune_fields.py); a cell's dominant dune pattern, not single dunes."},
+    "dune_drift_deg": {"title": "Resultant sand drift direction over a dune field",
+                       "units": "degrees clockwise from north, toward which sand moves; -1 outside dune fields",
+                       "note": "Fryberger resultant drift direction of the four solved seasons' winds."},
     "geologic_terrane_id": {"title": "Deep-time terrane identifier", "units": "category"},
     "bio_realm": {"title": "Realm of wild life (biogeographic_realms.json; -1 at sea)",
                   "units": "category, negative is sea"},
@@ -203,7 +211,7 @@ CATEGORICAL_FIELDS = {
     "resource_primary_id", "resource_diversity",
     "drainage_basin_id", "depression_id", "lake_id", "lake_regime_id",
     "channel_regime_id", "stream_order", "channel_morphology_id", "aquifer_id",
-    "physiographic_region", "ridge_skeleton_id", "ground_surface", "bio_realm",
+    "physiographic_region", "ridge_skeleton_id", "ground_surface", "bio_realm", "dune_type_id",
 }
 BOOLEAN_FIELDS = {
     "land", "continental_crust", "is_river", "lake", "salt_pan",
@@ -270,7 +278,8 @@ GEOLOGIC_FIELDS = frozenset({
     "geologic_terrane_id", "geologic_crust_age_myr",
     "geologic_crust_thickness_km", "geologic_foundation_age_myr",
 })
-OPTIONAL_FIELDS = GEOLOGIC_FIELDS | {"ground_surface", "lithology_authored", "delta_built_ground",
+DUNE_FIELDS = frozenset({"dune_type_id", "dune_drift_deg"})
+OPTIONAL_FIELDS = GEOLOGIC_FIELDS | DUNE_FIELDS | {"ground_surface", "lithology_authored", "delta_built_ground",
                                      "bio_realm"}
 # Frozen for v1. Adding a new optional export must not invalidate older v1
 # worlds. A changed required set needs a new archive version and reader branch.
@@ -345,6 +354,7 @@ def category_bounds() -> dict[str, tuple[int, int | None]]:
     from .lithology import ROCKS, FAMILIES, COVERS
     from .resources import RESOURCE_NAMES
     from .surface import BEDROCK_NAMES, SOIL_NAMES
+    from .dune_fields import DUNE_TYPES
     bounds = {name: (-1, None) for name in CATEGORICAL_FIELDS}
     for name, size in {
         "biome_id": len(BIOME_NAMES), "boundary_type": 7,
@@ -355,6 +365,7 @@ def category_bounds() -> dict[str, tuple[int, int | None]]:
         "channel_regime_id": len(CHANNEL_REGIME_NAMES),
         "channel_morphology_id": len(CHANNEL_MORPHOLOGY_IDS),
         "ground_surface": 8,
+        "dune_type_id": len(DUNE_TYPES),
     }.items():
         bounds[name] = (0, size - 1)
     for name in ("plate_id", "resource_diversity", "stream_order", "ridge_skeleton_id", "wild_crop_count"):

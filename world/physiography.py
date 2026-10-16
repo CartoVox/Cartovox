@@ -36,6 +36,7 @@ Deliberate limits
 
 from __future__ import annotations
 
+import zlib
 from typing import Any, Dict, Mapping, Optional
 
 import numpy as np
@@ -123,6 +124,15 @@ WETLAND_REGION_SHARE = 0.5
 WETLAND_NAMING = {"bog": "bog", "marsh": "marsh", "salt_marsh": "marsh",
                   "swamp": "swamp", "mangrove": "swamp"}
 WETLAND_LABELS = {"bog": "boggy", "marsh": "marshy", "swamp": "swampy"}
+
+#: A region this much covered by a dune field (world/dune_fields.py) is a
+#: sand sea, read as sandy ground and named as one: close to the share of
+#: the Sahara under sand (28%, Wilson 1973).
+ERG_REGION_SHARE = 0.3
+#: How a sand sea is named from its region's own name: "erg" is the Saharan
+#: word the geographers took (the Grand Erg Oriental), "sand sea" and
+#: "sands" the English ones (the Great Sand Sea, the Wahiba Sands).
+SAND_SEA_FORMS = ("The {stem} Erg", "The Sand Sea of {stem}", "The {stem} Sands")
 
 #: Adjectives used to build the readable label.
 LANDFORM_LABELS = {
@@ -417,6 +427,7 @@ def _label_for(landform: str, character: str) -> str:
 def build_physiography(grid, elevation, land, *, moisture=None,
                        temperature=None, biome_id=None, bedrock_id=None,
                        drainage_km2=None, is_river=None,
+                       dune_type=None, dune_drift=None,
                        minimum_km2: float = None,
                        target_count: int = TARGET_REGION_COUNT
                        ) -> Dict[str, Any]:
@@ -549,6 +560,15 @@ def build_physiography(grid, elevation, land, *, moisture=None,
                     entry["naming_kind"] = wetland["naming_kind"]
                     entry["label"] = _label_for(
                         form, WETLAND_LABELS[wetland["naming_kind"]])
+        if dune_type is not None and dune_drift is not None and not is_corridor:
+            from .dune_fields import field_summary
+            erg = field_summary(dune_type, dune_drift, mask, area)
+            if erg is not None:
+                entry["erg"] = erg
+                if (erg["share"] >= ERG_REGION_SHARE
+                        and entry["naming_kind"] not in WETLAND_NAMING.values()):
+                    entry["sand_sea"] = True
+                    entry["label"] = _label_for(form, "sandy")
         if bedrock_id is not None:
             entry["dominant_bedrock_id"] = _dominant(
                 np.asarray(bedrock_id)[mask])
@@ -621,7 +641,26 @@ def name_regions(forge, regions, grid) -> int:
             # A world whose name forge cannot serve this vocabulary keeps the
             # descriptive label rather than losing the region.
             region["name"] = None
+        if region.get("sand_sea") and region["name"]:
+            _name_sand_sea(forge, region)
     return named
+
+
+def _name_sand_sea(forge, region) -> None:
+    """Name a sand-sea region from the stem of the name the forge gave it.
+
+    Built from the same stem rather than drawn afresh, so the forge's record
+    of the names it has used, and every name drawn after this one, is
+    exactly what it would have been: a desert world's towns keep theirs.
+    """
+    etymology = getattr(forge, "etymology", {}).get("physiography", {})
+    record = etymology.get(region["id"])
+    stem = str((record or {}).get("stem") or "").strip()
+    if not stem:
+        return
+    form = SAND_SEA_FORMS[zlib.crc32(str(region["id"]).encode()) % len(SAND_SEA_FORMS)]
+    region["name"] = form.format(stem=stem)
+    etymology[region["id"]] = dict(record, name=region["name"])
 
 
 def _category_index(value: Any, size: int) -> Optional[int]:

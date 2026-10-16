@@ -82,6 +82,8 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
                                origin=origin_key, season=season_key)
         if "atlas_routes" in calculated:
             fields["atlas_routes"] = calculated["atlas_routes"]
+        if "dune_crests" in calculated:
+            fields["dune_crests"] = calculated["dune_crests"]
         component = str(variant["field"]) if variant else _VIEW_ARRAY[view_id]
         values = np.asarray(calculated[component])
         if variant:

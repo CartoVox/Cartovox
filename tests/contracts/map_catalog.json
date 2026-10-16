@@ -11,7 +11,7 @@
     "simulated_field": "Simulation output"
   },
   "schema_versions": {
-    "catalog": 38,
+    "catalog": 39,
     "contract": 2
   },
   "static_views": {
@@ -39,6 +39,7 @@
     "drainage": {"evidence": "simulated_field", "group": "water_air"},
     "drainage_basins": {"evidence": "deterministic_derivative", "group": "water_air"},
     "dryland_landforms": {"evidence": "heuristic", "group": "terrain"},
+    "dune_fields": {"evidence": "heuristic", "group": "terrain"},
     "endorheic_basins": {"evidence": "deterministic_derivative", "group": "water_air"},
     "faiths": {"evidence": "heuristic", "group": "life_society"},
     "fisheries": {"evidence": "proxy", "group": "water_air"},

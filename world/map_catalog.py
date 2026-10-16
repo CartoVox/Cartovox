@@ -70,7 +70,8 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # Schema 35 exposes first-use style rendering and cached/deferred state.
 # Schema 38 adds the presentation's `rivers` switch (shown unless the author
 # hides them) and the look token's `-norivers` ending.
-MAP_CATALOG_SCHEMA_VERSION = 38
+# Schema 39 adds the Sand seas & dunes view (saved dune fields, crest strokes).
+MAP_CATALOG_SCHEMA_VERSION = 39
 MAP_CONTRACT_SCHEMA_VERSION = 2
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
@@ -958,6 +959,7 @@ MAP_FIELD_UNITS = {
     "authored_frontier_state": "edit proximity",
     "stream_order": "Strahler order", "lake_regime_id": "regime class",
     "drainage_basin_id": "basin ID",
+    "dune_type_id": "dune type class", "dune_drift_deg": "degrees from north",
 }
 
 for _season in ("midwinter", "spring", "midsummer", "autumn"):

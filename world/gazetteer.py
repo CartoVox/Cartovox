@@ -3373,6 +3373,23 @@ def _range_dossier(world: _World, fid: str) -> Dict[str, Any]:
     return _finish(world, dossier)
 
 
+def _sand_seas_text(record: Any) -> Optional[str]:
+    """'34% of it: a field of linear dunes running NNE–SSW, ...' from a saved
+    dune-field summary (world/dune_fields.field_summary), or None."""
+    if not isinstance(record, Mapping) or not record.get("text"):
+        return None
+    share = _num(record.get("share"))
+    text = str(record["text"])
+    return (f"{share:.0%} of it under sand: {text[0].lower()}{text[1:]}"
+            if share is not None else text)
+
+
+def _sand_sea_fact(record: Any):
+    text = _sand_seas_text(record)
+    return _fact("Sand seas", text, DERIVED,
+                 "the dominant dune type and its trend, from the seasonal winds and the sand supply") if text else None
+
+
 def _desert_dossier(world: _World, fid: str) -> Dict[str, Any]:
     name = (world.names.get("deserts") or {}).get(fid)
     index = int(fid[1:]) if fid[1:].isdigit() else 0
@@ -3387,6 +3404,9 @@ def _desert_dossier(world: _World, fid: str) -> Dict[str, Any]:
         _fact("Rain", f"{_mm(row.get('precip_mm'))} a year"),
         _fact("Why it is dry", str(row.get("cause") or ""), DERIVED),
     ]
+    sand = _sand_sea_fact(row.get("sand_sea"))
+    if sand:
+        facts.append(sand)
     radius = max(200.0, math.sqrt((_num(row.get("area_km2")) or 0.0) / math.pi))
     aquifers = []
     for aquifer in world.aquifers:
@@ -3815,6 +3835,9 @@ def _land_dossier(world: _World, fid: str) -> Dict[str, Any]:
         facts.append(_fact("Dominant biome", detail["dominant_biome"]["name"], DERIVED))
     if (detail.get("dominant_bedrock") or {}).get("name"):
         facts.append(_fact("Bedrock", detail["dominant_bedrock"]["name"], DERIVED))
+    sand = _sand_sea_fact(region.get("erg"))
+    if sand:
+        facts.append(sand)
     if region.get("isolated"):
         facts.append(_fact("Isolation", "an island region with no land neighbour", DERIVED))
     neighbours = [n for n in (detail.get("neighbours") or []) if isinstance(n, Mapping) and n.get("name")]

@@ -1376,6 +1376,26 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         grid, cfg, elev, land, tec, clim, hyd, surface,
         glaciation=glacial).run()
 
+    # Sand seas: where the seasonal winds pile the desert's loose sand, and
+    # the dunes they raise. A reading of the ground; only the surficial
+    # cover is told, so the geology shows sand where the dunes are.
+    step("dune fields: sand seas, dune types and their drift")
+    from .dune_fields import build_dune_fields, cover_sand
+    dunes = build_dune_fields(
+        grid, land=land, elevation=elev, aridity=aridity, canopy=canopy,
+        biome_id=biome_id,
+        season_winds=[(season["wind_u"], season["wind_v"])
+                      for season in clim.seasons.values()],
+        season_weights=getattr(clim, "season_weights", None),
+        season_temperatures=[season["temperature"] for season in clim.seasons.values()],
+        is_river=hyd.is_river, channel_regime=hyd.channel_regime_id,
+        salt_pan=hyd.salt_pan, lake=hyd.lake, lake_regime=hyd.lake_regime_id,
+        lithology_id=surface.lithology_id, surface_cover=surface.surface_cover_id,
+        ice_fraction=clim.ice_fraction, temp_warmest=clim.temp_warmest,
+        drainage_km2=hyd.drainage_km2)
+    surface.surface_cover_id = cover_sand(surface.surface_cover_id,
+                                          dunes["dune_type_id"])
+
     # Wild crops, natural regions and aquifers.
     #
     # These four stages were added to the build in Waves 3 and 4 and never to
@@ -1413,7 +1433,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         moisture=aridity, temperature=clim.temp_annual, biome_id=biome_id,
         bedrock_id=getattr(surface, "bedrock_id", None),
         drainage_km2=getattr(hyd, "drainage_km2", None),
-        is_river=getattr(hyd, "is_river", None))
+        is_river=getattr(hyd, "is_river", None),
+        dune_type=dunes["dune_type_id"], dune_drift=dunes["dune_drift_deg"])
 
     step("aquifers: water-bearing bodies and their geometry")
     from world.aquifers import build_aquifers
@@ -1467,6 +1488,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         published["coastal_erosion"] = coastal_erosion_report
     if delta_report:
         published["delta_building"] = delta_report
+    if dunes["report"]["erg_km2"] > 0:
+        published["dune_fields"] = dunes["report"]
     if ground_surface is not None:
         published["desert_ground"] = {
             "air": sand_air_report,
@@ -1497,7 +1520,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     return SimpleNamespace(
         resumed=False, tec=tec, clim=clim, glacial=glacial, hyd=hyd,
         elev=elev, land=land, biome_id=biome_id, canopy=canopy,
-        aridity=aridity, ground_surface=ground_surface,
+        aridity=aridity, ground_surface=ground_surface, dunes=dunes,
         surface=surface, resources=resources, domestication=domestication,
         biogeography=biogeography,
         physiography=physiography, aquifers=aquifers,
@@ -1711,7 +1734,7 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
         resumed=False, tec=tec, clim=clim, glacial=glacial, hyd=hyd,
         elev=elev, land=land, biome_id=biome_id, canopy=canopy,
         aridity=aridity, ground_surface=terrain.ground_surface,
-        surface=surface, resources=resources,
+        dunes=terrain.dunes, surface=surface, resources=resources,
         domestication=domestication, biogeography=terrain.biogeography,
         civ=civ, fant=fant, settle=settle,
         nation_brief=nation_brief, physiography=terrain.physiography,
@@ -2002,13 +2025,16 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     book_names = dict(named, world=author_world_name) if author_world_name else named
     stats = write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                             biome_id, canopy, aridity, f"{out_dir}/WORLDBOOK.md",
-                            fantasy=fant, settle=settle, names=book_names)
+                            fantasy=fant, settle=settle, names=book_names,
+                            dunes=sim.dunes)
     stats["region_briefs"] = region_report
     stats["climate_coupling"] = published["climate_coupling"]
     if published["climate_zones"]:
         stats["climate_zones"] = published["climate_zones"]
     if published.get("desert_ground"):
         stats["desert_ground"] = published["desert_ground"]
+    if published.get("dune_fields"):
+        stats["dune_fields"] = published["dune_fields"]
     if published.get("coastal_erosion"):
         stats["coastal_erosion"] = published["coastal_erosion"]
     if published.get("delta_building"):
@@ -3098,6 +3124,8 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
                                else np.zeros(biome_id.shape, np.float32)),
             **geologic_arrays,
             **sand_arrays,
+            dune_type_id=sim.dunes["dune_type_id"].astype(np.int8),
+            dune_drift_deg=sim.dunes["dune_drift_deg"].astype(np.float32),
         )
 
     # The three reports the endpoints serve. Left unwritten they did not

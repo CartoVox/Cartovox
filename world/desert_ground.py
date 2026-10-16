@@ -553,7 +553,8 @@ def dune_biomes(grid, land, biome_id, surface, described):
 
     A sand colour alone does not establish dunes. The region must describe a
     dune field or sand sea, and the solved ground must already be desert.
-    This saves a habitat class; dune formation and transport are unresolved.
+    This saves a habitat class; the dune fields the winds raise, their types
+    and drift, are world/dune_fields.py (which takes these as sand sources).
     """
     from .biomes import BIOME_INDEX
     from .region_briefs import region_mask, ground_regions

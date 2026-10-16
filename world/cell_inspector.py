@@ -178,6 +178,16 @@ def _wetland_reading(data: Any, row: int, col: int, shape: tuple[int, int],
     return {"kind": key, "why": why}
 
 
+def _dune_reading(data: Any, row: int, col: int,
+                  shape: tuple[int, int]) -> Optional[dict[str, Any]]:
+    """The dune field here, its type and which way it runs (world/dune_fields)."""
+    from .dune_fields import describe
+    type_id = _cell(data, "dune_type_id", row, col, shape, 0)
+    if not type_id:
+        return None
+    return describe(int(type_id), _cell(data, "dune_drift_deg", row, col, shape))
+
+
 def _grassland_reading(biome_id):
     from .biomes import BIOMES, explain_grassland
     if not 0 <= biome_id < len(BIOMES):
@@ -1367,6 +1377,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "canopy_fraction": _round(_cell(data, "canopy", row, col, shape), 3),
                 "aridity_index": _round(_cell(data, "aridity", row, col, shape), 3),
                 "grassland": _grassland_reading(biome_id),
+                "dunes": _dune_reading(data, row, col, shape) if land and not lake else None,
                 "wetland": _wetland_reading(
                     data, row, col, shape, biome_id, land_field,
                     hollow=row * width + col in _saved_water_facts(world_dir)["hollows"]),

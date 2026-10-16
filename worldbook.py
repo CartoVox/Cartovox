@@ -299,7 +299,7 @@ def measure_water_bodies(grid, land, d_shore=None, closing_km=760.0):
 
 def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                     biome_id, canopy, aridity, path, fantasy=None, settle=None,
-                    names=None):
+                    names=None, dunes=None):
     area = grid.cell_area_km2
     total = grid.total_area_km2
     L = land
@@ -832,6 +832,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
              "subtropical subsidence, a rain shadow behind a range, distance from any "
              "ocean, a cold offshore current, or polar cold.\n")
     drows = []
+    sand_rows = []
     stats["deserts"] = []
     for i, c in numbered(dcomps, order.get("deserts"), 12):
         cells = c["cells"]
@@ -848,7 +849,21 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
         drows.append([f"D{i}", f"{c['area_km2']/1e6:,.2f} M km²",
                       fmt_coord(c["centroid_lat"], c["centroid_lon"]),
                       f"{p:,.0f} mm", f"{t:.1f} °C", cause])
+        # Its sand seas (world/dune_fields.py), when it has any.
+        if dunes is not None:
+            from world.dune_fields import field_summary
+            inside = np.zeros(dmask.shape, dtype=bool)
+            inside[ys, xs] = True
+            sand = field_summary(dunes["dune_type_id"], dunes["dune_drift_deg"], inside, area)
+            if sand is not None:
+                stats["deserts"][-1]["sand_sea"] = sand
+                sand_rows.append(f"D{i}: {sand['share']:.0%} sand sea. {sand['text']}")
     s.append(_table(["#", "area", "centroid", "rainfall", "mean temp", "cause"], drows))
+    if sand_rows:
+        s.append("\nSand seas lie where the seasonal winds carry loose sand from dry river "
+                 "beds, playas, dry coasts and soft sandstone onto open, dry ground; the "
+                 "dune type follows how steady the winds are and how much sand there is.\n")
+        s.append("\n".join(f"- {row}" for row in sand_rows) + "\n")
 
     # ---- biomes -------------------------------------------------------
     s.append("\n## 7. Biomes and forests\n")

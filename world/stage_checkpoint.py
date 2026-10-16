@@ -201,7 +201,7 @@ NEVER = {("Settlements", "previous_seats"), ("Settlements", "previous_seat_rows"
          ("Settlements", "seat_renumbering")}
 
 #: Top-level values of the simulated world the second half reads.
-WORLD = ("elev", "land", "biome_id", "canopy", "aridity", "ground_surface", "nation_brief",
+WORLD = ("elev", "land", "biome_id", "canopy", "aridity", "ground_surface", "dunes", "nation_brief",
          "physiography", "continuing", "feature_edit_report", "published", "health")
 
 #: Written only by a full rebuild. A resumed one leaves them as they are, so
@@ -1326,7 +1326,7 @@ TERRAIN_SKIPPED_PHASES = ("tectonics", "sculpt", "climate", "glaciation",
 TERRAIN_STAGES = ("tec", "clim", "glacial", "hyd", "surface", "resources")
 
 #: The ground's other values the peoples and the publishing half read.
-TERRAIN_WORLD = ("elev", "land", "biome_id", "canopy", "aridity", "ground_surface",
+TERRAIN_WORLD = ("elev", "land", "biome_id", "canopy", "aridity", "ground_surface", "dunes",
                  "domestication", "biogeography", "physiography", "aquifers", "ridge_analysis",
                  "frame_record", "seam_shift", "feature_edit_report", "published")
 

@@ -79,7 +79,7 @@ MAP_LIBRARY_VIEWS = (
     "volcanoes", "karst", "coastal_landforms",
     # Saved environment diagnostics and planning scenarios (Delta V6).
     "bathymetry", "seafloor", "ocean_crust_age", "rugosity",
-    "annual_insolation", "doldrums", "dryland_landforms", "endorheic_basins",
+    "annual_insolation", "doldrums", "dryland_landforms", "dune_fields", "endorheic_basins",
     "isotherms", "mantle_activity", "ocean_biodiversity", "annual_evaporation",
     "bioluminescence", "biogeographic_regions", "human_migration",
     "stone_age", "bronze_age", "iron_age", "spheres_of_influence",

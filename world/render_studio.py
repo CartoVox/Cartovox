@@ -526,6 +526,10 @@ class Source:
             # What a described region's ground is made of; None when no
             # region names one (see world.desert_ground).
             self.ground_surface = field("ground_surface")
+            # The dune fields and their drift (world/dune_fields), which the
+            # painted sheet's dunes follow; None in a world saved without.
+            self.dune_type = field("dune_type_id")
+            self.dune_drift = field("dune_drift_deg")
 
         self.rows, self.columns = shape
         if self.canopy is None:

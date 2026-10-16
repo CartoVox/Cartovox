@@ -11,6 +11,8 @@ import os
 
 import numpy as np
 
+from .dune_fields import DUNE_TYPES
+
 BASE = ("elevation", "land")
 ORBIT_FIELDS = {
     "orbital_obliquity_deg": "obliquity_deg",
@@ -69,6 +71,8 @@ DRYLAND_CLASSES = (
     ("mesa", "Mesa candidate", "#c39463"),
     ("rift", "Rift valley candidate", "#987da6"),
 )
+DUNE_CLASSES = tuple((key, label, "#%02x%02x%02x" % colour)
+                     for key, label, colour in DUNE_TYPES[1:])
 VIEWS = (
     _view("bathymetry", "Ocean-only bathymetry", "water_air", (),
           "Seabed depth below sea level, with continents left blank.", "deterministic_derivative",
@@ -106,6 +110,13 @@ VIEWS = (
           "supply, individual mesas, canyon walls and historical lake levels are not simulated. Viewing "
           "this map does not sculpt terrain.",
           categories=DRYLAND_CLASSES),
+    _view("dune_fields", "Sand seas & dunes", "terrain", ("dune_type_id", "dune_drift_deg"),
+          "Sand seas by dune type, with strokes along the dune crests.", "heuristic",
+          "Read from the four solved seasons' winds (Fryberger drift potential), a sand supply "
+          "carried downwind from dry river beds, playas, dry coasts and sandstone, and Lancaster's "
+          "mobility index. Strokes mark the crest trend; star dunes have none. A cell shows its "
+          "dominant dune pattern; single dunes, heights and sand thickness are not simulated.",
+          categories=DUNE_CLASSES),
     _view("endorheic_basins", "Endorheic drainage basins", "water_air", ("drainage_basin_id",),
           "Whole catchments draining inland, distinguished from catchments with an ocean terminus.", "deterministic_derivative",
           "Reads saved Hydrology V2 termini. Unclassified catchments remain unknown rather than being inferred from aridity.",
@@ -441,6 +452,10 @@ def calculate(view_id, fields, world_dir=None, radius_km=6371., *, origin=None, 
         seams = np.where(np.isin(btype, (RIDGE, RIFT)), strength,
                          np.where(np.isin(btype, (SUBDUCT, ARC)), -strength, 0.))
         return {"mantle_heat_indicator": heat, "mantle_seam_indicator": seams}
+    if view_id == "dune_fields":
+        types = np.where(land, np.asarray(fields["dune_type_id"], dtype=np.int16), 0)
+        return {"dune_fields_class": types,
+                "dune_crests": dune_crests(types, fields["dune_drift_deg"])}
     if view_id == "endorheic_basins":
         with open(os.path.join(world_dir, "hydrology_graph.json"), encoding="utf-8") as handle:
             graph = json.load(handle)
@@ -501,6 +516,51 @@ def calculate(view_id, fields, world_dir=None, radius_km=6371., *, origin=None, 
         classes[land & (btype == RIFT) & depressed] = 6
         return {"dryland_landforms_class": classes}
     raise ValueError(f"Unknown environmental map {view_id}")
+
+
+#: Crest strokes: one per this many cells along each axis, at most.
+CREST_STROKES_ACROSS = 120
+
+
+def dune_crests(types, drift):
+    """Crest strokes (x0, y0, x1, y1, type) in native cell units.
+
+    One stroke per lattice cell inside a dune field, along the crest trend
+    (world/dune_fields.crest_bearing); a star dune gets three short arms.
+    """
+    from .dune_fields import crest_bearing
+    types = np.asarray(types)
+    drift = np.asarray(drift, dtype=float)
+    step = max(2, types.shape[1] // CREST_STROKES_ACROSS)
+    half = 0.42 * step
+    rows = []
+    for r in range(step // 2, types.shape[0], step):
+        for c in range(step // 2, types.shape[1], step):
+            kind = int(types[r, c])
+            if kind <= 0 or kind >= len(DUNE_TYPES):
+                continue
+            x, y = c + 0.5, r + 0.5
+            crest = crest_bearing(DUNE_TYPES[kind][0], float(drift[r, c]))
+            bearings = (crest,) if crest is not None else (0.0, 60.0, 120.0)
+            reach = half if crest is not None else 0.6 * half
+            for bearing in bearings:
+                a = np.radians(bearing)
+                dx, dy = np.sin(a) * reach, -np.cos(a) * reach
+                rows.append((x - dx, y - dy, x + dx, y + dy, kind))
+    return np.asarray(rows, dtype=np.float32).reshape(-1, 5)
+
+
+def draw_dune_crests(image, crests, scale, selected=None):
+    """Draw the crest strokes over the coloured sand seas."""
+    from PIL import ImageDraw
+    shown = None if selected is None else {
+        index for index, (key, _label, _colour) in enumerate(DUNE_TYPES) if key in selected}
+    draw = ImageDraw.Draw(image)
+    width = max(1, int(round(scale * 0.75)))
+    for x0, y0, x1, y1, kind in np.asarray(crests, dtype=float).reshape(-1, 5):
+        if shown is not None and int(kind) not in shown:
+            continue
+        draw.line((x0 * scale, y0 * scale, x1 * scale, y1 * scale), fill="#4a3520", width=width)
 
 
 def saved_orbit(fields):

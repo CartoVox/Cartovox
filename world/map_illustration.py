@@ -59,6 +59,12 @@ CRACK_WIDTH = 0.1
 #: Dune ridges across the sheet height, so a 1K preview and a 16K export
 #: ripple the same deserts.
 DUNE_ROWS = 260.0
+#: Over a dune field (world/dune_fields): the chance a lattice point carries
+#: a painted dune, and the gap between crest rows in dune widths.
+ERG_DUNE_CHANCE = 0.45
+DUNE_ROW_SPACING = 0.8
+#: Fixed ridge directions the painted crests are cross-faded between.
+CREST_DIRECTIONS = 8
 
 #: Tectonic boundary codes that carry volcanoes (see tectonics.py).
 VOLCANIC_BOUNDARIES = (2, 3)
@@ -744,10 +750,15 @@ def relief_placements(source, plan, cache: Dict[str, Any]) -> Dict[str, np.ndarr
     mountain &= ~volcano
     hill &= ~volcano
     dune = np.zeros_like(mountain)
+    erg = np.zeros_like(mountain)
     if _painted(plan):
-        # Painted sand seas carry dunes as stamps as well as ridged paint.
-        dune = ~water & ~mountain & ~hill & ~volcano & _DUNES[biome] & (draws[:, 3] < 0.22) \
-            & (grid["snow"][row, col] < 0.2)
+        # Painted sand seas carry dunes as stamps as well as ridged paint,
+        # thickest over the dune fields themselves.
+        dune_type = getattr(source, "dune_type", None)
+        if dune_type is not None:
+            erg = np.asarray(dune_type)[row, col] > 0
+        dune = ~water & ~mountain & ~hill & ~volcano & (_DUNES[biome] | erg) \
+            & (draws[:, 3] < np.where(erg, ERG_DUNE_CHANCE, 0.22)) & (grid["snow"][row, col] < 0.2)
     keep = mountain | hill | volcano | dune
     glyph_width = np.where(
         mountain | volcano,
@@ -773,9 +784,43 @@ def relief_placements(source, plan, cache: Dict[str, Any]) -> Dict[str, np.ndarr
         dune_width = base_width * 0.5 * (0.8 + 0.4 * draws[:, 1])
         placed["width"] = np.where(dune[keep], np.maximum(np.rint(dune_width[keep]), MIN_RELIEF_PX),
                                    placed["width"]).astype(np.int64)
+        if erg.any():
+            _orient_dunes(source, placed, (dune & erg)[keep], row[keep], col[keep])
     order = np.lexsort((placed["x"], placed["y"]))
     cache[key] = {name: values[order] for name, values in placed.items()}
     return cache[key]
+
+
+def _orient_dunes(source, placed: Dict[str, np.ndarray], chosen: np.ndarray,
+                  row: np.ndarray, col: np.ndarray) -> None:
+    """Turn the dunes standing on a dune field to its drift, in place.
+
+    A painted dune is drawn with its long windward back to the west and its
+    steep slip face to the east, so a dune whose sand drifts west is drawn
+    mirrored. Transverse and linear dunes are lined up along their crests:
+    each is moved across the crest line, by under half a stamp, to the
+    nearest of a set of parallel lines a stamp's width apart.
+    """
+    from .dune_fields import DUNE_INDEX, DUNE_TYPES, crest_bearing
+    if not chosen.any():
+        return
+    kinds = np.asarray(source.dune_type)[row, col]
+    drift = np.asarray(source.dune_drift, dtype=float)[row, col]
+    eastward = np.sin(np.radians(drift))
+    star = kinds == DUNE_INDEX["star"]
+    turn = chosen & ~star & (np.abs(eastward) > 0.05)
+    placed["mirror"] = np.where(turn, eastward < 0.0, placed["mirror"])
+    for index in np.flatnonzero(chosen):
+        key = DUNE_TYPES[int(kinds[index])][0]
+        if key not in ("transverse", "linear"):
+            continue
+        across = np.radians(crest_bearing(key, float(drift[index])) + 90.0)
+        nx, ny = math.sin(across), -math.cos(across)
+        spacing = float(placed["width"][index]) * DUNE_ROW_SPACING
+        offset = placed["x"][index] * nx + placed["y"][index] * ny
+        shift = round(offset / spacing) * spacing - offset
+        placed["x"][index] += shift * nx
+        placed["y"][index] += shift * ny
 
 
 # ---------------------------------------------------------------------------
@@ -1233,6 +1278,56 @@ def render_mountains(window, cache: Dict[str, Any]) -> np.ndarray:
 # Painted land cover and mist
 # ---------------------------------------------------------------------------
 
+def _crest_field(window) -> Optional[Tuple[np.ndarray, np.ndarray]]:
+    """Crest bearing (degrees, 0..180) per pixel over the dune fields, and
+    how fully each pixel is in one (0..1), or None in a world without.
+
+    The bearing is carried as a doubled angle and sampled smoothly, so 179°
+    and 1° average to north, not east, and a field's edge fades out.
+    """
+    from .dune_fields import DUNE_TYPES, crest_bearing
+    from .render_studio import sample_continuous
+    types = getattr(window.source, "dune_type", None)
+    drift = getattr(window.source, "dune_drift", None)
+    if types is None or drift is None or not np.any(types):
+        return None
+    types = np.asarray(types)
+    doubled = np.zeros(types.shape, dtype=np.float64)
+    east = np.zeros_like(doubled)
+    north = np.zeros_like(doubled)
+    for index, (key, _label, _colour) in enumerate(DUNE_TYPES[1:], 1):
+        offset = crest_bearing(key, 0.0)
+        mask = types == index
+        if offset is None or not mask.any():
+            continue
+        doubled[mask] = np.radians(2.0 * (np.asarray(drift, dtype=float)[mask] + offset))
+        east[mask], north[mask] = np.sin(doubled[mask]), np.cos(doubled[mask])
+    east = sample_continuous(east.astype(np.float32), window.box, window.size)
+    north = sample_continuous(north.astype(np.float32), window.box, window.size)
+    bearing = (np.degrees(np.arctan2(east, north)) / 2.0) % 180.0
+    return bearing, np.clip(np.hypot(east, north), 0.0, 1.0)
+
+
+def _crest_ridges(bearing, weight, fx, fy, width, height, mottle, default):
+    """Ridges running along the crests, cross-faded between eight fixed
+    directions: a pattern laid across the whole sheet in one direction stays
+    continuous, where one turned pixel by pixel would shear into blocks."""
+    step = 180.0 / CREST_DIRECTIONS
+    position = bearing / step
+    low = np.floor(position).astype(np.int64) % CREST_DIRECTIONS
+    blend = position - np.floor(position)
+    ridges = np.zeros_like(bearing)
+    for k in np.unique(np.concatenate([low.ravel(), ((low + 1) % CREST_DIRECTIONS).ravel()])):
+        share = np.where(low == k, 1.0 - blend, 0.0) + np.where((low + 1) % CREST_DIRECTIONS == k, blend, 0.0)
+        if not share.any():
+            continue
+        across = math.radians(k * step + 90.0)
+        along = fx[None, :] * width * math.sin(across) - fy[:, None] * height * math.cos(across)
+        phase = along * DUNE_ROWS / height + 0.6 * mottle
+        ridges += share * (0.5 + 0.5 * np.sin(phase * 2.0 * math.pi)) ** 2
+    return default * (1.0 - weight) + ridges * weight
+
+
 def render_paint(window, cache: Dict[str, Any]) -> np.ndarray:
     """Watercolour land cover, wet banks, a luminous shoreline and sea ice."""
     from .render_studio import _rgba, sample_categorical, sample_continuous, sample_mask
@@ -1278,8 +1373,15 @@ def render_paint(window, cache: Dict[str, Any]) -> np.ndarray:
     fy = (np.arange(window.size[1]) + window.origin[1] + 0.5) / window.plan["resolution"]["height"]
     fx = (np.arange(window.size[0]) + window.origin[0] + 0.5) / width
     phase = fy[:, None] * DUNE_ROWS + fx[None, :] * 40.0 + 0.6 * mottle
-    ridges = (0.5 + 0.5 * np.sin(phase * 2.0 * math.pi)) ** 2
     dune_strength = np.where(_DUNES[biome], 1.0, np.where(_SCRUB[biome], 0.5, 0.0))
+    ridges = (0.5 + 0.5 * np.sin(phase * 2.0 * math.pi)) ** 2
+    crest = _crest_field(window)
+    if crest is not None:
+        # Over a dune field the ridges run along its crests.
+        bearing, inside = crest
+        ridges = _crest_ridges(bearing, inside, fx, fy, width, window.plan["resolution"]["height"],
+                               mottle, ridges)
+        dune_strength = np.maximum(dune_strength, inside)
     rgb = rgb * (1.0 - 0.08 * ridges * dune_strength)[..., None]
     streak = _sample2(window, grid["streak"])
     rgb = rgb * (1.0 + 0.06 * streak * _GRASS[biome])[..., None]
